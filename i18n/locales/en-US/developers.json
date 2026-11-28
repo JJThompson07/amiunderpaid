@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "title": "BenchmarkMyRole API | Salary benchmarking for developers",
+    "description": "The BenchmarkMyRole API is coming soon: programmatic salary benchmarks built on official government earnings data."
+  },
+  "nav": {
+    "home": "BenchmarkMyRole home"
+  },
+  "landing": {
+    "badge": "API coming soon",
+    "title": "Salary benchmarking, as an API",
+    "body": "BenchmarkMyRole is becoming a developer API for salary benchmarks, built on official government earnings data. In the meantime, you can check any role's market pay on Am I Underpaid.",
+    "cta": "Go to Am I Underpaid"
+  },
+  "footer": {
+    "copy": "BenchmarkMyRole"
+  }
+}

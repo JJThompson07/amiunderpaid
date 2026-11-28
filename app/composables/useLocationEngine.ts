@@ -56,9 +56,7 @@ export type UseLocationEngineReturn = {
   isUnderpaidAdzuna: ReturnType<typeof useJobs>['isUnderpaid'];
 };
 
-export const useLocationEngine = async (
-  mode: 'salary' | 'benchmark'
-): Promise<UseLocationEngineReturn> => {
+export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const route = useRoute();
   const { t } = useI18n();
   const { trackAmbiguousSearch } = useAnalytics();
@@ -107,7 +105,7 @@ export const useLocationEngine = async (
   // 4. The Orchestrator
   const asyncDataKey = computed<string>(
     () =>
-      `${mode}-${country.value}-${location.value}-${searchTitle.value}-${devProviderOverride.value}-${category.value || 'none'}`
+      `salary-${country.value}-${location.value}-${searchTitle.value}-${devProviderOverride.value}-${category.value || 'none'}`
   );
 
   const {
@@ -345,10 +343,9 @@ export const useLocationEngine = async (
         matchedLocation.value.toLowerCase() !== location.value.toLowerCase()
       ) {
         if (matchedLocation.value.toLowerCase() === country.value.toLowerCase()) {
-          // Dynamic redirect based on the mode
           navigateTo(
             {
-              path: `/${mode}/${route.params.title}/${route.params.country}`,
+              path: `/salary/${route.params.title}/${route.params.country}`,
               query: route.query,
               state: { ...history.state }
             },

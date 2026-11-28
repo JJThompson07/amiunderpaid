@@ -318,7 +318,7 @@ const {
   dataProvider,
   handleAmbiguitySelect,
   isUnderpaidAdzuna
-} = await useLocationEngine('salary');
+} = await useLocationEngine();
 
 const { recruiterCards } = await useRecruiterCards(
   location,

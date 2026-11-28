@@ -1,0 +1,35 @@
+<template>
+  <div
+    class="theme-benchmarkmyrole flex flex-col min-h-screen font-sans text-slate-900 bg-slate-50">
+    <header class="border-b bg-white/80 backdrop-blur-md border-slate-200/50">
+      <div class="flex items-center min-h-16 px-4 md:px-8 py-2">
+        <NuxtLink href="/" :title="$t('developers.nav.home')">
+          <img src="/benchmarkmyrole-logo.png" class="h-12 w-12" alt="BenchmarkMyRole" />
+        </NuxtLink>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="py-8 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
+      <p>&copy; {{ $t('developers.footer.copy') }}</p>
+    </footer>
+  </div>
+</template>
+
+<script setup lang="ts">
+const { t } = useI18n();
+
+// The developer site has a single page and its own domain; nothing here depends on $siteBrand
+useHead({
+  htmlAttrs: { class: 'theme-benchmarkmyrole' },
+  title: t('developers.meta.title'),
+  meta: [{ name: 'description', content: t('developers.meta.description') }],
+  link: [
+    { rel: 'canonical', href: 'https://www.benchmarkmyrole.com/' },
+    { rel: 'icon', type: 'image/x-icon', href: '/benchmarkmyrole-favicon.ico' }
+  ]
+});
+</script>
