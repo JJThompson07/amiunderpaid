@@ -1,4 +1,5 @@
 // nuxt.config.ts
+import { PRODUCTION_HOSTS, toVercelRoutes } from './shared/utils/hostRouting';
 import tailwindcss from '@tailwindcss/vite';
 
 // Debug: Check if env vars are loaded
@@ -37,7 +38,7 @@ export default defineNuxtConfig({
   ssr: true,
 
   // ** 2. CONFIGURE CACHING & HYBRID RENDERING (Route Rules) **
-  // SWR caching on /salary/**|/benchmark/** doesn't vary by cookie, so it
+  // SWR caching on /salary/** doesn't vary by cookie, so it
   // would silently ignore the devProviderOverride cookie (see
   // useDevProviderOverride.ts) — the first request to a given URL/build
   // populates the cache and every subsequent request gets served that same
@@ -53,7 +54,6 @@ export default defineNuxtConfig({
         }
       : {
           '/salary/**': { swr: DAY_IN_S, ssr: true },
-          '/benchmark/**': { swr: DAY_IN_S, ssr: true },
           // No swr rule here intentionally: Nitro's internal cache is path-only and
           // doesn't vary by Host, so it would bleed one domain's resolved origin
           // (e.g. localhost, from whatever request first populates it) into every
@@ -65,16 +65,12 @@ export default defineNuxtConfig({
           '/admin/**': { ssr: false }
         },
 
-  // TEMPORARY PROBE (site-separation): does a Build Output redirect keep the query string?
-  // Reverted in the next commit; never merged.
+  // Host routing runs at Vercel's edge, ahead of the ISR routes Nitro generates from swr:
+  // ISR renders never see the request host (openspec site-host-routing)
   nitro: {
     vercel: {
       config: {
-        routes: [
-          { src: '^/__qs-probe$', status: 302, headers: { Location: '/about' } },
-          { src: '^/__qs-probe-explicit$', status: 302, headers: { Location: '/about?x=1' } },
-          { src: '^/__rewrite-probe$', dest: '/about' }
-        ]
+        routes: toVercelRoutes(PRODUCTION_HOSTS)
       }
     }
   },
@@ -132,7 +128,7 @@ export default defineNuxtConfig({
         // Update the dev domain here
         domains: isDev
           ? ['localhost:3000', '127.0.0.1:3000', 'ami-uk.localhost:3000', 'bmr.localhost:3000']
-          : ['www.amiunderpaid.co.uk', 'www.benchmarkmyrole.com']
+          : ['www.amiunderpaid.co.uk']
       },
       {
         code: 'en-US',
@@ -140,10 +136,7 @@ export default defineNuxtConfig({
         language: 'en-US',
         file: 'en-US/index.ts',
         domain: isDev ? 'ami-us.localhost:3000' : 'www.amiunderpaid.com',
-        // Update both dev domains here
-        domains: isDev
-          ? ['ami-us.localhost:3000', 'bmr.us.localhost:3000']
-          : ['www.amiunderpaid.com', 'www.benchmarkmyrole.com']
+        domains: isDev ? ['ami-us.localhost:3000'] : ['www.amiunderpaid.com']
       }
     ],
 

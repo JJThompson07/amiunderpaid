@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { H3Event } from 'h3';
+import { REDIRECT_STATUS } from '../../../shared/utils/hostRouting';
+
+const sendRedirect = vi.fn();
+
+vi.stubGlobal('defineEventHandler', (fn: (event: H3Event) => Promise<void>) => fn);
+vi.stubGlobal('getRequestURL', (event: H3Event) => new URL(event.path));
+vi.stubGlobal('sendRedirect', sendRedirect);
+
+const event = (url: string): H3Event => ({ path: url }) as unknown as H3Event;
+
+describe('dev host routing middleware', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('is a no-op outside dev (import.meta.dev is false under vitest)', async () => {
+    const { default: handler } = await import('../dev-host-routing');
+    await handler(event('http://bmr.localhost:3000/about'));
+    expect(sendRedirect).not.toHaveBeenCalled();
+  });
+
+  it('redirects benchmarkmyrole paths to the local UK host, keeping the query', async () => {
+    const { applyDevHostRouting } = await import('../dev-host-routing');
+    const e = event('http://bmr.localhost:3000/about?ref=x');
+    await applyDevHostRouting(e);
+    expect(sendRedirect).toHaveBeenCalledWith(
+      e,
+      'http://ami-uk.localhost:3000/about?ref=x',
+      REDIRECT_STATUS
+    );
+  });
+
+  it('redirects country content to its owning local host', async () => {
+    const { applyDevHostRouting } = await import('../dev-host-routing');
+    const e = event('http://ami-uk.localhost:3000/salary/actuary/usa');
+    await applyDevHostRouting(e);
+    expect(sendRedirect).toHaveBeenCalledWith(
+      e,
+      'http://ami-us.localhost:3000/salary/actuary/usa',
+      REDIRECT_STATUS
+    );
+  });
+
+  it('passes plain localhost through untouched', async () => {
+    const { applyDevHostRouting } = await import('../dev-host-routing');
+    await applyDevHostRouting(event('http://localhost:3000/benchmark/actuary/usa'));
+    expect(sendRedirect).not.toHaveBeenCalled();
+  });
+});

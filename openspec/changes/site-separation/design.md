@@ -27,7 +27,7 @@ Nitro writes its own Build Output API `config.json`. It reads only `bunVersion` 
 
 ### D1. Edge routing via `nitro.vercel.config.routes`, not `vercel.json` or app middleware
 
-- **Chosen:** host-conditioned Build Output routes (`{ src, has: [{ type: 'host', value }], status: 301, headers: { Location } }`, plus one rewrite `{ src: '^/$', has: host, dest: '/developers' }`) generated into `nitro.vercel.config.routes`.
+- **Chosen:** host-conditioned Build Output routes (`{ src, has: [{ type: 'host', value }], status: 301, headers: { Location } }`). Redirects only; see D5 for why benchmarkmyrole's `/` is not an edge rewrite generated into `nitro.vercel.config.routes`.
 - **Rejected: app/route middleware.** It provably doesn't see the host on ISR routes (the root cause).
 - **Rejected: Nitro server middleware.** It runs inside the same ISR function, with the same blindness.
 - **Rejected: `vercel.json` `redirects`.** Documented for Vercel's own builders, but Nitro emits a prebuilt Build Output and only reads `bunVersion`. Whether Vercel layers `vercel.json` redirects on top of that isn't something we can check locally, whereas `config.json` is.
@@ -41,7 +41,7 @@ The generated config is checked by task 1.2: a `NITRO_PRESET=vercel` build, then
 
 - `PRODUCTION_HOSTS` / `DEV_HOSTS`
 - `BMR_ALLOWLIST` (path patterns)
-- `resolveHostRoute(host, path, query): { type: 'redirect', location, status: 301 } | { type: 'rewrite', path } | { type: 'pass' }`, the canonical decision function, and the thing unit-tested exhaustively against the spec scenarios
+- `resolveHostRoute(hosts, host, path, search): { type: 'redirect', location, status } | { type: 'pass' }`, the canonical decision function, and the thing unit-tested exhaustively against the spec scenarios
 - `toVercelRoutes(hosts)`, which compiles the table into Build Output route objects (regex `src` with named captures)
 
 `nuxt.config.ts` imports `toVercelRoutes(PRODUCTION_HOSTS)` (nuxt.config runs through jiti, so a relative TS import of a dependency-free module works). A unit test asserts that for every spec scenario, evaluating the compiled Vercel routes with a tiny in-test matcher (first match, regex `src` + host) produces the same result as `resolveHostRoute`. That's what stops the two drifting apart.
@@ -60,12 +60,16 @@ Alternative considered: hand-write `vercel.json` and a separate dev middleware. 
 
 The `/recruiter|/auth|/api` allowlist entries carry a `// TEMPORARY: removed in recruiter-deprecation-and-regional-explorer` comment and a matching task in that change's plan. `/api/**` stays allowlisted regardless: a live Stripe webhook may be registered on the benchmarkmyrole host (test mode has none, live mode unchecked), and a 301 would make Stripe treat deliveries as failures.
 
-### D5. Developer landing at `/developers` + a `developer` layout
+### D5. Developer landing rendered by `index.vue` on the benchmarkmyrole host + a `developer` layout
 
-- **Chosen:** an edge rewrite of benchmarkmyrole's `/` to `/developers`, which means `app/pages/index.vue` no longer needs to branch.
+_Revised during implementation (2026-11-28), with user approval._ The original choice, an edge rewrite of benchmarkmyrole's `/` to `/developers`, was tested on a preview deployment with a host-free probe route (`{ src: '^/__rewrite-probe$', dest: '/about' }`) and returned **404 `Page not found: /__rewrite-probe`**. Nitro's Vercel runtime receives the original URL, and only re-maps `req.url` for its own `__isr_route` parameter. A Nitro server middleware can't rewrite either: h3 resets every layer's path from the original request. And any server-side rewrite of `/` would break on the client, where Vue router hydrates from `window.location` and would mount the amiunderpaid home.
+
+- **Chosen:** `app/pages/index.vue` renders a `DeveloperLanding` component and sets the `developer` layout when `isDeveloperHost(useRequestURL().host, import.meta.dev)` (from `shared/utils/hostRouting.ts`). Otherwise it renders `BrandAmIHome`. This is safe only because `/` is not ISR-cached: production shows `cache-control: public, max-age=0, must-revalidate` and `x-vercel-cache: MISS` on both hosts, so every render sees the real host.
+- This is the single host check left in a consumer page. It goes through the routing table's own host constants, not `$siteBrand`.
+- There is no `/developers` page. The `/developers` redirects in the table stay, so the path never becomes a second URL if a page is added later.
 - `app/layouts/developer.vue` carries the benchmarkmyrole logo, favicon and theme class directly. It doesn't depend on `$siteBrand`.
-- The page is static, i18n'd copy plus a link to amiunderpaid. No forms or data collection.
-- **Rejected:** keeping `index.vue`'s `$siteBrand` branch. It works on a non-ISR route today, but it keeps brand branching in a consumer page, which is exactly what this change removes.
+- The landing is static, i18n'd copy plus a link to amiunderpaid. No forms or data collection.
+- **Rejected:** an edge `/` → `/developers` redirect. It works, but it moves the landing URL off the root.
 
 ### D6. Cache-safe result page metadata
 

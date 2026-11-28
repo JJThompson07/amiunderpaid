@@ -18,7 +18,7 @@ Separately, the product direction has changed. BenchmarkMyRole is becoming a pai
 
   The temporary allowlist is `/recruiter/**`, `/auth/**`, `/api/**`, Nuxt assets and the brand's static files. It keeps the recruiter portal working until `recruiter-deprecation-and-regional-explorer` removes it.
 
-- **New:** `www.benchmarkmyrole.com/` serves a minimal developer landing page ("API coming soon") from `/developers`, through an edge rewrite. amiunderpaid hosts requesting `/developers/**` 301 to it.
+- **New:** `www.benchmarkmyrole.com/` serves a minimal developer landing page ("API coming soon"), rendered by `app/pages/index.vue` on that host (`/` is not ISR-cached; see design D5). amiunderpaid hosts requesting `/developers/**` 301 to it.
 - **BREAKING (URLs):** `/benchmark/**` is removed as a page. On amiunderpaid hosts it 301s to `/salary/**` at the edge.
 - **Fix:** UK/US domain ownership is enforced at the edge. `/salary|/jobs/<title>/usa` on `.co.uk` 301s to `.com`, and `/uk` on `.com` 301s to `.co.uk`.
 - **Fix:** on result pages, canonical, hreflang and `<html lang>` come from the route's `country` param, not the host. UK pages are canonical on `.co.uk` with `en-GB`; USA pages on `.com` with `en-US`. Country-scoped pages carry no cross-locale hreflang alternate.
@@ -30,7 +30,7 @@ Separately, the product direction has changed. BenchmarkMyRole is becoming a pai
 - Edge host-routing table, its compilation into the Vercel config, local dev parity, and unit tests.
 - Domain-ownership and canonical/hreflang/lang fixes for amiunderpaid result pages.
 - Removing consumer-brand branching and the `/benchmark` page family.
-- A minimal i18n'd `/developers` landing page and `developer` layout for benchmarkmyrole.
+- A minimal i18n'd developer landing page and `developer` layout for benchmarkmyrole.
 
 ## Non-goals
 
@@ -44,7 +44,7 @@ Separately, the product direction has changed. BenchmarkMyRole is becoming a pai
 
 ### New Capabilities
 
-- `site-host-routing`: which host serves which paths. benchmarkmyrole's allowlist, redirect map and `/` rewrite; amiunderpaid UK/US domain ownership; `/benchmark` retirement; per-site sitemap scope; and the single rule table with its dev-parity and config-compilation guarantees.
+- `site-host-routing`: which host serves which paths. benchmarkmyrole's allowlist, redirect map and `/` landing page; amiunderpaid UK/US domain ownership; `/benchmark` retirement; per-site sitemap scope; and the single rule table with its dev-parity and config-compilation guarantees.
 - `result-page-seo-metadata`: canonical, hreflang and `<html lang>` on cache-served result pages, derived from the route's country rather than the request host.
 
 ### Modified Capabilities
@@ -55,7 +55,7 @@ Separately, the product direction has changed. BenchmarkMyRole is becoming a pai
 ## Impact
 
 - **Config:** `nuxt.config.ts` (`nitro.vercel.config.routes`, i18n `domains`); `vercel.json` routing is deliberately not used. Nitro 2.13.4's preset reads only `bunVersion` from it and writes its own Build Output `config.json`. Rules placed in `nitro.vercel.config.routes` land directly in that file, where a local preset build can verify them.
-- **New:** `shared/utils/hostRouting.ts` (+ tests), `server/middleware/dev-host-routing.ts` (dev only), `app/pages/developers/index.vue`, `app/layouts/developer.vue`, i18n `developers.json` (en-GB, en-US).
+- **New:** `shared/utils/hostRouting.ts` (+ tests), `server/middleware/dev-host-routing.ts` (dev only), `app/components/Developer/Landing.vue`, `app/layouts/developer.vue`, i18n `developers.json` (en-GB, en-US).
 - **Modified:** `app/layouts/default.vue`, `app/middleware/domain-routing.global.ts`, `server/routes/sitemap.xml.ts`, and the ~17 consumer files listed in tasks.md.
 - **Deleted:** `app/pages/benchmark/**`, `app/components/Brand/Benchmark/{Home,Faq}.vue`.
 - **SEO:** benchmarkmyrole result URLs 301 to amiunderpaid. UK result pages' canonical moves from `.com` to `.co.uk`. Expect Search Console re-indexing for a few weeks.

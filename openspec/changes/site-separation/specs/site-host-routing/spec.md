@@ -6,7 +6,7 @@ Defines which public host serves which paths. amiunderpaid (`.co.uk` for UK cont
 
 ### Requirement: Host routing is decided before the response cache
 
-Every host-dependent redirect and rewrite in this capability MUST take effect before any cached (ISR/swr) response is served, so the outcome for a given host + path is the same on a cache hit, a cache miss, and a revalidation.
+Every host-dependent redirect in this capability MUST take effect before any cached (ISR/swr) response is served, and any host-dependent rendering MUST happen only on routes that are not cached, so the outcome for a given host + path is the same on a cache hit, a cache miss, and a revalidation.
 
 #### Scenario: Cached result page requested on a host that must redirect
 

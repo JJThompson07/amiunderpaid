@@ -14,15 +14,16 @@
 
 ## 2. Host-routing rule table (`shared/utils/hostRouting.ts`)
 
-- [ ] 2.1 Create `shared/utils/hostRouting.ts` with:
+- [x] 2.1 Create `shared/utils/hostRouting.ts` with:
   - `PRODUCTION_HOSTS`, `DEV_HOSTS` and `BMR_ALLOWLIST`
   - a single `REDIRECT_STATUS` constant, initially `302` (design Risks; flipped in 6.5)
+  - `isDeveloperHost(host, dev)` for `index.vue` (design D5, revised)
   - `resolveHostRoute(host, path, query)` implementing every rule in `specs/site-host-routing/spec.md`, with one-hop targets and a case-insensitive country segment
   - `toVercelRoutes(hosts)` compiling the table into Build Output route objects
 
   No imports beyond types; `nuxt.config.ts` loads it via jiti.
 
-- [ ] 2.2 In the same step, create `shared/utils/tests/hostRouting.spec.ts`:
+- [x] 2.2 In the same step, create `shared/utils/tests/hostRouting.spec.ts`:
   - One test per spec scenario in `specs/site-host-routing/spec.md`, with expected locations exactly as written (status asserted via `REDIRECT_STATUS`).
   - Query-string preservation.
   - Apex hosts are not handled; they're redirected by Vercel before the app sees them.
@@ -34,14 +35,14 @@
 
 ## 3. Wire the table into production and dev
 
-- [ ] 3.1 In `nuxt.config.ts`, set `nitro.vercel.config.routes` to `toVercelRoutes(PRODUCTION_HOSTS)`.
+- [x] 3.1 In `nuxt.config.ts`, set `nitro.vercel.config.routes` to `toVercelRoutes(PRODUCTION_HOSTS)`.
   - Remove `'www.benchmarkmyrole.com'` from both i18n locale `domains` lists, and `bmr.us.localhost:3000` from the dev list.
   - Remove the `'/benchmark/**'` route rule.
   - Verify: re-run the 1.2 build and confirm every generated route sits ahead of the `-isr` routes in `.vercel/output/config.json`.
-- [ ] 3.2 Create `server/middleware/dev-host-routing.ts`: returns immediately unless `process.dev`; otherwise applies `resolveHostRoute(DEV_HOSTS…)` via `sendRedirect` or an internal rewrite.
-  - In the same step, add `server/middleware/tests/dev-host-routing.spec.ts`, covering the `process.dev === false` no-op plus redirect, rewrite and pass, with ≥80% per file.
+- [x] 3.2 Create `server/middleware/dev-host-routing.ts`: returns immediately unless `process.dev`; otherwise applies `resolveHostRoute(DEV_HOSTS…)` via `sendRedirect` (redirects only; design D5, revised).
+  - In the same step, add `server/middleware/tests/dev-host-routing.spec.ts`, covering the dev-gate no-op plus redirect and pass, with ≥80% per file.
   - Verify by hand: `pnpm dev`, then `curl -sI http://bmr.localhost:3000/about` returns a redirect to the UK dev host.
-- [ ] 3.3 Remove `bmr.us.localhost:3000` from `app/composables/useHostCountry.ts` `US_DOMAINS`, and update `app/composables/tests/useHostCountry.spec.ts` if it references it. Verify: `pnpm test` passes.
+- [x] 3.3 Remove `bmr.us.localhost:3000` from `app/composables/useHostCountry.ts` `US_DOMAINS`, and update `app/composables/tests/useHostCountry.spec.ts` if it references it. Verify: `pnpm test` passes.
 
 ## 4. Remove consumer brand branching
 
@@ -63,7 +64,7 @@ Every file below keeps only its `amiunderpaid` branch. Enumerated from `grep -rl
   - Country-scoped routes emit no hreflang alternates.
   - Remove the benchmarkmyrole `getBaseUrl` branch and the logo/brand ternaries (line ~56). Keep the amiunderpaid logo and favicon literal.
   - Verify: `pnpm typecheck`; the behaviour is checked in 6.2.
-- [ ] 4.9 Create `app/layouts/developer.vue` (benchmarkmyrole logo, `/benchmarkmyrole-favicon.ico`, `theme-benchmarkmyrole`, its own canonical `https://www.benchmarkmyrole.com/`) and `app/pages/developers/index.vue` (static "API coming soon" content plus a link to `https://www.amiunderpaid.co.uk`, `definePageMeta({ layout: 'developer' })`, no forms).
+- [ ] 4.9 Create `app/layouts/developer.vue` (benchmarkmyrole logo, `/benchmarkmyrole-favicon.ico`, `theme-benchmarkmyrole`, its own canonical `https://www.benchmarkmyrole.com/`) and `app/components/Developer/Landing.vue` (static "API coming soon" content plus a link to `https://www.amiunderpaid.co.uk`, no forms). In `app/pages/index.vue`, render it and `setPageLayout('developer')` when `isDeveloperHost(useRequestURL().host, import.meta.dev)`; otherwise render `BrandAmIHome` (design D5, revised; no `/developers` page).
 - [ ] 4.10 i18n for 4.9: add `i18n/locales/en-GB/developers.json` and `i18n/locales/en-US/developers.json`, and register them in each locale's `index.ts`. No hardcoded strings (CODE_STANDARDS §6). Verify: `pnpm lint` (includes spellcheck) passes.
 - [ ] 4.11 `server/routes/sitemap.xml.ts`:
   - On benchmarkmyrole, emit only `https://www.benchmarkmyrole.com/`.
@@ -88,7 +89,7 @@ Every file below keeps only its `amiunderpaid` branch. Enumerated from `grep -rl
   - `/salary/software-engineer/uk` has `lang="en-GB"`, canonical `https://www.amiunderpaid.co.uk/salary/software-engineer/uk`, and no hreflang alternates.
   - `/salary/software-engineer/usa` has `lang="en-US"` and a `.com` canonical.
   - `/benchmark/...` no longer renders a page.
-  - `/developers` renders the landing page.
+  - `/` on the preview (not a benchmarkmyrole host) renders the amiunderpaid home. The landing itself is checked in dev on `bmr.localhost:3000` and in the 6.4 production smoke run.
 - [ ] 6.3 **Pre-flight before production:** confirm `REDIRECT_STATUS === 302` in the built `.vercel/output/config.json`, and that the previous production deployment is available for instant rollback in Vercel. Then promote.
 - [ ] 6.4 Run the production smoke suite immediately after promotion, using the curl commands for every scenario in `specs/site-host-routing/spec.md`. On any mismatch, use Vercel instant rollback and stop. Record the results in the PR.
 - [ ] 6.5 After 48h without incident, change `REDIRECT_STATUS` to `301` in a follow-up commit. Re-run 2.2's tests, then redeploy and re-run 6.4.
