@@ -131,7 +131,7 @@ describe('affiliate copy coverage', () => {
         for (const key of [
           offer.titleKey,
           offer.straplineKey,
-          offer.bodyHtmlKey,
+          offer.bodyKey,
           offer.nameKey,
           offer.ctaTextKey
         ]) {

@@ -29,8 +29,12 @@
             :affiliate-text-colour="card.affiliateTextColour"
             :sponsored="card.sponsored">
             <template #body>
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <span v-html="card.bodyHtml" />
+              <!-- strings without a {name} token simply leave the slot unused -->
+              <i18n-t :keypath="card.bodyKey" tag="span" class="leading-relaxed">
+                <template #name>
+                  <strong :class="card.nameClass">{{ card.name }}</strong>
+                </template>
+              </i18n-t>
             </template>
             <template #cta>
               <!-- Link CTA -->
@@ -228,9 +232,9 @@ const cards = computed(() => {
       hoverClass: theme.hoverClass,
       affiliateBgColour: theme.affiliateBgColour,
       affiliateTextColour: theme.affiliateTextColour,
-      bodyHtml: $t(offer.bodyHtmlKey, {
-        name: `<strong class="${theme.nameClass}">${$t(offer.nameKey)}</strong>`
-      }),
+      bodyKey: offer.bodyKey,
+      name: $t(offer.nameKey),
+      nameClass: theme.nameClass,
       ctaType: 'link' as const,
       partner: offer.slug,
       ctaUrl: offer.url,
@@ -253,7 +257,9 @@ const cards = computed(() => {
     hoverClass: undefined,
     affiliateBgColour: undefined,
     affiliateTextColour: undefined,
-    bodyHtml: $t('sections.negotiation.custom.body-html'),
+    bodyKey: 'sections.negotiation.custom.body',
+    name: undefined,
+    nameClass: undefined,
     ctaType: 'button' as const,
     partner: undefined,
     ctaUrl: undefined,

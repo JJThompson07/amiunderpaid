@@ -182,3 +182,33 @@ test.describe('Affiliate offer toast', () => {
     await expect(offerToast(page)).toHaveCount(0);
   });
 });
+
+test.describe('Negotiation grid card bodies', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockRoutes(page);
+    await page.goto('/');
+    await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
+  });
+
+  test('render partner names as styled <strong> slots, not raw HTML', async ({ page }) => {
+    await answerCookieBanner(page);
+    await navigateClientSide(page, '/salary/software-engineer/uk?compare=35000');
+    await expect(page.locator('h1').first()).toContainText('Software Engineer', {
+      ignoreCase: true
+    });
+
+    const grid = page.locator('section, div').filter({ hasText: 'Email Template' }).last();
+    await expect(page.locator('strong.text-salary-negotiator-500')).toHaveText(
+      'The Salary Negotiator'
+    );
+    await expect(page.locator('strong.text-purple-cv-700')).toHaveText('PurpleCV');
+    await expect(page.locator('strong.text-cv-library-700')).toHaveText('CV-Library');
+
+    // the script card has no {name} token, so the unused slot leaves no trace
+    await expect(
+      page.getByText('use this script to confidently communicate your value')
+    ).toBeVisible();
+    await expect(grid).not.toContainText('{name}');
+    await expect(grid).not.toContainText('<strong');
+  });
+});
