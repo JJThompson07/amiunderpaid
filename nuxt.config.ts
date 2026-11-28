@@ -65,6 +65,19 @@ export default defineNuxtConfig({
           '/admin/**': { ssr: false }
         },
 
+  // TEMPORARY PROBE (site-separation): does a Build Output redirect keep the query string?
+  // Reverted in the next commit; never merged.
+  nitro: {
+    vercel: {
+      config: {
+        routes: [
+          { src: '^/__qs-probe$', status: 302, headers: { Location: '/about' } },
+          { src: '^/__qs-probe-explicit$', status: 302, headers: { Location: '/about?x=1' } }
+        ]
+      }
+    }
+  },
+
   css: ['~/assets/css/main.css'],
 
   // ** 3. Register Modules **

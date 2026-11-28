@@ -1,11 +1,11 @@
 ## 1. Pre-flight verification (CODE_STANDARDS §10: infrastructure-dependent change)
 
-- [ ] 1.1 Re-confirm the production baseline the change relies on. Record the curl output in the PR description:
+- [x] 1.1 Re-confirm the production baseline the change relies on. Record the curl output in the PR description:
   - `curl -sI https://www.benchmarkmyrole.com/benchmark/lead-software-engineer/uk` returns a 301 to `/salary/...`.
   - `curl -sI https://www.amiunderpaid.co.uk/salary/software-engineer/usa` returns a 200.
   - `curl -s https://www.amiunderpaid.co.uk/salary/software-engineer/uk | grep canonical` shows the `.com` canonical.
   - If any of these has changed, stop and re-plan.
-- [ ] 1.2 Prove Build Output routing works before writing the rule table:
+- [x] 1.2 Prove Build Output routing works before writing the rule table:
   - Add one throwaway host-conditioned route to `nitro.vercel.config.routes` in `nuxt.config.ts`.
   - Run `NITRO_PRESET=vercel pnpm build` and confirm the route appears in `.vercel/output/config.json` **before** the `-isr` routes, with `has: [{ type: 'host', ... }]` intact.
   - Revert the throwaway route. If Nitro reorders or drops it, stop and revisit design D1.
