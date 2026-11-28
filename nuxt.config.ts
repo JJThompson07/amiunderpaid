@@ -72,7 +72,8 @@ export default defineNuxtConfig({
       config: {
         routes: [
           { src: '^/__qs-probe$', status: 302, headers: { Location: '/about' } },
-          { src: '^/__qs-probe-explicit$', status: 302, headers: { Location: '/about?x=1' } }
+          { src: '^/__qs-probe-explicit$', status: 302, headers: { Location: '/about?x=1' } },
+          { src: '^/__rewrite-probe$', dest: '/about' }
         ]
       }
     }
