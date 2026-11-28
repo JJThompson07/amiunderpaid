@@ -46,8 +46,6 @@
 import { HomeIcon } from 'lucide-vue-next';
 import type { RouteLocationNormalizedGeneric } from 'vue-router';
 
-const { $siteBrand } = useNuxtApp();
-
 const props = defineProps<{
   route: RouteLocationNormalizedGeneric;
   displayTitle: string;
@@ -61,7 +59,7 @@ const urlStart = computed<string>(() => {
   if (props.basePath) {
     return props.basePath;
   }
-  return $siteBrand === 'benchmarkmyrole' ? '/benchmark' : '/salary';
+  return '/salary';
 });
 </script>
 

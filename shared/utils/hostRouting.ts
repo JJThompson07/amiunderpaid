@@ -150,9 +150,13 @@ export const resolveHostRoute = (
   search = ''
 ): HostRoute => {
   for (const rule of buildRules(hosts)) {
-    if (rule.host !== host) continue;
+    if (rule.host !== host) {
+      continue;
+    }
     const match = new RegExp(rule.src).exec(path);
-    if (!match) continue;
+    if (!match) {
+      continue;
+    }
 
     return {
       type: 'redirect',

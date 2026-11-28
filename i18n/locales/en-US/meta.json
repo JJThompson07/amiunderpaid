@@ -22,73 +22,33 @@
       "title": "{displayTitle} Jobs"
     }
   },
-  "benchmark": {
-    "location": {
-      "title": "Benchmark {displayTitle} Salary in {locStr}{country} | Pay Scales",
-      "description": "View the benchmark {displayTitle} salary and pay scales in {locStr}. Use our triangulated engine to compare roles against live market data and BLS statistics.",
-      "ogTitle": "Salary Benchmarking for {displayTitle} in {locStr}",
-      "ogDescription": "Ensure your job offer is competitive. View {displayTitle} pay scales and salary benchmarks in {locStr} today.",
-      "header": {
-        "title": "US Salary Benchmarks for {displayTitle}"
-      }
-    }
-  },
   "index": {
     "name": "Am I Underpaid? USA",
     "title": "Am I Underpaid? — Salary Checker & Market Pay Calculator USA",
     "description": "Find the average salary for your role. Compare your wage against 7,000,000+ live jobs and BLS benchmarks to calculate your Market Compensation Alignment (MCA) score."
   },
-  "benchmark_index": {
-    "name": "Benchmark My Role",
-    "title": "Benchmark My Role — US Salary Comparison & Hiring Tool",
-    "description": "Benchmark open vacancies against real-time US market data. Compare job offers against BLS salary scales and live vacancies to ensure pay alignment."
-  },
   "privacy-policy": {
     "title": "Privacy Policy — Am I Underpaid? — USA",
-    "description": "Privacy policy, data sources, and affiliate disclosure for Am I Underpaid?",
-    "benchmark": {
-      "title": "Privacy Policy — Benchmark My Role",
-      "description": "Privacy policy, data sources, and affiliate disclosure for Benchmark My Role"
-    }
+    "description": "Privacy policy, data sources, and affiliate disclosure for Am I Underpaid?"
   },
   "data-sources": {
     "title": "Data Sources — Am I Underpaid? — USA",
-    "description": "Data Sources, What we use for Am I Underpaid?",
-    "benchmark": {
-      "title": "Data Sources — Benchmark My Role",
-      "description": "Data Sources, What we use for Benchmark My Role"
-    }
+    "description": "Data Sources, What we use for Am I Underpaid?"
   },
   "how-it-works": {
     "title": "How it works — Am I Underpaid? — Salary Checker & MCA Engine",
-    "description": "Learn how we calculate your salary alignment using a 3-step engine that triangulates BLS data, national trends, and live job market listings.",
-    "benchmark": {
-      "title": "How it works — Benchmark My Role",
-      "description": "How it works, a quick guide to Benchmark My Role"
-    }
+    "description": "Learn how we calculate your salary alignment using a 3-step engine that triangulates BLS data, national trends, and live job market listings."
   },
   "mca-score": {
     "title": "MCA Score Explained — Am I Underpaid? — USA",
-    "description": "Understand your Market Compensation Alignment (MCA) Score, what each bracket means, and the actionable steps to take next.",
-    "benchmark": {
-      "title": "MCA Score Explained — Benchmark My Role",
-      "description": "Understand the Market Compensation Alignment (MCA) Score brackets and what they mean for your hiring decisions."
-    }
+    "description": "Understand your Market Compensation Alignment (MCA) Score, what each bracket means, and the actionable steps to take next."
   },
   "industry-trends": {
     "title": "Industry Salary Trends — Am I Underpaid? — USA",
-    "description": "Track how average salaries across US industries have moved over the last year, powered by live market data.",
-    "benchmark": {
-      "title": "Industry Salary Trends — Benchmark My Role",
-      "description": "Track how average salaries across industries have moved over the last year, powered by live market data."
-    }
+    "description": "Track how average salaries across US industries have moved over the last year, powered by live market data."
   },
   "about": {
     "title": "About — Am I Underpaid? — USA",
-    "description": "Discover the reason for Am I Underpaid?",
-    "benchmark": {
-      "title": "About — Benchmark My Role",
-      "description": "Discover the reason for Benchmark My Role"
-    }
+    "description": "Discover the reason for Am I Underpaid?"
   }
 }

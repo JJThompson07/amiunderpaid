@@ -15,14 +15,21 @@ describe('dev host routing middleware', () => {
     vi.clearAllMocks();
   });
 
-  it('is a no-op outside dev (import.meta.dev is false under vitest)', async () => {
+  it('is a no-op outside dev', async () => {
+    const { createDevHostRouting } = await import('../dev-host-routing');
+    await createDevHostRouting(false)(event('http://bmr.localhost:3000/about'));
+    expect(sendRedirect).not.toHaveBeenCalled();
+  });
+
+  it('the default export is gated off under vitest (import.meta.dev is false)', async () => {
     const { default: handler } = await import('../dev-host-routing');
     await handler(event('http://bmr.localhost:3000/about'));
     expect(sendRedirect).not.toHaveBeenCalled();
   });
 
   it('redirects benchmarkmyrole paths to the local UK host, keeping the query', async () => {
-    const { applyDevHostRouting } = await import('../dev-host-routing');
+    const { createDevHostRouting } = await import('../dev-host-routing');
+    const applyDevHostRouting = createDevHostRouting(true);
     const e = event('http://bmr.localhost:3000/about?ref=x');
     await applyDevHostRouting(e);
     expect(sendRedirect).toHaveBeenCalledWith(
@@ -33,7 +40,8 @@ describe('dev host routing middleware', () => {
   });
 
   it('redirects country content to its owning local host', async () => {
-    const { applyDevHostRouting } = await import('../dev-host-routing');
+    const { createDevHostRouting } = await import('../dev-host-routing');
+    const applyDevHostRouting = createDevHostRouting(true);
     const e = event('http://ami-uk.localhost:3000/salary/actuary/usa');
     await applyDevHostRouting(e);
     expect(sendRedirect).toHaveBeenCalledWith(
@@ -44,7 +52,8 @@ describe('dev host routing middleware', () => {
   });
 
   it('passes plain localhost through untouched', async () => {
-    const { applyDevHostRouting } = await import('../dev-host-routing');
+    const { createDevHostRouting } = await import('../dev-host-routing');
+    const applyDevHostRouting = createDevHostRouting(true);
     await applyDevHostRouting(event('http://localhost:3000/benchmark/actuary/usa'));
     expect(sendRedirect).not.toHaveBeenCalled();
   });

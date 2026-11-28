@@ -86,8 +86,6 @@ type SalaryBenchmarkHit = {
   soc?: string;
 };
 
-const { $siteBrand } = useNuxtApp();
-
 const props = defineProps<{
   title: string;
   location: string;
@@ -159,7 +157,7 @@ const handleSearch = (val: string): void => {
 };
 
 const broadenSearch = async (): Promise<void> => {
-  const urlStart = $siteBrand === 'benchmarkmyrole' ? '/benchmark' : '/salary';
+  const urlStart = '/salary';
   const newPath = `${urlStart}/${route.params.title}/${route.params.country}`;
 
   // 1. Navigate to the broader path

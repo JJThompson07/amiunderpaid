@@ -9,8 +9,5 @@
     "employee": "Looking for a role",
     "employer": "Posting a role"
   },
-  "benchmark": {
-    "check-now": "Check A Role Now"
-  },
   "broaden-search": "Search all of {country}"
 }

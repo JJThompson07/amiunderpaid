@@ -63,7 +63,8 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
   [US, '/jobs/actuary/UK/london', redirect(`https://${UK}/jobs/actuary/UK/london`)],
   [UK, '/salary/software-engineer/uk', PASS],
   [US, '/salary/software-engineer/usa/texas', PASS],
-  [UK, '/salary/software-engineer/usab', PASS],
+  // a country-like prefix that isn't a whole segment stays put
+  [UK, '/salary/software-engineer/usa-remote', PASS],
   [UK, '/about', PASS],
   // hosts the table doesn't own: apex (redirected by Vercel first), previews
   ['amiunderpaid.co.uk', '/salary/x/usa', PASS],
@@ -75,9 +76,13 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
 const matchVercel = (routes: VercelRoute[], host: string, url: string): HostRoute => {
   const [path = '', query] = url.split('?');
   for (const r of routes) {
-    if (!r.has.some((h) => h.value === host)) continue;
+    if (!r.has.some((h) => h.value === host)) {
+      continue;
+    }
     const match = new RegExp(r.src).exec(path);
-    if (!match) continue;
+    if (!match) {
+      continue;
+    }
     const location = r.headers.Location.replace(/\$(\d+)/g, (_, n: string) => match[+n] ?? '');
     return {
       type: 'redirect',

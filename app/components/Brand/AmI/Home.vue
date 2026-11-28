@@ -27,7 +27,6 @@
 <script setup lang="ts">
 // Nuxt automatically imports the SalarySearch component from /components
 
-const { $siteBrand } = useNuxtApp();
 const { t } = useI18n();
 const { isUSSite } = useRegion();
 const isDev = import.meta.dev;
@@ -45,7 +44,7 @@ useSeoMeta({
   description: () => t('meta.index.description'),
   ogTitle: () => t('meta.index.title'),
   ogDescription: () => t('meta.index.description'),
-  ogImage: `${baseUrl}/${$siteBrand}-og.png`,
+  ogImage: `${baseUrl}/amiunderpaid-og.png`,
   twitterCard: 'summary_large_image'
 });
 

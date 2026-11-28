@@ -45,18 +45,11 @@
 
 <script setup lang="ts">
 const { t } = useI18n();
-const { $siteBrand } = useNuxtApp();
 const { industries } = useIndustryTrends();
 
 useSeoMeta({
-  title:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.industry-trends.benchmark.title')
-      : t('meta.industry-trends.title'),
-  description:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.industry-trends.benchmark.description')
-      : t('meta.industry-trends.description')
+  title: t('meta.industry-trends.title'),
+  description: t('meta.industry-trends.description')
 });
 
 const handleJumpToIndustry = (event: Event): void => {

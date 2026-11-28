@@ -52,7 +52,6 @@ import { industryTrendsCacheKey } from '~/composables/useIndustryTrends';
 import type { IndustryTrendsResponse } from '~~/shared/utils/market-data';
 
 const { t } = useI18n();
-const { $siteBrand } = useNuxtApp();
 const { currentCountry } = useRegion();
 const route = useRoute();
 
@@ -103,15 +102,9 @@ watch(matchedIndustry, (found) => {
 const industryLabel = computed(() => matchedIndustry.value?.label ?? categoryTag.value);
 
 useSeoMeta({
-  title: () =>
-    $siteBrand === 'benchmarkmyrole'
-      ? t('insights.spoke.benchmarkTitle', { industry: industryLabel.value })
-      : t('insights.spoke.title', { industry: industryLabel.value }),
+  title: () => t('insights.spoke.title', { industry: industryLabel.value }),
   description: () => t('insights.spoke.description', { industry: industryLabel.value }),
-  ogTitle: () =>
-    $siteBrand === 'benchmarkmyrole'
-      ? t('insights.spoke.benchmarkTitle', { industry: industryLabel.value })
-      : t('insights.spoke.title', { industry: industryLabel.value })
+  ogTitle: () => t('insights.spoke.title', { industry: industryLabel.value })
 });
 
 const handleIndustryChange = (event: Event): void => {

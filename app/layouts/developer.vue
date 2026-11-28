@@ -22,7 +22,7 @@
 <script setup lang="ts">
 const { t } = useI18n();
 
-// The developer site has a single page and its own domain; nothing here depends on $siteBrand
+// The developer site has a single page and its own domain, so nothing here is brand-switched
 useHead({
   htmlAttrs: { class: 'theme-benchmarkmyrole' },
   title: t('developers.meta.title'),

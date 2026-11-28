@@ -88,22 +88,6 @@ describe('sitemap.xml', () => {
     );
   });
 
-  it('includes categories from every country on the benchmark domain', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
-    mockDb(
-      [],
-      [
-        { data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) },
-        { data: (): { categoryTag: string } => ({ categoryTag: 'admin-jobs' }) }
-      ]
-    );
-
-    const xml = await sitemapHandler({} as unknown as H3Event);
-
-    expect(xml).toContain('/insights/industry-trends/it-jobs');
-    expect(xml).toContain('/insights/industry-trends/admin-jobs');
-  });
-
   it('skips industry trend docs with no categoryTag', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
     mockDb([], [{ data: (): { categoryTag: string } => ({ categoryTag: '' }) }]);
@@ -181,18 +165,6 @@ describe('sitemap.xml', () => {
     expect(jobsQuery.where).not.toHaveBeenCalled();
   });
 
-  it('uses the /benchmark route prefix and does not scope jobs by country on the benchmark domain', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
-    mockDb(
-      [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'UK' }) }],
-      []
-    );
-
-    const xml = await sitemapHandler({} as unknown as H3Event);
-
-    expect(xml).toContain('<loc>https://www.benchmarkmyrole.com/benchmark/nurse/UK</loc>');
-  });
-
   it('includes the /jobs landing page as a static route', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
     mockDb([], []);
@@ -236,15 +208,29 @@ describe('sitemap.xml', () => {
     expect(xml).toContain('<loc>https://www.amiunderpaid.co.uk/jobs/nurse/UK</loc>');
   });
 
-  it('indexes /jobs/... routes on the benchmark domain, unlike the brand-exclusive /benchmark routes', async () => {
+  it('lists only the developer landing page on benchmarkmyrole, without reading Firestore', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
     mockDb(
       [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'USA' }) }],
+      [{ data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) }]
+    );
+
+    const xml = await sitemapHandler({} as unknown as H3Event);
+
+    expect(xml.match(/<loc>/g)).toHaveLength(1);
+    expect(xml).toContain('<loc>https://www.benchmarkmyrole.com/</loc>');
+    expect(useAdminFirestoreMock).not.toHaveBeenCalled();
+  });
+
+  it('never lists /benchmark URLs on amiunderpaid', async () => {
+    getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
+    mockDb(
+      [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'UK' }) }],
       []
     );
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
-    expect(xml).toContain('<loc>https://www.benchmarkmyrole.com/jobs/nurse/USA</loc>');
+    expect(xml).not.toContain('/benchmark');
   });
 });

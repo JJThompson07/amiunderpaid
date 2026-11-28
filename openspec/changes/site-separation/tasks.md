@@ -50,32 +50,32 @@ Every file below keeps only its `amiunderpaid` branch. Enumerated from `grep -rl
 
 - [x] 4.1 Delete `app/pages/benchmark/[title]/[country]/[[location]].vue`, `app/components/Brand/Benchmark/Home.vue` and `app/components/Brand/Benchmark/Faq.vue`. Remove the `'benchmark'` mode from `app/components/BaseSearchForm.vue` (prop type, `initialCountry`, template branch, contract options) and from `app/composables/useLocationEngine.ts` (`mode` param and the mode-dependent redirect path). Update their tests (`app/composables/tests/useLocationEngine*.spec.ts` if present). Verify: `pnpm typecheck` passes.
 - [x] 4.2 `app/pages/index.vue`: render only `BrandAmIHome`. `app/pages/frequently-asked-questions.vue`: render only `BrandAmIFaq`. Verify: `pnpm typecheck`.
-- [ ] 4.3 `app/components/AmI/LocationBreadcrumbs.vue` and `app/components/Section/NoData.vue`: hard-code `/salary`. `app/pages/jobs/[title]/[country]/[[location]].vue`: link to `/salary/...` and set `ogImage` to `/amiunderpaid-og.png`. Verify: `pnpm typecheck`.
-- [ ] 4.4 `app/components/AmI/Card/Role.vue`: replace `card.role.${$siteBrand}.*` with `card.role.amiunderpaid.*` and drop the `benchmarkmyrole` branch (line ~181). Update `app/components/AmI/Card/tests/Role.spec.ts` so it no longer stubs a benchmarkmyrole brand. Verify: `pnpm test`.
-- [ ] 4.5 `app/pages/about.vue`, `app/pages/how-it-works.vue`, `app/pages/mca-score.vue`, `app/pages/data-sources.vue`, `app/pages/privacy-policy.vue`: keep only the amiunderpaid copy and meta. Keep `privacy-policy.vue`'s amiunderpaid-only section unconditional. Verify: `pnpm typecheck`.
-- [ ] 4.6 `app/pages/insights/industry-trends/index.vue` and `[industry].vue`, `app/pages/jobs/index.vue`, `app/pages/salary/[title]/[country]/[[location]].vue` and `app/components/Brand/AmI/Home.vue`: remove `$siteBrand` from SEO meta and `ogImage`. Verify: `pnpm typecheck`.
-- [ ] 4.7 `app/middleware/domain-routing.global.ts`:
+- [x] 4.3 `app/components/AmI/LocationBreadcrumbs.vue` and `app/components/Section/NoData.vue`: hard-code `/salary`. `app/pages/jobs/[title]/[country]/[[location]].vue`: link to `/salary/...` and set `ogImage` to `/amiunderpaid-og.png`. Verify: `pnpm typecheck`.
+- [x] 4.4 `app/components/AmI/Card/Role.vue`: replace `card.role.${$siteBrand}.*` with `card.role.amiunderpaid.*` and drop the `benchmarkmyrole` branch (line ~181). Update `app/components/AmI/Card/tests/Role.spec.ts` so it no longer stubs a benchmarkmyrole brand. Verify: `pnpm test`.
+- [x] 4.5 `app/pages/about.vue`, `app/pages/how-it-works.vue`, `app/pages/mca-score.vue`, `app/pages/data-sources.vue`, `app/pages/privacy-policy.vue`: keep only the amiunderpaid copy and meta. Keep `privacy-policy.vue`'s amiunderpaid-only section unconditional. Verify: `pnpm typecheck`.
+- [x] 4.6 `app/pages/insights/industry-trends/index.vue` and `[industry].vue`, `app/pages/jobs/index.vue`, `app/pages/salary/[title]/[country]/[[location]].vue` and `app/components/Brand/AmI/Home.vue`: remove `$siteBrand` from SEO meta and `ogImage`. Verify: `pnpm typecheck`.
+- [x] 4.7 `app/middleware/domain-routing.global.ts`:
   - Delete rules 2–4 (now at the edge) and the benchmarkmyrole locale-cookie block.
   - Rewrite rule 1 so that when `to.params.country` is present, the locale comes from it (`uk` → `en-GB`, `usa` → `en-US`); otherwise from the host, as today (design D6).
   - Add `app/middleware/tests/domain-routing.spec.ts` covering both paths.
   - Verify: `pnpm test`.
-- [ ] 4.8 `app/layouts/default.vue` (design D6):
+- [x] 4.8 `app/layouts/default.vue` (design D6):
   - Canonical base comes from the route `country` param when present.
   - Country-scoped routes emit no hreflang alternates.
   - Remove the benchmarkmyrole `getBaseUrl` branch and the logo/brand ternaries (line ~56). Keep the amiunderpaid logo and favicon literal.
   - Verify: `pnpm typecheck`; the behaviour is checked in 6.2.
 - [x] 4.9 Create `app/layouts/developer.vue` (benchmarkmyrole logo, `/benchmarkmyrole-favicon.ico`, `theme-benchmarkmyrole`, its own canonical `https://www.benchmarkmyrole.com/`) and `app/components/Developer/Landing.vue` (static "API coming soon" content plus a link to `https://www.amiunderpaid.co.uk`, no forms). In `app/pages/index.vue`, render it inside `<NuxtLayout :name="isDeveloperSite ? 'developer' : 'default'">` (with `definePageMeta({ layout: false })`; `setPageLayout` from page setup isn't applied during SSR) when `isDeveloperHost(useRequestURL().host, import.meta.dev)`; otherwise render `BrandAmIHome` (design D5, revised; no `/developers` page).
 - [x] 4.10 i18n for 4.9: add `i18n/locales/en-GB/developers.json` and `i18n/locales/en-US/developers.json`, and register them in each locale's `index.ts`. No hardcoded strings (CODE_STANDARDS §6). Verify: `pnpm lint` (includes spellcheck) passes.
-- [ ] 4.11 `server/routes/sitemap.xml.ts`:
+- [x] 4.11 `server/routes/sitemap.xml.ts`:
   - On benchmarkmyrole, emit only `https://www.benchmarkmyrole.com/`.
   - On amiunderpaid hosts, never emit `/benchmark` URLs; remove the `routePrefix` ternary.
   - Update `server/routes/tests/sitemap.xml.spec.ts`. Verify: `pnpm test:coverage` keeps the file ≥80%.
-- [ ] 4.12 Remove the i18n keys only the deleted branches used:
+- [x] 4.12 Remove the i18n keys only the deleted branches used:
   - Enumerate with `grep -rhoE "(about\.benchmark|card\.role\.benchmarkmyrole|search\.benchmark|benchmark\.)[a-z0-9._-]+" app` before and after 4.1–4.8.
   - Delete keys that no longer have a caller from both `i18n/locales/en-GB/*.json` and `en-US/*.json`.
   - Keep any key still referenced by `/recruiter/**` or emails.
   - Verify: `pnpm lint` passes and a re-run grep finds no reference to a deleted key.
-- [ ] 4.13 Run `grep -rn "siteBrand" app | grep -v tests`. The only remaining hits must be the six retained files listed above this section.
+- [x] 4.13 Run `grep -rn "siteBrand" app | grep -v tests`. The only remaining hits must be the six retained files listed above this section.
 
 ## 5. Standards and docs (CLAUDE.md: keep CODE_STANDARDS.md honest)
 

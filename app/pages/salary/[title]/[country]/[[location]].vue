@@ -278,7 +278,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { calculateSalaryVerdict } from '~~/shared/utils/verdict';
 import type { RecruiterCard } from '~~/shared/utils/types';
 
-const { $siteBrand } = useNuxtApp();
 const route = useRoute();
 const { t } = useI18n();
 
@@ -460,7 +459,7 @@ useSeoMeta({
     const locStr = location.value || country.value;
     return t('meta.location.ogDescription', { displayTitle: displayTitle.value, locStr });
   },
-  ogImage: `${url.origin}/${$siteBrand}-og.png`,
+  ogImage: `${url.origin}/amiunderpaid-og.png`,
   twitterCard: 'summary',
   robots: () => {
     if (

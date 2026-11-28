@@ -31,37 +31,5 @@
   "industry": {
     "label": "Industry",
     "placeholder": "All Industries"
-  },
-  "benchmark": {
-    "salary": {
-      "label": "Target Salary"
-    },
-    "title": {
-      "label": "Role Title",
-      "helper": "Type your exact role title, we will try to find the best comparison",
-      "placeholder": "e.g. Software Engineer"
-    },
-    "location": {
-      "label": {
-        "usa": "State",
-        "uk": "Region"
-      },
-      "placeholder": {
-        "usa": "e.g. New York",
-        "uk": "e.g. London"
-      }
-    },
-    "contract": {
-      "usa": {
-        "contract": "Contractor",
-        "permanent": "Full Employee",
-        "label": "Employment Type"
-      },
-      "uk": {
-        "contract": "Contract",
-        "permanent": "Permanent",
-        "label": "Contract Type"
-      }
-    }
   }
 }
