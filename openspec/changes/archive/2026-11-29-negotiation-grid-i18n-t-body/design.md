@@ -71,7 +71,7 @@ Rename all occurrences of `body-html` in localization files and `bodyHtmlKey` in
 In `e2e/affiliate-toast.spec.ts`, add a test validating the negotiation grid rendering:
 
 - Adheres to `CODE_STANDARDS.md` §10: uses client-side navigation (`searchFromLandingPage` with mocked endpoints), declines the cookie banner, and blocks external GA/GTM calls.
-- Confirms each visible affiliate card renders its partner name inside a `<strong>` tag styled with the corresponding theme class (`text-amber-300`, `text-purple-300`, `text-teal-300`).
+- Confirms each visible affiliate card renders its partner name inside a `<strong>` tag styled with the corresponding theme class (`text-salary-negotiator-500`, `text-purple-cv-700`, `text-cv-library-700` — the real `CARD_THEMES` `nameClass` values; corrected during apply).
 - Confirms the script card renders plain text without `{name}` interpolation leftovers.
 - Confirms zero `v-html` output or unparsed mustache tokens in the section.
 

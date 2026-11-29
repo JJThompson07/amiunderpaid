@@ -37,28 +37,28 @@
     "salary-negotiator": {
       "title": "Master Salary Negotiations",
       "strapline": "Knowing your worth is just the beginning",
-      "body-html": "We've partnered with {name} to help you secure the compensation you deserve. Learn the exact scripts used by top US executives to maximize their offers.",
+      "body": "We've partnered with {name} to help you secure the compensation you deserve. Learn the exact scripts used by top US executives to maximize their offers.",
       "name": "The Salary Negotiator",
       "cta": "View Courses"
     },
     "purple-cv": {
       "title": "Resume Writing Services",
       "strapline": "A standard template won't land the interview",
-      "body-html": "Position yourself for your next big career move with a professionally written resume. Experts design documents specifically to beat ATS algorithms and stand out to US recruiters.",
+      "body": "Position yourself for your next big career move with a professionally written resume. Experts design documents specifically to beat ATS algorithms and stand out to US recruiters.",
       "name": "PurpleCV",
       "cta": "Get a Free Resume Review"
     },
     "cv-library": {
       "title": "Get Discovered by Recruiters",
       "strapline": "Find a job that pays what you're worth",
-      "body-html": "Upload your resume to leading US job boards and let top employers come to you—it's fast, easy, and free.",
+      "body": "Upload your resume to leading US job boards and let top employers come to you—it's fast, easy, and free.",
       "name": "CV-Library",
       "cta": "Upload Resume"
     },
     "custom": {
       "title": "Email Template",
       "strapline": "A template script to help you start the conversation.",
-      "body-html": "Whether you're underpaid or looking to justify a raise, use this script to confidently communicate your value and set up a discussion with your manager.",
+      "body": "Whether you're underpaid or looking to justify a raise, use this script to confidently communicate your value and set up a discussion with your manager.",
       "cta-show": "Show Script",
       "cta-hide": "Hide Script"
     }

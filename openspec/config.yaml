@@ -24,6 +24,7 @@ context: |
   - Code changes MUST include corresponding tests.
   - Unit tests strictly required for new core utilities (`~/utils/`) and composables (`~/composables/`) in adjacent `tests/` directories, and for reusable `AmI/**` base components that carry real logic (not thin presentational wrappers).
   - All changes MUST pass the test suite (`pnpm vitest run`) and standard build steps.
+  - Validate phase order: `pnpm test:verify` → Antigravity review (`agy-pr-review -p -b <base>`, where base is the PR's target: `main`, or the integration feature branch for a change inside a multi-change effort): check each finding against the code, fix the real ones as their own commits, re-run `pnpm test:verify`, and run the review again if anything beyond a nitpick changed. It passes on `[APPROVE AND MERGE]` with no critical issues and no improvements open; its sandbox has no network and skips e2e. Pre-existing findings go to `BACKLOG.md`. Then archive + sync specs, `pnpm test:verify`, commit, PR. The PR body's Verification section states the verdict and counts. Applies to every PR.
 
   VERIFY BEFORE RECOMMENDING (CODE_STANDARDS.md §10):
   - Before proposing anything irreversible, environment-dependent, or that flips a failure mode from silent to loud (or vice versa), verify the real current state — don't assume it.
