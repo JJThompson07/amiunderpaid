@@ -1,7 +1,7 @@
 <template>
   <div
     class="theme-benchmarkmyrole flex flex-col min-h-screen font-sans text-slate-900 bg-slate-50">
-    <header class="border-b bg-white/80 backdrop-blur-md border-slate-200/50">
+    <header class="relative z-10 border-b bg-white/80 backdrop-blur-md border-slate-200/50">
       <div class="flex items-center min-h-16 px-4 md:px-8 py-2">
         <NuxtLink href="/" :title="$t('developers.nav.home')">
           <img src="/benchmarkmyrole-logo.png" class="h-12 w-12" alt="BenchmarkMyRole" />
@@ -13,7 +13,8 @@
       <slot />
     </main>
 
-    <footer class="py-8 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
+    <footer
+      class="relative z-10 py-8 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
       <p>&copy; {{ $t('developers.footer.copy') }}</p>
     </footer>
   </div>

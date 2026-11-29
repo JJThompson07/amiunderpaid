@@ -1,6 +1,7 @@
 <template>
   <div>
-    <SectionSharedBackdrop />
+    <!-- the developer landing has dark copy, so it takes the light backdrop the content pages use -->
+    <SectionSharedBackdrop :bg-from="isDeveloperSite ? 'from-slate-900/15' : undefined" />
     <DeveloperLanding v-if="isDeveloperSite" />
     <BrandAmIHome v-else />
   </div>
