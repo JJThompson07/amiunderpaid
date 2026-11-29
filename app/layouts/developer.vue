@@ -20,11 +20,12 @@
 </template>
 
 <script setup lang="ts">
-const { t } = useI18n();
+const { locale, t } = useI18n();
 
 // The developer site has a single page and its own domain, so nothing here is brand-switched
 useHead({
-  htmlAttrs: { class: 'theme-benchmarkmyrole' },
+  // default.vue sets lang via useLocaleHead; this layout has to set it itself
+  htmlAttrs: { class: 'theme-benchmarkmyrole', lang: () => locale.value || 'en-GB' },
   title: t('developers.meta.title'),
   meta: [{ name: 'description', content: t('developers.meta.description') }],
   link: [
