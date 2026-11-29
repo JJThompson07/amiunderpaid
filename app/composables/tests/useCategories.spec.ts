@@ -1,36 +1,63 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 
-import { useCategories } from '../useCategories';
+vi.stubGlobal('ref', ref);
 
-vi.mock('firebase/firestore', () => ({
-  collection: vi.fn(() => 'mock-collection')
-}));
-
-const mockData = { value: ['mock1', 'mock2'] };
-const mockPending = { value: false };
-
-vi.stubGlobal(
-  'useFirestore',
-  vi.fn(() => 'mock-db')
-);
-vi.stubGlobal(
-  'useCollection',
-  vi.fn(() => ({ data: mockData, pending: mockPending }))
-);
+const { useCategories } = await import('../useCategories');
 
 describe('useCategories', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('fetches categories from firestore', () => {
+  it('lists 19 UK and 16 USA industries, never loading', () => {
     const { categories, loadingCategories } = useCategories();
 
-    expect(categories.value).toEqual(['mock1', 'mock2']);
+    expect(categories.value.filter((c) => c.country === 'UK')).toHaveLength(19);
+    expect(categories.value.filter((c) => c.country === 'USA')).toHaveLength(16);
     expect(loadingCategories.value).toBe(false);
+  });
 
-    // We should test that useCollection is called, but `useCollection` is globally stubbed.
-    // Because it's globally stubbed via vi.stubGlobal, accessing the stub is a bit tricky.
-    // We can just rely on the values being returned correctly.
+  it('keeps the old adzuna_categories doc id format', () => {
+    const { categories } = useCategories();
+
+    expect(categories.value).toContainEqual({
+      id: 'uk-it-jobs',
+      tag: 'it-jobs',
+      label: 'IT & Communications',
+      country: 'UK'
+    });
+    expect(categories.value).toContainEqual({
+      id: 'usa-it-jobs',
+      tag: 'it-jobs',
+      label: 'IT & Communications',
+      country: 'USA'
+    });
+  });
+
+  it('lists UK-only industries for the UK only', () => {
+    const { categories } = useCategories();
+    const property = categories.value.filter((c) => c.tag === 'property-jobs');
+
+    expect(property).toEqual([
+      {
+        id: 'uk-property-jobs',
+        tag: 'property-jobs',
+        label: 'Real Estate & Property',
+        country: 'UK'
+      }
+    ]);
+  });
+
+  it('gives every entry all four fields', () => {
+    const { categories } = useCategories();
+
+    for (const entry of categories.value) {
+      expect(Object.keys(entry).sort()).toEqual(['country', 'id', 'label', 'tag']);
+      expect(entry.id).toBe(`${entry.country.toLowerCase()}-${entry.tag}`);
+    }
+  });
+
+  it('hands each caller its own copy', () => {
+    const first = useCategories().categories;
+    first.value[0]!.label = 'changed';
+
+    expect(useCategories().categories.value[0]!.label).toBe('IT & Communications');
   });
 });
