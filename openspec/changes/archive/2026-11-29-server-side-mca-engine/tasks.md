@@ -66,4 +66,4 @@ _Pre-flight results (2026-11-29, read-only against production):_
   - **Ambiguity:** "Not the best match?" opens the selection UI.
   - **Found, not caused here:** `software engineer` resolves to 1137 "Information technology directors n.e.c." (benchmark £116,759). Production shows the same today, because the old fuzzy search ranks 1137 first too. Logged in `BACKLOG.md`.
   - **Behaviour change from the new synonym tier:** with several matches it takes the first by SOC order (design D2). Compared with production: `nurse` 6133 Dental nurses → 2237 Other nursing professionals; `teacher` 3432 Outdoor pursuits instructors → 2311 Higher education teaching; `accountant` 4122 → 2421.
-- [ ] 6.3 Gate: `pnpm test:verify` passes (lint, typecheck, 80% per-file coverage including every new `server/utils/engine/*.ts`, e2e, rules).
+- [x] 6.3 Gate: `pnpm test:verify` passes (lint, typecheck, 80% per-file coverage including every new `server/utils/engine/*.ts`, e2e, rules). _Passed 2026-11-29 (exit 0): 140 files, 1,462 unit tests, 46 e2e, 17 rules._
