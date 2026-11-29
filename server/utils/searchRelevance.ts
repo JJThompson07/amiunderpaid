@@ -1,6 +1,6 @@
 /**
  * Server-side job title relevance scoring, seniority-hierarchy guardrails, and
- * a shared "search anchor phrase" extractor consumed by Reed, Adzuna, and
+ * a shared "search anchor phrase" extractor consumed by Reed and
  * Jooble's query builders (see openspec/changes/uk-reed-preference-and-search-refinement).
  */
 

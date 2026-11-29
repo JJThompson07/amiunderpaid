@@ -22,7 +22,7 @@
     </div>
 
     <LazySectionNoData
-      v-if="!pending && !adzunaLoading && !hasGovernmentData && !hasJobsData"
+      v-if="!pending && !marketLoading && !hasGovernmentData && !hasJobsData"
       :title="displayTitle"
       :location="location"
       :country="country"
@@ -83,11 +83,11 @@
             :histogram-range="histogramRange"
             :histogram-max-count="histogramMaxCount"
             :histogram-total-count="histogramTotalCount"
-            :is-underpaid="isUnderpaidAdzuna(userSalary)"
+            :is-underpaid="isUnderpaidMarket(userSalary)"
             :currency-symbol="currencySymbol"
             :average-salary="meanSalary"
             :current-salary="userSalary"
-            :loading="adzunaLoading"
+            :loading="marketLoading"
             :country="country"
             :location="location"
             :display-title="displayTitle"
@@ -247,7 +247,7 @@
     </div>
 
     <ClientOnly>
-      <AmILoader v-if="pending || adzunaLoading" :message="$t('common.searching')" />
+      <AmILoader v-if="pending || marketLoading" :message="$t('common.searching')" />
     </ClientOnly>
 
     <!-- Exclusive Recruiter Floating Button -->
@@ -286,7 +286,7 @@ const { t } = useI18n();
 // 🚀 Inject the Engine
 const {
   pending,
-  adzunaLoading,
+  marketLoading,
   resolving,
   showUserSelection,
   userSalary,
@@ -319,7 +319,7 @@ const {
   jobsCount,
   dataProvider,
   handleAmbiguitySelect,
-  isUnderpaidAdzuna
+  isUnderpaidMarket
 } = await useLocationEngine();
 
 const { recruiterCards } = await useRecruiterCards(
@@ -382,7 +382,7 @@ const {
   country,
   verdict: affiliateVerdict,
   isSettled: () =>
-    !pending.value && !adzunaLoading.value && !resolving.value && !showUserSelection.value,
+    !pending.value && !marketLoading.value && !resolving.value && !showUserSelection.value,
   hasResults: () => hasGovernmentData.value || hasJobsData.value,
   hasRecruiters: () => Boolean(hasRecruiters.value)
 });
@@ -402,9 +402,9 @@ const currentSearchId = useState<string>('currentSearchId');
 const { updateSearchLog } = useUserLogging();
 
 watch(
-  [pending, adzunaLoading, currentSearchId],
+  [pending, marketLoading, currentSearchId],
   () => {
-    if (pending.value || adzunaLoading.value) {
+    if (pending.value || marketLoading.value) {
       return;
     }
     if (!currentSearchId.value) {
@@ -468,7 +468,7 @@ useSeoMeta({
   robots: () => {
     if (
       !resolving.value &&
-      !adzunaLoading.value &&
+      !marketLoading.value &&
       !hasGovernmentData.value &&
       !hasJobsData.value
     ) {

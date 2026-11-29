@@ -77,7 +77,7 @@ export type LiveTier = {
   buckets: HistogramBucket[];
   provider: MarketDataProvider;
   count: number;
-  /** Null until `/api/market-data/salary` returns a mean (remove-adzuna-official-industry-trends). */
+  /** Null when `/api/market-data/salary` returned no mean (e.g. a cached doc written before it did). */
   mean: number | null;
 };
 

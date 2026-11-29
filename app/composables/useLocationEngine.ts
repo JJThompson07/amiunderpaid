@@ -20,7 +20,7 @@ export type AmbiguityMatch = {
 
 export type UseLocationEngineReturn = {
   pending: Ref<boolean>;
-  adzunaLoading: ReturnType<typeof useJobs>['loading'];
+  marketLoading: ReturnType<typeof useJobs>['loading'];
   resolving: ReturnType<typeof useMarketData>['resolving'];
   showUserSelection: Ref<boolean>;
   userSalary: Ref<number>;
@@ -56,7 +56,7 @@ export type UseLocationEngineReturn = {
   jobsCount: ReturnType<typeof useJobs>['jobsCount'];
   dataProvider: ReturnType<typeof useJobs>['dataProvider'];
   handleAmbiguitySelect: (match: AmbiguityMatch) => Promise<void>;
-  isUnderpaidAdzuna: ReturnType<typeof useJobs>['isUnderpaid'];
+  isUnderpaidMarket: ReturnType<typeof useJobs>['isUnderpaid'];
 };
 
 export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
@@ -98,7 +98,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
   // 3. Import Data Composables
-  const adzuna = useJobs();
+  const market = useJobs();
   const marketData = useMarketData();
 
   const devProviderOverride = useDevProviderOverride();
@@ -118,7 +118,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     async () => {
       // Listings are display-only and stay a separate call; they also carry an admin-verified
       // title→code match, which the engine then uses
-      await adzuna.fetchJobs(
+      await market.fetchJobs(
         searchTitle.value,
         location.value,
         country.value,
@@ -135,7 +135,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
         const engine = await $fetch('/api/engine/benchmark', {
           params: {
             title: searchTitle.value,
-            soc: govId.value || adzuna.cachedGovIdCode.value || undefined,
+            soc: govId.value || market.cachedGovIdCode.value || undefined,
             country: country.value,
             location: location.value || undefined,
             schedule: jobType.value,
@@ -146,8 +146,13 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
           }
         });
 
-        adzuna.distributionData.value = engine.live
-          ? sanitizeAdzunaData({ histogram: engine.live.histogram, provider: engine.live.provider })
+        market.distributionData.value = engine.live
+          ? sanitizeMarketData({
+              histogram: engine.live.histogram,
+              mean: engine.live.mean ?? undefined,
+              count: engine.live.count,
+              provider: engine.live.provider
+            })
           : null;
 
         const { resolution } = engine;
@@ -172,7 +177,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
 
         return { baselines: engine.baselines, basis: engine.basis ?? null };
       } catch {
-        adzuna.distributionData.value = null;
+        market.distributionData.value = null;
         marketData.matchedIdCode.value = undefined;
         marketData.matchedTitle.value = '';
         marketData.isGenericFallback.value = false;
@@ -234,15 +239,15 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       : getRawDiffPercentage(userSalary.value, marketAverage.value)
   );
   const jobListings = computed(() =>
-    (adzuna.jobsData.value?.results || []).sort(
+    (market.jobsData.value?.results || []).sort(
       (a: JobListing, b: JobListing) => b.salary_max - a.salary_max
     )
   );
   const isAdminVerified = computed<boolean>(() =>
-    Boolean(userSelected.value || govId.value || !!adzuna.cachedGovIdCode.value)
+    Boolean(userSelected.value || govId.value || !!market.cachedGovIdCode.value)
   );
   const adzunaCategory = computed<string | undefined>(
-    () => adzuna.jobsData.value?.results?.[0]?.category?.label
+    () => market.jobsData.value?.results?.[0]?.category?.label
   );
 
   // Scored client-side so the salary slider re-scores without a refetch (design D6), from the
@@ -252,9 +257,9 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       return null;
     }
     const context = buildEngineContext(userSalary.value, baselines.value, {
-      buckets: adzuna.histogramBuckets.value,
-      count: adzuna.jobsCount.value || 0,
-      mean: adzuna.meanSalary.value || 0
+      buckets: market.histogramBuckets.value,
+      count: market.jobsCount.value || 0,
+      mean: market.meanSalary.value || 0
     });
     if (!context) {
       return null;
@@ -364,7 +369,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   return {
     // State
     pending,
-    adzunaLoading: adzuna.loading,
+    marketLoading: market.loading,
     resolving: marketData.resolving,
     showUserSelection,
     userSalary,
@@ -382,7 +387,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     adzunaCategory,
     // Computeds
     hasGovernmentData,
-    hasJobsData: adzuna.hasJobsData,
+    hasJobsData: market.hasJobsData,
     mcaScore,
     diffPercent,
     isUnderpaid,
@@ -393,15 +398,15 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     regionalBasis,
     jobListings,
     isAdminVerified,
-    histogramBuckets: adzuna.histogramBuckets,
-    histogramRange: adzuna.histogramRange,
-    histogramMaxCount: adzuna.histogramMaxCount,
-    histogramTotalCount: adzuna.histogramTotalCount,
-    meanSalary: adzuna.meanSalary,
-    jobsCount: adzuna.jobsCount,
-    dataProvider: adzuna.dataProvider,
+    histogramBuckets: market.histogramBuckets,
+    histogramRange: market.histogramRange,
+    histogramMaxCount: market.histogramMaxCount,
+    histogramTotalCount: market.histogramTotalCount,
+    meanSalary: market.meanSalary,
+    jobsCount: market.jobsCount,
+    dataProvider: market.dataProvider,
     // Methods
     handleAmbiguitySelect,
-    isUnderpaidAdzuna: adzuna.isUnderpaid
+    isUnderpaidMarket: market.isUnderpaid
   };
 };

@@ -166,7 +166,7 @@ const visibleIndustries = computed<IndustryTrendEntry[]>(() =>
 // seasonally adjusted; US series are BLS CES, which covers private employers
 // only and, for some industries, only a broader supersector.
 const basisNotes = computed<string[]>(() => {
-  if (currentCountry.value !== 'USA') return [t('insights.chart.ukBasisNote')];
+  if (currentCountry.value !== 'USA') {return [t('insights.chart.ukBasisNote')];}
 
   const shown = visibleIndustries.value.map((industry) => ({
     label: industry.label,

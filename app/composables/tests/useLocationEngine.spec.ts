@@ -25,7 +25,7 @@ vi.stubGlobal('useAnalytics', () => mockAnalytics);
 type MockJobListing = { category?: { label: string }; salary_max?: number };
 type MockJobsData = { results?: MockJobListing[] } | null;
 
-const mockAdzuna = {
+const mockMarket = {
   fetchJobs: vi.fn(),
   distributionData: { value: null as unknown },
   cachedGovIdCode: { value: null as string | null },
@@ -40,7 +40,7 @@ const mockAdzuna = {
   isUnderpaid: { value: false },
   hasJobsData: { value: false }
 };
-vi.stubGlobal('useJobs', () => mockAdzuna);
+vi.stubGlobal('useJobs', () => mockMarket);
 
 const mockMarketData = {
   matchedTitle: { value: '' },
@@ -87,7 +87,7 @@ vi.stubGlobal('watch', (source: unknown, cb: WatchCallback) => {
 const mockNavigateTo = vi.fn();
 vi.stubGlobal('navigateTo', mockNavigateTo);
 vi.stubGlobal(
-  'sanitizeAdzunaData',
+  'sanitizeMarketData',
   vi.fn(<T>(data: T): T => data)
 );
 // The real builder: the page and the server engine share it
@@ -128,7 +128,12 @@ type EngineResponse = {
     dataYear: number | null;
   };
   basis?: string;
-  live: { histogram: Record<number, number>; provider: string } | null;
+  live: {
+    histogram: Record<number, number>;
+    provider: string;
+    mean?: number | null;
+    count?: number;
+  } | null;
   score: null;
 };
 
@@ -182,11 +187,11 @@ describe('useLocationEngine', () => {
     mockMarketData.isGenericFallback.value = false;
     mockMarketData.resolving.value = false;
 
-    mockAdzuna.distributionData.value = null;
-    mockAdzuna.cachedGovIdCode.value = null;
-    mockAdzuna.jobsData.value = null;
-    mockAdzuna.histogramTotalCount.value = 0;
-    mockAdzuna.histogramBuckets.value = [];
+    mockMarket.distributionData.value = null;
+    mockMarket.cachedGovIdCode.value = null;
+    mockMarket.jobsData.value = null;
+    mockMarket.histogramTotalCount.value = 0;
+    mockMarket.histogramBuckets.value = [];
 
     engineResponse = {
       resolution: {
@@ -216,7 +221,7 @@ describe('useLocationEngine', () => {
       expect(engine.displayTitle.value).toBe('Software Engineer');
       expect(engine.country.value).toBe('UK');
       expect(engine.currencySymbol.value).toBe('£');
-      expect(mockAdzuna.fetchJobs).toHaveBeenCalled();
+      expect(mockMarket.fetchJobs).toHaveBeenCalled();
       expect(engineCall()).toEqual({
         title: 'Software Engineer',
         soc: undefined,
@@ -250,8 +255,8 @@ describe('useLocationEngine', () => {
     });
 
     it('uses an admin-verified code from the listings cache', async () => {
-      mockAdzuna.fetchJobs.mockImplementationOnce(async () => {
-        mockAdzuna.cachedGovIdCode.value = '2136';
+      mockMarket.fetchJobs.mockImplementationOnce(async () => {
+        mockMarket.cachedGovIdCode.value = '2136';
       });
       await useLocationEngine();
       expect(engineCall()).toMatchObject({ soc: '2136' });
@@ -259,7 +264,7 @@ describe('useLocationEngine', () => {
 
     it("prefers the user's own selection from the route", async () => {
       mockRoute.query = { gov_id: '2139' };
-      mockAdzuna.cachedGovIdCode.value = '2136';
+      mockMarket.cachedGovIdCode.value = '2136';
       await useLocationEngine();
       expect(engineCall()).toMatchObject({ soc: '2139' });
     });
@@ -274,7 +279,7 @@ describe('useLocationEngine', () => {
     it('forwards the category to fetchJobs', async () => {
       mockRoute.query = { category: 'it-jobs' };
       await useLocationEngine();
-      expect(mockAdzuna.fetchJobs).toHaveBeenCalledWith(
+      expect(mockMarket.fetchJobs).toHaveBeenCalledWith(
         'Software Engineer',
         '',
         'UK',
@@ -305,18 +310,35 @@ describe('useLocationEngine', () => {
 
   describe('engine response', () => {
     it('fills the histogram state from the live tier', async () => {
-      resolveEngine({ live: { histogram: { 40000: 6 }, provider: 'reed' } });
+      resolveEngine({
+        live: { histogram: { 40000: 6 }, mean: 41000, count: 6, provider: 'reed' }
+      });
       await useLocationEngine();
-      expect(mockAdzuna.distributionData.value).toEqual({
+      expect(mockMarket.distributionData.value).toEqual({
         histogram: { 40000: 6 },
+        mean: 41000,
+        count: 6,
         provider: 'reed'
       });
     });
 
-    it('clears the histogram state when the live tier is unavailable', async () => {
-      mockAdzuna.distributionData.value = { histogram: { 1: 1 }, provider: 'reed' };
+    it('leaves mean unset when the live tier has none', async () => {
+      resolveEngine({
+        live: { histogram: { 40000: 6 }, mean: null, count: 6, provider: 'jooble' }
+      });
       await useLocationEngine();
-      expect(mockAdzuna.distributionData.value).toBeNull();
+      expect(mockMarket.distributionData.value).toEqual({
+        histogram: { 40000: 6 },
+        count: 6,
+        provider: 'jooble'
+      });
+      expect(mockMarket.distributionData.value).not.toHaveProperty('mean', null);
+    });
+
+    it('clears the histogram state when the live tier is unavailable', async () => {
+      mockMarket.distributionData.value = { histogram: { 1: 1 }, provider: 'reed' };
+      await useLocationEngine();
+      expect(mockMarket.distributionData.value).toBeNull();
     });
 
     it('fills the identity state, preferring the official occupation title', async () => {
@@ -378,11 +400,11 @@ describe('useLocationEngine', () => {
       mockMarketData.matchedIdCode.value = 'stale';
       mockMarketData.isGenericFallback.value = true;
       mockMarketData.ambiguousMatches.value = [{}];
-      mockAdzuna.distributionData.value = { histogram: { 1: 1 }, provider: 'reed' };
+      mockMarket.distributionData.value = { histogram: { 1: 1 }, provider: 'reed' };
 
       const engine = await useLocationEngine();
 
-      expect(mockAdzuna.distributionData.value).toBeNull();
+      expect(mockMarket.distributionData.value).toBeNull();
       expect(mockMarketData.matchedTitle.value).toBe('');
       expect(mockMarketData.matchedIdCode.value).toBeUndefined();
       expect(mockMarketData.isGenericFallback.value).toBe(false);
@@ -496,15 +518,15 @@ describe('useLocationEngine', () => {
     });
 
     it('computes isAdminVerified and the listings category', async () => {
-      mockAdzuna.cachedGovIdCode.value = 'abc';
-      mockAdzuna.jobsData.value = { results: [{ category: { label: 'IT' } }] };
+      mockMarket.cachedGovIdCode.value = 'abc';
+      mockMarket.jobsData.value = { results: [{ category: { label: 'IT' } }] };
       const engine = await useLocationEngine();
       expect(engine.isAdminVerified.value).toBe(true);
       expect(engine.adzunaCategory.value).toBe('IT');
     });
 
     it('sorts listings by salary_max descending', async () => {
-      mockAdzuna.jobsData.value = { results: [{ salary_max: 100 }, { salary_max: 200 }] };
+      mockMarket.jobsData.value = { results: [{ salary_max: 100 }, { salary_max: 200 }] };
       const engine = await useLocationEngine();
       expect(engine.jobListings.value[0]?.salary_max).toBe(200);
     });
@@ -532,9 +554,9 @@ describe('useLocationEngine', () => {
     it('scores the UK with the regional all-roles median from the engine', async () => {
       mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
       mockRoute.query = { compare: '45000' };
-      mockAdzuna.jobsCount.value = 140;
-      mockAdzuna.meanSalary.value = 52000;
-      mockAdzuna.histogramBuckets.value = [{ value: 40000, count: 6 }];
+      mockMarket.jobsCount.value = 140;
+      mockMarket.meanSalary.value = 52000;
+      mockMarket.histogramBuckets.value = [{ value: 40000, count: 6 }];
       resolveEngine({
         baselines: {
           macroNational: percentiles(40911),
@@ -564,12 +586,12 @@ describe('useLocationEngine', () => {
         'London',
         expect.any(Function)
       );
-      mockAdzuna.jobsCount.value = 0;
-      mockAdzuna.meanSalary.value = 0;
+      mockMarket.jobsCount.value = 0;
+      mockMarket.meanSalary.value = 0;
     });
 
     it('scores from the live histogram alone', async () => {
-      mockAdzuna.histogramBuckets.value = [{ value: 40000, count: 6 }];
+      mockMarket.histogramBuckets.value = [{ value: 40000, count: 6 }];
       resolveEngine({ baselines: { macroNational: percentiles(40911) } });
       const engine = await useLocationEngine();
       expect(engine.mcaScore.value).toEqual({ formatted: true });

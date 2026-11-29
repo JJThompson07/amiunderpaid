@@ -36,32 +36,32 @@
 
 ## 3. Remove Adzuna & make Jooble the US provider
 
-- [ ] 3.1 `nuxt.config.ts` `runtimeConfig` (§9.1–9.2):
-  - Remove `adzunaAppId` and `adzunaAppKey`.
+- [x] 3.1 `nuxt.config.ts` `runtimeConfig` (§9.1–9.2):
+  - Remove `adzunaAppId` and `adzunaAppKey`. _(Done in 4.1: the Adzuna industry-trends sync still reads them until its rewrite.)_
   - Add secret `blsApiKey: process.env.BLS_API_KEY`.
   - Add `liveCachePrimaryTtlDays: Number(process.env.NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS) || 7` and `liveCacheFallbackTtlHours: Number(process.env.NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS) || 24`.
   - `.env.example`: remove `ADZUNA_APP_ID`/`ADZUNA_APP_KEY`; add `BLS_API_KEY` and the two optional TTL overrides with their defaults in comments.
-- [ ] 3.2 Shared types and sanitization:
+- [x] 3.2 Shared types and sanitization:
   - `shared/utils/market-data.ts`: `MarketDataProvider` = `'reed' | 'jooble'`; add `mean?: number` and `count?: number` to `SalaryDistributionResponse`; remove Adzuna comments.
   - `shared/utils/sanitize.ts` (+ `tests/sanitize.spec.ts`): rename `sanitizeAdzunaData` → `sanitizeMarketData`; add `redactCredentials(message)` stripping `app_id`, `app_key`, `api_key`, `registrationkey`, and `token` query params, plus a Jooble key in the `/api/<key>` path (§9.6), with a test per param.
   - Remove Adzuna comments from `shared/utils/math.ts`, `shared/utils/uk.ts`, `shared/utils/usa.ts`.
-- [ ] 3.3 Move `generateCacheKey` into `server/utils/marketCacheKey.ts` (+ `server/utils/tests/marketCacheKey.spec.ts`); update `server/api/admin/backfill-searches.post.ts` (+ `server/api/admin/tests/backfill-searches.spec.ts`) to import it and read `market_jobs_cache` / `market_distribution_cache`.
+- [x] 3.3 Move `generateCacheKey` into `server/utils/marketCacheKey.ts` (+ `server/utils/tests/marketCacheKey.spec.ts`); update `server/api/admin/backfill-searches.post.ts` (+ `server/api/admin/tests/backfill-searches.spec.ts`) to import it and read `market_jobs_cache` / `market_distribution_cache`.
 - [x] 3.4 ~~`server/utils/careerjet.ts`~~ Dropped with Careerjet (1.1).
-- [ ] 3.5 `server/utils/reed.ts` (+ `tests/reed.spec.ts`) and `server/utils/jooble.ts` (+ `tests/jooble.spec.ts`):
+- [x] 3.5 `server/utils/reed.ts` (+ `tests/reed.spec.ts`) and `server/utils/jooble.ts` (+ `tests/jooble.spec.ts`):
   - Both tag listings with `getIndustryByTag(category) ?? { label: 'Unknown', tag: 'unknown' }` instead of the hardcoded `'Unknown'`.
-  - Change the dev/E2E gate from `import.meta.dev` to `process.dev` (§9.5).
+  - ~~Change the dev/E2E gate from `import.meta.dev` to `process.dev` (§9.5).~~ Kept `import.meta.dev`: Nitro statically replaces both, and every other server handler uses `import.meta.dev`. CODE_STANDARDS §9.5 correction proposed in 6.3.
   - `jooble.ts` delegates filtering, IQR trimming, and histogram to `buildTieredJobResponse`.
   - Remove Adzuna comments.
-- [ ] 3.6 `server/utils/fallback.ts` (+ `tests/fallback.spec.ts`): `executeMarketFallback` runs only for `us` (Jooble); for `gb` it throws **503** (§9.4). `getMockFallbackJobs` / `getMockFallbackHistogram` include `mean` and `count` and accept `'reed' | 'jooble'`.
-- [ ] 3.7 `server/api/market-data/jobs.ts` (+ `tests/jobs.spec.ts`) and `server/api/market-data/salary.ts` (+ `tests/salary.spec.ts`):
+- [x] 3.6 `server/utils/fallback.ts` (+ `tests/fallback.spec.ts`): `executeMarketFallback` runs only for `us` (Jooble); for `gb` it throws **503** (§9.4). _(Implemented as `fetchRegionalMarketData`: the one regional provider, Reed for `gb` and Jooble for `us`; a provider error propagates and the endpoints turn it into the 503.)_ `getMockFallbackJobs` / `getMockFallbackHistogram` include `mean` and `count` and accept `'reed' | 'jooble'`.
+- [x] 3.7 `server/api/market-data/jobs.ts` (+ `tests/jobs.spec.ts`) and `server/api/market-data/salary.ts` (+ `tests/salary.spec.ts`):
   - Read/write `market_jobs_cache` and `market_distribution_cache`; treat `provider === 'adzuna'`, a missing `expiresAt`, a UK doc with `provider !== 'reed'`, or (in `salary.ts`) a doc where `typeof data.mean !== 'number' || typeof data.count !== 'number'` as a miss. The last guard catches any `{ histogram, provider }`-only doc, which would otherwise make `computeBenchmark` return no live percentile.
   - UK: Reed only. `count === 0` → empty Reed response cached for `liveCacheFallbackTtlHours`; Reed throws → 503 `'Market data temporarily unavailable.'`.
   - US: Jooble only (100 requests/day). `count === 0` → 200 with the empty Jooble response cached for `liveCacheFallbackTtlHours`, so the jobs page renders `NoData` with `noindex` instead of an error page; Jooble throws (incl. an exhausted daily limit) → 503, nothing cached.
   - Primary hits with listings cache for `liveCachePrimaryTtlDays` (default 7); remove the `adzuna_categories` lookup and the `cacheDays = 30` default.
   - `salary.ts` returns `{ histogram, mean, count, provider }`; `tryReuseJobsCacheHistogram` reuses fresh `market_jobs_cache` entries for both providers.
   - Tests: each TTL branch, each stale-provider miss, a distribution doc missing `mean`/`count` → miss, UK zero vs error, US Jooble listings → 7-day TTL, US zero → 200 empty, US throws → 503, salary reuse per provider (no second Jooble call), no provider name in any `statusMessage` (§9.3).
-- [ ] 3.8 Delete Adzuna server code:
-  - Delete `server/utils/adzuna.ts`, `server/utils/adzunaHistory.ts`, `server/utils/cacheReExpiry.ts`, `server/api/admin/adzuna-locations.get.ts`, `server/api/admin/re-expire-category-cache.post.ts`, and their tests in `server/utils/tests/` and `server/api/admin/tests/`.
+- [x] 3.8 Delete Adzuna server code:
+  - Delete `server/utils/adzuna.ts`, `server/utils/adzunaHistory.ts` _(deferred to 4.1: `industryTrendsSync.ts` and `industry-trends.ts` import it until their rewrite)_, `server/utils/cacheReExpiry.ts`, `server/api/admin/adzuna-locations.get.ts`, `server/api/admin/re-expire-category-cache.post.ts`, and their tests in `server/utils/tests/` and `server/api/admin/tests/`.
   - Remove `ADZUNA_LOCATION_MAP` from `server/constants/locations.ts` (+ `server/constants/tests/locations.spec.ts`).
   - `server/utils/cachePurge.ts` (+ test), `server/api/admin/seed.post.ts` (+ test), `server/api/admin/delete.post.ts` (+ test): `adzuna_*` collections → `market_jobs_cache` / `market_distribution_cache`; drop `adzuna_categories`.
   - `server/utils/tests/jobTiering.spec.ts`: replace the `'adzuna'` provider arguments with `'jooble'`.
@@ -76,6 +76,7 @@
   - `runIndustryTrendsSync(options)`: `Promise.allSettled`, lookup counts from `market_jobs_cache`, `invalidateIndustryTrendsCache()` on any write, `redactCredentials` on stored errors.
   - Errors: a 429/5xx from ONS or BLS, an ONS page with no `.xls`/`.xlsx` link, a workbook missing a CDID, and a BLS response missing one series each fail only that country, leave its docs untouched, and record `lastError`.
   - Tests (small fixture workbooks built with `xlsx` in the test, and a fixture BLS JSON): UK and US first-run backfill; dataset pages linking `.xls` and `.xlsx`; `(p)` month labels; manufacturing read from the EARN02 fixture; regular-pay subtraction; quiet day (`skipped: true`, no doc writes); new month → write + invalidation; `force: true`; each failure above; one country failing while the other writes; BLS `REQUEST_SUCCEEDED` with 15 of 16 series → failure; credential redaction.
+  - Carried over from 3.1/3.8: delete `server/utils/adzunaHistory.ts` (+ test) and remove `adzunaAppId`/`adzunaAppKey` from `runtimeConfig` once nothing imports or reads them.
 - [ ] 4.2 `server/api/cron/sync-trends.get.ts` (+ `server/api/cron/tests/sync-trends.spec.ts`): `verifyCronSecret(event)`, `runIndustryTrendsSync({ force: false })`, Resend summary only when a source wrote or failed (a failing email send doesn't fail the run). `vercel.json`: schedule `"0 3 2 * *"` → `"0 6 * * *"`.
 - [ ] 4.3 `server/api/admin/sync-trends.post.ts` (+ `server/api/admin/tests/sync-trends.spec.ts`): accept `{ force?: boolean }` (default `true` from the admin button) and return the per-source summary. Add `server/api/admin/sync-trends-status.get.ts` (+ `server/api/admin/tests/sync-trends-status.spec.ts`) returning `industry_trends_meta/{gb,us}`; admin auth as in the existing admin routes (§7), with a 401/403 test.
 - [ ] 4.4 Read `industry_trends` instead of `adzuna_industry_trends` in `server/api/market-data/industry-trends.ts`, `server/utils/industryTrendsCache.ts`, and `server/routes/sitemap.xml.ts` (each + test). The sitemap lists only `getIndustriesForCountry` for the host's country.

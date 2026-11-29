@@ -1,3 +1,4 @@
+import { MARKET_DISTRIBUTION_CACHE, MARKET_JOBS_CACHE } from './marketCachePolicy';
 import type { Firestore, Query } from 'firebase-admin/firestore';
 
 export type PurgeOptions = {
@@ -11,8 +12,7 @@ export type PurgeSummary = {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-// Legacy adzuna_jobs_cache/adzuna_distribution_cache docs predate the
-// expiresAt field. Their longest possible TTL (primary-provider cacheDays)
+// Legacy cache docs without an expiresAt field (from the old cache format). Their longest possible TTL (primary-provider cacheDays)
 // was 120 days, so timestamp < now-120d safely captures every legacy entry
 // without needing a compound query.
 const LEGACY_CACHE_TTL_DAYS = 120;
@@ -70,8 +70,8 @@ export const purgeExpiredCache = async (
 ): Promise<PurgeSummary> => {
   const now = options.now ?? new Date();
 
-  const deletedJobs = await purgeCacheCollection(db, 'adzuna_jobs_cache', now);
-  const deletedDistributions = await purgeCacheCollection(db, 'adzuna_distribution_cache', now);
+  const deletedJobs = await purgeCacheCollection(db, MARKET_JOBS_CACHE, now);
+  const deletedDistributions = await purgeCacheCollection(db, MARKET_DISTRIBUTION_CACHE, now);
 
   return {
     deletedJobs,

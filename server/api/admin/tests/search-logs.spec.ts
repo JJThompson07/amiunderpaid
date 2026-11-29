@@ -117,7 +117,7 @@ describe('Admin Search Logs Endpoint', () => {
               governmentAverage: 48000,
               searchSuccess: true,
               historical_fetched_MCA: true,
-              provider: 'adzuna',
+              provider: 'jooble',
               timestamp: { toDate: (): Date => new Date('2024-06-01T12:00:00Z') }
             })
           },

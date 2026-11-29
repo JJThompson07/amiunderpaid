@@ -4,6 +4,7 @@ import {
   getIndustriesForCountry,
   getIndustryByTag,
   INDUSTRIES,
+  listingCategory,
   normalizeIndustryCountry,
   resolveDroppedIndustryRedirect,
   resolveIndustryCountryGap
@@ -55,7 +56,9 @@ describe('industries', () => {
   it('uses unique tags, none of them also a dropped slug', () => {
     const tags = INDUSTRIES.map((i) => i.tag);
     expect(new Set(tags).size).toBe(tags.length);
-    for (const tag of tags) expect(DROPPED_INDUSTRY_REDIRECTS[tag]).toBeUndefined();
+    for (const tag of tags) {
+      expect(DROPPED_INDUSTRY_REDIRECTS[tag]).toBeUndefined();
+    }
   });
 
   it.each([
@@ -85,7 +88,9 @@ describe('industries', () => {
     expect(Object.keys(DROPPED_INDUSTRY_REDIRECTS)).toHaveLength(18);
     for (const target of Object.values(DROPPED_INDUSTRY_REDIRECTS)) {
       const tag = target.replace('/insights/industry-trends', '').replace(/^\//, '');
-      if (tag) expect(getIndustryByTag(tag)).not.toBeNull();
+      if (tag) {
+        expect(getIndustryByTag(tag)).not.toBeNull();
+      }
     }
   });
 
@@ -131,5 +136,16 @@ describe('industries', () => {
     expect(getIndustryByTag('made-up-jobs')).toBeNull();
     expect(getIndustryByTag(undefined)).toBeNull();
     expect(getIndustryByTag('')).toBeNull();
+  });
+});
+
+describe('listingCategory', () => {
+  it('tags a listing with the requested industry', () => {
+    expect(listingCategory('it-jobs')).toEqual({ label: 'IT & Communications', tag: 'it-jobs' });
+  });
+
+  it('tags a listing unknown when no or an unknown industry was requested', () => {
+    expect(listingCategory(undefined)).toEqual({ label: 'Unknown', tag: 'unknown' });
+    expect(listingCategory('sales-jobs')).toEqual({ label: 'Unknown', tag: 'unknown' });
   });
 });

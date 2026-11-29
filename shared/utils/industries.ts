@@ -202,8 +202,12 @@ export const normalizeIndustryCountry = (
   country: string | null | undefined
 ): IndustryCountry | null => {
   const value = country?.trim().toLowerCase();
-  if (value === 'gb' || value === 'uk') return 'gb';
-  if (value === 'us' || value === 'usa') return 'us';
+  if (value === 'gb' || value === 'uk') {
+    return 'gb';
+  }
+  if (value === 'us' || value === 'usa') {
+    return 'us';
+  }
   return null;
 };
 
@@ -214,7 +218,9 @@ export const getIndustriesForCountry = (
   country: string | null | undefined
 ): IndustryDefinition[] => {
   const normalized = normalizeIndustryCountry(country);
-  if (!normalized) return [];
+  if (!normalized) {
+    return [];
+  }
   return INDUSTRIES.filter((industry) => hasDataFor(industry, normalized));
 };
 
@@ -231,6 +237,16 @@ export const resolveIndustryCountryGap = (
 ): string | null => {
   const industry = getIndustryByTag(tag);
   const normalized = normalizeIndustryCountry(country);
-  if (!industry || !normalized) return null;
+  if (!industry || !normalized) {
+    return null;
+  }
   return hasDataFor(industry, normalized) ? null : HUB;
+};
+
+/** The category a provider listing carries: the requested industry, or `unknown` when none. */
+export const listingCategory = (tag: string | null | undefined): { label: string; tag: string } => {
+  const industry = getIndustryByTag(tag);
+  return industry
+    ? { label: industry.label, tag: industry.tag }
+    : { label: 'Unknown', tag: 'unknown' };
 };

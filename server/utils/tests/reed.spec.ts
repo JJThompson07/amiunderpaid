@@ -45,6 +45,19 @@ describe('Reed Utility', () => {
       expect(mapReedJobs({ totalResults: 0, results: [] }, 'full-time', 'permanent')).toEqual([]);
     });
 
+    it('tags listings with the requested industry, or unknown without one', () => {
+      const response: ReedJobResponse = { totalResults: 1, results: [buildReedJob()] };
+
+      expect(mapReedJobs(response, 'full-time', 'permanent', 'it-jobs')[0]?.category).toEqual({
+        label: 'IT & Communications',
+        tag: 'it-jobs'
+      });
+      expect(mapReedJobs(response, 'full-time', 'permanent')[0]?.category).toEqual({
+        label: 'Unknown',
+        tag: 'unknown'
+      });
+    });
+
     it('defaults null min/max salary to 0', () => {
       const response: ReedJobResponse = {
         totalResults: 1,

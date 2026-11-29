@@ -43,7 +43,7 @@ describe('buildTieredJobResponse', () => {
       buildJob({ id: 2, title: 'Developer' })
     ];
 
-    const result = buildTieredJobResponse(tier1, tier2, 'Developer', 'full-time', 'gb', 'adzuna');
+    const result = buildTieredJobResponse(tier1, tier2, 'Developer', 'full-time', 'gb', 'jooble');
 
     expect(result.results.map((j) => j.id)).toEqual([1]);
     expect(result.similarResults?.map((j) => j.id)).toEqual([2]);
@@ -91,11 +91,11 @@ describe('buildTieredJobResponse', () => {
     const tier1 = [buildJob({ id: 1, title: 'Developer', salary_min: 20000, salary_max: 22000 })]; // avg 21000
     const tier2 = [buildJob({ id: 2, title: 'Developer', salary_min: 40000, salary_max: 60000 })]; // avg 50000
 
-    const resultUs = buildTieredJobResponse(tier1, tier2, 'Developer', 'full-time', 'us', 'adzuna');
+    const resultUs = buildTieredJobResponse(tier1, tier2, 'Developer', 'full-time', 'us', 'jooble');
     // 21000 dropped under the $25k US floor -- mean is 50000 alone.
     expect(resultUs.mean).toBe(50000);
 
-    const resultGb = buildTieredJobResponse(tier1, tier2, 'Developer', 'full-time', 'gb', 'adzuna');
+    const resultGb = buildTieredJobResponse(tier1, tier2, 'Developer', 'full-time', 'gb', 'jooble');
     // Both retained under the £15k GB floor.
     expect(resultGb.mean).toBe(35500);
   });

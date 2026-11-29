@@ -59,7 +59,7 @@ describe('useJobs', () => {
       mean: 50000,
       count: 10,
       results: [{ title: 'Developer' }],
-      provider: 'adzuna'
+      provider: 'reed'
     });
     expect(composable.hasJobsData.value).toBe(true);
     expect(composable.meanSalary.value).toBe(50000);
@@ -245,7 +245,7 @@ describe('useJobs', () => {
     expect(composable.categories.value).toEqual([]);
   });
 
-  it('fetchCategories success applies sanitizeAdzunaData correctly', async () => {
+  it('fetchCategories success applies sanitizeMarketData correctly', async () => {
     mock$fetch.mockResolvedValueOnce({
       results: [
         {
@@ -297,10 +297,24 @@ describe('useJobs', () => {
     expect(composable.dataProvider.value).toBe('reed');
   });
 
-  it('dataProvider defaults to adzuna when neither source has a provider', () => {
+  it('dataProvider defaults to reed before any search', () => {
     stateCache.set('market_data_jobs', { value: null });
     stateCache.set('market_data_distribution', { value: null });
     const composable = useJobs();
-    expect(composable.dataProvider.value).toBe('adzuna');
+    expect(composable.dataProvider.value).toBe('reed');
+  });
+
+  it.each([
+    ['usa', 'jooble'],
+    ['us', 'jooble'],
+    ['gb', 'reed']
+  ])('defaults a provider-less %s response to %s', async (country, provider) => {
+    mock$fetch.mockResolvedValueOnce({ mean: 1, count: 1, results: [{ title: 'Nurse' }] });
+
+    const composable = useJobs();
+    await composable.fetchJobs('Nurse', '', country);
+
+    expect(composable.jobsData.value?.provider).toBe(provider);
+    expect(composable.dataProvider.value).toBe(provider);
   });
 });

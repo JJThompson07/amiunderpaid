@@ -1,5 +1,6 @@
 const ALLOWED_COLLECTIONS = [
-  'adzuna_jobs_cache',
+  'market_distribution_cache',
+  'market_jobs_cache',
   'reed_jobs_cache',
   // government benchmark datasets, deleted per country/year/period from the admin seeder
   'regional_salary_benchmarks',

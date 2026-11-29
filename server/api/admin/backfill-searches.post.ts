@@ -1,6 +1,7 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
-import { generateCacheKey } from '../../utils/adzuna';
+import { generateCacheKey } from '../../utils/marketCacheKey';
+import { MARKET_DISTRIBUTION_CACHE, MARKET_JOBS_CACHE } from '../../utils/marketCachePolicy';
 import { calculateUKBenchmarkScore } from '~~/shared/utils/uk';
 import { calculateUSABenchmarkScore } from '~~/shared/utils/usa';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
@@ -115,20 +116,15 @@ export default defineEventHandler(async (event) => {
           locationStr = '';
         }
 
-        const baseCacheKey = generateCacheKey(title, locationStr, countryCode);
-
-        // Fetch Histogram Cache
-        const histCacheDoc = await db
-          .collection('adzuna_distribution_cache')
-          .doc(baseCacheKey)
-          .get();
-        const histData = histCacheDoc.exists ? histCacheDoc.data()?.data?.histogram || {} : {};
-
-        // Fetch Jobs Cache (default 5 results)
+        // The same document id jobs.ts and salary.ts write (one key for both caches)
         const jobType = data.schedule === 'part-time' ? 'part-time' : 'full-time';
         const contractType = data.contract === 'contract' ? 'contract' : 'permanent';
-        const jobsCacheKey = `${baseCacheKey}-${jobType}-${contractType}-10`;
-        const jobsCacheDoc = await db.collection('adzuna_jobs_cache').doc(jobsCacheKey).get();
+        const cacheKey = `${generateCacheKey(title, locationStr, countryCode)}-${jobType}-${contractType}`;
+
+        const histCacheDoc = await db.collection(MARKET_DISTRIBUTION_CACHE).doc(cacheKey).get();
+        const histData = histCacheDoc.exists ? histCacheDoc.data()?.data?.histogram || {} : {};
+
+        const jobsCacheDoc = await db.collection(MARKET_JOBS_CACHE).doc(cacheKey).get();
 
         let marketAverage: number | null = null;
         let jobsCount = 0;

@@ -85,7 +85,7 @@ const fetchWithRetry = async <T>(
   attempt = 0
 ): Promise<T> => {
   try {
-    return await $fetch<T>(url, { params });
+    return (await $fetch<T>(url, { params })) as T;
   } catch (e) {
     if (isRetryableAdzunaError(e) && attempt < RETRY_DELAYS_MS.length) {
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
