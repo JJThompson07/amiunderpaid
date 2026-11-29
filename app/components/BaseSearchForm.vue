@@ -112,9 +112,7 @@
       </form>
     </div>
 
-    <div
-      v-if="mode === 'salary' || mode === 'jobs'"
-      class="flex flex-wrap justify-between items-center px-4 py-3 mt-1 gap-y-3">
+    <div class="flex flex-wrap justify-between items-center px-4 py-3 mt-1 gap-y-3">
       <a
         :href="switchSiteUrl"
         class="text-sm font-medium text-slate-500 hover:text-primary-600 transition-colors flex items-center gap-1 group">
