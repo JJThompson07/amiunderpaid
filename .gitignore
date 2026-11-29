@@ -32,3 +32,6 @@ playwright-report/
 test-results/
 .vercel
 .env*
+
+# Local post-merge checklist (not shared)
+FEATURE_STEPS.md
