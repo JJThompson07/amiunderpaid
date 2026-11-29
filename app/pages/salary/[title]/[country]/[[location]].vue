@@ -344,13 +344,12 @@ const recruiterSectionTitle = computed(() => {
 
 const getFloatingButtonText = (card: RecruiterCard): string => {
   const base = card.buttonText || 'Contact Us';
-  const incentive = route.path.includes('/benchmark') ? 'candidates' : 'roles';
   const loc = location.value || country.value || 'their location';
 
   return base
     .replace(/{location}/gi, loc)
     .replace(/{agency}/gi, card.agencyName || 'our agency')
-    .replace(/{incentive}/gi, incentive);
+    .replace(/{incentive}/gi, 'roles');
 };
 
 // Modal State Logic
