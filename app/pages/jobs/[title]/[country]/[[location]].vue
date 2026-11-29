@@ -187,7 +187,7 @@ const {
 // useRoute() internally, and calling it after a composable's own internal
 // `await useAsyncData(...)` loses Nuxt's async instance context (only a
 // page/component's top-level <script setup> keeps that across awaits) --
-// mirrors the salary/benchmark pages' established pattern.
+// mirrors the salary page's established pattern.
 const { recruiterCards } = await useRecruiterCards(
   location,
   location,
@@ -198,7 +198,7 @@ const { recruiterCards } = await useRecruiterCards(
 
 const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
-// Mirrors the provider-attribution link on the salary/benchmark results pages.
+// Mirrors the provider-attribution link on the salary results page.
 const providerHref = computed<string>(() => {
   if (dataProvider.value === 'reed') {
     return 'https://www.reed.co.uk';
