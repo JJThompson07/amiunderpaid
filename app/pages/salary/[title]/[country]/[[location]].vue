@@ -50,7 +50,8 @@
           :user-salary="userSalary"
           :currency-symbol="currencySymbol"
           :matched-title="matchedTitle"
-          :location="location" />
+          :location="location"
+          :regional-basis="regionalBasis" />
       </div>
 
       <!-- 3. Take Action / Basic Recruiters Grid -->
@@ -308,6 +309,7 @@ const {
   marketAverage,
   marketLow,
   marketHigh,
+  regionalBasis,
   jobListings,
   histogramBuckets,
   histogramRange,

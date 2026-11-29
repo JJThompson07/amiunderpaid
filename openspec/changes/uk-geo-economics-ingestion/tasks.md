@@ -44,8 +44,9 @@ _Pre-flight results (2026-11-29, read-only):_
 
 ## 5. UI honesty for estimated figures (UK results page)
 
-- [ ] 5.1 Pass `basis` through `useLocationEngine` (new return field `regionalBasis`) and update its spec.
-- [ ] 5.2 Where the results page shows the regional figure (`app/components/Section/UKComparison.vue`, the regional block of the government comparison card), show an "Estimated from published regional data" note when `regionalBasis` is `regional-estimated` or `regional-parent`. Add i18n keys in both `i18n/locales/en-GB/*.json` and `en-US` (§6). USA pages are unaffected; the field is absent for USA.
+- [x] 5.1 Pass `basis` through `useLocationEngine` (new return field `regionalBasis`) and update its spec.
+- [x] 5.2 Where the results page shows the regional figure (`app/components/Section/UKComparison.vue`, the regional block of the government comparison card), show an "Estimated from published regional data" note when `regionalBasis` is `regional-estimated` or `regional-parent`. Add i18n keys in both `i18n/locales/en-GB/*.json` and `en-US` (§6). USA pages are unaffected; the field is absent for USA.
+  - _Implementation:_ `UKComparison.vue` turned out to be rendered nowhere, and the government comparison card shows only the national figure. The regional figure reaches users through the MCA score's "Role Benchmark" (micro) row in `app/components/Section/Score/Mca.vue`, so the note is appended to that row's description (`mca.breakdowns.micro.estimated`, both locales) via a new `regionalBasis` prop from the results page.
 
 ## 6. Economics ingestion
 

@@ -98,7 +98,7 @@
               :percentile="verdict.microPercentile"
               mca
               :label="$t('mca.breakdowns.micro.label')"
-              :description="$t('mca.breakdowns.micro.description')" />
+              :description="microDescription" />
 
             <AmIChartRange
               :percentile="verdict.macroPercentile"
@@ -134,6 +134,7 @@ import { ChevronDown } from 'lucide-vue-next'; // 👈 Added the icon import
 import { useI18n } from 'vue-i18n';
 import type { PropType } from 'vue';
 import type { McaUiData } from '~~/shared/utils/formatter';
+import type { RegionalBasis } from '../../../../server/utils/engine/types';
 
 const { t } = useI18n();
 
@@ -142,8 +143,21 @@ const props = defineProps({
     type: Object as PropType<McaUiData | null>,
     required: false,
     default: null
+  },
+  // UK only: how the regional occupation figure was derived (openspec uk-geo-economics-ingestion)
+  regionalBasis: {
+    type: String as PropType<RegionalBasis | null>,
+    default: null
   }
 });
+
+// A figure the engine estimated (from a regional mean or the parent occupation group) says so
+const ESTIMATED_BASES: RegionalBasis[] = ['regional-estimated', 'regional-parent'];
+const microDescription = computed(() =>
+  props.regionalBasis && ESTIMATED_BASES.includes(props.regionalBasis)
+    ? `${t('mca.breakdowns.micro.description')}. ${t('mca.breakdowns.micro.estimated')}`
+    : t('mca.breakdowns.micro.description')
+);
 
 // UI State
 const showBreakdown = ref(false); // 👈 Controls the accordion
