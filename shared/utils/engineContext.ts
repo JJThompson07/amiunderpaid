@@ -3,7 +3,7 @@
 // ==========================================
 // The one place the scorers' EngineContext is built from engine baselines. The server engine
 // (server/utils/engine/computeBenchmark.ts) and the results page (useLocationEngine, which
-// rescores client-side as the salary slider moves) both call this, so they can't drift apart.
+// re-scores client-side as the salary slider moves) both call this, so they can't drift apart.
 import type { EngineContext, HistogramBucket, PercentileData } from './types';
 
 export type ContextBaselines = {

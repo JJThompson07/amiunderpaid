@@ -273,7 +273,9 @@ describe('resolveRole', () => {
     });
 
     it('returns generic when neither index has a hit', async () => {
-      await expect(resolveRole({ country: 'UK', title: 'Asdfgh' })).resolves.toMatchObject({
+      await expect(
+        resolveRole({ country: 'UK', title: 'Unmatched Gibberish Role' })
+      ).resolves.toMatchObject({
         method: 'generic',
         soc: null,
         title: GENERIC_TITLE
@@ -318,7 +320,9 @@ describe('resolveRole', () => {
     });
 
     it('returns generic with no hit', async () => {
-      await expect(resolveRole({ country: 'USA', title: 'Asdfgh' })).resolves.toMatchObject({
+      await expect(
+        resolveRole({ country: 'USA', title: 'Unmatched Gibberish Role' })
+      ).resolves.toMatchObject({
         method: 'generic'
       });
     });

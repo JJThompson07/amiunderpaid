@@ -241,7 +241,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     () => adzuna.jobsData.value?.results?.[0]?.category?.label
   );
 
-  // Scored client-side so the salary slider rescores without a refetch (design D6), from the
+  // Scored client-side so the salary slider re-scores without a refetch (design D6), from the
   // same context builder the server engine uses
   const mcaScore = computed(() => {
     if (!baselines.value) {
