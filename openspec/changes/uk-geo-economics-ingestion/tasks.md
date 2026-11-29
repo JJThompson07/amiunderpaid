@@ -57,9 +57,9 @@ _Pre-flight results (2026-11-29, read-only):_
   - Tests: `server/api/cron/tests/sync-economics.spec.ts`, covering 401, both succeed, one fails and the email-send failure not failing the run.
 - [x] 6.3 Add `{ "path": "/api/cron/sync-economics", "schedule": "0 5 20 * *" }` to `vercel.json`.
 - [x] 6.4 `firestore.rules`: add `uk_regional_occupation_benchmarks` (Table 15's own collection, design D1), `uk_economic_indicators` and `uk_rents` as `allow read, write: if false` (server-only). Add a rules test case in the existing rules test suite.
-- [ ] 6.5 `server/utils/economics.ts`: `getGeoEconomics(location)` per design D5, with the 6h bounded cache.
+- [x] 6.5 `server/utils/economics.ts`: `getGeoEconomics(location)` per design D5, with the 6h bounded cache.
   - Tests: `server/utils/tests/economics.spec.ts`, covering LAD, CTYUA and region rent fallback, missing CPIH, an unresolvable location and cache behaviour.
-- [ ] 6.6 `app/pages/admin/admin-actions.vue`: show each source's `updatedAt` / `lastError`, and add a "Run economics sync now" button through a new admin endpoint `server/api/admin/sync-economics.post.ts` (`verifyAdmin`, + test).
+- [x] 6.6 `app/pages/admin/admin-actions.vue`: show each source's `updatedAt` / `lastError`, and add a "Run economics sync now" button through a new admin endpoint `server/api/admin/sync-economics.post.ts` (`verifyAdmin`, + test). _The status is read through a second endpoint, `server/api/admin/economics-status.get.ts` (`verifyAdmin`, + test), since both metadata docs are server-only in the rules._
 - [ ] 6.7 After deploy, trigger one sync from the admin page and verify `uk_economic_indicators/cpih.latest` matches the ONS figure. On 2026-11-10 the latest CPIH index was Sep 2026 = 144.0. Also verify the `uk_rents` doc count.
 
 ## 7. Verification

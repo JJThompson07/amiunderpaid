@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Docs by "collection/id"; getAll returns snapshots in the order asked, like Firestore
+let docs: Record<string, Record<string, unknown>> = {};
+let failWith: unknown = null;
+const getAll = vi.fn(async (...refs: { path: string }[]): Promise<unknown[]> => {
+  if (failWith) {
+    throw failWith;
+  }
+  return refs.map((ref) => ({ exists: ref.path in docs, data: () => docs[ref.path] }));
+});
+vi.mock('../firebase', () => ({
+  useAdminFirestore: (): unknown => ({
+    collection: (name: string) => ({ doc: (id: string) => ({ path: `${name}/${id}` }) }),
+    getAll
+  })
+}));
+
+const {
+  ECONOMICS_CACHE_MAX_ENTRIES,
+  ECONOMICS_CACHE_TTL_MS,
+  clearEconomicsCache,
+  economicsCacheSize,
+  getGeoEconomics
+} = await import('../economics');
+
+const cpih = {
+  latest: { month: '2026-10', index: 144.6 },
+  annualChangePct: 3.7,
+  series: []
+};
+const rent = (gss: string, name: string, average: number): Record<string, unknown> => ({
+  gss,
+  name,
+  month: '2026-10',
+  average,
+  annualChangePct: 2.1
+});
+
+describe('getGeoEconomics', () => {
+  beforeEach(() => {
+    docs = {
+      'uk_economic_indicators/cpih': cpih,
+      'uk_rents/E12000005': rent('E12000005', 'West Midlands', 1050),
+      'uk_rents/K02000001': rent('K02000001', 'United Kingdom', 1411)
+    };
+    failWith = null;
+    clearEconomicsCache();
+    getAll.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("uses the local authority's own rent when it has one", async () => {
+    docs['uk_rents/E07000222'] = rent('E07000222', 'Warwick', 1295);
+
+    const result = await getGeoEconomics('CV34 4AB');
+
+    expect(result).toEqual({
+      location: expect.objectContaining({ gss: 'E07000222', regionName: 'West Midlands' }),
+      cpih: { month: '2026-10', index: 144.6, annualChangePct: 3.7 },
+      rent: {
+        month: '2026-10',
+        average: 1295,
+        annualChangePct: 2.1,
+        gss: 'E07000222',
+        name: 'Warwick',
+        level: 'lad'
+      },
+      sources: expect.arrayContaining(['ONS Price Index of Private Rents (PIPR)'])
+    });
+    // CPIH, then the district, its county and its region, in one read
+    expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
+      'uk_economic_indicators/cpih',
+      'uk_rents/E07000222',
+      'uk_rents/E10000031',
+      'uk_rents/E12000005'
+    ]);
+  });
+
+  it('falls back to the upper-tier area', async () => {
+    docs['uk_rents/E10000031'] = rent('E10000031', 'Warwickshire', 1200);
+    await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
+      rent: { gss: 'E10000031', level: 'ctyua' }
+    });
+  });
+
+  it("falls back to the region when the district has no figure (the spec's scenario)", async () => {
+    await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
+      rent: { gss: 'E12000005', average: 1050, level: 'region' }
+    });
+  });
+
+  it('gives a county the region figure, since PIPR publishes no counties', async () => {
+    await expect(getGeoEconomics('Warwickshire')).resolves.toMatchObject({
+      location: { level: 'ctyua' },
+      rent: { gss: 'E12000005', level: 'region' }
+    });
+  });
+
+  it("asks a unitary authority's own code once", async () => {
+    await getGeoEconomics('Darlington');
+    expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
+      'uk_economic_indicators/cpih',
+      'uk_rents/E06000005',
+      'uk_rents/E12000001'
+    ]);
+  });
+
+  it('reads a country-level place by its own code', async () => {
+    await expect(getGeoEconomics('United Kingdom')).resolves.toMatchObject({
+      rent: { gss: 'K02000001', level: 'country' }
+    });
+  });
+
+  it('labels a metropolitan county figure by its region', async () => {
+    await expect(getGeoEconomics('West Midlands Met County')).resolves.toMatchObject({
+      rent: { gss: 'E12000005', level: 'region' }
+    });
+  });
+
+  it('returns a null rent when no area has one', async () => {
+    await expect(getGeoEconomics('Belfast')).resolves.toMatchObject({
+      location: { gss: 'N09000003', regionGss: 'N92000002' },
+      rent: null
+    });
+  });
+
+  it('returns a null CPIH before the first sync', async () => {
+    delete docs['uk_economic_indicators/cpih'];
+    await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({ cpih: null });
+  });
+
+  it('defaults a missing annual change to null', async () => {
+    docs['uk_economic_indicators/cpih'] = { latest: cpih.latest };
+    docs['uk_rents/E12000005'] = {
+      ...rent('E12000005', 'West Midlands', 1050),
+      annualChangePct: undefined
+    };
+    await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
+      cpih: { annualChangePct: null },
+      rent: { annualChangePct: null }
+    });
+  });
+
+  it('returns null for an unresolvable location without reading Firestore', async () => {
+    await expect(getGeoEconomics('Atlantis')).resolves.toBeNull();
+    expect(getAll).not.toHaveBeenCalled();
+  });
+
+  describe('cache', () => {
+    it('serves a repeat request from memory', async () => {
+      await getGeoEconomics('Warwick');
+      await getGeoEconomics('warwick');
+      expect(getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads after the TTL', async () => {
+      vi.useFakeTimers();
+      await getGeoEconomics('Warwick');
+      vi.advanceTimersByTime(ECONOMICS_CACHE_TTL_MS - 1);
+      await getGeoEconomics('Warwick');
+      expect(getAll).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1);
+      await getGeoEconomics('Warwick');
+      expect(getAll).toHaveBeenCalledTimes(2);
+      // the expired entry was swept on write
+      expect(economicsCacheSize()).toBe(1);
+    });
+
+    it('never holds more than the maximum entry count', async () => {
+      const outcodes = Object.keys((await import('../../../shared/data/uk-geo.json')).outcodes);
+      for (const outcode of outcodes.slice(0, ECONOMICS_CACHE_MAX_ENTRIES + 5)) {
+        await getGeoEconomics(outcode);
+      }
+      expect(economicsCacheSize()).toBeLessThanOrEqual(ECONOMICS_CACHE_MAX_ENTRIES);
+    });
+
+    it('throws a Firestore failure and does not cache it', async () => {
+      failWith = new Error('firestore down');
+      await expect(getGeoEconomics('Warwick')).rejects.toThrow('firestore down');
+      expect(economicsCacheSize()).toBe(0);
+    });
+  });
+});
