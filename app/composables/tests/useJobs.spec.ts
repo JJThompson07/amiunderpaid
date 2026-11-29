@@ -193,18 +193,14 @@ describe('useJobs', () => {
     expect(composable.cachedGovIdCode.value).toBe(undefined);
   });
 
-  it('fetchHistogram success populates distributionData', async () => {
-    mock$fetch.mockResolvedValueOnce({
-      histogram: { 10000: 5, 20000: 10 }
-    });
-
+  // distributionData is filled by useLocationEngine from the benchmark engine's live tier
+  it('derives histogram figures from distributionData', () => {
     const composable = useJobs();
-    await composable.fetchHistogram('Developer', 'London', 'gb');
+    composable.distributionData.value = {
+      histogram: { 20000: 10, 10000: 5 },
+      provider: 'reed'
+    };
 
-    expect(composable.distributionData.value).toEqual({
-      histogram: { '10000': 5, '20000': 10 },
-      provider: 'adzuna'
-    });
     expect(composable.hasDistributionData.value).toBe(true);
     expect(composable.histogramBuckets.value).toEqual([
       { value: 10000, count: 5 },
@@ -215,39 +211,10 @@ describe('useJobs', () => {
     expect(composable.histogramTotalCount.value).toBe(15);
   });
 
-  it('fetchHistogram passes an explicit category when provided', async () => {
-    mock$fetch.mockResolvedValueOnce({ histogram: {} });
+  it('has empty histogram figures without distributionData', () => {
     const composable = useJobs();
-    await composable.fetchHistogram(
-      'Developer',
-      'London',
-      'gb',
-      'full-time',
-      'permanent',
-      undefined,
-      'it-jobs'
-    );
+    composable.distributionData.value = null;
 
-    expect(mock$fetch).toHaveBeenCalledWith('/api/market-data/salary', {
-      params: {
-        title: 'Developer',
-        location: 'London',
-        country: 'gb',
-        jobType: 'full-time',
-        contractType: 'permanent',
-        devProvider: undefined,
-        category: 'it-jobs'
-      }
-    });
-  });
-
-  it('fetchHistogram error clears distributionData and returns early for range', async () => {
-    mock$fetch.mockRejectedValueOnce(new Error('Failed'));
-
-    const composable = useJobs();
-    await composable.fetchHistogram('Developer', 'London', 'gb');
-
-    expect(composable.distributionData.value).toBe(null);
     expect(composable.hasDistributionData.value).toBe(false);
     expect(composable.histogramRange.value).toBe(0);
     expect(composable.histogramMaxCount.value).toBe(1);

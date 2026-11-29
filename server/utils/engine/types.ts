@@ -1,0 +1,91 @@
+// Types for the server-side benchmark engine (openspec server-side-mca-engine). The engine assembles
+// the scorers' EngineContext in one place so the results page and the API can't drift apart.
+import type { BenchmarkResult, HistogramBucket, PercentileData } from '~~/shared/utils/types';
+import type { MarketDataProvider } from '~~/shared/utils/market-data';
+
+export type EngineCountry = 'UK' | 'USA';
+
+/** How a role was resolved to an occupation code, cheapest first (design D2). */
+export type ResolutionMethod = 'soc' | 'synonym' | 'fuzzy' | 'generic';
+
+// Fixed signals for the API and the ambiguity modal, not probabilities (design D2)
+export const RESOLUTION_CONFIDENCE = {
+  soc: 1,
+  synonym: 0.95,
+  fuzzyGroupMatch: 0.8,
+  fuzzy: 0.6,
+  generic: 0
+} as const;
+
+export const MAX_ALTERNATIVES = 5;
+
+export type RoleAlternative = {
+  soc: string;
+  /** The matched job title (or occupation group name when no title is known). */
+  title: string;
+  /** The occupation group's name. */
+  group: string | null;
+};
+
+export type RoleResolution = {
+  soc: string | null;
+  title: string;
+  method: ResolutionMethod;
+  confidence: number;
+  alternatives: RoleAlternative[];
+};
+
+export type ResolveRoleInput = {
+  country: EngineCountry;
+  title?: string | null;
+  soc?: string | null;
+};
+
+export type MacroBaselines = {
+  macroNational: PercentileData | null;
+  macroRegional: PercentileData | null;
+  dataYear: number | null;
+};
+
+export type MicroBaselines = {
+  microNational: PercentileData | null;
+  microRegional: PercentileData | null;
+  /** The national record's official occupation title, e.g. "Programmers and software development professionals". */
+  officialTitle: string | null;
+  dataYear: number | null;
+};
+
+export type Baselines = {
+  macroNational: PercentileData | null;
+  macroRegional: PercentileData | null;
+  microNational: PercentileData | null;
+  microRegional: PercentileData | null;
+  officialTitle: string | null;
+  dataYear: number | null;
+};
+
+export type LiveTier = {
+  histogram: Record<number, number>;
+  buckets: HistogramBucket[];
+  provider: MarketDataProvider;
+  count: number;
+  /** Null until `/api/market-data/salary` returns a mean (remove-adzuna-official-industry-trends). */
+  mean: number | null;
+};
+
+export type EngineInput = ResolveRoleInput & {
+  location?: string | null;
+  salary?: number | null;
+  jobType?: string | null;
+  contractType?: string | null;
+  category?: string | null;
+  /** Dev/e2e-only provider override, forwarded to the live tier exactly as the page sends it. */
+  devProvider?: string | null;
+};
+
+export type EngineOutput = {
+  resolution: RoleResolution;
+  baselines: Baselines;
+  live: LiveTier | null;
+  score: BenchmarkResult | null;
+};

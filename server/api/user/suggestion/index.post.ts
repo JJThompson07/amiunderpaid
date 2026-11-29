@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
     if (!existingQuery.empty && existingQuery.docs[0]) {
       const docId = existingQuery.docs[0].id;
       const currentCount = existingQuery.docs[0].data().count || 1;
-      await suggestionsRef.doc(docId).update({ count: currentCount + 1 });
+      await suggestionsRef.doc(docId).update({ count: currentCount + 1, source: 'user' });
     } else {
       await suggestionsRef.add({
         search_term: cleanSearchTerm,
@@ -36,6 +36,8 @@ export default defineEventHandler(async (event) => {
         country: countryCode,
         count: 1,
         status: 'pending',
+        // a user-submitted correction ('site' and 'api' come from the other writers)
+        source: 'user',
         created_at: new Date().toISOString()
       });
     }

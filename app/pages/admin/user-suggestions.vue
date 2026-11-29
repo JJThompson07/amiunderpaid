@@ -30,6 +30,21 @@
             <span class="text-sm font-mono text-slate-500">{{ value }}</span>
           </template>
 
+          <!-- docs written before suggestions recorded a source are results-page matches -->
+          <template #source="{ value }">
+            <span
+              class="inline-flex px-2 py-0.5 text-xs font-bold rounded-full"
+              :class="
+                value === 'user'
+                  ? 'bg-primary-50 text-primary-700'
+                  : value === 'api'
+                    ? 'bg-amber-50 text-amber-700'
+                    : 'bg-slate-100 text-slate-600'
+              ">
+              {{ value || 'site' }}
+            </span>
+          </template>
+
           <template #target_id_code="{ value }">
             <span class="text-sm font-mono text-slate-500">{{ value }}</span>
           </template>
@@ -74,6 +89,8 @@ type Suggestion = {
   country: string;
   count: number;
   status: string;
+  // absent on docs written before the field existed
+  source?: 'site' | 'user' | 'api';
 };
 
 // AmITable's slot-scoped `row` is typed Record<string, unknown> (it's a
@@ -94,6 +111,7 @@ const tableColumns = [
   { key: 'search_term', label: 'User Searched For', class: 'w-1/4' },
   { key: 'target_group_name', label: 'Mapped To (Target Group)' },
   { key: 'country', label: 'Country', class: 'w-24' },
+  { key: 'source', label: 'Source', class: 'w-24' },
   { key: 'target_id_code', label: 'Code', class: 'w-24' },
   { key: 'count', label: 'Requests', class: 'w-24 text-center', cellClass: 'text-center' },
   { key: 'actions', label: 'Actions', class: 'w-48 text-right', cellClass: 'text-right' }

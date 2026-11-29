@@ -63,7 +63,8 @@ describe('user suggestion endpoint', () => {
         search_term: 'software engineer',
         country: 'UK',
         count: 1,
-        status: 'pending'
+        status: 'pending',
+        source: 'user'
       })
     );
   });
@@ -91,7 +92,7 @@ describe('user suggestion endpoint', () => {
     const res = await handler(event);
 
     expect(res).toEqual({ success: true });
-    expect(mockDocUpdate).toHaveBeenCalledWith({ count: 5 });
+    expect(mockDocUpdate).toHaveBeenCalledWith({ count: 5, source: 'user' });
     expect(mockAdd).not.toHaveBeenCalled();
   });
 
