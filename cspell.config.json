@@ -111,6 +111,14 @@
     "cellspacing",
     "tiering",
     "emea",
-    "strippable"
+    "strippable",
+    "Geoportal",
+    "GEOPORTAL",
+    "outcode",
+    "outcodes",
+    "Outcodes",
+    "codepo",
+    "defval",
+    "CTYUA"
   ]
 }
