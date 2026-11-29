@@ -55,8 +55,8 @@ const getKey = getKeySpy.mock.calls[0]![0] as (...args: unknown[]) => string;
 
 const NOW = Date.now();
 const DAY = 86_400_000;
-const future = { toMillis: () => NOW + DAY };
-const past = { toMillis: () => NOW - 1 };
+const future = { toMillis: (): number => NOW + DAY };
+const past = { toMillis: (): number => NOW - 1 };
 
 type MockDoc = { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
 
@@ -85,7 +85,7 @@ describe('market-data salary endpoint', () => {
     distributionDoc = emptyDoc();
     jobsDoc = emptyDoc();
     collectionSpy = vi.fn((name: string) => ({
-      doc: () => (name === 'market_jobs_cache' ? jobsDoc : distributionDoc)
+      doc: (): MockDoc => (name === 'market_jobs_cache' ? jobsDoc : distributionDoc)
     }));
     useAdminFirestoreMock.mockReturnValue({ collection: collectionSpy });
     getQueryMock.mockReturnValue({ title: 'Engineer', country: 'gb' });

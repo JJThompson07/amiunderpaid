@@ -53,8 +53,8 @@ const getKey = getKeySpy.mock.calls[0]![0] as (...args: unknown[]) => string;
 
 const NOW = Date.now();
 const DAY = 86_400_000;
-const future = { toMillis: () => NOW + DAY };
-const past = { toMillis: () => NOW - 1 };
+const future = { toMillis: (): number => NOW + DAY };
+const past = { toMillis: (): number => NOW - 1 };
 
 describe('market-data jobs endpoint', () => {
   let cacheDoc: { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
