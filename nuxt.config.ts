@@ -163,6 +163,9 @@ export default defineNuxtConfig({
     reedApiKey: process.env.REED_API_KEY,
     joobleApiKey: process.env.JOOBLE_API_KEY,
     algoliaApplicationId: process.env.ALGOLIA_APPLICATION_ID,
+    // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
+    // it never needs the admin key)
+    algoliaSearchApiKey: process.env.ALGOLIA_SEARCH_API_KEY,
     algoliaAdminApiKey:
       process.env.ALGOLIA_ADMIN_KEY ||
       process.env.ALGOLIA_ADMIN_API_KEY ||

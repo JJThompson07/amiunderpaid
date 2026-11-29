@@ -18,8 +18,9 @@ vi.stubGlobal('getQuery', getQueryMock);
 const mockGet = vi.fn();
 const mockWhere = vi.fn(() => ({ get: mockGet }));
 const mockCollection = vi.fn(() => ({ where: mockWhere }));
-vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: vi.fn(() => ({ collection: mockCollection }))
+// the handler reaches Firestore through the engine's shared synonym lookup
+vi.mock('../../../utils/firebase', () => ({
+  useAdminFirestore: vi.fn(() => ({ collection: mockCollection }))
 }));
 
 describe('engine match-title endpoint', () => {
@@ -80,6 +81,13 @@ describe('engine match-title endpoint', () => {
 
   it('wraps a Firestore failure in a 500', async () => {
     mockGet.mockRejectedValueOnce(new Error('firestore down'));
+    const event = {} as unknown as H3Event;
+
+    await expect(handler(event)).rejects.toThrow('Failed to match title');
+  });
+
+  it('wraps a non-Error failure in a 500 too', async () => {
+    mockGet.mockRejectedValueOnce('boom');
     const event = {} as unknown as H3Event;
 
     await expect(handler(event)).rejects.toThrow('Failed to match title');

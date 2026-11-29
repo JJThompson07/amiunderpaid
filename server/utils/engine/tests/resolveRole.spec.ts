@@ -1,0 +1,363 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Firestore: uk_job_groups / usa_job_groups, by doc id and by `titles` array-contains
+const docGet = vi.fn();
+const whereGet = vi.fn();
+const where = vi.fn(() => ({ get: whereGet }));
+const doc = vi.fn(() => ({ get: docGet }));
+const collection = vi.fn(() => ({ doc, where }));
+vi.mock('../../firebase', () => ({ useAdminFirestore: (): unknown => ({ collection }) }));
+
+// Algolia: one search mock per index
+const jobTitlesSearch = vi.fn();
+const benchmarksSearch = vi.fn();
+const initIndex = vi.fn((name: string) => ({
+  search: name === 'job_titles' ? jobTitlesSearch : benchmarksSearch
+}));
+const algoliasearch = vi.fn(() => ({ initIndex }));
+vi.mock('algoliasearch', () => ({ default: algoliasearch }));
+
+const runtimeConfig = { algoliaApplicationId: 'app', algoliaSearchApiKey: 'search-key' };
+vi.stubGlobal('useRuntimeConfig', () => runtimeConfig);
+
+const { findSynonymMatches, GENERIC_TITLE, resetSearchClient, resolveRole } =
+  await import('../resolveRole');
+
+const synonymDocs = (...groups: [string, string][]): { docs: unknown[] } => ({
+  docs: groups.map(([id, name]) => ({ id, data: (): unknown => ({ group_name: name }) }))
+});
+
+describe('findSynonymMatches', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('looks the lowercased title up in the country groups collection', async () => {
+    whereGet.mockResolvedValue(synonymDocs(['2425', 'Actuaries, economists and statisticians']));
+    await expect(findSynonymMatches('UK', '  Actuary ')).resolves.toEqual([
+      { id_code: '2425', group_name: 'Actuaries, economists and statisticians' }
+    ]);
+    expect(collection).toHaveBeenCalledWith('uk_job_groups');
+    expect(where).toHaveBeenCalledWith('titles', 'array-contains', 'actuary');
+  });
+
+  it('uses usa_job_groups for the USA', async () => {
+    whereGet.mockResolvedValue(synonymDocs());
+    await findSynonymMatches('USA', 'actuary');
+    expect(collection).toHaveBeenCalledWith('usa_job_groups');
+  });
+
+  it('skips the query for a blank title', async () => {
+    await expect(findSynonymMatches('UK', '   ')).resolves.toEqual([]);
+    expect(collection).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveRole', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetSearchClient();
+    runtimeConfig.algoliaSearchApiKey = 'search-key';
+    docGet.mockResolvedValue({ exists: false });
+    whereGet.mockResolvedValue(synonymDocs());
+    jobTitlesSearch.mockResolvedValue({ hits: [] });
+    benchmarksSearch.mockResolvedValue({ hits: [] });
+  });
+
+  describe('supplied code', () => {
+    it('resolves an existing code without touching the search index', async () => {
+      docGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ group_name: 'Programmers and software development professionals' })
+      });
+
+      await expect(resolveRole({ country: 'UK', soc: ' 2134 ', title: 'Dev' })).resolves.toEqual({
+        soc: '2134',
+        title: 'Programmers and software development professionals',
+        method: 'soc',
+        confidence: 1,
+        alternatives: []
+      });
+      expect(doc).toHaveBeenCalledWith('2134');
+      expect(initIndex).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the title, then the code, when the group has no name', async () => {
+      docGet.mockResolvedValue({ exists: true, data: () => ({}) });
+      await expect(
+        resolveRole({ country: 'UK', soc: '2134', title: 'Dev' })
+      ).resolves.toMatchObject({ title: 'Dev' });
+      await expect(resolveRole({ country: 'UK', soc: '2134' })).resolves.toMatchObject({
+        title: '2134'
+      });
+    });
+
+    it('falls through to title resolution for an unknown code', async () => {
+      whereGet.mockResolvedValue(synonymDocs(['2425', 'Actuaries']));
+      await expect(
+        resolveRole({ country: 'UK', soc: '9999', title: 'Actuary' })
+      ).resolves.toMatchObject({ soc: '2425', method: 'synonym' });
+    });
+
+    it('returns generic for an unknown code with no title', async () => {
+      await expect(resolveRole({ country: 'UK', soc: '9999' })).resolves.toEqual({
+        soc: null,
+        title: GENERIC_TITLE,
+        method: 'generic',
+        confidence: 0,
+        alternatives: []
+      });
+    });
+
+    it('falls through when the code lookup fails', async () => {
+      docGet.mockRejectedValue(new Error('firestore down'));
+      whereGet.mockResolvedValue(synonymDocs(['2425', 'Actuaries']));
+      await expect(
+        resolveRole({ country: 'UK', soc: '2425', title: 'Actuary' })
+      ).resolves.toMatchObject({ method: 'synonym' });
+    });
+  });
+
+  describe('exact synonym', () => {
+    it('resolves a single synonym match', async () => {
+      whereGet.mockResolvedValue(synonymDocs(['2425', 'Actuaries, economists and statisticians']));
+      await expect(resolveRole({ country: 'UK', title: 'Actuary' })).resolves.toEqual({
+        soc: '2425',
+        title: 'Actuaries, economists and statisticians',
+        method: 'synonym',
+        confidence: 0.95,
+        alternatives: []
+      });
+      expect(initIndex).not.toHaveBeenCalled();
+    });
+
+    it('keeps the first match and lists up to 5 others as alternatives', async () => {
+      whereGet.mockResolvedValue(
+        synonymDocs(
+          ['1', 'G1'],
+          ['2', 'G2'],
+          ['3', 'G3'],
+          ['4', 'G4'],
+          ['5', 'G5'],
+          ['6', 'G6'],
+          ['7', 'G7']
+        )
+      );
+      const result = await resolveRole({ country: 'UK', title: 'Manager' });
+      expect(result.soc).toBe('1');
+      expect(result.alternatives).toHaveLength(5);
+      expect(result.alternatives[0]).toEqual({ soc: '2', title: 'G2', group: 'G2' });
+    });
+
+    it('falls through to fuzzy when the synonym lookup fails', async () => {
+      whereGet.mockRejectedValue(new Error('firestore down'));
+      jobTitlesSearch.mockResolvedValue({
+        hits: [{ title: 'Actuary', group: 'Actuaries', soc: '2425' }]
+      });
+      await expect(resolveRole({ country: 'UK', title: 'Actuary' })).resolves.toMatchObject({
+        soc: '2425',
+        method: 'fuzzy'
+      });
+    });
+  });
+
+  describe('UK fuzzy (ported from useMarketData.resolveUkIdentity)', () => {
+    it('picks the hit whose group matches a "Title (Group)" suffix', async () => {
+      jobTitlesSearch.mockResolvedValue({
+        hits: [
+          { title: 'Developer', group: 'Web Design', soc: '2137' },
+          { title: 'Developer', group: 'Software Engineering', soc: '2136' }
+        ]
+      });
+
+      const result = await resolveRole({
+        country: 'UK',
+        title: 'Developer (Software Engineering)'
+      });
+
+      expect(initIndex).toHaveBeenCalledWith('job_titles');
+      expect(jobTitlesSearch).toHaveBeenCalledWith('developer', {
+        filters: 'country:UK',
+        hitsPerPage: 10
+      });
+      expect(result).toEqual({
+        soc: '2136',
+        title: 'Software Engineering',
+        method: 'fuzzy',
+        confidence: 0.8,
+        alternatives: [{ soc: '2137', title: 'Developer', group: 'Web Design' }]
+      });
+    });
+
+    it('takes the first hit and lists the other groups when ambiguous', async () => {
+      jobTitlesSearch.mockResolvedValue({
+        hits: [
+          { title: 'Engineer', group: 'Software', soc: '1' },
+          { title: 'Engineer', group: 'Civil', soc: '2' },
+          { title: 'Engineer', group: 'Software', soc: '1' },
+          { title: 'Engineer', group: 'Mechanical', soc: '3' }
+        ]
+      });
+
+      const result = await resolveRole({ country: 'UK', title: 'Engineer' });
+
+      expect(result).toMatchObject({ soc: '1', title: 'Software', confidence: 0.6 });
+      expect(result.alternatives.map((alt) => alt.soc)).toEqual(['2', '3']);
+    });
+
+    it('caps alternatives at 5 distinct groups', async () => {
+      jobTitlesSearch.mockResolvedValue({
+        hits: Array.from({ length: 10 }, (_, i) => ({ title: 'T', group: `G${i}`, soc: `${i}` }))
+      });
+      const result = await resolveRole({ country: 'UK', title: 'T' });
+      expect(result.alternatives).toHaveLength(5);
+    });
+
+    it('has no alternatives for a single hit', async () => {
+      jobTitlesSearch.mockResolvedValue({
+        hits: [{ title: 'Nurse', group: 'Nurses', soc: '2231' }]
+      });
+      await expect(resolveRole({ country: 'UK', title: 'Nurse' })).resolves.toMatchObject({
+        alternatives: []
+      });
+    });
+
+    it('sanitises the query and turns hyphens into spaces', async () => {
+      await resolveRole({ country: 'UK', title: 'C++-Developer!' });
+      expect(jobTitlesSearch).toHaveBeenCalledWith('c developer', expect.anything());
+    });
+
+    it('falls back to the hit title, then the search title, when the group is missing', async () => {
+      jobTitlesSearch.mockResolvedValueOnce({ hits: [{ title: 'Baker', soc: '5432' }] });
+      await expect(resolveRole({ country: 'UK', title: 'Bakers' })).resolves.toMatchObject({
+        title: 'Baker'
+      });
+      jobTitlesSearch.mockResolvedValueOnce({ hits: [{ soc: '5432' }] });
+      await expect(resolveRole({ country: 'UK', title: 'Bakers' })).resolves.toMatchObject({
+        title: 'Bakers'
+      });
+    });
+
+    it('uses an alternative title of the group when a hit has no title', async () => {
+      jobTitlesSearch.mockResolvedValue({
+        hits: [{ title: 'A', group: 'G1', soc: '1' }, { group: 'G2', soc: '2' }, { soc: '3' }]
+      });
+      const result = await resolveRole({ country: 'UK', title: 'A' });
+      expect(result.alternatives).toEqual([
+        { soc: '2', title: 'G2', group: 'G2' },
+        { soc: '3', title: '', group: null }
+      ]);
+    });
+
+    it('falls back to the national benchmark index when the dictionary has no hit', async () => {
+      benchmarksSearch.mockResolvedValue({ hits: [{ id_code: '1234', title: 'Fallback Group' }] });
+
+      await expect(resolveRole({ country: 'UK', title: 'Zookeeper' })).resolves.toEqual({
+        soc: '1234',
+        title: 'Fallback Group',
+        method: 'fuzzy',
+        confidence: 0.6,
+        alternatives: []
+      });
+      expect(benchmarksSearch).toHaveBeenCalledWith('Zookeeper', {
+        filters: 'country:UK',
+        hitsPerPage: 1
+      });
+    });
+
+    it('uses the search title when the benchmark hit has no title', async () => {
+      benchmarksSearch.mockResolvedValue({ hits: [{ id_code: '1234' }] });
+      await expect(resolveRole({ country: 'UK', title: 'Zookeeper' })).resolves.toMatchObject({
+        title: 'Zookeeper'
+      });
+    });
+
+    it('returns generic when neither index has a hit', async () => {
+      await expect(resolveRole({ country: 'UK', title: 'Asdfgh' })).resolves.toMatchObject({
+        method: 'generic',
+        soc: null,
+        title: GENERIC_TITLE
+      });
+    });
+
+    it('returns generic when the search index errors', async () => {
+      jobTitlesSearch.mockRejectedValue(new Error('search unavailable'));
+      await expect(resolveRole({ country: 'UK', title: 'Actuary' })).resolves.toMatchObject({
+        method: 'generic'
+      });
+    });
+  });
+
+  describe('USA fuzzy (ported from useMarketData.resolveUsaIdentity)', () => {
+    it('searches the USA benchmark records', async () => {
+      benchmarksSearch.mockResolvedValue({
+        hits: [{ id_code: '15-1252', title: 'Software Developers' }]
+      });
+
+      await expect(resolveRole({ country: 'USA', title: 'software-developer' })).resolves.toEqual({
+        soc: '15-1252',
+        title: 'Software Developers',
+        method: 'fuzzy',
+        confidence: 0.6,
+        alternatives: []
+      });
+      expect(initIndex).not.toHaveBeenCalledWith('job_titles');
+      expect(benchmarksSearch).toHaveBeenCalledWith('software developer', {
+        filters: 'country:USA',
+        queryLanguages: ['en'],
+        removeWordsIfNoResults: 'allOptional',
+        hitsPerPage: 1
+      });
+    });
+
+    it('uses the search title when the hit has no title', async () => {
+      benchmarksSearch.mockResolvedValue({ hits: [{ id_code: '15-1252' }] });
+      await expect(resolveRole({ country: 'USA', title: 'Coder' })).resolves.toMatchObject({
+        title: 'Coder'
+      });
+    });
+
+    it('returns generic with no hit', async () => {
+      await expect(resolveRole({ country: 'USA', title: 'Asdfgh' })).resolves.toMatchObject({
+        method: 'generic'
+      });
+    });
+  });
+
+  it('returns generic with neither title nor code', async () => {
+    await expect(resolveRole({ country: 'UK' })).resolves.toMatchObject({ method: 'generic' });
+    expect(collection).not.toHaveBeenCalled();
+  });
+
+  it('builds the search client once from the private search key', async () => {
+    await resolveRole({ country: 'UK', title: 'A' });
+    await resolveRole({ country: 'UK', title: 'B' });
+    expect(algoliasearch).toHaveBeenCalledTimes(1);
+    expect(algoliasearch).toHaveBeenCalledWith('app', 'search-key');
+  });
+
+  it('returns generic when search credentials are missing, without logging them', async () => {
+    runtimeConfig.algoliaSearchApiKey = '';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(resolveRole({ country: 'UK', title: 'Actuary' })).resolves.toMatchObject({
+      method: 'generic'
+    });
+    expect(warn).toHaveBeenCalledWith(
+      '[engine] role resolution fuzzy tier failed:',
+      'search credentials are not configured'
+    );
+    warn.mockRestore();
+  });
+
+  it('logs a non-Error failure generically', async () => {
+    whereGet.mockRejectedValue('boom');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await resolveRole({ country: 'UK', title: 'A' });
+    expect(warn).toHaveBeenCalledWith(
+      '[engine] role resolution synonym tier failed:',
+      'unknown error'
+    );
+    warn.mockRestore();
+  });
+});
