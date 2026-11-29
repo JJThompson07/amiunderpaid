@@ -1,9 +1,16 @@
 ## 1. Pre-flight (verify real state before changing behaviour)
 
-- [ ] 1.1 Re-confirm the regional-modifier bug against live data. Count UK `regional_salary_benchmarks` with `searchTitle:"all employees"` (expect 0) and `searchTitle:"all"` (expect ~782), in both Algolia and Firestore. Record London's and four other UK locations' newest all-roles medians.
-- [ ] 1.2 Sample 3 Firestore `salary_benchmarks` docs (UK national, USA national, UK regional) and confirm the field names the engine will query: `country`, `id_code`, `searchTitle`, `searchLocation`, `year`, `salary`, `avg_salary`, `salary_{10,25,75,90}_pt`. If a field differs, update design D3 before writing code.
-- [ ] 1.3 Confirm `ALGOLIA_SEARCH_API_KEY` is set in Vercel Production and Preview env, by name only (`vercel env ls`). Never print values.
-- [ ] 1.4 Build a "before" table: run 5 UK location searches (London, Manchester, Edinburgh, Cardiff, Cornwall) × 2 roles locally against current `main`, and record the MCA score, modifier and percentiles. Use cached results only; don't re-trigger live provider calls to collect this.
+- [x] 1.1 Re-confirm the regional-modifier bug against live data. Count UK `regional_salary_benchmarks` with `searchTitle:"all employees"` (expect 0) and `searchTitle:"all"` (expect ~782), in both Algolia and Firestore. Record London's and four other UK locations' newest all-roles medians.
+- [x] 1.2 Sample 3 Firestore `salary_benchmarks` docs (UK national, USA national, UK regional) and confirm the field names the engine will query: `country`, `id_code`, `searchTitle`, `searchLocation`, `year`, `salary`, `avg_salary`, `salary_{10,25,75,90}_pt`. If a field differs, update design D3 before writing code.
+- [x] 1.3 Confirm `ALGOLIA_SEARCH_API_KEY` is set in Vercel Production and Preview env, by name only (`vercel env ls`). Never print values.
+- [x] 1.4 Build a "before" table: run 5 UK location searches (London, Manchester, Edinburgh, Cardiff, Cornwall) × 2 roles locally against current `main`, and record the MCA score, modifier and percentiles. Use cached results only; don't re-trigger live provider calls to collect this.
+
+_Pre-flight results (2026-11-29, read-only against production):_
+
+- **1.1:** UK `regional_salary_benchmarks` with `searchTitle:"all employees"`: Algolia 0, Firestore 0. With `searchTitle:"all"`: Algolia 782, Firestore 782. The bug is confirmed. UK national all-employees (`searchLocation:"united kingdom"`): 2025 £39,039, 2026 £40,911. Newest (2026) all-roles medians: London £53,132, Manchester £42,553, Edinburgh £44,574, Cardiff £39,806, Cornwall £35,891.
+- **1.2:** Field names match design D3. One nuance: an old 2021 UK national all-employees doc uses `searchLocation:"uk"`. The current years use `"united kingdom"`, which the engine queries, so the 2021 doc is never read. UK regional all-roles docs carry an ONS geography code in `id_code` (e.g. `S12000033`), not a SOC. `uk_job_groups/2134` and `usa_job_groups/00-0000` exist with `group_name` and `titles`.
+- **1.3:** `ALGOLIA_SEARCH_API_KEY` is set in Vercel Preview and Production (names only).
+- **1.4:** The "before" table holds the live tier empty, so no provider calls (Adzuna quota) and the comparison isolates the baseline change. Baselines use today's composable Algolia filters. SOC 2134 at £45,000 scores 35 in all five locations; SOC 7111 at £24,000 scores 27 in all five. The modifier is 1.0 everywhere. The table is kept for the 6.1 comparison.
 
 ## 2. Engine utilities (code + tests together)
 
