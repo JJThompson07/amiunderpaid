@@ -9,7 +9,8 @@
   - Add one throwaway host-conditioned route to `nitro.vercel.config.routes` in `nuxt.config.ts`.
   - Run `NITRO_PRESET=vercel pnpm build` and confirm the route appears in `.vercel/output/config.json` **before** the `-isr` routes, with `has: [{ type: 'host', ... }]` intact.
   - Revert the throwaway route. If Nitro reorders or drops it, stop and revisit design D1.
-- [ ] 1.3 Check which host any **live-mode** Stripe webhook endpoint is registered on (Stripe Dashboard → Developers → Webhooks, live mode; test mode has none). Record the result in the PR description. If it's on `www.benchmarkmyrole.com`, confirm `/api/**` stays in the benchmarkmyrole allowlist; it does by design D4.
+- [x] 1.3 Check which host any **live-mode** Stripe webhook endpoint is registered on (Stripe Dashboard → Developers → Webhooks, live mode; test mode has none). Record the result in the PR description. If it's on `www.benchmarkmyrole.com`, confirm `/api/**` stays in the benchmarkmyrole allowlist; it does by design D4.
+  - Result (2026-11-29): the live endpoint is `https://amiunderpaid.com/api/stripe/webhook` (apex). Not affected by this change, but the apex 307s to `www` today (`curl -X POST` → `307`), so live deliveries are likely failing already. Follow-up for the owner: point the endpoint at `https://www.amiunderpaid.com/api/stripe/webhook`.
 - [ ] 1.4 Optional, non-blocking: pull GA `G-EZQYZSSRW1` sessions by hostname for the last 90 days and note benchmarkmyrole's share in the PR. `search_history.brand` undercounts it, because ISR renders log `amiunderpaid`.
 
 ## 2. Host-routing rule table (`shared/utils/hostRouting.ts`)
@@ -79,13 +80,13 @@ Every file below keeps only its `amiunderpaid` branch. Enumerated from `grep -rl
 
 ## 5. Standards and docs (CLAUDE.md: keep CODE_STANDARDS.md honest)
 
-- [ ] 5.1 Propose adding a CODE_STANDARDS.md §2 rule (a gap hit by this change): "On routes cached via `swr`/`isr`, never derive output from the request host (`useRequestURL`, `$siteBrand`, host-based locale). Derive it from route params, or decide it at the edge in `shared/utils/hostRouting.ts`." Reference this change and the 2026-11-11 canonical bug. Ask the user to approve the wording before committing.
+- [x] 5.1 Propose adding a CODE_STANDARDS.md §2 rule (a gap hit by this change): "On routes cached via `swr`/`isr`, never derive output from the request host (`useRequestURL`, `$siteBrand`, host-based locale). Derive it from route params, or decide it at the edge in `shared/utils/hostRouting.ts`." Reference this change and the 2026-11-11 canonical bug. Ask the user to approve the wording before committing.
 - [x] 5.2 Update the "dual-tenant" description in `CODE_STANDARDS.md` (line 3), `AGENTS.md` and the `openspec/config.yaml` `context:` block (line 7) together, per its maintainer note: amiunderpaid is the consumer UI, benchmarkmyrole is the developer/API site. Also update CODE_STANDARDS §4's `$siteBrand` multi-tenancy bullet to say it's only for the remaining recruiter surface.
 
 ## 6. Verification and rollout
 
 - [x] 6.1 Run `pnpm test:verify` locally and fix anything it surfaces (lint, typecheck, Prettier, structure-lint, check-standards, ESLint, `test:coverage` with per-file ≥80%, `test:e2e`, `test:rules`).
-- [ ] 6.2 Deploy a Vercel preview and, against the preview URL, verify the host-independent behaviour (host rules can't be exercised on preview; see design Risks):
+- [x] 6.2 Deploy a Vercel preview and, against the preview URL, verify the host-independent behaviour (host rules can't be exercised on preview; see design Risks):
   - `/salary/software-engineer/uk` has `lang="en-GB"`, canonical `https://www.amiunderpaid.co.uk/salary/software-engineer/uk`, and no hreflang alternates.
   - `/salary/software-engineer/usa` has `lang="en-US"` and a `.com` canonical.
   - `/benchmark/...` no longer renders a page.
