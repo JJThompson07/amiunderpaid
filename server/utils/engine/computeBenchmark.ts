@@ -2,6 +2,7 @@
 // the live histogram in parallel, then score with the shared scorers. One place assembles the
 // scorers' inputs, for the results page and the API alike.
 import type { H3Event } from 'h3';
+import { buildEngineContext } from '~~/shared/utils/engineContext';
 import { calculateUKBenchmarkScore } from '~~/shared/utils/uk';
 import { calculateUSABenchmarkScore } from '~~/shared/utils/usa';
 import type { BenchmarkResult, EngineContext, HistogramBucket } from '~~/shared/utils/types';
@@ -92,27 +93,15 @@ export const scoreBenchmark = (
   baselines: Baselines,
   live: LiveTier | null
 ): BenchmarkResult | null => {
-  const hasLive = (live?.count ?? 0) > 0;
-  if (!salary || salary <= 0 || !baselines.macroNational) {
+  if (!salary || salary <= 0) {
     return null;
   }
-  if (!baselines.microNational && !hasLive) {
-    return null;
-  }
-
-  return SCORERS[country]({
-    userSalary: salary,
-    macroNationalData: baselines.macroNational,
-    macroRegionalData: baselines.macroRegional,
-    microNationalData: baselines.microNational,
-    microRegionalData: baselines.microRegional,
-    microNationalOfficialTitle: baselines.officialTitle ?? '',
-    regionalMedianAllRoles: baselines.macroRegional?.p50 || null,
-    nationalMedianAllRoles: baselines.macroNational.p50 || null,
-    liveBuckets: live?.buckets ?? [],
-    totalLiveJobs: live?.count ?? 0,
-    meanLiveSalary: live?.mean ?? 0
+  const context = buildEngineContext(salary, baselines, {
+    buckets: live?.buckets ?? [],
+    count: live?.count ?? 0,
+    mean: live?.mean ?? 0
   });
+  return context ? SCORERS[country](context) : null;
 };
 
 export const computeBenchmark = async (

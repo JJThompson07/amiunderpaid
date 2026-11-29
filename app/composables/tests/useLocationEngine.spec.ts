@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildEngineContext } from '~~/shared/utils/engineContext';
+import type { PercentileData } from '~~/shared/utils/types';
 import { useLocationEngine } from '../useLocationEngine';
 
 vi.mock('firebase/firestore', () => ({
@@ -25,11 +27,11 @@ type MockJobsData = { results?: MockJobListing[] } | null;
 
 const mockAdzuna = {
   fetchJobs: vi.fn(),
-  fetchHistogram: vi.fn(),
+  distributionData: { value: null as unknown },
   cachedGovIdCode: { value: null as string | null },
   jobsData: { value: null as MockJobsData },
   histogramTotalCount: { value: 0 },
-  histogramBuckets: { value: [] },
+  histogramBuckets: { value: [] as { value: number; count: number }[] },
   histogramRange: { value: {} },
   histogramMaxCount: { value: 0 },
   meanSalary: { value: 0 },
@@ -41,25 +43,13 @@ const mockAdzuna = {
 vi.stubGlobal('useJobs', () => mockAdzuna);
 
 const mockMarketData = {
-  resolveUkIdentity: vi.fn(),
-  resolveUsaIdentity: vi.fn(),
   matchedTitle: { value: '' },
-  matchedIdCode: { value: '' },
-  matchedBenchmarkHit: { value: null as Record<string, unknown> | null },
+  matchedIdCode: { value: undefined as string | undefined },
+  ambiguousMatches: { value: [] as unknown[] },
   isGenericFallback: { value: false },
   resolving: { value: false }
 };
 vi.stubGlobal('useMarketData', () => mockMarketData);
-
-const mockMacroData = {
-  fetchMacroBaselines: vi.fn()
-};
-vi.stubGlobal('useMacroData', () => mockMacroData);
-
-const mockMicroData = {
-  fetchMicroBaselines: vi.fn()
-};
-vi.stubGlobal('useMicroData', () => mockMicroData);
 
 vi.stubGlobal('useDevProviderOverride', () => ({ value: 'auto' }));
 
@@ -96,7 +86,12 @@ vi.stubGlobal('watch', (source: unknown, cb: WatchCallback) => {
 });
 const mockNavigateTo = vi.fn();
 vi.stubGlobal('navigateTo', mockNavigateTo);
-vi.stubGlobal('$fetch', vi.fn());
+vi.stubGlobal(
+  'sanitizeAdzunaData',
+  vi.fn(<T>(data: T): T => data)
+);
+// The real builder: the page and the server engine share it
+vi.stubGlobal('buildEngineContext', buildEngineContext);
 
 const mockCalculateUKBenchmarkScore = vi.fn(() => ({ score: 'uk-result' }));
 const mockCalculateUSABenchmarkScore = vi.fn(() => ({ score: 'usa-result' }));
@@ -105,414 +100,597 @@ vi.stubGlobal('calculateUKBenchmarkScore', mockCalculateUKBenchmarkScore);
 vi.stubGlobal('calculateUSABenchmarkScore', mockCalculateUSABenchmarkScore);
 vi.stubGlobal('formatMcaScoreForUi', mockFormatMcaScoreForUi);
 
+// ---- the engine endpoint ----
+const percentiles = (p50: number, extra: Partial<PercentileData> = {}): PercentileData => ({
+  mean: p50,
+  p10: null,
+  p25: null,
+  p50,
+  p75: null,
+  p90: null,
+  ...extra
+});
+
+type EngineResponse = {
+  resolution: {
+    soc: string | null;
+    title: string;
+    method: string;
+    confidence: number;
+    alternatives: { soc: string; title: string; group: string | null }[];
+  };
+  baselines: {
+    macroNational: PercentileData | null;
+    macroRegional: PercentileData | null;
+    microNational: PercentileData | null;
+    microRegional: PercentileData | null;
+    officialTitle: string | null;
+    dataYear: number | null;
+  };
+  live: { histogram: Record<number, number>; provider: string } | null;
+  score: null;
+};
+
+let engineResponse: EngineResponse;
+const engineFails = { value: false };
+const resolveEngine = (overrides: {
+  resolution?: Partial<EngineResponse['resolution']>;
+  baselines?: Partial<EngineResponse['baselines']>;
+  live?: EngineResponse['live'];
+}): void => {
+  engineResponse = {
+    ...engineResponse,
+    resolution: { ...engineResponse.resolution, ...overrides.resolution },
+    baselines: { ...engineResponse.baselines, ...overrides.baselines },
+    ...(overrides.live !== undefined ? { live: overrides.live } : {})
+  };
+};
+
+const $fetch = vi.fn(async (url: string) => {
+  if (url === '/api/engine/benchmark') {
+    if (engineFails.value) {
+      throw new Error('503');
+    }
+    return engineResponse;
+  }
+  return {};
+});
+vi.stubGlobal('$fetch', $fetch);
+
+const engineCall = (): Record<string, unknown> =>
+  (
+    $fetch.mock.calls.find(([url]) => url === '/api/engine/benchmark') as unknown as [
+      string,
+      { params: Record<string, unknown> }
+    ]
+  )[1].params;
+
 describe('useLocationEngine', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     watchCallbacks.length = 0;
     mockRoute.query = {};
     mockRoute.params = { title: 'software-engineer', country: 'uk' };
+    engineFails.value = false;
 
     mockMarketData.matchedTitle.value = '';
-    mockMarketData.matchedIdCode.value = '';
-    mockMarketData.matchedBenchmarkHit.value = null;
+    mockMarketData.matchedIdCode.value = undefined;
+    mockMarketData.ambiguousMatches.value = [];
     mockMarketData.isGenericFallback.value = false;
+    mockMarketData.resolving.value = false;
 
+    mockAdzuna.distributionData.value = null;
     mockAdzuna.cachedGovIdCode.value = null;
     mockAdzuna.jobsData.value = null;
     mockAdzuna.histogramTotalCount.value = 0;
+    mockAdzuna.histogramBuckets.value = [];
 
-    mockMacroData.fetchMacroBaselines.mockResolvedValue({});
-    mockMicroData.fetchMicroBaselines.mockResolvedValue({});
+    engineResponse = {
+      resolution: {
+        soc: '2134',
+        title: 'Programmers and software development professionals',
+        method: 'synonym',
+        confidence: 0.95,
+        alternatives: []
+      },
+      baselines: {
+        macroNational: null,
+        macroRegional: null,
+        microNational: null,
+        microRegional: null,
+        officialTitle: null,
+        dataYear: 2026
+      },
+      live: null,
+      score: null
+    };
   });
 
-  it('initializes and calls dependencies correctly for UK', async () => {
-    const engine = await useLocationEngine();
+  describe('fetching', () => {
+    it('fetches listings, then one engine call, for the UK', async () => {
+      const engine = await useLocationEngine();
 
-    expect(engine.displayTitle.value).toBe('Software Engineer');
-    expect(engine.country.value).toBe('UK');
-    expect(engine.currencySymbol.value).toBe('£');
-
-    expect(mockAdzuna.fetchJobs).toHaveBeenCalled();
-    expect(mockAdzuna.fetchHistogram).toHaveBeenCalled();
-    expect(mockMarketData.resolveUkIdentity).toHaveBeenCalled();
-    expect(mockMacroData.fetchMacroBaselines).toHaveBeenCalled();
-    expect(mockMicroData.fetchMicroBaselines).toHaveBeenCalled();
-  });
-
-  it('initializes and calls dependencies correctly for USA', async () => {
-    mockRoute.params = { title: 'teacher', country: 'usa' };
-
-    const engine = await useLocationEngine();
-
-    expect(engine.country.value).toBe('USA');
-    expect(engine.currencySymbol.value).toBe('$');
-    expect(mockMarketData.resolveUsaIdentity).toHaveBeenCalled();
-  });
-
-  it('computes market average from micro national data p50', async () => {
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      microNationalData: { p50: 50000 }
-    });
-    const engine = await useLocationEngine();
-    expect(engine.marketAverage.value).toBe(50000);
-  });
-
-  it('computes isUnderpaid correctly', async () => {
-    mockRoute.query = { compare: '40000' };
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      microNationalData: { p50: 50000 }
-    });
-
-    const engine = await useLocationEngine();
-    expect(engine.isUnderpaid.value).toBe(true);
-  });
-
-  it('computes not underpaid when salary is higher', async () => {
-    mockRoute.query = { compare: '60000' };
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      microNationalData: { p50: 50000 }
+      expect(engine.displayTitle.value).toBe('Software Engineer');
+      expect(engine.country.value).toBe('UK');
+      expect(engine.currencySymbol.value).toBe('£');
+      expect(mockAdzuna.fetchJobs).toHaveBeenCalled();
+      expect(engineCall()).toEqual({
+        title: 'Software Engineer',
+        soc: undefined,
+        country: 'UK',
+        location: undefined,
+        schedule: 'full-time',
+        contract: 'permanent',
+        category: undefined,
+        devProvider: undefined
+      });
     });
 
-    const engine = await useLocationEngine();
-    expect(engine.isUnderpaid.value).toBe(false);
-  });
-
-  it('extracts the category query param and forwards it to fetchJobs and fetchHistogram', async () => {
-    mockRoute.query = { category: 'it-jobs' };
-
-    await useLocationEngine();
-
-    expect(mockAdzuna.fetchJobs).toHaveBeenCalledWith(
-      'Software Engineer',
-      '',
-      'UK',
-      'full-time',
-      'permanent',
-      'auto',
-      'it-jobs'
-    );
-    expect(mockAdzuna.fetchHistogram).toHaveBeenCalledWith(
-      'Software Engineer',
-      '',
-      'UK',
-      'full-time',
-      'permanent',
-      'auto',
-      'it-jobs'
-    );
-  });
-
-  it('includes category in the useAsyncData key so a category change produces a distinct key', async () => {
-    mockRoute.query = { category: 'it-jobs' };
-    await useLocationEngine();
-    const keyWithCategory = lastAsyncDataKey;
-
-    mockRoute.query = {};
-    await useLocationEngine();
-    const keyWithoutCategory = lastAsyncDataKey;
-
-    expect(keyWithCategory).not.toBe(keyWithoutCategory);
-  });
-
-  it('forwards undefined for category when no filter is present in the route query', async () => {
-    await useLocationEngine();
-
-    expect(mockAdzuna.fetchJobs).toHaveBeenCalledWith(
-      'Software Engineer',
-      '',
-      'UK',
-      'full-time',
-      'permanent',
-      'auto',
-      undefined
-    );
-  });
-
-  it('handles unslugify empty strings and locations correctly', async () => {
-    mockRoute.params = { title: '', country: 'uk', location: 'london-city' };
-    const engine = await useLocationEngine();
-    expect(engine.displayTitle.value).toBe('Professional');
-    expect(engine.location.value).toBe('London City');
-  });
-
-  it('handles handleAmbiguitySelect API calls', async () => {
-    const engine = await useLocationEngine();
-    await engine.handleAmbiguitySelect({
-      id_code: '123',
-      title: 'Test Title',
-      group: 'Test Group'
+    it('asks the engine for the USA', async () => {
+      mockRoute.params = { title: 'teacher', country: 'usa' };
+      const engine = await useLocationEngine();
+      expect(engine.country.value).toBe('USA');
+      expect(engine.currencySymbol.value).toBe('$');
+      expect(engineCall()).toMatchObject({ country: 'USA', title: 'Teacher' });
     });
 
-    expect(mockAnalytics.trackAmbiguousSearch).toHaveBeenCalledWith('Test Title', 'Test Group');
-    expect(engine.showUserSelection.value).toBe(false);
-  });
-
-  it('supports a subsequent UK re-selection, updating govId again and keeping the correction button available', async () => {
-    const engine = await useLocationEngine();
-
-    await engine.handleAmbiguitySelect({ id_code: '111', title: 'First Match' });
-    expect(engine.showUserSelection.value).toBe(false);
-    expect(engine.isAdminVerified.value).toBe(true);
-    expect($fetch).toHaveBeenLastCalledWith(
-      '/api/market-data/update-match',
-      expect.objectContaining({
-        body: expect.objectContaining({
-          gov_id_code: '111',
-          gov_title: 'First Match',
-          country: 'UK'
-        })
-      })
-    );
-
-    // User re-opens the search via the always-visible "Not the best match?" button
-    engine.showUserSelection.value = true;
-    await engine.handleAmbiguitySelect({ id_code: '222', title: 'Second Match' });
-
-    expect(engine.showUserSelection.value).toBe(false);
-    expect(engine.isAdminVerified.value).toBe(true);
-    expect($fetch).toHaveBeenLastCalledWith(
-      '/api/market-data/update-match',
-      expect.objectContaining({
-        body: expect.objectContaining({
-          gov_id_code: '222',
-          gov_title: 'Second Match',
-          country: 'UK'
-        })
-      })
-    );
-  });
-
-  it('supports a subsequent USA re-selection, updating govId again and keeping the correction button available', async () => {
-    mockRoute.params = { title: 'teacher', country: 'usa' };
-    const engine = await useLocationEngine();
-
-    await engine.handleAmbiguitySelect({ id_code: '333', title: 'First USA Match' });
-    expect(engine.showUserSelection.value).toBe(false);
-    expect(engine.isAdminVerified.value).toBe(true);
-    expect($fetch).toHaveBeenLastCalledWith(
-      '/api/market-data/update-match',
-      expect.objectContaining({
-        body: expect.objectContaining({
-          gov_id_code: '333',
-          gov_title: 'First USA Match',
-          country: 'USA'
-        })
-      })
-    );
-
-    engine.showUserSelection.value = true;
-    await engine.handleAmbiguitySelect({ id_code: '444', title: 'Second USA Match' });
-
-    expect(engine.showUserSelection.value).toBe(false);
-    expect(engine.isAdminVerified.value).toBe(true);
-    expect($fetch).toHaveBeenLastCalledWith(
-      '/api/market-data/update-match',
-      expect.objectContaining({
-        body: expect.objectContaining({
-          gov_id_code: '444',
-          gov_title: 'Second USA Match',
-          country: 'USA'
-        })
-      })
-    );
-  });
-
-  it('computes market average fallbacks correctly', async () => {
-    // mean fallback
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 60000 } });
-    let engine = await useLocationEngine();
-    expect(engine.marketAverage.value).toBe(60000);
-
-    // p50 fallback
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { p50: 50000 } });
-    engine = await useLocationEngine();
-    expect(engine.marketAverage.value).toBe(50000);
-
-    // 0 fallback
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: null });
-    engine = await useLocationEngine();
-    expect(engine.marketAverage.value).toBe(0);
-  });
-
-  it('computes regionalData and handles null', async () => {
-    mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london-city' };
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microRegionalData: null });
-    let engine = await useLocationEngine();
-    expect(engine.regionalData.value).toBeNull();
-
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      microRegionalData: { p50: 100, mean: 120, p10: 10, p25: 25, p75: 75, p90: 90 }
+    it('passes the location and filters', async () => {
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
+      mockRoute.query = { schedule: 'part-time', contract: 'contract', category: 'it-jobs' };
+      await useLocationEngine();
+      expect(engineCall()).toMatchObject({
+        location: 'London',
+        schedule: 'part-time',
+        contract: 'contract',
+        category: 'it-jobs'
+      });
     });
-    engine = await useLocationEngine();
-    expect(engine.regionalData.value).toEqual({
-      title: 'Software Engineer', // searchTitle or matchedTitle
-      location: 'London City', // mockRoute.params.location is preserved from before unless beforeEach clears it
-      salary: 100,
-      avg_salary: 120,
-      salary_10_pt: 10,
-      salary_25_pt: 25,
-      salary_75_pt: 75,
-      salary_90_pt: 90
+
+    it('uses an admin-verified code from the listings cache', async () => {
+      mockAdzuna.fetchJobs.mockImplementationOnce(async () => {
+        mockAdzuna.cachedGovIdCode.value = '2136';
+      });
+      await useLocationEngine();
+      expect(engineCall()).toMatchObject({ soc: '2136' });
+    });
+
+    it("prefers the user's own selection from the route", async () => {
+      mockRoute.query = { gov_id: '2139' };
+      mockAdzuna.cachedGovIdCode.value = '2136';
+      await useLocationEngine();
+      expect(engineCall()).toMatchObject({ soc: '2139' });
+    });
+
+    it('forwards a non-auto dev provider override', async () => {
+      vi.stubGlobal('useDevProviderOverride', () => ({ value: 'jooble' }));
+      await useLocationEngine();
+      expect(engineCall()).toMatchObject({ devProvider: 'jooble' });
+      vi.stubGlobal('useDevProviderOverride', () => ({ value: 'auto' }));
+    });
+
+    it('forwards the category to fetchJobs', async () => {
+      mockRoute.query = { category: 'it-jobs' };
+      await useLocationEngine();
+      expect(mockAdzuna.fetchJobs).toHaveBeenCalledWith(
+        'Software Engineer',
+        '',
+        'UK',
+        'full-time',
+        'permanent',
+        'auto',
+        'it-jobs'
+      );
+    });
+
+    it('includes the category in the useAsyncData key', async () => {
+      mockRoute.query = { category: 'it-jobs' };
+      await useLocationEngine();
+      const keyWithCategory = lastAsyncDataKey;
+
+      mockRoute.query = {};
+      await useLocationEngine();
+      expect(keyWithCategory).not.toBe(lastAsyncDataKey);
+    });
+
+    it('handles empty titles and slugged locations', async () => {
+      mockRoute.params = { title: '', country: 'uk', location: 'london-city' };
+      const engine = await useLocationEngine();
+      expect(engine.displayTitle.value).toBe('Professional');
+      expect(engine.location.value).toBe('London City');
     });
   });
 
-  it('computes isAdminVerified and adzunaCategory', async () => {
-    mockAdzuna.cachedGovIdCode.value = 'abc';
-    mockAdzuna.jobsData.value = { results: [{ category: { label: 'IT' } }] };
-    const engine = await useLocationEngine();
-    expect(engine.isAdminVerified.value).toBe(true);
-    expect(engine.adzunaCategory.value).toBe('IT');
-  });
-
-  it('returns null for mcaScore without national macro data', async () => {
-    mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({});
-    const engine = await useLocationEngine();
-    expect(engine.mcaScore.value).toBeNull();
-  });
-
-  it('returns null for mcaScore without micro or live data', async () => {
-    // Provide macro data but no micro or live data
-    mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({ macroNationalData: { mean: 1 } });
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: null });
-    mockAdzuna.histogramTotalCount.value = 0;
-
-    const engine = await useLocationEngine();
-    expect(engine.mcaScore.value).toBeNull();
-  });
-
-  it('watches userSalary and updates route compare query', async () => {
-    const engine = await useLocationEngine();
-
-    // Test positive salary
-    engine.userSalary.value = 50000;
-    // manually trigger watcher callbacks
-    watchCallbacks.forEach((cb) => cb(50000));
-
-    // expect navigateTo to have been called
-    expect(mockNavigateTo).toHaveBeenCalled();
-  });
-
-  it('watches marketData.resolving to trigger dynamic redirect', async () => {
-    const engine = await useLocationEngine();
-    // Set up state that triggers redirect
-    mockRoute.params.location = 'uk';
-    // set matchedLocation to same as country ('uk')
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microRegionalData: { p50: 1 } });
-
-    // Set conditions to pass `hasGovernmentData`
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 100 } });
-    engine.userSalary.value = 50000;
-
-    // manually trigger resolving watcher
-    watchCallbacks.forEach((cb) => cb(false));
-
-    // We just want the lines to be executed to pass coverage, no complex assert needed
-    expect(engine).toBeDefined();
-  });
-
-  it('updates matchedTitle if micro data has officialGroupTitle', async () => {
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      officialGroupTitle: 'Official Title'
+  describe('engine response', () => {
+    it('fills the histogram state from the live tier', async () => {
+      resolveEngine({ live: { histogram: { 40000: 6 }, provider: 'reed' } });
+      await useLocationEngine();
+      expect(mockAdzuna.distributionData.value).toEqual({
+        histogram: { 40000: 6 },
+        provider: 'reed'
+      });
     });
-    const engine = await useLocationEngine();
-    expect(engine).toBeDefined();
-  });
 
-  it('hasGovernmentData returns false for generic fallback non-professional', async () => {
-    mockRoute.params = { title: 'teacher' };
-    mockMarketData.isGenericFallback.value = true;
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 50000 } });
-    const engine = await useLocationEngine();
-    expect(engine.hasGovernmentData.value).toBe(false);
-  });
-
-  it('sorts jobListings by salary_max descending', async () => {
-    mockAdzuna.jobsData.value = { results: [{ salary_max: 100 }, { salary_max: 200 }] };
-    const engine = await useLocationEngine();
-    expect(engine.jobListings.value[0]?.salary_max).toBe(200);
-  });
-
-  it('defaults diffPercent to 0 and jobListings to an empty array when there is no comparison salary or job data', async () => {
-    const engine = await useLocationEngine();
-    expect(engine.diffPercent.value).toBe(0);
-    expect(engine.jobListings.value).toEqual([]);
-  });
-
-  it('falls back to 0 for regional salary percentiles the API omits', async () => {
-    mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london-city' };
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      microRegionalData: { p50: 100, mean: 120 }
+    it('clears the histogram state when the live tier is unavailable', async () => {
+      mockAdzuna.distributionData.value = { histogram: { 1: 1 }, provider: 'reed' };
+      await useLocationEngine();
+      expect(mockAdzuna.distributionData.value).toBeNull();
     });
-    const engine = await useLocationEngine();
-    expect(engine.regionalData.value).toEqual(
-      expect.objectContaining({
-        salary_10_pt: 0,
+
+    it('fills the identity state, preferring the official occupation title', async () => {
+      resolveEngine({ baselines: { officialTitle: 'Official Title' } });
+      await useLocationEngine();
+      expect(mockMarketData.matchedIdCode.value).toBe('2134');
+      expect(mockMarketData.matchedTitle.value).toBe('Official Title');
+      expect(mockMarketData.isGenericFallback.value).toBe(false);
+      expect(mockMarketData.ambiguousMatches.value).toEqual([]);
+      expect(mockMarketData.resolving.value).toBe(false);
+    });
+
+    it('falls back to the resolution title', async () => {
+      await useLocationEngine();
+      expect(mockMarketData.matchedTitle.value).toBe(
+        'Programmers and software development professionals'
+      );
+    });
+
+    it('marks a generic resolution', async () => {
+      resolveEngine({
+        resolution: { soc: null, title: 'Professional (Generic)', method: 'generic' }
+      });
+      await useLocationEngine();
+      expect(mockMarketData.matchedIdCode.value).toBeUndefined();
+      expect(mockMarketData.isGenericFallback.value).toBe(true);
+    });
+
+    it('turns alternatives into ambiguous matches, the matched group first', async () => {
+      resolveEngine({
+        resolution: {
+          method: 'fuzzy',
+          title: 'Software',
+          alternatives: [
+            { soc: '2', title: 'Engineer', group: 'Civil' },
+            { soc: '3', title: 'Engineer', group: null }
+          ]
+        }
+      });
+      await useLocationEngine();
+      expect(mockMarketData.ambiguousMatches.value).toEqual([
+        { title: 'Software', soc: '2134', group: 'Software' },
+        { title: 'Engineer', soc: '2', group: 'Civil' },
+        { title: 'Engineer', soc: '3', group: undefined }
+      ]);
+    });
+
+    it('lists a generic best match without a code when there are alternatives', async () => {
+      resolveEngine({
+        resolution: { soc: null, alternatives: [{ soc: '2', title: 'X', group: 'G' }] }
+      });
+      await useLocationEngine();
+      expect(mockMarketData.ambiguousMatches.value[0]).toMatchObject({ soc: undefined });
+    });
+
+    it('resets to a no-data state when the engine call fails', async () => {
+      engineFails.value = true;
+      mockMarketData.matchedTitle.value = 'stale';
+      mockMarketData.matchedIdCode.value = 'stale';
+      mockMarketData.isGenericFallback.value = true;
+      mockMarketData.ambiguousMatches.value = [{}];
+      mockAdzuna.distributionData.value = { histogram: { 1: 1 }, provider: 'reed' };
+
+      const engine = await useLocationEngine();
+
+      expect(mockAdzuna.distributionData.value).toBeNull();
+      expect(mockMarketData.matchedTitle.value).toBe('');
+      expect(mockMarketData.matchedIdCode.value).toBeUndefined();
+      expect(mockMarketData.isGenericFallback.value).toBe(false);
+      expect(mockMarketData.ambiguousMatches.value).toEqual([]);
+      expect(mockMarketData.resolving.value).toBe(false);
+      expect(engine.mcaScore.value).toBeNull();
+      expect(engine.hasGovernmentData.value).toBe(false);
+      expect(engine.regionalData.value).toBeNull();
+    });
+  });
+
+  describe('market figures', () => {
+    it('uses the occupation mean, then the median, then 0', async () => {
+      resolveEngine({ baselines: { microNational: percentiles(50000, { mean: 60000 }) } });
+      let engine = await useLocationEngine();
+      expect(engine.marketAverage.value).toBe(60000);
+
+      resolveEngine({ baselines: { microNational: percentiles(50000, { mean: 0 }) } });
+      engine = await useLocationEngine();
+      expect(engine.marketAverage.value).toBe(50000);
+
+      resolveEngine({ baselines: { microNational: null } });
+      engine = await useLocationEngine();
+      expect(engine.marketAverage.value).toBe(0);
+      expect(engine.marketLow.value).toBe(0);
+      expect(engine.marketHigh.value).toBe(0);
+    });
+
+    it('exposes the occupation quartiles', async () => {
+      resolveEngine({
+        baselines: { microNational: percentiles(50000, { p25: 40000, p75: 65000 }) }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.marketLow.value).toBe(40000);
+      expect(engine.marketHigh.value).toBe(65000);
+    });
+
+    it('computes isUnderpaid', async () => {
+      resolveEngine({ baselines: { microNational: percentiles(50000) } });
+      mockRoute.query = { compare: '40000' };
+      expect((await useLocationEngine()).isUnderpaid.value).toBe(true);
+
+      mockRoute.query = { compare: '60000' };
+      expect((await useLocationEngine()).isUnderpaid.value).toBe(false);
+    });
+
+    it('maps regional occupation data, with 0 for missing percentiles', async () => {
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london-city' };
+      resolveEngine({ baselines: { microRegional: percentiles(100, { mean: 120, p10: 10 }) } });
+
+      const engine = await useLocationEngine();
+
+      expect(engine.matchedLocation.value).toBe('London City');
+      expect(engine.regionalData.value).toEqual({
+        title: 'Programmers and software development professionals',
+        location: 'London City',
+        salary: 100,
+        avg_salary: 120,
+        salary_10_pt: 10,
         salary_25_pt: 0,
         salary_75_pt: 0,
         salary_90_pt: 0
-      })
-    );
-  });
-
-  it('strips oversized regional payloads from macro and micro data without breaking the score calculation', async () => {
-    mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({
-      macroNationalData: { mean: 1 },
-      allRegionalData: { huge: 'payload' }
-    });
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
-      microNationalData: { mean: 1 },
-      allRegionalMicroData: { huge: 'payload' }
+      });
     });
 
-    const engine = await useLocationEngine();
+    it('reports National without regional occupation data', async () => {
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
+      const engine = await useLocationEngine();
+      expect(engine.matchedLocation.value).toBe('National');
+      expect(engine.regionalData.value).toBeNull();
+    });
 
-    expect(engine.mcaScore.value).toEqual({ formatted: true });
+    it('uses the display title for regional data without a matched title', async () => {
+      resolveEngine({ resolution: { title: '' }, baselines: { microRegional: percentiles(1) } });
+      const engine = await useLocationEngine();
+      expect(engine.regionalData.value?.title).toBe('Software Engineer');
+    });
+
+    it('hides government data for a generic fallback on a specific title', async () => {
+      mockRoute.params = { title: 'teacher', country: 'uk' };
+      resolveEngine({
+        resolution: { soc: null, method: 'generic' },
+        baselines: { microNational: percentiles(50000) }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.hasGovernmentData.value).toBe(false);
+    });
+
+    it('keeps government data for the generic "professional" title', async () => {
+      mockRoute.params = { title: 'professional', country: 'uk' };
+      resolveEngine({
+        resolution: { soc: null, method: 'generic' },
+        baselines: { microNational: percentiles(50000) }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.hasGovernmentData.value).toBe(true);
+    });
+
+    it('computes isAdminVerified and the listings category', async () => {
+      mockAdzuna.cachedGovIdCode.value = 'abc';
+      mockAdzuna.jobsData.value = { results: [{ category: { label: 'IT' } }] };
+      const engine = await useLocationEngine();
+      expect(engine.isAdminVerified.value).toBe(true);
+      expect(engine.adzunaCategory.value).toBe('IT');
+    });
+
+    it('sorts listings by salary_max descending', async () => {
+      mockAdzuna.jobsData.value = { results: [{ salary_max: 100 }, { salary_max: 200 }] };
+      const engine = await useLocationEngine();
+      expect(engine.jobListings.value[0]?.salary_max).toBe(200);
+    });
+
+    it('defaults diffPercent and listings with no salary or listings', async () => {
+      const engine = await useLocationEngine();
+      expect(engine.diffPercent.value).toBe(0);
+      expect(engine.jobListings.value).toEqual([]);
+    });
   });
 
-  it('scores via the live-data path when histogram data exists but no micro national data does', async () => {
-    mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({ macroNationalData: { mean: 1 } });
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: null });
-    mockAdzuna.histogramTotalCount.value = 5;
+  describe('mcaScore', () => {
+    it('is null without the national all-roles baseline', async () => {
+      resolveEngine({ baselines: { microNational: percentiles(50000) } });
+      const engine = await useLocationEngine();
+      expect(engine.mcaScore.value).toBeNull();
+    });
 
-    const engine = await useLocationEngine();
+    it('is null with neither occupation data nor a live histogram', async () => {
+      resolveEngine({ baselines: { macroNational: percentiles(40911) } });
+      const engine = await useLocationEngine();
+      expect(engine.mcaScore.value).toBeNull();
+    });
 
-    expect(engine.mcaScore.value).toEqual({ formatted: true });
-    expect(mockCalculateUKBenchmarkScore).toHaveBeenCalled();
+    it('scores the UK with the regional all-roles median from the engine', async () => {
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
+      mockRoute.query = { compare: '45000' };
+      mockAdzuna.jobsCount.value = 140;
+      mockAdzuna.meanSalary.value = 52000;
+      mockAdzuna.histogramBuckets.value = [{ value: 40000, count: 6 }];
+      resolveEngine({
+        baselines: {
+          macroNational: percentiles(40911),
+          macroRegional: percentiles(53132),
+          microNational: percentiles(59863),
+          officialTitle: 'Programmers'
+        }
+      });
+
+      const engine = await useLocationEngine();
+
+      expect(engine.mcaScore.value).toEqual({ formatted: true });
+      expect(mockCalculateUKBenchmarkScore).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userSalary: 45000,
+          regionalMedianAllRoles: 53132,
+          nationalMedianAllRoles: 40911,
+          microNationalOfficialTitle: 'Programmers',
+          liveBuckets: [{ value: 40000, count: 6 }],
+          totalLiveJobs: 140,
+          meanLiveSalary: 52000
+        })
+      );
+      expect(mockFormatMcaScoreForUi).toHaveBeenCalledWith(
+        { score: 'uk-result' },
+        'Programmers',
+        'London',
+        expect.any(Function)
+      );
+      mockAdzuna.jobsCount.value = 0;
+      mockAdzuna.meanSalary.value = 0;
+    });
+
+    it('scores from the live histogram alone', async () => {
+      mockAdzuna.histogramBuckets.value = [{ value: 40000, count: 6 }];
+      resolveEngine({ baselines: { macroNational: percentiles(40911) } });
+      const engine = await useLocationEngine();
+      expect(engine.mcaScore.value).toEqual({ formatted: true });
+    });
+
+    it('uses the USA scorer for the USA', async () => {
+      mockRoute.params = { title: 'teacher', country: 'usa' };
+      resolveEngine({
+        baselines: { macroNational: percentiles(50980), microNational: percentiles(60000) }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.mcaScore.value).toEqual({ formatted: true });
+      expect(mockCalculateUSABenchmarkScore).toHaveBeenCalled();
+      expect(mockCalculateUKBenchmarkScore).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the UK scorer and the search title for an unknown country', async () => {
+      mockRoute.params = { title: 'teacher', country: 'fr' };
+      resolveEngine({
+        resolution: { title: '' },
+        baselines: { macroNational: percentiles(1), microNational: percentiles(1) }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.mcaScore.value).toEqual({ formatted: true });
+      expect(mockCalculateUKBenchmarkScore).toHaveBeenCalled();
+      expect(mockFormatMcaScoreForUi).toHaveBeenCalledWith(
+        expect.anything(),
+        'Teacher',
+        '',
+        expect.any(Function)
+      );
+    });
   });
 
-  it('uses the USA scorer for a USA country context', async () => {
-    mockRoute.params = { title: 'teacher', country: 'usa' };
-    mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({ macroNationalData: { mean: 1 } });
-    mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 1 } });
+  describe('ambiguity selection', () => {
+    it('records the selection and refreshes', async () => {
+      const engine = await useLocationEngine();
+      await engine.handleAmbiguitySelect({
+        id_code: '123',
+        title: 'Test Title',
+        group: 'Test Group'
+      });
 
-    const engine = await useLocationEngine();
+      expect(mockAnalytics.trackAmbiguousSearch).toHaveBeenCalledWith('Test Title', 'Test Group');
+      expect(engine.showUserSelection.value).toBe(false);
+      expect(engine.isAdminVerified.value).toBe(true);
+      expect($fetch).toHaveBeenLastCalledWith(
+        '/api/market-data/update-match',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            gov_id_code: '123',
+            gov_title: 'Test Title',
+            country: 'UK'
+          })
+        })
+      );
+    });
 
-    expect(engine.mcaScore.value).toEqual({ formatted: true });
-    expect(mockCalculateUSABenchmarkScore).toHaveBeenCalled();
-    expect(mockCalculateUKBenchmarkScore).not.toHaveBeenCalled();
+    it('supports a second selection', async () => {
+      const engine = await useLocationEngine();
+      await engine.handleAmbiguitySelect({ id_code: '111', title: 'First Match' });
+      engine.showUserSelection.value = true;
+      await engine.handleAmbiguitySelect({ soc: '222', title: 'Second Match' });
+
+      expect(engine.showUserSelection.value).toBe(false);
+      expect($fetch).toHaveBeenLastCalledWith(
+        '/api/market-data/update-match',
+        expect.objectContaining({ body: expect.objectContaining({ gov_id_code: '222' }) })
+      );
+    });
+
+    it('sends the USA country code from a USA page', async () => {
+      mockRoute.params = { title: 'teacher', country: 'usa' };
+      const engine = await useLocationEngine();
+      await engine.handleAmbiguitySelect({ objectID: '456', title: 'Teacher' });
+      expect($fetch).toHaveBeenLastCalledWith(
+        '/api/market-data/update-match',
+        expect.objectContaining({
+          body: expect.objectContaining({ country: 'USA', gov_id_code: '456' })
+        })
+      );
+    });
+
+    it('still completes when recording the selection fails', async () => {
+      const engine = await useLocationEngine();
+      $fetch.mockRejectedValueOnce(new Error('offline'));
+      await engine.handleAmbiguitySelect({ id_code: '1', title: 'T' });
+      expect(engine.showUserSelection.value).toBe(false);
+    });
   });
 
-  it('sends the USA country code when resolving an ambiguity match from a USA context', async () => {
-    mockRoute.params = { title: 'teacher', country: 'usa' };
-    const engine = await useLocationEngine();
+  describe('watchers', () => {
+    it('writes a positive salary to the compare query', async () => {
+      await useLocationEngine();
+      watchCallbacks.forEach((cb) => cb(50000));
+      expect(mockNavigateTo).toHaveBeenCalledWith(
+        { query: expect.objectContaining({ compare: '50000' }) },
+        { replace: true }
+      );
+    });
 
-    await engine.handleAmbiguitySelect({ id_code: '456', title: 'Teacher' });
+    it('clears the compare query when the salary goes back to zero', async () => {
+      await useLocationEngine();
+      watchCallbacks.forEach((cb) => cb(0));
+      expect(mockNavigateTo).toHaveBeenCalledWith(
+        { query: expect.not.objectContaining({ compare: expect.anything() }) },
+        { replace: true }
+      );
+    });
 
-    expect($fetch).toHaveBeenCalledWith(
-      '/api/market-data/update-match',
-      expect.objectContaining({ body: expect.objectContaining({ country: 'USA' }) })
-    );
-  });
+    it('does not redirect a located search that has national data only', async () => {
+      // The National redirect only fires when the matched location equals the country itself
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
+      resolveEngine({ baselines: { microNational: percentiles(50000) } });
+      await useLocationEngine();
 
-  it('clears the compare query param when userSalary is watched back down to zero', async () => {
-    const engine = await useLocationEngine();
+      watchCallbacks.forEach((cb) => cb(false));
 
-    engine.userSalary.value = 0;
-    watchCallbacks.forEach((cb) => cb(0));
+      expect(mockNavigateTo).not.toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/salary/software-engineer/uk' }),
+        expect.anything()
+      );
+    });
 
-    expect(mockNavigateTo).toHaveBeenCalledWith(
-      { query: expect.not.objectContaining({ compare: expect.anything() }) },
-      { replace: true }
-    );
+    it('redirects to the national page when the matched location is the country', async () => {
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'uk' };
+      resolveEngine({ baselines: { microNational: percentiles(50000) } });
+      vi.stubGlobal('history', { state: {} });
+      await useLocationEngine();
+      // matchedLocation is 'National' unless regional data matched; make the country "match"
+      mockRoute.params.country = 'national';
+
+      watchCallbacks.forEach((cb) => cb(false));
+
+      expect(mockNavigateTo).toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/salary/software-engineer/national' }),
+        { replace: true }
+      );
+    });
   });
 });

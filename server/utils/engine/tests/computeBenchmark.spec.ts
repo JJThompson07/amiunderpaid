@@ -240,9 +240,11 @@ describe('scoreBenchmark', () => {
     expect(scoreBenchmark('UK', -5, baselines, live)).toBeNull();
   });
 
-  it('has no score with neither occupation data nor live jobs', () => {
+  it('has no score with neither occupation data nor a live histogram', () => {
     expect(scoreBenchmark('UK', 45000, baselines, null)).toBeNull();
-    expect(scoreBenchmark('UK', 45000, baselines, { ...live, count: 0 })).toBeNull();
+    expect(
+      scoreBenchmark('UK', 45000, baselines, { ...live, histogram: {}, buckets: [] })
+    ).toBeNull();
   });
 
   it('passes a null regional median when the national median is zero', () => {

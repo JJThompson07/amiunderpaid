@@ -55,15 +55,6 @@ export type UseJobsReturn = {
     category?: string,
     resultsPerPage?: number
   ) => Promise<void>;
-  fetchHistogram: (
-    title: string,
-    location: string,
-    country: string,
-    jobType?: string,
-    contractType?: string,
-    devProviderOverride?: string,
-    category?: string
-  ) => Promise<void>;
   fetchCategories: (country: string) => Promise<void>;
   isUnderpaid: (salary: number) => boolean;
 };
@@ -178,41 +169,6 @@ export const useJobs = (): UseJobsReturn => {
     }
   };
 
-  const fetchHistogram = async (
-    title: string,
-    location: string,
-    country: string,
-    jobType: string = 'full-time',
-    contractType: string = 'permanent',
-    devProviderOverride?: string,
-    category?: string
-  ): Promise<void> => {
-    activeRequests.value++;
-
-    try {
-      const rawData = await $fetch<SalaryDistributionResponse>('/api/market-data/salary', {
-        params: {
-          title,
-          location,
-          country,
-          jobType,
-          contractType,
-          devProvider: devProviderOverride === 'auto' ? undefined : devProviderOverride,
-          category
-        }
-      });
-
-      distributionData.value = sanitizeAdzunaData({
-        histogram: rawData.histogram,
-        provider: rawData.provider || 'adzuna'
-      });
-    } catch {
-      distributionData.value = null;
-    } finally {
-      activeRequests.value = Math.max(0, activeRequests.value - 1);
-    }
-  };
-
   const fetchCategories = async (country: string): Promise<void> => {
     const countryCode = country.toLowerCase() === 'usa' ? 'us' : 'gb';
 
@@ -258,7 +214,6 @@ export const useJobs = (): UseJobsReturn => {
     cachedGovIdCode,
     dataProvider,
     fetchJobs,
-    fetchHistogram,
     fetchCategories,
     isUnderpaid
   };
