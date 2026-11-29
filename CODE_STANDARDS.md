@@ -62,6 +62,8 @@ You are an AI assistant helping to build a server-side rendered (SSR) platform s
   const decodedToken = await getAuth().verifyIdToken(token);
   const userId = decodedToken.uid;
   ```
+- **Cron routes:** scheduled jobs live in `~/server/api/cron/` (outside `/api/admin/`, which `admin-guard.ts` gates on a Firebase admin session that Vercel Cron doesn't have) and call `verifyCronSecret(event)` from `server/utils/cronAuth.ts` first. It does the timing-safe `CRON_SECRET` bearer comparison: 500 when the secret is unset, 401 otherwise. Don't hand-roll the comparison. Register the schedule in `vercel.json` `crons`.
+- **Dataset collections:** each imported source table gets its own Firestore collection (e.g. `uk_regional_occupation_benchmarks` for ASHE Table 15). Never mix two source tables in one collection that only a field tells apart, because every delete, count and query then has to work around the other table. Doc ids are deterministic, built from codes rather than display names, and include the data year (e.g. `uk-<region GSS>-<SOC>-<year>-year`). That way a new year's upload adds docs, re-uploading a year (provisional → revised) overwrites them in place, and each year can be deleted on its own. A new collection is `allow read, write: if false` in `firestore.rules` unless a client genuinely reads it, with a rules test.
 
 ## 8. Unit Testing
 

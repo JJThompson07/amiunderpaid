@@ -152,7 +152,7 @@ describe('economics sync', () => {
         parseCpih({
           months: [
             ...(cpihJson(11) as { months: [] }).months,
-            { year: '2026', month: 'Smarch', value: '1' },
+            { year: '2026', month: 'Undecember', value: '1' },
             { year: '2026', month: 'May', value: '' }
           ]
         })
@@ -248,9 +248,9 @@ describe('economics sync', () => {
     });
 
     it('fails when the page has no workbook link', () => {
-      expect(() => findLatestRentsLink('<a href="/file?uri=/x/18smarch2026/a.xlsx">x</a>')).toThrow(
-        'No private rents workbook link found on the dataset page.'
-      );
+      expect(() =>
+        findLatestRentsLink('<a href="/file?uri=/x/18undecember2026/a.xlsx">x</a>')
+      ).toThrow('No private rents workbook link found on the dataset page.');
     });
   });
 

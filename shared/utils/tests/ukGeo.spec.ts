@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GB_REGIONS, NORTHERN_IRELAND_GSS, resolveUkLocation } from '../ukGeo';
-import { normalisePlaceKey } from '../gbRegions';
+import { normalisePlaceKey, regionalOccupationDocId } from '../gbRegions';
 import geoData from '../../data/uk-geo.json';
 import { ONS_LOCATIONS } from '../../../utils/locations/uk';
 
@@ -141,5 +141,18 @@ describe('normalisePlaceKey', () => {
     expect(normalisePlaceKey('Bristol, City of UA')).toBe('bristol city of');
     expect(normalisePlaceKey('Brighton & Hove')).toBe('brighton and hove');
     expect(normalisePlaceKey("King's Lynn")).toBe('kings lynn');
+  });
+});
+
+describe('regionalOccupationDocId', () => {
+  it('builds a year-aware id from codes, not names', () => {
+    expect(
+      regionalOccupationDocId({
+        geo_code: 'E12000007',
+        id_code: '2134',
+        year: 2026,
+        period: 'year'
+      })
+    ).toBe('uk-e12000007-2134-2026-year');
   });
 });

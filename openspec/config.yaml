@@ -14,7 +14,8 @@ context: |
   - State: `useState()` for global state (No Pinia/Vuex).
   - Cached routes are host-blind: on swr/isr routes (e.g. /salary/**) never derive output from the request host (useRequestURL(), $siteBrand, host-based locale); use route params or the edge table in shared/utils/hostRouting.ts. Host-dependent rendering only on uncached routes, with a comment. No Vercel Build Output `dest` rewrites to Nitro pages (the function sees the original URL).
   - Auth Reactivity: ALWAYS use Vuefire's `useCurrentUser()`. NEVER use `useFirebaseAuth()?.currentUser` for UI reactivity.
-  - Server API: `~/server/api/`, authenticated endpoints must verify Firebase token.
+  - Server API: `~/server/api/`, authenticated endpoints must verify Firebase token. Cron routes in `~/server/api/cron/` call `verifyCronSecret(event)` first.
+  - Dataset collections: one Firestore collection per imported source table, deterministic code-based doc ids that include the data year; server-only in `firestore.rules` unless a client reads it.
 
   ENFORCED CONVENTIONS:
   - Base UI components prefixed with `AmI` (e.g., `AmIButton`). Modals with `Modal`, Toasts with `Toast`.

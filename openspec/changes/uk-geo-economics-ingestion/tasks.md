@@ -65,4 +65,4 @@ _Pre-flight results (2026-11-29, read-only):_
 ## 7. Verification
 
 - [ ] 7.1 Locally against production data (read-only), check that a UK search for "software developer" in Manchester and in London now shows a regional figure with the right `basis`, and that a Belfast search shows national.
-- [ ] 7.2 Gate: `pnpm test:verify` passes, including the 80% per-file coverage for `ukGeo.ts`, `economicsSync.ts`, `economics.ts`, `baselines.ts` and the cron and admin handlers.
+- [x] 7.2 Gate: `pnpm test:verify` passes, including the 80% per-file coverage for `ukGeo.ts`, `economicsSync.ts`, `economics.ts`, `baselines.ts` and the cron and admin handlers.
