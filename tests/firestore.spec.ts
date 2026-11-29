@@ -181,6 +181,23 @@ describe('Firestore Security Rules', () => {
       );
     });
 
+    it.each(['uk_regional_occupation_benchmarks', 'uk_economic_indicators', 'uk_rents'])(
+      'denies all client reads and writes to %s, admins included',
+      async (collectionName) => {
+        const alice = testEnv.authenticatedContext('alice');
+        const admin = testEnv.authenticatedContext('admin', { admin: true });
+
+        await assertFails(alice.firestore().collection(collectionName).doc('1').get());
+        await assertFails(admin.firestore().collection(collectionName).doc('1').get());
+        await assertFails(
+          alice.firestore().collection(collectionName).doc('1').set({ foo: 'bar' })
+        );
+        await assertFails(
+          admin.firestore().collection(collectionName).doc('1').set({ foo: 'bar' })
+        );
+      }
+    );
+
     it('denies all client writes and reads to mail', async () => {
       const alice = testEnv.authenticatedContext('alice');
 

@@ -4,6 +4,7 @@ import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
+import type { RegionalBasis } from '~~/server/utils/engine/types';
 
 // The shape of an ambiguity-modal selection: an Algolia job-title hit resolved
 // to a specific government occupation group. `group` mirrors the source hit
@@ -43,6 +44,8 @@ export type UseLocationEngineReturn = {
   marketLow: ComputedRef<number>;
   marketHigh: ComputedRef<number>;
   regionalData: ComputedRef<SalaryBenchmark | null>;
+  /** UK only: how the regional occupation figure was derived; null for the USA or no data. */
+  regionalBasis: ComputedRef<RegionalBasis | null>;
   jobListings: ComputedRef<JobListing[]>;
   isAdminVerified: ComputedRef<boolean>;
   histogramBuckets: ReturnType<typeof useJobs>['histogramBuckets'];
@@ -167,14 +170,14 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
             ]
           : [];
 
-        return { baselines: engine.baselines };
+        return { baselines: engine.baselines, basis: engine.basis ?? null };
       } catch {
         adzuna.distributionData.value = null;
         marketData.matchedIdCode.value = undefined;
         marketData.matchedTitle.value = '';
         marketData.isGenericFallback.value = false;
         marketData.ambiguousMatches.value = [];
-        return { baselines: null };
+        return { baselines: null, basis: null };
       } finally {
         marketData.resolving.value = false;
       }
@@ -184,6 +187,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
 
   // 5. The Bridge Computeds
   const baselines = computed(() => pageData.value?.baselines ?? null);
+  const regionalBasis = computed<RegionalBasis | null>(() => pageData.value?.basis ?? null);
   const marketAverage = computed<number>(
     () => baselines.value?.microNational?.mean || baselines.value?.microNational?.p50 || 0
   );
@@ -386,6 +390,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     marketLow,
     marketHigh,
     regionalData,
+    regionalBasis,
     jobListings,
     isAdminVerified,
     histogramBuckets: adzuna.histogramBuckets,

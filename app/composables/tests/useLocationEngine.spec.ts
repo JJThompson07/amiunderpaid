@@ -127,6 +127,7 @@ type EngineResponse = {
     officialTitle: string | null;
     dataYear: number | null;
   };
+  basis?: string;
   live: { histogram: Record<number, number>; provider: string } | null;
   score: null;
 };
@@ -137,9 +138,11 @@ const resolveEngine = (overrides: {
   resolution?: Partial<EngineResponse['resolution']>;
   baselines?: Partial<EngineResponse['baselines']>;
   live?: EngineResponse['live'];
+  basis?: string;
 }): void => {
   engineResponse = {
     ...engineResponse,
+    ...(overrides.basis !== undefined ? { basis: overrides.basis } : {}),
     resolution: { ...engineResponse.resolution, ...overrides.resolution },
     baselines: { ...engineResponse.baselines, ...overrides.baselines },
     ...(overrides.live !== undefined ? { live: overrides.live } : {})
@@ -450,6 +453,20 @@ describe('useLocationEngine', () => {
       const engine = await useLocationEngine();
       expect(engine.matchedLocation.value).toBe('National');
       expect(engine.regionalData.value).toBeNull();
+      // the engine sends no basis (e.g. the USA)
+      expect(engine.regionalBasis.value).toBeNull();
+    });
+
+    it("passes the engine's regional basis through", async () => {
+      resolveEngine({ baselines: { microRegional: percentiles(100) }, basis: 'regional-parent' });
+      const engine = await useLocationEngine();
+      expect(engine.regionalBasis.value).toBe('regional-parent');
+    });
+
+    it('has no regional basis when the engine call fails', async () => {
+      engineFails.value = true;
+      const engine = await useLocationEngine();
+      expect(engine.regionalBasis.value).toBeNull();
     });
 
     it('uses the display title for regional data without a matched title', async () => {

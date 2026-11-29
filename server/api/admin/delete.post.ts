@@ -3,7 +3,8 @@ const ALLOWED_COLLECTIONS = [
   'reed_jobs_cache',
   // government benchmark datasets, deleted per country/year/period from the admin seeder
   'regional_salary_benchmarks',
-  'salary_benchmarks'
+  'salary_benchmarks',
+  'uk_regional_occupation_benchmarks'
 ];
 
 export default defineEventHandler(async (event) => {

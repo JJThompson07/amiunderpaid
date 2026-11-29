@@ -62,7 +62,7 @@ describe('admin delete endpoint', () => {
     expect(mockBatchDelete).toHaveBeenCalledWith('adzuna_jobs_cache', { country: 'gb' });
   });
 
-  it.each(['salary_benchmarks', 'regional_salary_benchmarks'])(
+  it.each(['salary_benchmarks', 'regional_salary_benchmarks', 'uk_regional_occupation_benchmarks'])(
     'deletes a filtered %s government benchmark dataset',
     async (collectionName) => {
       const filters = { country: 'UK', year: 2025, period: 'year' };

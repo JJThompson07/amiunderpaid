@@ -1,11 +1,14 @@
 // Benchmark baselines for the engine (openspec server-side-mca-engine, design D3). Read from
 // Firestore, the source of truth (Algolia's regional index only keeps the newest year), with
 // equality-only filters so no composite index is needed, pinned to one data year, and cached
-// in a bounded in-memory map.
+// in a bounded in-memory map. UK regional occupation pay comes from ASHE Table 15 through a
+// cascade with a stated basis (openspec uk-geo-economics-ingestion, design D2).
+import { GB_REGIONS, REGIONAL_OCCUPATION_COLLECTION } from '~~/shared/utils/gbRegions';
+import { resolveUkLocation } from '~~/shared/utils/ukGeo';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
 import type { PercentileData } from '~~/shared/utils/types';
 import { useAdminFirestore } from '../firebase';
-import type { EngineCountry, MacroBaselines, MicroBaselines } from './types';
+import type { EngineCountry, MacroBaselines, MicroBaselines, RegionalBasis } from './types';
 
 type BenchmarkDoc = {
   title?: string;
@@ -146,6 +149,126 @@ export const getMacroBaselines = async (
   }
 };
 
+// Table 15 publishes occupation pay for these 11 regions only (not Northern Ireland)
+const TABLE_15_REGIONS = new Set(Object.values(GB_REGIONS).map((region) => region.gss));
+
+const hasPublishedSpread = (doc: BenchmarkDoc): boolean =>
+  [doc.salary_10_pt, doc.salary_25_pt, doc.salary_75_pt, doc.salary_90_pt].filter(Boolean).length >=
+  2;
+
+// The national occupation distribution moved to a regional median. Table 15 publishes no
+// percentiles at 4-digit SOC, and a median alone would score every salary at the 50th
+// percentile, so the spread comes from the national record and the level from the region
+const scaleNational = (
+  national: PercentileData,
+  median: number,
+  mean: number | null
+): PercentileData => {
+  const ratio = median / national.p50;
+  const scale = (value: number | null): number | null => (value ? Math.round(value * ratio) : null);
+  return {
+    mean: mean ?? Math.round(national.mean * ratio),
+    p10: scale(national.p10),
+    p25: scale(national.p25),
+    p50: median,
+    p75: scale(national.p75),
+    p90: scale(national.p90)
+  };
+};
+
+type UkRegionalDocs = {
+  national: BenchmarkDoc;
+  regional: BenchmarkDoc | null;
+  parentRegional: BenchmarkDoc | null;
+  parentNational: BenchmarkDoc | null;
+};
+
+type UkRegional = { microRegional: PercentileData | null; regionalBasis: RegionalBasis };
+
+const NO_REGIONAL: UkRegional = { microRegional: null, regionalBasis: 'national' };
+
+// Design D2's cascade, first match wins. Every doc is already pinned to the national year
+const ukRegionalCascade = ({
+  national,
+  regional,
+  parentRegional,
+  parentNational
+}: UkRegionalDocs): UkRegional => {
+  const nationalData = toPercentiles(national);
+  const nationalMedian = national.salary;
+
+  // 1. published regional median
+  if (regional?.salary) {
+    const microRegional =
+      hasPublishedSpread(regional) || !nationalMedian
+        ? toPercentiles(regional)
+        : scaleNational(nationalData, regional.salary, regional.avg_salary ?? null);
+    return { microRegional, regionalBasis: 'regional' };
+  }
+  // 2. regional mean × the occupation's national median/mean ratio
+  if (regional?.avg_salary && nationalMedian && national.avg_salary) {
+    const median = Math.round(regional.avg_salary * (nationalMedian / national.avg_salary));
+    return {
+      microRegional: scaleNational(nationalData, median, regional.avg_salary),
+      regionalBasis: 'regional-estimated'
+    };
+  }
+  // 3. the parent 3-digit group's regional median × the national 4-digit/3-digit ratio
+  if (parentRegional?.salary && parentNational?.salary && nationalMedian) {
+    const median = Math.round(parentRegional.salary * (nationalMedian / parentNational.salary));
+    return {
+      microRegional: scaleNational(nationalData, median, null),
+      regionalBasis: 'regional-parent'
+    };
+  }
+  // 4. none: the scorer uses national ÷ the all-roles regional modifier
+  return NO_REGIONAL;
+};
+
+const getUkMicroBaselines = async (
+  code: string,
+  location?: string | null
+): Promise<MicroBaselines> => {
+  const regionGss = resolveUkLocation(location)?.regionGss ?? null;
+  const region = regionGss && TABLE_15_REGIONS.has(regionGss) ? regionGss : null;
+  // SOC 2020 is strictly hierarchical: a 4-digit code's first 3 digits are its parent group
+  const parent = code.length === 4 ? code.slice(0, 3) : null;
+  const atRegion = (soc: string): Promise<BenchmarkDoc[]> =>
+    queryDocs(REGIONAL_OCCUPATION_COLLECTION, 'UK', [
+      ['id_code', soc],
+      ['geo_code', region!]
+    ]);
+
+  return cached(`micro|UK|${code}|${region ?? ''}`, async (): Promise<MicroBaselines> => {
+    const [nationalDocs, regionalDocs, parentRegionalDocs, parentNationalDocs] = await Promise.all([
+      queryDocs(NATIONAL, 'UK', [['id_code', code]]),
+      region ? atRegion(code) : Promise.resolve([]),
+      region && parent ? atRegion(parent) : Promise.resolve([]),
+      region && parent ? queryDocs(NATIONAL, 'UK', [['id_code', parent]]) : Promise.resolve([])
+    ]);
+
+    const nationalDoc = pickYear(nationalDocs);
+    const year = nationalDoc?.year;
+    // one data year per result: a step whose record is from another year falls through
+    const { microRegional, regionalBasis } = nationalDoc
+      ? ukRegionalCascade({
+          national: nationalDoc,
+          regional: pickYear(regionalDocs, year),
+          parentRegional: pickYear(parentRegionalDocs, year),
+          parentNational: pickYear(parentNationalDocs, year)
+        })
+      : NO_REGIONAL;
+
+    return {
+      microNational: nationalDoc ? toPercentiles(nationalDoc) : null,
+      microRegional,
+      regionalBasis,
+      officialTitle: nationalDoc?.title ?? null,
+      dataYear: year ?? null
+    };
+  });
+};
+
 /** One occupation's baselines: national, plus the location's regional record when given. Null on failure. */
 export const getMicroBaselines = async (
   country: EngineCountry,
@@ -155,6 +278,9 @@ export const getMicroBaselines = async (
   const region = normaliseLocation(location);
   const code = String(soc).trim();
   try {
+    if (country === 'UK') {
+      return await getUkMicroBaselines(code, location);
+    }
     return await cached(`micro|${country}|${code}|${region}`, async (): Promise<MicroBaselines> => {
       const [nationalDocs, regionalDocs] = await Promise.all([
         queryDocs(NATIONAL, country, [['id_code', code]]),
@@ -177,6 +303,12 @@ export const getMicroBaselines = async (
     });
   } catch (error) {
     logFailure('micro', error);
-    return { microNational: null, microRegional: null, officialTitle: null, dataYear: null };
+    return {
+      microNational: null,
+      microRegional: null,
+      ...(country === 'UK' ? { regionalBasis: 'national' as const } : {}),
+      officialTitle: null,
+      dataYear: null
+    };
   }
 };

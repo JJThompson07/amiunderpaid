@@ -111,6 +111,25 @@
     "cellspacing",
     "tiering",
     "emea",
-    "strippable"
+    "strippable",
+    "Geoportal",
+    "GEOPORTAL",
+    "outcode",
+    "outcodes",
+    "Outcodes",
+    "codepo",
+    "defval",
+    "CTYUA",
+    "CPIH",
+    "cpih",
+    "Cpih",
+    "PIPR",
+    "BRMA",
+    "apikey",
+    "EKNSW",
+    "inflationandpriceindices",
+    "priceindexofprivaterentsukmonthlypricestatistics",
+    "Undecember",
+    "undecember"
   ]
 }

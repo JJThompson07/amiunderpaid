@@ -215,39 +215,211 @@ describe('engine baselines', () => {
       await expect(getMicroBaselines('UK', ' 2134 ')).resolves.toEqual({
         microNational: { mean: 59863, p10: null, p25: null, p50: 59863, p75: null, p90: null },
         microRegional: null,
+        regionalBasis: 'national',
         officialTitle: 'Programmers and software development professionals',
         dataYear: 2026
       });
     });
 
-    it('returns a regional record for the same year only', async () => {
+    it('returns a USA regional record for the same year only', async () => {
+      const usa = (collection: string, year: number, salary: number): Row =>
+        benchmark({
+          collection,
+          country: 'USA',
+          id_code: '15-1252',
+          searchLocation: collection === 'salary_benchmarks' ? 'united states' : 'california',
+          year,
+          salary
+        });
       rows = [
-        socRecord(2025, 57000),
-        socRecord(2026, 59863),
-        benchmark({
-          collection: 'regional_salary_benchmarks',
-          id_code: '2134',
-          searchLocation: 'london',
-          year: 2025,
-          salary: 70000
-        }),
-        benchmark({
-          collection: 'regional_salary_benchmarks',
-          id_code: '2134',
-          searchLocation: 'london',
-          year: 2026,
-          salary: 72000
-        })
+        usa('salary_benchmarks', 2025, 120000),
+        usa('salary_benchmarks', 2026, 130000),
+        usa('regional_salary_benchmarks', 2025, 150000),
+        usa('regional_salary_benchmarks', 2026, 160000)
       ];
-      const result = await getMicroBaselines('UK', '2134', 'London');
+      const result = await getMicroBaselines('USA', '15-1252', 'California');
       expect(result.dataYear).toBe(2026);
-      expect(result.microRegional?.p50).toBe(72000);
+      expect(result.microRegional?.p50).toBe(160000);
+      expect(result).not.toHaveProperty('regionalBasis');
     });
 
-    it('has no UK regional record until per-occupation regional data is ingested', async () => {
-      rows = [socRecord(2026, 59863), ukRegionalAll('london', 2026, 53132)];
-      await expect(getMicroBaselines('UK', '2134', 'london')).resolves.toMatchObject({
-        microRegional: null
+    describe('UK regional cascade (ASHE Table 15)', () => {
+      // national SOC 2134 with a full distribution: median 60,000, mean 66,000
+      const national = (overrides: Partial<Row> = {}): Row =>
+        benchmark({
+          id_code: '2134',
+          title: 'Programmers and software development professionals',
+          searchLocation: 'united kingdom',
+          salary: 60000,
+          avg_salary: 66000,
+          salary_10_pt: 30000,
+          salary_25_pt: 45000,
+          salary_75_pt: 78000,
+          salary_90_pt: 96000,
+          ...overrides
+        });
+      const t15 = (overrides: Partial<Row>): Row =>
+        benchmark({
+          collection: 'uk_regional_occupation_benchmarks',
+          id_code: '2134',
+          geo_code: 'E12000007',
+          soc_level: 4,
+          ...overrides
+        });
+      // parent group 213 nationally (median 50,000) and in London (median 62,500)
+      const parentNational = national({ id_code: '213', salary: 50000, avg_salary: 55000 });
+      const parentLondon = t15({ id_code: '213', soc_level: 3, salary: 62500, avg_salary: 70000 });
+
+      it('1. uses a published regional median, with the national spread moved to it', async () => {
+        rows = [national(), t15({ salary: 78000, avg_salary: 90000 })];
+
+        await expect(getMicroBaselines('UK', '2134', 'London')).resolves.toMatchObject({
+          microRegional: {
+            mean: 90000,
+            p10: 39000,
+            p25: 58500,
+            p50: 78000,
+            p75: 101400,
+            p90: 124800
+          },
+          regionalBasis: 'regional'
+        });
+      });
+
+      it('1. keeps published regional percentiles as they are', async () => {
+        rows = [
+          national(),
+          t15({ salary: 78000, avg_salary: 90000, salary_25_pt: 60000, salary_75_pt: 95000 })
+        ];
+
+        await expect(getMicroBaselines('UK', '2134', 'London')).resolves.toMatchObject({
+          microRegional: { mean: 90000, p10: null, p25: 60000, p50: 78000, p75: 95000, p90: null },
+          regionalBasis: 'regional'
+        });
+      });
+
+      it('1. keeps a lone regional median when the national record has no median to scale', async () => {
+        rows = [national({ salary: 0 }), t15({ salary: 78000 })];
+
+        await expect(getMicroBaselines('UK', '2134', 'London')).resolves.toMatchObject({
+          microRegional: { p50: 78000, p25: null },
+          regionalBasis: 'regional'
+        });
+      });
+
+      it('2. estimates the median from a mean-only row with the national median/mean ratio', async () => {
+        // the spec scenario's shape: North East, mean only
+        rows = [national(), t15({ geo_code: 'E12000001', salary: undefined, avg_salary: 55000 })];
+
+        const result = await getMicroBaselines('UK', '2134', 'Newcastle upon Tyne');
+
+        // 55,000 × 60,000 / 66,000
+        expect(result.microRegional).toMatchObject({ mean: 55000, p50: 50000, p25: 37500 });
+        expect(result.regionalBasis).toBe('regional-estimated');
+      });
+
+      it('3. falls back to the parent group, scaled by the national 4-digit/3-digit ratio', async () => {
+        rows = [national(), parentNational, parentLondon];
+
+        const result = await getMicroBaselines('UK', '2134', 'Camden');
+
+        // 62,500 × 60,000 / 50,000; no regional mean, so the national mean is scaled too
+        expect(result.microRegional).toMatchObject({ mean: 82500, p50: 75000, p90: 120000 });
+        expect(result.regionalBasis).toBe('regional-parent');
+      });
+
+      it('3. needs the national parent record', async () => {
+        rows = [national(), parentLondon];
+        await expect(getMicroBaselines('UK', '2134', 'London')).resolves.toMatchObject({
+          microRegional: null,
+          regionalBasis: 'national'
+        });
+      });
+
+      it('4. reports national when Table 15 has nothing for the region', async () => {
+        rows = [national(), t15({ geo_code: 'E12000002', salary: 50000 })];
+        await expect(getMicroBaselines('UK', '2134', 'London')).resolves.toMatchObject({
+          microNational: { p50: 60000 },
+          microRegional: null,
+          regionalBasis: 'national'
+        });
+      });
+
+      it('falls through a step whose record is from another year instead of mixing years', async () => {
+        rows = [
+          national(),
+          t15({ year: 2025, salary: 78000 }),
+          { ...parentNational },
+          { ...parentLondon, year: 2026 }
+        ];
+
+        const result = await getMicroBaselines('UK', '2134', 'London');
+
+        expect(result.dataYear).toBe(2026);
+        expect(result.regionalBasis).toBe('regional-parent');
+      });
+
+      it('resolves a postcode to its region', async () => {
+        rows = [national(), t15({ geo_code: 'E12000002', salary: 52000 })];
+        await expect(getMicroBaselines('UK', '2134', 'M1 1AE')).resolves.toMatchObject({
+          microRegional: { p50: 52000 },
+          regionalBasis: 'regional'
+        });
+      });
+
+      it('has no regional figure for Northern Ireland, and reads no regional records', async () => {
+        rows = [national(), t15({ geo_code: 'N92000002', salary: 50000 })];
+
+        await expect(getMicroBaselines('UK', '2134', 'Belfast')).resolves.toMatchObject({
+          microNational: { p50: 60000 },
+          microRegional: null,
+          regionalBasis: 'national'
+        });
+        expect(getCalls).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([['Atlantis'], ['United Kingdom'], [null]])(
+        'has no regional figure for %s',
+        async (location) => {
+          rows = [national(), t15({ salary: 78000 })];
+          await expect(getMicroBaselines('UK', '2134', location)).resolves.toMatchObject({
+            microRegional: null,
+            regionalBasis: 'national'
+          });
+          expect(getCalls).toHaveBeenCalledTimes(1);
+        }
+      );
+
+      it('has no parent step for a 3-digit code', async () => {
+        rows = [
+          national({ id_code: '213', salary: 50000, avg_salary: 55000 }),
+          t15({ id_code: '213', soc_level: 3, salary: undefined, avg_salary: 66000 })
+        ];
+
+        const result = await getMicroBaselines('UK', '213', 'London');
+
+        expect(result.microRegional?.p50).toBe(60000);
+        expect(result.regionalBasis).toBe('regional-estimated');
+        // national + regional only
+        expect(getCalls).toHaveBeenCalledTimes(2);
+      });
+
+      it('has no regional figure without a national record', async () => {
+        rows = [t15({ salary: 78000 })];
+        await expect(getMicroBaselines('UK', '2134', 'London')).resolves.toEqual({
+          microNational: null,
+          microRegional: null,
+          regionalBasis: 'national',
+          officialTitle: null,
+          dataYear: null
+        });
+      });
+
+      it('shares one cache entry across places in the same region', async () => {
+        rows = [national()];
+        await getMicroBaselines('UK', '2134', 'Manchester');
+        await getMicroBaselines('UK', '2134', 'Liverpool');
+        expect(baselineCacheSize()).toBe(1);
       });
     });
 
@@ -255,6 +427,7 @@ describe('engine baselines', () => {
       await expect(getMicroBaselines('UK', '9999')).resolves.toEqual({
         microNational: null,
         microRegional: null,
+        regionalBasis: 'national',
         officialTitle: null,
         dataYear: null
       });
@@ -265,8 +438,12 @@ describe('engine baselines', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       await expect(getMicroBaselines('UK', '2134', 'london')).resolves.toMatchObject({
         microNational: null,
-        microRegional: null
+        microRegional: null,
+        regionalBasis: 'national'
       });
+      await expect(getMicroBaselines('USA', '15-1252')).resolves.not.toHaveProperty(
+        'regionalBasis'
+      );
       expect(warn).toHaveBeenCalledWith('[engine] micro baseline read failed:', 'firestore down');
       warn.mockRestore();
     });

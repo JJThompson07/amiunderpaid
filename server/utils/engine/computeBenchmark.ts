@@ -131,6 +131,8 @@ export const computeBenchmark = async (
   return {
     resolution,
     baselines,
+    // UK only; an unresolved role has no regional occupation figure either
+    ...(input.country === 'UK' ? { basis: micro.regionalBasis ?? 'national' } : {}),
     live,
     score: scoreBenchmark(input.country, input.salary, baselines, live)
   };

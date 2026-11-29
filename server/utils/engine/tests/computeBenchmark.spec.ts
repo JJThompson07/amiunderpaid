@@ -198,10 +198,30 @@ describe('computeBenchmark', () => {
     const result = await computeBenchmark(event, { country: 'UK', soc: '9999', salary: 45000 });
 
     expect(getMicroBaselines).not.toHaveBeenCalled();
+    expect(result.basis).toBe('national');
     expect($fetch.mock.calls[0]![1].query.title).toBe('Professional (Generic)');
     // no micro and no live: no score
     expect(result.score).toBeNull();
     expect(result.baselines.dataYear).toBe(2026);
+  });
+
+  it('reports how the UK regional occupation figure was derived', async () => {
+    getMicroBaselines.mockResolvedValue({
+      ...micro,
+      microRegional: percentiles(70000),
+      regionalBasis: 'regional-estimated'
+    });
+    const result = await computeBenchmark(event, {
+      country: 'UK',
+      title: 'Dev',
+      location: 'Leeds'
+    });
+    expect(result.basis).toBe('regional-estimated');
+  });
+
+  it('has no basis for the USA', async () => {
+    const result = await computeBenchmark(event, { country: 'USA', title: 'Dev' });
+    expect(result).not.toHaveProperty('basis');
   });
 
   it('forwards the dev provider override it was given', async () => {

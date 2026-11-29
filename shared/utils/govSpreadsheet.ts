@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { ONS_LOCATIONS } from '../../utils/locations/uk';
+import { GB_REGIONS } from './gbRegions';
 
 // ==========================================
 // 🏛️ GOVERNMENT SALARY SPREADSHEETS
@@ -8,6 +9,8 @@ import { ONS_LOCATIONS } from '../../utils/locations/uk';
 // (multi-MB) files never cross the network.
 // * UK national: ONS ASHE Table 14.7a — 'Description' = job title, location 'United Kingdom'
 // * UK regional: ONS ASHE Table 7.7a — 'Description' = location, title 'All'
+// * UK regional occupation: ONS ASHE Table 15.7a (4- and 3-digit SOC) — 'Description' =
+//   '<Region>, <Occupation>'. Firestore-only; the engine is its only reader
 // * USA (both): BLS OEWS — 'OCC_TITLE' = job title, 'AREA_TITLE' = location
 
 // A raw spreadsheet cell as produced by XLSX.utils.sheet_to_json({ header: 1 })
@@ -18,7 +21,8 @@ export type GovSalaryRecord = {
   title: string;
   location: string;
   year: number;
-  salary: number; // median
+  /** The median. Absent only for a Table 15 row that publishes a mean alone. */
+  salary?: number;
   avg_salary?: number;
   salary_10_pt?: number;
   salary_25_pt?: number;
@@ -27,17 +31,21 @@ export type GovSalaryRecord = {
   country: string;
   id_code?: string;
   period: string; // always 'year'
+  /** Table 15 only: the SOC level of `id_code`. */
+  soc_level?: 3 | 4;
+  /** Table 15 only: the region's GSS code. */
+  geo_code?: string;
 };
 
 export type GovParseOptions = {
   country: 'UK' | 'USA';
-  scope: 'national' | 'regional';
+  scope: 'national' | 'regional' | 'regional-occupation';
   year: number;
 };
 
 export type GovParseResult = {
   records: GovSalaryRecord[];
-  // data rows dropped because their median was suppressed or missing
+  // data rows dropped because their median (Table 15: median and mean) was suppressed or missing
   skipped: number;
 };
 
@@ -116,7 +124,9 @@ const addOptionalFields = (
   return record;
 };
 
-const parseUK = (workbook: XLSX.WorkBook, { scope, year }: GovParseOptions): GovParseResult => {
+type UKSheet = { rows: SheetRow[]; start: number; descIdx: number; codeIdx: number; cols: Columns };
+
+const readUKSheet = (workbook: XLSX.WorkBook): UKSheet => {
   // ONS ASHE has multiple sheets (All, Male, Female, Full-Time, ...)
   const rows = pickSheet(workbook, 'ONS', 'Full-Time');
 
@@ -130,8 +140,6 @@ const parseUK = (workbook: XLSX.WorkBook, { scope, year }: GovParseOptions): Gov
   const pct = (label: string): number =>
     headers.findIndex((h) => h != null && String(h).trim() === label);
 
-  const descIdx = headers.indexOf('Description');
-  const codeIdx = headers.indexOf('Code');
   const cols: Columns = {
     median: headers.indexOf('Median'),
     mean: headers.indexOf('Mean'),
@@ -143,12 +151,22 @@ const parseUK = (workbook: XLSX.WorkBook, { scope, year }: GovParseOptions): Gov
   if (cols.median === -1) {
     throw new Error('Could not detect required UK (ONS) columns (Description/Median).');
   }
+  return {
+    rows,
+    start: headerRowIndex + 1,
+    descIdx: headers.indexOf('Description'),
+    codeIdx: headers.indexOf('Code'),
+    cols
+  };
+};
 
+const parseUK = (workbook: XLSX.WorkBook, { scope, year }: GovParseOptions): GovParseResult => {
+  const { rows, start, descIdx, codeIdx, cols } = readUKSheet(workbook);
   const cleanNameMap = new Map(ONS_LOCATIONS.map((loc) => [loc.gov_name, loc.name]));
   const records: GovSalaryRecord[] = [];
   let skipped = 0;
 
-  for (const row of rows.slice(headerRowIndex + 1)) {
+  for (const row of rows.slice(start)) {
     if (!row || isBlank(row[descIdx])) {
       continue;
     }
@@ -179,6 +197,63 @@ const parseUK = (workbook: XLSX.WorkBook, { scope, year }: GovParseOptions): Gov
           };
     record.id_code = codeIdx > -1 ? parseCode(row[codeIdx]) : undefined;
 
+    records.push(addOptionalFields(record, row, cols, parseUKVal));
+  }
+
+  return { records, skipped };
+};
+
+// ASHE Table 15.7a (design D1). Rows are "<Region>, <Occupation>", indented. Footer notes contain
+// commas too but have no code, so only coded rows are split. A row is kept with a median or a mean:
+// at 4-digit SOC most cells publish a mean only.
+const parseUKRegionalOccupation = (
+  workbook: XLSX.WorkBook,
+  { year }: GovParseOptions
+): GovParseResult => {
+  const { rows, start, descIdx, codeIdx, cols } = readUKSheet(workbook);
+  if (codeIdx === -1 || cols.mean === -1) {
+    throw new Error('Could not detect required Table 15 columns (Code/Mean).');
+  }
+  const records: GovSalaryRecord[] = [];
+  let skipped = 0;
+
+  for (const row of rows.slice(start)) {
+    const code = row ? parseCode(row[codeIdx]) : undefined;
+    if (!row || !code || isBlank(row[descIdx])) {
+      continue;
+    }
+    const description = String(row[descIdx]).trim();
+    const comma = description.indexOf(',');
+    const regionName = comma === -1 ? description : description.slice(0, comma).trim();
+    const region = GB_REGIONS[regionName];
+    if (!region) {
+      // a renamed region must not be silently dropped
+      throw new Error(`Unknown Table 15 region "${regionName}" (code ${code}).`);
+    }
+    if (code.length !== 3 && code.length !== 4) {
+      throw new Error(`Unexpected Table 15 SOC code "${code}" for ${regionName}.`);
+    }
+
+    const salary = parseUKVal(row[cols.median]);
+    const mean = parseUKVal(row[cols.mean]);
+    if (salary === undefined && mean === undefined) {
+      skipped++;
+      continue;
+    }
+
+    const record: GovSalaryRecord = {
+      title: description.slice(comma + 1).trim(),
+      location: region.name,
+      year,
+      country: 'UK',
+      id_code: code,
+      soc_level: code.length === 4 ? 4 : 3,
+      geo_code: region.gss,
+      period: 'year'
+    };
+    if (salary !== undefined) {
+      record.salary = salary;
+    }
     records.push(addOptionalFields(record, row, cols, parseUKVal));
   }
 
@@ -238,7 +313,11 @@ export const parseGovernmentWorkbook = (
   workbook: XLSX.WorkBook,
   options: GovParseOptions
 ): GovParseResult =>
-  options.country === 'UK' ? parseUK(workbook, options) : parseUSA(workbook, options);
+  options.country === 'USA'
+    ? parseUSA(workbook, options)
+    : options.scope === 'regional-occupation'
+      ? parseUKRegionalOccupation(workbook, options)
+      : parseUK(workbook, options);
 
 // sheet_to_json only reads raw cell values, so skip building formula, HTML and formatted-text
 // strings for every cell: the BLS state/area workbook has over a million cells

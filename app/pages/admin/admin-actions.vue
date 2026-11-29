@@ -51,6 +51,50 @@
           </div>
         </AmIButton>
       </div>
+
+      <div
+        class="p-6 bg-white border rounded-xl border-slate-200 shadow-sm space-y-4 md:col-span-2">
+        <div class="flex items-center gap-2">
+          <Landmark class="w-5 h-5 text-sky-600" />
+          <h2 class="text-xl font-bold text-slate-900">Sync UK Economics (Cron)</h2>
+        </div>
+        <p class="text-sm text-slate-600">
+          Refreshes CPIH inflation and ONS private rents, as the monthly cron does on the 20th. A
+          source that fails keeps its last good data.
+        </p>
+
+        <table class="w-full text-sm text-left">
+          <thead class="text-2xs uppercase tracking-wider text-slate-400">
+            <tr>
+              <th class="py-1 pr-4">Source</th>
+              <th class="py-1 pr-4">Data month</th>
+              <th class="py-1 pr-4">Last successful sync</th>
+              <th class="py-1">Last error</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in economicsStatus" :key="row.source" class="border-t border-slate-100">
+              <td class="py-2 pr-4 font-bold text-slate-700">{{ ECONOMICS_LABELS[row.source] }}</td>
+              <td class="py-2 pr-4 text-slate-600">{{ row.month ?? '—' }}</td>
+              <td class="py-2 pr-4 text-slate-600">{{ formatDate(row.updatedAt) }}</td>
+              <td class="py-2" :class="row.lastError ? 'text-red-600' : 'text-slate-400'">
+                {{ row.lastError ? `${row.lastError} (${formatDate(row.lastErrorAt)})` : 'None' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <AmIButton
+          :disabled="runningActions['sync-economics']"
+          class="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white"
+          @click="runSyncEconomics">
+          <div class="flex gap-2 items-center">
+            <RefreshCcw v-if="runningActions['sync-economics']" class="w-4 h-4 animate-spin" />
+            <Landmark v-else class="w-4 h-4" />
+            {{ runningActions['sync-economics'] ? 'Syncing...' : 'Run economics sync now' }}
+          </div>
+        </AmIButton>
+      </div>
     </div>
 
     <div class="p-6 bg-white border rounded-xl border-slate-200 shadow-sm space-y-4">
@@ -72,7 +116,9 @@
 </template>
 
 <script setup lang="ts">
-import { DatabaseZap, RefreshCcw, Terminal, Trash2, TrendingUp } from 'lucide-vue-next';
+import { DatabaseZap, Landmark, RefreshCcw, Terminal, Trash2, TrendingUp } from 'lucide-vue-next';
+import type { EconomicsSourceStatus } from '../../../server/api/admin/economics-status.get';
+import type { EconomicsSyncSummary } from '../../../server/utils/economicsSync';
 
 // Protect this route with your admin middleware
 definePageMeta({
@@ -168,4 +214,47 @@ const runSyncTrends = (): Promise<void> =>
     });
     return `Success: Synced ${res.synced} categories (${res.failed} failed).`;
   });
+
+const ECONOMICS_LABELS: Record<EconomicsSourceStatus['source'], string> = {
+  cpih: 'CPIH inflation',
+  rents: 'Private rents'
+};
+const economicsStatus = ref<EconomicsSourceStatus[]>([]);
+
+const formatDate = (iso: string | null): string =>
+  iso ? new Date(iso).toLocaleString('en-GB') : 'Never';
+
+const loadEconomicsStatus = async (): Promise<void> => {
+  try {
+    economicsStatus.value = await adminFetch<EconomicsSourceStatus[]>(
+      '/api/admin/economics-status'
+    );
+  } catch (error) {
+    await addLog(
+      `Could not load economics sync status: ${error instanceof Error ? error.message : 'unknown error'}`,
+      'error'
+    );
+  }
+};
+
+const runSyncEconomics = (): Promise<void> =>
+  executeAction('sync-economics', 'UK Economics Sync', async () => {
+    const res = await adminFetch<EconomicsSyncSummary>('/api/admin/sync-economics', {
+      method: 'POST'
+    });
+    await loadEconomicsStatus();
+    const outcomes = res.results
+      .map((result) =>
+        result.status === 'ok'
+          ? `${ECONOMICS_LABELS[result.source]} ✓ ${result.month}`
+          : `${ECONOMICS_LABELS[result.source]} ✗ ${result.error}`
+      )
+      .join('; ');
+    if (res.failed > 0) {
+      throw new Error(`Economics sync: ${res.failed} failed. ${outcomes}`);
+    }
+    return `Success: ${outcomes}.`;
+  });
+
+onMounted(loadEconomicsStatus);
 </script>

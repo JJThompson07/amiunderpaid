@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/clean-cache",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/sync-economics",
+      "schedule": "0 5 20 * *"
     }
   ]
 }

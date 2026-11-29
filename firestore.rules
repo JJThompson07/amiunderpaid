@@ -65,5 +65,11 @@ service cloud.firestore {
     match /job_suggestions/{id}   { allow read: if isAdmin();         allow write: if false; }
     match /uk_job_groups/{id}     { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     match /usa_job_groups/{id}    { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+
+    // UK geo-economics (openspec uk-geo-economics-ingestion): written by the admin seeder and the
+    // economics cron through the Admin SDK, read only by the server engine and API
+    match /uk_regional_occupation_benchmarks/{id} { allow read, write: if false; }
+    match /uk_economic_indicators/{id}            { allow read, write: if false; }
+    match /uk_rents/{id}                          { allow read, write: if false; }
   }
 }

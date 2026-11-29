@@ -19,6 +19,7 @@ Pre-existing issues found while working on something else, including the "pre-ex
 - **`server/api/admin/backfill-searches.post.ts` has its own copy of the server-side scoring path.** It should call `computeBenchmark` (`server/utils/engine/`) so backfilled scores can't drift from the results page. _Found 2026-11-29 during `server-side-mca-engine`; confirmed by reading the file._
 
 - **Suggestion handlers bypass the shared Firestore helper.** `server/api/market-data/update-match.post.ts` and `server/api/user/suggestion/index.post.ts` call `getFirestore()` from `firebase-admin/firestore` directly instead of `useAdminFirestore()` from `server/utils/firebase.ts`. `update-match.post.ts` also still opens with a stale `// server/api/adzuna/update-match.post.ts` path comment. _Raised by `agy-pr-review` on the `server-side-mca-engine` PR, 2026-11-29; confirmed by reading the files._
+- **e2e preview server logs `Hydration completed but contains mismatches.` 32 times.** The suite still passes (46/46), but some page renders differently on server and client. _Found 2026-11-29 during `uk-geo-economics-ingestion` (`pnpm test:verify`); the same 32 warnings appear on `feature/benchmarkmyrole-api` @ `fc4facb` without this change, so it's pre-existing._
 
 ## Resolved
 

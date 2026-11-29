@@ -49,7 +49,7 @@ describe('admin seed endpoint', () => {
     expect(mockBatchSeed).toHaveBeenCalledWith('job_titles', [{ title: 'Engineer' }]);
   });
 
-  it.each(['salary_benchmarks', 'regional_salary_benchmarks'])(
+  it.each(['salary_benchmarks', 'regional_salary_benchmarks', 'uk_regional_occupation_benchmarks'])(
     'accepts the %s government benchmark collection',
     async (collectionName) => {
       mockReadBody.mockResolvedValue({ collectionName, data: [{ title: 'Nurse' }] });
