@@ -8,9 +8,9 @@ let failWith: unknown = null;
 const getCalls = vi.fn();
 
 const query = (collectionName: string, filters: [string, unknown][] = []): unknown => ({
-  where: (field: string, _op: string, value: unknown) =>
+  where: (field: string, _op: string, value: unknown): unknown =>
     query(collectionName, [...filters, [field, value]]),
-  get: async () => {
+  get: async (): Promise<{ docs: { data: () => Record<string, unknown> }[] }> => {
     getCalls(collectionName, filters);
     if (failWith) {
       throw failWith;
@@ -18,7 +18,11 @@ const query = (collectionName: string, filters: [string, unknown][] = []): unkno
     const docs = rows
       .filter((row) => row.collection === collectionName)
       .filter((row) => filters.every(([field, value]) => row[field] === value))
-      .map(({ collection: _c, ...data }) => ({ data: () => data }));
+      .map((row) => {
+        const data: Record<string, unknown> = { ...row };
+        delete data.collection;
+        return { data: (): Record<string, unknown> => data };
+      });
     return { docs };
   }
 });
