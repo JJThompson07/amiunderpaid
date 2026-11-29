@@ -10,7 +10,7 @@
   - Run `NITRO_PRESET=vercel pnpm build` and confirm the route appears in `.vercel/output/config.json` **before** the `-isr` routes, with `has: [{ type: 'host', ... }]` intact.
   - Revert the throwaway route. If Nitro reorders or drops it, stop and revisit design D1.
 - [x] 1.3 Check which host any **live-mode** Stripe webhook endpoint is registered on (Stripe Dashboard → Developers → Webhooks, live mode; test mode has none). Record the result in the PR description. If it's on `www.benchmarkmyrole.com`, confirm `/api/**` stays in the benchmarkmyrole allowlist; it does by design D4.
-  - Result (2026-11-29): the live endpoint is `https://amiunderpaid.com/api/stripe/webhook` (apex). Not affected by this change, but the apex 307s to `www` today (`curl -X POST` → `307`), so live deliveries are likely failing already. Follow-up for the owner: point the endpoint at `https://www.amiunderpaid.com/api/stripe/webhook`.
+  - Result (2026-11-29): the live endpoint is `https://amiunderpaid.com/api/stripe/webhook` (apex). Not affected by this change, but the apex 307s to `www` today (`curl -X POST` → `307`), so live deliveries are likely failing already. The owner repointed it to `https://www.amiunderpaid.com/api/stripe/webhook` the same day; a `POST` there reaches the handler with no redirect.
 - [ ] 1.4 Optional, non-blocking: pull GA `G-EZQYZSSRW1` sessions by hostname for the last 90 days and note benchmarkmyrole's share in the PR. `search_history.brand` undercounts it, because ISR renders log `amiunderpaid`.
 
 ## 2. Host-routing rule table (`shared/utils/hostRouting.ts`)
