@@ -2,7 +2,7 @@
 
 ### Requirement: Dedicated Job Search Routes and Landing Experience
 
-The system SHALL provide a job search landing route at `/jobs` and dynamic routes at `/jobs/[title]/[country]` and `/jobs/[title]/[country]/[location]` that display live job openings for the role and location. Landing copy MUST reference only the live providers for the active region (Reed for the UK; Careerjet and Jooble for the USA; never Adzuna). On client mount, the results page SHALL strip transient search-form query parameters from the URL while keeping any active sort parameter.
+The system SHALL provide a job search landing route at `/jobs` and dynamic routes at `/jobs/[title]/[country]` and `/jobs/[title]/[country]/[location]` that display live job openings for the role and location. Landing copy MUST reference only the live providers for the active region (Reed for the UK; Jooble for the USA; never Adzuna). On client mount, the results page SHALL strip transient search-form query parameters from the URL while keeping any active sort parameter.
 
 #### Scenario: User visits /jobs landing page
 
@@ -24,17 +24,17 @@ The system SHALL provide a job search landing route at `/jobs` and dynamic route
 
 - **WHEN** a user visits `/jobs` in the UK (`en-GB`) locale
 - **THEN** the landing subheading and value-prop copy SHALL reference Reed
-- **AND** MUST NOT reference Adzuna, Careerjet, or Jooble.
+- **AND** MUST NOT reference Adzuna or Jooble.
 
 #### Scenario: Regional copy on US job search landing page
 
 - **WHEN** a user visits `/jobs` in the US (`en-US`) locale
-- **THEN** the landing subheading and value-prop copy SHALL reference Careerjet and Jooble
+- **THEN** the landing subheading and value-prop copy SHALL reference Jooble
 - **AND** MUST NOT reference Adzuna or Reed.
 
 ### Requirement: Structured Metadata and SEO Optimization
 
-The job search results page SHALL emit SEO metadata (`useSeoMeta`) including localized title, description, Open Graph tags, canonical URL, and JSON-LD structured data (`BreadcrumbList` and `ItemList` containing `JobPosting` schema). Meta descriptions MUST reference only the live providers for the targeted region (Reed for UK; Careerjet and Jooble for USA; never Adzuna).
+The job search results page SHALL emit SEO metadata (`useSeoMeta`) including localized title, description, Open Graph tags, canonical URL, and JSON-LD structured data (`BreadcrumbList` and `ItemList` containing `JobPosting` schema). Meta descriptions MUST reference only the live providers for the targeted region (Reed for UK; Jooble for USA; never Adzuna).
 
 #### Scenario: SEO metadata generation for job search page
 
@@ -46,12 +46,12 @@ The job search results page SHALL emit SEO metadata (`useSeoMeta`) including loc
 
 - **WHEN** SEO metadata is generated for UK (`gb`) job search pages (`/jobs` or `/jobs/[title]/uk`)
 - **THEN** meta and OG description tags SHALL mention Reed
-- **AND** MUST NOT mention Adzuna, Careerjet, or Jooble.
+- **AND** MUST NOT mention Adzuna or Jooble.
 
 #### Scenario: Localized SEO description for US job search pages
 
 - **WHEN** SEO metadata is generated for US (`us`) job search pages (`/jobs` or `/jobs/[title]/usa`)
-- **THEN** meta and OG description tags SHALL mention Careerjet and Jooble
+- **THEN** meta and OG description tags SHALL mention Jooble
 - **AND** MUST NOT mention Adzuna or Reed.
 
 ## ADDED Requirements

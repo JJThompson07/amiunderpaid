@@ -24,7 +24,7 @@
 
 `server/utils/singleFlight.ts`: `singleFlight<T>(key, fn)` keeps a `Map<string, Promise<T>>`, and an entry is deleted when its promise settles.
 
-- Provider fetch callers in `jobs.ts` and `salary.ts` (Reed for UK, Careerjet → Jooble for USA) wrap the provider fetch with the harmonised cache key, so concurrent jobs and salary requests for one search share the result.
+- Provider fetch callers in `jobs.ts` and `salary.ts` (Reed for UK, Jooble for USA) wrap the provider fetch with the harmonised cache key, so concurrent jobs and salary requests for one search share the result.
 - Under Fluid Compute both requests from one page view usually hit one instance.
 - Rejected alternative: a Firestore lease document. That adds 2 writes plus polling latency to every cold search, to save a rare duplicate the quota guard already bounds.
 

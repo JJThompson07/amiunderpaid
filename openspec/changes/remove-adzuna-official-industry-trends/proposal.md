@@ -12,7 +12,7 @@ Wait-and-see is not viable because Adzuna is currently woven into four distinct 
 We can replace every one of these with properly licensed or public-domain/Open Government Licence data:
 
 - **UK live listings:** Reed only. When Reed fails or returns zero results, fall back to official ONS data rather than a secondary job board.
-- **US live listings:** Careerjet Publisher API (`GET https://search.api.careerjet.net/v4/query`) as primary, Jooble as fallback, and BLS OEWS data as the baseline fallback when both fail.
+- **US live listings:** Jooble only (already live today as the US fallback; 100 requests/day on our key), with BLS OEWS data as the baseline fallback when Jooble fails or its daily limit is spent. Careerjet was considered and dropped at pre-flight (2026-11-29): its API terms require registered fixed outbound IPs and don't support serverless hosts (see `design.md` pre-flight record).
 - **Industry salary trends:** official monthly regular earnings (excluding bonuses and arrears) — **ONS Average Weekly Earnings by industry** (EARN03, plus EARN02 for Manufacturing; not seasonally adjusted, the only basis ONS publishes by section) for the UK and **BLS Current Employment Statistics (CES)** seasonally adjusted Average Weekly Earnings of All Employees for the US, annualized (`× 52`) and ingested by a daily `CRON_SECRET`-guarded cron that writes only when a new month is published.
 - **Industry taxonomy & search matching:** a static, code-owned industry list mapped to UK SIC 2007 sections and US NAICS sectors (keeping surviving URL slugs and 301-redirecting dropped/consolidated slugs), paired with a deterministic SOC → industry lookup for the salary and benchmark pages, generated from official occupation × industry tables (identified and verified at pre-flight). The jobs page uses the industry the user selected, or none.
 
@@ -24,12 +24,12 @@ This change slots in **after `uk-geo-economics-ingestion`** (reusing `server/uti
   - Delete `server/utils/adzuna.ts`, `server/utils/adzunaHistory.ts`, `server/api/admin/adzuna-locations.get.ts`, `app/pages/admin/adzuna.vue`, `server/utils/cacheReExpiry.ts`, `server/api/admin/re-expire-category-cache.post.ts`, and their unit tests.
   - Remove `ADZUNA_LOCATION_MAP` from `server/constants/locations.ts` and `adzunaAppId` / `adzunaAppKey` from `nuxt.config.ts` `runtimeConfig`.
   - Extract `generateCacheKey` into `server/utils/marketCacheKey.ts` and rename `sanitizeAdzunaData` → `sanitizeMarketData` in `shared/utils/sanitize.ts`.
-  - Update `MarketDataProvider` in `shared/utils/market-data.ts` to `'reed' | 'careerjet' | 'jooble'`.
+  - Update `MarketDataProvider` in `shared/utils/market-data.ts` to `'reed' | 'jooble'`.
 - **New live provider chain & runtime-configurable short cache TTLs (`server/api/market-data/{jobs,salary}.ts`, `server/utils/fallback.ts`):**
   - **UK (`gb`):** Reed only (`fetchReedData`). On zero results no secondary job board is queried and `jobs.ts` returns an empty Reed result; on an upstream error it returns 503 and `computeBenchmark` falls back to ONS baselines (`live: null`).
-  - **US (`us`):** Careerjet Publisher API (`server/utils/careerjet.ts`) as primary → Jooble (`server/utils/jooble.ts`) as fallback → BLS baselines when both fail.
-  - **Runtime-configured cache TTLs:** Primary live responses (Reed for UK, Careerjet for US) expire after `config.liveCachePrimaryTtlDays` (default `7` days, down from today's 30, overridable via `NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS`), and fallback (Jooble) or zero-result responses expire after `config.liveCacheFallbackTtlHours` (default `24` hours, overridable via `NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS`).
-  - **`/api/market-data/salary` contract fix:** returns `{ histogram, mean, count, provider }` (derived from `buildTieredJobResponse` for all three providers) and `tryReuseJobsCacheHistogram` reuses cached job responses across `'reed' | 'careerjet' | 'jooble'`.
+  - **US (`us`):** Jooble (`server/utils/jooble.ts`) only → BLS baselines when it fails. Zero results return an empty Jooble result, not an error.
+  - **Runtime-configured cache TTLs:** Live responses with listings (Reed for UK, Jooble for US) expire after `config.liveCachePrimaryTtlDays` (default `7` days, down from today's 30, overridable via `NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS`), and zero-result responses expire after `config.liveCacheFallbackTtlHours` (default `24` hours, overridable via `NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS`).
+  - **`/api/market-data/salary` contract fix:** returns `{ histogram, mean, count, provider }` (derived from `buildTieredJobResponse` for both providers) and `tryReuseJobsCacheHistogram` reuses cached job responses for `'reed' | 'jooble'`.
   - **Display-only rule:** job listings remain strictly display-only on the consumer site, never exposed in the paid BenchmarkMyRole API.
 - **Official monthly industry trends (`server/utils/industryTrendsSync.ts`, `server/api/cron/sync-trends.get.ts`):**
   - **UK:** parses ONS **EARN03** sheet `1. NSA ind monthly figs` (and **EARN02** sheet `4. NSA sect monthly figs` for Manufacturing), computing regular pay = Average Weekly Earnings − Bonuses − Arrears per SIC 2007 section by CDID (verified 2026-11-27), annualized `× 52`, for 19 industries.
@@ -57,22 +57,21 @@ This change slots in **after `uk-geo-economics-ingestion`** (reusing `server/uti
   - Renames `adzuna_industry_trends` → `industry_trends`, `adzuna_jobs_cache` → `market_jobs_cache`, and `adzuna_distribution_cache` → `market_distribution_cache`; retires `adzuna_categories`.
   - `--copy`, run just before deploy, copies non-expired `provider in ['reed', 'jooble']` cache documents (and any `is_admin_verified: true` SOC mappings stripped of Adzuna data) to `market_jobs_cache` and `market_distribution_cache`, so the cache isn't cold at cutover.
   - `--execute`, run after deploy and a successful trends sync, re-copies anything newer and deletes all documents in `adzuna_industry_trends`, `adzuna_categories`, `adzuna_jobs_cache`, and `adzuna_distribution_cache`.
-- **Provider terms and privacy:** a pre-flight check that Careerjet's and Jooble's terms allow caching, derived salary statistics, and commercial use; the privacy policy names Careerjet as receiving US visitors' IP address and user agent.
+- **Provider terms and privacy:** Jooble's published terms don't address caching, derived salary statistics or commercial use; the user accepted continuing with Jooble (already live) on 2026-11-29. The privacy policy names Reed and Jooble as the live providers and no longer names Adzuna.
 - **UI, attribution, i18n, and specs cleanup:**
   - Removes all Adzuna references across UI components, admin pages, `i18n/locales/{en-GB,en-US}/*.json`, privacy policy, data sources, and E2E tests.
-  - Adds Careerjet attribution (`Jobs by Careerjet` linking to `https://www.careerjet.com`, `SectionCareerjetJobListing.vue` routing clicks through Careerjet's tracking URL).
   - Renames `Section/Adzuna/{Comparison,Histogram}.vue` → `Section/Market/`, and updates `CODE_STANDARDS.md` §9.6, `COUNTRY_GUIDELINES.md`, `README.md`, `.env.example`, and `cspell.config.json`.
 
 ## Scope
 
 - Complete removal of Adzuna code, config, UI, i18n, specs, and stored Firestore data.
-- Careerjet Publisher API integration as US primary live provider (with Jooble fallback).
+- Jooble as the sole US live provider.
 - ONS Average Weekly Earnings by industry (regular pay) and BLS CES Average Weekly Earnings monthly ingestion, daily cron, US coverage notes, and admin sync-status display.
 - Static SIC/NAICS industry taxonomy, 301 redirects for dropped/consolidated category slugs, and SOC → industry lookup for salary and benchmark searches.
 
 ## Non-goals
 
-- Exposing live listings (Reed, Careerjet, or Jooble) in the paid BenchmarkMyRole API (`/v1/**`). Listings remain display-only on the consumer site.
+- Exposing live listings (Reed or Jooble) in the paid BenchmarkMyRole API (`/v1/**`). Listings remain display-only on the consumer site.
 - Reed quota guard, single-flight wrapper, percentiles, live geo cascade, and nightly pre-warm cron: owned by `reed-percentiles-and-geo-cascade`, which runs immediately after this change.
 - UK House Price Index and the `/data-sources` full OGL card rewrite: owned by `amiunderpaid-seo-funnel`.
 
@@ -80,19 +79,18 @@ This change slots in **after `uk-geo-economics-ingestion`** (reusing `server/uti
 
 ### New Capabilities
 
-- `careerjet-provider`: US primary live job search via Careerjet API v4, end-user context forwarding (`user_ip`, `user_agent`, `Referer`), salary normalization, dual-tier statistics, and attribution.
 - `soc-industry-mapping`: code-owned SIC/NAICS industry taxonomy, and deterministic SOC 2020 (UK) / SOC 2018 (US) → industry mapping for salary and benchmark searches without a live provider hit.
 
 ### Modified Capabilities
 
-- `reed-api-fallback`: UK routes exclusively to Reed and falls back to ONS data on zero results or failure; USA routes to Careerjet primary with Jooble fallback.
-- `jooble-api-fallback`: triggers as USA secondary provider when Careerjet fails or returns zero results.
-- `market-data-caching`: runtime-configured `liveCachePrimaryTtlDays` (default 7 days) for primary providers (Reed UK, Careerjet US) and `liveCacheFallbackTtlHours` (default 24 hours) for fallback (Jooble US) in `market_jobs_cache` and `market_distribution_cache`; invalidates legacy `provider === 'adzuna'` entries and removes per-category `adzuna_categories` TTL overrides.
+- `reed-api-fallback`: UK routes exclusively to Reed and falls back to ONS data on zero results or failure; USA routes to Jooble only, with BLS baselines when it fails.
+- `jooble-api-fallback`: Jooble becomes the sole USA live provider, under a 100-requests/day key limit.
+- `market-data-caching`: runtime-configured `liveCachePrimaryTtlDays` (default 7 days) for responses with listings (Reed UK, Jooble US) and `liveCacheFallbackTtlHours` (default 24 hours) for zero-result responses in `market_jobs_cache` and `market_distribution_cache`; invalidates legacy `provider === 'adzuna'` entries and removes per-category `adzuna_categories` TTL overrides.
 - `industry-trends`: replaces Adzuna `/history` sync with a daily `CRON_SECRET`-guarded cron ingesting ONS regular pay by industry (UK) and BLS CES Average Weekly Earnings (US) into `industry_trends` with per-source status metadata, ≥12-month backfill, and US coverage notes.
 - `industry-trends-seo`: serves surviving SIC/NAICS industry slugs from `industry_trends` and 301-redirects dropped/consolidated slugs and industries with no data for the host's country.
-- `live-job-search`: UK copy and SEO metadata reference Reed only; US copy and SEO metadata reference Careerjet and Jooble only; the jobs page's industry comes from the user's selection.
-- `job-provider-ui`: adds Careerjet attribution, updates dev toggle options, and removes Adzuna from listings and data-sources tiles.
-- `dev-provider-toggle`: supports `'auto' | 'reed' | 'careerjet' | 'jooble'`.
+- `live-job-search`: UK copy and SEO metadata reference Reed only; US copy and SEO metadata reference Jooble only; the jobs page's industry comes from the user's selection.
+- `job-provider-ui`: updates dev toggle options, and removes Adzuna from listings and data-sources tiles.
+- `dev-provider-toggle`: supports `'auto' | 'reed' | 'jooble'`.
 - `admin-actions-page`: displays per-source (`UK — ONS AWE`, `US — BLS CES`) last successful sync, latest published month, and last error.
 
 ### Removed Capabilities
@@ -103,12 +101,10 @@ This change slots in **after `uk-geo-economics-ingestion`** (reusing `server/uti
 ## Impact
 
 - **New:**
-  - `server/utils/careerjet.ts` (+ `server/utils/tests/careerjet.spec.ts`)
   - `server/utils/marketCacheKey.ts` (+ `server/utils/tests/marketCacheKey.spec.ts`)
   - `server/api/admin/sync-trends-status.get.ts` (+ `server/api/admin/tests/sync-trends-status.spec.ts`)
   - `shared/utils/industries.ts` (+ `shared/utils/tests/industries.spec.ts`)
   - `shared/utils/socIndustryMap.ts` (+ `shared/utils/tests/socIndustryMap.spec.ts`), generated `shared/utils/socIndustryMap.data.ts`, and `scripts/build-soc-industry-map.ts`
-  - `app/components/Section/Careerjet/JobListing.vue`
   - `app/components/Section/Market/{Comparison,Histogram}.vue` (renamed from `Section/Adzuna/`)
   - `scripts/purge-adzuna-data.ts`
 - **Deleted:**
