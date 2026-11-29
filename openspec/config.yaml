@@ -4,7 +4,7 @@ schema: spec-driven
 # Keep them in sync in the same change.
 context: |
   PROJECT:
-  Am I Underpaid & Benchmark My Role repository. Dual-tenant, SSR platform.
+  Am I Underpaid & Benchmark My Role repository. SSR platform, one Nuxt app on three domains: amiunderpaid (.co.uk UK, .com USA) is the consumer UI; benchmarkmyrole.com is the developer/API site. Host routing is decided at the edge by shared/utils/hostRouting.ts. Consumer pages never branch on brand; $siteBrand remains only for the recruiter surface until it is removed.
 
   TECH STACK:
   Nuxt 4 (Nitro), Vue 3 (Composition API, `<script setup lang="ts">`), Tailwind CSS v4, Firebase (Firestore, Auth, vuefire, firebase-admin), TypeScript (Strict), Vitest.

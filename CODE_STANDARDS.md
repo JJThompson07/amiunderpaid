@@ -1,6 +1,6 @@
 # Codebase Standards & Guidelines
 
-You are an AI assistant helping to build a dual-tenant, server-side rendered (SSR) platform (AmIUnderpaid & BenchmarkMyRole). Please strictly adhere to the following architecture, tech stack, and conventions.
+You are an AI assistant helping to build a server-side rendered (SSR) platform served from one Nuxt app on three domains: amiunderpaid (`.co.uk` for UK content, `.com` for USA content) is the consumer UI, and benchmarkmyrole.com is the developer/API site. Which host serves which path is decided at the edge by `shared/utils/hostRouting.ts`. Please strictly adhere to the following architecture, tech stack, and conventions.
 
 ## 1. Core Tech Stack
 
@@ -34,7 +34,7 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
 - **Global / Generic Components:** All reusable base UI components are prefixed with `AmI` (e.g., `AmIButton`, `AmITable`, `AmIInputGeneric`).
 - **Modals & Toasts:** Modals are prefixed with `Modal` (e.g., `ModalForgotPassword.vue`). Toasts are prefixed with `Toast` (e.g., `ToastGeneric.vue`, `ToastNotification.vue`).
 - **Props & Emits:** Use explicit `defineProps` and `defineEmits`. Type complex props using `PropType` from `vue`.
-- **Multi-Tenancy:** When UI needs to change based on the current site, use `const { $siteBrand } = useNuxtApp()`.
+- **Multi-Tenancy:** Consumer pages and components never branch on the brand: there is only one consumer site. `const { $siteBrand } = useNuxtApp()` remains only for the recruiter surface (`/recruiter/**`, its login layout, auth and analytics fields) until that portal is removed. The benchmarkmyrole developer site has its own layout (`app/layouts/developer.vue`).
 
 ## 5. Styling (Tailwind CSS)
 

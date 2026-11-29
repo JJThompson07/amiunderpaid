@@ -80,7 +80,7 @@ Every file below keeps only its `amiunderpaid` branch. Enumerated from `grep -rl
 ## 5. Standards and docs (CLAUDE.md: keep CODE_STANDARDS.md honest)
 
 - [ ] 5.1 Propose adding a CODE_STANDARDS.md §2 rule (a gap hit by this change): "On routes cached via `swr`/`isr`, never derive output from the request host (`useRequestURL`, `$siteBrand`, host-based locale). Derive it from route params, or decide it at the edge in `shared/utils/hostRouting.ts`." Reference this change and the 2026-11-11 canonical bug. Ask the user to approve the wording before committing.
-- [ ] 5.2 Update the "dual-tenant" description in `CODE_STANDARDS.md` (line 3), `AGENTS.md` and the `openspec/config.yaml` `context:` block (line 7) together, per its maintainer note: amiunderpaid is the consumer UI, benchmarkmyrole is the developer/API site. Also update CODE_STANDARDS §4's `$siteBrand` multi-tenancy bullet to say it's only for the remaining recruiter surface.
+- [x] 5.2 Update the "dual-tenant" description in `CODE_STANDARDS.md` (line 3), `AGENTS.md` and the `openspec/config.yaml` `context:` block (line 7) together, per its maintainer note: amiunderpaid is the consumer UI, benchmarkmyrole is the developer/API site. Also update CODE_STANDARDS §4's `$siteBrand` multi-tenancy bullet to say it's only for the remaining recruiter surface.
 
 ## 6. Verification and rollout
 
