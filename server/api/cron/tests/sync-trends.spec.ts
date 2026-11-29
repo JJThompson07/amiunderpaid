@@ -74,7 +74,7 @@ describe('cron/sync-trends', () => {
   it('errors out if CRON_SECRET is not configured', async () => {
     mockConfig.cronSecret = undefined;
 
-    await expect(cronHandler({} as H3Event)).rejects.toThrow('Cron sync is misconfigured.');
+    await expect(cronHandler({} as H3Event)).rejects.toThrow('Cron job is misconfigured.');
   });
 
   it('emails a success summary including newly synced data on a clean run', async () => {
