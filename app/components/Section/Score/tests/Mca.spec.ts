@@ -22,9 +22,9 @@ const baseVerdict: McaUiData = {
   modifier: 1
 };
 
-const mountComponent = (verdict: McaUiData): ReturnType<typeof mount> =>
+const mountComponent = (verdict: McaUiData, regionalBasis?: string): ReturnType<typeof mount> =>
   mount(Mca, {
-    props: { verdict },
+    props: { verdict, regionalBasis },
     global: {
       mocks: {
         $t: (key: string, params?: Record<string, unknown>): string =>
@@ -33,13 +33,32 @@ const mountComponent = (verdict: McaUiData): ReturnType<typeof mount> =>
       components: {
         AmIChartRange: {
           props: ['percentile', 'label', 'description', 'mca'],
-          template: '<div class="chart-range">{{ label }}</div>'
+          template: '<div class="chart-range">{{ label }} {{ description }}</div>'
         }
       }
     }
   });
 
 describe('Section/Score/Mca', () => {
+  it.each(['regional-estimated', 'regional-parent'])(
+    'says a %s regional figure is estimated',
+    (basis) => {
+      const wrapper = mountComponent(baseVerdict, basis);
+      expect(wrapper.text()).toContain(
+        'mca.breakdowns.micro.description. mca.breakdowns.micro.estimated'
+      );
+    }
+  );
+
+  it.each([['regional'], ['national'], [undefined]])(
+    'adds no estimate note for a %s basis',
+    (basis) => {
+      const wrapper = mountComponent(baseVerdict, basis);
+      expect(wrapper.text()).toContain('mca.breakdowns.micro.description');
+      expect(wrapper.text()).not.toContain('mca.breakdowns.micro.estimated');
+    }
+  );
+
   it('renders the modifier row with a directional description when the modifier is above 1', () => {
     const wrapper = mountComponent({ ...baseVerdict, modifier: 1.25 });
 
