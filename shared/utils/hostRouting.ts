@@ -62,8 +62,8 @@ export const BMR_ALLOWLIST: readonly string[] = [
   'robots\\.txt$',
   'sitemap\\.xml$',
   'benchmarkmyrole-[^/]+$',
-  // Static files from public/ (region GeoJSON, territory SVG masks, logos) that the recruiter
-  // portal loads. Only root-level names with these extensions match, so no page route is affected
+  // TEMPORARY: narrow in recruiter-deprecation-and-regional-explorer. Static files from public/
+  // (region GeoJSON, territory SVG masks, logos) that the recruiter portal loads. Only root-level names with these extensions match, so no page route is affected
   '[^/]+\\.(?:json|svg|png|ico)$',
   'mca-brackets/'
 ];
