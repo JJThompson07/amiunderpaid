@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { McaUiData } from '~~/shared/utils/formatter';
+import type { RegionalBasis } from '~~/server/utils/engine/types';
 import Mca from '../Mca.vue';
 
 vi.mock('vue-i18n', () => ({
@@ -22,7 +23,10 @@ const baseVerdict: McaUiData = {
   modifier: 1
 };
 
-const mountComponent = (verdict: McaUiData, regionalBasis?: string): ReturnType<typeof mount> =>
+const mountComponent = (
+  verdict: McaUiData,
+  regionalBasis?: RegionalBasis
+): ReturnType<typeof mount> =>
   mount(Mca, {
     props: { verdict, regionalBasis },
     global: {
@@ -40,7 +44,7 @@ const mountComponent = (verdict: McaUiData, regionalBasis?: string): ReturnType<
   });
 
 describe('Section/Score/Mca', () => {
-  it.each(['regional-estimated', 'regional-parent'])(
+  it.each<RegionalBasis>(['regional-estimated', 'regional-parent'])(
     'says a %s regional figure is estimated',
     (basis) => {
       const wrapper = mountComponent(baseVerdict, basis);
@@ -50,7 +54,7 @@ describe('Section/Score/Mca', () => {
     }
   );
 
-  it.each([['regional'], ['national'], [undefined]])(
+  it.each<[RegionalBasis | undefined]>([['regional'], ['national'], [undefined]])(
     'adds no estimate note for a %s basis',
     (basis) => {
       const wrapper = mountComponent(baseVerdict, basis);
