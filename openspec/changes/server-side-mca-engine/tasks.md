@@ -42,8 +42,8 @@ _Pre-flight results (2026-11-29, read-only against production):_
 
 ## 5. Suggestion source
 
-- [ ] 5.1 Add `source: 'site'` to `server/api/market-data/update-match.post.ts` writes and `source: 'user'` to `server/api/user/suggestion/index.post.ts`, including the duplicate-increment path. Update both handlers' specs.
-- [ ] 5.2 Show `source` (default `'site'` for legacy docs) as a column in `app/pages/admin/user-suggestions.vue`. Admin pages may use hardcoded strings (§6).
+- [x] 5.1 Add `source: 'site'` to `server/api/market-data/update-match.post.ts` writes and `source: 'user'` to `server/api/user/suggestion/index.post.ts`, including the duplicate-increment path. Update both handlers' specs. _`update-match` also receives the ambiguity modal's user selection (`is_automatic: false`), so it writes `source: 'user'` for that and `'site'` otherwise, matching the spec's definitions (`site` = automatic results-page match, `user` = user correction)._
+- [x] 5.2 Show `source` (default `'site'` for legacy docs) as a column in `app/pages/admin/user-suggestions.vue`. Admin pages may use hardcoded strings (§6).
 
 ## 6. Verification
 

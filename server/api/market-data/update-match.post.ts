@@ -14,6 +14,10 @@ export default defineEventHandler(async (event) => {
   const countryCode =
     body.country === 'us' || body.country === 'US' || body.country === 'USA' ? 'USA' : 'UK';
 
+  // Where the suggestion came from: the results page's automatic match, or a user picking a
+  // different occupation in the ambiguity flow ('api' arrives with api-keys-metering-billing)
+  const source = body.is_automatic === false ? 'user' : 'site';
+
   try {
     const suggestionsRef = db.collection('job_suggestions');
 
@@ -28,7 +32,7 @@ export default defineEventHandler(async (event) => {
     if (!existingQuery.empty && existingQuery.docs[0]) {
       const docId = existingQuery.docs[0].id;
       const currentCount = existingQuery.docs[0].data().count || 1;
-      await suggestionsRef.doc(docId).update({ count: currentCount + 1 });
+      await suggestionsRef.doc(docId).update({ count: currentCount + 1, source });
     } else {
       await suggestionsRef.add({
         search_term: cleanSearchTerm,
@@ -37,6 +41,7 @@ export default defineEventHandler(async (event) => {
         country: countryCode, // 👈 Save the country to the queue!
         count: 1,
         status: 'pending',
+        source,
         created_at: new Date().toISOString()
       });
     }
