@@ -3,7 +3,7 @@
 - [x] 1.1 **US provider (revised 2026-11-29):** Careerjet dropped. Its API terms require registered fixed outbound IPs and don't support serverless hosts. US = Jooble only: the local key answered HTTP 200 for one test search, and the key limit is 100 requests/day (user). Recorded in `design.md` (pre-flight record, D1).
 - [x] 1.2 **ONS workbooks (re-check the 2026-11-27 result):** download the current EARN03 and EARN02 `.xls` files from their dataset pages. Confirm sheet `1. NSA ind monthly figs` (EARN03) and `4. NSA sect monthly figs` (EARN02) still exist, each has a row starting `CDID`, all 57 CDIDs in `design.md` D2 are present, and month labels match `"YYYY Mon"` with an optional `" (p)"`. If anything differs, update D2/D3 before coding 4.1.
 - [ ] 1.3 **BLS CES series:** confirm `BLS_API_KEY` exists (or register a free v2 key). POST the 16 series in `design.md` D2 with a 2-year window and confirm `status === 'REQUEST_SUCCEEDED'` and that **all 16** come back with monthly `M01`–`M12` values (BLS omits unknown IDs while still reporting success). Add `BLS_API_KEY` to `.env` and to Vercel Production and Preview. _(2026-11-29: all 16 series verified via the keyless v1 API; key registration pending with the user, code and tests use mocks until then.)_
-- [ ] 1.4 **Search Console:** for `www.amiunderpaid.co.uk` and `www.amiunderpaid.com`, last 90 days, record impressions and clicks for every dropped slug in `design.md` D2 plus `property-jobs`, `public-sector-jobs` and `agriculture-jobs` on `.com`. Put the table in the PR description and confirm the 301 targets before coding 2.4.
+- [x] 1.4 _(User decision 2026-11-29: use the D2 redirect targets without the Search Console check; targets are one-line changes later.)_ **Search Console:** for `www.amiunderpaid.co.uk` and `www.amiunderpaid.com`, last 90 days, record impressions and clicks for every dropped slug in `design.md` D2 plus `property-jobs`, `public-sector-jobs` and `agriculture-jobs` on `.com`. Put the table in the PR description and confirm the 301 targets before coding 2.4.
 - [ ] 1.5 **SOC → industry sources and Firestore audit (read-only):**
   - Find the UK and US occupation × industry tables per `design.md` D4. Record each table's name, URL, geography, release, SOC level, and file format in D4. If none is usable for a country, say so in D4 and stop for a user decision before 2.2.
   - Count the codes in production `uk_job_groups` and `usa_job_groups` by level (2/3/4-digit UK; major/minor/broad/detailed US) and record the counts in D4.
@@ -14,7 +14,7 @@
 
 ## 2. Industry taxonomy & SOC → industry mapping
 
-- [ ] 2.1 `shared/utils/industries.ts`:
+- [x] 2.1 `shared/utils/industries.ts`:
   - `IndustryDefinition` = `{ tag, label, uk: { sicSection, aweCdid, bonusCdid, arrearsCdid, workbook: 'earn03' | 'earn02' } | null, us: { naicsLabel, cesSeriesId, privateSectorNote?: true, broaderSeriesLabel?: string } | null }`.
   - Export `INDUSTRIES` (the 19 rows in `design.md` D2), `DROPPED_INDUSTRY_REDIRECTS` (the 18 rows), `getIndustriesForCountry(country: 'gb' | 'us' | 'UK' | 'USA')`, `getIndustryByTag(tag)`, `resolveDroppedIndustryRedirect(tag): string | null`, and `resolveIndustryCountryGap(tag, country): string | null` (hub path when the industry has no data for that country).
   - Tests `shared/utils/tests/industries.spec.ts`: UK returns 19 and US 16; `property-jobs`, `public-sector-jobs`, `agriculture-jobs` are UK-only; `privateSectorNote` on US teaching and healthcare; `broaderSeriesLabel` on US finance and teaching; every dropped slug's target; no surviving tag in `DROPPED_INDUSTRY_REDIRECTS`; country-code normalization; unknown tag → `null`.
@@ -22,7 +22,7 @@
   - `scripts/build-soc-industry-map.ts` reads the tables recorded in 1.5 and writes `shared/utils/socIndustryMap.data.ts` (UK and US maps at each level). Commit the generated file and add it to `vitest.config.ts` `coverage.exclude` (§8 static lookup table).
   - `shared/utils/socIndustryMap.ts`: `resolveIndustryFromSoc(country, soc)` → exact → minor → major → `null`, returning `{ tag, label } | null`. The file header names the source tables and their releases.
   - Tests `shared/utils/tests/socIndustryMap.spec.ts`: an exact UK and US code, minor- and major-group fallbacks, an unmatched code → `null`, invalid/null/empty input, country normalization, and a fixture of every code counted in 1.5 resolving without throwing.
-- [ ] 2.3 `server/api/market-data/categories.ts` (+ `tests/categories.spec.ts`): return `{ results: getIndustriesForCountry(country).map(({ tag, label }) => ({ tag, label })) }` with no external call.
+- [x] 2.3 `server/api/market-data/categories.ts` (+ `tests/categories.spec.ts`): return `{ results: getIndustriesForCountry(country).map(({ tag, label }) => ({ tag, label })) }` with no external call.
 - [ ] 2.4 Industry trends pages:
   - `app/pages/insights/industry-trends/[industry].vue`: before the `!matchedIndustry` 404, 301 via `navigateTo(target, { redirectCode: 301 })` when `resolveDroppedIndustryRedirect` or `resolveIndustryCountryGap` returns a target.
   - `app/pages/insights/industry-trends/index.vue`: list only `getIndustriesForCountry` for the host's country.

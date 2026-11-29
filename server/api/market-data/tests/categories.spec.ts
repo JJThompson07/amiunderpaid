@@ -1,17 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
-type CategoriesHandler = (event: H3Event) => Promise<unknown>;
+type CategoriesResponse = { results: { tag: string; label: string }[] };
+type CategoriesHandler = (event: H3Event) => CategoriesResponse;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
-vi.stubGlobal('createError', (err: { statusCode?: number; statusMessage?: string }) => {
-  const e = new Error(err.statusMessage) as Error & { statusCode?: number };
-  e.statusCode = err.statusCode;
-  return e;
-});
-
-let mockConfig: { adzunaAppId?: string; adzunaAppKey?: string; public?: Record<string, string> };
-vi.stubGlobal('useRuntimeConfig', () => mockConfig);
 
 let mockQuery: Record<string, string>;
 vi.stubGlobal('getQuery', () => mockQuery);
@@ -21,64 +14,44 @@ vi.stubGlobal('$fetch', mockFetch);
 
 describe('market-data categories endpoint', () => {
   let handler: CategoriesHandler;
+  const event = {} as unknown as H3Event;
 
   beforeEach(async (): Promise<void> => {
     vi.clearAllMocks();
     const mod = await import('../categories');
     handler = mod.default as unknown as CategoriesHandler;
-
-    mockConfig = { adzunaAppId: 'app_id', adzunaAppKey: 'app_key' };
     mockQuery = {};
   });
 
-  it('fails with a 500 when Adzuna credentials are missing', async () => {
-    mockConfig = {};
-    const event = {} as unknown as H3Event;
+  it('defaults to the 19 UK industries as { tag, label } only', () => {
+    const res = handler(event);
 
-    await expect(handler(event)).rejects.toThrow('Market data credentials are not configured.');
+    expect(res.results).toHaveLength(19);
+    expect(res.results[0]).toEqual({ tag: 'it-jobs', label: 'IT & Communications' });
+    expect(Object.keys(res.results[0]!)).toEqual(['tag', 'label']);
+    expect(res.results.map((r) => r.tag)).toContain('property-jobs');
   });
 
-  it('defaults to gb and returns the fetched categories', async () => {
-    mockFetch.mockResolvedValue({ results: [{ tag: 'it-jobs', label: 'IT Jobs' }] });
-    const event = {} as unknown as H3Event;
+  it.each(['usa', 'us', 'USA'])('returns the 16 US industries for country=%s', (country) => {
+    mockQuery = { country };
 
-    const res = await handler(event);
+    const res = handler(event);
 
-    expect(res).toEqual({ results: [{ tag: 'it-jobs', label: 'IT Jobs' }] });
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/gb/categories'),
-      expect.objectContaining({ params: expect.objectContaining({ app_id: 'app_id' }) })
-    );
+    expect(res.results).toHaveLength(16);
+    expect(res.results.map((r) => r.tag)).not.toContain('property-jobs');
   });
 
-  it('maps a usa query param to the us target country', async () => {
-    mockQuery = { country: 'usa' };
-    mockFetch.mockResolvedValue({ results: [] });
-    const event = {} as unknown as H3Event;
+  it('falls back to the UK list for an unrecognised country', () => {
+    mockQuery = { country: 'fr' };
 
-    await handler(event);
-
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/us/categories'),
-      expect.anything()
-    );
+    expect(handler(event).results).toHaveLength(19);
   });
 
-  it('wraps a rate-limited provider failure in an opaque 503 without leaking provider details', async () => {
-    const err = Object.assign(new Error('rate limited'), {
-      response: { status: 429 },
-      data: { reason: 'rate limit' }
-    });
-    mockFetch.mockRejectedValueOnce(err);
-    const event = {} as unknown as H3Event;
+  it('never calls an external provider', () => {
+    handler(event);
+    mockQuery = { country: 'us' };
+    handler(event);
 
-    await expect(handler(event)).rejects.toThrow('Market data temporarily unavailable.');
-  });
-
-  it('wraps a generic provider failure in an opaque 503', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('boom'));
-    const event = {} as unknown as H3Event;
-
-    await expect(handler(event)).rejects.toThrow('Market data temporarily unavailable.');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });
