@@ -15,7 +15,10 @@
     }
   },
   "chart": {
-    "yAxisLabel": "Average Salary"
+    "yAxisLabel": "Average Salary",
+    "ukBasisNote": "UK figures are ONS average weekly regular pay by industry (excluding bonuses and arrears), annualised and not seasonally adjusted.",
+    "usPrivateEmployersNote": "US figures come from BLS Current Employment Statistics, which cover private employers only, so public schools and hospitals aren't included.",
+    "usBroaderSeriesNote": "{industry} uses the broader BLS {series} series, because BLS doesn't publish earnings for that industry on its own."
   },
   "jumpToIndustry": "Jump to Industry",
   "jumpToIndustryPlaceholder": "Select an industry...",

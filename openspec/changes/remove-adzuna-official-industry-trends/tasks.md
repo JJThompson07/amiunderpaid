@@ -23,7 +23,7 @@
   - `shared/utils/socIndustryMap.ts`: `resolveIndustryFromSoc(country, soc)` → exact → minor → major → `null`, returning `{ tag, label } | null`. The file header names the source tables and their releases.
   - Tests `shared/utils/tests/socIndustryMap.spec.ts`: an exact UK and US code, minor- and major-group fallbacks, an unmatched code → `null`, invalid/null/empty input, country normalization, and a fixture of every code counted in 1.5 resolving without throwing.
 - [x] 2.3 `server/api/market-data/categories.ts` (+ `tests/categories.spec.ts`): return `{ results: getIndustriesForCountry(country).map(({ tag, label }) => ({ tag, label })) }` with no external call.
-- [ ] 2.4 Industry trends pages:
+- [x] 2.4 Industry trends pages:
   - `app/pages/insights/industry-trends/[industry].vue`: before the `!matchedIndustry` 404, 301 via `navigateTo(target, { redirectCode: 301 })` when `resolveDroppedIndustryRedirect` or `resolveIndustryCountryGap` returns a target.
   - `app/pages/insights/industry-trends/index.vue`: list only `getIndustriesForCountry` for the host's country.
   - `app/components/Section/Shared/IndustryTrendsChart.vue` (+ `Section/Shared/tests/IndustryTrendsChart.spec.ts`): in the USA region, render `insights.chart.usPrivateEmployersNote` when a shown industry has `privateSectorNote`, and `insights.chart.usBroaderSeriesNote` (with the series label) when one has `broaderSeriesLabel`; render the UK "not seasonally adjusted" basis line in the UK region. Tests cover each note's presence and absence.

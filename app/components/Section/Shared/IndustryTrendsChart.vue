@@ -60,6 +60,12 @@
             :to-aria-label="$t('insights.controls.timeRange.to')" />
         </div>
       </div>
+
+      <div v-if="basisNotes.length > 0" class="mt-4 space-y-1 text-xs text-slate-500">
+        <p v-for="note in basisNotes" :key="note" data-testid="industry-basis-note">
+          {{ note }}
+        </p>
+      </div>
     </div>
   </div>
 </template>
@@ -67,6 +73,7 @@
 <script setup lang="ts">
 import * as echarts from 'echarts';
 import { generateColorScale } from '~~/shared/utils/color';
+import { getIndustryByTag } from '~~/shared/utils/industries';
 import type { AutocompleteOption } from '~/components/AmI/Input/Select.vue';
 import type { ColorScale } from '~~/shared/utils/color';
 import type { IndustryTrendEntry } from '~~/shared/utils/market-data';
@@ -81,7 +88,7 @@ const props = defineProps<{
 }>();
 
 const { locale, t } = useI18n();
-const { currencySymbol } = useRegion();
+const { currencySymbol, currentCountry } = useRegion();
 const { industries, loading, error } = useIndustryTrends();
 
 const selectedIndustries = ref<string[]>([]);
@@ -154,6 +161,33 @@ const cardBackgroundStyle = computed<{ background: string }>(() => {
 const visibleIndustries = computed<IndustryTrendEntry[]>(() =>
   industries.value.filter((industry) => selectedIndustries.value.includes(industry.categoryTag))
 );
+
+// What the figures are, under the chart: UK series are ONS regular pay, not
+// seasonally adjusted; US series are BLS CES, which covers private employers
+// only and, for some industries, only a broader supersector.
+const basisNotes = computed<string[]>(() => {
+  if (currentCountry.value !== 'USA') return [t('insights.chart.ukBasisNote')];
+
+  const shown = visibleIndustries.value.map((industry) => ({
+    label: industry.label,
+    us: getIndustryByTag(industry.categoryTag)?.us
+  }));
+  const notes: string[] = [];
+  if (shown.some((industry) => industry.us?.privateSectorNote)) {
+    notes.push(t('insights.chart.usPrivateEmployersNote'));
+  }
+  for (const industry of shown) {
+    if (industry.us?.broaderSeriesLabel) {
+      notes.push(
+        t('insights.chart.usBroaderSeriesNote', {
+          industry: industry.label,
+          series: industry.us.broaderSeriesLabel
+        })
+      );
+    }
+  }
+  return notes;
+});
 
 // The FULL set of months across every tracked industry, not just the
 // currently-visible/selected ones -- keeps the slider's bounds stable as the

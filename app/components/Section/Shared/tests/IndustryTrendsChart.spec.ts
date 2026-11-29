@@ -52,8 +52,13 @@ vi.stubGlobal('useIndustryTrends', () => ({
   loading: ref(false),
   error: ref(false)
 }));
-vi.stubGlobal('useRegion', () => ({ currencySymbol: ref('£') }));
-vi.stubGlobal('useI18n', () => ({ t: (key: string): string => key, locale: ref('en-GB') }));
+const mockCountry = ref<'UK' | 'USA'>('UK');
+vi.stubGlobal('useRegion', () => ({ currencySymbol: ref('£'), currentCountry: mockCountry }));
+vi.stubGlobal('useI18n', () => ({
+  t: (key: string, params?: Record<string, string>): string =>
+    params ? `${key}:${Object.values(params).join('|')}` : key,
+  locale: ref('en-GB')
+}));
 
 vi.mock('echarts', () => ({
   init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }))
@@ -88,6 +93,74 @@ const mountChart = async (): Promise<VueWrapper> => {
 describe('Section/Shared/IndustryTrendsChart', () => {
   beforeEach(() => {
     mockIndustries.value = industriesFixture;
+    mockCountry.value = 'UK';
+  });
+
+  describe('basis notes', () => {
+    const usFixture = (tags: string[]): IndustryTrendEntry[] =>
+      tags.map((categoryTag, index) => ({
+        categoryTag,
+        label: `Label ${categoryTag}`,
+        lookupCount: index,
+        history: [{ month: '2026-01', average: 50000 }]
+      }));
+    const notes = (wrapper: VueWrapper): string[] =>
+      wrapper.findAll('[data-testid="industry-basis-note"]').map((n) => n.text());
+
+    it('shows only the UK basis line in the UK region', async () => {
+      const wrapper = await mountChart();
+
+      expect(notes(wrapper)).toEqual(['insights.chart.ukBasisNote']);
+    });
+
+    it('shows no note for US industries with their own private-sector series', async () => {
+      mockCountry.value = 'USA';
+      mockIndustries.value = usFixture(['it-jobs', 'trade-construction-jobs']);
+
+      const wrapper = await mountChart();
+
+      expect(notes(wrapper)).toEqual([]);
+    });
+
+    it('shows the private-employers note once and a broader-series note per industry', async () => {
+      mockCountry.value = 'USA';
+      mockIndustries.value = usFixture([
+        'it-jobs',
+        'healthcare-nursing-jobs',
+        'teaching-jobs',
+        'accounting-finance-jobs'
+      ]);
+
+      const wrapper = await mountChart();
+
+      expect(notes(wrapper)).toEqual([
+        'insights.chart.usPrivateEmployersNote',
+        'insights.chart.usBroaderSeriesNote:Label teaching-jobs|Private Education & Health Services',
+        'insights.chart.usBroaderSeriesNote:Label accounting-finance-jobs|Financial Activities'
+      ]);
+    });
+
+    it('shows the private-employers note alone for healthcare', async () => {
+      mockCountry.value = 'USA';
+      mockIndustries.value = usFixture(['healthcare-nursing-jobs']);
+
+      const wrapper = await mountChart();
+
+      expect(notes(wrapper)).toEqual(['insights.chart.usPrivateEmployersNote']);
+    });
+
+    it('drops US notes for industries that are not shown', async () => {
+      mockCountry.value = 'USA';
+      mockIndustries.value = usFixture(['it-jobs', 'teaching-jobs']);
+
+      const wrapper = mount(chartComponent, {
+        props: { initialIndustryTag: 'it-jobs' },
+        global: { mocks: { $t: (key: string): string => key } }
+      });
+      await nextTick();
+
+      expect(notes(wrapper)).toEqual([]);
+    });
   });
 
   it('derives fullMonths as the union across ALL industries, not just currently-selected ones', async () => {
