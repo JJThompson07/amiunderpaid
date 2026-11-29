@@ -153,7 +153,8 @@ describe('countryOrigin', () => {
     ['uk', 'https://www.amiunderpaid.co.uk'],
     ['UK', 'https://www.amiunderpaid.co.uk'],
     ['usa', 'https://www.amiunderpaid.com'],
-    ['USA', 'https://www.amiunderpaid.com']
+    ['USA', 'https://www.amiunderpaid.com'],
+    ['france', 'https://www.amiunderpaid.co.uk']
   ])('%s -> %s', (country, expected) => {
     expect(countryOrigin(country)).toBe(expected);
   });
