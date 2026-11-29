@@ -10,6 +10,8 @@ Pre-existing issues found while working on something else, including the "pre-ex
   - Hardcoded email subject `` `Salary Review Discussion - ${props.title} Role` `` in `emailSubject`, against §6's no-hardcoded-strings rule.
   - `$t()` calls inside `<script setup>` (`emailBody`, `cards`) instead of `const { t } = useI18n()` (§6).
     _Raised by `agy-pr-review` on PR #171, 2026-11-29; confirmed by reading the file._
+- **Hardcoded "Salary Converter" button text** in `app/components/BaseSearchForm.vue` (~line 131), against CODE_STANDARDS §6's no-hardcoded-strings rule. _Raised by `agy-pr-review` on PR #172, 2026-11-29; confirmed by reading the file._
+- **Live result pages ship `http://localhost` in `og:image` and JSON-LD breadcrumbs.** `/salary/**` is ISR-cached and host-blind, so `useRequestURL().origin` resolves to the function's own origin. Production `www.amiunderpaid.co.uk/salary/software-engineer/uk` has `og:image` = `http://localhost/amiunderpaid-og.png`. **Already fixed on `feature/benchmarkmyrole-api`** (PR #172, `countryOrigin()`), and it ships to production when that branch merges to `main`. Move to Resolved then. _Raised by `agy-pr-review` on PR #172, 2026-11-29; confirmed with `curl` against production._
 
 ## Resolved
 
