@@ -25,9 +25,9 @@ _Pre-flight results (2026-11-29, read-only):_
 
 ## 3. Table 15 seeding
 
-- [ ] 3.1 `shared/utils/govSpreadsheet.ts`: add `scope: 'regional-occupation'` per design D1. Split region/occupation, set `soc_level`, add `geo_code` from `GB_REGIONS`, keep rows with a median or a mean, and throw on an unknown region.
+- [x] 3.1 `shared/utils/govSpreadsheet.ts`: add `scope: 'regional-occupation'` per design D1. Split region/occupation, set `soc_level`, add `geo_code` from `GB_REGIONS`, keep rows with a median or a mean, and throw on an unknown region.
   - Tests in `shared/utils/tests/govSpreadsheet.spec.ts` with a small fixture workbook built in the test: a mean-only row, a suppressed row, a 3-digit row, an unknown region and the apostrophe code.
-- [ ] 3.2 `app/pages/admin/seed.vue`:
+- [x] 3.2 `app/pages/admin/seed.vue`:
   - Add the scope option with expected-file text naming "ASHE Table 15.7a (4-digit and 3-digit SOC), Full-Time" (admin page, so a hardcoded string is fine).
   - Append the code to doc ids for this scope.
   - Skip the Algolia sync step for this scope.

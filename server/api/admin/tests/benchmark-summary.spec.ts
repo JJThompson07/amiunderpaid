@@ -32,7 +32,8 @@ const makeQuery = (collection: string, filters: Filters): CountQuery => ({
       if (failCount) {
         return Promise.reject(new Error('firestore down'));
       }
-      const key = `${collection}|${filters.country}|${filters.year}|${filters.period}`;
+      const level = filters.soc_level === undefined ? '' : `|soc${filters.soc_level}`;
+      const key = `${collection}|${filters.country}|${filters.year}|${filters.period}${level}`;
       return Promise.resolve({ data: () => ({ count: counts[key] ?? 0 }) });
     }
   })
@@ -72,10 +73,23 @@ describe('admin benchmark-summary endpoint', () => {
   it('checks both collections, both countries and the last five years', async () => {
     await handler({} as H3Event);
 
-    // 2 collections × 2 countries × 5 years × 1 period
-    expect(mockCollection).toHaveBeenCalledTimes(20);
+    // 2 collections × 2 countries × 5 years × 1 period, plus UK Table 15 × 5 years × 2 SOC levels
+    expect(mockCollection).toHaveBeenCalledTimes(30);
     expect(mockCollection).toHaveBeenCalledWith('salary_benchmarks');
     expect(mockCollection).toHaveBeenCalledWith('regional_salary_benchmarks');
+  });
+
+  it('reports UK Table 15 as its own scope and takes it out of the UK regional count', async () => {
+    counts[`regional_salary_benchmarks|UK|${year}|year`] = 782 + 4327;
+    counts[`regional_salary_benchmarks|UK|${year}|year|soc4`] = 3263;
+    counts[`regional_salary_benchmarks|UK|${year}|year|soc3`] = 1064;
+
+    const rows = await handler({} as H3Event);
+
+    expect(rows).toEqual([
+      { country: 'UK', year, period: 'year', count: 782, scope: 'Regional' },
+      { country: 'UK', year, period: 'year', count: 4327, scope: 'Occupation × Region' }
+    ]);
   });
 
   it('rejects non-admins before touching Firestore', async () => {

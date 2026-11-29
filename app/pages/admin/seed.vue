@@ -96,16 +96,16 @@
             </label>
             <div class="flex p-1 bg-slate-100 rounded-xl">
               <button
-                v-for="s in ['National', 'Regional']"
-                :key="s"
+                v-for="s in scopeOptions"
+                :key="s.value"
                 class="flex-1 py-2 rounded-lg text-xs font-bold transition-all"
                 :class="
-                  targetScope === s.toLowerCase()
+                  targetScope === s.value
                     ? 'bg-white text-indigo-600 shadow-sm'
                     : 'text-slate-400 hover:text-slate-600'
                 "
-                @click="targetScope = s.toLowerCase()">
-                {{ s }}
+                @click="targetScope = s.value">
+                {{ s.label }}
               </button>
             </div>
           </div>
@@ -272,7 +272,7 @@ const { loading, progress, batchDelete, batchSeed, batchSyncSearch } = useAdminC
   logProgress
 );
 
-const targetScope = ref('national'); // 'national' | 'regional'
+const targetScope = ref<GovParseOptions['scope']>('national');
 const targetCountry = ref('UK');
 const targetPeriod = ref('year');
 const targetYear = ref(new Date().getFullYear());
@@ -303,9 +303,25 @@ const fetchSummary = async (): Promise<void> => {
   }
 };
 
+// occupation × region (ASHE Table 15) exists for the UK only
+const scopeOptions = computed((): { label: string; value: GovParseOptions['scope'] }[] => [
+  { label: 'National', value: 'national' },
+  { label: 'Regional', value: 'regional' },
+  ...(targetCountry.value === 'UK'
+    ? [{ label: 'Region × Occ.', value: 'regional-occupation' as const }]
+    : [])
+]);
+
+// Table 15 is Firestore-only: the engine is its only reader, so it never goes to search
+// (openspec uk-geo-economics-ingestion, design D1)
+const OCCUPATION_REGION_SCOPE = 'Occupation × Region';
+
 // which government spreadsheet each country/scope combination's parser expects
 const expectedSource = computed(() => {
   if (targetCountry.value === 'UK') {
+    if (targetScope.value === 'regional-occupation') {
+      return 'ASHE Table 15.7a (4-digit and 3-digit SOC), Full-Time. Upload both workbooks, one at a time.';
+    }
     return targetScope.value === 'national'
       ? 'ONS ASHE Table 14.7a (Occupation, 4-digit SOC)'
       : 'ONS ASHE Table 7.7a (Work Geography)';
@@ -319,6 +335,9 @@ const setCountry = (c: string): void => {
   targetCountry.value = c;
   if (c === 'USA') {
     targetPeriod.value = 'year';
+    if (targetScope.value === 'regional-occupation') {
+      targetScope.value = 'national';
+    }
   }
 };
 
@@ -387,8 +406,28 @@ const deleteRecords = async (
   const collectionName = scope === 'National' ? 'salary_benchmarks' : 'regional_salary_benchmarks';
   const filters = { country, year, period };
 
+  if (scope === OCCUPATION_REGION_SCOPE) {
+    // Table 15 shares the regional collection with Table 7.7a; only records with a SOC level are
+    // Table 15's. The delete endpoint takes equality filters, so one pass per level. Nothing to
+    // clear from search: Table 15 never goes there
+    for (const socLevel of [4, 3]) {
+      await batchDelete(
+        collectionName,
+        { ...filters, soc_level: socLevel },
+        `${country} ${year} Table 15 (SOC ${socLevel}) data`
+      );
+    }
+    await fetchSummary();
+    return;
+  }
+
+  // UK Table 7.7a records are all titled "All"; without this the delete would also take that
+  // year's Table 15 records, which share the collection
+  const regionalFilters =
+    scope === 'Regional' && country === 'UK' ? { ...filters, title: 'All' } : filters;
+
   // 1. Delete from Firestore
-  await batchDelete(collectionName, filters, `${country} ${year} (${period}) data`);
+  await batchDelete(collectionName, regionalFilters, `${country} ${year} (${period}) data`);
 
   // 2. Delete from Algolia
   log(`Clearing Algolia records for ${country} ${year}...`);
@@ -424,7 +463,7 @@ const handleParse = async (): Promise<void> => {
   clearParsed();
   const options: GovParseOptions = {
     country: targetCountry.value === 'USA' ? 'USA' : 'UK',
-    scope: targetScope.value === 'regional' ? 'regional' : 'national',
+    scope: targetScope.value,
     year: Number(targetYear.value)
   };
   log(
@@ -455,7 +494,7 @@ const handleParse = async (): Promise<void> => {
       `✅ Parsed ${formatCount(records.length)} records in ${((Date.now() - started) / 1000).toFixed(1)}s`
     );
     log(
-      `   ${formatCount(titles)} occupation(s) × ${formatCount(locations)} location(s), ${formatCount(skipped)} row(s) skipped (suppressed or no median)`
+      `   ${formatCount(titles)} occupation(s) × ${formatCount(locations)} location(s), ${formatCount(skipped)} row(s) skipped (suppressed or no ${options.scope === 'regional-occupation' ? 'median or mean' : 'median'})`
     );
     log(`Review the summary, then click 'Sync' to write to Firestore and search.`);
   } catch (e: unknown) {
@@ -475,8 +514,10 @@ const seedToFirestore = async (): Promise<void> => {
     parsedScope.value === 'national' ? 'salary_benchmarks' : 'regional_salary_benchmarks';
   const { country, year, period } = parsedData.value[0]!;
   const regional = parsedScope.value === 'regional';
-  // search keeps only the newest regional year; an older one goes to Firestore alone
-  const syncSearch = !regional || isLatestYear(year, regionalYears(country));
+  const occupationRegion = parsedScope.value === 'regional-occupation';
+  // search keeps only the newest regional year; an older one goes to Firestore alone, and
+  // Table 15 never goes to search
+  const syncSearch = !occupationRegion && (!regional || isLatestYear(year, regionalYears(country)));
 
   const recordsToSync = parsedData.value.map((record) => {
     // deterministic IDs, so a retry overwrites rather than duplicates
@@ -488,8 +529,10 @@ const seedToFirestore = async (): Promise<void> => {
       .toLowerCase()
       .replace(/\s+/g, '_')
       .replace(/[^a-z0-9_\-+.#]/g, '');
+    // Table 15's 3- and 4-digit titles can collide, so its ids carry the code
+    const code = occupationRegion ? `-${record.id_code}` : '';
     const docId =
-      `${record.country}-${cleanLocation}-${cleanTitle}-${record.year}-${record.period}`.toLowerCase();
+      `${record.country}-${cleanLocation}-${cleanTitle}${code}-${record.year}-${record.period}`.toLowerCase();
 
     return {
       ...record,
@@ -530,6 +573,8 @@ const seedToFirestore = async (): Promise<void> => {
       if (regional) {
         await pruneOlderRegionalYears(country, year, period);
       }
+    } else if (occupationRegion) {
+      log('Table 15 is read by the benchmark engine from Firestore only, so search was skipped.');
     } else {
       log(
         `Search keeps only the newest ${country} regional year, so ${year} was written to Firestore only.`
@@ -568,7 +613,7 @@ watch(user, (newUser) => {
 
 // the summary already covers both scopes, so switching scope needs no refetch
 watch(targetScope, (newScope) => {
-  if (newScope === 'regional') {
+  if (newScope !== 'national') {
     targetPeriod.value = 'year';
   }
 });

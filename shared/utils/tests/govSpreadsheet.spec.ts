@@ -203,6 +203,154 @@ describe('parseGovernmentWorkbook', () => {
     });
   });
 
+  describe('UK regional occupation (ONS ASHE Table 15.7a)', () => {
+    // the real file's layout: title rows above the header, indented descriptions, apostrophe
+    // codes, x/:/blank suppression, and footer notes that contain commas but no code
+    const T15_HEADERS = [
+      'Description',
+      'Code',
+      '(thousand)',
+      'Median',
+      'change',
+      'Mean',
+      'change',
+      10,
+      25,
+      75,
+      90
+    ];
+    const parseT15 = (rows: unknown[][]): ReturnType<typeof parseGovernmentWorkbook> =>
+      parseGovernmentWorkbook(
+        workbookOf({
+          Notes: [['Not the data sheet']],
+          'Full-Time': [['Table 15.7a Annual pay - Gross'], [], T15_HEADERS, ...rows]
+        }),
+        { country: 'UK', scope: 'regional-occupation', year: 2026 }
+      );
+
+    it('keeps a mean-only row with no median, recording the SOC level and region code', () => {
+      const { records, skipped } = parseT15([
+        [
+          '      North East, Chief executives and senior officials',
+          "'1111",
+          'x',
+          'x',
+          '',
+          90051,
+          '',
+          'x',
+          'x',
+          'x',
+          'x'
+        ]
+      ]);
+      expect(skipped).toBe(0);
+      expect(records).toEqual([
+        {
+          title: 'Chief executives and senior officials',
+          location: 'North East',
+          year: 2026,
+          country: 'UK',
+          id_code: '1111',
+          soc_level: 4,
+          geo_code: 'E12000001',
+          period: 'year',
+          avg_salary: 90051
+        }
+      ]);
+    });
+
+    it('reads a 3-digit row with its median and percentiles, and maps East to East of England', () => {
+      const { records } = parseT15([
+        [
+          '    East, Functional Managers and Directors',
+          "'113",
+          20,
+          62210.2,
+          8.3,
+          77817.1,
+          6.9,
+          35106,
+          44833.8,
+          'x',
+          'x'
+        ]
+      ]);
+      expect(records[0]).toEqual({
+        title: 'Functional Managers and Directors',
+        location: 'East of England',
+        year: 2026,
+        salary: 62210,
+        country: 'UK',
+        id_code: '113',
+        soc_level: 3,
+        geo_code: 'E12000006',
+        period: 'year',
+        avg_salary: 77817,
+        salary_10_pt: 35106,
+        salary_25_pt: 44834
+      });
+    });
+
+    it('skips a row with neither a median nor a mean, and ignores code-less footer rows', () => {
+      const { records, skipped } = parseT15([
+        ['      North East, Elected officers and representatives', "'1112", ':', '', '', '', ''],
+        [
+          '      London, Programmers and software development professionals',
+          "'2134",
+          45,
+          70000,
+          1,
+          75000,
+          1
+        ],
+        ['KEY - The colour coding indicates the quality of each estimate;  jobs'],
+        ['The quality of an estimate is measured by its coefficient of variation (CV)'],
+        ['Source: Annual Survey of Hours and Earnings, Office for National Statistics.']
+      ]);
+      expect(skipped).toBe(1);
+      expect(records.map((r) => [r.location, r.id_code, r.salary])).toEqual([
+        ['London', '2134', 70000]
+      ]);
+    });
+
+    it('fails loudly on a region name it does not know', () => {
+      expect(() =>
+        parseT15([
+          [
+            '      Northern Ireland, Chief executives and senior officials',
+            "'1111",
+            5,
+            80000,
+            '',
+            90000,
+            ''
+          ]
+        ])
+      ).toThrow('Unknown Table 15 region "Northern Ireland" (code 1111).');
+    });
+
+    it('rejects a code that is neither 3 nor 4 digits', () => {
+      expect(() => parseT15([['      London, Managers', "'11", 5, 80000, '', 90000, '']])).toThrow(
+        'Unexpected Table 15 SOC code "11" for London.'
+      );
+    });
+
+    it('requires the Code and Mean columns', () => {
+      expect(() =>
+        parseGovernmentWorkbook(
+          workbookOf({
+            'Full-Time': [
+              ['Description', 'Code', 'Median'],
+              ['London, X', "'1111", 50000]
+            ]
+          }),
+          { country: 'UK', scope: 'regional-occupation', year: 2026 }
+        )
+      ).toThrow('Could not detect required Table 15 columns (Code/Mean).');
+    });
+  });
+
   describe('USA (BLS OEWS)', () => {
     it.each(['national', 'regional'] as const)(
       '%s: reads OCC_TITLE/AREA_TITLE with mean, code and percentiles',
