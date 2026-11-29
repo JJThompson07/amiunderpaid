@@ -47,6 +47,23 @@ _Pre-flight results (2026-11-29, read-only against production):_
 
 ## 6. Verification
 
-- [ ] 6.1 Re-run the task 1.4 searches and produce the "after" table. UK modifier ≠ 1.0 where the regional median differs; USA unchanged; UK `microRegional` still null (expected until `uk-geo-economics-ingestion`).
-- [ ] 6.2 Manual check with `pnpm dev`: a UK search with a location, a USA search, an ambiguous title (modal still opens) and a no-data title (`NoData` still renders).
+- [x] 6.1 Re-run the task 1.4 searches and produce the "after" table. UK modifier ≠ 1.0 where the regional median differs; USA unchanged; UK `microRegional` still null (expected until `uk-geo-economics-ingestion`).
+
+  _After table (2026-11-29), from the engine's own `getMacroBaselines` / `getMicroBaselines` + `buildEngineContext`, live tier held empty as in 1.4:_
+
+  | SOC @ salary                       | London | Manchester | Edinburgh | Cardiff | Cornwall |
+  | ---------------------------------- | ------ | ---------- | --------- | ------- | -------- |
+  | Modifier (was 1.0 everywhere)      | 1.2987 | 1.0401     | 1.0895    | 0.9730  | 0.8773   |
+  | 2134 @ £45,000 (was 35 everywhere) | 23     | 33         | 30        | 36      | 42       |
+  | 7111 @ £24,000 (was 27 everywhere) | 9      | 21         | 17        | 31      | 45       |
+
+  UK `microRegional` is null in all ten, as expected until `uk-geo-economics-ingestion`. USA is unchanged: SOC 15-1252, California, £120,000 scores 33 through both the old Algolia path and the engine, with the same regional micro (174,410) and macro (58,240).
+
+- [x] 6.2 Manual check with `pnpm dev`: a UK search with a location, a USA search, an ambiguous title (modal still opens) and a no-data title (`NoData` still renders). _Run under `E2E=true pnpm dev` with the provider cookie pinned (fixtures, no live provider calls), and with search logging, `update-match` and analytics blocked so nothing reached production Firestore._
+  - **UK London:** score 21 rendered, server-side (no client engine call, no browser Algolia queries).
+  - **USA:** rendered.
+  - **No-data title:** "No Official Government Data".
+  - **Ambiguity:** "Not the best match?" opens the selection UI.
+  - **Found, not caused here:** `software engineer` resolves to 1137 "Information technology directors n.e.c." (benchmark £116,759). Production shows the same today, because the old fuzzy search ranks 1137 first too. Logged in `BACKLOG.md`.
+  - **Behaviour change from the new synonym tier:** with several matches it takes the first by SOC order (design D2). Compared with production: `nurse` 6133 Dental nurses → 2237 Other nursing professionals; `teacher` 3432 Outdoor pursuits instructors → 2311 Higher education teaching; `accountant` 4122 → 2421.
 - [ ] 6.3 Gate: `pnpm test:verify` passes (lint, typecheck, 80% per-file coverage including every new `server/utils/engine/*.ts`, e2e, rules).
