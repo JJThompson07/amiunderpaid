@@ -4,7 +4,7 @@ import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
-import type { RegionalBasis } from '../../server/utils/engine/types';
+import type { RegionalBasis } from '~~/server/utils/engine/types';
 
 // The shape of an ambiguity-modal selection: an Algolia job-title hit resolved
 // to a specific government occupation group. `group` mirrors the source hit

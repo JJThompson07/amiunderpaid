@@ -134,7 +134,7 @@ import { ChevronDown } from 'lucide-vue-next'; // 👈 Added the icon import
 import { useI18n } from 'vue-i18n';
 import type { PropType } from 'vue';
 import type { McaUiData } from '~~/shared/utils/formatter';
-import type { RegionalBasis } from '../../../../server/utils/engine/types';
+import type { RegionalBasis } from '~~/server/utils/engine/types';
 
 const { t } = useI18n();
 
