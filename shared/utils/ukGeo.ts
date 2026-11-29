@@ -7,8 +7,6 @@ import geoData from '../data/uk-geo.json';
 import { normalisePlaceKey, NORTHERN_IRELAND_GSS } from './gbRegions';
 import type { UkGeoData, UkGeoLevel } from './gbRegions';
 
-export { GB_REGIONS, NORTHERN_IRELAND_GSS } from './gbRegions';
-
 const geo = geoData as UkGeoData;
 
 export type UkLocation = {

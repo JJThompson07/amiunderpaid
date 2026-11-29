@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { GB_REGIONS, NORTHERN_IRELAND_GSS, resolveUkLocation } from '../ukGeo';
-import { normalisePlaceKey, regionalOccupationDocId } from '../gbRegions';
+import {
+  GB_REGIONS,
+  normalisePlaceKey,
+  NORTHERN_IRELAND_GSS,
+  regionalOccupationDocId
+} from '../gbRegions';
+import { resolveUkLocation } from '../ukGeo';
 import geoData from '../../data/uk-geo.json';
 import { ONS_LOCATIONS } from '../../../utils/locations/uk';
 

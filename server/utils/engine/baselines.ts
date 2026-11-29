@@ -3,8 +3,8 @@
 // equality-only filters so no composite index is needed, pinned to one data year, and cached
 // in a bounded in-memory map. UK regional occupation pay comes from ASHE Table 15 through a
 // cascade with a stated basis (openspec uk-geo-economics-ingestion, design D2).
-import { GB_REGIONS, resolveUkLocation } from '~~/shared/utils/ukGeo';
-import { REGIONAL_OCCUPATION_COLLECTION } from '~~/shared/utils/gbRegions';
+import { GB_REGIONS, REGIONAL_OCCUPATION_COLLECTION } from '~~/shared/utils/gbRegions';
+import { resolveUkLocation } from '~~/shared/utils/ukGeo';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
 import type { PercentileData } from '~~/shared/utils/types';
 import { useAdminFirestore } from '../firebase';
