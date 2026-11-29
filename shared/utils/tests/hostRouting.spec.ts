@@ -114,7 +114,14 @@ describe('resolveHostRoute', () => {
     '/robots.txt',
     '/sitemap.xml',
     '/benchmarkmyrole-logo.png',
-    '/benchmarkmyrole-favicon.ico'
+    '/benchmarkmyrole-favicon.ico',
+    '/uk-regions.json',
+    '/us-regions.json',
+    '/alaska.svg',
+    '/puerto-rico.svg',
+    '/amiunderpaid-logo.png',
+    '/amiunderpaid-favicon.ico',
+    '/mca-brackets/competitive.svg'
   ])('benchmarkmyrole serves allowlisted %s itself', (path) => {
     expect(route(BMR, path)).toEqual(PASS);
   });

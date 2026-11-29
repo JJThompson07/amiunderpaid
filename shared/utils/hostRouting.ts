@@ -61,7 +61,11 @@ export const BMR_ALLOWLIST: readonly string[] = [
   'favicon\\.ico$',
   'robots\\.txt$',
   'sitemap\\.xml$',
-  'benchmarkmyrole-[^/]+$'
+  'benchmarkmyrole-[^/]+$',
+  // Static files from public/ (region GeoJSON, territory SVG masks, logos) that the recruiter
+  // portal loads. Only root-level names with these extensions match, so no page route is affected
+  '[^/]+\\.(?:json|svg|png|ico)$',
+  'mca-brackets/'
 ];
 
 // Character classes instead of a case-insensitive flag, so the same source behaves
