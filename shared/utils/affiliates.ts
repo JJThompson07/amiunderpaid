@@ -51,7 +51,7 @@ export type AffiliateOfferConfig = {
   url: string;
   titleKey: string;
   straplineKey: string;
-  bodyHtmlKey: string;
+  bodyKey: string;
   nameKey: string;
   ctaTextKey: string;
   countries: readonly string[];
@@ -66,11 +66,11 @@ const offerCopyKeys = (
   slug: AffiliatePartnerSlug
 ): Pick<
   AffiliateOfferConfig,
-  'titleKey' | 'straplineKey' | 'bodyHtmlKey' | 'nameKey' | 'ctaTextKey'
+  'titleKey' | 'straplineKey' | 'bodyKey' | 'nameKey' | 'ctaTextKey'
 > => ({
   titleKey: `sections.negotiation.${slug}.title`,
   straplineKey: `sections.negotiation.${slug}.strapline`,
-  bodyHtmlKey: `sections.negotiation.${slug}.body-html`,
+  bodyKey: `sections.negotiation.${slug}.body`,
   nameKey: `sections.negotiation.${slug}.name`,
   ctaTextKey: `sections.negotiation.${slug}.cta`
 });
