@@ -61,7 +61,17 @@ When instructed to validate:
 
 1. Map the acceptance criteria from the spec to the implemented code.
 2. Run `pnpm test:verify` — it chains `pnpm lint` (spellcheck, typecheck, Prettier, structure-lint, check-standards, ESLint), `pnpm test:coverage` (unit tests with the 80% per-file coverage gate), `pnpm test:e2e` (Playwright), and `pnpm test:rules` (Firestore rules tests) into a single pass/fail run. Ensure it passes before proceeding.
-3. Report any gaps between the initial specification and the current execution.
+3. **Antigravity review.** Run `agy-pr-review -p` on the branch. Check each finding against the code, fix the real ones as their own commits, re-run `pnpm test:verify`, and run the review again if anything beyond a nitpick changed. It passes on `[APPROVE AND MERGE]` with no critical issues and no improvements open. Its sandbox has no network and skips e2e, so `pnpm test:verify` covers those. The PR body states the verdict and the counts.
+   - `agy-pr-review` (in `~/.local/bin`) runs Antigravity's `pr-reviewer` skill on `git diff <base>...<branch>`. **Always review against the branch the PR targets**, and pass it explicitly as `agy-pr-review -p -b <base>`. Auto-detection only finds `main`/`master`, so a change branch cut from an integration feature branch would otherwise be reviewed together with every earlier change on that branch.
+     - Standalone work: `<base>` is `main`.
+     - A change inside a multi-change effort (e.g. the site-separation → API sequence): the change branch is cut from the integration feature branch, its PR targets that branch, and `<base>` is that branch.
+     - When the integration feature branch itself is PR'd into `main`, it gets its own review against `main`, and must also pass `pnpm test:verify` first.
+   - Confirm it's installed first (`command -v agy-pr-review`). If it isn't, stop and tell the user. Never skip the step.
+   - The report ends with a verdict (`[APPROVE AND MERGE]` or `[CHANGES REQUESTED]`) and lists critical issues, improvements, nitpicks and pre-existing issues.
+   - Its findings are claims, not facts. Before acting on one, read the file and line it cites and trace the callers. Drop findings that are wrong, and record why.
+   - Fix each real critical issue and improvement as its own commit (§4). Fix nitpicks too when they're cheap and clearly right. Pre-existing issues are out of scope: log them in `BACKLOG.md` instead of fixing them on the branch.
+4. Report any gaps between the initial specification and the current execution.
+5. Only after the review passes: archive and sync specs (Phase 4), run `pnpm test:verify` again, commit, push and open the PR. The archive is part of the PR, not a post-merge step. **Exception:** a change whose `tasks.md` has post-merge rollout tasks (production smoke runs, burn-in flips, dashboard resubmissions) is archived in a follow-up PR once those tasks are done.
 
 ### Phase 4: Archive — Claude's primary responsibility, see `CLAUDE.md`
 
@@ -78,6 +88,7 @@ When a change is fully verified and approved:
 
 - **Test Verification:** Before concluding ANY task, proposing a change, or asking the user to push a branch, you MUST run `pnpm test:verify`. It chains every check that has to pass before a branch is push-ready — `pnpm lint` (spellcheck, `pnpm typecheck`, Prettier, structure-lint, check-standards, ESLint), `pnpm test:coverage` (unit tests, superset of plain `pnpm test`), `pnpm test:e2e` (Playwright), and `pnpm test:rules` (Firestore rules tests) — into one pass/fail command. CI itself still runs each of these as a separate job; `test:verify` exists only to make local verification a single gate instead of remembering to run each script individually.
 - **Hard Blocker:** If ANY check inside `pnpm test:verify` fails, this blocks further execution. You must fix the regression before proceeding or explicitly ask the user for guidance if you are stuck.
+- **Antigravity Review on Every PR:** Every PR, including small fixes that skip the OpenSpec spec/archive steps, goes through the Phase 3 `agy-pr-review` step after `pnpm test:verify` passes, reviewed against the branch it targets (`main` or an integration feature branch). Under a **Verification** heading in the PR body, next to the `pnpm test:verify` counts, state: the final verdict; how many critical issues, improvements and nitpicks it raised, and on which run; what was fixed because of them; and any findings dropped as wrong, with a one-line reason each.
 - **Coverage Enforcement:** The repository strictly requires **80% minimum coverage** on all four metrics (statements, branches, functions, and lines) on a per-file basis, enforced by `pnpm test:coverage` (included in `pnpm test:verify`). PRs will fail if any file drops below 80% coverage. This applies to `server/**` as well as every other included directory — there is no relaxed threshold for server routes.
 
 ## 6. Coding Standards & Linting
