@@ -78,6 +78,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { MenuIcon, XIcon } from 'lucide-vue-next';
 import type { Link, Meta } from '@unhead/vue';
+import { countryOrigin } from '~~/shared/utils/hostRouting';
 const { isAdmin } = useUserRole();
 const { locale } = useI18n();
 
@@ -125,15 +126,10 @@ useHead({
       typeof route.params.country === 'string' ? route.params.country.toLowerCase() : null;
 
     // ✨ 2. Build a rock-solid SSR base URL (No more localhost leaks!)
-    const getBaseUrl = (): string => {
-      if (import.meta.dev) {
-        return 'http://localhost:3000';
-      }
-      const isUk = routeCountry ? routeCountry === 'uk' : locale.value === 'en-GB';
-      return isUk ? 'https://www.amiunderpaid.co.uk' : 'https://www.amiunderpaid.com';
-    };
-
-    const baseUrl = getBaseUrl();
+    const baseUrl = countryOrigin(
+      routeCountry ?? (locale.value === 'en-GB' ? 'uk' : 'usa'),
+      import.meta.dev
+    );
 
     // 3. Explicit multi-domain alternates. Not for country-scoped pages: a UK and a USA result
     // page describe different data, so neither is a locale variant of the other

@@ -160,6 +160,7 @@
 </template>
 
 <script setup lang="ts">
+import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { onMounted, ref } from 'vue';
 import type { RecruiterCard } from '~~/shared/utils/types';
 
@@ -242,7 +243,9 @@ onMounted(() => {
 });
 
 // ** SEO **
-const url = useRequestURL();
+// Absolute URLs come from the route's country, not the request host: ISR renders are host-blind
+// (they baked `http://localhost` into cached og:image/JSON-LD before this)
+const siteOrigin = countryOrigin(String(route.params.country), import.meta.dev);
 
 useSeoMeta({
   title: () => {
@@ -265,7 +268,7 @@ useSeoMeta({
     const locStr = location.value || country.value;
     return t('meta.jobs.ogDescription', { displayTitle: displayTitle.value, locStr });
   },
-  ogImage: `${url.origin}/amiunderpaid-og.png`,
+  ogImage: `${siteOrigin}/amiunderpaid-og.png`,
   twitterCard: 'summary',
   robots: () =>
     !pending.value && !loading.value && !hasJobsData.value ? 'noindex' : 'index, follow'
@@ -280,18 +283,18 @@ useHead({
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: url.origin },
+            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: siteOrigin },
             {
               '@type': 'ListItem',
               position: 2,
               name: t('navbar.jobs'),
-              item: `${url.origin}/jobs`
+              item: `${siteOrigin}/jobs`
             },
             {
               '@type': 'ListItem',
               position: 3,
               name: displayTitle.value,
-              item: `${url.origin}/jobs/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/jobs/${route.params.title}/${route.params.country}`
             },
             ...(location.value
               ? [
@@ -299,7 +302,7 @@ useHead({
                     '@type': 'ListItem',
                     position: 4,
                     name: location.value,
-                    item: `${url.origin}${route.path}`
+                    item: `${siteOrigin}${route.path}`
                   }
                 ]
               : [])

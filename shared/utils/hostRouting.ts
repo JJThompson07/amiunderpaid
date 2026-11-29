@@ -179,6 +179,20 @@ export const toVercelRoutes = (hosts: HostSet): VercelRoute[] =>
   }));
 
 /**
+ * The amiunderpaid origin that owns a route's country (`uk` → `.co.uk`, anything else → `.com`).
+ * Use it for absolute URLs on country-scoped pages, never `useRequestURL()`: ISR renders of
+ * those pages don't see the request host (CODE_STANDARDS §2). Pass `import.meta.dev` as `dev`.
+ */
+export const countryOrigin = (country: string, dev = false): string => {
+  if (dev) {
+    return 'http://localhost:3000';
+  }
+  return country.toLowerCase() === 'uk'
+    ? `${PRODUCTION_HOSTS.scheme}://${PRODUCTION_HOSTS.uk}`
+    : `${PRODUCTION_HOSTS.scheme}://${PRODUCTION_HOSTS.us}`;
+};
+
+/**
  * Whether `host` is benchmarkmyrole, whose `/` renders the developer landing page.
  * Pass `import.meta.dev` as `dev` so the local host is never matched in production.
  */

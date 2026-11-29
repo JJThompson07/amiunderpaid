@@ -1,5 +1,6 @@
 import {
   BMR_ALLOWLIST,
+  countryOrigin,
   DEV_HOSTS,
   isDeveloperHost,
   PRODUCTION_HOSTS,
@@ -137,6 +138,21 @@ describe('resolveHostRoute', () => {
     ] as [string, string, HostRoute][])('%s %s', (host, url, expected) => {
       expect(route(host, url, DEV_HOSTS)).toEqual(expected);
     });
+  });
+});
+
+describe('countryOrigin', () => {
+  it.each([
+    ['uk', 'https://www.amiunderpaid.co.uk'],
+    ['UK', 'https://www.amiunderpaid.co.uk'],
+    ['usa', 'https://www.amiunderpaid.com'],
+    ['USA', 'https://www.amiunderpaid.com']
+  ])('%s -> %s', (country, expected) => {
+    expect(countryOrigin(country)).toBe(expected);
+  });
+
+  it('uses the local dev server in dev', () => {
+    expect(countryOrigin('uk', true)).toBe('http://localhost:3000');
   });
 });
 
