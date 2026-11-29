@@ -29,7 +29,7 @@ _Pre-flight results (2026-11-29, read-only against production):_
 
 ## 3. Internal endpoint
 
-- [ ] 3.1 `server/api/engine/benchmark.get.ts` per design D5. Validate `country ∈ {UK, USA}` and title-or-soc, return 400 with an opaque message, and clamp `salary` to a positive finite number.
+- [x] 3.1 `server/api/engine/benchmark.get.ts` per design D5. Validate `country ∈ {UK, USA}` and title-or-soc, return 400 with an opaque message, and clamp `salary` to a positive finite number.
   - Tests: `server/api/engine/tests/benchmark.get.spec.ts`, covering validation, a success shape and propagation of a misconfiguration (500).
 
 ## 4. Client switch-over
