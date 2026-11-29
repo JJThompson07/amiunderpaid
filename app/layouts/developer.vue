@@ -26,8 +26,8 @@ const { locale, t } = useI18n();
 useHead({
   // default.vue sets lang via useLocaleHead; this layout has to set it itself
   htmlAttrs: { class: 'theme-benchmarkmyrole', lang: () => locale.value || 'en-GB' },
-  title: t('developers.meta.title'),
-  meta: [{ name: 'description', content: t('developers.meta.description') }],
+  title: () => t('developers.meta.title'),
+  meta: [{ name: 'description', content: () => t('developers.meta.description') }],
   link: [
     { rel: 'canonical', href: 'https://www.benchmarkmyrole.com/' },
     { rel: 'icon', type: 'image/x-icon', href: '/benchmarkmyrole-favicon.ico' }
