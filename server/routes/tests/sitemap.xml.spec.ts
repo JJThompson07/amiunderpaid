@@ -209,7 +209,10 @@ describe('sitemap.xml', () => {
   });
 
   it('lists only the developer landing page on benchmarkmyrole, without reading Firestore', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
+    getRequestURLMock.mockReturnValue({
+      origin: 'https://www.benchmarkmyrole.com',
+      host: 'www.benchmarkmyrole.com'
+    });
     mockDb(
       [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'USA' }) }],
       [{ data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) }]

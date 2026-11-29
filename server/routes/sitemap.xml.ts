@@ -1,6 +1,7 @@
 // server/routes/sitemap.xml.ts
 import { defineEventHandler, getRequestURL, setHeader } from 'h3';
 import type { Query, QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import { isDeveloperHost } from '../../shared/utils/hostRouting';
 import { useAdminFirestore } from '../utils/firebase';
 
 // Narrow shape of a `jobs` document as selected below (title/country/location only).
@@ -46,7 +47,7 @@ export default defineEventHandler(async (event): Promise<string> => {
   setHeader(event, 'Content-Type', 'application/xml');
 
   // benchmarkmyrole is the developer site: its only page is the landing at `/`
-  if (origin.includes('benchmarkmyrole')) {
+  if (isDeveloperHost(url.host, import.meta.dev)) {
     return buildSitemap(origin, ['/']);
   }
 
