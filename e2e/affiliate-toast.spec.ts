@@ -197,7 +197,10 @@ test.describe('Negotiation grid card bodies', () => {
       ignoreCase: true
     });
 
-    const grid = page.locator('section, div').filter({ hasText: 'Email Template' }).last();
+    // the card grid itself (innermost .grid containing the script card), so the negative
+    // assertions below cover every card body, not just a header row
+    const grid = page.locator('div.grid').filter({ hasText: 'Email Template' }).last();
+    await expect(grid).toContainText('help you bridge the gap');
     await expect(page.locator('strong.text-salary-negotiator-500')).toHaveText(
       'The Salary Negotiator'
     );
