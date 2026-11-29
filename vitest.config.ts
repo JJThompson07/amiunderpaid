@@ -33,7 +33,10 @@ export default defineConfig({
         // branch, and the fallback side is only reachable for an id that
         // doesn't exist in the map -- not a meaningful thing to unit test.
         'utils/locations/uk.ts',
-        'utils/locations/usa.ts'
+        'utils/locations/usa.ts',
+        // Generated SOC → industry table (scripts/build-soc-industry-map.ts), tested through
+        // socIndustryMap.ts
+        'shared/utils/socIndustryMap.data.ts'
       ],
       thresholds: {
         perFile: true,

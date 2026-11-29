@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEngineContext } from '~~/shared/utils/engineContext';
 import type { PercentileData } from '~~/shared/utils/types';
 import { useLocationEngine } from '../useLocationEngine';
+import { getIndustryByTag } from '~~/shared/utils/industries';
 
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn(),
@@ -517,12 +518,30 @@ describe('useLocationEngine', () => {
       expect(engine.hasGovernmentData.value).toBe(true);
     });
 
-    it('computes isAdminVerified and the listings category', async () => {
+    it('computes isAdminVerified', async () => {
       mockMarket.cachedGovIdCode.value = 'abc';
-      mockMarket.jobsData.value = { results: [{ category: { label: 'IT' } }] };
       const engine = await useLocationEngine();
       expect(engine.isAdminVerified.value).toBe(true);
-      expect(engine.adzunaCategory.value).toBe('IT');
+    });
+
+    it.each([
+      ['uk', '2136', 'it-jobs'],
+      ['usa', '29-1141', 'healthcare-nursing-jobs']
+    ])(
+      'takes the industry from the matched %s SOC code, not the listings',
+      async (country, soc, tag) => {
+        mockRoute.params = { title: 'role', country };
+        mockMarket.jobsData.value = { results: [{ category: { label: 'Listing Label' } }] };
+        resolveEngine({ resolution: { soc, method: 'synonym' } });
+        const engine = await useLocationEngine();
+        expect(engine.adzunaCategory.value).toBe(getIndustryByTag(tag)?.label);
+      }
+    );
+
+    it('has no industry without a matched SOC code', async () => {
+      resolveEngine({ resolution: { soc: null, method: 'generic' } });
+      const engine = await useLocationEngine();
+      expect(engine.adzunaCategory.value).toBeUndefined();
     });
 
     it('sorts listings by salary_max descending', async () => {

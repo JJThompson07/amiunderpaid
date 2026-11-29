@@ -41,7 +41,8 @@ const resolution: RoleResolution = {
   title: 'Programmers and software development professionals',
   method: 'synonym',
   confidence: 0.95,
-  alternatives: []
+  alternatives: [],
+  industry: { tag: 'it-jobs', label: 'IT' }
 };
 
 const macro = {

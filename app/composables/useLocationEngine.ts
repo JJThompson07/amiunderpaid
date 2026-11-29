@@ -5,6 +5,7 @@ import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
 import type { RegionalBasis } from '~~/server/utils/engine/types';
+import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
 
 // The shape of an ambiguity-modal selection: an Algolia job-title hit resolved
 // to a specific government occupation group. `group` mirrors the source hit
@@ -246,8 +247,10 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const isAdminVerified = computed<boolean>(() =>
     Boolean(userSelected.value || govId.value || !!market.cachedGovIdCode.value)
   );
+  // The matched occupation's main industry (remove-adzuna D4); the name stays until the recruiter
+  // cards that read it are removed
   const adzunaCategory = computed<string | undefined>(
-    () => market.jobsData.value?.results?.[0]?.category?.label
+    () => resolveIndustryFromSoc(country.value, marketData.matchedIdCode.value)?.label
   );
 
   // Scored client-side so the salary slider re-scores without a refetch (design D6), from the
