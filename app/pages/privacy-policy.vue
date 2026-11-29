@@ -26,10 +26,7 @@
           <p>
             {{
               $t('privacy-policy.collection.body.1', {
-                name:
-                  $siteBrand === 'benchmarkmyrole'
-                    ? $t('privacy-policy.benchmark.name')
-                    : $t('privacy-policy.name')
+                name: $t('privacy-policy.name')
               })
             }}
           </p>
@@ -93,7 +90,7 @@
           </p>
         </section>
 
-        <section v-if="$siteBrand !== 'benchmarkmyrole'">
+        <section>
           <h2 class="text-xl font-bold text-slate-900 mb-4">
             {{ $t('privacy-policy.affiliate.heading') }}
           </h2>
@@ -110,16 +107,9 @@
 </template>
 
 <script setup lang="ts">
-const { $siteBrand } = useNuxtApp();
 const { locale, t } = useI18n();
 useSeoMeta({
-  title:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.privacy-policy.benchmark.title')
-      : t('meta.privacy-policy.title'),
-  description:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.privacy-policy.benchmark.description')
-      : t('meta.privacy-policy.description')
+  title: t('meta.privacy-policy.title'),
+  description: t('meta.privacy-policy.description')
 });
 </script>

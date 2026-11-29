@@ -273,12 +273,12 @@
 </template>
 
 <script setup lang="ts">
+import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { Info } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { calculateSalaryVerdict } from '~~/shared/utils/verdict';
 import type { RecruiterCard } from '~~/shared/utils/types';
 
-const { $siteBrand } = useNuxtApp();
 const route = useRoute();
 const { t } = useI18n();
 
@@ -318,7 +318,7 @@ const {
   dataProvider,
   handleAmbiguitySelect,
   isUnderpaidAdzuna
-} = await useLocationEngine('salary');
+} = await useLocationEngine();
 
 const { recruiterCards } = await useRecruiterCards(
   location,
@@ -344,13 +344,12 @@ const recruiterSectionTitle = computed(() => {
 
 const getFloatingButtonText = (card: RecruiterCard): string => {
   const base = card.buttonText || 'Contact Us';
-  const incentive = route.path.includes('/benchmark') ? 'candidates' : 'roles';
   const loc = location.value || country.value || 'their location';
 
   return base
     .replace(/{location}/gi, loc)
     .replace(/{agency}/gi, card.agencyName || 'our agency')
-    .replace(/{incentive}/gi, incentive);
+    .replace(/{incentive}/gi, 'roles');
 };
 
 // Modal State Logic
@@ -433,7 +432,9 @@ watch(
 );
 
 // ** SEO **
-const url = useRequestURL();
+// Absolute URLs come from the route's country, not the request host: ISR renders are host-blind
+// (they baked `http://localhost` into cached og:image/JSON-LD before this)
+const siteOrigin = countryOrigin(String(route.params.country), import.meta.dev);
 
 useSeoMeta({
   title: () => {
@@ -460,7 +461,7 @@ useSeoMeta({
     const locStr = location.value || country.value;
     return t('meta.location.ogDescription', { displayTitle: displayTitle.value, locStr });
   },
-  ogImage: `${url.origin}/${$siteBrand}-og.png`,
+  ogImage: `${siteOrigin}/amiunderpaid-og.png`,
   twitterCard: 'summary',
   robots: () => {
     if (
@@ -484,24 +485,24 @@ useHead({
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: url.origin },
+            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: siteOrigin },
             {
               '@type': 'ListItem',
               position: 2,
               name: t('meta.location.header.title', { displayTitle: displayTitle.value }),
-              item: `${url.origin}${route.path}`
+              item: `${siteOrigin}${route.path}`
             },
             {
               '@type': 'ListItem',
               position: 3,
               name: displayTitle.value,
-              item: `${url.origin}/salary/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/salary/${route.params.title}/${route.params.country}`
             },
             {
               '@type': 'ListItem',
               position: 4,
               name: country.value,
-              item: `${url.origin}/salary/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/salary/${route.params.title}/${route.params.country}`
             },
             ...(location.value
               ? [
@@ -509,7 +510,7 @@ useHead({
                     '@type': 'ListItem',
                     position: 5,
                     name: location.value,
-                    item: `${url.origin}/salary/${route.params.title}/${route.params.country}/${route.params.location}`
+                    item: `${siteOrigin}/salary/${route.params.title}/${route.params.country}/${route.params.location}`
                   }
                 ]
               : [])

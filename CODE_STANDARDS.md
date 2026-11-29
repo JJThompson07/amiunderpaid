@@ -1,6 +1,6 @@
 # Codebase Standards & Guidelines
 
-You are an AI assistant helping to build a dual-tenant, server-side rendered (SSR) platform (AmIUnderpaid & BenchmarkMyRole). Please strictly adhere to the following architecture, tech stack, and conventions.
+You are an AI assistant helping to build a server-side rendered (SSR) platform served from one Nuxt app on three domains: amiunderpaid (`.co.uk` for UK content, `.com` for USA content) is the consumer UI, and benchmarkmyrole.com is the developer/API site. Which host serves which path is decided at the edge by `shared/utils/hostRouting.ts`. Please strictly adhere to the following architecture, tech stack, and conventions.
 
 ## 1. Core Tech Stack
 
@@ -20,6 +20,7 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
 - **Auto-Imports:** Rely on Nuxt's auto-import functionality. Do not manually import Vue composables (`ref`, `computed`, `watch`) or Nuxt composables (`useRouter`, `MapsTo`) unless explicitly required. Do not manually import components from the `~/components` directory.
 - **Composables:** Encapsulate reusable business logic inside the `~/composables/` directory (e.g., `useRecruiterAuth()`, `useSystemToast()`).
 - **State Management:** Use Nuxt `useState()` for global reactive state. Do not use Pinia or Vuex.
+- **Cached routes are host-blind:** On routes cached via `swr`/`isr` route rules (e.g. `/salary/**`), never derive output from the request host (`useRequestURL()`, `$siteBrand`, host-based locale). Vercel ISR renders don't see the real host, so whatever the first render produced is served on every domain (the 2026-11-11 bug: UK result pages carried a `.com` canonical and `lang="en-US"`). Derive it from route params instead, or decide it at the edge in `shared/utils/hostRouting.ts`. Host-dependent rendering is allowed only on uncached routes, with a comment saying why (e.g. `app/pages/index.vue`'s developer landing). Don't use Vercel Build Output `dest` rewrites to reach a Nitro-rendered page either: the function receives the original URL and 404s.
 
 ## 3. The Golden Rule of Firebase & Vuefire
 
@@ -34,7 +35,7 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
 - **Global / Generic Components:** All reusable base UI components are prefixed with `AmI` (e.g., `AmIButton`, `AmITable`, `AmIInputGeneric`).
 - **Modals & Toasts:** Modals are prefixed with `Modal` (e.g., `ModalForgotPassword.vue`). Toasts are prefixed with `Toast` (e.g., `ToastGeneric.vue`, `ToastNotification.vue`).
 - **Props & Emits:** Use explicit `defineProps` and `defineEmits`. Type complex props using `PropType` from `vue`.
-- **Multi-Tenancy:** When UI needs to change based on the current site, use `const { $siteBrand } = useNuxtApp()`.
+- **Multi-Tenancy:** Consumer pages and components never branch on the brand: there is only one consumer site. `const { $siteBrand } = useNuxtApp()` remains only for the recruiter surface (`/recruiter/**`, its login layout, auth and analytics fields) until that portal is removed. The benchmarkmyrole developer site has its own layout (`app/layouts/developer.vue`).
 
 ## 5. Styling (Tailwind CSS)
 

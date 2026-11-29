@@ -88,16 +88,9 @@
 <script setup lang="ts">
 // ** imports **
 import { Building2, Flag, Search, Users } from 'lucide-vue-next';
-const { $siteBrand } = useNuxtApp();
 const { locale, t } = useI18n();
 useSeoMeta({
-  title:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.data-sources.benchmark.title')
-      : t('meta.data-sources.title'),
-  description:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.data-sources.benchmark.description')
-      : t('meta.data-sources.description')
+  title: t('meta.data-sources.title'),
+  description: t('meta.data-sources.description')
 });
 </script>

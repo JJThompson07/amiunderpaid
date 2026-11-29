@@ -21,6 +21,7 @@ import toast from './toast.json';
 import auth from './auth.json';
 import admin from './admin.json';
 import insights from './insights.json';
+import developers from './developers.json';
 
 export default defineI18nLocale(async () => {
   return {
@@ -46,6 +47,7 @@ export default defineI18nLocale(async () => {
     toast,
     auth,
     admin,
-    insights
+    insights,
+    developers
   };
 });

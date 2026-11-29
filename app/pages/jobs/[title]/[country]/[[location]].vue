@@ -40,7 +40,7 @@
     <div v-show="!pending && hasJobsData" class="relative flex flex-col gap-6 px-4 xl:px-0 mt-2">
       <div v-if="hasJobsData" class="flex flex-wrap gap-3 justify-between items-center">
         <NuxtLink
-          :to="`/${$siteBrand === 'benchmarkmyrole' ? 'benchmark' : 'salary'}/${route.params.title}/${route.params.country}${location ? `/${route.params.location}` : ''}`"
+          :to="`/salary/${route.params.title}/${route.params.country}${location ? `/${route.params.location}` : ''}`"
           class="inline-flex items-center gap-2 w-fit px-4 py-2.5 text-sm font-medium text-primary-900 bg-primary-50 border border-primary-200 rounded-xl hover:bg-primary-100 hover:border-primary-300 transition-all duration-300">
           {{ $t('sections.jobs.view-salary-benchmark', { displayTitle }) }}
         </NuxtLink>
@@ -160,12 +160,12 @@
 </template>
 
 <script setup lang="ts">
+import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { onMounted, ref } from 'vue';
 import type { RecruiterCard } from '~~/shared/utils/types';
 
 const route = useRoute();
 const { t } = useI18n();
-const { $siteBrand } = useNuxtApp();
 
 const {
   pending,
@@ -187,7 +187,7 @@ const {
 // useRoute() internally, and calling it after a composable's own internal
 // `await useAsyncData(...)` loses Nuxt's async instance context (only a
 // page/component's top-level <script setup> keeps that across awaits) --
-// mirrors the salary/benchmark pages' established pattern.
+// mirrors the salary page's established pattern.
 const { recruiterCards } = await useRecruiterCards(
   location,
   location,
@@ -198,7 +198,7 @@ const { recruiterCards } = await useRecruiterCards(
 
 const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
-// Mirrors the provider-attribution link on the salary/benchmark results pages.
+// Mirrors the provider-attribution link on the salary results page.
 const providerHref = computed<string>(() => {
   if (dataProvider.value === 'reed') {
     return 'https://www.reed.co.uk';
@@ -243,7 +243,9 @@ onMounted(() => {
 });
 
 // ** SEO **
-const url = useRequestURL();
+// Absolute URLs come from the route's country, not the request host: ISR renders are host-blind
+// (they baked `http://localhost` into cached og:image/JSON-LD before this)
+const siteOrigin = countryOrigin(String(route.params.country), import.meta.dev);
 
 useSeoMeta({
   title: () => {
@@ -266,7 +268,7 @@ useSeoMeta({
     const locStr = location.value || country.value;
     return t('meta.jobs.ogDescription', { displayTitle: displayTitle.value, locStr });
   },
-  ogImage: `${url.origin}/${$siteBrand}-og.png`,
+  ogImage: `${siteOrigin}/amiunderpaid-og.png`,
   twitterCard: 'summary',
   robots: () =>
     !pending.value && !loading.value && !hasJobsData.value ? 'noindex' : 'index, follow'
@@ -281,18 +283,18 @@ useHead({
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: url.origin },
+            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: siteOrigin },
             {
               '@type': 'ListItem',
               position: 2,
               name: t('navbar.jobs'),
-              item: `${url.origin}/jobs`
+              item: `${siteOrigin}/jobs`
             },
             {
               '@type': 'ListItem',
               position: 3,
               name: displayTitle.value,
-              item: `${url.origin}/jobs/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/jobs/${route.params.title}/${route.params.country}`
             },
             ...(location.value
               ? [
@@ -300,7 +302,7 @@ useHead({
                     '@type': 'ListItem',
                     position: 4,
                     name: location.value,
-                    item: `${url.origin}${route.path}`
+                    item: `${siteOrigin}${route.path}`
                   }
                 ]
               : [])

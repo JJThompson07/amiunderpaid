@@ -126,7 +126,7 @@ describe('useLocationEngine', () => {
   });
 
   it('initializes and calls dependencies correctly for UK', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     expect(engine.displayTitle.value).toBe('Software Engineer');
     expect(engine.country.value).toBe('UK');
@@ -142,7 +142,7 @@ describe('useLocationEngine', () => {
   it('initializes and calls dependencies correctly for USA', async () => {
     mockRoute.params = { title: 'teacher', country: 'usa' };
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     expect(engine.country.value).toBe('USA');
     expect(engine.currencySymbol.value).toBe('$');
@@ -153,7 +153,7 @@ describe('useLocationEngine', () => {
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
       microNationalData: { p50: 50000 }
     });
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.marketAverage.value).toBe(50000);
   });
 
@@ -163,7 +163,7 @@ describe('useLocationEngine', () => {
       microNationalData: { p50: 50000 }
     });
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.isUnderpaid.value).toBe(true);
   });
 
@@ -173,14 +173,14 @@ describe('useLocationEngine', () => {
       microNationalData: { p50: 50000 }
     });
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.isUnderpaid.value).toBe(false);
   });
 
   it('extracts the category query param and forwards it to fetchJobs and fetchHistogram', async () => {
     mockRoute.query = { category: 'it-jobs' };
 
-    await useLocationEngine('salary');
+    await useLocationEngine();
 
     expect(mockAdzuna.fetchJobs).toHaveBeenCalledWith(
       'Software Engineer',
@@ -204,18 +204,18 @@ describe('useLocationEngine', () => {
 
   it('includes category in the useAsyncData key so a category change produces a distinct key', async () => {
     mockRoute.query = { category: 'it-jobs' };
-    await useLocationEngine('salary');
+    await useLocationEngine();
     const keyWithCategory = lastAsyncDataKey;
 
     mockRoute.query = {};
-    await useLocationEngine('salary');
+    await useLocationEngine();
     const keyWithoutCategory = lastAsyncDataKey;
 
     expect(keyWithCategory).not.toBe(keyWithoutCategory);
   });
 
   it('forwards undefined for category when no filter is present in the route query', async () => {
-    await useLocationEngine('salary');
+    await useLocationEngine();
 
     expect(mockAdzuna.fetchJobs).toHaveBeenCalledWith(
       'Software Engineer',
@@ -230,13 +230,13 @@ describe('useLocationEngine', () => {
 
   it('handles unslugify empty strings and locations correctly', async () => {
     mockRoute.params = { title: '', country: 'uk', location: 'london-city' };
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.displayTitle.value).toBe('Professional');
     expect(engine.location.value).toBe('London City');
   });
 
   it('handles handleAmbiguitySelect API calls', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     await engine.handleAmbiguitySelect({
       id_code: '123',
       title: 'Test Title',
@@ -248,7 +248,7 @@ describe('useLocationEngine', () => {
   });
 
   it('supports a subsequent UK re-selection, updating govId again and keeping the correction button available', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     await engine.handleAmbiguitySelect({ id_code: '111', title: 'First Match' });
     expect(engine.showUserSelection.value).toBe(false);
@@ -284,7 +284,7 @@ describe('useLocationEngine', () => {
 
   it('supports a subsequent USA re-selection, updating govId again and keeping the correction button available', async () => {
     mockRoute.params = { title: 'teacher', country: 'usa' };
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     await engine.handleAmbiguitySelect({ id_code: '333', title: 'First USA Match' });
     expect(engine.showUserSelection.value).toBe(false);
@@ -320,30 +320,30 @@ describe('useLocationEngine', () => {
   it('computes market average fallbacks correctly', async () => {
     // mean fallback
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 60000 } });
-    let engine = await useLocationEngine('salary');
+    let engine = await useLocationEngine();
     expect(engine.marketAverage.value).toBe(60000);
 
     // p50 fallback
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { p50: 50000 } });
-    engine = await useLocationEngine('salary');
+    engine = await useLocationEngine();
     expect(engine.marketAverage.value).toBe(50000);
 
     // 0 fallback
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: null });
-    engine = await useLocationEngine('salary');
+    engine = await useLocationEngine();
     expect(engine.marketAverage.value).toBe(0);
   });
 
   it('computes regionalData and handles null', async () => {
     mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london-city' };
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microRegionalData: null });
-    let engine = await useLocationEngine('salary');
+    let engine = await useLocationEngine();
     expect(engine.regionalData.value).toBeNull();
 
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
       microRegionalData: { p50: 100, mean: 120, p10: 10, p25: 25, p75: 75, p90: 90 }
     });
-    engine = await useLocationEngine('salary');
+    engine = await useLocationEngine();
     expect(engine.regionalData.value).toEqual({
       title: 'Software Engineer', // searchTitle or matchedTitle
       location: 'London City', // mockRoute.params.location is preserved from before unless beforeEach clears it
@@ -359,14 +359,14 @@ describe('useLocationEngine', () => {
   it('computes isAdminVerified and adzunaCategory', async () => {
     mockAdzuna.cachedGovIdCode.value = 'abc';
     mockAdzuna.jobsData.value = { results: [{ category: { label: 'IT' } }] };
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.isAdminVerified.value).toBe(true);
     expect(engine.adzunaCategory.value).toBe('IT');
   });
 
   it('returns null for mcaScore without national macro data', async () => {
     mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({});
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.mcaScore.value).toBeNull();
   });
 
@@ -376,12 +376,12 @@ describe('useLocationEngine', () => {
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: null });
     mockAdzuna.histogramTotalCount.value = 0;
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.mcaScore.value).toBeNull();
   });
 
   it('watches userSalary and updates route compare query', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     // Test positive salary
     engine.userSalary.value = 50000;
@@ -393,7 +393,7 @@ describe('useLocationEngine', () => {
   });
 
   it('watches marketData.resolving to trigger dynamic redirect', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     // Set up state that triggers redirect
     mockRoute.params.location = 'uk';
     // set matchedLocation to same as country ('uk')
@@ -414,7 +414,7 @@ describe('useLocationEngine', () => {
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
       officialGroupTitle: 'Official Title'
     });
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine).toBeDefined();
   });
 
@@ -422,18 +422,18 @@ describe('useLocationEngine', () => {
     mockRoute.params = { title: 'teacher' };
     mockMarketData.isGenericFallback.value = true;
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 50000 } });
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.hasGovernmentData.value).toBe(false);
   });
 
   it('sorts jobListings by salary_max descending', async () => {
     mockAdzuna.jobsData.value = { results: [{ salary_max: 100 }, { salary_max: 200 }] };
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.jobListings.value[0]?.salary_max).toBe(200);
   });
 
   it('defaults diffPercent to 0 and jobListings to an empty array when there is no comparison salary or job data', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.diffPercent.value).toBe(0);
     expect(engine.jobListings.value).toEqual([]);
   });
@@ -443,7 +443,7 @@ describe('useLocationEngine', () => {
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({
       microRegionalData: { p50: 100, mean: 120 }
     });
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
     expect(engine.regionalData.value).toEqual(
       expect.objectContaining({
         salary_10_pt: 0,
@@ -464,7 +464,7 @@ describe('useLocationEngine', () => {
       allRegionalMicroData: { huge: 'payload' }
     });
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     expect(engine.mcaScore.value).toEqual({ formatted: true });
   });
@@ -474,7 +474,7 @@ describe('useLocationEngine', () => {
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: null });
     mockAdzuna.histogramTotalCount.value = 5;
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     expect(engine.mcaScore.value).toEqual({ formatted: true });
     expect(mockCalculateUKBenchmarkScore).toHaveBeenCalled();
@@ -485,7 +485,7 @@ describe('useLocationEngine', () => {
     mockMacroData.fetchMacroBaselines.mockResolvedValueOnce({ macroNationalData: { mean: 1 } });
     mockMicroData.fetchMicroBaselines.mockResolvedValueOnce({ microNationalData: { mean: 1 } });
 
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     expect(engine.mcaScore.value).toEqual({ formatted: true });
     expect(mockCalculateUSABenchmarkScore).toHaveBeenCalled();
@@ -494,7 +494,7 @@ describe('useLocationEngine', () => {
 
   it('sends the USA country code when resolving an ambiguity match from a USA context', async () => {
     mockRoute.params = { title: 'teacher', country: 'usa' };
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     await engine.handleAmbiguitySelect({ id_code: '456', title: 'Teacher' });
 
@@ -505,7 +505,7 @@ describe('useLocationEngine', () => {
   });
 
   it('clears the compare query param when userSalary is watched back down to zero', async () => {
-    const engine = await useLocationEngine('salary');
+    const engine = await useLocationEngine();
 
     engine.userSalary.value = 0;
     watchCallbacks.forEach((cb) => cb(0));

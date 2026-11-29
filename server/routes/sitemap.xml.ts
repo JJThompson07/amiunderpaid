@@ -1,6 +1,7 @@
 // server/routes/sitemap.xml.ts
 import { defineEventHandler, getRequestURL, setHeader } from 'h3';
 import type { Query, QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import { isDeveloperHost } from '../../shared/utils/hostRouting';
 import { useAdminFirestore } from '../utils/firebase';
 
 // Narrow shape of a `jobs` document as selected below (title/country/location only).
@@ -15,6 +16,23 @@ type SitemapIndustryTrendFields = {
   categoryTag: string;
 };
 
+const buildSitemap = (origin: string, routes: string[]): string => {
+  const today = new Date().toISOString().split('T')[0];
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  ${routes
+    .map((route) => {
+      return `  <url>
+    <loc>${origin}${route}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>${route === '/' ? '1.0' : route === '/frequently-asked-questions' ? '0.8' : '0.7'}</priority>
+  </url>`;
+    })
+    .join('\n')}
+</urlset>`;
+};
+
 export default defineEventHandler(async (event): Promise<string> => {
   const url = getRequestURL(event);
   const origin = url.origin;
@@ -26,8 +44,13 @@ export default defineEventHandler(async (event): Promise<string> => {
   // resolved origin into this one.
   setHeader(event, 'Cache-Control', 's-maxage=86400, stale-while-revalidate');
 
-  const isBenchmark = origin.includes('benchmarkmyrole');
-  const routePrefix = isBenchmark ? '/benchmark' : '/salary';
+  setHeader(event, 'Content-Type', 'application/xml');
+
+  // benchmarkmyrole is the developer site: its only page is the landing at `/`
+  if (isDeveloperHost(url.host, import.meta.dev)) {
+    return buildSitemap(origin, ['/']);
+  }
+
   const db = useAdminFirestore();
   const isAmIUnderpaidUS = origin.includes('amiunderpaid.com');
   const isAmIUnderpaidUK = origin.includes('amiunderpaid.co.uk');
@@ -61,12 +84,10 @@ export default defineEventHandler(async (event): Promise<string> => {
     .collection('jobs')
     .select('title', 'country', 'location') as Query<SitemapJobFields>;
 
-  if (!isBenchmark) {
-    if (isAmIUnderpaidUS) {
-      query = query.where('country', '==', 'USA');
-    } else if (isAmIUnderpaidUK) {
-      query = query.where('country', '==', 'UK');
-    }
+  if (isAmIUnderpaidUS) {
+    query = query.where('country', '==', 'USA');
+  } else if (isAmIUnderpaidUK) {
+    query = query.where('country', '==', 'UK');
   }
 
   const jobsSnapshot = await query.limit(5000).get();
@@ -79,15 +100,13 @@ export default defineEventHandler(async (event): Promise<string> => {
 
     // Check if a specific location exists to build deeper URLs
     if (data.location) {
-      return `${routePrefix}/${titleSlug}/${country}/${slugify(data.location)}`;
+      return `/salary/${titleSlug}/${country}/${slugify(data.location)}`;
     }
-    return `${routePrefix}/${titleSlug}/${country}`;
+    return `/salary/${titleSlug}/${country}`;
   });
 
-  // 2a. The dedicated job-search experience (/jobs/...) is shared across both
-  // brands and every domain -- unlike /salary vs /benchmark, it isn't a
-  // brand-exclusive alternative, so it's built unconditionally from the same
-  // (already domain/country-scoped) jobsSnapshot rather than gated on isBenchmark.
+  // 2a. The dedicated job-search experience (/jobs/...), built from the same
+  // (already domain/country-scoped) jobsSnapshot.
   const jobsRoutes = jobsSnapshot.docs.map((doc: QueryDocumentSnapshot<SitemapJobFields>) => {
     const data = doc.data();
     const country = data.country || 'UK';
@@ -109,12 +128,10 @@ export default defineEventHandler(async (event): Promise<string> => {
     .collection('adzuna_industry_trends')
     .select('categoryTag') as Query<SitemapIndustryTrendFields>;
 
-  if (!isBenchmark) {
-    if (isAmIUnderpaidUS) {
-      industryTrendsQuery = industryTrendsQuery.where('country', '==', 'us');
-    } else if (isAmIUnderpaidUK) {
-      industryTrendsQuery = industryTrendsQuery.where('country', '==', 'gb');
-    }
+  if (isAmIUnderpaidUS) {
+    industryTrendsQuery = industryTrendsQuery.where('country', '==', 'us');
+  } else if (isAmIUnderpaidUK) {
+    industryTrendsQuery = industryTrendsQuery.where('country', '==', 'gb');
   }
 
   const industryTrendsSnapshot = await industryTrendsQuery.get();
@@ -129,22 +146,5 @@ export default defineEventHandler(async (event): Promise<string> => {
 
   const allRoutes = [...staticRoutes, ...dynamicRoutes, ...jobsRoutes, ...industryTrendRoutes];
 
-  // 3. Generate XML with lastmod
-  const today = new Date().toISOString().split('T')[0];
-  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  ${allRoutes
-    .map((route) => {
-      return `  <url>
-    <loc>${origin}${route}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>${route === '/' ? '1.0' : route === '/frequently-asked-questions' ? '0.8' : '0.7'}</priority>
-  </url>`;
-    })
-    .join('\n')}
-</urlset>`;
-
-  setHeader(event, 'Content-Type', 'application/xml');
-  return sitemap;
+  return buildSitemap(origin, allRoutes);
 });

@@ -52,10 +52,10 @@
           "
           >{{
             salaryMaxComparison === 0
-              ? $t(`card.role.${$siteBrand}.compare.no-change`)
+              ? $t('card.role.amiunderpaid.compare.no-change')
               : salaryMaxComparison < 0
-                ? $t(`card.role.${$siteBrand}.compare.pay-cut`)
-                : $t(`card.role.${$siteBrand}.compare.pay-rise`)
+                ? $t('card.role.amiunderpaid.compare.pay-cut')
+                : $t('card.role.amiunderpaid.compare.pay-rise')
           }}</span
         >
       </div>
@@ -153,7 +153,6 @@ const props = defineProps({
 });
 
 const { trackViewRole } = useAnalytics();
-const { $siteBrand } = useNuxtApp();
 
 const companyInitial = computed<string>(
   () => props.company?.trim()?.charAt(0)?.toUpperCase() || '?'
@@ -176,10 +175,6 @@ const isSalaryProvided = computed<boolean>(() => {
 const salaryMaxComparison = computed<number>(() => {
   if (!props.userSalary || !isSalaryProvided.value) {
     return 0;
-  }
-
-  if ($siteBrand === 'benchmarkmyrole') {
-    return getRawUncappedDiffPercentage(props.userSalary, props.salaryMax);
   }
 
   return getRawUncappedDiffPercentage(props.salaryMax, props.userSalary);

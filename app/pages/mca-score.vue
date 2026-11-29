@@ -84,9 +84,7 @@
         <div class="mt-16 text-center">
           <NuxtLink to="/">
             <AmIButton title="Go to salary search" size="lg">{{
-              $siteBrand === 'amiunderpaid'
-                ? $t('buttons.check-salary-now')
-                : $t('buttons.benchmark.check-now')
+              $t('buttons.check-salary-now')
             }}</AmIButton>
           </NuxtLink>
         </div>
@@ -96,7 +94,6 @@
 </template>
 
 <script setup lang="ts">
-const { $siteBrand } = useNuxtApp();
 const { t } = useI18n();
 
 const pillars = ['micro', 'macro', 'live'] as const;
@@ -132,13 +129,7 @@ const segmentColor = (
 ): string => (segment.bracket === activeBracket ? segment.activeColor : 'bg-slate-200/50');
 
 useSeoMeta({
-  title:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.mca-score.benchmark.title')
-      : t('meta.mca-score.title'),
-  description:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.mca-score.benchmark.description')
-      : t('meta.mca-score.description')
+  title: t('meta.mca-score.title'),
+  description: t('meta.mca-score.description')
 });
 </script>

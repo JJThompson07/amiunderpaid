@@ -15,22 +15,5 @@
       "heading": "Your MCA Score",
       "body": "Receive a definitive MCA Score from 1-99. Instantly see if you are a Market Leader, Highly Competitive, or Below Market, with a detailed breakdown to help you negotiate your true value."
     }
-  },
-  "benchmark": {
-    "description": "Benchmark your role's market competitiveness in three simple steps.",
-    "step": {
-      "1": {
-        "heading": "Define the Role",
-        "body": "Enter the job title, target state, and offered base pay. We map the position to standard federal categories to ensure precise market comparison."
-      },
-      "2": {
-        "heading": "Data Cross-Referencing",
-        "body": "We query our live database of 7,000,000+ US salary benchmarks, combining official BLS data with real-time market demand to see how your offer stacks up."
-      },
-      "3": {
-        "heading": "Get the MCA Verdict",
-        "body": "Receive an instant alignment score. Find out if your offer is under-valued, fair value, or market-leading to ensure you attract and retain top talent."
-      }
-    }
   }
 }

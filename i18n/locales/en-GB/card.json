@@ -26,13 +26,6 @@
         "pay-cut": "Pay Cut",
         "pay-rise": "Pay Rise"
       }
-    },
-    "benchmarkmyrole": {
-      "compare": {
-        "no-change": "Competitive",
-        "pay-cut": "Lower",
-        "pay-rise": "Higher"
-      }
     }
   },
   "value-prop": {

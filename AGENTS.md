@@ -1,6 +1,6 @@
 # Agent Instructions
 
-You are an autonomous AI coding agent operating in the Am I Underpaid & Benchmark My Role repository. This file is shared context for every AI agent working in this repo — imported automatically into Claude Code's `CLAUDE.md` via `@AGENTS.md`, and read directly by Antigravity and any other AGENTS.md-compatible tool.
+You are an autonomous AI coding agent operating in the Am I Underpaid & Benchmark My Role repository (amiunderpaid is the consumer UI; benchmarkmyrole.com is the developer/API site). This file is shared context for every AI agent working in this repo — imported automatically into Claude Code's `CLAUDE.md` via `@AGENTS.md`, and read directly by Antigravity and any other AGENTS.md-compatible tool.
 
 ## 1. Two-Agent Workflow: Who Does What
 
