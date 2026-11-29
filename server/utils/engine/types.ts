@@ -47,9 +47,17 @@ export type MacroBaselines = {
   dataYear: number | null;
 };
 
+/**
+ * How a UK regional occupation figure was derived (openspec uk-geo-economics-ingestion, design D2):
+ * published, estimated from the regional mean, from the parent 3-digit group, or none (national).
+ */
+export type RegionalBasis = 'regional' | 'regional-estimated' | 'regional-parent' | 'national';
+
 export type MicroBaselines = {
   microNational: PercentileData | null;
   microRegional: PercentileData | null;
+  /** UK only. */
+  regionalBasis?: RegionalBasis;
   /** The national record's official occupation title, e.g. "Programmers and software development professionals". */
   officialTitle: string | null;
   dataYear: number | null;
@@ -86,6 +94,8 @@ export type EngineInput = ResolveRoleInput & {
 export type EngineOutput = {
   resolution: RoleResolution;
   baselines: Baselines;
+  /** UK only: how the regional occupation figure was derived. */
+  basis?: RegionalBasis;
   live: LiveTier | null;
   score: BenchmarkResult | null;
 };

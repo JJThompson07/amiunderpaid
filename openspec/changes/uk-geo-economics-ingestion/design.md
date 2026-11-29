@@ -31,10 +31,11 @@
 
 The admin uploads both workbooks (4-digit and 3-digit) under this scope.
 
-- **Doc ids** append the code: `uk-<region>-<title>-<code>-<year>-year`. Without it, 3-digit and 4-digit titles could collide.
+- **Storage** _(revised during implementation at the user's request, 2026-11-29: the table must be cleanly structured and take each new year's data)_. Table 15 has its own collection, `uk_regional_occupation_benchmarks`, rather than sharing `regional_salary_benchmarks` with Table 7.7a, where only a `soc_level` field would have told them apart (and every delete and count would have had to work around the other table). Docs carry `country`, `year`, `period`, `id_code`, `soc_level`, `title`, `location`, `geo_code`, `salary?`, `avg_salary?`, `salary_{10,25,75,90}_pt?` and `updatedAt`: the same pay fields as the other benchmark collections, so the engine reads them the same way, without the search-only `searchTitle`/`searchLocation`.
+- **Doc ids** are built from codes, never names: `uk-<region GSS>-<SOC>-<year>-year` (e.g. `uk-e12000007-2134-2026-year`). A new year's upload adds a new set of docs next to the old ones; re-uploading a year (provisional → revised) overwrites the same docs, and a renamed occupation can't create a duplicate. A cell published in provisional but fully suppressed in revised would keep its provisional doc, so a clean reload is "Delete dataset" for that year, then upload both workbooks.
 - **Algolia sync is skipped** for this scope. The engine reads Firestore, and nothing in the UI searches occupation × region records.
-- **"Delete dataset"** for this scope deletes by `country`, `year` and `soc_level` (once for 4, once for 3: the admin delete endpoint takes equality filters only), so it never touches the Table 7.7a records. _(Implementation.)_ The reverse needed guarding too: the existing UK "Regional" delete filtered only `country`/`year`/`period`, which would also have deleted Table 15 records, so it now adds `title: 'All'` for the UK.
-- **Summary:** `/api/admin/benchmark-summary` reports Table 15 as its own `Occupation × Region` row (counted by `soc_level`), and the UK `Regional` row excludes it.
+- **"Delete dataset"** for this scope deletes that `country`/`year`/`period` from its own collection, so it can't touch Table 7.7a, and the Table 7.7a delete can't touch it.
+- **Summary:** `/api/admin/benchmark-summary` counts the collection per year as its own `Occupation × Region` row.
 
 ### D2. The regional micro cascade lives in the engine
 
@@ -49,6 +50,8 @@ For a UK request with a resolved region:
 
 - **Parent code:** the first 3 digits of the 4-digit code (SOC 2020 is strictly hierarchical). The national SOC3 median comes from `salary_benchmarks`, where Table 14.7a carries 1-, 2-, 3- and 4-digit rows, if that row is present. Without it, step 3 is skipped.
 - **Data year:** all lookups in the cascade are pinned to one year (`pinToSingleYear`), matching "One data year per result".
+- **Percentiles** _(implementation finding)_. Table 15 publishes no percentiles at 4-digit SOC, and `calculatePercentile` returns a flat 50 for data with fewer than two points, so "p-values as published" would have scored every salary in a matched region at the 50th micro percentile, worse than today's national ÷ modifier path. So the regional figure keeps its published (or estimated) median and mean, and its spread is the national occupation distribution scaled to that median (`p × regional median / national median`). Published regional percentiles are used as they are when at least two are present (SOC3 rows often have them). This is today's normalisation, but with an occupation-specific regional ratio instead of the all-roles one.
+- **Reads** the Table 15 collection (`uk_regional_occupation_benchmarks`, D1) by `id_code` + `geo_code`, equality-only. The cache key uses the resolved region, so every place in a region shares one entry.
 - **Scorer input:** `microRegionalData` is only filled from steps 1–3. The scorers already treat a present `microRegionalData` as "use regional, don't normalise", so steps 2 and 3 slot in without changing scoring code.
 
 ### D3. Location resolution: a generated static file
@@ -70,7 +73,7 @@ _Revised after pre-flight 1.4:_ the file holds `lads` (LAD → name, CTYUA, regi
   "outcodes": { "CV34": "E07000222", … } }
 ```
 
-- **Generator:** `scripts/build-uk-geo.ts` reads ASHE Table 7.7a (gives every `ONS_LOCATIONS` `gov_name` its GSS code), the ONS Geoportal `LAD25_RGN25_EN_LU_v2`, `LAD25_CTYUA25_UK_LU_v2` and `WD25_LAD25_CTY25_CED25_EN_LU` feature services, and OS Code-Point Open (GB postcodes → 2025 LAD). It assigns each outcode to the LAD holding most of its postcodes and writes the file. Northern Ireland postcode data isn't OGL, so every `BT` outcode resolves to `N92000002` by rule. It runs manually when boundaries change (annually at most). The output is committed, so builds and runtime never fetch it.
+- **Generator:** `scripts/build-uk-geo.ts` reads ASHE Table 7.7a (gives every `ONS_LOCATIONS` `gov_name` its GSS code), the ONS Geoportal `LAD25_RGN25_EN_LU_v2` and `LAD25_CTYUA25_UK_LU_v2` feature services, and OS Code-Point Open (GB postcodes → 2025 LAD). It assigns each outcode to the LAD holding most of its postcodes and writes the file. Northern Ireland postcode data isn't OGL, so every `BT` outcode resolves to `N92000002` by rule. It runs manually when boundaries change (annually at most). The output is committed, so builds and runtime never fetch it.
 - **Matching:** `ONS_LOCATIONS` entries are matched by `gov_name` to Table 7.7a's description, which carries the GSS code; the region comes from the code (LAD/CTYUA via the lookups, Welsh/Scottish/NI codes by prefix). Metropolitan counties and Inner/Outer London aren't in the lookups, so a fixed override table in the script names their region (`level: 'area'`). Any unmatched entry fails the script, which lists them.
 - **Levels:** `country` (UK, GB, England, England and Wales: no region), `region` (the 9 English regions, plus Wales, Scotland and Northern Ireland, which are their own region for the occupation data), `area`, `ctyua` (counties) and `lad` (districts, unitaries, London boroughs, Welsh and Scottish councils).
 - **Resolver:** `resolveUkLocation(input)` normalises input (case, hyphens, a trailing "UA"). It tries an outcode pattern first (`^[A-Z]{1,2}\d[A-Z\d]?$`, or a full postcode truncated to its outcode), then places. It returns null if neither matches.

@@ -50,7 +50,13 @@ describe('GET /api/engine/benchmark', () => {
   });
 
   it('passes a normalised request to the engine and returns its output', async () => {
-    const output = { resolution: { soc: '2134' }, baselines: {}, live: null, score: null };
+    const output = {
+      resolution: { soc: '2134' },
+      baselines: {},
+      basis: 'regional',
+      live: null,
+      score: null
+    };
     computeBenchmark.mockResolvedValue(output);
 
     await expect(

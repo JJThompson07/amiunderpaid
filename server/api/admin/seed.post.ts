@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
     'regional_salary_benchmarks',
     'salary_benchmarks',
     'uk_job_groups',
+    'uk_regional_occupation_benchmarks',
     'usa_job_groups'
   ];
   if (!ALLOWED_COLLECTIONS.includes(collectionName)) {

@@ -22,6 +22,22 @@ export const GB_REGIONS: Record<string, GbRegion> = {
 
 export const NORTHERN_IRELAND_GSS = 'N92000002';
 
+/**
+ * ASHE Table 15 (occupation × region) lives in its own collection, one doc per year, region and
+ * SOC code, id `uk-<region GSS>-<SOC>-<year>-year`: a new year adds docs, re-uploading a year
+ * (provisional → revised) overwrites it, and each year deletes on its own.
+ */
+export const REGIONAL_OCCUPATION_COLLECTION = 'uk_regional_occupation_benchmarks';
+
+/** The deterministic Table 15 doc id. */
+export const regionalOccupationDocId = (record: {
+  geo_code?: string;
+  id_code?: string;
+  year: number;
+  period: string;
+}): string =>
+  `uk-${record.geo_code}-${record.id_code}-${record.year}-${record.period}`.toLowerCase();
+
 export type UkGeoLevel = 'country' | 'region' | 'area' | 'ctyua' | 'lad';
 
 export type UkGeoPlace = {

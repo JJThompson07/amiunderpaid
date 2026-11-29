@@ -251,6 +251,7 @@ import { CheckCircle2, Database, LoaderCircle, Lock, UploadCloud, X } from 'luci
 import type { BenchmarkSummaryRow } from '../../../server/api/admin/benchmark-summary.get';
 import type { GovParseOptions, GovSalaryRecord } from '~~/shared/utils/govSpreadsheet';
 import { isLatestYear } from '~~/shared/utils/benchmarkYear';
+import { REGIONAL_OCCUPATION_COLLECTION, regionalOccupationDocId } from '~~/shared/utils/gbRegions';
 
 /**
  * PAGE METADATA
@@ -403,31 +404,23 @@ const deleteRecords = async (
     return;
   }
 
-  const collectionName = scope === 'National' ? 'salary_benchmarks' : 'regional_salary_benchmarks';
   const filters = { country, year, period };
 
   if (scope === OCCUPATION_REGION_SCOPE) {
-    // Table 15 shares the regional collection with Table 7.7a; only records with a SOC level are
-    // Table 15's. The delete endpoint takes equality filters, so one pass per level. Nothing to
-    // clear from search: Table 15 never goes there
-    for (const socLevel of [4, 3]) {
-      await batchDelete(
-        collectionName,
-        { ...filters, soc_level: socLevel },
-        `${country} ${year} Table 15 (SOC ${socLevel}) data`
-      );
-    }
+    // its own collection, and never in search, so there's nothing else to clear
+    await batchDelete(
+      REGIONAL_OCCUPATION_COLLECTION,
+      filters,
+      `${country} ${year} occupation × region data`
+    );
     await fetchSummary();
     return;
   }
 
-  // UK Table 7.7a records are all titled "All"; without this the delete would also take that
-  // year's Table 15 records, which share the collection
-  const regionalFilters =
-    scope === 'Regional' && country === 'UK' ? { ...filters, title: 'All' } : filters;
+  const collectionName = scope === 'National' ? 'salary_benchmarks' : 'regional_salary_benchmarks';
 
   // 1. Delete from Firestore
-  await batchDelete(collectionName, regionalFilters, `${country} ${year} (${period}) data`);
+  await batchDelete(collectionName, filters, `${country} ${year} (${period}) data`);
 
   // 2. Delete from Algolia
   log(`Clearing Algolia records for ${country} ${year}...`);
@@ -510,11 +503,14 @@ const seedToFirestore = async (): Promise<void> => {
     return;
   }
 
-  const collectionName =
-    parsedScope.value === 'national' ? 'salary_benchmarks' : 'regional_salary_benchmarks';
+  const occupationRegion = parsedScope.value === 'regional-occupation';
+  const collectionName = occupationRegion
+    ? REGIONAL_OCCUPATION_COLLECTION
+    : parsedScope.value === 'national'
+      ? 'salary_benchmarks'
+      : 'regional_salary_benchmarks';
   const { country, year, period } = parsedData.value[0]!;
   const regional = parsedScope.value === 'regional';
-  const occupationRegion = parsedScope.value === 'regional-occupation';
   // search keeps only the newest regional year; an older one goes to Firestore alone, and
   // Table 15 never goes to search
   const syncSearch = !occupationRegion && (!regional || isLatestYear(year, regionalYears(country)));
@@ -529,17 +525,20 @@ const seedToFirestore = async (): Promise<void> => {
       .toLowerCase()
       .replace(/\s+/g, '_')
       .replace(/[^a-z0-9_\-+.#]/g, '');
-    // Table 15's 3- and 4-digit titles can collide, so its ids carry the code
-    const code = occupationRegion ? `-${record.id_code}` : '';
-    const docId =
-      `${record.country}-${cleanLocation}-${cleanTitle}${code}-${record.year}-${record.period}`.toLowerCase();
+    // Table 15 ids are keyed by codes, not names, so a renamed occupation still overwrites
+    const docId = occupationRegion
+      ? regionalOccupationDocId(record)
+      : `${record.country}-${cleanLocation}-${cleanTitle}-${record.year}-${record.period}`.toLowerCase();
 
+    // the search fields only serve the Algolia-backed collections; the engine reads Table 15 by code
+    const searchFields = occupationRegion
+      ? {}
+      : { searchTitle: record.title.toLowerCase(), searchLocation: record.location.toLowerCase() };
     return {
       ...record,
-      searchTitle: record.title.toLowerCase(),
-      searchLocation: record.location.toLowerCase(),
+      ...searchFields,
       updatedAt: new Date(), // Use Date instead of serverTimestamp for JSON compatibility
-      objectID: docId // For Algolia
+      objectID: docId // Firestore doc id (and Algolia's, for the search-synced collections)
     };
   });
 

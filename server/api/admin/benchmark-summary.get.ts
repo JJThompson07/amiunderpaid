@@ -9,16 +9,14 @@ export type BenchmarkSummaryRow = {
   scope: 'National' | 'Regional' | 'Occupation × Region';
 };
 
+// ASHE Table 15 (occupation × region) has its own collection and is UK-only
 const COLLECTIONS = [
-  { name: 'salary_benchmarks', scope: 'National' },
-  { name: 'regional_salary_benchmarks', scope: 'Regional' }
+  { name: 'salary_benchmarks', scope: 'National', countries: ['UK', 'USA'] },
+  { name: 'regional_salary_benchmarks', scope: 'Regional', countries: ['UK', 'USA'] },
+  { name: 'uk_regional_occupation_benchmarks', scope: 'Occupation × Region', countries: ['UK'] }
 ] as const;
-const COUNTRIES = ['UK', 'USA'];
 const PERIODS = ['year'];
 const YEARS_BACK = 5;
-// ASHE Table 15 (occupation × region) shares the UK regional collection with Table 7.7a; its
-// records are the ones carrying a SOC level (openspec uk-geo-economics-ingestion, design D1)
-const SOC_LEVELS = [4, 3];
 
 export default defineEventHandler(async (event) => {
   await verifyAdmin(event);
@@ -29,7 +27,7 @@ export default defineEventHandler(async (event) => {
 
   const lookups: Promise<BenchmarkSummaryRow>[] = [];
   for (const col of COLLECTIONS) {
-    for (const country of COUNTRIES) {
+    for (const country of col.countries) {
       for (const year of years) {
         for (const period of PERIODS) {
           lookups.push(
@@ -53,47 +51,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const occupationLookups = years.map((year) =>
-    Promise.all(
-      SOC_LEVELS.map((socLevel) =>
-        db
-          .collection('regional_salary_benchmarks')
-          .where('country', '==', 'UK')
-          .where('year', '==', year)
-          .where('period', '==', 'year')
-          .where('soc_level', '==', socLevel)
-          .count()
-          .get()
-          .then((snapshot) => snapshot.data().count)
-      )
-    ).then((levelCounts): BenchmarkSummaryRow => ({
-      country: 'UK',
-      year,
-      period: 'year',
-      count: levelCounts.reduce((sum, count) => sum + count, 0),
-      scope: 'Occupation × Region'
-    }))
-  );
-
   try {
-    const [rows, occupationRows] = await Promise.all([
-      Promise.all(lookups),
-      Promise.all(occupationLookups)
-    ]);
-    // the UK "Regional" count covers the whole collection, so take Table 15's records out of it
-    for (const occupation of occupationRows) {
-      const regional = rows.find(
-        (row) =>
-          row.scope === 'Regional' &&
-          row.country === 'UK' &&
-          row.year === occupation.year &&
-          row.period === occupation.period
-      );
-      if (regional) {
-        regional.count -= occupation.count;
-      }
-    }
-    return [...rows, ...occupationRows].filter((row) => row.count > 0);
+    const rows = await Promise.all(lookups);
+    return rows.filter((row) => row.count > 0);
   } catch {
     throw createError({ statusCode: 500, statusMessage: 'Failed to load dataset summary.' });
   }
