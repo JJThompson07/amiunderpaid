@@ -22,4 +22,4 @@ export const createDevHostRouting = (isDev: boolean): ((event: H3Event) => Promi
     await applyDevHostRouting(event);
   });
 
-export default createDevHostRouting(import.meta.dev);
+export default createDevHostRouting(import.meta.dev === true);

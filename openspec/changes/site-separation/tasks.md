@@ -84,7 +84,7 @@ Every file below keeps only its `amiunderpaid` branch. Enumerated from `grep -rl
 
 ## 6. Verification and rollout
 
-- [ ] 6.1 Run `pnpm test:verify` locally and fix anything it surfaces (lint, typecheck, Prettier, structure-lint, check-standards, ESLint, `test:coverage` with per-file ≥80%, `test:e2e`, `test:rules`).
+- [x] 6.1 Run `pnpm test:verify` locally and fix anything it surfaces (lint, typecheck, Prettier, structure-lint, check-standards, ESLint, `test:coverage` with per-file ≥80%, `test:e2e`, `test:rules`).
 - [ ] 6.2 Deploy a Vercel preview and, against the preview URL, verify the host-independent behaviour (host rules can't be exercised on preview; see design Risks):
   - `/salary/software-engineer/uk` has `lang="en-GB"`, canonical `https://www.amiunderpaid.co.uk/salary/software-engineer/uk`, and no hreflang alternates.
   - `/salary/software-engineer/usa` has `lang="en-US"` and a `.com` canonical.
