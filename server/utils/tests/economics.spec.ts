@@ -171,12 +171,21 @@ describe('getGeoEconomics', () => {
       expect(economicsCacheSize()).toBe(1);
     });
 
-    it('never holds more than the maximum entry count', async () => {
-      const outcodes = Object.keys((await import('../../../shared/data/uk-geo.json')).outcodes);
-      for (const outcode of outcodes.slice(0, ECONOMICS_CACHE_MAX_ENTRIES + 5)) {
-        await getGeoEconomics(outcode);
+    it('never holds more than the maximum entry count, evicting the oldest first', async () => {
+      const { places } = await import('../../../shared/data/uk-geo.json');
+      const names = [...new Set(Object.values(places).map((place) => place.name))];
+      expect(names.length).toBeGreaterThan(ECONOMICS_CACHE_MAX_ENTRIES);
+      for (const name of names) {
+        await getGeoEconomics(name);
       }
-      expect(economicsCacheSize()).toBeLessThanOrEqual(ECONOMICS_CACHE_MAX_ENTRIES);
+      expect(economicsCacheSize()).toBe(ECONOMICS_CACHE_MAX_ENTRIES);
+
+      getAll.mockClear();
+      // the newest entry is still cached, the oldest was evicted
+      await getGeoEconomics(names.at(-1)!);
+      expect(getAll).not.toHaveBeenCalled();
+      await getGeoEconomics(names[0]!);
+      expect(getAll).toHaveBeenCalledTimes(1);
     });
 
     it('throws a Firestore failure and does not cache it', async () => {

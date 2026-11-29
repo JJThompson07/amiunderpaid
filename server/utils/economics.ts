@@ -25,7 +25,8 @@ export type GeoEconomics = {
 };
 
 export const ECONOMICS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-export const ECONOMICS_CACHE_MAX_ENTRIES = 1000;
+// The UK has ~410 distinct place/district keys in all, so a cap below that is what bounds memory
+export const ECONOMICS_CACHE_MAX_ENTRIES = 300;
 
 const SOURCES = [
   'ONS CPIH index (L522, MM23)',
@@ -49,6 +50,7 @@ const writeCache = (key: string, value: GeoEconomics, now: number): void => {
       cache.delete(entryKey);
     }
   }
+  cache.delete(key);
   // FIFO: Maps iterate in insertion order, so the first key is the oldest write
   while (cache.size >= ECONOMICS_CACHE_MAX_ENTRIES) {
     cache.delete(cache.keys().next().value as string);
