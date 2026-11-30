@@ -13,18 +13,22 @@
 
 ## 2. Single-flight and percentiles
 
-- [ ] 2.1 `server/utils/singleFlight.ts` (+ `server/utils/tests/singleFlight.spec.ts`): shared promise, cleanup on resolve and on reject, separate keys independent.
-- [ ] 2.2 Wrap the provider fetch in `server/api/market-data/jobs.ts` and `server/api/market-data/salary.ts` with `singleFlight(<harmonised cache key>, …)`. Add a test to each handler's spec where concurrent jobs + salary calls produce one `fetchReedData` invocation.
-- [ ] 2.3 `server/utils/jobTiering.ts`: add `percentiles` (null below 5) and `sampleSize` per design D2. Extend the types in `shared/utils/market-data.ts`. Tests in `server/utils/tests/jobTiering.spec.ts`: interpolation, below-5 and an empty sample.
-- [ ] 2.4 Persist `percentiles` and `sampleSize` in the `market_jobs_cache` and `market_distribution_cache` writes, and read them back, with legacy docs giving null. Update both handler specs.
+- [x] 2.1 `server/utils/singleFlight.ts` (+ `server/utils/tests/singleFlight.spec.ts`): shared promise, cleanup on resolve and on reject, separate keys independent.
+- [x] 2.2 Wrap the provider fetch in `server/api/market-data/jobs.ts` and `server/api/market-data/salary.ts` with `singleFlight(<harmonised cache key>, …)`. Add a test to each handler's spec where concurrent jobs + salary calls produce one `fetchReedData` invocation.
+  - 2026-11-30: the provider fetch and both cache writes moved into `server/utils/liveSearch.ts` (`fetchLiveSearch`, `refreshLiveEntry`), which both endpoints call. A live fetch from either endpoint now writes both caches, so the other endpoint always reuses it. The per-route Nitro `defineCachedFunction` wrappers were removed: Firestore is the cache and single-flight covers concurrency. `salary.ts` no longer returns `gov_id_code` (its only caller, the engine, never read it).
+- [x] 2.3 `server/utils/jobTiering.ts`: add `percentiles` (null below 5) and `sampleSize` per design D2. Extend the types in `shared/utils/market-data.ts`. Tests in `server/utils/tests/jobTiering.spec.ts`: interpolation, below-5 and an empty sample.
+  - Percentile maths is `salaryPercentiles` / `sortedQuantile` in `shared/utils/math.ts` (the IQR trim now shares the quantile helper).
+- [x] 2.4 Persist `percentiles` and `sampleSize` in the `market_jobs_cache` and `market_distribution_cache` writes, and read them back, with legacy docs giving null. Update both handler specs.
 
 ## 3. Quota guard
 
-- [ ] 3.1 Add non-secret server config to `nuxt.config.ts` `runtimeConfig`: `reedDailyCallCap`, `reedMonthlyCallCap`, `reedCallReserve` and `reedPrewarmCallBudget`, with design D3 defaults overridable by `NUXT_*` env.
-- [ ] 3.2 `server/utils/providerQuota.ts`: `reserveReedCalls(n)` and `getReedUsage()` per design D3, skipped under `process.dev` / E2E.
+- [x] 3.1 Add non-secret server config to `nuxt.config.ts` `runtimeConfig`: `reedDailyCallCap`, `reedMonthlyCallCap`, `reedCallReserve` and `reedPrewarmCallBudget`, with design D3 defaults overridable by `NUXT_*` env.
+- [x] 3.2 `server/utils/providerQuota.ts`: `reserveReedCalls(n)` and `getReedUsage()` per design D3, skipped under `process.dev` / E2E.
   - Tests: `server/utils/tests/providerQuota.spec.ts`, covering under cap, daily refusal, monthly refusal, a day rollover (new `days.DD` field), a month rollover (new doc), a transaction error (fail-closed: refuse and log) and the dev bypass.
-- [ ] 3.3 Call the guard before Reed in `jobs.ts` and `salary.ts`. On refusal, serve the newest cached doc with `stale: true` without touching `expiresAt`; else return no live data (empty listings in `jobs.ts`; 503 in `salary.ts` so the engine falls back to ONS baselines). Add tests to both handler specs for refusal-with-cache and refusal-without-cache.
-- [ ] 3.4 `firestore.rules`: `provider_usage` server-only (`allow read, write: if false`), plus a rules test.
+  - The bypass uses `import.meta.dev || process.env.E2E === 'true'` (CODE_STANDARDS §9.5), not `process.dev`.
+- [x] 3.3 Call the guard before Reed in `jobs.ts` and `salary.ts`. On refusal, serve the newest cached doc with `stale: true` without touching `expiresAt`; else return no live data (empty listings in `jobs.ts`; 503 in `salary.ts` so the engine falls back to ONS baselines). Add tests to both handler specs for refusal-with-cache and refusal-without-cache.
+  - The guard sits inside `fetchLiveSearch`, inside the single-flight, so concurrent callers reserve once. US (Jooble) searches are never counted.
+- [x] 3.4 `firestore.rules`: `provider_usage` server-only (`allow read, write: if false`), plus a rules test.
 
 ## 4. Live geo cascade
 
