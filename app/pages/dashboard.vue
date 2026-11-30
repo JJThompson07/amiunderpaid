@@ -279,6 +279,10 @@ const load = async (): Promise<void> => {
     usage.value = usageResult;
     keys.value = keyResult.keys;
     plans.value = planResult;
+    // Keep the level picker on a real option: the first other paid level, until one is chosen
+    if (!otherPaidLevels.value.some((plan) => plan.level === targetLevel.value)) {
+      targetLevel.value = otherPaidLevels.value[0]?.level ?? '';
+    }
   } catch (error) {
     fail(error);
   } finally {
