@@ -191,6 +191,22 @@ describe('computeBenchmark', () => {
     warn.mockRestore();
   });
 
+  it('skips the live tier entirely when includeLive is false, scoring from baselines', async () => {
+    const result = await computeBenchmark(event, {
+      country: 'UK',
+      title: 'Dev',
+      location: 'Leeds',
+      salary: 45000,
+      includeLive: false
+    });
+
+    expect($fetch).not.toHaveBeenCalled();
+    expect(widenLive).not.toHaveBeenCalled();
+    expect(result.live).toBeNull();
+    expect(result.score).not.toBeNull();
+    expect(ukScorer.mock.calls[0]![0]).toMatchObject({ totalLiveJobs: 0, liveBuckets: [] });
+  });
+
   it('logs a non-Error live failure generically', async () => {
     $fetch.mockRejectedValue('boom');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
