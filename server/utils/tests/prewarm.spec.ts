@@ -122,6 +122,15 @@ describe('rankDemand', () => {
     });
   });
 
+  it('counts searches that share a cache document as one entry', async () => {
+    history = [uk('nurse', { location: 'London' }), uk('nurse', { location: ' london ' })];
+
+    const ranked = await rankDemand(db, 30, NOW);
+
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0]!.searches).toBe(2);
+  });
+
   it('keeps a search with a category apart from one without', async () => {
     history = [uk('nurse'), uk('nurse', { category: 'healthcare' })];
 

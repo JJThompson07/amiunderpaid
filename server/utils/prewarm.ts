@@ -9,6 +9,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { useAdminFirestore } from './firebase';
 import {
+  liveCacheKey,
   LiveQuotaExhaustedError,
   parseLiveSearch,
   readLiveCacheEntry,
@@ -82,7 +83,8 @@ export const rankDemand = async (
     if (!search.title) {
       continue;
     }
-    const key = JSON.stringify(search);
+    // Searches that share a cache document are one demand entry ("London" and "london")
+    const key = liveCacheKey(search);
     const entry = counts.get(key) ?? { search, searches: 0 };
     entry.searches++;
     counts.set(key, entry);
