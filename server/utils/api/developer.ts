@@ -10,9 +10,11 @@ import type { H3Event } from 'h3';
 import { getAuth } from 'firebase-admin/auth';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 import { getClientIP } from '../clientIp';
+import { isPaidLevel, isPlanLevel } from './plans';
+import type { PlanLevel } from './plans';
 import { checkRateLimit } from './rateLimit';
 
-export type Developer = { uid: string; emailVerified: boolean };
+export type Developer = { uid: string; emailVerified: boolean; email: string | null };
 
 /** Per-IP limits per minute (task 5.5). */
 export const DEVELOPER_IP_LIMITS = {
@@ -30,7 +32,11 @@ export const requireDeveloper = async (event: H3Event): Promise<Developer> => {
   }
   try {
     const decoded = await getAuth().verifyIdToken(token);
-    return { uid: decoded.uid, emailVerified: decoded.email_verified === true };
+    return {
+      uid: decoded.uid,
+      emailVerified: decoded.email_verified === true,
+      email: typeof decoded.email === 'string' ? decoded.email : null
+    };
   } catch {
     // an expired or forged token; the reason stays server-side
     throw createError({ statusCode: 401, statusMessage: 'Sign in to continue.' });
@@ -80,3 +86,19 @@ export const defineDeveloperHandler = <T>(
       });
     }
   });
+
+/** 403 unless self-serve billing is switched on (`apiCheckoutEnabled`, rollout task 8.4). */
+export const requireCheckoutEnabled = (): void => {
+  if (useRuntimeConfig().apiCheckoutEnabled !== true) {
+    throw createError({ statusCode: 403, statusMessage: 'Paid plans are not available yet.' });
+  }
+};
+
+/** The `plan` field of a JSON body if it is a Hobby or Team level, or a 400. */
+export const readPaidLevel = async (event: H3Event): Promise<PlanLevel> => {
+  const body = (await readBody<{ plan?: unknown } | null>(event).catch(() => null)) ?? {};
+  if (!isPlanLevel(body.plan) || !isPaidLevel(body.plan)) {
+    throw createError({ statusCode: 400, statusMessage: 'Choose a Hobby or Team plan.' });
+  }
+  return body.plan;
+};

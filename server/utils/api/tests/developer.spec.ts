@@ -18,6 +18,15 @@ vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string
 );
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+let body: unknown;
+vi.stubGlobal('readBody', async () => {
+  if (body instanceof Error) {
+    throw body;
+  }
+  return body;
+});
+const config: { apiCheckoutEnabled?: boolean } = {};
+vi.stubGlobal('useRuntimeConfig', () => config);
 vi.stubGlobal('isError', (e: unknown) => typeof e === 'object' && e !== null && 'statusCode' in e);
 
 const verifyIdToken = vi.fn();
@@ -25,8 +34,14 @@ vi.mock('firebase-admin/auth', () => ({ getAuth: (): unknown => ({ verifyIdToken
 const checkRateLimit = vi.fn();
 vi.mock('../rateLimit', () => ({ checkRateLimit }));
 
-const { defineDeveloperHandler, DEVELOPER_IP_LIMITS, limitByIp, requireDeveloper } =
-  await import('../developer');
+const {
+  defineDeveloperHandler,
+  DEVELOPER_IP_LIMITS,
+  limitByIp,
+  readPaidLevel,
+  requireCheckoutEnabled,
+  requireDeveloper
+} = await import('../developer');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -34,10 +49,11 @@ beforeEach(() => {
 
 describe('requireDeveloper', () => {
   it('returns the uid and whether the email is verified', async () => {
-    verifyIdToken.mockResolvedValue({ uid: 'u1', email_verified: true });
+    verifyIdToken.mockResolvedValue({ uid: 'u1', email_verified: true, email: 'dev@example.com' });
     expect(await requireDeveloper(asEvent(fakeEvent({ authorization: 'Bearer tok' })))).toEqual({
       uid: 'u1',
-      emailVerified: true
+      emailVerified: true,
+      email: 'dev@example.com'
     });
     expect(verifyIdToken).toHaveBeenCalledWith('tok');
   });
@@ -46,7 +62,8 @@ describe('requireDeveloper', () => {
     verifyIdToken.mockResolvedValue({ uid: 'u1' });
     expect(await requireDeveloper(asEvent(fakeEvent({ authorization: 'Bearer tok' })))).toEqual({
       uid: 'u1',
-      emailVerified: false
+      emailVerified: false,
+      email: null
     });
   });
 
@@ -119,4 +136,28 @@ describe('defineDeveloperHandler', () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain('SECRET');
     error.mockRestore();
   });
+});
+
+describe('requireCheckoutEnabled', () => {
+  it('403s until the flag is on', () => {
+    config.apiCheckoutEnabled = false;
+    expect(() => requireCheckoutEnabled()).toThrow(expect.objectContaining({ statusCode: 403 }));
+    config.apiCheckoutEnabled = true;
+    expect(() => requireCheckoutEnabled()).not.toThrow();
+  });
+});
+
+describe('readPaidLevel', () => {
+  it('returns a Hobby or Team level', async () => {
+    body = { plan: 'team_100k' };
+    expect(await readPaidLevel(asEvent(fakeEvent()))).toBe('team_100k');
+  });
+
+  it.each([{ plan: 'free' }, { plan: 'enterprise' }, { plan: 'gold' }, {}, null, new Error('bad')])(
+    '400s %o',
+    async (value) => {
+      body = value;
+      await expect(readPaidLevel(asEvent(fakeEvent()))).rejects.toMatchObject({ statusCode: 400 });
+    }
+  );
 });
