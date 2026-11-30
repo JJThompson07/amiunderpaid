@@ -121,9 +121,9 @@ const tooltipText = (params: TooltipParams): string => {
         t('explorer.tooltip.range', { p25: formatPay(region.p25), p75: formatPay(region.p75) })
       );
     }
-  }
-  if (region) {
-    lines.push(t(`explorer.basis.${region.basis}`));
+    if (region) {
+      lines.push(t(`explorer.basis.${region.basis}`));
+    }
   }
   return lines.join('<br>');
 };
