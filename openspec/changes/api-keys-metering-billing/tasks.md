@@ -63,7 +63,7 @@
 
 ## 4. v1 endpoints
 
-- [ ] 4.1 `server/routes/v1/benchmark.get.ts`: validate input (400 `invalid_request`), resolve the location (422 `unsupported_country`), call `computeBenchmark` plus `getGeoEconomics` plus `calculateTakeHome` (when there's a salary). Apply strict mode (422 `role_unresolved`), strip `live` unless `apiLiveDataEnabled`, record fuzzy resolutions with `source: 'api'`, and fill `meta.sources`.
+- [x] 4.1 `server/routes/v1/benchmark.get.ts`: validate input (400 `invalid_request`), resolve the location (422 `unsupported_country`), call `computeBenchmark` plus `getGeoEconomics` plus `calculateTakeHome` (when there's a salary). Apply strict mode (422 `role_unresolved`), strip `live` unless `apiLiveDataEnabled`, record fuzzy resolutions with `source: 'api'`, and fill `meta.sources`.
   - Tests: every scenario in `specs/public-api`, an engine 503 → `service_unavailable`, and `live` absent when the flag is off.
   - 2026-11-30 deviation: rather than stripping `live` from the engine's output, the endpoint passes `includeLive: apiLiveDataEnabled` to `computeBenchmark` (new engine input). Stripping alone would still call Reed on every API request (spending the budget) and score from the live histogram, so the API's score would be Reed-derived. With the flag off there is no provider call and the score uses official baselines only.
 - [ ] 4.2 `server/routes/v1/roles/search.get.ts`: ≤10 candidates (+ tests).
