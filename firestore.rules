@@ -79,6 +79,12 @@ service cloud.firestore {
     match /industry_trends_meta/{id}              { allow read, write: if false; }
     // Reed call counter (openspec reed-percentiles-and-geo-cascade): server-only
     match /provider_usage/{id}                    { allow read, write: if false; }
+    // BenchmarkMyRole API (openspec api-keys-metering-billing, design D3): keys (peppered hashes),
+    // accounts and the metering fallback are server-only; the dashboard reads them through
+    // /api/developer/**, never directly, including the owner of an account or key
+    match /api_keys/{id}                          { allow read, write: if false; }
+    match /api_accounts/{id}                      { allow read, write: if false; }
+    match /api_usage_fallback/{id}                { allow read, write: if false; }
     // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
     match /adzuna_categories/{id}                 { allow read, write: if false; }
     match /adzuna_industry_trends/{id}            { allow read, write: if false; }

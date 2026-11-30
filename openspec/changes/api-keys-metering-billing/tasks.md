@@ -80,7 +80,7 @@
   - 2026-11-30: to run the handlers from a POST body, `ApiContext` gained `params` (the query plus route params for a key request, the body's flat `params` for the playground). The playground also 404s a caller with no account before running, rather than the pipeline's `invalid_api_key`, which would make no sense without a key.
 - [x] 5.5 Add `account.post`, `keys.post` and `playground.post` to Redis-backed per-IP limits through `rateLimit.ts` at 5/min, 10/min and 30/min (+ tests).
   - 2026-11-30: limits are this task's 5/10/30 per minute; design D6's "5/min" for key creation is superseded by it. The client-IP helper moved from `server/middleware/rate-limit.ts` to `server/utils/clientIp.ts` so both limiters use one implementation. Sign-up itself is Firebase Auth on the client and has Firebase's own abuse limits; the server-side step it triggers is `account.post`, limited here.
-- [ ] 5.6 `firestore.rules`: `api_keys`, `api_accounts` and `api_usage_fallback` server-only. Add rules tests to the existing suite.
+- [x] 5.6 `firestore.rules`: `api_keys`, `api_accounts` and `api_usage_fallback` server-only. Add rules tests to the existing suite.
 
 ## 6. Stripe
 
