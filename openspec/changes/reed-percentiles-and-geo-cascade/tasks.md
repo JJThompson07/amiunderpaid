@@ -32,9 +32,15 @@
 
 ## 4. Live geo cascade
 
-- [ ] 4.1 `server/utils/liveCascade.ts` per design D4 (cache reads only, `MIN_LIVE_SAMPLE = 10`). Export the harmonised key builder from one place so jobs, salary and the cascade can't diverge.
+- [x] 4.1 `server/utils/liveCascade.ts` per design D4 (cache reads only, `MIN_LIVE_SAMPLE = 10`). Export the harmonised key builder from one place so jobs, salary and the cascade can't diverge.
   - Tests: `server/utils/tests/liveCascade.spec.ts`. Cover exact sufficient, regional cache, national scaled (check p-values, mean and histogram scaling), nothing wider and Northern Ireland (region lookup still works). Assert no provider fetch is ever called.
-- [ ] 4.2 Use the cascade in `server/utils/engine/computeBenchmark.ts` for UK + location. Add `basis`, `sampleSize`, `percentiles` and `stale` to the engine `live` output and `/api/engine/benchmark`, and update their specs.
+  - 2026-11-30, deviations from D4, each covered by a test:
+    - A national entry must also have ≥ `MIN_LIVE_SAMPLE` salaries before it's scaled; scaling a thinner national sample than the town's would make the tier worse.
+    - The cascade also runs when the exact search returned nothing (provider down, or over budget with no cache), since it's cache-only.
+    - The all-roles ratio is the region's ASHE 7.7a "All" median over the national "All Employees" median (`getMacroBaselines`). East of England is stored as "East", so region GSS codes map to ASHE names through `GB_REGIONS`. Every region, Northern Ireland included, has a record (checked read-only 2026-11-30).
+    - Only places in `shared/utils/ukGeo.ts` widen: it covers districts, counties and regions, not towns, so the spec's Leamington Spa example doesn't widen (Warwick, its district, does). Towns that aren't districts keep their exact sample.
+- [x] 4.2 Use the cascade in `server/utils/engine/computeBenchmark.ts` for UK + location. Add `basis`, `sampleSize`, `percentiles` and `stale` to the engine `live` output and `/api/engine/benchmark`, and update their specs.
+  - A pinned dev/e2e provider is never widened, so e2e stays deterministic.
 
 ## 5. Pre-warm
 
