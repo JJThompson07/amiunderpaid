@@ -6,7 +6,7 @@ The public API SHALL be served only at `https://api.benchmarkmyrole.com/v1/...`.
 
 #### Scenario: API path requested on the consumer site
 
-- **WHEN** a client requests `https://www.amiunderpaid.co.uk/api/v1/benchmark?role=actuary&location=leeds`
+- **WHEN** a client requests `https://www.amiunderpaid.co.uk/v1/benchmark?role=actuary&location=leeds`
 - **THEN** the response is 404 and no engine work is performed
 
 #### Scenario: OpenAPI document

@@ -33,12 +33,13 @@
 
 - [ ] 1.5 Ask the user to provision **Upstash Redis via the Vercel Marketplace** on project `prj_PgKmh9wzUPm96dEfkN6mF8Dvpvog`, for the Production and Preview environments. Then list the injected env var **names** (`vercel env ls`) and register exactly those names in `runtimeConfig`.
 - [ ] 1.6 Inspect the live-mode Stripe webhook endpoints (the user does this in the Dashboard, or runs a read-only listing): note each endpoint's URL host and enabled events. If `customer.subscription.updated` isn't enabled on the endpoint the app uses, list it as a task 6.1 dashboard step for the user.
-- [ ] 1.7 Build locally with `NITRO_PRESET=vercel` after task 2.1. Inspect `.vercel/output/config.json` to confirm the API-host rewrites land ahead of Nitro's catch-all, and that `/api/v1/not-found` is reachable as a rewrite destination.
+- [ ] 1.7 Build locally with `NITRO_PRESET=vercel` after task 2.1. Check that `.vercel/output/config.json` has the new redirect routes ahead of the filesystem handle, and that `/v1/*` and `/openapi.json` route to the Nitro function (names and route order only; don't print anything else from `.vercel/output`).
+  - 2026-11-30: D1 revised before implementation. The planned rewrites would 404 (CODE_STANDARDS §2), so the API is served from `server/routes/v1/**` with a host-gate middleware, and the portal pages at real paths. Approved by the user. This task now just confirms the routes compile in order.
 
 ## 2. Host routing
 
-- [ ] 2.1 `shared/utils/hostRouting.ts`: add the `api.benchmarkmyrole.com` rules, the other-host `/api/v1/**` → not-found rule, and the BMR portal clean-path rewrites + `/developers/*` 301, per design D1, ahead of the BMR catch-all. Add `api.localhost:3000` to `DEV_HOSTS`. Extend `shared/utils/tests/hostRouting.spec.ts` with every scenario in `specs/site-host-routing` and `specs/developer-portal`, plus the compiled-route equivalence test.
-- [ ] 2.2 `server/api/v1/not-found.ts`: JSON 404 envelope with a docs link (+ test).
+- [ ] 2.1 `shared/utils/hostRouting.ts`, per design D1: add `api` to `HostSet` (`api.benchmarkmyrole.com`, dev `api.localhost:3000`), the API host's redirect of non-API paths to `/docs`, the six portal paths in `BMR_ALLOWLIST`, the `/developers/<portal path>` redirects ahead of the existing `/developers` rule, and the amiunderpaid redirects of the portal paths to benchmarkmyrole. Export a `isApiHost` / known-host helper for the middleware. Extend `shared/utils/tests/hostRouting.spec.ts` with every scenario in `specs/site-host-routing` and `specs/developer-portal`, plus the compiled-route equivalence test.
+- [ ] 2.2 `server/middleware/api-host.ts`: JSON 404 envelope with a docs link for `/v1/**` and `/openapi.json` on the known non-API hosts; unknown hosts pass (+ test). `server/routes/openapi.json.get.ts` serves the document (+ test).
 
 ## 3. API core utilities (code + tests together)
 
@@ -60,11 +61,11 @@
 
 ## 4. v1 endpoints
 
-- [ ] 4.1 `server/api/v1/benchmark.get.ts`: validate input (400 `invalid_request`), resolve the location (422 `unsupported_country`), call `computeBenchmark` plus `getGeoEconomics` plus `calculateTakeHome` (when there's a salary). Apply strict mode (422 `role_unresolved`), strip `live` unless `apiLiveDataEnabled`, record fuzzy resolutions with `source: 'api'`, and fill `meta.sources`.
+- [ ] 4.1 `server/routes/v1/benchmark.get.ts`: validate input (400 `invalid_request`), resolve the location (422 `unsupported_country`), call `computeBenchmark` plus `getGeoEconomics` plus `calculateTakeHome` (when there's a salary). Apply strict mode (422 `role_unresolved`), strip `live` unless `apiLiveDataEnabled`, record fuzzy resolutions with `source: 'api'`, and fill `meta.sources`.
   - Tests: every scenario in `specs/public-api`, an engine 503 → `service_unavailable`, and `live` absent when the flag is off.
-- [ ] 4.2 `server/api/v1/roles/search.get.ts`: ≤10 candidates (+ tests).
-- [ ] 4.3 `server/api/v1/geo/[location]/economics.get.ts` (+ tests, including 404).
-- [ ] 4.4 `public/benchmarkmyrole-openapi.json`: OpenAPI 3.1 for the three endpoints, the envelope, errors, auth scheme, rate-limit headers and examples. Add a unit test that every route in `server/api/v1/` (except not-found) appears in the document.
+- [ ] 4.2 `server/routes/v1/roles/search.get.ts`: ≤10 candidates (+ tests).
+- [ ] 4.3 `server/routes/v1/geo/[location]/economics.get.ts` (+ tests, including 404).
+- [ ] 4.4 `public/benchmarkmyrole-openapi.json`: OpenAPI 3.1 for the three endpoints, the envelope, errors, auth scheme, rate-limit headers and examples. Add a unit test that every route in `server/routes/v1/` appears in the document.
 
 ## 5. Accounts and developer endpoints
 
@@ -90,30 +91,31 @@
 ## 7. Developer portal UI
 
 - [ ] 7.1 Extend i18n `developers.json` (en-GB and en-US) with landing, pricing, docs, sign-up/login, dashboard, playground, errors and email-verification copy (§6, no hardcoded strings).
-- [ ] 7.2 `app/pages/developers/signup.vue` and `login.vue`: Firebase email/password, `sendEmailVerification`, then `POST /api/developer/account`. Use `useCurrentUser()` for reactivity (Golden Rule) and `useFirebaseAuth()` only for SDK calls.
+- [ ] 7.2 `app/pages/signup.vue` and `login.vue`: Firebase email/password, `sendEmailVerification`, then `POST /api/developer/account`. Use `useCurrentUser()` for reactivity (Golden Rule) and `useFirebaseAuth()` only for SDK calls.
 - [ ] 7.2a `app/middleware/developer.ts` (named route middleware, applied to `dashboard.vue` and `playground.vue`): `await getCurrentUser()` (same pattern as `app/middleware/recruiters.ts`, not `useCurrentUser()`, which is `undefined` before auth hydrates) and, if signed out, `navigateTo` the developer login with `redirect` set to the requested path. Redirected `/recruiter/*` visitors (from `recruiter-deprecation-and-regional-explorer`) land here. Covered by the 7.8 e2e: signed-out `/dashboard` → login.
-- [ ] 7.3 `app/pages/developers/dashboard.vue`: keys list/create (show-once modal `ModalApiKeyCreated.vue`)/revoke, usage meter, plan card, upgrade (hidden when checkout is disabled) and billing portal button. Toasts via `useSystemToast`.
-- [ ] 7.4 `app/pages/developers/docs.vue`, with renderer component `app/components/Developer/OpenApiOperation.vue`. If it carries real logic (parameter/schema flattening), add `app/components/Developer/tests/OpenApiOperation.spec.ts` (§8).
-- [ ] 7.5 `app/pages/developers/playground.vue`: form for the 3 endpoints, JSON viewer, verify-email gate.
-- [ ] 7.6 `app/pages/developers/pricing.vue`: driven by a public, non-secret plan summary from `GET /api/developer/plans` (+ test). Free, Hobby and Team show their levels and the overage rate; Enterprise shows "Contact us" (mailto support). Update `app/pages/developers/index.vue` (from `site-separation`) from "coming soon" to the launch landing.
+- [ ] 7.3 `app/pages/dashboard.vue`: keys list/create (show-once modal `ModalApiKeyCreated.vue`)/revoke, usage meter, plan card, upgrade (hidden when checkout is disabled) and billing portal button. Toasts via `useSystemToast`.
+- [ ] 7.4 `app/pages/docs.vue`, with renderer component `app/components/Developer/OpenApiOperation.vue`. If it carries real logic (parameter/schema flattening), add `app/components/Developer/tests/OpenApiOperation.spec.ts` (§8).
+- [ ] 7.5 `app/pages/playground.vue`: form for the 3 endpoints, JSON viewer, verify-email gate.
+- [ ] 7.6 `app/pages/pricing.vue`: driven by a public, non-secret plan summary from `GET /api/developer/plans` (+ test). Free, Hobby and Team show their levels and the overage rate; Enterprise shows "Contact us" (mailto support). Update the developer landing (`app/components/Developer/Landing.vue`, from `site-separation`) from "coming soon" to the launch landing. Every portal page sets `definePageMeta({ layout: 'developer' })`.
 - [ ] 7.7 New composable `app/composables/useDeveloperAccount.ts` (token fetch + developer endpoints) with `app/composables/tests/useDeveloperAccount.spec.ts`.
 - [ ] 7.8 e2e: `e2e/developer-portal.spec.ts` with **mocked** developer endpoints and Firebase (no live calls, §10). Decline the cookie banner and block GA/GTM. Cover sign-up → dashboard → create key (shown once) → revoke.
 
 ## 8. Rollout
 
-- [ ] 8.1 Preview: deploy and exercise sign-up, key creation, a v1 call via the preview URL's `/api/v1/*` (preview hosts aren't host-routed; confirm), a test-card upgrade, the webhook, the next hourly report in the Stripe test meter, and a downgrade.
+- [ ] 8.1 Preview: deploy and exercise sign-up, key creation, a v1 call via the preview URL's `/v1/*` (preview hosts are unknown hosts, so the gate passes them; confirm), a test-card upgrade, the webhook, the next hourly report in the Stripe test meter, and a downgrade.
 - [ ] 8.2 Ask the user to add `api.benchmarkmyrole.com` to the Vercel project and DNS. Verify TLS and `curl https://api.benchmarkmyrole.com/openapi.json`.
 - [ ] 8.3 Production with `apiCheckoutEnabled=false`. Smoke-test from a curl script:
   - a v1 call with a real free key → 200 with headers
   - a bad key → 401
-  - an amiunderpaid `/api/v1/benchmark` → 404
+  - an amiunderpaid `/v1/benchmark` → JSON 404
+  - `https://api.benchmarkmyrole.com/` → redirect to `/docs`
   - BMR `/dashboard` served
-  - BMR `/developers/docs` → 301 `/docs`
+  - BMR `/developers/docs` → redirect `/docs`, and amiunderpaid `/pricing` → BMR `/pricing`
 - [ ] 8.4 On the user's explicit go-ahead only: run the setup script in **live** mode, set `apiCheckoutEnabled=true`, and verify one real upgrade and cancellation with the user's own card. This is reversible by refund.
 - [ ] 8.5 Propose a CODE_STANDARDS.md addition (and mirror it in `openspec/config.yaml` context), worded for the user's approval:
-  - "Public API handlers under `server/api/v1/` MUST be wrapped in `withApi`."
+  - "Public API handlers under `server/routes/v1/` MUST be wrapped in `withApi`."
   - "API keys and the Authorization header MUST never be logged or persisted unhashed."
 
 ## 9. Verification
 
-- [ ] 9.1 Gate: `pnpm test:verify` passes, with 80% per-file coverage on every new `server/utils/api/*.ts`, `server/api/v1/**`, `server/api/developer/**`, the cron, `takeHomePay.ts` and `useDeveloperAccount.ts`; e2e green with mocks; rules tests green.
+- [ ] 9.1 Gate: `pnpm test:verify` passes, with 80% per-file coverage on every new `server/utils/api/*.ts`, `server/routes/v1/**`, `server/api/developer/**`, the cron, `takeHomePay.ts` and `useDeveloperAccount.ts`; e2e green with mocks; rules tests green.

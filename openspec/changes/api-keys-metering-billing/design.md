@@ -1,6 +1,6 @@
 ## Context
 
-- After `site-separation`, `shared/utils/hostRouting.ts` is the single host-rule table, compiled into `nitro.vercel.config.routes` and mirrored in dev by a `process.dev` middleware. `www.benchmarkmyrole.com/` rewrites to `/developers`, which uses a `developer` layout.
+- After `site-separation`, `shared/utils/hostRouting.ts` is the single host-rule table, compiled into `nitro.vercel.config.routes` and mirrored in dev by a `process.dev` middleware. `www.benchmarkmyrole.com/` renders the developer landing from `app/pages/index.vue` (chosen by host) on the `developer` layout. The table is redirect-only, because Vercel rewrites into Nitro 404.
 - After the three data changes:
   - `computeBenchmark(event, input)` returns resolution, baselines with `basis`, a live block with `provider`, and the score.
   - `getGeoEconomics(location)` and `resolveUkLocation` exist.
@@ -26,18 +26,22 @@
 
 ### D1. Host and path layout
 
-| Host                      | Path                                                           | Result                                    |
-| ------------------------- | -------------------------------------------------------------- | ----------------------------------------- |
-| `api.benchmarkmyrole.com` | `/v1/(.*)`                                                     | rewrite → `/api/v1/$1`                    |
-| `api.benchmarkmyrole.com` | `/openapi.json`                                                | rewrite → `/benchmarkmyrole-openapi.json` |
-| `api.benchmarkmyrole.com` | anything else                                                  | rewrite → `/api/v1/not-found` (JSON 404)  |
-| any other host            | `/api/v1/(.*)`                                                 | rewrite → `/api/v1/not-found`             |
-| `www.benchmarkmyrole.com` | `/(docs\|pricing\|playground\|dashboard\|login\|signup)(/.*)?` | rewrite → `/developers/$1$2`              |
-| `www.benchmarkmyrole.com` | `/developers/(.*)`                                             | 301 → `/$1`                               |
+Revised 2026-11-30 before implementation: the original table reached the API and the portal through Vercel rewrites (`/v1/*` → `/api/v1/*`, `/docs` → `/developers/docs`). A Build Output rewrite into a Nitro function hands it the original URL, so it 404s (CODE_STANDARDS §2, and the header of `hostRouting.ts`), and a rewritten page breaks on hydration because the client router routes from `window.location`. Everything is served at its real path instead, and the host rule table stays redirect-only.
 
-- These rules are added to the table and its exhaustive tests, including the compiled-route equivalence test, before the BMR catch-all redirect.
-- The dev host map gains `api.localhost:3000`.
-- The API host's `/` returns the JSON 404 (with a `docs` link field), not HTML.
+- **API:** handlers live in `server/routes/v1/**`, so Nitro serves them at `/v1/...` directly. `server/routes/openapi.json.get.ts` serves `public/benchmarkmyrole-openapi.json` at `/openapi.json`.
+- **API single-host gate:** `server/middleware/api-host.ts` answers `/v1/**` and `/openapi.json` with the JSON 404 envelope on the known non-API hosts (the two amiunderpaid hosts and `www.benchmarkmyrole.com`, production and dev). Unknown hosts (Vercel previews, plain `localhost`) pass, the same convention as `resolveHostRoute`, so previews and e2e can call the API. These paths are never ISR-cached, so the middleware sees the real host.
+- **Edge rules** (added to the redirect table, matched before the BMR catch-all):
+
+| Host                      | Path                                                                      | Result                                            |
+| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| `api.benchmarkmyrole.com` | anything except `/v1/**` and `/openapi.json`                              | redirect → `https://www.benchmarkmyrole.com/docs` |
+| `www.benchmarkmyrole.com` | `/developers/(docs\|pricing\|playground\|dashboard\|login\|signup)(/.*)?` | redirect → `/$1$2`                                |
+| `www.benchmarkmyrole.com` | `/developers` and anything else under it                                  | redirect → `/` (existing rule)                    |
+| amiunderpaid hosts        | `/(docs\|pricing\|playground\|dashboard\|login\|signup)(/.*)?`            | redirect → `https://www.benchmarkmyrole.com/$1$2` |
+
+- The six portal paths join `BMR_ALLOWLIST`. Redirects use `REDIRECT_STATUS` like every other rule (302 until the site-separation burn-in flips it to 301).
+- The API host joins `HostSet` (`api`) with dev host `api.localhost:3000`. Redirecting its stray paths at the edge, rather than answering a JSON 404 from Nitro, also covers ISR-cached paths like `/salary/**`, which Vercel would otherwise serve from cache on any host.
+- **Portal pages** are `app/pages/{docs,pricing,playground,dashboard,login,signup}.vue`, each with `definePageMeta({ layout: 'developer' })`. None of those paths exist today. `/` keeps choosing the developer landing by host in `app/pages/index.vue`.
 
 ### D2. Request pipeline
 
@@ -141,7 +145,7 @@ Failures for one account don't stop the others, and a summary is emailed only if
 
 ### D9. Portal and playground
 
-- **Pages:** under `app/pages/developers/*`, all on the `developer` layout and fully i18n'd.
+- **Pages:** at their real paths (D1), all on the `developer` layout and fully i18n'd.
 - **Docs:** render `public/benchmarkmyrole-openapi.json` with a small in-house renderer component (operations, parameters, example responses), not a third-party docs bundle.
 - **Playground:** posts to `POST /api/developer/playground` with the user's Firebase ID token. The server calls the same v1 handler logic in-process as that account, counted and billed as normal, so the page needs no API key in the browser.
 - **Unverified users** see the playground disabled with a verify-email prompt.

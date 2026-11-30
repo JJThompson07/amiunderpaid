@@ -12,9 +12,9 @@ Today none of this exists. The only rate limiter is in-memory and per-instance (
 ## What Changes
 
 - **New host `api.benchmarkmyrole.com`**, attached to the existing Vercel project. Edge routes from `shared/utils/hostRouting.ts`:
-  - `/v1/**` rewrites to Nitro `/api/v1/**`, and `/openapi.json` serves the spec. Every other path on the API host returns a JSON 404.
-  - `/api/v1/**` requested on any other host returns 404, so the API answers only on its own host.
-  - On `www.benchmarkmyrole.com`, the clean portal paths (`/docs`, `/pricing`, `/playground`, `/dashboard`, `/login`, `/signup`) rewrite to `/developers/*`.
+  - `/v1/**` and `/openapi.json` are served at those real paths (`server/routes/`). Every other path on the API host redirects to the docs.
+  - `/v1/**` and `/openapi.json` on the amiunderpaid and benchmarkmyrole sites return a JSON 404, so the API answers only on its own host.
+  - The portal pages live at `/docs`, `/pricing`, `/playground`, `/dashboard`, `/login` and `/signup` on `www.benchmarkmyrole.com`; the amiunderpaid sites redirect those paths there. No Vercel rewrites (they 404 into Nitro; design D1).
 - **New v1 endpoints** (UK only at launch; JSON envelope, request id, rate-limit headers):
   - `GET /v1/benchmark`: role (`soc` or free-text `role`) + `location` (place or postcode) + optional `salary`, `strict`, `student_loan`, `tax_region`. Returns resolution, national/regional percentiles with `basis`, regional modifier, MCA score (when `salary` is given), **take-home pay** (when `salary` is given), and geo-economics context.
   - `GET /v1/roles/search?q=`: ranked SOC candidates.
@@ -61,17 +61,17 @@ API host routing, the three v1 endpoints, keys, accounts, plans, metering, rate 
 
 ### Modified Capabilities
 
-- `site-host-routing` (from `site-separation`): adds the API host's rules, the `/api/v1/**` single-host rule, and the portal path rewrites.
+- `site-host-routing` (from `site-separation`): adds the API host's redirect, the portal paths, and the `/v1/**` single-host rule.
 - `rate-limiting`: the "Limiter consistency across serverless instances" requirement is satisfied for API traffic by the shared Redis store.
 
 ## Impact
 
 - **New dependency:** `@upstash/redis`. It's HTTP-based, works from serverless functions without connection pooling, and is the client for the Marketplace-provisioned store. The alternative, Firestore counters, would put a transaction on every API request's latency path and hit per-document write limits under bursty traffic.
 - **New:**
-  - Server routes: `server/api/v1/**`, `server/api/developer/**`, `server/api/cron/report-usage.get.ts`
+  - Server routes: `server/routes/v1/**`, `server/routes/openapi.json.get.ts`, `server/middleware/api-host.ts`, `server/api/developer/**`, `server/api/cron/report-usage.get.ts`
   - Server utils: `server/utils/api/{keys,auth,envelope,metering,rateLimit,redis,plans}.ts`
   - `shared/utils/takeHomePay.ts`
-  - Pages: `app/pages/developers/{index,pricing,docs,playground,dashboard,login,signup}.vue`
+  - Pages: `app/pages/{pricing,docs,playground,dashboard,login,signup}.vue` (and the existing developer landing)
   - `public/benchmarkmyrole-openapi.json`
   - `scripts/stripe-setup-api-billing.ts`
   - i18n `developers.json`, extended in both locales
