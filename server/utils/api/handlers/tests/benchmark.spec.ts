@@ -97,7 +97,7 @@ const engineOutput = (overrides: Record<string, unknown> = {}): Record<string, u
 
 const economics = {
   location: {},
-  cpih: { month: '2026-10', value: 140.1, annualChangePct: 3.1 },
+  cpih: { month: '2026-10', index: 140.1, annualChangePct: 3.1 },
   rent: {
     month: '2026-09',
     average: 1150,

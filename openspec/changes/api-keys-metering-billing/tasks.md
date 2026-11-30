@@ -68,7 +68,8 @@
   - 2026-11-30 deviation: rather than stripping `live` from the engine's output, the endpoint passes `includeLive: apiLiveDataEnabled` to `computeBenchmark` (new engine input). Stripping alone would still call Reed on every API request (spending the budget) and score from the live histogram, so the API's score would be Reed-derived. With the flag off there is no provider call and the score uses official baselines only.
 - [x] 4.2 `server/routes/v1/roles/search.get.ts`: ≤10 candidates (+ tests).
 - [x] 4.3 `server/routes/v1/geo/[location]/economics.get.ts` (+ tests, including 404).
-- [ ] 4.4 `public/benchmarkmyrole-openapi.json`: OpenAPI 3.1 for the three endpoints, the envelope, errors, auth scheme, rate-limit headers and examples. Add a unit test that every route in `server/routes/v1/` appears in the document.
+- [x] 4.4 `public/benchmarkmyrole-openapi.json`: OpenAPI 3.1 for the three endpoints, the envelope, errors, auth scheme, rate-limit headers and examples. Add a unit test that every route in `server/routes/v1/` appears in the document.
+  - 2026-11-30: `live` is left out of the document while `apiLiveDataEnabled` is off, so the docs don't advertise a field no client receives. Add it when the flag is turned on. The test also checks the reverse direction (no documented path without a route), that every `$ref` resolves and that the error-code enum matches `ERROR_STATUS`.
 
 ## 5. Accounts and developer endpoints
 

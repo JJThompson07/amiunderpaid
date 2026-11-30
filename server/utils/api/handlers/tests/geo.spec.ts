@@ -38,7 +38,7 @@ const location = {
   regionGss: 'E12000005',
   regionName: 'West Midlands'
 };
-const cpih = { month: '2026-10', value: 140.1, annualChangePct: 3.1 };
+const cpih = { month: '2026-10', index: 140.1, annualChangePct: 3.1 };
 const rent = {
   month: '2026-09',
   average: 1100,
