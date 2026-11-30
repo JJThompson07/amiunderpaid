@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
 
 // Firestore: uk_job_groups / usa_job_groups, by doc id and by `titles` array-contains
 const docGet = vi.fn();
@@ -76,7 +77,8 @@ describe('resolveRole', () => {
         title: 'Programmers and software development professionals',
         method: 'soc',
         confidence: 1,
-        alternatives: []
+        alternatives: [],
+        industry: { tag: 'it-jobs', label: expect.any(String) }
       });
       expect(doc).toHaveBeenCalledWith('2134');
       expect(initIndex).not.toHaveBeenCalled();
@@ -105,7 +107,8 @@ describe('resolveRole', () => {
         title: GENERIC_TITLE,
         method: 'generic',
         confidence: 0,
-        alternatives: []
+        alternatives: [],
+        industry: null
       });
     });
 
@@ -126,7 +129,8 @@ describe('resolveRole', () => {
         title: 'Actuaries, economists and statisticians',
         method: 'synonym',
         confidence: 0.95,
-        alternatives: []
+        alternatives: [],
+        industry: resolveIndustryFromSoc('gb', '2425')
       });
       expect(initIndex).not.toHaveBeenCalled();
     });
@@ -185,7 +189,8 @@ describe('resolveRole', () => {
         title: 'Software Engineering',
         method: 'fuzzy',
         confidence: 0.8,
-        alternatives: [{ soc: '2137', title: 'Developer', group: 'Web Design' }]
+        alternatives: [{ soc: '2137', title: 'Developer', group: 'Web Design' }],
+        industry: { tag: 'it-jobs', label: expect.any(String) }
       });
     });
 
@@ -257,7 +262,8 @@ describe('resolveRole', () => {
         title: 'Fallback Group',
         method: 'fuzzy',
         confidence: 0.6,
-        alternatives: []
+        alternatives: [],
+        industry: resolveIndustryFromSoc('gb', '1234')
       });
       expect(benchmarksSearch).toHaveBeenCalledWith('Zookeeper', {
         filters: 'country:UK',
@@ -301,7 +307,8 @@ describe('resolveRole', () => {
         title: 'Software Developers',
         method: 'fuzzy',
         confidence: 0.6,
-        alternatives: []
+        alternatives: [],
+        industry: { tag: 'professional-services-jobs', label: expect.any(String) }
       });
       expect(initIndex).not.toHaveBeenCalledWith('job_titles');
       expect(benchmarksSearch).toHaveBeenCalledWith('software developer', {

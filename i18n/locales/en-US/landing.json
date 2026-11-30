@@ -19,7 +19,6 @@
   },
   "sources": {
     "ons": "ONS Data",
-    "adzuna": "Adzuna API",
     "reed": "Reed API",
     "jooble": "Jooble API",
     "bls": "BLS Data"

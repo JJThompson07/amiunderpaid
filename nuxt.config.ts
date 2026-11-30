@@ -158,10 +158,13 @@ export default defineNuxtConfig({
 
   // ** 5. Runtime Config **
   runtimeConfig: {
-    adzunaAppId: process.env.ADZUNA_APP_ID,
-    adzunaAppKey: process.env.ADZUNA_APP_KEY,
     reedApiKey: process.env.REED_API_KEY,
     joobleApiKey: process.env.JOOBLE_API_KEY,
+    blsApiKey: process.env.BLS_API_KEY,
+    // Live job-board cache lifetimes (server-only, not secrets): responses with listings, and
+    // empty responses. Override with NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS / _FALLBACK_TTL_HOURS.
+    liveCachePrimaryTtlDays: Number(process.env.NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS) || 7,
+    liveCacheFallbackTtlHours: Number(process.env.NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS) || 24,
     algoliaApplicationId: process.env.ALGOLIA_APPLICATION_ID,
     // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
     // it never needs the admin key)

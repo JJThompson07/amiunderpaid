@@ -1,6 +1,6 @@
 {
   "header": "Industry Salary Trends",
-  "intro": "Track how average salaries across different industries have moved over the last year, using live market data.",
+  "intro": "Track how average earnings in each industry have moved month by month, using official figures from the Bureau of Labor Statistics (BLS).",
   "loading": "Loading industry trends...",
   "error": "We couldn't load industry trends right now. Please try again shortly.",
   "empty": "No industry data available yet.",
@@ -15,14 +15,17 @@
     }
   },
   "chart": {
-    "yAxisLabel": "Average Salary"
+    "yAxisLabel": "Average Salary",
+    "ukBasisNote": "UK figures are ONS average weekly regular pay by industry (excluding bonuses and arrears), annualized and not seasonally adjusted.",
+    "usPrivateEmployersNote": "US figures come from BLS Current Employment Statistics, which cover private employers only, so public schools and hospitals aren't included.",
+    "usBroaderSeriesNote": "{industry} uses the broader BLS {series} series, because BLS doesn't publish earnings for that industry on its own."
   },
   "jumpToIndustry": "Jump to Industry",
   "jumpToIndustryPlaceholder": "Select an industry...",
   "spoke": {
     "h1": "How well do {industry} roles pay compared to the market?",
     "title": "Is the market improving in {industry}? — Salary Trends",
-    "description": "Track how average {industry} salaries have moved over the last year, powered by live market data.",
+    "description": "Track how average {industry} earnings have moved month by month, using official figures from the Bureau of Labor Statistics (BLS).",
     "backToHub": "View all industries",
     "industrySelectLabel": "Industry"
   }

@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../adzuna', () => ({
-  fetchAdzunaJobs: vi.fn().mockResolvedValue({
+vi.mock('../reed', () => ({
+  fetchReedData: vi.fn().mockResolvedValue({
     mean: 55000,
     count: 6,
-    results: [{ id: 1, title: 'Adzuna Job', provider: 'adzuna' }],
-    provider: 'adzuna'
+    results: [{ id: 1, title: 'Reed Job', provider: 'reed' }],
+    provider: 'reed'
   })
 }));
 
@@ -18,18 +18,26 @@ vi.mock('../jooble', () => ({
   })
 }));
 
-describe('server/utils/fallback', () => {
-  describe('executeMarketFallback', () => {
-    it('routes to Jooble when countryCode is us', async () => {
-      const { executeMarketFallback } = await import('../fallback');
-      const { fetchJoobleData } = await import('../jooble');
+const { fetchRegionalMarketData, getMockFallbackHistogram, getMockFallbackJobs } =
+  await import('../fallback');
+const { fetchJoobleData } = await import('../jooble');
+const { fetchReedData } = await import('../reed');
 
-      const result = await executeMarketFallback(
+describe('server/utils/fallback', () => {
+  beforeEach(() => {
+    vi.mocked(fetchJoobleData).mockClear();
+    vi.mocked(fetchReedData).mockClear();
+  });
+
+  describe('fetchRegionalMarketData', () => {
+    it('routes the US to Jooble only', async () => {
+      const result = await fetchRegionalMarketData(
         'engineer',
         'new york',
         'us',
         'full-time',
-        'permanent'
+        'permanent',
+        'it-jobs'
       );
 
       expect(fetchJoobleData).toHaveBeenCalledWith(
@@ -37,103 +45,47 @@ describe('server/utils/fallback', () => {
         'new york',
         'full-time',
         'permanent',
-        undefined
+        'it-jobs'
       );
+      expect(fetchReedData).not.toHaveBeenCalled();
       expect(result.provider).toBe('jooble');
     });
 
-    it('routes to Adzuna for any non-us countryCode', async () => {
-      const { executeMarketFallback } = await import('../fallback');
-      const { fetchAdzunaJobs } = await import('../adzuna');
+    it('routes the UK to Reed only', async () => {
+      const result = await fetchRegionalMarketData('engineer', 'london', 'gb');
 
-      const result = await executeMarketFallback('engineer', 'london', 'gb');
-
-      expect(fetchAdzunaJobs).toHaveBeenCalledWith('engineer', 'london', 'gb', '', '', undefined);
-      expect(result.provider).toBe('adzuna');
-    });
-
-    it('forwards an explicit category to Jooble', async () => {
-      const { executeMarketFallback } = await import('../fallback');
-      const { fetchJoobleData } = await import('../jooble');
-
-      await executeMarketFallback(
-        'engineer',
-        'new york',
-        'us',
-        'full-time',
-        'permanent',
-        'it-jobs'
-      );
-
-      expect(fetchJoobleData).toHaveBeenCalledWith(
-        'engineer',
-        'new york',
-        'full-time',
-        'permanent',
-        'it-jobs'
-      );
-    });
-
-    it('forwards an explicit category to Adzuna', async () => {
-      const { executeMarketFallback } = await import('../fallback');
-      const { fetchAdzunaJobs } = await import('../adzuna');
-
-      await executeMarketFallback('engineer', 'london', 'gb', '', '', 'it-jobs');
-
-      expect(fetchAdzunaJobs).toHaveBeenCalledWith('engineer', 'london', 'gb', '', '', 'it-jobs');
-    });
-
-    it('regression guard: never invokes fetchJoobleData for a gb countryCode', async () => {
-      const { executeMarketFallback } = await import('../fallback');
-      const { fetchJoobleData } = await import('../jooble');
-
-      vi.mocked(fetchJoobleData).mockClear();
-
-      await executeMarketFallback('engineer', 'london', 'gb');
-
+      expect(fetchReedData).toHaveBeenCalledWith('engineer', 'london', '', '', undefined);
       expect(fetchJoobleData).not.toHaveBeenCalled();
+      expect(result.provider).toBe('reed');
+    });
+
+    it('passes a provider error through for the caller to turn into a 503', async () => {
+      vi.mocked(fetchJoobleData).mockRejectedValueOnce(new Error('429'));
+
+      await expect(fetchRegionalMarketData('engineer', '', 'us')).rejects.toThrow('429');
     });
   });
 
   describe('getMockFallbackJobs', () => {
-    it('returns a static single-result fixture tagged with the given provider', async () => {
-      const { getMockFallbackJobs } = await import('../fallback');
+    it.each(['reed', 'jooble'] as const)('returns a single-result %s fixture', (provider) => {
+      const result = getMockFallbackJobs(provider);
 
-      const result = getMockFallbackJobs('reed');
-
-      expect(result.provider).toBe('reed');
+      expect(result.provider).toBe(provider);
       expect(result.count).toBe(1);
+      expect(result.mean).toBe(60000);
       expect(result.results).toHaveLength(1);
-      expect(result.results[0]?.provider).toBe('reed');
-    });
-
-    it('tags the fixture with jooble when requested', async () => {
-      const { getMockFallbackJobs } = await import('../fallback');
-
-      const result = getMockFallbackJobs('jooble');
-
-      expect(result.provider).toBe('jooble');
-      expect(result.results[0]?.provider).toBe('jooble');
-    });
-
-    it('tags the fixture with adzuna when requested', async () => {
-      const { getMockFallbackJobs } = await import('../fallback');
-
-      const result = getMockFallbackJobs('adzuna');
-
-      expect(result.provider).toBe('adzuna');
-      expect(result.results[0]?.provider).toBe('adzuna');
+      expect(result.results[0]?.provider).toBe(provider);
     });
   });
 
   describe('getMockFallbackHistogram', () => {
-    it('returns a static histogram fixture tagged with the given provider', async () => {
-      const { getMockFallbackHistogram } = await import('../fallback');
-
-      const result = getMockFallbackHistogram('reed');
-
-      expect(result.provider).toBe('reed');
-      expect(result.histogram).toEqual({ 50000: 3, 60000: 5, 70000: 2 });
+    it('returns a histogram fixture with mean and count', () => {
+      expect(getMockFallbackHistogram('jooble')).toEqual({
+        histogram: { 50000: 3, 60000: 5, 70000: 2 },
+        mean: 60000,
+        count: 10,
+        provider: 'jooble'
+      });
     });
   });
 });

@@ -36,9 +36,32 @@
           <h2 class="text-xl font-bold text-slate-900">Sync Industry Trends (Cron)</h2>
         </div>
         <p class="text-sm text-slate-600">
-          Fetches the latest month's average salary data from Adzuna for every tracked industry
-          category, mirroring what the automated monthly cron sync does.
+          Pulls monthly average earnings by industry from the ONS (UK, Average Weekly Earnings by
+          industry, not seasonally adjusted) and the BLS (US, Current Employment Statistics). The
+          daily cron only writes when a new month is out; this button always rewrites. A source that
+          fails keeps its last good data.
         </p>
+
+        <table class="w-full text-sm text-left">
+          <thead class="text-2xs uppercase tracking-wider text-slate-400">
+            <tr>
+              <th class="py-1 pr-4">Source</th>
+              <th class="py-1 pr-4">Latest month</th>
+              <th class="py-1 pr-4">Last successful sync</th>
+              <th class="py-1">Last error</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in trendsStatus" :key="row.country" class="border-t border-slate-100">
+              <td class="py-2 pr-4 font-bold text-slate-700">{{ TRENDS_LABELS[row.country] }}</td>
+              <td class="py-2 pr-4 text-slate-600">{{ row.latestMonth ?? '—' }}</td>
+              <td class="py-2 pr-4 text-slate-600">{{ formatDate(row.lastSyncedAt) }}</td>
+              <td class="py-2" :class="row.lastError ? 'text-red-600' : 'text-slate-400'">
+                {{ row.lastError ? `${row.lastError} (${formatDate(row.lastCheckedAt)})` : 'None' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
         <AmIButton
           :disabled="runningActions['sync-trends']"
@@ -119,6 +142,8 @@
 import { DatabaseZap, Landmark, RefreshCcw, Terminal, Trash2, TrendingUp } from 'lucide-vue-next';
 import type { EconomicsSourceStatus } from '../../../server/api/admin/economics-status.get';
 import type { EconomicsSyncSummary } from '../../../server/utils/economicsSync';
+import type { TrendsSourceStatus } from '../../../server/api/admin/sync-trends-status.get';
+import type { IndustryTrendsSyncSummary } from '../../../server/utils/industryTrendsSync';
 
 // Protect this route with your admin middleware
 definePageMeta({
@@ -206,13 +231,41 @@ const runCacheCleanup = (): Promise<void> => {
   });
 };
 
+const TRENDS_LABELS: Record<TrendsSourceStatus['country'], string> = {
+  gb: 'UK (ONS AWE)',
+  us: 'US (BLS CES)'
+};
+const trendsStatus = ref<TrendsSourceStatus[]>([]);
+
+const loadTrendsStatus = async (): Promise<void> => {
+  try {
+    trendsStatus.value = await adminFetch<TrendsSourceStatus[]>('/api/admin/sync-trends-status');
+  } catch (error) {
+    await addLog(
+      `Could not load industry trends sync status: ${error instanceof Error ? error.message : 'unknown error'}`,
+      'error'
+    );
+  }
+};
+
 const runSyncTrends = (): Promise<void> =>
   executeAction('sync-trends', 'Sync Industry Trends', async () => {
-    const res = await adminFetch<{ synced: number; failed: number }>('/api/admin/sync-trends', {
+    const res = await adminFetch<IndustryTrendsSyncSummary>('/api/admin/sync-trends', {
       method: 'POST',
-      body: { months: 1 }
+      body: { force: true }
     });
-    return `Success: Synced ${res.synced} categories (${res.failed} failed).`;
+    await loadTrendsStatus();
+    const outcomes = res.results
+      .map((result) =>
+        result.status === 'ok'
+          ? `${TRENDS_LABELS[result.country]} ✓ ${result.latestMonth} (${result.industryCount} industries)`
+          : `${TRENDS_LABELS[result.country]} ✗ ${result.error}`
+      )
+      .join('; ');
+    if (res.failed > 0) {
+      throw new Error(`Industry trends sync: ${res.failed} failed. ${outcomes}`);
+    }
+    return `Success: ${outcomes}.`;
   });
 
 const ECONOMICS_LABELS: Record<EconomicsSourceStatus['source'], string> = {
@@ -256,5 +309,5 @@ const runSyncEconomics = (): Promise<void> =>
     return `Success: ${outcomes}.`;
   });
 
-onMounted(loadEconomicsStatus);
+onMounted(() => Promise.all([loadEconomicsStatus(), loadTrendsStatus()]));
 </script>

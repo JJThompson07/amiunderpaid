@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('API Fallback (Reed)', () => {
-  test('Search gracefully falls back to Reed provider when devProviderOverride is set to reed (mocking 429)', async ({
-    page
-  }) => {
+test.describe('Dev provider override', () => {
+  test('renders Reed listings when devProviderOverride is reed', async ({ page }) => {
     // Mock macro/micro baselines to prevent Firebase Admin 500 errors during client-side navigation in CI
     await page.route('**/api/engine/macro-baselines**', async (route) => {
       await route.fulfill({ status: 200, json: {} });
@@ -68,9 +66,7 @@ test.describe('API Fallback (Reed)', () => {
     await expect(page.locator('[data-provider="reed"]').first()).toBeVisible({ timeout: 15000 });
   });
 
-  test('Search gracefully falls back to Jooble provider when devProviderOverride is set to jooble (mocking 429)', async ({
-    page
-  }) => {
+  test('renders Jooble listings when devProviderOverride is jooble', async ({ page }) => {
     // Mock macro/micro baselines to prevent Firebase Admin 500 errors during client-side navigation in CI
     await page.route('**/api/engine/macro-baselines**', async (route) => {
       await route.fulfill({ status: 200, json: {} });

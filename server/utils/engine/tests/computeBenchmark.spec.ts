@@ -41,7 +41,8 @@ const resolution: RoleResolution = {
   title: 'Programmers and software development professionals',
   method: 'synonym',
   confidence: 0.95,
-  alternatives: []
+  alternatives: [],
+  industry: { tag: 'it-jobs', label: 'IT' }
 };
 
 const macro = {
@@ -140,17 +141,23 @@ describe('computeBenchmark', () => {
     expect(ukScorer.mock.calls[0]![0]).toMatchObject({ totalLiveJobs: 140, meanLiveSalary: 52000 });
   });
 
-  it('handles an empty salary response', async () => {
-    $fetch.mockResolvedValue(undefined);
-    const result = await computeBenchmark(event, { country: 'UK', title: 'Dev' });
-    expect(result.live).toEqual({
-      histogram: {},
-      buckets: [],
-      provider: 'adzuna',
-      count: 0,
-      mean: null
-    });
-  });
+  it.each([
+    ['UK', 'reed'],
+    ['USA', 'jooble']
+  ] as const)(
+    'handles an empty %s salary response with the region provider',
+    async (country, provider) => {
+      $fetch.mockResolvedValue(undefined);
+      const result = await computeBenchmark(event, { country, title: 'Dev' });
+      expect(result.live).toEqual({
+        histogram: {},
+        buckets: [],
+        provider,
+        count: 0,
+        mean: null
+      });
+    }
+  );
 
   it('selects the USA scorer for the USA', async () => {
     await computeBenchmark(event, { country: 'USA', title: 'Software Developer', salary: 90000 });

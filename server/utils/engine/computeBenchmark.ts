@@ -18,10 +18,9 @@ import type {
   MicroBaselines
 } from './types';
 
-// `/api/market-data/salary`'s response. `mean`/`count` arrive with
-// remove-adzuna-official-industry-trends; until then the count comes from the histogram and the
-// mean is unknown, so a server-side score has no live percentile (the results page still scores
-// client-side with the jobs endpoint's mean and count, design D6)
+// `/api/market-data/salary`'s response: the histogram plus the mean and count of the listings
+// behind it, which the live percentile needs. Older cached docs may lack them (count then comes
+// from the histogram and the mean is unknown).
 type SalaryResponse = {
   histogram?: Record<number, number>;
   provider?: MarketDataProvider;
@@ -46,8 +45,9 @@ const toBuckets = (histogram: Record<number, number>): HistogramBucket[] =>
     .map(([value, count]) => ({ value: Number(value), count: Number(count) }))
     .sort((a, b) => a.value - b.value);
 
-// In-process call to the existing handler (design D4): keeps its provider fallback and caching.
-// A failure (every provider down) is reported as no live tier, never as a failed benchmark
+// In-process call to the existing handler (design D4): keeps its provider routing and caching.
+// A failure (the provider is down or out of quota) is reported as no live tier, never as a
+// failed benchmark
 const fetchLive = async (
   event: H3Event,
   input: EngineInput,
@@ -71,8 +71,8 @@ const fetchLive = async (
     return {
       histogram,
       buckets,
-      // same default as useJobs' dataProvider
-      provider: response?.provider ?? 'adzuna',
+      // the region's only live provider, as in useJobs' dataProvider
+      provider: response?.provider ?? (input.country === 'USA' ? 'jooble' : 'reed'),
       count: response?.count ?? buckets.reduce((sum, bucket) => sum + bucket.count, 0),
       mean: response?.mean ?? null
     };

@@ -6,7 +6,6 @@ export default defineEventHandler(async (event) => {
 
   // Security Remediation: Prevent arbitrary collection targeting by using an allow-list
   const ALLOWED_COLLECTIONS = [
-    'adzuna_categories',
     'job_titles',
     'platform_settings',
     'regional_salary_benchmarks',

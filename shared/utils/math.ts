@@ -116,7 +116,7 @@ export const calculateRegionalModifier = (
 
 /**
  * CORE ENGINE 3: Live Market Percentile
- * Calculates percentile based on live Adzuna histogram buckets.
+ * Calculates percentile based on live job-board histogram buckets.
  */
 export const calculateLivePercentile = (
   salary: number,
@@ -280,7 +280,7 @@ export const calculateBenchmarkScore = (
       finalScore = macroPercentile * rebalancedMacroWeight + livePercentile * rebalancedLiveWeight;
     }
   } else {
-    // 🚨 Scenario C: Adzuna API failed or returned 0 jobs (Live is null)
+    // 🚨 Scenario C: the live provider failed or returned 0 jobs (Live is null)
     finalScore =
       microPercentile !== null
         ? macroPercentile * WEIGHTS.NO_LIVE_DATA.MACRO +

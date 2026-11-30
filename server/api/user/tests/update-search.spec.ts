@@ -90,7 +90,7 @@ describe('update-search endpoint', () => {
       macroPercentile: 55,
       livePercentile: 70,
       searchSuccess: true,
-      provider: 'adzuna'
+      provider: 'reed'
     });
     const event = {} as unknown as H3Event;
 
@@ -105,7 +105,7 @@ describe('update-search endpoint', () => {
       macroPercentile: 55,
       livePercentile: 70,
       searchSuccess: true,
-      provider: 'adzuna'
+      provider: 'reed'
     });
   });
 

@@ -49,6 +49,10 @@
 <script setup lang="ts">
 import { ArrowLeft } from 'lucide-vue-next';
 import { industryTrendsCacheKey } from '~/composables/useIndustryTrends';
+import {
+  resolveDroppedIndustryRedirect,
+  resolveIndustryCountryGap
+} from '~~/shared/utils/industries';
 import type { IndustryTrendsResponse } from '~~/shared/utils/market-data';
 
 const { t } = useI18n();
@@ -83,9 +87,19 @@ const matchedIndustry = computed(() =>
   allIndustries.value.find((industry) => industry.categoryTag === categoryTag.value)
 );
 
+// A retired industry slug, or an industry with no official series for this
+// host's country (e.g. property-jobs on .com), 301s so backlinks never 404.
+// This route isn't swr/isr-cached, so reading the host's country is safe here.
+const redirectTarget =
+  resolveDroppedIndustryRedirect(categoryTag.value) ??
+  resolveIndustryCountryGap(categoryTag.value, country);
+if (redirectTarget) {
+  await navigateTo(redirectTarget, { redirectCode: 301 });
+}
+
 // Real 404 for a bad initial URL/crawl request (this runs synchronously
 // during setup, before the reactive watch below ever fires).
-if (!matchedIndustry.value) {
+if (!redirectTarget && !matchedIndustry.value) {
   throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true });
 }
 

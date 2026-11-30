@@ -1,4 +1,3 @@
-// server/api/adzuna/update-match.post.ts
 import { getFirestore } from 'firebase-admin/firestore';
 
 export default defineEventHandler(async (event) => {

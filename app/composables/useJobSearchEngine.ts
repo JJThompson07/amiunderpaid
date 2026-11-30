@@ -1,4 +1,5 @@
 import type { ComputedRef, Ref } from 'vue';
+import { getIndustryByTag } from '~~/shared/utils/industries';
 import type { JobListing } from '~~/shared/utils/market-data';
 
 /** Number of listings requested per tier from the API for the dedicated /jobs experience. */
@@ -24,7 +25,7 @@ export type UseJobSearchEngineReturn = {
   jobsCount: ComputedRef<number>;
   meanSalary: ReturnType<typeof useJobs>['meanSalary'];
   dataProvider: ReturnType<typeof useJobs>['dataProvider'];
-  adzunaCategory: ComputedRef<string | undefined>;
+  adzunaCategory: ComputedRef<string | null>;
 };
 
 const unslugify = (slug: string): string => {
@@ -136,10 +137,12 @@ export const useJobSearchEngine = async (): Promise<UseJobSearchEngineReturn> =>
     () => sortedExactListings.value.length + sortedSimilarListings.value.length
   );
 
-  const adzunaCategory = computed<string | undefined>(
-    () =>
-      jobs.jobsData.value?.results?.[0]?.category?.label ||
-      jobs.similarJobsData.value?.[0]?.category?.label
+  // The industry the user picked in the search form, or none. Never the first
+  // listing's label: providers tag listings 'Unknown' when no category was asked
+  // for. (Name kept until recruiter-deprecation-and-regional-explorer removes
+  // useRecruiterCards, its only consumer.)
+  const adzunaCategory = computed<string | null>(
+    () => getIndustryByTag(category.value)?.label ?? null
   );
 
   watch(sortMode, (newMode) => {

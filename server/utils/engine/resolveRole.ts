@@ -10,8 +10,10 @@ import {
   RESOLUTION_CONFIDENCE,
   type ResolveRoleInput,
   type RoleAlternative,
+  type RoleMatch,
   type RoleResolution
 } from './types';
+import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
 
 export const GENERIC_TITLE = 'Professional (Generic)';
 
@@ -73,7 +75,7 @@ export const resetSearchClient = (): void => {
   searchClient = null;
 };
 
-const generic = (): RoleResolution => ({
+const generic = (): RoleMatch => ({
   soc: null,
   title: GENERIC_TITLE,
   method: 'generic',
@@ -83,7 +85,7 @@ const generic = (): RoleResolution => ({
 
 // Ported from useMarketData.resolveUkIdentity: job_titles dictionary first (with "Title (Group)"
 // parsing), then a direct salary_benchmarks search
-const fuzzyUk = async (title: string): Promise<RoleResolution | null> => {
+const fuzzyUk = async (title: string): Promise<RoleMatch | null> => {
   let searchTitle = title.replace(/-/g, ' ');
   let targetGroup = '';
   const groupMatch = searchTitle.match(/^(.*?)\s*\((.*?)\)$/);
@@ -151,7 +153,7 @@ const fuzzyUk = async (title: string): Promise<RoleResolution | null> => {
 
 // Ported from useMarketData.resolveUsaIdentity: the USA has no job_titles dictionary, so search
 // the benchmark records directly
-const fuzzyUsa = async (title: string): Promise<RoleResolution | null> => {
+const fuzzyUsa = async (title: string): Promise<RoleMatch | null> => {
   const searchTitle = title.replace(/-/g, ' ');
   const { hits } = await getSearchClient()
     .initIndex('salary_benchmarks')
@@ -174,12 +176,7 @@ const fuzzyUsa = async (title: string): Promise<RoleResolution | null> => {
     : null;
 };
 
-/** Resolve a role to an occupation code (design D2). Never throws: a failing tier falls through. */
-export const resolveRole = async ({
-  country,
-  title,
-  soc
-}: ResolveRoleInput): Promise<RoleResolution> => {
+const matchRole = async ({ country, title, soc }: ResolveRoleInput): Promise<RoleMatch> => {
   const code = soc ? String(soc).trim() : '';
 
   // 1. A supplied code that exists in the country's job groups
@@ -237,4 +234,16 @@ export const resolveRole = async ({
 
   // 4. Generic fallback
   return generic();
+};
+
+/**
+ * Resolve a role to an occupation code (design D2) and its industry (remove-adzuna D4). Never
+ * throws: a failing tier falls through.
+ */
+export const resolveRole = async (input: ResolveRoleInput): Promise<RoleResolution> => {
+  const match = await matchRole(input);
+  return {
+    ...match,
+    industry: resolveIndustryFromSoc(input.country === 'USA' ? 'us' : 'gb', match.soc)
+  };
 };

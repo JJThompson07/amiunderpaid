@@ -1,378 +1,392 @@
-import { FieldValue } from 'firebase-admin/firestore';
+// Monthly official industry earnings (openspec remove-adzuna-official-industry-trends, design D3):
+// UK regular pay from ONS AWE (EARN03, plus EARN02 for manufacturing), US average weekly
+// earnings from BLS CES. Each country validates everything it parsed before writing, so a
+// changed workbook or a dropped series fails closed: the last good data stays and the country's
+// meta doc records a redacted lastError. One country failing never stops the other.
+import * as XLSX from 'xlsx';
+import { useAdminFirestore } from './firebase';
 import {
-  chunkForRateLimit,
-  countCategoryLookups,
-  formatHistoryMonths,
-  lastCompleteMonth
-} from './adzunaHistory';
-import { invalidateIndustryTrendsCache } from './industryTrendsCache';
+  invalidateIndustryTrendsCache,
+  TRENDS_COLLECTION,
+  TRENDS_META_COLLECTION
+} from './industryTrendsCache';
+import { MARKET_JOBS_CACHE } from './marketCachePolicy';
+import { getIndustriesForCountry } from '~~/shared/utils/industries';
+import type { IndustryCountry, IndustryDefinition } from '~~/shared/utils/industries';
 import type { HistoryPoint } from '~~/shared/utils/market-data';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 
-type AdzunaHistoryResponse = {
-  month?: Record<string, number>;
-};
+const ONS_ORIGIN = 'https://www.ons.gov.uk';
+const ONS_DATASETS = `${ONS_ORIGIN}/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets`;
+export const ONS_PAGES = {
+  earn03: `${ONS_DATASETS}/averageweeklyearningsbyindustryearn03`,
+  earn02: `${ONS_DATASETS}/averageweeklyearningsbysectorearn02`
+} as const;
+// The monthly-figures sheet in each workbook; the number prefix is matched loosely
+const ONS_SHEETS = {
+  earn03: /^\d+\.\s*NSA ind monthly figs$/i,
+  earn02: /^\d+\.\s*NSA\s*sect monthly figs$/i
+} as const;
+export const BLS_URL = 'https://api.bls.gov/publicAPI/v2/timeseries/data/';
 
-type AdzunaCategoriesResponse = {
-  results?: { label?: string; tag?: string }[];
-};
+const HISTORY_MONTHS = 36;
+const MIN_MONTHS = 12;
+const UK_RANGE: [number, number] = [10_000, 250_000];
+const US_RANGE: [number, number] = [15_000, 350_000];
+const WEEKS_PER_YEAR = 52;
 
-export type SyncOutcome = {
-  categoryTag: string;
-  country: string;
-  status: 'ok' | 'error';
-  error?: string;
-  label?: string;
-  // The newest data point written this run (monthly delta) or backfilled
-  // (12-month backfill) -- omitted when Adzuna returned no history months to
-  // write. Lets callers (e.g. the cron's summary email) report what new data
-  // actually landed, not just a pass/fail count.
-  latestMonth?: string;
-  latestAverage?: number;
-  // True when the Adzuna call was skipped entirely because the stored doc
-  // already had the most recent complete month (see the pre-check in
-  // syncOne). Lets callers distinguish "already fresh, nothing to do" from a
-  // genuine no-op caused by Adzuna returning no data.
-  skipped?: boolean;
-};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// "2026 Sep (p)" provisional, "2026 Aug (r)" revised (pre-flight 1.2)
+const ONS_MONTH_LABEL = /^(\d{4}) ([A-Z][a-z]{2})( \([pr]\))?$/;
 
-export type SyncSummary = {
-  success: true;
-  months: number;
-  synced: number;
+export type SyncOptions = { force?: boolean; now?: Date };
+
+export type SourceResult =
+  | {
+      country: IndustryCountry;
+      status: 'ok';
+      /** True when the newest month was already stored, so no industry doc was written. */
+      skipped: boolean;
+      latestMonth: string;
+      industryCount: number;
+    }
+  | { country: IndustryCountry; status: 'error'; error: string };
+
+export type IndustryTrendsSyncSummary = {
+  results: SourceResult[];
+  /** At least one country wrote its industry docs this run. */
+  wrote: boolean;
   failed: number;
-  results: SyncOutcome[];
 };
 
-// Adzuna's documented limit is 25 requests/minute (confirmed by Adzuna
-// support). Batches of 20 leave a safety margin, paced one batch per minute
-// -- this also covers the 2 category-label calls made just before the first
-// history batch, since 2 + 20 = 22 still stays under 25.
-const RATE_LIMIT_PER_MINUTE = 20;
-const RATE_LIMIT_WINDOW_MS = 60_000;
+type Series = { industry: IndustryDefinition; history: HistoryPoint[] };
 
-// This app is strictly dual-tenant (AmIUnderpaid/UK, BenchmarkMyRole/US) --
-// the sync always covers exactly these two countries, independent of which
-// countries happen to appear in adzuna_jobs_cache.
-const TRACKED_COUNTRIES = ['gb', 'us'] as const;
+type Cell = string | number | null | undefined;
 
-// 429 is Adzuna's own rate-limit response; 503 ("Service Temporarily
-// Unavailable") shows up from Adzuna under the same throttling pressure --
-// confirmed live in a single production cron run where 15 categories failed:
-// 10 were 503 and only 5 were 429. Both mean "retry later", not "this
-// request is broken", so both get the same backoff treatment below.
-const isRetryableAdzunaError = (e: unknown): boolean => {
-  const status =
-    (e as { response?: { status?: number }; statusCode?: number })?.response?.status ??
-    (e as { statusCode?: number })?.statusCode;
-  return status === 429 || status === 503;
-};
+const toMonth = (year: number | string, monthIndex: number): string =>
+  `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
 
-// Two-stage backoff, on top of the batch pacing below. The first retry (10s)
-// is defense in depth for the case where Adzuna's rate-limit window doesn't
-// align exactly with our batch boundaries (confirmed live: a 429'd call
-// succeeded after just a ~10s wait). But if the *entire* batch collided with
-// the limit (e.g. quota was already partly consumed before this run
-// started), a 10s wait isn't enough -- Adzuna counts per-minute, so the
-// quota isn't guaranteed to have cleared until a full window has elapsed.
-// The second retry waits out a full RATE_LIMIT_WINDOW_MS to cover that case
-// instead of giving up and leaving the category unsynced until the next
-// scheduled run.
-const RETRY_DELAYS_MS = [10_000, RATE_LIMIT_WINDOW_MS];
+const errorMessage = (error: unknown): string =>
+  redactCredentials(error instanceof Error ? error.message : String(error));
 
-const fetchWithRetry = async <T>(
-  url: string,
-  params: Record<string, unknown>,
-  attempt = 0
-): Promise<T> => {
-  try {
-    return await $fetch<T>(url, { params });
-  } catch (e) {
-    if (isRetryableAdzunaError(e) && attempt < RETRY_DELAYS_MS.length) {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
-      return fetchWithRetry<T>(url, params, attempt + 1);
+const newestMonth = (series: Series[]): string =>
+  series.reduce((max, { history }) => {
+    const last = history.at(-1)?.month ?? '';
+    return last > max ? last : max;
+  }, '');
+
+// Every configured industry needs enough plausible months, or nothing is written
+const validate = (series: Series[], [min, max]: [number, number]): void => {
+  for (const { industry, history } of series) {
+    if (history.length < MIN_MONTHS) {
+      throw new Error(`${industry.tag} has ${history.length} months (need ${MIN_MONTHS}).`);
     }
-    throw e;
-  }
-};
-
-// ofetch embeds the full request URL -- including the app_id/app_key query
-// params, since that's how Adzuna's API accepts credentials -- in its thrown
-// error message (confirmed live: a real 503 error read
-// "...?app_id=<real id>&app_key=<real key>&category=...: 503 Service
-// Temporarily Unavailable"). That message ends up in the admin endpoint's
-// response, the cron's console.error log, and the Resend summary email --
-// none of which should carry live API credentials. Strip them before this
-// value goes anywhere.
-const redactAdzunaCredentials = (message: string): string =>
-  message.replace(/\b(app_id|app_key)=[^&"]+/g, '$1=REDACTED');
-
-// One call per country (not per category) to resolve human-readable labels
-// (e.g. "IT Jobs" for "it-jobs") for the UI's toggle pills and chart legend
-// -- and, since this is Adzuna's own authoritative category taxonomy for the
-// country, this Map's keys are also the set of categories runIndustryTrendsSync
-// syncs (see below). A failure here must propagate rather than being
-// swallowed into an empty Map: an empty Map used to only cost display
-// labels, but now it would silently skip every category for this country.
-const fetchCategoryLabels = async (
-  country: string,
-  appId: string,
-  appKey: string
-): Promise<Map<string, string>> => {
-  const raw = await fetchWithRetry<AdzunaCategoriesResponse>(
-    `https://api.adzuna.com/v1/api/jobs/${country}/categories`,
-    { app_id: appId, app_key: appKey, 'content-type': 'application/json' }
-  );
-  const labels = new Map<string, string>();
-  for (const entry of raw?.results || []) {
-    // A missing `label` still gets a Map entry (falling back to the tag
-    // itself) because this Map's keys now drive which categories get
-    // synced -- dropping the entry here would silently skip syncing a
-    // real category just because Adzuna didn't send a display label for it.
-    if (entry.tag) {
-      labels.set(entry.tag, entry.label || entry.tag);
-    }
-  }
-  return labels;
-};
-
-const syncOne = async (
-  pair: { categoryTag: string; country: string },
-  months: number,
-  appId: string,
-  appKey: string,
-  categoryLabels: Map<string, string>,
-  lookupCount: number,
-  now: Date
-): Promise<SyncOutcome> => {
-  const { categoryTag, country } = pair;
-  const label = categoryLabels.get(categoryTag) || categoryTag;
-  const db = useAdminFirestore();
-  const docRef = db.collection('adzuna_industry_trends').doc(`${country}_${categoryTag}`);
-
-  try {
-    if (months < 12) {
-      // Monthly delta only (never the one-time backfill): skip the Adzuna
-      // call entirely if the stored doc already has the most recent complete
-      // month -- conserves Adzuna's 2,500 calls/month cap on repeat runs
-      // within the same publish cycle, since a full sync costs ~20-25 calls
-      // regardless of whether the underlying data actually changed. Still
-      // refresh lookupCount via a Firestore-only write, since that costs
-      // zero Adzuna quota and keeps the "top 10 by activity" ranking current.
-      const expectedMonth = lastCompleteMonth(now);
-      const existingSnap = await docRef.get();
-      const existingHistory = (existingSnap.data()?.history as HistoryPoint[]) || [];
-      if (existingHistory.some((point) => point.month === expectedMonth)) {
-        await docRef.set({ lookupCount, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-        return { categoryTag, country, status: 'ok', label, skipped: true };
-      }
-    }
-
-    const raw = await fetchWithRetry<AdzunaHistoryResponse>(
-      `https://api.adzuna.com/v1/api/jobs/${country}/history`,
-      {
-        app_id: appId,
-        app_key: appKey,
-        category: categoryTag,
-        months,
-        'content-type': 'application/json'
-      }
-    );
-
-    const formatted = formatHistoryMonths(raw?.month || {});
-    if (formatted.length === 0) {
-      return { categoryTag, country, status: 'ok', label };
-    }
-
-    if (months >= 12) {
-      // Backfill: replace the stored history wholesale with the fresh window.
-      await docRef.set(
-        {
-          country,
-          categoryTag,
-          label,
-          history: formatted,
-          lookupCount,
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        { merge: true }
+    const bad = history.find(({ average }) => average < min || average > max);
+    if (bad) {
+      throw new Error(
+        `${industry.tag} ${bad.month} value ${bad.average} is outside ${min}–${max}.`
       );
-    } else {
-      // Monthly delta: merge the new point(s) into existing history, de-duped by month.
-      await db.runTransaction(async (tx) => {
-        const snap = await tx.get(docRef);
-        const existing = (snap.data()?.history as HistoryPoint[]) || [];
-        const merged = new Map(existing.map((point) => [point.month, point.average]));
-        for (const point of formatted) {
-          merged.set(point.month, point.average);
-        }
-        tx.set(
-          docRef,
-          {
-            country,
-            categoryTag,
-            label,
-            history: formatHistoryMonths(Object.fromEntries(merged)),
-            lookupCount,
-            updatedAt: FieldValue.serverTimestamp()
-          },
-          { merge: true }
-        );
+    }
+  }
+};
+
+// ---------- UK: ONS AWE ----------
+
+/** The current workbook link on an ONS dataset page (`.xls` today, `.xlsx` as ONS migrates). */
+export const findOnsWorkbookLink = (html: string): string => {
+  const href = /href="(\/file\?uri=[^"]*\/current\/[^"]+\.xlsx?)"/i.exec(html)?.[1];
+  if (!href) {
+    throw new Error('No workbook link found on the ONS dataset page.');
+  }
+  return `${ONS_ORIGIN}${href}`;
+};
+
+/** CDID → `YYYY-MM` → weekly £ from a workbook's monthly-figures sheet. */
+export const parseOnsWorkbook = (
+  data: ArrayBuffer,
+  sheetPattern: RegExp
+): Map<string, Map<string, number>> => {
+  const workbook = XLSX.read(data, { type: 'array', cellFormula: false, cellHTML: false });
+  const sheetName = workbook.SheetNames.find((name) => sheetPattern.test(name));
+  if (!sheetName) {
+    throw new Error('ONS workbook has no monthly figures sheet.');
+  }
+  const rows = XLSX.utils.sheet_to_json<Cell[]>(workbook.Sheets[sheetName]!, { header: 1 });
+  const header = rows.find((row) => String(row?.[0] ?? '').trim() === 'CDID');
+  if (!header) {
+    throw new Error('ONS workbook has no CDID row.');
+  }
+
+  const columns = new Map<string, Map<string, number>>();
+  header.forEach((cdid, i) => {
+    if (i > 0 && typeof cdid === 'string' && cdid.trim()) {
+      columns.set(cdid.trim(), new Map());
+    }
+  });
+  const cdids = header.map((cdid) => (typeof cdid === 'string' ? cdid.trim() : ''));
+
+  for (const row of rows) {
+    const label = ONS_MONTH_LABEL.exec(String(row?.[0] ?? '').trim());
+    const monthIndex = label ? MONTHS.indexOf(label[2]!) : -1;
+    if (!label || monthIndex === -1) {
+      continue;
+    }
+    const month = toMonth(label[1]!, monthIndex);
+    row.forEach((value, i) => {
+      if (i > 0 && typeof value === 'number' && Number.isFinite(value)) {
+        columns.get(cdids[i]!)?.set(month, value);
+      }
+    });
+  }
+  return columns;
+};
+
+const column = (columns: Map<string, Map<string, number>>, cdid: string): Map<string, number> => {
+  const values = columns.get(cdid);
+  if (!values) {
+    throw new Error(`ONS workbook is missing CDID ${cdid}.`);
+  }
+  return values;
+};
+
+/** Regular pay (AWE − bonuses − arrears) × 52, newest 36 months, per UK industry. */
+export const buildUkSeries = (
+  workbooks: Record<'earn03' | 'earn02', Map<string, Map<string, number>>>
+): Series[] =>
+  getIndustriesForCountry('gb').map((industry) => {
+    const { aweCdid, bonusCdid, arrearsCdid, workbook } = industry.uk!;
+    const columns = workbooks[workbook];
+    const [awe, bonus, arrears] = [aweCdid, bonusCdid, arrearsCdid].map((cdid) =>
+      column(columns, cdid)
+    ) as [Map<string, number>, Map<string, number>, Map<string, number>];
+
+    const history = [...awe]
+      .filter(([month]) => bonus.has(month) && arrears.has(month))
+      .map(([month, weekly]) => ({
+        month,
+        average: Math.round((weekly - bonus.get(month)! - arrears.get(month)!) * WEEKS_PER_YEAR)
+      }))
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .slice(-HISTORY_MONTHS);
+    return { industry, history };
+  });
+
+const fetchOnsWorkbook = async (
+  name: 'earn03' | 'earn02'
+): Promise<Map<string, Map<string, number>>> => {
+  const link = findOnsWorkbookLink(await $fetch<string>(ONS_PAGES[name], { responseType: 'text' }));
+  return parseOnsWorkbook(
+    await $fetch<ArrayBuffer>(link, { responseType: 'arrayBuffer' }),
+    ONS_SHEETS[name]
+  );
+};
+
+const fetchUkSeries = async (): Promise<Series[]> => {
+  const [earn03, earn02] = await Promise.all([
+    fetchOnsWorkbook('earn03'),
+    fetchOnsWorkbook('earn02')
+  ]);
+  const series = buildUkSeries({ earn03, earn02 });
+  validate(series, UK_RANGE);
+  return series;
+};
+
+// ---------- US: BLS CES ----------
+
+type BlsResponse = {
+  status?: string;
+  message?: string[];
+  Results?: {
+    series?: { seriesID?: string; data?: { year?: string; period?: string; value?: string }[] }[];
+  };
+};
+
+/** Weekly $ × 52 per configured CES series, newest 36 months. Throws on any missing series. */
+export const parseBlsResponse = (response: BlsResponse): Series[] => {
+  if (response.status !== 'REQUEST_SUCCEEDED') {
+    throw new Error(
+      `BLS request failed: ${response.status ?? 'no status'} ${(response.message ?? []).join(' ')}`.trim()
+    );
+  }
+  const byId = new Map((response.Results?.series ?? []).map((s) => [s.seriesID, s.data ?? []]));
+
+  const series = getIndustriesForCountry('us').map((industry) => {
+    const id = industry.us!.cesSeriesId;
+    // BLS answers REQUEST_SUCCEEDED and just omits a series ID it doesn't know
+    const data = byId.get(id);
+    if (!data) {
+      throw new Error(`BLS response is missing series ${id}.`);
+    }
+    const history = data
+      .map(({ year, period, value }) => {
+        const monthIndex = /^M(0[1-9]|1[0-2])$/.test(period ?? '')
+          ? Number(period!.slice(1)) - 1
+          : -1;
+        const weekly = Number.parseFloat(value ?? '');
+        return monthIndex === -1 || !year || !Number.isFinite(weekly)
+          ? null
+          : { month: toMonth(year, monthIndex), average: Math.round(weekly * WEEKS_PER_YEAR) };
+      })
+      .filter((point): point is HistoryPoint => point !== null)
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .slice(-HISTORY_MONTHS);
+    return { industry, history };
+  });
+  validate(series, US_RANGE);
+  return series;
+};
+
+const fetchUsSeries = async (now: Date): Promise<Series[]> => {
+  const { blsApiKey } = useRuntimeConfig();
+  if (!blsApiKey) {
+    throw new Error('BLS API key is not configured.');
+  }
+  const year = now.getUTCFullYear();
+  const response = await $fetch<BlsResponse>(BLS_URL, {
+    method: 'POST',
+    body: {
+      seriesid: getIndustriesForCountry('us').map((industry) => industry.us!.cesSeriesId),
+      startyear: String(year - 3),
+      endyear: String(year),
+      registrationkey: blsApiKey
+    }
+  });
+  return parseBlsResponse(response);
+};
+
+// ---------- Shared ----------
+
+const SOURCES = {
+  gb: { source: 'ons_awe', seasonallyAdjusted: false },
+  us: { source: 'bls_ces', seasonallyAdjusted: true }
+} as const;
+
+/**
+ * market_jobs_cache docs per industry for one country: distinct searches (title, location,
+ * type, contract), not raw search volume. Drives the chart's default industries.
+ */
+export const countCategoryLookups = (
+  docs: { categoryTag?: string; searchParams?: { country?: string } }[],
+  country: IndustryCountry
+): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const { categoryTag, searchParams } of docs) {
+    const docCountry = searchParams?.country?.toLowerCase();
+    if (categoryTag && categoryTag !== 'unknown' && docCountry === country) {
+      counts.set(categoryTag, (counts.get(categoryTag) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
+const syncCountry = async (
+  country: IndustryCountry,
+  fetchSeries: () => Promise<Series[]>,
+  lookups: () => Promise<Map<string, number>>,
+  { force = false, now = new Date() }: SyncOptions
+): Promise<SourceResult> => {
+  const db = useAdminFirestore();
+  const metaRef = db.collection(TRENDS_META_COLLECTION).doc(country);
+  try {
+    const series = await fetchSeries();
+    const latestMonth = newestMonth(series);
+    const meta = (await metaRef.get()).data();
+
+    if (!force && meta?.latestMonth === latestMonth && meta?.industryCount === series.length) {
+      await metaRef.set({ lastCheckedAt: now, lastError: null }, { merge: true });
+      return { country, status: 'ok', skipped: true, latestMonth, industryCount: series.length };
+    }
+
+    const counts = await lookups();
+    const batch = db.batch();
+    for (const { industry, history } of series) {
+      batch.set(db.collection(TRENDS_COLLECTION).doc(`${country}_${industry.tag}`), {
+        country,
+        categoryTag: industry.tag,
+        label: industry.label,
+        ...(country === 'gb'
+          ? { sicSection: industry.uk!.sicSection }
+          : { naicsLabel: industry.us!.naicsLabel }),
+        history,
+        lookupCount: counts.get(industry.tag) ?? 0,
+        updatedAt: now
       });
     }
-
-    const latest = formatted.at(-1)!;
-    return {
-      categoryTag,
+    batch.set(metaRef, {
+      ...SOURCES[country],
       country,
-      status: 'ok',
-      label,
-      latestMonth: latest.month,
-      latestAverage: latest.average
-    };
-  } catch (e) {
-    return {
-      categoryTag,
-      country,
-      status: 'error',
-      error: e instanceof Error ? redactAdzunaCredentials(e.message) : 'Unknown error',
-      label
-    };
+      latestMonth,
+      industryCount: series.length,
+      lastSyncedAt: now,
+      lastCheckedAt: now,
+      lastError: null
+    });
+    await batch.commit();
+    return { country, status: 'ok', skipped: false, latestMonth, industryCount: series.length };
+  } catch (error) {
+    const message = errorMessage(error);
+    try {
+      await metaRef.set({ lastError: message, lastCheckedAt: now }, { merge: true });
+    } catch (writeError) {
+      // eslint-disable-next-line no-console -- the run still reports the source failure
+      console.error(
+        `[industry-trends] could not record the ${country} failure:`,
+        errorMessage(writeError)
+      );
+    }
+    return { country, status: 'error', error: message };
   }
+};
+
+// Read lazily, once per run, and only when a country has something to write
+const lookupLoader = (): ((country: IndustryCountry) => Promise<Map<string, number>>) => {
+  let docs: Promise<{ categoryTag?: string; searchParams?: { country?: string } }[]> | undefined;
+  return async (country) => {
+    docs ??= useAdminFirestore()
+      .collection(MARKET_JOBS_CACHE)
+      .select('categoryTag', 'searchParams')
+      .get()
+      .then((snap) => snap.docs.map((doc) => doc.data()));
+    return countCategoryLookups(await docs, country);
+  };
+};
+
+const usFetcher = (options: SyncOptions) => (): Promise<Series[]> =>
+  fetchUsSeries(options.now ?? new Date());
+
+export const syncUkIndustryTrends = (options: SyncOptions = {}): Promise<SourceResult> => {
+  const lookups = lookupLoader();
+  return syncCountry('gb', fetchUkSeries, () => lookups('gb'), options);
+};
+
+export const syncUsIndustryTrends = (options: SyncOptions = {}): Promise<SourceResult> => {
+  const lookups = lookupLoader();
+  return syncCountry('us', usFetcher(options), () => lookups('us'), options);
 };
 
 /**
- * Runs the industry-trends sync: for each tracked country, fetches Adzuna's
- * full category taxonomy and syncs every category it returns -- unconditionally,
- * independent of real search-cache traffic -- via Adzuna's /history endpoint,
- * writing results to adzuna_industry_trends. Paced to stay under Adzuna's
- * 25 req/min limit. Shared by both the admin-triggered endpoint and the
- * monthly cron. `now` defaults to the real current time; callers only
- * override it in tests.
+ * Both countries, independently (design D3's allSettled semantics): each sync catches its own
+ * failure and reports it as a result, so one failing never stops or rolls back the other. Shared
+ * by the daily cron and the admin button.
  */
 export const runIndustryTrendsSync = async (
-  months: number,
-  now: Date = new Date()
-): Promise<SyncSummary> => {
-  const config = useRuntimeConfig();
-  const appId = config.adzunaAppId;
-  const appKey = config.adzunaAppKey;
+  options: SyncOptions = {}
+): Promise<IndustryTrendsSyncSummary> => {
+  const lookups = lookupLoader();
+  const results = await Promise.all([
+    syncCountry('gb', fetchUkSeries, () => lookups('gb'), options),
+    syncCountry('us', usFetcher(options), () => lookups('us'), options)
+  ]);
 
-  if (!appId || !appKey) {
-    throw createError({ statusCode: 500, statusMessage: 'Market data service is misconfigured.' });
-  }
-
-  const db = useAdminFirestore();
-  const cacheSnap = await db
-    .collection('adzuna_jobs_cache')
-    .select('categoryTag', 'searchParams')
-    .get();
-
-  // Still read for lookupCount only (the frontend's default-selected-industries
-  // ranking) -- no longer used to decide which categories get synced.
-  const cacheDocs = cacheSnap.docs.map((doc) => doc.data());
-
-  const pairs: { categoryTag: string; country: string }[] = [];
-  const labelsByCountry = new Map<string, Map<string, string>>();
-  const lookupCountsByCountry = new Map<string, Map<string, number>>();
-  const results: SyncOutcome[] = [];
-
-  for (const country of TRACKED_COUNTRIES) {
-    lookupCountsByCountry.set(country, countCategoryLookups(cacheDocs, country));
-
-    let categoryLabels: Map<string, string>;
+  const wrote = results.some((result) => result.status === 'ok' && !result.skipped);
+  if (wrote) {
     try {
-      categoryLabels = await fetchCategoryLabels(country, appId, appKey);
-    } catch (e) {
-      // A categories-fetch failure must be a visible failure, not a silent
-      // "zero categories to sync" success -- that's exactly the kind of
-      // silent staleness this sync was redesigned to eliminate, just moved
-      // up one level. The other tracked country still proceeds normally.
-      results.push({
-        categoryTag: 'categories-fetch',
-        country,
-        status: 'error',
-        label: 'Category Taxonomy',
-        error: e instanceof Error ? redactAdzunaCredentials(e.message) : 'Unknown error'
-      });
-      continue;
-    }
-
-    if (categoryLabels.size === 0) {
-      // A 200 response with zero categories is itself an unexpected upstream
-      // condition in production (each tracked country has ~27 categories) --
-      // treat it the same as a fetch failure instead of silently reporting
-      // 0 synced/0 failed for this country, which would look identical to a
-      // quiet, successful "nothing changed" run.
-      results.push({
-        categoryTag: 'categories-fetch',
-        country,
-        status: 'error',
-        label: 'Category Taxonomy',
-        error: 'Adzuna categories response contained zero results.'
-      });
-      continue;
-    }
-
-    labelsByCountry.set(country, categoryLabels);
-    for (const categoryTag of categoryLabels.keys()) {
-      pairs.push({ categoryTag, country });
+      // Otherwise the public endpoint serves its pre-sync snapshot for up to 24h
+      await invalidateIndustryTrendsCache();
+    } catch (error) {
+      // eslint-disable-next-line no-console -- the data is written; a stale cache self-heals
+      console.error('[industry-trends] cache invalidation failed:', errorMessage(error));
     }
   }
-
-  const batches = chunkForRateLimit(pairs, RATE_LIMIT_PER_MINUTE);
-
-  for (let i = 0; i < batches.length; i++) {
-    const batchStart = Date.now();
-    const batchResults = await Promise.all(
-      batches[i]!.map((pair) =>
-        syncOne(
-          pair,
-          months,
-          appId,
-          appKey,
-          labelsByCountry.get(pair.country) || new Map(),
-          lookupCountsByCountry.get(pair.country)?.get(pair.categoryTag) ?? 0,
-          now
-        )
-      )
-    );
-    results.push(...batchResults);
-
-    // A batch that skipped the Adzuna call for every pair (all already fresh
-    // for this delta -- see the pre-check in syncOne) consumed zero quota, so
-    // there's nothing to pace against. Sleeping a full rate-limit window
-    // anyway would turn an all-skipped repeat run into a multi-minute no-op.
-    const madeNoAdzunaCalls = batchResults.every((r) => r.skipped === true);
-    const isLastBatch = i === batches.length - 1;
-    if (!isLastBatch && !madeNoAdzunaCalls) {
-      const elapsed = Date.now() - batchStart;
-      const remaining = RATE_LIMIT_WINDOW_MS - elapsed;
-      if (remaining > 0) {
-        await new Promise((resolve) => setTimeout(resolve, remaining));
-      }
-    }
-  }
-
-  const failed = results.filter((r) => r.status === 'error');
-
-  try {
-    // Without this, the public endpoint keeps serving its pre-sync snapshot
-    // for up to its own 24h cache window regardless of how fresh Firestore
-    // now is (confirmed live: a successful sync updated Firestore but
-    // /api/market-data/industry-trends kept returning stale data until this
-    // was added). Best-effort: a cache-invalidation failure shouldn't mask
-    // an otherwise-successful sync that already wrote real data.
-    await invalidateIndustryTrendsCache();
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to invalidate industry-trends cache after sync', e);
-  }
-
-  return {
-    success: true,
-    months,
-    synced: results.length - failed.length,
-    failed: failed.length,
-    results
-  };
+  return { results, wrote, failed: results.filter((result) => result.status === 'error').length };
 };

@@ -30,7 +30,7 @@ export const calculateUKBenchmarkScore = (ctx: EngineContext): BenchmarkResult =
   // MACRO: Always national
   const macroPercentile = calculatePercentile(userSalary, macroNationalData);
 
-  // LIVE: Real-time Adzuna data
+  // LIVE: Real-time job-board data (Reed)
   const livePercentile = calculateLivePercentile(
     userSalary,
     liveBuckets,

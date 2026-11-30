@@ -1,3 +1,4 @@
+import type { SocIndustry } from '~~/shared/utils/socIndustryMap';
 // Types for the server-side benchmark engine (openspec server-side-mca-engine). The engine assembles
 // the scorers' EngineContext in one place so the results page and the API can't drift apart.
 import type { BenchmarkResult, HistogramBucket, PercentileData } from '~~/shared/utils/types';
@@ -33,7 +34,12 @@ export type RoleResolution = {
   method: ResolutionMethod;
   confidence: number;
   alternatives: RoleAlternative[];
+  /** The industry most of the occupation's workers are in (openspec remove-adzuna-official-industry-trends, design D4). */
+  industry: SocIndustry | null;
 };
+
+/** A resolution tier's match, before its industry is looked up. */
+export type RoleMatch = Omit<RoleResolution, 'industry'>;
 
 export type ResolveRoleInput = {
   country: EngineCountry;
@@ -77,7 +83,7 @@ export type LiveTier = {
   buckets: HistogramBucket[];
   provider: MarketDataProvider;
   count: number;
-  /** Null until `/api/market-data/salary` returns a mean (remove-adzuna-official-industry-trends). */
+  /** Null when `/api/market-data/salary` returned no mean (e.g. a cached doc written before it did). */
   mean: number | null;
 };
 

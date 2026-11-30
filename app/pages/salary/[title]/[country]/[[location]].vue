@@ -22,7 +22,7 @@
     </div>
 
     <LazySectionNoData
-      v-if="!pending && !adzunaLoading && !hasGovernmentData && !hasJobsData"
+      v-if="!pending && !marketLoading && !hasGovernmentData && !hasJobsData"
       :title="displayTitle"
       :location="location"
       :country="country"
@@ -74,20 +74,20 @@
         </div>
       </div>
 
-      <!-- 4. Market Data (Adzuna distribution + Government benchmark) -->
+      <!-- 4. Market Data (live listings distribution + Government benchmark) -->
       <div class="flex flex-col md:flex-row gap-6 w-full">
-        <div v-if="hasJobsData" class="flex flex-col flex-1 min-w-0 gap-3 adzuna-section">
-          <LazySectionAdzunaComparison
+        <div v-if="hasJobsData" class="flex flex-col flex-1 min-w-0 gap-3 market-section">
+          <LazySectionMarketComparison
             class="flex-1"
             :buckets="histogramBuckets"
             :histogram-range="histogramRange"
             :histogram-max-count="histogramMaxCount"
             :histogram-total-count="histogramTotalCount"
-            :is-underpaid="isUnderpaidAdzuna(userSalary)"
+            :is-underpaid="isUnderpaidMarket(userSalary)"
             :currency-symbol="currencySymbol"
             :average-salary="meanSalary"
             :current-salary="userSalary"
-            :loading="adzunaLoading"
+            :loading="marketLoading"
             :country="country"
             :location="location"
             :display-title="displayTitle"
@@ -134,25 +134,13 @@
       <div v-if="jobListings.length" class="w-full flex flex-col gap-3 min-w-0">
         <h3 class="relative text-xl md:text-2xl text-slate-900 font-bold sm:whitespace-nowrap px-1">
           <a
-            :href="
-              dataProvider === 'reed'
-                ? 'https://www.reed.co.uk'
-                : dataProvider === 'jooble'
-                  ? 'https://jooble.org'
-                  : $t(`sections.jobs.href.${country.toLowerCase()}`)
-            "
+            :href="PROVIDER_ATTRIBUTION[dataProvider].href"
             target="_blank"
             rel="noopener noreferrer"
             class="text-primary-500 hover:text-primary-700 transition-colors duration-500 ease-in-out"
             >{{ $t('sections.jobs.jobs') }}</a
           >
-          {{
-            dataProvider === 'reed'
-              ? $t('sections.jobs.by-reed')
-              : dataProvider === 'jooble'
-                ? $t('sections.jobs.by-jooble')
-                : $t('sections.jobs.by-adzuna')
-          }}
+          {{ $t(PROVIDER_ATTRIBUTION[dataProvider].labelKey) }}
         </h3>
 
         <span class="text-slate-500 text-2xs uppercase">
@@ -169,24 +157,11 @@
               :market-average="marketAverage"
               :currency-symbol="currencySymbol" />
             <SectionJoobleJobListing
-              v-else-if="dataProvider === 'jooble'"
+              v-else
               :listing="listing"
               :user-salary="userSalary"
               :market-average="marketAverage"
               :currency-symbol="currencySymbol" />
-            <AmICardRole
-              v-else
-              :title="listing.title"
-              :company="listing.company.display_name"
-              :contract="listing.contract_type"
-              :schedule="listing.contract_time"
-              :location="listing.location.display_name"
-              :salary-min="listing.salary_min"
-              :salary-max="listing.salary_max"
-              :user-salary="userSalary"
-              :market-average="marketAverage"
-              :currency-symbol="currencySymbol"
-              :url="listing.redirect_url" />
           </div>
         </AmICarousel>
 
@@ -247,7 +222,7 @@
     </div>
 
     <ClientOnly>
-      <AmILoader v-if="pending || adzunaLoading" :message="$t('common.searching')" />
+      <AmILoader v-if="pending || marketLoading" :message="$t('common.searching')" />
     </ClientOnly>
 
     <!-- Exclusive Recruiter Floating Button -->
@@ -275,6 +250,7 @@
 
 <script setup lang="ts">
 import { countryOrigin } from '~~/shared/utils/hostRouting';
+import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { Info } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { calculateSalaryVerdict } from '~~/shared/utils/verdict';
@@ -286,7 +262,7 @@ const { t } = useI18n();
 // 🚀 Inject the Engine
 const {
   pending,
-  adzunaLoading,
+  marketLoading,
   resolving,
   showUserSelection,
   userSalary,
@@ -319,7 +295,7 @@ const {
   jobsCount,
   dataProvider,
   handleAmbiguitySelect,
-  isUnderpaidAdzuna
+  isUnderpaidMarket
 } = await useLocationEngine();
 
 const { recruiterCards } = await useRecruiterCards(
@@ -382,7 +358,7 @@ const {
   country,
   verdict: affiliateVerdict,
   isSettled: () =>
-    !pending.value && !adzunaLoading.value && !resolving.value && !showUserSelection.value,
+    !pending.value && !marketLoading.value && !resolving.value && !showUserSelection.value,
   hasResults: () => hasGovernmentData.value || hasJobsData.value,
   hasRecruiters: () => Boolean(hasRecruiters.value)
 });
@@ -402,9 +378,9 @@ const currentSearchId = useState<string>('currentSearchId');
 const { updateSearchLog } = useUserLogging();
 
 watch(
-  [pending, adzunaLoading, currentSearchId],
+  [pending, marketLoading, currentSearchId],
   () => {
-    if (pending.value || adzunaLoading.value) {
+    if (pending.value || marketLoading.value) {
       return;
     }
     if (!currentSearchId.value) {
@@ -468,7 +444,7 @@ useSeoMeta({
   robots: () => {
     if (
       !resolving.value &&
-      !adzunaLoading.value &&
+      !marketLoading.value &&
       !hasGovernmentData.value &&
       !hasJobsData.value
     ) {

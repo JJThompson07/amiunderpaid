@@ -57,7 +57,6 @@ service cloud.firestore {
       allow read: if true; // rendered on public salary pages
       allow write: if isOwner(uid) || isAdmin();
     }
-    match /adzuna_categories/{id} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     match /job_titles/{id}        { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     match /user_sessions/{id}     { allow read: if isAdmin();         allow write: if false; }
     match /search_history/{id}    { allow read, write: if false; }    // server-only
@@ -71,5 +70,17 @@ service cloud.firestore {
     match /uk_regional_occupation_benchmarks/{id} { allow read, write: if false; }
     match /uk_economic_indicators/{id}            { allow read, write: if false; }
     match /uk_rents/{id}                          { allow read, write: if false; }
+
+    // Live-provider caches and official industry trends (openspec
+    // remove-adzuna-official-industry-trends): server-only, read through the API
+    match /market_jobs_cache/{id}                 { allow read, write: if false; }
+    match /market_distribution_cache/{id}         { allow read, write: if false; }
+    match /industry_trends/{id}                   { allow read, write: if false; }
+    match /industry_trends_meta/{id}              { allow read, write: if false; }
+    // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
+    match /adzuna_categories/{id}                 { allow read, write: if false; }
+    match /adzuna_industry_trends/{id}            { allow read, write: if false; }
+    match /adzuna_jobs_cache/{id}                 { allow read, write: if false; }
+    match /adzuna_distribution_cache/{id}         { allow read, write: if false; }
   }
 }

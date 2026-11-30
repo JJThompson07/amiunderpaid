@@ -1,5 +1,5 @@
 import type { ComputedRef, Ref } from 'vue';
-import { sanitizeAdzunaData } from '~~/shared/utils/sanitize';
+import { sanitizeMarketData } from '~~/shared/utils/sanitize';
 import type {
   JobCategoryEntry,
   JobListing,
@@ -23,9 +23,8 @@ export type {
  * useJobs Composable
  *
  * Fetches market data (jobs, salaries, categories) from our Nuxt API endpoints.
- * Note: Our backend acts as an API gateway. It natively queries Adzuna but will
- * seamlessly fall back to Reed if Adzuna hits a rate limit (429 Error). The client
- * remains completely agnostic to which provider was used.
+ * Note: Our backend acts as an API gateway: Reed serves UK searches and Jooble US
+ * ones, and the response says which. The client never calls a provider directly.
  */
 export type UseJobsReturn = {
   distributionData: Ref<SalaryDistributionResponse | null>;
@@ -71,6 +70,12 @@ export const useJobs = (): UseJobsReturn => {
   const cachedGovIdCode = useState<string | undefined>(
     'market_data_cached_gov_id',
     () => undefined
+  );
+  // The provider a response from the last searched country would carry, for
+  // when the response itself doesn't say (or there's no response yet).
+  const defaultProvider = useState<MarketDataProvider>(
+    'market_data_default_provider',
+    () => 'reed'
   );
 
   const meanSalary = computed<number>(() => jobsData.value?.mean || 0);
@@ -125,6 +130,7 @@ export const useJobs = (): UseJobsReturn => {
   ): Promise<void> => {
     activeRequests.value++;
     cachedGovIdCode.value = undefined;
+    defaultProvider.value = ['usa', 'us'].includes(country.toLowerCase()) ? 'jooble' : 'reed';
 
     // Wipe the underlying distribution state so computed properties reset
     distributionData.value = null;
@@ -155,12 +161,12 @@ export const useJobs = (): UseJobsReturn => {
         cachedGovIdCode.value = String(rawData.gov_id_code).trim();
       }
 
-      jobsData.value = sanitizeAdzunaData({
+      jobsData.value = sanitizeMarketData({
         mean: rawData.mean,
         count: rawData.count,
         results: rawData.results,
         similarResults: rawData.similarResults,
-        provider: rawData.provider || 'adzuna'
+        provider: rawData.provider || defaultProvider.value
       });
     } catch {
       jobsData.value = null;
@@ -178,7 +184,7 @@ export const useJobs = (): UseJobsReturn => {
         { params: { country: countryCode } }
       );
 
-      const sanitized = sanitizeAdzunaData(response);
+      const sanitized = sanitizeMarketData(response);
       categories.value = sanitized.results || [];
     } catch {
       categories.value = [];
@@ -193,7 +199,7 @@ export const useJobs = (): UseJobsReturn => {
   };
 
   const dataProvider = computed<MarketDataProvider>(
-    () => jobsData.value?.provider || distributionData.value?.provider || 'adzuna'
+    () => jobsData.value?.provider || distributionData.value?.provider || defaultProvider.value
   );
 
   return {

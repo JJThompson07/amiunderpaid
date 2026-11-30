@@ -31,7 +31,7 @@ const mockJobs = {
   hasJobsData: { value: false },
   hasSimilarJobsData: { value: false },
   meanSalary: { value: 0 },
-  dataProvider: { value: 'adzuna' },
+  dataProvider: { value: 'jooble' },
   loading: { value: false }
 };
 vi.stubGlobal('useJobs', () => mockJobs);
@@ -263,12 +263,30 @@ describe('useJobSearchEngine', () => {
     expect(engine.jobsCount.value).toBe(3);
   });
 
-  it('derives adzunaCategory from the first exact-match result', async () => {
-    mockJobs.jobsData.value = { results: [{ id: 1, category: { label: 'IT Jobs' } }] };
+  it('takes adzunaCategory from the selected ?category= industry', async () => {
+    mockRoute.query = { category: 'it-jobs' };
 
     const engine = await useJobSearchEngine();
 
-    expect(engine.adzunaCategory.value).toBe('IT Jobs');
+    expect(engine.adzunaCategory.value).toBe('IT & Communications');
+  });
+
+  it('has no industry without a category, whatever the listings are tagged', async () => {
+    mockJobs.jobsData.value = { results: [{ id: 1, category: { label: 'Unknown' } }] };
+    mockJobs.similarJobsData.value = [{ id: 2, category: { label: 'IT Jobs' } }];
+
+    const engine = await useJobSearchEngine();
+
+    expect(engine.adzunaCategory.value).toBeNull();
+  });
+
+  it('has no industry for a retired or unknown category tag', async () => {
+    mockRoute.query = { category: 'sales-jobs' };
+    mockJobs.jobsData.value = { results: [{ id: 1, category: { label: 'Unknown' } }] };
+
+    const engine = await useJobSearchEngine();
+
+    expect(engine.adzunaCategory.value).toBeNull();
   });
 
   it('navigates with an updated sort query param when sortMode changes', async () => {

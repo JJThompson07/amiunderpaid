@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeAdzunaData, sanitizeUrl } from '../sanitize';
+import { redactCredentials, sanitizeMarketData, sanitizeUrl } from '../sanitize';
 
-describe('sanitizeAdzunaData', () => {
+describe('sanitizeMarketData', () => {
   it('returns primitive values as is', () => {
-    expect(sanitizeAdzunaData(null)).toBe(null);
-    expect(sanitizeAdzunaData('string')).toBe('string');
-    expect(sanitizeAdzunaData(123)).toBe(123);
-    expect(sanitizeAdzunaData(undefined)).toBe(undefined);
+    expect(sanitizeMarketData(null)).toBe(null);
+    expect(sanitizeMarketData('string')).toBe('string');
+    expect(sanitizeMarketData(123)).toBe(123);
+    expect(sanitizeMarketData(undefined)).toBe(undefined);
   });
 
   it('strips keys that both start AND end with __', () => {
@@ -16,17 +16,17 @@ describe('sanitizeAdzunaData', () => {
       __proto__: 'hacked',
       __id__: 42
     };
-    expect(sanitizeAdzunaData(input)).toEqual({ valid_key: 'value' });
+    expect(sanitizeMarketData(input)).toEqual({ valid_key: 'value' });
   });
 
   it('keeps keys that only start with __ (not a Firestore reserved key)', () => {
     const input = { __starts: 1, valid: 2 };
-    expect(sanitizeAdzunaData(input)).toEqual({ __starts: 1, valid: 2 });
+    expect(sanitizeMarketData(input)).toEqual({ __starts: 1, valid: 2 });
   });
 
   it('keeps keys that only end with __ (not a Firestore reserved key)', () => {
     const input = { ends__: 1, valid: 2 };
-    expect(sanitizeAdzunaData(input)).toEqual({ ends__: 1, valid: 2 });
+    expect(sanitizeMarketData(input)).toEqual({ ends__: 1, valid: 2 });
   });
 
   it('recursively strips invalid keys from nested objects', () => {
@@ -39,14 +39,14 @@ describe('sanitizeAdzunaData', () => {
         }
       }
     };
-    expect(sanitizeAdzunaData(input)).toEqual({
+    expect(sanitizeMarketData(input)).toEqual({
       level1: { level2: { good: 'good' } }
     });
   });
 
   it('recursively processes elements in an array', () => {
     const input = ['string', { __bad__: 1, good: 2 }, [{ __nested_bad__: 3, nested_good: 4 }]];
-    expect(sanitizeAdzunaData(input)).toEqual(['string', { good: 2 }, [{ nested_good: 4 }]]);
+    expect(sanitizeMarketData(input)).toEqual(['string', { good: 2 }, [{ nested_good: 4 }]]);
   });
 });
 
@@ -66,5 +66,37 @@ describe('sanitizeUrl', () => {
     expect(sanitizeUrl('not-a-url')).toBe('#');
     expect(sanitizeUrl(undefined)).toBe('#');
     expect(sanitizeUrl('')).toBe('#');
+  });
+});
+
+describe('redactCredentials', () => {
+  it.each(['app_id', 'app_key', 'api_key', 'registrationkey', 'token'])(
+    'redacts the %s query param',
+    (param) => {
+      const message = `[GET] "https://api.example.com/v1/search?q=nurse&${param}=s3cr3t&page=1": 429`;
+
+      const redacted = redactCredentials(message);
+
+      expect(redacted).not.toContain('s3cr3t');
+      expect(redacted).toContain(`${param}=REDACTED&page=1`);
+    }
+  );
+
+  it('redacts a Jooble key in the URL path', () => {
+    const message = '[POST] "https://jooble.org/api/abc-123-key": 403 Forbidden';
+
+    expect(redactCredentials(message)).toBe(
+      '[POST] "https://jooble.org/api/REDACTED": 403 Forbidden'
+    );
+  });
+
+  it('redacts every occurrence and matches the param name case-insensitively', () => {
+    const message = 'first ?TOKEN=one then &token=two';
+
+    expect(redactCredentials(message)).toBe('first ?TOKEN=REDACTED then &token=REDACTED');
+  });
+
+  it('leaves a message without credentials unchanged', () => {
+    expect(redactCredentials('fetch failed: ECONNRESET')).toBe('fetch failed: ECONNRESET');
   });
 });

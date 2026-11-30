@@ -1,127 +1,76 @@
+// Daily ONS + BLS industry earnings check (openspec remove-adzuna-official-industry-trends, design
+// D3). Triggered by Vercel Cron (vercel.json, 06:00 UTC) with CRON_SECRET, so it lives outside
+// /api/admin/. Most days neither source has a new month and the run only touches the meta docs;
+// the admin page runs the same sync through /api/admin/sync-trends.
 import { Resend } from 'resend';
 import { verifyCronSecret } from '../../utils/cronAuth';
 import { runIndustryTrendsSync } from '../../utils/industryTrendsSync';
-import type { SyncSummary } from '../../utils/industryTrendsSync';
+import type { IndustryTrendsSyncSummary, SourceResult } from '../../utils/industryTrendsSync';
 
 const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
 const ALERT_EMAIL_FROM = 'alerts@amiunderpaid.com';
 
-const formatSalary = (country: string, average: number): string =>
-  `${country === 'us' ? '$' : '£'}${Math.round(average).toLocaleString()}`;
+const LABELS = { gb: 'UK (ONS AWE)', us: 'US (BLS CES)' } as const;
 
-// Emails a summary on every run (success or failure), not just on failure --
-// this is the only unattended (no human watching) run of this sync (the
-// other caller, the admin-triggered endpoint, shows its response directly to
-// whoever clicked it), so a missing email is itself a signal that the cron
-// didn't run at all, rather than looking identical to a quiet successful
-// month.
-const sendSyncSummaryEmail = async (
+const describeResult = (result: SourceResult): string => {
+  if (result.status === 'error') {
+    return `- ${LABELS[result.country]}: FAILED, last good data kept. ${result.error}`;
+  }
+  return result.skipped
+    ? `- ${LABELS[result.country]}: no new month (latest ${result.latestMonth})`
+    : `- ${LABELS[result.country]}: updated to ${result.latestMonth} (${result.industryCount} industries)`;
+};
+
+// Only when something changed: a source wrote a new month or failed. A quiet day sends nothing,
+// so the daily schedule doesn't become daily noise.
+const sendSummaryEmail = async (
   resendApiKey: string | undefined,
-  summary: SyncSummary
+  summary: IndustryTrendsSyncSummary
 ): Promise<void> => {
   if (!resendApiKey) {
     // eslint-disable-next-line no-console
     console.error('🚨 No RESEND_API_KEY configured; industry-trends sync summary was not emailed.');
     return;
   }
-
-  const successes = summary.results.filter((r) => r.status === 'ok');
-  const failures = summary.results.filter((r) => r.status === 'error');
-
   const subject =
-    failures.length > 0
-      ? `⚠️ Industry trends sync: ${failures.length} failed, ${summary.synced} synced`
-      : `Industry trends sync: ${summary.synced} synced, 0 failed`;
-
-  const newDataLines = successes
-    .filter((r) => r.latestMonth && r.latestAverage !== undefined)
-    .map(
-      (r) =>
-        `- ${r.label} (${r.country}): ${formatSalary(r.country, r.latestAverage!)} for ${r.latestMonth}`
-    );
-
-  const failureLines = failures.map((r) => `- ${r.label} (${r.country}): ${r.error}`);
-
-  const text = [
-    `Monthly industry-trends sync completed.`,
-    `Synced: ${summary.synced}`,
-    `Failed: ${summary.failed}`,
-    ...(newDataLines.length > 0 ? ['', 'New data:', ...newDataLines] : []),
-    ...(failureLines.length > 0 ? ['', 'Failures:', ...failureLines] : [])
-  ].join('\n');
+    summary.failed > 0
+      ? `⚠️ Industry trends sync: ${summary.failed} of ${summary.results.length} sources failed`
+      : 'Industry trends sync: new data';
 
   try {
-    const resend = new Resend(resendApiKey);
-    await resend.emails.send({ from: ALERT_EMAIL_FROM, to: ALERT_EMAIL_TO, subject, text });
+    await new Resend(resendApiKey).emails.send({
+      from: ALERT_EMAIL_FROM,
+      to: ALERT_EMAIL_TO,
+      subject,
+      text: [
+        'Daily industry-trends sync completed.',
+        '',
+        ...summary.results.map(describeResult)
+      ].join('\n')
+    });
   } catch (emailError) {
-    // eslint-disable-next-line no-console
+    // eslint-disable-next-line no-console -- the sync itself succeeded or failed on its own
     console.error('Failed to send industry-trends sync summary email', emailError);
   }
 };
 
-const sendSyncCrashEmail = async (
-  resendApiKey: string | undefined,
-  error: unknown
-): Promise<void> => {
-  if (!resendApiKey) {
-    // eslint-disable-next-line no-console
-    console.error('🚨 No RESEND_API_KEY configured; industry-trends sync crash was not emailed.');
-    return;
-  }
-
-  try {
-    const resend = new Resend(resendApiKey);
-    await resend.emails.send({
-      from: ALERT_EMAIL_FROM,
-      to: ALERT_EMAIL_TO,
-      subject: '🚨 Industry trends sync crashed',
-      text: `The monthly industry-trends sync did not complete.\n\nError: ${error instanceof Error ? error.message : String(error)}`
-    });
-  } catch (emailError) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to send industry-trends sync crash email', emailError);
-  }
-};
-
-// Triggered by Vercel Cron (see vercel.json), which always sends GET and
-// carries no Firebase session -- so this route lives outside /api/admin/
-// (exempt from admin-guard.ts's blanket verifyAdmin check) and authenticates
-// via CRON_SECRET instead, matching Vercel's own documented pattern: Vercel
-// automatically sends the CRON_SECRET env var value as `Authorization: Bearer
-// <value>` when it invokes a cron job.
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (event): Promise<IndustryTrendsSyncSummary> => {
   verifyCronSecret(event);
   const config = useRuntimeConfig();
 
-  try {
-    // Monthly delta here, never a 12-month backfill -- the one-time historical
-    // backfill is a manual admin action via sync-trends.post.ts. Requesting
-    // months=1 from Adzuna's /history endpoint returns an empty {} every time
-    // (confirmed live against the real API) -- months=2 is the smallest value
-    // that actually returns data, so we ask for 2 and let syncOne's existing
-    // merge-by-month-key logic de-dupe the overlap with what's already stored.
-    const summary = await runIndustryTrendsSync(2);
-
-    if (summary.failed > 0) {
-      // This is the only record of a sync failure that the response body
-      // would otherwise silently carry -- Vercel Cron only checks the HTTP
-      // status (always 200 here) for its own success/failure indicator, so a
-      // run where every category fails would still show as "successful"
-      // there without this.
-      // eslint-disable-next-line no-console
-      console.error(
-        `🚨 Industry trends sync had ${summary.failed} failure(s)`,
-        summary.results.filter((r) => r.status === 'error')
-      );
-    }
-
-    await sendSyncSummaryEmail(config.resendApiKey, summary);
-
-    return summary;
-  } catch (error) {
+  const summary = await runIndustryTrendsSync({ force: false });
+  const outcome = summary.results.map(describeResult).join('\n');
+  if (summary.failed > 0) {
+    // Vercel Cron only sees the (200) status, so the failure has to be visible in the logs too
     // eslint-disable-next-line no-console
-    console.error('🚨 Industry trends sync crashed before completing', error);
-    await sendSyncCrashEmail(config.resendApiKey, error);
-    throw error;
+    console.error(`🚨 Industry trends sync had ${summary.failed} failure(s)\n${outcome}`);
+  } else {
+    // eslint-disable-next-line no-console
+    console.log(`Industry trends sync\n${outcome}`);
   }
+
+  if (summary.wrote || summary.failed > 0) {
+    await sendSummaryEmail(config.resendApiKey, summary);
+  }
+  return summary;
 });

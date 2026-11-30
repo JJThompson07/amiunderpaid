@@ -12,7 +12,7 @@
       </div>
 
       <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <!-- Source 1: Adzuna (Primary for MVP) -->
+        <!-- Source 1: the country's live job board (Reed UK, Jooble US) -->
         <div class="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl relative">
           <div
             class="absolute top-0 right-0 px-3 py-1 bg-secondary-100 text-secondary-700 text-xs font-bold uppercase tracking-wider rounded-bl-xl flex items-center gap-1 animate-pulse">
@@ -22,9 +22,9 @@
             class="w-10 h-10 flex items-center justify-center rounded-lg bg-secondary-50 text-secondary-600 mb-4">
             <Search class="w-6 h-6" />
           </div>
-          <h3 class="text-lg font-bold text-slate-900">{{ $t('data-sources.adzuna.heading') }}</h3>
+          <h3 class="text-lg font-bold text-slate-900">{{ $t('data-sources.live.heading') }}</h3>
           <p class="mt-2 text-sm text-slate-500">
-            {{ $t('data-sources.adzuna.body') }}
+            {{ $t('data-sources.live.body') }}
           </p>
         </div>
 
@@ -52,7 +52,19 @@
           </p>
         </div>
 
-        <!-- Source 4: Coming Soon -->
+        <!-- Source 4: industry trends (ONS AWE by industry, BLS CES) -->
+        <div class="p-6 bg-white border border-slate-200 shadow-sm rounded-2xl">
+          <div
+            class="w-10 h-10 flex items-center justify-center rounded-lg bg-secondary-50 text-primary-600 mb-4">
+            <TrendingUp class="w-6 h-6" />
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">{{ $t('data-sources.trends.heading') }}</h3>
+          <p class="mt-2 text-sm text-slate-500">
+            {{ $t('data-sources.trends.body') }}
+          </p>
+        </div>
+
+        <!-- Source 5: Coming Soon -->
         <div
           class="p-6 bg-slate-50 border border-slate-200 border-dashed shadow-none rounded-2xl opacity-75">
           <div
@@ -87,7 +99,7 @@
 
 <script setup lang="ts">
 // ** imports **
-import { Building2, Flag, Search, Users } from 'lucide-vue-next';
+import { Building2, Flag, Search, TrendingUp, Users } from 'lucide-vue-next';
 const { locale, t } = useI18n();
 useSeoMeta({
   title: t('meta.data-sources.title'),

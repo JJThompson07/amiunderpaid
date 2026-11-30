@@ -8,7 +8,7 @@
 - **Why `/api/market-data/salary` must return `mean` and `count`:**
   - `fetchAdzunaHistogram` hit Adzuna's `/histogram` endpoint, which returned only `{ histogram }`, so `salary.ts` returned `{ histogram, provider }`. On the client, `useLocationEngine` took `meanLiveSalary` and `totalLiveJobs` from `jobs.ts`.
   - After `server-side-mca-engine`, `computeBenchmark` calls only `/api/market-data/salary`, and `calculateLivePercentile` (`shared/utils/math.ts`) returns `null` whenever `meanSalary` is `0` or absent.
-  - With Adzuna gone, every live provider (`reed`, `careerjet`, `jooble`) derives its histogram, `mean`, and `count` from `buildTieredJobResponse`. Returning `{ histogram, mean, count, provider }` from `salary.ts` (and reusing the cached jobs document across all three providers in `tryReuseJobsCacheHistogram`) fixes the server-side live tier for both countries in one step.
+  - With Adzuna gone, both live providers (`reed`, `jooble`) derives its histogram, `mean`, and `count` from `buildTieredJobResponse`. Returning `{ histogram, mean, count, provider }` from `salary.ts` (and reusing the cached jobs document across all three providers in `tryReuseJobsCacheHistogram`) fixes the server-side live tier for both countries in one step.
 - **What the industry label does today (verified 2026-11-27):**
   - `useJobSearchEngine.ts` sets `adzunaCategory` from `jobsData.results[0].category.label`. On the jobs page its only consumer is `useRecruiterCards`. Reed (`reed.ts`) and Jooble (`jooble.ts`) hardcode `category: { label: 'Unknown', tag: 'unknown' }`, so UK and US-fallback searches already pass `'Unknown'`.
   - The salary and benchmark pages show it in `Section/GovernmentUserSelection.vue` and in verdict copy (`adzunaCategory || 'your industry'`). They already resolve a SOC code (`matchedIdCode`); the jobs page does not.
@@ -19,7 +19,7 @@
 
 - Zero Adzuna code, credentials, UI copy, or stored Firestore documents remain after this change completes.
 - UK live listings use Reed only and degrade cleanly to ONS baselines when Reed fails or returns 0 jobs.
-- US live listings use Careerjet Publisher API v4 as primary and Jooble as fallback, and degrade cleanly to BLS baselines when both fail. Both finding nothing is an empty result, not a failure.
+- US live listings use Jooble only and degrade cleanly to BLS baselines when it fails. Zero listings is an empty result, not a failure.
 - Industry salary trends come from official monthly government regular earnings: ONS Average Weekly Earnings by industry (UK) and BLS CES Average Weekly Earnings (US), checked daily and written only when a new month is published.
 - Salary and benchmark searches resolve an industry from their SOC code without a live job-board hit. The jobs page uses the industry the user selected, or none.
 - Dropped or consolidated category URLs 301-redirect so existing backlinks never 404.
@@ -33,49 +33,29 @@
 
 ## Decisions
 
-### D1. Live provider routing, Careerjet v4 adapter, and cache TTLs
+### D1. Live provider routing and cache TTLs
 
-| Region | Primary Live Provider   | Secondary Live Provider | Baseline Fallback (when live fails or is 0) |
-| ------ | ----------------------- | ----------------------- | ------------------------------------------- |
-| UK     | Reed (`reed`)           | None                    | ONS ASHE (`baselines.ts`, `live: null`)     |
-| USA    | Careerjet (`careerjet`) | Jooble (`jooble`)       | BLS OEWS (`baselines.ts`, `live: null`)     |
+| Region | Primary Live Provider | Secondary Live Provider | Baseline Fallback (when live fails or is 0) |
+| ------ | --------------------- | ----------------------- | ------------------------------------------- |
+| UK     | Reed (`reed`)         | None                    | ONS ASHE (`baselines.ts`, `live: null`)     |
+| USA    | Jooble (`jooble`)     | None                    | BLS OEWS (`baselines.ts`, `live: null`)     |
 
-**Careerjet v4 adapter (`server/utils/careerjet.ts`):**
+**US provider (decided 2026-11-29):** Jooble only. Careerjet was dropped at pre-flight because its API terms require registered fixed outbound IPs and exclude serverless hosts (see the pre-flight record below). Our Jooble key allows **100 requests/day**; `jobs.ts` and `salary.ts` each make at most one Jooble call per cold search, `salary.ts` reuses a fresh `market_jobs_cache` entry first, and the 7-day cache keeps repeat searches off the quota. An exhausted limit surfaces as a Jooble HTTP error → 503 → BLS baselines. No end-user IP or user agent is forwarded to any provider.
 
-- **Endpoint & Auth:** `GET https://search.api.careerjet.net/v4/query` with HTTP Basic Auth (`Authorization: Basic ${btoa(`${config.careerjetApiKey}:`)}`), where `careerjetApiKey` is read only from private `runtimeConfig` (§9.1–9.2). Timeout: `6000` ms.
-- **End-user context (required by Careerjet v4):** `jobs.ts` and `salary.ts` extract from the H3 `event` and pass into `fetchCareerjetData`:
-  - `user_ip`: first IP from `getRequestIP(event, { xForwardedFor: true })`, falling back to `'127.0.0.1'` in local dev.
-  - `user_agent`: `getRequestHeader(event, 'user-agent') || 'Mozilla/5.0 (compatible; AmIUnderpaid/1.0)'`.
-  - `Referer` header: `https://www.amiunderpaid.com/jobs/${slugify(title)}/usa${location ? `/${slugify(location)}` : ''}`.
-  - When `computeBenchmark` calls `salary.ts` via `event.$fetch`, Nitro forwards the original request's headers, so the end user's IP and UA reach Careerjet (verified in `nitropack@2.13.4` `dist/runtime/internal/app.mjs`). Pre-warm or cron callers have no end user; they don't call Careerjet in this change.
-  - `user_ip` and `user_agent` are passed into `fetchFromProviders` but are **not** in its `defineCachedFunction` `getKey`. The key stays the search parameters only; adding the visitor would split the 1-hour in-memory cache per user and remove its stampede protection. The visitor whose request misses the cache is the one whose context reaches Careerjet.
-- **Query parameters:**
-  - `locale_code: 'en_US'`
-  - `keywords`: Tier 1 uses `buildTier1Keywords(title, anchorPhrase, categoryKeyword)`; Tier 2 (when `anchorPhrase !== title` or the category keyword is relaxed) uses `buildTier2Keywords(anchorPhrase, categoryKeyword)`, settled together via `Promise.allSettled` (same pattern as `reed.ts`). Pre-flight 1.1 checks whether quoted phrases work.
-  - `location`: `location.trim()` when non-empty.
-  - `contracttype`: `'p'` for `'permanent'`, `'c'` for `'contract'`, omitted otherwise.
-  - `contractperiod`: `'f'` for `'full-time'`, `'p'` for `'part-time'`, omitted otherwise.
-  - `page_size: 100`, `page: 1`, `sort: 'relevance'`.
-- **Listing mapping:** `mapCareerjetJobs` maps Careerjet's `url` to the shared `JobListing.redirect_url` field (`shared/utils/market-data.ts`), so `SectionCareerjetJobListing` renders `sanitizeUrl(listing.redirect_url)` like the Jooble listing does.
-- **Salary normalization (`normalizeCareerjetSalary`):**
-  - Careerjet v4 items include optional `salary_min`, `salary_max` (numbers), `salary_type` (`'Y' | 'M' | 'W' | 'D' | 'H'`), and `salary` (formatted string).
-  - When a numeric bound is present, multiply by the factor for `salary_type`: `'Y'` → 1, `'M'` → 12, `'W'` → 52, `'D'` → 260, `'H'` → `jobType === 'part-time' ? 1040 : 2080`. If only one bound is present, use it for both.
-  - Otherwise fall back to `parseJoobleSalary(job.salary, jobType)`.
-  - Mapped Tier 1 and Tier 2 listings go through `buildTieredJobResponse(..., 'us', 'careerjet')` (`server/utils/jobTiering.ts`).
-- **Jooble alignment:** `processJoobleData` in `server/utils/jooble.ts` delegates relevance filtering, IQR trimming, sanity bounds, and histogram construction to `buildTieredJobResponse`, so all three providers share the same statistics.
-- **Listing category tag:** `mapReedJobs`, `mapCareerjetJobs`, and `processJoobleData` tag listings with the request's `category` resolved via `getIndustryByTag`, or `{ label: 'Unknown', tag: 'unknown' }` when the request has none.
+- **Jooble alignment:** `processJoobleData` in `server/utils/jooble.ts` delegates relevance filtering, IQR trimming, sanity bounds, and histogram construction to `buildTieredJobResponse`, so both providers share the same statistics.
+- **Listing category tag:** `mapReedJobs` and `processJoobleData` tag listings with the request's `category` resolved via `getIndustryByTag`, or `{ label: 'Unknown', tag: 'unknown' }` when the request has none.
 - **Cache TTLs (server `runtimeConfig`, non-secret):**
 
   | Key                         | Default | Env Override                         |
   | --------------------------- | ------- | ------------------------------------ |
   | `liveCachePrimaryTtlDays`   | `7`     | `NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS`   |
   | `liveCacheFallbackTtlHours` | `24`    | `NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS` |
-  - Primary-provider responses with listings (`reed` UK, `careerjet` US) expire after `liveCachePrimaryTtlDays` days. Fallback (`jooble`) and zero-listing responses expire after `liveCacheFallbackTtlHours` hours. No Firestore category-TTL lookup.
+  - Responses with listings (`reed` UK, `jooble` US) expire after `liveCachePrimaryTtlDays` days. Zero-listing responses expire after `liveCacheFallbackTtlHours` hours. No Firestore category-TTL lookup.
   - **Why 7 days:** the cache holds both the listings users see and the salary statistics derived from them. Statistics barely move week to week, but listings close: at today's 30 days many shown jobs are already gone. 3 days keeps listings fresher but roughly doubles Reed calls for popular searches (each fresh UK search costs 2 calls against a 1,000/day quota) before `reed-percentiles-and-geo-cascade` adds the quota guard. 7 days keeps most listings live, costs at most ~9 Reed calls a month per popular search, and leaves a 24-hour window for that change's nightly pre-warm.
 
 - **UK zero-result / error handling:** when `countryCode === 'gb'` and `fetchReedData` returns `count === 0`, `jobs.ts` and `salary.ts` return the empty Reed response (`count: 0, mean: 0, histogram: {}, results: [], similarResults: [], provider: 'reed'`) cached for `liveCacheFallbackTtlHours` hours, without calling `executeMarketFallback`. When `fetchReedData` throws, they return 503 `'Market data temporarily unavailable.'` (§9.3–9.4), so `computeBenchmark` sets `live: null` and scores from ONS baselines.
-- **US zero-result / error handling:** Careerjet first; Jooble when Careerjet throws or returns `count === 0`. `jobs.ts` and `salary.ts` return 503 only when every provider tried threw. If any provider answered with zero listings and none returned listings, they return 200 with the empty response (`provider` = the last provider that answered) cached for `liveCacheFallbackTtlHours` hours, so a niche search renders `NoData` (`noindex`) rather than an error page.
-- **Dev/E2E mock gate:** `careerjet.ts`, `reed.ts` and `jooble.ts` gate their mocks with `process.dev || process.env.E2E === 'true'` (server code, §9.5).
+- **US zero-result / error handling:** Jooble only. `count === 0` → 200 with the empty `provider: 'jooble'` response cached for `liveCacheFallbackTtlHours` hours, so a niche search renders `NoData` (`noindex`) rather than an error page. Jooble throws (including an exhausted daily limit) → 503 `'Market data temporarily unavailable.'`, nothing cached.
+- **Dev/E2E mock gate:** `reed.ts` and `jooble.ts` gate their mocks with `process.dev || process.env.E2E === 'true'` (server code, §9.5).
 - **`executeMarketFallback` for UK:** if ever called with `countryCode === 'gb'`, it throws 503 (a downstream provider is unavailable; §9.4), never 404.
 
 ### D2. Canonical SIC / NAICS industry taxonomy and 301 redirects (`shared/utils/industries.ts`)
@@ -152,7 +132,7 @@ UK: 19 industries. US: 16 industries.
 
 1. **`syncUkIndustryTrends(options?: { force?: boolean })`:**
    - **Discover & fetch:** fetch the EARN03 and EARN02 dataset pages, take the `/file?uri=…/current/<name>.xls` link from each (the matcher accepts `.xls` or `.xlsx`, `/\.xlsx?$/i`, since ONS is moving files to `.xlsx`; `xlsx` reads both), download both workbooks, and read them with the installed `xlsx` package.
-   - **Parse:** in each sheet, find the row whose first cell is `CDID`, map each configured CDID to its column, and read monthly rows whose label matches `/^(\d{4}) ([A-Z][a-z]{2})( \(p\))?$/` as `YYYY-MM`. Regular pay = AWE − Bonuses − Arrears, annualized as `Math.round(weekly × 52)`. Keep the newest 36 months.
+   - **Parse:** in each sheet, find the row whose first cell is `CDID`, map each configured CDID to its column, and read monthly rows whose label matches `/^(\d{4}) ([A-Z][a-z]{2})( \([pr]\))?$/` as `YYYY-MM` (pre-flight 1.2, 2026-11-29: the `earn03nov2026.xls`/`earn02nov2026.xls` workbooks label the revised month `"2026 Aug (r)"` as well as the provisional `"2026 Sep (p)"`; the original `( \(p\))?` pattern would silently drop the revised month). Both sheets exist, all 57 CDIDs are present, 320 monthly rows (2000 Jan – 2026 Sep). Regular pay = AWE − Bonuses − Arrears, annualized as `Math.round(weekly × 52)`. Keep the newest 36 months.
    - **Validation (fail-closed):** every configured UK industry (19) must be present, each with ≥12 valid months and every value in `[10_000, 250_000]`. Otherwise throw before writing, naming the first missing CDID.
    - **Delta check:** read `industry_trends_meta/gb`. If not `force`, `meta.latestMonth === newestMonth`, and `meta.industryCount === 19`, skip the industry writes, update `{ lastCheckedAt, lastError: null }`, return `skipped: true`.
    - **Write:** otherwise batch-write `industry_trends/gb_${tag}` = `{ country: 'gb', categoryTag, label, sicSection, history, lookupCount, updatedAt }` and `industry_trends_meta/gb` = `{ source: 'ons_awe', country: 'gb', seasonallyAdjusted: false, latestMonth, industryCount, lastSyncedAt, lastCheckedAt, lastError: null }`.
@@ -173,7 +153,7 @@ UK: 19 industries. US: 16 industries.
 - **Scope:** only the salary and benchmark flows, which already resolve a SOC code. The jobs page takes its industry from `?category=` via `getIndustryByTag`, or `null` (see Context: its only consumer is `useRecruiterCards`, which `recruiter-deprecation-and-regional-explorer` deletes).
 - **Source data, verified at pre-flight (task 1.5), not assumed here:**
   - UK: an official ONS table of employment by SOC 2020 code × SIC 2007 section (candidates: Census 2021 occupation × industry tables, which cover England and Wales only; or an APS/LFS occupation × industry table, which covers the UK). Task 1.5 records the exact table, its URL, geography, and which SOC level it reports.
-  - US: the BLS National Employment Matrix (occupation × industry), whose download format task 1.5 records.
+  - US: ~~the BLS National Employment Matrix~~ BLS OEWS employment by SOC code × NAICS sector (task 1.5 record). The NEM's downloadable `occupation.xlsx` has no occupation × industry employment, only links to per-occupation pages.
   - If no usable table exists for a country, the map for that country holds only sub-major/major group defaults written by hand and reviewed in the PR, and anything else falls back to `null` rather than a guess.
 - **Generation:** `scripts/build-soc-industry-map.ts` reads the downloaded tables and emits `shared/utils/socIndustryMap.data.ts` (the modal industry per code, mapped to `INDUSTRIES` tags; codes whose modal section has no tag are omitted). The generated file is committed and added to `coverage.exclude` as a static lookup table (§8).
 - **Lookup (`resolveIndustryFromSoc(country, soc)`):** exact code (4-digit UK / `XX-XXXX` US) → minor group (3-digit / `XX-XX`) → major group (2-digit / `XX`) → `null`. Returns `{ tag, label } | null`. No network, no Firestore.
@@ -197,20 +177,33 @@ Adzuna's terms require deleting Adzuna-sourced data on termination. Per §10, th
 
 1. **`reed-percentiles-and-geo-cascade`:**
    - **UK quota refusal / Reed failure:** with no stale cache entry, return no live data (`live: null`, ONS baselines); never fall back to Adzuna.
-   - **US provider chain:** Careerjet → Jooble, both via `buildTieredJobResponse`, so USA also gets percentiles, `sampleSize`, and single-flight deduplication.
+   - **US provider:** Jooble via `buildTieredJobResponse`, so USA also gets percentiles, `sampleSize`, and single-flight deduplication. Jooble's 100/day limit is noted there as a non-goal for quota tracking.
    - **Cache collections & TTLs:** `market_jobs_cache` / `market_distribution_cache` with `liveCachePrimaryTtlDays` (default 7) and `liveCacheFallbackTtlHours` (24h). Pre-warm refreshes keys missing or expiring within the next 24 hours.
    - **Task 6.2** edits `Section/Market/Comparison.vue`, renamed from `Section/Adzuna/Comparison.vue` by task 5.8 here.
 2. **`server-side-mca-engine`:** `computeBenchmark` reads `{ histogram, mean, count, provider }` from `/api/market-data/salary`; references `market_*_cache` and `sanitizeMarketData`.
-3. **`amiunderpaid-seo-funnel`:** the `/data-sources` rewrite (task 5.4) keeps the ONS AWE-by-industry, BLS OEWS and BLS CES cards and names Reed (UK) and Careerjet & Jooble (US) as live providers, with no Adzuna.
+3. **`amiunderpaid-seo-funnel`:** the `/data-sources` rewrite (task 5.4) keeps the ONS AWE-by-industry, BLS OEWS and BLS CES cards and names Reed (UK) and Jooble (US) as live providers, with no Adzuna.
+
+### Pre-flight record (2026-11-29)
+
+- **1.1 Careerjet → dropped (user decision 2026-11-29: US = Jooble only, 100 requests/day).** `CAREERJET_API_KEY` exists neither in `.env`/`.env.local` nor in Vercel (`vercel env ls`). Careerjet's API T&C (https://www.careerjet.com/partners/api/terms-and-conditions) requires declaring the caller's IP address(es) before use and states: "Dynamic IP addresses or serverless environments without fixed outbound IP addresses are not supported." Vercel functions egress from dynamic IPs, so a Careerjet adapter can't run on this deployment without paid static egress IPs. The API docs (https://www.careerjet.com/partners/api/) confirm Basic Auth (key as username), required `user_ip`/`user_agent` (403 without), and job fields `title, company, date, description, locations, salary, salary_currency_code, salary_max, salary_min, salary_type (Y/M/W/D/H), url`. The query params are named `contract_type` and `work_hours`, not `contracttype`/`contractperiod` as D1 says. No rate limit, attribution wording or caching term is published.
+- **1.2 ONS:** passed, see D3 Parse (adds the `(r)` label).
+- **1.3 BLS:** all 16 D2 series return `REQUEST_SUCCEEDED` with monthly values through 2026-M09/M10 (queried via the keyless v1 API, 2024–2026). Detailed series lag the supersectors by a month, so the delta check uses the newest month across all series. `BLS_API_KEY` doesn't exist yet. Registering the v2 key and adding both keys to Vercel are user tasks.
+- **1.5 production Firestore (read-only counts, 2026-11-29):** `uk_job_groups` 499 = 8 one-digit major groups (1–7, 9) + 22 two-digit + 87 three-digit + 382 four-digit; `usa_job_groups` 1,111 = 23 major + 83 minor + 203 broad + 802 detailed. `territory_category_owners` 0; **3 users with a non-empty `coveredCategories`** (the 3 recruiter accounts). `adzuna_categories` 60 docs, `adzuna_industry_trends` 56, `adzuna_jobs_cache` 171 (0 `is_admin_verified`), `adzuna_distribution_cache` 153. Distinct `categoryTag`s in both collections are all in D2's surviving or dropped tables (30 tags, including `part-time-jobs` and `unknown`).
+- **1.5 sources:** UK: ONS ad hoc 3335, "Employment by 4-digit occupation and 2-digit industry codes, UK, 2011 to 2025" (https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/adhocs/3335employmentby4digitoccupationand2digitindustrycodesuk2011to2025, file `4digitsocby2digitindustryfinal20112025.xlsx`; APS, UK-wide; one sheet per year `JD11`…`JD25`; SOC 2020 unit groups × SIC 2007 divisions from `JD21`, SOC 2010 before; `*` = suppressed, `-` = zero). The build sums `JD21`–`JD25`, maps divisions to tags (G46 → wholesale, G45/G47 → retail, D and E → utilities), and takes the modal tag per code. Ad hoc 3136 (sections only) was rejected because it reports section G as one column and our taxonomy splits wholesale from retail. A code whose modal division has no tag (sections T/U) is written as an explicit `null`, so it doesn't inherit its parent group's industry. US (revised 2026-11-29): BLS OEWS May 2025, national industry-specific estimates (https://www.bls.gov/oes/tables.htm → `oesm25in4.zip` → `natsector_M2025_dl.xlsx`; US, wage and salary employees, self-employed excluded; every SOC 2018 level × 20 NAICS sectors; `TOT_EMP` is `**` where suppressed). The NEM was rejected: its `occupation.xlsx` holds only links to per-occupation pages, with no occupation × industry employment. Sectors map to tags (52 and 53 → accounting-finance; 61 → teaching and 62 → healthcare, which include state and local schools and hospitals); 11, 55 and 99 (government) have no US industry, so a code whose modal sector is one of them is an explicit `null` (e.g. police officers 33-3051). `00-0000` (all occupations) is left out. Note: NAICS puts computer systems design (5415) in sector 54, so US software developers (15-1252) resolve to professional-services, whereas UK SIC puts programming (62) in J → it-jobs; this follows each country's classification and matches the CES Information series used for US it-jobs, which also excludes 5415. Generated table: UK 551 codes (0 null), US 1,393 codes (165 null); every production job-group code resolves to an industry or a deliberate `null`.
+- **1.6 terms:** see D7.
 
 ### D7. Provider terms and privacy
 
-- **Terms check before code (task 1.6):** Careerjet's and Jooble's publisher terms must allow (a) caching responses for up to `liveCachePrimaryTtlDays`, (b) deriving and displaying salary statistics (histogram, mean, percentiles) from listings, and (c) use on a revenue-generating site. Adzuna is being removed for exactly this kind of gap, so a "no" on any point stops the change for a user decision.
-- **Privacy:** forwarding each US visitor's IP address and user agent to Careerjet is new personal-data sharing. `privacy-policy.vue` and its i18n copy name Careerjet as a recipient, what is sent, and why (Careerjet's fraud prevention), alongside Reed and Jooble.
+- **Terms as read on 2026-11-29 (task 1.6):**
+  - **Careerjet:** caching is not mentioned. The T&C forbids bulk extraction "for purposes unrelated to displaying them to jobseekers", forbids building an independent job database, and forbids developing "independent commercial data, analytics, research, or market intelligence products using Careerjet data". Whether on-site salary statistics count as "analytics" or as display to jobseekers is unclear. Use on an ad- or subscription-funded site is not addressed. The API is offered in exchange for a revenue share. Verdict: (a) unclear, (b) unclear, (c) unclear.
+  - **Jooble** (already live as the US fallback): the API page allows posting results "on your website in your own design". The ToS (https://jooble.org/info/terms, 2019) has only general site-content clauses: no copying or republication without written permission, and no access "to gain a competitive advantage". Nothing is specific to the API, caching, statistics or commercial use. Verdict: (a) unclear, (b) unclear, (c) unclear.
+
+- **Decision (2026-11-29):** Jooble's terms are unclear on all three points, the same as when it went live as the US fallback; the user chose to continue with Jooble as the US provider. No "no" was found.
+- **Privacy:** no new personal-data sharing (no visitor IP or user agent is sent to any provider). `privacy-policy.vue` and its i18n copy replace the Adzuna section with Reed and Jooble.
 
 ## Risks / Trade-offs
 
-- **[Risk] Careerjet has an IP allowlist set on the key.** Vercel functions use dynamic egress IPs. Pre-flight 1.1 checks the partner dashboard (or tests from a preview deployment). At runtime a Careerjet failure falls over to Jooble, then BLS baselines.
+- **[Risk] Jooble's 100 requests/day.** Each cold US search costs one or two calls (jobs + salary when the jobs cache isn't written yet). Past the limit, US searches 503 and score from BLS baselines until the next day; the 7-day cache absorbs repeat searches. Quota tracking is a non-goal of `reed-percentiles-and-geo-cascade`.
 - **[Risk] ONS changes the workbook layout.** The parser finds columns by CDID, not position, and validates that every configured series is present with plausible values before writing; on failure it keeps the last good data and records `lastError`.
 - **[Risk] BLS retires or renames a series.** BLS still returns `REQUEST_SUCCEEDED`; the all-series check fails the US source loudly instead of silently shrinking the chart.
 - **[Risk] Purging `adzuna_jobs_cache` deletes an admin-verified title → SOC match.** `--dry-run` lists them and `--copy` preserves a stripped `{ gov_id_code, is_admin_verified: true }` stub.
@@ -220,7 +213,7 @@ Adzuna's terms require deleting Adzuna-sourced data on termination. Per §10, th
 
 ## Migration Plan
 
-1. Pre-flight (tasks.md §1): Careerjet key and allowlist, provider terms, ONS workbooks and CDIDs, BLS series, Search Console, SOC source tables, and `purge-adzuna-data.ts --dry-run`.
+1. Pre-flight (tasks.md §1): provider terms, ONS workbooks and CDIDs, BLS series, Search Console, SOC source tables, and `purge-adzuna-data.ts --dry-run`.
 2. Run `purge-adzuna-data.ts --copy` so `market_*_cache` is warm.
 3. Deploy the code.
 4. Trigger `POST /api/admin/sync-trends` (`{ force: true }`) from `/admin/admin-actions`; confirm `industry_trends_meta/{gb,us}` show `lastError: null` and `/insights/industry-trends` renders ≥12 months for both countries.

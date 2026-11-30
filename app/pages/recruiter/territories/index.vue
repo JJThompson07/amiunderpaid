@@ -204,9 +204,8 @@ export type TerritoryOption = { label: string; value: number };
 // all of them guarantee at least an id + name, with an optional band.
 type SelectedTerritory = { id: number; name: string; band?: number };
 
-// The `adzuna_categories` Firestore documents carry an `id` alongside the
-// base label/tag entry (see StoredAdzunaCategory in admin/adzuna.vue), even
-// though the composable's declared type only models label/tag.
+// useCategories() entries always carry `id` and `country` (see CategoryEntry in
+// app/composables/useCategories.ts).
 type CategoryEntry = JobCategoryEntry & { id?: string; country?: string };
 
 const { t } = useI18n();
