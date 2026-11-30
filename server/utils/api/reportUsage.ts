@@ -1,0 +1,253 @@
+/**
+ * Hourly overage reporting to Stripe (openspec api-keys-metering-billing, design D5).
+ *
+ * Stripe only ever receives the requests over a Hobby or Team level's monthly allowance. Each
+ * account's cumulative overage for the UTC month is compared with what was already reported, and
+ * the difference is sent with an identifier fixed by the cumulative figure
+ * (`${uid}-${month}-${overage}`), so a retried or overlapping run sends the same identifier and
+ * Stripe rejects the repeat. `pendingOverage[month]` is written before the Stripe call, so a run
+ * that dies after it re-sends that exact event next time.
+ */
+import { FieldValue } from 'firebase-admin/firestore';
+import type { DocumentData, Firestore, QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import type { Redis } from '@upstash/redis';
+import type Stripe from 'stripe';
+import { redactCredentials } from '~~/shared/utils/sanitize';
+import { METER_EVENT_NAME } from './billing';
+import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey, usageMonth } from './metering';
+import { API_ACCOUNTS_COLLECTION, isPaidLevel, isPlanLevel, PLAN_LEVELS, PLANS } from './plans';
+import type { PlanLevel } from './plans';
+
+/** How long after a month ends its last usage is still reported. */
+export const REPORT_TAIL_MS = 48 * 60 * 60 * 1000;
+
+const PAID_LEVELS = PLAN_LEVELS.filter(isPaidLevel);
+
+const monthStart = (now: number): number => {
+  const date = new Date(now);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+};
+
+/** The months to report at `now`: the current one, plus the previous one for its 48-hour tail. */
+export const monthsToReport = (now: number): string[] => {
+  const start = monthStart(now);
+  const current = usageMonth(now);
+  return now < start + REPORT_TAIL_MS ? [usageMonth(start - 1), current] : [current];
+};
+
+/** The month whose tail has closed (so its fallback docs can go), or null during a tail. */
+export const closedMonth = (now: number): string | null => {
+  const start = monthStart(now);
+  return now >= start + REPORT_TAIL_MS ? usageMonth(start - 1) : null;
+};
+
+/** Stripe's answer to a meter event whose identifier it already has (task 1.3). */
+export const isDuplicateMeterEvent = (error: unknown): boolean => {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return (
+    code === 'resource_already_exists' ||
+    (typeof message === 'string' && /already exists with identifier/i.test(message))
+  );
+};
+
+export type UsageReportFailure = { uid: string; month: string | null; error: string };
+
+export type UsageReportSummary = {
+  months: string[];
+  accounts: number;
+  /** Meter events Stripe accepted or already had. */
+  sent: number;
+  failures: UsageReportFailure[];
+  fallbackDocsDeleted: number;
+};
+
+type Deps = {
+  db: Firestore;
+  redis: Redis | null;
+  stripe: Stripe;
+  now: number;
+};
+
+type OverageMap = Record<string, number>;
+
+const asNumber = (value: unknown): number => {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+};
+
+const asMap = (value: unknown): OverageMap =>
+  value && typeof value === 'object' ? (value as OverageMap) : {};
+
+const sendMeterEvent = async (
+  stripe: Stripe,
+  customer: string,
+  identifier: string,
+  value: number,
+  now: number
+): Promise<void> => {
+  try {
+    await stripe.billing.meterEvents.create({
+      event_name: METER_EVENT_NAME,
+      payload: { stripe_customer_id: customer, value: String(value) },
+      identifier,
+      timestamp: Math.floor(now / 1000)
+    });
+  } catch (error) {
+    // Already delivered by an earlier or overlapping run
+    if (!isDuplicateMeterEvent(error)) {
+      throw error;
+    }
+  }
+};
+
+// One account and month: finish any interrupted send, then send the new overage, if any
+const reportMonth = async (
+  { db, stripe, now }: Deps,
+  account: QueryDocumentSnapshot<DocumentData>,
+  plan: PlanLevel,
+  month: string,
+  used: number
+): Promise<number> => {
+  const data = account.data();
+  const customer = data.stripeCustomerId as string;
+  const ref = db.collection(API_ACCOUNTS_COLLECTION).doc(account.id);
+  let reported = asNumber(asMap(data.reportedOverage)[month]);
+  let sent = 0;
+
+  const pending = asMap(data.pendingOverage)[month];
+  if (pending !== undefined && asNumber(pending) > reported) {
+    // A previous run died after writing pending: re-send exactly the same event
+    const value = asNumber(pending);
+    await sendMeterEvent(
+      stripe,
+      customer,
+      `${account.id}-${month}-${value}`,
+      value - reported,
+      now
+    );
+    await ref.update({
+      [`reportedOverage.${month}`]: value,
+      [`pendingOverage.${month}`]: FieldValue.delete()
+    });
+    reported = value;
+    sent++;
+  } else if (pending !== undefined) {
+    await ref.update({ [`pendingOverage.${month}`]: FieldValue.delete() });
+  }
+
+  const overage = Math.max(0, used - (PLANS[plan].monthlyIncluded ?? Infinity));
+  const delta = overage - reported;
+  // A negative delta (an upgrade raised the allowance after overage was reported) isn't credited
+  if (delta <= 0) {
+    return sent;
+  }
+  await ref.update({ [`pendingOverage.${month}`]: overage });
+  await sendMeterEvent(stripe, customer, `${account.id}-${month}-${overage}`, delta, now);
+  await ref.update({
+    [`reportedOverage.${month}`]: overage,
+    [`pendingOverage.${month}`]: FieldValue.delete()
+  });
+  return sent + 1;
+};
+
+// Counts for every account and month: one MGET plus one getAll of the fallback docs
+const readCounts = async (
+  { db, redis }: Deps,
+  uids: string[],
+  months: string[]
+): Promise<Map<string, number>> => {
+  const pairs = uids.flatMap((uid) => months.map((month) => ({ uid, month })));
+  const counts = new Map<string, number>();
+  if (pairs.length === 0) {
+    return counts;
+  }
+  const redisValues = redis
+    ? await redis.mget<unknown[]>(...pairs.map(({ uid, month }) => usageKey(uid, month)))
+    : [];
+  const fallbackDocs = await db.getAll(
+    ...pairs.map(({ uid, month }) =>
+      db.collection(USAGE_FALLBACK_COLLECTION).doc(fallbackDocId(uid, month))
+    )
+  );
+  pairs.forEach(({ uid, month }, i) => {
+    const fallback = fallbackDocs[i]?.exists ? asNumber(fallbackDocs[i]!.data()?.count) : 0;
+    counts.set(`${uid}|${month}`, asNumber(redisValues[i]) + fallback);
+  });
+  return counts;
+};
+
+// That month and any older one a stopped cron left behind
+const deleteClosedFallbackDocs = async ({ db }: Deps, month: string): Promise<number> => {
+  const snapshot = await db.collection(USAGE_FALLBACK_COLLECTION).where('month', '<=', month).get();
+  if (snapshot.empty) {
+    return 0;
+  }
+  const batch = db.batch();
+  snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+  await batch.commit();
+  return snapshot.size;
+};
+
+const messageOf = (error: unknown): string =>
+  redactCredentials(error instanceof Error ? error.message : String(error));
+
+/** Report every Hobby and Team account's new overage. One account's failure doesn't stop the rest. */
+export const reportUsage = async (deps: Deps): Promise<UsageReportSummary> => {
+  const months = monthsToReport(deps.now);
+  const summary: UsageReportSummary = {
+    months,
+    accounts: 0,
+    sent: 0,
+    failures: [],
+    fallbackDocsDeleted: 0
+  };
+
+  const snapshot = await deps.db
+    .collection(API_ACCOUNTS_COLLECTION)
+    .where('plan', 'in', PAID_LEVELS)
+    .get();
+  const accounts = snapshot.docs.filter(
+    (doc) => typeof doc.data().stripeCustomerId === 'string' && isPlanLevel(doc.data().plan)
+  );
+  summary.accounts = accounts.length;
+
+  let counts: Map<string, number>;
+  try {
+    counts = await readCounts(
+      deps,
+      accounts.map((doc) => doc.id),
+      months
+    );
+  } catch (error) {
+    // Without counts nothing can be reported safely; the next run catches up
+    summary.failures.push({ uid: '*', month: null, error: messageOf(error) });
+    return summary;
+  }
+
+  for (const account of accounts) {
+    const plan = account.data().plan as PlanLevel;
+    for (const month of months) {
+      try {
+        summary.sent += await reportMonth(
+          deps,
+          account,
+          plan,
+          month,
+          counts.get(`${account.id}|${month}`) ?? 0
+        );
+      } catch (error) {
+        summary.failures.push({ uid: account.id, month, error: messageOf(error) });
+      }
+    }
+  }
+
+  const closed = closedMonth(deps.now);
+  if (closed) {
+    try {
+      summary.fallbackDocsDeleted = await deleteClosedFallbackDocs(deps, closed);
+    } catch (error) {
+      summary.failures.push({ uid: '*', month: closed, error: messageOf(error) });
+    }
+  }
+  return summary;
+};
