@@ -2,12 +2,12 @@
 
 ### Requirement: Versioned API on its own host
 
-The public API SHALL be served only at `https://api.benchmarkmyrole.com/v1/...`. Requests for the internal v1 routes on any other host MUST return 404, and any non-`/v1` path on the API host (other than `/openapi.json`) MUST return a JSON 404.
+The public API SHALL be served only at `https://api.benchmarkmyrole.com/v1/...`. `/v1/**` and `/openapi.json` on the amiunderpaid sites and `www.benchmarkmyrole.com` MUST return a JSON 404, and any other path on the API host SHALL redirect to the developer documentation.
 
 #### Scenario: API path requested on the consumer site
 
 - **WHEN** a client requests `https://www.amiunderpaid.co.uk/v1/benchmark?role=actuary&location=leeds`
-- **THEN** the response is 404 and no engine work is performed
+- **THEN** the response is a JSON 404 and no engine work is performed
 
 #### Scenario: OpenAPI document
 

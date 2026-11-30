@@ -1,0 +1,10 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BenchmarkMyRole API",
+    "version": "2026-11-01",
+    "description": "UK salary benchmarks, role resolution and geo-economics from official ONS data."
+  },
+  "servers": [{ "url": "https://api.benchmarkmyrole.com" }],
+  "paths": {}
+}

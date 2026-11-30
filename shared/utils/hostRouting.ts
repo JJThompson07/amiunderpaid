@@ -17,6 +17,8 @@ export type HostSet = {
   uk: string;
   us: string;
   bmr: string;
+  /** The public API host: serves only /v1/** and /openapi.json (api-keys-metering-billing D1). */
+  api: string;
 };
 
 export type HostRoute = { type: 'redirect'; location: string; status: number } | { type: 'pass' };
@@ -34,15 +36,29 @@ export const PRODUCTION_HOSTS: HostSet = {
   scheme: 'https',
   uk: 'www.amiunderpaid.co.uk',
   us: 'www.amiunderpaid.com',
-  bmr: 'www.benchmarkmyrole.com'
+  bmr: 'www.benchmarkmyrole.com',
+  api: 'api.benchmarkmyrole.com'
 };
 
 export const DEV_HOSTS: HostSet = {
   scheme: 'http',
   uk: 'ami-uk.localhost:3000',
   us: 'ami-us.localhost:3000',
-  bmr: 'bmr.localhost:3000'
+  bmr: 'bmr.localhost:3000',
+  api: 'api.localhost:3000'
 };
+
+// The developer portal's pages, served by benchmarkmyrole at these real paths. Vercel rewrites
+// into Nitro 404, so they are not rewritten from /developers (api-keys-metering-billing D1)
+export const PORTAL_PATHS: readonly string[] = [
+  'docs',
+  'pricing',
+  'playground',
+  'dashboard',
+  'login',
+  'signup'
+];
+const PORTAL = `(${PORTAL_PATHS.join('|')})`;
 
 // 302 until the edge rules have run clean in production for 48h, then 301 (site-separation 6.5)
 export const REDIRECT_STATUS = 302;
@@ -56,6 +72,10 @@ export const BMR_ALLOWLIST: readonly string[] = [
   // /api stays allowlisted regardless: a live Stripe webhook may target this host, and a
   // redirect would make Stripe treat every delivery as failed
   'api(?:/|$)',
+  // the developer portal, and the public API's paths, which server/middleware/api-host.ts
+  // answers with a JSON 404 here rather than redirecting them to amiunderpaid
+  `(?:${PORTAL_PATHS.join('|')})(?:/|$)`,
+  'v1(?:/|$)',
   '_nuxt/',
   '__nuxt',
   'favicon\\.ico$',
@@ -85,7 +105,13 @@ const buildRules = (hosts: HostSet): Rule[] => {
     { country: COUNTRY.us, host: hosts.us, base: us }
   ];
 
+  const apiRules: Rule[] = [
+    // the API host answers only the API; anything else is someone looking for the docs
+    { host: hosts.api, src: '^(?!/v1(?:/|$)|/openapi\\.json$).*$', location: `${bmr}/docs` }
+  ];
+
   const bmrRules: Rule[] = [
+    { host: hosts.bmr, src: `^/developers/${PORTAL}${REST}$`, location: `${bmr}/$1$2` },
     // the landing page's own path is never a second URL
     { host: hosts.bmr, src: '^/developers(?:/.*)?$', location: `${bmr}/` },
     ...owners.flatMap(({ country, base }): Rule[] => [
@@ -111,6 +137,7 @@ const buildRules = (hosts: HostSet): Rule[] => {
 
   const amiRules = (self: { host: string; base: string }): Rule[] => [
     { host: self.host, src: '^/developers(?:/.*)?$', location: `${bmr}/` },
+    { host: self.host, src: `^/${PORTAL}${REST}$`, location: `${bmr}/$1$2` },
     // country-scoped legacy /benchmark goes to the owning domain's /salary in one hop
     ...owners.map(({ country, base }): Rule => ({
       host: self.host,
@@ -133,6 +160,7 @@ const buildRules = (hosts: HostSet): Rule[] => {
   ];
 
   return [
+    ...apiRules,
     ...bmrRules,
     ...amiRules({ host: hosts.uk, base: uk }),
     ...amiRules({ host: hosts.us, base: us })
@@ -203,3 +231,19 @@ export const countryOrigin = (country: string, dev = false): string => {
  */
 export const isDeveloperHost = (host: string, dev = false): boolean =>
   host === PRODUCTION_HOSTS.bmr || (dev && host === DEV_HOSTS.bmr);
+
+/** Whether `path` is one of the public API's own paths. */
+export const isApiPath = (path: string): boolean => /^\/(?:v1(?:\/|$)|openapi\.json$)/.test(path);
+
+/**
+ * Whether `host` is a known site that must not answer the API (the two amiunderpaid sites and
+ * benchmarkmyrole's www host). Unknown hosts (previews, plain localhost) aren't, so previews and
+ * e2e can call the API. Pass `import.meta.dev` as `dev`.
+ */
+export const isNonApiSiteHost = (host: string, dev = false): boolean => {
+  const sites = [PRODUCTION_HOSTS.uk, PRODUCTION_HOSTS.us, PRODUCTION_HOSTS.bmr];
+  if (dev) {
+    sites.push(DEV_HOSTS.uk, DEV_HOSTS.us, DEV_HOSTS.bmr);
+  }
+  return sites.includes(host);
+};

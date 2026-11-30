@@ -38,8 +38,8 @@
 
 ## 2. Host routing
 
-- [ ] 2.1 `shared/utils/hostRouting.ts`, per design D1: add `api` to `HostSet` (`api.benchmarkmyrole.com`, dev `api.localhost:3000`), the API host's redirect of non-API paths to `/docs`, the six portal paths in `BMR_ALLOWLIST`, the `/developers/<portal path>` redirects ahead of the existing `/developers` rule, and the amiunderpaid redirects of the portal paths to benchmarkmyrole. Export a `isApiHost` / known-host helper for the middleware. Extend `shared/utils/tests/hostRouting.spec.ts` with every scenario in `specs/site-host-routing` and `specs/developer-portal`, plus the compiled-route equivalence test.
-- [ ] 2.2 `server/middleware/api-host.ts`: JSON 404 envelope with a docs link for `/v1/**` and `/openapi.json` on the known non-API hosts; unknown hosts pass (+ test). `server/routes/openapi.json.get.ts` serves the document (+ test).
+- [x] 2.1 `shared/utils/hostRouting.ts`, per design D1: add `api` to `HostSet` (`api.benchmarkmyrole.com`, dev `api.localhost:3000`), the API host's redirect of non-API paths to `/docs`, the six portal paths in `BMR_ALLOWLIST`, the `/developers/<portal path>` redirects ahead of the existing `/developers` rule, and the amiunderpaid redirects of the portal paths to benchmarkmyrole. Export a `isApiHost` / known-host helper for the middleware. Extend `shared/utils/tests/hostRouting.spec.ts` with every scenario in `specs/site-host-routing` and `specs/developer-portal`, plus the compiled-route equivalence test.
+- [x] 2.2 `server/middleware/api-host.ts`: JSON 404 envelope with a docs link for `/v1/**` and `/openapi.json` on the known non-API hosts; unknown hosts pass (+ test). `server/routes/openapi.json.get.ts` serves the document (+ test).
 
 ## 3. API core utilities (code + tests together)
 
@@ -52,7 +52,7 @@
 - [ ] 3.4 `server/utils/api/plans.ts`: `PLANS` (the eight levels in design D4, with `maxKeys`, `monthlyIncluded: null` for Enterprise) and `getAccount(uid)` with a 60s cache (+ tests). `createKey` in 3.3 uses the plan's `maxKeys`.
 - [ ] 3.5 `server/utils/api/rateLimit.ts`: Redis per-second window, in-memory fallback on error (+ tests: under, over, Redis error).
 - [ ] 3.6 `server/utils/api/metering.ts`: `checkQuota`, `recordBillable` (one pipeline: INCR month with `EXPIRE … NX` per design D2; Firestore `api_usage_fallback/{uid}_{YYYY-MM}` increment on Redis error), `readUsage` (Redis + fallback doc) (+ tests, including asserting every written key gets a TTL).
-- [ ] 3.7 `server/utils/api/envelope.ts`: `ok(data, meta)`, `fail(code, status, details?)` and the request-id generator (+ tests: shape, and messages never contain provider names).
+- [x] 3.7 `server/utils/api/envelope.ts`: `ok(data, meta)`, `fail(code, status, details?)` and the request-id generator (+ tests: shape, and messages never contain provider names).
 - [ ] 3.8 `server/utils/api/auth.ts`: `withApi(handler)` running pipeline steps 1–9 of design D2.
   - Tests: every 401 path, 429 rate and quota, free vs paid quota behaviour, the safety ceiling (alert sent), only 2xx metered, headers set, and the raw key never passed to `console.*`.
 - [ ] 3.9 `shared/utils/takeHomePay.ts` per design D8 with the task 1.4 table.
