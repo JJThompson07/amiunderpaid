@@ -137,6 +137,14 @@
     "vuefire",
     "vueuse",
     "wrecsam",
-    "ynys"
+    "ynys",
+    "averageweeklyearningsbyindustryearn",
+    "averageweeklyearningsbysectorearn",
+    "earningsandworkinghours",
+    "employmentandlabourmarket",
+    "peopleinwork",
+    "endyear",
+    "seriesid",
+    "startyear"
   ]
 }
