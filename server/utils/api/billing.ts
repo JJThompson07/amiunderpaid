@@ -1,0 +1,209 @@
+/**
+ * Stripe billing for the BenchmarkMyRole API (openspec api-keys-metering-billing, designs D4-D6).
+ *
+ * Every Hobby and Team subscription has two items: its level's base price (lookup key
+ * `bmr_api_<level>`) and the shared overage price (`bmr_api_overage`). A level change swaps only
+ * the base item, so the account's level is always read back from that item's lookup key.
+ */
+import Stripe from 'stripe';
+import { getFirestore } from 'firebase-admin/firestore';
+import type { Firestore } from 'firebase-admin/firestore';
+import { API_ACCOUNTS_COLLECTION, forgetAccount, isPaidLevel, isPlanLevel } from './plans';
+import type { PlanLevel } from './plans';
+
+export const API_PRODUCT = 'bmr_api';
+export const METER_EVENT_NAME = 'bmr_api_request';
+export const BASE_PRICE_PREFIX = 'bmr_api_';
+/** The API version the rest of this repo pins (server/api/stripe/**). */
+export const STRIPE_API_VERSION = '2026-03-25.dahlia';
+
+let stripe: Stripe | null = null;
+
+/** The server's Stripe client, or a 500 when the secret isn't configured. */
+export const getStripe = (): Stripe => {
+  if (!stripe) {
+    const key = useRuntimeConfig().stripeSecretKey as string | undefined;
+    if (!key) {
+      throw createError({ statusCode: 500, statusMessage: 'Billing is misconfigured.' });
+    }
+    stripe = new Stripe(key, { apiVersion: STRIPE_API_VERSION });
+  }
+  return stripe;
+};
+
+/** Forget the memoised client and portal configuration (tests). */
+export const resetBilling = (): void => {
+  stripe = null;
+  portalConfiguration = undefined;
+};
+
+/** `bmr_api_hobby_5k` → `hobby_5k`; null for the overage price, Free, Enterprise or anything else. */
+export const levelFromLookupKey = (lookupKey: string | null | undefined): PlanLevel | null => {
+  if (!lookupKey?.startsWith(BASE_PRICE_PREFIX)) {
+    return null;
+  }
+  const level = lookupKey.slice(BASE_PRICE_PREFIX.length);
+  return isPlanLevel(level) && isPaidLevel(level) ? level : null;
+};
+
+/** The subscription's base (level) item, found by its price's lookup key. */
+export const baseItem = (subscription: Stripe.Subscription): Stripe.SubscriptionItem | undefined =>
+  subscription.items.data.find((item) => levelFromLookupKey(item.price.lookup_key) !== null);
+
+/** Active price ids by lookup key. Throws when any is missing (run the setup script). */
+export const priceIdsByLookupKey = async (
+  client: Stripe,
+  lookupKeys: string[]
+): Promise<Record<string, string>> => {
+  const { data } = await client.prices.list({
+    lookup_keys: lookupKeys,
+    active: true,
+    limit: lookupKeys.length
+  });
+  const ids = Object.fromEntries(
+    data.flatMap((price) => (price.lookup_key ? [[price.lookup_key, price.id]] : []))
+  );
+  const missing = lookupKeys.filter((key) => !ids[key]);
+  if (missing.length > 0) {
+    throw new Error(`Stripe prices missing for lookup keys: ${missing.join(', ')}`);
+  }
+  return ids;
+};
+
+let portalConfiguration: string | null | undefined;
+
+/** The API's Billing Portal configuration id (setup script, design D4), or null if none exists. */
+export const findPortalConfiguration = async (client: Stripe): Promise<string | null> => {
+  if (portalConfiguration === undefined) {
+    const { data } = await client.billingPortal.configurations.list({ active: true, limit: 100 });
+    portalConfiguration =
+      data.find((configuration) => configuration.metadata?.product === API_PRODUCT)?.id ?? null;
+  }
+  return portalConfiguration;
+};
+
+// --- webhook ------------------------------------------------------------------------------------
+
+/** The event shapes `isApiBillingEvent` accepts. */
+export type ApiBillingEvent =
+  | { type: 'checkout.session.completed'; data: { object: Stripe.Checkout.Session } }
+  | {
+      type: 'customer.subscription.updated' | 'customer.subscription.deleted';
+      data: { object: Stripe.Subscription };
+    };
+
+/**
+ * True for the Stripe events the API branch owns: those carrying `metadata.product = bmr_api`.
+ * Deliberately not a type guard: the webhook's other branches handle the same event types.
+ */
+export const isApiBillingEvent = (event: Stripe.Event): boolean => {
+  if (
+    event.type !== 'checkout.session.completed' &&
+    event.type !== 'customer.subscription.updated' &&
+    event.type !== 'customer.subscription.deleted'
+  ) {
+    return false;
+  }
+  const object = event.data.object as { metadata?: Stripe.Metadata | null };
+  return object.metadata?.product === API_PRODUCT;
+};
+
+// Statuses that still hold the paid level (past_due keeps it while Stripe retries the payment),
+// and the one that hasn't started yet, which changes nothing
+const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
+const NOT_STARTED = 'incomplete';
+
+type AccountUpdate = {
+  plan?: PlanLevel;
+  stripeCustomerId?: string;
+  subscriptionId?: string | null;
+  status: string;
+};
+
+const idOf = (value: string | { id: string } | null): string | null =>
+  typeof value === 'string' ? value : (value?.id ?? null);
+
+const fromSubscription = (
+  subscription: Stripe.Subscription,
+  deleted: boolean
+): AccountUpdate | null => {
+  if (deleted || (!PAID_STATUSES.has(subscription.status) && subscription.status !== NOT_STARTED)) {
+    return { plan: 'free', subscriptionId: null, status: subscription.status };
+  }
+  if (subscription.status === NOT_STARTED) {
+    return { status: subscription.status };
+  }
+  const level = levelFromLookupKey(baseItem(subscription)?.price.lookup_key);
+  return level
+    ? { plan: level, subscriptionId: subscription.id, status: subscription.status }
+    : null;
+};
+
+/**
+ * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
+ * the same transaction, as the territory branches do). A subscription event for a subscription
+ * other than the account's current one is recorded and ignored, so a stale cancellation can't
+ * downgrade a newer subscription.
+ */
+export const applyApiBillingEvent = async (
+  event: Stripe.Event & ApiBillingEvent,
+  { db = getFirestore() }: { db?: Firestore } = {}
+): Promise<'applied' | 'duplicate' | 'ignored'> => {
+  const object = event.data.object;
+  const uid = object.metadata?.uid;
+  const seen = db.collection('stripe_events').doc(event.id);
+
+  let update: AccountUpdate | null;
+  let subscriptionId: string | null;
+  if (event.type === 'checkout.session.completed') {
+    const session = event.data.object;
+    const level = session.metadata?.plan;
+    subscriptionId = idOf(session.subscription);
+    update =
+      isPlanLevel(level) && isPaidLevel(level) && subscriptionId
+        ? {
+            plan: level,
+            stripeCustomerId: idOf(session.customer) ?? undefined,
+            subscriptionId,
+            status: 'active'
+          }
+        : null;
+  } else {
+    const subscription = event.data.object;
+    subscriptionId = subscription.id;
+    update = fromSubscription(subscription, event.type === 'customer.subscription.deleted');
+  }
+
+  const outcome = await db.runTransaction(async (tx) => {
+    if ((await tx.get(seen)).exists) {
+      return 'duplicate' as const;
+    }
+    const record = { type: event.type, processedAt: new Date().toISOString() };
+    const accountRef = uid ? db.collection(API_ACCOUNTS_COLLECTION).doc(uid) : null;
+    const account = accountRef ? await tx.get(accountRef) : null;
+    const current = account?.exists ? (account.data()?.subscriptionId as string | null) : null;
+
+    const stale =
+      event.type !== 'checkout.session.completed' && !!current && current !== subscriptionId;
+    if (!accountRef || !account?.exists || !update || stale) {
+      tx.create(seen, { ...record, ignored: true });
+      return 'ignored' as const;
+    }
+    tx.set(
+      accountRef,
+      Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+      { merge: true }
+    );
+    tx.create(seen, record);
+    return 'applied' as const;
+  });
+
+  if (outcome === 'applied' && uid) {
+    forgetAccount(uid);
+  }
+  if (outcome === 'ignored') {
+    // eslint-disable-next-line no-console -- an API billing event we couldn't apply needs a look
+    console.warn(`API billing event ${event.id} (${event.type}) ignored`);
+  }
+  return outcome;
+};

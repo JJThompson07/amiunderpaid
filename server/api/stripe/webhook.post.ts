@@ -1,5 +1,7 @@
 import Stripe from 'stripe';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { applyApiBillingEvent, isApiBillingEvent } from '~~/server/utils/api/billing';
+import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { sendBillingFailureAlert } from '~~/server/utils/billingAlerts';
 import { computeTerritoryFulfillment } from '~~/server/utils/territoryFulfillment';
 import type { TerritoryClaim } from '~~/shared/utils/types';
@@ -96,7 +98,17 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid signature' });
   }
 
-  // 4. Process the successful payment
+  // 4. BenchmarkMyRole API subscriptions (openspec api-keys-metering-billing, design D6) carry
+  // metadata.product = 'bmr_api' and never touch the territory collections, so they're handled
+  // first, with their own stripe_events dedup in the same transaction as the account write
+  if (isApiBillingEvent(stripeEvent)) {
+    await applyApiBillingEvent(stripeEvent as Stripe.Event & ApiBillingEvent, {
+      db: getFirestore()
+    });
+    return { received: true };
+  }
+
+  // 5. Process the successful payment
   if (stripeEvent.type === 'checkout.session.completed') {
     const session = stripeEvent.data.object as Stripe.Checkout.Session;
     const db = getFirestore();
@@ -271,7 +283,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 5. Synchronize an out-of-band Stripe subscription deletion (Dashboard
+  // 6. Synchronize an out-of-band Stripe subscription deletion (Dashboard
   // deletion, repeated payment failure, etc.) back into Firestore -- see
   // design.md Decision 3. A dead subscription funds both national flags and
   // every basic territory the recruiter holds (single stripeSubscriptionId
