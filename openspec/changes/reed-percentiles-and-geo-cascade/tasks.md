@@ -71,4 +71,5 @@
 - [x] 7.1 Repeat the task 1.2 measurement on one new never-searched title: expect 2 Reed calls. Then remove the counter.
   - 2026-11-30: two new never-searched UK pages (`/salary/farrier/uk/exeter`, `/salary/accounts-assistant/uk/york`) cost **2** Reed calls each, the listings request then 0. Counter removed. The live engine response for York carried `sampleSize: 9`, p10–p90 and `basis: 'exact'` (9 < 10, and nothing wider was cached).
 - [ ] 7.2 After deploy, read `provider_usage/reed-YYYY-MM` (`days` for the first two days) and confirm the pre-warm summary emails arrived with sensible numbers. Report both to the user.
-- [ ] 7.3 Gate: `pnpm test:verify` passes, with 80% per-file coverage on every new `server/utils/*.ts` and the cron handler.
+- [x] 7.3 Gate: `pnpm test:verify` passes, with 80% per-file coverage on every new `server/utils/*.ts` and the cron handler.
+  - 2026-11-30: exit 0. Lint clean; unit 155 files / 1,714 tests with the 80% per-file gate; e2e 50/50; rules 29/29.
