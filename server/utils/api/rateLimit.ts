@@ -3,7 +3,7 @@
  * api-keys-metering-billing, design D2 step 5): per API key per second, and per IP per minute on
  * the developer portal's account, key and playground endpoints.
  *
- * When Redis is unreachable or unconfigured the limit falls back to a per-instance in-memory
+ * When Redis is unreachable or not configured the limit falls back to a per-instance in-memory
  * window (fail-open: traffic is limited per instance, never rejected for the outage) and a
  * warning is logged at most once a minute.
  */

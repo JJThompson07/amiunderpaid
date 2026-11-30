@@ -244,8 +244,8 @@ describe('reportUsage', () => {
   it('skips Free, Enterprise and accounts without a Stripe customer', async () => {
     account('free', { plan: 'free' });
     account('ent', { plan: 'enterprise' });
-    account('nocus', { plan: 'hobby_5k', stripeCustomerId: null });
-    for (const uid of ['free', 'ent', 'nocus']) {
+    account('no-customer', { plan: 'hobby_5k', stripeCustomerId: null });
+    for (const uid of ['free', 'ent', 'no-customer']) {
       counters.set(`usage:${uid}:2026-12`, 1_000_000);
     }
     expect(await run()).toMatchObject({ accounts: 0, sent: 0 });

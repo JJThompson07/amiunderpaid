@@ -86,7 +86,7 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
   [BMR, '/developers/docs', redirect(`https://${BMR}/docs`)],
   [BMR, '/developers/dashboard/keys?tab=1', redirect(`https://${BMR}/dashboard/keys?tab=1`)],
   [BMR, '/developers/other', redirect(`https://${BMR}/`)],
-  [BMR, '/docsy', redirect(`https://${UK}/docsy`)],
+  [BMR, '/docs-archive', redirect(`https://${UK}/docs-archive`)],
   // the API's paths stay put on the sites, where server/middleware/api-host.ts 404s them
   [BMR, '/v1/benchmark', PASS],
   [BMR, '/openapi.json', PASS],
