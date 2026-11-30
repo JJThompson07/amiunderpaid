@@ -87,3 +87,8 @@ export const resolveUkLocation = (input: string | null | undefined): UkLocation 
   const outcode = toOutcode(trimmed);
   return (outcode ? fromOutcode(outcode) : null) ?? fromPlace(trimmed);
 };
+
+/** Every county and unitary authority GSS code in the lookup (the explorer's area map). */
+export const UK_CTYUA_CODES: ReadonlySet<string> = new Set(
+  Object.values(geo.lads).map((lad) => lad.ctyua)
+);

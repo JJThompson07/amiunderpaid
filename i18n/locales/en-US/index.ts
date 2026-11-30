@@ -21,6 +21,7 @@ import auth from './auth.json';
 import admin from './admin.json';
 import insights from './insights.json';
 import developers from './developers.json';
+import explorer from './explorer.json';
 
 export default defineI18nLocale(async () => {
   return {
@@ -46,6 +47,7 @@ export default defineI18nLocale(async () => {
     auth,
     admin,
     insights,
-    developers
+    developers,
+    explorer
   };
 });

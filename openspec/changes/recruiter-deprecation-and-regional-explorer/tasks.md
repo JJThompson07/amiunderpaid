@@ -93,21 +93,31 @@
 
 ## 5. Boundaries
 
-- [ ] 5.1 `scripts/build-uk-boundaries.ts` per design D5 (with `pnpm dlx mapshaper`). Generate `public/geo/uk-regions-2025.json` and `public/geo/uk-ctyua-2025.json` with only `{ gss, name }` properties, under 400 KB each. Note the source URLs and OGL attribution in the script header.
-- [ ] 5.2 Delete `public/uk-regions.json`. Grep that nothing references it.
+- [x] 5.1 `scripts/build-uk-boundaries.ts` per design D5 (with `pnpm dlx mapshaper`). Generate `public/geo/uk-regions-2025.json` and `public/geo/uk-ctyua-2025.json` with only `{ gss, name }` properties, under 400 KB each. Note the source URLs and OGL attribution in the script header.
+- [x] 5.2 Delete `public/uk-regions.json`. Grep that nothing references it.
 
 ## 6. Explorer
 
-- [ ] 6.1 `server/utils/engine/baselines.ts`: export `getRegionalOccupationPay(soc, regionGss)` (the existing cascade) and `getAllRolesByArea()`. Tests in `server/utils/engine/tests/baselines.spec.ts`.
-- [ ] 6.2 `server/api/explorer/regions.get.ts` per design D4: `defineCachedEventHandler`, 24h, `soc` validated (`^\d{4}$`) with an opaque 400.
+- [x] 6.1 `server/utils/engine/baselines.ts`: export `getRegionalOccupationPay(soc, regionGss)` (the existing cascade) and `getAllRolesByArea()`. Tests in `server/utils/engine/tests/baselines.spec.ts`.
+- [x] 6.2 `server/api/explorer/regions.get.ts` per design D4: `defineCachedEventHandler`, 24h, `soc` validated (`^\d{4}$`) with an opaque 400.
   - Tests: `server/api/explorer/tests/regions.get.spec.ts`, covering with SOC, without, malformed, and NI no-data.
-- [ ] 6.3 `app/components/Explorer/Map.vue`: ECharts map registration per mode, GSS join, `generateColorScale` legend, estimated hatch, NI no-data styling, and `onBeforeUnmount` dispose.
-- [ ] 6.4 `app/components/Explorer/ApiSample.vue`: an illustrative JSON built from the endpoint data (no API call) and the "Try it live" link.
-- [ ] 6.5 `app/pages/explorer.vue`: role picker via `useJobAutocomplete`, `soc` in the query, title/description/canonical (`.co.uk`) through `useSeoMeta`, and no host-derived output (CODE_STANDARDS rule from `site-separation`).
-- [ ] 6.6 `nuxt.config.ts` route rules: `'/explorer': { swr: 86400, isr: { allowQuery: ['soc'] } }`. Verify in a `NITRO_PRESET=vercel` build that `.vercel/output` emits the ISR function with `allowQuery: ['soc']`.
-- [ ] 6.7 i18n `explorer.json` (en-GB and en-US), registered in both `index.ts`.
-- [ ] 6.8 `server/routes/sitemap.xml.ts`: add `/explorer` to the `.co.uk` sitemap only (+ test).
-- [ ] 6.9 e2e: `e2e/explorer.spec.ts` with a **mocked** `/api/explorer/regions`, cookie banner declined and GA/GTM blocked. Cover: select a role → URL has `soc` → map legend shows "estimated" → the "Try it live" link points to the playground.
+- [x] 6.3 `app/components/Explorer/Map.vue`: ECharts map registration per mode, GSS join, `generateColorScale` legend, estimated hatch, NI no-data styling, and `onBeforeUnmount` dispose.
+- [x] 6.4 `app/components/Explorer/ApiSample.vue`: an illustrative JSON built from the endpoint data (no API call) and the "Try it live" link.
+- [x] 6.5 `app/pages/explorer.vue`: role picker via `useJobAutocomplete`, `soc` in the query, title/description/canonical (`.co.uk`) through `useSeoMeta`, and no host-derived output (CODE_STANDARDS rule from `site-separation`).
+- [x] 6.6 `nuxt.config.ts` route rules: `'/explorer': { swr: 86400, isr: { allowQuery: ['soc'] } }`. Verify in a `NITRO_PRESET=vercel` build that `.vercel/output` emits the ISR function with `allowQuery: ['soc']`.
+- [x] 6.7 i18n `explorer.json` (en-GB and en-US), registered in both `index.ts`.
+- [x] 6.8 `server/routes/sitemap.xml.ts`: add `/explorer` to the `.co.uk` sitemap only (+ test).
+- [x] 6.9 e2e: `e2e/explorer.spec.ts` with a **mocked** `/api/explorer/regions`, cookie banner declined and GA/GTM blocked. Cover: select a role → URL has `soc` → map legend shows "estimated" → the "Try it live" link points to the playground.
+
+### Section 5–6 notes (implementation)
+
+- **5.1:** mapshaper is pinned (`mapshaper@0.7.101`). The 12 region-level areas are England's 9 regions (`Regions_December_2025_Boundaries_EN_BUC`) plus Wales, Scotland and NI from `Countries_December_2025_Boundaries_UK_BUC`. CTYUA comes from `Counties_and_Unitary_Authorities_December_2025_Boundaries_UK_BUC` (218). Sizes: 127 KB and 265 KB. `public/geo/` is in `.prettierignore` (generated output).
+- **5.2:** besides `public/uk-regions.json`, the old territory map's other static files had no remaining references and were deleted too: `public/us-regions.json` and the alaska/guam/hawaii/puerto-rico/virgin-islands SVGs.
+- **6.1/6.2 (D4 deviation):** no LAD roll-up and no `derived` flag. Every GB CTYUA has its own Table 7.7a row. The only areas without data are NI's 11 districts (ONS publishes no NI 7.7a rows) and the Isles of Scilly, so there was nothing to roll up. The all-roles map shows them as "No regional figure".
+- **6.3:** the colour ramp is the theme's own `--primary-*` scale, not `generateColorScale`. CODE_STANDARDS §5 reserves that for colours with no predefined theme scale, and a sequential choropleth wants the brand scale. Estimated regions (basis `regional-estimated`/`regional-parent`) are hatched with an ECharts decal, plus a matching legend swatch. Boundaries are registered before any `setOption` names the map: rendering an unregistered map throws inside ECharts, which the e2e run caught.
+- **6.5:** the page is ISR-cached and host-blind. It declares `definePageMeta({ country: 'uk' })`, and `app/middleware/domain-routing.global.ts` (locale) and `app/layouts/default.vue` (canonical `.co.uk`, no alternates) read it the same way they read the `/salary` country param. The middleware test covers it.
+- **6.6:** the rule is `{ isr: { expiration: 86400, allowQuery: ['soc'] } }`. On Vercel, Nitro turns `swr` into the same ISR config, so a separate `swr` key would add nothing. Verified with `NITRO_PRESET=vercel pnpm build`: `functions/explorer-isr.prerender-config.json` = `{ expiration: 86400, allowQuery: ["soc", "__isr_route"] }` (the payload function matches), and `config.json` 302s US `/explorer` to `.co.uk`.
+- **6.9:** the role picker queries Algolia from the browser, so the spec mocks the Algolia hosts too, and it reaches `/explorer` by client navigation so that no fetch happens during SSR.
 
 ## 7. Verification
 

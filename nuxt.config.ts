@@ -63,6 +63,8 @@ export default defineNuxtConfig({
         }
       : {
           '/salary/**': { swr: DAY_IN_S, ssr: true },
+          // ISR keyed on ?soc= only: the page's output depends on nothing else (no host)
+          '/explorer': { isr: { expiration: DAY_IN_S, allowQuery: ['soc'] } },
           // No swr rule here intentionally: Nitro's internal cache is path-only and
           // doesn't vary by Host, so it would bleed one domain's resolved origin
           // (e.g. localhost, from whatever request first populates it) into every

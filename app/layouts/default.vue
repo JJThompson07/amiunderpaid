@@ -120,10 +120,10 @@ useHead({
 
     const cleanPath = route.path === '/' ? '' : route.path;
 
-    // Country-scoped pages (/salary|/jobs/<title>/<country>) are ISR-cached and host-blind,
-    // so their domain comes from the route param (design D6)
-    const routeCountry =
-      typeof route.params.country === 'string' ? route.params.country.toLowerCase() : null;
+    // Country-scoped pages (/salary|/jobs/<title>/<country>, and /explorer through its page
+    // meta) are ISR-cached and host-blind, so their domain comes from the route (design D6)
+    const scopedCountry = route.params.country ?? route.meta.country;
+    const routeCountry = typeof scopedCountry === 'string' ? scopedCountry.toLowerCase() : null;
 
     // ✨ 2. Build a rock-solid SSR base URL (No more localhost leaks!)
     const baseUrl = countryOrigin(
