@@ -126,9 +126,10 @@
   - BMR `/dashboard` served
   - BMR `/developers/docs` → redirect `/docs`, and amiunderpaid `/pricing` → BMR `/pricing`
 - [ ] 8.4 On the user's explicit go-ahead only: run the setup script in **live** mode, set `apiCheckoutEnabled=true`, and verify one real upgrade and cancellation with the user's own card. This is reversible by refund.
-- [ ] 8.5 Propose a CODE_STANDARDS.md addition (and mirror it in `openspec/config.yaml` context), worded for the user's approval:
+- [x] 8.5 Propose a CODE_STANDARDS.md addition (and mirror it in `openspec/config.yaml` context), worded for the user's approval:
   - "Public API handlers under `server/routes/v1/` MUST be wrapped in `withApi`."
   - "API keys and the Authorization header MUST never be logged or persisted unhashed."
+  - 2026-11-30: approved by the user and added as CODE_STANDARDS.md §9.7, mirrored in the `openspec/config.yaml` ARCHITECTURE block.
 
 ## 9. Verification
 
