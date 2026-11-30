@@ -66,8 +66,8 @@
 - [x] 4.1 `server/routes/v1/benchmark.get.ts`: validate input (400 `invalid_request`), resolve the location (422 `unsupported_country`), call `computeBenchmark` plus `getGeoEconomics` plus `calculateTakeHome` (when there's a salary). Apply strict mode (422 `role_unresolved`), strip `live` unless `apiLiveDataEnabled`, record fuzzy resolutions with `source: 'api'`, and fill `meta.sources`.
   - Tests: every scenario in `specs/public-api`, an engine 503 → `service_unavailable`, and `live` absent when the flag is off.
   - 2026-11-30 deviation: rather than stripping `live` from the engine's output, the endpoint passes `includeLive: apiLiveDataEnabled` to `computeBenchmark` (new engine input). Stripping alone would still call Reed on every API request (spending the budget) and score from the live histogram, so the API's score would be Reed-derived. With the flag off there is no provider call and the score uses official baselines only.
-- [ ] 4.2 `server/routes/v1/roles/search.get.ts`: ≤10 candidates (+ tests).
-- [ ] 4.3 `server/routes/v1/geo/[location]/economics.get.ts` (+ tests, including 404).
+- [x] 4.2 `server/routes/v1/roles/search.get.ts`: ≤10 candidates (+ tests).
+- [x] 4.3 `server/routes/v1/geo/[location]/economics.get.ts` (+ tests, including 404).
 - [ ] 4.4 `public/benchmarkmyrole-openapi.json`: OpenAPI 3.1 for the three endpoints, the envelope, errors, auth scheme, rate-limit headers and examples. Add a unit test that every route in `server/routes/v1/` appears in the document.
 
 ## 5. Accounts and developer endpoints
