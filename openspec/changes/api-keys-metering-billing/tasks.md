@@ -15,13 +15,21 @@
     - With a test clock, meter event timestamps must be at or before the clock's time (+5 min), not real time.
     - User decision the same day: one shared overage price, with only overage reported (D4, D5 rewritten; D2 step 8 simplified). Team re-priced to £20/£30/£50.
     - Leftovers: the throwaway meters are deactivated (meters can't be deleted), the prices and product archived, and the clocks deleted with their customers.
-- [ ] 1.4 Verify every 2026-27 rate the `takeHomePay` table needs on gov.uk and record each source URL:
+- [x] 1.4 Verify every 2026-27 rate the `takeHomePay` table needs on gov.uk and record each source URL:
   - rUK and Scottish income tax bands and rates
   - personal allowance and taper
   - employee Class 1 NI thresholds and rates
   - student loan plan 1/2/4/5/postgraduate thresholds and rates
 
   Don't write any rate from memory.
+
+  - 2026-11-30, read from gov.uk (6 April 2026 to 5 April 2027). Bands are on taxable income, i.e. above the personal allowance:
+    - [Rates and thresholds for employers 2026 to 2027](https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027) (published 30 January 2026, updated 1 September 2026):
+      - Personal allowance £12,570. rUK (England, Wales and Northern Ireland, identical): basic 20% up to £37,700; higher 40% £37,701–£125,140; additional 45% above £125,140.
+      - Scotland: starter 19% up to £3,967; basic 20% £3,968–£16,956; intermediate 21% £16,957–£31,092; higher 42% £31,093–£62,430; advanced 45% £62,431–£125,140; top 48% above £125,140.
+      - Employee Class 1 NI (category A): primary threshold £12,570, upper earnings limit £50,270; 8% between them, 2% above. Lower earnings limit £6,708 (0% band, no deduction).
+      - Student loans at 9% over the threshold: Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000. Postgraduate loan 6% over £21,000.
+    - [Income Tax rates and Personal Allowances](https://www.gov.uk/income-tax-rates): the allowance "goes down by £1 for every £2" of adjusted net income over £100,000, and is zero from £125,140.
 
 - [ ] 1.5 Ask the user to provision **Upstash Redis via the Vercel Marketplace** on project `prj_PgKmh9wzUPm96dEfkN6mF8Dvpvog`, for the Production and Preview environments. Then list the injected env var **names** (`vercel env ls`) and register exactly those names in `runtimeConfig`.
 - [ ] 1.6 Inspect the live-mode Stripe webhook endpoints (the user does this in the Dashboard, or runs a read-only listing): note each endpoint's URL host and enabled events. If `customer.subscription.updated` isn't enabled on the endpoint the app uses, list it as a task 6.1 dashboard step for the user.
