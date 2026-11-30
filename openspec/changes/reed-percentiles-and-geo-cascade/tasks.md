@@ -58,14 +58,17 @@
 
 ## 6. Consumer UI
 
-- [ ] 6.1 `useLocationEngine`: expose `livePercentiles`, `liveSampleSize`, `liveBasis` and `liveStale` (update the spec).
-- [ ] 6.2 Results page live section (`app/components/Section/Market/Comparison.vue`, renamed from `Section/Adzuna/Comparison.vue` in `remove-adzuna-official-industry-trends`, which renders the live tier for both countries; `Section/Reed/` holds only listings):
+- [x] 6.1 `useLocationEngine`: expose `livePercentiles`, `liveSampleSize`, `liveBasis` and `liveStale` (update the spec).
+- [x] 6.2 Results page live section (`app/components/Section/Market/Comparison.vue`, renamed from `Section/Adzuna/Comparison.vue` in `remove-adzuna-official-industry-trends`, which renders the live tier for both countries; `Section/Reed/` holds only listings):
   - Show the sample size, plus "Based on wider-area listings" when `liveBasis !== 'exact'`.
   - Show the p25–p75 range when percentiles exist.
   - i18n keys in both locales (§6). USA shows the sample size and range only; there's no cascade.
+  - 2026-11-30: `Comparison.vue` takes `percentiles`, `sampleSize` and `liveBasis` props from the salary page, with a unit test (`app/components/Section/Market/tests/Comparison.spec.ts`; not under coverage, per CODE_STANDARDS §8). Older cached data without a sample size shows nothing new. The stale flag isn't shown: the spec only asks for it on the engine output.
+  - Couldn't check the copy on the local dev server: on this machine it renders every i18n key raw (existing keys too, server and client), so the check relied on `pnpm lint:i18n` and the unit test. The e2e suite, which runs a production build, renders copy normally.
 
 ## 7. Verification
 
-- [ ] 7.1 Repeat the task 1.2 measurement on one new never-searched title: expect 2 Reed calls. Then remove the counter.
+- [x] 7.1 Repeat the task 1.2 measurement on one new never-searched title: expect 2 Reed calls. Then remove the counter.
+  - 2026-11-30: two new never-searched UK pages (`/salary/farrier/uk/exeter`, `/salary/accounts-assistant/uk/york`) cost **2** Reed calls each, the listings request then 0. Counter removed. The live engine response for York carried `sampleSize: 9`, p10–p90 and `basis: 'exact'` (9 < 10, and nothing wider was cached).
 - [ ] 7.2 After deploy, read `provider_usage/reed-YYYY-MM` (`days` for the first two days) and confirm the pre-warm summary emails arrived with sensible numbers. Report both to the user.
 - [ ] 7.3 Gate: `pnpm test:verify` passes, with 80% per-file coverage on every new `server/utils/*.ts` and the cron handler.
