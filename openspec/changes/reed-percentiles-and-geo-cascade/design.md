@@ -22,6 +22,10 @@
 
 ### D1. Single-flight via an in-process promise map
 
+> Measured at pre-flight (task 1.2, 2026-11-30): a cold UK results page already costs 2 Reed calls, because the SSR render fills `market_jobs_cache` before the client's listings request arrives. Single-flight therefore guards concurrent requests that don't come from one page view (API traffic, the pre-warm), rather than fixing a measured duplicate.
+
+> Reed publishes no Jobseeker API quota (checked 2026-11-30: reed.co.uk/developers/jobseeker states only the 100-results-per-request cap); the 1,000/day figure appears only on third-party directories.
+
 `server/utils/singleFlight.ts`: `singleFlight<T>(key, fn)` keeps a `Map<string, Promise<T>>`, and an entry is deleted when its promise settles.
 
 - Provider fetch callers in `jobs.ts` and `salary.ts` (Reed for UK, Jooble for USA) wrap the provider fetch with the harmonised cache key, so concurrent jobs and salary requests for one search share the result.
@@ -52,6 +56,8 @@ In `buildTieredJobResponse`:
   | `reedPrewarmCallBudget` | 300     |
 
   The reserve keeps headroom for user traffic.
+
+  Reed publishes no limits to us (the user has only an API-key email, task 1.3, 2026-11-30), so these caps are a self-imposed budget, not Reed's quota. The day key is UTC.
 
 - When reservation fails, `jobs.ts` and `salary.ts`:
   1. Serve the newest cached doc for the key even if expired, with `stale: true` in the response and **no** TTL change.
@@ -87,6 +93,7 @@ else keep exact (even if thin)                           ─► basis 'exact', s
   - It stops when the budget is spent or a reservation fails.
 - **Cron:** `GET /api/cron/prewarm-live` at `0 2 * * *`, `CRON_SECRET`-guarded, with a Resend summary (keys refreshed, calls spent, skipped as fresh, stopped reason). The run time limit is the project's function default of 300s (verified 2026-11-24: Fluid Compute on, `functionDefaultTimeout: 300`; task 5.5 re-checks before deploy). The loop also stops itself at 240s.
 - **Failure handling:** a refresh where Reed fails leaves any existing cache entry untouched so the next night retries it.
+- **Demand measured at pre-flight (task 1.4, 2026-11-30, read-only):** 128 `search_history` docs in the last 30 days (UK 99, USA 29). The 99 UK searches form 88 distinct (title, location, schedule, contract) keys, and only 8 keys were searched more than once. The 150-search budget covers all of today's UK demand: a night that refreshes every key spends at most 176 calls. Because so few keys repeat, most pre-warmed entries won't be searched again within their 7-day lifetime at current traffic. The cron mainly pays off once API traffic arrives.
 
 ## Risks / Trade-offs
 

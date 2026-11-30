@@ -1,12 +1,15 @@
 ## 1. Pre-flight (verify real state before touching provider behaviour)
 
-- [ ] 1.1 Confirm `server-side-mca-engine`, `uk-geo-economics-ingestion`, and `remove-adzuna-official-industry-trends` are merged: `server/utils/engine/computeBenchmark.ts`, `shared/utils/ukGeo.ts`, and `market_jobs_cache` / `market_distribution_cache` exist.
-- [ ] 1.2 Measure today's Reed calls per cold UK results page.
+- [x] 1.1 Confirm `server-side-mca-engine`, `uk-geo-economics-ingestion`, and `remove-adzuna-official-industry-trends` are merged: `server/utils/engine/computeBenchmark.ts`, `shared/utils/ukGeo.ts`, and `market_jobs_cache` / `market_distribution_cache` exist.
+- [x] 1.2 Measure today's Reed calls per cold UK results page.
   - Add a temporary local-only counter around the Reed `$fetch` in `server/utils/reed.ts`, gated by `process.dev`, with a real key locally.
   - Load one never-searched title + location once. Record the call count (expected 4), then remove the counter.
   - Spend no more than 2 searches (≤ 8 calls) on this.
-- [ ] 1.3 Ask the user to confirm the Reed quota figures in the Reed developer account: 1,000/day and 30,000/month, as given on 2026-11-10. Also check whether Reed's day boundary is UTC. If it isn't, set the day-key timezone in D3 to match before implementing.
-- [ ] 1.4 Count UK `search_history` docs in the last 30 days and the number of distinct (title, location, schedule, contract) keys. That tells you how much of the demand the 150-search nightly budget covers; record it in design.md D5.
+  - 2026-11-30: a cold SSR load of `/salary/arborist/uk/truro` made **2** Reed calls (tier 1 + tier 2), not 4. The listings request for the same search afterwards made 0 (it reused `market_jobs_cache`). Today's page load doesn't race; single-flight (2.1–2.2) is kept as a cheap guard for genuinely concurrent requests (API traffic, the pre-warm overlapping a user search). Counter left in place, uncommitted, for 7.1.
+- [x] 1.3 Ask the user to confirm the Reed quota figures in the Reed developer account: 1,000/day and 30,000/month, as given on 2026-11-10. Also check whether Reed's day boundary is UTC. If it isn't, set the day-key timezone in D3 to match before implementing.
+  - 2026-11-30: the user has no Reed account login, only an email with the API key, and it states no limits. The D3 caps (1,000/day, 30,000/month, UTC day) therefore stand as our own self-imposed budget rather than Reed's published quota; they're runtime config, so they can be changed without a deploy of new code if Reed states real figures or starts returning 429s.
+- [x] 1.4 Count UK `search_history` docs in the last 30 days and the number of distinct (title, location, schedule, contract) keys. That tells you how much of the demand the 150-search nightly budget covers; record it in design.md D5.
+  - 2026-11-30: UK 99 searches, 88 distinct keys, 8 repeated; recorded in D5.
 
 ## 2. Single-flight and percentiles
 
