@@ -33,7 +33,8 @@
 
 - [ ] 1.5 Ask the user to provision **Upstash Redis via the Vercel Marketplace** on project `prj_PgKmh9wzUPm96dEfkN6mF8Dvpvog`, for the Production and Preview environments. Then list the injected env var **names** (`vercel env ls`) and register exactly those names in `runtimeConfig`.
 - [ ] 1.6 Inspect the live-mode Stripe webhook endpoints (the user does this in the Dashboard, or runs a read-only listing): note each endpoint's URL host and enabled events. If `customer.subscription.updated` isn't enabled on the endpoint the app uses, list it as a task 6.1 dashboard step for the user.
-- [ ] 1.7 Build locally with `NITRO_PRESET=vercel` after task 2.1. Check that `.vercel/output/config.json` has the new redirect routes ahead of the filesystem handle, and that `/v1/*` and `/openapi.json` route to the Nitro function (names and route order only; don't print anything else from `.vercel/output`).
+- [x] 1.7 Build locally with `NITRO_PRESET=vercel` after task 2.1. Check that `.vercel/output/config.json` has the new redirect routes ahead of the filesystem handle, and that `/v1/*` and `/openapi.json` route to the Nitro function (names and route order only; don't print anything else from `.vercel/output`).
+  - 2026-11-30: `NITRO_PRESET=vercel pnpm build` passes. In `config.json`, all host-conditioned redirects (the api-host redirect that excludes `/v1/*` and `/openapi.json`, `/developers/*` → BMR, amiunderpaid portal paths → BMR, and BMR consumer paths → amiunderpaid) sit at routes 0–16, ahead of `handle: filesystem` (27). `/v1/*` and `/openapi.json` have no static file and fall through to `/(.*)` → `/__fallback`, the Nitro function.
   - 2026-11-30: D1 revised before implementation. The planned rewrites would 404 (CODE_STANDARDS §2), so the API is served from `server/routes/v1/**` with a host-gate middleware, and the portal pages at real paths. Approved by the user. This task now just confirms the routes compile in order.
 
 ## 2. Host routing
