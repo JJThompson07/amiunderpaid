@@ -16,6 +16,19 @@
         {{ displayTitle }}
       </h4>
       <span class="leading-relaxed">{{ $t('sections.market.results') }}</span>
+      <ul
+        v-if="sampleSize !== null"
+        class="market-sample text-sm text-gray-600 flex flex-col gap-0.5">
+        <li class="market-sample-size">
+          {{ $t('sections.market.sample-size', sampleSize) }}
+        </li>
+        <li v-if="typicalRange" class="market-typical-range">
+          {{ $t('sections.market.typical-range', typicalRange) }}
+        </li>
+        <li v-if="isWiderArea" class="market-wider-area">
+          {{ $t('sections.market.wider-area') }}
+        </li>
+      </ul>
     </template>
     <template #verdict>
       <SectionSalaryVerdict
@@ -60,6 +73,8 @@ import type { HistogramBucket } from '../../../../shared/utils/types';
 import { getRawDiffPercentage } from '~/helpers/utility';
 import { TrendingUp } from 'lucide-vue-next';
 import { getSalaryVerdict, verdictToComparison } from '~~/shared/utils/verdict';
+import type { SalaryPercentiles } from '~~/shared/utils/math';
+import type { LiveBasis } from '~~/server/utils/liveCascade';
 
 const { trackDistribution } = useAnalytics();
 
@@ -115,8 +130,39 @@ const props = defineProps({
   displayTitle: {
     type: String,
     required: true
+  },
+  /** The live tier's percentiles (p25–p75 is shown as the typical range), null below 5 salaries. */
+  percentiles: {
+    type: Object as PropType<SalaryPercentiles | null>,
+    default: null
+  },
+  /** How many salaries the live tier comes from; null hides the sample line (older data). */
+  sampleSize: {
+    type: Number as PropType<number | null>,
+    default: null
+  },
+  /** UK only: anything but 'exact' means the tier came from the region or national listings. */
+  liveBasis: {
+    type: String as PropType<LiveBasis | null>,
+    default: null
   }
 });
+
+// Same digits on server and client, so the SSR render hydrates cleanly
+const formatAmount = (value: number): string =>
+  value.toLocaleString('en-GB', { maximumFractionDigits: 0 });
+
+const typicalRange = computed(() =>
+  props.percentiles
+    ? {
+        currency: props.currencySymbol,
+        low: formatAmount(props.percentiles.p25),
+        high: formatAmount(props.percentiles.p75)
+      }
+    : null
+);
+
+const isWiderArea = computed<boolean>(() => !!props.liveBasis && props.liveBasis !== 'exact');
 
 const showHistogram = ref<boolean>(false);
 

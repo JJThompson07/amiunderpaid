@@ -134,6 +134,10 @@ type EngineResponse = {
     provider: string;
     mean?: number | null;
     count?: number;
+    percentiles?: Record<string, number> | null;
+    sampleSize?: number | null;
+    basis?: string;
+    stale?: boolean;
   } | null;
   score: null;
 };
@@ -490,6 +494,46 @@ describe('useLocationEngine', () => {
       engineFails.value = true;
       const engine = await useLocationEngine();
       expect(engine.regionalBasis.value).toBeNull();
+    });
+
+    it("exposes the live tier's percentiles, sample size, basis and staleness", async () => {
+      const p = { p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 };
+      resolveEngine({
+        live: {
+          histogram: { 40000: 38 },
+          provider: 'reed',
+          count: 38,
+          percentiles: p,
+          sampleSize: 38,
+          basis: 'regional-cache',
+          stale: true
+        }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.livePercentiles.value).toEqual(p);
+      expect(engine.liveSampleSize.value).toBe(38);
+      expect(engine.liveBasis.value).toBe('regional-cache');
+      expect(engine.liveStale.value).toBe(true);
+    });
+
+    it('defaults the live fields for an older engine response', async () => {
+      resolveEngine({ live: { histogram: { 40000: 6 }, provider: 'reed', count: 6 } });
+      const engine = await useLocationEngine();
+      expect(engine.livePercentiles.value).toBeNull();
+      expect(engine.liveSampleSize.value).toBeNull();
+      expect(engine.liveBasis.value).toBe('exact');
+      expect(engine.liveStale.value).toBe(false);
+    });
+
+    it('has no live fields without a live tier or when the engine fails', async () => {
+      resolveEngine({ live: null });
+      let engine = await useLocationEngine();
+      expect([engine.liveBasis.value, engine.liveSampleSize.value]).toEqual([null, null]);
+      expect(engine.liveStale.value).toBe(false);
+
+      engineFails.value = true;
+      engine = await useLocationEngine();
+      expect(engine.livePercentiles.value).toBeNull();
     });
 
     it('uses the display title for regional data without a matched title', async () => {

@@ -91,7 +91,10 @@
             :country="country"
             :location="location"
             :display-title="displayTitle"
-            :jobs-count="jobsCount" />
+            :jobs-count="jobsCount"
+            :percentiles="livePercentiles"
+            :sample-size="liveSampleSize"
+            :live-basis="liveBasis" />
         </div>
 
         <div
@@ -286,6 +289,9 @@ const {
   marketLow,
   marketHigh,
   regionalBasis,
+  livePercentiles,
+  liveSampleSize,
+  liveBasis,
   jobListings,
   histogramBuckets,
   histogramRange,
