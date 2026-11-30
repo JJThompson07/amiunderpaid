@@ -124,4 +124,10 @@
 - [ ] 7.1 Production smoke after deploy (curl): the recruiter URLs on all three hosts redirect per design D2; `.com/explorer?soc=2134` → 301 `.co.uk`; `www.benchmarkmyrole.com/api/market-data/jobs` redirects; `/api/developer/usage` is still served on benchmarkmyrole; the explorer renders.
 - [ ] 7.2 Stripe: send a test-mode webhook for an API subscription event and confirm 200 and the expected `api_accounts` change.
 - [ ] 7.3 Record the burn-in start date in project memory, and propose the follow-up change `recruiter-data-retirement` (export, then delete the retired collections, the recruiter users' fields and Auth accounts, and the Stripe territory products) for at least 30 days later.
-- [ ] 7.4 Gate: `pnpm test:verify` passes (lint incl. i18n check, typecheck, 80% per-file coverage, e2e with mocks, rules tests).
+- [x] 7.4 Gate: `pnpm test:verify` passes (lint incl. i18n check, typecheck, 80% per-file coverage, e2e with mocks, rules tests).
+
+### Section 7 notes
+
+- **7.1–7.3 are post-deploy.** The burn-in starts when this reaches production (the integration branch merging to `main`), not when this PR merges. So 7.3's date and the `recruiter-data-retirement` proposal follow the deploy, and the change is archived in a follow-up PR once 7.1–7.3 are done (AGENTS.md §3, Phase 3 step 5 exception).
+- **7.1:** redirects are 302 until the host-routing burn-in flips `REDIRECT_STATUS` to 301 (D2 note), so the `.com/explorer` smoke expects 302 for now.
+- **7.4:** `pnpm test:verify` exit 0 (156 unit files / 2,015 tests, ≥80% per file; 42 e2e; 30 rules). Antigravity review: run 1 [APPROVE AND MERGE] with 3 improvements and 1 nitpick, all fixed; run 2 [APPROVE AND MERGE] clean apart from 1 nitpick, fixed.
