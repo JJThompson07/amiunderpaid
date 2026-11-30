@@ -111,12 +111,15 @@ export const useDeveloperAccount = (): DeveloperAccountApi => {
   const call = async <T>(
     path: string,
     options: { method?: 'GET' | 'POST' | 'DELETE'; body?: Record<string, unknown> } = {}
-  ): Promise<T> =>
-    $fetch<T>(`/api/developer/${path}`, {
+  ): Promise<T> => {
+    const response = await $fetch(`/api/developer/${path}`, {
       method: options.method ?? 'GET',
       ...(options.body ? { body: options.body } : {}),
       headers: { Authorization: `Bearer ${await token()}` }
     });
+    // Nitro types the route's own response; callers state the shape they read (as useAdminFetch)
+    return response as unknown as T;
+  };
 
   const ensureAccount = (): Promise<{ plan: string; activeKeyCount: number }> =>
     call('account', { method: 'POST' });
