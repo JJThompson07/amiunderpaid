@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@nuxtjs/algolia": "^1.11.2",
+    "@upstash/redis": "1.41.0",
     "algoliasearch": "^4.27.0",
     "echarts": "^6.1.0",
     "firebase": "^12.17.0",
