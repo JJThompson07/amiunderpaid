@@ -195,7 +195,16 @@ export default defineNuxtConfig({
     // Named CRON_SECRET (not a custom name) to match Vercel's own reserved
     // convention: Vercel automatically sends this env var's value as the
     // Authorization: Bearer header when it invokes a scheduled cron job.
-    cronSecret: process.env.CRON_SECRET
+    cronSecret: process.env.CRON_SECRET,
+    // Public API (openspec api-keys-metering-billing). apiKeyPepper is the HMAC secret API keys
+    // are stored under: without it a database copy can't be turned into working keys, and
+    // without it set no key can be created or checked. Generate once; rotating it revokes
+    // every key.
+    apiKeyPepper: process.env.API_KEY_PEPPER,
+    // Server flags, not secrets. Live (Reed-derived) data stays out of API responses until the
+    // licence allows it, and paid checkout stays off until the live-mode Stripe prices exist.
+    apiLiveDataEnabled: process.env.NUXT_API_LIVE_DATA_ENABLED === 'true',
+    apiCheckoutEnabled: process.env.NUXT_API_CHECKOUT_ENABLED === 'true'
   },
 
   // ** 6. Vite / Tailwind **

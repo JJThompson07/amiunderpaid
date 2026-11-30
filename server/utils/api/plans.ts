@@ -1,0 +1,149 @@
+/**
+ * API plans and accounts (openspec api-keys-metering-billing, design D4).
+ *
+ * The levels, prices and limits were decided by the user on 2026-11-30. Stripe prices are found
+ * by lookup key (`bmr_api_<level>` for each paid level's base price, `bmr_api_overage` for the
+ * one metered overage price every Hobby and Team subscription carries), so no price id lives in
+ * code.
+ */
+import type { Firestore } from 'firebase-admin/firestore';
+import { useAdminFirestore } from '../firebase';
+
+export const PLAN_LEVELS = [
+  'free',
+  'hobby_5k',
+  'hobby_15k',
+  'hobby_30k',
+  'team_50k',
+  'team_100k',
+  'team_250k',
+  'enterprise'
+] as const;
+
+export type PlanLevel = (typeof PLAN_LEVELS)[number];
+export type PlanFamily = 'free' | 'hobby' | 'team' | 'enterprise';
+
+export type Plan = {
+  family: PlanFamily;
+  /** Requests included per UTC calendar month; null is unlimited (Enterprise). */
+  monthlyIncluded: number | null;
+  /** Requests per second per key. */
+  rps: number;
+  maxKeys: number;
+  /** Monthly price in GBP excluding VAT; null is agreed per customer. */
+  priceGbp: number | null;
+  /** The base price's Stripe lookup key; null for plans with no self-serve subscription. */
+  stripeBasePriceLookupKey: string | null;
+};
+
+const hobby = (monthlyIncluded: number, priceGbp: number, level: PlanLevel): Plan => ({
+  family: 'hobby',
+  monthlyIncluded,
+  rps: 5,
+  maxKeys: 1,
+  priceGbp,
+  stripeBasePriceLookupKey: `bmr_api_${level}`
+});
+
+const team = (monthlyIncluded: number, priceGbp: number, level: PlanLevel): Plan => ({
+  family: 'team',
+  monthlyIncluded,
+  rps: 20,
+  maxKeys: 5,
+  priceGbp,
+  stripeBasePriceLookupKey: `bmr_api_${level}`
+});
+
+export const PLANS: Readonly<Record<PlanLevel, Plan>> = {
+  free: {
+    family: 'free',
+    monthlyIncluded: 500,
+    rps: 2,
+    maxKeys: 1,
+    priceGbp: 0,
+    stripeBasePriceLookupKey: null
+  },
+  hobby_5k: hobby(5000, 5, 'hobby_5k'),
+  hobby_15k: hobby(15000, 10, 'hobby_15k'),
+  hobby_30k: hobby(30000, 15, 'hobby_30k'),
+  team_50k: team(50000, 20, 'team_50k'),
+  team_100k: team(100000, 30, 'team_100k'),
+  team_250k: team(250000, 50, 'team_250k'),
+  enterprise: {
+    family: 'enterprise',
+    monthlyIncluded: null,
+    rps: 50,
+    maxKeys: 20,
+    priceGbp: null,
+    stripeBasePriceLookupKey: null
+  }
+};
+
+/** £1 per 1,000 requests over a Hobby or Team level's allowance. */
+export const OVERAGE_PRICE_LOOKUP_KEY = 'bmr_api_overage';
+export const OVERAGE_GBP_PER_1000 = 1;
+
+/** Hobby and Team usage over the allowance is served and billed, up to this many times it. */
+export const SAFETY_CEILING_MULTIPLE = 20;
+
+export const isPlanLevel = (value: unknown): value is PlanLevel =>
+  typeof value === 'string' && (PLAN_LEVELS as readonly string[]).includes(value);
+
+/** A Hobby or Team level, the only ones with a self-serve subscription and overage. */
+export const isPaidLevel = (level: PlanLevel): boolean =>
+  PLANS[level].family === 'hobby' || PLANS[level].family === 'team';
+
+export type ApiAccount = {
+  uid: string;
+  plan: PlanLevel;
+  activeKeyCount: number;
+  stripeCustomerId: string | null;
+  subscriptionId: string | null;
+  status: string | null;
+};
+
+export const API_ACCOUNTS_COLLECTION = 'api_accounts';
+
+const ACCOUNT_TTL_MS = 60_000;
+const ACCOUNT_CACHE_MAX = 5_000;
+const accountCache = new Map<string, { account: ApiAccount | null; expires: number }>();
+
+/** Drop the in-memory account cache (tests, and after this instance changes an account). */
+export const forgetAccount = (uid?: string): void => {
+  if (uid === undefined) {
+    accountCache.clear();
+  } else {
+    accountCache.delete(uid);
+  }
+};
+
+const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
+  uid,
+  // an unknown or missing plan is treated as free, never as a paid level
+  plan: isPlanLevel(data.plan) ? data.plan : 'free',
+  activeKeyCount: typeof data.activeKeyCount === 'number' ? data.activeKeyCount : 0,
+  stripeCustomerId: typeof data.stripeCustomerId === 'string' ? data.stripeCustomerId : null,
+  subscriptionId: typeof data.subscriptionId === 'string' ? data.subscriptionId : null,
+  status: typeof data.status === 'string' ? data.status : null
+});
+
+/** The account behind `uid`, cached for 60s per instance; null when there is none. */
+export const getAccount = async (
+  uid: string,
+  { db = useAdminFirestore(), now = Date.now() }: { db?: Firestore; now?: number } = {}
+): Promise<ApiAccount | null> => {
+  const cached = accountCache.get(uid);
+  if (cached && cached.expires > now) {
+    return cached.account;
+  }
+  const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+  const account = snapshot.exists ? toAccount(uid, snapshot.data() ?? {}) : null;
+  if (accountCache.size >= ACCOUNT_CACHE_MAX) {
+    const oldest = accountCache.keys().next().value;
+    if (oldest !== undefined) {
+      accountCache.delete(oldest);
+    }
+  }
+  accountCache.set(uid, { account, expires: now + ACCOUNT_TTL_MS });
+  return account;
+};
