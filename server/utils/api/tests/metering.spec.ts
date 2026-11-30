@@ -1,0 +1,215 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Firestore } from 'firebase-admin/firestore';
+import type { Redis } from '@upstash/redis';
+
+vi.mock('../redis', () => ({ getRedis: vi.fn(() => null) }));
+vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
+vi.mock('firebase-admin/firestore', () => ({
+  FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
+}));
+
+const { checkQuota, fallbackDocId, readUsage, recordBillable, usageKey, usageMonth } =
+  await import('../metering');
+
+// 2026-12-15T10:00:00Z
+const NOW = Date.UTC(2026, 11, 15, 10);
+
+type FakePipeline = {
+  incr: (key: string) => FakePipeline;
+  expire: (key: string, seconds: number, option?: string) => FakePipeline;
+  exec: () => Promise<unknown[]>;
+};
+
+const values = new Map<string, number>();
+const ttls = new Map<string, [number, string | undefined]>();
+const redis = (fail = false): Redis => {
+  const pipeline: FakePipeline = {
+    incr: (key) => {
+      values.set(key, (values.get(key) ?? 0) + 1);
+      return pipeline;
+    },
+    expire: (key, seconds, option) => {
+      ttls.set(key, [seconds, option]);
+      return pipeline;
+    },
+    exec: async () => (fail ? Promise.reject(new Error('timeout')) : [])
+  };
+  return {
+    get: async (key: string): Promise<number | null> =>
+      fail ? Promise.reject(new Error('timeout')) : (values.get(key) ?? null),
+    pipeline: (): FakePipeline => pipeline
+  } as unknown as Redis;
+};
+
+const set = vi.fn();
+const get = vi.fn();
+const doc = vi.fn(() => ({ set, get }));
+const collection = vi.fn(() => ({ doc }));
+const db = { collection } as unknown as Firestore;
+
+const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+beforeEach(() => {
+  values.clear();
+  ttls.clear();
+  vi.clearAllMocks();
+  get.mockResolvedValue({ exists: false, data: () => undefined });
+  set.mockResolvedValue(undefined);
+});
+
+describe('keys and months', () => {
+  it('uses the UTC calendar month', () => {
+    expect(usageMonth(NOW)).toBe('2026-12');
+    // 23:30 on 31 December in UTC-1 is already January in UTC
+    expect(usageMonth(Date.UTC(2027, 0, 1, 0, 30))).toBe('2027-01');
+    expect(usageKey('u1', '2026-12')).toBe('usage:u1:2026-12');
+    expect(fallbackDocId('u1', '2026-12')).toBe('u1_2026-12');
+  });
+});
+
+describe('recordBillable', () => {
+  it('counts in Redis with a 60-day TTL set only once', async () => {
+    const r = redis();
+    expect(await recordBillable('u1', { redis: r, db, now: NOW })).toBe('redis');
+    await recordBillable('u1', { redis: r, db, now: NOW });
+    expect(values.get('usage:u1:2026-12')).toBe(2);
+    expect(ttls.get('usage:u1:2026-12')).toEqual([5_184_000, 'NX']);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('gives every key it writes a TTL', async () => {
+    await recordBillable('u1', { redis: redis(), db, now: NOW });
+    await recordBillable('u2', { redis: redis(), db, now: NOW });
+    expect([...values.keys()].sort()).toEqual([...ttls.keys()].sort());
+  });
+
+  it('falls back to a Firestore increment when Redis fails', async () => {
+    expect(await recordBillable('u1', { redis: redis(true), db, now: NOW })).toBe('fallback');
+    expect(collection).toHaveBeenCalledWith('api_usage_fallback');
+    expect(doc).toHaveBeenCalledWith('u1_2026-12');
+    expect(set).toHaveBeenCalledWith(
+      { uid: 'u1', month: '2026-12', count: { increment: 1 } },
+      { merge: true }
+    );
+  });
+
+  it('falls back when Redis is not configured, using the admin Firestore by default', async () => {
+    const { useAdminFirestore } = await import('../../firebase');
+    vi.mocked(useAdminFirestore).mockReturnValue(db);
+    expect(await recordBillable('u1', { now: NOW })).toBe('fallback');
+    expect(useAdminFirestore).toHaveBeenCalled();
+  });
+
+  it('reports a lost request loudly when both stores fail', async () => {
+    set.mockRejectedValue(new Error('firestore down'));
+    expect(await recordBillable('u1', { redis: redis(true), db, now: NOW })).toBe('lost');
+    expect(error).toHaveBeenCalledWith(
+      'Billable request not recorded:',
+      'timeout',
+      'firestore down'
+    );
+  });
+});
+
+describe('checkQuota', () => {
+  it('lets a free account use its 500, then refuses with quota', async () => {
+    values.set('usage:u1:2026-12', 499);
+    expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW })).toEqual({
+      allowed: true,
+      used: 499,
+      remaining: 1
+    });
+    values.set('usage:u1:2026-12', 500);
+    expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW })).toEqual({
+      allowed: false,
+      reason: 'quota',
+      used: 500,
+      remaining: 0
+    });
+  });
+
+  it('starts a free account at its full allowance', async () => {
+    expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW })).toEqual({
+      allowed: true,
+      used: 0,
+      remaining: 500
+    });
+  });
+
+  it('serves a paid level past its allowance up to 20 times it', async () => {
+    values.set('usage:u1:2026-12', 99_999);
+    expect(await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW })).toEqual({
+      allowed: true,
+      used: 99_999,
+      remaining: null
+    });
+    values.set('usage:u1:2026-12', 100_000);
+    expect(await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW })).toMatchObject({
+      allowed: false,
+      reason: 'ceiling'
+    });
+  });
+
+  it('never reads for Enterprise', async () => {
+    const r = redis();
+    const spy = vi.spyOn(r, 'get');
+    expect(await checkQuota('u1', 'enterprise', { redis: r, now: NOW })).toEqual({
+      allowed: true,
+      used: null,
+      remaining: null
+    });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('fails open on a Redis error or a missing store', async () => {
+    expect(await checkQuota('u1', 'free', { redis: redis(true), now: NOW })).toEqual({
+      allowed: true,
+      used: null,
+      remaining: null
+    });
+    expect(await checkQuota('u1', 'free', { now: NOW })).toMatchObject({ allowed: true });
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a string counter as a number', async () => {
+    const r = { get: async (): Promise<string> => '7' } as unknown as Redis;
+    expect(await checkQuota('u1', 'free', { redis: r, now: NOW })).toMatchObject({ used: 7 });
+  });
+});
+
+describe('readUsage', () => {
+  it('adds Redis and the Firestore fallback for the month', async () => {
+    values.set('usage:u1:2026-12', 40);
+    get.mockResolvedValue({ exists: true, data: () => ({ count: 2 }) });
+    expect(await readUsage('u1', { redis: redis(), db, now: NOW })).toEqual({
+      month: '2026-12',
+      used: 42,
+      complete: true
+    });
+    expect(doc).toHaveBeenCalledWith('u1_2026-12');
+  });
+
+  it('reads another month on request', async () => {
+    values.set('usage:u1:2026-11', 9);
+    expect(await readUsage('u1', { redis: redis(), db, month: '2026-11' })).toMatchObject({
+      month: '2026-11',
+      used: 9
+    });
+  });
+
+  it('marks the reading incomplete when Redis fails', async () => {
+    get.mockResolvedValue({ exists: true, data: () => ({}) });
+    expect(await readUsage('u1', { redis: redis(true), db, now: NOW })).toEqual({
+      month: '2026-12',
+      used: 0,
+      complete: false
+    });
+  });
+
+  it('uses the admin Firestore by default', async () => {
+    const { useAdminFirestore } = await import('../../firebase');
+    vi.mocked(useAdminFirestore).mockReturnValue(db);
+    expect(await readUsage('u1', { now: NOW })).toMatchObject({ used: 0, complete: false });
+  });
+});
