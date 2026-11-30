@@ -21,9 +21,9 @@ const MAX_LOCATION = 100;
 
 export const geoEconomicsHandler = async (
   event: H3Event,
-  { requestId }: ApiContext
+  { requestId, params }: ApiContext
 ): Promise<ApiResponse<GeoData>> => {
-  const location = (getRouterParam(event, 'location', { decode: true }) ?? '').trim();
+  const location = typeof params.location === 'string' ? params.location.trim() : '';
   if (!location || location.length > MAX_LOCATION) {
     return sendApiError(event, 'invalid_request', requestId, {
       param: 'location',

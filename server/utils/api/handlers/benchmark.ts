@@ -260,9 +260,9 @@ const loadEconomics = async (input: string): Promise<GeoEconomics | null> => {
 
 export const benchmarkHandler = async (
   event: H3Event,
-  { requestId }: ApiContext
+  { requestId, params }: ApiContext
 ): Promise<ApiResponse<BenchmarkData>> => {
-  const parsed = parseBenchmarkQuery(getQuery(event));
+  const parsed = parseBenchmarkQuery(params);
   if (!parsed.ok) {
     return sendApiError(event, 'invalid_request', requestId, parsed.invalid);
   }

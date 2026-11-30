@@ -6,11 +6,15 @@ import type * as PlansModule from '../plans';
 // --- h3 / Nuxt globals over a fake event --------------------------------------------------------
 type FakeEvent = {
   headers: Record<string, string>;
+  query: Record<string, string>;
+  params: Record<string, string>;
   status: number;
   responseHeaders: Record<string, string>;
 };
 const fakeEvent = (authorization?: string): FakeEvent => ({
   headers: authorization === undefined ? {} : { authorization },
+  query: {},
+  params: {},
   status: 200,
   responseHeaders: {}
 });
@@ -25,6 +29,8 @@ vi.stubGlobal('setResponseStatus', (e: FakeEvent, status: number) => {
   e.status = status;
 });
 vi.stubGlobal('getResponseStatus', (e: FakeEvent) => e.status);
+vi.stubGlobal('getQuery', (e: FakeEvent) => e.query);
+vi.stubGlobal('getRouterParams', (e: FakeEvent) => e.params);
 const config: { resendApiKey?: string } = { resendApiKey: 're_test' };
 vi.stubGlobal('useRuntimeConfig', () => config);
 
@@ -292,15 +298,26 @@ describe('withApi: handler and metering', () => {
   });
 });
 
+describe('request params', () => {
+  it('gives the handler the query and decoded route params', async () => {
+    const event = fakeEvent(`Bearer ${KEY}`);
+    event.query = { role: 'nurse', location: 'Leeds' };
+    event.params = { location: 'CV34 4AB' };
+    await api(asEvent(event));
+    expect(handler.mock.calls[0]![1].params).toEqual({ role: 'nurse', location: 'CV34 4AB' });
+  });
+});
+
 describe('runAsAccount', () => {
   it('runs a keyless request (the playground) without touching lastUsedAt', async () => {
     const event = fakeEvent();
     const body = await runAsAccount(
       asEvent(event),
-      { requestId: 'req_x', uid: 'u1', bucket: 'playground:u1' },
+      { requestId: 'req_x', uid: 'u1', bucket: 'playground:u1', params: { q: 'nurse' } },
       handler
     );
     expect(body).toBe(okBody);
+    expect(handler.mock.calls[0]![1]).toMatchObject({ params: { q: 'nurse' } });
     expect(checkRateLimit).toHaveBeenCalledWith('playground:u1', 2, 1, expect.any(Object));
     expect(recordBillable).toHaveBeenCalled();
     expect(markKeyUsed).not.toHaveBeenCalled();

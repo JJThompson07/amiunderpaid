@@ -18,9 +18,9 @@ const MAX_QUERY = 100;
 
 export const rolesSearchHandler = async (
   event: H3Event,
-  { requestId }: ApiContext
+  { requestId, params }: ApiContext
 ): Promise<ApiResponse<{ candidates: RoleCandidate[] }>> => {
-  const raw = getQuery(event).q;
+  const raw = params.q;
   const q = typeof raw === 'string' ? raw.trim() : '';
   if (!q || q.length > MAX_QUERY) {
     return sendApiError(event, 'invalid_request', requestId, {

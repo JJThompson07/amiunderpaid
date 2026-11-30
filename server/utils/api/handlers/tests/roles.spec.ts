@@ -12,7 +12,6 @@ const fakeEvent = (query: Record<string, unknown>): FakeEvent => ({
   headers: {}
 });
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
-vi.stubGlobal('getQuery', (e: FakeEvent) => e.query);
 vi.stubGlobal('setResponseStatus', (e: FakeEvent, status: number) => {
   e.status = status;
 });
@@ -24,7 +23,15 @@ const searchRoles = vi.fn();
 vi.mock('../../../engine/resolveRole', () => ({ searchRoles }));
 
 const { rolesSearchHandler, SOC_SOURCE } = await import('../roles');
-const context = { requestId: 'req_1', uid: 'u1', plan: 'free' as const, account: {} as never };
+const context = {
+  requestId: 'req_1',
+  uid: 'u1',
+  plan: 'free' as const,
+  account: {} as never,
+  params: {}
+};
+const call = (e: FakeEvent): ReturnType<typeof rolesSearchHandler> =>
+  rolesSearchHandler(asEvent(e), { ...context, params: e.query });
 
 describe('rolesSearchHandler', () => {
   beforeEach(() => {
@@ -35,7 +42,7 @@ describe('rolesSearchHandler', () => {
     '400s %o without searching',
     async (query) => {
       const event = fakeEvent(query);
-      expect(await rolesSearchHandler(asEvent(event), context)).toMatchObject({
+      expect(await call(event)).toMatchObject({
         error: { code: 'invalid_request', details: { param: 'q' } }
       });
       expect(event.status).toBe(400);
@@ -48,7 +55,7 @@ describe('rolesSearchHandler', () => {
       { soc: '2231', title: 'Nurses', group: 'Nurses', method: 'synonym', confidence: 0.95 }
     ];
     searchRoles.mockResolvedValue(candidates);
-    expect(await rolesSearchHandler(asEvent(fakeEvent({ q: ' nurse ' })), context)).toEqual({
+    expect(await call(fakeEvent({ q: ' nurse ' }))).toEqual({
       data: { candidates },
       meta: {
         requestId: 'req_1',
@@ -62,6 +69,6 @@ describe('rolesSearchHandler', () => {
 
   it('lets a search failure propagate to the pipeline (503)', async () => {
     searchRoles.mockRejectedValue(new Error('down'));
-    await expect(rolesSearchHandler(asEvent(fakeEvent({ q: 'nurse' })), context)).rejects.toThrow();
+    await expect(call(fakeEvent({ q: 'nurse' }))).rejects.toThrow();
   });
 });

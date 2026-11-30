@@ -14,7 +14,6 @@ const fakeEvent = (query: Record<string, unknown>): FakeEvent => ({
 });
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
 
-vi.stubGlobal('getQuery', (e: FakeEvent) => e.query);
 vi.stubGlobal('setResponseStatus', (e: FakeEvent, status: number) => {
   e.status = status;
 });
@@ -37,8 +36,11 @@ const context = {
   requestId: 'req_0123456789abcdef',
   uid: 'u1',
   plan: 'free' as const,
-  account: {} as never
+  account: {} as never,
+  params: {}
 };
+const call = (e: FakeEvent): ReturnType<typeof benchmarkHandler> =>
+  benchmarkHandler(asEvent(e), { ...context, params: e.query });
 
 const pay = (p50: number): Record<string, number | null> => ({
   mean: Math.round(p50 * 1.1),
@@ -187,7 +189,7 @@ describe('parseBenchmarkQuery', () => {
 describe('benchmarkHandler', () => {
   it('400s an invalid request with the parameter in the details, doing no work', async () => {
     const event = fakeEvent({ role: 'nurse' });
-    expect(await benchmarkHandler(asEvent(event), context)).toEqual({
+    expect(await call(event)).toEqual({
       error: {
         code: 'invalid_request',
         message: expect.any(String),
@@ -201,7 +203,7 @@ describe('benchmarkHandler', () => {
 
   it('422s a location outside the UK', async () => {
     const event = fakeEvent({ role: 'nurse', location: 'Paris' });
-    expect(await benchmarkHandler(asEvent(event), context)).toMatchObject({
+    expect(await call(event)).toMatchObject({
       error: { code: 'unsupported_country' }
     });
     expect(event.status).toBe(422);
@@ -210,7 +212,7 @@ describe('benchmarkHandler', () => {
 
   it('answers a free-text role with salary: resolution, regional pay, score and take-home', async () => {
     const event = fakeEvent({ role: 'software developer', location: 'M1', salary: '52000' });
-    const body = (await benchmarkHandler(asEvent(event), context)) as {
+    const body = (await call(event)) as {
       data: Record<string, unknown>;
       meta: Record<string, unknown>;
     };
@@ -261,10 +263,7 @@ describe('benchmarkHandler', () => {
   });
 
   it('records a fuzzy free-text resolution for admin review', async () => {
-    await benchmarkHandler(
-      asEvent(fakeEvent({ role: 'devops wizard', location: 'Leeds' })),
-      context
-    );
+    await call(fakeEvent({ role: 'devops wizard', location: 'Leeds' }));
     expect(recordSuggestion).toHaveBeenCalledWith({
       term: 'devops wizard',
       code: '2134',
@@ -277,7 +276,7 @@ describe('benchmarkHandler', () => {
   it('never fails the request over a failed suggestion write', async () => {
     recordSuggestion.mockRejectedValue(new Error('down'));
     const event = fakeEvent({ role: 'devops wizard', location: 'Leeds' });
-    await expect(benchmarkHandler(asEvent(event), context)).resolves.toHaveProperty('data');
+    await expect(call(event)).resolves.toHaveProperty('data');
   });
 
   it('records nothing for a code or synonym resolution', async () => {
@@ -290,15 +289,15 @@ describe('benchmarkHandler', () => {
         }
       })
     );
-    await benchmarkHandler(asEvent(fakeEvent({ role: 'developer', location: 'Leeds' })), context);
+    await call(fakeEvent({ role: 'developer', location: 'Leeds' }));
     expect(recordSuggestion).not.toHaveBeenCalled();
   });
 
   it('omits score and take-home without a salary', async () => {
-    const body = (await benchmarkHandler(
-      asEvent(fakeEvent({ soc: '2134', location: 'Leeds' })),
-      context
-    )) as { data: Record<string, unknown>; meta: { sources: unknown[] } };
+    const body = (await call(fakeEvent({ soc: '2134', location: 'Leeds' }))) as {
+      data: Record<string, unknown>;
+      meta: { sources: unknown[] };
+    };
     expect('score' in body.data).toBe(false);
     expect('takeHome' in body.data).toBe(false);
     expect(body.meta.sources).not.toContainEqual(SOURCES.tax);
@@ -306,32 +305,27 @@ describe('benchmarkHandler', () => {
 
   it('reports a null score when the engine could not score', async () => {
     computeBenchmark.mockResolvedValue(engineOutput({ score: null, basis: undefined }));
-    const body = (await benchmarkHandler(
-      asEvent(fakeEvent({ role: 'x', location: 'Leeds', salary: '30000' })),
-      context
-    )) as { data: { score: unknown; pay: { regionalBasis: string } } };
+    const body = (await call(fakeEvent({ role: 'x', location: 'Leeds', salary: '30000' }))) as {
+      data: { score: unknown; pay: { regionalBasis: string } };
+    };
     expect(body.data.score).toBeNull();
     expect(body.data.pay.regionalBasis).toBe('national');
   });
 
   it('uses Scottish tax for a Scottish location unless overridden', async () => {
-    const scottish = (await benchmarkHandler(
-      asEvent(fakeEvent({ role: 'x', location: 'Edinburgh', salary: '40000' })),
-      context
+    const scottish = (await call(
+      fakeEvent({ role: 'x', location: 'Edinburgh', salary: '40000' })
     )) as { data: { takeHome: { taxRegion: string } } };
     expect(scottish.data.takeHome.taxRegion).toBe('scotland');
 
-    const overridden = (await benchmarkHandler(
-      asEvent(
-        fakeEvent({
-          role: 'x',
-          location: 'Edinburgh',
-          salary: '40000',
-          tax_region: 'ruk',
-          student_loan: 'plan4'
-        })
-      ),
-      context
+    const overridden = (await call(
+      fakeEvent({
+        role: 'x',
+        location: 'Edinburgh',
+        salary: '40000',
+        tax_region: 'ruk',
+        student_loan: 'plan4'
+      })
     )) as { data: { takeHome: { taxRegion: string; studentLoan: number } } };
     expect(overridden.data.takeHome.taxRegion).toBe('rUK');
     expect(overridden.data.takeHome.studentLoan).toBeGreaterThan(0);
@@ -350,7 +344,7 @@ describe('benchmarkHandler', () => {
         })
       );
       const event = fakeEvent({ role: 'devops wizard', location: 'Leeds', strict: 'true' });
-      const body = (await benchmarkHandler(asEvent(event), context)) as {
+      const body = (await call(event)) as {
         error: { code: string; details: { alternatives: { soc: string }[] } };
       };
       expect(event.status).toBe(422);
@@ -378,10 +372,9 @@ describe('benchmarkHandler', () => {
           }
         })
       );
-      const body = (await benchmarkHandler(
-        asEvent(fakeEvent({ role: 'zzz', location: 'Leeds', strict: 'true' })),
-        context
-      )) as { error: { details: { alternatives: unknown[] } } };
+      const body = (await call(fakeEvent({ role: 'zzz', location: 'Leeds', strict: 'true' }))) as {
+        error: { details: { alternatives: unknown[] } };
+      };
       expect(body.error.details.alternatives).toEqual([]);
     });
 
@@ -392,27 +385,26 @@ describe('benchmarkHandler', () => {
         })
       );
       const event = fakeEvent({ soc: '2134', location: 'Leeds', strict: 'true' });
-      expect(await benchmarkHandler(asEvent(event), context)).toHaveProperty('data');
+      expect(await call(event)).toHaveProperty('data');
       expect(event.status).toBe(200);
     });
   });
 
   describe('live data', () => {
     it('is absent and never requested while the flag is off', async () => {
-      const body = (await benchmarkHandler(
-        asEvent(fakeEvent({ role: 'x', location: 'Leeds' })),
-        context
-      )) as { data: Record<string, unknown> };
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: Record<string, unknown>;
+      };
       expect(computeBenchmark.mock.calls[0]![1]).toMatchObject({ includeLive: false });
       expect('live' in body.data).toBe(false);
     });
 
     it('is included, with its source, when the flag is on', async () => {
       config.apiLiveDataEnabled = true;
-      const body = (await benchmarkHandler(
-        asEvent(fakeEvent({ role: 'x', location: 'Leeds' })),
-        context
-      )) as { data: { live: unknown }; meta: { sources: unknown[] } };
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: { live: unknown };
+        meta: { sources: unknown[] };
+      };
       expect(computeBenchmark.mock.calls[0]![1]).toMatchObject({ includeLive: true });
       expect(body.data.live).toEqual({
         basis: 'exact',
@@ -427,10 +419,10 @@ describe('benchmarkHandler', () => {
     it('is null when the flag is on but there was no live data', async () => {
       config.apiLiveDataEnabled = true;
       computeBenchmark.mockResolvedValue(engineOutput({ live: null }));
-      const body = (await benchmarkHandler(
-        asEvent(fakeEvent({ role: 'x', location: 'Leeds' })),
-        context
-      )) as { data: { live: unknown }; meta: { sources: unknown[] } };
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: { live: unknown };
+        meta: { sources: unknown[] };
+      };
       expect(body.data.live).toBeNull();
       expect(body.meta.sources).not.toContainEqual(SOURCES.live);
     });
@@ -440,10 +432,10 @@ describe('benchmarkHandler', () => {
     it('is null, with a logged warning, when its read fails', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       getGeoEconomics.mockRejectedValue(new Error('down'));
-      const body = (await benchmarkHandler(
-        asEvent(fakeEvent({ role: 'x', location: 'Leeds' })),
-        context
-      )) as { data: { economics: unknown }; meta: { sources: unknown[] } };
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: { economics: unknown };
+        meta: { sources: unknown[] };
+      };
       expect(body.data.economics).toBeNull();
       expect(body.meta.sources).toEqual([SOURCES.ashe]);
       expect(warn).toHaveBeenCalledWith('API economics unavailable:', 'down');
@@ -464,10 +456,10 @@ describe('benchmarkHandler', () => {
           }
         })
       );
-      const body = (await benchmarkHandler(
-        asEvent(fakeEvent({ role: 'x', location: 'Leeds' })),
-        context
-      )) as { data: { economics: unknown; pay: unknown }; meta: { dataYear: unknown } };
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: { economics: unknown; pay: unknown };
+        meta: { dataYear: unknown };
+      };
       expect(body.data.economics).toEqual({ cpih: null, rent: null, rentToMedianPayRatio: null });
       expect(body.data.pay).toEqual({
         national: null,
@@ -481,8 +473,8 @@ describe('benchmarkHandler', () => {
 
   it('lets an engine failure propagate to the pipeline (which answers 503)', async () => {
     computeBenchmark.mockRejectedValue(new Error('baselines down'));
-    await expect(
-      benchmarkHandler(asEvent(fakeEvent({ role: 'x', location: 'Leeds' })), context)
-    ).rejects.toThrow('baselines down');
+    await expect(call(fakeEvent({ role: 'x', location: 'Leeds' }))).rejects.toThrow(
+      'baselines down'
+    );
   });
 });

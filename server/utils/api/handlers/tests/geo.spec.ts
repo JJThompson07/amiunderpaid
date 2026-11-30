@@ -12,7 +12,6 @@ const fakeEvent = (location?: string): FakeEvent => ({
   headers: {}
 });
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
-vi.stubGlobal('getRouterParam', (e: FakeEvent, name: string) => e.params[name]);
 vi.stubGlobal('setResponseStatus', (e: FakeEvent, status: number) => {
   e.status = status;
 });
@@ -28,7 +27,15 @@ vi.mock('../../../suggestions', () => ({ recordSuggestion: vi.fn() }));
 
 const { geoEconomicsHandler } = await import('../geo');
 const { SOURCES } = await import('../benchmark');
-const context = { requestId: 'req_1', uid: 'u1', plan: 'free' as const, account: {} as never };
+const context = {
+  requestId: 'req_1',
+  uid: 'u1',
+  plan: 'free' as const,
+  account: {} as never,
+  params: {}
+};
+const call = (e: FakeEvent): ReturnType<typeof geoEconomicsHandler> =>
+  geoEconomicsHandler(asEvent(e), { ...context, params: e.params });
 
 const location = {
   name: 'Warwick',
@@ -55,7 +62,7 @@ describe('geoEconomicsHandler', () => {
 
   it('returns the location, CPIH and rent with their sources', async () => {
     getGeoEconomics.mockResolvedValue({ location, cpih, rent, sources: [] });
-    expect(await geoEconomicsHandler(asEvent(fakeEvent(' CV34 ')), context)).toEqual({
+    expect(await call(fakeEvent(' CV34 '))).toEqual({
       data: {
         location: { name: 'Warwick', gss: 'E07000222', level: 'lad', region: 'West Midlands' },
         cpih,
@@ -68,7 +75,7 @@ describe('geoEconomicsHandler', () => {
 
   it('lists no source for a missing section', async () => {
     getGeoEconomics.mockResolvedValue({ location, cpih: null, rent: null, sources: [] });
-    const body = (await geoEconomicsHandler(asEvent(fakeEvent('Warwick')), context)) as {
+    const body = (await call(fakeEvent('Warwick'))) as {
       meta: { sources: unknown[] };
     };
     expect(body.meta.sources).toEqual([]);
@@ -77,7 +84,7 @@ describe('geoEconomicsHandler', () => {
   it('404s an unrecognised location', async () => {
     getGeoEconomics.mockResolvedValue(null);
     const event = fakeEvent('atlantis');
-    expect(await geoEconomicsHandler(asEvent(event), context)).toMatchObject({
+    expect(await call(event)).toMatchObject({
       error: { code: 'not_found' }
     });
     expect(event.status).toBe(404);
@@ -85,7 +92,7 @@ describe('geoEconomicsHandler', () => {
 
   it.each([undefined, ' ', 'x'.repeat(101)])('400s location %s', async (value) => {
     const event = fakeEvent(value);
-    expect(await geoEconomicsHandler(asEvent(event), context)).toMatchObject({
+    expect(await call(event)).toMatchObject({
       error: { code: 'invalid_request' }
     });
     expect(getGeoEconomics).not.toHaveBeenCalled();

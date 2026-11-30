@@ -32,6 +32,8 @@ export type ApiContext = {
   uid: string;
   plan: PlanLevel;
   account: ApiAccount;
+  /** The request's parameters: query plus route params for a key request, the body for the playground. */
+  params: Record<string, unknown>;
 };
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;
@@ -114,8 +116,15 @@ export const runAsAccount = async <T>(
     requestId,
     uid,
     bucket,
-    keyId
-  }: { requestId: string; uid: string; bucket: string; keyId?: string },
+    keyId,
+    params
+  }: {
+    requestId: string;
+    uid: string;
+    bucket: string;
+    keyId?: string;
+    params: Record<string, unknown>;
+  },
   handler: ApiHandler<T>,
   now = Date.now()
 ): Promise<ApiResponse<T>> => {
@@ -151,7 +160,7 @@ export const runAsAccount = async <T>(
 
   let response: ApiResponse<T>;
   try {
-    response = await handler(event, { requestId, uid, plan: account.plan, account });
+    response = await handler(event, { requestId, uid, plan: account.plan, account, params });
   } catch (error) {
     return unavailable(event, requestId, error);
   }
@@ -187,7 +196,13 @@ export const withApi = <T>(handler: ApiHandler<T>): ((event: H3Event) => Promise
 
     return runAsAccount(
       event,
-      { requestId, uid: identity.uid, bucket: `key:${identity.keyId}`, keyId: identity.keyId },
+      {
+        requestId,
+        uid: identity.uid,
+        bucket: `key:${identity.keyId}`,
+        keyId: identity.keyId,
+        params: { ...getQuery(event), ...getRouterParams(event, { decode: true }) }
+      },
       handler
     );
   });
