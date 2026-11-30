@@ -168,7 +168,7 @@ describe('withApi: limits', () => {
     expect(event.status).toBe(429);
     expect(checkRateLimit).toHaveBeenCalledWith('key:hash1', 20, 1, expect.any(Object));
     expect(event.responseHeaders).toMatchObject({
-      'Retry-After': '1',
+      'Retry-After': 1,
       'X-RateLimit-Limit': '20',
       'X-RateLimit-Remaining': '0'
     });

@@ -134,7 +134,7 @@ export const runAsAccount = async <T>(
   setResponseHeader(event, 'X-RateLimit-Limit', String(rate.limit));
   setResponseHeader(event, 'X-RateLimit-Remaining', String(rate.remaining));
   if (!rate.allowed) {
-    setResponseHeader(event, 'Retry-After', String(rate.retryAfter));
+    setResponseHeader(event, 'Retry-After', rate.retryAfter);
     return sendApiError(event, 'rate_limited', requestId);
   }
 
