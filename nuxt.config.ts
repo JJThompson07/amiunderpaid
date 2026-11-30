@@ -158,9 +158,6 @@ export default defineNuxtConfig({
 
   // ** 5. Runtime Config **
   runtimeConfig: {
-    // Read only by the Adzuna industry-trends sync until its ONS/BLS rewrite lands (tasks 4.1)
-    adzunaAppId: process.env.ADZUNA_APP_ID,
-    adzunaAppKey: process.env.ADZUNA_APP_KEY,
     reedApiKey: process.env.REED_API_KEY,
     joobleApiKey: process.env.JOOBLE_API_KEY,
     blsApiKey: process.env.BLS_API_KEY,

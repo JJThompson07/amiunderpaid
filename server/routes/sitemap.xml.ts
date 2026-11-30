@@ -2,6 +2,7 @@
 import { defineEventHandler, getRequestURL, setHeader } from 'h3';
 import type { Query, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { isDeveloperHost } from '../../shared/utils/hostRouting';
+import { getIndustriesForCountry } from '../../shared/utils/industries';
 import { useAdminFirestore } from '../utils/firebase';
 
 // Narrow shape of a `jobs` document as selected below (title/country/location only).
@@ -11,9 +12,10 @@ type SitemapJobFields = {
   location?: string;
 };
 
-// Narrow shape of an `adzuna_industry_trends` document as selected below.
+// Narrow shape of an `industry_trends` document as selected below.
 type SitemapIndustryTrendFields = {
   categoryTag: string;
+  country?: string;
 };
 
 const buildSitemap = (origin: string, routes: string[]): string => {
@@ -118,15 +120,12 @@ export default defineEventHandler(async (event): Promise<string> => {
     return `/jobs/${titleSlug}/${country}`;
   });
 
-  // 2b. Fetch Dynamic Industry Trend Categories (pSEO pages)
-  // adzuna_industry_trends is the source of truth for "active" categories --
-  // it's country-scoped ('gb'/'us') and written by the monthly sync job from
-  // real search activity. Do NOT use adzuna_category here: that collection
-  // only holds per-category cache-duration overrides and nothing marks a
-  // category "active" in it (see server/utils/adzunaHistory.ts).
+  // 2b. Industry trend pages (pSEO): one per industry that has a synced industry_trends doc for
+  // the host's country, limited to that country's taxonomy so a leftover or dropped tag is never
+  // listed (it 301s or 404s).
   let industryTrendsQuery: Query<SitemapIndustryTrendFields> = db
-    .collection('adzuna_industry_trends')
-    .select('categoryTag') as Query<SitemapIndustryTrendFields>;
+    .collection('industry_trends')
+    .select('categoryTag', 'country') as Query<SitemapIndustryTrendFields>;
 
   if (isAmIUnderpaidUS) {
     industryTrendsQuery = industryTrendsQuery.where('country', '==', 'us');
@@ -136,11 +135,15 @@ export default defineEventHandler(async (event): Promise<string> => {
 
   const industryTrendsSnapshot = await industryTrendsQuery.get();
 
+  const isListedIndustry = ({ categoryTag, country }: SitemapIndustryTrendFields): boolean =>
+    getIndustriesForCountry(country).some(({ tag }) => tag === categoryTag);
+
   const industryTrendRoutes = [
     ...new Set(
       industryTrendsSnapshot.docs
-        .map((doc: QueryDocumentSnapshot<SitemapIndustryTrendFields>) => doc.data().categoryTag)
-        .filter((tag): tag is string => Boolean(tag))
+        .map((doc: QueryDocumentSnapshot<SitemapIndustryTrendFields>) => doc.data())
+        .filter(isListedIndustry)
+        .map(({ categoryTag }) => categoryTag)
     )
   ].map((tag) => `/insights/industry-trends/${tag}`);
 

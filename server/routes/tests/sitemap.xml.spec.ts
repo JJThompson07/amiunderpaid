@@ -40,9 +40,7 @@ describe('sitemap.xml', () => {
     const jobsQuery = makeChainableQuery(jobsDocs);
     const industryQuery = makeChainableQuery(industryDocs);
     useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) =>
-        name === 'adzuna_industry_trends' ? industryQuery : jobsQuery
-      )
+      collection: vi.fn((name: string) => (name === 'industry_trends' ? industryQuery : jobsQuery))
     });
   };
 
@@ -59,15 +57,14 @@ describe('sitemap.xml', () => {
     );
   });
 
+  type TrendDoc = { categoryTag: string; country?: string };
+  const trendDoc = (categoryTag: string, country?: string): { data: () => TrendDoc } => ({
+    data: (): TrendDoc => ({ categoryTag, country })
+  });
+
   it('scopes industry trend routes to gb on the UK amiunderpaid domain and dedupes tags', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
-    mockDb(
-      [],
-      [
-        { data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) },
-        { data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) }
-      ]
-    );
+    mockDb([], [trendDoc('it-jobs', 'gb'), trendDoc('it-jobs', 'gb')]);
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
@@ -79,22 +76,32 @@ describe('sitemap.xml', () => {
 
   it('scopes industry trend routes to us on the US amiunderpaid domain', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.com' });
-    mockDb([], [{ data: (): { categoryTag: string } => ({ categoryTag: 'sales-jobs' }) }]);
+    mockDb([], [trendDoc('retail-jobs', 'us')]);
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
     expect(xml).toContain(
-      '<loc>https://www.amiunderpaid.com/insights/industry-trends/sales-jobs</loc>'
+      '<loc>https://www.amiunderpaid.com/insights/industry-trends/retail-jobs</loc>'
     );
   });
 
-  it('skips industry trend docs with no categoryTag', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
-    mockDb([], [{ data: (): { categoryTag: string } => ({ categoryTag: '' }) }]);
+  it('lists only industries in the country taxonomy', async () => {
+    getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.com' });
+    // a dropped Adzuna tag, a UK-only industry on a US doc, a doc with no tag or country
+    mockDb(
+      [],
+      [
+        trendDoc('sales-jobs', 'us'),
+        trendDoc('property-jobs', 'us'),
+        trendDoc('', 'us'),
+        trendDoc('it-jobs')
+      ]
+    );
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
-    expect(xml).not.toContain('/insights/industry-trends/undefined');
+    expect(xml).not.toMatch(/industry-trends\/(sales-jobs|property-jobs|it-jobs|undefined)/);
+    expect(xml).not.toContain('/insights/industry-trends/</loc>');
     expect(xml).toContain('/insights/industry-trends</loc>');
   });
 
@@ -139,9 +146,7 @@ describe('sitemap.xml', () => {
     const jobsQuery = makeChainableQuery(jobsDocs);
     const industryQuery = makeChainableQuery([]);
     useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) =>
-        name === 'adzuna_industry_trends' ? industryQuery : jobsQuery
-      )
+      collection: vi.fn((name: string) => (name === 'industry_trends' ? industryQuery : jobsQuery))
     });
 
     const xml = await sitemapHandler({} as unknown as H3Event);
@@ -155,9 +160,7 @@ describe('sitemap.xml', () => {
     const jobsQuery = makeChainableQuery([]);
     const industryQuery = makeChainableQuery([]);
     useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) =>
-        name === 'adzuna_industry_trends' ? industryQuery : jobsQuery
-      )
+      collection: vi.fn((name: string) => (name === 'industry_trends' ? industryQuery : jobsQuery))
     });
 
     await sitemapHandler({} as unknown as H3Event);

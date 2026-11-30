@@ -16,48 +16,48 @@ vi.mock('../../../utils/industryTrendsSync', () => ({
   runIndustryTrendsSync: vi.fn()
 }));
 
+const summary = {
+  results: [
+    { country: 'gb', status: 'ok', skipped: false, latestMonth: '2026-09', industryCount: 19 }
+  ],
+  wrote: true,
+  failed: 0
+} as const;
+
 describe('admin sync-trends endpoint', () => {
   let handler: SyncTrendsHandler;
 
   beforeEach(async (): Promise<void> => {
     vi.clearAllMocks();
-    const mod = await import('../sync-trends.post');
-    handler = mod.default as unknown as SyncTrendsHandler;
-
+    handler = (await import('../sync-trends.post')).default as unknown as SyncTrendsHandler;
     mockVerifyAdmin.mockResolvedValue(undefined);
-    vi.mocked(runIndustryTrendsSync).mockResolvedValue({
-      success: true,
-      months: 2,
-      synced: 1,
-      failed: 0,
-      results: []
-    });
+    vi.mocked(runIndustryTrendsSync).mockResolvedValue(summary as never);
   });
 
-  it('defaults to a 2-month sync when months is not exactly 12', async () => {
-    mockReadBody.mockResolvedValue({});
-    const event = {} as unknown as H3Event;
+  it.each([
+    ['no force flag', {}, true],
+    ['force: true', { force: true }, true],
+    ['force: false', { force: false }, false],
+    ['a non-boolean force', { force: 'no' }, true]
+  ])('runs the sync with %s', async (_case, body, force) => {
+    mockReadBody.mockResolvedValue(body);
 
-    await handler(event);
-
-    expect(runIndustryTrendsSync).toHaveBeenCalledWith(2);
+    await expect(handler({} as H3Event)).resolves.toEqual(summary);
+    expect(runIndustryTrendsSync).toHaveBeenCalledWith({ force });
   });
 
-  it('runs a 12-month backfill when months is 12', async () => {
-    mockReadBody.mockResolvedValue({ months: 12 });
-    const event = {} as unknown as H3Event;
-
-    await handler(event);
-
-    expect(runIndustryTrendsSync).toHaveBeenCalledWith(12);
-  });
-
-  it('tolerates a missing/invalid request body', async () => {
+  it('forces the sync when the body is missing or invalid', async () => {
     mockReadBody.mockRejectedValue(new Error('no body'));
-    const event = {} as unknown as H3Event;
 
-    await handler(event);
+    await handler({} as H3Event);
 
-    expect(runIndustryTrendsSync).toHaveBeenCalledWith(2);
+    expect(runIndustryTrendsSync).toHaveBeenCalledWith({ force: true });
+  });
+
+  it.each([401, 403])('rejects a %i from verifyAdmin before syncing', async (statusCode) => {
+    mockVerifyAdmin.mockRejectedValue(Object.assign(new Error('denied'), { statusCode }));
+
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode });
+    expect(runIndustryTrendsSync).not.toHaveBeenCalled();
   });
 });
