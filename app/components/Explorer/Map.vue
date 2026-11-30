@@ -221,6 +221,9 @@ const load = async (): Promise<void> => {
   if (id !== loadId || !mapContainer.value) {
     return;
   }
+  // the latest load may have skipped the fetch (map already registered) while an overtaken one
+  // still held the overlay, so the load that renders always clears it
+  loading.value = false;
   if (!chart.value) {
     chart.value = echarts.init(mapContainer.value);
     chart.value.on('click', (params: unknown) => {
