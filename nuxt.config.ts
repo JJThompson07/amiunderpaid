@@ -212,6 +212,11 @@ export default defineNuxtConfig({
     // without it set no key can be created or checked. Generate once; rotating it revokes
     // every key.
     apiKeyPepper: process.env.API_KEY_PEPPER,
+    // Upstash Redis (bmr-api-redis, London) for the API's rate limits and usage counters, under the
+    // names the Vercel Marketplace integration injects. Unset, rate limits fall back to
+    // per-instance memory and usage to Firestore (server/utils/api/redis.ts).
+    redisRestUrl: process.env.KV_REST_API_URL,
+    redisRestToken: process.env.KV_REST_API_TOKEN,
     // Server flags, not secrets. Live (Reed-derived) data stays out of API responses until the
     // licence allows it, and paid checkout stays off until the live-mode Stripe prices exist.
     apiLiveDataEnabled: process.env.NUXT_API_LIVE_DATA_ENABLED === 'true',

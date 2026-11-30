@@ -31,7 +31,8 @@
       - Student loans at 9% over the threshold: Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000. Postgraduate loan 6% over £21,000.
     - [Income Tax rates and Personal Allowances](https://www.gov.uk/income-tax-rates): the allowance "goes down by £1 for every £2" of adjusted net income over £100,000, and is zero from £125,140.
 
-- [ ] 1.5 Ask the user to provision **Upstash Redis via the Vercel Marketplace** on project `prj_PgKmh9wzUPm96dEfkN6mF8Dvpvog`, for the Production and Preview environments. Then list the injected env var **names** (`vercel env ls`) and register exactly those names in `runtimeConfig`.
+- [x] 1.5 Ask the user to provision **Upstash Redis via the Vercel Marketplace** on project `prj_PgKmh9wzUPm96dEfkN6mF8Dvpvog`, for the Production and Preview environments. Then list the injected env var **names** (`vercel env ls`) and register exactly those names in `runtimeConfig`.
+  - 2026-11-30: the user provisioned Upstash Redis `bmr-api-redis` via the Marketplace (Pay As You Go, primary region `lhr1`/London, no read regions, eviction off, auto-upgrade off, no prefix, Sensitive), connected to Production and Preview. Injected names: `KV_URL`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `KV_REST_API_READ_ONLY_TOKEN`, `REDIS_URL`; the app uses the two REST ones. London rather than the planned us-east-1, because Firestore is in `eur3`; functions currently run in `iad1` (`x-vercel-id`), and moving them to `lhr1` is a separate follow-up.
 - [ ] 1.6 Inspect the live-mode Stripe webhook endpoints (the user does this in the Dashboard, or runs a read-only listing): note each endpoint's URL host and enabled events. If `customer.subscription.updated` isn't enabled on the endpoint the app uses, list it as a task 6.1 dashboard step for the user.
 - [x] 1.7 Build locally with `NITRO_PRESET=vercel` after task 2.1. Check that `.vercel/output/config.json` has the new redirect routes ahead of the filesystem handle, and that `/v1/*` and `/openapi.json` route to the Nitro function (names and route order only; don't print anything else from `.vercel/output`).
   - 2026-11-30: `NITRO_PRESET=vercel pnpm build` passes. In `config.json`, all host-conditioned redirects (the api-host redirect that excludes `/v1/*` and `/openapi.json`, `/developers/*` → BMR, amiunderpaid portal paths → BMR, and BMR consumer paths → amiunderpaid) sit at routes 0–16, ahead of `handle: filesystem` (27). `/v1/*` and `/openapi.json` have no static file and fall through to `/(.*)` → `/__fallback`, the Nitro function.
@@ -44,12 +45,14 @@
 
 ## 3. API core utilities (code + tests together)
 
-- [ ] 3.1 Register private runtime config in `nuxt.config.ts`:
+- [x] 3.1 Register private runtime config in `nuxt.config.ts`:
   - Secrets: `apiKeyPepper` and the Redis names from 1.5.
   - Non-secret server values: `apiLiveDataEnabled` (default false), `apiCheckoutEnabled` (default false) and `apiVersion`.
   - 2026-11-30, partial: `apiKeyPepper` (`API_KEY_PEPPER`), `apiLiveDataEnabled` and `apiCheckoutEnabled` (both `NUXT_…=true` to enable, default false) are registered. The API version is the `API_VERSION` constant in `envelope.ts` rather than config, since it's part of the response contract, not an environment setting. The Redis names wait on 1.5.
-- [ ] 3.2 `pnpm add @upstash/redis`. `server/utils/api/redis.ts` provides a lazy client from runtimeConfig, with a test using a mocked client.
+  - 2026-11-30: `redisRestUrl` (`KV_REST_API_URL`) and `redisRestToken` (`KV_REST_API_TOKEN`) registered; all names documented in `.env.example`.
+- [x] 3.2 `pnpm add @upstash/redis`. `server/utils/api/redis.ts` provides a lazy client from runtimeConfig, with a test using a mocked client.
   - 2026-11-30, partial: `@upstash/redis` pinned to **1.41.0** (1.41.1 was six days old; supply-chain caution). `getRedis()` reads our own `redisRestUrl` / `redisRestToken` config keys, with one 50ms retry and a 1s per-request timeout (the default is 5 retries over ~11s). Mapping those keys to the env names Vercel injects waits on 1.5.
+  - 2026-11-30: done. `getRedis()` now reads the registered keys.
 - [x] 3.3 `server/utils/api/keys.ts`: `generateKey`, `hashKey` (HMAC-SHA256 with the pepper), `createKey(uid, name)` (transaction: verified email, ≤5 active), `revokeKey` (idempotent: no-op if already revoked, count clamped at 0, evicts the hash from the local positive cache), `listKeys`, and the lookup with 60s positive / 10s negative caches, each capped at 5,000 entries with expired-sweep then FIFO eviction per design D2.
   - Tests: format and entropy length, a hash that's stable and pepper-dependent, the limit, revocation (including a duplicate revoke leaving the count unchanged and an immediate local 401 after revoke), the cache TTLs, both caches staying at their cap under a flood of distinct invalid keys, and that the raw key never appears in any Firestore write.
 - [x] 3.4 `server/utils/api/plans.ts`: `PLANS` (the eight levels in design D4, with `maxKeys`, `monthlyIncluded: null` for Enterprise) and `getAccount(uid)` with a 60s cache (+ tests). `createKey` in 3.3 uses the plan's `maxKeys`.
