@@ -55,7 +55,7 @@
 - [x] 3.5 `server/utils/api/rateLimit.ts`: Redis per-second window, in-memory fallback on error (+ tests: under, over, Redis error).
 - [x] 3.6 `server/utils/api/metering.ts`: `checkQuota`, `recordBillable` (one pipeline: INCR month with `EXPIRE … NX` per design D2; Firestore `api_usage_fallback/{uid}_{YYYY-MM}` increment on Redis error), `readUsage` (Redis + fallback doc) (+ tests, including asserting every written key gets a TTL).
 - [x] 3.7 `server/utils/api/envelope.ts`: `ok(data, meta)`, `fail(code, status, details?)` and the request-id generator (+ tests: shape, and messages never contain provider names).
-- [ ] 3.8 `server/utils/api/auth.ts`: `withApi(handler)` running pipeline steps 1–9 of design D2.
+- [x] 3.8 `server/utils/api/auth.ts`: `withApi(handler)` running pipeline steps 1–9 of design D2.
   - Tests: every 401 path, 429 rate and quota, free vs paid quota behaviour, the safety ceiling (alert sent), only 2xx metered, headers set, and the raw key never passed to `console.*`.
 - [x] 3.9 `shared/utils/takeHomePay.ts` per design D8 with the task 1.4 table.
   - Tests: `shared/utils/tests/takeHomePay.spec.ts`. Cover personal allowance boundaries, the taper (£100k–£125,140 range), each rUK and Scottish band edge, NI thresholds, each student loan plan, combined plans and zero/negative input.
