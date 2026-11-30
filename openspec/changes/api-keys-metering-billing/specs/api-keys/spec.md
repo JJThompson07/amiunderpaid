@@ -35,11 +35,11 @@ Every v1 data endpoint MUST require `Authorization: Bearer <key>` and MUST respo
 
 ### Requirement: Key issuance limits
 
-A user MUST have a verified email to create a key, and SHALL NOT hold more than 5 non-revoked keys at once.
+A user MUST have a verified email to create a key, and SHALL NOT hold more non-revoked keys than their plan allows (1 on Free and Hobby, 5 on Team, 20 on Enterprise).
 
-#### Scenario: Sixth key
+#### Scenario: Key over the plan limit
 
-- **WHEN** a user with 5 active keys requests another
+- **WHEN** a Team user with 5 active keys, or a Free or Hobby user with 1, requests another
 - **THEN** the request is refused with a 400 explaining the limit and no key is created
 
 #### Scenario: Unverified email

@@ -48,7 +48,7 @@
 3. Compute `hash = HMAC-SHA256(apiKeyPepper, key)` and read `api_keys/{hash}`, using a 60s in-memory positive cache and a 10s negative cache. Both caches are hard-capped (positive 5,000 entries, negative 5,000 entries): on insert, expired entries are swept and, if the cap is still reached, the oldest entry is evicted (FIFO via `map.keys().next()`). A flood of random invalid keys therefore costs bounded memory and only churns the negative cache. If not found or revoked: 401.
 4. Read the plan from `api_accounts/{uid}` (cached 60s).
 5. Rate limit: Redis `INCR rl:{keyHash}:{epochSecond}` + `EXPIRE 2`. Over `plan.rps`: 429 `rate_limited` with `Retry-After: 1`.
-6. Quota (free plan only): Redis `GET usage:{uid}:{YYYY-MM}` ≥ `plan.monthlyIncluded`: 429 `quota_exceeded`. Paid plans aren't hard-capped, except for a safety ceiling of `plan.monthlyIncluded × 20`, which returns 429 `quota_exceeded` and emails support.
+6. Quota (Free only): Redis `GET usage:{uid}:{YYYY-MM}` ≥ `plan.monthlyIncluded`: 429 `quota_exceeded`. Hobby and Team aren't hard-capped, except for a safety ceiling of `plan.monthlyIncluded × 20`, which returns 429 `quota_exceeded` and emails support. Enterprise has no cap.
 7. Run the handler.
 8. On a 2xx, one pipelined Redis round-trip: `INCR usage:{uid}:{YYYY-MM}` + `EXPIRE … 5184000 NX` (60 days), `INCR usage:{uid}:{YYYY-MM-DDTHH}` + `EXPIRE … 172800 NX` (48h), and `SADD active:{YYYY-MM-DDTHH} {uid}` + `EXPIRE … 172800 NX`. This is the billable count. Every usage key has a TTL, and the hourly active-account set lets the reporting cron avoid `SCAN`.
 9. Set `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-Quota-Remaining` (free plan), and wrap the response in the envelope.
@@ -60,33 +60,51 @@ Redis errors at steps 5 and 6 fail open: an in-memory per-instance limiter appli
 - **Format:** `bmr_live_` + base62(32 bytes from `crypto.randomBytes`). Displayed once at creation; afterwards only `bmr_live_…` + the last 4 characters.
 - **`api_keys/{hmacHex}`:** `{ uid, name, last4, createdAt, revokedAt: null, lastUsedAt }`. `lastUsedAt` is written at most once an hour per key, using the in-memory cache's timestamp to throttle.
 - **Pepper:** `apiKeyPepper`, a new private runtime secret. Without the pepper, a Firestore export can't be turned into working keys.
-- **Limits:** at most 5 non-revoked keys per uid, enforced in a transaction on `api_accounts/{uid}.activeKeyCount`.
+- **Limits:** at most the plan's `maxKeys` non-revoked keys per uid (D4: 1 on Free and Hobby, 5 on Team, 20 on Enterprise), enforced in a transaction on `api_accounts/{uid}.activeKeyCount`. Moving to a plan with fewer keys doesn't revoke any; it only blocks creating more until the count is under the new limit.
 - **Revocation:** a transaction that is a no-op if `revokedAt` is already set (so a duplicate request can't double-decrement), otherwise sets `revokedAt` and writes `activeKeyCount = Math.max(0, count - 1)`. The instance handling the revocation evicts the hash from its own positive cache immediately. Other instances' 60s positive caches can serve a revoked key for up to 60s. That's documented in the docs and acceptable.
 - **Rules:** `api_keys`, `api_accounts` and `api_usage_fallback` are all `allow read, write: if false`. The dashboard goes through server routes.
 
 ### D4. Plans as config
 
-- `server/utils/api/plans.ts` defines `PLANS: Record<'free'|'starter'|'pro', { monthlyIncluded, rps, stripePriceLookupKeys: { base?, metered? } }>`. Numbers come from task 1.1.
-- Lookup keys (`bmr_api_starter_base`, `bmr_api_starter_metered`, …) decouple code from Stripe price ids. `scripts/stripe-setup-api-billing.ts` creates the products, prices and meter idempotently by lookup key, run against test mode first.
+Decided by the user on 2026-11-30 (task 1.1). Prices are monthly, in GBP, excluding VAT.
+
+| Plan       | Level        | Price      | Included requests/month | Keys | Requests/second | Over the included requests      |
+| ---------- | ------------ | ---------- | ----------------------- | ---- | --------------- | ------------------------------- |
+| Free       | `free`       | £0         | 500                     | 1    | 2               | hard stop, 429 `quota_exceeded` |
+| Hobby      | `hobby_5k`   | £5         | 5,000                   | 1    | 5               | £1 per 1,000 (overage)          |
+| Hobby      | `hobby_15k`  | £10        | 15,000                  | 1    | 5               | £1 per 1,000                    |
+| Hobby      | `hobby_30k`  | £15        | 30,000                  | 1    | 5               | £1 per 1,000                    |
+| Team       | `team_50k`   | £25        | 50,000                  | 5    | 20              | £1 per 1,000                    |
+| Team       | `team_100k`  | £45        | 100,000                 | 5    | 20              | £1 per 1,000                    |
+| Team       | `team_250k`  | £95        | 250,000                 | 5    | 20              | £1 per 1,000                    |
+| Enterprise | `enterprise` | by contact | unlimited               | 20   | 50              | n/a                             |
+
+- Overage (£1 per 1,000, i.e. £0.001 a request) is dearer than every level's own rate (£0.38–£1 per 1,000), so moving up a level is always cheaper than living on overage.
+- **Enterprise is "Contact us"**: the pricing page links an email, and its plan is set on `api_accounts/{uid}` by hand (Firestore console) with no Stripe subscription. It has no monthly cap or safety ceiling, and its usage is never reported to Stripe (billed by agreement). Free and Hobby keys-per-plan and the Enterprise key count and rate are implementation defaults, not user decisions; change them here if needed.
+- **Live (Reed) market data is not in any plan.** `apiLiveDataEnabled` stays false. The user's view (2026-11-30) is that it would be its own tier, if offered at all, once the Reed licence allows it.
+- `server/utils/api/plans.ts` defines `PLANS: Record<PlanLevel, { family: 'free'|'hobby'|'team'|'enterprise', monthlyIncluded: number | null, rps, maxKeys, priceGbp: number | null, stripePriceLookupKeys: { base, metered } | null }>`, with `PlanLevel` the level ids above. `monthlyIncluded: null` means unlimited.
+- Lookup keys (`bmr_api_hobby_5k_base`, `bmr_api_hobby_5k_metered`, …) decouple code from Stripe price ids. `scripts/stripe-setup-api-billing.ts` creates the products (one per family: Hobby, Team), prices and meter idempotently by lookup key, run against test mode first.
 - **Meter:** `event_name: 'bmr_api_request'`, `default_aggregation: sum`, `customer_mapping: by stripe_customer_id`, `value_settings.event_payload_key: 'value'`.
-- **Metered prices** are tiered with the first `monthlyIncluded` units at 0, so included calls and overage are one price.
+- **Metered prices** are graduated, one per level, with the first `monthlyIncluded` units at £0 and every further unit at £0.001 (`unit_amount_decimal: '0.1'` pence), so included calls and overage are one price.
+- **Changing level** (e.g. Hobby 5k → 15k, or Hobby → Team) on an existing subscription goes through `POST /api/developer/change-level`, which swaps both the base and the metered item in one `subscriptions.update` with prorations. The Billing Portal is for payment methods, invoices and cancellation only. How Stripe bills meter usage when the metered item is swapped mid-period is verified in task 1.3 before this endpoint is written.
 
 ### D5. Usage reporting (exactly-once)
 
 `GET /api/cron/report-usage` runs hourly at `:05`. For the previous hour bucket `H`:
 
 1. Read the uids that had usage in `H` with `SMEMBERS active:{H}` (one round-trip, no keyspace `SCAN`), then `MGET usage:{uid}:{H}` for them. Add any `api_usage_fallback/*_{H}` docs and sum per uid.
-2. For each paid account: `stripe.billing.meterEvents.create({ event_name, payload: { stripe_customer_id, value }, identifier: \`${uid}-${H}\`, timestamp: end of H })`. Stripe rejects a duplicate identifier, which makes retries and overlapping runs safe.
+2. For each Hobby or Team account (Free and Enterprise are skipped): `stripe.billing.meterEvents.create({ event_name, payload: { stripe_customer_id, value }, identifier: \`${uid}-${H}\`, timestamp: end of H })`. Stripe rejects a duplicate identifier, which makes retries and overlapping runs safe.
 3. Record `api_accounts/{uid}.lastReportedHour = H`, then batch-delete that account's `api_usage_fallback/{uid}_{H}` doc. Fallback docs are only deleted after Stripe accepted (or rejected as duplicate) the meter event, so an unreported hour's fallback is never lost. The cron also re-reports any unreported hour from the last 24h (Stripe's identifier dedup window covers that, and the 48h Redis TTL keeps the hourly keys alive for it).
 
-Free accounts are never reported. Failures for one account don't stop the others, and a summary is emailed only if there were failures.
+Free and Enterprise accounts are never reported. Failures for one account don't stop the others, and a summary is emailed only if there were failures.
 
 ### D6. Accounts, sign-up and Stripe
 
 - **Sign-up** (`/signup`): Firebase `createUserWithEmailAndPassword`, then `sendEmailVerification`, then `POST /api/developer/account`. That endpoint verifies the ID token and creates `api_accounts/{uid}` = `{ plan: 'free', createdAt, stripeCustomerId: null, activeKeyCount: 0 }` with the admin SDK. The `users` doc isn't touched, so the existing rules denylist doesn't need changing.
 - **Key creation** requires `email_verified` on the token.
 - **Abuse:** sign-up, account creation and key creation are added to the shared limiter (Redis-backed via the same helper) at 5/min per IP.
-- **Upgrade:** `POST /api/developer/checkout` creates a Checkout session in subscription mode with the plan's base and metered prices, `metadata: { product: 'bmr_api', uid, plan }`, and reuses or creates the Stripe customer.
+- **Upgrade:** `POST /api/developer/checkout` (from Free only) creates a Checkout session in subscription mode with the level's base and metered prices, `metadata: { product: 'bmr_api', uid, plan }` (`plan` is the level id), and reuses or creates the Stripe customer. Enterprise isn't offered.
+- **Change level:** `POST /api/developer/change-level` per D4.
 - **Manage:** `POST /api/developer/billing-portal` opens a Billing Portal session.
 - **Webhook:**
   - `checkout.session.completed` with `metadata.product === 'bmr_api'` sets `api_accounts/{uid}` to `{ plan, stripeCustomerId, subscriptionId, status }`.

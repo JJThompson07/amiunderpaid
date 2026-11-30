@@ -20,7 +20,7 @@ Usage counts and rate-limit windows MUST be held in a store shared across all se
 
 ### Requirement: Plan limits
 
-The free plan MUST be hard-capped at its monthly included requests, returning 429 `quota_exceeded` once reached. Paid plans MUST NOT be capped at their included requests; usage above them is billed as overage, up to a safety ceiling that returns 429 `quota_exceeded` and alerts support. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header.
+The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling of 20 times the included requests that returns 429 `quota_exceeded` and alerts support. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header.
 
 #### Scenario: Free plan exhausted
 
@@ -34,7 +34,7 @@ The free plan MUST be hard-capped at its monthly included requests, returning 42
 
 ### Requirement: Exactly-once usage reporting to Stripe
 
-Usage for paid accounts SHALL be reported to a Stripe billing meter hourly, with an idempotency identifier derived from the account and hour, so that retried or overlapping reporting runs never bill the same hour twice. An hour whose reporting failed SHALL be retried by subsequent runs for at least 24 hours.
+Usage for Hobby and Team accounts SHALL be reported to a Stripe billing meter hourly, with an idempotency identifier derived from the account and hour, so that retried or overlapping reporting runs never bill the same hour twice. An hour whose reporting failed SHALL be retried by subsequent runs for at least 24 hours.
 
 #### Scenario: Cron runs twice for the same hour
 
@@ -49,3 +49,12 @@ The account's plan MUST be set from Stripe webhook events for API subscriptions 
 
 - **WHEN** Stripe sends `customer.subscription.deleted` for an API subscription
 - **THEN** the account's plan becomes `free` and the free plan's cap applies from the next request
+
+### Requirement: Plan levels can change without losing usage
+
+A Hobby or Team account SHALL be able to move to another Hobby or Team level from the dashboard. The change MUST take effect for quotas and key limits from the next request, and the current period's usage MUST still be billed.
+
+#### Scenario: Moving up a level mid-month
+
+- **WHEN** a `hobby_5k` account that has used 7,000 requests moves to `hobby_15k`
+- **THEN** its included allowance becomes 15,000 for the rest of the month, and Stripe bills the period's usage against the subscription's prices as verified in pre-flight task 1.3

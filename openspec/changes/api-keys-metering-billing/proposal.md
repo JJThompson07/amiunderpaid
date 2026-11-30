@@ -22,11 +22,11 @@ Today none of this exists. The only rate limiter is in-memory and per-instance (
   - Live (Reed-derived) data is **omitted** unless the server flag `apiLiveDataEnabled` is true. It defaults to false until the Reed licence is confirmed.
 - **API keys:** `bmr_live_` + 32 random bytes (base62).
   - Shown once. Stored only as an HMAC-SHA256 (with a server-side pepper) used as the `api_keys` doc id, so lookup is a single read.
-  - Up to 5 active keys per account; revocation is immediate.
+  - A per-plan key limit (1 on Free and Hobby, 5 on Team, 20 on Enterprise); revocation is immediate.
 - **Accounts and plans:**
   - Self-serve email/password sign-up on the developer portal, with email verification required before key creation.
   - Plan state lives in a server-only `api_accounts/{uid}` collection.
-  - Plans: `free` (no card, hard monthly cap), plus two paid plans with included calls and **Stripe Billing Meter** overage. Plan quotas and Stripe price lookup keys are config. **Prices and quotas are not decided yet**; task 1.1 is the user's decision.
+  - Plans (decided 2026-11-30, design D4): **Free** (500 requests/month, hard cap, no card); **Hobby** at three levels (£5 / 5k, £10 / 15k, £15 / 30k, 1 key); **Team** at three levels (£25 / 50k, £45 / 100k, £95 / 250k, 5 keys); overage at £1 per 1,000 through a **Stripe Billing Meter**; **Enterprise** unlimited, by contact, set by hand. Plan quotas and Stripe price lookup keys are config.
 - **Metering:**
   - Every **2xx** counts as one billable request; 4xx, 5xx and 429 are free.
   - Counters live in **Upstash Redis via the Vercel Marketplace**, with a durable Firestore fallback if Redis is unreachable.
@@ -47,7 +47,7 @@ API host routing, the three v1 endpoints, keys, accounts, plans, metering, rate 
 - USA data through the API. The engine supports it, but v1 is UK-only.
 - Removing the recruiter portal: `recruiter-deprecation-and-regional-explorer`. This change leaves `/recruiter/**`, `/auth/**` and `/api/**` allowlisted on `www.benchmarkmyrole.com`.
 - Enabling live Reed data for API keys. That's a flag flip after the licence check, not a code change.
-- Setting prices (a user decision, task 1.1).
+- Self-serve Enterprise, and live market data as a plan feature.
 
 ## Capabilities
 
