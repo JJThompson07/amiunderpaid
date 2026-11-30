@@ -109,6 +109,13 @@ export type EngineInput = ResolveRoleInput & {
   category?: string | null;
   /** Dev/e2e-only provider override, forwarded to the live tier exactly as the page sends it. */
   devProvider?: string | null;
+  /**
+   * False skips the live tier entirely: no provider call, and a score from official baselines
+   * alone. The public API passes its `apiLiveDataEnabled` flag (openspec
+   * api-keys-metering-billing), so withheld live data neither spends the Reed budget nor shapes
+   * the score. Defaults to true.
+   */
+  includeLive?: boolean;
 };
 
 export type EngineOutput = {

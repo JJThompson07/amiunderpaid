@@ -149,6 +149,16 @@ vi.mock('firebase-admin/firestore', () => ({
   }
 }));
 
+// The API branch (openspec api-keys-metering-billing): the real event filter, a spy for the
+// account write (tested in server/utils/api/tests/billing.spec.ts)
+const { mockApplyApiBillingEvent } = vi.hoisted(() => ({
+  mockApplyApiBillingEvent: vi.fn()
+}));
+vi.mock('~~/server/utils/api/billing', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  applyApiBillingEvent: mockApplyApiBillingEvent
+}));
+
 function alreadyExistsError(): Error {
   const err = new Error('6 ALREADY_EXISTS: document already exists') as Error & {
     code: number;
@@ -1013,6 +1023,54 @@ describe('Stripe Webhook', () => {
 
       expect(res).toEqual({ received: true });
       expect(mockRunTransaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('BenchmarkMyRole API events', () => {
+    it.each([
+      ['checkout.session.completed', { id: 'cs_api', metadata: { product: 'bmr_api', uid: 'u1' } }],
+      ['customer.subscription.updated', { id: 'sub_api', metadata: { product: 'bmr_api' } }],
+      ['customer.subscription.deleted', { id: 'sub_api', metadata: { product: 'bmr_api' } }]
+    ])('hands %s to the API branch and touches no territory collection', async (type, object) => {
+      const stripeEvent = { id: 'evt_api', type, data: { object } };
+      mockConstructEvent.mockReturnValue(stripeEvent);
+      mockApplyApiBillingEvent.mockResolvedValue('applied');
+
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+
+      expect(mockApplyApiBillingEvent).toHaveBeenCalledWith(stripeEvent, {
+        db: expect.anything()
+      });
+      expect(mockCollection).not.toHaveBeenCalledWith('users');
+      expect(mockCollection).not.toHaveBeenCalledWith('territory_category_owners');
+      expect(mockRunTransaction).not.toHaveBeenCalled();
+    });
+
+    it('leaves territory events to the territory branches', async () => {
+      mockSeenGet.mockResolvedValue({ exists: true });
+      await handler({} as H3Event);
+      expect(mockApplyApiBillingEvent).not.toHaveBeenCalled();
+    });
+
+    it('leaves a subscription deletion without the API product to the territory branch', async () => {
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_t',
+        type: 'customer.subscription.deleted',
+        data: { object: { id: 'sub_t', metadata: {} } }
+      });
+      mockSeenGet.mockResolvedValue({ exists: true });
+      await handler({} as H3Event);
+      expect(mockApplyApiBillingEvent).not.toHaveBeenCalled();
+    });
+
+    it('fails the request so Stripe retries when the account write fails', async () => {
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_api',
+        type: 'customer.subscription.updated',
+        data: { object: { id: 'sub_api', metadata: { product: 'bmr_api' } } }
+      });
+      mockApplyApiBillingEvent.mockRejectedValue(new Error('firestore down'));
+      await expect(handler({} as H3Event)).rejects.toThrow('firestore down');
     });
   });
 });

@@ -190,6 +190,9 @@ describe('Firestore Security Rules', () => {
       'industry_trends',
       'industry_trends_meta',
       'provider_usage',
+      'api_keys',
+      'api_accounts',
+      'api_usage_fallback',
       'adzuna_categories',
       'adzuna_industry_trends',
       'adzuna_jobs_cache',
@@ -202,6 +205,29 @@ describe('Firestore Security Rules', () => {
       await assertFails(admin.firestore().collection(collectionName).doc('1').get());
       await assertFails(alice.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
       await assertFails(admin.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
+    });
+
+    it('denies a developer their own API account, key and usage docs', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await db.collection('api_accounts').doc('alice').set({ plan: 'free', activeKeyCount: 1 });
+        await db.collection('api_keys').doc('hash1').set({ uid: 'alice', last4: 'abcd' });
+        await db
+          .collection('api_usage_fallback')
+          .doc('alice_2026-11')
+          .set({ uid: 'alice', count: 3 });
+      });
+      const alice = testEnv.authenticatedContext('alice', { email_verified: true });
+
+      await assertFails(alice.firestore().collection('api_accounts').doc('alice').get());
+      await assertFails(
+        alice.firestore().collection('api_accounts').doc('alice').update({ plan: 'enterprise' })
+      );
+      await assertFails(alice.firestore().collection('api_keys').doc('hash1').get());
+      await assertFails(alice.firestore().collection('api_keys').where('uid', '==', 'alice').get());
+      await assertFails(
+        alice.firestore().collection('api_usage_fallback').doc('alice_2026-11').update({ count: 0 })
+      );
     });
 
     it('denies all client writes and reads to mail', async () => {

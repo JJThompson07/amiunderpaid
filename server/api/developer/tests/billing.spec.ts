@@ -1,0 +1,234 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { H3Event } from 'h3';
+
+type FakeEvent = { origin: string };
+const event = { origin: 'https://www.benchmarkmyrole.com' } as unknown as H3Event;
+vi.stubGlobal('getRequestURL', (e: FakeEvent) => new URL(`${e.origin}/api/developer/x`));
+vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string }) =>
+  Object.assign(new Error(input.statusMessage), input)
+);
+
+// --- collaborators ------------------------------------------------------------------------------
+const requireDeveloper = vi.fn();
+const requireCheckoutEnabled = vi.fn();
+const readPaidLevel = vi.fn();
+vi.mock('../../../utils/api/developer', () => ({
+  defineDeveloperHandler: <T>(fn: T): T => fn,
+  readPaidLevel,
+  requireCheckoutEnabled,
+  requireDeveloper
+}));
+
+const getAccount = vi.fn();
+vi.mock('../../../utils/api/plans', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getAccount
+}));
+
+const sessionsCreate = vi.fn();
+const portalCreate = vi.fn();
+const subscriptionsRetrieve = vi.fn();
+const subscriptionsUpdate = vi.fn();
+const stripe = {
+  checkout: { sessions: { create: sessionsCreate } },
+  billingPortal: { sessions: { create: portalCreate } },
+  subscriptions: { retrieve: subscriptionsRetrieve, update: subscriptionsUpdate }
+};
+const priceIdsByLookupKey = vi.fn();
+const findPortalConfiguration = vi.fn();
+vi.mock('../../../utils/api/billing', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  findPortalConfiguration,
+  getStripe: (): unknown => stripe,
+  priceIdsByLookupKey
+}));
+
+type Handler = (event: H3Event) => Promise<unknown>;
+const load = async (path: string): Promise<Handler> =>
+  ((await import(path)) as { default: Handler }).default;
+const checkout = await load('../checkout.post');
+const billingPortal = await load('../billing-portal.post');
+const changeLevel = await load('../change-level.post');
+
+const account = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  uid: 'u1',
+  plan: 'free',
+  activeKeyCount: 1,
+  stripeCustomerId: null,
+  subscriptionId: null,
+  status: null,
+  ...overrides
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  requireCheckoutEnabled.mockReturnValue(undefined);
+  requireDeveloper.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'dev@example.com' });
+  readPaidLevel.mockResolvedValue('hobby_15k');
+  getAccount.mockResolvedValue(account());
+  priceIdsByLookupKey.mockImplementation(async (_client: unknown, keys: string[]) =>
+    Object.fromEntries(keys.map((key) => [key, `price_${key}`]))
+  );
+});
+
+describe('POST /api/developer/checkout', () => {
+  it('opens a subscription Checkout with the base and overage prices', async () => {
+    sessionsCreate.mockResolvedValue({ url: 'https://checkout.stripe.com/c/1' });
+    expect(await checkout(event)).toEqual({ url: 'https://checkout.stripe.com/c/1' });
+    expect(priceIdsByLookupKey).toHaveBeenCalledWith(stripe, [
+      'bmr_api_hobby_15k',
+      'bmr_api_overage'
+    ]);
+    const metadata = { product: 'bmr_api', uid: 'u1', plan: 'hobby_15k' };
+    expect(sessionsCreate).toHaveBeenCalledWith({
+      mode: 'subscription',
+      line_items: [
+        { price: 'price_bmr_api_hobby_15k', quantity: 1 },
+        { price: 'price_bmr_api_overage' }
+      ],
+      customer_email: 'dev@example.com',
+      client_reference_id: 'u1',
+      metadata,
+      subscription_data: { metadata },
+      success_url: 'https://www.benchmarkmyrole.com/dashboard?checkout=success',
+      cancel_url: 'https://www.benchmarkmyrole.com/pricing?checkout=cancelled'
+    });
+  });
+
+  it('reuses an existing Stripe customer', async () => {
+    getAccount.mockResolvedValue(account({ stripeCustomerId: 'cus_1' }));
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[0]![0]).toMatchObject({ customer: 'cus_1' });
+    expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
+  });
+
+  it('lets Checkout collect the email when the token has none', async () => {
+    requireDeveloper.mockResolvedValue({ uid: 'u1', emailVerified: true, email: null });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
+    expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer');
+  });
+
+  it('403s while checkout is switched off, before anything else', async () => {
+    requireCheckoutEnabled.mockImplementation(() => {
+      throw Object.assign(new Error('off'), { statusCode: 403 });
+    });
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(requireDeveloper).not.toHaveBeenCalled();
+  });
+
+  it('403s an unverified email', async () => {
+    requireDeveloper.mockResolvedValue({ uid: 'u1', emailVerified: false, email: null });
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('404s without an account, and 409s an account already on a plan', async () => {
+    getAccount.mockResolvedValue(null);
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 404 });
+    getAccount.mockResolvedValue(account({ plan: 'hobby_5k' }));
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
+    expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/developer/billing-portal', () => {
+  it("opens the API's portal configuration for the account's customer", async () => {
+    getAccount.mockResolvedValue(account({ plan: 'hobby_5k', stripeCustomerId: 'cus_1' }));
+    findPortalConfiguration.mockResolvedValue('bpc_api');
+    portalCreate.mockResolvedValue({ url: 'https://billing.stripe.com/p/1' });
+    expect(await billingPortal(event)).toEqual({ url: 'https://billing.stripe.com/p/1' });
+    expect(portalCreate).toHaveBeenCalledWith({
+      customer: 'cus_1',
+      configuration: 'bpc_api',
+      return_url: 'https://www.benchmarkmyrole.com/dashboard'
+    });
+  });
+
+  it('404s an account with no Stripe customer', async () => {
+    await expect(billingPortal(event)).rejects.toMatchObject({ statusCode: 404 });
+    getAccount.mockResolvedValue(null);
+    await expect(billingPortal(event)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('fails (503 via the wrapper) when the portal configuration is missing', async () => {
+    getAccount.mockResolvedValue(account({ stripeCustomerId: 'cus_1' }));
+    findPortalConfiguration.mockResolvedValue(null);
+    await expect(billingPortal(event)).rejects.toThrow('configuration missing');
+    expect(portalCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/developer/change-level', () => {
+  const subscription = {
+    id: 'sub_1',
+    items: {
+      data: [
+        { id: 'si_overage', price: { lookup_key: 'bmr_api_overage' } },
+        { id: 'si_base', price: { lookup_key: 'bmr_api_hobby_5k' } }
+      ]
+    }
+  };
+
+  beforeEach(() => {
+    getAccount.mockResolvedValue(account({ plan: 'hobby_5k', subscriptionId: 'sub_1' }));
+    subscriptionsRetrieve.mockResolvedValue(subscription);
+    subscriptionsUpdate.mockResolvedValue({});
+  });
+
+  it.each([
+    ['up within Hobby', 'hobby_15k'],
+    ['from Hobby to Team', 'team_50k']
+  ])('moves %s by swapping only the base item', async (_label, plan) => {
+    readPaidLevel.mockResolvedValue(plan);
+    expect(await changeLevel(event)).toEqual({ plan, changed: true });
+    expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+      items: [{ id: 'si_base', price: `price_bmr_api_${plan}` }],
+      proration_behavior: 'create_prorations',
+      metadata: { product: 'bmr_api', uid: 'u1', plan }
+    });
+  });
+
+  it('moves down', async () => {
+    getAccount.mockResolvedValue(account({ plan: 'team_100k', subscriptionId: 'sub_1' }));
+    readPaidLevel.mockResolvedValue('team_50k');
+    expect(await changeLevel(event)).toEqual({ plan: 'team_50k', changed: true });
+  });
+
+  it('does nothing for the current level', async () => {
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    expect(await changeLevel(event)).toEqual({ plan: 'hobby_5k', changed: false });
+    expect(subscriptionsUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Free', account()],
+    ['Enterprise', account({ plan: 'enterprise' })],
+    ['a paid level without a subscription', account({ plan: 'hobby_5k' })],
+    ['no account', null]
+  ])('409s %s', async (_label, value) => {
+    getAccount.mockResolvedValue(value);
+    await expect(changeLevel(event)).rejects.toMatchObject({ statusCode: 409 });
+    expect(subscriptionsUpdate).not.toHaveBeenCalled();
+  });
+
+  it('400s an unknown level (readPaidLevel refuses it)', async () => {
+    readPaidLevel.mockRejectedValue(Object.assign(new Error('pick'), { statusCode: 400 }));
+    await expect(changeLevel(event)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('403s while checkout is switched off', async () => {
+    requireCheckoutEnabled.mockImplementation(() => {
+      throw Object.assign(new Error('off'), { statusCode: 403 });
+    });
+    await expect(changeLevel(event)).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('fails when the subscription has no base item', async () => {
+    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', items: { data: [] } });
+    await expect(changeLevel(event)).rejects.toThrow('no API base item');
+    expect(subscriptionsUpdate).not.toHaveBeenCalled();
+  });
+});

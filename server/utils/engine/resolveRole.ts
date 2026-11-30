@@ -247,3 +247,101 @@ export const resolveRole = async (input: ResolveRoleInput): Promise<RoleResoluti
     industry: resolveIndustryFromSoc(input.country === 'USA' ? 'us' : 'gb', match.soc)
   };
 };
+
+export type RoleCandidate = {
+  soc: string;
+  title: string;
+  group: string | null;
+  method: Exclude<RoleResolution['method'], 'generic'>;
+  confidence: number;
+};
+
+export const MAX_ROLE_CANDIDATES = 10;
+
+/**
+ * Ranked UK occupation candidates for a free-text query, for the public API's role search
+ * (openspec api-keys-metering-billing): an exact code, then exact synonyms, then fuzzy title
+ * matches, one entry per code. A failed tier is skipped; if every tier fails the error is thrown.
+ */
+export const searchRoles = async (query: string): Promise<RoleCandidate[]> => {
+  const q = query.trim();
+  const candidates: RoleCandidate[] = [];
+  const seen = new Set<string>();
+  const add = (candidate: RoleCandidate): void => {
+    if (!seen.has(candidate.soc) && candidates.length < MAX_ROLE_CANDIDATES) {
+      seen.add(candidate.soc);
+      candidates.push(candidate);
+    }
+  };
+  const failures: unknown[] = [];
+  let tiers = 0;
+
+  if (/^\d{4}$/.test(q)) {
+    tiers++;
+    try {
+      const doc = await useAdminFirestore().collection(groupsCollection('UK')).doc(q).get();
+      if (doc.exists) {
+        const group = doc.data()?.group_name ?? null;
+        add({
+          soc: q,
+          title: group ?? q,
+          group,
+          method: 'soc',
+          confidence: RESOLUTION_CONFIDENCE.soc
+        });
+      }
+    } catch (error) {
+      logTierFailure('soc', error);
+      failures.push(error);
+    }
+  }
+
+  tiers++;
+  try {
+    for (const match of await findSynonymMatches('UK', q)) {
+      add({
+        soc: match.id_code,
+        title: match.group_name,
+        group: match.group_name,
+        method: 'synonym',
+        confidence: RESOLUTION_CONFIDENCE.synonym
+      });
+    }
+  } catch (error) {
+    logTierFailure('synonym', error);
+    failures.push(error);
+  }
+
+  const sanitized = q
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (sanitized) {
+    tiers++;
+    try {
+      const { hits } = await getSearchClient()
+        .initIndex('job_titles')
+        .search<JobTitleHit>(sanitized, { filters: 'country:UK', hitsPerPage: 20 });
+      for (const hit of hits) {
+        if (hit.soc) {
+          add({
+            soc: hit.soc,
+            title: hit.title || hit.group || hit.soc,
+            group: hit.group ?? null,
+            method: 'fuzzy',
+            confidence: RESOLUTION_CONFIDENCE.fuzzy
+          });
+        }
+      }
+    } catch (error) {
+      logTierFailure('fuzzy', error);
+      failures.push(error);
+    }
+  }
+
+  if (failures.length === tiers) {
+    throw failures[0];
+  }
+  return candidates;
+};

@@ -372,3 +372,113 @@ describe('resolveRole', () => {
     warn.mockRestore();
   });
 });
+
+describe('searchRoles', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetSearchClient();
+    runtimeConfig.algoliaSearchApiKey = 'search-key';
+    docGet.mockResolvedValue({ exists: false });
+    whereGet.mockResolvedValue(synonymDocs());
+    jobTitlesSearch.mockResolvedValue({ hits: [] });
+  });
+
+  it('ranks synonyms before fuzzy title matches, one entry per code', async () => {
+    whereGet.mockResolvedValue(
+      synonymDocs(['2134', 'Programmers and software development professionals'])
+    );
+    jobTitlesSearch.mockResolvedValue({
+      hits: [
+        { soc: '2134', title: 'Developer', group: 'Programmers' },
+        { soc: '2135', title: 'Business analyst', group: 'IT business analysts' },
+        { title: 'no code' },
+        { soc: '2136', group: 'Web developers' },
+        { soc: '2137' }
+      ]
+    });
+    const { searchRoles } = await import('../resolveRole');
+    expect(await searchRoles(' Developer! ')).toEqual([
+      {
+        soc: '2134',
+        title: 'Programmers and software development professionals',
+        group: 'Programmers and software development professionals',
+        method: 'synonym',
+        confidence: 0.95
+      },
+      {
+        soc: '2135',
+        title: 'Business analyst',
+        group: 'IT business analysts',
+        method: 'fuzzy',
+        confidence: 0.6
+      },
+      {
+        soc: '2136',
+        title: 'Web developers',
+        group: 'Web developers',
+        method: 'fuzzy',
+        confidence: 0.6
+      },
+      { soc: '2137', title: '2137', group: null, method: 'fuzzy', confidence: 0.6 }
+    ]);
+    expect(jobTitlesSearch).toHaveBeenCalledWith('developer', {
+      filters: 'country:UK',
+      hitsPerPage: 20
+    });
+  });
+
+  it('puts an exact code first', async () => {
+    docGet.mockResolvedValue({ exists: true, data: () => ({ group_name: 'Nurses' }) });
+    const { searchRoles } = await import('../resolveRole');
+    expect((await searchRoles('2231'))[0]).toEqual({
+      soc: '2231',
+      title: 'Nurses',
+      group: 'Nurses',
+      method: 'soc',
+      confidence: 1
+    });
+  });
+
+  it('names an exact code without a group by its code', async () => {
+    docGet.mockResolvedValue({ exists: true, data: () => ({}) });
+    const { searchRoles } = await import('../resolveRole');
+    expect((await searchRoles('2231'))[0]).toMatchObject({
+      soc: '2231',
+      title: '2231',
+      group: null
+    });
+  });
+
+  it('caps the list at 10', async () => {
+    jobTitlesSearch.mockResolvedValue({
+      hits: Array.from({ length: 15 }, (_, i) => ({ soc: String(1000 + i), title: `t${i}` }))
+    });
+    const { searchRoles } = await import('../resolveRole');
+    expect(await searchRoles('t')).toHaveLength(10);
+  });
+
+  it('skips a failed tier', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    whereGet.mockRejectedValue(new Error('firestore down'));
+    jobTitlesSearch.mockResolvedValue({ hits: [{ soc: '2135', title: 'Analyst' }] });
+    const { searchRoles } = await import('../resolveRole');
+    expect(await searchRoles('analyst')).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it('throws when every tier fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    docGet.mockRejectedValue(new Error('down'));
+    whereGet.mockRejectedValue(new Error('down'));
+    jobTitlesSearch.mockRejectedValue(new Error('search down'));
+    const { searchRoles } = await import('../resolveRole');
+    await expect(searchRoles('2231')).rejects.toThrow('down');
+    warn.mockRestore();
+  });
+
+  it('skips the title search for a query with no letters or digits', async () => {
+    const { searchRoles } = await import('../resolveRole');
+    expect(await searchRoles('!!!')).toEqual([]);
+    expect(jobTitlesSearch).not.toHaveBeenCalled();
+  });
+});

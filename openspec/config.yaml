@@ -16,6 +16,8 @@ context: |
   - Auth Reactivity: ALWAYS use Vuefire's `useCurrentUser()`. NEVER use `useFirebaseAuth()?.currentUser` for UI reactivity.
   - Server API: `~/server/api/`, authenticated endpoints must verify Firebase token. Cron routes in `~/server/api/cron/` call `verifyCronSecret(event)` first.
   - Dataset collections: one Firestore collection per imported source table, deterministic code-based doc ids that include the data year; server-only in `firestore.rules` unless a client reads it.
+  - Public API (CODE_STANDARDS.md §9.7): every handler under `server/routes/v1/` MUST be wrapped in `withApi` (`server/utils/api/auth.ts`: key auth, rate limit, quota, metering, envelope), with its logic in `server/utils/api/handlers/` and a matching operation in `public/benchmarkmyrole-openapi.json` (a test enforces the match).
+  - API keys and the `Authorization` header MUST never be logged or persisted unhashed: store only the HMAC-SHA256 hash keyed with `API_KEY_PEPPER`; the full key is shown once, at creation.
 
   ENFORCED CONVENTIONS:
   - Base UI components prefixed with `AmI` (e.g., `AmIButton`). Modals with `Modal`, Toasts with `Toast`.

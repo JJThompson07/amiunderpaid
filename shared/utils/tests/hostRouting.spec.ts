@@ -2,7 +2,9 @@ import {
   BMR_ALLOWLIST,
   countryOrigin,
   DEV_HOSTS,
+  isApiPath,
   isDeveloperHost,
+  isNonApiSiteHost,
   PRODUCTION_HOSTS,
   REDIRECT_STATUS,
   resolveHostRoute,
@@ -14,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 const UK = 'www.amiunderpaid.co.uk';
 const US = 'www.amiunderpaid.com';
 const BMR = 'www.benchmarkmyrole.com';
+const API = 'api.benchmarkmyrole.com';
 
 const route = (host: string, url: string, hosts: HostSet = PRODUCTION_HOSTS): HostRoute => {
   const [path = '', query] = url.split('?');
@@ -67,6 +70,32 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
   // a country-like prefix that isn't a whole segment stays put
   [UK, '/salary/software-engineer/usa-remote', PASS],
   [UK, '/about', PASS],
+  // the API host serves only the API; anything else goes to the docs
+  [API, '/', redirect(`https://${BMR}/docs`)],
+  [API, '/salary/actuary/uk', redirect(`https://${BMR}/docs`)],
+  [API, '/v10', redirect(`https://${BMR}/docs`)],
+  [API, '/openapi.json.bak', redirect(`https://${BMR}/docs`)],
+  [API, '/v1/benchmark?role=actuary&location=leeds', PASS],
+  [API, '/v1', PASS],
+  [API, '/openapi.json', PASS],
+  // the developer portal is served at real paths on benchmarkmyrole
+  [BMR, '/dashboard', PASS],
+  [BMR, '/pricing', PASS],
+  [BMR, '/docs/benchmark', PASS],
+  [BMR, '/login?redirect=/dashboard', PASS],
+  [BMR, '/developers/docs', redirect(`https://${BMR}/docs`)],
+  [BMR, '/developers/dashboard/keys?tab=1', redirect(`https://${BMR}/dashboard/keys?tab=1`)],
+  [BMR, '/developers/other', redirect(`https://${BMR}/`)],
+  [BMR, '/docs-archive', redirect(`https://${UK}/docs-archive`)],
+  // the API's paths stay put on the sites, where server/middleware/api-host.ts 404s them
+  [BMR, '/v1/benchmark', PASS],
+  [BMR, '/openapi.json', PASS],
+  [UK, '/v1/benchmark', PASS],
+  // portal paths on amiunderpaid move to benchmarkmyrole
+  [UK, '/pricing', redirect(`https://${BMR}/pricing`)],
+  [US, '/signup', redirect(`https://${BMR}/signup`)],
+  [UK, '/login?redirect=/dashboard', redirect(`https://${BMR}/login?redirect=/dashboard`)],
+  [UK, '/developers/docs', redirect(`https://${BMR}/`)],
   // hosts the table doesn't own: apex (redirected by Vercel first), previews
   ['amiunderpaid.co.uk', '/salary/x/usa', PASS],
   ['amiunderpaid-git-x.vercel.app', '/benchmark/x/uk', PASS]
@@ -140,6 +169,8 @@ describe('resolveHostRoute', () => {
         redirect('http://ami-us.localhost:3000/salary/x/usa')
       ],
       ['ami-us.localhost:3000', '/developers', redirect('http://bmr.localhost:3000/')],
+      ['api.localhost:3000', '/', redirect('http://bmr.localhost:3000/docs')],
+      ['api.localhost:3000', '/v1/benchmark', PASS],
       ['localhost:3000', '/benchmark/x/usa', PASS],
       ['127.0.0.1:3000', '/salary/x/usa', PASS]
     ] as [string, string, HostRoute][])('%s %s', (host, url, expected) => {
@@ -196,10 +227,44 @@ describe('toVercelRoutes', () => {
   });
 
   it('only targets production hosts', () => {
-    const hosts = [UK, US, BMR];
+    const hosts = [UK, US, BMR, API];
     for (const r of routes) {
       expect(hosts).toContain(r.has[0]?.value);
       expect(r.headers.Location).toMatch(/^https:\/\/www\./);
     }
+  });
+});
+
+describe('isApiPath', () => {
+  it.each([
+    ['/v1', true],
+    ['/v1/benchmark', true],
+    ['/openapi.json', true],
+    ['/v10', false],
+    ['/api/v1/benchmark', false],
+    ['/openapi.json.bak', false],
+    ['/', false]
+  ])('%s -> %s', (path, expected) => {
+    expect(isApiPath(path)).toBe(expected);
+  });
+});
+
+describe('isNonApiSiteHost', () => {
+  it.each([
+    [UK, false, true],
+    [US, false, true],
+    [BMR, false, true],
+    [API, false, false],
+    ['amiunderpaid-git-x.vercel.app', false, false],
+    ['localhost:3000', true, false],
+    ['ami-uk.localhost:3000', true, true],
+    // dev hosts only count in dev
+    ['bmr.localhost:3000', false, false]
+  ])('%s (dev=%s) -> %s', (host, dev, expected) => {
+    expect(isNonApiSiteHost(host, dev)).toBe(expected);
+  });
+
+  it('defaults to production-only matching', () => {
+    expect(isNonApiSiteHost('ami-uk.localhost:3000')).toBe(false);
   });
 });

@@ -165,7 +165,9 @@ export const computeBenchmark = async (
     resolution.soc
       ? getMicroBaselines(input.country, resolution.soc, input.location)
       : Promise.resolve(EMPTY_MICRO),
-    fetchLive(event, input, liveTitle).then((exact) => chooseLive(exact, input, liveTitle))
+    input.includeLive === false
+      ? Promise.resolve(null)
+      : fetchLive(event, input, liveTitle).then((exact) => chooseLive(exact, input, liveTitle))
   ]);
 
   const baselines: Baselines = {

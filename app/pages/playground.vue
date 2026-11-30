@@ -1,0 +1,117 @@
+<template>
+  <div class="max-w-5xl px-4 py-12 mx-auto">
+    <h1 class="text-3xl font-black text-slate-900">{{ $t('developers.playground.title') }}</h1>
+    <p class="mt-2 text-slate-600">{{ $t('developers.playground.subtitle') }}</p>
+
+    <DeveloperVerifyEmail v-if="!verified" class="mt-8" @verified="verified = true" />
+
+    <div v-else class="grid gap-8 mt-8 lg:grid-cols-2">
+      <form class="space-y-4" @submit.prevent="run">
+        <label class="block">
+          <span :class="LABEL">{{ $t('developers.playground.endpoint') }}</span>
+          <select v-model="endpoint" :class="FIELD">
+            <option v-for="option in ENDPOINTS" :key="option" :value="option">
+              {{ $t(`developers.playground.endpoints.${option}`) }}
+            </option>
+          </select>
+        </label>
+
+        <template v-for="field in FIELDS[endpoint]" :key="`${endpoint}-${field}`">
+          <label v-if="field === 'strict'" class="flex items-center gap-2 text-sm">
+            <input v-model="strict" type="checkbox" class="w-4 h-4" />
+            {{ $t('developers.playground.fields.strict') }}
+          </label>
+          <label v-else-if="field === 'tax_region'" class="block">
+            <span :class="LABEL">{{ $t('developers.playground.fields.tax_region') }}</span>
+            <select v-model="values.tax_region" :class="FIELD">
+              <option value="">{{ $t('developers.playground.fields.default') }}</option>
+              <option value="ruk">{{ $t('developers.playground.tax-regions.ruk') }}</option>
+              <option value="scotland">
+                {{ $t('developers.playground.tax-regions.scotland') }}
+              </option>
+            </select>
+          </label>
+          <label v-else class="block">
+            <span :class="LABEL">{{ $t(`developers.playground.fields.${field}`) }}</span>
+            <input
+              v-model="values[field]"
+              :inputmode="field === 'salary' ? 'numeric' : undefined"
+              :placeholder="$t(`developers.playground.placeholders.${field}`)"
+              :class="FIELD" />
+          </label>
+        </template>
+
+        <button
+          type="submit"
+          :disabled="running"
+          class="w-full px-4 py-3 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-wait">
+          {{ running ? $t('developers.playground.running') : $t('developers.playground.run') }}
+        </button>
+      </form>
+
+      <section>
+        <h2 class="text-sm font-bold tracking-wider uppercase text-slate-500">
+          {{ $t('developers.playground.response') }}
+        </h2>
+        <pre
+          class="p-4 mt-2 overflow-auto text-xs text-slate-100 rounded-xl bg-slate-900 min-h-64 max-h-160"
+          data-testid="playground-response"><code>{{ response || $t('developers.playground.empty') }}</code></pre>
+      </section>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { PlaygroundEndpoint } from '~/composables/useDeveloperAccount';
+
+definePageMeta({ layout: 'developer', middleware: ['developer'] });
+const { t } = useI18n();
+useHead({ title: () => t('developers.meta.pages.playground') });
+
+type Field =
+  'role' | 'soc' | 'location' | 'salary' | 'student_loan' | 'tax_region' | 'strict' | 'q';
+
+const ENDPOINTS: PlaygroundEndpoint[] = ['benchmark', 'roles/search', 'geo/economics'];
+const FIELDS: Record<PlaygroundEndpoint, Field[]> = {
+  benchmark: ['role', 'soc', 'location', 'salary', 'student_loan', 'tax_region', 'strict'],
+  'roles/search': ['q'],
+  'geo/economics': ['location']
+};
+const LABEL = 'text-xs font-bold tracking-wider uppercase text-slate-500';
+const FIELD = 'w-full px-3 py-2 mt-1 text-sm bg-white border rounded-lg border-slate-200';
+
+const { errorMessage, runPlayground, user } = useDeveloperAccount();
+const verified = ref(user.value?.emailVerified === true);
+const endpoint = ref<PlaygroundEndpoint>('benchmark');
+const values = reactive<Record<string, string>>({});
+const strict = ref(false);
+const running = ref(false);
+const response = ref('');
+
+// Only this endpoint's non-empty fields, as the query string would carry them
+const params = (): Record<string, string> => {
+  const entries = FIELDS[endpoint.value]
+    .filter((field) => field !== 'strict')
+    .map((field) => [field, (values[field] ?? '').trim()] as const)
+    .filter(([, value]) => value !== '');
+  return Object.fromEntries(
+    endpoint.value === 'benchmark' && strict.value ? [...entries, ['strict', 'true']] : entries
+  );
+};
+
+const run = async (): Promise<void> => {
+  running.value = true;
+  try {
+    response.value = JSON.stringify(await runPlayground(endpoint.value, params()), null, 2);
+  } catch (error) {
+    // The v1 error envelope comes back as the body of a non-2xx response
+    const body = (error as { data?: unknown }).data;
+    response.value =
+      body && typeof body === 'object' && 'error' in body
+        ? JSON.stringify(body, null, 2)
+        : errorMessage(error);
+  } finally {
+    running.value = false;
+  }
+};
+</script>

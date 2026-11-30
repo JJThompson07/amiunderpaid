@@ -1,0 +1,223 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Firestore } from 'firebase-admin/firestore';
+
+vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
+
+const {
+  createAccount,
+  forgetAccount,
+  getAccount,
+  isPaidLevel,
+  isPlanLevel,
+  PLAN_LEVELS,
+  PLANS,
+  SAFETY_CEILING_MULTIPLE
+} = await import('../plans');
+
+const get = vi.fn();
+const create = vi.fn();
+const doc = vi.fn(() => ({ get, create }));
+const collection = vi.fn(() => ({ doc }));
+const db = { collection } as unknown as Firestore;
+
+describe('PLANS', () => {
+  it('holds the levels the user decided on 2026-11-30', () => {
+    const summary = Object.fromEntries(
+      PLAN_LEVELS.map((level) => [
+        level,
+        [
+          PLANS[level].priceGbp,
+          PLANS[level].monthlyIncluded,
+          PLANS[level].maxKeys,
+          PLANS[level].rps
+        ]
+      ])
+    );
+    expect(summary).toEqual({
+      free: [0, 500, 1, 2],
+      hobby_5k: [5, 5000, 1, 5],
+      hobby_15k: [10, 15000, 1, 5],
+      hobby_30k: [15, 30000, 1, 5],
+      team_50k: [20, 50000, 5, 20],
+      team_100k: [30, 100000, 5, 20],
+      team_250k: [50, 250000, 5, 20],
+      enterprise: [null, null, 20, 50]
+    });
+  });
+
+  it('gives every paid level a base price lookup key and no other level one', () => {
+    for (const level of PLAN_LEVELS) {
+      expect(PLANS[level].stripeBasePriceLookupKey).toBe(
+        isPaidLevel(level) ? `bmr_api_${level}` : null
+      );
+    }
+  });
+
+  it('keeps overage dearer than every level’s own rate', () => {
+    for (const level of PLAN_LEVELS.filter(isPaidLevel)) {
+      const { priceGbp, monthlyIncluded } = PLANS[level];
+      expect(((priceGbp ?? 0) / (monthlyIncluded ?? 1)) * 1000).toBeLessThanOrEqual(1);
+    }
+    expect(SAFETY_CEILING_MULTIPLE).toBe(20);
+  });
+
+  it.each([
+    ['team_50k', true],
+    ['enterprise', true],
+    ['starter', false],
+    [undefined, false]
+  ])('isPlanLevel(%s) is %s', (value, expected) => {
+    expect(isPlanLevel(value)).toBe(expected);
+  });
+
+  it('only Hobby and Team are paid self-serve levels', () => {
+    expect(PLAN_LEVELS.filter(isPaidLevel)).toEqual([
+      'hobby_5k',
+      'hobby_15k',
+      'hobby_30k',
+      'team_50k',
+      'team_100k',
+      'team_250k'
+    ]);
+  });
+});
+
+describe('getAccount', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    forgetAccount();
+  });
+
+  it('reads the account and caches it for 60 seconds', async () => {
+    get.mockResolvedValue({
+      exists: true,
+      data: () => ({
+        plan: 'hobby_15k',
+        activeKeyCount: 1,
+        stripeCustomerId: 'cus_1',
+        subscriptionId: 'sub_1',
+        status: 'active'
+      })
+    });
+    const account = await getAccount('u1', { db, now: 0 });
+    expect(collection).toHaveBeenCalledWith('api_accounts');
+    expect(doc).toHaveBeenCalledWith('u1');
+    expect(account).toEqual({
+      uid: 'u1',
+      plan: 'hobby_15k',
+      activeKeyCount: 1,
+      stripeCustomerId: 'cus_1',
+      subscriptionId: 'sub_1',
+      status: 'active'
+    });
+
+    await getAccount('u1', { db, now: 59_999 });
+    expect(get).toHaveBeenCalledTimes(1);
+    await getAccount('u1', { db, now: 60_000 });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats an unknown plan and missing fields as a fresh free account', async () => {
+    get.mockResolvedValue({ exists: true, data: () => ({ plan: 'starter' }) });
+    expect(await getAccount('u2', { db })).toEqual({
+      uid: 'u2',
+      plan: 'free',
+      activeKeyCount: 0,
+      stripeCustomerId: null,
+      subscriptionId: null,
+      status: null
+    });
+  });
+
+  it('returns and caches null for a missing account', async () => {
+    get.mockResolvedValue({ exists: false, data: () => undefined });
+    expect(await getAccount('u3', { db, now: 0 })).toBeNull();
+    expect(await getAccount('u3', { db, now: 1 })).toBeNull();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets one account on demand', async () => {
+    get.mockResolvedValue({ exists: false, data: () => undefined });
+    await getAccount('u4', { db, now: 0 });
+    forgetAccount('u4');
+    await getAccount('u4', { db, now: 1 });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays bounded, evicting the oldest entry', async () => {
+    get.mockResolvedValue({ exists: false, data: () => undefined });
+    for (let i = 0; i < 5001; i++) {
+      await getAccount(`flood-${i}`, { db, now: 0 });
+    }
+    get.mockClear();
+    await getAccount('flood-0', { db, now: 0 });
+    expect(get).toHaveBeenCalledTimes(1);
+    await getAccount('flood-5000', { db, now: 0 });
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the admin Firestore by default', async () => {
+    const { useAdminFirestore } = await import('../../firebase');
+    vi.mocked(useAdminFirestore).mockReturnValue(db);
+    get.mockResolvedValue({ exists: false, data: () => undefined });
+    await getAccount('u5');
+    expect(useAdminFirestore).toHaveBeenCalled();
+  });
+});
+
+describe('createAccount', () => {
+  const NOW = Date.UTC(2026, 10, 30, 12);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    forgetAccount();
+  });
+
+  it('creates a free account with no keys', async () => {
+    create.mockResolvedValue(undefined);
+    expect(await createAccount('u1', { db, now: NOW })).toEqual({
+      created: true,
+      account: {
+        uid: 'u1',
+        plan: 'free',
+        activeKeyCount: 0,
+        stripeCustomerId: null,
+        subscriptionId: null,
+        status: null
+      }
+    });
+    expect(collection).toHaveBeenCalledWith('api_accounts');
+    expect(doc).toHaveBeenCalledWith('u1');
+    expect(create).toHaveBeenCalledWith({
+      plan: 'free',
+      createdAt: '2026-11-30T12:00:00.000Z',
+      activeKeyCount: 0,
+      stripeCustomerId: null,
+      subscriptionId: null,
+      status: null
+    });
+  });
+
+  it('returns an existing account unchanged, never resetting its plan', async () => {
+    create.mockRejectedValue(Object.assign(new Error('exists'), { code: 6 }));
+    get.mockResolvedValue({ exists: true, data: () => ({ plan: 'team_50k', activeKeyCount: 3 }) });
+    expect(await createAccount('u1', { db, now: NOW })).toMatchObject({
+      created: false,
+      account: { plan: 'team_50k', activeKeyCount: 3 }
+    });
+  });
+
+  it('falls back to a fresh free account if the existing one vanished', async () => {
+    create.mockRejectedValue(Object.assign(new Error('exists'), { code: 6 }));
+    get.mockResolvedValue({ exists: false });
+    expect(await createAccount('u1', { db, now: NOW })).toMatchObject({
+      created: false,
+      account: { plan: 'free' }
+    });
+  });
+
+  it('propagates any other Firestore error', async () => {
+    create.mockRejectedValue(Object.assign(new Error('unavailable'), { code: 14 }));
+    await expect(createAccount('u1', { db, now: NOW })).rejects.toThrow('unavailable');
+  });
+});

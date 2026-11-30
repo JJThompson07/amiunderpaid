@@ -16,6 +16,10 @@
     {
       "path": "/api/cron/prewarm-live",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/report-usage",
+      "schedule": "5 * * * *"
     }
   ]
 }

@@ -1,0 +1,368 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Firestore } from 'firebase-admin/firestore';
+import type { Redis } from '@upstash/redis';
+import type Stripe from 'stripe';
+
+const DELETE = Symbol('delete');
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { delete: (): symbol => DELETE } }));
+
+const { closedMonth, isDuplicateMeterEvent, monthsToReport, reportUsage } =
+  await import('../reportUsage');
+
+// 2026-12-15T10:05Z: mid-month, no tail
+const MID = Date.UTC(2026, 11, 15, 10, 5);
+// 2027-01-01T10:05Z: inside December's 48-hour tail
+const TAIL = Date.UTC(2027, 0, 1, 10, 5);
+// 2027-01-03T00:05Z: after the tail
+const AFTER_TAIL = Date.UTC(2027, 0, 3, 0, 5);
+
+// --- an in-memory Firestore -----------------------------------------------------------------
+type Doc = Record<string, unknown>;
+const store = new Map<string, Doc>();
+const failUpdatesFor = new Set<string>();
+let failGetAll = false;
+let failFallbackQuery = false;
+
+const snap = (path: string): Record<string, unknown> => ({
+  id: path.split('/')[1],
+  ref: { path },
+  exists: store.has(path),
+  data: (): Doc | undefined => store.get(path)
+});
+
+const applyPatch = (path: string, patch: Doc): void => {
+  if (failUpdatesFor.has(path)) {
+    throw new Error('firestore write failed');
+  }
+  const doc = structuredClone(store.get(path) ?? {});
+  for (const [field, value] of Object.entries(patch)) {
+    const [map, key] = field.split('.') as [string, string];
+    const inner = Object.entries((doc[map] as Doc | undefined) ?? {}).filter(([k]) => k !== key);
+    doc[map] = Object.fromEntries(value === DELETE ? inner : [...inner, [key, value]]);
+  }
+  store.set(path, doc);
+};
+
+const deleted: string[] = [];
+const db = {
+  collection: (name: string): unknown => ({
+    doc: (id: string): unknown => ({
+      path: `${name}/${id}`,
+      update: async (patch: Doc): Promise<void> => applyPatch(`${name}/${id}`, patch)
+    }),
+    where: (field: string, op: string, value: unknown): unknown => ({
+      get: async (): Promise<Record<string, unknown>> => {
+        if (name === 'api_usage_fallback' && failFallbackQuery) {
+          throw new Error('query failed');
+        }
+        const docs = [...store.keys()]
+          .filter((path) => path.startsWith(`${name}/`))
+          .filter((path) => {
+            const actual = store.get(path)![field];
+            return op === 'in'
+              ? (value as unknown[]).includes(actual)
+              : String(actual) <= String(value);
+          })
+          .map(snap);
+        return { docs, empty: docs.length === 0, size: docs.length };
+      }
+    })
+  }),
+  getAll: async (...refs: { path: string }[]): Promise<unknown[]> => {
+    if (failGetAll) {
+      throw new Error('getAll failed');
+    }
+    return refs.map(({ path }) => snap(path));
+  },
+  batch: () => {
+    const paths: string[] = [];
+    return {
+      delete: (ref: { path: string }): void => {
+        paths.push(ref.path);
+      },
+      commit: async (): Promise<void> => {
+        for (const path of paths) {
+          store.delete(path);
+          deleted.push(path);
+        }
+      }
+    };
+  }
+} as unknown as Firestore;
+
+// --- Redis and Stripe fakes ---------------------------------------------------------------------
+const counters = new Map<string, number>();
+const mget = vi.fn(async (...keys: string[]) => keys.map((key) => counters.get(key) ?? null));
+const redis = { mget } as unknown as Redis;
+
+const meterEventsCreate = vi.fn();
+const stripe = { billing: { meterEvents: { create: meterEventsCreate } } } as unknown as Stripe;
+
+const account = (uid: string, data: Doc): void => {
+  store.set(`api_accounts/${uid}`, { stripeCustomerId: `cus_${uid}`, ...data });
+};
+const run = (now = MID, overrides: { redis?: Redis | null } = {}): ReturnType<typeof reportUsage> =>
+  reportUsage({ db, redis: overrides.redis === undefined ? redis : overrides.redis, stripe, now });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  store.clear();
+  counters.clear();
+  failUpdatesFor.clear();
+  deleted.length = 0;
+  failGetAll = false;
+  failFallbackQuery = false;
+  meterEventsCreate.mockResolvedValue({});
+});
+
+describe('months', () => {
+  it('reports the previous month during its 48-hour tail only', () => {
+    expect(monthsToReport(MID)).toEqual(['2026-12']);
+    expect(monthsToReport(TAIL)).toEqual(['2026-12', '2027-01']);
+    expect(monthsToReport(AFTER_TAIL)).toEqual(['2027-01']);
+    expect(closedMonth(TAIL)).toBeNull();
+    expect(closedMonth(AFTER_TAIL)).toBe('2026-12');
+  });
+
+  it('recognises a duplicate meter event by code or message', () => {
+    expect(isDuplicateMeterEvent({ code: 'resource_already_exists' })).toBe(true);
+    expect(
+      isDuplicateMeterEvent(new Error('An event already exists with identifier u1-2026-12-5.'))
+    ).toBe(true);
+    expect(isDuplicateMeterEvent(new Error('rate limited'))).toBe(false);
+    expect(isDuplicateMeterEvent(null)).toBe(false);
+  });
+});
+
+describe('reportUsage', () => {
+  it('sends nothing for an account under its allowance', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 4_999);
+    expect(await run()).toMatchObject({ accounts: 1, sent: 0, failures: [] });
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+  });
+
+  it('sends the overage with an identifier fixed by the cumulative figure', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 5_250);
+    expect(await run()).toMatchObject({ sent: 1, failures: [] });
+    expect(meterEventsCreate).toHaveBeenCalledWith({
+      event_name: 'bmr_api_request',
+      payload: { stripe_customer_id: 'cus_u1', value: '250' },
+      identifier: 'u1-2026-12-250',
+      timestamp: Math.floor(MID / 1000)
+    });
+    expect(store.get('api_accounts/u1')).toMatchObject({
+      reportedOverage: { '2026-12': 250 },
+      pendingOverage: {}
+    });
+  });
+
+  it('sends only the delta on the next run, and nothing when the count is unchanged', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 5_250);
+    await run();
+    await run();
+    expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+
+    counters.set('usage:u1:2026-12', 5_400);
+    await run();
+    expect(meterEventsCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        payload: { stripe_customer_id: 'cus_u1', value: '150' },
+        identifier: 'u1-2026-12-400'
+      })
+    );
+  });
+
+  it('counts a duplicate rejection as delivered', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 5_100);
+    meterEventsCreate.mockRejectedValue(
+      Object.assign(new Error('An event already exists with identifier u1-2026-12-100.'), {
+        type: 'StripeInvalidRequestError'
+      })
+    );
+    expect(await run()).toMatchObject({ sent: 1, failures: [] });
+    expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 100 } });
+  });
+
+  it('re-sends the same event after a run died between Stripe and the reported write', async () => {
+    account('u1', {
+      plan: 'hobby_5k',
+      reportedOverage: { '2026-12': 100 },
+      pendingOverage: { '2026-12': 300 }
+    });
+    counters.set('usage:u1:2026-12', 5_300);
+    expect(await run()).toMatchObject({ sent: 1, failures: [] });
+    expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+    expect(meterEventsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: 'u1-2026-12-300',
+        payload: { stripe_customer_id: 'cus_u1', value: '200' }
+      })
+    );
+    expect(store.get('api_accounts/u1')).toMatchObject({
+      reportedOverage: { '2026-12': 300 },
+      pendingOverage: {}
+    });
+  });
+
+  it('clears a stale pending figure that was already reported', async () => {
+    account('u1', {
+      plan: 'hobby_5k',
+      reportedOverage: { '2026-12': 300 },
+      pendingOverage: { '2026-12': 300 }
+    });
+    counters.set('usage:u1:2026-12', 5_300);
+    await run();
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+    expect(store.get('api_accounts/u1')).toMatchObject({ pendingOverage: {} });
+  });
+
+  it('sends nothing, and credits nothing, after an upgrade lowers the overage', async () => {
+    account('u1', { plan: 'hobby_15k', reportedOverage: { '2026-12': 2_000 } });
+    counters.set('usage:u1:2026-12', 7_000);
+    expect(await run()).toMatchObject({ sent: 0, failures: [] });
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+    expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 2_000 } });
+  });
+
+  it('reports the previous month within its 48-hour tail and not after', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 5_010);
+    counters.set('usage:u1:2027-01', 10);
+    await run(TAIL);
+    expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+    expect(meterEventsCreate.mock.calls[0]![0].identifier).toBe('u1-2026-12-10');
+
+    counters.set('usage:u1:2026-12', 5_020);
+    await run(AFTER_TAIL);
+    expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips Free, Enterprise and accounts without a Stripe customer', async () => {
+    account('free', { plan: 'free' });
+    account('ent', { plan: 'enterprise' });
+    account('no-customer', { plan: 'hobby_5k', stripeCustomerId: null });
+    for (const uid of ['free', 'ent', 'no-customer']) {
+      counters.set(`usage:${uid}:2026-12`, 1_000_000);
+    }
+    expect(await run()).toMatchObject({ accounts: 0, sent: 0 });
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+  });
+
+  it('keeps going when one account fails, naming it', async () => {
+    account('bad', { plan: 'hobby_5k' });
+    account('good', { plan: 'team_50k' });
+    counters.set('usage:bad:2026-12', 6_000);
+    counters.set('usage:good:2026-12', 50_001);
+    meterEventsCreate.mockImplementation(async ({ identifier }: { identifier: string }) => {
+      if (identifier.startsWith('bad')) {
+        throw new Error('Stripe down GET https://x.test/?api_key=SECRET');
+      }
+      return {};
+    });
+    const summary = await run();
+    expect(summary.sent).toBe(1);
+    expect(summary.failures).toEqual([
+      { uid: 'bad', month: '2026-12', error: expect.not.stringContaining('SECRET') }
+    ]);
+    // the failed send left pending in place, so the next run re-sends the same identifier
+    expect(store.get('api_accounts/bad')).toMatchObject({ pendingOverage: { '2026-12': 1_000 } });
+    meterEventsCreate.mockResolvedValue({});
+    await run();
+    expect(meterEventsCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ identifier: 'bad-2026-12-1000' })
+    );
+  });
+
+  it('includes usage recorded in the Firestore fallback', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 4_900);
+    store.set('api_usage_fallback/u1_2026-12', { uid: 'u1', month: '2026-12', count: 150 });
+    await run();
+    expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('50');
+  });
+
+  it('counts from the fallback alone when Redis is not configured', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    store.set('api_usage_fallback/u1_2026-12', { uid: 'u1', month: '2026-12', count: 5_001 });
+    await run(MID, { redis: null });
+    expect(mget).not.toHaveBeenCalled();
+    expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('1');
+  });
+
+  it('reads all counts with one MGET', async () => {
+    account('a', { plan: 'hobby_5k' });
+    account('b', { plan: 'team_50k' });
+    await run(TAIL);
+    expect(mget).toHaveBeenCalledTimes(1);
+    expect(mget.mock.calls[0]).toHaveLength(4);
+  });
+
+  it('reports nothing, as one failure, when the counts cannot be read', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    failGetAll = true;
+    expect(await run()).toMatchObject({
+      sent: 0,
+      failures: [{ uid: '*', month: null, error: 'getAll failed' }]
+    });
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+  });
+
+  it('does no reads with no paid accounts', async () => {
+    expect(await run()).toMatchObject({ accounts: 0, sent: 0, failures: [] });
+    expect(mget).not.toHaveBeenCalled();
+  });
+
+  describe('fallback docs', () => {
+    beforeEach(() => {
+      store.set('api_usage_fallback/u1_2026-11', { month: '2026-11', count: 1 });
+      store.set('api_usage_fallback/u1_2026-12', { month: '2026-12', count: 1 });
+      store.set('api_usage_fallback/u1_2027-01', { month: '2027-01', count: 1 });
+    });
+
+    it('keeps them during the tail', async () => {
+      expect(await run(TAIL)).toMatchObject({ fallbackDocsDeleted: 0 });
+      expect(deleted).toEqual([]);
+    });
+
+    it('deletes closed months once the tail is over, keeping the current month', async () => {
+      expect(await run(AFTER_TAIL)).toMatchObject({ fallbackDocsDeleted: 2 });
+      expect(deleted.sort()).toEqual([
+        'api_usage_fallback/u1_2026-11',
+        'api_usage_fallback/u1_2026-12'
+      ]);
+      expect(store.has('api_usage_fallback/u1_2027-01')).toBe(true);
+    });
+
+    it('reports a failed clean-up without failing the run', async () => {
+      failFallbackQuery = true;
+      expect(await run(AFTER_TAIL)).toMatchObject({
+        failures: [{ uid: '*', month: '2026-12', error: 'query failed' }]
+      });
+    });
+
+    it('does nothing when there is nothing to delete', async () => {
+      store.clear();
+      expect(await run(AFTER_TAIL)).toMatchObject({ fallbackDocsDeleted: 0 });
+    });
+  });
+
+  it('treats unreadable stored figures as zero', async () => {
+    account('u1', { plan: 'hobby_5k', reportedOverage: 'corrupt', pendingOverage: null });
+    counters.set('usage:u1:2026-12', 5_001);
+    store.set('api_usage_fallback/u1_2026-12', { count: 'NaN' });
+    await run();
+    expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('1');
+  });
+
+  it('fails an account whose reported write fails, leaving pending for a retry', async () => {
+    account('u1', { plan: 'hobby_5k' });
+    counters.set('usage:u1:2026-12', 5_001);
+    failUpdatesFor.add('api_accounts/u1');
+    expect((await run()).failures).toHaveLength(1);
+    expect(meterEventsCreate).not.toHaveBeenCalled();
+  });
+});
