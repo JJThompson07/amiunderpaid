@@ -62,7 +62,7 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
     '/auth/action?mode=resetPassword',
     redirect(`https://${UK}/auth/action?mode=resetPassword`)
   ],
-  [BMR, '/uk-regions.json', redirect(`https://${UK}/uk-regions.json`)],
+  [BMR, '/og.png', redirect(`https://${UK}/og.png`)],
   [BMR, '/mca-brackets/competitive.svg', redirect(`https://${UK}/mca-brackets/competitive.svg`)],
   // retired recruiter portal: first on every host, territories to the explorer
   [BMR, '/recruiter/territories/edit', redirect(`https://${UK}/explorer`)],
