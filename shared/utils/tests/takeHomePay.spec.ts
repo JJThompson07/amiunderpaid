@@ -1,0 +1,185 @@
+import { calculateTakeHome, personalAllowanceFor, TAX_YEARS } from '../takeHomePay';
+import { describe, expect, it } from 'vitest';
+
+// Expected values are worked by hand from the gov.uk 2026-27 rates in TAX_YEARS
+const RATES = TAX_YEARS['2026-27'];
+
+describe('calculateTakeHome: rest of UK', () => {
+  it('a £30,000 salary', () => {
+    const result = calculateTakeHome({ gross: 30000 });
+    expect(result).toMatchObject({
+      taxYear: '2026-27',
+      taxRegion: 'rUK',
+      personalAllowance: 12570,
+      incomeTax: 3486,
+      nationalInsurance: 1394.4,
+      studentLoan: 0,
+      pension: 0,
+      net: 25119.6,
+      netMonthly: 2093.3,
+      marginalRate: 0.28
+    });
+    expect(result.bands).toEqual([
+      { name: 'basic', rate: 0.2, taxable: 17430, tax: 3486 },
+      { name: 'higher', rate: 0.4, taxable: 0, tax: 0 },
+      { name: 'additional', rate: 0.45, taxable: 0, tax: 0 }
+    ]);
+  });
+
+  it('pays nothing up to the personal allowance', () => {
+    expect(calculateTakeHome({ gross: 12000 })).toMatchObject({
+      incomeTax: 0,
+      nationalInsurance: 0,
+      net: 12000,
+      marginalRate: 0
+    });
+    // the next £100 above the allowance is taxed at 20% plus 8% NI
+    expect(calculateTakeHome({ gross: 12570 })).toMatchObject({ net: 12570, marginalRate: 0.28 });
+  });
+
+  it('the basic-rate band ends at £37,700 of taxable income', () => {
+    const atEdge = calculateTakeHome({ gross: 50270 });
+    expect(atEdge.incomeTax).toBe(7540);
+    expect(atEdge.nationalInsurance).toBe(3016);
+    expect(atEdge.net).toBe(39714);
+    const over = calculateTakeHome({ gross: 50271 });
+    expect(over.bands[1]).toEqual({ name: 'higher', rate: 0.4, taxable: 1, tax: 0.4 });
+    expect(over.marginalRate).toBe(0.42);
+  });
+
+  it('tapers the allowance between £100,000 and £125,140', () => {
+    const result = calculateTakeHome({ gross: 110000 });
+    expect(result.personalAllowance).toBe(7570);
+    expect(result.incomeTax).toBe(33432);
+    expect(result.nationalInsurance).toBe(4210.6);
+    // 40% on the income plus 40% on the £50 of allowance lost per £100, plus 2% NI
+    expect(result.marginalRate).toBe(0.62);
+  });
+
+  it('applies the additional rate above £125,140 with no allowance', () => {
+    expect(calculateTakeHome({ gross: 125140 })).toMatchObject({
+      personalAllowance: 0,
+      incomeTax: 42516
+    });
+    const result = calculateTakeHome({ gross: 130000 });
+    expect(result.incomeTax).toBe(44703);
+    expect(result.bands[2]).toEqual({ name: 'additional', rate: 0.45, taxable: 4860, tax: 2187 });
+  });
+});
+
+describe('personalAllowanceFor', () => {
+  it.each([
+    [100000, 12570],
+    [100001, 12570],
+    [100003, 12569],
+    [110000, 7570],
+    [125139, 1],
+    [125140, 0],
+    [200000, 0]
+  ])('£%s adjusted net income -> £%s', (income, allowance) => {
+    expect(personalAllowanceFor(income, RATES)).toBe(allowance);
+  });
+});
+
+describe('calculateTakeHome: Scotland', () => {
+  it('a £30,000 salary reaches the intermediate band', () => {
+    const result = calculateTakeHome({ gross: 30000, taxRegion: 'scotland' });
+    expect(result.bands.map(({ name, tax }) => [name, tax])).toEqual([
+      ['starter', 753.73],
+      ['basic', 2597.8],
+      ['intermediate', 99.54],
+      ['higher', 0],
+      ['advanced', 0],
+      ['top', 0]
+    ]);
+    expect(result.incomeTax).toBe(3451.07);
+    expect(result.nationalInsurance).toBe(1394.4);
+  });
+
+  it('a £60,000 salary reaches the higher band', () => {
+    const result = calculateTakeHome({ gross: 60000, taxRegion: 'scotland' });
+    expect(result.incomeTax).toBe(13182.05);
+    expect(result.marginalRate).toBe(0.44);
+  });
+
+  it('a £150,000 salary uses every band, with no allowance', () => {
+    const result = calculateTakeHome({ gross: 150000, taxRegion: 'scotland' });
+    expect(result.personalAllowance).toBe(0);
+    expect(result.bands.map(({ taxable }) => taxable)).toEqual([
+      3967, 12989, 14136, 31338, 62710, 24860
+    ]);
+    expect(result.incomeTax).toBe(59634.35);
+  });
+});
+
+describe('calculateTakeHome: student loans', () => {
+  it.each([
+    ['plan1', 1179],
+    ['plan2', 955.35],
+    ['plan4', 558.45],
+    ['plan5', 1350],
+    ['postgraduate', 1140]
+  ] as const)('%s on £40,000 -> £%s', (plan, repayment) => {
+    expect(calculateTakeHome({ gross: 40000, studentLoans: [plan] }).studentLoan).toBe(repayment);
+  });
+
+  it('repays nothing below the threshold', () => {
+    expect(calculateTakeHome({ gross: 20000, studentLoans: ['plan1'] }).studentLoan).toBe(0);
+  });
+
+  it('several undergraduate plans repay 9% once, over the lowest threshold', () => {
+    expect(calculateTakeHome({ gross: 40000, studentLoans: ['plan2', 'plan1'] }).studentLoan).toBe(
+      1179
+    );
+  });
+
+  it('a postgraduate loan adds 6% on top of an undergraduate plan', () => {
+    const result = calculateTakeHome({ gross: 40000, studentLoans: ['plan2', 'postgraduate'] });
+    expect(result.studentLoan).toBe(2095.35);
+    expect(result.net).toBe(40000 - 5486 - 2194.4 - 2095.35);
+  });
+
+  it('counts a repeated plan once', () => {
+    expect(calculateTakeHome({ gross: 40000, studentLoans: ['plan2', 'plan2'] }).studentLoan).toBe(
+      955.35
+    );
+  });
+});
+
+describe('calculateTakeHome: pension and edge inputs', () => {
+  it('takes a net-pay pension before income tax but not before NI', () => {
+    const result = calculateTakeHome({ gross: 30000, pensionPct: 5 });
+    expect(result).toMatchObject({
+      pension: 1500,
+      incomeTax: 3186,
+      nationalInsurance: 1394.4,
+      net: 23919.6
+    });
+  });
+
+  it('a pension lowers the income used for the allowance taper', () => {
+    expect(calculateTakeHome({ gross: 104000, pensionPct: 5 }).personalAllowance).toBe(12570);
+    expect(calculateTakeHome({ gross: 104000 }).personalAllowance).toBe(10570);
+  });
+
+  it.each([0, -5000, Number.NaN, Number.POSITIVE_INFINITY])('treats %s as no income', (gross) => {
+    expect(calculateTakeHome({ gross })).toMatchObject({
+      gross: 0,
+      incomeTax: 0,
+      nationalInsurance: 0,
+      studentLoan: 0,
+      net: 0,
+      netMonthly: 0
+    });
+  });
+
+  it('ignores a negative pension percentage', () => {
+    expect(calculateTakeHome({ gross: 30000, pensionPct: -3 }).pension).toBe(0);
+  });
+
+  it('cites gov.uk for every rate', () => {
+    for (const url of Object.values(RATES.source)) {
+      expect(url).toMatch(/^https:\/\/www\.gov\.uk\//);
+    }
+  });
+});
