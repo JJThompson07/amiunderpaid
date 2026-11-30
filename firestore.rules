@@ -45,18 +45,12 @@ service cloud.firestore {
     }
 
     // --- Client-touched collections --- //
-    match /leads/{id} {
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.recruiterId == request.auth.uid);
-      allow write: if false; // server-only, via leads/submit.post.ts
-    }
-    match /territory_category_owners/{id} {
-      allow read: if isAuthenticated();
-      allow write: if false; // server-only, via the Stripe webhook and cancel-territory endpoint
-    }
-    match /recruiter_contact_settings/{uid} {
-      allow read: if true; // rendered on public salary pages
-      allow write: if isOwner(uid) || isAdmin();
-    }
+    // Retired recruiter product (recruiter-deprecation-and-regional-explorer): no code reads or
+    // writes these any more; the data is kept, server-only, until the recruiter-data-retirement
+    // change exports and deletes it after the burn-in
+    match /leads/{id}                       { allow read, write: if false; }
+    match /territory_category_owners/{id}   { allow read, write: if false; }
+    match /recruiter_contact_settings/{uid} { allow read, write: if false; }
     match /job_titles/{id}        { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     match /user_sessions/{id}     { allow read: if isAdmin();         allow write: if false; }
     match /search_history/{id}    { allow read, write: if false; }    // server-only

@@ -1,5 +1,3 @@
-import type { H3Event } from 'h3';
-
 export type EmailBrand = 'amiunderpaid' | 'benchmarkmyrole';
 
 type BrandConfig = {
@@ -58,21 +56,6 @@ export type BrandedEmailOptions = {
   credentialBox?: CredentialBox;
   cta?: CtaButton;
 };
-
-/**
- * Resolves which brand and origin a Nitro request belongs to. Client-side brand
- * detection (`app/plugins/tenant.ts`) runs only in the Vue render tree and is not
- * reachable from `server/api/**`, and this repo is a single Vercel project serving
- * all brand domains off one deployment, so `useRuntimeConfig().public.siteUrl` cannot
- * stand in for "the current domain" either -- the request itself is the only
- * reliable source for both.
- */
-export function resolveBrandFromHost(event: H3Event): { brand: EmailBrand; siteUrl: string } {
-  const host = getRequestHost(event);
-  const protocol = getRequestProtocol(event);
-  const brand: EmailBrand = host.includes('benchmarkmyrole') ? 'benchmarkmyrole' : 'amiunderpaid';
-  return { brand, siteUrl: `${protocol}://${host}` };
-}
 
 /** The brand's display name, e.g. for use in a plaintext (`message.text`) sign-off. */
 export function getBrandName(brand: EmailBrand): string {

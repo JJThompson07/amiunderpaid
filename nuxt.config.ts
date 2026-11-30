@@ -22,7 +22,7 @@ const isE2E = process.env.E2E === 'true';
 const DAY_IN_S = 86400;
 
 // BenchmarkMyRole portal pages that depend on the signed-in Firebase user render on the client
-// only, like the recruiter and admin areas (openspec api-keys-metering-billing, section 7)
+// only, like the admin area (openspec api-keys-metering-billing, section 7)
 const DEVELOPER_AUTH_ROUTE_RULES = {
   '/dashboard': { ssr: false },
   '/playground': { ssr: false },
@@ -58,7 +58,6 @@ export default defineNuxtConfig({
     isDev || isE2E
       ? {
           // In E2E dev, we must disable SSR for protected routes to ensure Firebase auth stability
-          '/recruiter/**': { ssr: false },
           '/admin/**': { ssr: false },
           ...DEVELOPER_AUTH_ROUTE_RULES
         }
@@ -71,7 +70,6 @@ export default defineNuxtConfig({
           // delegated to Vercel's Host-aware Edge Cache via the Cache-Control
           // header set in server/routes/sitemap.xml.ts.
           // Always disable SSR for highly dynamic, user-specific auth routes
-          '/recruiter/**': { ssr: false },
           '/admin/**': { ssr: false },
           ...DEVELOPER_AUTH_ROUTE_RULES
         },

@@ -31,22 +31,43 @@ const {
 // --- a Firestore fake with one transaction -----------------------------------------------------
 const docs = new Map<string, Record<string, unknown>>();
 const writes: { op: string; path: string; data: unknown; options?: unknown }[] = [];
+let concurrentWinner: string | null = null;
 const ref = (path: string): { path: string } => ({ path });
 const db = {
   collection: (name: string): { doc: (id: string) => { path: string } } => ({
     doc: (id: string): { path: string } => ref(`${name}/${id}`)
   }),
-  runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
-    fn({
-      get: async ({ path }: { path: string }) => ({
-        exists: docs.has(path),
-        data: () => docs.get(path)
-      }),
+  // Like Firestore: reads after a staged write throw, create() fails on an existing doc, and
+  // staged writes only land when the transaction function resolves
+  runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+    const staged: typeof writes = [];
+    const result = await fn({
+      get: async ({
+        path
+      }: {
+        path: string;
+      }): Promise<{ exists: boolean; data: () => Record<string, unknown> | undefined }> => {
+        if (staged.length > 0) {
+          throw new Error('Firestore transactions require all reads before all writes.');
+        }
+        return {
+          // a concurrent delivery's marker lands after this read but before our create()
+          exists: docs.has(path) && path !== concurrentWinner,
+          data: (): Record<string, unknown> | undefined => docs.get(path)
+        };
+      },
       set: (r: { path: string }, data: unknown, options: unknown) =>
-        writes.push({ op: 'set', path: r.path, data, options }),
-      create: (r: { path: string }, data: unknown) =>
-        writes.push({ op: 'create', path: r.path, data })
-    })
+        staged.push({ op: 'set', path: r.path, data, options }),
+      create: (r: { path: string }, data: unknown): void => {
+        if (docs.has(r.path)) {
+          throw Object.assign(new Error('6 ALREADY_EXISTS: document already exists'), { code: 6 });
+        }
+        staged.push({ op: 'create', path: r.path, data });
+      }
+    });
+    writes.push(...staged);
+    return result;
+  }
 } as unknown as Firestore;
 
 const subscription = (
@@ -77,6 +98,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   docs.clear();
   writes.length = 0;
+  concurrentWinner = null;
   resetBilling();
   config.stripeSecretKey = 'sk_test_x';
   docs.set('api_accounts/u1', { plan: 'free', subscriptionId: null });
@@ -246,6 +268,16 @@ describe('applyApiBillingEvent', () => {
     expect(await applyApiBillingEvent(noUid, { db })).toBe('ignored');
     docs.clear();
     expect(await applyApiBillingEvent(checkout({ plan: 'hobby_5k' }), { db })).toBe('ignored');
+  });
+
+  it('applies nothing when a concurrent delivery of the same event commits first', async () => {
+    docs.set('stripe_events/evt_1', { type: 'checkout.session.completed' });
+    concurrentWinner = 'stripe_events/evt_1';
+    await expect(applyApiBillingEvent(checkout({ plan: 'hobby_5k' }), { db })).rejects.toThrow(
+      'ALREADY_EXISTS'
+    );
+    expect(writes).toEqual([]);
+    expect(forgetAccount).not.toHaveBeenCalled();
   });
 
   it('skips an event it has already processed', async () => {

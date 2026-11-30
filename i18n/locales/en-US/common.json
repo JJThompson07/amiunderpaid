@@ -6,7 +6,6 @@
   "close": "Close",
   "the-uk": "the UK",
   "loading": "Loading...",
-  "loading-item": "Loading {item}...",
   "optional": "optional",
   "underpaid": "Underpaid",
   "footer": {
@@ -27,23 +26,9 @@
     "selected": "{count} item selected | {count} items selected",
     "none-found": "No results found matching '{search}'"
   },
-  "logout": "Logout",
   "saved": {
-    "success": "{items} Saved!",
-    "save": "Save",
     "saving": "Saving..."
   },
-  "categories": "Categories",
-  "clear": "Clear",
   "search": "Search",
-  "selected": "Selected",
-  "industries": "Industries",
-  "territories": "Territories",
-  "email": "Email",
-  "uk": "United Kingdom",
-  "usa": "United States",
-  "map": "Map",
-  "list": "List",
-  "cancel": "Cancel",
-  "profile": "Profile"
+  "cancel": "Cancel"
 }

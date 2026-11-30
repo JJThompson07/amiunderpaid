@@ -37,7 +37,7 @@ export type UseLocationEngineReturn = {
   matchedTitle: ReturnType<typeof useMarketData>['matchedTitle'];
   matchedLocation: ComputedRef<string>;
   marketDataYear: Ref<number>;
-  adzunaCategory: ComputedRef<string | undefined>;
+  industry: ComputedRef<string | undefined>;
   hasGovernmentData: ComputedRef<boolean>;
   hasJobsData: ReturnType<typeof useJobs>['hasJobsData'];
   mcaScore: ComputedRef<McaUiData | null>;
@@ -273,9 +273,8 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const isAdminVerified = computed<boolean>(() =>
     Boolean(userSelected.value || govId.value || !!market.cachedGovIdCode.value)
   );
-  // The matched occupation's main industry (industry taxonomy, design D4); the name stays until the recruiter
-  // cards that read it are removed
-  const adzunaCategory = computed<string | undefined>(
+  // The matched occupation's main industry (industry taxonomy, design D4)
+  const industry = computed<string | undefined>(
     () => resolveIndustryFromSoc(country.value, marketData.matchedIdCode.value)?.label
   );
 
@@ -413,7 +412,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     matchedTitle: marketData.matchedTitle,
     matchedLocation,
     marketDataYear,
-    adzunaCategory,
+    industry,
     // Computeds
     hasGovernmentData,
     hasJobsData: market.hasJobsData,

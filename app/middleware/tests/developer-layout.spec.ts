@@ -23,7 +23,7 @@ describe('developer-layout middleware', () => {
   });
 
   it.each([
-    ['www.benchmarkmyrole.com', '/recruiter'],
+    ['www.benchmarkmyrole.com', '/about'],
     ['www.amiunderpaid.co.uk', '/'],
     ['www.amiunderpaid.com', '/']
   ])('keeps the default layout on %s%s', (requestHost, path) => {

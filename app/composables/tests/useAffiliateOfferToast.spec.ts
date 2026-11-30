@@ -49,8 +49,7 @@ const page = {
   country: ref('UK'),
   verdict: ref<SalaryVerdict>('underpaid'),
   isSettled: ref(true),
-  hasResults: ref(true),
-  hasRecruiters: ref(false)
+  hasResults: ref(true)
 };
 
 // each instance runs in its own effect scope, stopped on unmount like a real component,
@@ -96,7 +95,6 @@ describe('useAffiliateOfferToast', () => {
     page.verdict.value = 'underpaid';
     page.isSettled.value = true;
     page.hasResults.value = true;
-    page.hasRecruiters.value = false;
   });
 
   afterEach(() => {
@@ -169,13 +167,6 @@ describe('useAffiliateOfferToast', () => {
     await elapse();
     expect(toast.isVisible.value).toBe(false);
     expect(mockTrackAffiliateImpression).not.toHaveBeenCalled();
-  });
-
-  it('never shows when a recruiter covers the search', async () => {
-    page.hasRecruiters.value = true;
-    const toast = mountToast();
-    await elapse();
-    expect(toast.isVisible.value).toBe(false);
   });
 
   it('never shows when no offer serves the country', async () => {

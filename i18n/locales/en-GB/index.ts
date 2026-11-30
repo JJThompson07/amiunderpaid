@@ -14,7 +14,6 @@ import card from './card.json';
 import email from './email.json';
 import faq from './faq.json';
 import login from './login.json';
-import recruiter from './recruiter.json';
 import mca from './mca.json';
 import account from './account.json';
 import toast from './toast.json';
@@ -41,7 +40,6 @@ export default defineI18nLocale(async () => {
     email,
     faq,
     login,
-    recruiter,
     mca,
     account,
     toast,

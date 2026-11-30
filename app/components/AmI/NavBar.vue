@@ -59,22 +59,7 @@
       </template>
 
       <template v-else>
-        <AmIButton
-          v-if="link.action === 'logout'"
-          bg-colour="bg-slate-500"
-          animation-colour="bg-slate-400"
-          :class="[
-            'cursor-pointer font-bold',
-            safeIsMobile
-              ? 'w-full text-sm'
-              : 'md:absolute md:right-8 md:top-1/2 md:-translate-y-1/2 text-xs whitespace-nowrap'
-          ]"
-          title="Log Out"
-          @click="handleLogoutClick">
-          {{ $t('common.logout') }}
-        </AmIButton>
         <NuxtLink
-          v-else
           :to="link.to"
           active-class="text-primary-600 font-bold border-b-2 border-primary-600"
           :class="[
@@ -91,7 +76,7 @@
     </template>
 
     <NuxtLink
-      v-if="safeIsMobile && !isAdmin && !isRecruiter"
+      v-if="safeIsMobile && !isAdmin"
       to="/privacy-policy"
       class="transition-colors text-center text-primary-600 bg-slate-100 shadow-md w-full p-4 rounded-lg focus:text-slate-900 focus:outline-0 focus:bg-slate-300 font-bold mt-auto"
       @click="$emit('close')">
@@ -102,13 +87,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useCurrentUser } from 'vuefire';
 
 type NavLink = {
   to?: string;
   label: string;
   mobileOnly?: boolean;
-  action?: string;
   children?: { to: string; label: string }[];
 };
 
@@ -119,21 +102,12 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits<{
+defineEmits<{
   (e: 'close'): void;
 }>();
 
 const { t } = useI18n();
-const { isAdmin, isRecruiter, isRoleLoading } = useUserRole();
-const { logout } = useRecruiterAuth();
-
-const handleLogoutClick = async (): Promise<void> => {
-  emit('close');
-  await logout();
-};
-
-const user = useCurrentUser();
-const isEmailVerified = ref<boolean>(false);
+const { isAdmin, isRoleLoading } = useUserRole();
 
 const isMounted = ref(false);
 
@@ -157,10 +131,7 @@ const adminLinks = computed<NavLink[]>(() => [
   {
     label: t('navbar.group.platform-config'),
     mobileOnly: false,
-    children: [
-      { to: '/admin/banding', label: t('navbar.banding') },
-      { to: '/admin/job-groups', label: t('navbar.job-groups') }
-    ]
+    children: [{ to: '/admin/job-groups', label: t('navbar.job-groups') }]
   },
   {
     label: t('navbar.group.analytics'),
@@ -170,47 +141,10 @@ const adminLinks = computed<NavLink[]>(() => [
       { to: '/admin/search-logs', label: t('navbar.search-logs') },
       { to: '/admin/sessions', label: t('navbar.sessions') }
     ]
-  },
-  {
-    label: t('navbar.group.users'),
-    mobileOnly: false,
-    children: [{ to: '/admin/recruiters', label: t('navbar.recruiters') }]
   }
 ]);
 
-// --- 2. RECRUITER LINKS ---
-const recruiterLinks = computed<NavLink[]>(() => {
-  const links: NavLink[] = [
-    { to: '/', label: t('navbar.home'), mobileOnly: true },
-    { to: '/recruiter/dashboard', label: t('navbar.dashboard'), mobileOnly: false },
-    { to: '/recruiter/profile', label: t('navbar.profile'), mobileOnly: false }
-  ];
-
-  // Only add the Territories link if they are fully verified
-  if (isEmailVerified.value) {
-    links.push({
-      to: '/recruiter/territories',
-      label: t('navbar.territories'),
-      mobileOnly: false
-    });
-    links.push({
-      to: '/recruiter/leads',
-      label: t('navbar.leads'),
-      mobileOnly: false
-    });
-  }
-
-  links.push({
-    to: '#',
-    label: t('navbar.logout'),
-    mobileOnly: false,
-    action: 'logout'
-  });
-
-  return links;
-});
-
-// --- 3. ORDINARY USER GROUPS ---
+// --- 2. ORDINARY USER GROUPS ---
 const navLinks = computed<NavLink[]>(() => [
   { to: '/', label: t('navbar.home'), mobileOnly: false },
   { to: '/jobs', label: t('navbar.jobs'), mobileOnly: false },
@@ -228,33 +162,23 @@ const navLinks = computed<NavLink[]>(() => [
   {
     label: t('navbar.group.insights'),
     mobileOnly: false,
-    children: [{ to: '/insights/industry-trends', label: t('navbar.industry-trends') }]
-  },
-  {
-    label: t('navbar.group.partners'),
-    mobileOnly: false,
-    children: [{ to: '/recruiter/login', label: t('navbar.recruiters') }]
+    children: [
+      { to: '/insights/industry-trends', label: t('navbar.industry-trends') },
+      // UK-only data: amiunderpaid.com 301s /explorer to .co.uk (hostRouting.ts)
+      { to: '/explorer', label: t('navbar.explorer') }
+    ]
   }
 ]);
 
-// --- 4. UNIFIED LOGIC ---
+// --- 3. UNIFIED LOGIC ---
 // This automatically picks the correct array based on the user's role and filters out mobile-only items on desktop
 const activeLinks = computed<NavLink[]>(() => {
   if (isRoleLoading.value) {
     return [];
   }
 
-  let sourceArray: NavLink[] = navLinks.value;
-  if (isAdmin.value) {
-    sourceArray = adminLinks.value;
-  } else if (isRecruiter.value) {
-    sourceArray = recruiterLinks.value;
-  }
+  const sourceArray: NavLink[] = isAdmin.value ? adminLinks.value : navLinks.value;
 
   return sourceArray.filter((link) => !link.mobileOnly || safeIsMobile.value);
-});
-
-watchEffect(() => {
-  isEmailVerified.value = user.value?.emailVerified || false;
 });
 </script>

@@ -114,21 +114,24 @@ describe('useUserRole', () => {
     expect(userRole.value).toBe(null);
   });
 
-  it('computed properties return correct values based on role', async () => {
+  it.each([
+    ['user', false, true],
+    // a retired recruiter role still stored on a users doc grants nothing
+    ['recruiter', false, false]
+  ])('computed properties for role %s', async (role, admin, standard) => {
     mockUser.value = { uid: 'user-123' };
 
     mockGetDoc.mockResolvedValueOnce({
       exists: () => true,
-      data: () => ({ role: 'recruiter' })
+      data: () => ({ role })
     });
 
-    const { isAdmin, isRecruiter, isStandardUser } = useUserRole();
+    const { isAdmin, isStandardUser } = useUserRole();
 
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(isAdmin.value).toBe(false);
-    expect(isRecruiter.value).toBe(true);
-    expect(isStandardUser.value).toBe(false);
+    expect(isAdmin.value).toBe(admin);
+    expect(isStandardUser.value).toBe(standard);
   });
 });
