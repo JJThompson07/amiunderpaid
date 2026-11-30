@@ -66,26 +66,23 @@ export const REDIRECT_STATUS = 302;
 // Paths benchmarkmyrole keeps serving itself, as regex fragments anchored after the leading '/'
 export const BMR_ALLOWLIST: readonly string[] = [
   '$', // the developer landing page, rendered by app/pages/index.vue
-  // TEMPORARY: recruiter/auth/api removed in recruiter-deprecation-and-regional-explorer
-  'recruiter(?:/|$)',
-  'auth(?:/|$)',
-  // /api stays allowlisted regardless: a live Stripe webhook may target this host, and a
-  // redirect would make Stripe treat every delivery as failed
-  'api(?:/|$)',
+  // the portal's own endpoints, and nuxt-vuefire's session-cookie endpoint, which the portal's
+  // Firebase sign-in POSTs to on this host. Nothing else under /api: the live Stripe webhook and
+  // Firebase's email action URL (/auth/action) both point at amiunderpaid (verified 2026-11-30)
+  'api/developer(?:/|$)',
+  'api/__session$',
   // the developer portal, and the public API's paths, which server/middleware/api-host.ts
   // answers with a JSON 404 here rather than redirecting them to amiunderpaid
   `(?:${PORTAL_PATHS.join('|')})(?:/|$)`,
   'v1(?:/|$)',
+  'openapi\\.json$',
   '_nuxt/',
   '__nuxt',
   'favicon\\.ico$',
   'robots\\.txt$',
   'sitemap\\.xml$',
-  'benchmarkmyrole-[^/]+$',
-  // TEMPORARY: narrow in recruiter-deprecation-and-regional-explorer. Static files from public/
-  // (region GeoJSON, territory SVG masks, logos) that the recruiter portal loads. Only root-level names with these extensions match, so no page route is affected
-  '[^/]+\\.(?:json|svg|png|ico)$',
-  'mca-brackets/'
+  // benchmarkmyrole's own static files (logo, favicon, OpenAPI document)
+  'benchmarkmyrole-[^/]+$'
 ];
 
 // Character classes instead of a case-insensitive flag, so the same source behaves
@@ -104,6 +101,15 @@ const buildRules = (hosts: HostSet): Rule[] => {
     { country: COUNTRY.uk, host: hosts.uk, base: uk },
     { country: COUNTRY.us, host: hosts.us, base: us }
   ];
+
+  // Retired recruiter portal (recruiter-deprecation-and-regional-explorer D2): first on every
+  // host, so no other rule sees /recruiter. Territories pointed at a map; the rest at an account
+  const recruiterRules: Rule[] = [hosts.uk, hosts.us, hosts.bmr, hosts.api].flatMap(
+    (host): Rule[] => [
+      { host, src: '^/recruiter/territories(?:/.*)?$', location: `${uk}/explorer` },
+      { host, src: '^/recruiter(?:/.*)?$', location: `${bmr}/dashboard` }
+    ]
+  );
 
   const apiRules: Rule[] = [
     // the API host answers only the API; anything else is someone looking for the docs
@@ -137,6 +143,12 @@ const buildRules = (hosts: HostSet): Rule[] => {
 
   const amiRules = (self: { host: string; base: string }): Rule[] => [
     { host: self.host, src: '^/developers(?:/.*)?$', location: `${bmr}/` },
+    // retired admin pages (courtesy: admin-only, so they go to a page every admin can open)
+    {
+      host: self.host,
+      src: '^/admin/(?:recruiters|banding)(?:/.*)?$',
+      location: `${self.base}/admin/admin-actions`
+    },
     { host: self.host, src: `^/${PORTAL}${REST}$`, location: `${bmr}/$1$2` },
     // country-scoped legacy /benchmark goes to the owning domain's /salary in one hop
     ...owners.map(({ country, base }): Rule => ({
@@ -160,10 +172,13 @@ const buildRules = (hosts: HostSet): Rule[] => {
   ];
 
   return [
+    ...recruiterRules,
     ...apiRules,
     ...bmrRules,
     ...amiRules({ host: hosts.uk, base: uk }),
-    ...amiRules({ host: hosts.us, base: us })
+    ...amiRules({ host: hosts.us, base: us }),
+    // the explorer shows UK data only, so it lives on the UK domain
+    { host: hosts.us, src: '^/explorer/?$', location: `${uk}/explorer` }
   ];
 };
 

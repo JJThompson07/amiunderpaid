@@ -1,11 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { H3Event } from 'h3';
-import {
-  escapeHtml,
-  getBrandName,
-  renderBrandedEmail,
-  resolveBrandFromHost
-} from '../emailTemplate';
+import { describe, expect, it } from 'vitest';
+import { escapeHtml, getBrandName, renderBrandedEmail } from '../emailTemplate';
 
 describe('server/utils/emailTemplate', () => {
   describe('escapeHtml', () => {
@@ -24,40 +18,6 @@ describe('server/utils/emailTemplate', () => {
     it('returns the display name for each brand', () => {
       expect(getBrandName('amiunderpaid')).toBe('AmIUnderpaid');
       expect(getBrandName('benchmarkmyrole')).toBe('BenchmarkMyRole');
-    });
-  });
-
-  describe('resolveBrandFromHost', () => {
-    const event = {} as unknown as H3Event;
-
-    it('classifies a benchmarkmyrole host as the benchmarkmyrole brand', () => {
-      vi.stubGlobal('getRequestHost', () => 'www.benchmarkmyrole.com');
-      vi.stubGlobal('getRequestProtocol', () => 'https');
-
-      const result = resolveBrandFromHost(event);
-
-      expect(result).toEqual({
-        brand: 'benchmarkmyrole',
-        siteUrl: 'https://www.benchmarkmyrole.com'
-      });
-    });
-
-    it('classifies any non-benchmarkmyrole host as the amiunderpaid brand', () => {
-      vi.stubGlobal('getRequestHost', () => 'www.amiunderpaid.co.uk');
-      vi.stubGlobal('getRequestProtocol', () => 'https');
-
-      const result = resolveBrandFromHost(event);
-
-      expect(result).toEqual({ brand: 'amiunderpaid', siteUrl: 'https://www.amiunderpaid.co.uk' });
-    });
-
-    it('preserves the request protocol (e.g. http for local dev)', () => {
-      vi.stubGlobal('getRequestHost', () => 'localhost:3000');
-      vi.stubGlobal('getRequestProtocol', () => 'http');
-
-      const result = resolveBrandFromHost(event);
-
-      expect(result).toEqual({ brand: 'amiunderpaid', siteUrl: 'http://localhost:3000' });
     });
   });
 

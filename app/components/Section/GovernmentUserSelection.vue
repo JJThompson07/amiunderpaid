@@ -19,12 +19,12 @@
     <div class="flex-1 flex flex-col gap-4 justify-between">
       <p class="text-xs text-slate-600">
         <i18n-t
-          v-if="adzunaCategory"
+          v-if="industry"
           keypath="sections.gov-user-selection.content"
           tag="span"
           class="leading-relaxed">
           <template #category>
-            <span class="font-bold">{{ adzunaCategory }}</span>
+            <span class="font-bold">{{ industry }}</span>
           </template>
         </i18n-t>
         <span v-else class="leading-relaxed">{{
@@ -61,8 +61,8 @@ type GovBenchmarkHit = {
 };
 
 const props = defineProps<{
-  /** The matched occupation's industry label (name kept until the recruiter portal goes). */
-  adzunaCategory?: string | null;
+  /** The matched occupation's industry label. */
+  industry?: string | null;
   country: string;
   canCancel?: boolean;
 }>();

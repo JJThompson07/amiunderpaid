@@ -35,8 +35,10 @@ const {
   BASELINE_CACHE_TTL_MS,
   baselineCacheSize,
   clearBaselineCache,
+  getAllRolesByArea,
   getMacroBaselines,
-  getMicroBaselines
+  getMicroBaselines,
+  getRegionalOccupationPay
 } = await import('../baselines');
 
 const benchmark = (overrides: Partial<Row>): Row => ({
@@ -421,6 +423,44 @@ describe('engine baselines', () => {
         await getMicroBaselines('UK', '2134', 'Liverpool');
         expect(baselineCacheSize()).toBe(1);
       });
+
+      describe('getRegionalOccupationPay (by region GSS)', () => {
+        it('runs the cascade for a region code', async () => {
+          rows = [national(), t15({ geo_code: 'E12000002', salary: 52000 })];
+          await expect(getRegionalOccupationPay('2134', 'E12000002')).resolves.toMatchObject({
+            microRegional: { p50: 52000 },
+            regionalBasis: 'regional',
+            officialTitle: 'Programmers and software development professionals',
+            dataYear: 2026
+          });
+        });
+
+        it('shares its cache entry with a location in the same region', async () => {
+          rows = [national()];
+          await getRegionalOccupationPay(' 2134 ', 'E12000007');
+          await getMicroBaselines('UK', '2134', 'London');
+          expect(baselineCacheSize()).toBe(1);
+        });
+
+        it.each([['N92000002'], ['E06000001'], [null]])(
+          'reads no regional records for %s, which Table 15 does not publish',
+          async (region) => {
+            rows = [national(), t15({ geo_code: 'N92000002', salary: 50000 })];
+            await expect(getRegionalOccupationPay('2134', region)).resolves.toMatchObject({
+              microRegional: null,
+              regionalBasis: 'national'
+            });
+            expect(getCalls).toHaveBeenCalledTimes(1);
+          }
+        );
+
+        it('throws on a Firestore failure instead of reporting no data', async () => {
+          failWith = new Error('unavailable');
+          await expect(getRegionalOccupationPay('2134', 'E12000007')).rejects.toThrow(
+            'unavailable'
+          );
+        });
+      });
     });
 
     it('returns nulls for an unknown code', async () => {
@@ -446,6 +486,50 @@ describe('engine baselines', () => {
       );
       expect(warn).toHaveBeenCalledWith('[engine] micro baseline read failed:', 'firestore down');
       warn.mockRestore();
+    });
+  });
+
+  describe('getAllRolesByArea', () => {
+    const area = (gss: string, year: number, salary?: number): Row => ({
+      ...ukRegionalAll(gss.toLowerCase(), year, salary ?? 0),
+      id_code: gss,
+      salary
+    });
+
+    it('maps every all-roles area of the newest year by GSS code', async () => {
+      rows = [
+        area('E06000001', 2026, 31000),
+        area('E12000007', 2026, 48000),
+        area('E06000001', 2025, 29000),
+        area('E07000008', 2025, 40000),
+        // an occupation row in the same collection is not an all-roles row
+        { ...area('E09000001', 2026, 90000), searchTitle: 'nurses' },
+        benchmark({ collection: 'regional_salary_benchmarks', country: 'USA', id_code: '00-0000' })
+      ];
+
+      await expect(getAllRolesByArea()).resolves.toEqual({
+        areas: { E06000001: 31000, E12000007: 48000 },
+        dataYear: 2026
+      });
+    });
+
+    it('skips rows with no median and is empty with no data', async () => {
+      rows = [area('E06000002', 2026)];
+      await expect(getAllRolesByArea()).resolves.toEqual({ areas: {}, dataYear: 2026 });
+      clearBaselineCache();
+      rows = [];
+      await expect(getAllRolesByArea()).resolves.toEqual({ areas: {}, dataYear: null });
+    });
+
+    it('is cached, and throws on a Firestore failure', async () => {
+      rows = [area('E06000001', 2026, 31000)];
+      await getAllRolesByArea();
+      await getAllRolesByArea();
+      expect(getCalls).toHaveBeenCalledTimes(1);
+
+      clearBaselineCache();
+      failWith = new Error('unavailable');
+      await expect(getAllRolesByArea()).rejects.toThrow('unavailable');
     });
   });
 

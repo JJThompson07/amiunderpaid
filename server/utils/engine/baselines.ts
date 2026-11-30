@@ -11,6 +11,7 @@ import { useAdminFirestore } from '../firebase';
 import type { EngineCountry, MacroBaselines, MicroBaselines, RegionalBasis } from './types';
 
 type BenchmarkDoc = {
+  id_code?: string;
   title?: string;
   year?: number;
   salary?: number;
@@ -225,17 +226,22 @@ const ukRegionalCascade = ({
   return NO_REGIONAL;
 };
 
-const getUkMicroBaselines = async (
-  code: string,
-  location?: string | null
+/**
+ * One UK occupation's pay in one GB region through the Table 15 cascade, with its basis. A region
+ * Table 15 doesn't publish (Northern Ireland, or no region) reads no regional records and reports
+ * `basis: 'national'`. Throws on a Firestore failure; getMicroBaselines turns that into nulls.
+ */
+export const getRegionalOccupationPay = async (
+  soc: string,
+  regionGss: string | null
 ): Promise<MicroBaselines> => {
-  const regionGss = resolveUkLocation(location)?.regionGss ?? null;
+  const code = String(soc).trim();
   const region = regionGss && TABLE_15_REGIONS.has(regionGss) ? regionGss : null;
   // SOC 2020 is strictly hierarchical: a 4-digit code's first 3 digits are its parent group
   const parent = code.length === 4 ? code.slice(0, 3) : null;
-  const atRegion = (soc: string): Promise<BenchmarkDoc[]> =>
+  const atRegion = (occupation: string): Promise<BenchmarkDoc[]> =>
     queryDocs(REGIONAL_OCCUPATION_COLLECTION, 'UK', [
-      ['id_code', soc],
+      ['id_code', occupation],
       ['geo_code', region!]
     ]);
 
@@ -269,6 +275,28 @@ const getUkMicroBaselines = async (
   });
 };
 
+export type AllRolesByArea = {
+  /** All-roles median annual pay by area GSS code (local authority, county, region or country). */
+  areas: Record<string, number>;
+  dataYear: number | null;
+};
+
+/**
+ * UK all-roles median pay for every area ASHE Table 7.7a publishes, from the newest data year
+ * only. Throws on a Firestore failure.
+ */
+export const getAllRolesByArea = (): Promise<AllRolesByArea> =>
+  cached('all-roles-by-area|UK', async (): Promise<AllRolesByArea> => {
+    const docs = pinToSingleYear(await queryDocs(REGIONAL, 'UK', ALL_ROLES.UK.regional));
+    const areas: Record<string, number> = {};
+    for (const doc of docs) {
+      if (doc.id_code && doc.salary) {
+        areas[doc.id_code] = doc.salary;
+      }
+    }
+    return { areas, dataYear: docs.find((doc) => doc.year)?.year ?? null };
+  });
+
 /** One occupation's baselines: national, plus the location's regional record when given. Null on failure. */
 export const getMicroBaselines = async (
   country: EngineCountry,
@@ -279,7 +307,7 @@ export const getMicroBaselines = async (
   const code = String(soc).trim();
   try {
     if (country === 'UK') {
-      return await getUkMicroBaselines(code, location);
+      return await getRegionalOccupationPay(code, resolveUkLocation(location)?.regionGss ?? null);
     }
     return await cached(`micro|${country}|${code}|${region}`, async (): Promise<MicroBaselines> => {
       const [nationalDocs, regionalDocs] = await Promise.all([

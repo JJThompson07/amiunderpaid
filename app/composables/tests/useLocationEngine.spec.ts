@@ -578,14 +578,14 @@ describe('useLocationEngine', () => {
         mockMarket.jobsData.value = { results: [{ category: { label: 'Listing Label' } }] };
         resolveEngine({ resolution: { soc, method: 'synonym' } });
         const engine = await useLocationEngine();
-        expect(engine.adzunaCategory.value).toBe(getIndustryByTag(tag)?.label);
+        expect(engine.industry.value).toBe(getIndustryByTag(tag)?.label);
       }
     );
 
     it('has no industry without a matched SOC code', async () => {
       resolveEngine({ resolution: { soc: null, method: 'generic' } });
       const engine = await useLocationEngine();
-      expect(engine.adzunaCategory.value).toBeUndefined();
+      expect(engine.industry.value).toBeUndefined();
     });
 
     it('sorts listings by salary_max descending', async () => {

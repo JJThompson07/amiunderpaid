@@ -10,8 +10,6 @@ const rateLimits = new Map<string, { count: number; lastReset: number }>();
 const WINDOW_MS = 60 * 1000; // 1 minute window
 
 const ROUTE_LIMITS: { route: string; maxRequests: number }[] = [
-  { route: '/api/user/leads/submit', maxRequests: 5 },
-  { route: '/api/user/recruiter/request-access', maxRequests: 5 },
   { route: '/api/user/suggestion', maxRequests: 10 },
   { route: '/api/user/track-search', maxRequests: 30 }
 ];

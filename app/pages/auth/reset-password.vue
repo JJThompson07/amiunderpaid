@@ -32,8 +32,11 @@
         <p class="text-slate-700 font-bold mb-6">
           {{ $t('account.reset-password.success.title') }}
         </p>
-        <AmIButton title="Go to Login" class="w-full" @click="navigateTo('/recruiter/login')">
-          {{ $t('account.reset-password.success.action.recruiter') }}
+        <AmIButton
+          :title="$t('account.reset-password.success.action.home')"
+          class="w-full"
+          @click="navigateTo('/')">
+          {{ $t('account.reset-password.success.action.home') }}
         </AmIButton>
       </div>
 

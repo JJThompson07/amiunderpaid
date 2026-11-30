@@ -38,21 +38,28 @@ describe('domain-routing middleware', () => {
 
   it('takes the locale from the route country, not the host (ISR renders are host-blind)', async () => {
     hostname = 'www.amiunderpaid.co.uk';
-    await run({ params: { country: 'usa' } });
+    await run({ params: { country: 'usa' }, meta: {} });
     expect(setLocale).toHaveBeenCalledWith('en-US');
+  });
+
+  it('takes the locale from a page that declares its country in its meta', async () => {
+    hostname = 'www.amiunderpaid.com';
+    locale.value = 'en-US';
+    await run({ params: {}, meta: { country: 'uk' } });
+    expect(setLocale).toHaveBeenCalledWith('en-GB');
   });
 
   it('falls back to the host on pages without a country', async () => {
     hostname = 'www.amiunderpaid.com';
-    await run({ params: {} });
+    await run({ params: {}, meta: {} });
     expect(setLocale).toHaveBeenCalledWith('en-US');
   });
 
   it('does nothing when the locale is already right or unknown', async () => {
     hostname = 'www.amiunderpaid.co.uk';
-    await run({ params: { country: 'uk' } });
+    await run({ params: { country: 'uk' }, meta: {} });
     hostname = 'www.benchmarkmyrole.com';
-    await run({ params: {} });
+    await run({ params: {}, meta: {} });
     expect(setLocale).not.toHaveBeenCalled();
   });
 });

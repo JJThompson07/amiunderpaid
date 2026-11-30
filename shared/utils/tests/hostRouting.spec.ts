@@ -50,9 +50,40 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
   [BMR, '/recruiters', redirect(`https://${UK}/recruiters`)],
   [BMR, '/apiary', redirect(`https://${UK}/apiary`)],
   // benchmarkmyrole: allowlist and landing page
-  [BMR, '/recruiter/login', PASS],
-  [BMR, '/api/stripe/webhook', PASS],
   [BMR, '/', PASS],
+  [BMR, '/api/developer/usage', PASS],
+  [BMR, '/api/__session', PASS],
+  // benchmarkmyrole: narrowed allowlist, no consumer API, webhook, auth or root static files
+  [BMR, '/api/market-data/jobs?title=x', redirect(`https://${UK}/api/market-data/jobs?title=x`)],
+  [BMR, '/api/stripe/webhook', redirect(`https://${UK}/api/stripe/webhook`)],
+  [BMR, '/api/developers', redirect(`https://${UK}/api/developers`)],
+  [
+    BMR,
+    '/auth/action?mode=resetPassword',
+    redirect(`https://${UK}/auth/action?mode=resetPassword`)
+  ],
+  [BMR, '/og.png', redirect(`https://${UK}/og.png`)],
+  [BMR, '/mca-brackets/competitive.svg', redirect(`https://${UK}/mca-brackets/competitive.svg`)],
+  // retired recruiter portal: first on every host, territories to the explorer
+  [BMR, '/recruiter/territories/edit', redirect(`https://${UK}/explorer`)],
+  [BMR, '/recruiter/territories', redirect(`https://${UK}/explorer`)],
+  [UK, '/recruiter/leads', redirect(`https://${BMR}/dashboard`)],
+  [US, '/recruiter', redirect(`https://${BMR}/dashboard`)],
+  [BMR, '/recruiter/login?next=/x', redirect(`https://${BMR}/dashboard?next=/x`)],
+  [API, '/recruiter/dashboard', redirect(`https://${BMR}/dashboard`)],
+  [US, '/recruiter/territories/', redirect(`https://${UK}/explorer`)],
+  // a path that only starts with "recruiter" is not the portal
+  [BMR, '/recruiters', redirect(`https://${UK}/recruiters`)],
+  [UK, '/recruiters', PASS],
+  // retired admin pages
+  [UK, '/admin/recruiters', redirect(`https://${UK}/admin/admin-actions`)],
+  [US, '/admin/banding', redirect(`https://${US}/admin/admin-actions`)],
+  [UK, '/admin/seed', PASS],
+  // the explorer is UK-only
+  [US, '/explorer?soc=2134', redirect(`https://${UK}/explorer?soc=2134`)],
+  [US, '/explorer/', redirect(`https://${UK}/explorer`)],
+  [UK, '/explorer?soc=2134', PASS],
+  [US, '/explorers', PASS],
   [BMR, '/developers', redirect(`https://${BMR}/`)],
   // amiunderpaid: landing page lives on benchmarkmyrole
   [UK, '/developers', redirect(`https://${BMR}/`)],
@@ -133,10 +164,8 @@ describe('resolveHostRoute', () => {
   });
 
   it.each([
-    '/recruiter',
-    '/recruiter/dashboard',
-    '/auth/action',
-    '/api/health',
+    '/api/developer/keys',
+    '/api/__session',
     '/_nuxt/entry.js',
     '/__nuxt_error',
     '/favicon.ico',
@@ -144,13 +173,7 @@ describe('resolveHostRoute', () => {
     '/sitemap.xml',
     '/benchmarkmyrole-logo.png',
     '/benchmarkmyrole-favicon.ico',
-    '/uk-regions.json',
-    '/us-regions.json',
-    '/alaska.svg',
-    '/puerto-rico.svg',
-    '/amiunderpaid-logo.png',
-    '/amiunderpaid-favicon.ico',
-    '/mca-brackets/competitive.svg'
+    '/benchmarkmyrole-openapi.json'
   ])('benchmarkmyrole serves allowlisted %s itself', (path) => {
     expect(route(BMR, path)).toEqual(PASS);
   });

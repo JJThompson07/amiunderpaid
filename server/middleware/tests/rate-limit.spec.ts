@@ -41,18 +41,18 @@ describe('Rate Limit Middleware', () => {
     }
   });
 
-  it('should allow up to the route limit for a tightly-limited route', () => {
-    const event = makeEvent('/api/user/leads/submit', { ip: '1.2.3.5' });
+  it('should allow up to the route limit', () => {
+    const event = makeEvent('/api/user/suggestion', { ip: '1.2.3.5' });
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
       expect(() => handler(event)).not.toThrow();
     }
   });
 
-  it('should block the request past the limit for a tightly-limited route', () => {
-    const event = makeEvent('/api/user/recruiter/request-access', { ip: '1.2.3.6' });
+  it('should block the request past the limit', () => {
+    const event = makeEvent('/api/user/suggestion', { ip: '1.2.3.6' });
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
       expect(() => handler(event)).not.toThrow();
     }
 
@@ -85,7 +85,7 @@ describe('Rate Limit Middleware', () => {
 
   it('should not share a budget between two different routes for the same IP', () => {
     const searchEvent = makeEvent('/api/user/track-search', { ip: '1.2.3.8' });
-    const submitEvent = makeEvent('/api/user/leads/submit', { ip: '1.2.3.8' });
+    const suggestionEvent = makeEvent('/api/user/suggestion', { ip: '1.2.3.8' });
 
     // Exhaust track-search's (generous) budget
     for (let i = 0; i < 30; i++) {
@@ -94,18 +94,18 @@ describe('Rate Limit Middleware', () => {
     expect(() => handler(searchEvent)).toThrow('Too Many Requests');
 
     // The same IP hitting a different route still has its own, untouched budget
-    for (let i = 0; i < 5; i++) {
-      expect(() => handler(submitEvent)).not.toThrow();
+    for (let i = 0; i < 10; i++) {
+      expect(() => handler(suggestionEvent)).not.toThrow();
     }
-    expect(() => handler(submitEvent)).toThrow('Too Many Requests');
+    expect(() => handler(suggestionEvent)).toThrow('Too Many Requests');
   });
 
   it('should key on x-vercel-forwarded-for rather than a spoofable header', () => {
-    const event = makeEvent('/api/user/leads/submit', {
+    const event = makeEvent('/api/user/suggestion', {
       headers: { 'x-vercel-forwarded-for': '9.9.9.9' }
     });
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
       expect(() => handler(event)).not.toThrow();
     }
     expect(() => handler(event)).toThrow('Too Many Requests');
@@ -114,8 +114,8 @@ describe('Rate Limit Middleware', () => {
   it('should not let a spoofed x-forwarded-for value reset the count when x-vercel-forwarded-for is present', () => {
     const trueIP = '9.9.9.9';
 
-    for (let i = 0; i < 5; i++) {
-      const event = makeEvent('/api/user/leads/submit', {
+    for (let i = 0; i < 10; i++) {
+      const event = makeEvent('/api/user/suggestion', {
         // A client could set a fresh x-forwarded-for per request...
         headers: {
           'x-vercel-forwarded-for': trueIP,
@@ -126,7 +126,7 @@ describe('Rate Limit Middleware', () => {
     }
 
     // ...but since x-vercel-forwarded-for is read first, the true IP's count still hits the limit
-    const event = makeEvent('/api/user/leads/submit', {
+    const event = makeEvent('/api/user/suggestion', {
       headers: { 'x-vercel-forwarded-for': trueIP, 'x-forwarded-for': 'spoofed-final' }
     });
     expect(() => handler(event)).toThrow('Too Many Requests');

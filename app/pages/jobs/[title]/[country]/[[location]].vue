@@ -111,46 +111,6 @@
             :url="listing.redirect_url" />
         </div>
       </div>
-
-      <!-- Take Action / Recruiters Grid -->
-      <div v-if="hasRecruiters" class="flex flex-col gap-4 mt-2 w-full">
-        <div class="px-1">
-          <h3 class="text-xl md:text-2xl text-slate-900 font-bold">
-            {{ $t('recruiter.search-results.action-title', 'Take action now') }}
-          </h3>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <AmIRecruiterButton
-            v-for="card in recruiterCards"
-            :key="card.recruiterId"
-            :card="card"
-            :location="location || country"
-            @click="openRecruiterModal" />
-        </div>
-      </div>
-    </div>
-
-    <!-- Recruiter Lead Contact Modal -->
-    <div
-      v-if="showRecruiterModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-      @click.self="showRecruiterModal = false">
-      <div class="w-full max-w-md animate-in zoom-in-95 duration-200">
-        <AmICardLeadContact
-          v-if="selectedRecruiter"
-          :title="selectedRecruiter.title ?? undefined"
-          :content="selectedRecruiter.categoryContent || selectedRecruiter.content || undefined"
-          :brand-bg-colour="selectedRecruiter.brandBgColour"
-          :brand-text-colour="selectedRecruiter.brandTextColour"
-          :logo-url="selectedRecruiter.logoUrl ?? undefined"
-          :agency-name="selectedRecruiter.agencyName ?? undefined"
-          :button-text="selectedRecruiter.buttonText"
-          :location="location || country"
-          :recruiter-id="selectedRecruiter.recruiterId"
-          :searched-role="searchTitle"
-          show-close
-          @close="showRecruiterModal = false" />
-      </div>
     </div>
 
     <ClientOnly>
@@ -162,8 +122,7 @@
 <script setup lang="ts">
 import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
-import { onMounted, ref } from 'vue';
-import type { RecruiterCard } from '~~/shared/utils/types';
+import { onMounted } from 'vue';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -174,28 +133,13 @@ const {
   displayTitle,
   country,
   location,
-  searchTitle,
   sortMode,
   sortedExactListings,
   sortedSimilarListings,
   hasJobsData,
   jobsCount,
-  adzunaCategory,
   dataProvider
 } = await useJobSearchEngine();
-
-// Called here rather than inside useJobSearchEngine: useRecruiterCards() calls
-// useRoute() internally, and calling it after a composable's own internal
-// `await useAsyncData(...)` loses Nuxt's async instance context (only a
-// page/component's top-level <script setup> keeps that across awaits) --
-// mirrors the salary page's established pattern.
-const { recruiterCards } = await useRecruiterCards(
-  location,
-  location,
-  adzunaCategory,
-  country,
-  'jobs'
-);
 
 const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
@@ -210,16 +154,6 @@ const sortOptions = computed(() => [
   { label: t('sections.jobs.sort.salary_max'), value: 'salary_max' },
   { label: t('sections.jobs.sort.salary_min'), value: 'salary_min' }
 ]);
-
-const hasRecruiters = computed(() => recruiterCards.value && recruiterCards.value.length > 0);
-
-const showRecruiterModal = ref(false);
-const selectedRecruiter = ref<RecruiterCard | null>(null);
-
-const openRecruiterModal = (card: RecruiterCard): void => {
-  selectedRecruiter.value = card;
-  showRecruiterModal.value = true;
-};
 
 onMounted(() => {
   const { sort, ...remainingQuery } = route.query;

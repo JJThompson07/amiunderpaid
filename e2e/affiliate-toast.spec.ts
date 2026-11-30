@@ -44,9 +44,6 @@ const mockRoutes = async (page: Page): Promise<void> => {
   await page.route('**/api/engine/micro-baselines**', async (route) => {
     await route.fulfill({ status: 200, json: {} });
   });
-  await page.route('**/api/user/search/recruiter-card**', async (route) => {
-    await route.fulfill({ status: 200, json: { success: true, cards: [] } });
-  });
   await page.route('**/api/user/log-search**', async (route) => {
     await route.fulfill({ status: 200, json: { id: 'mocked-id' } });
   });

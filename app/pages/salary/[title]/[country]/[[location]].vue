@@ -54,26 +54,6 @@
           :regional-basis="regionalBasis" />
       </div>
 
-      <!-- 3. Take Action / Basic Recruiters Grid -->
-      <div v-if="hasRecruiters" class="flex flex-col gap-4 mt-2 w-full">
-        <div class="px-1">
-          <h3 class="text-xl md:text-2xl text-slate-900 font-bold">
-            {{ $t('recruiter.search-results.action-title', 'Take action now') }}
-          </h3>
-          <p class="text-slate-500 mt-1">
-            {{ recruiterSectionTitle }}
-          </p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <AmIRecruiterButton
-            v-for="card in recruiterCards"
-            :key="card.recruiterId"
-            :card="card"
-            :location="location || country"
-            @click="openRecruiterModal" />
-        </div>
-      </div>
-
       <!-- 4. Market Data (live listings distribution + Government benchmark) -->
       <div class="flex flex-col md:flex-row gap-6 w-full">
         <div v-if="hasJobsData" class="flex flex-col flex-1 min-w-0 gap-3 market-section">
@@ -125,7 +105,7 @@
           class="flex flex-col flex-1 min-w-0 gap-3 relative">
           <LazySectionGovernmentUserSelection
             class="flex-1 w-full"
-            :adzuna-category="adzunaCategory"
+            :industry="industry"
             :country="country"
             :can-cancel="hasGovernmentData"
             @select="handleAmbiguitySelect"
@@ -177,8 +157,8 @@
         </div>
       </div>
 
-      <!-- 6. Action / Negotiation (Hidden if recruiter exists) -->
-      <div v-if="!hasRecruiters" class="flex flex-col gap-6 w-full mt-4">
+      <!-- 6. Action / Negotiation -->
+      <div class="flex flex-col gap-6 w-full mt-4">
         <LazySectionNegotiation
           v-show="hasGovernmentData || hasJobsData"
           :title="displayTitle"
@@ -201,43 +181,9 @@
       </div>
     </div>
 
-    <!-- Recruiter Lead Contact Modal -->
-    <div
-      v-if="showRecruiterModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-      @click.self="showRecruiterModal = false">
-      <div class="w-full max-w-md animate-in zoom-in-95 duration-200">
-        <AmICardLeadContact
-          v-if="selectedRecruiter"
-          :title="selectedRecruiter.title ?? undefined"
-          :content="selectedRecruiter.categoryContent || selectedRecruiter.content || undefined"
-          :brand-bg-colour="selectedRecruiter.brandBgColour"
-          :brand-text-colour="selectedRecruiter.brandTextColour"
-          :logo-url="selectedRecruiter.logoUrl ?? undefined"
-          :agency-name="selectedRecruiter.agencyName ?? undefined"
-          :button-text="selectedRecruiter.buttonText"
-          :location="location || country"
-          :recruiter-id="selectedRecruiter.recruiterId"
-          :searched-role="searchTitle"
-          show-close
-          @close="showRecruiterModal = false" />
-      </div>
-    </div>
-
     <ClientOnly>
       <AmILoader v-if="pending || marketLoading" :message="$t('common.searching')" />
     </ClientOnly>
-
-    <!-- Exclusive Recruiter Floating Button -->
-    <div
-      v-if="hasRecruiters && recruiterCards[0]?.isExclusive"
-      class="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-8 fade-in duration-500">
-      <AmILeadFloatingButton
-        :text="getFloatingButtonText(recruiterCards[0])"
-        :bg-colour="recruiterCards[0].brandBgColour"
-        :text-colour="recruiterCards[0].brandTextColour"
-        @click="openRecruiterModal(recruiterCards[0])" />
-    </div>
 
     <!-- Delayed lead affiliate offer (once per session; see useAffiliateOfferToast) -->
     <ToastAffiliateOffer
@@ -255,9 +201,8 @@
 import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { Info } from 'lucide-vue-next';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { calculateSalaryVerdict } from '~~/shared/utils/verdict';
-import type { RecruiterCard } from '~~/shared/utils/types';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -279,7 +224,7 @@ const {
   matchedTitle,
   matchedLocation,
   marketDataYear,
-  adzunaCategory,
+  industry,
   hasGovernmentData,
   hasJobsData,
   mcaScore,
@@ -304,47 +249,6 @@ const {
   isUnderpaidMarket
 } = await useLocationEngine();
 
-const { recruiterCards } = await useRecruiterCards(
-  location,
-  matchedLocation,
-  adzunaCategory,
-  country,
-  'salary'
-);
-
-// 👇 New logic to completely hide distractions if a recruiter exists!
-const hasRecruiters = computed(() => {
-  return recruiterCards.value && recruiterCards.value.length > 0;
-});
-
-const recruiterSectionTitle = computed(() => {
-  if (recruiterCards.value?.[0]?.isExclusive) {
-    const cat = adzunaCategory.value || 'your industry';
-    const loc = location.value || country.value || 'your region';
-    return t('recruiter.search-results.exclusive-subtitle', { category: cat, location: loc });
-  }
-  return t('recruiter.search-results.basic-subtitle', 'Speak to an expert to improve your MCA');
-});
-
-const getFloatingButtonText = (card: RecruiterCard): string => {
-  const base = card.buttonText || 'Contact Us';
-  const loc = location.value || country.value || 'their location';
-
-  return base
-    .replace(/{location}/gi, loc)
-    .replace(/{agency}/gi, card.agencyName || 'our agency')
-    .replace(/{incentive}/gi, 'roles');
-};
-
-// Modal State Logic
-const showRecruiterModal = ref(false);
-const selectedRecruiter = ref<RecruiterCard | null>(null);
-
-const openRecruiterModal = (card: RecruiterCard): void => {
-  selectedRecruiter.value = card;
-  showRecruiterModal.value = true;
-};
-
 // A new results page is a new page view: reset which affiliate cards count as seen. This runs
 // in setup, before SectionNegotiation registers its cards, so it can't wipe this page's views.
 useSeenAffiliateImpressions().resetSeenImpressions();
@@ -365,8 +269,7 @@ const {
   verdict: affiliateVerdict,
   isSettled: () =>
     !pending.value && !marketLoading.value && !resolving.value && !showUserSelection.value,
-  hasResults: () => hasGovernmentData.value || hasJobsData.value,
-  hasRecruiters: () => Boolean(hasRecruiters.value)
+  hasResults: () => hasGovernmentData.value || hasJobsData.value
 });
 
 onMounted(() => {

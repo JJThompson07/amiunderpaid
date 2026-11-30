@@ -33,10 +33,7 @@ const TEST_EXEMPT_DIRS = ['server', 'app/plugins', 'app/middleware'];
 const TEST_EXEMPT_FILES = [
   'app/app.vue',
   'app/error.vue',
-  'utils/bands/uk.ts',
-  'utils/bands/usa.ts',
   'utils/locations/uk.ts',
-  'utils/locations/usa.ts',
   'utils/seedData.ts'
 ];
 

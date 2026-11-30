@@ -61,7 +61,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
 }>();
 
-const { resetPassword } = useRecruiterAuth();
+const { resetPassword } = useAuth();
 const { showToast } = useSystemToast();
 const { t } = useI18n();
 

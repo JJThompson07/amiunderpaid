@@ -141,7 +141,7 @@ const fromSubscription = (
 
 /**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
- * the same transaction, as the territory branches do). A subscription event for a subscription
+ * the same transaction). A subscription event for a subscription
  * other than the account's current one is recorded and ignored, so a stale cancellation can't
  * downgrade a newer subscription.
  */

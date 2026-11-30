@@ -77,7 +77,9 @@ export default defineEventHandler(async (event): Promise<string> => {
     '/about',
     '/frequently-asked-questions',
     '/mca-score',
-    '/insights/industry-trends'
+    '/insights/industry-trends',
+    // UK-only data: amiunderpaid.com 301s /explorer to .co.uk, so only the UK sitemap lists it
+    ...(isAmIUnderpaidUK ? ['/explorer'] : [])
   ];
 
   // 2. Fetch Dynamic Salary Data

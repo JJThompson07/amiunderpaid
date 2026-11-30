@@ -62,6 +62,19 @@ describe('sitemap.xml', () => {
     data: (): TrendDoc => ({ categoryTag, country })
   });
 
+  it.each([
+    ['https://www.amiunderpaid.co.uk', true],
+    ['https://www.amiunderpaid.com', false],
+    ['http://localhost:3000', false]
+  ])('lists the UK-only /explorer on %s: %s', async (origin, listed) => {
+    getRequestURLMock.mockReturnValue({ origin });
+    mockDb([], []);
+
+    const xml = await sitemapHandler({} as unknown as H3Event);
+
+    expect(xml.includes(`<loc>${origin}/explorer</loc>`)).toBe(listed);
+  });
+
   it('scopes industry trend routes to gb on the UK amiunderpaid domain and dedupes tags', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
     mockDb([], [trendDoc('it-jobs', 'gb'), trendDoc('it-jobs', 'gb')]);

@@ -5,7 +5,7 @@ import {
   NORTHERN_IRELAND_GSS,
   regionalOccupationDocId
 } from '../gbRegions';
-import { resolveUkLocation } from '../ukGeo';
+import { resolveUkLocation, UK_CTYUA_CODES } from '../ukGeo';
 import geoData from '../../data/uk-geo.json';
 import { ONS_LOCATIONS } from '../../../utils/locations/uk';
 
@@ -159,5 +159,15 @@ describe('regionalOccupationDocId', () => {
         period: 'year'
       })
     ).toBe('uk-e12000007-2134-2026-year');
+  });
+});
+
+describe('UK_CTYUA_CODES', () => {
+  it('holds every upper-tier area once, including counties and Northern Ireland districts', () => {
+    expect(UK_CTYUA_CODES.size).toBe(218);
+    expect(UK_CTYUA_CODES.has('E10000003')).toBe(true); // Cambridgeshire (a county)
+    expect(UK_CTYUA_CODES.has('E06000001')).toBe(true); // Hartlepool (a unitary)
+    expect(UK_CTYUA_CODES.has('N09000003')).toBe(true); // Belfast
+    expect(UK_CTYUA_CODES.has('E07000008')).toBe(false); // Cambridge (a district)
   });
 });
