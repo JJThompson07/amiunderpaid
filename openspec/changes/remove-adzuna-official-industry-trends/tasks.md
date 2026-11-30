@@ -117,13 +117,16 @@
 
 ## 6. Firestore rules, docs, and the Adzuna data purge
 
-- [ ] 6.1 `firestore.rules`: remove `match /adzuna_categories/{id}`; mark `industry_trends`, `industry_trends_meta`, `market_jobs_cache`, `market_distribution_cache`, and the retired `adzuna_*` collections `allow read, write: if false;`. Add matching cases to `tests/firestore.spec.ts` (`pnpm test:rules`).
-- [ ] 6.2 `scripts/purge-adzuna-data.ts` per `design.md` D5: `--dry-run` (default), `--copy` (jobs cache only; never `adzuna_distribution_cache`), `--execute`. `--execute` refuses unless `industry_trends` has all 19 UK and 16 US docs, re-runs the copy, then deletes in 500-doc batches. A failed batch stops the run and prints what remains, so a re-run resumes. Log counts only, never document contents.
-- [ ] 6.3 Docs:
+- [x] 6.1 `firestore.rules`: remove `match /adzuna_categories/{id}`; mark `industry_trends`, `industry_trends_meta`, `market_jobs_cache`, `market_distribution_cache`, and the retired `adzuna_*` collections `allow read, write: if false;`. Add matching cases to `tests/firestore.spec.ts` (`pnpm test:rules`).
+  - Done: the rules list every new and retired collection explicitly; `tests/firestore.spec.ts` checks all eight for denied reads and writes, admins included (28 rules tests pass). No client reads any of them (the old Adzuna admin page was the only reader of `adzuna_categories`).
+- [x] 6.2 `scripts/purge-adzuna-data.ts` per `design.md` D5: `--dry-run` (default), `--copy` (jobs cache only; never `adzuna_distribution_cache`), `--execute`. `--execute` refuses unless `industry_trends` has all 19 UK and 16 US docs, re-runs the copy, then deletes in 500-doc batches. A failed batch stops the run and prints what remains, so a re-run resumes. Log counts only, never document contents.
+  - Done, with `scripts/tests/purge-adzuna-data.spec.ts` (11 tests against an in-memory Firestore: copy filtering, the 7-day expiry clamp, stubs, 500-doc batches, the refusal, a failed batch then a resumed re-run). `--copy` skips any id `market_jobs_cache` already holds so a newer document is never overwritten, and reuses `isServableMarketCacheDoc` to decide what's worth copying. The cache key format is unchanged from `adzuna_jobs_cache` (`generateCacheKey` differs only in a comment), so copied docs are hit. Dry run against production on 2026-11-30 (read-only): `adzuna_categories` 60, `adzuna_industry_trends` 56, `adzuna_jobs_cache` 173 (adzuna 79, reed 91, jooble 3), `adzuna_distribution_cache` 155 (adzuna 50, reed 91, jooble 14), no admin-verified matches, `industry_trends` empty in both countries.
+- [x] 6.3 Docs:
   - `CODE_STANDARDS.md` §9.6: replace the `redactAdzunaCredentials` reference with `redactCredentials` in `shared/utils/sanitize.ts`, and Adzuna examples in §9.3 with a generic provider. If `openspec/config.yaml`'s `context:` restates either, update it in the same commit.
   - `COUNTRY_GUIDELINES.md`: replace the Adzuna-first provider table with UK Reed → ONS and US Jooble → BLS.
   - `README.md`: the stack line lists Reed and Jooble.
   - `comingUp.md`: remove or mark done any Adzuna items.
+  - Done. `openspec/config.yaml` restates none of §9.3/§9.5/§9.6, so it's unchanged. **Proposed CODE_STANDARDS addition (§9.5 correction):** dev-only code is gated on `import.meta.dev` on the server too, not `process.dev`; no code in the repo uses `process.dev`, Nitro replaces `import.meta.dev` statically, and the e2e gate combines it with `process.env.E2E` explicitly. AGENTS.md's Dev-Gate Rule now says the same. `COUNTRY_GUIDELINES.md` also drops the old `executeMarketFallback` orchestrator, which no longer exists. Logged in `BACKLOG.md`: `economicsSync.ts` still has its own copy of `redactCredentials`.
 
 ## 7. Verification and rollout
 

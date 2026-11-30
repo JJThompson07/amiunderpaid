@@ -115,7 +115,7 @@ runtimeConfig: {
 
 Server error messages returned to the client **MUST NOT** reveal:
 
-- Provider or vendor names (e.g. `'Adzuna'`, `'Reed'`)
+- Provider or vendor names (e.g. `'Reed'`, `'Jooble'`)
 - Country routing logic (e.g. `for ${countryCode}`)
 - Internal infrastructure topology
 
@@ -126,7 +126,7 @@ throw createError({ statusCode: 503, statusMessage: 'Market data temporarily una
 // ❌ FORBIDDEN — leaks internal architecture
 throw createError({
   statusCode: 500,
-  statusMessage: `Failed to fetch Adzuna jobs for ${countryCode}`
+  statusMessage: `Failed to fetch Reed jobs for ${countryCode}`
 });
 ```
 
@@ -144,16 +144,13 @@ Use `503 Service Unavailable` (not `500`) when the failure is caused by a downst
 
 ### 9.5 Dev-Only Features
 
-Features that exist only for local development **MUST** be gated behind both:
-
-- `process.dev` on the server side (Nitro handlers)
-- `import.meta.dev` on the client side (Vue components / composables)
+Features that exist only for local development **MUST** be gated behind `import.meta.dev`, on the server (Nitro handlers and utilities) as well as the client (Vue components and composables). Both builds replace it with a literal `false` in production, so the gated code is dropped. Don't use `process.dev`: it is the deprecated Nuxt 2 spelling, and no code in this repo uses it. A gate that e2e also needs combines the two explicitly, e.g. `import.meta.dev || process.env.E2E === 'true'` in `server/utils/reed.ts`.
 
 This guarantees zero surface area in production builds.
 
 ### 9.6 Credentials in Third-Party Error Messages
 
-Some third-party API clients (e.g. `ofetch`/`$fetch`) embed the full request URL — including any credentials sent as query params, since that's how some providers like Adzuna accept them — in the message of a thrown error. Never let that raw error message flow unredacted into anywhere it could persist or be forwarded: `console.error`/log output, outbound alert emails, admin-endpoint HTTP responses, or Firestore documents. Strip credential-shaped query params (e.g. `app_id`, `app_key`, `api_key`, `token`) before storing or surfacing the message, the same way `redactAdzunaCredentials` does in `server/utils/industryTrendsSync.ts`. This is distinct from §9.3's opaque-client-error rule — §9.3 is about not naming providers/countries in a message that was already going to be generic; this is about a literal secret value appearing verbatim in a caught error's `.message`.
+Some third-party API clients (e.g. `ofetch`/`$fetch`) embed the full request URL — including any credential sent as a query param (BLS's `registrationkey`) or a path segment (Jooble's `https://jooble.org/api/<key>`) — in the message of a thrown error. Never let that raw error message flow unredacted into anywhere it could persist or be forwarded: `console.error`/log output, outbound alert emails, admin-endpoint HTTP responses, or Firestore documents. Pass the message through `redactCredentials` in `shared/utils/sanitize.ts` before storing or surfacing it; it strips credential-shaped query params (`app_id`, `app_key`, `api_key`, `registrationkey`, `token`) and Jooble's key path segment. Extend it there when a new provider takes its key some other way. This is distinct from §9.3's opaque-client-error rule — §9.3 is about not naming providers/countries in a message that was already going to be generic; this is about a literal secret value appearing verbatim in a caught error's `.message`.
 
 ## 10. Verification Before Recommending
 
