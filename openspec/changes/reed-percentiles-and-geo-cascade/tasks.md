@@ -44,13 +44,17 @@
 
 ## 5. Pre-warm
 
-- [ ] 5.1 Extract the provider-fetch + cache-write path of `salary.ts` into `refreshLiveEntry(args)` (in `server/utils/prewarm.ts` or a sibling util) and make `salary.ts` use it, with behaviour unchanged and existing tests green.
-- [ ] 5.2 `server/utils/prewarm.ts`: `rankDemand` and `prewarm(budget)` per design D5, including the 240s self-stop.
+- [x] 5.1 Extract the provider-fetch + cache-write path of `salary.ts` into `refreshLiveEntry(args)` (in `server/utils/prewarm.ts` or a sibling util) and make `salary.ts` use it, with behaviour unchanged and existing tests green.
+  - Done in section 2: `refreshLiveEntry` in `server/utils/liveSearch.ts` fetches once and writes both caches; `salary.ts`, `jobs.ts` and the pre-warm all use it.
+- [x] 5.2 `server/utils/prewarm.ts`: `rankDemand` and `prewarm(budget)` per design D5, including the 240s self-stop.
   - Tests: `server/utils/tests/prewarm.spec.ts`. Cover the `search_history` query projecting `title`/`location`/`schedule`/`contract`/`country`/`timestamp`, ranking, normalisation defaults, skipping fresh entries, stopping on budget, stopping on quota refusal and a provider error on one key not aborting the run.
-- [ ] 5.3 `server/api/cron/prewarm-live.get.ts`: `verifyCronSecret` (from `uk-geo-economics-ingestion`), run `prewarm(config.reedPrewarmCallBudget)`, Resend summary.
+  - Deviation: the ranking keeps `category` in the key (and the projection), because a search with a category is a different Reed search with its own cache key; dropping it would warm entries no page reads. Refreshes run 4 at a time so the 240s limit can use the budget (Reed takes 1–6s a search); budget accounting stays exact because each search's calls are counted before it starts.
+- [x] 5.3 `server/api/cron/prewarm-live.get.ts`: `verifyCronSecret` (from `uk-geo-economics-ingestion`), run `prewarm(config.reedPrewarmCallBudget)`, Resend summary.
   - Tests: `server/api/cron/tests/prewarm-live.spec.ts`, covering 401, success summary and an email failure not failing the run.
-- [ ] 5.4 `vercel.json`: add `{ "path": "/api/cron/prewarm-live", "schedule": "0 2 * * *" }`.
-- [ ] 5.5 Pre-flight (§10): re-read the Vercel project's `defaultResourceConfig` and confirm `fluid: true` and `functionDefaultTimeout` ≥ 300. If either changed, add `maxDuration: 300` for `/api/cron/**` before deploying.
+  - The email goes out every night (not only on failure), with the day's and month's `provider_usage` totals, so task 7.2 can read them.
+- [x] 5.4 `vercel.json`: add `{ "path": "/api/cron/prewarm-live", "schedule": "0 2 * * *" }`.
+- [x] 5.5 Pre-flight (§10): re-read the Vercel project's `defaultResourceConfig` and confirm `fluid: true` and `functionDefaultTimeout` ≥ 300. If either changed, add `maxDuration: 300` for `/api/cron/**` before deploying.
+  - 2026-11-30: `defaultResourceConfig` has `fluid: true` and `functionDefaultTimeout: 300`. No `maxDuration` needed.
 
 ## 6. Consumer UI
 
