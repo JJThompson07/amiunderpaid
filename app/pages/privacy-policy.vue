@@ -61,16 +61,18 @@
               </i18n-t>
             </li>
             <li>
-              <div class="flex gap-1 items-center">
-                <i18n-t
-                  keypath="privacy-policy.sources.body.list.3"
-                  tag="p"
-                  class="leading-relaxed">
-                  <template #adzuna>
-                    <strong>{{ $t('privacy-policy.sources.body.list.adzuna') }}</strong>
-                  </template>
-                </i18n-t>
-              </div>
+              <i18n-t keypath="privacy-policy.sources.body.list.3" tag="p" class="leading-relaxed">
+                <template #reed>
+                  <strong>{{ $t('privacy-policy.sources.body.list.reed') }}</strong>
+                </template>
+              </i18n-t>
+            </li>
+            <li>
+              <i18n-t keypath="privacy-policy.sources.body.list.4" tag="p" class="leading-relaxed">
+                <template #jooble>
+                  <strong>{{ $t('privacy-policy.sources.body.list.jooble') }}</strong>
+                </template>
+              </i18n-t>
             </li>
           </ul>
         </section>

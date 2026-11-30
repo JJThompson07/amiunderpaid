@@ -70,7 +70,7 @@
         },
         "howIsItCalculated": {
           "question": "How is my MCA Score calculated?",
-          "answer": "Our engine uses a 'Triangulated' approach. We don't just look at one source; we blend official ONS government benchmarks, broad national economic trends, and over 700,000+ live job listings from Adzuna to find the most accurate 'going rate' for your role today."
+          "answer": "Our engine uses a 'Triangulated' approach. We don't just look at one source; we blend official ONS government benchmarks, broad national economic trends, and live job listings from Reed to find the most accurate 'going rate' for your role today."
         },
         "accuracy": {
           "question": "How accurate is the MCA Score?",
@@ -94,7 +94,7 @@
         },
         "liveMarketData": {
           "question": "Do you use live job market data?",
-          "answer": "Yes. Alongside official ONS benchmarks, we continuously ingest live vacancy data from Adzuna so your MCA Score reflects what employers are hiring for right now, not just historical averages."
+          "answer": "Yes. Alongside official ONS benchmarks, we continuously ingest live vacancy data from Reed so your MCA Score reflects what employers are hiring for right now, not just historical averages."
         },
         "searchDataUsage": {
           "question": "What do you do with my search data?",

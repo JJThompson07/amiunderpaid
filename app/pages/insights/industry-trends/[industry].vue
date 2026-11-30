@@ -87,7 +87,7 @@ const matchedIndustry = computed(() =>
   allIndustries.value.find((industry) => industry.categoryTag === categoryTag.value)
 );
 
-// A retired Adzuna slug, or an industry with no official series for this
+// A retired industry slug, or an industry with no official series for this
 // host's country (e.g. property-jobs on .com), 301s so backlinks never 404.
 // This route isn't swr/isr-cached, so reading the host's country is safe here.
 const redirectTarget =

@@ -1,10 +1,10 @@
 <template>
   <CardResult
-    class="adzuna-comparison"
+    class="market-comparison"
     :icon="TrendingUp"
     icon-bg="bg-secondary-100"
     icon-colour="bg-secondary-600"
-    :title="$t('sections.adzuna.title', { country })"
+    :title="$t('sections.market.title', { country })"
     :user-salary="currentSalary"
     :market-average="averageSalary"
     :jobs-count="jobsCount"
@@ -15,7 +15,7 @@
       <h4 class="font-bold text-xl lg:text-2xl md:line-clamp-1" :title="displayTitle">
         {{ displayTitle }}
       </h4>
-      <span class="leading-relaxed">{{ $t('sections.adzuna.results') }}</span>
+      <span class="leading-relaxed">{{ $t('sections.market.results') }}</span>
     </template>
     <template #verdict>
       <SectionSalaryVerdict
@@ -32,14 +32,14 @@
       <div v-if="!showHistogram" class="flex items-center justify-center w-full">
         <AmIButton
           :loading="loading"
-          :title="$t('sections.adzuna.view-salary-distribution')"
+          :title="$t('sections.market.view-salary-distribution')"
           @click="toggleHistogram">
-          {{ $t('sections.adzuna.view-salary-distribution') }}
+          {{ $t('sections.market.view-salary-distribution') }}
         </AmIButton>
       </div>
 
       <!-- Histogram -->
-      <LazySectionAdzunaHistogram
+      <LazySectionMarketHistogram
         v-else
         :buckets="buckets"
         :histogram-range="histogramRange"

@@ -2,9 +2,9 @@ import type { Ref } from 'vue';
 import { getIndustriesForCountry } from '~~/shared/utils/industries';
 
 /**
- * One industry per country it has an official series for, in the shape the old
- * `adzuna_categories` docs had (id `uk-<tag>` / `usa-<tag>`), so the recruiter
- * territory pages that filter on `country` and match on `id` or `label` keep working.
+ * One industry per country it has an official series for, with ids `uk-<tag>` / `usa-<tag>`
+ * (the format the retired category collection used), so the recruiter territory pages that
+ * filter on `country` and match on `id` or `label` keep working.
  */
 export type CategoryEntry = {
   id: string;

@@ -10,6 +10,8 @@ export type RecruiterCardResponse = {
 export const useRecruiterCards = async (
   location: Ref<string | undefined | null>,
   matchedLocation: Ref<string | undefined | null>,
+  // The matched occupation's industry label (shared/utils/industries.ts); the name is kept until
+  // recruiter-deprecation-and-regional-explorer removes this composable
   adzunaCategory: Ref<string | undefined | null>,
   country?: Ref<string | undefined | null>,
   prefix: string = 'search'

@@ -19,8 +19,10 @@
         "ons": "ONS (Office for National Statistics):",
         "2": "{bls} Used for USA job titles and salary benchmarks.",
         "bls": "BLS (Bureau of Labor Statistics):",
-        "3": "{adzuna} Used for real-time job listing data.",
-        "adzuna": "Adzuna Intelligence:"
+        "3": "{reed} Used for real-time UK job listings. We send only the job title and location searched, never your IP address or other personal data.",
+        "reed": "Reed:",
+        "4": "{jooble} Used for real-time USA job listings. We send only the job title and location searched, never your IP address or other personal data.",
+        "jooble": "Jooble:"
       }
     }
   },

@@ -247,7 +247,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const isAdminVerified = computed<boolean>(() =>
     Boolean(userSelected.value || govId.value || !!market.cachedGovIdCode.value)
   );
-  // The matched occupation's main industry (remove-adzuna D4); the name stays until the recruiter
+  // The matched occupation's main industry (industry taxonomy, design D4); the name stays until the recruiter
   // cards that read it are removed
   const adzunaCategory = computed<string | undefined>(
     () => resolveIndustryFromSoc(country.value, marketData.matchedIdCode.value)?.label

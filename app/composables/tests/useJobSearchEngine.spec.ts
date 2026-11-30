@@ -31,7 +31,7 @@ const mockJobs = {
   hasJobsData: { value: false },
   hasSimilarJobsData: { value: false },
   meanSalary: { value: 0 },
-  dataProvider: { value: 'adzuna' },
+  dataProvider: { value: 'jooble' },
   loading: { value: false }
 };
 vi.stubGlobal('useJobs', () => mockJobs);

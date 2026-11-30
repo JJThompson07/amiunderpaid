@@ -3,7 +3,7 @@
     <div class="p-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-bold text-slate-900">
-          {{ $t('sections.adzuna.salary-distribution') }}
+          {{ $t('sections.market.salary-distribution') }}
         </h3>
         <component
           :is="XCircle"

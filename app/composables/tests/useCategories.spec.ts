@@ -14,7 +14,7 @@ describe('useCategories', () => {
     expect(loadingCategories.value).toBe(false);
   });
 
-  it('keeps the old adzuna_categories doc id format', () => {
+  it('keeps the uk-<tag> / usa-<tag> id format the recruiter pages match on', () => {
     const { categories } = useCategories();
 
     expect(categories.value).toContainEqual({

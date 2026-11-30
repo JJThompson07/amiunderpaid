@@ -203,10 +203,9 @@ const activeCountry = computed(() => hostCountry.value);
 const { fetching, titleOptions, locationOptions, labelToIdMap, fetchTitles, fetchLocations } =
   useJobAutocomplete(activeCountry, location, title);
 
-// Sourced from useJobs().fetchCategories -- a live pass-through of Adzuna's
-// full country-scoped category taxonomy. Not useIndustryTrends: that reads a
-// popularity-gated subset built for trend charts, which would silently hide
-// valid niche industries from this filter.
+// Sourced from useJobs().fetchCategories: the full code-owned industry list for the
+// country (shared/utils/industries.ts). Not useIndustryTrends: that reads only the
+// industries with synced trend data, which is the chart's concern, not this filter's.
 const { categories: industryCategories, fetchCategories } = useJobs();
 const industryOptions = computed(() =>
   industryCategories.value.map((c) => ({ value: c.tag, label: c.label }))

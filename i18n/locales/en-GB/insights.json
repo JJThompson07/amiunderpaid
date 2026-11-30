@@ -1,6 +1,6 @@
 {
   "header": "Industry Salary Trends",
-  "intro": "Track how average salaries across different industries have moved over the last year, using live market data.",
+  "intro": "Track how average earnings in each industry have moved month by month, using official figures from the Office for National Statistics (ONS).",
   "loading": "Loading industry trends...",
   "error": "We couldn't load industry trends right now. Please try again shortly.",
   "empty": "No industry data available yet.",
@@ -25,7 +25,7 @@
   "spoke": {
     "h1": "How well do {industry} roles pay compared to the market?",
     "title": "Is the market improving in {industry}? — Salary Trends",
-    "description": "Track how average {industry} salaries have moved over the last year, powered by live market data.",
+    "description": "Track how average {industry} earnings have moved month by month, using official figures from the Office for National Statistics (ONS).",
     "backToHub": "View all industries",
     "industrySelectLabel": "Industry"
   }

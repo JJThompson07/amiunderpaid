@@ -87,27 +87,33 @@
 ## 5. UI, admin pages, attribution, and i18n
 
 - [x] 5.1 ~~`Section/Careerjet/JobListing.vue`~~ Dropped with Careerjet (1.1).
-- [ ] 5.2 `app/composables/useJobs.ts` (+ `tests/useJobs.spec.ts`): use `sanitizeMarketData`; default `provider` to `'reed'` (UK) / `'jooble'` (US); include `mean` and `count` on `distributionData`.
-- [ ] 5.3 Provider attribution and listings on `app/pages/salary/[title]/[country]/[[location]].vue`, `app/pages/benchmark/[title]/[country]/[[location]].vue` (if it still exists after `site-separation`), and `app/pages/jobs/[title]/[country]/[[location]].vue`: `reed` → `https://www.reed.co.uk` (`sections.jobs.by-reed`), `jooble` → `https://jooble.org` (`sections.jobs.by-jooble`); no Adzuna branch remains.
-- [ ] 5.4 Provider copy:
+- [x] 5.2 `app/composables/useJobs.ts` (+ `tests/useJobs.spec.ts`): use `sanitizeMarketData`; default `provider` to `'reed'` (UK) / `'jooble'` (US); include `mean` and `count` on `distributionData`.
+  - Already true before this section: `sanitizeMarketData` and the per-country provider default landed with 3.x (38e05e2), and `useLocationEngine` already copies `mean`/`count` onto `distributionData` (tested). No change needed.
+- [x] 5.3 Provider attribution and listings on `app/pages/salary/[title]/[country]/[[location]].vue`, `app/pages/benchmark/[title]/[country]/[[location]].vue` (if it still exists after `site-separation`), and `app/pages/jobs/[title]/[country]/[[location]].vue`: `reed` → `https://www.reed.co.uk` (`sections.jobs.by-reed`), `jooble` → `https://jooble.org` (`sections.jobs.by-jooble`); no Adzuna branch remains.
+  - Done with a shared `PROVIDER_ATTRIBUTION` map in `shared/utils/market-data.ts` (`href` + `labelKey`), used by both pages. The salary page's generic-card `v-else` (the Adzuna branch) is gone; the jobs page already used one generic card for every provider. `app/pages/benchmark/**` no longer exists after `site-separation`.
+- [x] 5.4 Provider copy:
   - `app/components/AmIDevProviderToggle.vue`: UK `Auto`, `Reed`; USA `Auto`, `Jooble`.
   - `app/components/Section/Shared/TrustBadges.vue`: UK ONS + Reed; USA BLS + Jooble.
   - `app/pages/data-sources.vue`: live-provider tile for Reed (UK) and Jooble (USA); ONS AWE-by-industry and BLS CES as the industry-trends sources.
   - `app/pages/privacy-policy.vue` (`design.md` D7): replace the Adzuna section with Reed and Jooble.
-- [ ] 5.5 Admin pages and navigation:
+  - `data-sources.vue` also gains an "Industry Earnings Trends" tile naming ONS AWE by industry and BLS CES. Privacy copy says only the searched title and location are sent, never the visitor's IP or personal data (D7).
+- [x] 5.5 Admin pages and navigation:
   - Delete `app/pages/admin/adzuna.vue` and its link in `app/components/AmI/NavBar.vue`.
   - `app/pages/admin/admin-actions.vue`: the "Sync Industry Trends" card describes ONS AWE by industry (UK) and BLS CES (US), shows each source's `lastSyncedAt`, `latestMonth`, `lastError` from `GET /api/admin/sync-trends-status`, and sends `{ force: true }`. Remove the re-expire-category-cache action if present.
   - `app/pages/admin/search-logs.vue`: replace the `'Adzuna'` fallback with `'-'`.
-- [ ] 5.6 Remaining Adzuna UI references:
+- [x] 5.6 Remaining Adzuna UI references:
   - `app/components/BaseSearchForm.vue`: update the comment describing categories as a live Adzuna pass-through.
   - `app/components/Section/GovernmentUserSelection.vue`: keep the `adzunaCategory` prop name (renamed with `useRecruiterCards` in `recruiter-deprecation-and-regional-explorer`) and hide the industry line when it is `null`.
   - `app/composables/useRecruiterCards.ts` (+ `tests/useRecruiterCards.spec.ts`): no behaviour change; update the Adzuna fixtures and comments.
-- [ ] 5.7 i18n (§6) in `i18n/locales/en-GB/` and `i18n/locales/en-US/`: remove every Adzuna reference and add ONS / BLS copy in `about.json`, `card.json`, `common.json`, `data-sources.json`, `faq.json`, `how-it-works.json`, `insights.json` (`insights.chart.usPrivateEmployersNote`, `insights.chart.usBroaderSeriesNote`, the UK basis line), `landing.json`, `meta.json`, `navbar.json`, `privacy-policy.json`, `sections.json` in both locales. `cspell.config.json`: remove `adzuna`, add any CDID-style words flagged. `pnpm lint` passes (`check-i18n` + cspell).
-- [ ] 5.8 Rename `app/components/Section/Adzuna/{Comparison,Histogram}.vue` → `app/components/Section/Market/{Comparison,Histogram}.vue` and update `LazySectionAdzunaComparison` → `LazySectionMarketComparison` (and the Histogram usage) in the salary and benchmark pages. `reed-percentiles-and-geo-cascade` task 6.2 edits the renamed file.
-- [ ] 5.9 E2E (§10: mocked endpoints only; cookie banner declined; GA/GTM blocked):
+  - `GovernmentUserSelection` falls back to a new `sections.gov-user-selection.content-no-category` string when the industry is null.
+- [x] 5.7 i18n (§6) in `i18n/locales/en-GB/` and `i18n/locales/en-US/`: remove every Adzuna reference and add ONS / BLS copy in `about.json`, `card.json`, `common.json`, `data-sources.json`, `faq.json`, `how-it-works.json`, `insights.json` (`insights.chart.usPrivateEmployersNote`, `insights.chart.usBroaderSeriesNote`, the UK basis line), `landing.json`, `meta.json`, `navbar.json`, `privacy-policy.json`, `sections.json` in both locales. `cspell.config.json`: remove `adzuna`, add any CDID-style words flagged. `pnpm lint` passes (`check-i18n` + cspell).
+  - Deviation: `adzuna` stays in `cspell.config.json`. Removing it flags 59 uses that 7.1 allows: the change name `remove-adzuna-official-industry-trends` in comments, the `adzunaCategory` name, the `provider === 'adzuna'` guard, and (6.x) the purge script. The `insights.chart.*` notes were already added in 2a0fb43; this task updated the hub intro and spoke description to name ONS (en-GB) / BLS (en-US) instead of "live market data".
+- [x] 5.8 Rename `app/components/Section/Adzuna/{Comparison,Histogram}.vue` → `app/components/Section/Market/{Comparison,Histogram}.vue` and update `LazySectionAdzunaComparison` → `LazySectionMarketComparison` (and the Histogram usage) in the salary and benchmark pages. `reed-percentiles-and-geo-cascade` task 6.2 edits the renamed file.
+- [x] 5.9 E2E (§10: mocked endpoints only; cookie banner declined; GA/GTM blocked):
   - `e2e/job-search.spec.ts`: UK landing copy and meta description mention Reed and not Adzuna/Jooble; US mention Jooble and not Adzuna/Reed.
   - `e2e/api-fallback.spec.ts`: `devProviderOverride = 'jooble'` renders `[data-provider="jooble"]` (no Adzuna override remains).
   - A US jobs search with no `category` shows no industry; one with `category=it-jobs` does.
+  - The US industry check asserts the recruiter-cards request (the jobs page's only use of the industry): none without `category`, and `category=IT & Communications` with `category=it-jobs`. `api-fallback.spec.ts` test names no longer claim a 429 fallback that nothing mocks.
 
 ## 6. Firestore rules, docs, and the Adzuna data purge
 

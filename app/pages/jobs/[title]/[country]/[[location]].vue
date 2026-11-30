@@ -161,6 +161,7 @@
 
 <script setup lang="ts">
 import { countryOrigin } from '~~/shared/utils/hostRouting';
+import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { onMounted, ref } from 'vue';
 import type { RecruiterCard } from '~~/shared/utils/types';
 
@@ -199,25 +200,10 @@ const { recruiterCards } = await useRecruiterCards(
 const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
 // Mirrors the provider-attribution link on the salary results page.
-const providerHref = computed<string>(() => {
-  if (dataProvider.value === 'reed') {
-    return 'https://www.reed.co.uk';
-  }
-  if (dataProvider.value === 'jooble') {
-    return 'https://jooble.org';
-  }
-  return t(`sections.jobs.href.${country.value.toLowerCase()}`);
-});
-
-const providerAttribution = computed<string>(() => {
-  if (dataProvider.value === 'reed') {
-    return t('sections.jobs.by-reed');
-  }
-  if (dataProvider.value === 'jooble') {
-    return t('sections.jobs.by-jooble');
-  }
-  return t('sections.jobs.by-adzuna');
-});
+const providerHref = computed<string>(() => PROVIDER_ATTRIBUTION[dataProvider.value].href);
+const providerAttribution = computed<string>(() =>
+  t(PROVIDER_ATTRIBUTION[dataProvider.value].labelKey)
+);
 
 const sortOptions = computed(() => [
   { label: t('sections.jobs.sort.relevance'), value: 'relevance' },

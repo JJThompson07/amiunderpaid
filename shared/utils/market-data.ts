@@ -8,6 +8,14 @@
 
 export type MarketDataProvider = 'reed' | 'jooble';
 
+/** Where each live provider's listings link back to, and the i18n key for its "By …" credit. */
+export const PROVIDER_ATTRIBUTION: Readonly<
+  Record<MarketDataProvider, { href: string; labelKey: string }>
+> = {
+  reed: { href: 'https://www.reed.co.uk', labelKey: 'sections.jobs.by-reed' },
+  jooble: { href: 'https://jooble.org', labelKey: 'sections.jobs.by-jooble' }
+};
+
 export type JobLocation = {
   display_name: string;
   area: string[];
