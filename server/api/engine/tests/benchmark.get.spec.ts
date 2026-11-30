@@ -54,7 +54,13 @@ describe('GET /api/engine/benchmark', () => {
       resolution: { soc: '2134' },
       baselines: {},
       basis: 'regional',
-      live: null,
+      // the live block's cascade fields reach the client unchanged
+      live: {
+        basis: 'national-scaled',
+        sampleSize: 80,
+        stale: false,
+        percentiles: { p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 }
+      },
       score: null
     };
     computeBenchmark.mockResolvedValue(output);

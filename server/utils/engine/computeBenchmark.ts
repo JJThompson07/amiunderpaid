@@ -7,6 +7,10 @@ import { calculateUKBenchmarkScore } from '~~/shared/utils/uk';
 import { calculateUSABenchmarkScore } from '~~/shared/utils/usa';
 import type { BenchmarkResult, EngineContext, HistogramBucket } from '~~/shared/utils/types';
 import type { MarketDataProvider } from '~~/shared/utils/market-data';
+import type { SalaryPercentiles } from '~~/shared/utils/math';
+import { widenLive } from '../liveCascade';
+import type { LiveSample } from '../liveCascade';
+import { parseLiveSearch } from '../liveSearch';
 import { getMacroBaselines, getMicroBaselines } from './baselines';
 import { resolveRole } from './resolveRole';
 import type {
@@ -26,6 +30,9 @@ type SalaryResponse = {
   provider?: MarketDataProvider;
   mean?: number;
   count?: number;
+  percentiles?: SalaryPercentiles | null;
+  sampleSize?: number | null;
+  stale?: boolean;
 };
 
 const EMPTY_MICRO: MicroBaselines = {
@@ -52,7 +59,7 @@ const fetchLive = async (
   event: H3Event,
   input: EngineInput,
   title: string
-): Promise<LiveTier | null> => {
+): Promise<LiveSample | null> => {
   try {
     const response = await event.$fetch<SalaryResponse>('/api/market-data/salary', {
       query: {
@@ -67,14 +74,15 @@ const fetchLive = async (
     });
 
     const histogram = response?.histogram ?? {};
-    const buckets = toBuckets(histogram);
     return {
       histogram,
-      buckets,
       // the region's only live provider, as in useJobs' dataProvider
       provider: response?.provider ?? (input.country === 'USA' ? 'jooble' : 'reed'),
-      count: response?.count ?? buckets.reduce((sum, bucket) => sum + bucket.count, 0),
-      mean: response?.mean ?? null
+      count: response?.count ?? toBuckets(histogram).reduce((sum, bucket) => sum + bucket.count, 0),
+      mean: response?.mean ?? null,
+      percentiles: response?.percentiles ?? null,
+      sampleSize: response?.sampleSize ?? null,
+      stale: response?.stale === true
     };
   } catch (error) {
     // eslint-disable-next-line no-console -- an unavailable live tier is expected sometimes, but worth seeing
@@ -84,6 +92,47 @@ const fetchLive = async (
     );
     return null;
   }
+};
+
+// The UK all-roles medians for a region and nationally, which scale a cached national live sample
+const allRolesMedians = async (
+  regionKey: string
+): Promise<{ regional: number; national: number } | null> => {
+  const { macroRegional, macroNational } = await getMacroBaselines('UK', regionKey);
+  return macroRegional && macroNational
+    ? { regional: macroRegional.p50, national: macroNational.p50 }
+    : null;
+};
+
+// A thin UK exact-location sample widens to cached regional or national data (design D4). Cache
+// reads only, never a provider call. A pinned dev/e2e provider is never widened.
+const chooseLive = async (
+  exact: LiveSample | null,
+  input: EngineInput,
+  title: string
+): Promise<LiveTier | null> => {
+  const live =
+    input.country === 'UK' && input.location && !input.devProvider
+      ? await widenLive(
+          exact,
+          parseLiveSearch({
+            title,
+            location: input.location,
+            country: 'gb',
+            jobType: input.jobType,
+            contractType: input.contractType,
+            category: input.category
+          }),
+          { db: useAdminFirestore(), allRolesMedians }
+        )
+      : exact && { ...exact, basis: 'exact' as const };
+  return live
+    ? {
+        ...live,
+        buckets: toBuckets(live.histogram),
+        stale: live.stale === true
+      }
+    : null;
 };
 
 /** The raw score, or null under the same no-data conditions the results page uses. */
@@ -116,7 +165,7 @@ export const computeBenchmark = async (
     resolution.soc
       ? getMicroBaselines(input.country, resolution.soc, input.location)
       : Promise.resolve(EMPTY_MICRO),
-    fetchLive(event, input, liveTitle)
+    fetchLive(event, input, liveTitle).then((exact) => chooseLive(exact, input, liveTitle))
   ]);
 
   const baselines: Baselines = {

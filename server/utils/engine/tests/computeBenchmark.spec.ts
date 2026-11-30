@@ -25,7 +25,15 @@ vi.mock('~~/shared/utils/usa', async (importOriginal) => {
   return { calculateUSABenchmarkScore: usaScorer };
 });
 
+// The cascade has its own spec; here it passes the exact sample through unless a test says otherwise
+const widenLive = vi.fn();
+vi.mock('../../liveCascade', () => ({ widenLive }));
+const fakeDb = { name: 'db' };
+vi.stubGlobal('useAdminFirestore', () => fakeDb);
+
 const { computeBenchmark, scoreBenchmark } = await import('../computeBenchmark');
+
+const EXACT_EXTRAS = { percentiles: null, sampleSize: null, stale: false, basis: 'exact' };
 
 const percentiles = (p50: number): Baselines['macroNational'] => ({
   mean: p50 * 1.1,
@@ -67,6 +75,9 @@ describe('computeBenchmark', () => {
     getMacroBaselines.mockResolvedValue(macro);
     getMicroBaselines.mockResolvedValue(micro);
     $fetch.mockResolvedValue({ histogram: { 60000: 4, 40000: 6 }, provider: 'reed' });
+    widenLive.mockImplementation(async (exact: object | null) =>
+      exact ? { ...exact, basis: 'exact' } : null
+    );
   });
 
   it('assembles resolution, baselines, live tier and a UK score', async () => {
@@ -114,7 +125,8 @@ describe('computeBenchmark', () => {
       ],
       provider: 'reed',
       count: 10,
-      mean: null
+      mean: null,
+      ...EXACT_EXTRAS
     });
 
     // the regional modifier now reflects London: 53,132 / 40,911
@@ -154,7 +166,8 @@ describe('computeBenchmark', () => {
         buckets: [],
         provider,
         count: 0,
-        mean: null
+        mean: null,
+        ...EXACT_EXTRAS
       });
     }
   );
@@ -235,6 +248,117 @@ describe('computeBenchmark', () => {
     await computeBenchmark(event, { country: 'UK', title: 'Dev', devProvider: 'jooble' });
     expect($fetch.mock.calls[0]![1].query.devProvider).toBe('jooble');
   });
+
+  describe('live geo cascade', () => {
+    const ukInput = {
+      country: 'UK' as const,
+      title: 'Actuary',
+      location: 'Warwick',
+      salary: 45000,
+      jobType: 'full-time',
+      contractType: 'permanent'
+    };
+
+    it('passes percentiles, sampleSize and stale through from the salary response', async () => {
+      const p = { p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 };
+      $fetch.mockResolvedValue({
+        histogram: { 40000: 4 },
+        provider: 'reed',
+        count: 4,
+        mean: 40000,
+        percentiles: p,
+        sampleSize: 4,
+        stale: true
+      });
+
+      const result = await computeBenchmark(event, { country: 'UK', title: 'Dev' });
+
+      expect(result.live).toMatchObject({
+        percentiles: p,
+        sampleSize: 4,
+        stale: true,
+        basis: 'exact'
+      });
+      expect(widenLive).not.toHaveBeenCalled();
+    });
+
+    it('widens a UK location search with cache reads and scores from the chosen tier', async () => {
+      widenLive.mockResolvedValue({
+        histogram: { 52000: 38 },
+        provider: 'reed',
+        count: 38,
+        mean: 52000,
+        percentiles: null,
+        sampleSize: 38,
+        basis: 'regional-cache'
+      });
+
+      const result = await computeBenchmark(event, ukInput);
+
+      expect(widenLive).toHaveBeenCalledWith(
+        expect.objectContaining({ count: 10 }),
+        {
+          country: 'gb',
+          title: 'actuary',
+          location: 'Warwick',
+          jobType: 'full-time',
+          contract: 'permanent',
+          category: ''
+        },
+        expect.objectContaining({ db: fakeDb })
+      );
+      expect(result.live).toMatchObject({
+        basis: 'regional-cache',
+        sampleSize: 38,
+        stale: false,
+        buckets: [{ value: 52000, count: 38 }]
+      });
+      expect(ukScorer.mock.calls[0]![0]).toMatchObject({
+        totalLiveJobs: 38,
+        meanLiveSalary: 52000,
+        liveBuckets: [{ value: 52000, count: 38 }]
+      });
+      expect($fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the cascade the region and national all-roles medians', async () => {
+      await computeBenchmark(event, ukInput);
+      const { allRolesMedians } = widenLive.mock.calls[0]![2] as {
+        allRolesMedians: (region: string) => Promise<unknown>;
+      };
+
+      await expect(allRolesMedians('West Midlands')).resolves.toEqual({
+        regional: 53132,
+        national: 40911
+      });
+      expect(getMacroBaselines).toHaveBeenLastCalledWith('UK', 'West Midlands');
+
+      getMacroBaselines.mockResolvedValue({ ...macro, macroRegional: null });
+      await expect(allRolesMedians('Nowhere')).resolves.toBeNull();
+    });
+
+    it('reports live: null when neither the exact search nor the cascade has data', async () => {
+      $fetch.mockRejectedValue(new Error('503'));
+      widenLive.mockResolvedValue(null);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      const result = await computeBenchmark(event, ukInput);
+
+      expect(widenLive).toHaveBeenCalledWith(null, expect.anything(), expect.anything());
+      expect(result.live).toBeNull();
+      warn.mockRestore();
+    });
+
+    it.each([
+      ['the USA', { ...ukInput, country: 'USA' as const }],
+      ['a pinned dev provider', { ...ukInput, devProvider: 'reed' }]
+    ])('never widens for %s', async (_, input) => {
+      const result = await computeBenchmark(event, input);
+
+      expect(widenLive).not.toHaveBeenCalled();
+      expect(result.live).toMatchObject({ basis: 'exact' });
+    });
+  });
 });
 
 describe('scoreBenchmark', () => {
@@ -251,7 +375,11 @@ describe('scoreBenchmark', () => {
     buckets: [{ value: 40000, count: 10 }],
     provider: 'reed',
     count: 10,
-    mean: 42000
+    mean: 42000,
+    percentiles: null,
+    sampleSize: 10,
+    stale: false,
+    basis: 'exact'
   };
 
   it('scores from the live tier alone when there is no occupation data', () => {
