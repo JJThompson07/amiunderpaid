@@ -87,6 +87,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { countryOrigin } from '~~/shared/utils/hostRouting';
 
 type NavLink = {
   to?: string;
@@ -106,7 +107,7 @@ defineEmits<{
   (e: 'close'): void;
 }>();
 
-const { t } = useI18n();
+const { locale, t } = useI18n();
 const { isAdmin, isRoleLoading } = useUserRole();
 
 const isMounted = ref(false);
@@ -164,8 +165,13 @@ const navLinks = computed<NavLink[]>(() => [
     mobileOnly: false,
     children: [
       { to: '/insights/industry-trends', label: t('navbar.industry-trends') },
-      // UK-only data: amiunderpaid.com 301s /explorer to .co.uk (hostRouting.ts)
-      { to: '/explorer', label: t('navbar.explorer') }
+      // UK-only data. The .com edge redirect (hostRouting.ts) never sees a client-side route
+      // change, so the US site links to the .co.uk page outright (NuxtLink treats an absolute URL
+      // as external). On cached pages the locale comes from the route, not the host.
+      {
+        to: `${locale.value === 'en-US' ? countryOrigin('uk', import.meta.dev) : ''}/explorer`,
+        label: t('navbar.explorer')
+      }
     ]
   }
 ]);
