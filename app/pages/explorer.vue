@@ -79,7 +79,6 @@
 
 <script setup lang="ts">
 import { Search } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
 import { defaultSampleRegion, isExplorerSoc } from '~~/shared/utils/explorer';
 import type { ExplorerResponse } from '~~/shared/utils/explorer';
 

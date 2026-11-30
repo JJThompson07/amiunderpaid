@@ -30,7 +30,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import { buildBenchmarkSample } from '~~/shared/utils/explorer';
 import type { ExplorerResponse } from '~~/shared/utils/explorer';
 

@@ -30,7 +30,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import * as echarts from 'echarts';
 import { explorerMapItems, explorerValueRange } from '~~/shared/utils/explorer';
 import type { ExplorerRegion, ExplorerResponse } from '~~/shared/utils/explorer';
