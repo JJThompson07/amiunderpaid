@@ -4,6 +4,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
 
 const {
+  createAccount,
   forgetAccount,
   getAccount,
   isPaidLevel,
@@ -14,7 +15,8 @@ const {
 } = await import('../plans');
 
 const get = vi.fn();
-const doc = vi.fn(() => ({ get }));
+const create = vi.fn();
+const doc = vi.fn(() => ({ get, create }));
 const collection = vi.fn(() => ({ doc }));
 const db = { collection } as unknown as Firestore;
 
@@ -160,5 +162,62 @@ describe('getAccount', () => {
     get.mockResolvedValue({ exists: false, data: () => undefined });
     await getAccount('u5');
     expect(useAdminFirestore).toHaveBeenCalled();
+  });
+});
+
+describe('createAccount', () => {
+  const NOW = Date.UTC(2026, 10, 30, 12);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    forgetAccount();
+  });
+
+  it('creates a free account with no keys', async () => {
+    create.mockResolvedValue(undefined);
+    expect(await createAccount('u1', { db, now: NOW })).toEqual({
+      created: true,
+      account: {
+        uid: 'u1',
+        plan: 'free',
+        activeKeyCount: 0,
+        stripeCustomerId: null,
+        subscriptionId: null,
+        status: null
+      }
+    });
+    expect(collection).toHaveBeenCalledWith('api_accounts');
+    expect(doc).toHaveBeenCalledWith('u1');
+    expect(create).toHaveBeenCalledWith({
+      plan: 'free',
+      createdAt: '2026-11-30T12:00:00.000Z',
+      activeKeyCount: 0,
+      stripeCustomerId: null,
+      subscriptionId: null,
+      status: null
+    });
+  });
+
+  it('returns an existing account unchanged, never resetting its plan', async () => {
+    create.mockRejectedValue(Object.assign(new Error('exists'), { code: 6 }));
+    get.mockResolvedValue({ exists: true, data: () => ({ plan: 'team_50k', activeKeyCount: 3 }) });
+    expect(await createAccount('u1', { db, now: NOW })).toMatchObject({
+      created: false,
+      account: { plan: 'team_50k', activeKeyCount: 3 }
+    });
+  });
+
+  it('falls back to a fresh free account if the existing one vanished', async () => {
+    create.mockRejectedValue(Object.assign(new Error('exists'), { code: 6 }));
+    get.mockResolvedValue({ exists: false });
+    expect(await createAccount('u1', { db, now: NOW })).toMatchObject({
+      created: false,
+      account: { plan: 'free' }
+    });
+  });
+
+  it('propagates any other Firestore error', async () => {
+    create.mockRejectedValue(Object.assign(new Error('unavailable'), { code: 14 }));
+    await expect(createAccount('u1', { db, now: NOW })).rejects.toThrow('unavailable');
   });
 });

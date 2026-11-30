@@ -147,3 +147,37 @@ export const getAccount = async (
   accountCache.set(uid, { account, expires: now + ACCOUNT_TTL_MS });
   return account;
 };
+
+// gRPC ALREADY_EXISTS, which firebase-admin reports for create() on an existing doc
+const ALREADY_EXISTS = 6;
+
+/**
+ * Create `uid`'s developer account on the free plan if it has none (design D6). Idempotent: an
+ * existing account is returned unchanged, so a retried sign-up can't reset a paid plan.
+ */
+export const createAccount = async (
+  uid: string,
+  { db = useAdminFirestore(), now = Date.now() }: { db?: Firestore; now?: number } = {}
+): Promise<{ account: ApiAccount; created: boolean }> => {
+  const fresh = {
+    plan: 'free' as const,
+    createdAt: new Date(now).toISOString(),
+    activeKeyCount: 0,
+    stripeCustomerId: null,
+    subscriptionId: null,
+    status: null
+  };
+  try {
+    await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).create(fresh);
+    forgetAccount(uid);
+    return { account: toAccount(uid, fresh), created: true };
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== ALREADY_EXISTS) {
+      throw error;
+    }
+    forgetAccount(uid);
+    const existing = await getAccount(uid, { db, now });
+    // it existed a moment ago; only a concurrent deletion could empty it
+    return { account: existing ?? toAccount(uid, fresh), created: false };
+  }
+};
