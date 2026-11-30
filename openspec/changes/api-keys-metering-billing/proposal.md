@@ -26,11 +26,11 @@ Today none of this exists. The only rate limiter is in-memory and per-instance (
 - **Accounts and plans:**
   - Self-serve email/password sign-up on the developer portal, with email verification required before key creation.
   - Plan state lives in a server-only `api_accounts/{uid}` collection.
-  - Plans (decided 2026-11-30, design D4): **Free** (500 requests/month, hard cap, no card); **Hobby** at three levels (£5 / 5k, £10 / 15k, £15 / 30k, 1 key); **Team** at three levels (£25 / 50k, £45 / 100k, £95 / 250k, 5 keys); overage at £1 per 1,000 through a **Stripe Billing Meter**; **Enterprise** unlimited, by contact, set by hand. Plan quotas and Stripe price lookup keys are config.
+  - Plans (decided 2026-11-30, design D4): **Free** (500 requests/month, hard cap, no card); **Hobby** at three levels (£5 / 5k, £10 / 15k, £15 / 30k, 1 key); **Team** at three levels (£20 / 50k, £30 / 100k, £50 / 250k, 5 keys); overage at £1 per 1,000 through a **Stripe Billing Meter** that receives only the requests over a level's allowance; **Enterprise** unlimited, by contact, set by hand. Plan quotas and Stripe price lookup keys are config.
 - **Metering:**
   - Every **2xx** counts as one billable request; 4xx, 5xx and 429 are free.
   - Counters live in **Upstash Redis via the Vercel Marketplace**, with a durable Firestore fallback if Redis is unreachable.
-  - An hourly cron reports per-account usage deltas to Stripe meter events with idempotent identifiers.
+  - An hourly cron reports each Hobby and Team account's new overage to Stripe meter events with idempotent identifiers.
 - **Rate limiting:** a per-key requests-per-second window in Redis. If Redis is down, an in-memory per-instance limiter applies (fail-open, logged).
 - **Portal** (`developer` layout from `site-separation`): landing, pricing, docs (rendered from `public/benchmarkmyrole-openapi.json`), sign-up/login, dashboard (keys, usage, plan, upgrade via Checkout, manage via Billing Portal), and a playground that calls the API through a server proxy, so keys never sit in the browser.
 - **Stripe webhook:** handles API checkout/subscription events (`metadata.product = 'bmr_api'`) in their own branch. Territory branches are untouched.

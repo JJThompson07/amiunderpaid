@@ -1,13 +1,20 @@
 ## 1. Pre-flight (decisions and real infrastructure state)
 
 - [x] 1.1 **User decision:** plans, prices, included requests, overage and requests/second. Record them in design.md D4. Implementation of `plans.ts` waits on this.
-  - 2026-11-30: Free (500/month, 2 rps, hard cap); Hobby £5/5k, £10/15k, £15/30k (5 rps); Team £25/50k, £45/100k, £95/250k (20 rps); overage £1 per 1,000 on Hobby and Team; Enterprise unlimited, "Contact us", 50 rps, set by hand. Key limits (1 Free/Hobby, 5 Team, 20 Enterprise) per the user's "hobby is one key"; Free and Enterprise key counts are defaults. Live market data is in no plan. Recorded in D4; the proposal and the `api-keys` / `api-metering-billing` specs were updated to match (old `starter`/`pro` and the flat 5-key limit replaced, a level-change requirement added).
+  - 2026-11-30: Free (500/month, 2 rps, hard cap); Hobby £5/5k, £10/15k, £15/30k (5 rps); Team £20/50k, £30/100k, £50/250k (20 rps; first decided as £25/£45/£95, re-priced the same day); overage £1 per 1,000 on Hobby and Team; Enterprise unlimited, "Contact us", 50 rps, set by hand. Key limits (1 Free/Hobby, 5 Team, 20 Enterprise) per the user's "hobby is one key"; Free and Enterprise key counts are defaults. Live market data is in no plan. Recorded in D4; the proposal and the `api-keys` / `api-metering-billing` specs were updated to match (old `starter`/`pro` and the flat 5-key limit replaced, a level-change requirement added).
 - [x] 1.2 Confirm `site-separation`, `server-side-mca-engine`, `uk-geo-economics-ingestion` and `reed-percentiles-and-geo-cascade` are merged: `shared/utils/hostRouting.ts`, `server/utils/engine/`, `server/utils/economics.ts` and `server/utils/liveCascade.ts` exist.
-- [ ] 1.3 Stripe, test mode, run read-only:
+- [x] 1.3 Stripe, test mode (throwaway objects, cleaned up):
   - Confirm `billing.meterEvents.create` accepts `identifier` and rejects a duplicate on the pinned `2026-03-25.dahlia` version, using a throwaway meter that's deactivated afterwards.
   - Confirm `billing_portal.configurations.list` returns a usable default.
   - With a test clock, a throwaway customer and subscription on two graduated metered prices: send meter events, swap the base and metered items mid-period with `subscriptions.update`, advance the clock past the period end, and record how the invoice bills the usage before and after the swap. Clean up the customer, clock and meter afterwards.
   - Record both results in design.md D5/D6.
+  - 2026-11-30, temp script (deleted), key checked to be test-mode first:
+    - **Dedup works:** a second `meterEvents.create` with the same `identifier` gets a 400 "An event already exists with identifier …".
+    - **No Billing Portal configuration exists** in test mode (`configurations.list` → `[]`). The setup script (6.1) now creates one.
+    - **Swapping the metered item mid-period loses usage.** 7,000 requests then a 5k → 15k swap then 3,000 more: the invoice billed the old metered item at qty **0** and the new one at 3,000. The 2,000 over the 5k allowance were never billed. The base swap prorated correctly (−£3.33 / +£6.67).
+    - With a test clock, meter event timestamps must be at or before the clock's time (+5 min), not real time.
+    - User decision the same day: one shared overage price, with only overage reported (D4, D5 rewritten; D2 step 8 simplified). Team re-priced to £20/£30/£50.
+    - Leftovers: the throwaway meters are deactivated (meters can't be deleted), the prices and product archived, and the clocks deleted with their customers.
 - [ ] 1.4 Verify every 2026-27 rate the `takeHomePay` table needs on gov.uk and record each source URL:
   - rUK and Scottish income tax bands and rates
   - personal allowance and taper
@@ -35,7 +42,7 @@
   - Tests: format and entropy length, a hash that's stable and pepper-dependent, the limit, revocation (including a duplicate revoke leaving the count unchanged and an immediate local 401 after revoke), the cache TTLs, both caches staying at their cap under a flood of distinct invalid keys, and that the raw key never appears in any Firestore write.
 - [ ] 3.4 `server/utils/api/plans.ts`: `PLANS` (the eight levels in design D4, with `maxKeys`, `monthlyIncluded: null` for Enterprise) and `getAccount(uid)` with a 60s cache (+ tests). `createKey` in 3.3 uses the plan's `maxKeys`.
 - [ ] 3.5 `server/utils/api/rateLimit.ts`: Redis per-second window, in-memory fallback on error (+ tests: under, over, Redis error).
-- [ ] 3.6 `server/utils/api/metering.ts`: `checkQuota`, `recordBillable` (one pipeline: INCR month + hour, `SADD active:{H}`, each with `EXPIRE … NX` TTLs per design D2; Firestore `api_usage_fallback` increment on Redis error), `readUsage` (+ tests, including asserting every written key gets a TTL).
+- [ ] 3.6 `server/utils/api/metering.ts`: `checkQuota`, `recordBillable` (one pipeline: INCR month with `EXPIRE … NX` per design D2; Firestore `api_usage_fallback/{uid}_{YYYY-MM}` increment on Redis error), `readUsage` (Redis + fallback doc) (+ tests, including asserting every written key gets a TTL).
 - [ ] 3.7 `server/utils/api/envelope.ts`: `ok(data, meta)`, `fail(code, status, details?)` and the request-id generator (+ tests: shape, and messages never contain provider names).
 - [ ] 3.8 `server/utils/api/auth.ts`: `withApi(handler)` running pipeline steps 1–9 of design D2.
   - Tests: every 401 path, 429 rate and quota, free vs paid quota behaviour, the safety ceiling (alert sent), only 2xx metered, headers set, and the raw key never passed to `console.*`.
@@ -62,14 +69,14 @@
 
 ## 6. Stripe
 
-- [ ] 6.1 `scripts/stripe-setup-api-billing.ts`: idempotently create the meter, products and prices (base + tiered metered with the first N at 0) by lookup key, for whichever mode the key is in, and print the created ids. Run it in **test** mode and record the output in the PR.
-- [ ] 6.2 `server/api/developer/checkout.post.ts`: gated by `apiCheckoutEnabled` (403 if false). Subscription Checkout with lookup-key prices, `metadata` and `subscription_data.metadata` = `{ product: 'bmr_api', uid, plan }`, reusing or creating the customer (+ tests).
-- [ ] 6.3 `server/api/developer/billing-portal.post.ts` (+ tests).
-- [ ] 6.3a `server/api/developer/change-level.post.ts`: token-verified; Hobby/Team only; swaps the base and metered items with `subscriptions.update` per design D4 and task 1.3's result, and updates `api_accounts/{uid}.plan` on the webhook rather than optimistically (+ tests: up, down, Hobby → Team, Free or Enterprise refused, an unknown level 400).
+- [ ] 6.1 `scripts/stripe-setup-api-billing.ts`: idempotently create the meter, the Hobby and Team products, the six base prices and the one shared £0.001/unit overage price (design D4) by lookup key, and the Billing Portal configuration (by `metadata.product`, subscription update off), for whichever mode the key is in, and print the created ids. Run it in **test** mode and record the output in the PR.
+- [ ] 6.2 `server/api/developer/checkout.post.ts`: gated by `apiCheckoutEnabled` (403 if false). Subscription Checkout with the level's base price and the overage price (by lookup key), Free accounts only, `metadata` and `subscription_data.metadata` = `{ product: 'bmr_api', uid, plan }`, reusing or creating the customer (+ tests).
+- [ ] 6.3 `server/api/developer/billing-portal.post.ts`, using the `bmr_api` portal configuration from 6.1 (+ tests).
+- [ ] 6.3a `server/api/developer/change-level.post.ts`: token-verified; Hobby/Team only; swaps only the base item with `subscriptions.update` (prorations), leaving the overage item, per design D4, and updates `api_accounts/{uid}.plan` on the webhook rather than optimistically (+ tests: up, down, Hobby → Team, Free or Enterprise refused, an unknown level 400).
 - [ ] 6.4 `server/api/stripe/webhook.post.ts`: an API branch first for `checkout.session.completed` / `customer.subscription.updated` / `customer.subscription.deleted` with `product === 'bmr_api'`, inside the existing dedup.
   - Tests: each event, territory events don't touch `api_accounts`, API events don't touch territory collections, and duplicate events are ignored.
-- [ ] 6.5 `server/api/cron/report-usage.get.ts` per design D5: `CRON_SECRET` via `verifyCronSecret` (from `uk-geo-economics-ingestion`), `SMEMBERS active:{H}` + `MGET` plus Firestore fallback merge (no `SCAN`), meter events with identifiers, fallback docs deleted only after a successful report, 24h catch-up, per-account failure isolation, failure-only email.
-  - Tests: one hour reported, a duplicate run, a failed account retried next run (its fallback doc kept), free accounts skipped, the fallback merged then deleted.
+- [ ] 6.5 `server/api/cron/report-usage.get.ts` per design D5: `CRON_SECRET` via `verifyCronSecret` (from `uk-geo-economics-ingestion`), Hobby/Team accounts query + one `MGET` of month counters plus the fallback doc, overage delta reported with `${uid}-${M}-${overage}` identifiers, `pendingOverage`/`reportedOverage` per D5, the previous month for 48h, fallback docs deleted once their month closes, per-account failure isolation, failure-only email.
+  - Tests: under the allowance sends nothing; over it sends the delta; a second run on the same count sends nothing; a duplicate rejection counts as success; a crash after the Stripe call (pending set) re-sends the same identifier; an upgrade making delta negative sends nothing; the previous month reported within 48h and not after; Free and Enterprise skipped; one account's failure doesn't stop the rest; fallback usage included.
 - [ ] 6.6 `vercel.json`: `{ "path": "/api/cron/report-usage", "schedule": "5 * * * *" }`.
 
 ## 7. Developer portal UI

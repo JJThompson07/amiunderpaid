@@ -32,14 +32,19 @@ The Free plan (500 requests a month) MUST be hard-capped at its monthly included
 - **WHEN** a paid account exceeds its included requests
 - **THEN** requests keep succeeding and the excess is billed as overage
 
-### Requirement: Exactly-once usage reporting to Stripe
+### Requirement: Exactly-once overage reporting to Stripe
 
-Usage for Hobby and Team accounts SHALL be reported to a Stripe billing meter hourly, with an idempotency identifier derived from the account and hour, so that retried or overlapping reporting runs never bill the same hour twice. An hour whose reporting failed SHALL be retried by subsequent runs for at least 24 hours.
+For Hobby and Team accounts, the requests over the level's monthly allowance (UTC calendar month) SHALL be reported to a Stripe billing meter hourly, as the increase since the last report, with an idempotency identifier derived from the account, month and cumulative overage, so that retried or overlapping reporting runs never bill the same requests twice. A month's overage SHALL still be reported for 48 hours after the month ends, and a run that failed for an account SHALL be retried by the next run.
 
-#### Scenario: Cron runs twice for the same hour
+#### Scenario: Cron runs twice on the same count
 
-- **WHEN** the reporting job runs twice for hour `2026-12-01T10`
-- **THEN** Stripe records that hour's usage once
+- **WHEN** a `hobby_5k` account has used 7,000 requests in December and the reporting job runs twice before any more arrive
+- **THEN** Stripe records 2,000 overage units for December, once
+
+#### Scenario: Within the allowance
+
+- **WHEN** a `team_50k` account has used 30,000 requests this month
+- **THEN** nothing is sent to Stripe for it
 
 ### Requirement: Subscription state follows Stripe
 
@@ -57,4 +62,4 @@ A Hobby or Team account SHALL be able to move to another Hobby or Team level fro
 #### Scenario: Moving up a level mid-month
 
 - **WHEN** a `hobby_5k` account that has used 7,000 requests moves to `hobby_15k`
-- **THEN** its included allowance becomes 15,000 for the rest of the month, and Stripe bills the period's usage against the subscription's prices as verified in pre-flight task 1.3
+- **THEN** only the base price changes, its allowance becomes 15,000 for the whole month so no further overage is reported until it passes 15,000, and the 2,000 overage already reported stays billed
