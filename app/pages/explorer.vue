@@ -131,6 +131,13 @@ watch(roleInput, (label) => {
   }
 });
 
+// "Show all roles" (or Back) drops the soc: clear the picker so the same role can be picked again
+watch(soc, (code) => {
+  if (!code) {
+    roleInput.value = '';
+  }
+});
+
 const formatPay = (value: number): string =>
   new Intl.NumberFormat('en-GB', {
     style: 'currency',
