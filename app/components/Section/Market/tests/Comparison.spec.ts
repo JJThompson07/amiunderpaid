@@ -5,7 +5,7 @@ import { mount } from '@vue/test-utils';
 vi.stubGlobal('ref', ref);
 vi.stubGlobal('useAnalytics', () => ({ trackDistribution: vi.fn() }));
 
-const Comparison = (await import('../Comparison.vue')).default;
+const comparison = (await import('../Comparison.vue')).default;
 
 // Echoes the key and its params, so the tests check what the template asks i18n for
 const $t = (key: string, params?: unknown): string =>
@@ -24,7 +24,7 @@ const baseProps = {
 };
 
 const mountWith = (props: Record<string, unknown>): ReturnType<typeof mount> =>
-  mount(Comparison, {
+  mount(comparison, {
     props: { ...baseProps, ...props },
     global: {
       mocks: { $t },
