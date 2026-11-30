@@ -211,6 +211,43 @@ describe('useJobs', () => {
     expect(composable.histogramTotalCount.value).toBe(15);
   });
 
+  it("prefers the engine live tier's mean and count, so a widened tier stays consistent", () => {
+    const composable = useJobs();
+    composable.jobsData.value = { mean: 24000, count: 2, results: [], provider: 'reed' };
+    composable.distributionData.value = {
+      histogram: { 50000: 38 },
+      mean: 50000,
+      count: 38,
+      provider: 'reed'
+    };
+
+    expect(composable.meanSalary.value).toBe(50000);
+    expect(composable.jobsCount.value).toBe(38);
+    expect(composable.hasJobsData.value).toBe(true);
+  });
+
+  it('shows a widened live tier even when the town itself has no listings', () => {
+    const composable = useJobs();
+    composable.jobsData.value = { mean: 0, count: 0, results: [], provider: 'reed' };
+    composable.distributionData.value = {
+      histogram: { 50000: 38 },
+      mean: 50000,
+      count: 38,
+      provider: 'reed'
+    };
+
+    expect(composable.hasJobsData.value).toBe(true);
+  });
+
+  it('falls back to the listings when the live tier has no mean or count', () => {
+    const composable = useJobs();
+    composable.jobsData.value = { mean: 41000, count: 6, results: [], provider: 'reed' };
+    composable.distributionData.value = { histogram: { 40000: 6 }, provider: 'reed' };
+
+    expect(composable.meanSalary.value).toBe(41000);
+    expect(composable.jobsCount.value).toBe(6);
+  });
+
   it('has empty histogram figures without distributionData', () => {
     const composable = useJobs();
     composable.distributionData.value = null;

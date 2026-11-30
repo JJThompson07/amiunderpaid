@@ -7,6 +7,8 @@ import {
   calculatePercentile,
   calculateRegionalModifier,
   filterSanitySalaries,
+  salaryPercentiles,
+  sortedQuantile,
   trimSalaryOutliersIqr
 } from '../math';
 import type { PercentileData } from '../types';
@@ -195,5 +197,35 @@ describe('Math Engine: trimSalaryOutliersIqr', () => {
   it('Scenario 3: Keeps a tight, non-skewed sample fully intact', () => {
     const salaries = [70000, 72000, 75000, 78000, 80000];
     expect(trimSalaryOutliersIqr(salaries)).toEqual(salaries);
+  });
+});
+
+describe('Math Engine: sortedQuantile', () => {
+  it('interpolates linearly between neighbours', () => {
+    expect(sortedQuantile([10, 20, 30, 40], 0.5)).toBe(25);
+    expect(sortedQuantile([10, 20, 30, 40], 0)).toBe(10);
+    expect(sortedQuantile([10, 20, 30, 40], 1)).toBe(40);
+  });
+
+  it('returns the only value of a one-item array', () => {
+    expect(sortedQuantile([7], 0.9)).toBe(7);
+  });
+});
+
+describe('Math Engine: salaryPercentiles', () => {
+  it('gives rounded p10–p90 from an unsorted sample', () => {
+    expect(salaryPercentiles([60000, 40000, 50000, 45000, 55000])).toEqual({
+      p10: 42000,
+      p25: 45000,
+      p50: 50000,
+      p75: 55000,
+      p90: 58000
+    });
+    expect(salaryPercentiles([10001, 10002, 10003, 10004, 10006])?.p90).toBe(10005);
+  });
+
+  it('is null below 5 salaries', () => {
+    expect(salaryPercentiles([1, 2, 3, 4])).toBeNull();
+    expect(salaryPercentiles([])).toBeNull();
   });
 });

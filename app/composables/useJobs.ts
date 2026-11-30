@@ -78,8 +78,16 @@ export const useJobs = (): UseJobsReturn => {
     () => 'reed'
   );
 
-  const meanSalary = computed<number>(() => jobsData.value?.mean || 0);
-  const jobsCount = computed<number>(() => jobsData.value?.count || 0);
+  // On the salary page distributionData is the benchmark engine's live tier, which can be widened
+  // to a region's or the national listings when the town has too few (reed-percentiles-and-geo-
+  // cascade, design D4). Its mean and count then describe the histogram the page shows and scores
+  // with, so they win over the town's own listings. The jobs page clears it, so it uses jobsData.
+  const meanSalary = computed<number>(
+    () => distributionData.value?.mean ?? jobsData.value?.mean ?? 0
+  );
+  const jobsCount = computed<number>(
+    () => distributionData.value?.count ?? jobsData.value?.count ?? 0
+  );
   const histogramData = computed<HistogramData>(() => distributionData.value?.histogram || {});
 
   const histogramBuckets = computed<HistogramBucket[]>(() =>
@@ -113,7 +121,7 @@ export const useJobs = (): UseJobsReturn => {
     () => histogramBuckets.value.length > 0 && histogramTotalCount.value > 0
   );
   const hasJobsData = computed<boolean>(
-    () => jobsData.value !== null && jobsData.value !== undefined && jobsCount.value > 0
+    () => (!!jobsData.value || !!distributionData.value) && jobsCount.value > 0
   );
   const similarJobsData = computed<JobListing[]>(() => jobsData.value?.similarResults || []);
   const hasSimilarJobsData = computed<boolean>(() => similarJobsData.value.length > 0);

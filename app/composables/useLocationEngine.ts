@@ -4,7 +4,9 @@ import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
-import type { RegionalBasis } from '~~/server/utils/engine/types';
+import type { LiveTier, RegionalBasis } from '~~/server/utils/engine/types';
+import type { LiveBasis } from '~~/server/utils/liveCascade';
+import type { SalaryPercentiles } from '~~/shared/utils/math';
 import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
 
 // The shape of an ambiguity-modal selection: an Algolia job-title hit resolved
@@ -47,6 +49,14 @@ export type UseLocationEngineReturn = {
   regionalData: ComputedRef<SalaryBenchmark | null>;
   /** UK only: how the regional occupation figure was derived; null for the USA or no data. */
   regionalBasis: ComputedRef<RegionalBasis | null>;
+  /** The live tier's p10–p90, or null when it has fewer than 5 salaries or there's no live tier. */
+  livePercentiles: ComputedRef<SalaryPercentiles | null>;
+  /** How many salaries the live tier comes from; null when unknown or no live tier. */
+  liveSampleSize: ComputedRef<number | null>;
+  /** Which search the live tier comes from (UK can widen to its region or nationally). */
+  liveBasis: ComputedRef<LiveBasis | null>;
+  /** True when the live tier is older cached data served because the Reed budget was low. */
+  liveStale: ComputedRef<boolean>;
   jobListings: ComputedRef<JobListing[]>;
   isAdminVerified: ComputedRef<boolean>;
   histogramBuckets: ReturnType<typeof useJobs>['histogramBuckets'];
@@ -176,14 +186,26 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
             ]
           : [];
 
-        return { baselines: engine.baselines, basis: engine.basis ?? null };
+        const live: LiveTier | null = engine.live;
+        return {
+          baselines: engine.baselines,
+          basis: engine.basis ?? null,
+          live: live
+            ? {
+                percentiles: live.percentiles ?? null,
+                sampleSize: live.sampleSize ?? null,
+                basis: live.basis ?? 'exact',
+                stale: live.stale === true
+              }
+            : null
+        };
       } catch {
         market.distributionData.value = null;
         marketData.matchedIdCode.value = undefined;
         marketData.matchedTitle.value = '';
         marketData.isGenericFallback.value = false;
         marketData.ambiguousMatches.value = [];
-        return { baselines: null, basis: null };
+        return { baselines: null, basis: null, live: null };
       } finally {
         marketData.resolving.value = false;
       }
@@ -194,6 +216,10 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   // 5. The Bridge Computeds
   const baselines = computed(() => pageData.value?.baselines ?? null);
   const regionalBasis = computed<RegionalBasis | null>(() => pageData.value?.basis ?? null);
+  const livePercentiles = computed(() => pageData.value?.live?.percentiles ?? null);
+  const liveSampleSize = computed(() => pageData.value?.live?.sampleSize ?? null);
+  const liveBasis = computed(() => pageData.value?.live?.basis ?? null);
+  const liveStale = computed(() => pageData.value?.live?.stale ?? false);
   const marketAverage = computed<number>(
     () => baselines.value?.microNational?.mean || baselines.value?.microNational?.p50 || 0
   );
@@ -399,6 +425,10 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     marketHigh,
     regionalData,
     regionalBasis,
+    livePercentiles,
+    liveSampleSize,
+    liveBasis,
+    liveStale,
     jobListings,
     isAdminVerified,
     histogramBuckets: market.histogramBuckets,

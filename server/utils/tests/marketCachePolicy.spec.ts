@@ -100,4 +100,16 @@ describe('isServableMarketCacheDoc', () => {
       isServableMarketCacheDoc(doc('reed', { expiresAt: at(Date.now() + 60_000) }), 'gb')
     ).toBe(true);
   });
+
+  it('serves an expired doc only with allowExpired, still checking the provider', () => {
+    const expired = doc('reed', { expiresAt: at(NOW - 1) });
+
+    expect(isServableMarketCacheDoc(expired, 'gb', { now: NOW, allowExpired: true })).toBe(true);
+    expect(
+      isServableMarketCacheDoc(doc('adzuna', { expiresAt: at(NOW - 1) }), 'gb', {
+        now: NOW,
+        allowExpired: true
+      })
+    ).toBe(false);
+  });
 });

@@ -165,6 +165,12 @@ export default defineNuxtConfig({
     // empty responses. Override with NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS / _FALLBACK_TTL_HOURS.
     liveCachePrimaryTtlDays: Number(process.env.NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS) || 7,
     liveCacheFallbackTtlHours: Number(process.env.NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS) || 24,
+    // Reed call budget (openspec reed-percentiles-and-geo-cascade, design D3). Reed publishes no
+    // Jobseeker quota, so these are our own caps, counted per UTC day and month in provider_usage.
+    reedDailyCallCap: Number(process.env.NUXT_REED_DAILY_CALL_CAP) || 1000,
+    reedMonthlyCallCap: Number(process.env.NUXT_REED_MONTHLY_CALL_CAP) || 30000,
+    reedCallReserve: Number(process.env.NUXT_REED_CALL_RESERVE ?? 50),
+    reedPrewarmCallBudget: Number(process.env.NUXT_REED_PREWARM_CALL_BUDGET ?? 300),
     algoliaApplicationId: process.env.ALGOLIA_APPLICATION_ID,
     // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
     // it never needs the admin key)

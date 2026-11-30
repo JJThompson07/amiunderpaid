@@ -99,4 +99,64 @@ describe('buildTieredJobResponse', () => {
     // Both retained under the £15k GB floor.
     expect(resultGb.mean).toBe(35500);
   });
+
+  describe('percentiles and sampleSize', () => {
+    const atSalaries = (salaries: number[]): JobListing[] =>
+      salaries.map((salary, i) => buildJob({ id: i + 1, salary_min: salary, salary_max: salary }));
+
+    it('interpolates p10–p90 linearly over the trimmed sample', () => {
+      const result = buildTieredJobResponse(
+        atSalaries([60000, 40000, 50000]),
+        atSalaries([45000, 55000]).map((job, i) => ({ ...job, id: 10 + i })),
+        'Developer',
+        'full-time',
+        'gb',
+        'reed'
+      );
+
+      expect(result.sampleSize).toBe(5);
+      expect(result.percentiles).toEqual({
+        p10: 42000,
+        p25: 45000,
+        p50: 50000,
+        p75: 55000,
+        p90: 58000
+      });
+    });
+
+    it('excludes salaries the IQR trim removes', () => {
+      const result = buildTieredJobResponse(
+        atSalaries([50000, 55000, 60000, 62000, 65000, 900000]),
+        [],
+        'Developer',
+        'full-time',
+        'gb',
+        'reed'
+      );
+
+      expect(result.sampleSize).toBe(5);
+      expect(result.percentiles?.p90).toBeLessThan(65001);
+    });
+
+    it('gives null percentiles below 5 salaries, with the true sample size', () => {
+      const result = buildTieredJobResponse(
+        atSalaries([40000, 50000, 60000]),
+        [],
+        'Developer',
+        'full-time',
+        'gb',
+        'reed'
+      );
+
+      expect(result.percentiles).toBeNull();
+      expect(result.sampleSize).toBe(3);
+    });
+
+    it('gives null percentiles and a zero sample for no salaries', () => {
+      const result = buildTieredJobResponse([], [], 'Developer', 'full-time', 'gb', 'reed');
+
+      expect(result.percentiles).toBeNull();
+      expect(result.sampleSize).toBe(0);
+    });
+  });
 });

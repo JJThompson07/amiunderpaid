@@ -77,6 +77,8 @@ service cloud.firestore {
     match /market_distribution_cache/{id}         { allow read, write: if false; }
     match /industry_trends/{id}                   { allow read, write: if false; }
     match /industry_trends_meta/{id}              { allow read, write: if false; }
+    // Reed call counter (openspec reed-percentiles-and-geo-cascade): server-only
+    match /provider_usage/{id}                    { allow read, write: if false; }
     // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
     match /adzuna_categories/{id}                 { allow read, write: if false; }
     match /adzuna_industry_trends/{id}            { allow read, write: if false; }

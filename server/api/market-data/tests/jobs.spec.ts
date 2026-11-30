@@ -18,15 +18,6 @@ vi.stubGlobal('createError', (err: Partial<H3Error>) => {
 });
 const getQueryMock = vi.fn();
 vi.stubGlobal('getQuery', getQueryMock);
-const getKeySpy = vi.fn();
-vi.stubGlobal(
-  'defineCachedFunction',
-  <T, O extends { getKey?: (...args: never[]) => string }>(fn: T, options?: O): T => {
-    getKeySpy(options?.getKey);
-    return fn;
-  }
-);
-
 const reedResponse = (count = 10): JobSearchResponse => ({
   mean: 50000,
   count,
@@ -43,13 +34,14 @@ const joobleResponse = (count = 20): JobSearchResponse => ({
 
 vi.mock('../../../utils/reed', () => ({ fetchReedData: vi.fn() }));
 vi.mock('../../../utils/jooble', () => ({ fetchJoobleData: vi.fn() }));
+vi.mock('../../../utils/providerQuota', () => ({ reserveReedCalls: vi.fn() }));
 
 const { fetchReedData } = await import('../../../utils/reed');
+const { reserveReedCalls } = await import('../../../utils/providerQuota');
 const { fetchJoobleData } = await import('../../../utils/jooble');
 const jobsHandler = (await import('../jobs')).default as unknown as (
   event: H3Event
 ) => Promise<JobSearchResponse & { gov_id_code?: string; is_admin_verified?: boolean }>;
-const getKey = getKeySpy.mock.calls[0]![0] as (...args: unknown[]) => string;
 
 const NOW = Date.now();
 const DAY = 86_400_000;
@@ -73,6 +65,7 @@ describe('market-data jobs endpoint', () => {
     mockConfig = {};
     vi.mocked(fetchReedData).mockResolvedValue(reedResponse());
     vi.mocked(fetchJoobleData).mockResolvedValue(joobleResponse());
+    vi.mocked(reserveReedCalls).mockResolvedValue(true);
     cacheDoc = {
       get: vi.fn().mockResolvedValue({ exists: false }),
       set: vi.fn().mockResolvedValue(undefined)
@@ -96,15 +89,6 @@ describe('market-data jobs endpoint', () => {
     expect(collectionSpy).toHaveBeenCalledWith('market_jobs_cache');
     expect(collectionSpy).not.toHaveBeenCalledWith(expect.stringContaining('adzuna'));
     expect(docSpy).toHaveBeenCalledWith('v2-gb-leeds-engineer-full-time-permanent');
-  });
-
-  it('keys the in-memory cache on the search parameters only', () => {
-    expect(getKey('us', 'nurse', 'ny', 'full-time', 'permanent', false, undefined, 'it-jobs')).toBe(
-      'nurse-ny-us-full-time-permanent-none-it-jobs'
-    );
-    expect(getKey('gb', 'nurse', '', 'full-time', 'permanent', false, 'reed', undefined)).toBe(
-      'nurse--gb-full-time-permanent-reed-none'
-    );
   });
 
   it('clears a location that is just the country name', async () => {
@@ -145,13 +129,15 @@ describe('market-data jobs endpoint', () => {
     ])('treats %s as a miss and refetches, keeping the admin match', async (_, data, extra) => {
       cached(data, { ...extra, gov_id_code: '2134', is_admin_verified: true });
 
-      await jobsHandler(event);
+      const res = await jobsHandler(event);
 
       expect(fetchReedData).toHaveBeenCalled();
-      expect(cacheDoc.set.mock.calls[0]![0]).toMatchObject({
-        gov_id_code: '2134',
-        is_admin_verified: true
-      });
+      expect(res).toMatchObject({ gov_id_code: '2134', is_admin_verified: true });
+      // A merge that leaves the admin fields out keeps them on the stored doc
+      const [written, options] = cacheDoc.set.mock.calls[0]!;
+      expect(options).toEqual({ merge: true });
+      expect(written).not.toHaveProperty('gov_id_code');
+      expect(written).not.toHaveProperty('is_admin_verified');
     });
 
     it('falls through to a live fetch when the cache read fails', async () => {
@@ -305,5 +291,72 @@ describe('market-data jobs endpoint', () => {
       expect(res.provider).toBe('jooble');
       expect(fetchJoobleData).toHaveBeenCalled();
     });
+  });
+
+  it('returns and stores percentiles and sampleSize; a legacy cached doc reads them as null', async () => {
+    const percentiles = { p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 };
+    vi.mocked(fetchReedData).mockResolvedValue({ ...reedResponse(), percentiles, sampleSize: 9 });
+
+    await expect(jobsHandler(event)).resolves.toMatchObject({ percentiles, sampleSize: 9 });
+    expect(cacheDoc.set.mock.calls[0]![0].data).toMatchObject({ percentiles, sampleSize: 9 });
+
+    cached(reedResponse(), { expiresAt: future });
+    await expect(jobsHandler(event)).resolves.toMatchObject({
+      percentiles: null,
+      sampleSize: null
+    });
+  });
+
+  describe('Reed quota guard', () => {
+    beforeEach(() => {
+      vi.mocked(reserveReedCalls).mockResolvedValue(false);
+    });
+
+    it('serves an expired entry as stale, leaving its expiry alone', async () => {
+      cached(reedResponse(3), { expiresAt: past, gov_id_code: '2134' });
+
+      const res = await jobsHandler(event);
+
+      expect(res).toMatchObject({ count: 3, stale: true, gov_id_code: '2134' });
+      expect(fetchReedData).not.toHaveBeenCalled();
+      expect(cacheDoc.set).not.toHaveBeenCalled();
+    });
+
+    it('returns no listings when nothing is cached', async () => {
+      const res = await jobsHandler(event);
+
+      expect(res).toMatchObject({
+        count: 0,
+        results: [],
+        provider: 'reed',
+        is_admin_verified: false
+      });
+      expect(res.stale).toBeUndefined();
+      expect(fetchReedData).not.toHaveBeenCalled();
+    });
+
+    it('does not serve a stale entry from the wrong provider', async () => {
+      cached(joobleResponse(3), { expiresAt: past });
+
+      await expect(jobsHandler(event)).resolves.toMatchObject({ count: 0 });
+    });
+  });
+
+  it('shares one Reed search between concurrent identical cold requests', async () => {
+    let release!: () => void;
+    vi.mocked(fetchReedData).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = (): void => resolve(reedResponse(4));
+        })
+    );
+
+    const both = Promise.all([jobsHandler(event), jobsHandler(event)]);
+    await vi.waitFor(() => expect(fetchReedData).toHaveBeenCalled());
+    release();
+
+    expect((await both).map((r) => r.count)).toEqual([4, 4]);
+    expect(fetchReedData).toHaveBeenCalledTimes(1);
+    expect(reserveReedCalls).toHaveBeenCalledTimes(1);
   });
 });

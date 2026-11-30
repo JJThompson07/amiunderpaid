@@ -189,6 +189,7 @@ describe('Firestore Security Rules', () => {
       'market_distribution_cache',
       'industry_trends',
       'industry_trends_meta',
+      'provider_usage',
       'adzuna_categories',
       'adzuna_industry_trends',
       'adzuna_jobs_cache',

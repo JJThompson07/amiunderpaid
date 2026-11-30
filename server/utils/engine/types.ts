@@ -3,6 +3,8 @@ import type { SocIndustry } from '~~/shared/utils/socIndustryMap';
 // the scorers' EngineContext in one place so the results page and the API can't drift apart.
 import type { BenchmarkResult, HistogramBucket, PercentileData } from '~~/shared/utils/types';
 import type { MarketDataProvider } from '~~/shared/utils/market-data';
+import type { LiveBasis } from '../liveCascade';
+import type { SalaryPercentiles } from '~~/shared/utils/math';
 
 export type EngineCountry = 'UK' | 'USA';
 
@@ -85,6 +87,18 @@ export type LiveTier = {
   count: number;
   /** Null when `/api/market-data/salary` returned no mean (e.g. a cached doc written before it did). */
   mean: number | null;
+  /** p10–p90 of the live sample; null below 5 salaries or for a doc written before they were stored. */
+  percentiles: SalaryPercentiles | null;
+  /** How many trimmed salaries the tier comes from; null for a doc written before it was stored. */
+  sampleSize: number | null;
+  /** True when served from an expired cache entry because the Reed budget was low. */
+  stale: boolean;
+  /**
+   * Which search the tier comes from (openspec reed-percentiles-and-geo-cascade, design D4): the
+   * exact location, a cached search for its region, or the cached national search scaled by the
+   * region's all-roles pay. Only UK searches with a location ever widen.
+   */
+  basis: LiveBasis;
 };
 
 export type EngineInput = ResolveRoleInput & {
