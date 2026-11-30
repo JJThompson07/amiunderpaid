@@ -18,15 +18,6 @@ vi.stubGlobal('createError', (err: Partial<H3Error>) => {
 });
 const getQueryMock = vi.fn();
 vi.stubGlobal('getQuery', getQueryMock);
-const getKeySpy = vi.fn();
-vi.stubGlobal(
-  'defineCachedFunction',
-  <T, O extends { getKey?: (...args: never[]) => string }>(fn: T, options?: O): T => {
-    getKeySpy(options?.getKey);
-    return fn;
-  }
-);
-
 const response = (provider: 'reed' | 'jooble', count = 10): JobSearchResponse => ({
   mean: provider === 'reed' ? 50000 : 100000,
   count,
@@ -38,20 +29,28 @@ const response = (provider: 'reed' | 'jooble', count = 10): JobSearchResponse =>
 
 vi.mock('../../../utils/reed', () => ({ fetchReedData: vi.fn() }));
 vi.mock('../../../utils/jooble', () => ({ fetchJoobleData: vi.fn() }));
+vi.mock('../../../utils/providerQuota', () => ({ reserveReedCalls: vi.fn() }));
 
 const { fetchReedData } = await import('../../../utils/reed');
 const { fetchJoobleData } = await import('../../../utils/jooble');
+const { reserveReedCalls } = await import('../../../utils/providerQuota');
 type SalaryResult = {
   histogram: Record<string, number>;
   mean: number;
   count: number;
   provider: string;
-  gov_id_code?: string | null;
+  percentiles: Record<string, number> | null;
+  sampleSize: number | null;
+  stale?: boolean;
 };
 const salaryHandler = (await import('../salary')).default as unknown as (
   event: H3Event
 ) => Promise<SalaryResult>;
-const getKey = getKeySpy.mock.calls[0]![0] as (...args: unknown[]) => string;
+const jobsHandler = (await import('../jobs')).default as unknown as (
+  event: H3Event
+) => Promise<{ count: number; provider: string }>;
+const NO_STATS = { percentiles: null, sampleSize: null };
+const PERCENTILES = { p10: 40000, p25: 45000, p50: 50000, p75: 55000, p90: 60000 };
 
 const NOW = Date.now();
 const DAY = 86_400_000;
@@ -78,6 +77,7 @@ describe('market-data salary endpoint', () => {
     mockConfig = {};
     vi.mocked(fetchReedData).mockResolvedValue(response('reed'));
     vi.mocked(fetchJoobleData).mockResolvedValue(response('jooble'));
+    vi.mocked(reserveReedCalls).mockResolvedValue(true);
     const emptyDoc = (): MockDoc => ({
       get: vi.fn().mockResolvedValue({ exists: false }),
       set: vi.fn().mockResolvedValue(undefined)
@@ -99,16 +99,10 @@ describe('market-data salary endpoint', () => {
   it('uses only the market_* collections', async () => {
     await salaryHandler(event);
 
-    expect(collectionSpy.mock.calls.map(([name]) => name).sort()).toEqual([
+    expect([...new Set(collectionSpy.mock.calls.map(([name]) => name))].sort()).toEqual([
       'market_distribution_cache',
       'market_jobs_cache'
     ]);
-  });
-
-  it('keys the in-memory cache on the search parameters only', () => {
-    expect(getKey('us', 'nurse', '', 'full-time', 'permanent', false, undefined, undefined)).toBe(
-      'nurse--us-full-time-permanent-none-none'
-    );
   });
 
   it('returns { histogram, mean, count, provider } from a live Reed call', async () => {
@@ -116,9 +110,34 @@ describe('market-data salary endpoint', () => {
 
     const res = await salaryHandler(event);
 
-    expect(res).toEqual({ histogram: { 50000: 10 }, mean: 50000, count: 10, provider: 'reed' });
+    expect(res).toEqual({
+      histogram: { 50000: 10 },
+      mean: 50000,
+      count: 10,
+      provider: 'reed',
+      ...NO_STATS
+    });
     expect(fetchReedData).toHaveBeenCalledWith('engineer', '', 'full-time', 'permanent', '');
+    expect(reserveReedCalls).toHaveBeenCalledWith(2);
     expect(savedExpiry()).toBeGreaterThan(NOW + 6 * DAY);
+  });
+
+  it('returns and caches percentiles and sampleSize in both live caches', async () => {
+    vi.mocked(fetchReedData).mockResolvedValue({
+      ...response('reed'),
+      percentiles: PERCENTILES,
+      sampleSize: 40
+    });
+
+    const res = await salaryHandler(event);
+
+    expect(res).toMatchObject({ percentiles: PERCENTILES, sampleSize: 40 });
+    expect(distributionDoc.set.mock.calls[0]![0].data).toMatchObject({
+      percentiles: PERCENTILES,
+      sampleSize: 40
+    });
+    expect(jobsDoc.set.mock.calls[0]![0].data).toMatchObject({ sampleSize: 40 });
+    expect(jobsDoc.set.mock.calls[0]![1]).toEqual({ merge: true });
   });
 
   it('fills a missing histogram, mean or count with empty values', async () => {
@@ -128,31 +147,29 @@ describe('market-data salary endpoint', () => {
       histogram: {},
       mean: 0,
       count: 0,
-      provider: 'reed'
+      provider: 'reed',
+      ...NO_STATS
     });
   });
 
   describe('distribution cache', () => {
-    it('serves a fresh doc that has mean and count', async () => {
+    it('serves a fresh doc that has mean and count, legacy stats reading as null', async () => {
       hit(distributionDoc, {
         data: { histogram: { 1: 1 }, mean: 1, count: 1, provider: 'reed' },
-        expiresAt: future,
-        gov_id_code: '2134'
+        expiresAt: future
       });
 
       const res = await salaryHandler(event);
 
-      expect(res).toMatchObject({ mean: 1, count: 1, gov_id_code: '2134' });
-      expect(fetchReedData).not.toHaveBeenCalled();
-    });
-
-    it('serves a gov_id_code of null when the doc has none', async () => {
-      hit(distributionDoc, {
-        data: { histogram: {}, mean: 0, count: 0, provider: 'reed' },
-        expiresAt: future
+      expect(res).toEqual({
+        histogram: { 1: 1 },
+        mean: 1,
+        count: 1,
+        provider: 'reed',
+        ...NO_STATS
       });
-
-      await expect(salaryHandler(event)).resolves.toMatchObject({ gov_id_code: null });
+      expect(fetchReedData).not.toHaveBeenCalled();
+      expect(reserveReedCalls).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -190,7 +207,8 @@ describe('market-data salary endpoint', () => {
           histogram: { 50000: 4 },
           mean: response(provider).mean,
           count: 4,
-          provider
+          provider,
+          ...NO_STATS
         });
         expect(fetchReedData).not.toHaveBeenCalled();
         expect(fetchJoobleData).not.toHaveBeenCalled();
@@ -205,7 +223,19 @@ describe('market-data salary endpoint', () => {
 
       expect(res.count).toBe(0);
       expect(fetchJoobleData).not.toHaveBeenCalled();
-      expect(savedExpiry()).toBeLessThan(NOW + DAY + 60_000);
+    });
+
+    it('serves whichever fresh doc expires later', async () => {
+      hit(distributionDoc, {
+        data: { histogram: {}, mean: 1, count: 1, provider: 'reed' },
+        expiresAt: future
+      });
+      hit(jobsDoc, {
+        data: response('reed', 3),
+        expiresAt: { toMillis: (): number => NOW + 2 * DAY }
+      });
+
+      await expect(salaryHandler(event)).resolves.toMatchObject({ count: 3 });
     });
 
     it.each([
@@ -313,5 +343,64 @@ describe('market-data salary endpoint', () => {
 
       await expect(salaryHandler(event)).resolves.toMatchObject({ provider: 'jooble' });
     });
+  });
+
+  describe('Reed quota guard', () => {
+    beforeEach(() => {
+      vi.mocked(reserveReedCalls).mockResolvedValue(false);
+    });
+
+    it('serves the newest expired doc as stale without calling Reed or touching expiry', async () => {
+      hit(distributionDoc, {
+        data: { histogram: { 1: 1 }, mean: 1, count: 1, provider: 'reed' },
+        expiresAt: past
+      });
+      hit(jobsDoc, {
+        data: response('reed', 7),
+        expiresAt: { toMillis: (): number => NOW - DAY }
+      });
+
+      const res = await salaryHandler(event);
+
+      expect(res).toMatchObject({ count: 1, stale: true });
+      expect(fetchReedData).not.toHaveBeenCalled();
+      expect(distributionDoc.set).not.toHaveBeenCalled();
+      expect(jobsDoc.set).not.toHaveBeenCalled();
+    });
+
+    it('503s with no cache at all, so the engine scores from ONS baselines', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await expect(salaryHandler(event)).rejects.toMatchObject({ statusCode: 503 });
+      expect(fetchReedData).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    it('is never consulted for the US', async () => {
+      getQueryMock.mockReturnValue({ title: 'Engineer', country: 'us' });
+
+      await expect(salaryHandler(event)).resolves.toMatchObject({ provider: 'jooble' });
+      expect(reserveReedCalls).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shares one Reed search between concurrent cold jobs and salary requests', async () => {
+    let release!: () => void;
+    vi.mocked(fetchReedData).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = (): void => resolve(response('reed', 5));
+        })
+    );
+
+    const both = Promise.all([jobsHandler(event), salaryHandler(event)]);
+    await vi.waitFor(() => expect(fetchReedData).toHaveBeenCalled());
+    release();
+    const [jobs, salary] = await both;
+
+    expect(fetchReedData).toHaveBeenCalledTimes(1);
+    expect(reserveReedCalls).toHaveBeenCalledTimes(1);
+    expect([jobs.count, salary.count]).toEqual([5, 5]);
   });
 });

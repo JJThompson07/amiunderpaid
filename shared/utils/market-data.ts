@@ -6,6 +6,8 @@
  * out of sync on what the API contract looks like.
  */
 
+import type { SalaryPercentiles } from './math';
+
 export type MarketDataProvider = 'reed' | 'jooble';
 
 /** Where each live provider's listings link back to, and the i18n key for its "By …" credit. */
@@ -56,6 +58,12 @@ export type JobSearchResponse = {
   similarResults?: JobListing[];
   provider: MarketDataProvider;
   histogram?: Record<number, number>;
+  /** p10–p90 of the trimmed salaries behind `mean`; null below 5 salaries or on a legacy cache doc. */
+  percentiles?: SalaryPercentiles | null;
+  /** How many trimmed salaries `mean`, `histogram` and `percentiles` come from. */
+  sampleSize?: number | null;
+  /** True when served from an expired cache entry because the provider quota was low. */
+  stale?: boolean;
 };
 
 /** Response shape for the /api/market-data/salary endpoint. */
@@ -66,6 +74,9 @@ export type SalaryDistributionResponse = {
   /** Number of listings behind the histogram. */
   count?: number;
   provider: MarketDataProvider;
+  percentiles?: SalaryPercentiles | null;
+  sampleSize?: number | null;
+  stale?: boolean;
 };
 
 /** A single job category entry returned by the categories endpoint. */

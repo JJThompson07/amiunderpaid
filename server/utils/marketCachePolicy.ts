@@ -44,12 +44,13 @@ export const marketCacheExpiry = (
  * A cached document is served only when it has an unexpired `expiresAt` and came from the
  * provider that serves its country today: never Adzuna, and only Reed for the UK.
  * `requireStats` (salary.ts) also rejects documents without a numeric `mean` and `count`, which
- * the benchmark engine's live percentile needs.
+ * the benchmark engine's live percentile needs. `allowExpired` skips only the expiry check, for
+ * serving stale data when the provider quota is low (reed-percentiles-and-geo-cascade, design D3).
  */
 export const isServableMarketCacheDoc = (
   doc: MarketCacheDoc | undefined,
   countryCode: string,
-  options: { requireStats?: boolean; now?: number } = {}
+  options: { requireStats?: boolean; now?: number; allowExpired?: boolean } = {}
 ): boolean => {
   const provider = doc?.data?.provider;
   if (!doc?.expiresAt || !provider || provider === 'adzuna') {
@@ -58,7 +59,7 @@ export const isServableMarketCacheDoc = (
   if (countryCode === 'gb' && provider !== 'reed') {
     return false;
   }
-  if ((options.now ?? Date.now()) >= doc.expiresAt.toMillis()) {
+  if (!options.allowExpired && (options.now ?? Date.now()) >= doc.expiresAt.toMillis()) {
     return false;
   }
   if (options.requireStats) {
