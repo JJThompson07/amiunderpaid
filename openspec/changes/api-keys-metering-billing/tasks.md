@@ -57,7 +57,7 @@
   - Tests: every 401 path, 429 rate and quota, free vs paid quota behaviour, the safety ceiling (alert sent), only 2xx metered, headers set, and the raw key never passed to `console.*`.
 - [x] 3.9 `shared/utils/takeHomePay.ts` per design D8 with the task 1.4 table.
   - Tests: `shared/utils/tests/takeHomePay.spec.ts`. Cover personal allowance boundaries, the taper (£100k–£125,140 range), each rUK and Scottish band edge, NI thresholds, each student loan plan, combined plans and zero/negative input.
-- [ ] 3.10 Extract the suggestion upsert from `server/api/market-data/update-match.post.ts` into `server/utils/suggestions.ts` `recordSuggestion({ term, code, title, country, source })` and use it there (+ tests).
+- [x] 3.10 Extract the suggestion upsert from `server/api/market-data/update-match.post.ts` into `server/utils/suggestions.ts` `recordSuggestion({ term, code, title, country, source })` and use it there (+ tests).
 
 ## 4. v1 endpoints
 
