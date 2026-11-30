@@ -198,7 +198,7 @@ describe('liveSearch', () => {
       });
     });
 
-    it('treats expired, statless, unreadable or missing docs as misses', async () => {
+    it('treats expired, stat-free, unreadable or missing docs as misses', async () => {
       const db = fakeDb({
         market_distribution_cache: {
           data: { histogram: {}, provider: 'reed' },

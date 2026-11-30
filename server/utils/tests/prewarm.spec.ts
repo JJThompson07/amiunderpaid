@@ -188,7 +188,7 @@ describe('prewarm', () => {
   it('carries on past a provider error, listing it redacted', async () => {
     history = [...times(2, uk('nurse')), uk('actuary')];
     refreshLiveEntry
-      .mockRejectedValueOnce(new Error('GET https://x/search?api_key=s3cret 500'))
+      .mockRejectedValueOnce(new Error('GET https://x/search?api_key=hunter2 500'))
       .mockResolvedValue({});
 
     const summary = await prewarm(300, { db, now: NOW });
@@ -196,7 +196,7 @@ describe('prewarm', () => {
     expect(summary).toMatchObject({ refreshed: 1, failed: 1, callsSpent: 4, stopped: 'done' });
     expect(summary.failures).toHaveLength(1);
     expect(summary.failures[0]).toMatch(/^nurse \/ UK: /);
-    expect(summary.failures[0]).not.toContain('s3cret');
+    expect(summary.failures[0]).not.toContain('hunter2');
   });
 
   it('lists at most 10 failures, including non-Error values', async () => {

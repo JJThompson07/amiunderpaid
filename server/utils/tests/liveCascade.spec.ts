@@ -153,7 +153,7 @@ describe('widenLive', () => {
   it.each([
     ['a US search', parseLiveSearch({ title: 'actuary', location: 'Boston', country: 'us' })],
     ['a national search', searchAt('')],
-    ['an unknown place', searchAt('Nowhereville')]
+    ['an unknown place', searchAt('Atlantis')]
   ])('does not widen %s', async (_, search) => {
     cacheAt('', stats(80));
 
