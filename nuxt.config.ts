@@ -21,6 +21,15 @@ const isDev = process.env.NODE_ENV !== 'production';
 const isE2E = process.env.E2E === 'true';
 const DAY_IN_S = 86400;
 
+// BenchmarkMyRole portal pages that depend on the signed-in Firebase user render on the client
+// only, like the recruiter and admin areas (openspec api-keys-metering-billing, section 7)
+const DEVELOPER_AUTH_ROUTE_RULES = {
+  '/dashboard': { ssr: false },
+  '/playground': { ssr: false },
+  '/login': { ssr: false },
+  '/signup': { ssr: false }
+};
+
 export default defineNuxtConfig({
   // Enable Nuxt 4 features and directory structure
   future: {
@@ -50,7 +59,8 @@ export default defineNuxtConfig({
       ? {
           // In E2E dev, we must disable SSR for protected routes to ensure Firebase auth stability
           '/recruiter/**': { ssr: false },
-          '/admin/**': { ssr: false }
+          '/admin/**': { ssr: false },
+          ...DEVELOPER_AUTH_ROUTE_RULES
         }
       : {
           '/salary/**': { swr: DAY_IN_S, ssr: true },
@@ -62,7 +72,8 @@ export default defineNuxtConfig({
           // header set in server/routes/sitemap.xml.ts.
           // Always disable SSR for highly dynamic, user-specific auth routes
           '/recruiter/**': { ssr: false },
-          '/admin/**': { ssr: false }
+          '/admin/**': { ssr: false },
+          ...DEVELOPER_AUTH_ROUTE_RULES
         },
 
   // Host routing runs at Vercel's edge, ahead of the ISR routes Nitro generates from swr:

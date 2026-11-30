@@ -100,15 +100,18 @@
 
 ## 7. Developer portal UI
 
-- [ ] 7.1 Extend i18n `developers.json` (en-GB and en-US) with landing, pricing, docs, sign-up/login, dashboard, playground, errors and email-verification copy (§6, no hardcoded strings).
-- [ ] 7.2 `app/pages/signup.vue` and `login.vue`: Firebase email/password, `sendEmailVerification`, then `POST /api/developer/account`. Use `useCurrentUser()` for reactivity (Golden Rule) and `useFirebaseAuth()` only for SDK calls.
-- [ ] 7.2a `app/middleware/developer.ts` (named route middleware, applied to `dashboard.vue` and `playground.vue`): `await getCurrentUser()` (same pattern as `app/middleware/recruiters.ts`, not `useCurrentUser()`, which is `undefined` before auth hydrates) and, if signed out, `navigateTo` the developer login with `redirect` set to the requested path. Redirected `/recruiter/*` visitors (from `recruiter-deprecation-and-regional-explorer`) land here. Covered by the 7.8 e2e: signed-out `/dashboard` → login.
-- [ ] 7.3 `app/pages/dashboard.vue`: keys list/create (show-once modal `ModalApiKeyCreated.vue`)/revoke, usage meter, plan card, upgrade (hidden when checkout is disabled) and billing portal button. Toasts via `useSystemToast`.
-- [ ] 7.4 `app/pages/docs.vue`, with renderer component `app/components/Developer/OpenApiOperation.vue`. If it carries real logic (parameter/schema flattening), add `app/components/Developer/tests/OpenApiOperation.spec.ts` (§8).
-- [ ] 7.5 `app/pages/playground.vue`: form for the 3 endpoints, JSON viewer, verify-email gate.
-- [ ] 7.6 `app/pages/pricing.vue`: driven by a public, non-secret plan summary from `GET /api/developer/plans` (+ test). Free, Hobby and Team show their levels and the overage rate; Enterprise shows "Contact us" (mailto support). Update the developer landing (`app/components/Developer/Landing.vue`, from `site-separation`) from "coming soon" to the launch landing. Every portal page sets `definePageMeta({ layout: 'developer' })`.
-- [ ] 7.7 New composable `app/composables/useDeveloperAccount.ts` (token fetch + developer endpoints) with `app/composables/tests/useDeveloperAccount.spec.ts`.
-- [ ] 7.8 e2e: `e2e/developer-portal.spec.ts` with **mocked** developer endpoints and Firebase (no live calls, §10). Decline the cookie banner and block GA/GTM. Cover sign-up → dashboard → create key (shown once) → revoke.
+- [x] 7.1 Extend i18n `developers.json` (en-GB and en-US) with landing, pricing, docs, sign-up/login, dashboard, playground, errors and email-verification copy (§6, no hardcoded strings).
+- [x] 7.2 `app/pages/signup.vue` and `login.vue`: Firebase email/password, `sendEmailVerification`, then `POST /api/developer/account`. Use `useCurrentUser()` for reactivity (Golden Rule) and `useFirebaseAuth()` only for SDK calls.
+  - _Note:_ both pages share `app/components/Developer/AuthForm.vue`; `?redirect=` is honoured only for same-site paths. `/dashboard`, `/playground`, `/login` and `/signup` are `ssr: false` in both `nuxt.config.ts` route-rule branches, like `/recruiter/**`.
+- [x] 7.2a `app/middleware/developer.ts` (named route middleware, applied to `dashboard.vue` and `playground.vue`): `await getCurrentUser()` (same pattern as `app/middleware/recruiters.ts`, not `useCurrentUser()`, which is `undefined` before auth hydrates) and, if signed out, `navigateTo` the developer login with `redirect` set to the requested path. Redirected `/recruiter/*` visitors (from `recruiter-deprecation-and-regional-explorer`) land here. Covered by the 7.8 e2e: signed-out `/dashboard` → login.
+- [x] 7.3 `app/pages/dashboard.vue`: keys list/create (show-once modal `ModalApiKeyCreated.vue`)/revoke, usage meter, plan card, upgrade (hidden when checkout is disabled) and billing portal button. Toasts via `useSystemToast`.
+- [x] 7.4 `app/pages/docs.vue`, with renderer component `app/components/Developer/OpenApiOperation.vue`. If it carries real logic (parameter/schema flattening), add `app/components/Developer/tests/OpenApiOperation.spec.ts` (§8).
+  - _Note:_ the flattening logic lives in `shared/utils/openapiDoc.ts` (tested in `shared/utils/tests/openapiDoc.spec.ts`, against the real OpenAPI document), so `OpenApiOperation.vue` is presentational and needs no test of its own.
+- [x] 7.5 `app/pages/playground.vue`: form for the 3 endpoints, JSON viewer, verify-email gate.
+- [x] 7.6 `app/pages/pricing.vue`: driven by a public, non-secret plan summary from `GET /api/developer/plans` (+ test). Free, Hobby and Team show their levels and the overage rate; Enterprise shows "Contact us" (mailto support). Update the developer landing (`app/components/Developer/Landing.vue`, from `site-separation`) from "coming soon" to the launch landing. Every portal page sets `definePageMeta({ layout: 'developer' })`.
+- [x] 7.7 New composable `app/composables/useDeveloperAccount.ts` (token fetch + developer endpoints) with `app/composables/tests/useDeveloperAccount.spec.ts`.
+- [x] 7.8 e2e: `e2e/developer-portal.spec.ts` with **mocked** developer endpoints and Firebase (no live calls, §10). Decline the cookie banner and block GA/GTM. Cover sign-up → dashboard → create key (shown once) → revoke.
+  - _Note:_ the developer layout has no cookie banner, so there is nothing to decline; GA/GTM are still blocked. The middleware is covered by signed-out `/playground` → `/login?redirect=…`. Passes in Chromium and Firefox.
 
 ## 8. Rollout
 
