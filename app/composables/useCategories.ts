@@ -1,5 +1,5 @@
 import type { Ref } from 'vue';
-import { INDUSTRIES } from '~~/shared/utils/industries';
+import { getIndustriesForCountry } from '~~/shared/utils/industries';
 
 /**
  * One industry per country it has an official series for, in the shape the old
@@ -13,10 +13,15 @@ export type CategoryEntry = {
   country: 'UK' | 'USA';
 };
 
-const CATEGORY_ENTRIES: CategoryEntry[] = INDUSTRIES.flatMap(({ tag, label, uk, us }) => [
-  ...(uk ? [{ id: `uk-${tag}`, tag, label, country: 'UK' as const }] : []),
-  ...(us ? [{ id: `usa-${tag}`, tag, label, country: 'USA' as const }] : [])
-]);
+const entriesFor = (country: CategoryEntry['country']): CategoryEntry[] =>
+  getIndustriesForCountry(country).map(({ tag, label }) => ({
+    id: `${country.toLowerCase()}-${tag}`,
+    tag,
+    label,
+    country
+  }));
+
+const CATEGORY_ENTRIES: CategoryEntry[] = [...entriesFor('UK'), ...entriesFor('USA')];
 
 export const useCategories = (): {
   categories: Ref<CategoryEntry[]>;
