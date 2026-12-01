@@ -172,7 +172,7 @@ export const applyApiBillingEvent = async (
   const awaitingPayment = isCheckout && event.data.object.payment_status === 'unpaid';
   // a failed read throws, so the webhook 500s and Stripe redelivers the event
   const latest =
-    subscriptionId && !awaitingPayment
+    uid && subscriptionId && !awaitingPayment
       ? await (client ?? getStripe()).subscriptions.retrieve(subscriptionId)
       : null;
   const update = latest ? fromSubscription(latest) : null;

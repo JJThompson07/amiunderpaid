@@ -307,7 +307,9 @@ describe('applyApiBillingEvent', () => {
       payment_status: 'paid',
       metadata: { product: 'bmr_api', plan: 'hobby_5k' }
     });
+    retrieve.mockClear();
     expect(await apply(noUid)).toBe('ignored');
+    expect(retrieve).not.toHaveBeenCalled();
     docs.clear();
     expect(await apply(checkout())).toBe('ignored');
   });
