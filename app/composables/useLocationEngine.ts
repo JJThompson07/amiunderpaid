@@ -113,7 +113,9 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const location = computed<string>(() =>
     route.params.location ? unslugify(route.params.location as string) : ''
   );
-  const userSalary = ref<number>(Number(route.query.compare) || 0);
+  // ?compare is visitor input: Infinity, a negative or a non-number would reach every salary card
+  const compare = Number(route.query.compare);
+  const userSalary = ref<number>(Number.isFinite(compare) && compare > 0 ? compare : 0);
   const searchTitle = ref<string>((route.query.q as string) || displayTitle.value);
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 

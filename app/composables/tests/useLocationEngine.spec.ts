@@ -631,6 +631,16 @@ describe('useLocationEngine', () => {
       expect(engine.mcaScore.value).toBeNull();
     });
 
+    it.each(['Infinity', '-50000', 'lots', ''])(
+      'ignores a ?compare of %j instead of using it as the salary',
+      async (compare) => {
+        mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
+        mockRoute.query = { compare };
+        const engine = await useLocationEngine();
+        expect(engine.userSalary.value).toBe(0);
+      }
+    );
+
     it('scores the UK with the regional all-roles median from the engine', async () => {
       mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
       mockRoute.query = { compare: '45000' };
