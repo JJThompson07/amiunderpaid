@@ -144,6 +144,20 @@ describe('engine baselines', () => {
       expect(result.macroRegional?.p50).toBe(41500);
     });
 
+    it.each(['BT1 1AA', 'bt1'])(
+      'falls back to Northern Ireland, which is no GB region, for %s',
+      async (input) => {
+        rows = [
+          ukNational(2026, 40911),
+          { ...ukRegionalAll('northern ireland', 2026, 36000), id_code: 'N92000002' }
+        ];
+
+        const result = await getMacroBaselines('UK', input);
+
+        expect(result.macroRegional?.p50).toBe(36000);
+      }
+    );
+
     it("prefers a record under the location's own name over its region", async () => {
       rows = [
         ukNational(2026, 40911),

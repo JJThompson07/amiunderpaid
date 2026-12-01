@@ -138,11 +138,12 @@ export const getMacroBaselines = async (
         region ? regionalAt(region) : Promise.resolve([])
       ]);
       // A UK postcode, outcode, district or "East of England" has no record under its own name:
-      // fall back to its GB region under the name ASHE publishes it as ("east")
-      const ukRegion =
-        country === 'UK' && region && !exactDocs.length
-          ? asheRegionName(resolveUkLocation(region)?.regionGss)?.toLowerCase()
-          : null;
+      // fall back to its GB region under the name ASHE publishes it as ("east"). Northern
+      // Ireland isn't a GB region, so a BT postcode falls back to "northern ireland", the name
+      // its record is stored under (as in liveCascade.ts)
+      const resolved =
+        country === 'UK' && region && !exactDocs.length ? resolveUkLocation(region) : null;
+      const ukRegion = (asheRegionName(resolved?.regionGss) ?? resolved?.regionName)?.toLowerCase();
       const regionalDocs = ukRegion && ukRegion !== region ? await regionalAt(ukRegion) : exactDocs;
 
       const nationalDoc = pickYear(nationalDocs);
