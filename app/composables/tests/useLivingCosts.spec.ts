@@ -5,10 +5,10 @@ import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 
 import {
-  STUDENT_LOAN_STORAGE_KEY,
   formatGbp,
   formatMonth,
   formatShare,
+  STUDENT_LOAN_STORAGE_KEY,
   useLivingCosts
 } from '../useLivingCosts';
 
@@ -42,7 +42,7 @@ const economicsFor = (overrides: Partial<EngineEconomics> = {}): EngineEconomics
   ...overrides
 });
 
-// each instance runs in its own effect scope, stopped in teardown like a real unmount (§8)
+// each instance runs in its own effect scope, stopped after each test like a real unmount (§8)
 let scopes: EffectScope[] = [];
 const mount = (
   economics: Ref<EngineEconomics | null>,

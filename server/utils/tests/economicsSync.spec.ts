@@ -434,7 +434,7 @@ describe('economics sync', () => {
 
     it('keeps the newest row per area across chunk splits, CRLF splits and no final newline', async () => {
       const text = [
-        `﻿${HPI_HEADER}\r`,
+        `\uFEFF${HPI_HEADER}\r`,
         `${hpiRow('01/08/2026', 'Ynys Môn', 'W06000001', 180000)}\r`,
         // string order would keep 15/01 over 01/08; date order keeps 01/08
         `${hpiRow('15/01/2026', 'City of London', 'E09000001', 900000)}\r`,

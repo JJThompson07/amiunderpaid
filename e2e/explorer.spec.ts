@@ -111,7 +111,7 @@ test.describe('Regional pay explorer', () => {
   test('"Try it live" goes to the developer playground', async ({ page }) => {
     await expect(page.getByTestId('explorer-try-live')).toHaveAttribute(
       'href',
-      'https://www.benchmarkmyrole.com/playground'
+      'https://www.benchmarkmyrole.com/playground?utm_source=amiunderpaid&utm_medium=explorer'
     );
   });
 });

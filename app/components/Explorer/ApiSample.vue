@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { benchmarkMyRoleUrl } from '~~/shared/utils/crossBrand';
 import { buildBenchmarkSample } from '~~/shared/utils/explorer';
 import type { ExplorerResponse } from '~~/shared/utils/explorer';
 
@@ -38,7 +39,8 @@ const props = defineProps<{
   regionGss: string | null;
 }>();
 
-const PLAYGROUND_URL = 'https://www.benchmarkmyrole.com/playground';
+// This panel is /explorer's "use this data in your product" CTA (cross-brand-cta spec)
+const PLAYGROUND_URL = benchmarkMyRoleUrl('explorer', '/playground');
 
 // Built from the explorer's own data: no API call, no key
 const sample = computed(() =>

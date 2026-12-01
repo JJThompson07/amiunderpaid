@@ -7,7 +7,7 @@ import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
 import type { StudentLoanPlan, TakeHome, TaxRegion } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 
-export const STUDENT_LOAN_STORAGE_KEY = 'amiu-student-loan';
+export const STUDENT_LOAN_STORAGE_KEY = 'living_costs_student_loan';
 export const STUDENT_LOAN_OPTIONS = [
   'none',
   'plan1',
@@ -67,8 +67,7 @@ export const formatMonth = (month: string): string => {
 };
 
 /** Whole pounds: `£1,300`. */
-export const formatGbp = (value: number): string =>
-  `£${Math.round(value).toLocaleString(GB)}`;
+export const formatGbp = (value: number): string => `£${Math.round(value).toLocaleString(GB)}`;
 
 /** A share as a percentage to one decimal place: 0.3456 → `34.6%`. */
 export const formatShare = (share: number): string =>

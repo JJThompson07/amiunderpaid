@@ -59,7 +59,7 @@ import type { TakeHome } from '~~/shared/utils/takeHomePay';
 import { CURRENT_TAX_YEAR } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 import type { StudentLoanOption } from '~/composables/useLivingCosts';
-import { STUDENT_LOAN_OPTIONS, formatGbp } from '~/composables/useLivingCosts';
+import { formatGbp, STUDENT_LOAN_OPTIONS } from '~/composables/useLivingCosts';
 
 defineProps<{
   economics: EngineEconomics;

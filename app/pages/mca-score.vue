@@ -88,6 +88,8 @@
             }}</AmIButton>
           </NuxtLink>
         </div>
+
+        <AmIBenchmarkMyRoleCta placement="mca-score" variant="panel" class="mt-16" />
       </div>
     </section>
   </div>

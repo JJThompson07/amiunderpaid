@@ -30,5 +30,11 @@
     "saving": "Saving..."
   },
   "search": "Search",
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "bmr-cta": {
+    "title": "Use this data in your product",
+    "body": "BenchmarkMyRole is our API for employers, recruiters and developers: the same official pay benchmarks behind this site, by role and location.",
+    "detail": "Add take-home pay, regional living costs and live market data to your own tools, with a free plan to start.",
+    "button": "Explore BenchmarkMyRole"
+  }
 }
