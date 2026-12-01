@@ -4,15 +4,16 @@ import type { H3Event } from 'h3';
 type WebhookHandler = (event: H3Event) => Promise<{ received: boolean }>;
 
 vi.stubGlobal('defineEventHandler', (fn: WebhookHandler) => fn);
-vi.stubGlobal('useRuntimeConfig', () => ({
-  stripeSecretKey: 'sk_test_123',
-  // cspell:disable-next-line
-  stripeWebhookSecret: 'whsec_123'
-}));
-vi.stubGlobal('readRawBody', async () => 'raw_body_string');
-vi.stubGlobal('getHeader', () => 'signature_123');
-vi.stubGlobal('createError', (err: { message: string; statusCode?: number }) =>
-  Object.assign(new Error(err.message), { statusCode: err.statusCode })
+const config: { stripeSecretKey?: string; stripeWebhookSecret?: string } = {};
+vi.stubGlobal('useRuntimeConfig', () => config);
+let rawBody: string | undefined;
+let signature: string | undefined;
+vi.stubGlobal('readRawBody', async () => rawBody);
+vi.stubGlobal('getHeader', () => signature);
+vi.stubGlobal(
+  'createError',
+  (err: { message?: string; statusMessage?: string; statusCode?: number }) =>
+    Object.assign(new Error(err.message ?? err.statusMessage), { statusCode: err.statusCode })
 );
 
 const { mockConstructEvent, mockGetFirestore, mockApplyApiBillingEvent } = vi.hoisted(() => ({
@@ -41,7 +42,27 @@ describe('Stripe webhook', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    config.stripeSecretKey = 'sk_test_123';
+    // cspell:disable-next-line
+    config.stripeWebhookSecret = 'whsec_123';
+    rawBody = 'raw_body_string';
+    signature = 'signature_123';
     handler = (await import('../webhook.post')).default;
+  });
+
+  it('500s, without reading the request, when the webhook secret is missing', async () => {
+    config.stripeWebhookSecret = '';
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+    expect(mockConstructEvent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['body', (): void => void (rawBody = undefined)],
+    ['signature header', (): void => void (signature = undefined)]
+  ])('400s a request with no %s', async (_label, drop) => {
+    drop();
+    await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 400 });
+    expect(mockConstructEvent).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid signature with a 400', async () => {
@@ -79,7 +100,10 @@ describe('Stripe webhook', () => {
     mockApplyApiBillingEvent.mockResolvedValue('applied');
 
     await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
-    expect(mockApplyApiBillingEvent).toHaveBeenCalledWith(stripeEvent, { db: expect.anything() });
+    expect(mockApplyApiBillingEvent).toHaveBeenCalledWith(stripeEvent, {
+      db: expect.anything(),
+      client: expect.anything()
+    });
   });
 
   it.each([
