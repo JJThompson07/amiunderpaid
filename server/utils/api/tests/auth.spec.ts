@@ -20,7 +20,7 @@ const fakeEvent = (authorization?: string): FakeEvent => ({
   params: {},
   status: 200,
   responseHeaders: {},
-  waitUntil: (promise) => {
+  waitUntil: (promise): void => {
     keptAlive.push(promise);
   }
 });

@@ -14,7 +14,7 @@ const fakeEvent = (query: Record<string, unknown>): FakeEvent => ({
   query,
   status: 200,
   headers: {},
-  waitUntil: (promise) => {
+  waitUntil: (promise): void => {
     keptAlive.push(promise);
   }
 });
