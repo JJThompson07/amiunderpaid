@@ -107,6 +107,16 @@ describe('server/utils/firebase', () => {
       });
     });
 
+    it('ignores the emulator host outside dev (import.meta.dev is false under Vitest)', () => {
+      process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+      try {
+        mod.useAdminApp();
+        expect(mockInitializeApp).toHaveBeenCalledWith(undefined);
+      } finally {
+        delete process.env.FIRESTORE_EMULATOR_HOST;
+      }
+    });
+
     it('throws a 500 when the service account env var is not valid JSON', () => {
       process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = Buffer.from('not-json').toString('base64');
 
@@ -114,6 +124,27 @@ describe('server/utils/firebase', () => {
         'Server configuration error: Invalid Firebase credentials.'
       );
       expect(mockInitializeApp).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('emulatorProjectId', () => {
+    const emulated = {
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+      GCLOUD_PROJECT: 'demo-amiunderpaid',
+      FIREBASE_PROJECT_ID: 'amiunderpaid-5a509'
+    };
+
+    it("uses the emulator's project in dev once the emulator host is set", () => {
+      expect(mod.emulatorProjectId(emulated, true)).toBe('demo-amiunderpaid');
+      expect(mod.emulatorProjectId({ ...emulated, GCLOUD_PROJECT: undefined }, true)).toBe(
+        'amiunderpaid-5a509'
+      );
+    });
+
+    it('is null outside dev, without an emulator host, or without any project id', () => {
+      expect(mod.emulatorProjectId(emulated, false)).toBeNull();
+      expect(mod.emulatorProjectId({ GCLOUD_PROJECT: 'demo-amiunderpaid' }, true)).toBeNull();
+      expect(mod.emulatorProjectId({ FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080' }, true)).toBeNull();
     });
   });
 
