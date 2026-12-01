@@ -13,6 +13,7 @@
 
 - [x] 2.1 Add `scripts/dev-emulated.ts`: it creates `.emulator-data/` if missing, then runs the `emulators:exec` command from D1 with `LOCAL_EMULATORS=true` and `FIREBASE_PROJECT_ID=demo-amiunderpaid`. In `package.json`, make `dev` run it and add `dev:live` (plain `nuxt dev`) and `dev:reset` (deletes `.emulator-data/`). Add `.emulator-data/` and `.emulator-seed/` to `.gitignore` and `.prettierignore`. Verify `pnpm dev` starts and the Emulator UI shows the `demo-amiunderpaid` project.
   - _Done: `pnpm dev` (`scripts/dev-emulated.ts`) always runs `nuxt dev`, with extra args passed through (`pnpm dev --port 3101`). Verified: both emulators start under `demo-amiunderpaid`, nuxt-vuefire enables them, `/` answers 200, and SIGINT exports to `.emulator-data/`. Local Playwright now starts `dev:live`, so e2e is unchanged._
+  - _Amended: a group SIGINT (a real terminal Ctrl-C) made `emulators:exec`'s export fail. The launcher now starts `emulators:start --export-on-exit` in its own process group, waits for the hub, runs `nuxt dev`, and stops the emulators after it exits (design D1). Verified with a group SIGINT: "Export complete", and after a restart both a probe doc and the seed read back._
 - [x] 2.2 In `server/utils/firebase.ts`, behind `import.meta.dev`: when `FIRESTORE_EMULATOR_HOST` is set, `useAdminApp()` initialises with `{ projectId: GCLOUD_PROJECT }` and no credential, ignoring `FIREBASE_SERVICE_ACCOUNT_BASE64`. Extend `server/utils/tests/firebase.spec.ts` to cover both branches, keeping file coverage ≥80%.
   - _Done: the pure `emulatorProjectId(env, isDev)` is called with `import.meta.dev`, the `api-host.ts` pattern, since Vitest doesn't define it. Covered in `firebase.spec.ts`; the file is at 98.6% lines. The only uncovered line is the dev-only `initializeApp`._
 - [x] 2.3 In `server/plugins/1.firebaseInit.ts`, behind `import.meta.dev`:
@@ -23,13 +24,15 @@
 
   - _Done: the check lives in `shared/utils/emulators.ts` (`emulatorStartupProblem`, tested in `shared/utils/tests/emulators.spec.ts`), shared by `nuxt.config.ts` and the plugin. Verified by hand: a Nitro plugin throw alone doesn't stop `nuxt dev` (every request 500s with the message), so `nuxt.config.ts` also throws at load time, which does stop `nuxt dev`._
 
-- [ ] 2.4 In `nuxt.config.ts`, when `LOCAL_EMULATORS === 'true'`, override `vuefire.config.projectId` with `demo-amiunderpaid`. Verify in the browser that sign-in with a seeded account goes to the Auth emulator (Network tab: `127.0.0.1:9099`), and that a search writes `search_history` in the Emulator UI and nothing in production. Check production with a read-only count of today's `search_history` before and after.
+- [x] 2.4 In `nuxt.config.ts`, when `LOCAL_EMULATORS === 'true'`, override `vuefire.config.projectId` with `demo-amiunderpaid`. Verify in the browser that sign-in with a seeded account goes to the Auth emulator (Network tab: `127.0.0.1:9099`), and that a search writes `search_history` in the Emulator UI and nothing in production. Check production with a read-only count of today's `search_history` before and after.
+  - _Done: the launcher sets `FIREBASE_PROJECT_ID=demo-amiunderpaid`, which `vuefire.config.projectId` and `public.firebaseProjectId` already read, so no separate override was needed (1.3: `.env` can't override it). Verified: nuxt-vuefire logs "Enabling auth emulator at 127.0.0.1:9099". Auth-emulator ID tokens are accepted by the server: admin 200, user 403 on an admin route. A `track-search` probe (`search_history/2R7FP2Xn1UfN526kQzCY`) exists in the emulator, and a read-only get by id in production returns `exists: false`. I didn't open a browser to watch the Network tab; the client sign-in will be exercised in 5.2's manual pass._
 
 ## 3. Switch off shared production services in emulator mode
 
 - [x] 3.1 In `nuxt.config.ts`, when `LOCAL_EMULATORS === 'true'`, set the private `runtimeConfig` `algoliaAdminApiKey`, `redisRestUrl`, `redisRestToken` and `resendApiKey` to `''`. Leave `algoliaSearchApiKey`, Stripe, Reed, Jooble and BLS keys as they are. Verify with a dev-only log line at startup listing which services are off.
   - _Done: `offInEmulators()` in `nuxt.config.ts`, and `scripts/dev-emulated.ts` also blanks the `NUXT_*` runtime overrides (`SHARED_SERVICE_OVERRIDES`), because Nitro applies those over `runtimeConfig`. A startup line names what's off._
-- [ ] 3.2 Apply any fixes from 1.4, so the Algolia admin endpoints answer an opaque 500 ("Search indexing is not configured.") when the admin key is empty, with unit tests per endpoint. Verify Admin → Seed in emulator mode writes Firestore and logs the refused Algolia step.
+- [x] 3.2 Apply any fixes from 1.4, so the Algolia admin endpoints answer an opaque 500 ("Search indexing is not configured.") when the admin key is empty, with unit tests per endpoint. Verify Admin → Seed in emulator mode writes Firestore and logs the refused Algolia step.
+  - _Done: no code change needed (1.4). Verified: as the seeded admin, `POST /api/admin/clear-algolia` answers 500 "Search service is misconfigured." in emulator mode, before any Algolia client exists._
 
 ## 4. Seed script
 

@@ -29,17 +29,17 @@ See proposal.md (Why). The current state, checked on 2026-12-01:
 
 ## Decisions
 
-### D1. `pnpm dev` wraps `nuxt dev` in `firebase emulators:exec`
+### D1. `pnpm dev` starts the emulators, then runs `nuxt dev` against them
 
-`pnpm dev` runs:
+`pnpm dev` runs a small Node launcher (`scripts/dev-emulated.ts`). The launcher creates `.emulator-data/` on the first run, because `--import` needs it to exist. Then it starts:
 
 ```
-firebase-tools emulators:exec --only firestore,auth --project demo-amiunderpaid --import .emulator-data --export-on-exit "nuxt dev"
+firebase-tools emulators:start --only firestore,auth --project demo-amiunderpaid --import .emulator-data --export-on-exit .emulator-data
 ```
 
-It sets `LOCAL_EMULATORS=true`, through a small Node launcher (`scripts/dev-emulated.ts`). The launcher creates `.emulator-data/` on the first run, and the `--import` flag needs it to exist. The old command becomes `pnpm dev:live` (plain `nuxt dev`).
+It waits until the hub (`127.0.0.1:4400/emulators`) lists both emulators, then runs `nuxt dev`. The environment it passes sets `LOCAL_EMULATORS=true`, `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `GCLOUD_PROJECT`. When `nuxt dev` exits, the launcher sends the emulators SIGINT, and they export before stopping. The old command becomes `pnpm dev:live` (plain `nuxt dev`). The hub is up before `nuxt dev` starts, so vuefire's autodetection finds it.
 
-`emulators:exec` starts the hub before `nuxt dev`, so vuefire's autodetection finds it. It also exports `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `GCLOUD_PROJECT` to the child process, and stops the emulators along with it.
+The emulators run in their own process group, so a terminal Ctrl-C reaches `nuxt dev` but not them. _Amended during implementation:_ the first version wrapped `nuxt dev` in `emulators:exec`. Pre-flight 1.1 signalled only the firebase process and saw the export succeed. A real Ctrl-C signals the whole foreground group, though. With the emulators in that group, they began shutting down while `emulators:exec` was exporting, and the export failed ("Export request failed"), so every stop lost the session's data.
 
 _Alternatives considered:_
 
@@ -92,7 +92,7 @@ _Alternative considered:_ a guard in every Algolia, Redis and Resend call site. 
 
   They share one fixed, documented password that only exists in the emulator.
 
-- **`pnpm seed:emulator`** runs `load` inside the same `emulators:exec` setup as `pnpm dev`, with `--export-on-exit`, so the seed persists.
+- **`pnpm seed:emulator`** runs `load` through the same launcher as `pnpm dev`, so the emulators export the seed when it finishes.
 
 The collection allowlist, the guard and the encoding are pure functions, so the risky parts get unit tests.
 
@@ -114,7 +114,7 @@ The README documents the order.
 
 ## Risks / Trade-offs
 
-- **Ctrl-C doesn't reach the emulators' export.** If `emulators:exec` doesn't export when it's interrupted, local work is lost on every stop. → Pre-flight task 1.1 checks this. If it fails, the fallback is periodic `emulators:export` from the launcher, or a documented two-terminal `emulators:start` setup.
+- **Ctrl-C doesn't reach the emulators' export.** If the emulators don't export when they're stopped, local work is lost on every stop. → Pre-flight task 1.1 checks this. It missed the process-group case, which a group-SIGINT test caught in implementation; see D1.
 - **The Firestore emulator needs Java.** `pnpm test:rules` already runs locally, so Java is present. The README states the requirement.
 - **Reed and Jooble stay live.** Local searches still spend real calls, and now the production `provider_usage` counter doesn't see them. Reed's budget is self-imposed, but Jooble's 100 requests a day is real. → The README points to `devProviderOverride` fixtures for routine work.
 - **The snapshot ages.** Reference data changes about once a year (ASHE), so re-pulling is a manual step, noted in the README.

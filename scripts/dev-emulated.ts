@@ -1,38 +1,40 @@
 /**
- * `pnpm dev` (openspec local-dev-firestore-emulator, design D1): runs a command inside
- * `firebase emulators:exec` with the Firestore and Auth emulators, under the emulator-only
- * `demo-amiunderpaid` project, so local development can't reach production data.
+ * `pnpm dev` (openspec local-dev-firestore-emulator, design D1): runs `nuxt dev` against the
+ * Firestore and Auth emulators, under the emulator-only `demo-amiunderpaid` project, so local
+ * development can't reach production data.
  *
- * Emulator data persists in `.emulator-data/` (imported on start, exported on exit, including
- * Ctrl-C). `pnpm dev:live` is the explicit way to run against production; `pnpm dev:reset`
- * deletes the local data.
+ * The emulators run in their own process group, so a terminal Ctrl-C reaches `nuxt dev` but not
+ * them. When the command exits, this script stops them, and they export their data to
+ * `.emulator-data/` on the way out. (Under `firebase emulators:exec`, Ctrl-C reached the emulators
+ * as well, and the export failed because they were already shutting down.) `pnpm dev:live` is the
+ * explicit way to run against production; `pnpm dev:reset` deletes the local data.
  *
  * Usage: `pnpm dev [nuxt dev options]`, e.g. `pnpm dev --port 3101`.
  */
-import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
 
 /** Firebase reserves `demo-` ids for the emulators: a call that escapes them fails. */
 export const EMULATOR_PROJECT_ID = 'demo-amiunderpaid';
 export const EMULATOR_DATA_DIR = '.emulator-data';
+export const EMULATOR_HUB = '127.0.0.1:4400';
+const START_TIMEOUT_MS = 180_000;
 
-/**
- * The `npx` arguments for `firebase emulators:exec`. The command comes first: `--export-on-exit`
- * takes an optional value, and would otherwise swallow the command.
- */
-export const emulatorExecArgs = (command: string): string[] => [
+/** The `npx` arguments that start the emulators, importing and exporting `.emulator-data/`. */
+export const emulatorStartArgs = (): string[] => [
   '-y',
   'firebase-tools@latest',
-  'emulators:exec',
-  command,
+  'emulators:start',
   '--only',
   'firestore,auth',
   '--project',
   EMULATOR_PROJECT_ID,
   '--import',
   EMULATOR_DATA_DIR,
-  '--export-on-exit'
+  '--export-on-exit',
+  EMULATOR_DATA_DIR
 ];
 
 /** Runtime overrides of the shared production services emulator mode switches off. */
@@ -43,40 +45,109 @@ export const SHARED_SERVICE_OVERRIDES = [
   'NUXT_REDIS_REST_TOKEN'
 ];
 
-/**
- * The child's environment. `LOCAL_EMULATORS` is what server/plugins/1.firebaseInit.ts and
- * nuxt.config.ts check. `FIREBASE_PROJECT_ID` is set here so `.env`'s production id can't win
- * (Nuxt's dotenv loading never overrides a variable that's already set).
- */
-export const emulatorEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
-  ...env,
-  LOCAL_EMULATORS: 'true',
-  FIREBASE_PROJECT_ID: EMULATOR_PROJECT_ID,
-  // nuxt.config.ts turns these off in emulator mode; blank their runtime overrides too, since
-  // Nitro applies a NUXT_* variable over runtimeConfig at runtime (design D4)
-  ...Object.fromEntries(SHARED_SERVICE_OVERRIDES.map((name) => [name, '']))
-});
+/** The emulator hub's `/emulators` listing, keyed by emulator name. */
+export type HubListing = Record<string, { host: string; port: number } | undefined>;
 
-/** Runs `command` inside the emulators and resolves with its exit code. */
-export const runInEmulators = (command: string): Promise<number> => {
-  mkdirSync(EMULATOR_DATA_DIR, { recursive: true });
-  const child = spawn('npx', emulatorExecArgs(command), {
-    stdio: 'inherit',
-    env: emulatorEnv(process.env)
+/** Whether the hub lists both emulators this setup needs. */
+export const emulatorsReady = (hub: HubListing | null): hub is HubListing =>
+  !!hub?.firestore && !!hub.auth;
+
+/**
+ * The command's environment. `LOCAL_EMULATORS` is what nuxt.config.ts and
+ * server/plugins/1.firebaseInit.ts check. The emulator hosts and `GCLOUD_PROJECT` point the
+ * Firebase SDKs at the emulators. `FIREBASE_PROJECT_ID` is set here so `.env`'s production id
+ * can't win (Nuxt's dotenv loading never overrides a variable that's already set).
+ */
+export const emulatorEnv = (env: NodeJS.ProcessEnv, hub: HubListing): NodeJS.ProcessEnv => {
+  const address = (name: string): string | undefined => {
+    const entry = hub[name];
+    return entry ? `${entry.host}:${entry.port}` : undefined;
+  };
+  return {
+    ...env,
+    LOCAL_EMULATORS: 'true',
+    FIREBASE_PROJECT_ID: EMULATOR_PROJECT_ID,
+    GCLOUD_PROJECT: EMULATOR_PROJECT_ID,
+    FIREBASE_EMULATOR_HUB: EMULATOR_HUB,
+    FIRESTORE_EMULATOR_HOST: address('firestore'),
+    FIREBASE_AUTH_EMULATOR_HOST: address('auth'),
+    // nuxt.config.ts turns these off in emulator mode; blank their runtime overrides too, since
+    // Nitro applies a NUXT_* variable over runtimeConfig at runtime (design D4)
+    ...Object.fromEntries(SHARED_SERVICE_OVERRIDES.map((name) => [name, '']))
+  };
+};
+
+const readHub = async (): Promise<HubListing | null> =>
+  fetch(`http://${EMULATOR_HUB}/emulators`)
+    .then((res) => (res.ok ? (res.json() as Promise<HubListing>) : null))
+    .catch(() => null);
+
+const exited = (child: ChildProcess): Promise<number> =>
+  new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolve(child.exitCode ?? 1);
+      return;
+    }
+    child.on('exit', (code) => resolve(code ?? 1));
   });
-  // Ctrl-C reaches the emulators too; wait for them to export instead of exiting first
+
+const waitForEmulators = async (emulators: ChildProcess): Promise<HubListing> => {
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (emulators.exitCode !== null || emulators.signalCode !== null) {
+      throw new Error('The Firebase emulators exited before they were ready.');
+    }
+    const hub = await readHub();
+    if (emulatorsReady(hub)) {
+      return hub;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('The Firebase emulators did not start within 3 minutes.');
+};
+
+/**
+ * Starts the emulators, runs `command` against them, then stops them (they export on the way
+ * out). Resolves with the command's exit code.
+ */
+export const runInEmulators = async (command: string): Promise<number> => {
+  if (await readHub()) {
+    throw new Error(
+      `Firebase emulators are already running (hub at ${EMULATOR_HUB}). Stop them first.`
+    );
+  }
+  mkdirSync(EMULATOR_DATA_DIR, { recursive: true });
+  // own process group, so a terminal Ctrl-C can't stop them before they've exported
+  const emulators = spawn('npx', emulatorStartArgs(), { stdio: 'inherit', detached: true });
+
+  // Ctrl-C reaches the command; this script waits for it and then stops the emulators
   const ignore = (): void => undefined;
   process.on('SIGINT', ignore);
-  return new Promise((resolve) => {
-    child.on('exit', (code) => {
-      process.off('SIGINT', ignore);
-      resolve(code ?? 1);
+  process.on('SIGTERM', ignore);
+  try {
+    const hub = await waitForEmulators(emulators);
+    const child = spawn(command, {
+      stdio: 'inherit',
+      shell: true,
+      env: emulatorEnv(process.env, hub)
     });
-  });
+    return await exited(child);
+  } finally {
+    if (emulators.exitCode === null && emulators.signalCode === null) {
+      emulators.kill('SIGINT');
+      await exited(emulators);
+    }
+    process.off('SIGINT', ignore);
+    process.off('SIGTERM', ignore);
+  }
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runInEmulators(['nuxt dev', ...process.argv.slice(2)].join(' ')).then((code) =>
-    process.exit(code)
+  runInEmulators(['nuxt dev', ...process.argv.slice(2)].join(' ')).then(
+    (code) => process.exit(code),
+    (error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
   );
 }
