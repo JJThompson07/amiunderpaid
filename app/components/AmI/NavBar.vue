@@ -75,6 +75,16 @@
       </template>
     </template>
 
+    <!-- Cross-brand link (openspec amiunderpaid-seo-funnel): visitors only, never admins -->
+    <AmIBenchmarkMyRoleCta
+      v-if="!isAdmin && !isRoleLoading"
+      :placement="safeIsMobile ? 'nav-mobile' : 'nav'"
+      :class="
+        safeIsMobile
+          ? 'shadow-md w-full p-4 rounded-lg bg-white text-center font-bold text-primary-700'
+          : 'py-2 font-bold text-primary-600 hover:text-primary-800 transition-colors whitespace-nowrap'
+      " />
+
     <NuxtLink
       v-if="safeIsMobile && !isAdmin"
       to="/privacy-policy"

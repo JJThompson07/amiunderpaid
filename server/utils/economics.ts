@@ -1,13 +1,15 @@
 // Geo-economics read model (openspec uk-geo-economics-ingestion, design D5): a UK location's
-// region, CPIH inflation and average private rent, from the docs economicsSync.ts writes. Used by
+// region, CPIH inflation, average private rent and (amiunderpaid-seo-funnel) average house price,
+// from the docs economicsSync.ts writes. Used by
 // the BenchmarkMyRole /v1/geo endpoint and the amiunderpaid SEO pages.
 import { resolveUkLocation } from '~~/shared/utils/ukGeo';
 import type { UkLocation } from '~~/shared/utils/ukGeo';
 import { useAdminFirestore } from './firebase';
-import { INDICATORS_COLLECTION, RENTS_COLLECTION } from './economicsSync';
-import type { CpihPoint, RentRecord } from './economicsSync';
+import { HOUSE_PRICES_COLLECTION, INDICATORS_COLLECTION, RENTS_COLLECTION } from './economicsSync';
+import type { CpihPoint, HousePriceRecord, RentRecord } from './economicsSync';
 
-export type RentLevel = 'lad' | 'ctyua' | 'region' | 'country';
+export type AreaLevel = 'lad' | 'ctyua' | 'region' | 'country';
+export type RentLevel = AreaLevel;
 
 export type GeoEconomics = {
   location: UkLocation;
@@ -21,6 +23,14 @@ export type GeoEconomics = {
     name: string;
     level: RentLevel;
   } | null;
+  /** The most specific area with a UK HPI average price, saying which area that is. */
+  housePrice: {
+    month: string;
+    average: number;
+    gss: string;
+    name: string;
+    level: AreaLevel;
+  } | null;
   sources: string[];
 };
 
@@ -31,7 +41,9 @@ export const ECONOMICS_CACHE_MAX_ENTRIES = 300;
 const SOURCES = [
   'ONS CPIH index (L522, MM23)',
   'ONS Price Index of Private Rents (PIPR)',
-  'Contains National Statistics data © Crown copyright and database right'
+  'HM Land Registry UK House Price Index',
+  'Contains National Statistics data © Crown copyright and database right',
+  'Contains HM Land Registry data © Crown copyright and database right'
 ];
 
 const cache = new Map<string, { value: GeoEconomics; expiresAt: number }>();
@@ -59,9 +71,10 @@ const writeCache = (key: string, value: GeoEconomics, now: number): void => {
 };
 
 // Most specific first: the place itself, its upper-tier area, then its region. PIPR publishes no
-// English counties or Scottish council areas, so those resolve to the region (Scotland)
-const rentCandidates = (location: UkLocation): { gss: string; level: RentLevel }[] => {
-  const own: RentLevel =
+// English counties or Scottish council areas, so those resolve to the region (Scotland). UK HPI
+// does publish counties, so the same list finds a county's own house price
+const areaCandidates = (location: UkLocation): { gss: string; level: AreaLevel }[] => {
+  const own: AreaLevel =
     location.level === 'lad' || location.level === 'ctyua' || location.level === 'country'
       ? location.level
       : 'region';
@@ -79,15 +92,20 @@ type CpihDoc = { latest?: CpihPoint; annualChangePct?: number | null };
 
 const load = async (location: UkLocation): Promise<GeoEconomics> => {
   const db = useAdminFirestore();
-  const candidates = rentCandidates(location);
-  const [cpihSnap, ...rentSnaps] = await db.getAll(
+  const candidates = areaCandidates(location);
+  const [cpihSnap, ...areaSnaps] = await db.getAll(
     db.collection(INDICATORS_COLLECTION).doc('cpih'),
-    ...candidates.map((candidate) => db.collection(RENTS_COLLECTION).doc(candidate.gss))
+    ...candidates.map((candidate) => db.collection(RENTS_COLLECTION).doc(candidate.gss)),
+    ...candidates.map((candidate) => db.collection(HOUSE_PRICES_COLLECTION).doc(candidate.gss))
   );
+  const rentSnaps = areaSnaps.slice(0, candidates.length);
+  const priceSnaps = areaSnaps.slice(candidates.length);
 
   const cpihDoc = cpihSnap?.exists ? (cpihSnap.data() as CpihDoc) : null;
   const found = rentSnaps.findIndex((snap) => snap.exists);
   const rentDoc = found === -1 ? null : (rentSnaps[found]!.data() as RentRecord);
+  const priceFound = priceSnaps.findIndex((snap) => snap.exists);
+  const priceDoc = priceFound === -1 ? null : (priceSnaps[priceFound]!.data() as HousePriceRecord);
 
   return {
     location,
@@ -102,6 +120,15 @@ const load = async (location: UkLocation): Promise<GeoEconomics> => {
           gss: rentDoc.gss,
           name: rentDoc.name,
           level: candidates[found]!.level
+        }
+      : null,
+    housePrice: priceDoc
+      ? {
+          month: priceDoc.month,
+          average: priceDoc.averagePrice,
+          gss: priceDoc.gss,
+          name: priceDoc.name,
+          level: candidates[priceFound]!.level
         }
       : null,
     sources: SOURCES

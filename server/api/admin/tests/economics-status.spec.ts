@@ -53,6 +53,11 @@ describe('admin economics-status endpoint', () => {
         updatedAt: timestamp('2026-10-20T05:00:00.000Z'),
         lastError: 'Private rents parsed 12 areas (need 300).',
         lastErrorAt: timestamp('2026-11-20T05:01:00.000Z')
+      },
+      'uk_economic_indicators/house-prices': {
+        month: '2026-09',
+        updatedAt: timestamp('2026-11-20T05:00:30.000Z'),
+        lastError: null
       }
     };
 
@@ -70,6 +75,13 @@ describe('admin economics-status endpoint', () => {
         updatedAt: '2026-10-20T05:00:00.000Z',
         lastError: 'Private rents parsed 12 areas (need 300).',
         lastErrorAt: '2026-11-20T05:01:00.000Z'
+      },
+      {
+        source: 'house-prices',
+        month: '2026-09',
+        updatedAt: '2026-11-20T05:00:30.000Z',
+        lastError: null,
+        lastErrorAt: null
       }
     ]);
   });
@@ -78,7 +90,8 @@ describe('admin economics-status endpoint', () => {
     const rows = await handler({} as H3Event);
     expect(rows.map((row) => [row.source, row.month, row.updatedAt])).toEqual([
       ['cpih', null, null],
-      ['rents', null, null]
+      ['rents', null, null],
+      ['house-prices', null, null]
     ]);
   });
 

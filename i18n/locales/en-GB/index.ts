@@ -22,6 +22,7 @@ import admin from './admin.json';
 import insights from './insights.json';
 import developers from './developers.json';
 import explorer from './explorer.json';
+import livingCosts from './living-costs.json';
 
 export default defineI18nLocale(async () => {
   return {
@@ -48,6 +49,7 @@ export default defineI18nLocale(async () => {
     admin,
     insights,
     developers,
-    explorer
+    explorer,
+    'living-costs': livingCosts
   };
 });

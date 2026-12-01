@@ -12,6 +12,7 @@ import { widenLive } from '../liveCascade';
 import type { LiveSample } from '../liveCascade';
 import { parseLiveSearch } from '../liveSearch';
 import { getMacroBaselines, getMicroBaselines } from './baselines';
+import { computeEconomics } from './economics';
 import { resolveRole } from './resolveRole';
 import type {
   Baselines,
@@ -179,11 +180,19 @@ export const computeBenchmark = async (
     dataYear: micro.dataYear ?? macro.dataYear
   };
 
+  // UK with a location only (openspec amiunderpaid-seo-funnel, design D2); never reads the salary
+  const location = input.location?.trim();
+  const economics =
+    input.includeEconomics && input.country === 'UK' && location
+      ? await computeEconomics(location, resolution.soc, micro)
+      : null;
+
   return {
     resolution,
     baselines,
     // UK only; an unresolved role has no regional occupation figure either
     ...(input.country === 'UK' ? { basis: micro.regionalBasis ?? 'national' } : {}),
+    ...(economics ? { economics } : {}),
     live,
     score: scoreBenchmark(input.country, input.salary, baselines, live)
   };

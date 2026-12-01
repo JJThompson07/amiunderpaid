@@ -1,25 +1,81 @@
 {
   "heading": "Our Data Sources",
-  "description": "We combine official government statistics with real-time market data to give you the most accurate benchmark.",
-  "live": {
-    "heading": "Reed Live Job Listings",
-    "body": "Our source for real-time market shifts. We read current job listings from Reed.co.uk to see exactly what employers are offering right now."
+  "description": "We combine official government statistics with live job listings. These are the sources behind every figure on this site.",
+  "groups": {
+    "uk": "United Kingdom",
+    "usa": "United States"
   },
-  "ons": {
-    "heading": "ONS (UK Government)",
-    "body": "Official labour market statistics from the Office for National Statistics (Annual Survey of Hours and Earnings), providing the definitive historical benchmark for UK salaries."
+  "updated": "Updated: {cadence}",
+  "visit": "Visit source",
+  "sources": {
+    "ashe": {
+      "heading": "ONS Annual Survey of Hours and Earnings (ASHE)",
+      "body": "The official benchmark for UK pay. Tables 14.7a (pay by occupation), 7.7a (pay by region and local area) and 15 (pay by occupation in each region) give the national and regional figures for every role.",
+      "cadence": "yearly, with a provisional and a revised release",
+      "attribution": "Source: Office for National Statistics, licensed under the Open Government Licence v3.0."
+    },
+    "earn03": {
+      "heading": "ONS Average Weekly Earnings by industry (EARN03)",
+      "body": "Monthly earnings by industry, behind the UK industry trends charts.",
+      "cadence": "monthly",
+      "attribution": "Source: Office for National Statistics, licensed under the Open Government Licence v3.0."
+    },
+    "cpih": {
+      "heading": "ONS Consumer Prices Index including owner occupiers' housing costs (CPIH)",
+      "body": "The UK's lead measure of inflation, used to compare price rises with pay growth for a role.",
+      "cadence": "monthly",
+      "attribution": "Source: Office for National Statistics, licensed under the Open Government Licence v3.0."
+    },
+    "private-rents": {
+      "heading": "ONS Price Index of Private Rents (PIPR)",
+      "body": "Average monthly private rent for each local authority and region, used for the rent burden on location pages.",
+      "cadence": "monthly",
+      "attribution": "Source: Office for National Statistics, licensed under the Open Government Licence v3.0."
+    },
+    "house-prices": {
+      "heading": "HM Land Registry UK House Price Index",
+      "body": "Average house price for each local authority, county and region, used for the house price to earnings ratio.",
+      "cadence": "monthly, about two months behind",
+      "attribution": "Contains HM Land Registry data © Crown copyright and database right 2026. This data is licensed under the Open Government Licence v3.0."
+    },
+    "tax-rates": {
+      "heading": "GOV.UK income tax, National Insurance and student loan rates",
+      "body": "The 2026–27 rates and thresholds behind take-home pay, including Scottish income tax bands.",
+      "cadence": "each tax year",
+      "attribution": "Contains public sector information licensed under the Open Government Licence v3.0."
+    },
+    "reed": {
+      "heading": "Reed live job listings",
+      "body": "What UK employers are advertising right now, read from current job listings on Reed.co.uk.",
+      "cadence": "live",
+      "attribution": "Jobs by Reed.co.uk, used under Reed's API terms."
+    },
+    "bls-oews": {
+      "heading": "U.S. Bureau of Labor Statistics: Occupational Employment and Wage Statistics (OEWS)",
+      "body": "The official benchmark for US pay by occupation, nationally and by state.",
+      "cadence": "yearly",
+      "attribution": "Source: U.S. Bureau of Labor Statistics (public domain)."
+    },
+    "bls-ces": {
+      "heading": "U.S. Bureau of Labor Statistics: Current Employment Statistics (CES)",
+      "body": "Monthly average earnings by industry, behind the US industry trends charts.",
+      "cadence": "monthly",
+      "attribution": "Source: U.S. Bureau of Labor Statistics (public domain)."
+    },
+    "jooble": {
+      "heading": "Jooble live job listings",
+      "body": "What US employers are advertising right now, read from current job listings on Jooble.",
+      "cadence": "live",
+      "attribution": "Jobs by Jooble, used under Jooble's API terms."
+    }
   },
-  "bls": {
-    "heading": "US Bureau of Labour Statistics",
-    "body": "Comprehensive wage data from the BLS Occupational Employment and Wage Statistics (OEWS) program, ensuring accuracy for our US-based benchmarks."
-  },
-  "trends": {
-    "heading": "Industry Earnings Trends",
-    "body": "Monthly average earnings by industry: Average Weekly Earnings by industry from the ONS for the UK, and Current Employment Statistics from the BLS for the US."
+  "licence": {
+    "heading": "Licences",
+    "body": "UK government data on this site is reused under the Open Government Licence v3.0. US government data is in the public domain. Live listings are shown under each provider's terms.",
+    "ogl": "Open Government Licence v3.0"
   },
   "crowd": {
     "heading": "Crowdsourced Data",
     "body": "We are building a verified database of anonymous salary submissions from professionals like you to further refine our models."
-  },
-  "db-update": "Last database update:"
+  }
 }

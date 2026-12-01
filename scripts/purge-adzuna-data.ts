@@ -156,12 +156,16 @@ const deleteCollection = async (db: Firestore, name: string): Promise<number> =>
   }
 };
 
-export const execute = async (db: Firestore, log: Log): Promise<boolean> => {
+export const execute = async (
+  db: Firestore,
+  log: Log,
+  now: number = Date.now()
+): Promise<boolean> => {
   if (!(await trendsComplete(db, log))) {
     log('Refusing to delete: run a forced trends sync first and check both countries synced.');
     return false;
   }
-  await copyJobsCache(db, log);
+  await copyJobsCache(db, log, now);
 
   for (const name of ADZUNA_COLLECTIONS) {
     try {

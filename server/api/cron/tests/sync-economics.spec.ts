@@ -35,14 +35,16 @@ const { default: cronHandler } = (await import('../sync-economics.get')) as unkn
 const allOk: EconomicsSyncSummary = {
   results: [
     { source: 'cpih', status: 'ok', month: '2026-10', count: 466 },
-    { source: 'rents', status: 'ok', month: '2026-10', count: 349 }
+    { source: 'rents', status: 'ok', month: '2026-10', count: 349 },
+    { source: 'house-prices', status: 'ok', month: '2026-09', count: 405 }
   ],
   failed: 0
 };
 const rentsFailed: EconomicsSyncSummary = {
   results: [
     { source: 'cpih', status: 'ok', month: '2026-10', count: 466 },
-    { source: 'rents', status: 'error', error: 'Private rents parsed 12 areas (need 300).' }
+    { source: 'rents', status: 'error', error: 'Private rents parsed 12 areas (need 300).' },
+    { source: 'house-prices', status: 'ok', month: '2026-09', count: 405 }
   ],
   failed: 1
 };
@@ -63,7 +65,7 @@ describe('cron/sync-economics', () => {
     expect(mockRunEconomicsSync).not.toHaveBeenCalled();
   });
 
-  it('runs both sources and emails a success summary', async () => {
+  it('runs every source and emails a success summary', async () => {
     await expect(cronHandler({} as H3Event)).resolves.toEqual(allOk);
     expect(mockResendSend).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -71,6 +73,9 @@ describe('cron/sync-economics', () => {
         subject: 'Economics sync: all sources updated',
         text: expect.stringContaining('- Private rents: updated to 2026-10 (349 areas)')
       })
+    );
+    expect(mockResendSend.mock.calls[0]![0].text).toContain(
+      '- House prices: updated to 2026-09 (405 areas)'
     );
   });
 
@@ -84,7 +89,7 @@ describe('cron/sync-economics', () => {
       rentsFailed.results[1]
     ]);
     const email = mockResendSend.mock.calls[0]![0];
-    expect(email.subject).toBe('⚠️ Economics sync: 1 of 2 sources failed');
+    expect(email.subject).toBe('⚠️ Economics sync: 1 of 3 sources failed');
     expect(email.text).toContain('- CPIH: updated to 2026-10 (466 months)');
     expect(email.text).toContain(
       '- Private rents: FAILED, last good data kept. Private rents parsed 12 areas (need 300).'

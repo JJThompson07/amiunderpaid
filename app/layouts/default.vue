@@ -62,6 +62,9 @@
           class="text-xs text-slate-400 hover:text-slate-600 transition-colors">
           {{ $t('navbar.faq') }}
         </NuxtLink>
+        <AmIBenchmarkMyRoleCta
+          placement="footer"
+          class="text-xs font-bold text-slate-500 hover:text-primary-600 transition-colors" />
       </div>
     </footer>
 

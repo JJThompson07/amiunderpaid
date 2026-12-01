@@ -69,14 +69,18 @@ describe('getGeoEconomics', () => {
         name: 'Warwick',
         level: 'lad'
       },
+      housePrice: null,
       sources: expect.arrayContaining(['ONS Price Index of Private Rents (PIPR)'])
     });
-    // CPIH, then the district, its county and its region, in one read
+    // CPIH, then the district, its county and its region for rents and house prices, in one read
     expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
       'uk_economic_indicators/cpih',
       'uk_rents/E07000222',
       'uk_rents/E10000031',
-      'uk_rents/E12000005'
+      'uk_rents/E12000005',
+      'uk_house_prices/E07000222',
+      'uk_house_prices/E10000031',
+      'uk_house_prices/E12000005'
     ]);
   });
 
@@ -105,7 +109,9 @@ describe('getGeoEconomics', () => {
     expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
       'uk_economic_indicators/cpih',
       'uk_rents/E06000005',
-      'uk_rents/E12000001'
+      'uk_rents/E12000001',
+      'uk_house_prices/E06000005',
+      'uk_house_prices/E12000001'
     ]);
   });
 
@@ -142,6 +148,50 @@ describe('getGeoEconomics', () => {
     await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
       cpih: { annualChangePct: null },
       rent: { annualChangePct: null }
+    });
+  });
+
+  describe('house price', () => {
+    const price = (gss: string, name: string, averagePrice: number): Record<string, unknown> => ({
+      gss,
+      name,
+      month: '2026-09',
+      averagePrice
+    });
+
+    it("uses the local authority's own house price when it has one", async () => {
+      docs['uk_house_prices/E07000222'] = price('E07000222', 'Warwick', 345000);
+      docs['uk_house_prices/E12000005'] = price('E12000005', 'West Midlands', 250000);
+      await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
+        housePrice: {
+          month: '2026-09',
+          average: 345000,
+          gss: 'E07000222',
+          name: 'Warwick',
+          level: 'lad'
+        },
+        sources: expect.arrayContaining(['HM Land Registry UK House Price Index'])
+      });
+    });
+
+    it('falls back to the upper-tier area, which UK HPI does publish', async () => {
+      docs['uk_house_prices/E10000031'] = price('E10000031', 'Warwickshire', 330000);
+      await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
+        housePrice: { gss: 'E10000031', level: 'ctyua' }
+      });
+    });
+
+    it("falls back to the region (the spec's scenario), independently of the rent", async () => {
+      docs['uk_rents/E07000222'] = rent('E07000222', 'Warwick', 1295);
+      docs['uk_house_prices/E12000005'] = price('E12000005', 'West Midlands', 250000);
+      await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({
+        rent: { level: 'lad' },
+        housePrice: { gss: 'E12000005', average: 250000, level: 'region' }
+      });
+    });
+
+    it('is null when no area has one', async () => {
+      await expect(getGeoEconomics('Warwick')).resolves.toMatchObject({ housePrice: null });
     });
   });
 

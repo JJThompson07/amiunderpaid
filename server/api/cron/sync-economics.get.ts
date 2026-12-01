@@ -1,4 +1,5 @@
-// Monthly CPIH + private rents refresh (openspec uk-geo-economics-ingestion, design D4). Triggered
+// Monthly CPIH + private rents + house prices refresh (openspec uk-geo-economics-ingestion,
+// design D4; amiunderpaid-seo-funnel, design D1). Triggered
 // by Vercel Cron (vercel.json, the 20th, after ONS's mid-month releases) with CRON_SECRET, so it
 // lives outside /api/admin/. The admin page runs the same sync through
 // /api/admin/sync-economics.
@@ -10,7 +11,7 @@ import type { EconomicsSyncSummary } from '../../utils/economicsSync';
 const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
 const ALERT_EMAIL_FROM = 'alerts@amiunderpaid.com';
 
-const LABELS = { cpih: 'CPIH', rents: 'Private rents' } as const;
+const LABELS = { cpih: 'CPIH', rents: 'Private rents', 'house-prices': 'House prices' } as const;
 
 // Emails every run, success or failure: this is the only unattended run, so a missing email is
 // itself the signal that the cron didn't run

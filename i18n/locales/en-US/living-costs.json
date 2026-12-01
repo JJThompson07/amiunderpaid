@@ -1,0 +1,53 @@
+{
+  "title": "Living costs in {area}",
+  "intro": "What the typical pay for this role here means for everyday costs. Enter your salary to see your own figures alongside.",
+  "at-role-median": "At the typical salary for this role here ({pay} a year)",
+  "per-month": "{amount}/month",
+  "national-pay": "Uses the UK-wide figure for this role, as there's no regional one.",
+  "area-note": "Figures for {area}",
+  "no-data": "No figure published for this area yet.",
+  "source": "Source: {dataset}, {period}",
+  "take-home": {
+    "title": "Take-home pay",
+    "yours": "Your take-home at {salary}",
+    "tax-region": {
+      "scotland": "Scottish income tax bands, National Insurance, {taxYear}",
+      "rUK": "Income tax for England, Wales and Northern Ireland, National Insurance, {taxYear}"
+    },
+    "student-loan": "Student loan",
+    "plans": {
+      "none": "None",
+      "plan1": "Plan 1",
+      "plan2": "Plan 2",
+      "plan4": "Plan 4 (Scotland)",
+      "plan5": "Plan 5",
+      "postgraduate": "Postgraduate loan"
+    },
+    "dataset": "GOV.UK income tax and National Insurance rates"
+  },
+  "rent": {
+    "title": "Rent burden",
+    "share": "{pct} of take-home",
+    "average": "Average rent: {amount}/month",
+    "yours": "{pct} of your take-home",
+    "dataset": "ONS Price Index of Private Rents"
+  },
+  "house-price": {
+    "title": "House price to earnings",
+    "ratio": "{ratio}× annual pay",
+    "average": "Average house price: {amount}",
+    "yours": "{ratio}× your salary",
+    "dataset": "HM Land Registry UK House Price Index"
+  },
+  "inflation": {
+    "title": "Inflation vs pay growth",
+    "prices": "Prices (CPIH, 12 months)",
+    "pay": "Pay for this role ({from} to {to})",
+    "change": "{sign}{pct}",
+    "pay-ahead": "Pay for this role grew faster than prices.",
+    "prices-ahead": "Prices grew faster than pay for this role.",
+    "dataset": "ONS CPIH and Annual Survey of Hours and Earnings",
+    "in-line": "Pay for this role kept pace with prices.",
+    "no-comparison": "Not enough data to compare prices with pay for this role."
+  }
+}
