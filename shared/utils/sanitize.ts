@@ -48,9 +48,11 @@ export const sanitizeUrl = (url: string | undefined): string => {
   return '#';
 };
 
-const CREDENTIAL_PARAMS = /\b(app_id|app_key|api_key|registrationkey|token)=[^&\s"']+/gi;
+const CREDENTIAL_PARAMS = /\b(app_id|app_key|api_key|apikey|key|registrationkey|token)=[^&\s"']+/gi;
 // Jooble takes its key as a path segment: https://jooble.org/api/<key>
 const JOOBLE_KEY_PATH = /(jooble\.org\/api\/)[^/?#\s"']+/gi;
+// BLS echoes a rejected key in its message: "The key:<key> provided by the User is invalid"
+const ECHOED_KEY = /\b(key:)\s*[^\s"']+/gi;
 
 /**
  * Strips credentials out of a third-party error message before it is logged, emailed, returned
@@ -58,4 +60,7 @@ const JOOBLE_KEY_PATH = /(jooble\.org\/api\/)[^/?#\s"']+/gi;
  * URL, including any key sent as a query param or path segment.
  */
 export const redactCredentials = (message: string): string =>
-  message.replace(CREDENTIAL_PARAMS, '$1=REDACTED').replace(JOOBLE_KEY_PATH, '$1REDACTED');
+  message
+    .replace(CREDENTIAL_PARAMS, '$1=REDACTED')
+    .replace(JOOBLE_KEY_PATH, '$1REDACTED')
+    .replace(ECHOED_KEY, '$1REDACTED');

@@ -4,6 +4,7 @@
 // anything, so a changed ONS format fails closed: the last good data stays, and the source's
 // metadata doc records a redacted lastError.
 import * as XLSX from 'xlsx';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 import { useAdminFirestore } from './firebase';
 
 export const CPIH_URL =
@@ -69,10 +70,6 @@ const MONTHS = [
 ];
 
 const GSS_CODE = /^[EKNSW]\d{8}$/;
-
-/** Credential-shaped query params never reach logs, emails or Firestore (CODE_STANDARDS §9.6). */
-export const redactCredentials = (message: string): string =>
-  message.replace(/\b(app_id|app_key|api_key|apikey|key|token)=[^&"\s]+/gi, '$1=REDACTED');
 
 const errorMessage = (error: unknown): string =>
   redactCredentials(error instanceof Error ? error.message : String(error));

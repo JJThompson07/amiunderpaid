@@ -53,7 +53,6 @@ const {
   parseHousePrices,
   parseRents,
   readHousePrices,
-  redactCredentials,
   runEconomicsSync,
   splitCsvLine,
   syncCpih,
@@ -620,14 +619,6 @@ describe('economics sync', () => {
       ]);
       expect(writes.find((write) => write.path === 'uk_economic_indicators/cpih')?.merge).toBe(
         false
-      );
-    });
-  });
-
-  describe('redactCredentials', () => {
-    it('strips credential-shaped query params', () => {
-      expect(redactCredentials('https://x/y?app_id=1&app_key=2&token=abc&q=nurse')).toBe(
-        'https://x/y?app_id=REDACTED&app_key=REDACTED&token=REDACTED&q=nurse'
       );
     });
   });
