@@ -91,10 +91,14 @@ describe('market-data salary endpoint', () => {
     getQueryMock.mockReturnValue({ title: 'Engineer', country: 'gb' });
   });
 
-  it('400s when the title query param is missing', async () => {
-    getQueryMock.mockReturnValue({});
-    await expect(salaryHandler(event)).rejects.toMatchObject({ statusCode: 400 });
-  });
+  it.each([{}, { title: '   ' }])(
+    '400s a missing or blank title (%o) without a provider call',
+    async (q) => {
+      getQueryMock.mockReturnValue(q);
+      await expect(salaryHandler(event)).rejects.toMatchObject({ statusCode: 400 });
+      expect(fetchReedData).not.toHaveBeenCalled();
+    }
+  );
 
   it('uses only the market_* collections', async () => {
     await salaryHandler(event);

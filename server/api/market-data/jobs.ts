@@ -70,11 +70,14 @@ const emptyResponse = (provider: MarketDataProvider): JobSearchResponse => ({
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
-  if (!query.title) {
+  const search = parseLiveSearch(query);
+  // checked after parsing, so a blank or whitespace-only title never spends a provider call
+  if (!search.title) {
     throw createError({ statusCode: 400, statusMessage: 'Job title is required' });
   }
-  const search = parseLiveSearch(query);
-  const limit = Number(query.resultsPerPage) || 10;
+  const requested = Math.trunc(Number(query.resultsPerPage));
+  // 1-100: a negative count would slice from the end (slice(0, -1))
+  const limit = requested > 0 ? Math.min(requested, 100) : 10;
 
   // Dev/e2e provider pin: e2e gets a static fixture so assertions never depend on a live call; the
   // local-dev toggle calls the pinned provider for real. A pinned response is not a real regional

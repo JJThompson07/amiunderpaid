@@ -254,6 +254,26 @@ describe('market-data jobs endpoint', () => {
     await expect(jobsHandler(event)).resolves.toMatchObject({ provider: 'reed' });
   });
 
+  it.each([
+    ['-1', 10],
+    ['0', 10],
+    ['lots', 10],
+    ['500', 30]
+  ])('keeps resultsPerPage=%s within 1-100 (%i of 30 results)', async (perPage, expected) => {
+    vi.mocked(fetchReedData).mockResolvedValue(reedResponse(30));
+    getQueryMock.mockReturnValue({ title: 'Engineer', resultsPerPage: perPage });
+
+    const res = await jobsHandler(event);
+
+    expect(res.results).toHaveLength(expected);
+  });
+
+  it('400s a whitespace-only title without a provider call', async () => {
+    getQueryMock.mockReturnValue({ title: '   ' });
+    await expect(jobsHandler(event)).rejects.toMatchObject({ statusCode: 400 });
+    expect(fetchReedData).not.toHaveBeenCalled();
+  });
+
   it('honours resultsPerPage while persisting the full payload', async () => {
     vi.mocked(fetchReedData).mockResolvedValue(reedResponse(30));
     getQueryMock.mockReturnValue({ title: 'Engineer', resultsPerPage: '25' });
