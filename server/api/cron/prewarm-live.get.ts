@@ -7,6 +7,7 @@ import { verifyCronSecret } from '../../utils/cronAuth';
 import { prewarm } from '../../utils/prewarm';
 import type { PrewarmStop, PrewarmSummary } from '../../utils/prewarm';
 import { getReedUsage } from '../../utils/providerQuota';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 import type { ReedUsage } from '../../utils/providerQuota';
 
 const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
@@ -41,7 +42,26 @@ export default defineEventHandler(async (event): Promise<PrewarmSummary> => {
   const config = useRuntimeConfig();
   const budget = Number(config.reedPrewarmCallBudget) || 0;
 
-  const summary = await prewarm(budget);
+  let summary: PrewarmSummary;
+  try {
+    summary = await prewarm(budget);
+  } catch (error) {
+    // a crash sends no summary, so say so rather than leave a quiet night
+    const message = redactCredentials(error instanceof Error ? error.message : String(error));
+    // eslint-disable-next-line no-console -- Vercel Cron only sees the status
+    console.error('🚨 Live pre-warm crashed before completing:', message);
+    if (config.resendApiKey) {
+      await new Resend(config.resendApiKey).emails
+        .send({
+          from: ALERT_EMAIL_FROM,
+          to: ALERT_EMAIL_TO,
+          subject: '🚨 Live pre-warm crashed',
+          text: `The nightly live pre-warm did not complete.\n\nError: ${message}`
+        })
+        .catch(() => undefined);
+    }
+    throw createError({ statusCode: 500, statusMessage: 'Pre-warm failed.' });
+  }
   const usage = await getReedUsage().catch(() => null);
   const lines = summaryLines(summary, budget, usage);
   // eslint-disable-next-line no-console -- Vercel Cron only sees the status, so the outcome goes to the logs

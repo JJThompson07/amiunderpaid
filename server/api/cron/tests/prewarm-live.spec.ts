@@ -77,6 +77,29 @@ describe('cron/prewarm-live', () => {
     expect(mockPrewarm).not.toHaveBeenCalled();
   });
 
+  it('emails a redacted crash alert and 500s when the pre-warm throws', async () => {
+    mockPrewarm.mockRejectedValue(new Error('GET https://x/?api_key=hunter2 failed'));
+
+    await expect(cronHandler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+
+    expect(mockResendSend).toHaveBeenCalledTimes(1);
+    const [email] = mockResendSend.mock.calls[0]!;
+    expect(email.subject).toBe('🚨 Live pre-warm crashed');
+    expect(email.text).not.toContain('hunter2');
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('still 500s on a crash with no Resend key, or when the alert email fails', async () => {
+    mockPrewarm.mockRejectedValue('boom');
+    mockResendSend.mockRejectedValue(new Error('resend down'));
+    await expect(cronHandler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+
+    mockConfig.resendApiKey = undefined;
+    mockResendSend.mockClear();
+    await expect(cronHandler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+    expect(mockResendSend).not.toHaveBeenCalled();
+  });
+
   it('runs within the configured budget and emails the summary with Reed usage', async () => {
     mockConfig.reedPrewarmCallBudget = '200';
 
