@@ -149,10 +149,12 @@ const resolveEngine = (overrides: {
   baselines?: Partial<EngineResponse['baselines']>;
   live?: EngineResponse['live'];
   basis?: string;
+  economics?: Record<string, unknown>;
 }): void => {
   engineResponse = {
     ...engineResponse,
     ...(overrides.basis !== undefined ? { basis: overrides.basis } : {}),
+    ...(overrides.economics !== undefined ? { economics: overrides.economics } : {}),
     resolution: { ...engineResponse.resolution, ...overrides.resolution },
     baselines: { ...engineResponse.baselines, ...overrides.baselines },
     ...(overrides.live !== undefined ? { live: overrides.live } : {})
@@ -494,6 +496,21 @@ describe('useLocationEngine', () => {
       engineFails.value = true;
       const engine = await useLocationEngine();
       expect(engine.regionalBasis.value).toBeNull();
+      expect(engine.economics.value).toBeNull();
+    });
+
+    it("exposes the engine's economics block and its tax region", async () => {
+      const economics = { taxRegion: 'scotland', cpih: null, rent: null, housePrice: null };
+      resolveEngine({ economics });
+      const engine = await useLocationEngine();
+      expect(engine.economics.value).toEqual(economics);
+      expect(engine.taxRegion.value).toBe('scotland');
+    });
+
+    it('has no economics, and rUK bands, when the engine sends none', async () => {
+      const engine = await useLocationEngine();
+      expect(engine.economics.value).toBeNull();
+      expect(engine.taxRegion.value).toBe('rUK');
     });
 
     it("exposes the live tier's percentiles, sample size, basis and staleness", async () => {

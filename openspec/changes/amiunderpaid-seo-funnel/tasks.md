@@ -28,16 +28,16 @@
 
 ## 4. Living costs UI
 
-- [ ] 4.1 `app/composables/useLivingCosts.ts` per design D3, with `localStorage` access in try/catch.
+- [x] 4.1 `app/composables/useLivingCosts.ts` per design D3, with `localStorage` access in try/catch.
   - Tests: `app/composables/tests/useLivingCosts.spec.ts`, using `effectScope` per test (§8). Cover user take-home, rent share, ratios, no salary, Scotland, student loans and storage throwing.
-- [ ] 4.2 Expose `economics` and `taxRegion` from `useLocationEngine`, and update its spec.
-- [ ] 4.3 Components `app/components/Section/LivingCosts/{Section,TakeHome,RentBurden,HousePrice,Inflation}.vue`:
+- [x] 4.2 Expose `economics` and `taxRegion` from `useLocationEngine`, and update its spec.
+- [x] 4.3 Components `app/components/Section/LivingCosts/{Section,TakeHome,RentBurden,HousePrice,Inflation}.vue`:
   - salary-dependent lines in `<ClientOnly>`
   - source line linking to `/data-sources#…`
   - estimated note when the pay basis isn't `regional`
   - expand/collapse (if any) uses the grid technique (§5)
-- [ ] 4.4 Mount `SectionLivingCosts` in `app/pages/salary/[title]/[country]/[[location]].vue` per design D4.
-- [ ] 4.5 i18n `living-costs.json` (en-GB and en-US), registered in both `index.ts`. All copy and the "estimated" note go through `$t` (§6).
+- [x] 4.4 Mount `SectionLivingCosts` in `app/pages/salary/[title]/[country]/[[location]].vue` per design D4.
+- [x] 4.5 i18n `living-costs.json` (en-GB and en-US), registered in both `index.ts`. All copy and the "estimated" note go through `$t` (§6).
 
 ## 5. Cross-brand CTAs and data sources
 

@@ -5,6 +5,8 @@ import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
 import type { LiveTier, RegionalBasis } from '~~/server/utils/engine/types';
+import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { TaxRegion } from '~~/shared/utils/takeHomePay';
 import type { LiveBasis } from '~~/server/utils/liveCascade';
 import type { SalaryPercentiles } from '~~/shared/utils/math';
 import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
@@ -57,6 +59,13 @@ export type UseLocationEngineReturn = {
   liveBasis: ComputedRef<LiveBasis | null>;
   /** True when the live tier is older cached data served because the Reed budget was low. */
   liveStale: ComputedRef<boolean>;
+  /**
+   * UK with a recognised location: area living costs at the role's typical pay (openspec
+   * amiunderpaid-seo-funnel). Path-only, so safe in the cached HTML; null otherwise.
+   */
+  economics: ComputedRef<EngineEconomics | null>;
+  /** The tax region the location implies (Scotland or the rest of the UK). */
+  taxRegion: ComputedRef<TaxRegion>;
   jobListings: ComputedRef<JobListing[]>;
   isAdminVerified: ComputedRef<boolean>;
   histogramBuckets: ReturnType<typeof useJobs>['histogramBuckets'];
@@ -190,6 +199,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
         return {
           baselines: engine.baselines,
           basis: engine.basis ?? null,
+          economics: engine.economics ?? null,
           live: live
             ? {
                 percentiles: live.percentiles ?? null,
@@ -205,7 +215,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
         marketData.matchedTitle.value = '';
         marketData.isGenericFallback.value = false;
         marketData.ambiguousMatches.value = [];
-        return { baselines: null, basis: null, live: null };
+        return { baselines: null, basis: null, economics: null, live: null };
       } finally {
         marketData.resolving.value = false;
       }
@@ -220,6 +230,8 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const liveSampleSize = computed(() => pageData.value?.live?.sampleSize ?? null);
   const liveBasis = computed(() => pageData.value?.live?.basis ?? null);
   const liveStale = computed(() => pageData.value?.live?.stale ?? false);
+  const economics = computed<EngineEconomics | null>(() => pageData.value?.economics ?? null);
+  const taxRegion = computed<TaxRegion>(() => economics.value?.taxRegion ?? 'rUK');
   const marketAverage = computed<number>(
     () => baselines.value?.microNational?.mean || baselines.value?.microNational?.p50 || 0
   );
@@ -428,6 +440,8 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     liveSampleSize,
     liveBasis,
     liveStale,
+    economics,
+    taxRegion,
     jobListings,
     isAdminVerified,
     histogramBuckets: market.histogramBuckets,

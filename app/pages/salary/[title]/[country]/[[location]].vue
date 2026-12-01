@@ -113,6 +113,13 @@
         </div>
       </div>
 
+      <!-- 4b. Living costs: UK pages with a location only (openspec amiunderpaid-seo-funnel) -->
+      <SectionLivingCostsSection
+        v-if="country === 'UK' && location && economics"
+        :economics="economics"
+        :location="location"
+        :user-salary="userSalary" />
+
       <!-- 5. Job Listings (With AmICarousel Restored!) -->
       <div v-if="jobListings.length" class="w-full flex flex-col gap-3 min-w-0">
         <h3 class="relative text-xl md:text-2xl text-slate-900 font-bold sm:whitespace-nowrap px-1">
@@ -237,6 +244,7 @@ const {
   livePercentiles,
   liveSampleSize,
   liveBasis,
+  economics,
   jobListings,
   histogramBuckets,
   histogramRange,
