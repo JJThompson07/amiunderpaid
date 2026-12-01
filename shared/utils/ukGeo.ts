@@ -63,7 +63,9 @@ const fromOutcode = (outcode: string): UkLocation | null => {
 };
 
 const fromPlace = (input: string): UkLocation | null => {
-  const place = geo.places[normalisePlaceKey(input)];
+  const key = normalisePlaceKey(input);
+  // own keys only: "constructor" or "toString" must not resolve through Object.prototype
+  const place = Object.hasOwn(geo.places, key) ? geo.places[key] : undefined;
   if (!place) {
     return null;
   }

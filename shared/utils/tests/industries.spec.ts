@@ -84,6 +84,12 @@ describe('industries', () => {
     expect(resolveDroppedIndustryRedirect(slug)).toBe(target);
   });
 
+  it('does not resolve Object.prototype property names as dropped slugs', () => {
+    for (const tag of ['constructor', 'toString', '__proto__']) {
+      expect(resolveDroppedIndustryRedirect(tag)).toBeNull();
+    }
+  });
+
   it('has exactly 18 dropped slugs, each pointing at the hub or a surviving industry', () => {
     expect(Object.keys(DROPPED_INDUSTRY_REDIRECTS)).toHaveLength(18);
     for (const target of Object.values(DROPPED_INDUSTRY_REDIRECTS)) {
