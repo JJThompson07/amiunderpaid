@@ -133,9 +133,10 @@ describe('market-data jobs endpoint', () => {
 
       expect(fetchReedData).toHaveBeenCalled();
       expect(res).toMatchObject({ gov_id_code: '2134', is_admin_verified: true });
-      // A merge that leaves the admin fields out keeps them on the stored doc
+      // mergeFields naming only this write's fields keeps the admin fields on the stored doc
       const [written, options] = cacheDoc.set.mock.calls[0]!;
-      expect(options).toEqual({ merge: true });
+      expect(options.mergeFields).toEqual(Object.keys(written));
+      expect(options.mergeFields).not.toContain('gov_id_code');
       expect(written).not.toHaveProperty('gov_id_code');
       expect(written).not.toHaveProperty('is_admin_verified');
     });

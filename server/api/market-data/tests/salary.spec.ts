@@ -137,7 +137,8 @@ describe('market-data salary endpoint', () => {
       sampleSize: 40
     });
     expect(jobsDoc.set.mock.calls[0]![0].data).toMatchObject({ sampleSize: 40 });
-    expect(jobsDoc.set.mock.calls[0]![1]).toEqual({ merge: true });
+    // data is replaced whole (not deep-merged), so an old histogram's buckets can't survive
+    expect(jobsDoc.set.mock.calls[0]![1].mergeFields).toContain('data');
   });
 
   it('fills a missing histogram, mean or count with empty values', async () => {
