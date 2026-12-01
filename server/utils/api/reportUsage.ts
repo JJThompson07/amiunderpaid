@@ -7,9 +7,19 @@
  * (`${uid}-${month}-${overage}`), so a retried or overlapping run sends the same identifier and
  * Stripe rejects the repeat. `pendingOverage[month]` is written before the Stripe call, so a run
  * that dies after it re-sends that exact event next time.
+ *
+ * Writing it is also a claim: it's made in a transaction with `pendingClaimedAt[month]`, and
+ * another run (a manual trigger during the hourly one) skips that account-month while the claim
+ * is fresh, rather than sending a second event for a different cumulative figure. A claim older
+ * than CLAIM_TTL_MS is a run that died, and is re-sent. `reportedOverage` only ever goes up.
+ *
+ * Each month is billed against its own allowance: the hourly run records the level's allowance as
+ * `monthlyAllowance[month]` while that month is current, and the 48-hour tail uses it, so a
+ * downgrade on the 1st doesn't turn the previous month's included usage into overage. A tail
+ * event is timestamped inside its month, so it lands in that month's billing.
  */
 import { FieldValue } from 'firebase-admin/firestore';
-import type { DocumentData, Firestore, QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import type { Firestore } from 'firebase-admin/firestore';
 import type { Redis } from '@upstash/redis';
 import type Stripe from 'stripe';
 import { redactCredentials } from '~~/shared/utils/sanitize';
@@ -20,6 +30,9 @@ import type { PlanLevel } from './plans';
 
 /** How long after a month ends its last usage is still reported. */
 export const REPORT_TAIL_MS = 48 * 60 * 60 * 1000;
+
+/** How long a run's claim on an account-month holds before another run treats it as dead. */
+export const CLAIM_TTL_MS = 10 * 60 * 1000;
 
 const PAID_LEVELS = PLAN_LEVELS.filter(isPaidLevel);
 
@@ -78,19 +91,25 @@ const asNumber = (value: unknown): number => {
 const asMap = (value: unknown): OverageMap =>
   value && typeof value === 'object' ? (value as OverageMap) : {};
 
+// The last second of a "YYYY-MM" month, in ms
+const monthEnd = (month: string): number => {
+  const [year, monthNumber] = month.split('-').map(Number) as [number, number];
+  return Date.UTC(year, monthNumber, 1) - 1000;
+};
+
 const sendMeterEvent = async (
   stripe: Stripe,
   customer: string,
   identifier: string,
   value: number,
-  now: number
+  timestamp: number
 ): Promise<void> => {
   try {
     await stripe.billing.meterEvents.create({
       event_name: METER_EVENT_NAME,
       payload: { stripe_customer_id: customer, value: String(value) },
       identifier,
-      timestamp: Math.floor(now / 1000)
+      timestamp: Math.floor(timestamp / 1000)
     });
   } catch (error) {
     // Already delivered by an earlier or overlapping run
@@ -100,54 +119,106 @@ const sendMeterEvent = async (
   }
 };
 
-// One account and month: finish any interrupted send, then send the new overage, if any
-const reportMonth = async (
-  { db, stripe, now }: Deps,
-  account: QueryDocumentSnapshot<DocumentData>,
-  plan: PlanLevel,
-  month: string,
-  used: number
-): Promise<number> => {
-  const data = account.data();
-  const customer = data.stripeCustomerId as string;
-  const ref = db.collection(API_ACCOUNTS_COLLECTION).doc(account.id);
-  let reported = asNumber(asMap(data.reportedOverage)[month]);
-  let sent = 0;
+type MonthReport = {
+  uid: string;
+  customer: string;
+  plan: PlanLevel;
+  month: string;
+  used: number;
+  /** The month is the current one, not a previous month's tail. */
+  current: boolean;
+};
 
-  const pending = asMap(data.pendingOverage)[month];
-  if (pending !== undefined && asNumber(pending) > reported) {
-    // A previous run died after writing pending: re-send exactly the same event
-    const value = asNumber(pending);
-    await sendMeterEvent(
-      stripe,
-      customer,
-      `${account.id}-${month}-${value}`,
-      value - reported,
-      now
-    );
-    await ref.update({
-      [`reportedOverage.${month}`]: value,
-      [`pendingOverage.${month}`]: FieldValue.delete()
-    });
-    reported = value;
-    sent++;
-  } else if (pending !== undefined) {
-    await ref.update({ [`pendingOverage.${month}`]: FieldValue.delete() });
-  }
+type Claimed = { value: number; reported: number };
 
-  const overage = Math.max(0, used - (PLANS[plan].monthlyIncluded ?? Infinity));
-  const delta = overage - reported;
-  // A negative delta (an upgrade raised the allowance after overage was reported) isn't credited
-  if (delta <= 0) {
-    return sent;
-  }
-  await ref.update({ [`pendingOverage.${month}`]: overage });
-  await sendMeterEvent(stripe, customer, `${account.id}-${month}-${overage}`, delta, now);
-  await ref.update({
-    [`reportedOverage.${month}`]: overage,
-    [`pendingOverage.${month}`]: FieldValue.delete()
+// In one transaction: decide the cumulative figure to send and claim it, or return null when
+// there's nothing to send or another run holds the claim
+const claim = (
+  { db, now }: Deps,
+  { uid, plan, month, used, current }: MonthReport
+): Promise<Claimed | null> => {
+  const ref = db.collection(API_ACCOUNTS_COLLECTION).doc(uid);
+  return db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data() ?? {};
+    const reported = asNumber(asMap(data.reportedOverage)[month]);
+    const pendingRaw = asMap(data.pendingOverage)[month];
+    if (
+      pendingRaw !== undefined &&
+      now - asNumber(asMap(data.pendingClaimedAt)[month]) < CLAIM_TTL_MS
+    ) {
+      return null;
+    }
+
+    const levelAllowance = PLANS[plan].monthlyIncluded;
+    const stored = asMap(data.monthlyAllowance)[month];
+    const allowance =
+      current || stored === undefined ? (levelAllowance ?? Infinity) : asNumber(stored);
+    const overage = Math.max(0, used - allowance);
+    const pending = pendingRaw === undefined ? null : asNumber(pendingRaw);
+    // a dead run's pending figure is re-sent exactly; otherwise the overage now
+    const value = pending !== null && pending > reported ? pending : overage;
+
+    const patch: Record<string, unknown> = {};
+    if (current && levelAllowance !== null && stored !== levelAllowance) {
+      patch[`monthlyAllowance.${month}`] = levelAllowance;
+    }
+    // A value at or below what's reported (an upgrade raised the allowance) isn't credited back
+    const claimed = value > reported;
+    if (claimed) {
+      patch[`pendingOverage.${month}`] = value;
+      patch[`pendingClaimedAt.${month}`] = now;
+    } else if (pendingRaw !== undefined) {
+      patch[`pendingOverage.${month}`] = FieldValue.delete();
+      patch[`pendingClaimedAt.${month}`] = FieldValue.delete();
+    }
+    if (Object.keys(patch).length > 0) {
+      tx.update(ref, patch);
+    }
+    return claimed ? { value, reported } : null;
   });
-  return sent + 1;
+};
+
+// Record `value` as reported and release this run's claim
+const settle = ({ db }: Deps, uid: string, month: string, value: number): Promise<void> => {
+  const ref = db.collection(API_ACCOUNTS_COLLECTION).doc(uid);
+  return db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data() ?? {};
+    const patch: Record<string, unknown> = {};
+    if (value > asNumber(asMap(data.reportedOverage)[month])) {
+      patch[`reportedOverage.${month}`] = value;
+    }
+    if (asNumber(asMap(data.pendingOverage)[month]) <= value) {
+      patch[`pendingOverage.${month}`] = FieldValue.delete();
+      patch[`pendingClaimedAt.${month}`] = FieldValue.delete();
+    }
+    if (Object.keys(patch).length > 0) {
+      tx.update(ref, patch);
+    }
+  });
+};
+
+// One account and month: finish any interrupted send, then send the new overage, if any
+const reportMonth = async (deps: Deps, report: MonthReport): Promise<number> => {
+  const timestamp = Math.min(deps.now, monthEnd(report.month));
+  let sent = 0;
+  // at most twice: a dead run's pending figure, then anything newer
+  for (let round = 0; round < 2; round++) {
+    const claimed = await claim(deps, report);
+    if (!claimed) {
+      break;
+    }
+    const { value, reported } = claimed;
+    await sendMeterEvent(
+      deps.stripe,
+      report.customer,
+      `${report.uid}-${report.month}-${value}`,
+      value - reported,
+      timestamp
+    );
+    await settle(deps, report.uid, report.month, value);
+    sent++;
+  }
+  return sent;
 };
 
 // Counts for every account and month: one MGET plus one getAll of the fallback docs
@@ -228,13 +299,14 @@ export const reportUsage = async (deps: Deps): Promise<UsageReportSummary> => {
     const plan = account.data().plan as PlanLevel;
     for (const month of months) {
       try {
-        summary.sent += await reportMonth(
-          deps,
-          account,
+        summary.sent += await reportMonth(deps, {
+          uid: account.id,
+          customer: account.data().stripeCustomerId as string,
           plan,
           month,
-          counts.get(`${account.id}|${month}`) ?? 0
-        );
+          used: counts.get(`${account.id}|${month}`) ?? 0,
+          current: month === months[months.length - 1]
+        });
       } catch (error) {
         summary.failures.push({ uid: account.id, month, error: messageOf(error) });
       }

@@ -6,7 +6,7 @@ import type Stripe from 'stripe';
 const DELETE = Symbol('delete');
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { delete: (): symbol => DELETE } }));
 
-const { closedMonth, isDuplicateMeterEvent, monthsToReport, reportUsage } =
+const { CLAIM_TTL_MS, closedMonth, isDuplicateMeterEvent, monthsToReport, reportUsage } =
   await import('../reportUsage');
 
 // 2026-12-15T10:05Z: mid-month, no tail
@@ -68,6 +68,20 @@ const db = {
       }
     })
   }),
+  // reads see the store as it is; updates land when the function resolves
+  runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+    const staged: [string, Doc][] = [];
+    const result = await fn({
+      get: async ({ path }: { path: string }): Promise<unknown> => snap(path),
+      update: ({ path }: { path: string }, patch: Doc): void => {
+        staged.push([path, patch]);
+      }
+    });
+    for (const [path, patch] of staged) {
+      applyPatch(path, patch);
+    }
+    return result;
+  },
   getAll: async (...refs: { path: string }[]): Promise<unknown[]> => {
     if (failGetAll) {
       throw new Error('getAll failed');
@@ -154,7 +168,9 @@ describe('reportUsage', () => {
     });
     expect(store.get('api_accounts/u1')).toMatchObject({
       reportedOverage: { '2026-12': 250 },
-      pendingOverage: {}
+      pendingOverage: {},
+      pendingClaimedAt: {},
+      monthlyAllowance: { '2026-12': 5_000 }
     });
   });
 
@@ -241,6 +257,79 @@ describe('reportUsage', () => {
     expect(meterEventsCreate).toHaveBeenCalledTimes(1);
   });
 
+  describe('overlapping runs', () => {
+    it('skips an account-month another run has claimed', async () => {
+      account('u1', {
+        plan: 'hobby_5k',
+        reportedOverage: { '2026-12': 100 },
+        pendingOverage: { '2026-12': 250 },
+        pendingClaimedAt: { '2026-12': MID - 60_000 }
+      });
+      counters.set('usage:u1:2026-12', 5_300);
+      expect(await run()).toMatchObject({ sent: 0, failures: [] });
+      expect(meterEventsCreate).not.toHaveBeenCalled();
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        reportedOverage: { '2026-12': 100 },
+        pendingOverage: { '2026-12': 250 }
+      });
+    });
+
+    it("re-sends an expired claim's figure, then the newer overage", async () => {
+      account('u1', {
+        plan: 'hobby_5k',
+        reportedOverage: { '2026-12': 100 },
+        pendingOverage: { '2026-12': 250 },
+        pendingClaimedAt: { '2026-12': MID - CLAIM_TTL_MS }
+      });
+      counters.set('usage:u1:2026-12', 5_300);
+      expect(await run()).toMatchObject({ sent: 2, failures: [] });
+      expect(meterEventsCreate.mock.calls.map(([e]) => [e.identifier, e.payload.value])).toEqual([
+        ['u1-2026-12-250', '150'],
+        ['u1-2026-12-300', '50']
+      ]);
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        reportedOverage: { '2026-12': 300 },
+        pendingOverage: {}
+      });
+    });
+
+    it('never lowers the reported figure when a slower run settles last', async () => {
+      account('u1', { plan: 'hobby_5k' });
+      counters.set('usage:u1:2026-12', 5_250);
+      // another run reports 300 while this one is talking to Stripe
+      meterEventsCreate.mockImplementationOnce(async () => {
+        const doc = store.get('api_accounts/u1')!;
+        store.set('api_accounts/u1', { ...doc, reportedOverage: { '2026-12': 300 } });
+        return {};
+      });
+      await run();
+      expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 300 } });
+    });
+  });
+
+  describe("the previous month's tail", () => {
+    it("bills it against that month's allowance after a downgrade on the 1st", async () => {
+      // 40,000 used on Team 50k in December, then a downgrade to Hobby 5k on 1 January
+      account('u1', { plan: 'hobby_5k', monthlyAllowance: { '2026-12': 50_000 } });
+      counters.set('usage:u1:2026-12', 40_000);
+      expect(await run(TAIL)).toMatchObject({ sent: 0 });
+      expect(meterEventsCreate).not.toHaveBeenCalled();
+      // January is on the new level
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        monthlyAllowance: { '2026-12': 50_000, '2027-01': 5_000 }
+      });
+    });
+
+    it("stamps the tail's events inside that month", async () => {
+      account('u1', { plan: 'hobby_5k', monthlyAllowance: { '2026-12': 5_000 } });
+      counters.set('usage:u1:2026-12', 5_010);
+      await run(TAIL);
+      expect(meterEventsCreate.mock.calls[0]![0].timestamp).toBe(
+        Math.floor(Date.UTC(2027, 0, 1) / 1000) - 1
+      );
+    });
+  });
+
   it('skips Free, Enterprise and accounts without a Stripe customer', async () => {
     account('free', { plan: 'free' });
     account('ent', { plan: 'enterprise' });
@@ -271,7 +360,8 @@ describe('reportUsage', () => {
     // the failed send left pending in place, so the next run re-sends the same identifier
     expect(store.get('api_accounts/bad')).toMatchObject({ pendingOverage: { '2026-12': 1_000 } });
     meterEventsCreate.mockResolvedValue({});
-    await run();
+    // the next hourly run finds the claim expired and re-sends it
+    await run(MID + 60 * 60 * 1000);
     expect(meterEventsCreate).toHaveBeenLastCalledWith(
       expect.objectContaining({ identifier: 'bad-2026-12-1000' })
     );
