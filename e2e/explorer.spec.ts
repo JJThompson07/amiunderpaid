@@ -115,3 +115,16 @@ test.describe('Regional pay explorer', () => {
     );
   });
 });
+
+test('says so, instead of leaving a blank box, when the map boundaries fail to load', async ({
+  page
+}) => {
+  await mockRoutes(page);
+  await page.route('**/geo/*.json', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await navigateClientSide(page, '/explorer');
+
+  await expect(page.getByTestId('explorer-map-error')).toContainText("couldn't load pay data");
+});
