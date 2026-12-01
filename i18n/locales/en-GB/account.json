@@ -42,6 +42,9 @@
     }
   },
   "forgot-password": {
+    "title": "Reset Password",
+    "email-label": "Email Address",
+    "email-placeholder": "you@example.com",
     "description": "Enter your account email address and we will send you a secure link to reset your password.",
     "action": {
       "send-link": "Send Reset Link"
