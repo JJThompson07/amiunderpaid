@@ -172,6 +172,7 @@ describe('useDeveloperAccount', () => {
       [{ statusCode: 401 }, 'developers.errors.signed-out'],
       [{ response: { status: 403 } }, 'developers.errors.forbidden'],
       [{ statusCode: 404 }, 'developers.errors.not-found'],
+      [{ statusCode: 402 }, 'developers.errors.payment-declined'],
       [{ statusCode: 409 }, 'developers.errors.conflict'],
       [{ statusCode: 429 }, 'developers.errors.rate-limited'],
       [{ statusCode: 503 }, 'developers.errors.unexpected'],

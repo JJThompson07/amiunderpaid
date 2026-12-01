@@ -60,6 +60,7 @@ const AUTH_ERRORS: Record<string, string> = {
 const HTTP_ERRORS: Record<number, string> = {
   400: 'developers.errors.invalid',
   401: 'developers.errors.signed-out',
+  402: 'developers.errors.payment-declined',
   403: 'developers.errors.forbidden',
   404: 'developers.errors.not-found',
   409: 'developers.errors.conflict',

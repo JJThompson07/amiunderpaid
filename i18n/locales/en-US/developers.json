@@ -224,6 +224,7 @@
     "forbidden": "You can't do that yet. Verify your email first, or check your plan.",
     "not-found": "We couldn't find that. Refresh and try again.",
     "conflict": "That doesn't apply to your current plan.",
+    "payment-declined": "Your card was declined, so your plan hasn't changed. Update your card in billing and try again.",
     "rate-limited": "Too many attempts. Wait a minute and try again.",
     "unexpected": "Something went wrong. Please try again."
   },
