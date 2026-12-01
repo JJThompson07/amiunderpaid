@@ -478,7 +478,7 @@ export type EconomicsSyncSummary = { results: SourceResult[]; failed: number };
  * Every source, independently: each sync catches its own failure and reports it as a result
  * (design D4's allSettled semantics), so one failing never stops or rolls back the other.
  */
-export const runEconomicsSync = async (): Promise<EconomicsSyncSummary> => {
-  const results = await Promise.all([syncCpih(), syncRents(), syncHousePrices()]);
+export const runEconomicsSync = async (now: Date = new Date()): Promise<EconomicsSyncSummary> => {
+  const results = await Promise.all([syncCpih(), syncRents(), syncHousePrices(now)]);
   return { results, failed: results.filter((result) => result.status === 'error').length };
 };

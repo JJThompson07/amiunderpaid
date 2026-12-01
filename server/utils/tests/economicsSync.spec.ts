@@ -610,7 +610,7 @@ describe('economics sync', () => {
       });
       fetchMock.mockImplementation(async () => response(200, hpiCsv(MIN_HOUSE_PRICE_AREAS)));
 
-      const summary = await runEconomicsSync();
+      const summary = await runEconomicsSync(NOW);
 
       expect(summary.failed).toBe(1);
       expect(summary.results.map((result) => [result.source, result.status])).toEqual([
