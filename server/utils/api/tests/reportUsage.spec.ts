@@ -308,6 +308,26 @@ describe('reportUsage', () => {
       await run();
       expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 300 } });
     });
+
+    it('leaves the account alone when a faster run already settled a higher figure', async () => {
+      account('u1', { plan: 'hobby_5k' });
+      counters.set('usage:u1:2026-12', 5_250);
+      let settled: Doc | undefined;
+      // another run reports 300 and clears its claim while this one is talking to Stripe
+      meterEventsCreate.mockImplementationOnce(async () => {
+        const doc = store.get('api_accounts/u1')!;
+        settled = {
+          ...doc,
+          reportedOverage: { '2026-12': 300 },
+          pendingOverage: {},
+          pendingClaimedAt: {}
+        };
+        store.set('api_accounts/u1', settled);
+        return {};
+      });
+      await run();
+      expect(store.get('api_accounts/u1')).toBe(settled);
+    });
   });
 
   describe("the previous month's tail", () => {
