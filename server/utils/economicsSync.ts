@@ -93,7 +93,7 @@ export const parseCpih = (json: CpihJson): CpihPoint[] => {
       const monthIndex = MONTHS.indexOf(String(row.month ?? '').toLowerCase());
       const year = Number(row.year);
       const index = Number(row.value);
-      return monthIndex === -1 || !Number.isInteger(year) || !(index > 0)
+      return monthIndex === -1 || !Number.isInteger(year) || !Number.isFinite(index) || index <= 0
         ? null
         : { month: toMonth(year, monthIndex), index };
     })
@@ -211,12 +211,7 @@ export const parseRents = (data: ArrayBuffer): RentRecord[] => {
     const gss = String(row?.[col.code] ?? '').trim();
     const serial = row?.[col.time];
     const rent = row?.[col.rent];
-    if (
-      !GSS_CODE.test(gss) ||
-      typeof serial !== 'number' ||
-      typeof rent !== 'number' ||
-      rent <= 0
-    ) {
+    if (!GSS_CODE.test(gss) || typeof serial !== 'number' || !Number.isFinite(rent) || rent <= 0) {
       continue;
     }
     const date = XLSX.SSF.parse_date_code(serial);
@@ -401,7 +396,7 @@ export const readHousePrices = async (
     const gss = (fields[col.code] ?? '').trim();
     const date = isoDate(fields[col.date] ?? '');
     const price = Number(fields[col.price]);
-    if (!GSS_CODE.test(gss) || !date || !(price > 0)) {
+    if (!GSS_CODE.test(gss) || !date || !Number.isFinite(price) || price <= 0) {
       continue;
     }
     const existing = newest.get(gss);

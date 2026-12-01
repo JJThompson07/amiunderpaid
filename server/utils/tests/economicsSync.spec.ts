@@ -197,7 +197,8 @@ describe('economics sync', () => {
           months: [
             ...(cpihJson(11) as { months: [] }).months,
             { year: '2026', month: 'Undecember', value: '1' },
-            { year: '2026', month: 'May', value: '' }
+            { year: '2026', month: 'May', value: '' },
+            { year: '2026', month: 'June', value: 'Infinity' }
           ]
         })
       ).toThrow('CPIH series has 11 usable months (need 12).');
