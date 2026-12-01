@@ -86,6 +86,8 @@
 
 ## 7. Verification gate
 
-- [ ] 7.1 Run `pnpm test:verify` with port 3000 free, capturing the real exit code. Then run `agy-pr-review -p -b feature/benchmarkmyrole-api` until it's `[APPROVE AND MERGE]` with no critical issues or improvements open.
+- [x] 7.1 Run `pnpm test:verify` with port 3000 free, capturing the real exit code. Then run `agy-pr-review -p -b feature/benchmarkmyrole-api` until it's `[APPROVE AND MERGE]` with no critical issues or improvements open.
 
   - _`pnpm test:verify` exit 0 (run 3): 165 files / 2,179 unit tests ≥80% per file, 56 e2e, 31 rules. Run 1 failed coverage (`1.firebaseInit.ts` branches 72.7%), fixed with `resolveEmulatorMode`. Run 2 hit one flaky e2e (`explorer.spec.ts` beforeEach navigation), which passed 24/24 on repeat. Review follows._
+
+  - _Review run 1 (`agy-pr-review -p -b feature/benchmarkmyrole-api`): CHANGES REQUESTED, with 1 critical, 4 improvements, 3 nitpicks and 1 pre-existing (all fixed, the pre-existing one logged in BACKLOG.md). Run 2: APPROVE AND MERGE, 0/0, 2 nitpicks (fixed). Final `pnpm test:verify` exit 0: 165 files / 2,182 unit, 56 e2e, 31 rules._
