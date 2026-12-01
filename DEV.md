@@ -6,6 +6,7 @@ Welcome to the **Am I Underpaid?** and **Benchmark My Role** developer documenta
 
 - **Node.js**: v24.0.0 or higher
 - **pnpm**: v9 or higher
+- **Java**: 11 or higher, for the Firebase Firestore emulator (`java -version`)
 
 ## 1. Getting Started
 
@@ -36,10 +37,28 @@ Welcome to the **Am I Underpaid?** and **Benchmark My Role** developer documenta
     cat service-account.json | base64
     ```
 
-4.  **Run the development server:**
+4.  **Seed the local database once** (see [Local data](#local-data-firebase-emulators) below):
+
+    ```bash
+    pnpm tsx scripts/emulator-seed.ts pull   # read-only copy of production reference data
+    pnpm seed:emulator                       # load it into the emulators
+    ```
+
+5.  **Run the development server:**
     ```bash
     pnpm dev
     ```
+
+## Local data (Firebase emulators)
+
+`pnpm dev` runs the app against the Firestore and Auth emulators, under the emulator-only `demo-amiunderpaid` project, so nothing you do locally reaches production. If the emulators can't start, `pnpm dev` refuses to start rather than quietly using production. The Emulator UI is at http://127.0.0.1:4000.
+
+- **Data persists** in `.emulator-data/` (gitignored): it's imported when `pnpm dev` starts and exported when you stop it, Ctrl-C included. `pnpm dev:reset` deletes it, then run `pnpm seed:emulator` again.
+- **The seed** is a read-only pull of the reference collections the app reads (`salary_benchmarks`, `regional_salary_benchmarks`, `uk_job_groups`, `usa_job_groups`, `job_titles`, about 108k docs, a few cents of reads) into `.emulator-seed/` (gitignored). No user, search, API-account or billing data is copied. Pull again when production's reference data changes (a new ASHE year). `pnpm seed:emulator` refuses any target that isn't an emulator.
+- **Test accounts**: `user@local.test`, `admin@local.test` (admin) and `developer@local.test`, all with the password `local-password`. They exist only in the Auth emulator.
+- **Filling the newer collections**: sign in as the admin and use Admin → Admin Actions → **Run economics sync now**, then, a few minutes later, **Run Trends Sync** (run back to back, ONS can answer the second with 429). Upload ASHE Table 15 through Admin → Seed (Region × Occ.). These call ONS and BLS for real but write only to the emulator.
+- **Still live in emulator mode**: Algolia search, Stripe (test mode), Reed, Jooble, ONS and BLS. Reed and Jooble calls are real, and Jooble allows 100 a day: use the dev provider toggle's fixtures when you don't need live listings. **Off**: Algolia indexing (Admin → Seed's search step fails), Redis counters and alert email.
+- **`pnpm dev:live`** runs against the production project as `pnpm dev` used to. Use it only when you mean to read or write production data. Local e2e (`pnpm test:e2e`) uses it with its mocked endpoints.
 
 ## 2. Multi-Tenant Domain Setup
 

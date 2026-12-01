@@ -68,13 +68,15 @@
 
 ## 6. Docs and standards
 
-- [ ] 6.1 Add a "Local development" section to `README.md`. It covers:
+- [x] 6.1 Add a "Local data" section to `DEV.md` (README.md links there for local setup). It covers:
   - Java, and the first-run order: `seed:emulator` (after `emulator-seed.ts pull`), `dev`, then the syncs
   - the test accounts and their password
   - `dev:live` and when it's appropriate
   - `dev:reset`
   - `devProviderOverride` for not spending Reed and Jooble calls
-- [ ] 6.2 If implementation turned up a convention CODE_STANDARDS.md doesn't cover (likely: "scripts that write data refuse non-emulator targets unless explicitly run against production"), propose it in CODE_STANDARDS.md §10 and say so in the PR. If AGENTS.md or `openspec/config.yaml` state how local dev reaches Firestore, update them in the same change.
+  - _Done: `DEV.md` gets Java in the prerequisites, the seed steps in Getting Started, and a "Local data (Firebase emulators)" section._
+- [x] 6.2 If implementation turned up a convention CODE_STANDARDS.md doesn't cover (likely: "scripts that write data refuse non-emulator targets unless explicitly run against production"), propose it in CODE_STANDARDS.md §10 and say so in the PR. If AGENTS.md or `openspec/config.yaml` state how local dev reaches Firestore, update them in the same change.
+  - _Done: CODE_STANDARDS.md §10 gets a "Local development data" bullet (the emulator by default, `dev:live` only on purpose, data-writing scripts refuse an unintended target), mirrored in `openspec/config.yaml`. AGENTS.md doesn't describe how local dev reaches Firestore, so it's unchanged._
 
 ## 7. Verification gate
 
