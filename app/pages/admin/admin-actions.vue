@@ -82,8 +82,8 @@
           <h2 class="text-xl font-bold text-slate-900">Sync UK Economics (Cron)</h2>
         </div>
         <p class="text-sm text-slate-600">
-          Refreshes CPIH inflation and ONS private rents, as the monthly cron does on the 20th. A
-          source that fails keeps its last good data.
+          Refreshes CPIH inflation, ONS private rents and Land Registry house prices, as the monthly
+          cron does on the 20th. A source that fails keeps its last good data.
         </p>
 
         <table class="w-full text-sm text-left">
@@ -270,7 +270,8 @@ const runSyncTrends = (): Promise<void> =>
 
 const ECONOMICS_LABELS: Record<EconomicsSourceStatus['source'], string> = {
   cpih: 'CPIH inflation',
-  rents: 'Private rents'
+  rents: 'Private rents',
+  'house-prices': 'House prices (UK HPI)'
 };
 const economicsStatus = ref<EconomicsSourceStatus[]>([]);
 

@@ -1,9 +1,10 @@
 // Each economics source's last successful sync and last error, for the admin actions page. Its
 // metadata docs are server-only in firestore.rules, so the page reads them through here.
 import { INDICATORS_COLLECTION } from '../../utils/economicsSync';
+import type { EconomicsSource } from '../../utils/economicsSync';
 
 export type EconomicsSourceStatus = {
-  source: 'cpih' | 'rents';
+  source: EconomicsSource;
   /** The newest month held. */
   month: string | null;
   updatedAt: string | null;
@@ -19,7 +20,7 @@ type MetaDoc = {
   lastErrorAt?: { toDate: () => Date };
 };
 
-const SOURCES = ['cpih', 'rents'] as const;
+const SOURCES: EconomicsSource[] = ['cpih', 'rents', 'house-prices'];
 
 const iso = (value?: { toDate: () => Date }): string | null =>
   value ? value.toDate().toISOString() : null;

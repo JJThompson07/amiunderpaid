@@ -1,5 +1,6 @@
 // Monthly refresh of UK inflation (CPIH) and private rents (PIPR) from the ONS (openspec
-// uk-geo-economics-ingestion, design D4). Each source validates its parsed data before writing
+// uk-geo-economics-ingestion, design D4), and house prices from HM Land Registry's UK HPI
+// (openspec amiunderpaid-seo-funnel, design D1). Each source validates its parsed data before writing
 // anything, so a changed ONS format fails closed: the last good data stays, and the source's
 // metadata doc records a redacted lastError.
 import * as XLSX from 'xlsx';
@@ -13,18 +14,28 @@ const ONS_ORIGIN = 'https://www.ons.gov.uk';
 
 export const INDICATORS_COLLECTION = 'uk_economic_indicators';
 export const RENTS_COLLECTION = 'uk_rents';
+export const HOUSE_PRICES_COLLECTION = 'uk_house_prices';
+
+export const HPI_FILE_URL = (month: string): string =>
+  `https://publicdata.landregistry.gov.uk/market-trend-data/house-price-index-data/UK-HPI-full-file-${month}.csv`;
 
 // Shape checks (design D4): fewer than this and the source counts as failed
 export const MIN_CPIH_MONTHS = 12;
 export const MIN_RENT_AREAS = 300;
+export const MIN_HOUSE_PRICE_AREAS = 300;
+// The current month and the 4 before it (Land Registry publishes about 2 months behind)
+export const HPI_PROBE_MONTHS = 5;
+export const HPI_MAX_AGE_MONTHS = 6;
 const CPIH_SERIES_MONTHS = 25;
 const BATCH_SIZE = 500;
 
 export type CpihPoint = { month: string; index: number };
 
+export type EconomicsSource = 'cpih' | 'rents' | 'house-prices';
+
 export type SourceResult =
-  | { source: 'cpih' | 'rents'; status: 'ok'; month: string; count: number }
-  | { source: 'cpih' | 'rents'; status: 'error'; error: string };
+  | { source: EconomicsSource; status: 'ok'; month: string; count: number }
+  | { source: EconomicsSource; status: 'error'; error: string };
 
 export type RentRecord = {
   gss: string;
@@ -32,6 +43,14 @@ export type RentRecord = {
   month: string;
   average: number;
   annualChangePct: number | null;
+};
+
+export type HousePriceRecord = {
+  gss: string;
+  name: string;
+  /** YYYY-MM */
+  month: string;
+  averagePrice: number;
 };
 
 const MONTHS = [
@@ -60,6 +79,9 @@ const errorMessage = (error: unknown): string =>
 
 const toMonth = (year: number, monthIndex: number): string =>
   `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+
+const latestMonth = (records: { month: string }[]): string =>
+  records.reduce((max, record) => (record.month > max ? record.month : max), '');
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 
@@ -94,7 +116,7 @@ export const annualChange = (points: CpihPoint[]): number | null => {
   return yearAgo ? round1((latest.index / yearAgo.index - 1) * 100) : null;
 };
 
-const recordFailure = async (docId: 'cpih' | 'rents', error: unknown): Promise<SourceResult> => {
+const recordFailure = async (docId: EconomicsSource, error: unknown): Promise<SourceResult> => {
   const message = errorMessage(error);
   try {
     await useAdminFirestore()
@@ -238,7 +260,7 @@ export const syncRents = async (): Promise<SourceResult> => {
       }
       await batch.commit();
     }
-    const month = records.reduce((max, record) => (record.month > max ? record.month : max), '');
+    const month = latestMonth(records);
     await db.collection(INDICATORS_COLLECTION).doc('rents').set({
       source: 'ONS Price Index of Private Rents (PIPR)',
       file: link,
@@ -253,13 +275,193 @@ export const syncRents = async (): Promise<SourceResult> => {
   }
 };
 
+// ---------- House prices (UK HPI) ----------
+
+const monthsBefore = (now: Date, count: number): string => {
+  const total = now.getUTCFullYear() * 12 + now.getUTCMonth() - count;
+  return toMonth(Math.floor(total / 12), total % 12);
+};
+
+/**
+ * The newest published full file: the current month, then up to 4 months back. Returns the
+ * response so its body can be streamed, or throws when none of them exists.
+ */
+export const findLatestHpiFile = async (
+  now: Date = new Date()
+): Promise<{ month: string; url: string; body: ReadableStream<Uint8Array> }> => {
+  for (let back = 0; back < HPI_PROBE_MONTHS; back++) {
+    const month = monthsBefore(now, back);
+    const url = HPI_FILE_URL(month);
+    const response = await fetch(url);
+    if (response.ok && response.body) {
+      return { month, url, body: response.body };
+    }
+    await response.body?.cancel();
+  }
+  throw new Error(`No UK HPI file published in the last ${HPI_PROBE_MONTHS} months.`);
+};
+
+/** Splits one CSV line, honouring double-quoted fields (no embedded newlines in this file). */
+export const splitCsvLine = (line: string): string[] => {
+  const fields: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quoted) {
+      if (char === '"' && line[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        field += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ',') {
+      fields.push(field);
+      field = '';
+    } else {
+      field += char;
+    }
+  }
+  fields.push(field);
+  return fields;
+};
+
+/** `DD/MM/YYYY` → `YYYY-MM-DD`, or null. A raw string compare of the former isn't chronological. */
+export const isoDate = (value: string): string | null => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : null;
+};
+
+/** Yields each line of a byte stream, carrying partial lines across chunk boundaries. */
+async function* streamLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let carry = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    const parts = (carry + value).split('\n');
+    carry = parts.pop()!;
+    for (const part of parts) {
+      yield part.replace(/\r$/, '');
+    }
+  }
+  if (carry) {
+    yield carry.replace(/\r$/, '');
+  }
+}
+
+/**
+ * The UK HPI full file → the newest row per area, without the shape checks. Columns are found by
+ * header name; throws only when the header isn't recognised.
+ */
+export const readHousePrices = async (
+  body: ReadableStream<Uint8Array>
+): Promise<HousePriceRecord[]> => {
+  const newest = new Map<string, { date: string; record: HousePriceRecord }>();
+  let col: { date: number; code: number; name: number; price: number } | null = null;
+
+  for await (const line of streamLines(body)) {
+    if (!line.trim()) {
+      continue;
+    }
+    const fields = splitCsvLine(line);
+    if (!col) {
+      const header = fields.map((field) => field.replace(/^\uFEFF/, '').trim());
+      col = {
+        date: header.indexOf('Date'),
+        code: header.indexOf('AreaCode'),
+        name: header.indexOf('RegionName'),
+        price: header.indexOf('AveragePrice')
+      };
+      if (Object.values(col).some((index) => index === -1)) {
+        throw new Error('UK HPI file header not recognised.');
+      }
+      continue;
+    }
+    const gss = (fields[col.code] ?? '').trim();
+    const date = isoDate(fields[col.date] ?? '');
+    const price = Number(fields[col.price]);
+    if (!GSS_CODE.test(gss) || !date || !(price > 0)) {
+      continue;
+    }
+    const existing = newest.get(gss);
+    if (!existing || date > existing.date) {
+      newest.set(gss, {
+        date,
+        record: {
+          gss,
+          name: (fields[col.name] ?? '').trim(),
+          month: date.slice(0, 7),
+          averagePrice: Math.round(price)
+        }
+      });
+    }
+  }
+
+  return [...newest.values()].map((entry) => entry.record);
+};
+
+/** {@link readHousePrices}, then the shape checks: too few areas or a stale newest month throws. */
+export const parseHousePrices = async (
+  body: ReadableStream<Uint8Array>,
+  now: Date = new Date()
+): Promise<HousePriceRecord[]> => {
+  const records = await readHousePrices(body);
+  if (records.length < MIN_HOUSE_PRICE_AREAS) {
+    throw new Error(`UK HPI parsed ${records.length} areas (need ${MIN_HOUSE_PRICE_AREAS}).`);
+  }
+  const month = latestMonth(records);
+  if (month < monthsBefore(now, HPI_MAX_AGE_MONTHS)) {
+    throw new Error(`UK HPI newest month ${month} is more than ${HPI_MAX_AGE_MONTHS} months old.`);
+  }
+  return records;
+};
+
+export const syncHousePrices = async (now: Date = new Date()): Promise<SourceResult> => {
+  try {
+    const file = await findLatestHpiFile(now);
+    const records = await parseHousePrices(file.body, now);
+    const db = useAdminFirestore();
+    const updatedAt = new Date();
+    // only after the whole file validated: a failed parse writes nothing
+    for (let i = 0; i < records.length; i += BATCH_SIZE) {
+      const batch = db.batch();
+      for (const record of records.slice(i, i + BATCH_SIZE)) {
+        batch.set(db.collection(HOUSE_PRICES_COLLECTION).doc(record.gss), {
+          ...record,
+          updatedAt
+        });
+      }
+      await batch.commit();
+    }
+    const month = latestMonth(records);
+    await db.collection(INDICATORS_COLLECTION).doc('house-prices').set({
+      source: 'HM Land Registry UK House Price Index',
+      file: file.url,
+      month,
+      count: records.length,
+      updatedAt,
+      lastError: null
+    });
+    return { source: 'house-prices', status: 'ok', month, count: records.length };
+  } catch (error) {
+    return recordFailure('house-prices', error);
+  }
+};
+
 export type EconomicsSyncSummary = { results: SourceResult[]; failed: number };
 
 /**
- * Both sources, independently: each sync catches its own failure and reports it as a result
+ * Every source, independently: each sync catches its own failure and reports it as a result
  * (design D4's allSettled semantics), so one failing never stops or rolls back the other.
  */
 export const runEconomicsSync = async (): Promise<EconomicsSyncSummary> => {
-  const results = await Promise.all([syncCpih(), syncRents()]);
+  const results = await Promise.all([syncCpih(), syncRents(), syncHousePrices()]);
   return { results, failed: results.filter((result) => result.status === 'error').length };
 };

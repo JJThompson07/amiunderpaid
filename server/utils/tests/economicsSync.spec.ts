@@ -36,18 +36,28 @@ vi.mock('../firebase', () => ({
 
 const $fetch = vi.fn();
 vi.stubGlobal('$fetch', $fetch);
+const fetchMock = vi.fn();
+vi.stubGlobal('fetch', fetchMock);
 
 const {
   CPIH_URL,
+  HPI_FILE_URL,
+  MIN_HOUSE_PRICE_AREAS,
   MIN_RENT_AREAS,
   RENTS_PAGE_URL,
   annualChange,
+  findLatestHpiFile,
   findLatestRentsLink,
+  isoDate,
   parseCpih,
+  parseHousePrices,
   parseRents,
+  readHousePrices,
   redactCredentials,
   runEconomicsSync,
+  splitCsvLine,
   syncCpih,
+  syncHousePrices,
   syncRents
 } = await import('../economicsSync');
 
@@ -121,6 +131,41 @@ const rentsWorkbook = (areas: number, extraRows: unknown[][] = []): ArrayBuffer 
   );
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
 };
+
+// A byte stream cut at the given offsets, so lines (and multi-byte characters) span chunks
+const streamOf = (text: string, cuts: number[] = []): ReadableStream<Uint8Array> => {
+  const bytes = new TextEncoder().encode(text);
+  const bounds = [0, ...cuts, bytes.length];
+  return new ReadableStream({
+    start(controller): void {
+      for (let i = 0; i < bounds.length - 1; i++) {
+        controller.enqueue(bytes.slice(bounds[i], bounds[i + 1]));
+      }
+      controller.close();
+    }
+  });
+};
+
+const HPI_HEADER = 'Date,RegionName,AreaCode,AveragePrice,Index,IndexSA';
+const hpiRow = (date: string, name: string, gss: string, price: number): string =>
+  `${date},${name},${gss},${price},100,100`;
+// `areas` areas, each with an older and a newer month, oldest first as Land Registry groups them
+const hpiCsv = (areas: number, newest = '01/09/2026', older = '01/08/2026'): string =>
+  [
+    HPI_HEADER,
+    ...Array.from({ length: areas }, (_, i) => {
+      const gss = `E0700${String(i).padStart(4, '0')}`;
+      return [
+        hpiRow(older, `Area ${i}`, gss, 200000 + i),
+        hpiRow(newest, `Area ${i}`, gss, 201000 + i)
+      ];
+    }).flat()
+  ].join('\n');
+
+const response = (status: number, text = ''): Response =>
+  new Response(status === 200 ? streamOf(text) : null, { status });
+
+const NOW = new Date('2026-11-20T05:00:00Z');
 
 const httpError = (status: number): Error =>
   Object.assign(new Error(`[GET] "https://www.ons.gov.uk/x?api_key=secret123": ${status}`), {
@@ -376,21 +421,176 @@ describe('economics sync', () => {
     });
   });
 
+  describe('house prices', () => {
+    beforeEach(() => {
+      fetchMock.mockReset();
+    });
+
+    it('splits quoted CSV fields and converts DD/MM/YYYY dates', () => {
+      expect(splitCsvLine('a,"b, c","d ""e"""')).toEqual(['a', 'b, c', 'd "e"']);
+      expect(isoDate('15/01/2026')).toBe('2026-01-15');
+      expect(isoDate('2026-01-15')).toBeNull();
+    });
+
+    it('keeps the newest row per area across chunk splits, CRLF splits and no final newline', async () => {
+      const text = [
+        `﻿${HPI_HEADER}\r`,
+        `${hpiRow('01/08/2026', 'Ynys Môn', 'W06000001', 180000)}\r`,
+        // string order would keep 15/01 over 01/08; date order keeps 01/08
+        `${hpiRow('15/01/2026', 'City of London', 'E09000001', 900000)}\r`,
+        `${hpiRow('01/08/2026', 'City of London', 'E09000001', 950000)}\r`,
+        `${hpiRow('15/01/2026', 'City of London', 'E09000001', 910000)}\r`,
+        '\r',
+        'bad,row,not-a-code,1\r',
+        `${hpiRow('01/08/2026', 'Zero', 'E09000002', 0)}\r`,
+        hpiRow('01/08/2026', 'Hartlepool', 'E06000001', 120000)
+      ].join('\n');
+      const encoder = new TextEncoder();
+      const bytes = encoder.encode(text).length;
+      const crlf = encoder.encode(text.slice(0, text.indexOf('\r\n'))).length + 1;
+      const multiByte = encoder.encode(text.slice(0, text.indexOf('ô'))).length + 1;
+      const cuts = [...new Set([8, crlf, multiByte, Math.floor(bytes / 2), bytes - 3])].sort(
+        (a, b) => a - b
+      );
+
+      const records = await readHousePrices(streamOf(text, cuts));
+
+      expect(records).toEqual([
+        { gss: 'W06000001', name: 'Ynys Môn', month: '2026-08', averagePrice: 180000 },
+        { gss: 'E09000001', name: 'City of London', month: '2026-08', averagePrice: 950000 },
+        { gss: 'E06000001', name: 'Hartlepool', month: '2026-08', averagePrice: 120000 }
+      ]);
+    });
+
+    it('finds columns by name when they are reordered', async () => {
+      const text = [
+        'AreaCode,AveragePrice,Index,Date,RegionName',
+        ...Array.from(
+          { length: MIN_HOUSE_PRICE_AREAS },
+          (_, i) => `E0700${String(i).padStart(4, '0')},${250000 + i},100,01/09/2026,Area ${i}`
+        )
+      ].join('\n');
+
+      const records = await parseHousePrices(streamOf(text), NOW);
+
+      expect(records).toHaveLength(MIN_HOUSE_PRICE_AREAS);
+      expect(records[0]).toEqual({
+        gss: 'E07000000',
+        name: 'Area 0',
+        month: '2026-09',
+        averagePrice: 250000
+      });
+    });
+
+    it('rejects an unrecognised header, too few areas, and a stale newest month', async () => {
+      await expect(parseHousePrices(streamOf('Date,Name,Code,Price\n'), NOW)).rejects.toThrow(
+        'header not recognised'
+      );
+      await expect(
+        parseHousePrices(streamOf(hpiCsv(MIN_HOUSE_PRICE_AREAS - 1)), NOW)
+      ).rejects.toThrow(`(need ${MIN_HOUSE_PRICE_AREAS})`);
+      await expect(
+        parseHousePrices(streamOf(hpiCsv(MIN_HOUSE_PRICE_AREAS, '01/04/2026', '01/03/2026')), NOW)
+      ).rejects.toThrow('2026-04 is more than 6 months old');
+    });
+
+    it('probes back from the current month to the newest published file', async () => {
+      fetchMock.mockImplementation(async (url: string) =>
+        url === HPI_FILE_URL('2026-09') ? response(200, 'x') : response(404)
+      );
+
+      const file = await findLatestHpiFile(NOW);
+
+      expect(file.month).toBe('2026-09');
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        HPI_FILE_URL('2026-11'),
+        HPI_FILE_URL('2026-10'),
+        HPI_FILE_URL('2026-09')
+      ]);
+    });
+
+    it('crosses a year boundary when probing back', async () => {
+      fetchMock.mockImplementation(async (url: string) =>
+        url === HPI_FILE_URL('2025-11') ? response(200, 'x') : response(404)
+      );
+
+      await expect(findLatestHpiFile(new Date('2026-01-20T00:00:00Z'))).resolves.toMatchObject({
+        month: '2025-11'
+      });
+    });
+
+    it('writes one doc per area and the house-prices metadata', async () => {
+      const areas = MIN_HOUSE_PRICE_AREAS + 250;
+      fetchMock.mockImplementation(async (url: string) =>
+        url === HPI_FILE_URL('2026-09') ? response(200, hpiCsv(areas)) : response(404)
+      );
+
+      const result = await syncHousePrices(NOW);
+
+      expect(result).toEqual({
+        source: 'house-prices',
+        status: 'ok',
+        month: '2026-09',
+        count: areas
+      });
+      const docs = writes.filter((write) => write.path.startsWith('uk_house_prices/'));
+      expect(docs).toHaveLength(areas);
+      expect(docs[0]!.data).toMatchObject({
+        gss: 'E07000000',
+        month: '2026-09',
+        averagePrice: 201000
+      });
+      expect(
+        writes.find((write) => write.path === 'uk_economic_indicators/house-prices')?.data
+      ).toMatchObject({
+        file: HPI_FILE_URL('2026-09'),
+        month: '2026-09',
+        count: areas,
+        lastError: null
+      });
+    });
+
+    it('writes nothing and records the error when no file is published in 5 months', async () => {
+      fetchMock.mockImplementation(async () => response(404));
+
+      const result = await syncHousePrices(NOW);
+
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+      expect(result).toMatchObject({ source: 'house-prices', status: 'error' });
+      expect(writes).toEqual([
+        {
+          path: 'uk_economic_indicators/house-prices',
+          data: expect.objectContaining({ lastError: expect.stringContaining('last 5 months') }),
+          merge: true
+        }
+      ]);
+    });
+
+    it('writes no house-price docs when the file fails validation', async () => {
+      fetchMock.mockImplementation(async () => response(200, hpiCsv(10)));
+
+      await expect(syncHousePrices(NOW)).resolves.toMatchObject({ status: 'error' });
+      expect(writes.some((write) => write.path.startsWith('uk_house_prices/'))).toBe(false);
+    });
+  });
+
   describe('runEconomicsSync', () => {
-    it('runs both sources and counts failures, one failing without stopping the other', async () => {
+    it('runs every source and counts failures, one failing without stopping the others', async () => {
       $fetch.mockImplementation(async (url: string) => {
         if (url === CPIH_URL) {
           return cpihJson(13);
         }
         throw httpError(503);
       });
+      fetchMock.mockImplementation(async () => response(200, hpiCsv(MIN_HOUSE_PRICE_AREAS)));
 
       const summary = await runEconomicsSync();
 
       expect(summary.failed).toBe(1);
       expect(summary.results.map((result) => [result.source, result.status])).toEqual([
         ['cpih', 'ok'],
-        ['rents', 'error']
+        ['rents', 'error'],
+        ['house-prices', 'ok']
       ]);
       expect(writes.find((write) => write.path === 'uk_economic_indicators/cpih')?.merge).toBe(
         false

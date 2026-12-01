@@ -64,6 +64,8 @@ service cloud.firestore {
     match /uk_regional_occupation_benchmarks/{id} { allow read, write: if false; }
     match /uk_economic_indicators/{id}            { allow read, write: if false; }
     match /uk_rents/{id}                          { allow read, write: if false; }
+    // HM Land Registry UK HPI (openspec amiunderpaid-seo-funnel), written by the economics cron
+    match /uk_house_prices/{id}                   { allow read, write: if false; }
 
     // Live-provider caches and official industry trends (openspec
     // remove-adzuna-official-industry-trends): server-only, read through the API
