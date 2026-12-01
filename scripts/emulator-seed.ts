@@ -11,7 +11,15 @@
  * search-history, API-account or billing data leaves production. `load` refuses to write
  * anywhere but a Firestore emulator under a `demo-` project.
  */
-import { createReadStream, createWriteStream, existsSync, mkdirSync } from 'node:fs';
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync
+} from 'node:fs';
+import type { WriteStream } from 'node:fs';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { FieldPath, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { Auth } from 'firebase-admin/auth';
@@ -91,8 +99,8 @@ export const decodeValue = (value: unknown): unknown => {
   }
   if (typeof value === 'object' && value !== null) {
     const keys = Object.keys(value);
-    if (keys.length === 1 && keys[0] === '__ts') {
-      return Timestamp.fromMillis(Number((value as { __ts: unknown }).__ts));
+    if (keys.length === 1 && typeof (value as { __ts?: unknown }).__ts === 'number') {
+      return Timestamp.fromMillis((value as { __ts: number }).__ts);
     }
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, decodeValue(v)]));
   }
@@ -101,16 +109,23 @@ export const decodeValue = (value: unknown): unknown => {
 
 const snapshotFile = (dir: string, collection: string): string => join(dir, `${collection}.ndjson`);
 
-/** Copies each reference collection, page by page in document-id order. Reads only. */
-export const pull = async (
-  db: Firestore,
-  dir: string,
-  log: Log
-): Promise<Record<string, number>> => {
-  mkdirSync(dir, { recursive: true });
-  const counts: Record<string, number> = {};
-  for (const collection of SEED_COLLECTIONS) {
-    const out = createWriteStream(snapshotFile(dir, collection));
+const closeStream = (out: WriteStream): Promise<void> =>
+  new Promise((resolve, reject) => {
+    out.once('error', reject);
+    out.end(() => resolve());
+  });
+
+/** Writes one collection to `<file>.tmp`, then renames it over `file`, so a failed pull never
+ * leaves a truncated snapshot behind. */
+const pullCollection = async (db: Firestore, collection: string, file: string): Promise<number> => {
+  const tmp = `${file}.tmp`;
+  const out = createWriteStream(tmp);
+  // a write error is reported by closeStream; this keeps it from being an unhandled 'error'
+  let failed: Error | undefined;
+  out.on('error', (error) => {
+    failed = error;
+  });
+  try {
     let last: string | undefined;
     let count = 0;
     for (;;) {
@@ -128,11 +143,30 @@ export const pull = async (
       }
       last = snap.docs[snap.docs.length - 1]!.id;
     }
-    await new Promise<void>((resolve, reject) =>
-      out.end((e?: Error | null) => (e ? reject(e) : resolve()))
-    );
-    counts[collection] = count;
-    log(`${collection}: ${count}`);
+    await closeStream(out);
+    if (failed) {
+      throw failed;
+    }
+    renameSync(tmp, file);
+    return count;
+  } catch (error) {
+    out.destroy();
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+};
+
+/** Copies each reference collection, page by page in document-id order. Reads only. */
+export const pull = async (
+  db: Firestore,
+  dir: string,
+  log: Log
+): Promise<Record<string, number>> => {
+  mkdirSync(dir, { recursive: true });
+  const counts: Record<string, number> = {};
+  for (const collection of SEED_COLLECTIONS) {
+    counts[collection] = await pullCollection(db, collection, snapshotFile(dir, collection));
+    log(`${collection}: ${counts[collection]}`);
   }
   return counts;
 };
@@ -195,13 +229,14 @@ export const load = async (
   if (problem) {
     throw new Error(problem);
   }
+  // every file is checked before the first write, so a missing one never leaves a partial seed
+  const missing = SEED_COLLECTIONS.map((c) => snapshotFile(dir, c)).filter((f) => !existsSync(f));
+  if (missing.length) {
+    throw new Error(`${missing.join(', ')} missing. Run \`pnpm seed:pull\` first.`);
+  }
   const counts: Record<string, number> = {};
   for (const collection of SEED_COLLECTIONS) {
-    const file = snapshotFile(dir, collection);
-    if (!existsSync(file)) {
-      throw new Error(`${file} is missing. Run \`pnpm seed:pull\` first.`);
-    }
-    counts[collection] = await writeLines(deps.db, collection, file);
+    counts[collection] = await writeLines(deps.db, collection, snapshotFile(dir, collection));
     log(`${collection}: ${counts[collection]}`);
   }
   await seedAccounts(deps.auth, deps.db, log);

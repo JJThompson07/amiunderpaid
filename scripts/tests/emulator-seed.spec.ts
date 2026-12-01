@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { Timestamp } from 'firebase-admin/firestore';
@@ -150,6 +150,10 @@ describe('encodeValue / decodeValue', () => {
   it("doesn't treat an object with other keys besides __ts as a Timestamp", () => {
     expect(decodeValue({ __ts: 1, other: 2 })).toEqual({ __ts: 1, other: 2 });
   });
+
+  it('leaves a lone non-numeric __ts alone instead of throwing', () => {
+    expect(decodeValue({ __ts: 'text' })).toEqual({ __ts: 'text' });
+  });
 });
 
 describe('pull', () => {
@@ -172,6 +176,24 @@ describe('pull', () => {
     expect(lines).toHaveLength(1001);
     expect(JSON.parse(lines[1000]!)).toEqual({ id: 'r1000', data: { i: 1000 } });
     expect(readFileSync(join(dir, 'uk_job_groups.ndjson'), 'utf8')).not.toContain('private');
+  });
+});
+
+describe('pull, when a read fails', () => {
+  it('keeps the earlier snapshot and leaves no partial file behind', async () => {
+    const file = join(dir, 'salary_benchmarks.ndjson');
+    writeFileSync(file, '{"id":"old","data":{}}\n');
+    const query = {
+      orderBy: (): unknown => query,
+      limit: (): unknown => query,
+      get: async (): Promise<never> => Promise.reject(new Error('quota'))
+    };
+    const failing = { collection: (): unknown => query } as unknown as Firestore;
+
+    await expect(pull(failing, dir, log)).rejects.toThrow('quota');
+
+    expect(readFileSync(file, 'utf8')).toBe('{"id":"old","data":{}}\n');
+    expect(existsSync(`${file}.tmp`)).toBe(false);
   });
 });
 
@@ -198,9 +220,13 @@ describe('load', () => {
     expect(auth.createUser).not.toHaveBeenCalled();
   });
 
-  it('says to pull first when a snapshot file is missing', async () => {
+  it('checks every snapshot file before writing anything', async () => {
+    snapshot('salary_benchmarks', [{ id: 'a', data: {} }]);
     rmSync(join(dir, 'job_titles.ndjson'));
-    await expect(load({ db, auth, env: EMULATOR_ENV }, dir, log)).rejects.toThrow('pull');
+    await expect(load({ db, auth, env: EMULATOR_ENV }, dir, log)).rejects.toThrow(
+      'job_titles.ndjson missing. Run `pnpm seed:pull` first.'
+    );
+    expect(writes).toEqual([]);
   });
 
   it('writes every line under its id in 500-write batches, decoding Timestamps', async () => {
