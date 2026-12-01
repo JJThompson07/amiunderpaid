@@ -4,6 +4,8 @@ Pre-existing issues found while working on something else, including the "pre-ex
 
 ## Open
 
+- **DEV.md misstates the server coverage threshold.** It says `server/**` has "a relaxed starting threshold of 0%", but `vitest.config.ts` (`thresholds.perFile: true`, 80% on all four metrics) and AGENTS.md §5 enforce 80% per file on `server/**` too.
+  _Raised by `agy-pr-review` on the `local-dev-firestore-emulator` PR, 2026-12-01; confirmed against `vitest.config.ts`._
 - **Local dev SSR renders raw i18n keys.** Under `pnpm dev`, server-rendered pages show keys like `meta.index.title`, and the log reports `Not found '<key>' key in 'en' locale messages`: SSR resolves the locale `en`, which has no messages. The client hydrates with the right strings, and production and e2e (`E2E=true`, no `differentDomains`) are unaffected. _Found 2026-11-28 during `site-separation`; reproduced on `main` @ `5702a9a`._
 - **`app/components/Section/Negotiation.vue` breaks three CODE_STANDARDS rules.** These lines predate #171:
   - Explicit `import { computed, ref } from 'vue'`, against §2's auto-import rule.

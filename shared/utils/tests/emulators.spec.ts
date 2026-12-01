@@ -42,13 +42,6 @@ describe('emulators', () => {
   });
 
   describe('resolveEmulatorMode', () => {
-    const ready = {
-      LOCAL_EMULATORS: 'true',
-      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
-      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
-      GCLOUD_PROJECT: 'demo-amiunderpaid'
-    };
-
     it('is off outside dev, even when asked for', () => {
       expect(resolveEmulatorMode(ready, false)).toBe(false);
     });

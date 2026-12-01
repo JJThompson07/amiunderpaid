@@ -5,8 +5,8 @@ import type { H3Event } from 'h3';
 
 /**
  * The emulator project to use, or null outside emulator mode (openspec
- * local-dev-firestore-emulator, design D2). Only in dev, and only once `firebase emulators:exec`
- * has set FIRESTORE_EMULATOR_HOST: the app then runs without credentials under the emulator's
+ * local-dev-firestore-emulator, design D2). Only in dev, and only once `pnpm dev`
+ * (scripts/dev-emulated.ts) has set FIRESTORE_EMULATOR_HOST: the app then runs without credentials under the emulator's
  * `demo-` project, so the production service account that `.env` still loads is never used.
  */
 export const emulatorProjectId = (env: NodeJS.ProcessEnv, isDev: boolean): string | null =>
