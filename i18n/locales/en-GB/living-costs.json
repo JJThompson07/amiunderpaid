@@ -47,7 +47,8 @@
     "change": "{sign}{pct}",
     "pay-ahead": "Pay for this role grew faster than prices.",
     "prices-ahead": "Prices grew faster than pay for this role.",
-    "no-pay": "No earlier year to compare this role's pay with.",
-    "dataset": "ONS CPIH and Annual Survey of Hours and Earnings"
+    "dataset": "ONS CPIH and Annual Survey of Hours and Earnings",
+    "in-line": "Pay for this role kept pace with prices.",
+    "no-comparison": "Not enough data to compare prices with pay for this role."
   }
 }

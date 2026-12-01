@@ -73,6 +73,22 @@ export const formatGbp = (value: number): string => `£${Math.round(value).toLoc
 export const formatShare = (share: number): string =>
   `${(Math.round(share * 1000) / 10).toLocaleString(GB)}%`;
 
+export type PayVsPrices = 'pay-ahead' | 'in-line' | 'prices-ahead' | 'no-comparison';
+
+/** The role's pay change against CPIH, both % to one decimal place; equal figures are in line. */
+export const comparePayToPrices = (
+  payChangePct: number | null,
+  pricesChangePct: number | null | undefined
+): PayVsPrices => {
+  if (payChangePct === null || pricesChangePct === null || pricesChangePct === undefined) {
+    return 'no-comparison';
+  }
+  if (payChangePct === pricesChangePct) {
+    return 'in-line';
+  }
+  return payChangePct > pricesChangePct ? 'pay-ahead' : 'prices-ahead';
+};
+
 const round = (value: number, places: number): number => {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;

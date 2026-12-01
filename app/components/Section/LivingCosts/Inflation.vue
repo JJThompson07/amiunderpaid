@@ -26,7 +26,8 @@
 <script setup lang="ts">
 import { TrendingUp } from 'lucide-vue-next';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
-import { formatMonth } from '~/composables/useLivingCosts';
+import { comparePayToPrices, formatMonth } from '~/composables/useLivingCosts';
+import type { PayVsPrices } from '~/composables/useLivingCosts';
 
 const props = defineProps<{ economics: EngineEconomics }>();
 const { t } = useI18n();
@@ -35,32 +36,26 @@ const cpih = computed(() => props.economics.cpih);
 const payChange = computed(() => props.economics.payChangeYoY);
 const payYear = computed(() => props.economics.payYear);
 
-const period = computed(() =>
-  [cpih.value ? formatMonth(cpih.value.month) : null, payYear.value]
-    .filter((part) => part !== null)
-    .join('; ')
-);
+const period = computed(() => {
+  const parts = [cpih.value ? formatMonth(cpih.value.month) : null, payYear.value].filter(
+    (part) => part !== null
+  );
+  return parts.length ? parts.join('; ') : '–';
+});
 
 const signed = (pct: number | null): string =>
   pct === null
     ? '–'
     : t('living-costs.inflation.change', { sign: pct > 0 ? '+' : '', pct: `${pct}%` });
 
-const verdict = computed(() => {
-  const prices = cpih.value?.annualChangePct;
-  if (payChange.value === null || prices === null || prices === undefined) {
-    return t('living-costs.inflation.no-pay');
-  }
-  return payChange.value > prices
-    ? t('living-costs.inflation.pay-ahead')
-    : t('living-costs.inflation.prices-ahead');
-});
-
-const verdictClass = computed(() =>
-  payChange.value === null
-    ? 'text-slate-500'
-    : payChange.value > (cpih.value?.annualChangePct ?? 0)
-      ? 'text-emerald-700'
-      : 'text-amber-700'
-);
+// One value drives both the text and its colour, so they can't disagree
+const comparison = computed(() => comparePayToPrices(payChange.value, cpih.value?.annualChangePct));
+const VERDICT_CLASS: Record<PayVsPrices, string> = {
+  'pay-ahead': 'text-emerald-700',
+  'in-line': 'text-slate-700',
+  'prices-ahead': 'text-amber-700',
+  'no-comparison': 'text-slate-500'
+};
+const verdict = computed(() => t(`living-costs.inflation.${comparison.value}`));
+const verdictClass = computed(() => VERDICT_CLASS[comparison.value]);
 </script>

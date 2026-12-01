@@ -5,6 +5,7 @@ import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 
 import {
+  comparePayToPrices,
   formatGbp,
   formatMonth,
   formatShare,
@@ -144,6 +145,20 @@ describe('useLivingCosts', () => {
       expect(formatGbp(260000.4)).toBe('£260,000');
       expect(formatShare(0.3456)).toBe('34.6%');
       expect(formatShare(0.3)).toBe('30%');
+    });
+  });
+
+  describe('comparePayToPrices', () => {
+    it('says which grew faster, and calls equal figures in line', () => {
+      expect(comparePayToPrices(4.2, 3.4)).toBe('pay-ahead');
+      expect(comparePayToPrices(2.1, 3.4)).toBe('prices-ahead');
+      expect(comparePayToPrices(3.4, 3.4)).toBe('in-line');
+    });
+
+    it('makes no comparison when either figure is missing', () => {
+      expect(comparePayToPrices(null, 3.4)).toBe('no-comparison');
+      expect(comparePayToPrices(4.2, null)).toBe('no-comparison');
+      expect(comparePayToPrices(4.2, undefined)).toBe('no-comparison');
     });
   });
 });
