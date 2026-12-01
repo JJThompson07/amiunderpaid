@@ -90,18 +90,27 @@ const readHub = async (): Promise<HubListing | null> =>
     .then((res) => (res.ok ? (res.json() as Promise<HubListing>) : null))
     .catch(() => null);
 
+// rejects when the process couldn't start (e.g. ENOENT), so a caller's `finally` still runs
 const exited = (child: ChildProcess): Promise<number> =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     if (child.exitCode !== null || child.signalCode !== null) {
       resolve(child.exitCode ?? 1);
       return;
     }
-    child.on('exit', (code) => resolve(code ?? 1));
+    child.once('error', reject);
+    child.once('exit', (code) => resolve(code ?? 1));
   });
 
-const waitForEmulators = async (emulators: ChildProcess): Promise<HubListing> => {
+const waitForEmulators = async (
+  emulators: ChildProcess,
+  spawnError: () => Error | undefined
+): Promise<HubListing> => {
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
+    const error = spawnError();
+    if (error) {
+      throw new Error(`The Firebase emulators could not start: ${error.message}`);
+    }
     if (emulators.exitCode !== null || emulators.signalCode !== null) {
       throw new Error('The Firebase emulators exited before they were ready.');
     }
@@ -133,6 +142,11 @@ export const runInEmulators = async (command: string, args: string[]): Promise<n
   mkdirSync(EMULATOR_DATA_DIR, { recursive: true });
   // own process group, so a terminal Ctrl-C can't stop them before they've exported
   const emulators = spawn('npx', emulatorStartArgs(), { stdio: 'inherit', detached: true });
+  // a failed spawn (no npx) emits 'error' and never exits: record it instead of crashing
+  let emulatorsError: Error | undefined;
+  emulators.on('error', (error) => {
+    emulatorsError = error;
+  });
 
   let child: ChildProcess | undefined;
   let interrupted = false;
@@ -150,14 +164,14 @@ export const runInEmulators = async (command: string, args: string[]): Promise<n
   process.on('SIGINT', onSigint);
   process.on('SIGTERM', onSigterm);
   try {
-    const hub = await waitForEmulators(emulators);
+    const hub = await waitForEmulators(emulators, () => emulatorsError);
     if (interrupted) {
       return 130; // interrupted while the emulators were starting
     }
     child = spawn(command, args, { stdio: 'inherit', env: emulatorEnv(process.env, hub) });
     return await exited(child);
   } finally {
-    if (emulators.exitCode === null && emulators.signalCode === null) {
+    if (!emulatorsError && emulators.exitCode === null && emulators.signalCode === null) {
       emulators.kill('SIGINT');
       await exited(emulators);
     }

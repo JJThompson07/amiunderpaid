@@ -133,6 +133,9 @@ const pullCollection = async (db: Firestore, collection: string, file: string): 
       if (last) {
         page = page.startAfter(last);
       }
+      if (failed) {
+        throw failed; // the disk write failed: stop reading production
+      }
       const snap = await page.get();
       for (const doc of snap.docs) {
         out.write(`${JSON.stringify({ id: doc.id, data: encodeValue(doc.data()) })}\n`);
