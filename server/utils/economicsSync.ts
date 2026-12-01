@@ -230,7 +230,8 @@ export const parseRents = (data: ArrayBuffer): RentRecord[] => {
         name: String(row[col.name] ?? '').trim(),
         month,
         average: Math.round(rent),
-        annualChangePct: typeof annual === 'number' ? round1(annual) : null
+        annualChangePct:
+          typeof annual === 'number' && Number.isFinite(annual) ? round1(annual) : null
       });
     }
   }

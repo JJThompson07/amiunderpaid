@@ -307,11 +307,13 @@ describe('economics sync', () => {
           [serial(2026, 8), 'N92000002', 'Northern Ireland', '[z]', 110, 0.1, 1.2, 876],
           [serial(2026, 10), 'N92000002', 'Northern Ireland', '[z]', '[x]', '[x]', '[x]', '[x]'],
           [serial(2026, 10), '[z]', 'Belfast BRMA', 'Northern Ireland', '[x]', '[x]', '[x]', '[x]'],
-          [serial(2026, 10), 'E07009999', 'Zero rent', 'South East', 1, 1, 1, 0]
+          [serial(2026, 10), 'E07009999', 'Zero rent', 'South East', 1, 1, 1, 0],
+          [serial(2026, 10), 'E07009998', 'Odd change', 'South East', 1, 1, Infinity, 900]
         ])
       );
 
-      expect(records).toHaveLength(MIN_RENT_AREAS + 1);
+      expect(records).toHaveLength(MIN_RENT_AREAS + 2);
+      expect(records.find((record) => record.gss === 'E07009998')?.annualChangePct).toBeNull();
       expect(records[0]).toEqual({
         gss: 'E07000000',
         name: 'Area 0',
