@@ -208,8 +208,19 @@ describe('POST /api/developer/change-level', () => {
     });
   });
 
+  const onLevel = (level: string): typeof subscription => ({
+    ...subscription,
+    items: {
+      data: [
+        subscription.items.data[0]!,
+        { id: 'si_base', price: { lookup_key: `bmr_api_${level}` } }
+      ]
+    }
+  });
+
   it('moves down, leaving the credit for the next invoice', async () => {
     getAccount.mockResolvedValue(account({ plan: 'team_100k', subscriptionId: 'sub_1' }));
+    subscriptionsRetrieve.mockResolvedValue(onLevel('team_100k'));
     readPaidLevel.mockResolvedValue('team_50k');
     expect(await changeLevel(event)).toEqual({ plan: 'team_50k', changed: true });
     expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
@@ -217,6 +228,26 @@ describe('POST /api/developer/change-level', () => {
       proration_behavior: 'create_prorations',
       metadata: { product: 'bmr_api', uid: 'u1', plan: 'team_50k' }
     });
+  });
+
+  it("compares against the subscription's level, not the account's before the webhook lands", async () => {
+    // downgraded team_50k -> hobby_5k a moment ago; the account still says team_50k
+    getAccount.mockResolvedValue(account({ plan: 'team_50k', subscriptionId: 'sub_1' }));
+    readPaidLevel.mockResolvedValue('hobby_15k');
+    await changeLevel(event);
+    expect(subscriptionsUpdate).toHaveBeenCalledWith(
+      'sub_1',
+      expect.objectContaining({
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'error_if_incomplete'
+      })
+    );
+
+    // and a level the account hasn't caught up to yet is still "no change"
+    subscriptionsUpdate.mockClear();
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    expect(await changeLevel(event)).toEqual({ plan: 'hobby_5k', changed: false });
+    expect(subscriptionsUpdate).not.toHaveBeenCalled();
   });
 
   it('402s a declined upgrade payment, leaving the level as it was', async () => {

@@ -7,7 +7,16 @@
 // now: a declined card leaves the subscription unchanged and answers 402. A downgrade's credit
 // waits for the next invoice. Only a subscription in good standing can change level, so an
 // overdue one can't buy a higher level it won't pay for.
-import { API_PRODUCT, baseItem, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
+//
+// The current level is read from the subscription itself: the account's plan only catches up
+// when the webhook lands, so a second change made before then would compare against a stale one.
+import {
+  API_PRODUCT,
+  baseItem,
+  getStripe,
+  levelFromLookupKey,
+  priceIdsByLookupKey
+} from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
   limitByIp,
@@ -32,10 +41,6 @@ export default defineDeveloperHandler(async (event) => {
       statusMessage: 'Only Hobby and Team subscriptions can change level here.'
     });
   }
-  if (account.plan === plan) {
-    return { plan, changed: false };
-  }
-
   const stripe = getStripe();
   const subscription = await stripe.subscriptions.retrieve(account.subscriptionId);
   if (!CHANGEABLE_STATUSES.has(subscription.status)) {
@@ -45,13 +50,17 @@ export default defineDeveloperHandler(async (event) => {
     });
   }
   const item = baseItem(subscription);
-  if (!item) {
+  const current = levelFromLookupKey(item?.price.lookup_key);
+  if (!item || !current) {
     throw new Error(`Subscription for ${uid} has no API base item`);
+  }
+  if (current === plan) {
+    return { plan, changed: false };
   }
   const baseKey = PLANS[plan].stripeBasePriceLookupKey!;
   const prices = await priceIdsByLookupKey(stripe, [baseKey]);
 
-  const upgrade = (PLANS[plan].priceGbp ?? 0) > (PLANS[account.plan].priceGbp ?? 0);
+  const upgrade = (PLANS[plan].priceGbp ?? 0) > (PLANS[current].priceGbp ?? 0);
   try {
     await stripe.subscriptions.update(account.subscriptionId, {
       items: [{ id: item.id, price: prices[baseKey] }],
