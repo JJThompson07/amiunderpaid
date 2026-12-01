@@ -8,10 +8,18 @@ import type { ApiError } from '../utils/api/envelope';
 // get the API's JSON 404 before any handler runs. Unknown hosts (Vercel previews, plain
 // localhost) pass so previews and e2e can call the API. These paths are never ISR-cached, so
 // the request host seen here is the real one.
+//
+// Every API endpoint is GET-only, so another method on an API path gets the same JSON 404 on any
+// host: Nitro would otherwise pass it on to Nuxt's own error response.
+const READ_METHODS = new Set(['GET', 'HEAD']);
+
 export const createApiHostGate = (isDev: boolean): ((event: H3Event) => ApiError | undefined) =>
   defineEventHandler((event) => {
     const url = getRequestURL(event);
-    if (!isApiPath(url.pathname) || !isNonApiSiteHost(url.host, isDev)) {
+    if (!isApiPath(url.pathname)) {
+      return;
+    }
+    if (READ_METHODS.has(event.method) && !isNonApiSiteHost(url.host, isDev)) {
       return;
     }
     return sendApiError(event, 'not_found', newRequestId());
