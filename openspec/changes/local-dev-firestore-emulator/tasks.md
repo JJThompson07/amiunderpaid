@@ -33,16 +33,21 @@
 
 ## 4. Seed script
 
-- [ ] 4.1 Add `scripts/emulatorSeed/` with pure helpers, plus unit tests in `scripts/tests/emulatorSeed.spec.ts`:
+- [x] 4.1 Add pure, exported helpers to `scripts/emulator-seed.ts` (the `purge-adzuna-data.ts` pattern), plus unit tests in `scripts/tests/emulator-seed.spec.ts`:
   - the reference-collection allowlist: `salary_benchmarks`, `regional_salary_benchmarks`, `uk_job_groups`, `usa_job_groups`, `job_titles`
   - the emulator-target guard (emulator host set, `demo-` project)
   - Timestamp ⇄ `{ "__ts": millis }` encoding
 
   The tests cover refusal without a host, refusal for a non-`demo-` id, and the encoding round trip.
 
-- [ ] 4.2 Pre-flight for the pull: run a read-only count of each allowlisted collection in production and record the counts in this task. That's the expected snapshot size.
-- [ ] 4.3 Add `scripts/emulator-seed.ts pull`. It reads only the allowlisted collections with the `.env` service account, page by page in 1,000-doc pages by document id, and writes `.emulator-seed/<collection>.ndjson`. Verify that the line counts match 4.2, and that the script contains no Firestore write calls (`set`, `update`, `delete`, `batch`, `runTransaction`).
-- [ ] 4.4 Add `scripts/emulator-seed.ts load`. It calls the 4.1 guard first, writes every snapshot line under its id in 500-write batches, and creates the three Auth-emulator accounts from D5: the admin gets the `admin` claim and `users/{uid}.role = 'admin'`. Add a `seed:emulator` script that runs `load` under the D1 exec with `--export-on-exit`. Verify that the Emulator UI counts match 4.2, that the admin account opens `/admin`, and that `load` without the emulator exits non-zero having written nothing.
+  - _Done: `SEED_COLLECTIONS`, `emulatorTargetProblem` (it also requires the Auth emulator host) and `encodeValue`/`decodeValue`, plus `pull`/`load`/`seedAccounts` against in-memory fakes. 12 tests._
+
+- [x] 4.2 Pre-flight for the pull: run a read-only count of each allowlisted collection in production and record the counts in this task. That's the expected snapshot size.
+  - _Done 2026-12-01 (read-only counts): `salary_benchmarks` 3,222, `regional_salary_benchmarks` 74,004, `uk_job_groups` 499, `usa_job_groups` 1,111, `job_titles` 29,239. 108,075 in total._
+- [x] 4.3 Add `scripts/emulator-seed.ts pull`. It reads only the allowlisted collections with the `.env` service account, page by page in 1,000-doc pages by document id, and writes `.emulator-seed/<collection>.ndjson`. Verify that the line counts match 4.2, and that the script contains no Firestore write calls (`set`, `update`, `delete`, `batch`, `runTransaction`).
+  - _Done: the pull took 26s, and the `.ndjson` line counts match 4.2 exactly (41 MB, gitignored). The file's only write calls are in the `load` path, which `pull` never reaches._
+- [x] 4.4 Add `scripts/emulator-seed.ts load`. It calls the 4.1 guard first, writes every snapshot line under its id in 500-write batches, and creates the three Auth-emulator accounts from D5: the admin gets the `admin` claim and `users/{uid}.role = 'admin'`. Add a `seed:emulator` script that runs `load` under the D1 exec with `--export-on-exit`. Verify that the Emulator UI counts match 4.2, that the admin account opens `/admin`, and that `load` without the emulator exits non-zero having written nothing.
+  - _Done: `pnpm seed:emulator` loads it in ~10s and exports. After restarting `pnpm dev`, the emulator counts match 4.2. An Auth-emulator token for `admin@local.test` gets 200 from `/api/admin/economics-status`, and `user@local.test` gets 403. `load` without `FIRESTORE_EMULATOR_HOST` exits 1 having written nothing._
 
 ## 5. Fill the pivot's collections locally and smoke-test
 

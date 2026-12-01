@@ -82,7 +82,7 @@ _Alternative considered:_ a guard in every Algolia, Redis and Resend call site. 
 
 ### D5. Seed script with `pull` and `load`
 
-`scripts/emulator-seed.ts`, with its pure logic in `scripts/emulatorSeed/`, tested under `scripts/tests/`:
+`scripts/emulator-seed.ts`, with its pure logic exported from the same file, tested in `scripts/tests/emulator-seed.spec.ts`:
 
 - **`pull`** reads with the production service account from `.env`, and only these collections: `salary_benchmarks`, `regional_salary_benchmarks`, `uk_job_groups`, `usa_job_groups`, `job_titles`. It writes one NDJSON file per collection to `.emulator-seed/` (gitignored), as `{ id, data }` lines with Firestore Timestamps encoded as `{ "__ts": <millis> }`. It paginates by document id, in 1,000-doc pages, so it never holds a whole collection in memory. It never calls a write API.
 - **`load`** refuses unless `FIRESTORE_EMULATOR_HOST` is set and the project id starts with `demo-`. It then writes each snapshot line under its original id in 500-write batches, and creates three Auth-emulator accounts:
