@@ -363,8 +363,12 @@ describe('markKeyUsed', () => {
     expect(store.get('api_keys/k1')?.lastUsedAt).toBe(new Date(3_600_000).toISOString());
   });
 
-  it('swallows a failed write', async () => {
-    await expect(markKeyUsed('missing', { db })).resolves.toBeUndefined();
+  it('swallows a failed write, and tries again on the next request', async () => {
+    await expect(markKeyUsed('missing', { db, now: 0 })).resolves.toBeUndefined();
+    expect(writes).toHaveLength(0);
+    store.set('api_keys/missing', { uid: 'u1' });
+    await markKeyUsed('missing', { db, now: 1 });
+    expect(store.get('api_keys/missing')?.lastUsedAt).toBe(new Date(1).toISOString());
   });
 });
 

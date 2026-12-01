@@ -315,14 +315,16 @@ export const benchmarkHandler = async (
   }
 
   if (resolution.method === 'fuzzy' && query.role && resolution.soc) {
-    // Feeds the admin approval queue; never fails the request
-    void recordSuggestion({
-      term: query.role,
-      code: resolution.soc,
-      title: resolution.title,
-      country: 'UK',
-      source: 'api'
-    }).catch(() => undefined);
+    // Feeds the admin approval queue; never fails the request, and is kept alive past the response
+    event.waitUntil(
+      recordSuggestion({
+        term: query.role,
+        code: resolution.soc,
+        title: resolution.title,
+        country: 'UK',
+        source: 'api'
+      }).catch(() => undefined)
+    );
   }
 
   const national = toPaySet(baselines.microNational);

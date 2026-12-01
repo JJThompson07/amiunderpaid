@@ -166,7 +166,8 @@ export const markKeyUsed = async (
       .doc(keyId)
       .update({ lastUsedAt: new Date(now).toISOString() });
   } catch {
-    // stale lastUsedAt is harmless
+    // stale lastUsedAt is harmless, but the next request should try again rather than wait an hour
+    lastUsedWritten.delete(keyId);
   }
 };
 

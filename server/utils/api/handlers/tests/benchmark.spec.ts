@@ -6,11 +6,17 @@ type FakeEvent = {
   query: Record<string, unknown>;
   status: number;
   headers: Record<string, string>;
+  waitUntil: (promise: Promise<unknown>) => void;
 };
+// work the handler keeps alive past its response (Nitro's event.waitUntil)
+const keptAlive: Promise<unknown>[] = [];
 const fakeEvent = (query: Record<string, unknown>): FakeEvent => ({
   query,
   status: 200,
-  headers: {}
+  headers: {},
+  waitUntil: (promise) => {
+    keptAlive.push(promise);
+  }
 });
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
 
@@ -276,6 +282,8 @@ describe('benchmarkHandler', () => {
       country: 'UK',
       source: 'api'
     });
+    // kept alive past the response rather than left to a frozen instance
+    expect(keptAlive.length).toBeGreaterThan(0);
   });
 
   it('never fails the request over a failed suggestion write', async () => {

@@ -10,13 +10,19 @@ type FakeEvent = {
   params: Record<string, string>;
   status: number;
   responseHeaders: Record<string, string>;
+  waitUntil: (promise: Promise<unknown>) => void;
 };
+// work the wrapper keeps alive past its response (Nitro's event.waitUntil)
+const keptAlive: Promise<unknown>[] = [];
 const fakeEvent = (authorization?: string): FakeEvent => ({
   headers: authorization === undefined ? {} : { authorization },
   query: {},
   params: {},
   status: 200,
-  responseHeaders: {}
+  responseHeaders: {},
+  waitUntil: (promise) => {
+    keptAlive.push(promise);
+  }
 });
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
 
@@ -258,6 +264,8 @@ describe('withApi: handler and metering', () => {
     );
     expect(recordBillable).toHaveBeenCalledTimes(1);
     expect(markKeyUsed).toHaveBeenCalledWith('hash1', expect.any(Object));
+    // kept alive past the response rather than left to a frozen instance
+    expect(keptAlive).toContain(markKeyUsed.mock.results.at(-1)!.value);
     expect(event.responseHeaders).toMatchObject({
       'X-RateLimit-Limit': '2',
       'X-RateLimit-Remaining': '1',
