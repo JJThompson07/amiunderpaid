@@ -189,7 +189,9 @@ const settle = ({ db }: Deps, uid: string, month: string, value: number): Promis
     if (value > asNumber(asMap(data.reportedOverage)[month])) {
       patch[`reportedOverage.${month}`] = value;
     }
-    if (asNumber(asMap(data.pendingOverage)[month]) <= value) {
+    // a run that settled first may already have cleared the claim
+    const pending = asMap(data.pendingOverage)[month];
+    if (pending !== undefined && asNumber(pending) <= value) {
       patch[`pendingOverage.${month}`] = FieldValue.delete();
       patch[`pendingClaimedAt.${month}`] = FieldValue.delete();
     }
