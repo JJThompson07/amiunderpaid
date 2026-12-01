@@ -18,8 +18,8 @@ if (!process.env.FIREBASE_API_KEY && !process.env.CI && process.env.NODE_ENV !==
 // processes/containers, so a process.env mutation here never reaches request
 // handling at runtime. It must be set at Nitro runtime startup instead.
 
-// Local emulator mode (openspec local-dev-firestore-emulator): `pnpm dev` sets LOCAL_EMULATORS
-// and runs inside `firebase emulators:exec`, never on Vercel. Without the emulators the app would
+// Local emulator mode (openspec local-dev-firestore-emulator): `pnpm dev` (scripts/dev-emulated.ts)
+// sets LOCAL_EMULATORS and the emulator hosts, never on Vercel. Without the emulators the app would
 // quietly use production, so `nuxt dev` refuses to start.
 const localEmulators = wantsEmulators(process.env);
 const emulatorProblem = emulatorStartupProblem(process.env);
@@ -30,10 +30,15 @@ if (emulatorProblem) {
 // counters, alert email) are off in emulator mode, so local work can't change them (design D4).
 // scripts/dev-emulated.ts also blanks their NUXT_* runtime overrides.
 const offInEmulators = <T>(value: T): T | '' => (localEmulators ? '' : value);
+// one project id for the client, vuefire and the server, resolved the way the startup check and
+// server/utils/firebase.ts resolve it, so client tokens and the server can't disagree
+const firebaseProjectId = localEmulators
+  ? process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || ''
+  : process.env.FIREBASE_PROJECT_ID || '';
 if (localEmulators) {
   // eslint-disable-next-line no-console -- says once, at startup, what local work can't reach
   console.info(
-    `Emulator mode (${process.env.FIREBASE_PROJECT_ID}): Firestore and Auth are local. Off: Algolia indexing, Redis counters, alert email.`
+    `Emulator mode (${firebaseProjectId}): Firestore and Auth are local. Off: Algolia indexing, Redis counters, alert email.`
   );
 }
 
@@ -132,7 +137,7 @@ export default defineNuxtConfig({
     config: {
       apiKey: process.env.FIREBASE_API_KEY || '',
       authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
-      projectId: process.env.FIREBASE_PROJECT_ID || '',
+      projectId: firebaseProjectId,
       storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
       messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
       appId: process.env.FIREBASE_APP_ID || '',
@@ -214,7 +219,7 @@ export default defineNuxtConfig({
     ),
 
     public: {
-      firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
+      firebaseProjectId,
       adminAccessKey: process.env.NUXT_ADMIN_ACCESS_KEY,
       gtagId: 'G-EZQYZSSRW1',
       stripePublicKey: process.env.NUXT_PUBLIC_STRIPE_KEY,
