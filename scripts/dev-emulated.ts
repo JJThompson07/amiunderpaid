@@ -63,8 +63,16 @@ export const emulatorEnv = (env: NodeJS.ProcessEnv, hub: HubListing): NodeJS.Pro
     const entry = hub[name];
     return entry ? `${entry.host}:${entry.port}` : undefined;
   };
+  // a shell-exported service account would still reach nuxt-vuefire's admin app, which reads
+  // GOOGLE_APPLICATION_CREDENTIALS itself; drop it (deleted, not blanked: nuxt-vuefire resolves
+  // any non-JSON value, even '', as a file path)
+  const rest = { ...env };
+  delete rest.GOOGLE_APPLICATION_CREDENTIALS;
+  delete rest.FIREBASE_PRIVATE_KEY;
   return {
-    ...env,
+    ...rest,
+    // set, so .env can't fill it in (Nuxt's dotenv loading never overrides a set variable)
+    FIREBASE_SERVICE_ACCOUNT_BASE64: '',
     LOCAL_EMULATORS: 'true',
     FIREBASE_PROJECT_ID: EMULATOR_PROJECT_ID,
     GCLOUD_PROJECT: EMULATOR_PROJECT_ID,

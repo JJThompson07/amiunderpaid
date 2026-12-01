@@ -46,6 +46,20 @@ describe('dev-emulated', () => {
     });
   });
 
+  it('drops production credentials so nothing in emulator mode can use them', () => {
+    const env = emulatorEnv(
+      {
+        GOOGLE_APPLICATION_CREDENTIALS: '/keys/prod.json',
+        FIREBASE_PRIVATE_KEY: 'pk',
+        FIREBASE_SERVICE_ACCOUNT_BASE64: 'c2E='
+      },
+      HUB
+    );
+    expect('GOOGLE_APPLICATION_CREDENTIALS' in env).toBe(false);
+    expect('FIREBASE_PRIVATE_KEY' in env).toBe(false);
+    expect(env.FIREBASE_SERVICE_ACCOUNT_BASE64).toBe('');
+  });
+
   it('leaves a host unset when the hub does not list that emulator', () => {
     const env = emulatorEnv({}, { firestore: HUB.firestore });
     expect(env.FIREBASE_AUTH_EMULATOR_HOST).toBeUndefined();
