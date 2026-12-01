@@ -103,6 +103,15 @@ export default defineCachedEventHandler(
   {
     name: 'explorer-regions',
     maxAge: 60 * 60 * 24,
-    getKey: (event) => socOf(getQuery(event).soc) ?? 'all'
+    // Namespaced, and an invalid soc never reaches the cache, so ?soc=all can't be served the
+    // cached all-roles response instead of its 400
+    getKey: (event) => {
+      const soc = socOf(getQuery(event).soc);
+      return soc === null ? 'all' : `soc-${soc}`;
+    },
+    shouldBypassCache: (event) => {
+      const soc = socOf(getQuery(event).soc);
+      return soc !== null && !isExplorerSoc(soc);
+    }
   }
 );
