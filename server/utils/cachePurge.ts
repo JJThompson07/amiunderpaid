@@ -19,6 +19,10 @@ const LEGACY_CACHE_TTL_DAYS = 120;
 
 const BATCH_LIMIT = 500;
 
+// An expired doc stays this long: while the Reed quota is exhausted, a search is served its newest
+// cached result even if it has expired (live-market-cascade spec), which needs the doc to exist
+export const STALE_GRACE_DAYS = 30;
+
 const daysAgo = (now: Date, days: number): Date => new Date(now.getTime() - days * MS_PER_DAY);
 
 // Deletes every document matched by `query`, BATCH_LIMIT docs at a time,
@@ -44,7 +48,7 @@ const deleteAllMatching = async (db: Firestore, query: Query): Promise<number> =
 
 // Purges expired/legacy entries from one market-data cache collection.
 // Two sequential queries rather than one compound OR: modern docs are caught
-// by `expiresAt < now`, and since those are deleted first, the legacy
+// by `expiresAt` older than the stale grace period, and since those are deleted first, the legacy
 // `timestamp < now-120d` pass can never re-match (and thus never
 // double-count) a doc the first pass already removed.
 const purgeCacheCollection = async (
@@ -54,7 +58,10 @@ const purgeCacheCollection = async (
 ): Promise<number> => {
   const collectionRef = db.collection(collectionName);
 
-  const expiredCount = await deleteAllMatching(db, collectionRef.where('expiresAt', '<', now));
+  const expiredCount = await deleteAllMatching(
+    db,
+    collectionRef.where('expiresAt', '<', daysAgo(now, STALE_GRACE_DAYS))
+  );
 
   const legacyCount = await deleteAllMatching(
     db,
