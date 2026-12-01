@@ -7,7 +7,7 @@ import { getAccount } from '../../utils/api/plans';
 
 export default defineDeveloperHandler(async (event) => {
   const { uid } = await requireDeveloper(event);
-  const account = await getAccount(uid);
+  const account = await getAccount(uid, { fresh: true });
   if (!account?.stripeCustomerId) {
     throw createError({ statusCode: 404, statusMessage: 'No billing account found.' });
   }

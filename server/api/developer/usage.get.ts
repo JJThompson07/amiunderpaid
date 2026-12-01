@@ -5,7 +5,7 @@ import { defineDeveloperHandler, requireDeveloper } from '../../utils/api/develo
 
 export default defineDeveloperHandler(async (event) => {
   const { uid } = await requireDeveloper(event);
-  const account = await getAccount(uid);
+  const account = await getAccount(uid, { fresh: true });
   if (!account) {
     throw createError({ statusCode: 404, statusMessage: 'No developer account found.' });
   }

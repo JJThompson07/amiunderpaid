@@ -9,6 +9,7 @@ vi.stubGlobal('createError', (err: { statusCode?: number; statusMessage?: string
 vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
 
 const keys = await import('../keys');
+const { forgetAccount, getAccount } = await import('../plans');
 const {
   clearKeyCaches,
   createKey,
@@ -227,6 +228,18 @@ describe('createKey, lookupKey, revokeKey', () => {
     await revokeKey('u1', a.id, { db, now: 6000 });
     expect(store.get('api_accounts/u1')?.activeKeyCount).toBe(1);
     expect(store.get(`api_keys/${a.id}`)?.revokedAt).toBe(new Date(5000).toISOString());
+  });
+
+  it("clears this instance's cached account when a key is created or revoked", async () => {
+    forgetAccount();
+    account('u1', { plan: 'team_50k', activeKeyCount: 0 });
+    expect((await getAccount('u1', { db }))?.activeKeyCount).toBe(0);
+
+    const { id } = await createKey('u1', 'k', true, { db });
+    expect((await getAccount('u1', { db }))?.activeKeyCount).toBe(1);
+
+    await revokeKey('u1', id, { db });
+    expect((await getAccount('u1', { db }))?.activeKeyCount).toBe(0);
   });
 
   it('never lets the count go below zero', async () => {

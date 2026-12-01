@@ -23,7 +23,7 @@ export default defineDeveloperHandler(async (event) => {
   const { uid } = await requireDeveloper(event);
   const plan = await readPaidLevel(event);
 
-  const account = await getAccount(uid);
+  const account = await getAccount(uid, { fresh: true });
   if (!account || !isPaidLevel(account.plan) || !account.subscriptionId) {
     throw createError({
       statusCode: 409,

@@ -18,7 +18,7 @@ export default defineDeveloperHandler(async (event) => {
   }
   const plan = await readPaidLevel(event);
 
-  const account = await getAccount(uid);
+  const account = await getAccount(uid, { fresh: true });
   if (!account) {
     throw createError({ statusCode: 404, statusMessage: 'No developer account found.' });
   }

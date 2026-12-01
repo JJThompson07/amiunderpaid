@@ -136,6 +136,16 @@ describe('getAccount', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
+  it('reads past the cache when asked for a fresh account, and caches what it read', async () => {
+    get
+      .mockResolvedValueOnce({ exists: true, data: () => ({ plan: 'free' }) })
+      .mockResolvedValueOnce({ exists: true, data: () => ({ plan: 'hobby_5k' }) });
+    await getAccount('u5', { db, now: 0 });
+    expect((await getAccount('u5', { db, now: 1, fresh: true }))?.plan).toBe('hobby_5k');
+    expect((await getAccount('u5', { db, now: 2 }))?.plan).toBe('hobby_5k');
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   it('forgets one account on demand', async () => {
     get.mockResolvedValue({ exists: false, data: () => undefined });
     await getAccount('u4', { db, now: 0 });
