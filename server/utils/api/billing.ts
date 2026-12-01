@@ -70,16 +70,20 @@ export const priceIdsByLookupKey = async (
   return ids;
 };
 
-let portalConfiguration: string | null | undefined;
+let portalConfiguration: string | undefined;
 
-/** The API's Billing Portal configuration id (setup script, design D4), or null if none exists. */
+/**
+ * The API's Billing Portal configuration id (setup script, design D4), or null if none exists.
+ * Only a found id is remembered, so running the setup script later takes effect without a redeploy.
+ */
 export const findPortalConfiguration = async (client: Stripe): Promise<string | null> => {
   if (portalConfiguration === undefined) {
     const { data } = await client.billingPortal.configurations.list({ active: true, limit: 100 });
-    portalConfiguration =
-      data.find((configuration) => configuration.metadata?.product === API_PRODUCT)?.id ?? null;
+    portalConfiguration = data.find(
+      (configuration) => configuration.metadata?.product === API_PRODUCT
+    )?.id;
   }
-  return portalConfiguration;
+  return portalConfiguration ?? null;
 };
 
 // --- webhook ------------------------------------------------------------------------------------

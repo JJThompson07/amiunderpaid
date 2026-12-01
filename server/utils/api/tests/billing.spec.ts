@@ -172,10 +172,15 @@ describe('findPortalConfiguration', () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it('is null when none exists', async () => {
-    const list = vi.fn().mockResolvedValue({ data: [{ id: 'bpc_other', metadata: null }] });
+  it('is null when none exists, and looks again next time', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ id: 'bpc_other', metadata: null }] })
+      .mockResolvedValueOnce({ data: [{ id: 'bpc_api', metadata: { product: 'bmr_api' } }] });
     const client = { billingPortal: { configurations: { list } } } as unknown as Stripe;
     expect(await findPortalConfiguration(client)).toBeNull();
+    // the setup script has run since
+    expect(await findPortalConfiguration(client)).toBe('bpc_api');
   });
 });
 
