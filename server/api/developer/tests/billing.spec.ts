@@ -12,8 +12,10 @@ vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string
 const requireDeveloper = vi.fn();
 const requireCheckoutEnabled = vi.fn();
 const readPaidLevel = vi.fn();
+const limitByIp = vi.fn();
 vi.mock('../../../utils/api/developer', () => ({
   defineDeveloperHandler: <T>(fn: T): T => fn,
+  limitByIp,
   readPaidLevel,
   requireCheckoutEnabled,
   requireDeveloper
@@ -69,6 +71,19 @@ beforeEach(() => {
   priceIdsByLookupKey.mockImplementation(async (_client: unknown, keys: string[]) =>
     Object.fromEntries(keys.map((key) => [key, `price_${key}`]))
   );
+});
+
+it.each([
+  ['checkout', (): Promise<unknown> => checkout(event)],
+  ['billing-portal', (): Promise<unknown> => billingPortal(event)],
+  ['change-level', (): Promise<unknown> => changeLevel(event)]
+])('%s is rate limited per IP before it calls Stripe', async (_label, call) => {
+  limitByIp.mockRejectedValueOnce(Object.assign(new Error('slow down'), { statusCode: 429 }));
+  await expect(call()).rejects.toMatchObject({ statusCode: 429 });
+  expect(limitByIp).toHaveBeenCalledWith(event, 'billing');
+  expect(sessionsCreate).not.toHaveBeenCalled();
+  expect(portalCreate).not.toHaveBeenCalled();
+  expect(subscriptionsUpdate).not.toHaveBeenCalled();
 });
 
 describe('POST /api/developer/checkout', () => {

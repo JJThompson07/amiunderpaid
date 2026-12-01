@@ -10,6 +10,7 @@
 import { API_PRODUCT, baseItem, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
+  limitByIp,
   readPaidLevel,
   requireCheckoutEnabled,
   requireDeveloper
@@ -20,6 +21,7 @@ const CHANGEABLE_STATUSES = new Set(['active', 'trialing']);
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
+  await limitByIp(event, 'billing');
   const { uid } = await requireDeveloper(event);
   const plan = await readPaidLevel(event);
 

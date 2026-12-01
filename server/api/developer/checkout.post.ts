@@ -4,6 +4,7 @@
 import { API_PRODUCT, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
+  limitByIp,
   readPaidLevel,
   requireCheckoutEnabled,
   requireDeveloper
@@ -12,6 +13,7 @@ import { getAccount, OVERAGE_PRICE_LOOKUP_KEY, PLANS } from '../../utils/api/pla
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
+  await limitByIp(event, 'billing');
   const { uid, emailVerified, email } = await requireDeveloper(event);
   if (!emailVerified) {
     throw createError({ statusCode: 403, statusMessage: 'Verify your email to upgrade.' });

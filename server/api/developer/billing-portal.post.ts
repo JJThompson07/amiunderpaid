@@ -2,10 +2,11 @@
 // Billing Portal session on the API's own configuration (payment method, invoices, cancellation;
 // level changes go through change-level).
 import { findPortalConfiguration, getStripe } from '../../utils/api/billing';
-import { defineDeveloperHandler, requireDeveloper } from '../../utils/api/developer';
+import { defineDeveloperHandler, limitByIp, requireDeveloper } from '../../utils/api/developer';
 import { getAccount } from '../../utils/api/plans';
 
 export default defineDeveloperHandler(async (event) => {
+  await limitByIp(event, 'billing');
   const { uid } = await requireDeveloper(event);
   const account = await getAccount(uid, { fresh: true });
   if (!account?.stripeCustomerId) {
