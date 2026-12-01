@@ -344,20 +344,26 @@ async function* streamLines(body: ReadableStream<Uint8Array>): AsyncGenerator<st
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let carry = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      carry += decoder.decode();
-      break;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        carry += decoder.decode();
+        break;
+      }
+      const parts = (carry + decoder.decode(value, { stream: true })).split('\n');
+      carry = parts.pop()!;
+      for (const part of parts) {
+        yield part.replace(/\r$/, '');
+      }
     }
-    const parts = (carry + decoder.decode(value, { stream: true })).split('\n');
-    carry = parts.pop()!;
-    for (const part of parts) {
-      yield part.replace(/\r$/, '');
+    if (carry) {
+      yield carry.replace(/\r$/, '');
     }
-  }
-  if (carry) {
-    yield carry.replace(/\r$/, '');
+  } finally {
+    // A caller that stops early (e.g. an unrecognised header) must not leave the ~35 MB
+    // response open and locked until the socket times out
+    await reader.cancel().catch(() => undefined);
   }
 }
 

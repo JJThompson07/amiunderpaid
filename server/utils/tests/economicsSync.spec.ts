@@ -462,6 +462,21 @@ describe('economics sync', () => {
       ]);
     });
 
+    it('cancels the response stream when parsing stops early', async () => {
+      let cancelled = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller): void {
+          controller.enqueue(new TextEncoder().encode('Not,The,Header\nmore,rows,here\n'));
+        },
+        cancel(): void {
+          cancelled = true;
+        }
+      });
+
+      await expect(readHousePrices(body)).rejects.toThrow('header not recognised');
+      expect(cancelled).toBe(true);
+    });
+
     it('finds columns by name when they are reordered', async () => {
       const text = [
         'AreaCode,AveragePrice,Index,Date,RegionName',
