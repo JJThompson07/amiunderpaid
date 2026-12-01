@@ -105,7 +105,7 @@ export const useLivingCosts = (
 
   const userTakeHome = computed<TakeHome | null>(() => {
     const gross = userSalary.value;
-    if (!(gross > 0)) {
+    if (!Number.isFinite(gross) || gross <= 0) {
       return null;
     }
     const plans: StudentLoanPlan[] = studentLoan.value === 'none' ? [] : [studentLoan.value];
@@ -120,7 +120,8 @@ export const useLivingCosts = (
 
   const userHousePriceToEarnings = computed<number | null>(() => {
     const price = economics.value?.housePrice;
-    return price && userSalary.value > 0 ? round(price.average / userSalary.value, 2) : null;
+    const salary = userSalary.value;
+    return price && Number.isFinite(salary) && salary > 0 ? round(price.average / salary, 2) : null;
   });
 
   return { taxRegion, studentLoan, userTakeHome, userRentShare, userHousePriceToEarnings };

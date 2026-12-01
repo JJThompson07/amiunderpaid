@@ -74,6 +74,12 @@ describe('useLivingCosts', () => {
     expect(costs.userHousePriceToEarnings.value).toBe(5);
   });
 
+  it('has no visitor figures for a non-finite salary (?compare=Infinity)', () => {
+    const costs = mount(ref(economicsFor()), ref(Number.POSITIVE_INFINITY));
+    expect(costs.userTakeHome.value).toBeNull();
+    expect(costs.userHousePriceToEarnings.value).toBeNull();
+  });
+
   it('has no visitor figures without a salary', () => {
     const costs = mount(ref(economicsFor()), ref(0));
     expect(costs.userTakeHome.value).toBeNull();

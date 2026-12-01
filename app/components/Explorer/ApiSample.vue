@@ -22,6 +22,7 @@
 
     <a
       :href="PLAYGROUND_URL"
+      rel="noopener"
       class="self-start px-4 py-2 text-sm font-bold rounded-full bg-primary-500 text-white hover:bg-primary-600 transition-colors"
       data-testid="explorer-try-live">
       {{ $t('explorer.api.cta') }}

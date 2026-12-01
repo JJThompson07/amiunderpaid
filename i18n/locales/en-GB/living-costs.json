@@ -12,8 +12,8 @@
     "title": "Take-home pay",
     "yours": "Your take-home at {salary}",
     "tax-region": {
-      "scotland": "Scottish income tax bands, National Insurance, 2026–27",
-      "rUK": "Income tax for England, Wales and Northern Ireland, National Insurance, 2026–27"
+      "scotland": "Scottish income tax bands, National Insurance, {taxYear}",
+      "rUK": "Income tax for England, Wales and Northern Ireland, National Insurance, {taxYear}"
     },
     "student-loan": "Student loan",
     "plans": {

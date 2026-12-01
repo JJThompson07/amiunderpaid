@@ -24,7 +24,7 @@
     <span v-else class="text-sm text-slate-500">{{ $t('living-costs.no-data') }}</span>
 
     <span class="text-2xs text-slate-400">
-      {{ $t(`living-costs.take-home.tax-region.${economics.taxRegion}`) }}
+      {{ $t(`living-costs.take-home.tax-region.${economics.taxRegion}`, { taxYear }) }}
     </span>
 
     <!-- The visitor's salary only exists after hydration (ISR ignores ?compare) -->
