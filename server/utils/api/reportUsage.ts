@@ -31,6 +31,8 @@ import type { PlanLevel } from './plans';
 /** How long after a month ends its last usage is still reported. */
 export const REPORT_TAIL_MS = 48 * 60 * 60 * 1000;
 
+const FIRESTORE_BATCH_LIMIT = 500;
+
 /** How long a run's claim on an account-month holds before another run treats it as dead. */
 export const CLAIM_TTL_MS = 10 * 60 * 1000;
 
@@ -253,9 +255,14 @@ const deleteClosedFallbackDocs = async ({ db }: Deps, month: string): Promise<nu
   if (snapshot.empty) {
     return 0;
   }
-  const batch = db.batch();
-  snapshot.docs.forEach((doc) => batch.delete(doc.ref));
-  await batch.commit();
+  // a Firestore batch takes at most 500 writes
+  for (let start = 0; start < snapshot.docs.length; start += FIRESTORE_BATCH_LIMIT) {
+    const batch = db.batch();
+    snapshot.docs
+      .slice(start, start + FIRESTORE_BATCH_LIMIT)
+      .forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
   return snapshot.size;
 };
 

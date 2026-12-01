@@ -44,6 +44,7 @@ const applyPatch = (path: string, patch: Doc): void => {
 };
 
 const deleted: string[] = [];
+const batchSizes: number[] = [];
 const db = {
   collection: (name: string): unknown => ({
     doc: (id: string): unknown => ({
@@ -95,6 +96,7 @@ const db = {
         paths.push(ref.path);
       },
       commit: async (): Promise<void> => {
+        batchSizes.push(paths.length);
         for (const path of paths) {
           store.delete(path);
           deleted.push(path);
@@ -124,6 +126,7 @@ beforeEach(() => {
   counters.clear();
   failUpdatesFor.clear();
   deleted.length = 0;
+  batchSizes.length = 0;
   failGetAll = false;
   failFallbackQuery = false;
   meterEventsCreate.mockResolvedValue({});
@@ -432,6 +435,14 @@ describe('reportUsage', () => {
       expect(await run(AFTER_TAIL)).toMatchObject({
         failures: [{ uid: '*', month: '2026-12', error: 'query failed' }]
       });
+    });
+
+    it('deletes more than 500 in batches of at most 500', async () => {
+      for (let i = 0; i < 1_001; i++) {
+        store.set(`api_usage_fallback/x${i}_2026-12`, { month: '2026-12', count: 1 });
+      }
+      expect(await run(AFTER_TAIL)).toMatchObject({ fallbackDocsDeleted: 1_003 });
+      expect(batchSizes).toEqual([500, 500, 3]);
     });
 
     it('does nothing when there is nothing to delete', async () => {
