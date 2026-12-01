@@ -61,6 +61,13 @@ describe('API host gate', () => {
     }
   );
 
+  it.each(['https://api.benchmarkmyrole.com/v1', 'https://api.benchmarkmyrole.com/v1/'])(
+    'answers the bare API root %s with the JSON 404 on the API host',
+    (url) => {
+      expect(productionGate(event(url))?.error.code).toBe('not_found');
+    }
+  );
+
   it('passes HEAD on the API host', () => {
     expect(
       productionGate(event('https://api.benchmarkmyrole.com/v1/benchmark', 'HEAD'))

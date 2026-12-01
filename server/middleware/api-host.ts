@@ -12,6 +12,8 @@ import type { ApiError } from '../utils/api/envelope';
 // Every API endpoint is GET-only, so another method on an API path gets the same JSON 404 on any
 // host: Nitro would otherwise pass it on to Nuxt's own error response.
 const READ_METHODS = new Set(['GET', 'HEAD']);
+// Nothing lives at the API's root, and the v1 catch-all route (/v1/**) doesn't match it either
+const API_ROOTS = new Set(['/v1', '/v1/']);
 
 export const createApiHostGate = (isDev: boolean): ((event: H3Event) => ApiError | undefined) =>
   defineEventHandler((event) => {
@@ -19,7 +21,11 @@ export const createApiHostGate = (isDev: boolean): ((event: H3Event) => ApiError
     if (!isApiPath(url.pathname)) {
       return;
     }
-    if (READ_METHODS.has(event.method) && !isNonApiSiteHost(url.host, isDev)) {
+    if (
+      READ_METHODS.has(event.method) &&
+      !API_ROOTS.has(url.pathname) &&
+      !isNonApiSiteHost(url.host, isDev)
+    ) {
       return;
     }
     return sendApiError(event, 'not_found', newRequestId());
