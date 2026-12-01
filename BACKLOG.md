@@ -36,6 +36,8 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 - **`backfill-searches.post.ts` passes `Record<number, number>` where `HistogramBucket[]` is expected**, breaking `calculateLivePercentile` during a backfill (adds to the backfill entry above).
 - **`server/routes/sitemap.xml.ts` doesn't XML-escape `<loc>`** values or guard a missing `data.title`.
 - **`server/api/engine/match-title.get.ts` crashes on an array `?title`**, and `server/api/admin/delete.post.ts` still lists the retired `reed_jobs_cache`.
+- **`app/components/Modal/ForgotPassword.vue` imports `ref` and `watch` from `vue`**, against CODE_STANDARDS §2's auto-import rule. _Raised by `agy-pr-review -p -b feature/benchmarkmyrole-api` on PR #182, 2026-12-01; confirmed by reading the file._
+- **The Stripe webhook and `applyApiBillingEvent` call `getFirestore()` directly** (`server/api/stripe/webhook.post.ts`, `server/utils/api/billing.ts`) instead of `useAdminFirestore()`, like the suggestion handlers logged above. _Raised by `agy-pr-review` on PR #182, 2026-12-01; confirmed by reading the files._
 
 ## Resolved
 
