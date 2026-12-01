@@ -123,6 +123,16 @@ type BenchmarkQuery = {
   taxRegion: TaxRegion | null;
 };
 
+const QUERY_PARAMS = [
+  'role',
+  'soc',
+  'location',
+  'salary',
+  'strict',
+  'student_loan',
+  'tax_region'
+] as const;
+
 const text = (value: unknown): string | null => {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   return trimmed || null;
@@ -132,6 +142,15 @@ const text = (value: unknown): string | null => {
 export const parseBenchmarkQuery = (
   query: Record<string, unknown>
 ): { ok: true; value: BenchmarkQuery } | { ok: false; invalid: Invalid } => {
+  // A repeated parameter arrives as an array; reading it as absent would silently drop it
+  // (strict off, no student loan), so it's refused instead
+  const repeated = QUERY_PARAMS.find(
+    (param) => query[param] !== undefined && typeof query[param] !== 'string'
+  );
+  if (repeated) {
+    return { ok: false, invalid: { param: repeated, reason: 'give it once' } };
+  }
+
   const location = text(query.location);
   if (!location || location.length > MAX_TEXT) {
     return { ok: false, invalid: { param: 'location', reason: 'required, up to 100 characters' } };

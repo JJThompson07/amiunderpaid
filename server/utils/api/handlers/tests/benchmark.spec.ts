@@ -133,7 +133,12 @@ describe('parseBenchmarkQuery', () => {
     [{ role: 'nurse', location: 'Leeds', salary: '20000000' }, 'salary'],
     [{ role: 'nurse', location: 'Leeds', strict: 'yes' }, 'strict'],
     [{ role: 'nurse', location: 'Leeds', student_loan: 'plan2,plan3' }, 'student_loan'],
-    [{ role: 'nurse', location: 'Leeds', tax_region: 'wales' }, 'tax_region']
+    [{ role: 'nurse', location: 'Leeds', tax_region: 'wales' }, 'tax_region'],
+    // repeated parameters arrive as arrays, and would otherwise be read as absent
+    [{ role: 'nurse', location: 'Leeds', strict: ['true', 'true'] }, 'strict'],
+    [{ role: 'nurse', location: 'Leeds', student_loan: ['plan1', 'plan2'] }, 'student_loan'],
+    [{ role: ['nurse', 'doctor'], location: 'Leeds' }, 'role'],
+    [{ role: 'nurse', location: ['Leeds', 'York'] }, 'location']
   ])('rejects %o on %s', (query, param) => {
     const result = parseBenchmarkQuery(query);
     expect(result.ok).toBe(false);
