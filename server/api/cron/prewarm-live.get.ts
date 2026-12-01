@@ -84,7 +84,10 @@ export default defineEventHandler(async (event): Promise<PrewarmSummary> => {
     });
   } catch (emailError) {
     // eslint-disable-next-line no-console -- the pre-warm itself already ran
-    console.error('Failed to send live pre-warm summary email', emailError);
+    console.error(
+      'Failed to send live pre-warm summary email',
+      redactCredentials(emailError instanceof Error ? emailError.message : String(emailError))
+    );
   }
   return summary;
 });

@@ -149,13 +149,14 @@ describe('cron/prewarm-live', () => {
   });
 
   it('does not fail the run when the email fails', async () => {
-    mockResendSend.mockRejectedValue(new Error('resend down'));
+    mockResendSend.mockRejectedValue(new Error('POST https://x/?api_key=hunter2 failed'));
 
     await expect(cronHandler({} as H3Event)).resolves.toEqual(summary);
     expect(errorSpy).toHaveBeenCalledWith(
       'Failed to send live pre-warm summary email',
-      expect.any(Error)
+      expect.stringContaining('failed')
     );
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('hunter2');
   });
 
   it('logs instead of emailing without a Resend key', async () => {
