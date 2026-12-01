@@ -1,7 +1,7 @@
 /**
- * Local emulator mode (openspec local-dev-firestore-emulator). `pnpm dev` sets LOCAL_EMULATORS
- * and runs the app inside `firebase emulators:exec`, which sets the emulator hosts and a `demo-`
- * project. LOCAL_EMULATORS is never set on Vercel.
+ * Local emulator mode (openspec local-dev-firestore-emulator). `pnpm dev`
+ * (`scripts/dev-emulated.ts`) sets LOCAL_EMULATORS, the emulator hosts and a `demo-` project.
+ * LOCAL_EMULATORS is never set on Vercel.
  */
 
 /** Whether `pnpm dev` asked for emulator mode. */
@@ -29,4 +29,20 @@ export const emulatorStartupProblem = (env: NodeJS.ProcessEnv): string | null =>
   return missing.length
     ? `Emulator mode is missing ${missing.join(', ')}. Start it with \`pnpm dev\`, or use \`pnpm dev:live\` to run against production on purpose.`
     : null;
+};
+
+/**
+ * Whether the server runs in emulator mode. Throws when emulator mode was asked for but can't
+ * start. Takes `isDev` (callers pass `import.meta.dev`, which Vitest doesn't define), so emulator
+ * mode never applies outside `nuxt dev`.
+ */
+export const resolveEmulatorMode = (env: NodeJS.ProcessEnv, isDev: boolean): boolean => {
+  if (!isDev || !wantsEmulators(env)) {
+    return false;
+  }
+  const problem = emulatorStartupProblem(env);
+  if (problem) {
+    throw new Error(problem);
+  }
+  return true;
 };

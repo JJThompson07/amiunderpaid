@@ -9,6 +9,13 @@ vi.stubGlobal('createError', (err: { statusCode?: number; statusMessage?: string
 const useAdminAppMock = vi.fn();
 vi.stubGlobal('useAdminApp', useAdminAppMock);
 
+const { resolveEmulatorModeMock } = vi.hoisted(() => ({
+  resolveEmulatorModeMock: vi.fn((): boolean => false)
+}));
+vi.mock('../../../shared/utils/emulators', () => ({
+  resolveEmulatorMode: resolveEmulatorModeMock
+}));
+
 const ORIGINAL_ENV = { ...process.env };
 
 describe('server/plugins/1.firebaseInit', () => {
@@ -24,6 +31,24 @@ describe('server/plugins/1.firebaseInit', () => {
       plugin = mod.default as unknown as () => void;
     }
     useAdminAppMock.mockReturnValue({ name: 'app' });
+    resolveEmulatorModeMock.mockReturnValue(false);
+  });
+
+  it('never hands over the production service account in emulator mode', () => {
+    resolveEmulatorModeMock.mockReturnValue(true);
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 =
+      Buffer.from('{"project_id":"prod"}').toString('base64');
+    plugin();
+    expect(process.env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
+    expect(useAdminAppMock).toHaveBeenCalled();
+  });
+
+  it('stops startup when emulator mode cannot start', () => {
+    resolveEmulatorModeMock.mockImplementation(() => {
+      throw new Error('Emulator mode is missing the Firestore emulator');
+    });
+    expect(() => plugin()).toThrow('Emulator mode is missing');
+    expect(useAdminAppMock).not.toHaveBeenCalled();
   });
 
   it('does nothing to env vars when FIREBASE_SERVICE_ACCOUNT_BASE64 is unset', () => {

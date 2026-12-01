@@ -58,6 +58,7 @@ Welcome to the **Am I Underpaid?** and **Benchmark My Role** developer documenta
 - **Test accounts**: `user@local.test`, `admin@local.test` (admin) and `developer@local.test`, all with the password `local-password`. They exist only in the Auth emulator.
 - **Filling the newer collections**: sign in as the admin and use Admin → Admin Actions → **Run economics sync now**, then, a few minutes later, **Run Trends Sync** (run back to back, ONS can answer the second with 429). Upload ASHE Table 15 through Admin → Seed (Region × Occ.). These call ONS and BLS for real but write only to the emulator.
 - **Still live in emulator mode**: Algolia search, Stripe (test mode), Reed, Jooble, ONS and BLS. Reed and Jooble calls are real, and Jooble allows 100 a day: use the dev provider toggle's fixtures when you don't need live listings. **Off**: Algolia indexing (Admin → Seed's search step fails), Redis counters and alert email.
+- **`pnpm test:rules`** starts its own emulators on the same ports, so stop `pnpm dev` before running it, or `pnpm test:verify`, which includes it.
 - **`pnpm dev:live`** runs against the production project as `pnpm dev` used to. Use it only when you mean to read or write production data. Local e2e (`pnpm test:e2e`) uses it with its mocked endpoints.
 
 ## 2. Multi-Tenant Domain Setup

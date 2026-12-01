@@ -1,13 +1,9 @@
-import { emulatorStartupProblem, wantsEmulators } from '../../shared/utils/emulators';
+import { resolveEmulatorMode } from '../../shared/utils/emulators';
 
 export default defineNitroPlugin(() => {
   // Emulator mode (openspec local-dev-firestore-emulator, design D3). nuxt.config.ts already
   // refuses to start without the emulators; this catches a server started some other way.
-  const emulated = import.meta.dev === true && wantsEmulators(process.env);
-  const problem = emulated ? emulatorStartupProblem(process.env) : null;
-  if (problem) {
-    throw new Error(problem);
-  }
+  const emulated = resolveEmulatorMode(process.env, import.meta.dev === true);
   // emulator mode never hands vuefire the production service account that .env still loads
 
   // nuxt-vuefire's own admin app (used to mint the __session cookie — see

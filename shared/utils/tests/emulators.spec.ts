@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emulatorStartupProblem, wantsEmulators } from '../emulators';
+import { emulatorStartupProblem, resolveEmulatorMode, wantsEmulators } from '../emulators';
 
 const ready = {
   LOCAL_EMULATORS: 'true',
@@ -39,5 +39,32 @@ describe('emulators', () => {
     expect(problem).toContain('a demo- project id (got "amiunderpaid-5a509")');
     expect(problem).toContain('pnpm dev:live');
     expect(emulatorStartupProblem({ ...ready, GCLOUD_PROJECT: undefined })).toContain('(got "")');
+  });
+
+  describe('resolveEmulatorMode', () => {
+    const ready = {
+      LOCAL_EMULATORS: 'true',
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
+      GCLOUD_PROJECT: 'demo-amiunderpaid'
+    };
+
+    it('is off outside dev, even when asked for', () => {
+      expect(resolveEmulatorMode(ready, false)).toBe(false);
+    });
+
+    it('is off in dev when not asked for', () => {
+      expect(resolveEmulatorMode({}, true)).toBe(false);
+    });
+
+    it('is on in dev when asked for and the emulators are there', () => {
+      expect(resolveEmulatorMode(ready, true)).toBe(true);
+    });
+
+    it('throws in dev when asked for but an emulator is missing', () => {
+      expect(() =>
+        resolveEmulatorMode({ ...ready, FIRESTORE_EMULATOR_HOST: undefined }, true)
+      ).toThrow('Firestore emulator');
+    });
   });
 });
