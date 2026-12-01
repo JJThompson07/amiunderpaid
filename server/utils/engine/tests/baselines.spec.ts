@@ -144,7 +144,7 @@ describe('engine baselines', () => {
       expect(result.macroRegional?.p50).toBe(41500);
     });
 
-    it('prefers a record under the location\'s own name over its region', async () => {
+    it("prefers a record under the location's own name over its region", async () => {
       rows = [
         ukNational(2026, 40911),
         ukRegionalAll('manchester', 2026, 42553),
