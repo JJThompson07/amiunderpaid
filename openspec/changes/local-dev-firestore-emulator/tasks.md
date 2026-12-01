@@ -54,20 +54,23 @@
 
 ## 5. Fill the pivot's collections locally and smoke-test
 
-- [ ] 5.1 Under `pnpm dev`, run Admin → **Run economics sync now** and **Run Trends Sync**, and upload ASHE Table 15 through Admin → Seed (the 4-digit and 3-digit workbooks). Verify in the Emulator UI:
+- [x] 5.1 Under `pnpm dev`, run Admin → **Run economics sync now** and **Run Trends Sync**, and upload ASHE Table 15 through Admin → Seed (the 4-digit and 3-digit workbooks). Verify in the Emulator UI:
   - `uk_economic_indicators`, `uk_rents` and `uk_house_prices` are non-empty
   - `industry_trends` has UK and US docs
   - `uk_regional_occupation_benchmarks` has 4,327 docs
 
   Then restart `pnpm dev` and confirm they persist.
 
-- [ ] 5.2 Smoke-test against the emulator:
+  - _Done 2026-12-01: economics sync ok (cpih, rents, house prices). The trends sync got a 429 from ONS for GB when run straight after economics, then succeeded on a retry 90s later; DEV.md says to space them. Production has no Table 15 yet (0 docs: `uk-geo-economics-ingestion` task 3.3 is post-merge), so it couldn't come from the pull. I downloaded the ONS 2026 provisional zip. Claude in Chrome couldn't drive the page (another extension blocks it), so I ran the page's own path from a script instead: `parseGovernmentWorkbook` (regional-occupation, 2026), `regionalOccupationDocId`, then `POST /api/admin/seed` in 1,000-record chunks as `admin@local.test`. Result: 3,263 + 1,064 = 4,327 docs. Emulator counts: `uk_economic_indicators` 3, `uk_rents` 349, `uk_house_prices` 405, `industry_trends` 35 (GB and US), `uk_regional_occupation_benchmarks` 4,327. All persisted across a Ctrl-C and restart. The admin-page click-through is still to do by hand._
+
+- [x] 5.2 Smoke-test against the emulator:
   - `/salary/software-engineer/uk/london`: regional basis, and the living-costs section is populated
   - `/insights/industry-trends`: shows data
   - `/explorer`: renders
   - signed in as `developer@local.test`: create an API key, and `curl` `/v1/benchmark?role=software%20engineer&location=london&salary=45000` with it
 
   Record what each shows.
+  - _Done: `/salary/software-engineer/uk/london` 200, with every living-costs block rendered (rent, house price, inflation, take-home). `/insights/industry-trends` 200 with data. `/explorer` 200, and `/api/explorer/regions` returns 2026 areas. Developer: `POST /api/developer/account` → free plan, a key was created, and `/v1/benchmark?role=software%20engineer&location=london&salary=45000` → 200 with `regionalBasis: "regional"` (London median £121,997), CPIH 3.7%, rent £2,350, MCA 17 / confidence 6, plus takeHome. Found, out of scope: "software engineer" resolves to SOC 1137 (IT directors), with 2134 only as an alternative._
 
 ## 6. Docs and standards
 
@@ -84,3 +87,5 @@
 ## 7. Verification gate
 
 - [ ] 7.1 Run `pnpm test:verify` with port 3000 free, capturing the real exit code. Then run `agy-pr-review -p -b feature/benchmarkmyrole-api` until it's `[APPROVE AND MERGE]` with no critical issues or improvements open.
+
+  - _`pnpm test:verify` exit 0 (run 3): 165 files / 2,179 unit tests ≥80% per file, 56 e2e, 31 rules. Run 1 failed coverage (`1.firebaseInit.ts` branches 72.7%), fixed with `resolveEmulatorMode`. Run 2 hit one flaky e2e (`explorer.spec.ts` beforeEach navigation), which passed 24/24 on repeat. Review follows._
