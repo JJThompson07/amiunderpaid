@@ -107,10 +107,16 @@ const waitForEmulators = async (emulators: ChildProcess): Promise<HubListing> =>
 };
 
 /**
- * Starts the emulators, runs `command` against them, then stops them (they export on the way
- * out). Resolves with the command's exit code.
+ * Starts the emulators, runs `command` with `args` against them, then stops them (they export on
+ * the way out). Resolves with the command's exit code.
+ *
+ * Signals: a terminal Ctrl-C reaches the command directly (same process group), so this script
+ * only notes it. SIGTERM, from an IDE's stop button or `kill`, reaches this script alone, so it's
+ * forwarded to the command. Either way the `finally` stops the emulators, and they export. A
+ * signal during startup cancels the command, but the emulators are stopped only once they're up:
+ * stopped mid-import, their export fails.
  */
-export const runInEmulators = async (command: string): Promise<number> => {
+export const runInEmulators = async (command: string, args: string[]): Promise<number> => {
   if (await readHub()) {
     throw new Error(
       `Firebase emulators are already running (hub at ${EMULATOR_HUB}). Stop them first.`
@@ -120,30 +126,40 @@ export const runInEmulators = async (command: string): Promise<number> => {
   // own process group, so a terminal Ctrl-C can't stop them before they've exported
   const emulators = spawn('npx', emulatorStartArgs(), { stdio: 'inherit', detached: true });
 
-  // Ctrl-C reaches the command; this script waits for it and then stops the emulators
-  const ignore = (): void => undefined;
-  process.on('SIGINT', ignore);
-  process.on('SIGTERM', ignore);
+  let child: ChildProcess | undefined;
+  let interrupted = false;
+  const interrupt = (): void => {
+    if (!child && !interrupted) {
+      console.log('Stopping once the emulators are up, so their data exports cleanly...');
+    }
+    interrupted = true;
+  };
+  const onSigint = interrupt;
+  const onSigterm = (): void => {
+    interrupt();
+    child?.kill('SIGTERM');
+  };
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
   try {
     const hub = await waitForEmulators(emulators);
-    const child = spawn(command, {
-      stdio: 'inherit',
-      shell: true,
-      env: emulatorEnv(process.env, hub)
-    });
+    if (interrupted) {
+      return 130; // interrupted while the emulators were starting
+    }
+    child = spawn(command, args, { stdio: 'inherit', env: emulatorEnv(process.env, hub) });
     return await exited(child);
   } finally {
     if (emulators.exitCode === null && emulators.signalCode === null) {
       emulators.kill('SIGINT');
       await exited(emulators);
     }
-    process.off('SIGINT', ignore);
-    process.off('SIGTERM', ignore);
+    process.off('SIGINT', onSigint);
+    process.off('SIGTERM', onSigterm);
   }
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runInEmulators(['nuxt dev', ...process.argv.slice(2)].join(' ')).then(
+  runInEmulators('nuxt', ['dev', ...process.argv.slice(2)]).then(
     (code) => process.exit(code),
     (error: unknown) => {
       console.error(error instanceof Error ? error.message : String(error));

@@ -243,7 +243,7 @@ const main = async (): Promise<void> => {
 
   if (command === 'seed') {
     // `pnpm seed:emulator`: run `load` inside the emulators, which export on exit
-    process.exitCode = await runInEmulators('tsx scripts/emulator-seed.ts load');
+    process.exitCode = await runInEmulators('tsx', ['scripts/emulator-seed.ts', 'load']);
     return;
   }
 
