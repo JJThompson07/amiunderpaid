@@ -180,8 +180,9 @@ export default defineNuxtConfig({
     // Jobseeker quota, so these are our own caps, counted per UTC day and month in provider_usage.
     reedDailyCallCap: Number(process.env.NUXT_REED_DAILY_CALL_CAP) || 1000,
     reedMonthlyCallCap: Number(process.env.NUXT_REED_MONTHLY_CALL_CAP) || 30000,
-    reedCallReserve: Number(process.env.NUXT_REED_CALL_RESERVE ?? 50),
-    reedPrewarmCallBudget: Number(process.env.NUXT_REED_PREWARM_CALL_BUDGET ?? 300),
+    // a blank value means unset (Number('') would be 0); an explicit 0 still turns them off
+    reedCallReserve: Number(process.env.NUXT_REED_CALL_RESERVE?.trim() || 50),
+    reedPrewarmCallBudget: Number(process.env.NUXT_REED_PREWARM_CALL_BUDGET?.trim() || 300),
     algoliaApplicationId: process.env.ALGOLIA_APPLICATION_ID,
     // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
     // it never needs the admin key)

@@ -23,6 +23,10 @@ type BudgetConfig = {
 };
 
 const count = (value: number | string | undefined, fallback: number, min: number): number => {
+  // Number('') is 0: a blank env var must mean "unset", not a zero reserve
+  if (typeof value === 'string' && !value.trim()) {
+    return fallback;
+  }
   const n = Number(value);
   return Number.isFinite(n) && n >= min ? n : fallback;
 };

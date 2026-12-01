@@ -155,6 +155,12 @@ describe('providerQuota', () => {
       monthlyCap: 30000,
       reserve: 50
     });
+    // a blank env var is unset, not zero
+    expect(reedBudget({ reedCallReserve: ' ', reedMonthlyCallCap: '' })).toEqual({
+      dailyCap: 1000,
+      monthlyCap: 30000,
+      reserve: 50
+    });
     expect(reedBudget({ reedDailyCallCap: '200', reedCallReserve: 0 })).toEqual({
       dailyCap: 200,
       monthlyCap: 30000,
