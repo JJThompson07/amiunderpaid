@@ -40,8 +40,8 @@ Welcome to the **Am I Underpaid?** and **Benchmark My Role** developer documenta
 4.  **Seed the local database once** (see [Local data](#local-data-firebase-emulators) below):
 
     ```bash
-    pnpm tsx scripts/emulator-seed.ts pull   # read-only copy of production reference data
-    pnpm seed:emulator                       # load it into the emulators
+    pnpm seed:pull       # read-only copy of production reference data
+    pnpm seed:emulator   # load it into the emulators
     ```
 
 5.  **Run the development server:**

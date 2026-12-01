@@ -75,7 +75,7 @@
 ## 6. Docs and standards
 
 - [x] 6.1 Add a "Local data" section to `DEV.md` (README.md links there for local setup). It covers:
-  - Java, and the first-run order: `seed:emulator` (after `emulator-seed.ts pull`), `dev`, then the syncs
+  - Java, and the first-run order: `seed:emulator` (after `seed:pull`), `dev`, then the syncs
   - the test accounts and their password
   - `dev:live` and when it's appropriate
   - `dev:reset`

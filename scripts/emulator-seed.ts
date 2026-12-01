@@ -1,8 +1,8 @@
 /**
  * Seed the local Firebase emulators (openspec local-dev-firestore-emulator, design D5).
  *
- *   pnpm tsx scripts/emulator-seed.ts pull   read-only copy of production reference data into
- *                                            .emulator-seed/ (needs the .env service account)
+ *   pnpm seed:pull                           read-only copy of production reference data into
+ *                                            .emulator-seed/ (loads the .env service account)
  *   pnpm seed:emulator                       loads that snapshot into the emulators and creates
  *                                            the local test accounts; the emulators export it to
  *                                            .emulator-data/ on exit, so `pnpm dev` starts with it
@@ -199,7 +199,7 @@ export const load = async (
   for (const collection of SEED_COLLECTIONS) {
     const file = snapshotFile(dir, collection);
     if (!existsSync(file)) {
-      throw new Error(`${file} is missing. Run \`pnpm tsx scripts/emulator-seed.ts pull\` first.`);
+      throw new Error(`${file} is missing. Run \`pnpm seed:pull\` first.`);
     }
     counts[collection] = await writeLines(deps.db, collection, file);
     log(`${collection}: ${counts[collection]}`);
@@ -216,7 +216,7 @@ const main = async (): Promise<void> => {
     const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
     if (!serviceAccount || process.env.FIRESTORE_EMULATOR_HOST) {
       throw new Error(
-        'pull reads production: it needs FIREBASE_SERVICE_ACCOUNT_BASE64 (from .env) and no FIRESTORE_EMULATOR_HOST.'
+        'pull reads production: run it as `pnpm seed:pull`, which loads FIREBASE_SERVICE_ACCOUNT_BASE64 from .env, with no FIRESTORE_EMULATOR_HOST set.'
       );
     }
     initializeApp({

@@ -12,6 +12,7 @@
     "dev": "tsx scripts/dev-emulated.ts",
     "dev:live": "nuxt dev",
     "dev:reset": "rm -rf .emulator-data",
+    "seed:pull": "tsx --env-file=.env scripts/emulator-seed.ts pull",
     "seed:emulator": "tsx scripts/emulator-seed.ts seed",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
