@@ -28,6 +28,7 @@
           {
             "name": "role",
             "in": "query",
+            "x-in-example": true,
             "description": "Free-text job title. Give `role` or `soc`.",
             "schema": {
               "type": "string",
@@ -59,6 +60,7 @@
           {
             "name": "salary",
             "in": "query",
+            "x-in-example": true,
             "description": "Annual gross salary in GBP.",
             "schema": {
               "type": "number",
@@ -191,12 +193,12 @@
                       "taxRegion": "rUK",
                       "gross": 52000,
                       "personalAllowance": 12570,
-                      "incomeTax": 8432,
-                      "nationalInsurance": 3011.6,
+                      "incomeTax": 8232,
+                      "nationalInsurance": 3050.6,
                       "studentLoan": 0,
                       "pension": 0,
-                      "net": 40556.4,
-                      "netMonthly": 3379.7,
+                      "net": 40717.4,
+                      "netMonthly": 3393.12,
                       "marginalRate": 0.42,
                       "bands": [
                         {
@@ -210,6 +212,12 @@
                           "rate": 0.4,
                           "taxable": 1730,
                           "tax": 692
+                        },
+                        {
+                          "name": "additional",
+                          "rate": 0.45,
+                          "taxable": 0,
+                          "tax": 0
                         }
                       ]
                     }
@@ -681,7 +689,18 @@
                     "requestId": "req_3f9a1c0d2b7e4a65",
                     "version": "2026-11-01",
                     "dataYear": null,
-                    "sources": []
+                    "sources": [
+                      {
+                        "name": "ONS Consumer Prices Index including owner occupiers’ housing costs (CPIH)",
+                        "licence": "Open Government Licence v3.0",
+                        "url": "https://www.ons.gov.uk/economy/inflationandpriceindices"
+                      },
+                      {
+                        "name": "ONS Price Index of Private Rents (PIPR)",
+                        "licence": "Open Government Licence v3.0",
+                        "url": "https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/privaterentandhousepricesuk/latest"
+                      }
+                    ]
                   }
                 }
               }
