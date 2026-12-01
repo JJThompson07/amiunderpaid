@@ -44,6 +44,7 @@
 - [x] 5.1 `app/components/AmI/BenchmarkMyRoleCta.vue` (`inline`/`panel`, `placement` prop, UTM link). It builds its own URL, which is real logic, so add a test at `app/components/AmI/tests/BenchmarkMyRoleCta.spec.ts` (§8).
 - [x] 5.2 Add the inline CTA to `app/components/AmI/NavBar.vue` (desktop and mobile, not for admins) and to the footer in `app/layouts/default.vue`.
 - [x] 5.3 Add the panel CTA to `app/pages/data-sources.vue`, `app/pages/mca-score.vue` and `app/pages/explorer.vue`.
+  - `/explorer` already had this panel (`ExplorerApiSample`, from `recruiter-deprecation-and-regional-explorer`), so it gets the UTM link (`utm_medium=explorer`, `/playground`) instead of a second panel.
 - [x] 5.4 Rewrite `app/pages/data-sources.vue`: one card per source (ONS ASHE 7.7a/14.7a/15, ONS EARN03 Average Weekly Earnings by industry, CPIH, Price Index of Private Rents, HM Land Registry UKHPI, BLS OEWS, BLS CES, and live job providers Reed for UK and Jooble for USA — no Adzuna), with anchors matching the living-costs source links and the OGL v3.0 attribution statement. Update `i18n/locales/*/data-sources.json` in both locales.
 - [x] 5.5 Add `navbar` and `common.footer` i18n keys for the CTA (both locales).
 
@@ -52,4 +53,5 @@
 - [x] 6.1 e2e `e2e/living-costs.spec.ts` with **mocked** `/api/engine/benchmark` (an economics block included), cookie banner declined, GA/GTM blocked. Cover: a UK location page shows 4 cards; with `?compare=52000` and an Edinburgh location the take-home line appears after hydration; a USA page has no section.
 - [x] 6.2 e2e assertion (in `e2e/search.spec.ts` or the new spec) that no BenchmarkMyRole panel appears on a `/salary` page, while the footer link does.
 - [ ] 6.3 After deploy, re-run the 1.2 check on a page with a location: the cached HTML contains the Living costs role-median figures and no `compare` value.
-- [ ] 6.4 Gate: `pnpm test:verify` passes (lint incl. i18n, typecheck, 80% per-file coverage incl. `economicsSync.ts`, `economics.ts`, `computeBenchmark.ts`, `useLivingCosts.ts`; e2e with mocks; rules).
+- [x] 6.4 Gate: `pnpm test:verify` passes (lint incl. i18n, typecheck, 80% per-file coverage incl. `economicsSync.ts`, `economics.ts`, `computeBenchmark.ts`, `useLivingCosts.ts`; e2e with mocks; rules).
+  - 2026-12-01: `pnpm test:verify` exit 0: 160 files / 2,064 unit tests (99.17% statements, 95.37% branches, every file ≥ 80%), 52 e2e, 31 rules. Fixed on the way: a pre-existing date bomb in `scripts/tests/purge-adzuna-data.spec.ts` (fixtures expired on 2026-12-01).
