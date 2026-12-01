@@ -211,7 +211,13 @@ export const parseRents = (data: ArrayBuffer): RentRecord[] => {
     const gss = String(row?.[col.code] ?? '').trim();
     const serial = row?.[col.time];
     const rent = row?.[col.rent];
-    if (!GSS_CODE.test(gss) || typeof serial !== 'number' || !Number.isFinite(rent) || rent <= 0) {
+    if (
+      !GSS_CODE.test(gss) ||
+      typeof serial !== 'number' ||
+      typeof rent !== 'number' ||
+      !Number.isFinite(rent) ||
+      rent <= 0
+    ) {
       continue;
     }
     const date = XLSX.SSF.parse_date_code(serial);
