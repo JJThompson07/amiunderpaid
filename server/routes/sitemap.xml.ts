@@ -35,6 +35,8 @@ const buildSitemap = (origin: string, routes: string[]): string => {
 </urlset>`;
 };
 
+const DEVELOPER_SITEMAP_PATHS = ['/', '/docs', '/pricing'];
+
 export default defineEventHandler(async (event): Promise<string> => {
   const url = getRequestURL(event);
   const origin = url.origin;
@@ -48,9 +50,10 @@ export default defineEventHandler(async (event): Promise<string> => {
 
   setHeader(event, 'Content-Type', 'application/xml');
 
-  // benchmarkmyrole is the developer site: its only page is the landing at `/`
+  // benchmarkmyrole is the developer site: its public pages are the landing, the docs and pricing
+  // (the playground, dashboard and auth pages need an account, so they aren't listed)
   if (isDeveloperHost(url.host, import.meta.dev)) {
-    return buildSitemap(origin, ['/']);
+    return buildSitemap(origin, DEVELOPER_SITEMAP_PATHS);
   }
 
   const db = useAdminFirestore();
