@@ -22,9 +22,9 @@
 
 ## 3. Engine economics block
 
-- [ ] 3.1 `server/utils/engine/computeBenchmark.ts`: add the UK `economics` block per design D2, using `getGeoEconomics`, `calculateTakeHome` and the previous ASHE year's role median for `payChangeYoY`.
+- [x] 3.1 `server/utils/engine/computeBenchmark.ts`: add the UK `economics` block per design D2, using `getGeoEconomics`, `calculateTakeHome` and the previous ASHE year's role median for `payChangeYoY`.
   - Tests: the block is present for UK + location; absent for USA and for no location; identical across different `salary` inputs; regional vs national pay selection by `basis`.
-- [ ] 3.2 `server/api/engine/benchmark.get.ts`: include `economics`, and update the endpoint spec.
+- [x] 3.2 `server/api/engine/benchmark.get.ts`: include `economics`, and update the endpoint spec.
 
 ## 4. Living costs UI
 

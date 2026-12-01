@@ -41,7 +41,9 @@ export default defineEventHandler(async (event) => {
       jobType: optionalString(query.schedule),
       contractType: optionalString(query.contract),
       category: optionalString(query.category),
-      devProvider: isDevOrE2e ? optionalString(query.devProvider) : null
+      devProvider: isDevOrE2e ? optionalString(query.devProvider) : null,
+      // path-only living-costs figures for the results page (openspec amiunderpaid-seo-funnel)
+      includeEconomics: true
     });
   } catch (error) {
     // Our own errors (e.g. the 500 for bad server credentials) are already opaque

@@ -454,6 +454,34 @@ describe('engine baselines', () => {
           }
         );
 
+        it('pins every record to a requested earlier year, cached apart from the newest', async () => {
+          rows = [
+            national(),
+            national({ year: 2025, salary: 57000 }),
+            t15({ salary: 70000 }),
+            t15({ year: 2025, salary: 66000 })
+          ];
+          await expect(getRegionalOccupationPay('2134', 'E12000007', 2025)).resolves.toMatchObject({
+            microNational: { p50: 57000 },
+            microRegional: { p50: 66000 },
+            regionalBasis: 'regional',
+            dataYear: 2025
+          });
+          await expect(getRegionalOccupationPay('2134', 'E12000007')).resolves.toMatchObject({
+            microRegional: { p50: 70000 },
+            dataYear: 2026
+          });
+          expect(baselineCacheSize()).toBe(2);
+        });
+
+        it('has no figures for a year with no records', async () => {
+          rows = [national()];
+          await expect(getRegionalOccupationPay('2134', 'E12000007', 2024)).resolves.toMatchObject({
+            microNational: null,
+            dataYear: null
+          });
+        });
+
         it('throws on a Firestore failure instead of reporting no data', async () => {
           failWith = new Error('unavailable');
           await expect(getRegionalOccupationPay('2134', 'E12000007')).rejects.toThrow(

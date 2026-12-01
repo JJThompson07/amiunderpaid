@@ -229,11 +229,14 @@ const ukRegionalCascade = ({
 /**
  * One UK occupation's pay in one GB region through the Table 15 cascade, with its basis. A region
  * Table 15 doesn't publish (Northern Ireland, or no region) reads no regional records and reports
- * `basis: 'national'`. Throws on a Firestore failure; getMicroBaselines turns that into nulls.
+ * `basis: 'national'`. `year` pins every record to that ASHE year instead of the newest (the
+ * Living costs pay change compares with the previous year). Throws on a Firestore failure;
+ * getMicroBaselines turns that into nulls.
  */
 export const getRegionalOccupationPay = async (
   soc: string,
-  regionGss: string | null
+  regionGss: string | null,
+  year?: number
 ): Promise<MicroBaselines> => {
   const code = String(soc).trim();
   const region = regionGss && TABLE_15_REGIONS.has(regionGss) ? regionGss : null;
@@ -245,34 +248,38 @@ export const getRegionalOccupationPay = async (
       ['geo_code', region!]
     ]);
 
-  return cached(`micro|UK|${code}|${region ?? ''}`, async (): Promise<MicroBaselines> => {
-    const [nationalDocs, regionalDocs, parentRegionalDocs, parentNationalDocs] = await Promise.all([
-      queryDocs(NATIONAL, 'UK', [['id_code', code]]),
-      region ? atRegion(code) : Promise.resolve([]),
-      region && parent ? atRegion(parent) : Promise.resolve([]),
-      region && parent ? queryDocs(NATIONAL, 'UK', [['id_code', parent]]) : Promise.resolve([])
-    ]);
+  return cached(
+    `micro|UK|${code}|${region ?? ''}|${year ?? ''}`,
+    async (): Promise<MicroBaselines> => {
+      const [nationalDocs, regionalDocs, parentRegionalDocs, parentNationalDocs] =
+        await Promise.all([
+          queryDocs(NATIONAL, 'UK', [['id_code', code]]),
+          region ? atRegion(code) : Promise.resolve([]),
+          region && parent ? atRegion(parent) : Promise.resolve([]),
+          region && parent ? queryDocs(NATIONAL, 'UK', [['id_code', parent]]) : Promise.resolve([])
+        ]);
 
-    const nationalDoc = pickYear(nationalDocs);
-    const year = nationalDoc?.year;
-    // one data year per result: a step whose record is from another year falls through
-    const { microRegional, regionalBasis } = nationalDoc
-      ? ukRegionalCascade({
-          national: nationalDoc,
-          regional: pickYear(regionalDocs, year),
-          parentRegional: pickYear(parentRegionalDocs, year),
-          parentNational: pickYear(parentNationalDocs, year)
-        })
-      : NO_REGIONAL;
+      const nationalDoc = pickYear(nationalDocs, year);
+      const dataYear = nationalDoc?.year;
+      // one data year per result: a step whose record is from another year falls through
+      const { microRegional, regionalBasis } = nationalDoc
+        ? ukRegionalCascade({
+            national: nationalDoc,
+            regional: pickYear(regionalDocs, dataYear),
+            parentRegional: pickYear(parentRegionalDocs, dataYear),
+            parentNational: pickYear(parentNationalDocs, dataYear)
+          })
+        : NO_REGIONAL;
 
-    return {
-      microNational: nationalDoc ? toPercentiles(nationalDoc) : null,
-      microRegional,
-      regionalBasis,
-      officialTitle: nationalDoc?.title ?? null,
-      dataYear: year ?? null
-    };
-  });
+      return {
+        microNational: nationalDoc ? toPercentiles(nationalDoc) : null,
+        microRegional,
+        regionalBasis,
+        officialTitle: nationalDoc?.title ?? null,
+        dataYear: dataYear ?? null
+      };
+    }
+  );
 };
 
 export type AllRolesByArea = {

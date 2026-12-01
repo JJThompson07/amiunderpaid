@@ -11,6 +11,11 @@ const getMacroBaselines = vi.fn();
 const getMicroBaselines = vi.fn();
 vi.mock('../baselines', () => ({ getMacroBaselines, getMicroBaselines }));
 
+// The block's own logic has its own spec (economics.spec.ts)
+const computeEconomics = vi.fn();
+vi.mock('../economics', () => ({ computeEconomics }));
+const ECONOMICS = { taxRegion: 'rUK', cpih: null, rent: null, housePrice: null };
+
 // Real scorers behind spies, so the tests check both selection and the context they receive
 const ukScorer = vi.fn();
 const usaScorer = vi.fn();
@@ -78,6 +83,62 @@ describe('computeBenchmark', () => {
     widenLive.mockImplementation(async (exact: object | null) =>
       exact ? { ...exact, basis: 'exact' } : null
     );
+    computeEconomics.mockResolvedValue(ECONOMICS);
+  });
+
+  describe('economics block', () => {
+    it('is added for a UK location when asked, from the role, location and baselines only', async () => {
+      const result = await computeBenchmark(event, {
+        country: 'UK',
+        title: 'Software Engineer',
+        location: ' Manchester ',
+        salary: 45000,
+        includeEconomics: true
+      });
+
+      expect(result.economics).toEqual(ECONOMICS);
+      expect(computeEconomics).toHaveBeenCalledWith('Manchester', '2134', micro);
+    });
+
+    it('is the same whatever the salary', async () => {
+      const call = (salary: number | null): ReturnType<typeof computeBenchmark> =>
+        computeBenchmark(event, {
+          country: 'UK',
+          title: 'Software Engineer',
+          location: 'Leeds',
+          salary,
+          includeEconomics: true
+        });
+      const [low, high, none] = await Promise.all([call(41000), call(99000), call(null)]);
+
+      expect(low.economics).toEqual(high.economics);
+      expect(none.economics).toEqual(high.economics);
+      for (const args of computeEconomics.mock.calls) {
+        expect(args).toEqual(['Leeds', '2134', micro]);
+      }
+    });
+
+    it.each([
+      ['the USA', { country: 'USA' as const, location: 'Texas', includeEconomics: true }],
+      ['no location', { country: 'UK' as const, location: '  ', includeEconomics: true }],
+      ['a caller that did not ask', { country: 'UK' as const, location: 'Leeds' }]
+    ])('is absent for %s', async (_label, input) => {
+      const result = await computeBenchmark(event, { title: 'Software Engineer', ...input });
+
+      expect(result).not.toHaveProperty('economics');
+      expect(computeEconomics).not.toHaveBeenCalled();
+    });
+
+    it('is absent when the location is not recognised', async () => {
+      computeEconomics.mockResolvedValue(null);
+      const result = await computeBenchmark(event, {
+        country: 'UK',
+        title: 'Software Engineer',
+        location: 'Atlantis',
+        includeEconomics: true
+      });
+      expect(result).not.toHaveProperty('economics');
+    });
   });
 
   it('assembles resolution, baselines, live tier and a UK score', async () => {

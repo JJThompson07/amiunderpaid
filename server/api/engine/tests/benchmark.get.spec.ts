@@ -88,7 +88,9 @@ describe('GET /api/engine/benchmark', () => {
       contractType: 'permanent',
       category: 'it-jobs',
       // not dev or e2e: the override is dropped
-      devProvider: null
+      devProvider: null,
+      // the results page's path-only living-costs block
+      includeEconomics: true
     });
   });
 

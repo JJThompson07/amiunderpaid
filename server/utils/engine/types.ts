@@ -4,6 +4,7 @@ import type { SocIndustry } from '~~/shared/utils/socIndustryMap';
 import type { BenchmarkResult, HistogramBucket, PercentileData } from '~~/shared/utils/types';
 import type { MarketDataProvider } from '~~/shared/utils/market-data';
 import type { LiveBasis } from '../liveCascade';
+import type { EngineEconomics } from './economics';
 import type { SalaryPercentiles } from '~~/shared/utils/math';
 
 export type EngineCountry = 'UK' | 'USA';
@@ -116,6 +117,11 @@ export type EngineInput = ResolveRoleInput & {
    * the score. Defaults to true.
    */
   includeLive?: boolean;
+  /**
+   * True adds the UK `economics` block for a location (openspec amiunderpaid-seo-funnel). Only the
+   * amiunderpaid results endpoint asks for it; the public API reads geo-economics itself.
+   */
+  includeEconomics?: boolean;
 };
 
 export type EngineOutput = {
@@ -123,6 +129,8 @@ export type EngineOutput = {
   baselines: Baselines;
   /** UK only: how the regional occupation figure was derived. */
   basis?: RegionalBasis;
+  /** UK with a recognised location, when asked for: living-costs figures at the role's typical pay. */
+  economics?: EngineEconomics;
   live: LiveTier | null;
   score: BenchmarkResult | null;
 };
