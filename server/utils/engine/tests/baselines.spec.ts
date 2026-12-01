@@ -129,6 +129,34 @@ describe('engine baselines', () => {
       expect(result.macroRegional).toBeNull();
     });
 
+    it.each([
+      ['a postcode', 'CB1 1AA'],
+      ['an outcode', 'cb1'],
+      ['the region as people write it', 'East of England']
+    ])('falls back to the GB region for %s with no record of its own', async (_label, input) => {
+      rows = [
+        ukNational(2026, 40911),
+        { ...ukRegionalAll('east', 2026, 41500), id_code: 'E12000006' }
+      ];
+
+      const result = await getMacroBaselines('UK', input);
+
+      expect(result.macroRegional?.p50).toBe(41500);
+    });
+
+    it('prefers a record under the location\'s own name over its region', async () => {
+      rows = [
+        ukNational(2026, 40911),
+        ukRegionalAll('manchester', 2026, 42553),
+        ukRegionalAll('north west', 2026, 38000)
+      ];
+
+      const result = await getMacroBaselines('UK', 'Manchester');
+
+      expect(result.macroRegional?.p50).toBe(42553);
+      expect(getCalls).toHaveBeenCalledTimes(2);
+    });
+
     it('returns a null regional figure for a location with no record', async () => {
       rows = [ukNational(2026, 40911)];
       await expect(getMacroBaselines('UK', 'atlantis')).resolves.toMatchObject({

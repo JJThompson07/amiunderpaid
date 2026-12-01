@@ -6,7 +6,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { readLiveCacheEntry } from './liveSearch';
 import type { LiveSearch, LiveStats } from './liveSearch';
-import { GB_REGIONS } from '~~/shared/utils/gbRegions';
+import { asheRegionName } from '~~/shared/utils/gbRegions';
 import { resolveUkLocation } from '~~/shared/utils/ukGeo';
 
 export const MIN_LIVE_SAMPLE = 10;
@@ -26,10 +26,6 @@ export type CascadeDeps = {
 
 // The baselines store a region under its ASHE name ("East", not "East of England");
 // Northern Ireland, absent from Table 15, is stored under its own name
-const ASHE_REGION_NAMES = new Map(
-  Object.entries(GB_REGIONS).map(([asheName, region]) => [region.gss, asheName])
-);
-
 const sampleOf = (live: LiveSample | null): number => (live ? (live.sampleSize ?? live.count) : 0);
 
 const scale = (value: number, ratio: number): number => Math.round(value * ratio);
@@ -86,7 +82,7 @@ export const widenLive = async (
   const national = await readLiveCacheEntry(deps.db, { ...search, location: '' });
   if (national && sampleOf(national) >= MIN_LIVE_SAMPLE) {
     const medians = await deps.allRolesMedians(
-      ASHE_REGION_NAMES.get(region.regionGss) ?? region.regionName
+      asheRegionName(region.regionGss) ?? region.regionName
     );
     if (medians && medians.regional > 0 && medians.national > 0) {
       return {
