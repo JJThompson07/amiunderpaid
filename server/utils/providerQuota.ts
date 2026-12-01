@@ -23,6 +23,10 @@ type BudgetConfig = {
 };
 
 const count = (value: number | string | undefined, fallback: number, min: number): number => {
+  // Number('') is 0: a blank env var must mean "unset", not a zero reserve
+  if (typeof value === 'string' && !value.trim()) {
+    return fallback;
+  }
   const n = Number(value);
   return Number.isFinite(n) && n >= min ? n : fallback;
 };
@@ -32,6 +36,13 @@ export const reedBudget = (config: BudgetConfig): ReedBudget => ({
   monthlyCap: count(config.reedMonthlyCallCap, 30000, 1),
   reserve: count(config.reedCallReserve, 50, 0)
 });
+
+/**
+ * The nightly pre-warm's Reed call budget. Nitro applies a blank NUXT_REED_PREWARM_CALL_BUDGET at
+ * runtime as "", over nuxt.config's default, so it's read the same way as the caps above.
+ */
+export const prewarmCallBudget = (config: { reedPrewarmCallBudget?: number | string }): number =>
+  count(config.reedPrewarmCallBudget, 300, 0);
 
 const utcParts = (now: Date): { docId: string; day: string } => {
   const iso = now.toISOString();

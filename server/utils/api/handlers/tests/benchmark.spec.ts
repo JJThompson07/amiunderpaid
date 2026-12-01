@@ -6,11 +6,17 @@ type FakeEvent = {
   query: Record<string, unknown>;
   status: number;
   headers: Record<string, string>;
+  waitUntil: (promise: Promise<unknown>) => void;
 };
+// work the handler keeps alive past its response (Nitro's event.waitUntil)
+const keptAlive: Promise<unknown>[] = [];
 const fakeEvent = (query: Record<string, unknown>): FakeEvent => ({
   query,
   status: 200,
-  headers: {}
+  headers: {},
+  waitUntil: (promise): void => {
+    keptAlive.push(promise);
+  }
 });
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
 
@@ -133,7 +139,12 @@ describe('parseBenchmarkQuery', () => {
     [{ role: 'nurse', location: 'Leeds', salary: '20000000' }, 'salary'],
     [{ role: 'nurse', location: 'Leeds', strict: 'yes' }, 'strict'],
     [{ role: 'nurse', location: 'Leeds', student_loan: 'plan2,plan3' }, 'student_loan'],
-    [{ role: 'nurse', location: 'Leeds', tax_region: 'wales' }, 'tax_region']
+    [{ role: 'nurse', location: 'Leeds', tax_region: 'wales' }, 'tax_region'],
+    // repeated parameters arrive as arrays, and would otherwise be read as absent
+    [{ role: 'nurse', location: 'Leeds', strict: ['true', 'true'] }, 'strict'],
+    [{ role: 'nurse', location: 'Leeds', student_loan: ['plan1', 'plan2'] }, 'student_loan'],
+    [{ role: ['nurse', 'doctor'], location: 'Leeds' }, 'role'],
+    [{ role: 'nurse', location: ['Leeds', 'York'] }, 'location']
   ])('rejects %o on %s', (query, param) => {
     const result = parseBenchmarkQuery(query);
     expect(result.ok).toBe(false);
@@ -271,6 +282,8 @@ describe('benchmarkHandler', () => {
       country: 'UK',
       source: 'api'
     });
+    // kept alive past the response rather than left to a frozen instance
+    expect(keptAlive.length).toBeGreaterThan(0);
   });
 
   it('never fails the request over a failed suggestion write', async () => {

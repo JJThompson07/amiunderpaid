@@ -172,10 +172,15 @@ describe('findPortalConfiguration', () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it('is null when none exists', async () => {
-    const list = vi.fn().mockResolvedValue({ data: [{ id: 'bpc_other', metadata: null }] });
+  it('is null when none exists, and looks again next time', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ id: 'bpc_other', metadata: null }] })
+      .mockResolvedValueOnce({ data: [{ id: 'bpc_api', metadata: { product: 'bmr_api' } }] });
     const client = { billingPortal: { configurations: { list } } } as unknown as Stripe;
     expect(await findPortalConfiguration(client)).toBeNull();
+    // the setup script has run since
+    expect(await findPortalConfiguration(client)).toBe('bpc_api');
   });
 });
 
@@ -194,20 +199,40 @@ describe('isApiBillingEvent', () => {
 });
 
 describe('applyApiBillingEvent', () => {
+  // Stripe's current state of each subscription, which the handler reads back
+  const live = new Map<string, Stripe.Subscription>();
+  const retrieve = vi.fn(async (id: string) => {
+    const found = live.get(id);
+    if (!found) {
+      throw new Error(`No such subscription: ${id}`);
+    }
+    return found;
+  });
+  const client = { subscriptions: { retrieve } } as unknown as Stripe;
+  const apply = (e: ApiEvent): ReturnType<typeof applyApiBillingEvent> =>
+    applyApiBillingEvent(e, { db, client });
+
+  beforeEach(() => {
+    live.clear();
+    live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_5k', customer: 'cus_1' }));
+  });
+
   const checkout = (
-    metadata: Record<string, string>,
+    metadata: Record<string, string> = {},
     extra: Record<string, unknown> = {}
   ): ApiEvent =>
     event('checkout.session.completed', {
       id: 'cs_1',
       customer: 'cus_1',
       subscription: 'sub_1',
-      metadata: { product: 'bmr_api', uid: 'u1', ...metadata },
+      payment_status: 'paid',
+      metadata: { product: 'bmr_api', uid: 'u1', plan: 'hobby_5k', ...metadata },
       ...extra
     });
 
   it('moves a free account onto the purchased level after checkout', async () => {
-    expect(await applyApiBillingEvent(checkout({ plan: 'hobby_5k' }), { db })).toBe('applied');
+    expect(await apply(checkout())).toBe('applied');
+    expect(retrieve).toHaveBeenCalledWith('sub_1');
     expect(writes).toEqual([
       {
         op: 'set',
@@ -229,16 +254,26 @@ describe('applyApiBillingEvent', () => {
     expect(forgetAccount).toHaveBeenCalledWith('u1');
   });
 
-  it('reads expanded customer and subscription objects too', async () => {
-    await applyApiBillingEvent(
-      checkout({ plan: 'team_50k' }, { customer: { id: 'cus_2' }, subscription: { id: 'sub_2' } }),
-      { db }
+  it('reads an expanded subscription and customer too', async () => {
+    live.set(
+      'sub_2',
+      subscription({
+        id: 'sub_2',
+        lookupKey: 'bmr_api_team_50k',
+        customer: { id: 'cus_2' } as Stripe.Customer
+      })
     );
-    expect(writes[0]!.data).toMatchObject({ stripeCustomerId: 'cus_2', subscriptionId: 'sub_2' });
+    await apply(checkout({}, { subscription: { id: 'sub_2' } }));
+    expect(writes[0]!.data).toMatchObject({
+      plan: 'team_50k',
+      stripeCustomerId: 'cus_2',
+      subscriptionId: 'sub_2'
+    });
   });
 
-  it('ignores a checkout with no customer id field left unset', async () => {
-    await applyApiBillingEvent(checkout({ plan: 'team_50k' }, { customer: null }), { db });
+  it('leaves the customer id unset when the subscription has none', async () => {
+    live.set('sub_1', subscription({ lookupKey: 'bmr_api_team_50k', customer: null as never }));
+    await apply(checkout());
     expect(writes[0]!.data).toEqual({
       plan: 'team_50k',
       subscriptionId: 'sub_1',
@@ -246,45 +281,95 @@ describe('applyApiBillingEvent', () => {
     });
   });
 
-  it.each([[{ plan: 'enterprise' }], [{ plan: 'free' }], [{ plan: 'nonsense' }]])(
-    'records but ignores a checkout for %o',
-    async (metadata) => {
-      expect(await applyApiBillingEvent(checkout(metadata), { db })).toBe('ignored');
-      expect(writes).toEqual([
-        expect.objectContaining({ op: 'create', data: expect.objectContaining({ ignored: true }) })
-      ]);
-      expect(warn).toHaveBeenCalled();
-    }
-  );
+  it("takes the level from the subscription, not the checkout's metadata", async () => {
+    await apply(checkout({ plan: 'team_250k' }));
+    expect(writes[0]!.data).toMatchObject({ plan: 'hobby_5k' });
+  });
+
+  it('changes nothing for a checkout still awaiting an asynchronous payment', async () => {
+    expect(await apply(checkout({}, { payment_status: 'unpaid' }))).toBe('ignored');
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(writes).toEqual([
+      expect.objectContaining({ op: 'create', data: expect.objectContaining({ ignored: true }) })
+    ]);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('records but ignores a subscription with no recognisable base item', async () => {
+    live.set('sub_1', subscription({ lookupKey: 'bmr_api_free' }));
+    expect(await apply(checkout())).toBe('ignored');
+  });
 
   it('ignores a checkout without a subscription or uid, or for an unknown account', async () => {
-    expect(
-      await applyApiBillingEvent(checkout({ plan: 'hobby_5k' }, { subscription: null }), { db })
-    ).toBe('ignored');
+    expect(await apply(checkout({}, { subscription: null }))).toBe('ignored');
     const noUid = event('checkout.session.completed', {
       subscription: 'sub_1',
+      payment_status: 'paid',
       metadata: { product: 'bmr_api', plan: 'hobby_5k' }
     });
-    expect(await applyApiBillingEvent(noUid, { db })).toBe('ignored');
+    retrieve.mockClear();
+    expect(await apply(noUid)).toBe('ignored');
+    expect(retrieve).not.toHaveBeenCalled();
     docs.clear();
-    expect(await applyApiBillingEvent(checkout({ plan: 'hobby_5k' }), { db })).toBe('ignored');
+    expect(await apply(checkout())).toBe('ignored');
+  });
+
+  it('throws (so Stripe redelivers) when the subscription cannot be read', async () => {
+    live.clear();
+    await expect(apply(checkout())).rejects.toThrow('No such subscription');
+    expect(writes).toEqual([]);
+  });
+
+  it('uses the configured Stripe client by default', async () => {
+    stripeCtor.mockImplementation(function () {
+      return client;
+    });
+    expect(await applyApiBillingEvent(checkout(), { db })).toBe('applied');
+    expect(retrieve).toHaveBeenCalledWith('sub_1');
   });
 
   it('applies nothing when a concurrent delivery of the same event commits first', async () => {
     docs.set('stripe_events/evt_1', { type: 'checkout.session.completed' });
     concurrentWinner = 'stripe_events/evt_1';
-    await expect(applyApiBillingEvent(checkout({ plan: 'hobby_5k' }), { db })).rejects.toThrow(
-      'ALREADY_EXISTS'
-    );
+    await expect(apply(checkout())).rejects.toThrow('ALREADY_EXISTS');
     expect(writes).toEqual([]);
     expect(forgetAccount).not.toHaveBeenCalled();
   });
 
   it('skips an event it has already processed', async () => {
     docs.set('stripe_events/evt_1', { type: 'checkout.session.completed' });
-    expect(await applyApiBillingEvent(checkout({ plan: 'hobby_5k' }), { db })).toBe('duplicate');
+    expect(await apply(checkout())).toBe('duplicate');
     expect(writes).toEqual([]);
     expect(forgetAccount).not.toHaveBeenCalled();
+  });
+
+  describe('out-of-order delivery', () => {
+    it('does not revive a cancelled subscription from a late update', async () => {
+      docs.set('api_accounts/u1', { plan: 'free', subscriptionId: null });
+      live.set('sub_1', subscription({ status: 'canceled' }));
+      // the update was sent while active, but arrives after the deletion was applied
+      await apply(event('customer.subscription.updated', subscription({ status: 'active' })));
+      expect(writes[0]!.data).toEqual({ plan: 'free', subscriptionId: null, status: 'canceled' });
+    });
+
+    it('does not undo a level change from a late checkout', async () => {
+      docs.set('api_accounts/u1', { plan: 'team_50k', subscriptionId: 'sub_1' });
+      live.set('sub_1', subscription({ lookupKey: 'bmr_api_team_50k', customer: 'cus_1' }));
+      await apply(checkout({ plan: 'hobby_5k' }));
+      expect(writes[0]!.data).toMatchObject({ plan: 'team_50k' });
+    });
+
+    it("ignores a late checkout for an ended subscription once there's a newer one", async () => {
+      docs.set('api_accounts/u1', { plan: 'team_50k', subscriptionId: 'sub_new' });
+      live.set('sub_1', subscription({ status: 'canceled' }));
+      expect(await apply(checkout())).toBe('ignored');
+    });
+
+    it('lets a paid checkout replace the current subscription', async () => {
+      docs.set('api_accounts/u1', { plan: 'free', subscriptionId: 'sub_old' });
+      expect(await apply(checkout())).toBe('applied');
+      expect(writes[0]!.data).toMatchObject({ subscriptionId: 'sub_1', plan: 'hobby_5k' });
+    });
   });
 
   describe('subscription updates', () => {
@@ -292,12 +377,11 @@ describe('applyApiBillingEvent', () => {
       docs.set('api_accounts/u1', { plan: 'hobby_5k', subscriptionId: 'sub_1' });
     });
 
+    const updated = (): ApiEvent => event('customer.subscription.updated', subscription());
+
     it('sets the level from the base item after a level change', async () => {
-      const updated = event(
-        'customer.subscription.updated',
-        subscription({ lookupKey: 'bmr_api_team_50k' })
-      );
-      expect(await applyApiBillingEvent(updated, { db })).toBe('applied');
+      live.set('sub_1', subscription({ lookupKey: 'bmr_api_team_50k' }));
+      expect(await apply(updated())).toBe('applied');
       expect(writes[0]!.data).toEqual({
         plan: 'team_50k',
         subscriptionId: 'sub_1',
@@ -305,57 +389,50 @@ describe('applyApiBillingEvent', () => {
       });
     });
 
+    it('fills in the customer id when no checkout event set it', async () => {
+      live.set('sub_1', subscription({ customer: 'cus_9' }));
+      await apply(updated());
+      expect(writes[0]!.data).toMatchObject({ stripeCustomerId: 'cus_9' });
+    });
+
     it('keeps the level while a payment is past due', async () => {
-      await applyApiBillingEvent(
-        event('customer.subscription.updated', subscription({ status: 'past_due' })),
-        { db }
-      );
+      live.set('sub_1', subscription({ status: 'past_due' }));
+      await apply(updated());
       expect(writes[0]!.data).toMatchObject({ plan: 'hobby_15k', status: 'past_due' });
     });
 
     it('only records the status of a subscription that has not started', async () => {
-      await applyApiBillingEvent(
-        event('customer.subscription.updated', subscription({ status: 'incomplete' })),
-        { db }
-      );
+      live.set('sub_1', subscription({ status: 'incomplete' }));
+      await apply(updated());
       expect(writes[0]!.data).toEqual({ status: 'incomplete' });
     });
 
     it.each(['canceled', 'unpaid', 'incomplete_expired', 'paused'] as const)(
       'drops a %s subscription to free',
       async (status) => {
-        await applyApiBillingEvent(
-          event('customer.subscription.updated', subscription({ status })),
-          { db }
-        );
+        live.set('sub_1', subscription({ status }));
+        await apply(updated());
         expect(writes[0]!.data).toEqual({ plan: 'free', subscriptionId: null, status });
       }
     );
 
     it('drops a deleted subscription to free', async () => {
-      await applyApiBillingEvent(
-        event('customer.subscription.deleted', subscription({ status: 'canceled' })),
-        { db }
-      );
+      live.set('sub_1', subscription({ status: 'canceled' }));
+      await apply(event('customer.subscription.deleted', subscription({ status: 'canceled' })));
       expect(writes[0]!.data).toEqual({ plan: 'free', subscriptionId: null, status: 'canceled' });
     });
 
     it("ignores an event for a subscription that isn't the account's current one", async () => {
       docs.set('api_accounts/u1', { plan: 'team_50k', subscriptionId: 'sub_new' });
-      expect(
-        await applyApiBillingEvent(event('customer.subscription.deleted', subscription()), { db })
-      ).toBe('ignored');
+      live.set('sub_1', subscription({ status: 'canceled' }));
+      expect(await apply(event('customer.subscription.deleted', subscription()))).toBe('ignored');
       expect(writes).toHaveLength(1);
       expect(writes[0]!.op).toBe('create');
     });
 
     it('ignores an active subscription with no recognisable base item', async () => {
-      expect(
-        await applyApiBillingEvent(
-          event('customer.subscription.updated', subscription({ lookupKey: 'bmr_api_free' })),
-          { db }
-        )
-      ).toBe('ignored');
+      live.set('sub_1', subscription({ lookupKey: 'bmr_api_free' }));
+      expect(await apply(updated())).toBe('ignored');
     });
   });
 });

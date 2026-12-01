@@ -70,7 +70,7 @@ describe('sanitizeUrl', () => {
 });
 
 describe('redactCredentials', () => {
-  it.each(['app_id', 'app_key', 'api_key', 'registrationkey', 'token'])(
+  it.each(['app_id', 'app_key', 'api_key', 'apikey', 'key', 'registrationkey', 'token'])(
     'redacts the %s query param',
     (param) => {
       const message = `[GET] "https://api.example.com/v1/search?q=nurse&${param}=s3cr3t&page=1": 429`;
@@ -87,6 +87,16 @@ describe('redactCredentials', () => {
 
     expect(redactCredentials(message)).toBe(
       '[POST] "https://jooble.org/api/REDACTED": 403 Forbidden'
+    );
+  });
+
+  it('redacts the key BLS echoes back in a rejection message', () => {
+    // the real response to an invalid registrationkey (checked against api.bls.gov 2026-12-01)
+    const message =
+      'BLS request failed: REQUEST_NOT_PROCESSED The key:s3cr3t0123 provided by the User is invalid.';
+
+    expect(redactCredentials(message)).toBe(
+      'BLS request failed: REQUEST_NOT_PROCESSED The key:REDACTED provided by the User is invalid.'
     );
   });
 

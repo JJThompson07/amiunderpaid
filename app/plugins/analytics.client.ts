@@ -1,3 +1,5 @@
+import { isDeveloperHost } from '~~/shared/utils/hostRouting';
+
 // Google Analytics opt-out flag: gtag.js reads `window['ga-disable-<GTAG_ID>']`
 // to decide whether to skip tracking for that measurement ID.
 type GtagDisableWindow = Window & Record<`ga-disable-${string}`, boolean>;
@@ -13,9 +15,11 @@ export default defineNuxtPlugin(() => {
     window.location.hostname.includes('localhost') || window.location.hostname === '127.0.0.1';
 
   if (!isLocalhost) {
+    // benchmarkmyrole.com contains ".com" too, but isn't the US consumer site
+    const developerSite = isDeveloperHost(window.location.host, false);
     gtag('set', {
       site_domain: window.location.hostname,
-      site_market: window.location.hostname.includes('.com') ? 'US' : 'UK'
+      site_market: developerSite ? 'API' : window.location.hostname.includes('.com') ? 'US' : 'UK'
     });
   }
 

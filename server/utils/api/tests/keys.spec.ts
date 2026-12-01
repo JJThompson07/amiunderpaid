@@ -9,6 +9,7 @@ vi.stubGlobal('createError', (err: { statusCode?: number; statusMessage?: string
 vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
 
 const keys = await import('../keys');
+const { forgetAccount, getAccount } = await import('../plans');
 const {
   clearKeyCaches,
   createKey,
@@ -229,6 +230,18 @@ describe('createKey, lookupKey, revokeKey', () => {
     expect(store.get(`api_keys/${a.id}`)?.revokedAt).toBe(new Date(5000).toISOString());
   });
 
+  it("clears this instance's cached account when a key is created or revoked", async () => {
+    forgetAccount();
+    account('u1', { plan: 'team_50k', activeKeyCount: 0 });
+    expect((await getAccount('u1', { db }))?.activeKeyCount).toBe(0);
+
+    const { id } = await createKey('u1', 'k', true, { db });
+    expect((await getAccount('u1', { db }))?.activeKeyCount).toBe(1);
+
+    await revokeKey('u1', id, { db });
+    expect((await getAccount('u1', { db }))?.activeKeyCount).toBe(0);
+  });
+
   it('never lets the count go below zero', async () => {
     account('u1', { plan: 'free', activeKeyCount: 0 });
     store.set('api_keys/k1', { uid: 'u1', last4: 'abcd', revokedAt: null });
@@ -350,8 +363,12 @@ describe('markKeyUsed', () => {
     expect(store.get('api_keys/k1')?.lastUsedAt).toBe(new Date(3_600_000).toISOString());
   });
 
-  it('swallows a failed write', async () => {
-    await expect(markKeyUsed('missing', { db })).resolves.toBeUndefined();
+  it('swallows a failed write, and tries again on the next request', async () => {
+    await expect(markKeyUsed('missing', { db, now: 0 })).resolves.toBeUndefined();
+    expect(writes).toHaveLength(0);
+    store.set('api_keys/missing', { uid: 'u1' });
+    await markKeyUsed('missing', { db, now: 1 });
+    expect(store.get('api_keys/missing')?.lastUsedAt).toBe(new Date(1).toISOString());
   });
 });
 

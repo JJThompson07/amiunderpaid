@@ -46,10 +46,11 @@ const withoutExpiry = ({ expiresAt: _, ...stats }: LiveStats & { expiresAt: numb
 
 export default defineEventHandler(async (event): Promise<SalaryResult> => {
   const query = getQuery(event);
-  if (!query.title) {
+  const search = parseLiveSearch(query);
+  // checked after parsing, so a blank or whitespace-only title never spends a provider call
+  if (!search.title) {
     throw createError({ statusCode: 400, statusMessage: 'Job title is required' });
   }
-  const search = parseLiveSearch(query);
 
   // Dev/e2e provider pin: e2e gets a static fixture so assertions never depend on a live call; the
   // local-dev toggle calls the pinned provider for real. Neither touches the caches.

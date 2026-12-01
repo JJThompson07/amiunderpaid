@@ -30,7 +30,10 @@ vi.mock('resend', () => ({
   }
 }));
 vi.mock('../../../utils/prewarm', () => ({ prewarm: mockPrewarm }));
-vi.mock('../../../utils/providerQuota', () => ({ getReedUsage: mockGetReedUsage }));
+vi.mock('../../../utils/providerQuota', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getReedUsage: mockGetReedUsage
+}));
 
 const summary: PrewarmSummary = {
   ranked: 88,
@@ -77,6 +80,29 @@ describe('cron/prewarm-live', () => {
     expect(mockPrewarm).not.toHaveBeenCalled();
   });
 
+  it('emails a redacted crash alert and 500s when the pre-warm throws', async () => {
+    mockPrewarm.mockRejectedValue(new Error('GET https://x/?api_key=hunter2 failed'));
+
+    await expect(cronHandler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+
+    expect(mockResendSend).toHaveBeenCalledTimes(1);
+    const [email] = mockResendSend.mock.calls[0]!;
+    expect(email.subject).toBe('🚨 Live pre-warm crashed');
+    expect(email.text).not.toContain('hunter2');
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('still 500s on a crash with no Resend key, or when the alert email fails', async () => {
+    mockPrewarm.mockRejectedValue('boom');
+    mockResendSend.mockRejectedValue(new Error('resend down'));
+    await expect(cronHandler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+
+    mockConfig.resendApiKey = undefined;
+    mockResendSend.mockClear();
+    await expect(cronHandler({} as H3Event)).rejects.toMatchObject({ statusCode: 500 });
+    expect(mockResendSend).not.toHaveBeenCalled();
+  });
+
   it('runs within the configured budget and emails the summary with Reed usage', async () => {
     mockConfig.reedPrewarmCallBudget = '200';
 
@@ -111,24 +137,26 @@ describe('cron/prewarm-live', () => {
     expect(email.text).toContain('- chef / leeds: timeout');
   });
 
-  it('still reports when usage cannot be read, and treats a missing budget as zero', async () => {
+  it('still reports when usage cannot be read, and reads a blank budget as the default', async () => {
     mockGetReedUsage.mockRejectedValue(new Error('down'));
-    mockConfig.reedPrewarmCallBudget = undefined;
+    // Nitro applies a blank NUXT_REED_PREWARM_CALL_BUDGET as "", not as unset
+    mockConfig.reedPrewarmCallBudget = '';
 
     await cronHandler({} as H3Event);
 
-    expect(mockPrewarm).toHaveBeenCalledWith(0);
+    expect(mockPrewarm).toHaveBeenCalledWith(300);
     expect(mockResendSend.mock.calls[0]![0].text).toContain('Reed usage: could not be read.');
   });
 
   it('does not fail the run when the email fails', async () => {
-    mockResendSend.mockRejectedValue(new Error('resend down'));
+    mockResendSend.mockRejectedValue(new Error('POST https://x/?api_key=hunter2 failed'));
 
     await expect(cronHandler({} as H3Event)).resolves.toEqual(summary);
     expect(errorSpy).toHaveBeenCalledWith(
       'Failed to send live pre-warm summary email',
-      expect.any(Error)
+      expect.stringContaining('failed')
     );
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('hunter2');
   });
 
   it('logs instead of emailing without a Resend key', async () => {

@@ -11,7 +11,8 @@ vi.stubGlobal('setResponseHeader', setResponseHeader);
 
 const { createApiHostGate, default: productionGate } = await import('../api-host');
 
-const event = (url: string): H3Event => ({ path: url }) as unknown as H3Event;
+const event = (url: string, method = 'GET'): H3Event =>
+  ({ path: url, method }) as unknown as H3Event;
 
 describe('API host gate', () => {
   beforeEach(() => {
@@ -49,6 +50,34 @@ describe('API host gate', () => {
   ])('passes %s', (url) => {
     expect(productionGate(event(url))).toBeUndefined();
     expect(setResponseStatus).not.toHaveBeenCalled();
+  });
+
+  it.each(['POST', 'PUT', 'DELETE', 'PATCH'])(
+    'answers %s on an API path with the JSON 404, even on the API host',
+    (method) => {
+      expect(
+        productionGate(event('https://api.benchmarkmyrole.com/v1/benchmark', method))?.error.code
+      ).toBe('not_found');
+    }
+  );
+
+  it.each(['https://api.benchmarkmyrole.com/v1', 'https://api.benchmarkmyrole.com/v1/'])(
+    'answers the bare API root %s with the JSON 404 on the API host',
+    (url) => {
+      expect(productionGate(event(url))?.error.code).toBe('not_found');
+    }
+  );
+
+  it('passes HEAD on the API host', () => {
+    expect(
+      productionGate(event('https://api.benchmarkmyrole.com/v1/benchmark', 'HEAD'))
+    ).toBeUndefined();
+  });
+
+  it('leaves a POST to a non-API path alone', () => {
+    expect(
+      productionGate(event('https://www.benchmarkmyrole.com/api/developer/keys', 'POST'))
+    ).toBeUndefined();
   });
 
   it('blocks the dev site hosts in dev', () => {

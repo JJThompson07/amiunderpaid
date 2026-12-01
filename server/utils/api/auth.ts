@@ -168,7 +168,8 @@ export const runAsAccount = async <T>(
   if (isSuccess(getResponseStatus(event))) {
     await recordBillable(uid, { now });
     if (keyId) {
-      void markKeyUsed(keyId, { now });
+      // after the response, but kept alive until it lands (a serverless instance may freeze)
+      event.waitUntil(markKeyUsed(keyId, { now }));
     }
     if (plan.family === 'free' && quota.remaining !== null) {
       setResponseHeader(event, 'X-Quota-Remaining', String(Math.max(0, quota.remaining - 1)));

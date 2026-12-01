@@ -124,20 +124,28 @@ export const prewarm = async (
   let next = 0;
   let stop: PrewarmStop | null = null;
 
+  // Checked again after every await: another worker may have stopped the run meanwhile, and the
+  // first reason to stop it is the one reported
+  const halted = (): boolean => {
+    if (!stop && clock() - started >= timeLimit) {
+      stop = 'time';
+    }
+    return stop !== null;
+  };
+
   const worker = async (): Promise<void> => {
-    while (!stop && next < ranked.length) {
-      if (clock() - started >= timeLimit) {
-        stop = 'time';
-        return;
-      }
+    while (!halted() && next < ranked.length) {
       const { search } = ranked[next++]!;
       // Fresh for at least another day: tonight's refresh would only spend calls
       if (await readLiveCacheEntry(db, search, { now: now + DAY_MS })) {
         summary.skippedFresh++;
         continue;
       }
+      if (halted()) {
+        return;
+      }
       if (summary.callsSpent + REED_CALLS_PER_SEARCH > budget) {
-        stop = 'budget';
+        stop ??= 'budget';
         return;
       }
       summary.callsSpent += REED_CALLS_PER_SEARCH;
@@ -148,7 +156,7 @@ export const prewarm = async (
         if (error instanceof LiveQuotaExhaustedError) {
           // refused before Reed was called, so nothing was spent
           summary.callsSpent -= REED_CALLS_PER_SEARCH;
-          stop = 'quota';
+          stop ??= 'quota';
           return;
         }
         // A failed refresh leaves the old entry alone, so tomorrow retries it

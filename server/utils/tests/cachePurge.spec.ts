@@ -153,7 +153,7 @@ describe('purgeExpiredCache', () => {
     expect(result).toEqual({ deletedJobs: 0, deletedDistributions: 0 });
   });
 
-  it('honors an explicit options.now override for boundary calculations', async () => {
+  it('honors an explicit options.now override, keeping expired docs for the stale grace period', async () => {
     const fixedNow = new Date('2026-01-01T00:00:00.000Z');
     let capturedExpiresAtBound: unknown;
     mockCollection.mockImplementation((name: string) => ({
@@ -168,6 +168,7 @@ describe('purgeExpiredCache', () => {
 
     await purgeExpiredCache(mockDb, { now: fixedNow });
 
-    expect(capturedExpiresAtBound).toEqual(fixedNow);
+    // expired docs are kept for 30 days so stale serving during a quota outage has them
+    expect(capturedExpiresAtBound).toEqual(new Date('2025-12-02T00:00:00.000Z'));
   });
 });

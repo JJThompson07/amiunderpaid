@@ -6,7 +6,8 @@ vi.mock('../firebase', () => ({ useAdminFirestore: vi.fn() }));
 let mockConfig: Record<string, unknown>;
 vi.stubGlobal('useRuntimeConfig', () => mockConfig);
 
-const { getReedUsage, reedBudget, reserveReedCalls } = await import('../providerQuota');
+const { getReedUsage, prewarmCallBudget, reedBudget, reserveReedCalls } =
+  await import('../providerQuota');
 
 type Usage = { month?: number; days?: Record<string, number> };
 let store: Map<string, Usage>;
@@ -155,10 +156,28 @@ describe('providerQuota', () => {
       monthlyCap: 30000,
       reserve: 50
     });
+    // a blank env var is unset, not zero
+    expect(reedBudget({ reedCallReserve: ' ', reedMonthlyCallCap: '' })).toEqual({
+      dailyCap: 1000,
+      monthlyCap: 30000,
+      reserve: 50
+    });
     expect(reedBudget({ reedDailyCallCap: '200', reedCallReserve: 0 })).toEqual({
       dailyCap: 200,
       monthlyCap: 30000,
       reserve: 0
     });
+  });
+
+  it.each([
+    [undefined, 300],
+    ['', 300],
+    ['  ', 300],
+    ['lots', 300],
+    [-5, 300],
+    ['120', 120],
+    [0, 0]
+  ])('reads a pre-warm budget of %j as %i', (value, expected) => {
+    expect(prewarmCallBudget({ reedPrewarmCallBudget: value })).toBe(expected);
   });
 });

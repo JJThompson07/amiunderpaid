@@ -91,10 +91,14 @@ describe('market-data salary endpoint', () => {
     getQueryMock.mockReturnValue({ title: 'Engineer', country: 'gb' });
   });
 
-  it('400s when the title query param is missing', async () => {
-    getQueryMock.mockReturnValue({});
-    await expect(salaryHandler(event)).rejects.toMatchObject({ statusCode: 400 });
-  });
+  it.each([{}, { title: '   ' }])(
+    '400s a missing or blank title (%o) without a provider call',
+    async (q) => {
+      getQueryMock.mockReturnValue(q);
+      await expect(salaryHandler(event)).rejects.toMatchObject({ statusCode: 400 });
+      expect(fetchReedData).not.toHaveBeenCalled();
+    }
+  );
 
   it('uses only the market_* collections', async () => {
     await salaryHandler(event);
@@ -137,7 +141,8 @@ describe('market-data salary endpoint', () => {
       sampleSize: 40
     });
     expect(jobsDoc.set.mock.calls[0]![0].data).toMatchObject({ sampleSize: 40 });
-    expect(jobsDoc.set.mock.calls[0]![1]).toEqual({ merge: true });
+    // data is replaced whole (not deep-merged), so an old histogram's buckets can't survive
+    expect(jobsDoc.set.mock.calls[0]![1].mergeFields).toContain('data');
   });
 
   it('fills a missing histogram, mean or count with empty values', async () => {

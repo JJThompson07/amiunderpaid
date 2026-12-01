@@ -12,8 +12,10 @@ vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string
 const requireDeveloper = vi.fn();
 const requireCheckoutEnabled = vi.fn();
 const readPaidLevel = vi.fn();
+const limitByIp = vi.fn();
 vi.mock('../../../utils/api/developer', () => ({
   defineDeveloperHandler: <T>(fn: T): T => fn,
+  limitByIp,
   readPaidLevel,
   requireCheckoutEnabled,
   requireDeveloper
@@ -69,6 +71,19 @@ beforeEach(() => {
   priceIdsByLookupKey.mockImplementation(async (_client: unknown, keys: string[]) =>
     Object.fromEntries(keys.map((key) => [key, `price_${key}`]))
   );
+});
+
+it.each([
+  ['checkout', (): Promise<unknown> => checkout(event)],
+  ['billing-portal', (): Promise<unknown> => billingPortal(event)],
+  ['change-level', (): Promise<unknown> => changeLevel(event)]
+])('%s is rate limited per IP before it calls Stripe', async (_label, call) => {
+  limitByIp.mockRejectedValueOnce(Object.assign(new Error('slow down'), { statusCode: 429 }));
+  await expect(call()).rejects.toMatchObject({ statusCode: 429 });
+  expect(limitByIp).toHaveBeenCalledWith(event, 'billing');
+  expect(sessionsCreate).not.toHaveBeenCalled();
+  expect(portalCreate).not.toHaveBeenCalled();
+  expect(subscriptionsUpdate).not.toHaveBeenCalled();
 });
 
 describe('POST /api/developer/checkout', () => {
@@ -164,6 +179,7 @@ describe('POST /api/developer/billing-portal', () => {
 describe('POST /api/developer/change-level', () => {
   const subscription = {
     id: 'sub_1',
+    status: 'active',
     items: {
       data: [
         { id: 'si_overage', price: { lookup_key: 'bmr_api_overage' } },
@@ -181,21 +197,79 @@ describe('POST /api/developer/change-level', () => {
   it.each([
     ['up within Hobby', 'hobby_15k'],
     ['from Hobby to Team', 'team_50k']
-  ])('moves %s by swapping only the base item', async (_label, plan) => {
+  ])('moves %s by swapping only the base item, paying the proration now', async (_label, plan) => {
     readPaidLevel.mockResolvedValue(plan);
     expect(await changeLevel(event)).toEqual({ plan, changed: true });
     expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
       items: [{ id: 'si_base', price: `price_bmr_api_${plan}` }],
-      proration_behavior: 'create_prorations',
+      proration_behavior: 'always_invoice',
+      payment_behavior: 'error_if_incomplete',
       metadata: { product: 'bmr_api', uid: 'u1', plan }
     });
   });
 
-  it('moves down', async () => {
+  const onLevel = (level: string): typeof subscription => ({
+    ...subscription,
+    items: {
+      data: [
+        subscription.items.data[0]!,
+        { id: 'si_base', price: { lookup_key: `bmr_api_${level}` } }
+      ]
+    }
+  });
+
+  it('moves down, leaving the credit for the next invoice', async () => {
     getAccount.mockResolvedValue(account({ plan: 'team_100k', subscriptionId: 'sub_1' }));
+    subscriptionsRetrieve.mockResolvedValue(onLevel('team_100k'));
     readPaidLevel.mockResolvedValue('team_50k');
     expect(await changeLevel(event)).toEqual({ plan: 'team_50k', changed: true });
+    expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+      items: [{ id: 'si_base', price: 'price_bmr_api_team_50k' }],
+      proration_behavior: 'create_prorations',
+      metadata: { product: 'bmr_api', uid: 'u1', plan: 'team_50k' }
+    });
   });
+
+  it("compares against the subscription's level, not the account's before the webhook lands", async () => {
+    // downgraded team_50k -> hobby_5k a moment ago; the account still says team_50k
+    getAccount.mockResolvedValue(account({ plan: 'team_50k', subscriptionId: 'sub_1' }));
+    readPaidLevel.mockResolvedValue('hobby_15k');
+    await changeLevel(event);
+    expect(subscriptionsUpdate).toHaveBeenCalledWith(
+      'sub_1',
+      expect.objectContaining({
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'error_if_incomplete'
+      })
+    );
+
+    // and a level the account hasn't caught up to yet is still "no change"
+    subscriptionsUpdate.mockClear();
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    expect(await changeLevel(event)).toEqual({ plan: 'hobby_5k', changed: false });
+    expect(subscriptionsUpdate).not.toHaveBeenCalled();
+  });
+
+  it('402s a declined upgrade payment, leaving the level as it was', async () => {
+    subscriptionsUpdate.mockRejectedValue(
+      Object.assign(new Error('card_declined'), { type: 'StripeCardError' })
+    );
+    await expect(changeLevel(event)).rejects.toMatchObject({ statusCode: 402 });
+  });
+
+  it('passes any other Stripe failure to the wrapper', async () => {
+    subscriptionsUpdate.mockRejectedValue(new Error('api down'));
+    await expect(changeLevel(event)).rejects.toThrow('api down');
+  });
+
+  it.each(['past_due', 'unpaid', 'incomplete'])(
+    '409s a %s subscription without touching it',
+    async (status) => {
+      subscriptionsRetrieve.mockResolvedValue({ ...subscription, status });
+      await expect(changeLevel(event)).rejects.toMatchObject({ statusCode: 409 });
+      expect(subscriptionsUpdate).not.toHaveBeenCalled();
+    }
+  );
 
   it('does nothing for the current level', async () => {
     readPaidLevel.mockResolvedValue('hobby_5k');
@@ -227,7 +301,7 @@ describe('POST /api/developer/change-level', () => {
   });
 
   it('fails when the subscription has no base item', async () => {
-    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', items: { data: [] } });
+    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', status: 'active', items: { data: [] } });
     await expect(changeLevel(event)).rejects.toThrow('no API base item');
     expect(subscriptionsUpdate).not.toHaveBeenCalled();
   });

@@ -3,7 +3,11 @@
 // equality-only filters so no composite index is needed, pinned to one data year, and cached
 // in a bounded in-memory map. UK regional occupation pay comes from ASHE Table 15 through a
 // cascade with a stated basis (openspec uk-geo-economics-ingestion, design D2).
-import { GB_REGIONS, REGIONAL_OCCUPATION_COLLECTION } from '~~/shared/utils/gbRegions';
+import {
+  asheRegionName,
+  GB_REGIONS,
+  REGIONAL_OCCUPATION_COLLECTION
+} from '~~/shared/utils/gbRegions';
 import { resolveUkLocation } from '~~/shared/utils/ukGeo';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
 import type { PercentileData } from '~~/shared/utils/types';
@@ -127,12 +131,20 @@ export const getMacroBaselines = async (
   try {
     return await cached(`macro|${country}|${region}`, async (): Promise<MacroBaselines> => {
       const { national, regional } = ALL_ROLES[country];
-      const [nationalDocs, regionalDocs] = await Promise.all([
+      const regionalAt = (name: string): Promise<BenchmarkDoc[]> =>
+        queryDocs(REGIONAL, country, [...regional, ['searchLocation', name]]);
+      const [nationalDocs, exactDocs] = await Promise.all([
         queryDocs(NATIONAL, country, national),
-        region
-          ? queryDocs(REGIONAL, country, [...regional, ['searchLocation', region]])
-          : Promise.resolve([])
+        region ? regionalAt(region) : Promise.resolve([])
       ]);
+      // A UK postcode, outcode, district or "East of England" has no record under its own name:
+      // fall back to its GB region under the name ASHE publishes it as ("east"). Northern
+      // Ireland isn't a GB region, so a BT postcode falls back to "northern ireland", the name
+      // its record is stored under (as in liveCascade.ts)
+      const resolved =
+        country === 'UK' && region && !exactDocs.length ? resolveUkLocation(region) : null;
+      const ukRegion = (asheRegionName(resolved?.regionGss) ?? resolved?.regionName)?.toLowerCase();
+      const regionalDocs = ukRegion && ukRegion !== region ? await regionalAt(ukRegion) : exactDocs;
 
       const nationalDoc = pickYear(nationalDocs);
       // the regional figure is pinned to the national record's year so a score never mixes years

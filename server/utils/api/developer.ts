@@ -20,7 +20,9 @@ export type Developer = { uid: string; emailVerified: boolean; email: string | n
 export const DEVELOPER_IP_LIMITS = {
   account: 5,
   keys: 10,
-  playground: 30
+  playground: 30,
+  // checkout, change-level and billing-portal each call Stripe
+  billing: 10
 } as const;
 
 /** The signed-in developer behind the request's Firebase ID token, or a 401. */

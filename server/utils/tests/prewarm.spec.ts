@@ -24,6 +24,9 @@ type History = Record<string, unknown>;
 let history: History[];
 let caches: Map<string, Record<string, unknown>>;
 let query: { where?: unknown[]; select?: string[] };
+// when set, cache reads for any search but the first one read wait on it, to interleave workers
+let cacheReadGate: Promise<void> | null = null;
+let firstReadKey: string | null = null;
 
 const db = {
   collection: (name: string): unknown => ({
@@ -42,6 +45,10 @@ const db = {
     },
     doc: (key: string): unknown => ({
       get: async (): Promise<unknown> => {
+        firstReadKey ??= key;
+        if (key !== firstReadKey) {
+          await cacheReadGate;
+        }
         const data = caches.get(`${name}/${key}`);
         return { exists: data !== undefined, data: () => data };
       }
@@ -148,6 +155,8 @@ describe('prewarm', () => {
     caches = new Map();
     query = {};
     refreshLiveEntry.mockResolvedValue({});
+    cacheReadGate = null;
+    firstReadKey = null;
   });
 
   it('refreshes missing and soon-expiring entries, most-searched first, skipping fresh ones', async () => {
@@ -192,6 +201,39 @@ describe('prewarm', () => {
     expect(summary.stopped).toBe('quota');
     expect(summary.refreshed).toBe(1);
     expect(summary.callsSpent).toBe(2);
+  });
+
+  // The first worker's refresh is refused while the other two are still reading the cache
+  const refusedWhileOthersRead = (onRefusal: () => void = () => undefined): void => {
+    let openGate!: () => void;
+    cacheReadGate = new Promise((resolve) => (openGate = resolve));
+    refreshLiveEntry.mockImplementation(async () => {
+      onRefusal();
+      // the other reads finish only after this refusal has been handled
+      setTimeout(openGate, 0);
+      throw new quotaExhaustedError();
+    });
+  };
+
+  it('refreshes nothing more once another worker hits the quota mid-read', async () => {
+    history = [uk('nurse'), uk('actuary'), uk('baker')];
+    refusedWhileOthersRead();
+
+    const summary = await prewarm(300, { db, now: NOW });
+
+    expect(refreshLiveEntry).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({ stopped: 'quota', callsSpent: 0 });
+  });
+
+  it('keeps the first stop reason when a later worker runs into the time limit', async () => {
+    history = [uk('nurse'), uk('actuary'), uk('baker')];
+    let t = NOW;
+    // time runs out right after the first refusal
+    refusedWhileOthersRead(() => (t += 10 * 60_000));
+
+    const summary = await prewarm(300, { db, now: NOW, clock: () => t, timeLimitMs: 60_000 });
+
+    expect(summary.stopped).toBe('quota');
   });
 
   it('carries on past a provider error, listing it redacted', async () => {

@@ -84,6 +84,12 @@ describe('resolveUkLocation', () => {
     expect(resolveUkLocation('EH1 1YZ')).toMatchObject({ regionGss: 'S92000003' });
   });
 
+  it('does not resolve Object.prototype property names', () => {
+    for (const input of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(resolveUkLocation(input)).toBeNull();
+    }
+  });
+
   it('resolves Northern Ireland by name and every BT postcode by rule', () => {
     expect(resolveUkLocation('Northern Ireland')).toMatchObject({
       gss: NORTHERN_IRELAND_GSS,

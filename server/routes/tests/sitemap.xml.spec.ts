@@ -224,7 +224,7 @@ describe('sitemap.xml', () => {
     expect(xml).toContain('<loc>https://www.amiunderpaid.co.uk/jobs/nurse/UK</loc>');
   });
 
-  it('lists only the developer landing page on benchmarkmyrole, without reading Firestore', async () => {
+  it('lists the public developer pages on benchmarkmyrole, without reading Firestore', async () => {
     getRequestURLMock.mockReturnValue({
       origin: 'https://www.benchmarkmyrole.com',
       host: 'www.benchmarkmyrole.com'
@@ -236,8 +236,11 @@ describe('sitemap.xml', () => {
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
-    expect(xml.match(/<loc>/g)).toHaveLength(1);
-    expect(xml).toContain('<loc>https://www.benchmarkmyrole.com/</loc>');
+    expect(xml.match(/<loc>/g)).toHaveLength(3);
+    for (const path of ['/', '/docs', '/pricing']) {
+      expect(xml).toContain(`<loc>https://www.benchmarkmyrole.com${path}</loc>`);
+    }
+    expect(xml).not.toContain('/playground');
     expect(useAdminFirestoreMock).not.toHaveBeenCalled();
   });
 

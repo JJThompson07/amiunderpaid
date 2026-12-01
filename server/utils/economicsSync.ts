@@ -4,6 +4,7 @@
 // anything, so a changed ONS format fails closed: the last good data stays, and the source's
 // metadata doc records a redacted lastError.
 import * as XLSX from 'xlsx';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 import { useAdminFirestore } from './firebase';
 
 export const CPIH_URL =
@@ -70,10 +71,6 @@ const MONTHS = [
 
 const GSS_CODE = /^[EKNSW]\d{8}$/;
 
-/** Credential-shaped query params never reach logs, emails or Firestore (CODE_STANDARDS §9.6). */
-export const redactCredentials = (message: string): string =>
-  message.replace(/\b(app_id|app_key|api_key|apikey|key|token)=[^&"\s]+/gi, '$1=REDACTED');
-
 const errorMessage = (error: unknown): string =>
   redactCredentials(error instanceof Error ? error.message : String(error));
 
@@ -96,7 +93,7 @@ export const parseCpih = (json: CpihJson): CpihPoint[] => {
       const monthIndex = MONTHS.indexOf(String(row.month ?? '').toLowerCase());
       const year = Number(row.year);
       const index = Number(row.value);
-      return monthIndex === -1 || !Number.isInteger(year) || !(index > 0)
+      return monthIndex === -1 || !Number.isInteger(year) || !Number.isFinite(index) || index <= 0
         ? null
         : { month: toMonth(year, monthIndex), index };
     })
@@ -218,6 +215,7 @@ export const parseRents = (data: ArrayBuffer): RentRecord[] => {
       !GSS_CODE.test(gss) ||
       typeof serial !== 'number' ||
       typeof rent !== 'number' ||
+      !Number.isFinite(rent) ||
       rent <= 0
     ) {
       continue;
@@ -232,7 +230,8 @@ export const parseRents = (data: ArrayBuffer): RentRecord[] => {
         name: String(row[col.name] ?? '').trim(),
         month,
         average: Math.round(rent),
-        annualChangePct: typeof annual === 'number' ? round1(annual) : null
+        annualChangePct:
+          typeof annual === 'number' && Number.isFinite(annual) ? round1(annual) : null
       });
     }
   }
@@ -404,7 +403,7 @@ export const readHousePrices = async (
     const gss = (fields[col.code] ?? '').trim();
     const date = isoDate(fields[col.date] ?? '');
     const price = Number(fields[col.price]);
-    if (!GSS_CODE.test(gss) || !date || !(price > 0)) {
+    if (!GSS_CODE.test(gss) || !date || !Number.isFinite(price) || price <= 0) {
       continue;
     }
     const existing = newest.get(gss);

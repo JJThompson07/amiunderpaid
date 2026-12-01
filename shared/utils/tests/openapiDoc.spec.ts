@@ -46,10 +46,19 @@ describe('exampleCurl', () => {
         },
         { name: 'q', in: 'query', required: true, type: '', description: '', example: 'a&b' },
         { name: 'opt', in: 'query', required: false, type: '', description: '', example: 'x' },
+        {
+          name: 'shown',
+          in: 'query',
+          required: false,
+          type: '',
+          description: '',
+          example: 'y',
+          inExample: true
+        },
         { name: 'none', in: 'query', required: true, type: '', description: '', example: null }
       ])
     ).toBe(
-      'curl "https://api.example.com/v1/geo/CV34%204AB/economics?q=a%26b" \\\n  -H "Authorization: Bearer $BMR_API_KEY"'
+      'curl "https://api.example.com/v1/geo/CV34%204AB/economics?q=a%26b&shown=y" \\\n  -H "Authorization: Bearer $BMR_API_KEY"'
     );
   });
 });
@@ -74,7 +83,8 @@ describe('flattenOperations', () => {
       required: true,
       type: 'string ≤ 100 chars',
       description: 'UK place name, outcode or full postcode.',
-      example: 'M1'
+      example: 'M1',
+      inExample: false
     });
     expect(benchmark.parameters.find((p) => p.name === 'tax_region')?.type).toBe('ruk | scotland');
     expect(benchmark.responses.find((r) => r.status === '422')?.codes).toEqual([
@@ -85,8 +95,9 @@ describe('flattenOperations', () => {
       'rate_limited',
       'quota_exceeded'
     ]);
+    // role (one of role/soc is needed) and salary (for the score) aren't required, but go in
     expect(benchmark.exampleRequest).toContain(
-      'https://api.benchmarkmyrole.com/v1/benchmark?location=M1'
+      'https://api.benchmarkmyrole.com/v1/benchmark?role=software%20developer&location=M1&salary=52000'
     );
     expect(JSON.parse(benchmark.exampleResponse!)).toHaveProperty('data.role.soc', '2134');
   });

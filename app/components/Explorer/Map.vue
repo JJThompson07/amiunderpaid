@@ -7,6 +7,12 @@
         class="absolute inset-0 flex items-center justify-center text-sm text-slate-400">
         {{ $t('explorer.loading') }}
       </div>
+      <div
+        v-else-if="failed"
+        class="absolute inset-0 flex items-center justify-center px-6 text-sm text-center text-slate-500"
+        data-testid="explorer-map-error">
+        {{ $t('explorer.error') }}
+      </div>
     </div>
 
     <div
@@ -58,6 +64,8 @@ type TooltipParams = { name: string; value?: number };
 
 const mapContainer = ref<HTMLElement | null>(null);
 const loading = ref(true);
+// the boundary file couldn't be fetched, so there's no map to draw
+const failed = ref(false);
 const chart = shallowRef<echarts.ECharts | null>(null);
 const areaNames = new Map<string, string>();
 
@@ -202,6 +210,7 @@ const load = async (): Promise<void> => {
   const mapName = BOUNDARIES[props.response.mode];
   if (!registered.has(mapName)) {
     loading.value = true;
+    failed.value = false;
     try {
       const geo = await $fetch<{ features: BoundaryFeature[] }>(`/geo/${mapName}.json`);
       if (!registered.has(mapName)) {
@@ -211,6 +220,13 @@ const load = async (): Promise<void> => {
         }
         registered.add(mapName);
       }
+    } catch {
+      if (id === loadId) {
+        // the previous mode's map would otherwise stay drawn (and hoverable) under the error
+        chart.value?.clear();
+        failed.value = true;
+      }
+      return;
     } finally {
       if (id === loadId) {
         loading.value = false;
@@ -221,8 +237,9 @@ const load = async (): Promise<void> => {
     return;
   }
   // the latest load may have skipped the fetch (map already registered) while an overtaken one
-  // still held the overlay, so the load that renders always clears it
+  // still held the overlay, so the load that renders always clears it, and any earlier failure
   loading.value = false;
+  failed.value = false;
   if (!chart.value) {
     chart.value = echarts.init(mapContainer.value);
     chart.value.on('click', (params: unknown) => {

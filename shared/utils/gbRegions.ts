@@ -22,6 +22,14 @@ export const GB_REGIONS: Record<string, GbRegion> = {
 
 export const NORTHERN_IRELAND_GSS = 'N92000002';
 
+const ASHE_REGION_NAMES = new Map(
+  Object.entries(GB_REGIONS).map(([asheName, region]) => [region.gss, asheName])
+);
+
+/** A GB region's name as ASHE publishes it ("East", not "East of England"), or null. */
+export const asheRegionName = (regionGss: string | null | undefined): string | null =>
+  (regionGss && ASHE_REGION_NAMES.get(regionGss)) || null;
+
 /**
  * ASHE Table 15 (occupation × region) lives in its own collection, one doc per year, region and
  * SOC code, id `uk-<region GSS>-<SOC>-<year>-year`: a new year adds docs, re-uploading a year

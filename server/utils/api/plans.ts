@@ -127,12 +127,21 @@ const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   status: typeof data.status === 'string' ? data.status : null
 });
 
-/** The account behind `uid`, cached for 60s per instance; null when there is none. */
+/**
+ * The account behind `uid`, cached for 60s per instance; null when there is none. `fresh` reads
+ * Firestore regardless (and refreshes the cache): the developer portal's billing and usage
+ * endpoints need it, because the webhook that changes a plan clears only its own instance's cache.
+ * The hot `/v1/*` path keeps the cache.
+ */
 export const getAccount = async (
   uid: string,
-  { db = useAdminFirestore(), now = Date.now() }: { db?: Firestore; now?: number } = {}
+  {
+    db = useAdminFirestore(),
+    now = Date.now(),
+    fresh = false
+  }: { db?: Firestore; now?: number; fresh?: boolean } = {}
 ): Promise<ApiAccount | null> => {
-  const cached = accountCache.get(uid);
+  const cached = fresh ? undefined : accountCache.get(uid);
   if (cached && cached.expires > now) {
     return cached.account;
   }

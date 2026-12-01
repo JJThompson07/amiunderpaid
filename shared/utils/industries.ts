@@ -228,7 +228,8 @@ export const getIndustryByTag = (tag: string | null | undefined): IndustryDefini
   (tag && INDUSTRIES.find((industry) => industry.tag === tag)) || null;
 
 export const resolveDroppedIndustryRedirect = (tag: string | null | undefined): string | null =>
-  (tag && DROPPED_INDUSTRY_REDIRECTS[tag]) || null;
+  (tag && Object.hasOwn(DROPPED_INDUSTRY_REDIRECTS, tag) && DROPPED_INDUSTRY_REDIRECTS[tag]) ||
+  null;
 
 /** The hub path when a surviving industry has no official series for this country. */
 export const resolveIndustryCountryGap = (

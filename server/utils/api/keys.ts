@@ -13,7 +13,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { useAdminFirestore } from '../firebase';
-import { API_ACCOUNTS_COLLECTION, isPlanLevel, PLANS } from './plans';
+import { API_ACCOUNTS_COLLECTION, forgetAccount, isPlanLevel, PLANS } from './plans';
 
 export const KEY_PREFIX = 'bmr_live_';
 export const API_KEYS_COLLECTION = 'api_keys';
@@ -166,7 +166,8 @@ export const markKeyUsed = async (
       .doc(keyId)
       .update({ lastUsedAt: new Date(now).toISOString() });
   } catch {
-    // stale lastUsedAt is harmless
+    // stale lastUsedAt is harmless, but the next request should try again rather than wait an hour
+    lastUsedWritten.delete(keyId);
   }
 };
 
@@ -230,6 +231,8 @@ export const createKey = async (
     tx.create(keyRef, { uid, name: label, last4, createdAt, revokedAt: null, lastUsedAt: null });
     tx.update(accountRef, { activeKeyCount: active + 1 });
   });
+  // the cached account carries activeKeyCount
+  forgetAccount(uid);
 
   return {
     id: keyId,
@@ -271,6 +274,7 @@ export const revokeKey = async (
     }
   });
 
+  forgetAccount(uid);
   positive.delete(keyId);
   putBounded(negative, keyId, true as const, NEGATIVE_TTL_MS, now);
 };

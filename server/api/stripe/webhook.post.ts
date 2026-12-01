@@ -1,23 +1,28 @@
-import Stripe from 'stripe';
-import { applyApiBillingEvent, isApiBillingEvent } from '~~/server/utils/api/billing';
+import type Stripe from 'stripe';
+import { applyApiBillingEvent, getStripe, isApiBillingEvent } from '~~/server/utils/api/billing';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
-  const stripe = new Stripe(config.stripeSecretKey, {
-    apiVersion: '2026-03-25.dahlia'
-  });
+  // A missing secret is the server's misconfiguration (500), not a bad request (CODE_STANDARDS §9.4)
+  const stripe = getStripe();
+  if (!config.stripeWebhookSecret) {
+    throw createError({ statusCode: 500, statusMessage: 'Billing is misconfigured.' });
+  }
 
   // The signature is computed over the raw body, so it must not be parsed first
   const rawBody = await readRawBody(event);
   const stripeSignature = getHeader(event, 'stripe-signature');
+  if (!rawBody || !stripeSignature) {
+    throw createError({ statusCode: 400, message: 'Invalid signature' });
+  }
 
   let stripeEvent: Stripe.Event;
   try {
     stripeEvent = stripe.webhooks.constructEvent(
-      rawBody as string,
-      stripeSignature as string,
+      rawBody,
+      stripeSignature,
       config.stripeWebhookSecret
     );
   } catch {
@@ -30,7 +35,8 @@ export default defineEventHandler(async (event) => {
   // territory product) is acknowledged so Stripe stops retrying it.
   if (isApiBillingEvent(stripeEvent)) {
     await applyApiBillingEvent(stripeEvent as Stripe.Event & ApiBillingEvent, {
-      db: getFirestore()
+      db: getFirestore(),
+      client: stripe
     });
   }
 

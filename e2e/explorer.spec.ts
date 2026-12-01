@@ -115,3 +115,35 @@ test.describe('Regional pay explorer', () => {
     );
   });
 });
+
+test('says so, instead of leaving a blank box, when the map boundaries fail to load', async ({
+  page
+}) => {
+  await mockRoutes(page);
+  await page.route('**/geo/*.json', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await navigateClientSide(page, '/explorer');
+
+  await expect(page.getByTestId('explorer-map-error')).toContainText("couldn't load pay data");
+});
+
+test('clears the map error when going back to a map that did load', async ({ page }) => {
+  await mockRoutes(page);
+  // only the role map's region boundaries fail
+  await page.route('**/geo/uk-regions-2025.json', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
+  await page.getByRole('button', { name: 'Decline' }).click();
+  await navigateClientSide(page, '/explorer');
+  await expect(page.getByTestId('explorer-heading')).toContainText('All roles');
+
+  await page.getByTestId('explorer-role-input').locator('input').fill('software');
+  await page.getByRole('button', { name: ROLE_LABEL }).click();
+  await expect(page.getByTestId('explorer-map-error')).toBeVisible();
+
+  await navigateClientSide(page, '/explorer');
+  await expect(page.getByTestId('explorer-heading')).toContainText('All roles');
+  await expect(page.getByTestId('explorer-map-error')).toBeHidden();
+});

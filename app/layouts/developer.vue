@@ -52,6 +52,7 @@
       <p class="mt-1 text-xs">{{ $t('developers.footer.contains-ons') }}</p>
     </footer>
 
+    <SectionSharedCookieBanner />
     <ToastNotification
       v-model="toastState.isOpen"
       :title="toastState.title"

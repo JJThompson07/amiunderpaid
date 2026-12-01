@@ -3,7 +3,12 @@ import type { H3Event } from 'h3';
 import type { MicroBaselines } from '../../../utils/engine/types';
 
 type Handler = (event: H3Event) => Promise<unknown>;
-type CacheOptions = { name: string; maxAge: number; getKey: (event: H3Event) => string };
+type CacheOptions = {
+  name: string;
+  maxAge: number;
+  getKey: (event: H3Event) => string;
+  shouldBypassCache: (event: H3Event) => boolean;
+};
 
 let cacheOptions: CacheOptions;
 vi.stubGlobal('defineCachedEventHandler', (fn: Handler, options: CacheOptions): Handler => {
@@ -49,9 +54,17 @@ describe('GET /api/explorer/regions', () => {
   it('is cached for 24 hours, keyed by soc', () => {
     expect(cacheOptions.maxAge).toBe(86400);
     query = { soc: '2134' };
-    expect(cacheOptions.getKey(event)).toBe('2134');
+    expect(cacheOptions.getKey(event)).toBe('soc-2134');
+    expect(cacheOptions.shouldBypassCache(event)).toBe(false);
     query = {};
     expect(cacheOptions.getKey(event)).toBe('all');
+    expect(cacheOptions.shouldBypassCache(event)).toBe(false);
+  });
+
+  it("never caches an invalid soc, so ?soc=all can't share the all-roles entry", () => {
+    query = { soc: 'all' };
+    expect(cacheOptions.getKey(event)).not.toBe('all');
+    expect(cacheOptions.shouldBypassCache(event)).toBe(true);
   });
 
   describe('with a soc', () => {

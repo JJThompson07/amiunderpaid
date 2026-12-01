@@ -4,8 +4,12 @@ import type { SearchClient } from 'algoliasearch';
 import type { AutocompleteOption } from '~/components/AmI/Input/Autocomplete.vue';
 import type { SalaryBenchmark } from '~/composables/useMarketData';
 
-// Define cache maps outside the composable so they persist for the lifetime of the SPA session
-const titleCache = new Map<string, AutocompleteOption[]>();
+type TitleResults = { options: AutocompleteOption[]; ids: Record<string, string> };
+
+// Define cache maps outside the composable so they persist for the lifetime of the SPA session.
+// A title entry keeps its label → id map too: labelToIdMap is per instance, so a hit cached by
+// another page's search would otherwise come back with options but no ids to select by
+const titleCache = new Map<string, TitleResults>();
 const locationCache = new Map<string, AutocompleteOption[]>();
 
 type UseJobAutocompleteReturn = {
@@ -30,7 +34,14 @@ export const useJobAutocomplete = (
   let titleAbortController: AbortController | null = null;
   let locationAbortController: AbortController | null = null;
 
-  const fetchUKTitles = async (searchTerm: string): Promise<AutocompleteOption[]> => {
+  const rememberIds = (ids: Record<string, string>): void => {
+    if (Object.keys(labelToIdMap.value).length > 200) {
+      labelToIdMap.value = {};
+    }
+    Object.assign(labelToIdMap.value, ids);
+  };
+
+  const fetchUKTitles = async (searchTerm: string): Promise<TitleResults> => {
     const { $algolia } = useNuxtApp();
     const index = ($algolia as SearchClient).initIndex('job_titles');
     const { hits } = await index.search<SalaryBenchmark>(searchTerm, {
@@ -39,22 +50,20 @@ export const useJobAutocomplete = (
     });
 
     const results = new Set<string>();
+    const ids: Record<string, string> = {};
     hits.forEach((hit) => {
       const cleanGroup = hit.group ? hit.group.replace(/\s*\(.*\)$/, '') : '';
       const label = cleanGroup ? `${hit.title} (${cleanGroup})` : hit.title;
       if (hit.soc) {
-        if (Object.keys(labelToIdMap.value).length > 200) {
-          labelToIdMap.value = {};
-        }
-        labelToIdMap.value[label] = hit.soc;
+        ids[label] = hit.soc;
       }
       results.add(label);
     });
 
-    return Array.from(results).map((label) => ({ value: label, label }));
+    return { options: Array.from(results).map((label) => ({ value: label, label })), ids };
   };
 
-  const fetchUSATitles = async (searchTerm: string): Promise<AutocompleteOption[]> => {
+  const fetchUSATitles = async (searchTerm: string): Promise<TitleResults> => {
     const { $algolia } = useNuxtApp();
     const index = ($algolia as SearchClient).initIndex('regional_salary_benchmarks');
     let filters = `country:USA`;
@@ -66,20 +75,18 @@ export const useJobAutocomplete = (
 
     const { hits } = await index.search<SalaryBenchmark>(searchTerm, { filters, hitsPerPage: 20 });
     const results = new Set<string>();
+    const ids: Record<string, string> = {};
 
     hits.forEach((hit) => {
       const id = hit.id_code || hit.objectID;
       // hits rank newest data year first, so within one response keep the first id for a title
       if (id && !results.has(hit.title)) {
-        if (Object.keys(labelToIdMap.value).length > 200) {
-          labelToIdMap.value = {};
-        }
-        labelToIdMap.value[hit.title] = id;
+        ids[hit.title] = id;
       }
       results.add(hit.title);
     });
 
-    return Array.from(results).map((title) => ({ value: title, label: title }));
+    return { options: Array.from(results).map((title) => ({ value: title, label: title })), ids };
   };
 
   const fetchUKLocations = async (searchTerm: string): Promise<AutocompleteOption[]> => {
@@ -127,8 +134,10 @@ export const useJobAutocomplete = (
     const locKey = locationOptions.value.length > 0 ? currentLocation.value : '';
     const cacheKey = `${country.value}:${term}:${locKey}`;
 
-    if (titleCache.has(cacheKey)) {
-      titleOptions.value = titleCache.get(cacheKey)!;
+    const hit = titleCache.get(cacheKey);
+    if (hit) {
+      rememberIds(hit.ids);
+      titleOptions.value = hit.options;
       return;
     }
 
@@ -140,11 +149,12 @@ export const useJobAutocomplete = (
         return;
       }
 
-      titleOptions.value = results;
+      rememberIds(results.ids);
+      titleOptions.value = results.options;
       if (titleCache.size > 200) {
         titleCache.clear();
       }
-      titleCache.set(cacheKey, titleOptions.value);
+      titleCache.set(cacheKey, results);
     } catch (err: unknown) {
       if (!(err instanceof Error) || err.name !== 'AbortError') {
         // Silent fail for autocomplete

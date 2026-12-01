@@ -288,6 +288,19 @@ describe('resolveRole', () => {
       });
     });
 
+    it.each(['---', '()', ' / '])(
+      'returns generic for a punctuation-only title %j without searching',
+      async (title) => {
+        jobTitlesSearch.mockResolvedValue({ hits: [{ soc: '1111', title: 'Top record' }] });
+        await expect(resolveRole({ country: 'UK', title })).resolves.toMatchObject({
+          method: 'generic',
+          soc: null
+        });
+        expect(jobTitlesSearch).not.toHaveBeenCalled();
+        expect(benchmarksSearch).not.toHaveBeenCalled();
+      }
+    );
+
     it('returns generic when the search index errors', async () => {
       jobTitlesSearch.mockRejectedValue(new Error('search unavailable'));
       await expect(resolveRole({ country: 'UK', title: 'Actuary' })).resolves.toMatchObject({
@@ -297,6 +310,15 @@ describe('resolveRole', () => {
   });
 
   describe('USA fuzzy (ported from useMarketData.resolveUsaIdentity)', () => {
+    it('returns generic for a punctuation-only title without searching', async () => {
+      benchmarksSearch.mockResolvedValue({ hits: [{ id_code: '11-1011', title: 'Top' }] });
+      await expect(resolveRole({ country: 'USA', title: '--' })).resolves.toMatchObject({
+        method: 'generic',
+        soc: null
+      });
+      expect(benchmarksSearch).not.toHaveBeenCalled();
+    });
+
     it('searches the USA benchmark records', async () => {
       benchmarksSearch.mockResolvedValue({
         hits: [{ id_code: '15-1252', title: 'Software Developers' }]

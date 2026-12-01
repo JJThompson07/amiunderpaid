@@ -147,7 +147,7 @@ describe('liveSearch', () => {
   });
 
   describe('refreshLiveEntry', () => {
-    it('writes the jobs doc as a merge and the distribution doc as stats', async () => {
+    it('replaces the jobs doc fields it owns (not a deep merge) and writes the distribution doc as stats', async () => {
       const writes: { collection: string; data: unknown; options?: unknown }[] = [];
 
       await refreshLiveEntry(fakeDb({}, writes), search);
@@ -157,7 +157,19 @@ describe('liveSearch', () => {
         'market_jobs_cache'
       ]);
       const jobs = writes.find((w) => w.collection === 'market_jobs_cache')!;
-      expect(jobs.options).toEqual({ merge: true });
+      // mergeFields replaces `data` whole, so a refreshed histogram never keeps old buckets,
+      // while fields it doesn't list (an admin's gov_id_code match) survive
+      expect(jobs.options).toEqual({
+        mergeFields: [
+          'categoryTag',
+          'timestamp',
+          'expiresAt',
+          'searchParams',
+          'data',
+          'job_type',
+          'contract_type'
+        ]
+      });
       expect(jobs.data).toMatchObject({ job_type: 'full-time', contract_type: 'permanent' });
       const distribution = writes.find((w) => w.collection === 'market_distribution_cache')!;
       expect(distribution.data).toMatchObject({

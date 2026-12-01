@@ -11,6 +11,8 @@ export type DocParameter = {
   type: string;
   description: string;
   example: string | null;
+  /** An optional parameter the example request includes anyway (`x-in-example`). */
+  inExample?: boolean;
 };
 
 export type DocResponse = { status: string; description: string; codes: string[] };
@@ -75,7 +77,8 @@ const toParameter = (doc: Json, raw: unknown): DocParameter => {
     required: parameter.required === true,
     type: describeSchema(schema),
     description: text(parameter.description),
-    example: example === undefined ? null : String(example)
+    example: example === undefined ? null : String(example),
+    inExample: parameter['x-in-example'] === true
   };
 };
 
@@ -91,7 +94,11 @@ const responseCodes = (content: Json): string[] => {
     .filter((code, i, all) => code && all.indexOf(code) === i);
 };
 
-/** A curl command for the operation, filling path and query parameters from their examples. */
+/**
+ * A curl command for the operation, filling path parameters and the required query parameters from
+ * their examples, plus any optional one marked `x-in-example` (e.g. /v1/benchmark needs role or
+ * soc, neither of them required on its own).
+ */
 export const exampleCurl = (baseUrl: string, path: string, parameters: DocParameter[]): string => {
   let url = path;
   const query: string[] = [];
@@ -101,7 +108,7 @@ export const exampleCurl = (baseUrl: string, path: string, parameters: DocParame
     }
     if (parameter.in === 'path') {
       url = url.replace(`{${parameter.name}}`, encodeURIComponent(parameter.example));
-    } else if (parameter.in === 'query' && parameter.required) {
+    } else if (parameter.in === 'query' && (parameter.required || parameter.inExample)) {
       query.push(`${parameter.name}=${encodeURIComponent(parameter.example)}`);
     }
   }

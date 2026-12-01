@@ -133,9 +133,10 @@ describe('market-data jobs endpoint', () => {
 
       expect(fetchReedData).toHaveBeenCalled();
       expect(res).toMatchObject({ gov_id_code: '2134', is_admin_verified: true });
-      // A merge that leaves the admin fields out keeps them on the stored doc
+      // mergeFields naming only this write's fields keeps the admin fields on the stored doc
       const [written, options] = cacheDoc.set.mock.calls[0]!;
-      expect(options).toEqual({ merge: true });
+      expect(options.mergeFields).toEqual(Object.keys(written));
+      expect(options.mergeFields).not.toContain('gov_id_code');
       expect(written).not.toHaveProperty('gov_id_code');
       expect(written).not.toHaveProperty('is_admin_verified');
     });
@@ -251,6 +252,26 @@ describe('market-data jobs endpoint', () => {
     cacheDoc.set.mockRejectedValue(new Error('quota'));
 
     await expect(jobsHandler(event)).resolves.toMatchObject({ provider: 'reed' });
+  });
+
+  it.each([
+    ['-1', 10],
+    ['0', 10],
+    ['lots', 10],
+    ['500', 30]
+  ])('keeps resultsPerPage=%s within 1-100 (%i of 30 results)', async (perPage, expected) => {
+    vi.mocked(fetchReedData).mockResolvedValue(reedResponse(30));
+    getQueryMock.mockReturnValue({ title: 'Engineer', resultsPerPage: perPage });
+
+    const res = await jobsHandler(event);
+
+    expect(res.results).toHaveLength(expected);
+  });
+
+  it('400s a whitespace-only title without a provider call', async () => {
+    getQueryMock.mockReturnValue({ title: '   ' });
+    await expect(jobsHandler(event)).rejects.toMatchObject({ statusCode: 400 });
+    expect(fetchReedData).not.toHaveBeenCalled();
   });
 
   it('honours resultsPerPage while persisting the full payload', async () => {

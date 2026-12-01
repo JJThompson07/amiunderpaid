@@ -130,8 +130,10 @@ export const fetchLiveSearch = (
   });
 
 /**
- * Fetches `search` live and writes it to both caches. The jobs doc is merged, so an admin's
- * title → SOC match on it survives. A failed write never fails the caller, which already has its
+ * Fetches `search` live and writes it to both caches. The jobs doc replaces only the fields this
+ * write owns, so an admin's title → SOC match on it survives. Not `merge: true`: that deep-merges
+ * the `data.histogram` map, and bucket boundaries move between fetches, so old buckets would pile
+ * up on every pre-warm refresh. A failed write never fails the caller, which already has its
  * data; a failed fetch writes nothing, so an existing entry is left as it was.
  */
 export const refreshLiveEntry = async (
@@ -151,14 +153,12 @@ export const refreshLiveEntry = async (
       category: search.category || null
     }
   };
+  const jobsDoc = { ...common, data, job_type: search.jobType, contract_type: search.contract };
   await Promise.all([
     db
       .collection(MARKET_JOBS_CACHE)
       .doc(key)
-      .set(
-        { ...common, data, job_type: search.jobType, contract_type: search.contract },
-        { merge: true }
-      )
+      .set(jobsDoc, { mergeFields: Object.keys(jobsDoc) })
       .catch(() => undefined),
     db
       .collection(MARKET_DISTRIBUTION_CACHE)
