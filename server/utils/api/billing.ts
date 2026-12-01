@@ -123,11 +123,8 @@ type AccountUpdate = {
 const idOf = (value: string | { id: string } | null): string | null =>
   typeof value === 'string' ? value : (value?.id ?? null);
 
-const fromSubscription = (
-  subscription: Stripe.Subscription,
-  deleted: boolean
-): AccountUpdate | null => {
-  if (deleted || (!PAID_STATUSES.has(subscription.status) && subscription.status !== NOT_STARTED)) {
+const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | null => {
+  if (!PAID_STATUSES.has(subscription.status) && subscription.status !== NOT_STARTED) {
     return { plan: 'free', subscriptionId: null, status: subscription.status };
   }
   if (subscription.status === NOT_STARTED) {
@@ -135,44 +132,46 @@ const fromSubscription = (
   }
   const level = levelFromLookupKey(baseItem(subscription)?.price.lookup_key);
   return level
-    ? { plan: level, subscriptionId: subscription.id, status: subscription.status }
+    ? {
+        plan: level,
+        stripeCustomerId: idOf(subscription.customer) ?? undefined,
+        subscriptionId: subscription.id,
+        status: subscription.status
+      }
     : null;
 };
 
 /**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
- * the same transaction). A subscription event for a subscription
- * other than the account's current one is recorded and ignored, so a stale cancellation can't
- * downgrade a newer subscription.
+ * the same transaction).
+ *
+ * Stripe doesn't deliver events in order, so the event only says which subscription changed: its
+ * state is read back from Stripe, and the account takes whatever that is now. A late `updated`
+ * can't revive a cancelled subscription, and a late checkout can't undo a level change. A
+ * checkout still awaiting an asynchronous payment changes nothing; the subscription's own update
+ * applies it once paid.
+ *
+ * An event for a subscription other than the account's current one is recorded and ignored, so a
+ * stale cancellation can't downgrade a newer subscription. The exception is a checkout whose
+ * subscription is paid now: that's the account's new subscription.
  */
 export const applyApiBillingEvent = async (
   event: Stripe.Event & ApiBillingEvent,
-  { db = getFirestore() }: { db?: Firestore } = {}
+  { db = getFirestore(), client }: { db?: Firestore; client?: Stripe } = {}
 ): Promise<'applied' | 'duplicate' | 'ignored'> => {
   const object = event.data.object;
   const uid = object.metadata?.uid;
   const seen = db.collection('stripe_events').doc(event.id);
+  const isCheckout = event.type === 'checkout.session.completed';
 
-  let update: AccountUpdate | null;
-  let subscriptionId: string | null;
-  if (event.type === 'checkout.session.completed') {
-    const session = event.data.object;
-    const level = session.metadata?.plan;
-    subscriptionId = idOf(session.subscription);
-    update =
-      isPlanLevel(level) && isPaidLevel(level) && subscriptionId
-        ? {
-            plan: level,
-            stripeCustomerId: idOf(session.customer) ?? undefined,
-            subscriptionId,
-            status: 'active'
-          }
-        : null;
-  } else {
-    const subscription = event.data.object;
-    subscriptionId = subscription.id;
-    update = fromSubscription(subscription, event.type === 'customer.subscription.deleted');
-  }
+  const subscriptionId = isCheckout ? idOf(event.data.object.subscription) : event.data.object.id;
+  const awaitingPayment = isCheckout && event.data.object.payment_status === 'unpaid';
+  // a failed read throws, so the webhook 500s and Stripe redelivers the event
+  const latest =
+    subscriptionId && !awaitingPayment
+      ? await (client ?? getStripe()).subscriptions.retrieve(subscriptionId)
+      : null;
+  const update = latest ? fromSubscription(latest) : null;
 
   const outcome = await db.runTransaction(async (tx) => {
     if ((await tx.get(seen)).exists) {
@@ -183,8 +182,8 @@ export const applyApiBillingEvent = async (
     const account = accountRef ? await tx.get(accountRef) : null;
     const current = account?.exists ? (account.data()?.subscriptionId as string | null) : null;
 
-    const stale =
-      event.type !== 'checkout.session.completed' && !!current && current !== subscriptionId;
+    const newPurchase = isCheckout && update?.subscriptionId === subscriptionId;
+    const stale = !!current && current !== subscriptionId && !newPurchase;
     if (!accountRef || !account?.exists || !update || stale) {
       tx.create(seen, { ...record, ignored: true });
       return 'ignored' as const;
