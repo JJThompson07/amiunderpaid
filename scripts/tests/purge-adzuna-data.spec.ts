@@ -218,7 +218,7 @@ describe('purge-adzuna-data', () => {
       seedTrends(19, 0);
       seedAdzuna(2);
 
-      expect(await execute(db, log)).toBe(false);
+      expect(await execute(db, log, NOW)).toBe(false);
       expect(coll('adzuna_jobs_cache').size).toBe(2);
       expect(lines.at(-1)).toContain('Refusing to delete');
     });
@@ -227,7 +227,7 @@ describe('purge-adzuna-data', () => {
       seedTrends(19, 16);
       seedAdzuna(3);
 
-      expect(await execute(db, log)).toBe(true);
+      expect(await execute(db, log, NOW)).toBe(true);
       for (const name of ADZUNA_COLLECTIONS) {
         expect(coll(name).size).toBe(0);
         expect(lines).toContain(`${name}: 0 docs`);
@@ -241,14 +241,14 @@ describe('purge-adzuna-data', () => {
       // commit 0 is the copy; 1 deletes adzuna_categories; 2 fails on adzuna_industry_trends
       failCommitAt = 2;
 
-      expect(await execute(db, log)).toBe(false);
+      expect(await execute(db, log, NOW)).toBe(false);
       expect(lines).toContain('adzuna_industry_trends: delete failed (deadline exceeded).');
       expect(lines).toContain('  adzuna_categories: 0 docs remain');
       expect(lines).toContain('  adzuna_industry_trends: 2 docs remain');
       expect(lines.at(-1)).toBe('Re-run --execute to resume.');
 
       failCommitAt = -1;
-      expect(await execute(db, log)).toBe(true);
+      expect(await execute(db, log, NOW)).toBe(true);
       expect(ADZUNA_COLLECTIONS.map((name) => coll(name).size)).toEqual([0, 0, 0, 0]);
     });
   });
