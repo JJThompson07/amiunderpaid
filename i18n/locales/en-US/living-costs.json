@@ -2,7 +2,6 @@
   "title": "Living costs in {area}",
   "intro": "What the typical pay for this role here means for everyday costs. Enter your salary to see your own figures alongside.",
   "at-role-median": "At the typical salary for this role here ({pay} a year)",
-  "yours": "Yours",
   "per-month": "{amount}/month",
   "national-pay": "Uses the UK-wide figure for this role, as there's no regional one.",
   "area-note": "Figures for {area}",
