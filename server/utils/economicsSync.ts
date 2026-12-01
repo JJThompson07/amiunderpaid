@@ -283,8 +283,9 @@ const monthsBefore = (now: Date, count: number): string => {
 };
 
 /**
- * The newest published full file: the current month, then up to 4 months back. Returns the
- * response so its body can be streamed, or throws when none of them exists.
+ * The newest published full file: the current month, then up to 4 months back while each is a
+ * 404. Returns the response so its body can be streamed; throws on any other failed response or
+ * when none of them exists.
  */
 export const findLatestHpiFile = async (
   now: Date = new Date()
@@ -297,6 +298,11 @@ export const findLatestHpiFile = async (
       return { month, url, body: response.body };
     }
     await response.body?.cancel();
+    // Only "not published yet" steps back a month. Anything else (a 503, a 429) fails the
+    // source, so an outage never replaces newer stored prices with an older month's
+    if (response.status !== 404) {
+      throw new Error(`UK HPI request for ${month} failed (HTTP ${response.status}).`);
+    }
   }
   throw new Error(`No UK HPI file published in the last ${HPI_PROBE_MONTHS} months.`);
 };

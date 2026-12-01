@@ -524,6 +524,17 @@ describe('economics sync', () => {
       ]);
     });
 
+    it('fails on a non-404 error instead of stepping back to an older month', async () => {
+      fetchMock.mockImplementation(async (url: string) =>
+        url === HPI_FILE_URL('2026-11') ? response(503) : response(200, 'x')
+      );
+
+      await expect(findLatestHpiFile(NOW)).rejects.toThrow(
+        'UK HPI request for 2026-11 failed (HTTP 503).'
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('crosses a year boundary when probing back', async () => {
       fetchMock.mockImplementation(async (url: string) =>
         url === HPI_FILE_URL('2025-11') ? response(200, 'x') : response(404)
