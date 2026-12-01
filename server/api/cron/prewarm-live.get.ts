@@ -6,7 +6,7 @@ import { Resend } from 'resend';
 import { verifyCronSecret } from '../../utils/cronAuth';
 import { prewarm } from '../../utils/prewarm';
 import type { PrewarmStop, PrewarmSummary } from '../../utils/prewarm';
-import { getReedUsage } from '../../utils/providerQuota';
+import { getReedUsage, prewarmCallBudget } from '../../utils/providerQuota';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 import type { ReedUsage } from '../../utils/providerQuota';
 
@@ -40,7 +40,7 @@ const summaryLines = (
 export default defineEventHandler(async (event): Promise<PrewarmSummary> => {
   verifyCronSecret(event);
   const config = useRuntimeConfig();
-  const budget = Number(config.reedPrewarmCallBudget) || 0;
+  const budget = prewarmCallBudget(config);
 
   let summary: PrewarmSummary;
   try {

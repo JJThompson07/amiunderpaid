@@ -30,7 +30,10 @@ vi.mock('resend', () => ({
   }
 }));
 vi.mock('../../../utils/prewarm', () => ({ prewarm: mockPrewarm }));
-vi.mock('../../../utils/providerQuota', () => ({ getReedUsage: mockGetReedUsage }));
+vi.mock('../../../utils/providerQuota', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getReedUsage: mockGetReedUsage
+}));
 
 const summary: PrewarmSummary = {
   ranked: 88,
@@ -134,13 +137,14 @@ describe('cron/prewarm-live', () => {
     expect(email.text).toContain('- chef / leeds: timeout');
   });
 
-  it('still reports when usage cannot be read, and treats a missing budget as zero', async () => {
+  it('still reports when usage cannot be read, and reads a blank budget as the default', async () => {
     mockGetReedUsage.mockRejectedValue(new Error('down'));
-    mockConfig.reedPrewarmCallBudget = undefined;
+    // Nitro applies a blank NUXT_REED_PREWARM_CALL_BUDGET as "", not as unset
+    mockConfig.reedPrewarmCallBudget = '';
 
     await cronHandler({} as H3Event);
 
-    expect(mockPrewarm).toHaveBeenCalledWith(0);
+    expect(mockPrewarm).toHaveBeenCalledWith(300);
     expect(mockResendSend.mock.calls[0]![0].text).toContain('Reed usage: could not be read.');
   });
 

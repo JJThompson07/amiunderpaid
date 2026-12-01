@@ -37,6 +37,13 @@ export const reedBudget = (config: BudgetConfig): ReedBudget => ({
   reserve: count(config.reedCallReserve, 50, 0)
 });
 
+/**
+ * The nightly pre-warm's Reed call budget. Nitro applies a blank NUXT_REED_PREWARM_CALL_BUDGET at
+ * runtime as "", over nuxt.config's default, so it's read the same way as the caps above.
+ */
+export const prewarmCallBudget = (config: { reedPrewarmCallBudget?: number | string }): number =>
+  count(config.reedPrewarmCallBudget, 300, 0);
+
 const utcParts = (now: Date): { docId: string; day: string } => {
   const iso = now.toISOString();
   return { docId: `reed-${iso.slice(0, 7)}`, day: iso.slice(8, 10) };
