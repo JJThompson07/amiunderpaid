@@ -100,6 +100,10 @@ const fuzzyUk = async (title: string): Promise<RoleMatch | null> => {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  // an empty query matches Algolia's top records: nothing to search for means no match
+  if (!sanitizedQuery) {
+    return null;
+  }
 
   const { hits } = await client
     .initIndex('job_titles')
@@ -155,6 +159,10 @@ const fuzzyUk = async (title: string): Promise<RoleMatch | null> => {
 // the benchmark records directly
 const fuzzyUsa = async (title: string): Promise<RoleMatch | null> => {
   const searchTitle = title.replace(/-/g, ' ');
+  // as for the UK: punctuation alone would match Algolia's top records
+  if (!/[a-z0-9]/i.test(searchTitle)) {
+    return null;
+  }
   const { hits } = await getSearchClient()
     .initIndex('salary_benchmarks')
     .search<BenchmarkHit>(searchTitle, {
