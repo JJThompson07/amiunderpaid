@@ -222,6 +222,8 @@ const load = async (): Promise<void> => {
       }
     } catch {
       if (id === loadId) {
+        // the previous mode's map would otherwise stay drawn (and hoverable) under the error
+        chart.value?.clear();
         failed.value = true;
       }
       return;
