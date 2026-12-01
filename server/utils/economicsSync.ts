@@ -336,16 +336,21 @@ export const isoDate = (value: string): string | null => {
   return match ? `${match[3]}-${match[2]}-${match[1]}` : null;
 };
 
-/** Yields each line of a byte stream, carrying partial lines across chunk boundaries. */
+/**
+ * Yields each line of a byte stream, carrying partial lines across chunk boundaries. The decoder
+ * runs in streaming mode, so a multi-byte character split between chunks is held until complete.
+ */
 async function* streamLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
   let carry = '';
   for (;;) {
     const { done, value } = await reader.read();
     if (done) {
+      carry += decoder.decode();
       break;
     }
-    const parts = (carry + value).split('\n');
+    const parts = (carry + decoder.decode(value, { stream: true })).split('\n');
     carry = parts.pop()!;
     for (const part of parts) {
       yield part.replace(/\r$/, '');
