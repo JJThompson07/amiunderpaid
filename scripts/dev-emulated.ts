@@ -136,7 +136,7 @@ const waitForEmulators = async (
 export const runInEmulators = async (command: string, args: string[]): Promise<number> => {
   if (await readHub()) {
     throw new Error(
-      `Firebase emulators are already running (hub at ${EMULATOR_HUB}). Stop them first.`
+      `Firebase emulators are already running (hub at ${EMULATOR_HUB}). Stop them first, or run \`pnpm kill-ports\`.`
     );
   }
   mkdirSync(EMULATOR_DATA_DIR, { recursive: true });
