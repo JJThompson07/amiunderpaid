@@ -1,4 +1,5 @@
 // nuxt.config.ts
+import { emulatorStartupProblem, wantsEmulators } from './shared/utils/emulators';
 import { PRODUCTION_HOSTS, toVercelRoutes } from './shared/utils/hostRouting';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -16,6 +17,30 @@ if (!process.env.FIREBASE_API_KEY && !process.env.CI && process.env.NODE_ENV !==
 // platforms (Vercel) the build and the deployed runtime function are separate
 // processes/containers, so a process.env mutation here never reaches request
 // handling at runtime. It must be set at Nitro runtime startup instead.
+
+// Local emulator mode (openspec local-dev-firestore-emulator): `pnpm dev` (scripts/dev-emulated.ts)
+// sets LOCAL_EMULATORS and the emulator hosts, never on Vercel. Without the emulators the app would
+// quietly use production, so `nuxt dev` refuses to start.
+const localEmulators = wantsEmulators(process.env);
+const emulatorProblem = emulatorStartupProblem(process.env);
+if (emulatorProblem) {
+  throw new Error(emulatorProblem);
+}
+// Shared production services that environments don't separate (the live Algolia index, Redis
+// counters, alert email) are off in emulator mode, so local work can't change them (design D4).
+// scripts/dev-emulated.ts also blanks their NUXT_* runtime overrides.
+const offInEmulators = <T>(value: T): T | '' => (localEmulators ? '' : value);
+// one project id for the client, vuefire and the server, resolved the way the startup check and
+// server/utils/firebase.ts resolve it, so client tokens and the server can't disagree
+const firebaseProjectId = localEmulators
+  ? process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || ''
+  : process.env.FIREBASE_PROJECT_ID || '';
+if (localEmulators) {
+  // eslint-disable-next-line no-console -- says once, at startup, what local work can't reach
+  console.info(
+    `Emulator mode (${firebaseProjectId}): Firestore and Auth are local. Off: Algolia indexing, Redis counters, alert email.`
+  );
+}
 
 const isDev = process.env.NODE_ENV !== 'production';
 const isE2E = process.env.E2E === 'true';
@@ -112,7 +137,7 @@ export default defineNuxtConfig({
     config: {
       apiKey: process.env.FIREBASE_API_KEY || '',
       authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
-      projectId: process.env.FIREBASE_PROJECT_ID || '',
+      projectId: firebaseProjectId,
       storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
       messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
       appId: process.env.FIREBASE_APP_ID || '',
@@ -187,13 +212,14 @@ export default defineNuxtConfig({
     // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
     // it never needs the admin key)
     algoliaSearchApiKey: process.env.ALGOLIA_SEARCH_API_KEY,
-    algoliaAdminApiKey:
+    algoliaAdminApiKey: offInEmulators(
       process.env.ALGOLIA_ADMIN_KEY ||
-      process.env.ALGOLIA_ADMIN_API_KEY ||
-      process.env.ALGOLIA_API_KEY,
+        process.env.ALGOLIA_ADMIN_API_KEY ||
+        process.env.ALGOLIA_API_KEY
+    ),
 
     public: {
-      firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
+      firebaseProjectId,
       adminAccessKey: process.env.NUXT_ADMIN_ACCESS_KEY,
       gtagId: 'G-EZQYZSSRW1',
       stripePublicKey: process.env.NUXT_PUBLIC_STRIPE_KEY,
@@ -202,7 +228,7 @@ export default defineNuxtConfig({
 
     stripeSecretKey: process.env.STRIPE_SECRET_KEY,
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
-    resendApiKey: process.env.RESEND_API_KEY,
+    resendApiKey: offInEmulators(process.env.RESEND_API_KEY),
     searchTokenSecret: process.env.SEARCH_TOKEN_SECRET,
     // Named CRON_SECRET (not a custom name) to match Vercel's own reserved
     // convention: Vercel automatically sends this env var's value as the
@@ -216,8 +242,8 @@ export default defineNuxtConfig({
     // Upstash Redis (bmr-api-redis, London) for the API's rate limits and usage counters, under the
     // names the Vercel Marketplace integration injects. Unset, rate limits fall back to
     // per-instance memory and usage to Firestore (server/utils/api/redis.ts).
-    redisRestUrl: process.env.KV_REST_API_URL,
-    redisRestToken: process.env.KV_REST_API_TOKEN,
+    redisRestUrl: offInEmulators(process.env.KV_REST_API_URL),
+    redisRestToken: offInEmulators(process.env.KV_REST_API_TOKEN),
     // Server flags, not secrets. Live (Reed-derived) data stays out of API responses until the
     // licence allows it, and paid checkout stays off until the live-mode Stripe prices exist.
     apiLiveDataEnabled: process.env.NUXT_API_LIVE_DATA_ENABLED === 'true',

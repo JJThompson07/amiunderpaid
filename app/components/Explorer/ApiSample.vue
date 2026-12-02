@@ -41,7 +41,7 @@ const props = defineProps<{
 }>();
 
 // This panel is /explorer's "use this data in your product" CTA (cross-brand-cta spec)
-const PLAYGROUND_URL = benchmarkMyRoleUrl('explorer', '/playground');
+const PLAYGROUND_URL = benchmarkMyRoleUrl('explorer', '/playground', import.meta.dev);
 
 // Built from the explorer's own data: no API call, no key
 const sample = computed(() =>

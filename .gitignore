@@ -35,3 +35,7 @@ test-results/
 
 # Local post-merge checklist (not shared)
 FEATURE_STEPS.md
+
+# Local Firebase emulator data and production reference snapshot (local-dev-firestore-emulator)
+.emulator-data/
+.emulator-seed/

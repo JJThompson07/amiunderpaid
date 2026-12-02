@@ -45,7 +45,7 @@
       :operation="operation" />
 
     <a
-      href="https://api.benchmarkmyrole.com/openapi.json"
+      :href="openapiUrl"
       class="inline-block mt-6 text-sm font-bold text-primary-600 hover:text-primary-700">
       {{ $t('developers.docs.openapi') }}
     </a>
@@ -54,6 +54,7 @@
 
 <script setup lang="ts">
 import openapi from '~~/public/benchmarkmyrole-openapi.json';
+import { benchmarkMyRoleOrigin } from '~~/shared/utils/crossBrand';
 import { flattenOperations } from '~~/shared/utils/openapiDoc';
 
 definePageMeta({ layout: 'developer' });
@@ -63,5 +64,7 @@ useHead({ title: () => t('developers.meta.pages.docs') });
 const document = openapi as unknown as Record<string, unknown>;
 const operations = flattenOperations(document);
 const baseUrl = openapi.servers[0]?.url ?? '';
+// the local API host under `pnpm dev`, so the spec link stays in the local app
+const openapiUrl = `${benchmarkMyRoleOrigin(import.meta.dev, 'api')}/openapi.json`;
 const topics = ['limits', 'errors', 'attribution'] as const;
 </script>
