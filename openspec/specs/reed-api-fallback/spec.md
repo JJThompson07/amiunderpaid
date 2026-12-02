@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Provides a fallback mechanism using the Reed.co.uk Jobseeker API to serve job data and calculate salary statistics when primary providers fail.
+UK live job-market data from the Reed.co.uk Jobseeker API, the only UK live provider: fetching vacancies, computing salary statistics from them, and routing UK and USA market-data requests to their providers. When the live provider fails, the benchmark engine falls back to official ONS or BLS data, never to another job board.
 
 ## Requirements
 
 ### Requirement: Reed API Job Data Fetching
 
-The system SHALL fetch active job vacancies from the Reed.co.uk API using the provided job title and location, primarily acting as the primary provider for UK traffic. Outbound HTTP requests to the Reed API SHALL enforce an explicit timeout of 6,000 milliseconds (6 seconds) to prevent serverless function hangs and ensure prompt failover to secondary providers on downstream degradation. The initial (Tier 1) query SHALL quote the full search title OR'd with the extracted anchor phrase (see `search-relevance-and-specificity`) — e.g. `"${title}" OR "${anchorPhrase}"` — for exact-phrase matching, or just the quoted full title alone when anchor extraction is a no-op, falling back to an unquoted full-title search when Tier 1 returns fewer than 15 relevant results with salaries.
+The system SHALL fetch active job vacancies from the Reed.co.uk API using the provided job title and location, as the sole live provider for UK traffic. Outbound HTTP requests to the Reed API SHALL enforce an explicit timeout of 6,000 milliseconds (6 seconds) to prevent serverless function hangs, so a degraded Reed fails fast and the request falls back to official data. The initial (Tier 1) query SHALL quote the full search title OR'd with the extracted anchor phrase (see `search-relevance-and-specificity`) — e.g. `"${title}" OR "${anchorPhrase}"` — for exact-phrase matching, or just the quoted full title alone when anchor extraction is a no-op. A Tier 2 unquoted full-title search SHALL run alongside Tier 1 on every search (two calls per search), and the two result sets SHALL be merged through the same domain-token relevance filter and IQR salary outlier trimming.
 
 #### Scenario: Successful job data retrieval
 
@@ -20,20 +20,15 @@ The system SHALL fetch active job vacancies from the Reed.co.uk API using the pr
 - **WHEN** the search title is `"Group Head of Finance"` (anchor extraction yields `"Head of Finance"`, distinct from the full title)
 - **THEN** the system SHALL query Reed with `keywords: '"Group Head of Finance" OR "Head of Finance"'`.
 
-#### Scenario: Tier 1 search yields insufficient results
+#### Scenario: Both tiers run on every search
 
-- **WHEN** the Tier 1 quoted search (full title, optionally OR'd with the anchor phrase) returns fewer than 15 relevant results with salaries
-- **THEN** the system SHALL fall back to an unquoted search using the full original search title, applying the same domain-token relevance filter and IQR salary outlier trimming.
-
-#### Scenario: Tier 1 search yields sufficient results
-
-- **WHEN** the Tier 1 quoted search returns 15 or more relevant results with salaries
-- **THEN** the system SHALL return the Tier 1 results directly without making a secondary unquoted API call, conserving upstream API quota.
+- **WHEN** an uncached UK search runs
+- **THEN** the system SHALL make the Tier 1 quoted call and the Tier 2 unquoted call, and merge their results through the same domain-token relevance filter and IQR salary outlier trimming.
 
 #### Scenario: Upstream request timeout triggers fallback
 
 - **WHEN** the Reed API does not respond within 6,000 milliseconds
-- **THEN** the request SHALL abort with a timeout error, enabling the market data gateway to fail over to the regional secondary provider.
+- **THEN** the request SHALL abort with a timeout error, the endpoint SHALL return 503 (opaque message, §9.3), and the benchmark engine SHALL score from official ONS baselines (`live: null`).
 
 ### Requirement: Server-Side Statistical Calculation
 

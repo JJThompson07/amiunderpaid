@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Provides a fallback mechanism using the Jooble API to serve job data when the primary USA provider fails or returns zero results.
+USA live job-market data from the Jooble API, the only USA live provider: fetching vacancies, parsing Jooble's free-text salaries, and staying within its daily request limit. When Jooble fails, the benchmark engine falls back to official BLS data.
 
 ## Requirements
 
 ### Requirement: Jooble API Job Data Fetching
 
-The system SHALL fetch active job vacancies from the Jooble API using the extracted anchor phrase (see `search-relevance-and-specificity`) as the `keywords` query, not the full raw search title, and the provided location. Outbound HTTP requests to the Jooble API SHALL enforce an explicit timeout of 6,000 milliseconds (6 seconds) to prevent serverless function hangs and ensure prompt failover on downstream latency.
+The system SHALL fetch active job vacancies from the Jooble API using the extracted anchor phrase (see `search-relevance-and-specificity`) as the `keywords` query, not the full raw search title, and the provided location. Outbound HTTP requests to the Jooble API SHALL enforce an explicit timeout of 6,000 milliseconds (6 seconds) to prevent serverless function hangs, so a slow Jooble fails fast and the request falls back to official data.
 
 #### Scenario: Successful job data retrieval
 
@@ -23,7 +23,7 @@ The system SHALL fetch active job vacancies from the Jooble API using the extrac
 #### Scenario: Upstream request timeout triggers fallback
 
 - **WHEN** the Jooble API does not respond within 6,000 milliseconds
-- **THEN** the request SHALL abort with a timeout error, enabling the market data gateway to fail over or return an appropriate status response.
+- **THEN** the request SHALL abort with a timeout error, the endpoint SHALL return 503 `'Market data temporarily unavailable.'`, and the benchmark engine SHALL score from BLS baselines (`live: null`).
 
 ### Requirement: Jooble Salary Parsing
 
