@@ -3,6 +3,7 @@ import {
   EMULATOR_HUB_PORT,
   EMULATOR_PORTS,
   type KillPortsDeps,
+  lsofPids,
   parsePids,
   SERVER_PORTS,
   stopEmulators,
@@ -64,6 +65,26 @@ describe('parsePids', () => {
   it('reads one pid per line, deduplicated, ignoring blanks and junk', () => {
     expect(parsePids('123\n456\n123\n\nabc\n')).toEqual([123, 456]);
     expect(parsePids('')).toEqual([]);
+  });
+});
+
+describe('lsofPids', () => {
+  it('parses the pids lsof prints', () => {
+    expect(lsofPids(3000, () => '300\n301\n')).toEqual([300, 301]);
+  });
+
+  it('treats exit status 1 as nothing listening', () => {
+    const exec = (): string => {
+      throw Object.assign(new Error('Command failed'), { status: 1 });
+    };
+    expect(lsofPids(3000, exec)).toEqual([]);
+  });
+
+  it('throws any other failure, e.g. no lsof binary', () => {
+    const exec = (): string => {
+      throw Object.assign(new Error('spawnSync lsof ENOENT'), { code: 'ENOENT', status: null });
+    };
+    expect(() => lsofPids(3000, exec)).toThrow('ENOENT');
   });
 });
 

@@ -123,19 +123,28 @@ export const stopServers = async (deps: KillPortsDeps, timeoutMs = 10_000): Prom
   return 'forced';
 };
 
-const lsofPids = (port: number): number[] => {
+type Exec = (file: string, args: string[], options: { encoding: 'utf8' }) => string;
+
+/**
+ * Pids listening on `port`. lsof exits 1 when nothing is listening; any other failure (no lsof
+ * binary, a permissions error) is thrown, so the script never reports a port free it didn't check.
+ */
+export const lsofPids = (port: number, exec: Exec = execFileSync): number[] => {
   try {
     return parsePids(
-      execFileSync('lsof', ['-nP', '-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' })
+      exec('lsof', ['-nP', '-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' })
     );
-  } catch {
-    return []; // lsof exits 1 when nothing is listening
+  } catch (error: unknown) {
+    if ((error as { status?: unknown }).status === 1) {
+      return [];
+    }
+    throw error;
   }
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const deps: KillPortsDeps = {
-    pidsOn: lsofPids,
+    pidsOn: (port) => lsofPids(port),
     signal: (pid, signal) => process.kill(pid, signal),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     log: (message) => console.log(message)
