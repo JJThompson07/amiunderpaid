@@ -115,10 +115,11 @@ const gradient = computed(() => `linear-gradient(to right, ${ramp.value.join(', 
 const hatch =
   'repeating-linear-gradient(45deg, rgba(15, 23, 42, 0.35) 0 2px, rgba(255, 255, 255, 0.6) 2px 5px)';
 
-// Colour and arrow for the UK-median comparison
+// Colour and arrow for the UK-median comparison: the theme's verdict colours, at shades that
+// meet WCAG AA on the white tooltip
 const DIRECTION_STYLE = {
-  above: { arrow: '▲', colour: 'text-emerald-600' },
-  below: { arrow: '▼', colour: 'text-rose-600' },
+  above: { arrow: '▲', colour: 'text-positive-700' },
+  below: { arrow: '▼', colour: 'text-negative-600' },
   same: { arrow: '●', colour: 'text-slate-500' }
 } as const;
 
