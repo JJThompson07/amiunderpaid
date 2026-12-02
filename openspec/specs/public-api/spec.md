@@ -27,7 +27,7 @@ The public API SHALL be served only at `https://api.benchmarkmyrole.com/v1/...`.
 #### Scenario: Free-text role with salary
 
 - **WHEN** an authenticated client calls `/v1/benchmark?role=software%20developer&location=M1&salary=52000`
-- **THEN** the response is 200 with `data.role.resolution.method`, `data.pay.regional` for North West with its `basis`, `data.score.mca` and `data.takeHome.net`
+- **THEN** the response is 200 with `data.role.resolution.method`, `data.pay.regional` for North West with `data.pay.regionalBasis`, `data.score.mca` and `data.takeHome.net`
 
 #### Scenario: Non-UK location
 
@@ -41,7 +41,7 @@ The public API SHALL be served only at `https://api.benchmarkmyrole.com/v1/...`.
 
 ### Requirement: Role search and geo endpoints
 
-`GET /v1/roles/search?q=` SHALL return up to 10 ranked SOC candidates with title, method and confidence. `GET /v1/geo/{location}/economics` SHALL return the geo-economics read model for a UK location, and 404 `not_found` for an unresolvable one.
+`GET /v1/roles/search?q=` SHALL return up to 10 ranked SOC candidates with title, method and confidence. `GET /v1/geo/{location}/economics` SHALL return the location, CPIH and rent fields of the geo-economics read model for a UK location, and 404 `not_found` for an unresolvable one.
 
 #### Scenario: Unknown geography
 
