@@ -18,7 +18,7 @@ The system SHALL limit the number of requests per client IP, per route, on unaut
 #### Scenario: Traffic on one route does not exhaust another route's budget
 
 - **WHEN** a client IP has exhausted its limit for `/api/user/track-search`
-- **THEN** a subsequent request from the same IP to `/api/user/leads/submit` is still evaluated against its own, separate budget
+- **THEN** a subsequent request from the same IP to `/api/user/suggestion` is still evaluated against its own, separate budget
 
 #### Scenario: Spoofed forwarded-for header does not bypass the limit
 
@@ -36,9 +36,14 @@ The rate limiter's request-count store SHALL NOT grow without bound for the life
 
 ### Requirement: Limiter consistency across serverless instances
 
-Given the platform's serverless deployment target, the rate limiter's counter SHALL be backed by a store shared across instances (e.g. Firestore or Upstash), so that limits are not silently reset by routing to a fresh instance. If a shared store is not yet implemented, the in-memory limitation SHALL be tracked as a known, ticketed gap rather than only documented in a code comment.
+Given the platform's serverless deployment target, the rate limiter's counter SHALL be backed by a store shared across instances, so that limits are not silently reset by routing to a fresh instance. Public API traffic and developer-account endpoints SHALL use the shared Redis store. The remaining unauthenticated consumer write endpoints MAY continue to use the per-instance limiter, which SHALL remain tracked as a known gap until they are migrated.
 
 #### Scenario: Requests routed to different serverless instances
 
-- **WHEN** a client's requests are routed to different serverless instances within the same rate-limit window
-- **THEN** the shared counter SHALL reflect the combined request count across instances, once the shared-store task is complete
+- **WHEN** an API key's requests are routed to different serverless instances within the same rate-limit window
+- **THEN** the shared counter SHALL reflect the combined request count across instances
+
+#### Scenario: Shared store unavailable
+
+- **WHEN** the shared store is unreachable
+- **THEN** the limiter SHALL fall back to a per-instance limit rather than rejecting all traffic
