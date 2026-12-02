@@ -32,5 +32,5 @@ const props = withDefaults(
   { variant: 'inline' }
 );
 
-const href = computed(() => benchmarkMyRoleUrl(props.placement));
+const href = computed(() => benchmarkMyRoleUrl(props.placement, '/', import.meta.dev));
 </script>

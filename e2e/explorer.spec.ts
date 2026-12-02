@@ -111,7 +111,8 @@ test.describe('Regional pay explorer', () => {
   test('"Try it live" goes to the developer playground', async ({ page }) => {
     await expect(page.getByTestId('explorer-try-live')).toHaveAttribute(
       'href',
-      'https://www.benchmarkmyrole.com/playground?utm_source=amiunderpaid&utm_medium=explorer'
+      // production in CI (pnpm preview), the local host under nuxt dev (shared/utils/crossBrand.ts)
+      /^(https:\/\/www\.benchmarkmyrole\.com|http:\/\/bmr\.localhost:3000)\/playground\?utm_source=amiunderpaid&utm_medium=explorer$/
     );
   });
 });
