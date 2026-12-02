@@ -19,11 +19,14 @@ Every host-dependent redirect in this capability MUST take effect before any cac
 
 `www.benchmarkmyrole.com` SHALL serve only the following, and MUST 301-redirect every other path to amiunderpaid, preserving the query string:
 
-- `/` (the developer landing page)
-- `/recruiter/**`, `/auth/**` and `/api/**` (temporarily, until the recruiter portal is removed)
+- `/` (the developer landing page) and the developer portal paths (see "Developer portal paths")
+- `/api/developer/**`, and nuxt-vuefire's session-cookie endpoint `/api/__session` (the portal's Firebase sign-in posts to it)
+- `/v1/**` and `/openapi.json`, which answer with a JSON 404 on this host rather than redirecting (see "API host routing")
 - Framework assets
 - `/favicon.ico`, `/robots.txt`, `/sitemap.xml`
 - benchmarkmyrole's own static brand files
+
+It MUST NOT serve `/recruiter/**` (see "Retired recruiter URLs redirect") or any other `/api/**` route. `/api/stripe/webhook` and `/auth/**` are not served there, because the live Stripe webhook and Firebase's email action URL both point at amiunderpaid (verified 2026-11-30).
 
 #### Scenario: UK result URL on benchmarkmyrole
 
@@ -40,24 +43,29 @@ Every host-dependent redirect in this capability MUST take effect before any cac
 - **WHEN** a client requests `https://www.benchmarkmyrole.com/how-it-works`
 - **THEN** the response is a 301 to `https://www.amiunderpaid.co.uk/how-it-works`
 
-#### Scenario: Allowlisted recruiter path on benchmarkmyrole
+#### Scenario: Consumer API on benchmarkmyrole
 
-- **WHEN** a client requests `https://www.benchmarkmyrole.com/recruiter/login`
-- **THEN** the page is served from benchmarkmyrole with no redirect
+- **WHEN** a client requests `https://www.benchmarkmyrole.com/api/market-data/jobs?title=x`
+- **THEN** the response is a redirect to amiunderpaid, not market data
 
-#### Scenario: API path on benchmarkmyrole
+#### Scenario: Stripe webhook on benchmarkmyrole
 
 - **WHEN** a client sends `POST https://www.benchmarkmyrole.com/api/stripe/webhook`
-- **THEN** the request reaches the handler with no redirect
+- **THEN** the response is a redirect to `https://www.amiunderpaid.co.uk/api/stripe/webhook`, not the handler
+
+#### Scenario: Portal sign-in on benchmarkmyrole
+
+- **WHEN** the developer portal posts to `https://www.benchmarkmyrole.com/api/__session` after a Firebase sign-in
+- **THEN** the request is served on benchmarkmyrole, not redirected
 
 ### Requirement: benchmarkmyrole root serves the developer landing page
 
-`www.benchmarkmyrole.com/` SHALL render the developer landing page, which states that the BenchmarkMyRole API is coming and links to amiunderpaid. All its user-visible text MUST come from i18n. The landing page's own path MUST NOT be reachable as a second URL on any host: on benchmarkmyrole it 301s to `/`, and on amiunderpaid hosts it 301s to `https://www.benchmarkmyrole.com/`.
+`www.benchmarkmyrole.com/` SHALL render the developer landing page, which presents the BenchmarkMyRole API and links to sign-up (`/signup`) and the documentation (`/docs`). All its user-visible text MUST come from i18n. The landing page's own path MUST NOT be reachable as a second URL on any host: on benchmarkmyrole it 301s to `/`, and on amiunderpaid hosts it 301s to `https://www.benchmarkmyrole.com/`.
 
 #### Scenario: Developer landing on benchmarkmyrole
 
 - **WHEN** a client requests `https://www.benchmarkmyrole.com/`
-- **THEN** a 200 page with benchmarkmyrole branding and the "API coming soon" content is returned
+- **THEN** a 200 page with benchmarkmyrole branding, the API's description and links to `/signup` and `/docs` is returned
 
 #### Scenario: Developer landing requested on amiunderpaid
 
@@ -99,16 +107,16 @@ Country-scoped pages (`/salary/<title>/<country>/**` and `/jobs/<title>/<country
 
 ### Requirement: Each site's sitemap lists only that site's pages
 
-`/sitemap.xml` on `www.benchmarkmyrole.com` SHALL list only `https://www.benchmarkmyrole.com/`. It MUST NOT list any `/salary`, `/benchmark`, `/jobs`, `/insights` or other consumer URL. amiunderpaid sitemaps MUST NOT list any `/benchmark` URL.
+`/sitemap.xml` on `www.benchmarkmyrole.com` SHALL list only the developer site's public pages: `/`, `/docs` and `/pricing`. It MUST NOT list any `/salary`, `/benchmark`, `/jobs`, `/insights` or other consumer URL. amiunderpaid sitemaps MUST NOT list any `/benchmark` URL.
 
 #### Scenario: benchmarkmyrole sitemap
 
 - **WHEN** `https://www.benchmarkmyrole.com/sitemap.xml` is requested
-- **THEN** the XML contains exactly one `<loc>`, `https://www.benchmarkmyrole.com/`
+- **THEN** the XML contains exactly three `<loc>` entries: `https://www.benchmarkmyrole.com/`, `https://www.benchmarkmyrole.com/docs` and `https://www.benchmarkmyrole.com/pricing`
 
 ### Requirement: Local development mirrors production host routing
 
-Local development hosts (`ami-uk.localhost`, `ami-us.localhost`, `bmr.localhost`) SHALL be subject to the same host-routing rules as their production counterparts, derived from the same rule definitions. Production builds MUST contain no dev-only routing surface.
+Local development hosts (`ami-uk.localhost`, `ami-us.localhost`, `bmr.localhost`, `api.localhost`) SHALL be subject to the same host-routing rules as their production counterparts, derived from the same rule definitions. Production builds MUST contain no dev-only routing surface.
 
 #### Scenario: Benchmarkmyrole redirect in local dev
 
@@ -161,20 +169,6 @@ On every production host, `/recruiter/territories` and its sub-paths SHALL redir
 
 - **WHEN** a client requests `https://www.amiunderpaid.co.uk/admin/banding`
 - **THEN** the response is a redirect to `https://www.amiunderpaid.co.uk/admin/admin-actions`
-
-### Requirement: Narrowed benchmarkmyrole allowlist
-
-After the recruiter portal is removed, `www.benchmarkmyrole.com` MUST NOT serve `/recruiter/**` or consumer `/api/**` routes; of the API surface it SHALL serve only `/api/developer/**` and nuxt-vuefire's session-cookie endpoint `/api/__session` (the portal's Firebase sign-in posts to it). `/api/stripe/webhook` and `/auth/**` are not served there, because the live Stripe webhook and Firebase's email action URL both point at amiunderpaid (verified 2026-11-30). Root-level static files that only the recruiter portal loaded are no longer allowlisted.
-
-#### Scenario: Consumer API on benchmarkmyrole
-
-- **WHEN** a client requests `https://www.benchmarkmyrole.com/api/market-data/jobs?title=x`
-- **THEN** the response is a redirect to amiunderpaid, not market data
-
-#### Scenario: Portal sign-in on benchmarkmyrole
-
-- **WHEN** the developer portal posts to `https://www.benchmarkmyrole.com/api/__session` after a Firebase sign-in
-- **THEN** the request is served on benchmarkmyrole, not redirected
 
 ### Requirement: Explorer is UK-only
 
