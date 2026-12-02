@@ -37,7 +37,7 @@
 
 <script setup lang="ts">
 import * as echarts from 'echarts';
-import { explorerMapItems, explorerValueRange } from '~~/shared/utils/explorer';
+import { compareToNational, explorerMapItems, explorerValueRange } from '~~/shared/utils/explorer';
 import type { ExplorerRegion, ExplorerResponse } from '~~/shared/utils/explorer';
 
 const props = defineProps<{
@@ -115,24 +115,59 @@ const gradient = computed(() => `linear-gradient(to right, ${ramp.value.join(', 
 const hatch =
   'repeating-linear-gradient(45deg, rgba(15, 23, 42, 0.35) 0 2px, rgba(255, 255, 255, 0.6) 2px 5px)';
 
+// Colour and arrow for the UK-median comparison: the theme's verdict colours, at shades that
+// meet WCAG AA on the white tooltip
+const DIRECTION_STYLE = {
+  above: { arrow: '▲', colour: 'text-positive-700' },
+  below: { arrow: '▼', colour: 'text-negative-600' },
+  same: { arrow: '●', colour: 'text-slate-500' }
+} as const;
+
+// One labelled row of the tooltip: the label on the left, the figure on the right
+const tooltipRow = (label: string, value: string, valueClass = 'text-slate-900'): string =>
+  `<div class="flex items-baseline justify-between gap-6">` +
+  `<span class="text-slate-500">${label}</span>` +
+  `<span class="font-bold whitespace-nowrap ${valueClass}">${value}</span></div>`;
+
 const tooltipText = (params: TooltipParams): string => {
   const name = areaNames.get(params.name) ?? params.name;
   const region = regionsByGss.value.get(params.name);
-  const lines = [`<strong>${name}</strong>`];
+  const header = `<div class="text-sm font-black text-slate-900">${name}</div>`;
   if (typeof params.value !== 'number' || Number.isNaN(params.value)) {
-    lines.push(t('explorer.tooltip.no-data'));
-  } else {
-    lines.push(t('explorer.tooltip.median', { value: formatPay(params.value) }));
-    if (region?.p25 && region.p75) {
-      lines.push(
-        t('explorer.tooltip.range', { p25: formatPay(region.p25), p75: formatPay(region.p75) })
-      );
-    }
-    if (region) {
-      lines.push(t(`explorer.basis.${region.basis}`));
-    }
+    return `${header}<div class="mt-1 text-xs text-slate-500">${t('explorer.tooltip.no-data')}</div>`;
   }
-  return lines.join('<br>');
+
+  const rows = [
+    tooltipRow(
+      t(region ? 'explorer.tooltip.label.role-median' : 'explorer.tooltip.label.all-median'),
+      formatPay(params.value)
+    )
+  ];
+  // role mode: how this region's figure for the role compares with the role's UK median
+  if (region && props.response.mode === 'role') {
+    const national = props.response.national.median;
+    const { direction, percent } = compareToNational(params.value, national);
+    const { arrow, colour } = DIRECTION_STYLE[direction];
+    rows.push(
+      tooltipRow(
+        t('explorer.tooltip.label.vs-uk', { value: formatPay(national) }),
+        `${arrow} ${t(`explorer.tooltip.vs-uk.${direction}`, { percent })}`,
+        colour
+      )
+    );
+  }
+  if (region?.p25 && region.p75) {
+    rows.push(
+      tooltipRow(
+        t('explorer.tooltip.label.range'),
+        t('explorer.tooltip.range', { p25: formatPay(region.p25), p75: formatPay(region.p75) })
+      )
+    );
+  }
+  const basis = region
+    ? `<div class="pt-2 mt-2 text-[11px] border-t border-slate-200 text-slate-400">${t(`explorer.basis.${region.basis}`)}</div>`
+    : '';
+  return `${header}<div class="flex flex-col gap-1 mt-2 text-xs">${rows.join('')}</div>${basis}`;
 };
 
 const render = (): void => {
@@ -145,7 +180,8 @@ const render = (): void => {
 
   chart.value.setOption(
     {
-      tooltip: { trigger: 'item', formatter: tooltipText },
+      // confined to the map, so a wide tooltip near the edge isn't clipped on a phone
+      tooltip: { trigger: 'item', confine: true, formatter: tooltipText },
       visualMap: {
         show: false,
         type: 'continuous',

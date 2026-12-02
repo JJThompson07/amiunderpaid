@@ -21,8 +21,18 @@
     "no-data": "No regional figure"
   },
   "tooltip": {
-    "median": "Median: {value}",
-    "range": "Middle half earns {p25} to {p75}",
+    "label": {
+      "role-median": "Median for this role",
+      "all-median": "Median, all jobs",
+      "vs-uk": "vs UK median ({value})",
+      "range": "Middle half earns"
+    },
+    "vs-uk": {
+      "above": "{percent}% above",
+      "below": "{percent}% below",
+      "same": "In line"
+    },
+    "range": "{p25} – {p75}",
     "no-data": "No regional figure published"
   },
   "basis": {

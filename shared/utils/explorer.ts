@@ -105,3 +105,14 @@ export const defaultSampleRegion = (response: ExplorerRoleResponse): string | nu
     response.regions.find((region) => region.median !== null) ??
     response.regions[0]
   )?.gss ?? null;
+
+/** How a region's median for a role compares with the role's UK median, in whole percent. */
+export type NationalComparison = { direction: 'above' | 'below' | 'same'; percent: number };
+
+export const compareToNational = (regional: number, national: number): NationalComparison => {
+  const percent = Math.round((Math.abs(regional - national) / national) * 100);
+  if (percent === 0) {
+    return { direction: 'same', percent: 0 };
+  }
+  return { direction: regional > national ? 'above' : 'below', percent };
+};
