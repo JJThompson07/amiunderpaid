@@ -68,12 +68,12 @@ To test the routing across the different tenant domains locally, map the followi
 
 ```
 127.0.0.1 ami-uk.localhost
-127.0.0.1 bmr.localhost
 127.0.0.1 ami-us.localhost
-127.0.0.1 bmr.us.localhost
+127.0.0.1 bmr.localhost
+127.0.0.1 api.localhost
 ```
 
-You can then access the different apps at e.g., `http://ami-us.localhost:3000`.
+These match `DEV_HOSTS` in `shared/utils/hostRouting.ts`. Most browsers resolve `*.localhost` on their own; the entries cover any tool that doesn't. You can then access the different apps at e.g., `http://ami-us.localhost:3000`. Under `pnpm dev`, amiunderpaid's BenchmarkMyRole links go to `bmr.localhost:3000` and the docs' OpenAPI link to `api.localhost:3000`, so they stay in the local app.
 
 ## 🧪 Testing & Code Quality
 
