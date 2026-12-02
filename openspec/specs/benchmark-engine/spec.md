@@ -93,3 +93,31 @@ Every write to `job_suggestions` MUST carry a `source` field identifying its ori
 
 - **WHEN** the results page records an automatic title→code match
 - **THEN** the created or incremented `job_suggestions` document has `source: 'site'`
+
+### Requirement: UK regional occupation cascade with stated basis
+
+For a UK request whose location resolves to a GB region, the engine MUST derive regional occupation pay by this cascade, using a single data year: the 4-digit SOC regional median; else the 4-digit regional mean scaled by the occupation's national median/mean ratio; else the 3-digit parent's regional median scaled by the national 4-digit/3-digit median ratio; else no regional figure. The engine MUST report which step produced the figure as `basis` (`regional`, `regional-estimated`, `regional-parent` or `national`).
+
+#### Scenario: Published regional median
+
+- **WHEN** Table 15 publishes a London median for SOC 2433
+- **THEN** that median is the regional figure and `basis` is `regional`
+
+#### Scenario: Only a mean is published
+
+- **WHEN** the North East row for SOC 1111 has a mean but no median, and the national SOC 1111 median and mean are both known
+- **THEN** the regional figure is the mean × national median/mean and `basis` is `regional-estimated`
+
+#### Scenario: Northern Ireland
+
+- **WHEN** a UK request's location resolves to Northern Ireland
+- **THEN** no regional figure is produced, `basis` is `national`, and scoring proceeds as it does today
+
+### Requirement: UK economics block at the role's typical pay
+
+For UK requests with a resolved location, the engine SHALL return an `economics` block containing CPIH, area rent, area house price, the role's year-on-year median pay change, and take-home pay, rent share of take-home and house-price-to-earnings computed at the role's median pay for the area (regional figure where available, otherwise national). The block MUST depend only on the role, location and data, never on the requesting user's salary.
+
+#### Scenario: Same path, different salaries
+
+- **WHEN** the engine is called twice for the same role and location with different `salary` values
+- **THEN** the `economics` blocks are identical
