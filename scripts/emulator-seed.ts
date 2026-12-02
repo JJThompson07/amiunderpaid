@@ -222,7 +222,6 @@ export const seedAccounts = async (auth: Auth, db: Firestore, log: Log): Promise
   }
 };
 
-/** Loads the snapshot into the emulator and creates the accounts. Refuses any other target. */
 /** Throws, naming each missing file, unless every collection's snapshot is in `dir`. */
 export const assertSnapshotsExist = (dir: string): void => {
   const missing = SEED_COLLECTIONS.map((c) => snapshotFile(dir, c)).filter((f) => !existsSync(f));
@@ -231,6 +230,7 @@ export const assertSnapshotsExist = (dir: string): void => {
   }
 };
 
+/** Loads the snapshot into the emulator and creates the accounts. Refuses any other target. */
 export const load = async (
   deps: { db: Firestore; auth: Auth; env: NodeJS.ProcessEnv },
   dir: string,
