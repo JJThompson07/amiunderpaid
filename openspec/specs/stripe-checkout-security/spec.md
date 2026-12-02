@@ -2,23 +2,33 @@
 
 ## Purpose
 
-Fixes race conditions and authentication vulnerabilities in the territory purchasing flow to prevent double-selling and anonymous purchases.
+Keeps BenchmarkMyRole API checkout and the Stripe webhook safe: only a signed-in developer with a verified email and a Free account can start a checkout, and a webhook event is applied at most once even when Stripe delivers it twice.
 
 ## Requirements
 
 ### Requirement: Stripe checkout requires strict authentication
 
-The system SHALL strictly require a valid Firebase authentication token to initiate a Stripe checkout session.
+`POST /api/developer/checkout` SHALL require a valid Firebase ID token before it creates a Stripe Checkout session, and SHALL create the session only for a signed-in user with a verified email whose developer account is on the Free plan. The session MUST carry the authenticated user's ID.
 
 #### Scenario: Missing or invalid token
 
-- **WHEN** a request without a valid token attempts to call `/api/stripe/create-checkout`
-- **THEN** the system returns a 401 Unauthorized error and does not create a checkout session
+- **WHEN** a request without a valid token calls `POST /api/developer/checkout`
+- **THEN** the system returns 401 and does not create a checkout session
 
-#### Scenario: Valid token provided
+#### Scenario: Unverified email
 
-- **WHEN** a request with a valid token calls `/api/stripe/create-checkout`
-- **THEN** the system creates the checkout session using the authenticated user's ID
+- **WHEN** a signed-in user whose email is not verified calls `POST /api/developer/checkout`
+- **THEN** the system returns 403 and does not create a checkout session
+
+#### Scenario: Account already on a paid plan
+
+- **WHEN** a signed-in, verified user whose developer account is not on the Free plan calls `POST /api/developer/checkout`
+- **THEN** the system returns 409 and does not create a checkout session
+
+#### Scenario: Valid request
+
+- **WHEN** a signed-in, verified user with a Free developer account calls `POST /api/developer/checkout`
+- **THEN** the system creates the checkout session with the user's ID as its `client_reference_id`
 
 ### Requirement: Atomic webhook event deduplication
 
