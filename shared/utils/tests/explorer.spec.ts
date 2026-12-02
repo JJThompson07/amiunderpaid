@@ -131,6 +131,7 @@ describe('compareToNational', () => {
 
   it('calls a difference that rounds to 0% the same', () => {
     expect(compareToNational(50200, 50000)).toEqual({ direction: 'same', percent: 0 });
+    expect(compareToNational(49800, 50000)).toEqual({ direction: 'same', percent: 0 });
     expect(compareToNational(50000, 50000)).toEqual({ direction: 'same', percent: 0 });
   });
 });
