@@ -142,6 +142,16 @@ describe('stopEmulators', () => {
     expect(logs.join('\n')).toContain('Could not send SIGINT to process 100: EPERM');
     expect(sent.filter(({ signal }) => signal === 'SIGKILL')).toHaveLength(2);
   });
+
+  it('fails when a port is still held after SIGKILL', async () => {
+    listening.set(8080, [JAVA]);
+    onSignal = (): void => {
+      throw new Error('EPERM');
+    };
+    await expect(stopEmulators(deps)).rejects.toThrow(
+      'Emulators: port 8080 still in use after SIGKILL.'
+    );
+  });
 });
 
 describe('stopServers', () => {
@@ -168,5 +178,15 @@ describe('stopServers', () => {
       { pid: 300, signal: 'SIGTERM' },
       { pid: 300, signal: 'SIGKILL' }
     ]);
+  });
+
+  it('fails when port 3000 is still held after SIGKILL', async () => {
+    listening.set(3000, [300]);
+    onSignal = (): void => {
+      throw new Error('EPERM');
+    };
+    await expect(stopServers(deps, 1000)).rejects.toThrow(
+      'Nuxt: port 3000 still in use after SIGKILL.'
+    );
   });
 });

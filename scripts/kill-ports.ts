@@ -33,6 +33,9 @@ export const SERVER_PORTS: KnownPort[] = [
   { port: 3000, label: 'nuxt dev / preview (Playwright webServer)' }
 ];
 
+/** How long to wait for sockets to close after a SIGKILL. */
+const KILL_WAIT_MS = 5_000;
+
 export type KillPortsDeps = {
   pidsOn: (port: number) => number[];
   signal: (pid: number, signal: NodeJS.Signals) => void;
@@ -81,6 +84,23 @@ const waitUntilFree = async (
   return pidsOnAll(ports, deps).length === 0;
 };
 
+/**
+ * SIGKILL whatever still holds `ports`, then wait for the sockets to close, so a following
+ * `pnpm dev` doesn't race them. Throws when a port is still held (e.g. a process we can't signal).
+ */
+const forceKill = async (
+  ports: KnownPort[],
+  deps: KillPortsDeps,
+  name: string,
+  timeoutMs: number
+): Promise<void> => {
+  send(pidsOnAll(ports, deps), 'SIGKILL', deps);
+  if (!(await waitUntilFree(ports, deps, timeoutMs))) {
+    const held = ports.filter(({ port }) => deps.pidsOn(port).length > 0).map(({ port }) => port);
+    throw new Error(`${name}: port ${held.join(', ')} still in use after SIGKILL.`);
+  }
+};
+
 /** SIGINT to the Firebase CLI so the emulators export; SIGKILL only what's left after `timeoutMs`. */
 export const stopEmulators = async (
   deps: KillPortsDeps,
@@ -102,7 +122,8 @@ export const stopEmulators = async (
   } else {
     deps.log('Emulators: ports held without a hub, so their data cannot be saved. Force-killing.');
   }
-  send(pidsOnAll(EMULATOR_PORTS, deps), 'SIGKILL', deps);
+  await forceKill(EMULATOR_PORTS, deps, 'Emulators', KILL_WAIT_MS);
+  deps.log('Emulators: force-killed.');
   return 'forced';
 };
 
@@ -118,7 +139,7 @@ export const stopServers = async (deps: KillPortsDeps, timeoutMs = 10_000): Prom
     deps.log('Nuxt (port 3000): stopped.');
     return 'stopped';
   }
-  send(pidsOnAll(SERVER_PORTS, deps), 'SIGKILL', deps);
+  await forceKill(SERVER_PORTS, deps, 'Nuxt', KILL_WAIT_MS);
   deps.log('Nuxt (port 3000): force-killed.');
   return 'forced';
 };
