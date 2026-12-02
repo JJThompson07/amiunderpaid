@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Provides a development-only mechanism to manually switch between the Adzuna and Reed search API providers to facilitate local testing without altering actual quota limits or forcing error states.
+Provides a development-only mechanism to force the live job-search provider to Reed or Jooble (or leave it on `auto`), to make local testing easier without touching real quota limits or forcing error states.
 
 ## Requirements
 

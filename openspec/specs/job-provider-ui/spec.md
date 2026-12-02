@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Dynamically adjusts frontend UI elements, including job listings and section titles, based on the data provider (Adzuna or Reed) that served the request.
+Adjusts frontend UI elements, including job listings and section titles, to the live job-board provider (Reed for the UK, Jooble for the USA) that served the request.
 
 ## Requirements
 

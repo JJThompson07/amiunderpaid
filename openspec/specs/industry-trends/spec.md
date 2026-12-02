@@ -1,6 +1,6 @@
 ## Purpose
 
-Implement the "Industry Trends" feature, allowing users to view a macro-level historical graph of average salaries across various industries over time, powered by Adzuna's historical data API.
+The "Industry Trends" feature: a historical graph of average pay across industries over time, built from official monthly earnings series (ONS Average Weekly Earnings for the UK, BLS Current Employment Statistics for the USA) and synced on a schedule.
 
 ## Requirements
 
