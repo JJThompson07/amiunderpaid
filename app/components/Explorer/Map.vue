@@ -180,7 +180,8 @@ const render = (): void => {
 
   chart.value.setOption(
     {
-      tooltip: { trigger: 'item', formatter: tooltipText },
+      // confined to the map, so a wide tooltip near the edge isn't clipped on a phone
+      tooltip: { trigger: 'item', confine: true, formatter: tooltipText },
       visualMap: {
         show: false,
         type: 'continuous',
