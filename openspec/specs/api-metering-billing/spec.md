@@ -54,7 +54,7 @@ For Hobby and Team accounts, the requests over the level's monthly allowance (UT
 
 ### Requirement: Subscription state follows Stripe
 
-The account's plan MUST be set from Stripe webhook events for API subscriptions only (identified by `product: 'bmr_api'` metadata), MUST downgrade to free when the subscription is deleted, and API events MUST NOT alter territory data nor territory events alter API accounts.
+The account's plan MUST be set from Stripe webhook events for API subscriptions only (identified by `product: 'bmr_api'` metadata), MUST downgrade to free when the subscription is deleted, and any other Stripe event MUST be acknowledged without changing an API account.
 
 #### Scenario: Subscription cancelled
 
