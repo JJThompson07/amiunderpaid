@@ -37,7 +37,7 @@
 
 <script setup lang="ts">
 import * as echarts from 'echarts';
-import { explorerMapItems, explorerValueRange } from '~~/shared/utils/explorer';
+import { compareToNational, explorerMapItems, explorerValueRange } from '~~/shared/utils/explorer';
 import type { ExplorerRegion, ExplorerResponse } from '~~/shared/utils/explorer';
 
 const props = defineProps<{
@@ -122,7 +122,17 @@ const tooltipText = (params: TooltipParams): string => {
   if (typeof params.value !== 'number' || Number.isNaN(params.value)) {
     lines.push(t('explorer.tooltip.no-data'));
   } else {
-    lines.push(t('explorer.tooltip.median', { value: formatPay(params.value) }));
+    lines.push(
+      t(region ? 'explorer.tooltip.role-median' : 'explorer.tooltip.median', {
+        value: formatPay(params.value)
+      })
+    );
+    // role mode: how this region's figure for the role compares with the role's UK median
+    if (region && props.response.mode === 'role') {
+      const national = props.response.national.median;
+      const { direction, percent } = compareToNational(params.value, national);
+      lines.push(t(`explorer.tooltip.vs-uk.${direction}`, { percent, value: formatPay(national) }));
+    }
     if (region?.p25 && region.p75) {
       lines.push(
         t('explorer.tooltip.range', { p25: formatPay(region.p25), p75: formatPay(region.p75) })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildBenchmarkSample,
+  compareToNational,
   defaultSampleRegion,
   explorerMapItems,
   explorerValueRange,
@@ -119,5 +120,17 @@ describe('defaultSampleRegion', () => {
     const empty = { ...role, regions: [role.regions[2]!] };
     expect(defaultSampleRegion(empty)).toBe('S92000003');
     expect(defaultSampleRegion({ ...role, regions: [] })).toBeNull();
+  });
+});
+
+describe('compareToNational', () => {
+  it('gives the whole-percent difference above or below the UK median', () => {
+    expect(compareToNational(59000, 50000)).toEqual({ direction: 'above', percent: 18 });
+    expect(compareToNational(44000, 50000)).toEqual({ direction: 'below', percent: 12 });
+  });
+
+  it('calls a difference that rounds to 0% the same', () => {
+    expect(compareToNational(50200, 50000)).toEqual({ direction: 'same', percent: 0 });
+    expect(compareToNational(50000, 50000)).toEqual({ direction: 'same', percent: 0 });
   });
 });

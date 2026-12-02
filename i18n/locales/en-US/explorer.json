@@ -22,6 +22,12 @@
   },
   "tooltip": {
     "median": "Median: {value}",
+    "role-median": "Median for this role here: {value}",
+    "vs-uk": {
+      "above": "{percent}% above the UK median for this role ({value})",
+      "below": "{percent}% below the UK median for this role ({value})",
+      "same": "In line with the UK median for this role ({value})"
+    },
     "range": "Middle half earns {p25} to {p75}",
     "no-data": "No regional figure published"
   },
