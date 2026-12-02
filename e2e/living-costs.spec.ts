@@ -163,8 +163,9 @@ test.describe('Cross-brand links on result pages', () => {
     await expect(page.getByTestId('bmr-cta-panel')).toHaveCount(0);
     await expect(page.getByTestId('bmr-cta-footer')).toHaveAttribute(
       'href',
-      // production in CI (pnpm preview), the local host under nuxt dev (shared/utils/crossBrand.ts)
-      /^(https:\/\/www\.benchmarkmyrole\.com|http:\/\/bmr\.localhost:3000)\/\?utm_source=amiunderpaid&utm_medium=footer$/
+      // exactly production in CI (a production build), the local host locally (nuxt dev), so a
+      // dev link leaking into a production build fails CI (shared/utils/crossBrand.ts)
+      `${process.env.CI ? 'https://www.benchmarkmyrole.com' : 'http://bmr.localhost:3000'}/?utm_source=amiunderpaid&utm_medium=footer`
     );
   });
 
