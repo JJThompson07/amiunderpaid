@@ -40,6 +40,7 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 - **`server/api/engine/match-title.get.ts` crashes on an array `?title`**, and `server/api/admin/delete.post.ts` still lists the retired `reed_jobs_cache`.
 - **`app/components/Modal/ForgotPassword.vue` imports `ref` and `watch` from `vue`**, against CODE_STANDARDS §2's auto-import rule. _Raised by `agy-pr-review -p -b feature/benchmarkmyrole-api` on PR #182, 2026-12-01; confirmed by reading the file._
 - **The Stripe webhook and `applyApiBillingEvent` call `getFirestore()` directly** (`server/api/stripe/webhook.post.ts`, `server/utils/api/billing.ts`) instead of `useAdminFirestore()`, like the suggestion handlers logged above. _Raised by `agy-pr-review` on PR #182, 2026-12-01; confirmed by reading the files._
+- **Older requirements in synced specs still describe retired features.** `affiliate-offers` (lines ~44 and ~164) references `adzunaLoading` and "the Adzuna live market comparison card"; `job-provider-ui` (~45–54) refers to "salary and benchmark results pages" though `/benchmark/**` is retired; `firestore-rules` (~67) has a scenario about fetching "territory pricing from `platform_settings`". The pivot's delta specs didn't touch those requirements. Separately, `admin-actions-page`, `industry-trends` and `industry-trends-seo` lack the `# <capability> Specification` H1 (among the 6 specs failing `openspec validate --specs --strict` before the sync). _Raised by `agy-pr-review -p -b feature/benchmarkmyrole-api` on the spec-sync PR, 2026-12-02._
 
 ## Resolved
 
