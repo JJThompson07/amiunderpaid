@@ -223,6 +223,14 @@ export const seedAccounts = async (auth: Auth, db: Firestore, log: Log): Promise
 };
 
 /** Loads the snapshot into the emulator and creates the accounts. Refuses any other target. */
+/** Throws, naming each missing file, unless every collection's snapshot is in `dir`. */
+export const assertSnapshotsExist = (dir: string): void => {
+  const missing = SEED_COLLECTIONS.map((c) => snapshotFile(dir, c)).filter((f) => !existsSync(f));
+  if (missing.length) {
+    throw new Error(`${missing.join(', ')} missing. Run \`pnpm seed:pull\` first.`);
+  }
+};
+
 export const load = async (
   deps: { db: Firestore; auth: Auth; env: NodeJS.ProcessEnv },
   dir: string,
@@ -233,10 +241,7 @@ export const load = async (
     throw new Error(problem);
   }
   // every file is checked before the first write, so a missing one never leaves a partial seed
-  const missing = SEED_COLLECTIONS.map((c) => snapshotFile(dir, c)).filter((f) => !existsSync(f));
-  if (missing.length) {
-    throw new Error(`${missing.join(', ')} missing. Run \`pnpm seed:pull\` first.`);
-  }
+  assertSnapshotsExist(dir);
   const counts: Record<string, number> = {};
   for (const collection of SEED_COLLECTIONS) {
     counts[collection] = await writeLines(deps.db, collection, snapshotFile(dir, collection));
@@ -281,6 +286,8 @@ const main = async (): Promise<void> => {
 
   if (command === 'seed') {
     // `pnpm seed:emulator`: run `load` inside the emulators, which export on exit
+    // checked here too, so a missing snapshot fails before the emulators spend a minute starting
+    assertSnapshotsExist(SNAPSHOT_DIR);
     process.exitCode = await runInEmulators('tsx', ['scripts/emulator-seed.ts', 'load']);
     return;
   }

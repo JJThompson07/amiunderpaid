@@ -6,6 +6,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
+  assertSnapshotsExist,
   decodeValue,
   emulatorTargetProblem,
   encodeValue,
@@ -227,6 +228,15 @@ describe('load', () => {
       'job_titles.ndjson missing. Run `pnpm seed:pull` first.'
     );
     expect(writes).toEqual([]);
+  });
+
+  it('names every missing snapshot file, and passes once they all exist', () => {
+    rmSync(join(dir, 'job_titles.ndjson'));
+    rmSync(join(dir, 'uk_job_groups.ndjson'));
+    expect(() => assertSnapshotsExist(dir)).toThrow(/uk_job_groups\.ndjson.*job_titles\.ndjson/);
+    snapshot('uk_job_groups', []);
+    snapshot('job_titles', []);
+    expect(() => assertSnapshotsExist(dir)).not.toThrow();
   });
 
   it('writes every line under its id in 500-write batches, decoding Timestamps', async () => {
