@@ -36,7 +36,7 @@ Alongside the map, the explorer SHALL show an illustrative `/v1/benchmark` respo
 #### Scenario: Visitor wants live data
 
 - **WHEN** a visitor clicks "Try it live"
-- **THEN** they are taken to `https://www.benchmarkmyrole.com/playground`
+- **THEN** they are taken to `https://www.benchmarkmyrole.com/playground?utm_source=amiunderpaid&utm_medium=explorer` (see `cross-brand-cta`)
 
 ### Requirement: Explorer data endpoint
 

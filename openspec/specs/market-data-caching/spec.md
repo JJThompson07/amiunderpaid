@@ -6,21 +6,21 @@ Defines cache-expiry behavior for the market-data endpoints (`server/api/market-
 
 ## Requirements
 
-### Requirement: Fallback-provider results expire independently of the primary provider
+### Requirement: Zero-listing results expire sooner than results with listings
 
 The market-data endpoints (`server/api/market-data/jobs.ts`, `server/api/market-data/salary.ts`) SHALL cache responses with listings from the regional provider (Reed for UK, Jooble for USA) for `config.liveCachePrimaryTtlDays` days (default 7). Zero-listing responses SHALL be cached for `config.liveCacheFallbackTtlHours` hours (default 24). Both values are server `runtimeConfig`; no per-category TTL is read from Firestore.
 
-#### Scenario: Adzuna serves the request
+#### Scenario: The regional provider returns listings
 
 - **WHEN** a market-data request would previously have been served by Adzuna
 - **THEN** no Adzuna call is made; the request is served by the regional provider, and a document with listings from that provider gets `expiresAt` = now + `config.liveCachePrimaryTtlDays` days (default 7).
 
-#### Scenario: A fallback provider serves the request
+#### Scenario: The regional provider returns zero listings
 
 - **WHEN** Reed (UK) or Jooble (USA) returns zero listings (there is no longer a separate USA fallback provider: Jooble is the only one)
 - **THEN** the cached document's `expiresAt` is set to now plus `config.liveCacheFallbackTtlHours` hours (default 24).
 
-#### Scenario: salary.ts does not inherit a long cache window from the jobs cache on a fallback response
+#### Scenario: salary.ts does not inherit a long cache window from the jobs cache on a zero-listing response
 
 - **WHEN** `salary.ts` reuses or writes a zero-listing response
 - **THEN** its `expiresAt` is now plus `config.liveCacheFallbackTtlHours` hours, never the primary TTL.
