@@ -29,7 +29,7 @@
 
 ## 6. Verify
 
-- [ ] 6.1 `pnpm test:verify` passes
+- [x] 6.1 `pnpm test:verify` passes
 - [x] 6.2 Check the UK (underpaid and fair) and US results pages in the local app: grid order, column layout, toast partner
 
 After the production deploy, a live UK and US `/salary/...` page should show no Salary Negotiator card. This is a smoke check noted in the PR, not a rollout task, so the change archives in its own PR.
