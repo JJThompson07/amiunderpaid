@@ -291,7 +291,7 @@ const load = async (): Promise<void> => {
 
 const adjust = async (uid: string): Promise<void> => {
   const state = controls[uid];
-  if (!state) {
+  if (!state || state.busy) {
     return;
   }
   const amount = Number(state.amount);
