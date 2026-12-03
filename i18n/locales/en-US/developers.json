@@ -128,7 +128,7 @@
       "incomplete": "Part of this month's count couldn't be read just now, so it may be a little higher.",
       "overage": "Requests over your allowance are billed at £{rate} per 1,000.",
       "free-stop": "Requests stop when the allowance is used up, until the 1st.",
-      "bonus": "Includes {bonus} bonus requests we've added for this month."
+      "bonus": "Includes 1 bonus request we've added for this month. | Includes {bonus} bonus requests we've added for this month."
     },
     "plan": {
       "title": "Your plan",
