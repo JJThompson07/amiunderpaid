@@ -20,8 +20,6 @@ import { getRedis } from './redis';
 export const USAGE_FALLBACK_COLLECTION = 'api_usage_fallback';
 export const USAGE_TTL_SECONDS = 60 * 24 * 60 * 60;
 
-/** `YYYY-MM` in UTC. */
-
 export const usageKey = (uid: string, month: string): string => `usage:${uid}:${month}`;
 
 export const fallbackDocId = (uid: string, month: string): string => `${uid}_${month}`;

@@ -397,6 +397,17 @@ describe('reportUsage', () => {
       });
     });
 
+    it('treats an allowance that is not a number as nothing recorded, and replaces it', async () => {
+      account('u1', { plan: 'hobby_5k', monthlyAllowance: { '2026-12': null } });
+      counters.set('usage:u1:2026-12', 5_010);
+      await run();
+      // billed against Hobby 5k's 5,000, not against 0
+      expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('10');
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        monthlyAllowance: { '2026-12': 5_000 }
+      });
+    });
+
     it('treats an allowance below zero as none', async () => {
       account('u1', { plan: 'hobby_15k', monthlyAllowance: { '2026-12': -500 } });
       counters.set('usage:u1:2026-12', 10);

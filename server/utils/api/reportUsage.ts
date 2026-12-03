@@ -159,11 +159,12 @@ const claim = (
     }
 
     const levelAllowance = PLANS[plan].monthlyIncluded;
-    const stored = asMap(data.monthlyAllowance)[month];
+    const raw = asMap(data.monthlyAllowance)[month];
+    // only a number counts, as in billing.ts and plans.ts: anything else is nothing recorded
+    const stored = typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
     // what was paid for this month; a month with nothing recorded is a full month on the level
     // (out-of-order level changes can leave it below zero for a moment)
-    const allowance =
-      stored === undefined ? (levelAllowance ?? Infinity) : Math.max(0, asNumber(stored));
+    const allowance = stored === undefined ? (levelAllowance ?? Infinity) : Math.max(0, stored);
     const overage = Math.max(0, used - allowance);
     const pending = pendingRaw === undefined ? null : asNumber(pendingRaw);
     // a dead run's pending figure is re-sent exactly; otherwise the overage now

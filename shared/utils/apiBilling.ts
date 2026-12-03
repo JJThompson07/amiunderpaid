@@ -9,10 +9,10 @@
  * proportion to what was charged or credited, rounded down.
  */
 
-/** The smallest amount charged for a start or an upgrade, in pence. */
 /** The UTC calendar month `YYYY-MM` that `at` falls in: the month usage is counted and billed in. */
 export const usageMonth = (at: number): string => new Date(at).toISOString().slice(0, 7);
 
+/** The smallest amount charged for a start or an upgrade, in pence. */
 export const MINIMUM_CHARGE_PENCE = 100;
 
 const monthStart = (at: number): number => {
