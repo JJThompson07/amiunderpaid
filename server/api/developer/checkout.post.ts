@@ -9,8 +9,8 @@
 //
 // A session expires a minute before the anchor it was made with, so it can't be paid once that
 // 1st has passed. Stripe's shortest expiry is 30 minutes, and it rejects an anchor further away
-// than a month (checked in test mode), so checkout pauses for a month's last 35 minutes and
-// answers 503: try again after 00:00 UTC.
+// than a month (checked in test mode), so checkout pauses for a month's last 35 minutes: a 503
+// with `reason: billing-rollover` (the dashboard's own message) and Retry-After until 00:00 UTC.
 import { API_PRODUCT, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
@@ -27,6 +27,8 @@ const MINUTE_MS = 60_000;
 const SESSION_MS = 60 * MINUTE_MS;
 /** Closer than this to the 1st, a session (30 minutes at least) could outlive its anchor. */
 const LAST_MINUTES_MS = 35 * MINUTE_MS;
+/** The 503's `data.reason` in those minutes, so the dashboard can say why and until when. */
+const BILLING_ROLLOVER = 'billing-rollover';
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
@@ -39,9 +41,11 @@ export default defineDeveloperHandler(async (event) => {
   const now = Date.now();
   const firstOfNextMonth = nextMonthStart(now);
   if (firstOfNextMonth - now < LAST_MINUTES_MS) {
+    setResponseHeader(event, 'Retry-After', Math.ceil((firstOfNextMonth - now) / 1000));
     throw createError({
       statusCode: 503,
-      statusMessage: 'Temporarily unavailable. Please retry shortly.'
+      statusMessage: 'Temporarily unavailable. Please retry shortly.',
+      data: { reason: BILLING_ROLLOVER }
     });
   }
 

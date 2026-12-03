@@ -228,7 +228,8 @@
     "conflict": "That doesn't apply to your current plan.",
     "payment-declined": "Your card was declined, so your plan hasn't changed. Update your card in billing and try again.",
     "rate-limited": "Too many attempts. Wait a minute and try again.",
-    "unavailable": "That's not available just now. Try again in a few minutes. In the last half hour of a month, paid plans can be started again from midnight UTC.",
+    "unavailable": "That's not available just now. Try again in a few minutes.",
+    "billing-rollover": "Paid plans can't be started in the last 35 minutes of a month, while billing moves on to the next month. Try again from 00:00 UTC.",
     "unexpected": "Something went wrong. Please try again."
   },
   "toast": {

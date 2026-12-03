@@ -4,6 +4,8 @@ import type { H3Event } from 'h3';
 type FakeEvent = { origin: string };
 const event = { origin: 'https://www.benchmarkmyrole.com' } as unknown as H3Event;
 vi.stubGlobal('getRequestURL', (e: FakeEvent) => new URL(`${e.origin}/api/developer/x`));
+const setResponseHeader = vi.fn();
+vi.stubGlobal('setResponseHeader', setResponseHeader);
 vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string }) =>
   Object.assign(new Error(input.statusMessage), input)
 );
@@ -162,7 +164,12 @@ describe('POST /api/developer/checkout', () => {
   it("pauses in a month's last 35 minutes, before calling Stripe", async () => {
     // Stripe rejects an anchor more than a month away, and a session lasts 30 minutes at least
     vi.setSystemTime(new Date('2026-12-31T23:30:00Z'));
-    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 503 });
+    await expect(checkout(event)).rejects.toMatchObject({
+      statusCode: 503,
+      data: { reason: 'billing-rollover' }
+    });
+    // retry at 00:00 UTC, 30 minutes on
+    expect(setResponseHeader).toHaveBeenCalledWith(event, 'Retry-After', 1800);
     expect(priceIdsByLookupKey).not.toHaveBeenCalled();
     expect(sessionsCreate).not.toHaveBeenCalled();
 

@@ -176,6 +176,15 @@ describe('useDeveloperAccount', () => {
       [{ statusCode: 409 }, 'developers.errors.conflict'],
       [{ statusCode: 429 }, 'developers.errors.rate-limited'],
       [{ statusCode: 503 }, 'developers.errors.unavailable'],
+      [
+        { statusCode: 503, data: { statusCode: 503, data: { reason: 'billing-rollover' } } },
+        'developers.errors.billing-rollover'
+      ],
+      [
+        { statusCode: 409, data: { data: { reason: 'something-else' } } },
+        'developers.errors.conflict'
+      ],
+      [{ statusCode: 503, data: { data: { reason: 7 } } }, 'developers.errors.unavailable'],
       [{ statusCode: 500 }, 'developers.errors.unexpected'],
       [{ code: 'auth/other' }, 'developers.errors.unexpected'],
       [new Error('boom'), 'developers.errors.unexpected'],
