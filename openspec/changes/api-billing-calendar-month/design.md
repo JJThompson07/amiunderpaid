@@ -49,7 +49,7 @@ The hourly run no longer overwrites an existing entry. Both webhook writes happe
 
 - `proRataShare(at)`: seconds left in `at`'s UTC month ÷ seconds in that month.
 - `proRataPence(pricePence, at)`: rounded to the penny, as Stripe rounds.
-- `chargedPence(pricePence, at)`: `max(100, proRata)`.
+- `startChargePence` and `levelChangePence`: the pro-rata charge, at least 100p (a downgrade credit has no minimum). An upgrade is the new level's remaining time less the old level's unused time, each rounded, as Stripe itemises it (pre-flight 1.3).
 - `allowanceFor(included, chargedPence, pricePence)`: floored.
 - `nextMonthStart(at)`.
 

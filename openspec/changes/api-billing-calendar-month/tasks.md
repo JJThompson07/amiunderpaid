@@ -2,12 +2,12 @@
 
 - [x] 1.1 Stripe test mode, Checkout: `billing_cycle_anchor` to the next 1st is accepted and Stripe prorates (461p for Hobby 5k on 3 Dec); a one-off `price_data` line is accepted with `create_prorations`; `proration_behavior: 'none'` is rejected with a one-time price. Test sessions expired. (2026-12-03)
 - [x] 1.2 Stripe test mode, test clock: after a `cancel_at_period_end` subscription ends, its final invoice is a draft and a meter event timestamped inside the ended period, sent then, is billed on it. Test clock deleted. (2026-12-03)
-- [ ] 1.3 Stripe test mode: `subscriptions.update` with `proration_behavior: 'always_invoice'`, `proration_date` and an `add_invoice_items` `price_data` line puts the top-up on the same proration invoice. Record the result; if it doesn't, stop and revise D4 before coding it.
+- [x] 1.3 Stripe test mode: `subscriptions.update` with `proration_behavior: 'always_invoice'`, `proration_date` and an `add_invoice_items` `price_data` line puts the top-up on the same proration invoice. Result (2026-12-03, test clock): one `subscription_update` invoice, paid, with −33p unused Hobby 5k, +67p remaining Hobby 15k and the 50p top-up line. Test clock deleted.
 
 ## 2. Arithmetic
 
-- [ ] 2.1 `shared/utils/apiBilling.ts`: `nextMonthStart`, `proRataShare`, `proRataPence`, `chargedPence` (£1 minimum), `allowanceFor` (floored), per design D3.
-- [ ] 2.2 Unit tests in `shared/utils/tests/apiBilling.spec.ts`: the spec's worked examples (16 Dec Hobby 15k → 516p, 7,740; 29 Dec Hobby 5k → 48p → 100p, 1,000; upgrade 5k → 15k on 16 Dec → 258p, +5,160; downgrade → −5,160), month lengths (28/29/30/31 days), the first second and last second of a month, and a December → January rollover.
+- [x] 2.1 `shared/utils/apiBilling.ts`: `nextMonthStart`, `proRataShare`, `proRataPence`, `startChargePence` and `levelChangePence` (£1 minimum on a charge; an upgrade itemised as Stripe does), `allowanceFor` (rounded towards zero), per design D3.
+- [x] 2.2 Unit tests in `shared/utils/tests/apiBilling.spec.ts`: the spec's worked examples (16 Dec Hobby 15k → 516p, 7,740; 29 Dec Hobby 5k → 48p → 100p, 1,000; upgrade 5k → 15k on 16 Dec → 258p, +5,160; downgrade → −5,160), month lengths (28/29/30/31 days), the first second and last second of a month, and a December → January rollover.
 
 ## 3. Checkout and level changes
 
