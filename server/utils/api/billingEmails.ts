@@ -216,7 +216,16 @@ export const renderPlanChange = (
     money = `The difference for the rest of ${month} is under £1, so nothing was charged now. £1 will be added to your invoice on ${formatDate(nextFirst)}.`;
     moneyRow = { label: `Added on ${formatDate(nextFirst)}`, value: formatPence(change.charged) };
   } else {
-    money = `We’ve charged ${formatPence(charged)} for the rest of ${month}.`;
+    // the upgrade's invoice also takes any credit still waiting from an earlier downgrade this
+    // month, so it can be less than the upgrade cost, or nothing
+    const covered = change.charged - charged;
+    if (charged === 0) {
+      money = `Nothing was charged now: your credit from earlier this month covered the difference for the rest of ${month}.`;
+    } else if (covered > 0) {
+      money = `We’ve charged ${formatPence(charged)} for the rest of ${month}; your credit from earlier this month covered ${formatPence(covered)}.`;
+    } else {
+      money = `We’ve charged ${formatPence(charged)} for the rest of ${month}.`;
+    }
     moneyRow = { label: 'Charged now', value: formatPence(charged) };
   }
 

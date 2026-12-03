@@ -223,6 +223,21 @@ describe('renderPlanChange', () => {
     expect(text).toContain('View invoice: https://invoice.stripe.com/i/up');
   });
 
+  it('says an earlier credit covered all or part of an upgrade', () => {
+    const url = 'https://invoice.stripe.com/i/up';
+    const whole = renderPlanChange(change(), 10_160, { amountPaid: 0, url }).text;
+    expect(whole).toContain(
+      'Nothing was charged now: your credit from earlier this month covered the difference for the rest of December.'
+    );
+    expect(whole).toContain('Charged now: £0.00');
+    expect(whole).not.toContain('We’ve charged');
+
+    const part = renderPlanChange(change(), 10_160, { amountPaid: 100, url }).text;
+    expect(part).toContain(
+      'We’ve charged £1.00 for the rest of December; your credit from earlier this month covered £1.58.'
+    );
+  });
+
   it("uses the computed charge and the dashboard when the invoice couldn't be read", () => {
     const { text } = renderPlanChange(change(), 10_160, null);
     expect(text).toContain('We’ve charged £2.58');
