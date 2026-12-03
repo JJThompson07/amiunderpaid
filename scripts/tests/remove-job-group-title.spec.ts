@@ -29,7 +29,10 @@ describe('parseArgs', () => {
     [['--code', '1137', '--title', 'x']],
     [['--country', 'FR', '--code', '1137', '--title', 'x']],
     [['--country', 'UK', '--title', 'x']],
-    [['--country', 'UK', '--code', '1137']]
+    [['--country', 'UK', '--code', '1137']],
+    [['--country', 'UK', '--code', '1137', '--title', 'x', '--exectue']],
+    [['--country', 'UK', '--code', '--title', 'software engineer']],
+    [['--country', 'UK', '--code', '1137', '--title']]
   ])('refuses incomplete arguments %j', (argv) => {
     expect(() => parseArgs(argv)).toThrow(/Usage/);
   });

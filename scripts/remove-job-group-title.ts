@@ -22,26 +22,40 @@ export type RemovalArgs = {
   execute: boolean;
 };
 
-const flag = (argv: string[], name: string): string | undefined => {
-  const index = argv.indexOf(name);
-  return index === -1 ? undefined : argv[index + 1];
-};
+const USAGE =
+  'Usage: pnpm tsx scripts/remove-job-group-title.ts --country UK|USA --code <SOC> --title "<title>" [--execute]';
+const VALUE_FLAGS = new Set(['--country', '--code', '--title']);
 
-/** Reads the command line; throws with the usage line on anything missing or unknown. */
+/**
+ * Reads the command line. Throws with the usage line on a missing value, a flag given without a
+ * value, or an unknown argument, so a typo such as `--exectue` can't quietly run a dry run instead.
+ */
 export const parseArgs = (argv: string[]): RemovalArgs => {
-  const country = flag(argv, '--country')?.toUpperCase();
-  const code = flag(argv, '--code')?.trim();
-  const title = flag(argv, '--title')?.toLowerCase().trim();
+  const values = new Map<string, string>();
+  let execute = false;
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index]!;
+    const value = argv[index + 1];
+    if (arg === '--execute') {
+      execute = true;
+    } else if (VALUE_FLAGS.has(arg) && value !== undefined && !value.startsWith('--')) {
+      values.set(arg, value);
+      index++;
+    } else {
+      throw new Error(USAGE);
+    }
+  }
+  const country = values.get('--country')?.toUpperCase();
+  const code = values.get('--code')?.trim();
+  const title = values.get('--title')?.toLowerCase().trim();
   if ((country !== 'UK' && country !== 'USA') || !code || !title) {
-    throw new Error(
-      'Usage: pnpm tsx scripts/remove-job-group-title.ts --country UK|USA --code <SOC> --title "<title>" [--execute]'
-    );
+    throw new Error(USAGE);
   }
   return {
     collection: country === 'UK' ? 'uk_job_groups' : 'usa_job_groups',
     code,
     title,
-    execute: argv.includes('--execute')
+    execute
   };
 };
 
