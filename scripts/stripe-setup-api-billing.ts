@@ -5,6 +5,7 @@
 // - the Hobby, Team and overage products (found by metadata)
 // - one monthly base price per Hobby and Team level (lookup key `bmr_api_<level>`)
 // - the shared metered overage price, £0.001 a request (lookup key `bmr_api_overage`)
+// - the one-off £1 minimum charge (lookup key `bmr_api_minimum`, openspec api-billing-calendar-month)
 // - the API's Billing Portal configuration (found by `metadata.product`): payment method,
 //   invoices and cancellation at period end; subscription update off (levels change through
 //   /api/developer/change-level)
@@ -20,7 +21,9 @@ import * as dotenv from 'dotenv';
 import { pathToFileURL } from 'node:url';
 import Stripe from 'stripe';
 import { API_PRODUCT, METER_EVENT_NAME, STRIPE_API_VERSION } from '../server/utils/api/billing';
+import { MINIMUM_CHARGE_PENCE } from '../shared/utils/apiBilling';
 import {
+  MINIMUM_PRICE_LOOKUP_KEY,
   OVERAGE_GBP_PER_1000,
   OVERAGE_PRICE_LOOKUP_KEY,
   PLAN_LEVELS,
@@ -51,10 +54,13 @@ export const checkKey = (key: string | undefined, allowLive: boolean): string =>
 // £0.001 a request in pence, as Stripe's decimal string
 export const OVERAGE_UNIT_AMOUNT_DECIMAL = String((OVERAGE_GBP_PER_1000 * 100) / 1000);
 
-const PRODUCT_NAMES: Record<'hobby' | 'team' | 'overage', string> = {
+type ProductFamily = 'hobby' | 'team' | 'overage' | 'minimum';
+
+const PRODUCT_NAMES: Record<ProductFamily, string> = {
   hobby: 'BenchmarkMyRole API Hobby',
   team: 'BenchmarkMyRole API Team',
-  overage: 'BenchmarkMyRole API overage'
+  overage: 'BenchmarkMyRole API overage',
+  minimum: 'BenchmarkMyRole API minimum charge'
 };
 
 export type SetupResult = {
@@ -85,7 +91,7 @@ const findOrCreateMeter = async (stripe: Stripe, log: Log): Promise<string> => {
 
 const findOrCreateProduct = async (
   stripe: Stripe,
-  family: 'hobby' | 'team' | 'overage',
+  family: ProductFamily,
   log: Log
 ): Promise<string> => {
   for await (const product of stripe.products.list({ active: true, limit: 100 })) {
@@ -167,7 +173,7 @@ const findOrCreatePortalConfiguration = async (stripe: Stripe, log: Log): Promis
 export const setupApiBilling = async (stripe: Stripe, log: Log): Promise<SetupResult> => {
   const meter = await findOrCreateMeter(stripe, log);
   const products: Record<string, string> = {};
-  for (const family of ['hobby', 'team', 'overage'] as const) {
+  for (const family of ['hobby', 'team', 'overage', 'minimum'] as const) {
     products[family] = await findOrCreateProduct(stripe, family, log);
   }
 
@@ -217,6 +223,24 @@ export const setupApiBilling = async (stripe: Stripe, log: Log): Promise<SetupRe
       Number(price.unit_amount_decimal) === Number(OVERAGE_UNIT_AMOUNT_DECIMAL) &&
       price.recurring?.usage_type === 'metered' &&
       price.recurring?.meter === meter
+  });
+
+  wanted.push({
+    lookupKey: MINIMUM_PRICE_LOOKUP_KEY,
+    product: products.minimum!,
+    create: {
+      product: products.minimum!,
+      currency: 'gbp',
+      unit_amount: MINIMUM_CHARGE_PENCE,
+      tax_behavior: 'exclusive',
+      lookup_key: MINIMUM_PRICE_LOOKUP_KEY,
+      nickname: 'Minimum charge for a part-month or an upgrade',
+      metadata: { product: API_PRODUCT }
+    },
+    matches: (price) =>
+      price.currency === 'gbp' &&
+      price.unit_amount === MINIMUM_CHARGE_PENCE &&
+      !price.recurring
   });
 
   const { prices, mismatches } = await ensurePrices(stripe, wanted, log);

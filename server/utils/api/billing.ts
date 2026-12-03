@@ -14,10 +14,15 @@
 import Stripe from 'stripe';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
-import { allowanceFor, levelChangePence, startChargePence } from '~~/shared/utils/apiBilling';
+// relative, not `~~`: scripts/stripe-setup-api-billing.ts imports this file under plain tsx
+import {
+  allowanceFor,
+  levelChangePence,
+  startChargePence,
+  usageMonth
+} from '../../../shared/utils/apiBilling';
 import { API_ACCOUNTS_COLLECTION, forgetAccount, isPaidLevel, isPlanLevel, PLANS } from './plans';
 import type { PlanLevel } from './plans';
-import { usageMonth } from './metering';
 
 export const API_PRODUCT = 'bmr_api';
 export const METER_EVENT_NAME = 'bmr_api_request';
