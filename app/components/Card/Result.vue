@@ -2,7 +2,8 @@
   <div
     class="card-result p-6 border shadow-sm rounded-3xl flex flex-col gap-3 flex-1 justify-between items-center relative select-none md:row-span-5 md:grid md:grid-rows-subgrid md:items-start md:justify-normal"
     :class="{ 'overflow-hidden': overflowHidden, [cardClasses]: true }">
-    <section class="card-result--header flex items-center gap-2 justify-between w-full">
+    <section
+      class="card-result--header flex items-center gap-2 justify-between w-full md:row-start-1">
       <div class="flex flex-row gap-3 items-center">
         <div class="p-2 bg-slate-100 rounded-xl text-slate-600">
           <component :is="icon" class="w-5 h-5" aria-hidden="true" />
@@ -20,7 +21,7 @@
     </section>
     <section
       v-if="$slots.info"
-      class="section--info text-center text-2xs flex w-full justify-center items-center gap-1">
+      class="section--info text-center text-2xs flex w-full justify-center items-center gap-1 md:row-start-2">
       <div class="flex flex-col items-center gap-2 px-3 py-1.5 min-w-0">
         <slot name="info" />
       </div>
@@ -28,7 +29,7 @@
 
     <section
       v-if="showUserSalary"
-      class="card-result--salaries w-full flex flex-row justify-between items-center mb-2">
+      class="card-result--salaries w-full flex flex-row justify-between items-center mb-2 md:row-start-3">
       <div class="flex flex-col text-start flex-1">
         <span class="text-xs text-slate-500">{{ $t('card.result.your-salary') }}</span>
         <span class="font-black text-xl lg:text-3xl"
@@ -45,7 +46,7 @@
     </section>
     <section
       v-else
-      class="card-result--market-only w-full flex flex-row justify-center items-center gap-8 mb-2">
+      class="card-result--market-only w-full flex flex-row justify-center items-center gap-8 mb-2 md:row-start-3">
       <div class="flex flex-col items-center">
         <span class="text-xs text-slate-500">{{ $t('card.result.market-average') }}</span>
         <span class="font-black text-xl lg:text-3xl"
@@ -58,11 +59,13 @@
       </div>
     </section>
 
-    <section class="card-result--verdict w-full flex-1">
+    <section class="card-result--verdict w-full flex-1 md:row-start-4">
       <slot name="verdict" />
     </section>
-    <!-- md:self-end keeps the footer at the bottom of the shared last row (see the results page) -->
-    <section v-if="$slots.footer" class="card-result--footer w-full md:self-end">
+    <!-- Each section is pinned to its row of the results page's shared grid, so a card without an
+         optional section (e.g. no info) still lines up with its neighbour. md:self-end keeps
+         the footer at the bottom of the shared last row. -->
+    <section v-if="$slots.footer" class="card-result--footer w-full md:row-start-5 md:self-end">
       <slot name="footer" />
     </section>
   </div>
