@@ -34,15 +34,14 @@
             {{ $t('buttons.broaden-search', { country }) }}
           </AmIButton>
         </div>
-        <NuxtLink to="/" class="w-full mt-auto">
-          <AmIButton
-            block
-            bg-colour="bg-white"
-            text-colour="text-slate-700"
-            class="border border-slate-200 hover:bg-slate-50">
-            {{ $t('sections.no-data.option-1.button') }}
-          </AmIButton>
-        </NuxtLink>
+        <AmIButton
+          to="/"
+          block
+          bg-colour="bg-white"
+          text-colour="text-slate-700"
+          class="mt-auto border border-slate-200 hover:bg-slate-50">
+          {{ $t('sections.no-data.option-1.button') }}
+        </AmIButton>
       </div>
 
       <!-- Option 2: Select Category -->

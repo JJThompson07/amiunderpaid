@@ -1,0 +1,78 @@
+import { computed, defineComponent, h, ref } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
+
+// Nuxt auto-imports, which plain Vitest doesn't provide (CODE_STANDARDS §8)
+vi.stubGlobal('ref', ref);
+vi.stubGlobal('computed', computed);
+const { default: AmIButton } = await import('../Button.vue');
+
+const NuxtLink = defineComponent({
+  props: { to: { type: [String, Object], required: true } },
+  setup:
+    (props, { slots }) =>
+    () =>
+      h('a', { href: String(props.to) }, slots.default?.())
+});
+const global = { stubs: { NuxtLink } };
+
+// codebase audit C7 (2026-12-03): a <div role="button"> ignored type="submit"
+describe('AmI/Button', () => {
+  it('renders a native button, type button by default', () => {
+    const wrapper = mount(AmIButton, { slots: { default: 'Go' }, global });
+    const button = wrapper.find('button');
+    expect(button.exists()).toBe(true);
+    expect(button.attributes('type')).toBe('button');
+    expect(button.text()).toBe('Go');
+  });
+
+  it('submits its form once when it is a submit button', async () => {
+    const onSubmit = vi.fn();
+    const Form = defineComponent({
+      setup: () => () =>
+        h('form', { onSubmit: (event: Event) => (event.preventDefault(), onSubmit()) }, [
+          h(AmIButton, { type: 'submit' }, () => 'Save')
+        ])
+    });
+    const wrapper = mount(Form, { attachTo: document.body, global });
+    (wrapper.find('button').element as HTMLButtonElement).click();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('emits click when enabled', async () => {
+    const wrapper = mount(AmIButton, { global });
+    await wrapper.find('button').trigger('click');
+    expect(wrapper.emitted('click')).toHaveLength(1);
+  });
+
+  it('is natively disabled and emits nothing when disabled', async () => {
+    const wrapper = mount(AmIButton, { props: { disabled: true }, global });
+    const button = wrapper.find('button');
+    expect(button.attributes('disabled')).toBeDefined();
+    await button.trigger('click');
+    expect(wrapper.emitted('click')).toBeUndefined();
+  });
+
+  it('renders one link and no button when given a destination', () => {
+    const wrapper = mount(AmIButton, {
+      props: { to: '/insights' },
+      slots: { default: 'Read' },
+      global
+    });
+    expect(wrapper.findAll('a')).toHaveLength(1);
+    expect(wrapper.find('a').attributes('href')).toBe('/insights');
+    expect(wrapper.find('button').exists()).toBe(false);
+  });
+
+  it('blocks a disabled link', async () => {
+    const wrapper = mount(AmIButton, { props: { to: '/x', disabled: true }, global });
+    await wrapper.find('a').trigger('click');
+    expect(wrapper.emitted('click')).toBeUndefined();
+  });
+
+  it('fills its container when block', () => {
+    const wrapper = mount(AmIButton, { props: { block: true }, global });
+    expect(wrapper.find('button').classes()).toContain('w-full');
+  });
+});

@@ -59,7 +59,7 @@
 
 ## 6. C7 — native AmIButton
 
-- [ ] 6.1 Rewrite `app/components/AmI/Button.vue`:
+- [x] 6.1 Rewrite `app/components/AmI/Button.vue`:
   - `type` prop, default `'button'`;
   - a `to` prop that renders `NuxtLink`;
   - otherwise a `<button :type :disabled>`;
@@ -69,14 +69,14 @@
     - the native button and its type;
     - a disabled button emits no click;
     - link mode renders one anchor and no button.
-- [ ] 6.2 Switch the five `NuxtLink`-wrapped usages to `to` and remove the wrapper:
+- [x] 6.2 Switch the five `NuxtLink`-wrapped usages to `to` and remove the wrapper:
   - `app/components/AmI/Card/NoData.vue`
   - `app/components/Section/Shared/IndustryTrendsCta.vue`
   - `app/components/Section/NoData.vue`
   - `app/pages/how-it-works.vue`
   - `app/pages/mca-score.vue`
   - Update `app/components/AmI/Card/tests/NoData.spec.ts` if its stubs change.
-- [ ] 6.3 Check every remaining `AmIButton` user still behaves the same, especially `type="submit"` + `@click.prevent` (the handler must run once, and Enter in the form must still submit once):
+- [x] 6.3 Check every remaining `AmIButton` user still behaves the same, especially `type="submit"` + `@click.prevent` (the handler must run once, and Enter in the form must still submit once):
   - `app/components/AmI/Form/Login.vue`
   - `app/components/AmI/Card/Role.vue`
   - `app/components/AmI/Carousel.vue`
@@ -93,10 +93,10 @@
   - `app/pages/admin/seed.vue`
   - `app/pages/admin/coding-index.vue`
   - Confirm with `grep -rln "<AmIButton" app` that the list is complete.
-- [ ] 6.4 In `app/pages/auth/reset-password.vue`, show the form only after the code verifies. Add an e2e (`e2e/reset-password.spec.ts`, with Firebase's `accounts:resetPassword` endpoints mocked by `page.route`) covering:
+- [x] 6.4 In `app/pages/auth/reset-password.vue`, show the form only after the code verifies. Add an e2e (`e2e/reset-password.spec.ts`, with Firebase's `accounts:resetPassword` endpoints mocked by `page.route`) covering:
   - a missing code shows only the error;
   - a valid mocked code plus a Save click calls the reset once and shows success.
-- [ ] 6.5 Run the existing e2e that click `AmIButton`s (`e2e/search.spec.ts`, `e2e/job-search.spec.ts`, `e2e/developer-portal.spec.ts`) and fix any selector that relied on `div[role=button]`.
+- [x] 6.5 Run the existing e2e that click `AmIButton`s (`e2e/search.spec.ts`, `e2e/job-search.spec.ts`, `e2e/developer-portal.spec.ts`) and fix any selector that relied on `div[role=button]`.
 
 ## 7. C5 — one subscription per account
 

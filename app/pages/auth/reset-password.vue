@@ -40,7 +40,8 @@
         </AmIButton>
       </div>
 
-      <form v-else class="space-y-4" @submit.prevent="handleReset">
+      <!-- only once the link's code verified: a missing or expired code shows just the error -->
+      <form v-else-if="codeVerified" class="space-y-4" @submit.prevent="handleReset">
         <div>
           <label class="block text-sm font-bold text-slate-700 mb-1">
             {{ $t('account.form.new-password') }}
@@ -55,7 +56,7 @@
         </div>
 
         <AmIButton
-          title="Save Password"
+          :title="$t('account.form.save-password')"
           type="submit"
           class="w-full mt-4"
           :disabled="loading || !newPassword">
@@ -83,6 +84,7 @@ const newPassword = ref('');
 const error = ref('');
 const loading = ref(false);
 const success = ref(false);
+const codeVerified = ref(false);
 
 onMounted(async () => {
   const code = route.query.oobCode as string;
@@ -94,10 +96,11 @@ onMounted(async () => {
 
   actionCode.value = code;
 
-  // Optional but recommended: Verify the code is still valid before they even try to type a password
+  // Verify the code before showing the form, so a bad link never offers a password field
   try {
     const auth = getAuth();
     await verifyPasswordResetCode(auth, actionCode.value);
+    codeVerified.value = true;
   } catch {
     error.value = t('account.reset-password.error.expired');
   }

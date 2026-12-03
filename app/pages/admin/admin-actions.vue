@@ -19,6 +19,7 @@
         </p>
 
         <AmIButton
+          block
           :disabled="runningActions['clean-cache']"
           class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white"
           @click="runCacheCleanup">
@@ -64,6 +65,7 @@
         </table>
 
         <AmIButton
+          block
           :disabled="runningActions['sync-trends']"
           class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
           @click="runSyncTrends">
@@ -108,6 +110,7 @@
         </table>
 
         <AmIButton
+          block
           :disabled="runningActions['sync-economics']"
           class="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white"
           @click="runSyncEconomics">

@@ -1,26 +1,38 @@
 <template>
-  <div
+  <!-- A native <button>, or a link when given `to`, so forms submit, and keyboard and
+       screen-reader users can use it (codebase audit C7, 2026-12-03: a <div role="button">
+       ignored type="submit", which left the password reset's Save button doing nothing) -->
+  <NuxtLink
+    v-if="to"
     ref="button"
-    class="relative overflow-hidden rounded-lg select-none transition-all duration-700 ease-in-out font-bold text-center shadow-md"
-    :class="[
-      backgroundColour,
-      !disabled ? (loading ? 'cursor-wait' : 'cursor-pointer') : 'cursor-not-allowed',
-      textColour,
-      { 'whitespace-nowrap': !wrap },
-      equalPadding ? 'p-2' : 'px-4 py-2'
-    ]"
-    role="button"
-    :disabled="disabled"
-    :title="title"
+    :to="to"
+    class="block"
+    :class="classes"
+    :title="title || undefined"
+    :aria-disabled="disabled || undefined"
     @click="handleClick">
-    <section class="relative z-10 flex h-full flex-col rounded-md">
+    <span class="relative z-10 flex h-full flex-col rounded-md">
       <slot />
-    </section>
-  </div>
+    </span>
+  </NuxtLink>
+  <button
+    v-else
+    ref="button"
+    :type="type"
+    :class="classes"
+    :disabled="disabled"
+    :aria-busy="loading || undefined"
+    :title="title || undefined"
+    @click="handleClick">
+    <span class="relative z-10 flex h-full flex-col rounded-md">
+      <slot />
+    </span>
+  </button>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import type { PropType } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 import { useElementHover } from '@vueuse/core';
 
 const props = defineProps({
@@ -55,6 +67,20 @@ const props = defineProps({
   equalPadding: {
     type: Boolean,
     default: false
+  },
+  /** Fills its container's width, as the old <div> did in normal flow. */
+  block: {
+    type: Boolean,
+    default: false
+  },
+  type: {
+    type: String as PropType<'button' | 'submit' | 'reset'>,
+    default: 'button'
+  },
+  /** Renders a link to this destination instead of a button. */
+  to: {
+    type: [String, Object] as PropType<RouteLocationRaw>,
+    default: undefined
   }
 });
 
@@ -76,8 +102,18 @@ const backgroundColour = computed<string>(() => {
   return isHovered.value ? props.animationColour : props.bgColour;
 });
 
+const classes = computed(() => [
+  'relative overflow-hidden rounded-lg select-none transition-all duration-700 ease-in-out font-bold text-center shadow-md',
+  backgroundColour.value,
+  !props.disabled ? (props.loading ? 'cursor-wait' : 'cursor-pointer') : 'cursor-not-allowed',
+  props.textColour,
+  { 'whitespace-nowrap': !props.wrap, 'w-full': props.block },
+  props.equalPadding ? 'p-2' : 'px-4 py-2'
+]);
+
 const handleClick = (event: Event): void => {
-  // Completely block the click event from firing if disabled
+  // A disabled link can't be disabled natively, so block it here (a disabled <button> never
+  // fires click at all)
   if (props.disabled) {
     event.preventDefault();
     event.stopPropagation();
@@ -86,5 +122,3 @@ const handleClick = (event: Event): void => {
   emit('click', event);
 };
 </script>
-
-<style scoped></style>

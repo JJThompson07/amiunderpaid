@@ -64,8 +64,7 @@
                 :title="isLogin ? 'login' : 'signup'"
                 block
                 :disabled="loading"
-                type="submit"
-                @click.prevent="handleSubmit">
+                type="submit">
                 <div class="flex items-center justify-center gap-2">
                   <span
                     v-if="loading"

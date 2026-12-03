@@ -103,8 +103,7 @@
               class="w-full text-center"
               :loading="loading"
               :disabled="title === ''"
-              :title="submitButtonText"
-              @click.prevent="handleSearch">
+              :title="submitButtonText">
               {{ submitButtonText }}
             </AmIButton>
           </AmIAnimatedBorder>
