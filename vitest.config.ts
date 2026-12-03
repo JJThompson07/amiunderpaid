@@ -30,7 +30,9 @@ export default defineConfig({
         'utils/seedData.ts',
         // Generated SOC → industry table (scripts/build-soc-industry-map.ts), tested through
         // socIndustryMap.ts
-        'shared/utils/socIndustryMap.data.ts'
+        'shared/utils/socIndustryMap.data.ts',
+        // Generated employment table (same script), tested through socEmployment.ts
+        'shared/utils/socEmployment.data.ts'
       ],
       thresholds: {
         perFile: true,
