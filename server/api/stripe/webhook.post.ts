@@ -1,5 +1,17 @@
 import type Stripe from 'stripe';
-import { applyApiBillingEvent, getStripe, isApiBillingEvent } from '~~/server/utils/api/billing';
+import {
+  applyApiBillingEvent,
+  getStripe,
+  isApiBillingEvent,
+  isApiInvoiceEvent
+} from '~~/server/utils/api/billing';
+import {
+  firebaseUserEmail,
+  resendSender,
+  sendInvoiceEmail,
+  sendPlanChangeEmail
+} from '~~/server/utils/api/billingEmails';
+import type { BillingEmailDeps } from '~~/server/utils/api/billingEmails';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getRedis } from '~~/server/utils/api/redis';
@@ -32,6 +44,36 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid signature' });
   }
 
+  const emailDeps = (): BillingEmailDeps => ({
+    db: getFirestore(),
+    send: resendSender(config.resendApiKey as string | undefined),
+    userEmail: firebaseUserEmail,
+    now: Date.now
+  });
+  // A billing email that fails to send answers 503, so Stripe redelivers the event and it's retried
+  // (openspec api-billing-emails, design D3); the event's billing state is deduped by stripe_events
+  const sendOrRetry = async (send: () => Promise<unknown>): Promise<void> => {
+    try {
+      await send();
+    } catch (error) {
+      // eslint-disable-next-line no-console -- Stripe retries; the log shows why it had to
+      console.error(
+        'Billing email failed; Stripe will redeliver the event:',
+        redactCredentials(error instanceof Error ? error.message : String(error))
+      );
+      throw createError({ statusCode: 503, statusMessage: 'Temporarily unavailable.' });
+    }
+  };
+
+  // Receipts and payment-failed emails for API invoices (openspec api-billing-emails, design D6)
+  if (isApiInvoiceEvent(stripeEvent)) {
+    const invoiceEvent = stripeEvent;
+    await sendOrRetry(() =>
+      sendInvoiceEmail(emailDeps(), invoiceEvent.type, invoiceEvent.data.object)
+    );
+    return { received: true };
+  }
+
   // BenchmarkMyRole API subscriptions (openspec api-keys-metering-billing, design D6) carry
   // metadata.product = 'bmr_api'. applyApiBillingEvent writes api_accounts and the stripe_events
   // dedup marker in one transaction. Every other event (including any left over from the retired
@@ -57,6 +99,11 @@ export default defineEventHandler(async (event) => {
           redactCredentials(error instanceof Error ? error.message : String(error))
         );
       }
+    }
+
+    // a level change gets its confirmation once the month's new allowance is recorded
+    if (stripeEvent.type === 'customer.subscription.updated') {
+      await sendOrRetry(() => sendPlanChangeEmail(emailDeps(), stripeEvent, stripe.invoices));
     }
   }
 
