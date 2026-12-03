@@ -143,13 +143,18 @@ Affiliate tracking (`affiliate_click`, `affiliate_impression`, and `affiliate_di
 
 ### Requirement: Centralized Partner Slugs and Verdict Derivation
 
-The system SHALL use stable partner slugs (`salary-negotiator`, `purple-cv`, `cv-library`) rather than localized display names, supported placements (`negotiation-grid`, `standalone-xl`, `toast`), and SHALL determine the salary verdict using a single-source calculation against the market baseline (`meanSalary || marketAverage`):
+The system SHALL use stable partner slugs (`purple-cv`, `cv-library`) rather than localized display names, supported placements (`negotiation-grid`, `standalone-xl`, `toast`), and SHALL determine the salary verdict using a single-source calculation against the market baseline (`meanSalary || marketAverage`):
 
 - If `userSalary <= 0` or the baseline (`meanSalary || marketAverage`) is `<= 0` or unavailable, verdict is `'unknown'`.
 - The diff percent is rounded to a whole percent (capped at 100) exactly as `getRawDiffPercentage` does, so the verdict matches the one shown in the comparison cards.
 - If `diffPercent < -2.5%`, verdict is `'underpaid'`.
 - If `diffPercent > 2.5%`, verdict is `'overpaid'`.
 - If within `[-2.5%, 2.5%]`, verdict is `'fair'`.
+
+#### Scenario: Retired partner slug
+
+- **WHEN** an affiliate event is tracked after The Salary Negotiator's programme ended
+- **THEN** its `partner` is `purple-cv` or `cv-library`, never `salary-negotiator`.
 
 #### Scenario: Deriving verdict with missing or non-positive salary data
 
