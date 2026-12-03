@@ -1,9 +1,20 @@
-import { compareByEmployment, socEmployment } from '../socEmployment';
+import {
+  compareByEmployment,
+  compareSynonymGroups,
+  groupNamesTitle,
+  socEmployment
+} from '../socEmployment';
 import type * as EmploymentData from '../socEmployment.data';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../socEmployment.data', () => ({
-  UK_SOC_EMPLOYMENT: { '1137': 156696, '2134': 515847, '9999': 515847 },
+  UK_SOC_EMPLOYMENT: {
+    '1137': 156696,
+    '2134': 515847,
+    '2421': 205845,
+    '4122': 415938,
+    '9999': 515847
+  },
   US_SOC_EMPLOYMENT: { '15-1252': 1687890, '11-3021': 670600 }
 }));
 
@@ -33,6 +44,56 @@ describe('compareByEmployment', () => {
   it('orders equal figures, and two missing ones, by code', () => {
     expect(['9999', '2134'].sort(compareByEmployment('UK'))).toEqual(['2134', '9999']);
     expect(['0002', '0001'].sort(compareByEmployment('UK'))).toEqual(['0001', '0002']);
+  });
+});
+
+describe('groupNamesTitle', () => {
+  it('matches every word of the title against the name, ignoring plurals and case', () => {
+    expect(groupNamesTitle('Chartered and certified accountants', 'accountant')).toBe(true);
+    expect(groupNamesTitle('Medical secretaries', 'medical secretary')).toBe(true);
+    expect(groupNamesTitle('Other nursing professionals', 'nurse')).toBe(true);
+    expect(groupNamesTitle('Secondary education teaching professionals', 'teacher')).toBe(true);
+  });
+
+  it('needs every word, and at least one', () => {
+    expect(
+      groupNamesTitle('Programmers and software development professionals', 'software engineer')
+    ).toBe(false);
+    expect(groupNamesTitle('Book-keepers, payroll managers and wages clerks', 'accountant')).toBe(
+      false
+    );
+    expect(groupNamesTitle('Artists', ' - ')).toBe(false);
+  });
+});
+
+describe('compareSynonymGroups', () => {
+  it('puts a group named after the title before a more employed one', () => {
+    const groups = [
+      { code: '4122', name: 'Book-keepers, payroll managers and wages clerks' },
+      { code: '2421', name: 'Chartered and certified accountants' }
+    ];
+    expect(groups.sort(compareSynonymGroups('UK', 'accountant')).map(({ code }) => code)).toEqual([
+      '2421',
+      '4122'
+    ]);
+  });
+
+  it('falls back to employment when no group, or several, are named after the title', () => {
+    const groups = [
+      { code: '1137', name: 'IT directors' },
+      { code: '2134', name: 'Programmers' }
+    ];
+    expect(
+      groups.sort(compareSynonymGroups('UK', 'software engineer')).map(({ code }) => code)
+    ).toEqual(['2134', '1137']);
+    const named = [
+      { code: '1137', name: 'Engineers' },
+      { code: '2134', name: 'Engineers' }
+    ];
+    expect(named.sort(compareSynonymGroups('UK', 'engineer')).map(({ code }) => code)).toEqual([
+      '2134',
+      '1137'
+    ]);
   });
 });
 

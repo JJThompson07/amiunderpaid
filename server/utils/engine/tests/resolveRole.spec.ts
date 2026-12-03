@@ -173,6 +173,32 @@ describe('resolveRole', () => {
       ]);
     });
 
+    it('prefers a group named after the title to a more employed one', async () => {
+      whereGet.mockResolvedValue(
+        synonymDocs(
+          ['2421', 'Chartered and certified accountants'],
+          ['4122', 'Book-keepers, payroll managers and wages clerks']
+        )
+      );
+      await expect(resolveRole({ country: 'UK', title: 'Accountant' })).resolves.toMatchObject({
+        soc: '2421'
+      });
+    });
+
+    it('orders a group with no name by employment', async () => {
+      whereGet.mockResolvedValue({
+        docs: [
+          { id: '1137', data: (): Record<string, unknown> => ({}) },
+          { id: '2134', data: (): Record<string, unknown> => ({}) }
+        ]
+      });
+      await expect(
+        resolveRole({ country: 'UK', title: 'software engineer' })
+      ).resolves.toMatchObject({
+        soc: '2134'
+      });
+    });
+
     it('puts a group without an employment figure after one with', async () => {
       whereGet.mockResolvedValue(synonymDocs(['0001', 'Unmeasured'], ['2134', 'Programmers']));
       await expect(resolveRole({ country: 'UK', title: 'x' })).resolves.toMatchObject({

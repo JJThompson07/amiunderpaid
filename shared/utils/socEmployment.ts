@@ -35,3 +35,38 @@ export const compareByEmployment =
     }
     return a.localeCompare(b);
   };
+
+// Rough word stem for comparing a title with a group name, so plurals and related forms meet:
+// nurse / nurses / nursing → "nurs", teacher / teaching → "teach", secretaries → "secretary".
+// It only decides whether a group is named after the title, never which group a title belongs to.
+const stem = (word: string): string =>
+  word.replace(/ies$/, 'y').replace(/(ing|ers|er|es|s|e)$/, '');
+
+const words = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean)
+    .map(stem);
+
+/**
+ * Whether every word of the title appears, by stem, in the group's name: "accountant" in
+ * "Chartered and certified accountants", "nurse" in "Other nursing professionals".
+ */
+export const groupNamesTitle = (groupName: string, title: string): boolean => {
+  const nameWords = new Set(words(groupName));
+  const titleWords = words(title);
+  return titleWords.length > 0 && titleWords.every((word) => nameWords.has(word));
+};
+
+/**
+ * Orders the groups that share an exact synonym: a group named after the title first (so
+ * "accountant" picks chartered accountants over the larger book-keepers' group), then
+ * `compareByEmployment`.
+ */
+export const compareSynonymGroups = (country: EmploymentCountry, title: string) => {
+  const byEmployment = compareByEmployment(country);
+  return (a: { code: string; name: string }, b: { code: string; name: string }): number =>
+    Number(groupNamesTitle(b.name, title)) - Number(groupNamesTitle(a.name, title)) ||
+    byEmployment(a.code, b.code);
+};
