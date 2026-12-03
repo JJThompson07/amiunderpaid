@@ -39,8 +39,12 @@ export const compareByEmployment =
 // Rough word stem for comparing a title with a group name, so plurals and related forms meet:
 // nurse / nurses / nursing → "nurs", teacher / teaching → "teach", secretaries → "secretary".
 // It only decides whether a group is named after the title, never which group a title belongs to.
-const stem = (word: string): string =>
-  word.replace(/ies$/, 'y').replace(/(ing|ers|er|es|s|e)$/, '');
+const stem = (word: string): string => {
+  const stemmed = word.replace(/ies$/, 'y').replace(/(ing|ers|er|es|s|e)$/, '');
+  // keep a short word whole, so "e" (from "n.e.c.") or "er" never becomes an empty stem that
+  // every other short word would match
+  return stemmed.length >= 2 ? stemmed : word;
+};
 
 const words = (text: string): string[] =>
   text

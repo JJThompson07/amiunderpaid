@@ -55,6 +55,14 @@ describe('groupNamesTitle', () => {
     expect(groupNamesTitle('Secondary education teaching professionals', 'teacher')).toBe(true);
   });
 
+  it('does not let short words match the letters of "n.e.c."', () => {
+    expect(groupNamesTitle('Nursing professionals n.e.c.', 'er nurse')).toBe(false);
+    expect(groupNamesTitle('Information technology directors n.e.c.', 'er')).toBe(false);
+    expect(groupNamesTitle('Children nursing professionals n.e.c.', "children's nurse")).toBe(
+      false
+    );
+  });
+
   it('needs every word, and at least one', () => {
     expect(
       groupNamesTitle('Programmers and software development professionals', 'software engineer')
