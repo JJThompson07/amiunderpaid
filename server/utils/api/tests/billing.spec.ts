@@ -88,6 +88,14 @@ const subscription = (
   } as unknown as Stripe.Subscription;
 };
 
+// A subscription's items with both periods ending at `end` (seconds)
+const periodItems = (end: number): unknown => ({
+  data: [
+    { id: 'si_overage', price: { lookup_key: 'bmr_api_overage' }, current_period_end: end },
+    { id: 'si_base', price: { lookup_key: 'bmr_api_hobby_15k' }, current_period_end: end }
+  ]
+});
+
 type ApiEvent = Parameters<typeof applyApiBillingEvent>[0];
 // 00:00 UTC on 16 December 2026: 16 of December's 31 days left
 const DEC_16 = 1797379200;
@@ -445,6 +453,22 @@ describe('applyApiBillingEvent', () => {
         endedPlan: 'hobby_5k',
         endedMonth: '2026-12'
       });
+    });
+
+    it.each([
+      // live mode: processed a few seconds after midnight, still December's period
+      [
+        'the period end, not when Stripe processed it',
+        { ended_at: 1798761602, items: periodItems(1798761600) },
+        '2026-12'
+      ],
+      ['ended_at without a period end', { ended_at: 1798761600 }, '2026-12'],
+      ['the event time without either', {}, '2026-12']
+    ])('takes the ended month from %s', async (_label, fields, month) => {
+      docs.set('api_accounts/u1', { plan: 'hobby_5k', subscriptionId: 'sub_1' });
+      live.set('sub_1', subscription({ status: 'canceled', ...fields } as never));
+      await apply(event('customer.subscription.deleted', subscription({ status: 'canceled' })));
+      expect(writes[0]!.data).toMatchObject({ endedMonth: month });
     });
 
     it('records no ended plan for an account that was already free', async () => {

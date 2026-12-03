@@ -283,8 +283,13 @@ export const applyApiBillingEvent = async (
       newPurchase && update.plan && isPaidLevel(update.plan) && latest
         ? startAllowance(update.plan, (latest.start_date ?? event.created) * 1000)
         : levelChangeAllowance(event, data);
-    // a paid plan ending: keep what it was, and the month it ended in, for the final report
-    const endedAt = (latest?.ended_at ?? event.created) * 1000;
+    // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
+    // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
+    // live mode can fall after midnight and so in the next month
+    const endedAt =
+      ((latest ? baseItem(latest)?.current_period_end : undefined) ??
+        latest?.ended_at ??
+        event.created) * 1000;
     const ended =
       update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
         ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
