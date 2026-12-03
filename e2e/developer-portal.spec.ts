@@ -91,6 +91,15 @@ type Key = {
   lastUsedAt: string | null;
 };
 
+const HOBBY_15K = {
+  level: 'hobby_15k',
+  family: 'hobby',
+  priceGbp: 10,
+  monthlyIncluded: 15000,
+  rps: 5,
+  maxKeys: 1
+};
+
 const mockDeveloperApi = async (page: Page): Promise<void> => {
   const keys: Key[] = [];
   const json = (route: Route, body: unknown, status = 200): Promise<void> =>
@@ -113,7 +122,8 @@ const mockDeveloperApi = async (page: Page): Promise<void> => {
         overageGbpPer1000: 1,
         checkoutEnabled: false,
         plans: [
-          { level: 'free', family: 'free', priceGbp: 0, monthlyIncluded: 500, rps: 2, maxKeys: 1 }
+          { level: 'free', family: 'free', priceGbp: 0, monthlyIncluded: 500, rps: 2, maxKeys: 1 },
+          HOBBY_15K
         ]
       });
     }
@@ -193,6 +203,38 @@ test('a developer signs up, creates a key that is shown once, then revokes it', 
   await list.getByRole('button', { name: 'Revoke' }).click();
   await expect(list).toContainText('Revoked');
   await expect(page.getByText('Key revoked.')).toBeVisible();
+});
+
+test("a paid plan shows the level's allowance, and this month's part-month allowance", async ({
+  page
+}) => {
+  // a Hobby 15k subscription started on 16 November: 7,740 requests paid for this month. Routed
+  // after the shared mock, so it answers first.
+  await page.route(/\/api\/developer\/usage$/, (route) =>
+    route.fulfill({
+      json: {
+        plan: 'hobby_15k',
+        family: 'hobby',
+        priceGbp: 10,
+        included: 7740,
+        rps: 5,
+        maxKeys: 1,
+        activeKeyCount: 0,
+        status: 'active',
+        month: '2026-11',
+        used: 12,
+        complete: true
+      }
+    })
+  );
+  await page.goto('/signup');
+  await page.getByLabel('Email address').fill(EMAIL);
+  await page.getByLabel('Password').fill('correct-horse');
+  await page.getByRole('button', { name: 'Create account' }).click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByTestId('usage')).toHaveText('12 of 7,740 requests');
+  await expect(page.getByTestId('current-plan')).toHaveText('Hobby, 15,000 requests a month');
 });
 
 test('signed-out visitors are sent to log in, keeping where they were going', async ({ page }) => {

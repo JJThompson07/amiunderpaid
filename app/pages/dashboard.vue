@@ -135,7 +135,7 @@
             {{
               $t('developers.dashboard.plan.current', {
                 name: $t(`developers.pricing.families.${usage.family}.name`),
-                included: $t('developers.pricing.included', { count: format(usage.included ?? 0) })
+                included: $t('developers.pricing.included', { count: format(levelIncluded) })
               })
             }}
           </template>
@@ -243,6 +243,15 @@ const keyName = ref('');
 const createdKey = ref('');
 const showCreated = ref(false);
 const targetLevel = ref('');
+
+// The level's own monthly allowance: `usage.included` is this month's, which a first part-month
+// or a mid-month level change makes different
+const levelIncluded = computed(
+  () =>
+    plans.value?.plans.find((plan) => plan.level === usage.value?.plan)?.monthlyIncluded ??
+    usage.value?.included ??
+    0
+);
 
 const format = (count: number): string => count.toLocaleString('en-GB');
 const formatDate = (iso: string | null): string =>
