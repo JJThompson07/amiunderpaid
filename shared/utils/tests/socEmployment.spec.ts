@@ -27,6 +27,8 @@ describe('socEmployment', () => {
 
   it('returns null for a code with no counted employment', () => {
     expect(socEmployment('UK', '0000')).toBeNull();
+    expect(socEmployment('UK', 'toString')).toBeNull();
+    expect(socEmployment('USA', 'constructor')).toBeNull();
   });
 });
 

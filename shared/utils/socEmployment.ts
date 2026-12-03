@@ -12,8 +12,11 @@ import { UK_SOC_EMPLOYMENT, US_SOC_EMPLOYMENT } from './socEmployment.data';
 export type EmploymentCountry = 'UK' | 'USA';
 
 /** The code's average employment, or null when the source has no counted employment for it. */
-export const socEmployment = (country: EmploymentCountry, code: string): number | null =>
-  (country === 'USA' ? US_SOC_EMPLOYMENT : UK_SOC_EMPLOYMENT)[code] ?? null;
+export const socEmployment = (country: EmploymentCountry, code: string): number | null => {
+  const table = country === 'USA' ? US_SOC_EMPLOYMENT : UK_SOC_EMPLOYMENT;
+  // own keys only, so 'toString' or 'constructor' can't return an Object.prototype function
+  return Object.hasOwn(table, code) ? table[code]! : null;
+};
 
 /**
  * Orders occupation codes most-employed first. A code without a figure comes after every code
