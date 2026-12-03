@@ -33,7 +33,12 @@ Pre-flight figures (2026-12-03, from those files, counting only the industry-div
 - _Alternative:_ store ASHE's "number of jobs" on `salary_benchmarks` when seeding. Rejected: it needs a seeder change and a production re-seed, and lookups would need a Firestore read per tied group.
 - _Alternative:_ rank ties by the fuzzy search's score. Rejected: it costs an extra Algolia request per tied lookup, and relevance to the typed text says nothing about which occupation is more common.
 
-**D2. The comparator lives in `shared/utils/socEmployment.ts`.** `socEmployment(country, code): number | null` and `compareByEmployment(country)`: employment descending, codes without a figure after those with one, then code ascending. `findSynonymMatches` sorts its matches with it before returning, so all three callers get the order without changes of their own. It's unit-tested directly (§8).
+**D2. The comparators live in `shared/utils/socEmployment.ts`.** `socEmployment(country, code): number | null` and `compareByEmployment(country)`: employment descending, codes without a figure after those with one, then code ascending. `compareSynonymGroups(country, title)` puts groups whose name contains every word of the title first (`groupNamesTitle`), then applies `compareByEmployment`. `findSynonymMatches` sorts its matches with it before returning, so all three callers get the order without changes of their own. Both are unit-tested directly (§8).
+
+**D2a. A group named after the title beats a bigger one.** The before/after check (task 5.1) showed employment alone getting obvious cases wrong where the coding index lists a title under a large adjacent group: "accountant" went to book-keepers (4122) over chartered accountants (2421), "radiographer" to engineering technicians (3113) over medical radiographers (2254), and "artist" to graphic designers over artists. That happened on 55 shared titles. Words are compared by a rough stem (`-ies` → `-y`, then strip `-ing`/`-ers`/`-er`/`-es`/`-s`/`-e`), so "nurse" matches "Other nursing professionals" and "teacher" matches "teaching professionals". Plain plural matching sent those to Dental nurses and TEFL teachers. The stem only decides whether a group is named after the title; it never adds a group the synonym list doesn't already give.
+
+- _Alternative:_ employment only (the first version of this change). Rejected for the cases above.
+- _Alternative:_ a hand-kept word list (teacher → teaching). Rejected: the stem covers those and 13 more titles with no list to maintain.
 
 **D3. US codes are matched as written.** `usa_job_groups` IDs (`15-1252`) are the OEWS `OCC_CODE` format, so no mapping is needed. Broad and minor groups (`15-1250`) have their own OEWS rows, so they get figures too.
 
@@ -41,7 +46,8 @@ Pre-flight figures (2026-12-03, from those files, counting only the industry-div
 
 ## Risks / Trade-offs
 
-- **Resolution changes for every shared title** → intended. The PR lists a sample of before/after resolutions for common titles (computed locally from the emulator copy) so the effect is visible before merge.
+- **Resolution changes for 1,440 of the 2,335 shared UK titles** → intended. The PR lists a before/after sample for common titles (read-only, from production `uk_job_groups`) so the effect is visible before merge.
+- **The stem is crude** → it can call a group "named after" a title by coincidence ("mariner" matches "Marine and waterways…", which happens to be right). It only reorders groups that already list the title as a synonym, so the worst case is a different listed group, never an unrelated one.
 - **APS employment is survey-based and can be suppressed for small groups** → only the ordering uses it. A missing figure sorts last rather than failing.
 - **The table goes stale** → it's regenerated with the industry table when ONS or BLS publish a new release. The script prints both summaries.
 - **The client bundle** → `socEmployment.data.ts` is imported only by server code (`resolveRole.ts`); the comparator module is in `shared/` but nothing on the client imports it.

@@ -2,7 +2,7 @@
 
 ### Requirement: Role search and geo endpoints
 
-`GET /v1/roles/search?q=` SHALL return up to 10 ranked SOC candidates with title, method and confidence. Candidates from an exact synonym shared by several occupation groups SHALL be ordered the way the engine's role resolution orders them: most employed first, then by code. `GET /v1/geo/{location}/economics` SHALL return the location, CPIH and rent fields of the geo-economics read model for a UK location, and 404 `not_found` for an unresolvable one.
+`GET /v1/roles/search?q=` SHALL return up to 10 ranked SOC candidates with title, method and confidence. Candidates from an exact synonym shared by several occupation groups SHALL be ordered the way the engine's role resolution orders them: groups named after the title first, then most employed, then by code. `GET /v1/geo/{location}/economics` SHALL return the location, CPIH and rent fields of the geo-economics read model for a UK location, and 404 `not_found` for an unresolvable one.
 
 #### Scenario: Unknown geography
 
