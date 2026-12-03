@@ -72,6 +72,14 @@ const mockRoutes = async (page: Page): Promise<void> => {
 // client-side navigation from a hydrated page, so the mocked fetches are used (SSR fetches
 // never pass through the browser, see e2e/job-search.spec.ts)
 const navigateClientSide = async (page: Page, path: string): Promise<void> => {
+  // The h1 is in the server-rendered HTML, so it can be visible before Vue has hydrated; until
+  // then there's no router and the push below would silently do nothing (the flaky failure
+  // logged in BACKLOG.md)
+  await page.waitForFunction(() => {
+    const nuxtRoot = document.querySelector('#__nuxt');
+    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
+    return Boolean(nuxtRoot?.__vue_app__?.config?.globalProperties?.$router);
+  });
   await page.evaluate((target) => {
     const nuxtRoot = document.querySelector('#__nuxt');
     // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
