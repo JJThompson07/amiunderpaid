@@ -88,6 +88,9 @@ const findFile = (dir: string, test: (name: string) => boolean): string => {
 const lookup = async (service: string, fields: string): Promise<Attributes[]> => {
   const url = `${GEOPORTAL}/${service}/FeatureServer/0/query?where=1%3D1&outFields=${fields}&returnDistinctValues=true&resultRecordCount=5000&f=json`;
   const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Geoportal lookup ${service} failed: HTTP ${response.status}`);
+  }
   const body = (await response.json()) as {
     features?: { attributes: Attributes }[];
     exceededTransferLimit?: boolean;
@@ -107,6 +110,9 @@ const readTable7 = (file: string): Map<string, string> => {
   }
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(sheet, { header: 1, defval: '' });
   const header = rows.findIndex((row) => row.includes('Description') && row.includes('Code'));
+  if (header === -1) {
+    throw new Error('Table 7.7a has no Description/Code header row');
+  }
   const codes = new Map<string, string>();
   for (const row of rows.slice(header + 1)) {
     const code = String(row[1] ?? '')
@@ -150,8 +156,7 @@ const readOutcodes = (dir: string): Record<string, string> => {
 
 const LEVEL_RANK: Record<UkGeoLevel, number> = { country: 5, region: 4, area: 3, ctyua: 2, lad: 1 };
 
-const main = async (): Promise<void> => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uk-geo-'));
+const build = async (tmp: string): Promise<void> => {
   console.log(`Downloading sources into ${tmp}...`);
   await Promise.all([
     download(TABLE_7_ZIP, path.join(tmp, 't7.zip')),
@@ -265,7 +270,9 @@ const main = async (): Promise<void> => {
     console.error(
       'Add them to AREA_REGIONS (or IGNORED_LOCATIONS) and re-run. Nothing was written.'
     );
-    process.exit(1);
+    // exitCode rather than exit(), so main's finally still removes the temp files
+    process.exitCode = 1;
+    return;
   }
 
   const outcodes = readOutcodes(path.join(tmp, 'codepo'));
@@ -274,16 +281,26 @@ const main = async (): Promise<void> => {
     console.error(
       `❌ Code-Point Open uses LAD codes missing from the lookups: ${unknownLads.join(', ')}`
     );
-    process.exit(1);
+    // exitCode rather than exit(), so main's finally still removes the temp files
+    process.exitCode = 1;
+    return;
   }
 
   const data: UkGeoData = { version: VERSION, regions, lads, places, outcodes };
   fs.mkdirSync(path.dirname(OUTPUT), { recursive: true });
   fs.writeFileSync(OUTPUT, `${JSON.stringify(data)}\n`);
-  fs.rmSync(tmp, { recursive: true, force: true });
   console.log(
     `✅ Wrote ${OUTPUT}: ${Object.keys(regions).length} regions, ${Object.keys(lads).length} LADs, ${Object.keys(places).length} place keys, ${Object.keys(outcodes).length} outcodes`
   );
+};
+
+const main = async (): Promise<void> => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uk-geo-'));
+  try {
+    await build(tmp);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 };
 
 main().catch((error: unknown) => {
