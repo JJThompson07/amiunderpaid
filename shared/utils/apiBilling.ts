@@ -44,7 +44,8 @@ export const startChargePence = (monthlyPence: number, at: number): number =>
  */
 export const levelChangePence = (fromPence: number, toPence: number, at: number): number => {
   const difference = proRataPence(toPence, at) - proRataPence(fromPence, at);
-  return difference > 0 ? Math.max(MINIMUM_CHARGE_PENCE, difference) : difference;
+  // an upgrade, even one whose pro-rata difference rounds to nothing, is a charge
+  return toPence > fromPence ? Math.max(MINIMUM_CHARGE_PENCE, difference) : difference;
 };
 
 /**

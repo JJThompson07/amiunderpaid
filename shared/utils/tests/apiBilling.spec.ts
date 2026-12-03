@@ -55,6 +55,12 @@ describe('charges', () => {
     expect(levelChangePence(1000, 1500, at('2026-12-30T00:00:00Z'))).toBe(MINIMUM_CHARGE_PENCE);
     expect(levelChangePence(1000, 500, at('2026-12-16T00:00:00Z'))).toBe(-258);
   });
+
+  it('charges the minimum for an upgrade whose difference rounds to nothing', () => {
+    // five minutes before the month ends both levels' remaining time rounds to 0p
+    expect(levelChangePence(500, 1000, at('2026-12-31T23:55:00Z'))).toBe(MINIMUM_CHARGE_PENCE);
+    expect(levelChangePence(1000, 500, at('2026-12-31T23:55:00Z'))).toBe(0);
+  });
 });
 
 describe('allowanceFor', () => {
