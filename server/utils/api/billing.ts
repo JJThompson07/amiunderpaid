@@ -21,7 +21,14 @@ import {
   startChargePence,
   usageMonth
 } from '../../../shared/utils/apiBilling';
-import { API_ACCOUNTS_COLLECTION, forgetAccount, isPaidLevel, isPlanLevel, PLANS } from './plans';
+import {
+  API_ACCOUNTS_COLLECTION,
+  forgetAccount,
+  isPaidLevel,
+  isPlanLevel,
+  MINIMUM_PRICE_LOOKUP_KEY,
+  PLANS
+} from './plans';
 import type { PlanLevel } from './plans';
 
 export const API_PRODUCT = 'bmr_api';
@@ -81,32 +88,6 @@ export const priceIdsByLookupKey = async (
     throw new Error(`Stripe prices missing for lookup keys: ${missing.join(', ')}`);
   }
   return ids;
-};
-
-/**
- * A one-off line making a charge up to the £1 minimum (openspec api-billing-calendar-month, design
- * D1/D4), on the base price's own product so it reads as part of the plan on the invoice.
- */
-export const minimumTopUp = async (
-  client: Stripe,
-  basePriceId: string,
-  pence: number
-): Promise<{
-  currency: 'gbp';
-  product: string;
-  unit_amount: number;
-  tax_behavior?: 'exclusive' | 'inclusive';
-}> => {
-  const price = await client.prices.retrieve(basePriceId);
-  const product = typeof price.product === 'string' ? price.product : price.product.id;
-  // taxed the way the base price is (exclusive of VAT, from the setup script)
-  const tax = price.tax_behavior === 'exclusive' || price.tax_behavior === 'inclusive';
-  return {
-    currency: 'gbp',
-    product,
-    unit_amount: pence,
-    ...(tax ? { tax_behavior: price.tax_behavior as 'exclusive' | 'inclusive' } : {})
-  };
 };
 
 let portalConfiguration: string | undefined;
@@ -258,8 +239,18 @@ const levelChangeAllowance = (
   );
   const before =
     recordedAllowance(account, month) ?? firstMonthAllowance(fromPlan, month, startedAt);
-  return { month, value: Math.max(0, before + delta) };
+  // not clamped here: changes can arrive out of order, so an intermediate figure may go below 0
+  // and come back; readers clamp (reportUsage, the usage endpoint)
+  return { month, value: before + delta };
 };
+
+// Whether an event for `subscriptionId` moves an account on `current` onto it for the first time:
+// it isn't the account's subscription yet, and isn't a stale event for an older one
+const movesOnto = (
+  current: string | null | undefined,
+  subscriptionId: string | null,
+  isCheckout: boolean
+): boolean => current !== subscriptionId && (!current || isCheckout);
 
 /**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
@@ -293,6 +284,27 @@ export const applyApiBillingEvent = async (
       : null;
   const update = latest ? fromSubscription(latest) : null;
 
+  // A first part-month under £1 charged nothing at checkout: put the £1 minimum on the 1st's
+  // invoice, once, when the account first moves onto the subscription (design D1). Outside the
+  // transaction, so a failure 500s and the redelivery tries again; the idempotency key stops the
+  // checkout and the activating update, arriving together, adding it twice.
+  if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId) {
+    const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+    const before = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
+    if (snapshot.exists && movesOnto(before, update.subscriptionId, isCheckout)) {
+      const stripe = client ?? getStripe();
+      const prices = await priceIdsByLookupKey(stripe, [MINIMUM_PRICE_LOOKUP_KEY]);
+      await stripe.invoiceItems.create(
+        {
+          customer: idOf(latest.customer)!,
+          subscription: update.subscriptionId,
+          pricing: { price: prices[MINIMUM_PRICE_LOOKUP_KEY]! }
+        },
+        { idempotencyKey: `bmr-minimum-${update.subscriptionId}` }
+      );
+    }
+  }
+
   const outcome = await db.runTransaction(async (tx) => {
     if ((await tx.get(seen)).exists) {
       return 'duplicate' as const;
@@ -309,28 +321,25 @@ export const applyApiBillingEvent = async (
       return 'ignored' as const;
     }
     const data = (account.data() ?? {}) as AccountData;
+    // The first month is recorded when the account first moves onto the subscription, by the
+    // checkout or by the update that activates it, whichever arrives first (an asynchronous
+    // payment only ever sends the update). A later event for it leaves the month alone.
+    const first =
+      update.subscriptionId === subscriptionId && movesOnto(current, subscriptionId, isCheckout);
     const startDate = latest?.start_date ? latest.start_date * 1000 : null;
-    // a checkout's subscription started now, if Stripe didn't say when
-    const startedAt = isCheckout ? (startDate ?? event.created * 1000) : startDate;
-    // the level paid for at checkout: a late checkout can arrive after a level change
-    const startLevel = isCheckout ? event.data.object.metadata?.plan : undefined;
+    // a new subscription started now, if Stripe didn't say when
+    const startedAt = startDate ?? (first ? event.created * 1000 : null);
+    // the level bought: `startPlan` survives a level change, which rewrites `plan`
+    const startLevel = latest?.metadata?.startPlan ?? (isCheckout ? object.metadata?.plan : null);
     const purchased =
       isPlanLevel(startLevel) && isPaidLevel(startLevel)
         ? startLevel
         : update.plan && isPaidLevel(update.plan)
           ? update.plan
           : null;
-    // a late checkout for the subscription already applied leaves a recorded month alone
-    const alreadyRecorded =
-      current === subscriptionId &&
-      startedAt !== null &&
-      recordedAllowance(data, usageMonth(startedAt)) !== null;
     const allowance =
-      newPurchase && purchased && startedAt !== null
-        ? alreadyRecorded
-          ? null
-          : startAllowance(purchased, startedAt)
-        : levelChangeAllowance(event, data, startedAt);
+      levelChangeAllowance(event, data, startedAt) ??
+      (first && purchased && startedAt !== null ? startAllowance(purchased, startedAt) : null);
     // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
     // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
     // live mode can fall after midnight and so in the next month

@@ -19,7 +19,7 @@ export default defineDeveloperHandler(async (event) => {
     plan: account.plan,
     family: plan.family,
     priceGbp: plan.priceGbp,
-    included: plan.monthlyIncluded === null ? null : (paidFor ?? plan.monthlyIncluded),
+    included: plan.monthlyIncluded === null ? null : Math.max(0, paidFor ?? plan.monthlyIncluded),
     rps: plan.rps,
     maxKeys: plan.maxKeys,
     activeKeyCount: account.activeKeyCount,

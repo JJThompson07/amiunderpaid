@@ -384,6 +384,13 @@ describe('reportUsage', () => {
       });
     });
 
+    it('treats an allowance below zero as none', async () => {
+      account('u1', { plan: 'hobby_15k', monthlyAllowance: { '2026-12': -500 } });
+      counters.set('usage:u1:2026-12', 10);
+      await run();
+      expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('10');
+    });
+
     it("records a full month's allowance for a month with none yet", async () => {
       account('u1', { plan: 'hobby_15k' });
       await run();

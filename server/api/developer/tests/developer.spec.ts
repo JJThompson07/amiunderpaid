@@ -218,6 +218,12 @@ describe('GET /api/developer/usage', () => {
     expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 7740 });
   });
 
+  it('shows an allowance below zero as 0', async () => {
+    getAccount.mockResolvedValue({ ...account, monthlyAllowance: { '2026-12': -20 } });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 0 });
+  });
+
   it("keeps Free's fixed allowance, whatever an earlier paid month recorded", async () => {
     getAccount.mockResolvedValue({
       ...account,

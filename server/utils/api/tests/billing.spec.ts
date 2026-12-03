@@ -32,10 +32,18 @@ const {
 const docs = new Map<string, Record<string, unknown>>();
 const writes: { op: string; path: string; data: unknown; options?: unknown }[] = [];
 let concurrentWinner: string | null = null;
-const ref = (path: string): { path: string } => ({ path });
+type DocRef = {
+  path: string;
+  get: () => Promise<{ exists: boolean; data: () => Record<string, unknown> | undefined }>;
+};
+const ref = (path: string): DocRef => ({
+  path,
+  // a read outside the transaction
+  get: async () => ({ exists: docs.has(path), data: () => docs.get(path) })
+});
 const db = {
-  collection: (name: string): { doc: (id: string) => { path: string } } => ({
-    doc: (id: string): { path: string } => ref(`${name}/${id}`)
+  collection: (name: string): { doc: (id: string) => DocRef } => ({
+    doc: (id: string): DocRef => ref(`${name}/${id}`)
   }),
   // Like Firestore: reads after a staged write throw, create() fails on an existing doc, and
   // staged writes only land when the transaction function resolves
@@ -222,7 +230,17 @@ describe('applyApiBillingEvent', () => {
     }
     return found;
   });
-  const client = { subscriptions: { retrieve } } as unknown as Stripe;
+  const invoiceItemsCreate = vi.fn<(params: unknown, options: unknown) => Promise<{ id: string }>>(
+    async () => ({ id: 'ii_1' })
+  );
+  const pricesList = vi.fn(async () => ({
+    data: [{ id: 'price_minimum', lookup_key: 'bmr_api_minimum' }]
+  }));
+  const client = {
+    subscriptions: { retrieve },
+    invoiceItems: { create: invoiceItemsCreate },
+    prices: { list: pricesList }
+  } as unknown as Stripe;
   const apply = (e: ApiEvent): ReturnType<typeof applyApiBillingEvent> =>
     applyApiBillingEvent(e, { db, client });
 
@@ -360,6 +378,60 @@ describe('applyApiBillingEvent', () => {
     expect(forgetAccount).not.toHaveBeenCalled();
   });
 
+  describe('a deferred minimum charge', () => {
+    const deferred = (extra: Partial<Stripe.Subscription> = {}): Stripe.Subscription =>
+      subscription({
+        lookupKey: 'bmr_api_hobby_5k',
+        customer: 'cus_1',
+        metadata: { uid: 'u1', plan: 'hobby_5k', startPlan: 'hobby_5k', minimum: 'deferred' },
+        ...extra
+      });
+
+    it("puts £1 on the 1st's invoice when the account moves onto the subscription", async () => {
+      live.set('sub_1', deferred());
+      await apply(checkout());
+      expect(invoiceItemsCreate).toHaveBeenCalledWith(
+        { customer: 'cus_1', subscription: 'sub_1', pricing: { price: 'price_minimum' } },
+        { idempotencyKey: 'bmr-minimum-sub_1' }
+      );
+      expect(pricesList).toHaveBeenCalledWith(
+        expect.objectContaining({ lookup_keys: ['bmr_api_minimum'] })
+      );
+    });
+
+    it('adds it from the activating update too, with the same key, but not once applied', async () => {
+      live.set('sub_1', deferred());
+      await apply(event('customer.subscription.updated', subscription(), 'evt_activate'));
+      expect(invoiceItemsCreate).toHaveBeenCalledTimes(1);
+      expect(invoiceItemsCreate.mock.calls[0]![1]).toEqual({ idempotencyKey: 'bmr-minimum-sub_1' });
+
+      // later events for the subscription the account is already on add nothing
+      docs.set('api_accounts/u1', { plan: 'hobby_5k', subscriptionId: 'sub_1' });
+      await apply(checkout());
+      await apply(event('customer.subscription.updated', subscription(), 'evt_later'));
+      expect(invoiceItemsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds nothing when the first month was charged at checkout, or for a stale event', async () => {
+      live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_5k', customer: 'cus_1' }));
+      await apply(checkout());
+      live.set('sub_1', deferred());
+      docs.set('api_accounts/u1', { plan: 'team_50k', subscriptionId: 'sub_new' });
+      await apply(event('customer.subscription.updated', subscription(), 'evt_stale'));
+      docs.delete('api_accounts/u1');
+      await apply(checkout());
+      expect(invoiceItemsCreate).not.toHaveBeenCalled();
+    });
+
+    it('fails the event, before recording it, when the charge cannot be added', async () => {
+      live.set('sub_1', deferred());
+      invoiceItemsCreate.mockRejectedValueOnce(new Error('stripe down'));
+      await expect(apply(checkout())).rejects.toThrow('stripe down');
+      // nothing recorded, so Stripe's redelivery tries again
+      expect(writes).toEqual([]);
+    });
+  });
+
   describe('out-of-order delivery', () => {
     it('does not revive a cancelled subscription from a late update', async () => {
       docs.set('api_accounts/u1', { plan: 'free', subscriptionId: null });
@@ -386,6 +458,49 @@ describe('applyApiBillingEvent', () => {
       live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_15k', customer: 'cus_1' }));
       await apply(checkout({ plan: 'hobby_5k' }));
       expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+    });
+
+    it('records the first month from the update that activates it, ahead of the checkout', async () => {
+      // an asynchronous payment, or the update simply arriving first
+      live.set(
+        'sub_1',
+        subscription({
+          lookupKey: 'bmr_api_hobby_5k',
+          customer: 'cus_1',
+          start_date: DEC_16,
+          metadata: { product: 'bmr_api', uid: 'u1', plan: 'hobby_5k', startPlan: 'hobby_5k' }
+        })
+      );
+      await apply(event('customer.subscription.updated', subscription(), 'evt_activate'));
+      expect(writes[0]!.data).toMatchObject({
+        plan: 'hobby_5k',
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 2580 }
+      });
+
+      // the checkout, arriving after, leaves the month alone
+      docs.set('api_accounts/u1', {
+        plan: 'hobby_5k',
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 2580 }
+      });
+      writes.length = 0;
+      await apply(checkout());
+      expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+    });
+
+    it("takes the level bought from the subscription's startPlan after a level change", async () => {
+      live.set(
+        'sub_1',
+        subscription({
+          lookupKey: 'bmr_api_hobby_15k',
+          customer: 'cus_1',
+          start_date: DEC_16,
+          metadata: { uid: 'u1', plan: 'hobby_15k', startPlan: 'hobby_5k' }
+        })
+      );
+      await apply(event('customer.subscription.updated', subscription(), 'evt_activate'));
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
     });
 
     it('does not undo a level change from a late checkout', async () => {
@@ -566,16 +681,31 @@ describe('applyApiBillingEvent', () => {
         expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 9840 } });
       });
 
-      it('never takes the allowance below zero', async () => {
+      it('ends where it started after an upgrade and its reversal arrive the wrong way round', async () => {
+        // hobby_5k -> team_250k -> hobby_5k at the same instant; the downgrade is delivered first
         docs.set('api_accounts/u1', {
-          plan: 'team_250k',
+          plan: 'hobby_5k',
           subscriptionId: 'sub_1',
-          monthlyAllowance: { '2026-12': 10 }
+          monthlyAllowance: { '2026-12': 5000 }
         });
-        await apply(
-          change({ fromPlan: 'team_250k', plan: 'hobby_5k', proratedAt: String(DEC_16) })
-        );
-        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 0 } });
+        const down = { fromPlan: 'team_250k', plan: 'hobby_5k', proratedAt: String(DEC_16) };
+        await apply({ ...change(down), id: 'evt_down' });
+        const low = (writes[0]!.data as { monthlyAllowance: Record<string, number> })
+          .monthlyAllowance['2026-12']!;
+        // below zero for now: not clamped when written, so the upgrade can bring it back
+        expect(low).toBeLessThan(0);
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': low }
+        });
+        await apply({
+          ...change({ fromPlan: 'hobby_5k', plan: 'team_250k', proratedAt: String(DEC_16) }),
+          id: 'evt_up'
+        });
+        expect(writes.filter((w) => w.op === 'set')[1]!.data).toMatchObject({
+          monthlyAllowance: { '2026-12': 5000 }
+        });
       });
 
       it.each([
