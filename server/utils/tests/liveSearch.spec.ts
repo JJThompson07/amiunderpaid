@@ -105,6 +105,30 @@ describe('liveSearch', () => {
       expect(parseLiveSearch({ title: 'x', location: 'UK' }).location).toBe('');
       expect(parseLiveSearch({}).title).toBe('');
     });
+
+    // audit C6: only allowlisted values reach a provider call or a cache key
+    it.each([
+      ['a/b/c', 'x/y', 'full-time', 'permanent'],
+      ['xyz', 'forever', 'full-time', 'permanent'],
+      ['', '', 'full-time', 'permanent'],
+      ['ALL', 'Temp', 'all', 'temp'],
+      ['part-time', 'contract', 'part-time', 'contract']
+    ])('maps jobType %j and contractType %j to %s / %s', (jobType, contractType, job, contract) => {
+      const parsed = parseLiveSearch({ title: 'Actuary', jobType, contractType });
+      expect(parsed).toMatchObject({ jobType: job, contract });
+      expect(liveCacheKey(parsed)).not.toContain('/');
+    });
+
+    it('keeps the cache key for allowed values', () => {
+      const parsed = parseLiveSearch({
+        title: ' Actuary ',
+        location: 'Leamington Spa',
+        country: 'uk',
+        jobType: 'part-time',
+        contractType: 'contract'
+      });
+      expect(liveCacheKey(parsed)).toBe('v2-gb-leamington-spa-actuary-part-time-contract');
+    });
   });
 
   describe('fetchLiveSearch', () => {

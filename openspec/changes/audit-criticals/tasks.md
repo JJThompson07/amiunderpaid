@@ -28,10 +28,10 @@
 
 ## 3. C6 — live search allowlist
 
-- [ ] 3.1 In `server/utils/liveSearch.ts` `parseLiveSearch`, map `jobType` into `{full-time, part-time, all}` and `contractType` into `{permanent, contract, temp, all}`, falling back to `full-time` / `permanent`.
+- [x] 3.1 In `server/utils/liveSearch.ts` `parseLiveSearch`, map `jobType` into `{full-time, part-time, all}` and `contractType` into `{permanent, contract, temp, all}`, falling back to `full-time` / `permanent`.
   - Test in `server/utils/tests/liveSearch.spec.ts`: `a/b/c`, `xyz` and mixed case fall back, allowed values keep today's cache key, and no key contains `/`.
   - Grep every `parseLiveSearch` caller (`server/api/market-data/jobs.ts`, `server/api/market-data/salary.ts`, and any other) and confirm none bypasses it.
-- [ ] 3.2 Remove the C6 entry from `BACKLOG.md` (~31).
+- [x] 3.2 Remove the C6 entry from `BACKLOG.md` (~31).
 
 ## 4. C3 — Storage deny-all
 
