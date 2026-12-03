@@ -54,9 +54,15 @@
           :regional-basis="regionalBasis" />
       </div>
 
-      <!-- 4. Market Data (live listings distribution + Government benchmark) -->
-      <div class="flex flex-col md:flex-row gap-6 w-full">
-        <div v-if="hasJobsData" class="flex flex-col flex-1 min-w-0 gap-3 market-section">
+      <!-- 4. Market Data (live listings distribution + Government benchmark). From md up the cards
+           sit on one grid whose five rows (header, info, figures, verdict, footer) each card
+           shares through subgrid, so the two variance boxes line up whatever the live card shows
+           above its figures. -->
+      <div
+        class="flex flex-col gap-6 w-full md:grid md:grid-flow-col md:auto-cols-fr md:grid-rows-[auto_auto_auto_auto_1fr] md:gap-y-0">
+        <div
+          v-if="hasJobsData"
+          class="flex flex-col flex-1 min-w-0 gap-3 market-section md:row-span-5 md:grid md:grid-rows-subgrid">
           <LazySectionMarketComparison
             class="flex-1"
             :buckets="histogramBuckets"
@@ -79,7 +85,7 @@
 
         <div
           v-if="hasGovernmentData && !showUserSelection"
-          class="flex flex-col flex-1 min-w-0 gap-3 government-section relative">
+          class="flex flex-col flex-1 min-w-0 gap-3 government-section relative md:row-span-5 md:grid md:grid-rows-subgrid">
           <LazySectionGovernmentComparison
             class="overflow-hidden flex-1"
             :is-fallback="!hasJobsData"
@@ -102,7 +108,7 @@
 
         <div
           v-if="(hasJobsData && !hasGovernmentData && !resolving && !pending) || showUserSelection"
-          class="flex flex-col flex-1 min-w-0 gap-3 relative">
+          class="flex flex-col flex-1 min-w-0 gap-3 relative md:row-span-5">
           <LazySectionGovernmentUserSelection
             class="flex-1 w-full"
             :industry="industry"

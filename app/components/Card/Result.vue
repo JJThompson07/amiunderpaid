@@ -1,6 +1,6 @@
 <template>
   <div
-    class="card-result p-6 border shadow-sm rounded-3xl flex flex-col gap-3 flex-1 justify-between items-center relative select-none"
+    class="card-result p-6 border shadow-sm rounded-3xl flex flex-col gap-3 flex-1 justify-between items-center relative select-none md:row-span-5 md:grid md:grid-rows-subgrid md:items-start md:justify-normal"
     :class="{ 'overflow-hidden': overflowHidden, [cardClasses]: true }">
     <section class="card-result--header flex items-center gap-2 justify-between w-full">
       <div class="flex flex-row gap-3 items-center">
@@ -61,7 +61,8 @@
     <section class="card-result--verdict w-full flex-1">
       <slot name="verdict" />
     </section>
-    <section v-if="$slots.footer" class="card-result--footer w-full">
+    <!-- md:self-end keeps the footer at the bottom of the shared last row (see the results page) -->
+    <section v-if="$slots.footer" class="card-result--footer w-full md:self-end">
       <slot name="footer" />
     </section>
   </div>
