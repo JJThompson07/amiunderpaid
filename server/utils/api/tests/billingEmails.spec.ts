@@ -466,6 +466,21 @@ describe('sendPlanChangeEmail', () => {
     expect(message.text).toContain('December now includes 10,160 requests.');
   });
 
+  it("doesn't read the account or Stripe again for an email already sent", async () => {
+    docs.set('api_billing_emails/plan-evt_up', { kind: 'plan' });
+    await expect(
+      sendPlanChangeEmail(deps(), levelEvent('hobby_5k', 'hobby_15k', DEC_16), { retrieve })
+    ).resolves.toBe('already-sent');
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the upgrade invoice's address", async () => {
+    userEmail.mockResolvedValue(null);
+    await sendPlanChangeEmail(deps(), levelEvent('hobby_5k', 'hobby_15k', DEC_16), { retrieve });
+    expect(send.mock.calls[0]![0].to).toBe('billing@example.com');
+  });
+
   it('reads an expanded latest invoice by its id', async () => {
     await sendPlanChangeEmail(
       deps(),

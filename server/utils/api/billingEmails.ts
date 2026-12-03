@@ -360,19 +360,26 @@ export const sendPlanChangeEmail = async (
   if (!change || !uid) {
     return null;
   }
+  const identity = `plan-${event.id}`;
+  // a redelivered event that already sent its email needs neither the account nor Stripe
+  if ((await deps.db.collection(BILLING_EMAILS_COLLECTION).doc(identity).get()).exists) {
+    return 'already-sent';
+  }
   const account = (await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get()).data();
   const latest = subscription.latest_invoice;
   const latestId = typeof latest === 'string' ? latest : (latest?.id ?? null);
   let chargeInvoice: ChargeInvoice | null = null;
+  let fallbackEmail: string | null = null;
   if (change.charged > 0 && !change.deferred && latestId) {
     const invoice = await invoices.retrieve(latestId);
     chargeInvoice = { amountPaid: invoice.amount_paid, url: invoice.hosted_invoice_url ?? null };
+    fallbackEmail = invoice.customer_email ?? null;
   }
   return sendBillingEmail(
     deps,
-    `plan-${event.id}`,
+    identity,
     uid,
-    null,
+    fallbackEmail,
     renderPlanChange(change, includedAfter(account, change), chargeInvoice)
   );
 };
