@@ -82,7 +82,7 @@ const fakeDb = (
     doc: (id) => {
       current = id;
       return {
-        get: async () => ({ exists: groups[id] !== null, data: () => groups[id] ?? undefined }),
+        get: async () => ({ exists: Boolean(groups[id]), data: () => groups[id] ?? undefined }),
         update
       };
     },
