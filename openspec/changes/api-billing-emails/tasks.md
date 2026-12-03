@@ -64,10 +64,10 @@
 
 ## 6. Verification
 
-- [ ] 6.1 `pnpm test:verify` passes, with ≥80% per-file coverage on `billingEmails.ts` and the files it changes.
+- [x] 6.1 `pnpm test:verify` passes, with ≥80% per-file coverage on `billingEmails.ts` and the files it changes.
 - [x] 6.2 (Done 2026-12-03: all five rendered and checked in Chrome; test copies sent to support@amiunderpaid.com from billing@benchmarkmyrole.com, user-approved.) Render each email to HTML files in the scratchpad from the spec scenarios, and check them in a browser (logo, colours, line table, links).
 - [x] 6.4 Review fixes (agy-pr-review run 1): a zero-charge level change has its own wording; no plan change email for an ignored event, including on redelivery; only auth/user-not-found means no address (other Auth errors retry); the plan change email checks its marker before reading Stripe and falls back to the invoice's address.
-- [ ] 6.3 Run `agy-pr-review -p -b feature/benchmarkmyrole-api`, report the output and wait for the user. Then archive the change and sync the spec in the PR.
+- [x] 6.3 Run `agy-pr-review -p -b feature/benchmarkmyrole-api`, report the output and wait for the user. Then archive the change and sync the spec in the PR.
 
 ## 7. Documentation
 
