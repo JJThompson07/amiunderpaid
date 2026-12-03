@@ -4,7 +4,8 @@ import type { H3Event } from 'h3';
 type WebhookHandler = (event: H3Event) => Promise<{ received: boolean }>;
 
 vi.stubGlobal('defineEventHandler', (fn: WebhookHandler) => fn);
-const config: { stripeSecretKey?: string; stripeWebhookSecret?: string } = {};
+const config: { stripeSecretKey?: string; stripeWebhookSecret?: string; resendApiKey?: string } =
+  {};
 vi.stubGlobal('useRuntimeConfig', () => config);
 let rawBody: string | undefined;
 let signature: string | undefined;
@@ -16,13 +17,31 @@ vi.stubGlobal(
     Object.assign(new Error(err.message ?? err.statusMessage), { statusCode: err.statusCode })
 );
 
-const { mockConstructEvent, mockGetFirestore, mockApplyApiBillingEvent, mockReportEndedMonth } =
-  vi.hoisted(() => ({
-    mockConstructEvent: vi.fn(),
-    mockGetFirestore: vi.fn(() => ({ collection: vi.fn() })),
-    mockApplyApiBillingEvent: vi.fn(),
-    mockReportEndedMonth: vi.fn()
-  }));
+const {
+  mockConstructEvent,
+  mockGetFirestore,
+  mockApplyApiBillingEvent,
+  mockReportEndedMonth,
+  mockSendInvoiceEmail,
+  mockSendPlanChangeEmail,
+  mockResendSender
+} = vi.hoisted(() => ({
+  mockConstructEvent: vi.fn(),
+  mockGetFirestore: vi.fn(() => ({ collection: vi.fn() })),
+  mockApplyApiBillingEvent: vi.fn(),
+  mockReportEndedMonth: vi.fn(),
+  mockSendInvoiceEmail: vi.fn(),
+  mockSendPlanChangeEmail: vi.fn(),
+  mockResendSender: vi.fn(() => null)
+}));
+
+// What each email says and how it's sent once is tested in server/utils/api/tests/billingEmails.spec.ts
+vi.mock('~~/server/utils/api/billingEmails', () => ({
+  firebaseUserEmail: vi.fn(),
+  resendSender: mockResendSender,
+  sendInvoiceEmail: mockSendInvoiceEmail,
+  sendPlanChangeEmail: mockSendPlanChangeEmail
+}));
 
 vi.mock('~~/server/utils/api/reportUsage', () => ({ reportEndedMonth: mockReportEndedMonth }));
 vi.mock('~~/server/utils/api/redis', () => ({ getRedis: (): null => null }));
@@ -30,6 +49,7 @@ vi.mock('~~/server/utils/api/redis', () => ({ getRedis: (): null => null }));
 vi.mock('stripe', () => ({
   default: class Stripe {
     webhooks = { constructEvent: mockConstructEvent };
+    invoices = { retrieve: vi.fn() };
   }
 }));
 
@@ -196,5 +216,101 @@ describe('Stripe webhook', () => {
       expect(error).toHaveBeenCalledWith(expect.any(String), 'a string');
       error.mockRestore();
     });
+  });
+
+  describe('billing emails', () => {
+    const apiInvoice = {
+      id: 'in_1',
+      parent: { subscription_details: { metadata: { product: 'bmr_api', uid: 'u1' } } }
+    };
+
+    it.each(['invoice.paid', 'invoice.payment_failed'])(
+      'sends the email for an API %s event, without touching the account',
+      async (type) => {
+        mockConstructEvent.mockReturnValue({ id: 'evt_in', type, data: { object: apiInvoice } });
+        config.resendApiKey = 're_123';
+        await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+        expect(mockSendInvoiceEmail).toHaveBeenCalledWith(
+          { db: expect.anything(), send: null, userEmail: expect.any(Function), now: Date.now },
+          type,
+          apiInvoice
+        );
+        expect(mockResendSender).toHaveBeenCalledWith('re_123');
+        expect(mockApplyApiBillingEvent).not.toHaveBeenCalled();
+      }
+    );
+
+    it('sends the plan change email after a subscription update is applied', async () => {
+      const order: string[] = [];
+      mockApplyApiBillingEvent.mockImplementation(async () => void order.push('apply'));
+      mockSendPlanChangeEmail.mockImplementation(async () => void order.push('email'));
+      const stripeEvent = {
+        id: 'evt_up',
+        type: 'customer.subscription.updated',
+        data: { object: { id: 'sub_api', metadata: { product: 'bmr_api' } } }
+      };
+      mockConstructEvent.mockReturnValue(stripeEvent);
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+      expect(order).toEqual(['apply', 'email']);
+      expect(mockSendPlanChangeEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ db: expect.anything() }),
+        stripeEvent,
+        expect.objectContaining({ retrieve: expect.any(Function) })
+      );
+    });
+
+    it.each([
+      ['ignored', 0],
+      ['duplicate', 1]
+    ])('after an %s subscription update, sends %i plan change emails', async (outcome, sends) => {
+      mockApplyApiBillingEvent.mockResolvedValue(outcome);
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_up',
+        type: 'customer.subscription.updated',
+        data: { object: { id: 'sub_old', metadata: { product: 'bmr_api', uid: 'u1' } } }
+      });
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+      expect(mockSendPlanChangeEmail).toHaveBeenCalledTimes(sends);
+    });
+
+    it.each(['customer.subscription.deleted', 'checkout.session.completed'])(
+      'sends no plan change email for %s',
+      async (type) => {
+        mockApplyApiBillingEvent.mockResolvedValue('applied');
+        mockConstructEvent.mockReturnValue({
+          id: 'evt_api',
+          type,
+          data: { object: { id: 'x', metadata: { product: 'bmr_api' } } }
+        });
+        await handler({} as H3Event);
+        expect(mockSendPlanChangeEmail).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      ['an invoice email', 'invoice.paid', mockSendInvoiceEmail, apiInvoice],
+      [
+        'a plan change email',
+        'customer.subscription.updated',
+        mockSendPlanChangeEmail,
+        { id: 'sub_api', metadata: { product: 'bmr_api' } }
+      ]
+    ])(
+      'answers an opaque 503 when %s fails, so Stripe redelivers it',
+      async (_label, type, send, object) => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        mockApplyApiBillingEvent.mockResolvedValue('applied');
+        mockConstructEvent.mockReturnValue({ id: 'evt_x', type, data: { object } });
+        send.mockRejectedValueOnce(new Error('resend down'));
+        await expect(handler({} as H3Event)).rejects.toMatchObject({
+          statusCode: 503,
+          message: 'Temporarily unavailable.'
+        });
+        send.mockRejectedValueOnce('a string');
+        await expect(handler({} as H3Event)).rejects.toMatchObject({ statusCode: 503 });
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('redeliver'), 'resend down');
+        error.mockRestore();
+      }
+    );
   });
 });

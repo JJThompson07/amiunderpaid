@@ -23,6 +23,8 @@ const {
   findPortalConfiguration,
   getStripe,
   isApiBillingEvent,
+  isApiInvoiceEvent,
+  levelChangeOf,
   levelFromLookupKey,
   priceIdsByLookupKey,
   resetBilling
@@ -97,6 +99,65 @@ const subscription = (
 };
 
 // A subscription's items with both periods ending at `end` (seconds)
+describe('isApiInvoiceEvent', () => {
+  const invoice = (metadata: Record<string, string> | null): unknown => ({
+    id: 'in_1',
+    parent: metadata === null ? null : { subscription_details: { metadata } }
+  });
+  it.each([
+    ['invoice.paid', invoice({ product: 'bmr_api', uid: 'u1' }), true],
+    ['invoice.payment_failed', invoice({ product: 'bmr_api', uid: 'u1' }), true],
+    ['invoice.paid', invoice({ userId: 'u1' }), false],
+    ['invoice.paid', invoice(null), false],
+    // the metadata lives on the invoice's subscription details, not the invoice itself
+    ['invoice.paid', { id: 'in_1', metadata: { product: 'bmr_api' } }, false],
+    ['customer.subscription.updated', invoice({ product: 'bmr_api' }), false]
+  ])('%s with %o → %s', (type, object, expected) => {
+    expect(isApiInvoiceEvent(event(type, object) as unknown as Stripe.Event)).toBe(expected);
+  });
+});
+
+describe('levelChangeOf', () => {
+  const lookup = (level: string): unknown => ({ price: { lookup_key: `bmr_api_${level}` } });
+  const levelEvent = (from: string, to: string, at: number, previous = from): Stripe.Event =>
+    event(
+      'customer.subscription.updated',
+      {
+        metadata: { fromPlan: from, plan: to, proratedAt: String(at) },
+        items: { data: [lookup(to), { price: { lookup_key: 'bmr_api_overage' } }] }
+      },
+      'evt_1',
+      { previous_attributes: { items: { data: [lookup(previous)] } } }
+    ) as unknown as Stripe.Event;
+  const DEC_30 = Date.UTC(2026, 11, 30) / 1000;
+
+  it.each([
+    ['an upgrade charged at once', 'hobby_5k', 'hobby_15k', DEC_16, 258, false],
+    ['an upgrade under the minimum', 'hobby_15k', 'hobby_30k', DEC_30, 100, true],
+    ['a downgrade', 'hobby_15k', 'hobby_5k', DEC_16, -258, false]
+  ])('describes %s', (_label, from, to, at, charged, deferred) => {
+    expect(levelChangeOf(levelEvent(from, to, at))).toEqual({
+      fromPlan: from,
+      plan: to,
+      at: at * 1000,
+      charged,
+      deferred
+    });
+  });
+
+  it('is null for a renewal, another event type, or a change the items contradict', () => {
+    expect(levelChangeOf(levelEvent('hobby_5k', 'hobby_5k', DEC_16))).toBeNull();
+    expect(
+      levelChangeOf({
+        ...levelEvent('hobby_5k', 'hobby_15k', DEC_16),
+        type: 'customer.subscription.deleted'
+      } as Stripe.Event)
+    ).toBeNull();
+    // stale metadata from an earlier change: the base item didn't move from fromPlan
+    expect(levelChangeOf(levelEvent('hobby_5k', 'hobby_15k', DEC_16, 'team_50k'))).toBeNull();
+  });
+});
+
 const periodItems = (end: number): unknown => ({
   data: [
     { id: 'si_overage', price: { lookup_key: 'bmr_api_overage' }, current_period_end: end },
@@ -787,6 +848,15 @@ describe('applyApiBillingEvent', () => {
       expect(await apply(event('customer.subscription.deleted', subscription()))).toBe('ignored');
       expect(writes).toHaveLength(1);
       expect(writes[0]!.op).toBe('create');
+    });
+
+    it('still reports an ignored event as ignored when Stripe redelivers it', async () => {
+      docs.set('api_accounts/u1', { plan: 'team_50k', subscriptionId: 'sub_new' });
+      live.set('sub_1', subscription({ status: 'canceled' }));
+      const stale = event('customer.subscription.deleted', subscription());
+      expect(await apply(stale)).toBe('ignored');
+      docs.set(writes[0]!.path, writes[0]!.data as Record<string, unknown>);
+      expect(await apply(stale)).toBe('ignored');
     });
 
     it('ignores an active subscription with no recognisable base item', async () => {
