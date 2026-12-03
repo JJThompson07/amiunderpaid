@@ -80,7 +80,7 @@ export default defineEventHandler(async (event) => {
   // territory product) is acknowledged so Stripe stops retrying it.
   if (isApiBillingEvent(stripeEvent)) {
     const db = getFirestore();
-    await applyApiBillingEvent(stripeEvent as Stripe.Event & ApiBillingEvent, {
+    const outcome = await applyApiBillingEvent(stripeEvent as Stripe.Event & ApiBillingEvent, {
       db,
       client: stripe
     });
@@ -101,8 +101,10 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // a level change gets its confirmation once the month's new allowance is recorded
-    if (stripeEvent.type === 'customer.subscription.updated') {
+    // a level change gets its confirmation once the month's new allowance is recorded. Not for an
+    // event the account ignored (a stale subscription's); a duplicate still sends, since a 503
+    // retry of an applied event arrives as one
+    if (outcome !== 'ignored' && stripeEvent.type === 'customer.subscription.updated') {
       await sendOrRetry(() => sendPlanChangeEmail(emailDeps(), stripeEvent, stripe.invoices));
     }
   }

@@ -850,6 +850,15 @@ describe('applyApiBillingEvent', () => {
       expect(writes[0]!.op).toBe('create');
     });
 
+    it('still reports an ignored event as ignored when Stripe redelivers it', async () => {
+      docs.set('api_accounts/u1', { plan: 'team_50k', subscriptionId: 'sub_new' });
+      live.set('sub_1', subscription({ status: 'canceled' }));
+      const stale = event('customer.subscription.deleted', subscription());
+      expect(await apply(stale)).toBe('ignored');
+      docs.set(writes[0]!.path, writes[0]!.data as Record<string, unknown>);
+      expect(await apply(stale)).toBe('ignored');
+    });
+
     it('ignores an active subscription with no recognisable base item', async () => {
       live.set('sub_1', subscription({ lookupKey: 'bmr_api_free' }));
       expect(await apply(updated())).toBe('ignored');

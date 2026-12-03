@@ -259,6 +259,20 @@ describe('Stripe webhook', () => {
       );
     });
 
+    it.each([
+      ['ignored', 0],
+      ['duplicate', 1]
+    ])('after an %s subscription update, sends %i plan change emails', async (outcome, sends) => {
+      mockApplyApiBillingEvent.mockResolvedValue(outcome);
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_up',
+        type: 'customer.subscription.updated',
+        data: { object: { id: 'sub_old', metadata: { product: 'bmr_api', uid: 'u1' } } }
+      });
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+      expect(mockSendPlanChangeEmail).toHaveBeenCalledTimes(sends);
+    });
+
     it.each(['customer.subscription.deleted', 'checkout.session.completed'])(
       'sends no plan change email for %s',
       async (type) => {

@@ -355,8 +355,11 @@ export const applyApiBillingEvent = async (
   }
 
   const outcome = await db.runTransaction(async (tx) => {
-    if ((await tx.get(seen)).exists) {
-      return 'duplicate' as const;
+    const previous = await tx.get(seen);
+    if (previous.exists) {
+      // a redelivery keeps its first outcome: an event ignored then is still ignored, so what
+      // follows it in the webhook (the plan change email) doesn't act on it either
+      return previous.data()?.ignored === true ? ('ignored' as const) : ('duplicate' as const);
     }
     const record = { type: event.type, processedAt: new Date().toISOString() };
     const accountRef = uid ? db.collection(API_ACCOUNTS_COLLECTION).doc(uid) : null;
