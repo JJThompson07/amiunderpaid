@@ -35,8 +35,8 @@
 
 ## 4. C3 — Storage deny-all
 
-- [ ] 4.1 Replace `storage.rules` with deny-all on `/{allPaths=**}`.
-- [ ] 4.2 Add `"storage": { "rules": "storage.rules" }` and a `storage` emulator port to `firebase.json`. Add `tests/storage.spec.ts` with `@firebase/rules-unit-testing` (already a dependency; confirm in `package.json`):
+- [x] 4.1 Replace `storage.rules` with deny-all on `/{allPaths=**}`.
+- [x] 4.2 Add `"storage": { "rules": "storage.rules" }` and a `storage` emulator port to `firebase.json`. Add `tests/storage.spec.ts` with `@firebase/rules-unit-testing` (already a dependency; confirm in `package.json`):
   - a signed-in owner write to `recruiter_logos/<uid>/x.png` is denied;
   - an anonymous read is denied.
   - Run it through `pnpm test:rules`, extending that script and `vitest.rules.config.ts` to include it.
