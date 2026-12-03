@@ -20,14 +20,12 @@ const mockNavigateTo = vi.fn();
 const mockUseCookie = vi.fn(() => ({ value: null }));
 const mockUseFirebaseAuth = vi.fn((): { currentUser: object } | null => ({ currentUser: {} })); // valid auth object
 const mockUseI18n = vi.fn(() => ({ t: (key: string): string => key }));
-const mockUseRuntimeConfig = vi.fn(() => ({ public: { adminAccessKey: 'valid-key' } }));
 const mockRef = vi.fn(<T>(val: T) => ({ value: val }));
 
 vi.stubGlobal('navigateTo', mockNavigateTo);
 vi.stubGlobal('useCookie', mockUseCookie);
 vi.stubGlobal('useFirebaseAuth', mockUseFirebaseAuth);
 vi.stubGlobal('useI18n', mockUseI18n);
-vi.stubGlobal('useRuntimeConfig', mockUseRuntimeConfig);
 vi.stubGlobal('ref', mockRef);
 
 describe('useAdminAuth', () => {
@@ -35,17 +33,17 @@ describe('useAdminAuth', () => {
     vi.clearAllMocks();
   });
 
-  it('fails to login with invalid access key', async () => {
-    const { login, error } = useAdminAuth();
-    const result = await login('email', 'password', 'invalid-key');
-    expect(result).toBe(false);
-    expect(error.value).toBe('auth.errors.invalid_access_key');
+  it('signs in with only an email and password (audit C4: no access key)', async () => {
+    vi.mocked(signInWithEmailAndPassword).mockResolvedValueOnce({} as unknown as UserCredential);
+    const { login } = useAdminAuth();
+    expect(login.length).toBe(2);
+    expect(await login('email', 'password')).toBe(true);
   });
 
   it('fails to login when auth service is not ready', async () => {
     mockUseFirebaseAuth.mockReturnValueOnce(null);
     const { login, error } = useAdminAuth();
-    const result = await login('email', 'password', 'valid-key');
+    const result = await login('email', 'password');
     expect(result).toBe(false);
     expect(error.value).toBe('auth.errors.service_not_ready');
   });
@@ -53,7 +51,7 @@ describe('useAdminAuth', () => {
   it('successfully logs in with valid credentials', async () => {
     vi.mocked(signInWithEmailAndPassword).mockResolvedValueOnce({} as unknown as UserCredential);
     const { login, error } = useAdminAuth();
-    const result = await login('email', 'password', 'valid-key');
+    const result = await login('email', 'password');
     expect(result).toBe(true);
     expect(error.value).toBe('');
     expect(signInWithEmailAndPassword).toHaveBeenCalledWith(expect.anything(), 'email', 'password');
@@ -64,7 +62,7 @@ describe('useAdminAuth', () => {
       code: 'auth/invalid-credential'
     });
     const { login, error } = useAdminAuth();
-    const result = await login('email', 'password', 'valid-key');
+    const result = await login('email', 'password');
     expect(result).toBe(false);
     expect(error.value).toBe('auth.errors.invalid_credentials');
   });
@@ -72,7 +70,7 @@ describe('useAdminAuth', () => {
   it('handles auth/too-many-requests error', async () => {
     vi.mocked(signInWithEmailAndPassword).mockRejectedValueOnce({ code: 'auth/too-many-requests' });
     const { login, error } = useAdminAuth();
-    const result = await login('email', 'password', 'valid-key');
+    const result = await login('email', 'password');
     expect(result).toBe(false);
     expect(error.value).toBe('auth.errors.too_many_requests');
   });
@@ -80,7 +78,7 @@ describe('useAdminAuth', () => {
   it('handles unknown error', async () => {
     vi.mocked(signInWithEmailAndPassword).mockRejectedValueOnce({ code: 'auth/unknown-error' });
     const { login, error } = useAdminAuth();
-    const result = await login('email', 'password', 'valid-key');
+    const result = await login('email', 'password');
     expect(result).toBe(false);
     expect(error.value).toBe('auth.errors.unexpected_signin_error');
   });

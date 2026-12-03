@@ -220,7 +220,6 @@ export default defineNuxtConfig({
 
     public: {
       firebaseProjectId,
-      adminAccessKey: process.env.NUXT_ADMIN_ACCESS_KEY,
       gtagId: 'G-EZQYZSSRW1',
       stripePublicKey: process.env.NUXT_PUBLIC_STRIPE_KEY,
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://amiunderpaid.co.uk'

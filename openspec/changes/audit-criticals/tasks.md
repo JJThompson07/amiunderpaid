@@ -41,18 +41,18 @@
   - an anonymous read is denied.
   - Run it through `pnpm test:rules`, extending that script and `vitest.rules.config.ts` to include it.
 - [ ] 4.3 Change `package.json` `deploy:rules` to `--only firestore:rules,storage`, using the outcome of 1.1. Confirm `.github/workflows/ci.yml`'s `deploy-rules` job needs no other change.
-- [ ] 4.4 Replace the recruiter-logo note in any docs that mention it (`grep -rn recruiter_logos --exclude-dir=node_modules` outside `openspec/changes/archive`).
+- [x] 4.4 Replace the recruiter-logo note in any docs that mention it (`grep -rn recruiter_logos --exclude-dir=node_modules` outside `openspec/changes/archive`).
 
 ## 5. C4 — remove the admin access key
 
-- [ ] 5.1 Remove the access key:
+- [x] 5.1 Remove the access key:
   - remove `adminAccessKey` from `runtimeConfig.public` in `nuxt.config.ts`;
   - remove `NUXT_ADMIN_ACCESS_KEY` from `.env.example`;
   - remove the `accessKey` parameter and check from `app/composables/useAdminAuth.ts`, updating `app/composables/tests/useAdminAuth.spec.ts`;
   - remove the access-key field from `app/pages/admin/login.vue`.
-- [ ] 5.2 Remove now-unused i18n keys (e.g. `auth.errors.invalid_access_key`, and any access-key label) from both locales, then confirm with grep that nothing references them.
-- [ ] 5.3 Add a unit test asserting `nuxt.config.ts`'s `runtimeConfig.public` has no `adminAccessKey`, and no key that looks like a secret (`/key|secret|token|password/i` other than the existing public Firebase/Algolia search keys, listed explicitly).
-- [ ] 5.4 Log "Admin TOTP 2FA" in `BACKLOG.md` as the agreed follow-up proposal:
+- [x] 5.2 Remove now-unused i18n keys (e.g. `auth.errors.invalid_access_key`, and any access-key label) from both locales, then confirm with grep that nothing references them.
+- [x] 5.3 Add a unit test asserting `nuxt.config.ts`'s `runtimeConfig.public` has no `adminAccessKey`, and no key that looks like a secret (`/key|secret|token|password/i` other than the existing public Firebase/Algolia search keys, listed explicitly).
+- [x] 5.4 Log "Admin TOTP 2FA" in `BACKLOG.md` as the agreed follow-up proposal:
   - needs Identity Platform verified on the Firebase project;
   - needs an enrolment screen;
   - `verifyAdmin` would require `firebase.sign_in_second_factor`.
