@@ -13,6 +13,7 @@
 2. **Final overage in the draft hour.** A test-clock subscription with `cancel_at_period_end` was advanced past its period end. It was `canceled`, and its final `subscription_cycle` invoice was a draft. A meter event sent then, timestamped one minute before the period end, was accepted and appeared on that invoice when it finalised ("5 × BenchmarkMyRole API overage"). Meter event timestamps can't be in the future.
 3. Two days of Hobby 5k prorated to 33p, which is why the £1 minimum matters.
 4. **What `previous_attributes` holds** (test clock, after the first review). A level change sends `items` (the base item on the old level) and `metadata`. A renewal on the 1st also sends `items`, because each item's period moves on, but its base item is still on the current level and the metadata is unchanged. A deleted subscription's base item keeps `current_period_end` at exactly 00:00 on the 1st.
+5. **Deferring the minimum** (test clock, 2026-12-03, after the user asked for the £1 to be charged on the 1st). Checkout accepts `proration_behavior: 'none'` with the anchor once it has no one-time line (total £0). A subscription created that way is `active` with no invoice at all. A pending invoice item on it, and an upgrade with `proration_behavior: 'none'` plus `add_invoice_items`, both create no invoice at the time and land on the 1st's `subscription_cycle` invoice with the month (£10 + £1 + £1, paid). A subscription cancelled at period end before the 1st still pays the pending £1 on its final invoice.
 
 ## Goals / Non-Goals
 
@@ -31,20 +32,22 @@
 
 ## Decisions
 
-**D1. Anchor every subscription to the next 1st, and let Stripe prorate.** Checkout passes `subscription_data.billing_cycle_anchor` (the next 00:00 UTC on the 1st) with `proration_behavior: 'create_prorations'`. When the pro-rata base charge would be under £1, Checkout adds a one-off line for the difference: `price_data`, GBP, on the base product, described as "Minimum first charge". The amount comes from `proRata` (D3) at session creation, so the customer sees it before paying.
+**D1. Anchor every subscription to the next 1st, and let Stripe prorate.** Checkout passes `subscription_data.billing_cycle_anchor` (the next 00:00 UTC on the 1st) with `proration_behavior: 'create_prorations'`. When the pro-rata charge would be under £1, it passes `proration_behavior: 'none'` instead, so nothing is charged now, and marks the subscription `minimum: deferred`. When the account first moves onto that subscription (D2), the webhook adds a pending invoice item for the `bmr_api_minimum` price (£1, one-off, its own product "BenchmarkMyRole API minimum charge", created by the setup script), which lands on the 1st's invoice (pre-flight 5). It's added before the event is recorded, so a failure is retried, under the idempotency key `bmr-minimum-<subscription>`, so the checkout and the activating update can't both add it. The subscription metadata also carries `startPlan`, which a level change (rewriting `plan`) leaves alone.
+
+A session expires an hour on, or a minute before its anchor if that's sooner. Stripe's shortest expiry is 30 minutes, so in a month's last 35 minutes checkout anchors to the following 1st instead: Stripe charges the minutes left and the whole next month together (at least £1), and nothing is deferred. That month's allowance is still the minimum's 1,000+ requests, a little generous for a few minutes.
 
 - _Alternative:_ charge our own computed amount with `proration_behavior: 'none'`. Stripe rejects it (pre-flight 1).
 - _Alternative:_ keep anniversary billing and count usage per billing period. It's a much larger change (metering keys, quota, fallback docs, reporting), and the user preferred billing on the 1st.
 
 **D2. A month's allowance is recorded once per change, from the share of the month that was paid for.** `monthlyAllowance[YYYY-MM]` on `api_accounts/{uid}` becomes authoritative. It's written:
 
-- **at checkout completion (webhook):** `floor(included × charged ÷ price)`, where `charged = max(£1, proRata(price, startedAt))` in pence;
+- **when the account first moves onto the subscription (webhook):** `floor(included × charged ÷ price)`, where `charged = max(£1, proRata(price, startedAt))` in pence, on the level bought (`startPlan`). That's whichever of `checkout.session.completed` and the activating `customer.subscription.updated` arrives first; an asynchronous payment only sends the update. A later event for the same subscription leaves the month alone;
 - **at a level change (webhook):** the existing value ± `floor(|Δincluded| × charged ÷ |Δprice|)`, with the upgrade's charge also subject to the £1 minimum;
 - **by the hourly run** for a month that has no entry yet: the level's full allowance (a renewal month).
 
 A level change writes `fromPlan` and `proratedAt` into that update's own subscription metadata. The webhook reads them from the event's snapshot (`event.data.object`), not from the live subscription, so two changes made close together each move the allowance by their own share. An event counts as a level change only when the base level in `previous_attributes.items` is `fromPlan` and the snapshot's base level is `plan`: a renewal also carries `items` and the last change's metadata, but its base level hasn't moved (pre-flight 4). `stripe_events` stops a redelivered change applying twice.
 
-The first month's allowance comes from the level bought at checkout (the session's `plan` metadata). A checkout event that arrives after the subscription was already applied and its month recorded (a level change got there first) leaves that month alone. A level change in a month with nothing recorded starts from the first month's share when the subscription started that month, otherwise from a full month.
+A level change in a month with nothing recorded starts from the first month's share when the subscription started that month, otherwise from a full month. Its result is stored unclamped: changes can arrive out of order, so an upgrade and its reversal delivered the wrong way round pass through a negative figure and end where they started. The hourly report and the usage endpoint clamp at 0 when they read it.
 
 The hourly run no longer overwrites an existing entry. Both webhook writes happen in the same transaction that applies the event, so a redelivered event (already guarded by `stripe_events`) can't apply its share twice.
 
@@ -60,7 +63,7 @@ The hourly run no longer overwrites an existing entry. Both webhook writes happe
 
 Level changes pass `proration_date: at` to Stripe, so Stripe and the allowance use the same instant. Checkout can't fix the instant. Its allowance uses the subscription's `start_date`, which is the instant Stripe prorated from.
 
-**D4. The upgrade minimum is a one-off invoice item on the same invoice.** When the pro-rata difference is under £1, `change-level` passes `add_invoice_items` with a `price_data` line for the shortfall. Because of `always_invoice`, it's paid with the upgrade, or the upgrade fails with 402 as today. A downgrade has no minimum: it's a credit.
+**D4. An upgrade under the minimum is charged £1 on the 1st.** When the pro-rata difference is under £1, `change-level` skips the proration (`proration_behavior: 'none'`) and passes `add_invoice_items` with the `bmr_api_minimum` price, which goes on the 1st's invoice (pre-flight 5). Otherwise the upgrade is invoiced now with `always_invoice`, and fails with 402 on a declined card as today. A downgrade has no minimum: it's a credit.
 
 **D5. Report the final overage on deletion, then downgrade.** When an event moves a paid account to free:
 
@@ -69,7 +72,7 @@ Level changes pass `proration_date: at` to Stripe, so Stripe and the allowance u
 
 A failure is logged and doesn't fail the webhook, because the downgrade has already happened and Stripe would redeliver to an idempotent no-op. A failed send releases its own claim and keeps the pending figure, so the :05 run, inside the draft hour, re-sends the same identifier at once instead of waiting out the 10-minute claim. `reportUsage` also selects accounts whose `endedMonth` is the previous month during the 48-hour tail and reports it, which is the retry. After the tail it clears `endedPlan` and `endedMonth`. The identifiers are unchanged (`${uid}-${month}-${cumulative}`), so the webhook send and an hourly send can't double-bill.
 
-**D6. Copy and the dashboard.** The pricing page and the dashboard's plan card say "Billed on the 1st of each month. Your first month is charged pro rata (minimum £1)." from `i18n/locales/{en-GB,en-US}/developers.json`. `GET /api/developer/usage` returns the month's recorded allowance as `included` (falling back to the level's), so a first part-month shows 7,740, not 15,000.
+**D6. Copy and the dashboard.** The pricing page, the dashboard's upgrade cards and its level-change form say that plans are billed on the 1st, that a first part-month is pro rata, and that a charge under £1 waits for the 1st as £1, from `i18n/locales/{en-GB,en-US}/developers.json`. `GET /api/developer/usage` returns the month's recorded allowance as `included` (falling back to the level's), so a first part-month shows 7,740, not 15,000; the plan line shows the level's own allowance.
 
 ## Risks / Trade-offs
 

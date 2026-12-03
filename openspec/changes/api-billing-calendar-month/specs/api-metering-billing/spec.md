@@ -2,7 +2,7 @@
 
 ### Requirement: Paid plans are billed by calendar month
 
-Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so the paid period is the same calendar month the usage counter uses. A subscription started mid-month MUST be charged for the rest of that month pro rata, by the share of the month's seconds left, with a minimum charge of £1. The pricing page and dashboard SHALL state that plans are billed on the 1st and that the first month is charged pro rata with a £1 minimum.
+Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so the paid period is the same calendar month the usage counter uses. A subscription started mid-month MUST be charged for the rest of that month pro rata, by the share of the month's seconds left, with a minimum charge of £1. When the pro-rata charge would be under £1, nothing SHALL be charged at checkout, and the £1 MUST be charged on the 1st's invoice with the first full month, including when the subscription is cancelled before then. The pricing page and dashboard SHALL state that plans are billed on the 1st, that the first month is charged pro rata, and how the £1 minimum is charged.
 
 #### Scenario: Subscribing mid-month
 
@@ -12,7 +12,12 @@ Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so
 #### Scenario: Pro-rata charge under the minimum
 
 - **WHEN** a free account takes `hobby_5k` (£5 a month) at 00:00 UTC on 29 December, when the pro-rata charge would be 48p
-- **THEN** it is charged £1
+- **THEN** nothing is charged at checkout, and the invoice on 1 January charges £1 for December's minimum and £5 for January
+
+#### Scenario: Activated by the subscription update
+
+- **WHEN** a subscription's payment completes asynchronously, so its `customer.subscription.updated` event activates the account before (or instead of) `checkout.session.completed`
+- **THEN** the first month's allowance and any deferred £1 minimum are recorded from that event, once
 
 ### Requirement: A month's allowance is what was paid for
 
@@ -60,7 +65,7 @@ The account's plan MUST be set from Stripe webhook events for API subscriptions 
 
 ### Requirement: Plan levels can change without losing usage
 
-A Hobby or Team account SHALL be able to move to another Hobby or Team level from the dashboard. The change MUST take effect for key limits and the safety ceiling from the next request, and the current period's usage MUST still be billed. The price difference for the rest of the month MUST be charged (upgrade, £1 minimum) or credited (downgrade) pro rata, and the month's allowance MUST change by the same share of the difference between the two levels' allowances.
+A Hobby or Team account SHALL be able to move to another Hobby or Team level from the dashboard. The change MUST take effect for key limits and the safety ceiling from the next request, and the current period's usage MUST still be billed. The price difference for the rest of the month MUST be charged (upgrade, £1 minimum) or credited (downgrade) pro rata, and the month's allowance MUST change by the same share of the difference between the two levels' allowances. An upgrade whose difference would be under £1 SHALL charge nothing at the time, and the £1 MUST be charged on the 1st's invoice; a renewal MUST NOT change the month's allowance again.
 
 #### Scenario: Moving up a level mid-month
 
@@ -71,3 +76,8 @@ A Hobby or Team account SHALL be able to move to another Hobby or Team level fro
 
 - **WHEN** a `hobby_15k` account moves to `hobby_5k` at 00:00 UTC on 16 December
 - **THEN** the next invoice carries a £2.58 credit and December's allowance becomes 9,840 (15,000 − 10,000 × £2.58 / £5)
+
+#### Scenario: Moving up a level late in the month
+
+- **WHEN** a `hobby_15k` account moves to `hobby_30k` at 00:00 UTC on 30 December, when the difference would be 32p
+- **THEN** nothing is charged now, the invoice on 1 January carries the £1 minimum with January's £15, and December's allowance rises by 15,000 × £1 / £5 = 3,000
