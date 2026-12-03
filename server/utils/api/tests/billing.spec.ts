@@ -89,8 +89,14 @@ const subscription = (
 };
 
 type ApiEvent = Parameters<typeof applyApiBillingEvent>[0];
-const event = (type: string, object: unknown, id = 'evt_1'): ApiEvent =>
-  ({ id, type, data: { object } }) as unknown as ApiEvent;
+// 00:00 UTC on 16 December 2026: 16 of December's 31 days left
+const DEC_16 = 1797379200;
+const event = (
+  type: string,
+  object: unknown,
+  id = 'evt_1',
+  extra: Record<string, unknown> = {}
+): ApiEvent => ({ id, type, created: DEC_16, data: { object, ...extra } }) as unknown as ApiEvent;
 
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -241,7 +247,9 @@ describe('applyApiBillingEvent', () => {
           plan: 'hobby_5k',
           stripeCustomerId: 'cus_1',
           subscriptionId: 'sub_1',
-          status: 'active'
+          status: 'active',
+          // £5 × 16/31 = 258p buys 5,000 × 258/500 requests for December
+          monthlyAllowance: { '2026-12': 2580 }
         },
         options: { merge: true }
       },
@@ -277,7 +285,8 @@ describe('applyApiBillingEvent', () => {
     expect(writes[0]!.data).toEqual({
       plan: 'team_50k',
       subscriptionId: 'sub_1',
-      status: 'active'
+      status: 'active',
+      monthlyAllowance: { '2026-12': 25800 }
     });
   });
 
@@ -412,14 +421,119 @@ describe('applyApiBillingEvent', () => {
       async (status) => {
         live.set('sub_1', subscription({ status }));
         await apply(updated());
-        expect(writes[0]!.data).toEqual({ plan: 'free', subscriptionId: null, status });
+        expect(writes[0]!.data).toEqual({
+          plan: 'free',
+          subscriptionId: null,
+          status,
+          endedPlan: 'hobby_5k',
+          endedMonth: '2026-12'
+        });
       }
     );
 
-    it('drops a deleted subscription to free', async () => {
+    it('drops a deleted subscription to free, recording the paid plan and the month it ended', async () => {
+      // ended at 00:00 UTC on 1 January: the month it ended in is December
+      live.set(
+        'sub_1',
+        subscription({ status: 'canceled', ended_at: Date.UTC(2027, 0, 1) / 1000 })
+      );
+      await apply(event('customer.subscription.deleted', subscription({ status: 'canceled' })));
+      expect(writes[0]!.data).toEqual({
+        plan: 'free',
+        subscriptionId: null,
+        status: 'canceled',
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+    });
+
+    it('records no ended plan for an account that was already free', async () => {
+      docs.set('api_accounts/u1', { plan: 'free', subscriptionId: 'sub_1' });
       live.set('sub_1', subscription({ status: 'canceled' }));
       await apply(event('customer.subscription.deleted', subscription({ status: 'canceled' })));
       expect(writes[0]!.data).toEqual({ plan: 'free', subscriptionId: null, status: 'canceled' });
+    });
+
+    describe('a level change through change-level', () => {
+      const change = (
+        metadata: Record<string, string>,
+        previous: Record<string, unknown> = { items: {} }
+      ): ApiEvent =>
+        event(
+          'customer.subscription.updated',
+          subscription({ metadata: { product: 'bmr_api', uid: 'u1', ...metadata } }),
+          'evt_change',
+          { previous_attributes: previous }
+        );
+      const upgrade = { fromPlan: 'hobby_5k', plan: 'hobby_15k', proratedAt: String(DEC_16) };
+
+      beforeEach(() => {
+        live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_15k' }));
+      });
+
+      it("adds an upgrade's share to the month's recorded allowance", async () => {
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 5000 }
+        });
+        await apply(change(upgrade));
+        // charged 258p of the £5 difference: 10,000 × 258/500 more requests
+        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 10160 } });
+      });
+
+      it("starts from the old level's full allowance when the month has none recorded", async () => {
+        await apply(change(upgrade));
+        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 10160 } });
+      });
+
+      it("takes a downgrade's credited share off", async () => {
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_15k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 15000 }
+        });
+        live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_5k' }));
+        await apply(
+          change({ fromPlan: 'hobby_15k', plan: 'hobby_5k', proratedAt: String(DEC_16) })
+        );
+        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 9840 } });
+      });
+
+      it('never takes the allowance below zero', async () => {
+        docs.set('api_accounts/u1', {
+          plan: 'team_250k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 10 }
+        });
+        await apply(
+          change({ fromPlan: 'team_250k', plan: 'hobby_5k', proratedAt: String(DEC_16) })
+        );
+        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 0 } });
+      });
+
+      it.each([
+        ['no item change in the event', upgrade, {}],
+        ['no fromPlan', { plan: 'hobby_15k', proratedAt: String(DEC_16) }, { items: {} }],
+        ['a free level', { ...upgrade, fromPlan: 'free' }, { items: {} }],
+        ['no proration instant', { fromPlan: 'hobby_5k', plan: 'hobby_15k' }, { items: {} }],
+        ['the same price', { ...upgrade, fromPlan: 'hobby_15k' }, { items: {} }]
+      ])('leaves the allowance alone for %s', async (_label, metadata, previous) => {
+        await apply(change(metadata as Record<string, string>, previous));
+        expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+      });
+
+      it('applies a redelivered change once', async () => {
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 5000 }
+        });
+        expect(await apply(change(upgrade))).toBe('applied');
+        docs.set('stripe_events/evt_change', { type: 'customer.subscription.updated' });
+        expect(await apply(change(upgrade))).toBe('duplicate');
+        expect(writes.filter((w) => w.op === 'set')).toHaveLength(1);
+      });
     });
 
     it("ignores an event for a subscription that isn't the account's current one", async () => {

@@ -4,12 +4,20 @@
  * Every Hobby and Team subscription has two items: its level's base price (lookup key
  * `bmr_api_<level>`) and the shared overage price (`bmr_api_overage`). A level change swaps only
  * the base item, so the account's level is always read back from that item's lookup key.
+ *
+ * Every subscription renews on the 1st (openspec api-billing-calendar-month), and a month's
+ * included requests are what was paid for: a start or a level change records the month's
+ * allowance in `monthlyAllowance[YYYY-MM]`, in the same transaction that applies the event. A
+ * subscription that ends records `endedPlan` and `endedMonth` so its last overage can still be
+ * reported (`reportEndedMonth` in reportUsage.ts, which the webhook calls next).
  */
 import Stripe from 'stripe';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
-import { API_ACCOUNTS_COLLECTION, forgetAccount, isPaidLevel, isPlanLevel } from './plans';
+import { allowanceFor, levelChangePence, startChargePence } from '~~/shared/utils/apiBilling';
+import { API_ACCOUNTS_COLLECTION, forgetAccount, isPaidLevel, isPlanLevel, PLANS } from './plans';
 import type { PlanLevel } from './plans';
+import { usageMonth } from './metering';
 
 export const API_PRODUCT = 'bmr_api';
 export const METER_EVENT_NAME = 'bmr_api_request';
@@ -159,6 +167,57 @@ const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | nu
     : null;
 };
 
+type AccountData = { plan?: unknown; monthlyAllowance?: Record<string, unknown> };
+type AllowanceChange = { month: string; value: number };
+
+const pricePence = (level: PlanLevel): number => (PLANS[level].priceGbp ?? 0) * 100;
+const included = (level: PlanLevel): number => PLANS[level].monthlyIncluded ?? 0;
+
+// A new subscription's first month: what the pro-rata charge (at least £1) buys
+const startAllowance = (level: PlanLevel, startedAt: number): AllowanceChange => {
+  const price = pricePence(level);
+  return {
+    month: usageMonth(startedAt),
+    value: allowanceFor(included(level), startChargePence(price, startedAt), price)
+  };
+};
+
+// A level change made through change-level, read from the event's own snapshot: its metadata
+// names the level left and the instant Stripe prorated from (design D2)
+const levelChangeAllowance = (
+  event: Stripe.Event & ApiBillingEvent,
+  account: AccountData
+): AllowanceChange | null => {
+  if (event.type !== 'customer.subscription.updated') {
+    return null;
+  }
+  const previous = (event.data as { previous_attributes?: { items?: unknown } })
+    .previous_attributes;
+  const { fromPlan, plan, proratedAt } = event.data.object.metadata ?? {};
+  const at = Number(proratedAt) * 1000;
+  if (
+    !previous?.items ||
+    !isPlanLevel(fromPlan) ||
+    !isPlanLevel(plan) ||
+    !isPaidLevel(fromPlan) ||
+    !isPaidLevel(plan) ||
+    !Number.isFinite(at) ||
+    pricePence(plan) === pricePence(fromPlan)
+  ) {
+    return null;
+  }
+  const month = usageMonth(at);
+  const charged = levelChangePence(pricePence(fromPlan), pricePence(plan), at);
+  const delta = allowanceFor(
+    included(plan) - included(fromPlan),
+    charged,
+    pricePence(plan) - pricePence(fromPlan)
+  );
+  const recorded = Number(account.monthlyAllowance?.[month]);
+  const before = Number.isFinite(recorded) ? recorded : included(fromPlan);
+  return { month, value: Math.max(0, before + delta) };
+};
+
 /**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
  * the same transaction).
@@ -206,9 +265,24 @@ export const applyApiBillingEvent = async (
       tx.create(seen, { ...record, ignored: true });
       return 'ignored' as const;
     }
+    const data = (account.data() ?? {}) as AccountData;
+    const allowance =
+      newPurchase && update.plan && isPaidLevel(update.plan) && latest
+        ? startAllowance(update.plan, (latest.start_date ?? event.created) * 1000)
+        : levelChangeAllowance(event, data);
+    // a paid plan ending: keep what it was, and the month it ended in, for the final report
+    const endedAt = (latest?.ended_at ?? event.created) * 1000;
+    const ended =
+      update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
+        ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
+        : {};
     tx.set(
       accountRef,
-      Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+      {
+        ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+        ...(allowance ? { monthlyAllowance: { [allowance.month]: allowance.value } } : {}),
+        ...ended
+      },
       { merge: true }
     );
     tx.create(seen, record);
