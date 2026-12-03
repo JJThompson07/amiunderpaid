@@ -27,6 +27,6 @@
 
 ## 6. Backlog and verification
 
-- [ ] 6.1 BACKLOG.md: immediate cancellations (dashboard, dunning) don't bill final usage without `invoice_now`.
-- [ ] 6.2 Update `openspec/specs/api-metering-billing` via the archive; spell out the final-report behaviour in the module comments of `billing.ts` and `reportUsage.ts`.
+- [x] 6.1 BACKLOG.md: immediate cancellations (dashboard, dunning) don't bill final usage without `invoice_now`.
+- [x] 6.2 Update `openspec/specs/api-metering-billing` via the archive; spell out the final-report behaviour in the module comments of `billing.ts` and `reportUsage.ts`.
 - [ ] 6.3 `pnpm test:verify`, then `agy-pr-review -p -b feature/benchmarkmyrole-api` to APPROVE AND MERGE; fix real findings as their own commits.
