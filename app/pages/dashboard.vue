@@ -167,6 +167,9 @@
               </template>
             </DeveloperPlanCard>
           </div>
+          <p v-if="plans.checkoutEnabled" class="mt-3 text-xs text-slate-500">
+            {{ $t('developers.pricing.billing') }}
+          </p>
         </template>
 
         <!-- Hobby/Team → billing portal and level changes -->
