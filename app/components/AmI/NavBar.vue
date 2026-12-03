@@ -149,7 +149,8 @@ const adminLinks = computed<NavLink[]>(() => [
     children: [
       { to: '/admin/user-suggestions', label: t('navbar.user-suggestions') },
       { to: '/admin/search-logs', label: t('navbar.search-logs') },
-      { to: '/admin/sessions', label: t('navbar.sessions') }
+      { to: '/admin/sessions', label: t('navbar.sessions') },
+      { to: '/admin/api-accounts', label: t('navbar.api-accounts') }
     ]
   }
 ]);
