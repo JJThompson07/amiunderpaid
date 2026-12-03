@@ -11,7 +11,7 @@
 ## 2. C8 — engine fixes (tests first: each fails on today's code)
 
 - [x] 2.1 (a) In `shared/utils/uk.ts`, pass `microRegionalData !== null` to `calculateConfidenceScore`. Add a case to the uk tests (under `shared/utils/tests/`) where a national-only result gets no regional credit, and check that it fails before the fix and passes after.
-- [ ] 2.2 (b) In `server/utils/engine/computeBenchmark.ts`, give `buildEngineContext` the priced count (`live.sampleSize`, else the bucket sum).
+- [x] 2.2 (b) In `server/utils/engine/computeBenchmark.ts`, give `buildEngineContext` the priced count (`live.sampleSize`, else the bucket sum).
   - Confirm with grep that `server/utils/api/handlers/benchmark.ts` and `server/api/engine/benchmark.get.ts` (the only `computeBenchmark` callers) still display the listing total where they show `count`.
   - Add a `server/utils/engine/tests/computeBenchmark.spec.ts` case: 160 listings with 4 priced use the low-confidence weights.
 - [ ] 2.3 (c) Rework the seniority guardrail in `server/utils/searchRelevance.ts` to the level ladder in design.md:

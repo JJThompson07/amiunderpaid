@@ -202,7 +202,7 @@ describe('computeBenchmark', () => {
     });
   });
 
-  it('uses the salary response mean and count when it has them', async () => {
+  it('shows the listing count but scores the priced listings (audit C8b)', async () => {
     $fetch.mockResolvedValue({
       histogram: { 40000: 6 },
       provider: 'reed',
@@ -211,7 +211,20 @@ describe('computeBenchmark', () => {
     });
     const result = await computeBenchmark(event, { country: 'UK', title: 'Dev', salary: 45000 });
     expect(result.live).toMatchObject({ count: 140, mean: 52000 });
-    expect(ukScorer.mock.calls[0]![0]).toMatchObject({ totalLiveJobs: 140, meanLiveSalary: 52000 });
+    // no sampleSize (an older cached doc): the histogram's 6 salaries, not the 140 listings
+    expect(ukScorer.mock.calls[0]![0]).toMatchObject({ totalLiveJobs: 6, meanLiveSalary: 52000 });
+  });
+
+  it('weights a few priced listings among many as a small sample (audit C8b)', async () => {
+    $fetch.mockResolvedValue({
+      histogram: { 40000: 3, 50000: 1 },
+      provider: 'reed',
+      mean: 42500,
+      count: 160,
+      sampleSize: 4
+    });
+    await computeBenchmark(event, { country: 'UK', title: 'Dev', salary: 45000 });
+    expect(ukScorer.mock.calls[0]![0]).toMatchObject({ totalLiveJobs: 4 });
   });
 
   it.each([

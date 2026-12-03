@@ -146,9 +146,13 @@ export const scoreBenchmark = (
   if (!salary || salary <= 0) {
     return null;
   }
+  const buckets = live?.buckets ?? [];
   const context = buildEngineContext(salary, baselines, {
-    buckets: live?.buckets ?? [],
-    count: live?.count ?? 0,
+    buckets,
+    // the salaries the live percentile is scored from, not every listing: 4 priced ads among 160
+    // are a 4-listing sample for the weights and the confidence (audit C8b). `live.count` stays
+    // the listing total wherever it's shown
+    count: live?.sampleSize ?? buckets.reduce((sum, bucket) => sum + bucket.count, 0),
     mean: live?.mean ?? 0
   });
   return context ? SCORERS[country](context) : null;
