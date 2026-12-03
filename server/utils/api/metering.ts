@@ -64,7 +64,8 @@ export const checkQuota = async (
     return { allowed: true, used: null, remaining: null };
   }
 
-  const extra = Math.max(0, bonus);
+  // a bonus that isn't a finite number counts as none
+  const extra = Number.isFinite(bonus) ? Math.max(0, bonus) : 0;
   if (family === 'free') {
     const cap = monthlyIncluded + extra;
     return used >= cap

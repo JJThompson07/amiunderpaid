@@ -179,6 +179,12 @@ describe('checkQuota', () => {
       await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, bonus: 500 })
     ).toMatchObject({ allowed: false, reason: 'ceiling' });
     values.set('usage:u1:2026-12', 500);
+    for (const bonus of [Number.NaN, Infinity]) {
+      expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW, bonus })).toMatchObject({
+        allowed: false,
+        reason: 'quota'
+      });
+    }
     expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW, bonus: -100 })).toMatchObject(
       { allowed: false, reason: 'quota' }
     );
