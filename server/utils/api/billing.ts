@@ -191,12 +191,25 @@ const levelChangeAllowance = (
   if (event.type !== 'customer.subscription.updated') {
     return null;
   }
-  const previous = (event.data as { previous_attributes?: { items?: unknown } })
-    .previous_attributes;
+  // Only a base price swap counts. A renewal also changes `items` (each item's period moves on)
+  // and leaves the last change's metadata in place, but its base level is unchanged: checked in
+  // Stripe test mode, 2026-12-03
+  const previous = (
+    event.data as {
+      previous_attributes?: { items?: { data?: { price?: { lookup_key?: string | null } }[] } };
+    }
+  ).previous_attributes;
+  const previousLevel =
+    (previous?.items?.data ?? [])
+      .map((item) => levelFromLookupKey(item.price?.lookup_key))
+      .find((level) => level !== null) ?? null;
+  const currentLevel = levelFromLookupKey(baseItem(event.data.object)?.price.lookup_key);
   const { fromPlan, plan, proratedAt } = event.data.object.metadata ?? {};
   const at = Number(proratedAt) * 1000;
   if (
-    !previous?.items ||
+    previousLevel === null ||
+    previousLevel !== fromPlan ||
+    currentLevel !== plan ||
     !isPlanLevel(fromPlan) ||
     !isPlanLevel(plan) ||
     !isPaidLevel(fromPlan) ||

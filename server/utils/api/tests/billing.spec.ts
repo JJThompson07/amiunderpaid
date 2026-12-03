@@ -455,13 +455,19 @@ describe('applyApiBillingEvent', () => {
     });
 
     describe('a level change through change-level', () => {
+      // The base items before and after, as Stripe sends them (checked in test mode)
+      const itemsOn = (level: string | undefined): unknown =>
+        subscription({ lookupKey: level ? `bmr_api_${level}` : null }).items;
       const change = (
         metadata: Record<string, string>,
-        previous: Record<string, unknown> = { items: {} }
+        previous: Record<string, unknown> = { items: itemsOn(metadata.fromPlan) }
       ): ApiEvent =>
         event(
           'customer.subscription.updated',
-          subscription({ metadata: { product: 'bmr_api', uid: 'u1', ...metadata } }),
+          subscription({
+            lookupKey: `bmr_api_${metadata.plan ?? 'hobby_15k'}`,
+            metadata: { product: 'bmr_api', uid: 'u1', ...metadata }
+          }),
           'evt_change',
           { previous_attributes: previous }
         );
@@ -514,12 +520,37 @@ describe('applyApiBillingEvent', () => {
 
       it.each([
         ['no item change in the event', upgrade, {}],
-        ['no fromPlan', { plan: 'hobby_15k', proratedAt: String(DEC_16) }, { items: {} }],
-        ['a free level', { ...upgrade, fromPlan: 'free' }, { items: {} }],
-        ['no proration instant', { fromPlan: 'hobby_5k', plan: 'hobby_15k' }, { items: {} }],
-        ['the same price', { ...upgrade, fromPlan: 'hobby_15k' }, { items: {} }]
+        ['no base item before', upgrade, { items: {} }],
+        ['no fromPlan', { plan: 'hobby_15k', proratedAt: String(DEC_16) }, undefined],
+        ['a free level', { ...upgrade, fromPlan: 'free' }, { items: itemsOn('hobby_5k') }],
+        ['no proration instant', { fromPlan: 'hobby_5k', plan: 'hobby_15k' }, undefined],
+        ['the same price', { ...upgrade, fromPlan: 'hobby_15k' }, undefined]
       ])('leaves the allowance alone for %s', async (_label, metadata, previous) => {
         await apply(change(metadata as Record<string, string>, previous));
+        expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+      });
+
+      it("doesn't replay the last level change on a renewal", async () => {
+        // the renewal on 1 January moves each item's period, so `items` is in previous_attributes,
+        // and the December change's metadata is still on the subscription
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_15k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 10160 }
+        });
+        await apply(change(upgrade, { items: itemsOn('hobby_15k') }));
+        expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+      });
+
+      it("ignores metadata that doesn't match the subscription's level now", async () => {
+        live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_15k' }));
+        const stale = event(
+          'customer.subscription.updated',
+          subscription({ lookupKey: 'bmr_api_team_50k', metadata: { uid: 'u1', ...upgrade } }),
+          'evt_change',
+          { previous_attributes: { items: itemsOn('hobby_5k') } }
+        );
+        await apply(stale);
         expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
       });
 
