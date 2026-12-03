@@ -341,11 +341,14 @@ const clearEnded = async ({ db }: Deps, month: string): Promise<void> => {
     .collection(API_ACCOUNTS_COLLECTION)
     .where('endedMonth', '<=', month)
     .get();
-  for (const doc of snapshot.docs) {
-    await db
-      .collection(API_ACCOUNTS_COLLECTION)
-      .doc(doc.id)
-      .update(Object.fromEntries(ENDED_FIELDS.map((field) => [field, FieldValue.delete()])));
+  const patch = Object.fromEntries(ENDED_FIELDS.map((field) => [field, FieldValue.delete()]));
+  // a Firestore batch takes at most 500 writes
+  for (let start = 0; start < snapshot.docs.length; start += FIRESTORE_BATCH_LIMIT) {
+    const batch = db.batch();
+    snapshot.docs
+      .slice(start, start + FIRESTORE_BATCH_LIMIT)
+      .forEach((doc) => batch.update(doc.ref, patch));
+    await batch.commit();
   }
 };
 

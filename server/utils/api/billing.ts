@@ -225,7 +225,8 @@ const levelChangeAllowance = (
     !isPlanLevel(plan) ||
     !isPaidLevel(fromPlan) ||
     !isPaidLevel(plan) ||
-    !Number.isFinite(at) ||
+    // NaN, or 0 from an empty string, is no instant
+    !(Number.isFinite(at) && at > 0) ||
     pricePence(plan) === pricePence(fromPlan)
   ) {
     return null;

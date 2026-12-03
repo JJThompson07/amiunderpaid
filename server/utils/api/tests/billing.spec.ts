@@ -714,6 +714,7 @@ describe('applyApiBillingEvent', () => {
         ['no fromPlan', { plan: 'hobby_15k', proratedAt: String(DEC_16) }, undefined],
         ['a free level', { ...upgrade, fromPlan: 'free' }, { items: itemsOn('hobby_5k') }],
         ['no proration instant', { fromPlan: 'hobby_5k', plan: 'hobby_15k' }, undefined],
+        ['an empty proration instant', { ...upgrade, proratedAt: '' }, undefined],
         ['the same price', { ...upgrade, fromPlan: 'hobby_15k' }, undefined]
       ])('leaves the allowance alone for %s', async (_label, metadata, previous) => {
         await apply(change(metadata as Record<string, string>, previous));

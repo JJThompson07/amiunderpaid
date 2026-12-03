@@ -110,15 +110,28 @@ const db = {
   },
   batch: () => {
     const paths: string[] = [];
+    const updates: [string, Doc][] = [];
     return {
       delete: (ref: { path: string }): void => {
         paths.push(ref.path);
       },
+      update: (ref: { path: string }, patch: Doc): void => {
+        updates.push([ref.path, patch]);
+      },
       commit: async (): Promise<void> => {
-        batchSizes.push(paths.length);
+        batchSizes.push(paths.length + updates.length);
+        // all or nothing, like a real batch
+        for (const [path] of updates) {
+          if (failUpdatesFor.has(path)) {
+            throw new Error('firestore write failed');
+          }
+        }
         for (const path of paths) {
           store.delete(path);
           deleted.push(path);
+        }
+        for (const [path, patch] of updates) {
+          applyPatch(path, patch);
         }
       }
     };
