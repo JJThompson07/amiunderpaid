@@ -33,15 +33,24 @@ const sessionsCreate = vi.fn();
 const portalCreate = vi.fn();
 const subscriptionsRetrieve = vi.fn();
 const subscriptionsUpdate = vi.fn();
+const sessionsList = vi.fn();
+const sessionsExpire = vi.fn();
+const subscriptionsList = vi.fn();
 const stripe = {
-  checkout: { sessions: { create: sessionsCreate } },
+  checkout: { sessions: { create: sessionsCreate, list: sessionsList, expire: sessionsExpire } },
   billingPortal: { sessions: { create: portalCreate } },
-  subscriptions: { retrieve: subscriptionsRetrieve, update: subscriptionsUpdate }
+  subscriptions: {
+    list: subscriptionsList,
+    retrieve: subscriptionsRetrieve,
+    update: subscriptionsUpdate
+  }
 };
+const ensureStripeCustomer = vi.fn();
 const priceIdsByLookupKey = vi.fn();
 const findPortalConfiguration = vi.fn();
 vi.mock('../../../utils/api/billing', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  ensureStripeCustomer,
   findPortalConfiguration,
   getStripe: (): unknown => stripe,
   priceIdsByLookupKey
@@ -70,6 +79,9 @@ beforeEach(() => {
   requireDeveloper.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'dev@example.com' });
   readPaidLevel.mockResolvedValue('hobby_15k');
   getAccount.mockResolvedValue(account());
+  ensureStripeCustomer.mockResolvedValue('cus_new');
+  subscriptionsList.mockResolvedValue({ data: [] });
+  sessionsList.mockResolvedValue({ data: [] });
   priceIdsByLookupKey.mockImplementation(async (_client: unknown, keys: string[]) =>
     Object.fromEntries(keys.map((key) => [key, `price_${key}`]))
   );
@@ -114,7 +126,7 @@ describe('POST /api/developer/checkout', () => {
         { price: 'price_bmr_api_hobby_15k', quantity: 1 },
         { price: 'price_bmr_api_overage' }
       ],
-      customer_email: 'dev@example.com',
+      customer: 'cus_new',
       client_reference_id: 'u1',
       metadata,
       subscription_data: {
@@ -184,16 +196,72 @@ describe('POST /api/developer/checkout', () => {
     getAccount.mockResolvedValue(account({ stripeCustomerId: 'cus_1' }));
     sessionsCreate.mockResolvedValue({ url: 'u' });
     await checkout(event);
+    expect(ensureStripeCustomer).not.toHaveBeenCalled();
     expect(sessionsCreate.mock.calls[0]![0]).toMatchObject({ customer: 'cus_1' });
     expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
   });
 
-  it('lets Checkout collect the email when the token has none', async () => {
+  // audit C5: one customer, one subscription and one open session per account
+  it('creates and stores the customer first when the account has none', async () => {
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(ensureStripeCustomer).toHaveBeenCalledWith(stripe, 'u1', 'dev@example.com');
+    expect(sessionsCreate.mock.calls[0]![0]).toMatchObject({ customer: 'cus_new' });
+  });
+
+  it('creates the customer without an email when the token has none', async () => {
     requireDeveloper.mockResolvedValue({ uid: 'u1', emailVerified: true, email: null });
     sessionsCreate.mockResolvedValue({ url: 'u' });
     await checkout(event);
+    expect(ensureStripeCustomer).toHaveBeenCalledWith(stripe, 'u1', null);
     expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
-    expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer');
+  });
+
+  it.each(['active', 'trialing', 'past_due', 'incomplete', 'unpaid'])(
+    "409s when the customer already has a subscription that's %s",
+    async (status) => {
+      subscriptionsList.mockResolvedValue({
+        data: [
+          { id: 'sub_9', status: 'canceled' },
+          { id: 'sub_1', status }
+        ]
+      });
+      await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
+      expect(subscriptionsList).toHaveBeenCalledWith({
+        customer: 'cus_new',
+        status: 'all',
+        limit: 100
+      });
+      expect(sessionsCreate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('goes ahead when every earlier subscription has ended', async () => {
+    subscriptionsList.mockResolvedValue({
+      data: [
+        { id: 'sub_1', status: 'canceled' },
+        { id: 'sub_2', status: 'incomplete_expired' }
+      ]
+    });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    expect(await checkout(event)).toEqual({ url: 'u' });
+  });
+
+  it("expires the customer's open sessions before opening a new one", async () => {
+    sessionsList.mockResolvedValue({ data: [{ id: 'cs_a' }, { id: 'cs_b' }] });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(sessionsList).toHaveBeenCalledWith({ customer: 'cus_new', status: 'open', limit: 100 });
+    expect(sessionsExpire.mock.calls).toEqual([['cs_a'], ['cs_b']]);
+    expect(sessionsExpire.mock.invocationCallOrder[1]).toBeLessThan(
+      sessionsCreate.mock.invocationCallOrder[0]!
+    );
+  });
+
+  it('opens no session when Stripe fails on the way (the handler wrapper answers 503)', async () => {
+    sessionsList.mockRejectedValue(new Error('Stripe is down'));
+    await expect(checkout(event)).rejects.toThrow('Stripe is down');
+    expect(sessionsCreate).not.toHaveBeenCalled();
   });
 
   it('403s while checkout is switched off, before anything else', async () => {

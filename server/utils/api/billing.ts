@@ -302,6 +302,64 @@ const movesOnto = (
 ): boolean => current !== subscriptionId && (!current || isCheckout);
 
 /**
+ * The account's Stripe customer, created and stored first if it has none, so every Checkout for
+ * the account uses one customer and Stripe can show what it already has (audit C5). The
+ * idempotency key makes concurrent first Checkouts get the same customer, and the transaction
+ * keeps an id another request stored first.
+ */
+export const ensureStripeCustomer = async (
+  stripe: Stripe,
+  uid: string,
+  email: string | null,
+  db: Firestore = getFirestore()
+): Promise<string> => {
+  const created = await stripe.customers.create(
+    { ...(email ? { email } : {}), metadata: { product: API_PRODUCT, uid } },
+    { idempotencyKey: `bmr-customer-${uid}` }
+  );
+  const accountRef = db.collection(API_ACCOUNTS_COLLECTION).doc(uid);
+  return db.runTransaction(async (tx) => {
+    const stored = (await tx.get(accountRef)).data()?.stripeCustomerId;
+    if (typeof stored === 'string' && stored) {
+      return stored;
+    }
+    tx.set(accountRef, { stripeCustomerId: created.id }, { merge: true });
+    return created.id;
+  });
+};
+
+/** Subscription statuses that still bill or could: a Checkout must not add another. */
+export const LIVE_SUBSCRIPTION_STATUSES = new Set([
+  'active',
+  'trialing',
+  'past_due',
+  'incomplete',
+  'unpaid'
+]);
+
+/** The `stripe_events` reason for a second paid subscription the account didn't take (audit C5). */
+export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';
+
+// The account's subscription when it isn't `subscriptionId` and Stripe still has it running: a
+// checkout for `subscriptionId` is then a second subscription (two Checkout tabs), not a
+// replacement. Read from Stripe, not the account, so a cancellation whose event hasn't landed yet
+// isn't mistaken for a live subscription. A failed read throws, so Stripe redelivers.
+const liveOtherSubscription = async (
+  db: Firestore,
+  stripe: Stripe,
+  uid: string,
+  subscriptionId: string
+): Promise<string | null> => {
+  const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+  const current = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
+  if (!current || current === subscriptionId) {
+    return null;
+  }
+  const existing = await stripe.subscriptions.retrieve(current);
+  return PAID_STATUSES.has(existing.status) ? current : null;
+};
+
+/**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
  * the same transaction).
  *
@@ -313,12 +371,15 @@ const movesOnto = (
  *
  * An event for a subscription other than the account's current one is recorded and ignored, so a
  * stale cancellation can't downgrade a newer subscription. The exception is a checkout whose
- * subscription is paid now: that's the account's new subscription.
+ * subscription is paid now: that's the account's new subscription, unless the current one is
+ * still running. Then the checkout is a duplicate (two Checkout tabs): the account keeps its
+ * subscription, the event is recorded with reason `duplicate-subscription`, and the webhook
+ * cancels and refunds the new one (audit C5).
  */
 export const applyApiBillingEvent = async (
   event: Stripe.Event & ApiBillingEvent,
   { db = getFirestore(), client }: { db?: Firestore; client?: Stripe } = {}
-): Promise<'applied' | 'duplicate' | 'ignored'> => {
+): Promise<'applied' | 'duplicate' | 'ignored' | typeof DUPLICATE_SUBSCRIPTION> => {
   const object = event.data.object;
   const uid = object.metadata?.uid;
   const seen = db.collection('stripe_events').doc(event.id);
@@ -332,12 +393,16 @@ export const applyApiBillingEvent = async (
       ? await (client ?? getStripe()).subscriptions.retrieve(subscriptionId)
       : null;
   const update = latest ? fromSubscription(latest) : null;
+  const duplicateOf =
+    isCheckout && uid && subscriptionId && update?.subscriptionId === subscriptionId
+      ? await liveOtherSubscription(db, client ?? getStripe(), uid, subscriptionId)
+      : null;
 
   // A first part-month under £1 charged nothing at checkout: put the £1 minimum on the 1st's
   // invoice, once, when the account first moves onto the subscription (design D1). Outside the
   // transaction, so a failure 500s and the redelivery tries again; the idempotency key stops the
   // checkout and the activating update, arriving together, adding it twice.
-  if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId) {
+  if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId && !duplicateOf) {
     const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
     const before = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
     if (snapshot.exists && movesOnto(before, update.subscriptionId, isCheckout)) {
@@ -366,6 +431,10 @@ export const applyApiBillingEvent = async (
     const account = accountRef ? await tx.get(accountRef) : null;
     const current = account?.exists ? (account.data()?.subscriptionId as string | null) : null;
 
+    if (duplicateOf && current === duplicateOf) {
+      tx.create(seen, { ...record, ignored: true, reason: DUPLICATE_SUBSCRIPTION });
+      return DUPLICATE_SUBSCRIPTION;
+    }
     const newPurchase = isCheckout && update?.subscriptionId === subscriptionId;
     const stale = !!current && current !== subscriptionId && !newPurchase;
     if (!accountRef || !account?.exists || !update || stale) {
@@ -419,9 +488,9 @@ export const applyApiBillingEvent = async (
   if (outcome === 'applied' && uid) {
     forgetAccount(uid);
   }
-  if (outcome === 'ignored') {
+  if (outcome === 'ignored' || outcome === DUPLICATE_SUBSCRIPTION) {
     // eslint-disable-next-line no-console -- an API billing event we couldn't apply needs a look
-    console.warn(`API billing event ${event.id} (${event.type}) ignored`);
+    console.warn(`API billing event ${event.id} (${event.type}) ${outcome}`);
   }
   return outcome;
 };

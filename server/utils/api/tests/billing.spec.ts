@@ -20,6 +20,7 @@ vi.mock('../plans', async (importOriginal) => ({
 const {
   applyApiBillingEvent,
   baseItem,
+  ensureStripeCustomer,
   findPortalConfiguration,
   getStripe,
   isApiBillingEvent,
@@ -577,10 +578,65 @@ describe('applyApiBillingEvent', () => {
       expect(await apply(checkout())).toBe('ignored');
     });
 
-    it('lets a paid checkout replace the current subscription', async () => {
-      docs.set('api_accounts/u1', { plan: 'free', subscriptionId: 'sub_old' });
+    it('lets a paid checkout replace a subscription that has ended', async () => {
+      // its cancellation event hasn't landed yet, but Stripe says it's over
+      docs.set('api_accounts/u1', { plan: 'hobby_15k', subscriptionId: 'sub_old' });
+      live.set('sub_old', subscription({ id: 'sub_old', status: 'canceled' }));
       expect(await apply(checkout())).toBe('applied');
       expect(writes[0]!.data).toMatchObject({ subscriptionId: 'sub_1', plan: 'hobby_5k' });
+    });
+  });
+
+  // audit C5: a second Checkout tab's subscription, while the account's first is still running
+  describe('a duplicate subscription', () => {
+    beforeEach(() => {
+      docs.set('api_accounts/u1', { plan: 'hobby_15k', subscriptionId: 'sub_first' });
+      live.set('sub_first', subscription({ id: 'sub_first', status: 'active' }));
+    });
+
+    it.each(['active', 'trialing', 'past_due'])(
+      'keeps the first subscription when it is %s, and records the event',
+      async (status) => {
+        live.set('sub_first', subscription({ id: 'sub_first', status: status as 'active' }));
+        expect(await apply(checkout())).toBe('duplicate-subscription');
+        expect(writes).toEqual([
+          {
+            op: 'create',
+            path: 'stripe_events/evt_1',
+            data: expect.objectContaining({ ignored: true, reason: 'duplicate-subscription' })
+          }
+        ]);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('duplicate-subscription'));
+      }
+    );
+
+    it('adds no deferred minimum to the duplicate', async () => {
+      live.set(
+        'sub_1',
+        subscription({
+          customer: 'cus_1',
+          metadata: { product: 'bmr_api', uid: 'u1', minimum: 'deferred' }
+        })
+      );
+      expect(await apply(checkout())).toBe('duplicate-subscription');
+      expect(invoiceItemsCreate).not.toHaveBeenCalled();
+    });
+
+    it('is not handled again on redelivery (it keeps its first, ignored outcome)', async () => {
+      docs.set('stripe_events/evt_1', { type: 'checkout.session.completed', ignored: true });
+      expect(await apply(checkout())).toBe('ignored');
+      expect(writes).toEqual([]);
+    });
+
+    it("throws (so Stripe redelivers) when the first subscription can't be read", async () => {
+      live.delete('sub_first');
+      await expect(apply(checkout())).rejects.toThrow('No such subscription');
+      expect(writes).toEqual([]);
+    });
+
+    it("is not a duplicate when the checkout is for the account's own subscription", async () => {
+      docs.set('api_accounts/u1', { plan: 'hobby_5k', subscriptionId: 'sub_1' });
+      expect(await apply(checkout())).toBe('applied');
     });
   });
 
@@ -863,5 +919,40 @@ describe('applyApiBillingEvent', () => {
       live.set('sub_1', subscription({ lookupKey: 'bmr_api_free' }));
       expect(await apply(updated())).toBe('ignored');
     });
+  });
+});
+
+describe('ensureStripeCustomer', () => {
+  const customersCreate = vi.fn(async () => ({ id: 'cus_new' }));
+  const stripe = { customers: { create: customersCreate } } as unknown as Stripe;
+
+  it('creates the customer with an idempotency key and stores it', async () => {
+    expect(await ensureStripeCustomer(stripe, 'u1', 'dev@example.com', db)).toBe('cus_new');
+    expect(customersCreate).toHaveBeenCalledWith(
+      { email: 'dev@example.com', metadata: { product: 'bmr_api', uid: 'u1' } },
+      { idempotencyKey: 'bmr-customer-u1' }
+    );
+    expect(writes).toEqual([
+      {
+        op: 'set',
+        path: 'api_accounts/u1',
+        data: { stripeCustomerId: 'cus_new' },
+        options: { merge: true }
+      }
+    ]);
+  });
+
+  it('leaves the email out when there is none', async () => {
+    await ensureStripeCustomer(stripe, 'u1', null, db);
+    expect(customersCreate).toHaveBeenCalledWith(
+      { metadata: { product: 'bmr_api', uid: 'u1' } },
+      expect.anything()
+    );
+  });
+
+  it('keeps a customer another request stored first', async () => {
+    docs.set('api_accounts/u1', { plan: 'free', stripeCustomerId: 'cus_first' });
+    expect(await ensureStripeCustomer(stripe, 'u1', 'dev@example.com', db)).toBe('cus_first');
+    expect(writes).toEqual([]);
   });
 });

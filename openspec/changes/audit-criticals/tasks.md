@@ -100,14 +100,14 @@
 
 ## 7. C5 — one subscription per account
 
-- [ ] 7.1 In `server/api/developer/checkout.post.ts`:
+- [x] 7.1 In `server/api/developer/checkout.post.ts`:
   - ensure the Stripe customer (`customers.create` with idempotency key `bmr-customer-<uid>`, stored in a Firestore transaction that keeps an id already stored);
   - refuse with 409 when the customer has a live subscription;
   - expire the customer's open Checkout sessions;
   - pass `customer` (never `customer_email`).
   - Opaque errors (CODE_STANDARDS §9.3); a Stripe failure returns 503.
   - Tests in `server/api/developer/tests/checkout.spec.ts`: first checkout creates and stores the customer; concurrent creation keeps one id; live subscription → 409; open sessions expired; Stripe error → 503.
-- [ ] 7.2 In `server/utils/api/billing.ts` `applyApiBillingEvent`, a `newPurchase` while the account holds a different, not-ended subscription records `ignored` with `reason: 'duplicate-subscription'` and leaves the account unchanged.
+- [x] 7.2 In `server/utils/api/billing.ts` `applyApiBillingEvent`, a `newPurchase` while the account holds a different, not-ended subscription records `ignored` with `reason: 'duplicate-subscription'` and leaves the account unchanged.
   - The webhook (`server/api/stripe/webhook.post.ts`) then:
     - cancels the duplicate;
     - refunds its first payment, using the path recorded in 1.2, with idempotency key `bmr-duplicate-refund-<subscriptionId>`;
@@ -118,7 +118,7 @@
     - a redelivery does nothing;
     - a refund failure still alerts and returns 2xx;
     - the alert body has no key or raw error.
-- [ ] 7.3 Remove the two-Checkout-tabs entry from `BACKLOG.md` (~29).
+- [x] 7.3 Remove the two-Checkout-tabs entry from `BACKLOG.md` (~29).
 
 ## 8. C2 — consent-gated analytics
 

@@ -11,7 +11,13 @@
 // 1st has passed. Stripe's shortest expiry is 30 minutes, and it rejects an anchor further away
 // than a month (checked in test mode), so checkout pauses for a month's last 35 minutes: a 503
 // with `reason: billing-rollover` (the dashboard's own message) and Retry-After until 00:00 UTC.
-import { API_PRODUCT, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
+import {
+  API_PRODUCT,
+  ensureStripeCustomer,
+  getStripe,
+  LIVE_SUBSCRIPTION_STATUSES,
+  priceIdsByLookupKey
+} from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
   limitByIp,
@@ -61,6 +67,20 @@ export default defineDeveloperHandler(async (event) => {
   }
 
   const stripe = getStripe();
+  // One customer per account, and at most one subscription and open session on it (audit C5): a
+  // second Checkout tab would otherwise create a second subscription billed alongside the first.
+  // A duplicate that still slips through is cancelled and refunded by the webhook.
+  const customer = account.stripeCustomerId ?? (await ensureStripeCustomer(stripe, uid, email));
+  const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
+  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'You already have a plan. Change level from the dashboard instead.'
+    });
+  }
+  const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
+  await Promise.all(open.data.map(({ id }) => stripe.checkout.sessions.expire(id)));
+
   const baseKey = PLANS[plan].stripeBasePriceLookupKey!;
   const prices = await priceIdsByLookupKey(stripe, [baseKey, OVERAGE_PRICE_LOOKUP_KEY]);
   const metadata = { product: API_PRODUCT, uid, plan };
@@ -77,11 +97,7 @@ export default defineDeveloperHandler(async (event) => {
       { price: prices[baseKey], quantity: 1 },
       { price: prices[OVERAGE_PRICE_LOOKUP_KEY] }
     ],
-    ...(account.stripeCustomerId
-      ? { customer: account.stripeCustomerId }
-      : email
-        ? { customer_email: email }
-        : {}),
+    customer,
     client_reference_id: uid,
     metadata,
     // `startPlan` and `minimum` outlive a level change, which rewrites `plan`

@@ -24,8 +24,12 @@ const {
   mockReportEndedMonth,
   mockSendInvoiceEmail,
   mockSendPlanChangeEmail,
-  mockResendSender
+  mockResendSender,
+  mockContainDuplicate,
+  mockResendAlert
 } = vi.hoisted(() => ({
+  mockContainDuplicate: vi.fn(),
+  mockResendAlert: vi.fn(() => 'alert-sender'),
   mockConstructEvent: vi.fn(),
   mockGetFirestore: vi.fn(() => ({ collection: vi.fn() })),
   mockApplyApiBillingEvent: vi.fn(),
@@ -41,6 +45,12 @@ vi.mock('~~/server/utils/api/billingEmails', () => ({
   resendSender: mockResendSender,
   sendInvoiceEmail: mockSendInvoiceEmail,
   sendPlanChangeEmail: mockSendPlanChangeEmail
+}));
+
+// What the containment does is tested in server/utils/api/tests/duplicateSubscription.spec.ts
+vi.mock('~~/server/utils/api/duplicateSubscription', () => ({
+  containDuplicateSubscription: mockContainDuplicate,
+  resendAlert: mockResendAlert
 }));
 
 vi.mock('~~/server/utils/api/reportUsage', () => ({ reportEndedMonth: mockReportEndedMonth }));
@@ -145,6 +155,72 @@ describe('Stripe webhook', () => {
     await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
     expect(mockApplyApiBillingEvent).not.toHaveBeenCalled();
     expect(mockGetFirestore).not.toHaveBeenCalled();
+  });
+
+  // audit C5: a second Checkout tab's subscription
+  describe('a duplicate subscription', () => {
+    const accountDoc = (data: Record<string, unknown> | undefined): void => {
+      mockGetFirestore.mockReturnValue({
+        collection: vi.fn(() => ({
+          doc: vi.fn(() => ({
+            get: async (): Promise<{ data: () => typeof data }> => ({
+              data: (): typeof data => data
+            })
+          }))
+        }))
+      } as never);
+    };
+    const checkoutEvent = (subscription: unknown): unknown => ({
+      id: 'evt_dup',
+      type: 'checkout.session.completed',
+      data: { object: { id: 'cs_2', subscription, metadata: { product: 'bmr_api', uid: 'u1' } } }
+    });
+
+    it.each([
+      ['an id', 'sub_dup'],
+      ['an expanded subscription', { id: 'sub_dup' }]
+    ])(
+      'is cancelled and refunded, keeping the account on its first (%s)',
+      async (_l, subscription) => {
+        accountDoc({ subscriptionId: 'sub_first' });
+        config.resendApiKey = 're_key';
+        mockConstructEvent.mockReturnValue(checkoutEvent(subscription));
+        mockApplyApiBillingEvent.mockResolvedValue('duplicate-subscription');
+
+        await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+        expect(mockResendAlert).toHaveBeenCalledWith('re_key');
+        expect(mockContainDuplicate).toHaveBeenCalledWith(
+          expect.anything(),
+          { uid: 'u1', kept: 'sub_first', duplicate: 'sub_dup' },
+          'alert-sender'
+        );
+      }
+    );
+
+    it('names no kept subscription when the account has none', async () => {
+      accountDoc(undefined);
+      mockConstructEvent.mockReturnValue(checkoutEvent('sub_dup'));
+      mockApplyApiBillingEvent.mockResolvedValue('duplicate-subscription');
+      await handler({} as H3Event);
+      expect(mockContainDuplicate.mock.calls[0]![1]).toMatchObject({ kept: null });
+    });
+
+    it.each(['applied', 'ignored', 'duplicate'])(
+      'is not touched on a %s outcome',
+      async (outcome) => {
+        mockConstructEvent.mockReturnValue(checkoutEvent('sub_dup'));
+        mockApplyApiBillingEvent.mockResolvedValue(outcome);
+        await handler({} as H3Event);
+        expect(mockContainDuplicate).not.toHaveBeenCalled();
+      }
+    );
+
+    it('does nothing without a subscription id', async () => {
+      mockConstructEvent.mockReturnValue(checkoutEvent(null));
+      mockApplyApiBillingEvent.mockResolvedValue('duplicate-subscription');
+      await handler({} as H3Event);
+      expect(mockContainDuplicate).not.toHaveBeenCalled();
+    });
   });
 
   it('fails the request so Stripe retries when the account write fails', async () => {
