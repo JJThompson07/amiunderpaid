@@ -204,6 +204,9 @@
               class="px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50">
               {{ $t('developers.dashboard.plan.change-submit') }}
             </button>
+            <p class="w-full text-xs text-slate-500">
+              {{ $t('developers.dashboard.plan.change-note') }}
+            </p>
           </form>
         </div>
       </section>
