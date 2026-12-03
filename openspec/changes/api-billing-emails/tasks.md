@@ -70,7 +70,7 @@
 
 ## 7. Documentation
 
-- [ ] 7.1 In FEATURE_STEPS.md, add the rollout steps in section 8 under the integration branch's deploy stage, with the exact DNS records Resend gives.
+- [x] 7.1 In FEATURE_STEPS.md, add the rollout steps in section 8 under the integration branch's deploy stage, with the exact DNS records Resend gives.
 
 ## 8. Rollout (human-gated, before the integration branch deploys)
 
