@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
 type FakeEvent = { origin: string };
@@ -31,7 +31,9 @@ const sessionsCreate = vi.fn();
 const portalCreate = vi.fn();
 const subscriptionsRetrieve = vi.fn();
 const subscriptionsUpdate = vi.fn();
+const pricesRetrieve = vi.fn();
 const stripe = {
+  prices: { retrieve: pricesRetrieve },
   checkout: { sessions: { create: sessionsCreate } },
   billingPortal: { sessions: { create: portalCreate } },
   subscriptions: { retrieve: subscriptionsRetrieve, update: subscriptionsUpdate }
@@ -87,7 +89,18 @@ it.each([
 });
 
 describe('POST /api/developer/checkout', () => {
-  it('opens a subscription Checkout with the base and overage prices', async () => {
+  // 00:00 UTC on 16 December: 16 of 31 days left, so Hobby 15k (£10) prorates to 516p
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T00:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const JANUARY_1 = Date.UTC(2027, 0, 1) / 1000;
+
+  it('opens a subscription Checkout with the base and overage prices, renewing on the 1st', async () => {
     sessionsCreate.mockResolvedValue({ url: 'https://checkout.stripe.com/c/1' });
     expect(await checkout(event)).toEqual({ url: 'https://checkout.stripe.com/c/1' });
     expect(priceIdsByLookupKey).toHaveBeenCalledWith(stripe, [
@@ -104,10 +117,40 @@ describe('POST /api/developer/checkout', () => {
       customer_email: 'dev@example.com',
       client_reference_id: 'u1',
       metadata,
-      subscription_data: { metadata },
+      subscription_data: {
+        metadata,
+        billing_cycle_anchor: JANUARY_1,
+        proration_behavior: 'create_prorations'
+      },
       success_url: 'https://www.benchmarkmyrole.com/dashboard?checkout=success',
       cancel_url: 'https://www.benchmarkmyrole.com/pricing?checkout=cancelled'
     });
+    expect(pricesRetrieve).not.toHaveBeenCalled();
+  });
+
+  it('makes a pro-rata charge under £1 up to £1 with a one-off line', async () => {
+    // 29 December: Hobby 5k (£5) prorates to 48p, so the line adds 52p
+    vi.setSystemTime(new Date('2026-12-29T00:00:00Z'));
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    pricesRetrieve.mockResolvedValue({ product: 'prod_hobby' });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(pricesRetrieve).toHaveBeenCalledWith('price_bmr_api_hobby_5k');
+    expect(sessionsCreate.mock.calls[0]![0].line_items).toEqual([
+      { price: 'price_bmr_api_hobby_5k', quantity: 1 },
+      { price: 'price_bmr_api_overage' },
+      { price_data: { currency: 'gbp', product: 'prod_hobby', unit_amount: 52 }, quantity: 1 }
+    ]);
+    expect(sessionsCreate.mock.calls[0]![0].subscription_data.billing_cycle_anchor).toBe(JANUARY_1);
+  });
+
+  it('reads the product id from an expanded price too', async () => {
+    vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    pricesRetrieve.mockResolvedValue({ product: { id: 'prod_expanded' } });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[0]![0].line_items[2].price_data.product).toBe('prod_expanded');
   });
 
   it('reuses an existing Stripe customer', async () => {

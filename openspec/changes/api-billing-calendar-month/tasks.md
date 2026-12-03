@@ -11,7 +11,7 @@
 
 ## 3. Checkout and level changes
 
-- [ ] 3.1 `checkout.post.ts`: `subscription_data.billing_cycle_anchor` = `nextMonthStart(now)`, `proration_behavior: 'create_prorations'`, and a "minimum first charge" one-off line when `proRataPence` < 100. Update its tests.
+- [x] 3.1 `checkout.post.ts`: `subscription_data.billing_cycle_anchor` = `nextMonthStart(now)`, `proration_behavior: 'create_prorations'`, and a "minimum first charge" one-off line when `proRataPence` < 100. Update its tests.
 - [ ] 3.2 `change-level.post.ts`: pass `proration_date`; on an upgrade under the minimum, add the top-up with `add_invoice_items`. Update its tests (declined card still 402).
 - [ ] 3.3 `applyApiBillingEvent` (`billing.ts`): in the applying transaction, write `monthlyAllowance[month]` for a new paid subscription (from `start_date`) and adjust it for a level change (from the subscription's previous and new level and the proration instant). A duplicate event changes nothing. Tests for each, including a redelivered event.
 

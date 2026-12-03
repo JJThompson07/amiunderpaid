@@ -70,6 +70,20 @@ export const priceIdsByLookupKey = async (
   return ids;
 };
 
+/**
+ * A one-off line making a charge up to the £1 minimum (openspec api-billing-calendar-month, design
+ * D1/D4), on the base price's own product so it reads as part of the plan on the invoice.
+ */
+export const minimumTopUp = async (
+  client: Stripe,
+  basePriceId: string,
+  pence: number
+): Promise<{ currency: 'gbp'; product: string; unit_amount: number }> => {
+  const price = await client.prices.retrieve(basePriceId);
+  const product = typeof price.product === 'string' ? price.product : price.product.id;
+  return { currency: 'gbp', product, unit_amount: pence };
+};
+
 let portalConfiguration: string | undefined;
 
 /**

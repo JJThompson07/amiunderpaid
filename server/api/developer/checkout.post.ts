@@ -1,7 +1,11 @@
 // POST /api/developer/checkout (openspec api-keys-metering-billing, design D6): a Stripe Checkout
 // session moving a Free account onto a Hobby or Team level. The account changes only when the
 // webhook sees the completed session.
-import { API_PRODUCT, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
+//
+// Every subscription renews on the 1st (openspec api-billing-calendar-month, design D1): it's
+// anchored to the next 1st and Stripe charges the rest of this month pro rata. A pro-rata charge
+// under £1 gets a one-off line making it up to £1.
+import { API_PRODUCT, getStripe, minimumTopUp, priceIdsByLookupKey } from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
   limitByIp,
@@ -10,6 +14,7 @@ import {
   requireDeveloper
 } from '../../utils/api/developer';
 import { getAccount, OVERAGE_PRICE_LOOKUP_KEY, PLANS } from '../../utils/api/plans';
+import { MINIMUM_CHARGE_PENCE, nextMonthStart, proRataPence } from '~~/shared/utils/apiBilling';
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
@@ -38,11 +43,28 @@ export default defineDeveloperHandler(async (event) => {
   // Uncached POST, so the request's own origin is the portal it was called from
   const origin = getRequestURL(event).origin;
 
+  const now = Date.now();
+  const proRata = proRataPence(PLANS[plan].priceGbp! * 100, now);
+  const topUp =
+    proRata < MINIMUM_CHARGE_PENCE
+      ? [
+          {
+            price_data: await minimumTopUp(
+              stripe,
+              prices[baseKey]!,
+              MINIMUM_CHARGE_PENCE - proRata
+            ),
+            quantity: 1
+          }
+        ]
+      : [];
+
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     line_items: [
       { price: prices[baseKey], quantity: 1 },
-      { price: prices[OVERAGE_PRICE_LOOKUP_KEY] }
+      { price: prices[OVERAGE_PRICE_LOOKUP_KEY] },
+      ...topUp
     ],
     ...(account.stripeCustomerId
       ? { customer: account.stripeCustomerId }
@@ -51,7 +73,11 @@ export default defineDeveloperHandler(async (event) => {
         : {}),
     client_reference_id: uid,
     metadata,
-    subscription_data: { metadata },
+    subscription_data: {
+      metadata,
+      billing_cycle_anchor: Math.floor(nextMonthStart(now) / 1000),
+      proration_behavior: 'create_prorations'
+    },
     success_url: `${origin}/dashboard?checkout=success`,
     cancel_url: `${origin}/pricing?checkout=cancelled`
   });
