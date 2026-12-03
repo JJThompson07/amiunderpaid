@@ -24,7 +24,7 @@ import type { ApiError, ApiSuccess } from './envelope';
 import { lookupKey, markKeyUsed } from './keys';
 import { checkQuota, recordBillable } from './metering';
 import { usageMonth } from '~~/shared/utils/apiBilling';
-import { getAccount, PLANS } from './plans';
+import { bonusFor, getAccount, PLANS } from './plans';
 import type { ApiAccount, PlanLevel } from './plans';
 import { checkRateLimit } from './rateLimit';
 
@@ -148,7 +148,10 @@ export const runAsAccount = async <T>(
     return sendApiError(event, 'rate_limited', requestId);
   }
 
-  const quota = await checkQuota(uid, account.plan, { now });
+  const quota = await checkQuota(uid, account.plan, {
+    now,
+    bonus: bonusFor(account.bonusCalls, usageMonth(now))
+  });
   if (!quota.allowed) {
     if (quota.reason === 'ceiling') {
       await alertCeiling(uid, account.plan, quota.used, now);

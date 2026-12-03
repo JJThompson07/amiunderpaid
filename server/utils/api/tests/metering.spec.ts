@@ -148,6 +148,42 @@ describe('checkQuota', () => {
     });
   });
 
+  it("raises a free account's cap by its bonus calls (spec: Free plan with bonus calls)", async () => {
+    for (const [used, allowed, remaining] of [
+      [1200, true, 300],
+      [1499, true, 1]
+    ] as const) {
+      values.set('usage:u1:2026-12', used);
+      expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW, bonus: 1000 })).toEqual({
+        allowed,
+        used,
+        remaining
+      });
+    }
+    values.set('usage:u1:2026-12', 1500);
+    expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW, bonus: 1000 })).toEqual({
+      allowed: false,
+      reason: 'quota',
+      used: 1500,
+      remaining: 0
+    });
+  });
+
+  it('raises the paid safety ceiling by the bonus calls, ignoring a negative bonus', async () => {
+    values.set('usage:u1:2026-12', 100_499);
+    expect(
+      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, bonus: 500 })
+    ).toMatchObject({ allowed: true });
+    values.set('usage:u1:2026-12', 100_500);
+    expect(
+      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, bonus: 500 })
+    ).toMatchObject({ allowed: false, reason: 'ceiling' });
+    values.set('usage:u1:2026-12', 500);
+    expect(await checkQuota('u1', 'free', { redis: redis(), now: NOW, bonus: -100 })).toMatchObject(
+      { allowed: false, reason: 'quota' }
+    );
+  });
+
   it('never reads for Enterprise', async () => {
     const r = redis();
     const spy = vi.spyOn(r, 'get');

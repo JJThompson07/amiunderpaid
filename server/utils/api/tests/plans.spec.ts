@@ -4,6 +4,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
 
 const {
+  bonusFor,
   createAccount,
   forgetAccount,
   getAccount,
@@ -82,6 +83,17 @@ describe('PLANS', () => {
   });
 });
 
+describe('bonusFor', () => {
+  it("reads a month's bonus calls, 0 when missing, non-numeric or negative", () => {
+    expect(bonusFor({ '2026-12': 500 }, '2026-12')).toBe(500);
+    expect(bonusFor({ '2026-12': 500 }, '2026-11')).toBe(0);
+    expect(bonusFor(undefined, '2026-12')).toBe(0);
+    expect(bonusFor({ '2026-12': '500' }, '2026-12')).toBe(0);
+    expect(bonusFor({ '2026-12': Number.NaN }, '2026-12')).toBe(0);
+    expect(bonusFor({ '2026-12': -20 }, '2026-12')).toBe(0);
+  });
+});
+
 describe('getAccount', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -109,7 +121,8 @@ describe('getAccount', () => {
       stripeCustomerId: 'cus_1',
       subscriptionId: 'sub_1',
       status: 'active',
-      monthlyAllowance: {}
+      monthlyAllowance: {},
+      bonusCalls: {}
     });
 
     await getAccount('u1', { db, now: 59_999 });
@@ -127,8 +140,17 @@ describe('getAccount', () => {
       stripeCustomerId: null,
       subscriptionId: null,
       status: null,
-      monthlyAllowance: {}
+      monthlyAllowance: {},
+      bonusCalls: {}
     });
+  });
+
+  it('keeps only the numeric months of the bonus calls', async () => {
+    get.mockResolvedValue({
+      exists: true,
+      data: () => ({ bonusCalls: { '2026-12': 500, '2026-11': 'some', '2026-10': Infinity } })
+    });
+    expect((await getAccount('u6', { db, fresh: true }))?.bonusCalls).toEqual({ '2026-12': 500 });
   });
 
   it('keeps only the numeric months of the paid-for allowance', async () => {
@@ -211,7 +233,8 @@ describe('createAccount', () => {
         stripeCustomerId: null,
         subscriptionId: null,
         status: null,
-        monthlyAllowance: {}
+        monthlyAllowance: {},
+        bonusCalls: {}
       }
     });
     expect(collection).toHaveBeenCalledWith('api_accounts');

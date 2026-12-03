@@ -26,6 +26,8 @@ export type DeveloperUsage = {
   family: 'free' | 'hobby' | 'team' | 'enterprise';
   priceGbp: number | null;
   included: number | null;
+  /** The month's bonus calls from an admin, already counted in `included`. */
+  bonus: number;
   rps: number;
   maxKeys: number;
   activeKeyCount: number;

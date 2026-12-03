@@ -198,6 +198,34 @@ describe('withApi: limits', () => {
     expect(recordBillable).not.toHaveBeenCalled();
   });
 
+  it("passes this month's bonus calls to the quota check, and only this month's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 15, 10));
+    try {
+      getAccount.mockResolvedValue({
+        ...account('free'),
+        bonusCalls: { '2026-11': 9000, '2026-12': 1000 }
+      });
+      checkQuota.mockResolvedValue({ allowed: true, used: 1200, remaining: 300 });
+      const event = fakeEvent(`Bearer ${KEY}`);
+      expect(await api(asEvent(event))).toBe(okBody);
+      expect(checkQuota).toHaveBeenCalledWith(
+        'u1',
+        'free',
+        expect.objectContaining({ bonus: 1000 })
+      );
+      expect(event.responseHeaders['X-Quota-Remaining']).toBe('299');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('passes no bonus for an account without any', async () => {
+    const event = fakeEvent(`Bearer ${KEY}`);
+    await api(asEvent(event));
+    expect(checkQuota).toHaveBeenCalledWith('u1', 'free', expect.objectContaining({ bonus: 0 }));
+  });
+
   it('serves a paid account past its allowance, without a quota header', async () => {
     getAccount.mockResolvedValue(account('hobby_5k'));
     checkQuota.mockResolvedValue({ allowed: true, used: 7000, remaining: null });

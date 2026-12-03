@@ -1,6 +1,6 @@
 // GET /api/developer/usage: the caller's plan and this month's usage against it.
 import { readUsage } from '../../utils/api/metering';
-import { getAccount, PLANS } from '../../utils/api/plans';
+import { bonusFor, getAccount, PLANS } from '../../utils/api/plans';
 import { defineDeveloperHandler, requireDeveloper } from '../../utils/api/developer';
 
 export default defineDeveloperHandler(async (event) => {
@@ -14,12 +14,16 @@ export default defineDeveloperHandler(async (event) => {
   // a paid month's included requests are what was paid for (openspec api-billing-calendar-month):
   // a first part-month or a mid-month level change records less or more than the level's own
   const paidFor = plan.family === 'free' ? undefined : account.monthlyAllowance[usage.month];
+  // bonus calls an admin added for the month come on top (openspec admin-api-accounts)
+  const bonus = plan.monthlyIncluded === null ? 0 : bonusFor(account.bonusCalls, usage.month);
   setResponseHeader(event, 'Cache-Control', 'no-store');
   return {
     plan: account.plan,
     family: plan.family,
     priceGbp: plan.priceGbp,
-    included: plan.monthlyIncluded === null ? null : Math.max(0, paidFor ?? plan.monthlyIncluded),
+    included:
+      plan.monthlyIncluded === null ? null : Math.max(0, paidFor ?? plan.monthlyIncluded) + bonus,
+    bonus,
     rps: plan.rps,
     maxKeys: plan.maxKeys,
     activeKeyCount: account.activeKeyCount,
