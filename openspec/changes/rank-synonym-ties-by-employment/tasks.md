@@ -19,7 +19,7 @@
 ## 4. Production data fix
 
 - [x] 4.1 Add `scripts/remove-job-group-title.ts` (`--country`, `--code`, `--title`, dry run by default, `--execute` to write one `arrayRemove`). It refuses when the title isn't on that group, or when no other group of that country lists it. Unit-test its pure checks in `scripts/tests/`.
-- [ ] 4.2 Dry run against production for `UK 1137 "software engineer"` and show the user the output.
+- [x] 4.2 Dry run against production for `UK 1137 "software engineer"` and show the user the output.
 - [ ] 4.3 **Only with the user's explicit go-ahead:** run with `--execute`, then re-read the document to confirm the title is gone and 2134 still lists it. Re-adding it with `arrayUnion` undoes it.
 
 ## 5. Verification
