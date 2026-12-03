@@ -114,7 +114,8 @@ See proposal.md for the why. The findings were checked against the code on 2026-
   - **Head:** `head_director` minus `principal`.
   - **Executive:** unchanged.
   - **Acceptance:** a junior, senior or lead search accepts its own level and one step towards base. Head and executive searches accept their own level only. A base search keeps today's behaviour and accepts any level.
-  - **Role nouns are separate.** `mid_core` role nouns (engineer, nurse, …) stop taking part in the level comparison and stay required tokens, as today.
+  - **The provider-query tiers don't change.** `SENIORITY_TIERS`, `SCOPE_MODIFIERS` and `extractSearchAnchorPhrase` are untouched, so Reed and Jooble queries are unchanged. The ladder is a separate `LEVEL_RANK` built from those tiers, and level words are never required tokens. An explicit `intermediate`/`mid` search accepts base listings only (decided during apply).
+- **Role nouns are separate.** `mid_core` role nouns (engineer, nurse, …) stop taking part in the level comparison and stay required tokens, as today.
   - Chosen by the user, 2026-12-03.
 - **(d)** In `calculateLivePercentile`, a salary equal to a single bucket's value returns 50. Below it, Scenario A's clamp still gives the minimum; above it, Scenario B is unchanged.
 
