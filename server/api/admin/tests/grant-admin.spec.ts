@@ -4,6 +4,8 @@ import type { H3Error, H3Event } from 'h3';
 type GrantAdminHandler = (event: H3Event) => Promise<{ success: boolean }>;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => {
   const e = new Error(err.statusMessage) as Error & { statusCode?: number };
   e.statusCode = err.statusCode;
@@ -38,6 +40,11 @@ describe('admin grant-admin endpoint', () => {
     mockReadBody.mockResolvedValue({ uid: 'user_123' });
     mockSetCustomUserClaims.mockResolvedValue(undefined);
     mockSet.mockResolvedValue(undefined);
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('requires a valid string uid', async () => {

@@ -1,7 +1,10 @@
 // server/api/admin/suggestions.get.ts
 import { getFirestore } from 'firebase-admin/firestore';
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  // checked here as well as in server/middleware/admin-guard.ts, so this handler never relies
+  // on the middleware alone
+  await verifyAdmin(event);
   const db = getFirestore();
 
   try {

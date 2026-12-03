@@ -1,9 +1,9 @@
 import { getFirestore } from 'firebase-admin/firestore';
-import { getAuth } from 'firebase-admin/auth';
 import { generateCacheKey } from '../../utils/marketCacheKey';
 import { MARKET_DISTRIBUTION_CACHE, MARKET_JOBS_CACHE } from '../../utils/marketCachePolicy';
 import { calculateUKBenchmarkScore } from '~~/shared/utils/uk';
 import { calculateUSABenchmarkScore } from '~~/shared/utils/usa';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
 
 // benchmark collections can hold several data years, and Firestore returns docs in ID order
@@ -26,12 +26,8 @@ type BackfillUpdatePayload = {
 };
 
 export default defineEventHandler(async (event) => {
-  const authHeader = getRequestHeader(event, 'authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    throw createError({ statusCode: 401 });
-  }
-  const token = authHeader.split('Bearer ')[1]!;
-  await getAuth().verifyIdToken(token);
+  // An admin, not just any signed-in user, and checked here as well as in admin-guard.ts
+  await verifyAdmin(event);
 
   const db = getFirestore();
 
@@ -350,9 +346,11 @@ export default defineEventHandler(async (event) => {
       failReasons
     };
   } catch (error) {
-    throw createError({
-      statusCode: 500,
-      message: (error as Error)?.message || 'Backfill failed'
-    });
+    // eslint-disable-next-line no-console -- the client gets an opaque 500 (CODE_STANDARDS §9.3)
+    console.error(
+      'Backfill failed',
+      redactCredentials(error instanceof Error ? error.message : String(error))
+    );
+    throw createError({ statusCode: 500, message: 'Backfill failed' });
   }
 });

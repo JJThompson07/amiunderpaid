@@ -6,6 +6,7 @@
 import { Resend } from 'resend';
 import { verifyCronSecret } from '../../utils/cronAuth';
 import { runEconomicsSync } from '../../utils/economicsSync';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 import type { EconomicsSyncSummary } from '../../utils/economicsSync';
 
 const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
@@ -44,7 +45,10 @@ const sendSummaryEmail = async (
     });
   } catch (emailError) {
     // eslint-disable-next-line no-console
-    console.error('Failed to send economics sync summary email', emailError);
+    console.error(
+      'Failed to send economics sync summary email',
+      redactCredentials(emailError instanceof Error ? emailError.message : String(emailError))
+    );
   }
 };
 

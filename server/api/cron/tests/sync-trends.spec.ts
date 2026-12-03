@@ -149,15 +149,22 @@ describe('cron/sync-trends', () => {
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('No RESEND_API_KEY'));
   });
 
-  it('still returns the summary when the email fails to send', async () => {
-    const summary = { results: [ukUpdated], wrote: true, failed: 0 };
-    mockRunIndustryTrendsSync.mockResolvedValue(summary);
-    mockResendSend.mockRejectedValue(new Error('resend down'));
+  it.each([
+    ['an Error', new Error('resend down https://example.test/?api_key=secret-1')],
+    ['a non-Error', 'resend down https://example.test/?api_key=secret-1']
+  ])(
+    'still returns the summary when the email fails with %s, logged redacted',
+    async (_case, failure) => {
+      const summary = { results: [ukUpdated], wrote: true, failed: 0 };
+      mockRunIndustryTrendsSync.mockResolvedValue(summary);
+      mockResendSend.mockRejectedValue(failure);
 
-    expect(await cronHandler({} as H3Event)).toEqual(summary);
-    expect(errorSpy).toHaveBeenCalledWith(
-      'Failed to send industry-trends sync summary email',
-      expect.any(Error)
-    );
-  });
+      expect(await cronHandler({} as H3Event)).toEqual(summary);
+      expect(errorSpy).toHaveBeenCalledWith(
+        'Failed to send industry-trends sync summary email',
+        expect.stringContaining('resend down')
+      );
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('secret-1');
+    }
+  );
 });

@@ -55,7 +55,10 @@
       </form>
 
       <NuxtLink
-        :to="isSignup ? '/login' : '/signup'"
+        :to="{
+          path: isSignup ? '/login' : '/signup',
+          query: safeRedirect ? { redirect: safeRedirect } : undefined
+        }"
         class="block mt-6 text-sm font-bold text-center text-primary-600 hover:text-primary-700">
         {{ $t(isSignup ? 'developers.auth.have-account' : 'developers.auth.no-account') }}
       </NuxtLink>
@@ -79,13 +82,19 @@ const password = ref('');
 const loading = ref(false);
 const error = ref('');
 
-// Only same-site paths, so a crafted ?redirect= can't send people elsewhere
-const destination = (): string => {
+// Only same-site paths, so a crafted ?redirect= can't send people elsewhere. A path starting
+// `//` or `/\` is protocol-relative to a browser (which also drops tabs and newlines first, so
+// `/\t/evil.com` counts), and navigateTo refuses those as external.
+const safeRedirect = computed((): string | null => {
   const redirect = route.query.redirect;
-  return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+  return typeof redirect === 'string' &&
+    redirect.startsWith('/') &&
+    !/^\/[\t\n\r]*[/\\]/.test(redirect)
     ? redirect
-    : '/dashboard';
-};
+    : null;
+});
+
+const destination = (): string => safeRedirect.value ?? '/dashboard';
 
 const submit = async (): Promise<void> => {
   loading.value = true;

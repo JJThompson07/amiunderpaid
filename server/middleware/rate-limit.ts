@@ -1,4 +1,5 @@
 import { getClientIP } from '../utils/clientIp';
+import { routedPathname } from '../utils/routedPath';
 
 // In-memory rate limiting cache, bounded via pruneExpiredEntries below.
 // Deployed on Vercel (single project, no multi-instance store yet): limits are
@@ -26,7 +27,8 @@ const pruneExpiredEntries = (now: number): void => {
 };
 
 export default defineEventHandler((event) => {
-  const path = getRequestURL(event).pathname;
+  // decoded, so /api/user/%74rack-search counts against the same limit
+  const path = routedPathname(event);
 
   // Security Remediation: Rate limit unauthenticated public write endpoints
   const matchedRoute = ROUTE_LIMITS.find((r) => path.startsWith(r.route));

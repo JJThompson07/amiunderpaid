@@ -1,3 +1,4 @@
+// cspell:ignore uggestion
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
@@ -47,6 +48,18 @@ describe('Rate Limit Middleware', () => {
     for (let i = 0; i < 10; i++) {
       expect(() => handler(event)).not.toThrow();
     }
+  });
+
+  // codebase audit C1: an encoded path is the same route, so it shares the limit
+  it('counts a percent-encoded path against the same limit', () => {
+    const plain = makeEvent('/api/user/suggestion', { ip: '1.2.3.9' });
+    const encoded = makeEvent('/api/user/%73uggestion', { ip: '1.2.3.9' });
+
+    for (let i = 0; i < 10; i++) {
+      expect(() => handler(plain)).not.toThrow();
+    }
+
+    expect(() => handler(encoded)).toThrow('Too Many Requests');
   });
 
   it('should block the request past the limit', () => {

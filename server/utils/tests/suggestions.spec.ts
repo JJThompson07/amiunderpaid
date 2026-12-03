@@ -49,6 +49,12 @@ describe('recordSuggestion', () => {
     });
   });
 
+  it('stores an omitted group title as an empty string, which Firestore accepts', async () => {
+    const untitled = { ...input, title: undefined };
+    await recordSuggestion(untitled, db);
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ target_group_name: '' }));
+  });
+
   it('bumps an existing pending suggestion instead of duplicating it', async () => {
     get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ count: 1 }) }] });
     await recordSuggestion(input, db);

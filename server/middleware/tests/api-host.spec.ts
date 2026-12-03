@@ -23,7 +23,10 @@ describe('API host gate', () => {
     'https://www.amiunderpaid.co.uk/v1/benchmark?role=actuary&location=leeds',
     'https://www.amiunderpaid.com/v1/roles/search?q=nurse',
     'https://www.benchmarkmyrole.com/v1',
-    'https://www.benchmarkmyrole.com/openapi.json'
+    'https://www.benchmarkmyrole.com/openapi.json',
+    // codebase audit C1: the router decodes, so encoded API paths are caught too
+    'https://www.amiunderpaid.co.uk/%761/benchmark?role=actuary',
+    'https://www.amiunderpaid.com/%2F%761/roles/search?q=nurse'
   ])('answers %s with the JSON 404', (url) => {
     const body = productionGate(event(url));
     expect(body).toEqual({

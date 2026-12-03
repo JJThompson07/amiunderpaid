@@ -81,25 +81,29 @@ const fetchLayer = async ({ service, code, name }: Layer): Promise<Feature[]> =>
 const simplify = (features: Feature[], file: string, percentage: string): void => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uk-boundaries-'));
   const input = path.join(dir, 'input.json');
-  fs.writeFileSync(input, JSON.stringify({ type: 'FeatureCollection', features }));
   const output = path.join(OUT_DIR, file);
-  execFileSync(
-    'pnpm',
-    [
-      'dlx',
-      MAPSHAPER,
-      input,
-      '-simplify',
-      percentage,
-      'keep-shapes',
-      '-o',
-      output,
-      'format=geojson',
-      'precision=0.001'
-    ],
-    { stdio: 'inherit' }
-  );
-  fs.rmSync(dir, { recursive: true, force: true });
+  try {
+    fs.writeFileSync(input, JSON.stringify({ type: 'FeatureCollection', features }));
+    execFileSync(
+      'pnpm',
+      [
+        'dlx',
+        MAPSHAPER,
+        input,
+        '-simplify',
+        percentage,
+        'keep-shapes',
+        '-o',
+        output,
+        'format=geojson',
+        'precision=0.001'
+      ],
+      { stdio: 'inherit' }
+    );
+  } finally {
+    // a failed mapshaper run still leaves no temp files behind
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 
   const { size } = fs.statSync(output);
   const written = JSON.parse(fs.readFileSync(output, 'utf8')) as FeatureCollection;

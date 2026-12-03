@@ -48,7 +48,8 @@ export const recordSuggestion = async (
   await suggestions.add({
     search_term: term,
     target_id_code: input.code,
-    target_group_name: input.title,
+    // Firestore rejects undefined fields
+    target_group_name: input.title ?? '',
     country: input.country,
     count: 1,
     status: 'pending',

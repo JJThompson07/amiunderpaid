@@ -241,4 +241,8 @@ test('signed-out visitors are sent to log in, keeping where they were going', as
   await page.goto('/playground');
   await expect(page).toHaveURL(/\/login\?redirect=(%2F|\/)playground$/);
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+
+  // switching to sign-up keeps it, so a new developer still lands on the playground
+  await page.getByRole('link', { name: /create an account/i }).click();
+  await expect(page).toHaveURL(/\/signup\?redirect=(%2F|\/)playground$/);
 });

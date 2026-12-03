@@ -97,17 +97,24 @@ describe('cron/sync-economics', () => {
     error.mockRestore();
   });
 
-  it('does not fail the run when the email fails to send', async () => {
-    mockResendSend.mockRejectedValue(new Error('resend down'));
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it.each([
+    ['an Error', new Error('resend down https://example.test/?api_key=secret-1')],
+    ['a non-Error', 'resend down https://example.test/?api_key=secret-1']
+  ])(
+    'does not fail the run when the email fails with %s, and logs it redacted',
+    async (_case, failure) => {
+      mockResendSend.mockRejectedValue(failure);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await expect(cronHandler({} as H3Event)).resolves.toEqual(allOk);
-    expect(error).toHaveBeenCalledWith(
-      'Failed to send economics sync summary email',
-      expect.any(Error)
-    );
-    error.mockRestore();
-  });
+      await expect(cronHandler({} as H3Event)).resolves.toEqual(allOk);
+      expect(error).toHaveBeenCalledWith(
+        'Failed to send economics sync summary email',
+        expect.stringContaining('resend down')
+      );
+      expect(JSON.stringify(error.mock.calls)).not.toContain('secret-1');
+      error.mockRestore();
+    }
+  );
 
   it('skips the email, loudly, without a Resend key', async () => {
     mockConfig.resendApiKey = undefined;

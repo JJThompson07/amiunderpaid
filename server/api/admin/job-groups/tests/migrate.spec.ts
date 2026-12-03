@@ -4,6 +4,8 @@ import type { H3Error, H3Event } from 'h3';
 type MigrateHandler = (event: H3Event) => Promise<{ success: boolean; count: number }>;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => {
   const e = new Error(err.message) as Error & { statusCode?: number };
   e.statusCode = err.statusCode;
@@ -45,6 +47,11 @@ describe('admin job-groups/migrate (Algolia sync) endpoint', () => {
     mockReadBody.mockResolvedValue({ country: 'UK' });
     mockSetSettings.mockResolvedValue(undefined);
     mockReplaceAllObjects.mockResolvedValue({ objectIDs: ['2136'] });
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('requires a country in the request body', async () => {
