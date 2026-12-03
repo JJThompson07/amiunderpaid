@@ -72,19 +72,21 @@ const mockRoutes = async (page: Page): Promise<void> => {
 // client-side navigation from a hydrated page, so the mocked fetches are used (SSR fetches
 // never pass through the browser, see e2e/job-search.spec.ts)
 const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  // The h1 is in the server-rendered HTML, so it can be visible before Vue has hydrated; until
-  // then there's no router and the push below would silently do nothing (the flaky failure
-  // logged in BACKLOG.md)
+  // Wait for the push itself to finish: on a cold server the router compiles /explorer and its
+  // map first, which can outlast the 5s expect that follows a fire-and-forget push (the flaky
+  // failure in BACKLOG.md). The waitForFunction covers a call made before hydration. Nothing is
+  // returned from evaluate, so Playwright never has to serialise a NavigationFailure.
   await page.waitForFunction(() => {
     const nuxtRoot = document.querySelector('#__nuxt');
     // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
     return Boolean(nuxtRoot?.__vue_app__?.config?.globalProperties?.$router);
   });
-  await page.evaluate((target) => {
+  await page.evaluate(async (target) => {
     const nuxtRoot = document.querySelector('#__nuxt');
     // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
     const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    router?.push(target);
+    await router.isReady();
+    await router.push(target);
   }, path);
 };
 
