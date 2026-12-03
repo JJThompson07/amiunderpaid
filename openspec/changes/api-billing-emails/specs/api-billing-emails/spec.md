@@ -35,7 +35,7 @@ When Stripe reports `invoice.paid` for an invoice whose subscription metadata ha
 
 ### Requirement: An email when an API payment fails
 
-When Stripe reports `invoice.payment_failed` for an API invoice that wasn't made by a plan level change, the customer SHALL get an email stating the amount due and either the date of the next payment attempt or, when Stripe will not retry, that the plan will end. It MUST link to Stripe's hosted invoice, where the payment can be made.
+When Stripe reports `invoice.payment_failed` for an API invoice that wasn't made by a plan level change, the customer SHALL get an email stating the amount due and either the date of the next payment attempt or, when Stripe won't try again, that this was the last automatic attempt and paying the invoice keeps the plan. What Stripe then does to the subscription is its dunning setting, so the email MUST NOT promise either outcome. It MUST link to Stripe's hosted invoice, where the payment can be made.
 
 #### Scenario: Renewal declined
 
