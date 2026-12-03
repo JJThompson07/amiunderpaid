@@ -77,5 +77,5 @@
 
 - [x] 8.1 (User) Add `benchmarkmyrole.com` in Resend and add its DNS records in Vercel DNS. I prepare the records; the user adds them. Confirm the domain shows Verified **before** the deploy (design, Risks).
 - [x] 8.2 (User) Subscribe the live Stripe webhook endpoint to `invoice.paid` and `invoice.payment_failed`.
-- [ ] 8.3 (User) Turn off Stripe's customer emails for successful payments and failed payments.
+- [x] 8.3 (User, done 2026-12-03: failed-payment emails were already off; Successful payments now off) Turn off Stripe's customer emails for successful payments and failed payments.
 - [ ] 8.4 (User) After the deploy, check that the next real API invoice sends one branded receipt from `billing@benchmarkmyrole.com`, and no Stripe receipt.
