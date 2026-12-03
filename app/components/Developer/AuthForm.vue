@@ -83,13 +83,13 @@ const loading = ref(false);
 const error = ref('');
 
 // Only same-site paths, so a crafted ?redirect= can't send people elsewhere. A path starting
-// `//` or `/\` is protocol-relative to a browser, and navigateTo refuses it as external.
+// `//` or `/\` is protocol-relative to a browser (which also drops tabs and newlines first, so
+// `/\t/evil.com` counts), and navigateTo refuses those as external.
 const safeRedirect = computed((): string | null => {
   const redirect = route.query.redirect;
   return typeof redirect === 'string' &&
     redirect.startsWith('/') &&
-    !redirect.startsWith('//') &&
-    !redirect.startsWith('/\\')
+    !/^\/[\t\n\r]*[/\\]/.test(redirect)
     ? redirect
     : null;
 });
