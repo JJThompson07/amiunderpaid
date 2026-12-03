@@ -258,12 +258,19 @@ export const resendSender = (apiKey: string | undefined): SendEmail | null => {
   };
 };
 
-/** The Firebase user's sign-in address, or null when the user or its address is gone. */
+/**
+ * The Firebase user's sign-in address, or null when the user or its address is gone. Any other
+ * error (an Auth outage) is thrown, so the webhook answers 503 and the email is retried rather
+ * than dropped for want of an address.
+ */
 export const firebaseUserEmail = async (uid: string): Promise<string | null> => {
   try {
     return (await getAuth().getUser(uid)).email ?? null;
-  } catch {
-    return null;
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'auth/user-not-found') {
+      return null;
+    }
+    throw error;
   }
 };
 

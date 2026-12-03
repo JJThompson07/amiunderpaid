@@ -361,8 +361,19 @@ describe('firebaseUserEmail', () => {
     await expect(firebaseUserEmail('u1')).resolves.toBe('dev@example.com');
     mockGetUser.mockResolvedValueOnce({});
     await expect(firebaseUserEmail('u1')).resolves.toBeNull();
-    mockGetUser.mockRejectedValueOnce(new Error('auth/user-not-found'));
+    mockGetUser.mockRejectedValueOnce(
+      Object.assign(new Error('no user'), { code: 'auth/user-not-found' })
+    );
     await expect(firebaseUserEmail('u1')).resolves.toBeNull();
+  });
+
+  it('throws any other error, so the webhook retries instead of dropping the email', async () => {
+    mockGetUser.mockRejectedValueOnce(
+      Object.assign(new Error('deadline exceeded'), { code: 'auth/internal-error' })
+    );
+    await expect(firebaseUserEmail('u1')).rejects.toThrow('deadline exceeded');
+    mockGetUser.mockRejectedValueOnce(null);
+    await expect(firebaseUserEmail('u1')).rejects.toBeNull();
   });
 });
 
