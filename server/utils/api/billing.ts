@@ -238,8 +238,11 @@ const levelChangeAllowance = (
     charged,
     pricePence(plan) - pricePence(fromPlan)
   );
+  // with nothing recorded, start from the level the account is on: a change delivered out of
+  // order names a `fromPlan` the account never had, which would seed it from the wrong level
+  const basePlan = isPlanLevel(account.plan) && isPaidLevel(account.plan) ? account.plan : fromPlan;
   const before =
-    recordedAllowance(account, month) ?? firstMonthAllowance(fromPlan, month, startedAt);
+    recordedAllowance(account, month) ?? firstMonthAllowance(basePlan, month, startedAt);
   // not clamped here: changes can arrive out of order, so an intermediate figure may go below 0
   // and come back; readers clamp (reportUsage, the usage endpoint)
   return { month, value: before + delta };

@@ -653,6 +653,29 @@ describe('applyApiBillingEvent', () => {
         expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7740 } });
       });
 
+      it('ends where it started out of order with nothing recorded for the month yet', async () => {
+        // the first minutes of a renewal month, before the hourly run records it
+        docs.set('api_accounts/u1', { plan: 'hobby_5k', subscriptionId: 'sub_1' });
+        await apply({
+          ...change({ fromPlan: 'team_250k', plan: 'hobby_5k', proratedAt: String(DEC_16) }),
+          id: 'evt_down'
+        });
+        const low = (writes[0]!.data as { monthlyAllowance: Record<string, number> })
+          .monthlyAllowance['2026-12']!;
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': low }
+        });
+        await apply({
+          ...change({ fromPlan: 'hobby_5k', plan: 'team_250k', proratedAt: String(DEC_16) }),
+          id: 'evt_up'
+        });
+        expect(writes.filter((w) => w.op === 'set')[1]!.data).toMatchObject({
+          monthlyAllowance: { '2026-12': 5000 }
+        });
+      });
+
       it("ignores a recorded allowance that isn't a number", async () => {
         docs.set('api_accounts/u1', {
           plan: 'hobby_5k',
