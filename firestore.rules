@@ -81,6 +81,7 @@ service cloud.firestore {
     match /api_keys/{id}                          { allow read, write: if false; }
     match /api_accounts/{id}                      { allow read, write: if false; }
     match /api_usage_fallback/{id}                { allow read, write: if false; }
+    match /api_billing_emails/{id}                { allow read, write: if false; }
     // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
     match /adzuna_categories/{id}                 { allow read, write: if false; }
     match /adzuna_industry_trends/{id}            { allow read, write: if false; }

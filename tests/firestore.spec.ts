@@ -194,6 +194,7 @@ describe('Firestore Security Rules', () => {
       'api_keys',
       'api_accounts',
       'api_usage_fallback',
+      'api_billing_emails',
       'adzuna_categories',
       'adzuna_industry_trends',
       'adzuna_jobs_cache',
