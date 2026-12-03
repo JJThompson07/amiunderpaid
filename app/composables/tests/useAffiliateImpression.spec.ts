@@ -94,14 +94,12 @@ describe('useAffiliateImpression', () => {
     const top = document.createElement('a');
     const bottom = document.createElement('a');
 
-    observeImpression(top, () => payload({ partner: 'salary-negotiator' }));
+    observeImpression(top, () => payload({ partner: 'purple-cv' }));
     observeImpression(bottom, () => payload({ partner: 'cv-library' }));
 
     latestObserver().trigger(top);
     expect(mockTrackAffiliateImpression).toHaveBeenCalledTimes(1);
-    expect(mockTrackAffiliateImpression).toHaveBeenCalledWith(
-      payload({ partner: 'salary-negotiator' })
-    );
+    expect(mockTrackAffiliateImpression).toHaveBeenCalledWith(payload({ partner: 'purple-cv' }));
 
     latestObserver().trigger(bottom);
     expect(mockTrackAffiliateImpression).toHaveBeenCalledTimes(2);
@@ -199,7 +197,7 @@ describe('useSeenAffiliateImpressions', () => {
     latestObserver().trigger(el);
     expect(hasImpressionFired('purple-cv', 'negotiation-grid')).toBe(true);
     expect(hasImpressionFired('purple-cv', 'toast')).toBe(false);
-    expect(hasImpressionFired('salary-negotiator', 'negotiation-grid')).toBe(false);
+    expect(hasImpressionFired('cv-library', 'negotiation-grid')).toBe(false);
   });
 
   it('shares seen state between separate composable instances', () => {

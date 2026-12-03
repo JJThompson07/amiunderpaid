@@ -11,9 +11,7 @@
 
       <!-- Content -->
       <div class="relative p-6 overflow-y-auto flex flex-col gap-6">
-        <div
-          class="grid grid-cols-1 gap-4"
-          :class="country === 'USA' ? 'md:grid-cols-2' : 'md:grid-cols-2 lg:grid-cols-4'">
+        <div class="grid grid-cols-1 gap-4" :class="gridColumns">
           <!-- Loop through cards -->
           <AmICardAction
             v-for="card in cards"
@@ -89,7 +87,7 @@
 
 <script setup lang="ts">
 // imports
-import { Binoculars, CheckCircle2, Copy, FileText, Mail, TrendingUp } from 'lucide-vue-next';
+import { Binoculars, CheckCircle2, Copy, FileText, Mail } from 'lucide-vue-next';
 import type { AffiliatePartnerSlug, AffiliateTrackingPayload } from '~~/shared/utils/affiliates';
 import type { Component, ComponentPublicInstance } from 'vue';
 import { computed, ref } from 'vue';
@@ -109,16 +107,6 @@ type CardTheme = {
 
 // presentation stays here rather than in the server-importable offer registry
 const CARD_THEMES: Record<AffiliatePartnerSlug, CardTheme> = {
-  'salary-negotiator': {
-    icon: TrendingUp,
-    bgColour: 'bg-salary-negotiator-50/50',
-    borderColour: 'border-salary-negotiator-100',
-    hoverClass: 'hover:border-salary-negotiator-200',
-    affiliateBgColour: 'bg-salary-negotiator-100',
-    affiliateTextColour: 'text-salary-negotiator-600',
-    nameClass: 'text-salary-negotiator-500',
-    ctaClass: 'bg-salary-negotiator-500 hover:bg-salary-negotiator-700'
-  },
   'purple-cv': {
     icon: FileText,
     bgColour: 'bg-purple-cv-50/50',
@@ -277,6 +265,19 @@ const cards = computed(() => {
   };
 
   return [...affiliateCards, scriptCard];
+});
+
+// Columns follow the number of cards, which varies by country and partner, so a row never
+// leaves an empty slot (a lone US email card fills the width)
+const gridColumns = computed((): string => {
+  const count = cards.value.length;
+  if (count <= 1) {
+    return '';
+  }
+  if (count === 2) {
+    return 'md:grid-cols-2';
+  }
+  return count === 3 ? 'md:grid-cols-2 lg:grid-cols-3' : 'md:grid-cols-2 lg:grid-cols-4';
 });
 
 // ** watchers **
