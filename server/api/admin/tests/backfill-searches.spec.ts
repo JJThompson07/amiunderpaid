@@ -698,10 +698,13 @@ describe('admin backfill-searches endpoint', () => {
       limit: vi.fn().mockReturnThis(),
       get: vi.fn().mockRejectedValue(undefined)
     }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const event = {} as unknown as H3Event;
 
     await expect(handler(event)).rejects.toThrow('Backfill failed');
+    expect(error).toHaveBeenCalledWith('Backfill failed', 'undefined');
+    error.mockRestore();
   });
 
   it('wraps a top-level query failure in an opaque 500 and logs the cause', async () => {
