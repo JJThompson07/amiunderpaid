@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Error } from 'h3';
 
-type SuggestionsHandler = () => Promise<{
+type SuggestionsHandler = (event?: unknown) => Promise<{
   success: boolean;
   suggestions: Record<string, unknown>[];
 }>;
