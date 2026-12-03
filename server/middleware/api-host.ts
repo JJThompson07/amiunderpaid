@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3';
 import { isApiPath, isNonApiSiteHost } from '../../shared/utils/hostRouting';
 import { newRequestId, sendApiError } from '../utils/api/envelope';
+import { routedPathname } from '../utils/routedPath';
 import type { ApiError } from '../utils/api/envelope';
 
 // The public API answers only on api.benchmarkmyrole.com (openspec api-keys-metering-billing,
@@ -17,14 +18,15 @@ const API_ROOTS = new Set(['/v1', '/v1/']);
 
 export const createApiHostGate = (isDev: boolean): ((event: H3Event) => ApiError | undefined) =>
   defineEventHandler((event) => {
-    const url = getRequestURL(event);
-    if (!isApiPath(url.pathname)) {
+    // decoded, so /%761/... on a consumer host gets the 404 too
+    const pathname = routedPathname(event);
+    if (!isApiPath(pathname)) {
       return;
     }
     if (
       READ_METHODS.has(event.method) &&
-      !API_ROOTS.has(url.pathname) &&
-      !isNonApiSiteHost(url.host, isDev)
+      !API_ROOTS.has(pathname) &&
+      !isNonApiSiteHost(getRequestURL(event).host, isDev)
     ) {
       return;
     }
