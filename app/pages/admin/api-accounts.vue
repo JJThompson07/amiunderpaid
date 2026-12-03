@@ -53,7 +53,7 @@
             {{ $t('admin.api-accounts.total-accounts', { count: total.accounts }, total.accounts) }}
           </p>
           <p class="text-xs text-slate-500">
-            {{ $t('admin.api-accounts.total-requests', { count: format(total.used) }) }}
+            {{ $t('admin.api-accounts.total-requests', { count: format(total.used) }, total.used) }}
             <template v-if="total.overage > 0">
               · {{ $t('admin.api-accounts.total-overage', { count: format(total.overage) }) }}
             </template>
