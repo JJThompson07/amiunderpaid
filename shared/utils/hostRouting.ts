@@ -75,6 +75,8 @@ export const BMR_ALLOWLIST: readonly string[] = [
   // answers with a JSON 404 here rather than redirecting them to amiunderpaid
   `(?:${PORTAL_PATHS.join('|')})(?:/|$)`,
   'v1(?:/|$)',
+  // one privacy policy covers both sites (audit C2); rendered in the developer layout here
+  'privacy-policy$',
   'openapi\\.json$',
   '_nuxt/',
   '__nuxt',
