@@ -4,11 +4,31 @@
  * Every Hobby and Team subscription has two items: its level's base price (lookup key
  * `bmr_api_<level>`) and the shared overage price (`bmr_api_overage`). A level change swaps only
  * the base item, so the account's level is always read back from that item's lookup key.
+ *
+ * Every subscription renews on the 1st (openspec api-billing-calendar-month), and a month's
+ * included requests are what was paid for: a start or a level change records the month's
+ * allowance in `monthlyAllowance[YYYY-MM]`, in the same transaction that applies the event. A
+ * subscription that ends records `endedPlan` and `endedMonth` so its last overage can still be
+ * reported (`reportEndedMonth` in reportUsage.ts, which the webhook calls next).
  */
 import Stripe from 'stripe';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
-import { API_ACCOUNTS_COLLECTION, forgetAccount, isPaidLevel, isPlanLevel } from './plans';
+// relative, not `~~`: scripts/stripe-setup-api-billing.ts imports this file under plain tsx
+import {
+  allowanceFor,
+  levelChangePence,
+  startChargePence,
+  usageMonth
+} from '../../../shared/utils/apiBilling';
+import {
+  API_ACCOUNTS_COLLECTION,
+  forgetAccount,
+  isPaidLevel,
+  isPlanLevel,
+  MINIMUM_PRICE_LOOKUP_KEY,
+  PLANS
+} from './plans';
 import type { PlanLevel } from './plans';
 
 export const API_PRODUCT = 'bmr_api';
@@ -145,6 +165,97 @@ const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | nu
     : null;
 };
 
+type AccountData = { plan?: unknown; monthlyAllowance?: Record<string, unknown> };
+type AllowanceChange = { month: string; value: number };
+
+const pricePence = (level: PlanLevel): number => (PLANS[level].priceGbp ?? 0) * 100;
+const included = (level: PlanLevel): number => PLANS[level].monthlyIncluded ?? 0;
+
+// A new subscription's first month: what the pro-rata charge (at least £1) buys
+const startAllowance = (level: PlanLevel, startedAt: number): AllowanceChange => {
+  const price = pricePence(level);
+  return {
+    month: usageMonth(startedAt),
+    value: allowanceFor(included(level), startChargePence(price, startedAt), price)
+  };
+};
+
+const recordedAllowance = (account: AccountData, month: string): number | null => {
+  const recorded = account.monthlyAllowance?.[month];
+  return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
+};
+
+// What `level` includes for `month` with nothing recorded: the first month's share when the
+// subscription started in it (its checkout may not have arrived yet), otherwise a full month
+const firstMonthAllowance = (level: PlanLevel, month: string, startedAt: number | null): number =>
+  startedAt !== null && usageMonth(startedAt) === month
+    ? startAllowance(level, startedAt).value
+    : included(level);
+
+// A level change made through change-level, read from the event's own snapshot: its metadata
+// names the level left and the instant Stripe prorated from (design D2)
+const levelChangeAllowance = (
+  event: Stripe.Event & ApiBillingEvent,
+  account: AccountData,
+  startedAt: number | null
+): AllowanceChange | null => {
+  if (event.type !== 'customer.subscription.updated') {
+    return null;
+  }
+  // Only a base price swap counts. A renewal also changes `items` (each item's period moves on)
+  // and leaves the last change's metadata in place, but its base level is unchanged: checked in
+  // Stripe test mode, 2026-12-03
+  const previous = (
+    event.data as {
+      previous_attributes?: { items?: { data?: { price?: { lookup_key?: string | null } }[] } };
+    }
+  ).previous_attributes;
+  const previousLevel =
+    (previous?.items?.data ?? [])
+      .map((item) => levelFromLookupKey(item.price?.lookup_key))
+      .find((level) => level !== null) ?? null;
+  const currentLevel = levelFromLookupKey(baseItem(event.data.object)?.price.lookup_key);
+  const { fromPlan, plan, proratedAt } = event.data.object.metadata ?? {};
+  const at = Number(proratedAt) * 1000;
+  if (
+    previousLevel === null ||
+    previousLevel !== fromPlan ||
+    currentLevel !== plan ||
+    !isPlanLevel(fromPlan) ||
+    !isPlanLevel(plan) ||
+    !isPaidLevel(fromPlan) ||
+    !isPaidLevel(plan) ||
+    // NaN, or 0 from an empty string, is no instant
+    !(Number.isFinite(at) && at > 0) ||
+    pricePence(plan) === pricePence(fromPlan)
+  ) {
+    return null;
+  }
+  const month = usageMonth(at);
+  const charged = levelChangePence(pricePence(fromPlan), pricePence(plan), at);
+  const delta = allowanceFor(
+    included(plan) - included(fromPlan),
+    charged,
+    pricePence(plan) - pricePence(fromPlan)
+  );
+  // with nothing recorded, start from the level the account is on: a change delivered out of
+  // order names a `fromPlan` the account never had, which would seed it from the wrong level
+  const basePlan = isPlanLevel(account.plan) && isPaidLevel(account.plan) ? account.plan : fromPlan;
+  const before =
+    recordedAllowance(account, month) ?? firstMonthAllowance(basePlan, month, startedAt);
+  // not clamped here: changes can arrive out of order, so an intermediate figure may go below 0
+  // and come back; readers clamp (reportUsage, the usage endpoint)
+  return { month, value: before + delta };
+};
+
+// Whether an event for `subscriptionId` moves an account on `current` onto it for the first time:
+// it isn't the account's subscription yet, and isn't a stale event for an older one
+const movesOnto = (
+  current: string | null | undefined,
+  subscriptionId: string | null,
+  isCheckout: boolean
+): boolean => current !== subscriptionId && (!current || isCheckout);
+
 /**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
  * the same transaction).
@@ -177,6 +288,27 @@ export const applyApiBillingEvent = async (
       : null;
   const update = latest ? fromSubscription(latest) : null;
 
+  // A first part-month under £1 charged nothing at checkout: put the £1 minimum on the 1st's
+  // invoice, once, when the account first moves onto the subscription (design D1). Outside the
+  // transaction, so a failure 500s and the redelivery tries again; the idempotency key stops the
+  // checkout and the activating update, arriving together, adding it twice.
+  if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId) {
+    const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+    const before = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
+    if (snapshot.exists && movesOnto(before, update.subscriptionId, isCheckout)) {
+      const stripe = client ?? getStripe();
+      const prices = await priceIdsByLookupKey(stripe, [MINIMUM_PRICE_LOOKUP_KEY]);
+      await stripe.invoiceItems.create(
+        {
+          customer: idOf(latest.customer)!,
+          subscription: update.subscriptionId,
+          pricing: { price: prices[MINIMUM_PRICE_LOOKUP_KEY]! }
+        },
+        { idempotencyKey: `bmr-minimum-${update.subscriptionId}` }
+      );
+    }
+  }
+
   const outcome = await db.runTransaction(async (tx) => {
     if ((await tx.get(seen)).exists) {
       return 'duplicate' as const;
@@ -192,9 +324,44 @@ export const applyApiBillingEvent = async (
       tx.create(seen, { ...record, ignored: true });
       return 'ignored' as const;
     }
+    const data = (account.data() ?? {}) as AccountData;
+    // The first month is recorded when the account first moves onto the subscription, by the
+    // checkout or by the update that activates it, whichever arrives first (an asynchronous
+    // payment only ever sends the update). A later event for it leaves the month alone.
+    const first =
+      update.subscriptionId === subscriptionId && movesOnto(current, subscriptionId, isCheckout);
+    const startDate = latest?.start_date ? latest.start_date * 1000 : null;
+    // a new subscription started now, if Stripe didn't say when
+    const startedAt = startDate ?? (first ? event.created * 1000 : null);
+    // the level bought: `startPlan` survives a level change, which rewrites `plan`
+    const startLevel = latest?.metadata?.startPlan ?? (isCheckout ? object.metadata?.plan : null);
+    const purchased =
+      isPlanLevel(startLevel) && isPaidLevel(startLevel)
+        ? startLevel
+        : update.plan && isPaidLevel(update.plan)
+          ? update.plan
+          : null;
+    const allowance =
+      levelChangeAllowance(event, data, startedAt) ??
+      (first && purchased && startedAt !== null ? startAllowance(purchased, startedAt) : null);
+    // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
+    // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
+    // live mode can fall after midnight and so in the next month
+    const endedAt =
+      ((latest ? baseItem(latest)?.current_period_end : undefined) ??
+        latest?.ended_at ??
+        event.created) * 1000;
+    const ended =
+      update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
+        ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
+        : {};
     tx.set(
       accountRef,
-      Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+      {
+        ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+        ...(allowance ? { monthlyAllowance: { [allowance.month]: allowance.value } } : {}),
+        ...ended
+      },
       { merge: true }
     );
     tx.create(seen, record);

@@ -8,7 +8,7 @@ vi.mock('firebase-admin/firestore', () => ({
   FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
 }));
 
-const { checkQuota, fallbackDocId, readUsage, recordBillable, usageKey, usageMonth } =
+const { checkQuota, fallbackDocId, readUsage, recordBillable, usageKey } =
   await import('../metering');
 
 // 2026-12-15T10:00:00Z
@@ -59,10 +59,7 @@ beforeEach(() => {
 });
 
 describe('keys and months', () => {
-  it('uses the UTC calendar month', () => {
-    expect(usageMonth(NOW)).toBe('2026-12');
-    // 23:30 on 31 December in UTC-1 is already January in UTC
-    expect(usageMonth(Date.UTC(2027, 0, 1, 0, 30))).toBe('2027-01');
+  it('keys each UTC month (usageMonth is tested in shared/utils/tests/apiBilling.spec.ts)', () => {
     expect(usageKey('u1', '2026-12')).toBe('usage:u1:2026-12');
     expect(fallbackDocId('u1', '2026-12')).toBe('u1_2026-12');
   });

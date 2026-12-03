@@ -11,6 +11,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { Redis } from '@upstash/redis';
 import { redactCredentials } from '~~/shared/utils/sanitize';
+import { usageMonth } from '~~/shared/utils/apiBilling';
 import { useAdminFirestore } from '../firebase';
 import { PLANS, SAFETY_CEILING_MULTIPLE } from './plans';
 import type { PlanLevel } from './plans';
@@ -18,9 +19,6 @@ import { getRedis } from './redis';
 
 export const USAGE_FALLBACK_COLLECTION = 'api_usage_fallback';
 export const USAGE_TTL_SECONDS = 60 * 24 * 60 * 60;
-
-/** `YYYY-MM` in UTC. */
-export const usageMonth = (now: number): string => new Date(now).toISOString().slice(0, 7);
 
 export const usageKey = (uid: string, month: string): string => `usage:${uid}:${month}`;
 

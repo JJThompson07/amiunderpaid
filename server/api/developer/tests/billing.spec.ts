@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
 type FakeEvent = { origin: string };
 const event = { origin: 'https://www.benchmarkmyrole.com' } as unknown as H3Event;
 vi.stubGlobal('getRequestURL', (e: FakeEvent) => new URL(`${e.origin}/api/developer/x`));
+const setResponseHeader = vi.fn();
+vi.stubGlobal('setResponseHeader', setResponseHeader);
 vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string }) =>
   Object.assign(new Error(input.statusMessage), input)
 );
@@ -87,7 +89,18 @@ it.each([
 });
 
 describe('POST /api/developer/checkout', () => {
-  it('opens a subscription Checkout with the base and overage prices', async () => {
+  // 00:00 UTC on 16 December: 16 of 31 days left, so Hobby 15k (£10) prorates to 516p
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T00:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const JANUARY_1 = Date.UTC(2027, 0, 1) / 1000;
+
+  it('opens a subscription Checkout with the base and overage prices, renewing on the 1st', async () => {
     sessionsCreate.mockResolvedValue({ url: 'https://checkout.stripe.com/c/1' });
     expect(await checkout(event)).toEqual({ url: 'https://checkout.stripe.com/c/1' });
     expect(priceIdsByLookupKey).toHaveBeenCalledWith(stripe, [
@@ -104,10 +117,67 @@ describe('POST /api/developer/checkout', () => {
       customer_email: 'dev@example.com',
       client_reference_id: 'u1',
       metadata,
-      subscription_data: { metadata },
+      subscription_data: {
+        metadata: { ...metadata, startPlan: 'hobby_15k' },
+        billing_cycle_anchor: JANUARY_1,
+        proration_behavior: 'create_prorations'
+      },
+      expires_at: Date.UTC(2026, 11, 16, 1) / 1000,
       success_url: 'https://www.benchmarkmyrole.com/dashboard?checkout=success',
       cancel_url: 'https://www.benchmarkmyrole.com/pricing?checkout=cancelled'
     });
+  });
+
+  it('charges nothing now when the pro-rata charge is under £1, deferring £1 to the 1st', async () => {
+    // 29 December: Hobby 5k (£5) prorates to 48p
+    vi.setSystemTime(new Date('2026-12-29T00:00:00Z'));
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    const params = sessionsCreate.mock.calls[0]![0];
+    expect(params.line_items).toEqual([
+      { price: 'price_bmr_api_hobby_5k', quantity: 1 },
+      { price: 'price_bmr_api_overage' }
+    ]);
+    expect(params.subscription_data).toEqual({
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan: 'hobby_5k',
+        startPlan: 'hobby_5k',
+        minimum: 'deferred'
+      },
+      billing_cycle_anchor: JANUARY_1,
+      proration_behavior: 'none'
+    });
+  });
+
+  it('expires the session an hour on, or a minute before the 1st if sooner', async () => {
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[0]![0].expires_at).toBe(Date.UTC(2026, 11, 16, 1) / 1000);
+    vi.setSystemTime(new Date('2026-12-31T23:20:00Z'));
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[1]![0].expires_at).toBe(JANUARY_1 - 60);
+  });
+
+  it("pauses in a month's last 35 minutes, before calling Stripe", async () => {
+    // Stripe rejects an anchor more than a month away, and a session lasts 30 minutes at least
+    vi.setSystemTime(new Date('2026-12-31T23:30:00Z'));
+    await expect(checkout(event)).rejects.toMatchObject({
+      statusCode: 503,
+      data: { reason: 'billing-rollover' }
+    });
+    // retry at 00:00 UTC, 30 minutes on
+    expect(setResponseHeader).toHaveBeenCalledWith(event, 'Retry-After', 1800);
+    expect(priceIdsByLookupKey).not.toHaveBeenCalled();
+    expect(sessionsCreate).not.toHaveBeenCalled();
+
+    // 35 minutes before is still open
+    vi.setSystemTime(new Date('2026-12-31T23:25:00Z'));
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[0]![0].expires_at).toBe(JANUARY_1 - 60);
   });
 
   it('reuses an existing Stripe customer', async () => {
@@ -188,10 +258,17 @@ describe('POST /api/developer/change-level', () => {
     }
   };
 
+  // 00:00 UTC on 16 December: 16 of 31 days left
+  const DEC_16 = Date.UTC(2026, 11, 16) / 1000;
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(DEC_16 * 1000));
     getAccount.mockResolvedValue(account({ plan: 'hobby_5k', subscriptionId: 'sub_1' }));
     subscriptionsRetrieve.mockResolvedValue(subscription);
     subscriptionsUpdate.mockResolvedValue({});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it.each([
@@ -202,9 +279,43 @@ describe('POST /api/developer/change-level', () => {
     expect(await changeLevel(event)).toEqual({ plan, changed: true });
     expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
       items: [{ id: 'si_base', price: `price_bmr_api_${plan}` }],
+      proration_date: DEC_16,
       proration_behavior: 'always_invoice',
       payment_behavior: 'error_if_incomplete',
-      metadata: { product: 'bmr_api', uid: 'u1', plan }
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan,
+        fromPlan: 'hobby_5k',
+        proratedAt: String(DEC_16)
+      }
+    });
+  });
+
+  it('defers an upgrade whose proration is under £1: nothing now, £1 on the 1st', async () => {
+    // 30 December 00:00, 2 of 31 days left: hobby_15k -> hobby_30k (£10 -> £15) would be
+    // itemised as 97p remaining less 65p unused = 32p
+    vi.setSystemTime(new Date('2026-12-30T00:00:00Z'));
+    getAccount.mockResolvedValue(account({ plan: 'hobby_15k', subscriptionId: 'sub_1' }));
+    subscriptionsRetrieve.mockResolvedValue(onLevel('hobby_15k'));
+    readPaidLevel.mockResolvedValue('hobby_30k');
+    const proratedAt = Date.UTC(2026, 11, 30) / 1000;
+    await changeLevel(event);
+    expect(priceIdsByLookupKey).toHaveBeenCalledWith(stripe, [
+      'bmr_api_hobby_30k',
+      'bmr_api_minimum'
+    ]);
+    expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+      items: [{ id: 'si_base', price: 'price_bmr_api_hobby_30k' }],
+      proration_behavior: 'none',
+      add_invoice_items: [{ price: 'price_bmr_api_minimum' }],
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan: 'hobby_30k',
+        fromPlan: 'hobby_15k',
+        proratedAt: String(proratedAt)
+      }
     });
   });
 
@@ -225,8 +336,15 @@ describe('POST /api/developer/change-level', () => {
     expect(await changeLevel(event)).toEqual({ plan: 'team_50k', changed: true });
     expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
       items: [{ id: 'si_base', price: 'price_bmr_api_team_50k' }],
+      proration_date: DEC_16,
       proration_behavior: 'create_prorations',
-      metadata: { product: 'bmr_api', uid: 'u1', plan: 'team_50k' }
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan: 'team_50k',
+        fromPlan: 'team_100k',
+        proratedAt: String(DEC_16)
+      }
     });
   });
 

@@ -47,6 +47,18 @@ const httpStatus = (error: unknown): number | undefined => {
   return fetchError?.response?.status ?? fetchError?.statusCode;
 };
 
+// An h3 error's own `data`, which $fetch puts under the response body's `data`
+const errorReason = (error: unknown): string | undefined => {
+  const reason = (error as { data?: { data?: { reason?: unknown } } } | null)?.data?.data?.reason;
+  return typeof reason === 'string' ? reason : undefined;
+};
+
+// Errors that say why in `data.reason`, ahead of the status's own message
+const REASON_ERRORS: Record<string, string> = {
+  // checkout pauses for a month's last 35 minutes (server/api/developer/checkout.post.ts)
+  'billing-rollover': 'developers.errors.billing-rollover'
+};
+
 const AUTH_ERRORS: Record<string, string> = {
   'auth/invalid-credential': 'auth.errors.invalid_credentials',
   'auth/user-not-found': 'auth.errors.invalid_credentials',
@@ -64,7 +76,8 @@ const HTTP_ERRORS: Record<number, string> = {
   403: 'developers.errors.forbidden',
   404: 'developers.errors.not-found',
   409: 'developers.errors.conflict',
-  429: 'developers.errors.rate-limited'
+  429: 'developers.errors.rate-limited',
+  503: 'developers.errors.unavailable'
 };
 
 export type DeveloperAccountApi = {
@@ -96,6 +109,10 @@ export const useDeveloperAccount = (): DeveloperAccountApi => {
     const code = firebaseCode(error);
     if (code && AUTH_ERRORS[code]) {
       return t(AUTH_ERRORS[code]);
+    }
+    const reason = errorReason(error);
+    if (reason && REASON_ERRORS[reason]) {
+      return t(REASON_ERRORS[reason]);
     }
     const status = httpStatus(error);
     return t((status && HTTP_ERRORS[status]) || 'developers.errors.unexpected');

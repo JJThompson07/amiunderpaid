@@ -39,6 +39,7 @@
     </div>
 
     <p class="mt-10 text-xs text-center text-slate-500">{{ $t('developers.pricing.vat') }}</p>
+    <p class="mt-2 text-xs text-center text-slate-500">{{ $t('developers.pricing.billing') }}</p>
   </div>
 </template>
 

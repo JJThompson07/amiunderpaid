@@ -40,7 +40,7 @@ The Free plan (500 requests a month) MUST be hard-capped at its monthly included
 
 ### Requirement: Exactly-once overage reporting to Stripe
 
-For Hobby and Team accounts, the requests over the level's monthly allowance (UTC calendar month) SHALL be reported to a Stripe billing meter hourly, as the increase since the last report, with an idempotency identifier derived from the account, month and cumulative overage, so that retried or overlapping reporting runs never bill the same requests twice. A month's overage SHALL still be reported for 48 hours after the month ends, and a run that failed for an account SHALL be retried by the next run.
+For Hobby and Team accounts, the requests over the month's paid-for allowance (UTC calendar month, see "A month's allowance is what was paid for") SHALL be reported to a Stripe billing meter hourly, as the increase since the last report, with an idempotency identifier derived from the account, month and cumulative overage, so that retried or overlapping reporting runs never bill the same requests twice. A month's overage SHALL still be reported for 48 hours after the month ends, including for an account whose subscription ended with that month. A run that failed for an account SHALL be retried by the next run.
 
 #### Scenario: Cron runs twice on the same count
 
@@ -54,18 +54,66 @@ For Hobby and Team accounts, the requests over the level's monthly allowance (UT
 
 ### Requirement: Subscription state follows Stripe
 
-The account's plan MUST be set from Stripe webhook events for API subscriptions only (identified by `product: 'bmr_api'` metadata), MUST downgrade to free when the subscription is deleted, and any other Stripe event MUST be acknowledged without changing an API account.
+The account's plan MUST be set from Stripe webhook events for API subscriptions only (identified by `product: 'bmr_api'` metadata), and any other Stripe event MUST be acknowledged without changing an API account. When an API subscription is deleted, the ended month's unreported overage MUST be reported to Stripe before the account downgrades to free, so it is billed on the subscription's final invoice. If that report fails, the downgrade MUST still happen and the hourly report MUST send it.
 
 #### Scenario: Subscription cancelled
 
-- **WHEN** Stripe sends `customer.subscription.deleted` for an API subscription
-- **THEN** the account's plan becomes `free` and the free plan's cap applies from the next request
+- **WHEN** a `hobby_5k` account that cancelled in December has used 5,600 requests by the end of December, of which 500 overage were reported, and Stripe sends `customer.subscription.deleted` at 00:00 UTC on 1 January
+- **THEN** the remaining 100 overage units are reported for December, then the account's plan becomes `free`, and January starts with the free plan's 500 requests
+
+#### Scenario: Final report fails
+
+- **WHEN** reporting the final overage fails as the subscription is deleted
+- **THEN** the account still becomes `free`, and the next hourly run reports the ended month's overage
 
 ### Requirement: Plan levels can change without losing usage
 
-A Hobby or Team account SHALL be able to move to another Hobby or Team level from the dashboard. The change MUST take effect for quotas and key limits from the next request, and the current period's usage MUST still be billed.
+A Hobby or Team account SHALL be able to move to another Hobby or Team level from the dashboard. The change MUST take effect for key limits and the safety ceiling from the next request, and the current period's usage MUST still be billed. The price difference for the rest of the month MUST be charged (upgrade, £1 minimum) or credited (downgrade) pro rata, and the month's allowance MUST change by the same share of the difference between the two levels' allowances. An upgrade whose difference would be under £1 SHALL charge nothing at the time, and the £1 MUST be charged on the 1st's invoice; a renewal MUST NOT change the month's allowance again.
 
 #### Scenario: Moving up a level mid-month
 
-- **WHEN** a `hobby_5k` account that has used 7,000 requests moves to `hobby_15k`
-- **THEN** only the base price changes, its allowance becomes 15,000 for the whole month so no further overage is reported until it passes 15,000, and the 2,000 overage already reported stays billed
+- **WHEN** a `hobby_5k` account that has used 7,000 requests moves to `hobby_15k` at 00:00 UTC on 16 December
+- **THEN** it is charged £2.58 (£5 × 16/31), December's allowance becomes 10,160 (5,000 + 10,000 × £2.58 / £5), so no further overage is reported until it passes 10,160, and the 2,000 overage already reported stays billed
+
+#### Scenario: Moving down a level mid-month
+
+- **WHEN** a `hobby_15k` account moves to `hobby_5k` at 00:00 UTC on 16 December
+- **THEN** the next invoice carries a £2.58 credit and December's allowance becomes 9,840 (15,000 − 10,000 × £2.58 / £5)
+
+#### Scenario: Moving up a level late in the month
+
+- **WHEN** a `hobby_15k` account moves to `hobby_30k` at 00:00 UTC on 30 December, when the difference would be 32p
+- **THEN** nothing is charged now, the invoice on 1 January carries the £1 minimum with January's £15, and December's allowance rises by 15,000 × £1 / £5 = 3,000
+
+### Requirement: Paid plans are billed by calendar month
+
+Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so the paid period is the same calendar month the usage counter uses. A subscription started mid-month MUST be charged for the rest of that month pro rata, by the share of the month's seconds left, with a minimum charge of £1. When the pro-rata charge would be under £1, nothing SHALL be charged at checkout, and the £1 MUST be charged on the 1st's invoice with the first full month, including when the subscription is cancelled before then. The pricing page and dashboard SHALL state that plans are billed on the 1st, that the first month is charged pro rata, and how the £1 minimum is charged.
+
+#### Scenario: Subscribing mid-month
+
+- **WHEN** a free account takes `hobby_15k` (£10 a month) at 00:00 UTC on 16 December
+- **THEN** it is charged £5.16 now (16 of December's 31 days) and £10 on 1 January, and every later renewal falls on the 1st
+
+#### Scenario: Pro-rata charge under the minimum
+
+- **WHEN** a free account takes `hobby_5k` (£5 a month) at 00:00 UTC on 29 December, when the pro-rata charge would be 48p
+- **THEN** nothing is charged at checkout, and the invoice on 1 January charges £1 for December's minimum and £5 for January
+
+#### Scenario: Activated by the subscription update
+
+- **WHEN** a subscription's payment completes asynchronously, so its `customer.subscription.updated` event activates the account before (or instead of) `checkout.session.completed`
+- **THEN** the first month's allowance and any deferred £1 minimum are recorded from that event, once
+
+### Requirement: A month's allowance is what was paid for
+
+A paid account's included requests for a month SHALL be the sum, over each charge or credit for that month, of the level's monthly allowance × the amount ÷ the level's monthly price, rounded down. A full month's renewal includes the full allowance. Requests already counted that month, on any plan, MUST count against it. Overage SHALL be reported against this allowance.
+
+#### Scenario: First part-month
+
+- **WHEN** a `hobby_15k` subscription starts at 00:00 UTC on 16 December and is charged £5.16
+- **THEN** December includes 7,740 requests (15,000 × £5.16 / £10), and January includes 15,000
+
+#### Scenario: Minimum charge
+
+- **WHEN** a `hobby_5k` subscription starts on 29 December and is charged the £1 minimum
+- **THEN** December includes 1,000 requests (5,000 × £1 / £5)

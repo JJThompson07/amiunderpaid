@@ -83,6 +83,12 @@ export const PLANS: Readonly<Record<PlanLevel, Plan>> = {
 export const OVERAGE_PRICE_LOOKUP_KEY = 'bmr_api_overage';
 export const OVERAGE_GBP_PER_1000 = 1;
 
+/**
+ * The £1 minimum charge (openspec api-billing-calendar-month, design D1/D4): a one-off price that
+ * goes on the next invoice (the 1st's) when a first part-month or an upgrade would cost less.
+ */
+export const MINIMUM_PRICE_LOOKUP_KEY = 'bmr_api_minimum';
+
 /** Hobby and Team usage over the allowance is served and billed, up to this many times it. */
 export const SAFETY_CEILING_MULTIPLE = 20;
 
@@ -100,6 +106,8 @@ export type ApiAccount = {
   stripeCustomerId: string | null;
   subscriptionId: string | null;
   status: string | null;
+  /** Requests paid for per UTC month (`YYYY-MM`), when it differs from or predates the level's. */
+  monthlyAllowance: Record<string, number>;
 };
 
 export const API_ACCOUNTS_COLLECTION = 'api_accounts';
@@ -124,7 +132,14 @@ const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   activeKeyCount: typeof data.activeKeyCount === 'number' ? data.activeKeyCount : 0,
   stripeCustomerId: typeof data.stripeCustomerId === 'string' ? data.stripeCustomerId : null,
   subscriptionId: typeof data.subscriptionId === 'string' ? data.subscriptionId : null,
-  status: typeof data.status === 'string' ? data.status : null
+  status: typeof data.status === 'string' ? data.status : null,
+  monthlyAllowance: Object.fromEntries(
+    Object.entries(
+      data.monthlyAllowance && typeof data.monthlyAllowance === 'object'
+        ? (data.monthlyAllowance as Record<string, unknown>)
+        : {}
+    ).filter((entry): entry is [string, number] => Number.isFinite(entry[1]))
+  )
 });
 
 /**

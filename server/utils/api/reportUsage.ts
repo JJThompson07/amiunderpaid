@@ -13,10 +13,16 @@
  * is fresh, rather than sending a second event for a different cumulative figure. A claim older
  * than CLAIM_TTL_MS is a run that died, and is re-sent. `reportedOverage` only ever goes up.
  *
- * Each month is billed against its own allowance: the hourly run records the level's allowance as
- * `monthlyAllowance[month]` while that month is current, and the 48-hour tail uses it, so a
- * downgrade on the 1st doesn't turn the previous month's included usage into overage. A tail
- * event is timestamped inside its month, so it lands in that month's billing.
+ * Each month is billed against its own allowance, `monthlyAllowance[month]`: what was paid for
+ * that month (openspec api-billing-calendar-month). The webhook records it for a mid-month start
+ * or level change; for a month with no entry yet (a renewal on the 1st) the hourly run records
+ * the level's full allowance, and never overwrites an entry. A tail event is timestamped inside
+ * its month, so it lands in that month's billing.
+ *
+ * A subscription that ends is reported once more: the webhook calls `reportEndedMonth` as it
+ * downgrades the account (the final invoice is still a draft for about an hour), and the 48-hour
+ * tail reports accounts whose `endedMonth` just closed against their `endedPlan`, which is the
+ * retry. Once the tail is over the run clears those two fields.
  */
 import { FieldValue } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -24,7 +30,8 @@ import type { Redis } from '@upstash/redis';
 import type Stripe from 'stripe';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 import { METER_EVENT_NAME } from './billing';
-import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey, usageMonth } from './metering';
+import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey } from './metering';
+import { usageMonth } from '~~/shared/utils/apiBilling';
 import { API_ACCOUNTS_COLLECTION, isPaidLevel, isPlanLevel, PLAN_LEVELS, PLANS } from './plans';
 import type { PlanLevel } from './plans';
 
@@ -152,16 +159,19 @@ const claim = (
     }
 
     const levelAllowance = PLANS[plan].monthlyIncluded;
-    const stored = asMap(data.monthlyAllowance)[month];
-    const allowance =
-      current || stored === undefined ? (levelAllowance ?? Infinity) : asNumber(stored);
+    const raw = asMap(data.monthlyAllowance)[month];
+    // only a number counts, as in billing.ts and plans.ts: anything else is nothing recorded
+    const stored = typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
+    // what was paid for this month; a month with nothing recorded is a full month on the level
+    // (out-of-order level changes can leave it below zero for a moment)
+    const allowance = stored === undefined ? (levelAllowance ?? Infinity) : Math.max(0, stored);
     const overage = Math.max(0, used - allowance);
     const pending = pendingRaw === undefined ? null : asNumber(pendingRaw);
     // a dead run's pending figure is re-sent exactly; otherwise the overage now
     const value = pending !== null && pending > reported ? pending : overage;
 
     const patch: Record<string, unknown> = {};
-    if (current && levelAllowance !== null && stored !== levelAllowance) {
+    if (current && levelAllowance !== null && stored === undefined) {
       patch[`monthlyAllowance.${month}`] = levelAllowance;
     }
     // A value at or below what's reported (an upgrade raised the allowance) isn't credited back
@@ -201,6 +211,25 @@ const settle = ({ db }: Deps, uid: string, month: string, value: number): Promis
   });
 };
 
+// A send that failed releases its claim but keeps the pending figure, so the next run re-sends the
+// same identifier at once instead of waiting out the claim: the webhook's final report has only
+// the hour before the final invoice finalises, and the :05 run inside it is its retry
+const releaseClaim = (
+  { db }: Deps,
+  uid: string,
+  month: string,
+  claimedAt: number
+): Promise<void> => {
+  const ref = db.collection(API_ACCOUNTS_COLLECTION).doc(uid);
+  return db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data() ?? {};
+    // only this run's claim: a newer run may have taken over
+    if (asMap(data.pendingClaimedAt)[month] === claimedAt) {
+      tx.update(ref, { [`pendingClaimedAt.${month}`]: FieldValue.delete() });
+    }
+  });
+};
+
 // One account and month: finish any interrupted send, then send the new overage, if any
 const reportMonth = async (deps: Deps, report: MonthReport): Promise<number> => {
   const timestamp = Math.min(deps.now, monthEnd(report.month));
@@ -212,13 +241,18 @@ const reportMonth = async (deps: Deps, report: MonthReport): Promise<number> => 
       break;
     }
     const { value, reported } = claimed;
-    await sendMeterEvent(
-      deps.stripe,
-      report.customer,
-      `${report.uid}-${report.month}-${value}`,
-      value - reported,
-      timestamp
-    );
+    try {
+      await sendMeterEvent(
+        deps.stripe,
+        report.customer,
+        `${report.uid}-${report.month}-${value}`,
+        value - reported,
+        timestamp
+      );
+    } catch (error) {
+      await releaseClaim(deps, report.uid, report.month, deps.now).catch(() => undefined);
+      throw error;
+    }
     await settle(deps, report.uid, report.month, value);
     sent++;
   }
@@ -268,6 +302,58 @@ const deleteClosedFallbackDocs = async ({ db }: Deps, month: string): Promise<nu
   return snapshot.size;
 };
 
+const ENDED_FIELDS = ['endedPlan', 'endedMonth'] as const;
+
+// The paid level and month a subscription that ended was last billed for, if it still needs reporting
+const endedOf = (data: Record<string, unknown>): { plan: PlanLevel; month: string } | null =>
+  isPlanLevel(data.endedPlan) &&
+  isPaidLevel(data.endedPlan) &&
+  typeof data.endedMonth === 'string' &&
+  typeof data.stripeCustomerId === 'string'
+    ? { plan: data.endedPlan, month: data.endedMonth }
+    : null;
+
+/**
+ * Report the overage of the month an account's subscription ended in, against the plan it ended
+ * on (openspec api-billing-calendar-month, design D5). The webhook calls it as the account
+ * downgrades; it sends nothing for an account with nothing ended, and the identifiers make a
+ * repeat (or the hourly tail's retry) a no-op. Returns the meter events sent.
+ */
+export const reportEndedMonth = async (deps: Deps, uid: string): Promise<number> => {
+  const snapshot = await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+  const data = snapshot.data() ?? {};
+  const ended = endedOf(data);
+  if (!ended) {
+    return 0;
+  }
+  const counts = await readCounts(deps, [uid], [ended.month]);
+  return reportMonth(deps, {
+    uid,
+    customer: data.stripeCustomerId as string,
+    plan: ended.plan,
+    month: ended.month,
+    used: counts.get(`${uid}|${ended.month}`) ?? 0,
+    current: false
+  });
+};
+
+// After a month's tail, nothing more will be billed for it: forget which accounts ended in it
+const clearEnded = async ({ db }: Deps, month: string): Promise<void> => {
+  const snapshot = await db
+    .collection(API_ACCOUNTS_COLLECTION)
+    .where('endedMonth', '<=', month)
+    .get();
+  const patch = Object.fromEntries(ENDED_FIELDS.map((field) => [field, FieldValue.delete()]));
+  // a Firestore batch takes at most 500 writes
+  for (let start = 0; start < snapshot.docs.length; start += FIRESTORE_BATCH_LIMIT) {
+    const batch = db.batch();
+    snapshot.docs
+      .slice(start, start + FIRESTORE_BATCH_LIMIT)
+      .forEach((doc) => batch.update(doc.ref, patch));
+    await batch.commit();
+  }
+};
+
 const messageOf = (error: unknown): string =>
   redactCredentials(error instanceof Error ? error.message : String(error));
 
@@ -289,13 +375,21 @@ export const reportUsage = async (deps: Deps): Promise<UsageReportSummary> => {
   const accounts = snapshot.docs.filter(
     (doc) => typeof doc.data().stripeCustomerId === 'string' && isPlanLevel(doc.data().plan)
   );
-  summary.accounts = accounts.length;
+  // During a tail, subscriptions that ended with the previous month still get it reported
+  const tailMonth = months.length > 1 ? months[0]! : null;
+  const paidUids = new Set(accounts.map((doc) => doc.id));
+  const endedAccounts = tailMonth
+    ? (
+        await deps.db.collection(API_ACCOUNTS_COLLECTION).where('endedMonth', '==', tailMonth).get()
+      ).docs.filter((doc) => !paidUids.has(doc.id) && endedOf(doc.data()) !== null)
+    : [];
+  summary.accounts = accounts.length + endedAccounts.length;
 
   let counts: Map<string, number>;
   try {
     counts = await readCounts(
       deps,
-      accounts.map((doc) => doc.id),
+      [...accounts, ...endedAccounts].map((doc) => doc.id),
       months
     );
   } catch (error) {
@@ -322,10 +416,31 @@ export const reportUsage = async (deps: Deps): Promise<UsageReportSummary> => {
     }
   }
 
+  for (const account of endedAccounts) {
+    const ended = endedOf(account.data())!;
+    try {
+      summary.sent += await reportMonth(deps, {
+        uid: account.id,
+        customer: account.data().stripeCustomerId as string,
+        plan: ended.plan,
+        month: ended.month,
+        used: counts.get(`${account.id}|${ended.month}`) ?? 0,
+        current: false
+      });
+    } catch (error) {
+      summary.failures.push({ uid: account.id, month: ended.month, error: messageOf(error) });
+    }
+  }
+
   const closed = closedMonth(deps.now);
   if (closed) {
     try {
       summary.fallbackDocsDeleted = await deleteClosedFallbackDocs(deps, closed);
+    } catch (error) {
+      summary.failures.push({ uid: '*', month: closed, error: messageOf(error) });
+    }
+    try {
+      await clearEnded(deps, closed);
     } catch (error) {
       summary.failures.push({ uid: '*', month: closed, error: messageOf(error) });
     }

@@ -135,7 +135,7 @@
             {{
               $t('developers.dashboard.plan.current', {
                 name: $t(`developers.pricing.families.${usage.family}.name`),
-                included: $t('developers.pricing.included', { count: format(usage.included ?? 0) })
+                included: $t('developers.pricing.included', { count: format(levelIncluded) })
               })
             }}
           </template>
@@ -167,6 +167,9 @@
               </template>
             </DeveloperPlanCard>
           </div>
+          <p v-if="plans.checkoutEnabled" class="mt-3 text-xs text-slate-500">
+            {{ $t('developers.pricing.billing') }}
+          </p>
         </template>
 
         <!-- Hobby/Team → billing portal and level changes -->
@@ -204,6 +207,9 @@
               class="px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50">
               {{ $t('developers.dashboard.plan.change-submit') }}
             </button>
+            <p class="w-full text-xs text-slate-500">
+              {{ $t('developers.dashboard.plan.change-note') }}
+            </p>
           </form>
         </div>
       </section>
@@ -237,6 +243,15 @@ const keyName = ref('');
 const createdKey = ref('');
 const showCreated = ref(false);
 const targetLevel = ref('');
+
+// The level's own monthly allowance: `usage.included` is this month's, which a first part-month
+// or a mid-month level change makes different
+const levelIncluded = computed(
+  () =>
+    plans.value?.plans.find((plan) => plan.level === usage.value?.plan)?.monthlyIncluded ??
+    usage.value?.included ??
+    0
+);
 
 const format = (count: number): string => count.toLocaleString('en-GB');
 const formatDate = (iso: string | null): string =>

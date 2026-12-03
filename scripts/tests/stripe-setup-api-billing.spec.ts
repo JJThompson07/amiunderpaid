@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { dirname, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import type Stripe from 'stripe';
 
 vi.mock('../../server/utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
@@ -97,7 +99,7 @@ describe('checkKey', () => {
 });
 
 describe('setupApiBilling', () => {
-  it('creates the meter, three products, six base prices, the overage price and the portal', async () => {
+  it('creates the meter, four products, six base prices, the overage and minimum prices and the portal', async () => {
     const result = await setupApiBilling(stripe, log);
 
     expect(created.filter((c) => c.kind === 'mtr')).toEqual([
@@ -111,11 +113,12 @@ describe('setupApiBilling', () => {
         })
       }
     ]);
-    expect(Object.keys(result.products)).toEqual(['hobby', 'team', 'overage']);
+    expect(Object.keys(result.products)).toEqual(['hobby', 'team', 'overage', 'minimum']);
     expect(Object.keys(result.prices).sort()).toEqual([
       'bmr_api_hobby_15k',
       'bmr_api_hobby_30k',
       'bmr_api_hobby_5k',
+      'bmr_api_minimum',
       'bmr_api_overage',
       'bmr_api_team_100k',
       'bmr_api_team_250k',
@@ -142,6 +145,14 @@ describe('setupApiBilling', () => {
       recurring: { interval: 'month', usage_type: 'metered', meter: result.meter },
       billing_scheme: 'per_unit'
     });
+    // one-off (no `recurring`), so it can go on the next invoice as an invoice item
+    expect(priceParams.bmr_api_minimum).toMatchObject({
+      product: result.products.minimum,
+      currency: 'gbp',
+      unit_amount: 100,
+      tax_behavior: 'exclusive'
+    });
+    expect(priceParams.bmr_api_minimum).not.toHaveProperty('recurring');
     expect(created.find((c) => c.kind === 'bpc')!.params).toMatchObject({
       metadata: { product: 'bmr_api' },
       features: {
@@ -169,10 +180,16 @@ describe('setupApiBilling', () => {
     hobby.unit_amount = 600;
     const overage = prices.find((price) => price.lookup_key === 'bmr_api_overage')!;
     overage.unit_amount_decimal = '0.2';
+    const minimum = prices.find((price) => price.lookup_key === 'bmr_api_minimum')!;
+    minimum.unit_amount = 50;
     created.length = 0;
 
     const result = await setupApiBilling(stripe, log);
-    expect(result.mismatches.sort()).toEqual(['bmr_api_hobby_5k', 'bmr_api_overage']);
+    expect(result.mismatches.sort()).toEqual([
+      'bmr_api_hobby_5k',
+      'bmr_api_minimum',
+      'bmr_api_overage'
+    ]);
     expect(created).toEqual([]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining('DIFFERS from PLANS'));
   });
@@ -189,5 +206,35 @@ describe('setupApiBilling', () => {
 
   it('prices overage at £0.001 a request', () => {
     expect(OVERAGE_UNIT_AMOUNT_DECIMAL).toBe('0.1');
+  });
+});
+
+describe('runs under plain tsx', () => {
+  // Vitest resolves Nuxt's `~~`/`~` aliases but `pnpm tsx scripts/…` doesn't, so a file this
+  // script imports that uses one fails only when the script is run for real
+  const importsOf = (file: string): string[] =>
+    [...readFileSync(file, 'utf8').matchAll(/^import [^;]*? from '([^']+)';/gms)].map(
+      (match) => match[1]!
+    );
+
+  it('imports nothing through a Nuxt alias, all the way down', () => {
+    const seen = new Set<string>();
+    const aliased: string[] = [];
+    const visit = (file: string): void => {
+      if (seen.has(file)) {
+        return;
+      }
+      seen.add(file);
+      for (const specifier of importsOf(file)) {
+        if (/^(~~?|#)/.test(specifier)) {
+          aliased.push(`${file}: ${specifier}`);
+        } else if (specifier.startsWith('.')) {
+          visit(resolve(dirname(file), `${specifier.replace(/\.ts$/, '')}.ts`));
+        }
+      }
+    };
+    visit(resolve(__dirname, '../stripe-setup-api-billing.ts'));
+    expect(seen.size).toBeGreaterThan(3);
+    expect(aliased).toEqual([]);
   });
 });

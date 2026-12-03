@@ -61,6 +61,7 @@
     "choose": "Choose this level",
     "coming-soon": "Paid plans are launching soon. Start free today.",
     "vat": "Prices exclude VAT. Allowances reset on the 1st of each month (UTC).",
+    "billing": "Paid plans are billed on the 1st of each month. If you start mid-month, you pay for the days left and get requests in the same proportion. When that comes to under £1, nothing is charged until the 1st, when £1 is added to your first full month.",
     "families": {
       "free": {
         "name": "Free",
@@ -137,6 +138,7 @@
       "upgrade": "Upgrade",
       "change": "Change level",
       "change-submit": "Switch level",
+      "change-note": "A change is charged or credited for the days left this month, and this month's included requests move in the same proportion. An upgrade costs at least £1; when the difference is less, £1 is added to your bill on the 1st instead.",
       "changed": "Level change requested. It shows here once billing confirms it.",
       "checkout-success": "Thanks. Your plan updates as soon as payment is confirmed.",
       "unavailable": "Paid plans are launching soon."
@@ -226,6 +228,8 @@
     "conflict": "That doesn't apply to your current plan.",
     "payment-declined": "Your card was declined, so your plan hasn't changed. Update your card in billing and try again.",
     "rate-limited": "Too many attempts. Wait a minute and try again.",
+    "unavailable": "That's not available just now. Try again in a few minutes.",
+    "billing-rollover": "Paid plans can't be started in the last 35 minutes of a month, while billing moves on to the next month. Try again from 00:00 UTC.",
     "unexpected": "Something went wrong. Please try again."
   },
   "toast": {
