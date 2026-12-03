@@ -16,7 +16,7 @@ The engine MUST resolve a role to an occupation code by this cascade, stopping a
 
 #### Scenario: Synonym shared by several groups
 
-- **WHEN** the engine is called with `title=software engineer` for the UK, and `software engineer` is in the `titles` of both 1137 (IT directors, about 329,000 employed) and 2134 (programmers and software development professionals, about 1,046,000 employed)
+- **WHEN** the engine is called with `title=software engineer` for the UK, and `software engineer` is in the `titles` of both 1137 (IT directors, about 157,000 employed) and 2134 (programmers and software development professionals, about 516,000 employed)
 - **THEN** resolution is `method: 'synonym'` with code `2134`, and `alternatives` lists `1137`
 
 #### Scenario: Shared synonym, one group without an employment figure

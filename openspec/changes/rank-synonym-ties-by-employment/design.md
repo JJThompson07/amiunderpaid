@@ -10,7 +10,7 @@ UK synonyms come from the ONS SOC 2020 coding index, which lists one title under
 
 `scripts/build-soc-industry-map.ts` already reads the employment by occupation × industry that this change needs, from ONS ad hoc 3335 sheets JD21–JD25 (UK) and BLS OEWS `natsector_M2025_dl.xlsx` (US). It keeps only the largest industry per code. Both files are now in `~/amiunderpaid-data/` (`ons/adhoc-3335-employment-by-occupation-industry/` and `bls/oews/oesm25in4/`).
 
-Pre-flight figures (2026-12-03, from those files): UK 412 unit groups with employment; 1137 averages 329,215, 2134 averages 1,045,610. US 1,394 codes with employment; 15-1252 is 1,687,890.
+Pre-flight figures (2026-12-03, from those files, counting only the industry-division columns as the script does): UK 412 unit groups with employment; 1137 averages 156,696, 2134 averages 515,847. US 1,393 codes with employment; 15-1252 is 1,687,890.
 
 ## Goals / Non-Goals
 
