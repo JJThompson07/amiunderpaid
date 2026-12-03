@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 import { parseArgs, refusal, run } from '../remove-job-group-title';
 import type { Firestore } from 'firebase-admin/firestore';
 
-vi.mock('firebase-admin/firestore', () => ({
-  FieldValue: { arrayRemove: (value: string) => ({ remove: value }) },
+vi.mock('firebase-admin/firestore', (): Record<string, unknown> => ({
+  FieldValue: { arrayRemove: (value: string): { remove: string } => ({ remove: value }) },
   getFirestore: vi.fn()
 }));
 
@@ -49,34 +49,49 @@ describe('refusal', () => {
 
 type FakeGroup = { titles: string[] } | null;
 
+type Snapshot = { exists: boolean; data: () => FakeGroup | undefined };
+type Patch = { titles: { remove: string } };
+type FakeCollection = {
+  doc: (id: string) => { get: () => Promise<Snapshot>; update: (patch: Patch) => Promise<void> };
+  where: (
+    field: string,
+    op: string,
+    title: string
+  ) => { get: () => Promise<{ docs: { id: string }[] }> };
+};
+
 // One collection keyed by code; `update` applies the arrayRemove to the last document read
-const fakeDb = (groups: Record<string, FakeGroup>) => {
+const fakeDb = (
+  groups: Record<string, FakeGroup>
+): {
+  db: Firestore;
+  update: Mock<(patch: Patch) => Promise<void>>;
+  groups: Record<string, FakeGroup>;
+} => {
   let current = '';
-  const update = vi.fn(async (patch: { titles: { remove: string } }) => {
+  const update = vi.fn(async (patch: Patch): Promise<void> => {
     const group = groups[current];
     if (group) {
       groups[current] = { titles: group.titles.filter((title) => title !== patch.titles.remove) };
     }
   });
-  const db = {
-    collection: () => ({
-      doc: (id: string) => {
-        current = id;
-        return {
-          get: async () => ({ exists: groups[id] !== null, data: () => groups[id] ?? undefined }),
-          update
-        };
-      },
-      where: (_field: string, _op: string, title: string) => ({
-        get: async () => ({
-          docs: Object.entries(groups)
-            .filter(([, group]) => group?.titles?.includes(title))
-            .map(([id]) => ({ id }))
-        })
+  const collection: FakeCollection = {
+    doc: (id) => {
+      current = id;
+      return {
+        get: async () => ({ exists: groups[id] !== null, data: () => groups[id] ?? undefined }),
+        update
+      };
+    },
+    where: (_field, _op, title) => ({
+      get: async () => ({
+        docs: Object.entries(groups)
+          .filter(([, group]) => group?.titles?.includes(title))
+          .map(([id]) => ({ id }))
       })
     })
   };
-  return { db: db as unknown as Firestore, update, groups };
+  return { db: { collection: () => collection } as unknown as Firestore, update, groups };
 };
 
 const ARGS = {
