@@ -72,6 +72,23 @@ describe('Math Engine: calculateRegionalModifier', () => {
 });
 
 describe('Math Engine: calculateLivePercentile', () => {
+  // audit C8(d): every priced listing in one bucket, e.g. all advertised at the same salary
+  describe('a single bucket', () => {
+    const single = [{ value: 50000, count: 5 }];
+
+    it('scores a salary at its value as the median', () => {
+      expect(calculateLivePercentile(50000, single, 5, 50000)).toBe(50);
+    });
+
+    it('scores a salary below it at the floor', () => {
+      expect(calculateLivePercentile(40000, single, 5, 50000)).toBe(1);
+    });
+
+    it('scores a salary above it as before', () => {
+      expect(calculateLivePercentile(60000, single, 5, 50000)).toBe(99);
+    });
+  });
+
   const mockBuckets = [
     { value: 20000, count: 10 },
     { value: 40000, count: 40 }, // 40k to 60k bucket

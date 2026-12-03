@@ -23,7 +23,7 @@
   - Add the spec's junior, senior, lead and base scenarios to `server/utils/tests/searchRelevance.spec.ts`, and keep its existing head-of-finance cases passing.
   - Update any `jobTiering` and `extractSearchAnchorPhrase` tests the move of `senior`/`principal` changes, with a one-line reason each in the commit.
   - **Done differently (2026-12-03):** `SENIORITY_TIERS`/`SCOPE_MODIFIERS` are unchanged so provider queries stay the same; the ladder is a separate `LEVEL_RANK` (see design.md). No `jobTiering` or anchor tests needed changing, and all 1,424 server tests pass.
-- [ ] 2.4 (d) In `shared/utils/math.ts` `calculateLivePercentile`, a salary equal to a single bucket's value returns 50. Add tests to the math tests under `shared/utils/tests/` for at (50), below (minimum) and above (unchanged).
+- [x] 2.4 (d) In `shared/utils/math.ts` `calculateLivePercentile`, a salary equal to a single bucket's value returns 50. Add tests to the math tests under `shared/utils/tests/` for at (50), below (minimum) and above (unchanged).
 - [ ] 2.5 Remove the C8(a) entry from `BACKLOG.md` (the `calculateConfidenceScore` line, ~36). Record before/after scores for the fixed fixtures above in this change's PR notes.
 
 ## 3. C6 — live search allowlist

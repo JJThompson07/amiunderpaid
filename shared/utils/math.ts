@@ -144,6 +144,12 @@ export const calculateLivePercentile = (
     return null;
   }
 
+  // Every priced listing in one bucket (e.g. all advertised at the same salary): a salary at that
+  // value is the middle of the market, not the bottom of it (audit C8d)
+  if (sortedBuckets.length === 1 && salary === topBucketMin) {
+    return 50;
+  }
+
   let jobsBelow = 0;
 
   // --- SCENARIO A: Salary is below the open-ended bucket ---
