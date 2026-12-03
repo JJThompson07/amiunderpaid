@@ -147,10 +147,17 @@ describe('POST /api/developer/checkout', () => {
   it('reads the product id from an expanded price too', async () => {
     vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
     readPaidLevel.mockResolvedValue('hobby_5k');
-    pricesRetrieve.mockResolvedValue({ product: { id: 'prod_expanded' } });
+    pricesRetrieve.mockResolvedValue({
+      product: { id: 'prod_expanded' },
+      tax_behavior: 'exclusive'
+    });
     sessionsCreate.mockResolvedValue({ url: 'u' });
     await checkout(event);
-    expect(sessionsCreate.mock.calls[0]![0].line_items[2].price_data.product).toBe('prod_expanded');
+    expect(sessionsCreate.mock.calls[0]![0].line_items[2].price_data).toMatchObject({
+      product: 'prod_expanded',
+      // VAT applied the way the base price applies it
+      tax_behavior: 'exclusive'
+    });
   });
 
   it('reuses an existing Stripe customer', async () => {

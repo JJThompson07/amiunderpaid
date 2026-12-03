@@ -86,10 +86,22 @@ export const minimumTopUp = async (
   client: Stripe,
   basePriceId: string,
   pence: number
-): Promise<{ currency: 'gbp'; product: string; unit_amount: number }> => {
+): Promise<{
+  currency: 'gbp';
+  product: string;
+  unit_amount: number;
+  tax_behavior?: 'exclusive' | 'inclusive';
+}> => {
   const price = await client.prices.retrieve(basePriceId);
   const product = typeof price.product === 'string' ? price.product : price.product.id;
-  return { currency: 'gbp', product, unit_amount: pence };
+  // taxed the way the base price is (exclusive of VAT, from the setup script)
+  const tax = price.tax_behavior === 'exclusive' || price.tax_behavior === 'inclusive';
+  return {
+    currency: 'gbp',
+    product,
+    unit_amount: pence,
+    ...(tax ? { tax_behavior: price.tax_behavior as 'exclusive' | 'inclusive' } : {})
+  };
 };
 
 let portalConfiguration: string | undefined;
