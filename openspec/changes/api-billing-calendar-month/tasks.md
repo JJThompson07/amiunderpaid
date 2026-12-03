@@ -22,7 +22,7 @@
 
 ## 5. Dashboard and copy
 
-- [ ] 5.1 `GET /api/developer/usage` returns the month's recorded allowance as `included`, falling back to the level's. Tests.
+- [x] 5.1 `GET /api/developer/usage` returns the month's recorded allowance as `included`, falling back to the level's. Tests.
 - [ ] 5.2 i18n: "billed on the 1st, first month pro rata (minimum £1)" in `i18n/locales/en-GB/developers.json` and `en-US/developers.json`, shown on `app/pages/pricing.vue` and the dashboard plan card (`app/pages/dashboard.vue`). No hardcoded strings.
 
 ## 6. Backlog and verification

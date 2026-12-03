@@ -85,7 +85,8 @@ const account = {
   activeKeyCount: 1,
   stripeCustomerId: 'cus_1',
   subscriptionId: 'sub_1',
-  status: 'active'
+  status: 'active',
+  monthlyAllowance: {} as Record<string, number>
 };
 const KEY_ID = 'a'.repeat(64);
 
@@ -208,6 +209,29 @@ describe('GET /api/developer/usage', () => {
     });
     expect(readUsage).toHaveBeenCalledWith('u1');
     expect(event.headers['Cache-Control']).toBe('no-store');
+  });
+
+  it("shows the month's paid-for allowance on a paid plan", async () => {
+    // a first part-month: Hobby 15k from 16 December pays for 7,740
+    getAccount.mockResolvedValue({ ...account, monthlyAllowance: { '2026-12': 7740 } });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 7740 });
+  });
+
+  it("keeps Free's fixed allowance, whatever an earlier paid month recorded", async () => {
+    getAccount.mockResolvedValue({
+      ...account,
+      plan: 'free',
+      monthlyAllowance: { '2026-12': 7740 }
+    });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 500 });
+  });
+
+  it('shows no allowance for an unlimited plan', async () => {
+    getAccount.mockResolvedValue({ ...account, plan: 'enterprise' });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: null });
   });
 
   it('404s without an account', async () => {

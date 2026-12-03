@@ -11,12 +11,15 @@ export default defineDeveloperHandler(async (event) => {
   }
   const plan = PLANS[account.plan];
   const usage = await readUsage(uid);
+  // a paid month's included requests are what was paid for (openspec api-billing-calendar-month):
+  // a first part-month or a mid-month level change records less or more than the level's own
+  const paidFor = plan.family === 'free' ? undefined : account.monthlyAllowance[usage.month];
   setResponseHeader(event, 'Cache-Control', 'no-store');
   return {
     plan: account.plan,
     family: plan.family,
     priceGbp: plan.priceGbp,
-    included: plan.monthlyIncluded,
+    included: plan.monthlyIncluded === null ? null : (paidFor ?? plan.monthlyIncluded),
     rps: plan.rps,
     maxKeys: plan.maxKeys,
     activeKeyCount: account.activeKeyCount,

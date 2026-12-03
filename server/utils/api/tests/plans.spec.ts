@@ -108,7 +108,8 @@ describe('getAccount', () => {
       activeKeyCount: 1,
       stripeCustomerId: 'cus_1',
       subscriptionId: 'sub_1',
-      status: 'active'
+      status: 'active',
+      monthlyAllowance: {}
     });
 
     await getAccount('u1', { db, now: 59_999 });
@@ -125,8 +126,24 @@ describe('getAccount', () => {
       activeKeyCount: 0,
       stripeCustomerId: null,
       subscriptionId: null,
-      status: null
+      status: null,
+      monthlyAllowance: {}
     });
+  });
+
+  it('keeps only the numeric months of the paid-for allowance', async () => {
+    get.mockResolvedValue({
+      exists: true,
+      data: () => ({
+        plan: 'hobby_15k',
+        monthlyAllowance: { '2026-12': 7740, '2026-11': 'lots', '2026-10': null }
+      })
+    });
+    expect((await getAccount('u4', { db, fresh: true }))?.monthlyAllowance).toEqual({
+      '2026-12': 7740
+    });
+    get.mockResolvedValue({ exists: true, data: () => ({ monthlyAllowance: 'broken' }) });
+    expect((await getAccount('u5', { db, fresh: true }))?.monthlyAllowance).toEqual({});
   });
 
   it('returns and caches null for a missing account', async () => {
@@ -193,7 +210,8 @@ describe('createAccount', () => {
         activeKeyCount: 0,
         stripeCustomerId: null,
         subscriptionId: null,
-        status: null
+        status: null,
+        monthlyAllowance: {}
       }
     });
     expect(collection).toHaveBeenCalledWith('api_accounts');

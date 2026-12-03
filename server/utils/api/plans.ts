@@ -100,6 +100,8 @@ export type ApiAccount = {
   stripeCustomerId: string | null;
   subscriptionId: string | null;
   status: string | null;
+  /** Requests paid for per UTC month (`YYYY-MM`), when it differs from or predates the level's. */
+  monthlyAllowance: Record<string, number>;
 };
 
 export const API_ACCOUNTS_COLLECTION = 'api_accounts';
@@ -124,7 +126,14 @@ const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   activeKeyCount: typeof data.activeKeyCount === 'number' ? data.activeKeyCount : 0,
   stripeCustomerId: typeof data.stripeCustomerId === 'string' ? data.stripeCustomerId : null,
   subscriptionId: typeof data.subscriptionId === 'string' ? data.subscriptionId : null,
-  status: typeof data.status === 'string' ? data.status : null
+  status: typeof data.status === 'string' ? data.status : null,
+  monthlyAllowance: Object.fromEntries(
+    Object.entries(
+      data.monthlyAllowance && typeof data.monthlyAllowance === 'object'
+        ? (data.monthlyAllowance as Record<string, unknown>)
+        : {}
+    ).filter((entry): entry is [string, number] => Number.isFinite(entry[1]))
+  )
 });
 
 /**
