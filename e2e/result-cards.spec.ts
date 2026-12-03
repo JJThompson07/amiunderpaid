@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { LiveBasis } from '../server/utils/liveCascade';
 
 // The Live market and Government benchmark cards side by side on a results page: their variance
 // boxes start on the same line, however many sample lines the live card shows above its figures.
@@ -15,7 +16,7 @@ const percentiles = (p50: number): Record<string, number> => ({
   p90: p50 * 1.5
 });
 
-const live = (basis: 'exact' | 'regional'): Record<string, unknown> => ({
+const live = (basis: LiveBasis): Record<string, unknown> => ({
   histogram: { 70000: 4, 75000: 6, 80000: 5 },
   buckets: [],
   provider: 'reed',
@@ -27,7 +28,7 @@ const live = (basis: 'exact' | 'regional'): Record<string, unknown> => ({
   basis
 });
 
-const engineResponse = (liveBasis: 'exact' | 'regional'): unknown => ({
+const engineResponse = (liveBasis: LiveBasis): unknown => ({
   resolution: {
     soc: '2134',
     title: 'Programmers and software development professionals',
@@ -49,7 +50,7 @@ const engineResponse = (liveBasis: 'exact' | 'regional'): unknown => ({
   score: null
 });
 
-const openResults = async (page: Page, liveBasis: 'exact' | 'regional'): Promise<void> => {
+const openResults = async (page: Page, liveBasis: LiveBasis): Promise<void> => {
   await page.route('**/api/engine/benchmark**', (route) =>
     route.fulfill({ status: 200, json: engineResponse(liveBasis) })
   );
@@ -87,11 +88,16 @@ const verdictTop = async (page: Page, card: string): Promise<number> => {
 
 test.describe('Results page comparison cards', () => {
   // two sample lines (listings + middle half), and three with the wider-area note
-  for (const liveBasis of ['exact', 'regional'] as const) {
+  for (const liveBasis of ['exact', 'regional-cache'] as const) {
     test(`the variance boxes line up side by side (${liveBasis} live tier)`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await openResults(page, liveBasis);
       await expect(page.locator('.market-comparison .market-sample-size')).toBeVisible();
+      await expect(page.locator('.market-comparison .market-typical-range')).toBeVisible();
+      // the wider-area line is the third sample line, the tallest case
+      await expect(page.locator('.market-comparison .market-wider-area')).toHaveCount(
+        liveBasis === 'exact' ? 0 : 1
+      );
       await expect(page.locator('.government-comparison .card-result--verdict')).toContainText(
         'Variance'
       );
