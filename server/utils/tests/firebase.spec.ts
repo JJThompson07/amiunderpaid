@@ -163,9 +163,9 @@ describe('server/utils/firebase', () => {
 
     it('resolves when a valid Bearer token belongs to an admin', async () => {
       getHeaderMock.mockReturnValue('Bearer valid-token');
-      mockVerifyIdToken.mockResolvedValue({ admin: true });
+      mockVerifyIdToken.mockResolvedValue({ admin: true, uid: 'admin-1' });
 
-      await expect(mod.verifyAdmin(event)).resolves.toBeUndefined();
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-1' });
       expect(mockVerifyIdToken).toHaveBeenCalledWith('valid-token');
     });
 
@@ -179,9 +179,9 @@ describe('server/utils/firebase', () => {
     it('falls back to the session cookie when there is no Authorization header', async () => {
       getHeaderMock.mockReturnValue(undefined);
       getCookieMock.mockReturnValue('session-cookie');
-      mockVerifySessionCookie.mockResolvedValue({ admin: true });
+      mockVerifySessionCookie.mockResolvedValue({ admin: true, uid: 'admin-2' });
 
-      await expect(mod.verifyAdmin(event)).resolves.toBeUndefined();
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-2' });
       expect(mockVerifyIdToken).not.toHaveBeenCalled();
       expect(mockVerifySessionCookie).toHaveBeenCalledWith('session-cookie', true);
     });
@@ -190,9 +190,9 @@ describe('server/utils/firebase', () => {
       getHeaderMock.mockReturnValue('Bearer bad-token');
       mockVerifyIdToken.mockRejectedValue(new Error('invalid token'));
       getCookieMock.mockReturnValue('session-cookie');
-      mockVerifySessionCookie.mockResolvedValue({ admin: true });
+      mockVerifySessionCookie.mockResolvedValue({ admin: true, uid: 'admin-2' });
 
-      await expect(mod.verifyAdmin(event)).resolves.toBeUndefined();
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-2' });
     });
 
     it('rejects with a 401 when there is no Bearer token and no session cookie', async () => {

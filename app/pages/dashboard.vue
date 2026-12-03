@@ -40,6 +40,9 @@
               width: `${Math.min(100, (usage.used / Math.max(1, usage.included)) * 100)}%`
             }" />
         </div>
+        <p v-if="usage.bonus > 0" class="mt-3 text-xs text-slate-500" data-testid="usage-bonus">
+          {{ $t('developers.dashboard.usage.bonus', { bonus: format(usage.bonus) }, usage.bonus) }}
+        </p>
         <p v-if="usage.family === 'free'" class="mt-3 text-xs text-slate-500">
           {{ $t('developers.dashboard.usage.free-stop') }}
         </p>

@@ -205,7 +205,8 @@ describe('GET /api/developer/usage', () => {
       status: 'active',
       month: '2026-11',
       used: 1234,
-      complete: true
+      complete: true,
+      bonus: 0
     });
     expect(readUsage).toHaveBeenCalledWith('u1');
     expect(event.headers['Cache-Control']).toBe('no-store');
@@ -234,10 +235,30 @@ describe('GET /api/developer/usage', () => {
     expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 500 });
   });
 
-  it('shows no allowance for an unlimited plan', async () => {
-    getAccount.mockResolvedValue({ ...account, plan: 'enterprise' });
+  it("adds the month's bonus calls to the allowance (spec: Bonus calls shown)", async () => {
+    getAccount.mockResolvedValue({
+      ...account,
+      plan: 'free',
+      bonusCalls: { '2026-11': 2000, '2026-12': 500 }
+    });
     readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
-    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: null });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 1000, bonus: 500 });
+  });
+
+  it("adds bonus calls to a paid plan's paid-for allowance", async () => {
+    getAccount.mockResolvedValue({
+      ...account,
+      monthlyAllowance: { '2026-12': 7740 },
+      bonusCalls: { '2026-12': 260 }
+    });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 8000, bonus: 260 });
+  });
+
+  it('shows no allowance for an unlimited plan', async () => {
+    getAccount.mockResolvedValue({ ...account, plan: 'enterprise', bonusCalls: { '2026-12': 9 } });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: null, bonus: 0 });
   });
 
   it('404s without an account', async () => {

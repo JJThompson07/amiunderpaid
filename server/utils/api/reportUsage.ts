@@ -17,7 +17,9 @@
  * that month (openspec api-billing-calendar-month). The webhook records it for a mid-month start
  * or level change; for a month with no entry yet (a renewal on the 1st) the hourly run records
  * the level's full allowance, and never overwrites an entry. A tail event is timestamped inside
- * its month, so it lands in that month's billing.
+ * its month, so it lands in that month's billing. Bonus calls an admin added for the month
+ * (`bonusCalls[month]`, openspec admin-api-accounts) are free: overage starts beyond allowance +
+ * bonus, and, like an upgrade, a bonus added after a report never credits it back.
  *
  * A subscription that ends is reported once more: the webhook calls `reportEndedMonth` as it
  * downgrades the account (the final invoice is still a draft for about an hour), and the 48-hour
@@ -32,7 +34,14 @@ import { redactCredentials } from '~~/shared/utils/sanitize';
 import { METER_EVENT_NAME } from './billing';
 import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey } from './metering';
 import { usageMonth } from '~~/shared/utils/apiBilling';
-import { API_ACCOUNTS_COLLECTION, isPaidLevel, isPlanLevel, PLAN_LEVELS, PLANS } from './plans';
+import {
+  API_ACCOUNTS_COLLECTION,
+  bonusFor,
+  isPaidLevel,
+  isPlanLevel,
+  PLAN_LEVELS,
+  PLANS
+} from './plans';
 import type { PlanLevel } from './plans';
 
 /** How long after a month ends its last usage is still reported. */
@@ -165,7 +174,8 @@ const claim = (
     // what was paid for this month; a month with nothing recorded is a full month on the level
     // (out-of-order level changes can leave it below zero for a moment)
     const allowance = stored === undefined ? (levelAllowance ?? Infinity) : Math.max(0, stored);
-    const overage = Math.max(0, used - allowance);
+    // bonus calls an admin added are free on top of it (openspec admin-api-accounts)
+    const overage = Math.max(0, used - allowance - bonusFor(asMap(data.bonusCalls), month));
     const pending = pendingRaw === undefined ? null : asNumber(pendingRaw);
     // a dead run's pending figure is re-sent exactly; otherwise the overage now
     const value = pending !== null && pending > reported ? pending : overage;

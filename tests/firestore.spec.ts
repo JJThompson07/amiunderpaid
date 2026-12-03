@@ -232,6 +232,41 @@ describe('Firestore Security Rules', () => {
       );
     });
 
+    it("denies a developer their own bonus calls and the admin's adjustment log", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await db
+          .collection('api_accounts')
+          .doc('alice')
+          .set({ plan: 'free', bonusCalls: { '2026-12': 500 } });
+        await db
+          .collection('api_accounts')
+          .doc('alice')
+          .collection('bonus_adjustments')
+          .doc('a1')
+          .set({ month: '2026-12', change: 500, balance: 500, adminUid: 'admin' });
+      });
+      const alice = testEnv.authenticatedContext('alice', { email_verified: true });
+      const admin = testEnv.authenticatedContext('admin', { admin: true });
+      const adjustments = (
+        ctx: typeof alice
+      ): ReturnType<ReturnType<typeof alice.firestore>['collection']> =>
+        ctx.firestore().collection('api_accounts').doc('alice').collection('bonus_adjustments');
+
+      await assertFails(
+        alice
+          .firestore()
+          .collection('api_accounts')
+          .doc('alice')
+          .update({ 'bonusCalls.2026-12': 100_000 })
+      );
+      for (const ctx of [alice, admin]) {
+        await assertFails(adjustments(ctx).doc('a1').get());
+        await assertFails(adjustments(ctx).get());
+        await assertFails(adjustments(ctx).doc('a2').set({ change: 1_000 }));
+      }
+    });
+
     it('denies all client writes and reads to mail', async () => {
       const alice = testEnv.authenticatedContext('alice');
 

@@ -424,6 +424,50 @@ describe('reportUsage', () => {
     });
   });
 
+  describe('bonus calls', () => {
+    it('reports nothing until usage passes allowance + bonus (spec: before overage is reported)', async () => {
+      account('u1', { plan: 'hobby_5k', bonusCalls: { '2026-12': 1_000 } });
+      counters.set('usage:u1:2026-12', 5_800);
+      expect(await run()).toMatchObject({ sent: 0, failures: [] });
+      counters.set('usage:u1:2026-12', 6_001);
+      expect(await run()).toMatchObject({ sent: 1 });
+      expect(meterEventsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: { stripe_customer_id: 'cus_u1', value: '1' },
+          identifier: 'u1-2026-12-1'
+        })
+      );
+    });
+
+    it('never credits back overage reported before the bonus (spec: after overage is reported)', async () => {
+      account('u1', { plan: 'hobby_5k' });
+      counters.set('usage:u1:2026-12', 5_800);
+      await run();
+      expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 800 } });
+
+      store.set('api_accounts/u1', {
+        ...store.get('api_accounts/u1'),
+        bonusCalls: { '2026-12': 1_000 }
+      });
+      meterEventsCreate.mockClear();
+      counters.set('usage:u1:2026-12', 6_800);
+      expect(await run()).toMatchObject({ sent: 0 });
+      expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 800 } });
+
+      counters.set('usage:u1:2026-12', 6_850);
+      await run();
+      expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+      expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('50');
+    });
+
+    it("uses only the reported month's bonus", async () => {
+      account('u1', { plan: 'hobby_5k', bonusCalls: { '2026-11': 1_000, '2026-12': 'lots' } });
+      counters.set('usage:u1:2026-12', 5_100);
+      await run();
+      expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('100');
+    });
+  });
+
   describe('a subscription that ended', () => {
     const ended = (extra: Doc = {}): void =>
       account('u1', {

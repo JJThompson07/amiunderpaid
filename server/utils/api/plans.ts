@@ -108,6 +108,8 @@ export type ApiAccount = {
   status: string | null;
   /** Requests paid for per UTC month (`YYYY-MM`), when it differs from or predates the level's. */
   monthlyAllowance: Record<string, number>;
+  /** Free calls an admin added per UTC month (openspec admin-api-accounts), on top of the above. */
+  bonusCalls: Record<string, number>;
 };
 
 export const API_ACCOUNTS_COLLECTION = 'api_accounts';
@@ -125,6 +127,14 @@ export const forgetAccount = (uid?: string): void => {
   }
 };
 
+// The numeric months of a `{ YYYY-MM: number }` map; anything else is nothing recorded
+const monthMap = (value: unknown): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(
+      value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+    ).filter((entry): entry is [string, number] => Number.isFinite(entry[1]))
+  );
+
 const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   uid,
   // an unknown or missing plan is treated as free, never as a paid level
@@ -133,14 +143,18 @@ const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   stripeCustomerId: typeof data.stripeCustomerId === 'string' ? data.stripeCustomerId : null,
   subscriptionId: typeof data.subscriptionId === 'string' ? data.subscriptionId : null,
   status: typeof data.status === 'string' ? data.status : null,
-  monthlyAllowance: Object.fromEntries(
-    Object.entries(
-      data.monthlyAllowance && typeof data.monthlyAllowance === 'object'
-        ? (data.monthlyAllowance as Record<string, unknown>)
-        : {}
-    ).filter((entry): entry is [string, number] => Number.isFinite(entry[1]))
-  )
+  monthlyAllowance: monthMap(data.monthlyAllowance),
+  bonusCalls: monthMap(data.bonusCalls)
 });
+
+/** The bonus calls `bonusCalls` holds for `month`: 0 when there are none, never below 0. */
+export const bonusFor = (
+  bonusCalls: Record<string, unknown> | undefined,
+  month: string
+): number => {
+  const value = bonusCalls?.[month];
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0;
+};
 
 /**
  * The account behind `uid`, cached for 60s per instance; null when there is none. `fresh` reads

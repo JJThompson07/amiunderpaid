@@ -34,16 +34,18 @@ export type QuotaDecision =
   | { allowed: false; reason: 'quota' | 'ceiling'; used: number; remaining: 0 };
 
 /**
- * Whether `plan` may make another request this month.
- * - Free: hard cap at its allowance.
- * - Hobby and Team: overage is served and billed, up to 20 times the allowance (`ceiling`).
+ * Whether `plan` may make another request this month. `bonus` is the month's bonus calls
+ * (openspec admin-api-accounts), which raise both limits.
+ * - Free: hard cap at its allowance plus the bonus.
+ * - Hobby and Team: overage is served and billed, up to 20 times the allowance plus the bonus
+ *   (`ceiling`).
  * - Enterprise: unlimited, nothing read.
  * `remaining` is reported for Free only (the `X-Quota-Remaining` header).
  */
 export const checkQuota = async (
   uid: string,
   plan: PlanLevel,
-  { redis = getRedis(), now = Date.now() }: Deps = {}
+  { redis = getRedis(), now = Date.now(), bonus = 0 }: Deps & { bonus?: number } = {}
 ): Promise<QuotaDecision> => {
   const { family, monthlyIncluded } = PLANS[plan];
   if (monthlyIncluded === null) {
@@ -62,12 +64,15 @@ export const checkQuota = async (
     return { allowed: true, used: null, remaining: null };
   }
 
+  // a bonus that isn't a finite number counts as none
+  const extra = Number.isFinite(bonus) ? Math.max(0, bonus) : 0;
   if (family === 'free') {
-    return used >= monthlyIncluded
+    const cap = monthlyIncluded + extra;
+    return used >= cap
       ? { allowed: false, reason: 'quota', used, remaining: 0 }
-      : { allowed: true, used, remaining: monthlyIncluded - used };
+      : { allowed: true, used, remaining: cap - used };
   }
-  return used >= monthlyIncluded * SAFETY_CEILING_MULTIPLE
+  return used >= monthlyIncluded * SAFETY_CEILING_MULTIPLE + extra
     ? { allowed: false, reason: 'ceiling', used, remaining: 0 }
     : { allowed: true, used, remaining: null };
 };

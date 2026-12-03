@@ -49,7 +49,8 @@ export const useAdminFirestore = (): Firestore => {
   return getFirestore(useAdminApp());
 };
 
-export const verifyAdmin = async (event: H3Event): Promise<void> => {
+/** 401/403 unless the request carries an admin's ID token or session cookie; returns the admin's uid. */
+export const verifyAdmin = async (event: H3Event): Promise<{ uid: string }> => {
   const auth = getAuth(useAdminApp());
   let decodedToken = null;
 
@@ -95,6 +96,7 @@ export const verifyAdmin = async (event: H3Event): Promise<void> => {
       statusMessage: 'Forbidden: Admin access required'
     });
   }
+  return { uid: decodedToken.uid };
 };
 
 export const batchDelete = async (
