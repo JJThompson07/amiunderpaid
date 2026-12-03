@@ -207,6 +207,25 @@ const settle = ({ db }: Deps, uid: string, month: string, value: number): Promis
   });
 };
 
+// A send that failed releases its claim but keeps the pending figure, so the next run re-sends the
+// same identifier at once instead of waiting out the claim: the webhook's final report has only
+// the hour before the final invoice finalises, and the :05 run inside it is its retry
+const releaseClaim = (
+  { db }: Deps,
+  uid: string,
+  month: string,
+  claimedAt: number
+): Promise<void> => {
+  const ref = db.collection(API_ACCOUNTS_COLLECTION).doc(uid);
+  return db.runTransaction(async (tx) => {
+    const data = (await tx.get(ref)).data() ?? {};
+    // only this run's claim: a newer run may have taken over
+    if (asMap(data.pendingClaimedAt)[month] === claimedAt) {
+      tx.update(ref, { [`pendingClaimedAt.${month}`]: FieldValue.delete() });
+    }
+  });
+};
+
 // One account and month: finish any interrupted send, then send the new overage, if any
 const reportMonth = async (deps: Deps, report: MonthReport): Promise<number> => {
   const timestamp = Math.min(deps.now, monthEnd(report.month));
@@ -218,13 +237,18 @@ const reportMonth = async (deps: Deps, report: MonthReport): Promise<number> => 
       break;
     }
     const { value, reported } = claimed;
-    await sendMeterEvent(
-      deps.stripe,
-      report.customer,
-      `${report.uid}-${report.month}-${value}`,
-      value - reported,
-      timestamp
-    );
+    try {
+      await sendMeterEvent(
+        deps.stripe,
+        report.customer,
+        `${report.uid}-${report.month}-${value}`,
+        value - reported,
+        timestamp
+      );
+    } catch (error) {
+      await releaseClaim(deps, report.uid, report.month, deps.now).catch(() => undefined);
+      throw error;
+    }
     await settle(deps, report.uid, report.month, value);
     sent++;
   }

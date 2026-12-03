@@ -489,6 +489,43 @@ describe('reportUsage', () => {
         expect(meterEventsCreate).not.toHaveBeenCalled();
       });
 
+      it("is retried by the :05 run when the webhook's send fails", async () => {
+        ended();
+        counters.set('usage:u1:2026-12', 5_600);
+        meterEventsCreate.mockRejectedValueOnce(new Error('stripe down'));
+        await expect(reportEndedMonth(deps(Date.UTC(2027, 0, 1, 0, 0, 5)), 'u1')).rejects.toThrow(
+          'stripe down'
+        );
+        // the claim is released, the figure kept
+        expect(store.get('api_accounts/u1')).toMatchObject({
+          pendingOverage: { '2026-12': 600 },
+          pendingClaimedAt: {}
+        });
+        // five minutes later, well inside the 10-minute claim it would otherwise have held
+        expect(await run(Date.UTC(2027, 0, 1, 0, 5))).toMatchObject({ sent: 1, failures: [] });
+        expect(meterEventsCreate.mock.calls.map(([call]) => call.identifier)).toEqual([
+          'u1-2026-12-600',
+          'u1-2026-12-600'
+        ]);
+        expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 600 } });
+      });
+
+      it("leaves a newer run's claim alone when its own send fails", async () => {
+        ended();
+        counters.set('usage:u1:2026-12', 5_600);
+        const now = Date.UTC(2027, 0, 1, 0, 0, 5);
+        meterEventsCreate.mockImplementationOnce(async () => {
+          // another run claimed the month meanwhile
+          const doc = store.get('api_accounts/u1')!;
+          store.set('api_accounts/u1', { ...doc, pendingClaimedAt: { '2026-12': now + 1 } });
+          throw new Error('stripe down');
+        });
+        await expect(reportEndedMonth(deps(now), 'u1')).rejects.toThrow('stripe down');
+        expect(store.get('api_accounts/u1')).toMatchObject({
+          pendingClaimedAt: { '2026-12': now + 1 }
+        });
+      });
+
       it('then leaves nothing for the tail to send', async () => {
         ended();
         counters.set('usage:u1:2026-12', 5_600);
