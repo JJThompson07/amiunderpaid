@@ -3,6 +3,9 @@ import algoliasearch from 'algoliasearch';
 import type { AlgoliaJobGroupRecord } from '~~/shared/utils/types';
 
 export default defineEventHandler(async (event) => {
+  // checked here as well as in server/middleware/admin-guard.ts, so this handler never relies
+  // on the middleware alone
+  await verifyAdmin(event);
   try {
     const body = await readBody(event);
     const country = body?.country;
