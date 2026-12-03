@@ -130,38 +130,43 @@
               :data-testid="`bonus-${asRow(row).uid}`">
               {{ asRow(row).family === 'enterprise' ? '–' : format(asRow(row).bonus) }}
             </span>
-            <form
-              v-if="loadedWhich === 'current' && asRow(row).family !== 'enterprise'"
-              class="flex items-center gap-1.5"
-              @submit.prevent="adjust(asRow(row).uid)">
-              <select
-                v-model="control(asRow(row).uid).sign"
-                class="px-2 py-1 text-sm border rounded-lg border-slate-300"
-                :aria-label="$t('admin.api-accounts.bonus-direction')">
-                <option value="add">+</option>
-                <option value="remove">−</option>
-              </select>
-              <input
-                v-model.number="control(asRow(row).uid).amount"
-                type="number"
-                min="1"
-                :max="MAX_CHANGE"
-                step="1"
-                required
-                class="w-24 px-2 py-1 text-sm border rounded-lg border-slate-300"
-                :aria-label="$t('admin.api-accounts.bonus-amount')" />
-              <button
-                type="submit"
-                class="px-2.5 py-1 text-xs font-bold text-white rounded-lg bg-slate-900 disabled:opacity-40"
-                :disabled="control(asRow(row).uid).busy">
-                {{ $t('admin.api-accounts.apply') }}
-              </button>
-            </form>
-            <span
-              v-if="control(asRow(row).uid).error"
-              class="text-[11px] font-semibold text-red-600">
-              {{ control(asRow(row).uid).error }}
-            </span>
+            <template
+              v-if="
+                loadedWhich === 'current' &&
+                asRow(row).family !== 'enterprise' &&
+                controls[asRow(row).uid]
+              ">
+              <form class="flex items-center gap-1.5" @submit.prevent="adjust(asRow(row).uid)">
+                <select
+                  v-model="controls[asRow(row).uid]!.sign"
+                  class="px-2 py-1 text-sm border rounded-lg border-slate-300"
+                  :aria-label="$t('admin.api-accounts.bonus-direction')">
+                  <option value="add">+</option>
+                  <option value="remove">−</option>
+                </select>
+                <input
+                  v-model.number="controls[asRow(row).uid]!.amount"
+                  type="number"
+                  min="1"
+                  :max="MAX_CHANGE"
+                  step="1"
+                  required
+                  class="w-24 px-2 py-1 text-sm border rounded-lg border-slate-300"
+                  :aria-label="$t('admin.api-accounts.bonus-amount')" />
+                <button
+                  type="submit"
+                  class="px-2.5 py-1 text-xs font-bold text-white rounded-lg bg-slate-900 disabled:opacity-40"
+                  :disabled="controls[asRow(row).uid]!.busy">
+                  {{ $t('admin.api-accounts.apply') }}
+                </button>
+              </form>
+              <span
+                v-if="controls[asRow(row).uid]!.error"
+                role="alert"
+                class="text-[11px] font-semibold text-red-600">
+                {{ controls[asRow(row).uid]!.error }}
+              </span>
+            </template>
           </div>
         </template>
       </AmITable>
@@ -228,8 +233,12 @@ const controls = reactive<Record<string, Control>>({});
 const rows = computed(() => (report.value?.accounts ?? []) as unknown as Record<string, unknown>[]);
 const asRow = (row: Record<string, unknown>): Row => row as unknown as Row;
 
-const control = (uid: string): Control =>
-  (controls[uid] ??= { sign: 'add', amount: null, busy: false, error: '' });
+// One control per account, made when its row arrives rather than while the table renders
+const ensureControls = (accounts: Row[]): void => {
+  for (const { uid } of accounts) {
+    controls[uid] ??= { sign: 'add', amount: null, busy: false, error: '' };
+  }
+};
 
 const format = (value: number): string => value.toLocaleString('en-GB');
 const formatDate = (iso: string | null): string =>
@@ -260,6 +269,7 @@ const load = async (): Promise<void> => {
     if (seq !== loadSeq) {
       return;
     }
+    ensureControls(data.accounts);
     report.value = data;
     loadedWhich.value = target;
   } catch (error) {
@@ -277,7 +287,10 @@ const load = async (): Promise<void> => {
 };
 
 const adjust = async (uid: string): Promise<void> => {
-  const state = control(uid);
+  const state = controls[uid];
+  if (!state) {
+    return;
+  }
   const amount = Number(state.amount);
   state.error = '';
   if (!Number.isInteger(amount) || amount < 1 || amount > MAX_CHANGE) {
