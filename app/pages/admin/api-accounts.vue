@@ -24,6 +24,7 @@
                 ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             "
+            type="button"
             :aria-pressed="which === option"
             @click="which = option">
             {{ $t(`admin.api-accounts.${option}-month`) }}
@@ -31,7 +32,9 @@
         </div>
       </div>
 
-      <p v-if="loadError" class="mb-4 text-sm font-semibold text-red-600">{{ loadError }}</p>
+      <p v-if="loadError" role="alert" class="mb-4 text-sm font-semibold text-red-600">
+        {{ loadError }}
+      </p>
       <p v-if="report && !report.complete" class="mb-4 text-sm text-amber-700">
         {{ $t('admin.api-accounts.incomplete') }}
       </p>
