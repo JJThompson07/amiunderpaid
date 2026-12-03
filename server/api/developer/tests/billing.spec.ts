@@ -231,10 +231,17 @@ describe('POST /api/developer/change-level', () => {
     }
   };
 
+  // 00:00 UTC on 16 December: 16 of 31 days left
+  const DEC_16 = Date.UTC(2026, 11, 16) / 1000;
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(DEC_16 * 1000));
     getAccount.mockResolvedValue(account({ plan: 'hobby_5k', subscriptionId: 'sub_1' }));
     subscriptionsRetrieve.mockResolvedValue(subscription);
     subscriptionsUpdate.mockResolvedValue({});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it.each([
@@ -245,10 +252,33 @@ describe('POST /api/developer/change-level', () => {
     expect(await changeLevel(event)).toEqual({ plan, changed: true });
     expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
       items: [{ id: 'si_base', price: `price_bmr_api_${plan}` }],
+      proration_date: DEC_16,
       proration_behavior: 'always_invoice',
       payment_behavior: 'error_if_incomplete',
-      metadata: { product: 'bmr_api', uid: 'u1', plan }
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan,
+        fromPlan: 'hobby_5k',
+        proratedAt: String(DEC_16)
+      }
     });
+    expect(pricesRetrieve).not.toHaveBeenCalled();
+  });
+
+  it('makes an upgrade charged under £1 up to £1 on the same invoice', async () => {
+    // 30 December 00:00, 2 of 31 days left: hobby_15k -> hobby_30k (£10 -> £15) is itemised as
+    // 97p remaining less 65p unused = 32p, so a 68p line makes it £1
+    vi.setSystemTime(new Date('2026-12-30T00:00:00Z'));
+    getAccount.mockResolvedValue(account({ plan: 'hobby_15k', subscriptionId: 'sub_1' }));
+    subscriptionsRetrieve.mockResolvedValue(onLevel('hobby_15k'));
+    readPaidLevel.mockResolvedValue('hobby_30k');
+    pricesRetrieve.mockResolvedValue({ product: 'prod_hobby' });
+    await changeLevel(event);
+    expect(pricesRetrieve).toHaveBeenCalledWith('price_bmr_api_hobby_30k');
+    expect(subscriptionsUpdate.mock.calls[0]![1].add_invoice_items).toEqual([
+      { price_data: { currency: 'gbp', product: 'prod_hobby', unit_amount: 68 } }
+    ]);
   });
 
   const onLevel = (level: string): typeof subscription => ({
@@ -268,9 +298,17 @@ describe('POST /api/developer/change-level', () => {
     expect(await changeLevel(event)).toEqual({ plan: 'team_50k', changed: true });
     expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
       items: [{ id: 'si_base', price: 'price_bmr_api_team_50k' }],
+      proration_date: DEC_16,
       proration_behavior: 'create_prorations',
-      metadata: { product: 'bmr_api', uid: 'u1', plan: 'team_50k' }
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan: 'team_50k',
+        fromPlan: 'team_100k',
+        proratedAt: String(DEC_16)
+      }
     });
+    expect(pricesRetrieve).not.toHaveBeenCalled();
   });
 
   it("compares against the subscription's level, not the account's before the webhook lands", async () => {

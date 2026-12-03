@@ -41,6 +41,8 @@
 - **at a level change (webhook):** the existing value ± `floor(|Δincluded| × charged ÷ |Δprice|)`, with the upgrade's charge also subject to the £1 minimum;
 - **by the hourly run** for a month that has no entry yet: the level's full allowance (a renewal month).
 
+A level change writes `fromPlan` and `proratedAt` into that update's own subscription metadata. The webhook reads them from the event's snapshot (`event.data.object`), not from the live subscription, so two changes made close together each move the allowance by their own share. Each change sends exactly one `customer.subscription.updated` with `previous_attributes.items`, and `stripe_events` stops it applying twice.
+
 The hourly run no longer overwrites an existing entry. Both webhook writes happen in the same transaction that applies the event, so a redelivered event (already guarded by `stripe_events`) can't apply its share twice.
 
 - _Alternative:_ read the charged amount back from the Stripe invoice (`invoice.paid`). It's more precise to the penny, but it needs a new event type on the webhook endpoint. An unpaid or retrying invoice would also leave the month with no allowance and overbill overage. D3's arithmetic matches Stripe's to the penny for the same timestamp.
