@@ -1,3 +1,4 @@
+// cspell:ignore dmin
 import type { H3Event } from 'h3';
 
 /**

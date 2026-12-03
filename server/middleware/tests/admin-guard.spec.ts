@@ -1,3 +1,4 @@
+// cspell:ignore dmin Fadmin
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 import { verifyAdmin } from '../../utils/firebase';

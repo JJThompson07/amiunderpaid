@@ -1,3 +1,4 @@
+// cspell:ignore dmin
 import { verifyAdmin } from '../utils/firebase';
 import { routedPathname } from '../utils/routedPath';
 

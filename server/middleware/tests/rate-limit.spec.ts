@@ -1,3 +1,4 @@
+// cspell:ignore uggestion
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
