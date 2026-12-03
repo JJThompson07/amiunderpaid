@@ -29,7 +29,7 @@ See proposal.md for why. The facts the approach rests on (read 2026-12-03 on `fe
 
 They're stored as a map on `api_accounts/{uid}` keyed by month, like `monthlyAllowance`. `ApiAccount` gains `bonusCalls: Record<string, number>`, parsed in `toAccount` with the same finite-number filter. A helper `bonusFor(account, month)` returns `max(0, value)`, or 0 when missing.
 
-- *Alternative: add the bonus into `monthlyAllowance[month]`.* Rejected. The webhook rewrites that entry on level changes and treats it as paid-for when prorating, so a bonus would be silently lost or turned into money arithmetic. A separate field also makes "what was paid for" and "what was given" readable on their own in the report.
+- _Alternative: add the bonus into `monthlyAllowance[month]`._ Rejected. The webhook rewrites that entry on level changes and treats it as paid-for when prorating, so a bonus would be silently lost or turned into money arithmetic. A separate field also makes "what was paid for" and "what was given" readable on their own in the report.
 
 ### D2. One adjustment endpoint with a signed amount, transactional
 
@@ -42,8 +42,8 @@ They're stored as a map on `api_accounts/{uid}` keyed by month, like `monthlyAll
 
 Then it calls `forgetAccount(uid)` and returns `{ month, bonus: next }`. The month comes from the server clock, never the body, so a page left open over midnight on the 1st can't write to last month.
 
-- *Alternative: `FieldValue.increment`.* Rejected because it can't enforce the never-below-zero rule. The transaction also serialises concurrent adjustments (spec: "combine correctly").
-- *Alternative: fixed +100/+500/+1,000 buttons.* That was the first plan, replaced by the user's request (2026-12-03) for an add/remove selector with a number input.
+- _Alternative: `FieldValue.increment`._ Rejected because it can't enforce the never-below-zero rule. The transaction also serialises concurrent adjustments (spec: "combine correctly").
+- _Alternative: fixed +100/+500/+1,000 buttons._ That was the first plan, replaced by the user's request (2026-12-03) for an add/remove selector with a number input.
 
 ### D3. Where the bonus applies
 
@@ -62,8 +62,8 @@ Then it calls `forgetAccount(uid)` and returns `{ month, bonus: next }`. The mon
 
 Sort order is newest sign-up first. Accounts on unknown plans are reported as `free`, as in `toAccount`.
 
-- *Alternative: per-account `readUsage` / `getAccount` calls.* Rejected: N sequential round trips to two stores.
-- *Alternative: read the data client-side through vuefire, like `sessions.vue`.* Not possible: these collections are server-only in `firestore.rules`, and emails and Redis aren't reachable from the client anyway.
+- _Alternative: per-account `readUsage` / `getAccount` calls._ Rejected: N sequential round trips to two stores.
+- _Alternative: read the data client-side through vuefire, like `sessions.vue`._ Not possible: these collections are server-only in `firestore.rules`, and emails and Redis aren't reachable from the client anyway.
 
 ### D5. `verifyAdmin` returns the admin's uid
 
