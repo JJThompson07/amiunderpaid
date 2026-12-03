@@ -50,7 +50,7 @@ describe('recordSuggestion', () => {
   });
 
   it('stores an omitted group title as an empty string, which Firestore accepts', async () => {
-    const { title: _title, ...untitled } = input;
+    const untitled = { ...input, title: undefined };
     await recordSuggestion(untitled, db);
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ target_group_name: '' }));
   });
