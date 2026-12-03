@@ -14,7 +14,6 @@ export const calculateUKBenchmarkScore = (ctx: EngineContext): BenchmarkResult =
     userSalary,
     macroNationalData,
     microNationalData,
-    microNationalOfficialTitle,
     microRegionalData,
     regionalMedianAllRoles,
     nationalMedianAllRoles,
@@ -63,7 +62,7 @@ export const calculateUKBenchmarkScore = (ctx: EngineContext): BenchmarkResult =
 
   const confidenceScore = calculateConfidenceScore(
     totalLiveJobs,
-    microNationalData !== null && microNationalOfficialTitle !== 'All', // We have micro data and it's regional (not just national)
+    microRegionalData !== null, // a regional occupation baseline was used (audit C8(a))
     microPercentile !== null,
     livePercentile !== null
   );
