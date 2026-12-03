@@ -131,7 +131,7 @@
               {{ asRow(row).family === 'enterprise' ? '–' : format(asRow(row).bonus) }}
             </span>
             <form
-              v-if="which === 'current' && asRow(row).family !== 'enterprise'"
+              v-if="loadedWhich === 'current' && asRow(row).family !== 'enterprise'"
               class="flex items-center gap-1.5"
               @submit.prevent="adjust(asRow(row).uid)">
               <select
@@ -220,6 +220,9 @@ const which = ref<Which>('current');
 const report = ref<Report | null>(null);
 const pending = ref(false);
 const loadError = ref('');
+// the month the report on screen is for, which lags `which` while a switch is loading
+const loadedWhich = ref<Which | null>(null);
+let loadSeq = 0;
 const controls = reactive<Record<string, Control>>({});
 
 const rows = computed(() => (report.value?.accounts ?? []) as unknown as Record<string, unknown>[]);
@@ -245,18 +248,31 @@ const errorMessage = (error: unknown): string => {
     : t('admin.api-accounts.failed');
 };
 
+// Only the latest request's answer is shown: a slower, older one (a quick month switch and back)
+// is dropped rather than overwriting the newer month's figures
 const load = async (): Promise<void> => {
+  const seq = ++loadSeq;
+  const target = which.value;
   pending.value = true;
   loadError.value = '';
   try {
-    report.value = await adminFetch<Report>('/api/admin/api-accounts', {
-      query: { month: which.value }
-    });
+    const data = await adminFetch<Report>('/api/admin/api-accounts', { query: { month: target } });
+    if (seq !== loadSeq) {
+      return;
+    }
+    report.value = data;
+    loadedWhich.value = target;
   } catch (error) {
+    if (seq !== loadSeq) {
+      return;
+    }
     report.value = null;
+    loadedWhich.value = null;
     loadError.value = errorMessage(error);
   } finally {
-    pending.value = false;
+    if (seq === loadSeq) {
+      pending.value = false;
+    }
   }
 };
 
