@@ -5,6 +5,7 @@
 import { Resend } from 'resend';
 import { verifyCronSecret } from '../../utils/cronAuth';
 import { runIndustryTrendsSync } from '../../utils/industryTrendsSync';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 import type { IndustryTrendsSyncSummary, SourceResult } from '../../utils/industryTrendsSync';
 
 const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
@@ -50,7 +51,10 @@ const sendSummaryEmail = async (
     });
   } catch (emailError) {
     // eslint-disable-next-line no-console -- the sync itself succeeded or failed on its own
-    console.error('Failed to send industry-trends sync summary email', emailError);
+    console.error(
+      'Failed to send industry-trends sync summary email',
+      redactCredentials(emailError instanceof Error ? emailError.message : String(emailError))
+    );
   }
 };
 
