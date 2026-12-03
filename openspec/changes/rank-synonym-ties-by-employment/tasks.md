@@ -26,4 +26,4 @@
 ## 5. Verification
 
 - [x] 5.1 In local dev (emulators), resolve a sample of common shared titles before and after (e.g. software engineer, director, manager, accountant, nurse, teacher, engineer) through `/api/engine/match-title` and the playground, and put the before/after table in the PR.
-- [ ] 5.2 `pnpm test:verify`, then `agy-pr-review -p -b feature/benchmarkmyrole-api` to APPROVE AND MERGE; fix real findings as their own commits.
+- [x] 5.2 `pnpm test:verify`, then `agy-pr-review -p -b feature/benchmarkmyrole-api` to APPROVE AND MERGE; fix real findings as their own commits.
