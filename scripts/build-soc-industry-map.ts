@@ -132,8 +132,10 @@ const employment = (tallies: Map<string, Tally>, periods: number): EmploymentMap
   const out: EmploymentMap = {};
   for (const [code, tally] of [...tallies].sort(([a], [b]) => a.localeCompare(b))) {
     const total = [...tally.values()].reduce((sum, value) => sum + value, 0);
-    if (total > 0) {
-      out[code] = Math.round(total / periods);
+    // check the rounded average, so a tiny total can't be written as 0
+    const average = Math.round(total / periods);
+    if (average > 0) {
+      out[code] = average;
     }
   }
   return out;
