@@ -13,6 +13,7 @@ import {
   type RoleMatch,
   type RoleResolution
 } from './types';
+import { compareByEmployment } from '~~/shared/utils/socEmployment';
 import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
 
 export const GENERIC_TITLE = 'Professional (Generic)';
@@ -35,7 +36,11 @@ const logTierFailure = (tier: string, error: unknown): void => {
   );
 };
 
-/** Occupation groups whose `titles` synonyms contain this exact (lowercased) title. Throws on Firestore errors. */
+/**
+ * Occupation groups whose `titles` synonyms contain this exact (lowercased) title, most employed
+ * first (openspec rank-synonym-ties-by-employment): a title the coding index lists under several
+ * groups resolves to the commonest occupation, not the lowest code. Throws on Firestore errors.
+ */
 export const findSynonymMatches = async (
   country: EngineCountry,
   title: string
@@ -50,10 +55,13 @@ export const findSynonymMatches = async (
     .where('titles', 'array-contains', searchTitle)
     .get();
 
-  return snapshot.docs.map((doc) => ({
-    id_code: doc.id,
-    group_name: doc.data().group_name
-  }));
+  const byEmployment = compareByEmployment(country);
+  return snapshot.docs
+    .map((doc) => ({
+      id_code: doc.id,
+      group_name: doc.data().group_name
+    }))
+    .sort((a, b) => byEmployment(a.id_code, b.id_code));
 };
 
 let searchClient: SearchClient | null = null;

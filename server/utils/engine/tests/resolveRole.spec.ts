@@ -136,21 +136,48 @@ describe('resolveRole', () => {
     });
 
     it('keeps the first match and lists up to 5 others as alternatives', async () => {
+      // codes with no employment figure, so they keep code order
       whereGet.mockResolvedValue(
         synonymDocs(
-          ['1', 'G1'],
-          ['2', 'G2'],
-          ['3', 'G3'],
-          ['4', 'G4'],
-          ['5', 'G5'],
-          ['6', 'G6'],
-          ['7', 'G7']
+          ['0007', 'G7'],
+          ['0001', 'G1'],
+          ['0002', 'G2'],
+          ['0003', 'G3'],
+          ['0004', 'G4'],
+          ['0005', 'G5'],
+          ['0006', 'G6']
         )
       );
       const result = await resolveRole({ country: 'UK', title: 'Manager' });
-      expect(result.soc).toBe('1');
+      expect(result.soc).toBe('0001');
       expect(result.alternatives).toHaveLength(5);
-      expect(result.alternatives[0]).toEqual({ soc: '2', title: 'G2', group: 'G2' });
+      expect(result.alternatives[0]).toEqual({ soc: '0002', title: 'G2', group: 'G2' });
+    });
+
+    it('picks the most employed group when several share the synonym', async () => {
+      // Firestore returns documents in code order, so the IT directors' group comes first
+      whereGet.mockResolvedValue(
+        synonymDocs(
+          ['1137', 'Information technology directors n.e.c.'],
+          ['2134', 'Programmers and software development professionals']
+        )
+      );
+      const result = await resolveRole({ country: 'UK', title: 'software engineer' });
+      expect(result).toMatchObject({ soc: '2134', method: 'synonym' });
+      expect(result.alternatives).toEqual([
+        {
+          soc: '1137',
+          title: 'Information technology directors n.e.c.',
+          group: 'Information technology directors n.e.c.'
+        }
+      ]);
+    });
+
+    it('puts a group without an employment figure after one with', async () => {
+      whereGet.mockResolvedValue(synonymDocs(['0001', 'Unmeasured'], ['2134', 'Programmers']));
+      await expect(resolveRole({ country: 'UK', title: 'x' })).resolves.toMatchObject({
+        soc: '2134'
+      });
     });
 
     it('falls through to fuzzy when the synonym lookup fails', async () => {
@@ -459,6 +486,15 @@ describe('searchRoles', () => {
       method: 'soc',
       confidence: 1
     });
+  });
+
+  it('lists groups sharing a synonym most employed first', async () => {
+    whereGet.mockResolvedValue(
+      synonymDocs(['1137', 'IT directors'], ['2134', 'Programmers and software developers'])
+    );
+    const { searchRoles } = await import('../resolveRole');
+    const candidates = await searchRoles('software engineer');
+    expect(candidates.slice(0, 2).map(({ soc }) => soc)).toEqual(['2134', '1137']);
   });
 
   it('names an exact code without a group by its code', async () => {
