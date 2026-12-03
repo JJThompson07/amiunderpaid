@@ -1,20 +1,20 @@
+import type { VNode } from 'vue';
 import { computed, defineComponent, h, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import AmIButton from '../Button.vue';
 
-// Nuxt auto-imports, which plain Vitest doesn't provide (CODE_STANDARDS §8)
+// Nuxt auto-imports, which plain Vitest doesn't provide (CODE_STANDARDS §8); used at mount
 vi.stubGlobal('ref', ref);
 vi.stubGlobal('computed', computed);
-const { default: AmIButton } = await import('../Button.vue');
 
-const NuxtLink = defineComponent({
+const nuxtLinkStub = defineComponent({
   props: { to: { type: [String, Object], required: true } },
-  setup:
-    (props, { slots }) =>
-    () =>
-      h('a', { href: String(props.to) }, slots.default?.())
+  setup(props, { slots }) {
+    return (): VNode => h('a', { href: String(props.to) }, slots.default?.());
+  }
 });
-const global = { stubs: { NuxtLink } };
+const global = { stubs: { NuxtLink: nuxtLinkStub } };
 
 // codebase audit C7 (2026-12-03): a <div role="button"> ignored type="submit"
 describe('AmI/Button', () => {
@@ -28,13 +28,15 @@ describe('AmI/Button', () => {
 
   it('submits its form once when it is a submit button', async () => {
     const onSubmit = vi.fn();
-    const Form = defineComponent({
-      setup: () => () =>
-        h('form', { onSubmit: (event: Event) => (event.preventDefault(), onSubmit()) }, [
-          h(AmIButton, { type: 'submit' }, () => 'Save')
-        ])
+    const formWithButton = defineComponent({
+      setup() {
+        return (): VNode =>
+          h('form', { onSubmit: (event: Event) => (event.preventDefault(), onSubmit()) }, [
+            h(AmIButton, { type: 'submit' }, () => 'Save')
+          ]);
+      }
     });
-    const wrapper = mount(Form, { attachTo: document.body, global });
+    const wrapper = mount(formWithButton, { attachTo: document.body, global });
     (wrapper.find('button').element as HTMLButtonElement).click();
     expect(onSubmit).toHaveBeenCalledTimes(1);
     wrapper.unmount();
