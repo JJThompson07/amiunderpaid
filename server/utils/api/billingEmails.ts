@@ -156,7 +156,7 @@ export const renderReceipt = (invoice: Stripe.Invoice): EmailMessage => {
     `Your BenchmarkMyRole receipt: ${total}`,
     'Thanks for your payment',
     [
-      `We've received your payment of ${total} for the BenchmarkMyRole API.`,
+      `We’ve received your payment of ${total} for the BenchmarkMyRole API.`,
       'Your plan is billed on the 1st of each month. Requests over its allowance are billed on the next month’s invoice.'
     ],
     [
