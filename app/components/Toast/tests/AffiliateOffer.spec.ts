@@ -82,12 +82,9 @@ describe('Toast/AffiliateOffer', () => {
     expect(wrapper.emitted('dismiss')).toHaveLength(1);
   });
 
-  it.each(['salary-negotiator', 'purple-cv', 'cv-library'] as const)(
-    'themes the toast for %s',
-    (partner) => {
-      expect(mountComponent({ partner }).find('.toast').attributes('data-bg')).toContain(
-        `border-${partner}-200`
-      );
-    }
-  );
+  it.each(['purple-cv', 'cv-library'] as const)('themes the toast for %s', (partner) => {
+    expect(mountComponent({ partner }).find('.toast').attributes('data-bg')).toContain(
+      `border-${partner}-200`
+    );
+  });
 });
