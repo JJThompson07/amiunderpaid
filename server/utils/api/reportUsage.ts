@@ -30,7 +30,8 @@ import type { Redis } from '@upstash/redis';
 import type Stripe from 'stripe';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 import { METER_EVENT_NAME } from './billing';
-import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey, usageMonth } from './metering';
+import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey } from './metering';
+import { usageMonth } from '~~/shared/utils/apiBilling';
 import { API_ACCOUNTS_COLLECTION, isPaidLevel, isPlanLevel, PLAN_LEVELS, PLANS } from './plans';
 import type { PlanLevel } from './plans';
 

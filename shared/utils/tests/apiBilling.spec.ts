@@ -5,11 +5,20 @@ import {
   nextMonthStart,
   proRataPence,
   proRataShare,
-  startChargePence
+  startChargePence,
+  usageMonth
 } from '../apiBilling';
 import { describe, expect, it } from 'vitest';
 
 const at = (iso: string): number => Date.parse(iso);
+
+describe('usageMonth', () => {
+  it('is the UTC calendar month', () => {
+    expect(usageMonth(at('2026-12-16T12:00:00Z'))).toBe('2026-12');
+    // 23:30 on 31 December in UTC-1 is already January in UTC
+    expect(usageMonth(Date.UTC(2027, 0, 1, 0, 30))).toBe('2027-01');
+  });
+});
 
 describe('nextMonthStart', () => {
   it('is 00:00 UTC on the next 1st, across a year end', () => {

@@ -238,9 +238,7 @@ export const setupApiBilling = async (stripe: Stripe, log: Log): Promise<SetupRe
       metadata: { product: API_PRODUCT }
     },
     matches: (price) =>
-      price.currency === 'gbp' &&
-      price.unit_amount === MINIMUM_CHARGE_PENCE &&
-      !price.recurring
+      price.currency === 'gbp' && price.unit_amount === MINIMUM_CHARGE_PENCE && !price.recurring
   });
 
   const { prices, mismatches } = await ensurePrices(stripe, wanted, log);

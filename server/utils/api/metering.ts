@@ -21,8 +21,6 @@ export const USAGE_FALLBACK_COLLECTION = 'api_usage_fallback';
 export const USAGE_TTL_SECONDS = 60 * 24 * 60 * 60;
 
 /** `YYYY-MM` in UTC. */
-// one copy, shared with billing (which the Stripe setup script imports without Nuxt's aliases)
-export { usageMonth };
 
 export const usageKey = (uid: string, month: string): string => `usage:${uid}:${month}`;
 
