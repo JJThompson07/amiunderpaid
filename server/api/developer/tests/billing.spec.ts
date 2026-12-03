@@ -31,9 +31,7 @@ const sessionsCreate = vi.fn();
 const portalCreate = vi.fn();
 const subscriptionsRetrieve = vi.fn();
 const subscriptionsUpdate = vi.fn();
-const pricesRetrieve = vi.fn();
 const stripe = {
-  prices: { retrieve: pricesRetrieve },
   checkout: { sessions: { create: sessionsCreate } },
   billingPortal: { sessions: { create: portalCreate } },
   subscriptions: { retrieve: subscriptionsRetrieve, update: subscriptionsUpdate }
@@ -118,46 +116,61 @@ describe('POST /api/developer/checkout', () => {
       client_reference_id: 'u1',
       metadata,
       subscription_data: {
-        metadata,
+        metadata: { ...metadata, startPlan: 'hobby_15k' },
         billing_cycle_anchor: JANUARY_1,
         proration_behavior: 'create_prorations'
       },
+      expires_at: Date.UTC(2026, 11, 16, 1) / 1000,
       success_url: 'https://www.benchmarkmyrole.com/dashboard?checkout=success',
       cancel_url: 'https://www.benchmarkmyrole.com/pricing?checkout=cancelled'
     });
-    expect(pricesRetrieve).not.toHaveBeenCalled();
   });
 
-  it('makes a pro-rata charge under £1 up to £1 with a one-off line', async () => {
-    // 29 December: Hobby 5k (£5) prorates to 48p, so the line adds 52p
+  it('charges nothing now when the pro-rata charge is under £1, deferring £1 to the 1st', async () => {
+    // 29 December: Hobby 5k (£5) prorates to 48p
     vi.setSystemTime(new Date('2026-12-29T00:00:00Z'));
     readPaidLevel.mockResolvedValue('hobby_5k');
-    pricesRetrieve.mockResolvedValue({ product: 'prod_hobby' });
     sessionsCreate.mockResolvedValue({ url: 'u' });
     await checkout(event);
-    expect(pricesRetrieve).toHaveBeenCalledWith('price_bmr_api_hobby_5k');
-    expect(sessionsCreate.mock.calls[0]![0].line_items).toEqual([
+    const params = sessionsCreate.mock.calls[0]![0];
+    expect(params.line_items).toEqual([
       { price: 'price_bmr_api_hobby_5k', quantity: 1 },
-      { price: 'price_bmr_api_overage' },
-      { price_data: { currency: 'gbp', product: 'prod_hobby', unit_amount: 52 }, quantity: 1 }
+      { price: 'price_bmr_api_overage' }
     ]);
-    expect(sessionsCreate.mock.calls[0]![0].subscription_data.billing_cycle_anchor).toBe(JANUARY_1);
+    expect(params.subscription_data).toEqual({
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan: 'hobby_5k',
+        startPlan: 'hobby_5k',
+        minimum: 'deferred'
+      },
+      billing_cycle_anchor: JANUARY_1,
+      proration_behavior: 'none'
+    });
   });
 
-  it('reads the product id from an expanded price too', async () => {
-    vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
-    readPaidLevel.mockResolvedValue('hobby_5k');
-    pricesRetrieve.mockResolvedValue({
-      product: { id: 'prod_expanded' },
-      tax_behavior: 'exclusive'
-    });
+  it('expires the session an hour on, or a minute before the 1st if sooner', async () => {
     sessionsCreate.mockResolvedValue({ url: 'u' });
     await checkout(event);
-    expect(sessionsCreate.mock.calls[0]![0].line_items[2].price_data).toMatchObject({
-      product: 'prod_expanded',
-      // VAT applied the way the base price applies it
-      tax_behavior: 'exclusive'
+    expect(sessionsCreate.mock.calls[0]![0].expires_at).toBe(Date.UTC(2026, 11, 16, 1) / 1000);
+    vi.setSystemTime(new Date('2026-12-31T23:20:00Z'));
+    await checkout(event);
+    expect(sessionsCreate.mock.calls[1]![0].expires_at).toBe(JANUARY_1 - 60);
+  });
+
+  it("anchors to the following 1st in a month's last 35 minutes, charging them with that month", async () => {
+    vi.setSystemTime(new Date('2026-12-31T23:30:00Z'));
+    readPaidLevel.mockResolvedValue('hobby_5k');
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    await checkout(event);
+    const params = sessionsCreate.mock.calls[0]![0];
+    expect(params.subscription_data).toMatchObject({
+      billing_cycle_anchor: Date.UTC(2027, 1, 1) / 1000,
+      proration_behavior: 'create_prorations'
     });
+    expect(params.subscription_data.metadata).not.toHaveProperty('minimum');
+    expect(params.expires_at).toBe(Date.UTC(2027, 0, 1, 0, 30) / 1000);
   });
 
   it('reuses an existing Stripe customer', async () => {
@@ -270,22 +283,33 @@ describe('POST /api/developer/change-level', () => {
         proratedAt: String(DEC_16)
       }
     });
-    expect(pricesRetrieve).not.toHaveBeenCalled();
   });
 
-  it('makes an upgrade charged under £1 up to £1 on the same invoice', async () => {
-    // 30 December 00:00, 2 of 31 days left: hobby_15k -> hobby_30k (£10 -> £15) is itemised as
-    // 97p remaining less 65p unused = 32p, so a 68p line makes it £1
+  it('defers an upgrade whose proration is under £1: nothing now, £1 on the 1st', async () => {
+    // 30 December 00:00, 2 of 31 days left: hobby_15k -> hobby_30k (£10 -> £15) would be
+    // itemised as 97p remaining less 65p unused = 32p
     vi.setSystemTime(new Date('2026-12-30T00:00:00Z'));
     getAccount.mockResolvedValue(account({ plan: 'hobby_15k', subscriptionId: 'sub_1' }));
     subscriptionsRetrieve.mockResolvedValue(onLevel('hobby_15k'));
     readPaidLevel.mockResolvedValue('hobby_30k');
-    pricesRetrieve.mockResolvedValue({ product: 'prod_hobby' });
+    const proratedAt = Date.UTC(2026, 11, 30) / 1000;
     await changeLevel(event);
-    expect(pricesRetrieve).toHaveBeenCalledWith('price_bmr_api_hobby_30k');
-    expect(subscriptionsUpdate.mock.calls[0]![1].add_invoice_items).toEqual([
-      { price_data: { currency: 'gbp', product: 'prod_hobby', unit_amount: 68 } }
+    expect(priceIdsByLookupKey).toHaveBeenCalledWith(stripe, [
+      'bmr_api_hobby_30k',
+      'bmr_api_minimum'
     ]);
+    expect(subscriptionsUpdate).toHaveBeenCalledWith('sub_1', {
+      items: [{ id: 'si_base', price: 'price_bmr_api_hobby_30k' }],
+      proration_behavior: 'none',
+      add_invoice_items: [{ price: 'price_bmr_api_minimum' }],
+      metadata: {
+        product: 'bmr_api',
+        uid: 'u1',
+        plan: 'hobby_30k',
+        fromPlan: 'hobby_15k',
+        proratedAt: String(proratedAt)
+      }
+    });
   });
 
   const onLevel = (level: string): typeof subscription => ({
@@ -315,7 +339,6 @@ describe('POST /api/developer/change-level', () => {
         proratedAt: String(DEC_16)
       }
     });
-    expect(pricesRetrieve).not.toHaveBeenCalled();
   });
 
   it("compares against the subscription's level, not the account's before the webhook lands", async () => {

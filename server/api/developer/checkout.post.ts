@@ -3,9 +3,14 @@
 // webhook sees the completed session.
 //
 // Every subscription renews on the 1st (openspec api-billing-calendar-month, design D1): it's
-// anchored to the next 1st and Stripe charges the rest of this month pro rata. A pro-rata charge
-// under £1 gets a one-off line making it up to £1.
-import { API_PRODUCT, getStripe, minimumTopUp, priceIdsByLookupKey } from '../../utils/api/billing';
+// anchored to the next 1st and Stripe charges the rest of this month pro rata. When that would be
+// under £1, nothing is charged now: the subscription is marked `minimum: deferred` and the webhook
+// puts the £1 minimum on the 1st's invoice, with the first full month.
+//
+// A session expires before the anchor it was made with. In a month's last 35 minutes (Stripe's
+// shortest expiry is 30) it anchors to the following 1st instead, so Stripe charges the minutes
+// left and the whole next month together.
+import { API_PRODUCT, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
   limitByIp,
@@ -15,6 +20,12 @@ import {
 } from '../../utils/api/developer';
 import { getAccount, OVERAGE_PRICE_LOOKUP_KEY, PLANS } from '../../utils/api/plans';
 import { MINIMUM_CHARGE_PENCE, nextMonthStart, proRataPence } from '~~/shared/utils/apiBilling';
+
+const MINUTE_MS = 60_000;
+/** How long a Checkout session stays open, at most. */
+const SESSION_MS = 60 * MINUTE_MS;
+/** Closer than this to the 1st, a session (30 minutes at least) could outlive its anchor. */
+const LAST_MINUTES_MS = 35 * MINUTE_MS;
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
@@ -44,27 +55,21 @@ export default defineDeveloperHandler(async (event) => {
   const origin = getRequestURL(event).origin;
 
   const now = Date.now();
-  const proRata = proRataPence(PLANS[plan].priceGbp! * 100, now);
-  const topUp =
-    proRata < MINIMUM_CHARGE_PENCE
-      ? [
-          {
-            price_data: await minimumTopUp(
-              stripe,
-              prices[baseKey]!,
-              MINIMUM_CHARGE_PENCE - proRata
-            ),
-            quantity: 1
-          }
-        ]
-      : [];
+  const firstOfNextMonth = nextMonthStart(now);
+  const lastMinutes = firstOfNextMonth - now < LAST_MINUTES_MS;
+  const anchor = lastMinutes ? nextMonthStart(firstOfNextMonth) : firstOfNextMonth;
+  const deferMinimum =
+    !lastMinutes && proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
+  // a minute before the anchor at the latest; at least 34 minutes away outside the last minutes
+  const expiresAt = lastMinutes
+    ? now + SESSION_MS
+    : Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     line_items: [
       { price: prices[baseKey], quantity: 1 },
-      { price: prices[OVERAGE_PRICE_LOOKUP_KEY] },
-      ...topUp
+      { price: prices[OVERAGE_PRICE_LOOKUP_KEY] }
     ],
     ...(account.stripeCustomerId
       ? { customer: account.stripeCustomerId }
@@ -73,11 +78,13 @@ export default defineDeveloperHandler(async (event) => {
         : {}),
     client_reference_id: uid,
     metadata,
+    // `startPlan` and `minimum` outlive a level change, which rewrites `plan`
     subscription_data: {
-      metadata,
-      billing_cycle_anchor: Math.floor(nextMonthStart(now) / 1000),
-      proration_behavior: 'create_prorations'
+      metadata: { ...metadata, startPlan: plan, ...(deferMinimum ? { minimum: 'deferred' } : {}) },
+      billing_cycle_anchor: Math.floor(anchor / 1000),
+      proration_behavior: deferMinimum ? 'none' : 'create_prorations'
     },
+    expires_at: Math.floor(expiresAt / 1000),
     success_url: `${origin}/dashboard?checkout=success`,
     cancel_url: `${origin}/pricing?checkout=cancelled`
   });
