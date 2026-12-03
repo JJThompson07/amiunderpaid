@@ -18,6 +18,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import {
   allowanceFor,
   levelChangePence,
+  MINIMUM_CHARGE_PENCE,
+  proRataPence,
   startChargePence,
   usageMonth
 } from '../../../shared/utils/apiBilling';
@@ -132,6 +134,18 @@ export const isApiBillingEvent = (event: Stripe.Event): boolean => {
   return object.metadata?.product === API_PRODUCT;
 };
 
+/** The invoice events the API's billing emails follow (openspec api-billing-emails, design D6). */
+export type ApiInvoiceEvent = Stripe.InvoicePaidEvent | Stripe.InvoicePaymentFailedEvent;
+
+/**
+ * True for a paid or failed invoice of an API subscription. An invoice keeps its own copy of the
+ * subscription's metadata, so `product: bmr_api` identifies it (checked in Stripe test mode).
+ */
+export const isApiInvoiceEvent = (event: Stripe.Event): event is Stripe.Event & ApiInvoiceEvent =>
+  (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') &&
+  (event.data.object as Stripe.Invoice).parent?.subscription_details?.metadata?.product ===
+    API_PRODUCT;
+
 // Statuses that still hold the paid level (past_due keeps it while Stripe retries the payment),
 // and the one that hasn't started yet, which changes nothing
 const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
@@ -194,17 +208,27 @@ const firstMonthAllowance = (level: PlanLevel, month: string, startedAt: number 
 
 // A level change made through change-level, read from the event's own snapshot: its metadata
 // names the level left and the instant Stripe prorated from (design D2)
-const levelChangeAllowance = (
-  event: Stripe.Event & ApiBillingEvent,
-  account: AccountData,
-  startedAt: number | null
-): AllowanceChange | null => {
+/** A level change between two paid levels, as one `customer.subscription.updated` describes it. */
+export type LevelChange = {
+  fromPlan: PlanLevel;
+  plan: PlanLevel;
+  /** The proration instant (ms), set by the dashboard's level change. */
+  at: number;
+  /** Pence charged (above 0) or credited (below 0) for the rest of the month, £1 minimum included. */
+  charged: number;
+  /** An upgrade under £1: nothing charged at the time, £1 on the 1st's invoice instead. */
+  deferred: boolean;
+};
+
+/**
+ * The level change an event makes, or null. Only a base price swap counts: a renewal also changes
+ * `items` (each item's period moves on) and leaves the last change's metadata in place, but its
+ * base level is unchanged (checked in Stripe test mode, 2026-12-03).
+ */
+export const levelChangeOf = (event: Stripe.Event): LevelChange | null => {
   if (event.type !== 'customer.subscription.updated') {
     return null;
   }
-  // Only a base price swap counts. A renewal also changes `items` (each item's period moves on)
-  // and leaves the last change's metadata in place, but its base level is unchanged: checked in
-  // Stripe test mode, 2026-12-03
   const previous = (
     event.data as {
       previous_attributes?: { items?: { data?: { price?: { lookup_key?: string | null } }[] } };
@@ -231,8 +255,29 @@ const levelChangeAllowance = (
   ) {
     return null;
   }
+  const upgrade = pricePence(plan) > pricePence(fromPlan);
+  // the same test change-level.post.ts uses to defer the minimum
+  const difference = proRataPence(pricePence(plan), at) - proRataPence(pricePence(fromPlan), at);
+  return {
+    fromPlan,
+    plan,
+    at,
+    charged: levelChangePence(pricePence(fromPlan), pricePence(plan), at),
+    deferred: upgrade && difference < MINIMUM_CHARGE_PENCE
+  };
+};
+
+const levelChangeAllowance = (
+  event: Stripe.Event & ApiBillingEvent,
+  account: AccountData,
+  startedAt: number | null
+): AllowanceChange | null => {
+  const change = levelChangeOf(event);
+  if (!change) {
+    return null;
+  }
+  const { fromPlan, plan, at, charged } = change;
   const month = usageMonth(at);
-  const charged = levelChangePence(pricePence(fromPlan), pricePence(plan), at);
   const delta = allowanceFor(
     included(plan) - included(fromPlan),
     charged,
