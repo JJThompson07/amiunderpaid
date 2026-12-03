@@ -246,6 +246,23 @@ describe('renderPlanChange', () => {
     expect(text).toContain('Added on 1 January 2027: £1.00');
   });
 
+  it('says nothing is charged or credited for a downgrade in the last minutes of a month', () => {
+    // 23:45 on 31 December: both pro-rata prices round to 0p, so the credit is 0
+    const { text } = renderPlanChange(
+      change({
+        fromPlan: 'hobby_15k',
+        plan: 'hobby_5k',
+        at: Date.UTC(2026, 11, 31, 23, 45),
+        charged: 0
+      }),
+      9_999,
+      null
+    );
+    expect(text).toContain('There’s nothing to charge or credit for the rest of December.');
+    expect(text).not.toContain('We’ve charged');
+    expect(text).toContain('Go to your dashboard');
+  });
+
   it('says a downgrade is credited on the next invoice', () => {
     const { text } = renderPlanChange(
       change({ fromPlan: 'hobby_15k', plan: 'hobby_5k', charged: -258 }),

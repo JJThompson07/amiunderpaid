@@ -208,6 +208,10 @@ export const renderPlanChange = (
   if (change.charged < 0) {
     money = `${formatPence(-change.charged)} for the rest of ${month} will be taken off your next invoice.`;
     moneyRow = { label: 'Credit', value: formatPence(-change.charged) };
+  } else if (change.charged === 0) {
+    // a downgrade in a month's last minutes: both pro-rata prices round to nothing
+    money = `There’s nothing to charge or credit for the rest of ${month}.`;
+    moneyRow = { label: 'Charged now', value: formatPence(0) };
   } else if (change.deferred) {
     money = `The difference for the rest of ${month} is under £1, so nothing was charged now. £1 will be added to your invoice on ${formatDate(nextFirst)}.`;
     moneyRow = { label: `Added on ${formatDate(nextFirst)}`, value: formatPence(change.charged) };
