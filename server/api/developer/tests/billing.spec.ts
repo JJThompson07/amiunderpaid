@@ -159,18 +159,18 @@ describe('POST /api/developer/checkout', () => {
     expect(sessionsCreate.mock.calls[1]![0].expires_at).toBe(JANUARY_1 - 60);
   });
 
-  it("anchors to the following 1st in a month's last 35 minutes, charging them with that month", async () => {
+  it("pauses in a month's last 35 minutes, before calling Stripe", async () => {
+    // Stripe rejects an anchor more than a month away, and a session lasts 30 minutes at least
     vi.setSystemTime(new Date('2026-12-31T23:30:00Z'));
-    readPaidLevel.mockResolvedValue('hobby_5k');
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 503 });
+    expect(priceIdsByLookupKey).not.toHaveBeenCalled();
+    expect(sessionsCreate).not.toHaveBeenCalled();
+
+    // 35 minutes before is still open
+    vi.setSystemTime(new Date('2026-12-31T23:25:00Z'));
     sessionsCreate.mockResolvedValue({ url: 'u' });
     await checkout(event);
-    const params = sessionsCreate.mock.calls[0]![0];
-    expect(params.subscription_data).toMatchObject({
-      billing_cycle_anchor: Date.UTC(2027, 1, 1) / 1000,
-      proration_behavior: 'create_prorations'
-    });
-    expect(params.subscription_data.metadata).not.toHaveProperty('minimum');
-    expect(params.expires_at).toBe(Date.UTC(2027, 0, 1, 0, 30) / 1000);
+    expect(sessionsCreate.mock.calls[0]![0].expires_at).toBe(JANUARY_1 - 60);
   });
 
   it('reuses an existing Stripe customer', async () => {

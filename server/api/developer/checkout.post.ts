@@ -7,9 +7,10 @@
 // under £1, nothing is charged now: the subscription is marked `minimum: deferred` and the webhook
 // puts the £1 minimum on the 1st's invoice, with the first full month.
 //
-// A session expires before the anchor it was made with. In a month's last 35 minutes (Stripe's
-// shortest expiry is 30) it anchors to the following 1st instead, so Stripe charges the minutes
-// left and the whole next month together.
+// A session expires a minute before the anchor it was made with, so it can't be paid once that
+// 1st has passed. Stripe's shortest expiry is 30 minutes, and it rejects an anchor further away
+// than a month (checked in test mode), so checkout pauses for a month's last 35 minutes and
+// answers 503: try again after 00:00 UTC.
 import { API_PRODUCT, getStripe, priceIdsByLookupKey } from '../../utils/api/billing';
 import {
   defineDeveloperHandler,
@@ -35,6 +36,14 @@ export default defineDeveloperHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Verify your email to upgrade.' });
   }
   const plan = await readPaidLevel(event);
+  const now = Date.now();
+  const firstOfNextMonth = nextMonthStart(now);
+  if (firstOfNextMonth - now < LAST_MINUTES_MS) {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Temporarily unavailable. Please retry shortly.'
+    });
+  }
 
   const account = await getAccount(uid, { fresh: true });
   if (!account) {
@@ -54,16 +63,9 @@ export default defineDeveloperHandler(async (event) => {
   // Uncached POST, so the request's own origin is the portal it was called from
   const origin = getRequestURL(event).origin;
 
-  const now = Date.now();
-  const firstOfNextMonth = nextMonthStart(now);
-  const lastMinutes = firstOfNextMonth - now < LAST_MINUTES_MS;
-  const anchor = lastMinutes ? nextMonthStart(firstOfNextMonth) : firstOfNextMonth;
-  const deferMinimum =
-    !lastMinutes && proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
-  // a minute before the anchor at the latest; at least 34 minutes away outside the last minutes
-  const expiresAt = lastMinutes
-    ? now + SESSION_MS
-    : Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
+  const deferMinimum = proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
+  // a minute before the anchor at the latest, which is at least 34 minutes away
+  const expiresAt = Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
@@ -81,7 +83,7 @@ export default defineDeveloperHandler(async (event) => {
     // `startPlan` and `minimum` outlive a level change, which rewrites `plan`
     subscription_data: {
       metadata: { ...metadata, startPlan: plan, ...(deferMinimum ? { minimum: 'deferred' } : {}) },
-      billing_cycle_anchor: Math.floor(anchor / 1000),
+      billing_cycle_anchor: Math.floor(firstOfNextMonth / 1000),
       proration_behavior: deferMinimum ? 'none' : 'create_prorations'
     },
     expires_at: Math.floor(expiresAt / 1000),

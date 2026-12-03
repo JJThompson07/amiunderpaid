@@ -175,7 +175,8 @@ describe('useDeveloperAccount', () => {
       [{ statusCode: 402 }, 'developers.errors.payment-declined'],
       [{ statusCode: 409 }, 'developers.errors.conflict'],
       [{ statusCode: 429 }, 'developers.errors.rate-limited'],
-      [{ statusCode: 503 }, 'developers.errors.unexpected'],
+      [{ statusCode: 503 }, 'developers.errors.unavailable'],
+      [{ statusCode: 500 }, 'developers.errors.unexpected'],
       [{ code: 'auth/other' }, 'developers.errors.unexpected'],
       [new Error('boom'), 'developers.errors.unexpected'],
       [null, 'developers.errors.unexpected']

@@ -64,7 +64,8 @@ const HTTP_ERRORS: Record<number, string> = {
   403: 'developers.errors.forbidden',
   404: 'developers.errors.not-found',
   409: 'developers.errors.conflict',
-  429: 'developers.errors.rate-limited'
+  429: 'developers.errors.rate-limited',
+  503: 'developers.errors.unavailable'
 };
 
 export type DeveloperAccountApi = {
