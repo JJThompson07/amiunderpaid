@@ -16,11 +16,16 @@ vi.stubGlobal(
     Object.assign(new Error(err.message ?? err.statusMessage), { statusCode: err.statusCode })
 );
 
-const { mockConstructEvent, mockGetFirestore, mockApplyApiBillingEvent } = vi.hoisted(() => ({
-  mockConstructEvent: vi.fn(),
-  mockGetFirestore: vi.fn(() => ({ collection: vi.fn() })),
-  mockApplyApiBillingEvent: vi.fn()
-}));
+const { mockConstructEvent, mockGetFirestore, mockApplyApiBillingEvent, mockReportEndedMonth } =
+  vi.hoisted(() => ({
+    mockConstructEvent: vi.fn(),
+    mockGetFirestore: vi.fn(() => ({ collection: vi.fn() })),
+    mockApplyApiBillingEvent: vi.fn(),
+    mockReportEndedMonth: vi.fn()
+  }));
+
+vi.mock('~~/server/utils/api/reportUsage', () => ({ reportEndedMonth: mockReportEndedMonth }));
+vi.mock('~~/server/utils/api/redis', () => ({ getRedis: (): null => null }));
 
 vi.mock('stripe', () => ({
   default: class Stripe {
@@ -131,5 +136,65 @@ describe('Stripe webhook', () => {
     mockApplyApiBillingEvent.mockRejectedValue(new Error('firestore down'));
 
     await expect(handler({} as H3Event)).rejects.toThrow('firestore down');
+    expect(mockReportEndedMonth).not.toHaveBeenCalled();
+  });
+
+  describe("an ended subscription's final overage", () => {
+    const subscriptionEvent = (type: string, metadata: Record<string, string>): unknown => ({
+      id: 'evt_api',
+      type,
+      data: { object: { id: 'sub_api', metadata: { product: 'bmr_api', ...metadata } } }
+    });
+
+    beforeEach(() => {
+      mockApplyApiBillingEvent.mockResolvedValue('applied');
+    });
+
+    it.each(['customer.subscription.deleted', 'customer.subscription.updated'])(
+      'is reported after a %s event is applied',
+      async (type) => {
+        mockConstructEvent.mockReturnValue(subscriptionEvent(type, { uid: 'u1' }));
+        mockReportEndedMonth.mockResolvedValue(1);
+        await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+        expect(mockReportEndedMonth).toHaveBeenCalledWith(
+          {
+            db: expect.anything(),
+            redis: null,
+            stripe: expect.anything(),
+            now: expect.any(Number)
+          },
+          'u1'
+        );
+      }
+    );
+
+    it('is not looked for after a checkout, or without a uid', async () => {
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_api',
+        type: 'checkout.session.completed',
+        data: { object: { id: 'cs_api', metadata: { product: 'bmr_api', uid: 'u1' } } }
+      });
+      await handler({} as H3Event);
+      mockConstructEvent.mockReturnValue(subscriptionEvent('customer.subscription.deleted', {}));
+      await handler({} as H3Event);
+      expect(mockReportEndedMonth).not.toHaveBeenCalled();
+    });
+
+    it('still acknowledges the event when the report fails (the hourly run retries)', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockConstructEvent.mockReturnValue(
+        subscriptionEvent('customer.subscription.deleted', { uid: 'u1' })
+      );
+      mockReportEndedMonth.mockRejectedValueOnce(new Error('stripe down'));
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+      mockReportEndedMonth.mockRejectedValueOnce('a string');
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('hourly run will retry'),
+        'stripe down'
+      );
+      expect(error).toHaveBeenCalledWith(expect.any(String), 'a string');
+      error.mockRestore();
+    });
   });
 });

@@ -2,6 +2,9 @@ import type Stripe from 'stripe';
 import { applyApiBillingEvent, getStripe, isApiBillingEvent } from '~~/server/utils/api/billing';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getRedis } from '~~/server/utils/api/redis';
+import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
+import { redactCredentials } from '~~/shared/utils/sanitize';
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
@@ -34,10 +37,27 @@ export default defineEventHandler(async (event) => {
   // dedup marker in one transaction. Every other event (including any left over from the retired
   // territory product) is acknowledged so Stripe stops retrying it.
   if (isApiBillingEvent(stripeEvent)) {
+    const db = getFirestore();
     await applyApiBillingEvent(stripeEvent as Stripe.Event & ApiBillingEvent, {
-      db: getFirestore(),
+      db,
       client: stripe
     });
+
+    // A subscription that just ended gets its last month's overage reported now, while its final
+    // invoice is still a draft (openspec api-billing-calendar-month, design D5). The downgrade has
+    // already been applied, so a failure here is only logged: the hourly run's tail retries it.
+    const uid = (stripeEvent.data.object as { metadata?: Stripe.Metadata | null }).metadata?.uid;
+    if (stripeEvent.type !== 'checkout.session.completed' && uid) {
+      try {
+        await reportEndedMonth({ db, redis: getRedis(), stripe, now: Date.now() }, uid);
+      } catch (error) {
+        // eslint-disable-next-line no-console -- the hourly tail retries; the log shows why it had to
+        console.error(
+          'Final API overage report failed; the hourly run will retry:',
+          redactCredentials(error instanceof Error ? error.message : String(error))
+        );
+      }
+    }
   }
 
   return { received: true };

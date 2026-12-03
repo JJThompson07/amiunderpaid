@@ -17,8 +17,8 @@
 
 ## 4. Final overage on cancellation
 
-- [ ] 4.1 `applyApiBillingEvent`: on `customer.subscription.deleted` for a paid account, set `endedPlan` with `plan: 'free'`, then report the ended month's overage through `reportMonth` (export it), timestamped inside that month. A failed report is logged and doesn't fail the webhook. Tests: reported then downgraded; report fails, downgrade still applied; no usage over the allowance sends nothing.
-- [ ] 4.2 `reportUsage`: use the stored `monthlyAllowance[month]` when present (stop overwriting it); during the 48-hour tail also report accounts with `endedPlan` for the ended month; clear `endedPlan` after the tail. Tests, including exactly-once with the webhook send (same identifier).
+- [x] 4.1 `applyApiBillingEvent`: on `customer.subscription.deleted` for a paid account, set `endedPlan` with `plan: 'free'`, then report the ended month's overage through `reportMonth` (export it), timestamped inside that month. A failed report is logged and doesn't fail the webhook. Tests: reported then downgraded; report fails, downgrade still applied; no usage over the allowance sends nothing.
+- [x] 4.2 `reportUsage`: use the stored `monthlyAllowance[month]` when present (stop overwriting it); during the 48-hour tail also report accounts with `endedPlan` for the ended month; clear `endedPlan` after the tail. Tests, including exactly-once with the webhook send (same identifier).
 
 ## 5. Dashboard and copy
 

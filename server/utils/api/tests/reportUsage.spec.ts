@@ -6,8 +6,14 @@ import type Stripe from 'stripe';
 const DELETE = Symbol('delete');
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { delete: (): symbol => DELETE } }));
 
-const { CLAIM_TTL_MS, closedMonth, isDuplicateMeterEvent, monthsToReport, reportUsage } =
-  await import('../reportUsage');
+const {
+  CLAIM_TTL_MS,
+  closedMonth,
+  isDuplicateMeterEvent,
+  monthsToReport,
+  reportEndedMonth,
+  reportUsage
+} = await import('../reportUsage');
 
 // 2026-12-15T10:05Z: mid-month, no tail
 const MID = Date.UTC(2026, 11, 15, 10, 5);
@@ -34,8 +40,16 @@ const applyPatch = (path: string, patch: Doc): void => {
   if (failUpdatesFor.has(path)) {
     throw new Error('firestore write failed');
   }
-  const doc = structuredClone(store.get(path) ?? {});
+  let doc = structuredClone(store.get(path) ?? {});
   for (const [field, value] of Object.entries(patch)) {
+    if (!field.includes('.')) {
+      // a top-level field: set it, or drop it for FieldValue.delete()
+      doc = Object.fromEntries([
+        ...Object.entries(doc).filter(([k]) => k !== field),
+        ...(value === DELETE ? [] : [[field, value]])
+      ]);
+      continue;
+    }
     const [map, key] = field.split('.') as [string, string];
     const inner = Object.entries((doc[map] as Doc | undefined) ?? {}).filter(([k]) => k !== key);
     doc[map] = Object.fromEntries(value === DELETE ? inner : [...inner, [key, value]]);
@@ -49,6 +63,7 @@ const db = {
   collection: (name: string): unknown => ({
     doc: (id: string): unknown => ({
       path: `${name}/${id}`,
+      get: async (): Promise<unknown> => snap(`${name}/${id}`),
       update: async (patch: Doc): Promise<void> => applyPatch(`${name}/${id}`, patch)
     }),
     where: (field: string, op: string, value: unknown): unknown => ({
@@ -60,9 +75,13 @@ const db = {
           .filter((path) => path.startsWith(`${name}/`))
           .filter((path) => {
             const actual = store.get(path)![field];
-            return op === 'in'
-              ? (value as unknown[]).includes(actual)
-              : String(actual) <= String(value);
+            if (op === 'in') {
+              return (value as unknown[]).includes(actual);
+            }
+            if (op === '==') {
+              return actual === value;
+            }
+            return actual !== undefined && String(actual) <= String(value);
           })
           .map(snap);
         return { docs, empty: docs.length === 0, size: docs.length };
@@ -350,6 +369,133 @@ describe('reportUsage', () => {
       expect(meterEventsCreate.mock.calls[0]![0].timestamp).toBe(
         Math.floor(Date.UTC(2027, 0, 1) / 1000) - 1
       );
+    });
+  });
+
+  describe('the allowance paid for', () => {
+    it("bills against the month's recorded allowance and never overwrites it", async () => {
+      // started on 16 December: 7,740 requests paid for, not Hobby 15k's full 15,000
+      account('u1', { plan: 'hobby_15k', monthlyAllowance: { '2026-12': 7_740 } });
+      counters.set('usage:u1:2026-12', 8_000);
+      expect(await run()).toMatchObject({ sent: 1 });
+      expect(meterEventsCreate.mock.calls[0]![0].payload.value).toBe('260');
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        monthlyAllowance: { '2026-12': 7_740 }
+      });
+    });
+
+    it("records a full month's allowance for a month with none yet", async () => {
+      account('u1', { plan: 'hobby_15k' });
+      await run();
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        monthlyAllowance: { '2026-12': 15_000 }
+      });
+    });
+  });
+
+  describe('a subscription that ended', () => {
+    const ended = (extra: Doc = {}): void =>
+      account('u1', {
+        plan: 'free',
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12',
+        monthlyAllowance: { '2026-12': 5_000 },
+        reportedOverage: { '2026-12': 500 },
+        ...extra
+      });
+
+    it('reports the rest of its last month during the tail, stamped inside that month', async () => {
+      ended();
+      counters.set('usage:u1:2026-12', 5_600);
+      expect(await run(TAIL)).toMatchObject({ accounts: 1, sent: 1, failures: [] });
+      const [call] = meterEventsCreate.mock.calls[0]!;
+      expect(call.identifier).toBe('u1-2026-12-600');
+      expect(call.payload.value).toBe('100');
+      expect(call.timestamp).toBe(Math.floor(Date.UTC(2027, 0, 1) / 1000) - 1);
+    });
+
+    it('is not looked for outside a tail', async () => {
+      ended();
+      counters.set('usage:u1:2026-12', 5_600);
+      expect(await run(MID)).toMatchObject({ accounts: 0, sent: 0 });
+    });
+
+    it('is reported once when the account has subscribed again', async () => {
+      ended({ plan: 'hobby_5k' });
+      counters.set('usage:u1:2026-12', 5_600);
+      expect(await run(TAIL)).toMatchObject({ accounts: 1, sent: 1 });
+    });
+
+    it('skips an ended plan that was not paid, or an account with no customer', async () => {
+      ended({ endedPlan: 'free' });
+      account('u2', {
+        plan: 'free',
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12',
+        stripeCustomerId: null
+      });
+      counters.set('usage:u1:2026-12', 5_600);
+      counters.set('usage:u2:2026-12', 5_600);
+      expect(await run(TAIL)).toMatchObject({ accounts: 0, sent: 0 });
+    });
+
+    it('names an account whose final report fails, and carries on', async () => {
+      ended();
+      counters.set('usage:u1:2026-12', 5_600);
+      meterEventsCreate.mockRejectedValueOnce(new Error('stripe down'));
+      expect(await run(TAIL)).toMatchObject({
+        sent: 0,
+        failures: [{ uid: 'u1', month: '2026-12', error: 'stripe down' }]
+      });
+    });
+
+    it('forgets the ended plan once the tail is over', async () => {
+      ended();
+      account('u2', { plan: 'hobby_5k' });
+      await run(AFTER_TAIL);
+      expect(store.get('api_accounts/u1')).not.toHaveProperty('endedPlan');
+      expect(store.get('api_accounts/u1')).not.toHaveProperty('endedMonth');
+      expect(store.get('api_accounts/u2')).not.toHaveProperty('endedPlan');
+    });
+
+    it('reports a failed clean-up without failing the run', async () => {
+      ended();
+      failUpdatesFor.add('api_accounts/u1');
+      expect((await run(AFTER_TAIL)).failures).toEqual([
+        { uid: '*', month: '2026-12', error: 'firestore write failed' }
+      ]);
+    });
+
+    describe('reportEndedMonth (the webhook calls it as the account downgrades)', () => {
+      const deps = (now = TAIL): Parameters<typeof reportEndedMonth>[0] => ({
+        db,
+        redis,
+        stripe,
+        now
+      });
+
+      it("sends the ended month's remaining overage", async () => {
+        ended();
+        counters.set('usage:u1:2026-12', 5_600);
+        expect(await reportEndedMonth(deps(Date.UTC(2027, 0, 1, 0, 0, 5)), 'u1')).toBe(1);
+        expect(meterEventsCreate.mock.calls[0]![0].identifier).toBe('u1-2026-12-600');
+        expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 600 } });
+      });
+
+      it('sends nothing for an account that has not ended, or does not exist', async () => {
+        account('u1', { plan: 'hobby_5k' });
+        expect(await reportEndedMonth(deps(), 'u1')).toBe(0);
+        expect(await reportEndedMonth(deps(), 'missing')).toBe(0);
+        expect(meterEventsCreate).not.toHaveBeenCalled();
+      });
+
+      it('then leaves nothing for the tail to send', async () => {
+        ended();
+        counters.set('usage:u1:2026-12', 5_600);
+        await reportEndedMonth(deps(), 'u1');
+        expect(await run(TAIL)).toMatchObject({ sent: 0 });
+        expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
