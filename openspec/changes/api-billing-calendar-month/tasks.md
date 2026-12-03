@@ -29,4 +29,5 @@
 
 - [x] 6.1 BACKLOG.md: immediate cancellations (dashboard, dunning) don't bill final usage without `invoice_now`.
 - [ ] 6.2 Update `openspec/specs/api-metering-billing` via the archive; spell out the final-report behaviour in the module comments of `billing.ts` and `reportUsage.ts`.
+- [x] 6.4 Review fixes (agy-pr-review run 1): a renewal doesn't replay the last level change (pre-flight 4 confirmed the renewal's `previous_attributes`); `endedMonth` from the base item's period end; a failed send releases its claim; the £1 minimum on any upgrade; the billing note under the dashboard's upgrade cards; a late checkout doesn't overwrite a level change's allowance; the top-up line's tax behaviour.
 - [ ] 6.3 `pnpm test:verify`, then `agy-pr-review -p -b feature/benchmarkmyrole-api` to APPROVE AND MERGE; fix real findings as their own commits.
