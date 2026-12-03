@@ -6,7 +6,6 @@ type UseAnalyticsReturn = {
     title: string,
     country: string,
     location: string,
-    currentSalary: string,
     schedule?: string,
     contract?: string
   ) => void;
@@ -46,11 +45,11 @@ export const useAnalytics = (): UseAnalyticsReturn => {
     }
   };
 
+  // never the visitor's salary: GA gets the search, not what they earn (audit C2)
   const trackSearch = (
     title: string,
     country: string,
     location: string,
-    currentSalary: string,
     schedule: string = 'full-time',
     contract: string = 'permanent'
   ): void => {
@@ -58,7 +57,6 @@ export const useAnalytics = (): UseAnalyticsReturn => {
       job_title: title,
       country,
       location,
-      current_salary: currentSalary,
       schedule,
       contract
     });

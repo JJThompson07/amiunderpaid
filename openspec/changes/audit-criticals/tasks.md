@@ -122,20 +122,22 @@
 
 ## 8. C2 — consent-gated analytics
 
-- [ ] 8.1 Set `gtag: { id: 'G-EZQYZSSRW1', initMode: 'manual' }` in `nuxt.config.ts`. In `app/plugins/analytics.client.ts`:
+- [x] 8.1 Set `gtag: { id: 'G-EZQYZSSRW1', initMode: 'manual' }` in `nuxt.config.ts`. In `app/plugins/analytics.client.ts`:
   - call `initialize()` on load only when consent is `granted`;
   - toggle `ga-disable` and send `page_nav` only with consent;
   - send `to.path`, not `to.fullPath`.
-  - Add `app/plugins/tests/analytics.client.spec.ts` covering no init or events without consent, init with consent, and path without query.
-- [ ] 8.2 In `app/components/Section/Shared/CookieBanner.vue`, `accept()` calls `initialize()`. Unit-test accept and decline in an adjacent test.
-- [ ] 8.3 In `app/app.vue`, run the session logger only when consent is `granted`, including right after Accept, once per day as today. Move the logger into a composable (`app/composables/useSessionLogging.ts`) so it can be unit-tested, with tests for:
+  - Logic moved into `app/composables/useAnalyticsConsent.ts` (tested in `app/composables/tests/useAnalyticsConsent.spec.ts`, inside the coverage gate) rather than a plugin spec. GA still initialises on localhost after Accept, disabled by `ga-disable`, so the consent e2e is meaningful there.
+  - Originally planned: `app/plugins/tests/analytics.client.spec.ts` covering no init or events without consent, init with consent, and path without query.
+- [x] 8.2 In `app/components/Section/Shared/CookieBanner.vue`, `accept()` calls `initialize()`. Unit-test accept and decline in an adjacent test.
+- [x] 8.3 In `app/app.vue`, run the session logger only when consent is `granted`, including right after Accept, once per day as today. Move the logger into a composable (`app/composables/useSessionLogging.ts`) so it can be unit-tested, with tests for:
   - no storage write and no POST without consent;
   - one POST after Accept;
   - no second POST the same day.
-- [ ] 8.4 In `app/composables/useAnalytics.ts`, drop `current_salary` from `trackSearch`, updating `app/composables/tests/useAnalytics.spec.ts`.
+- [x] 8.4 In `app/composables/useAnalytics.ts`, drop `current_salary` from `trackSearch`, updating `app/composables/tests/useAnalytics.spec.ts`.
+  - **Checked (2026-12-03):** `ambiguous_search` (title, group), `result_action` (action), `fetch_distribution` (title, country, location, flag), `view_role` (title, company, location, the provider's listing URL) and the affiliate events (rebuilt field by field) carry no salary and no page query. `page_nav` sends `to.path`. `useAnalyticsConsent.ts` holds the only other `gtag('event'` call.
   - Check every `trackEvent` payload in `useAnalytics.ts` (and any other `gtag('event'` call: `grep -rn "gtag('event'" app`) for salary or query-string fields. Record each as checked in this file.
   - `trackSearch`'s callers keep compiling; the salary parameter is removed if it becomes unused.
-- [ ] 8.5 Add `e2e/consent.spec.ts` against the production build, recording any request to `googletagmanager.com`/`google-analytics.com` and `/api/analytics/session` with `page.route` (fulfil empty, never pass through). It covers:
+- [x] 8.5 Add `e2e/consent.spec.ts` against the production build, recording any request to `googletagmanager.com`/`google-analytics.com` and `/api/analytics/session` with `page.route` (fulfil empty, never pass through). It covers:
   - on amiunderpaid, none before answering the banner (navigate twice);
   - on amiunderpaid, none after **Decline**;
   - the same on the developer host.

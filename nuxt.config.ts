@@ -189,7 +189,9 @@ export default defineNuxtConfig({
   },
 
   gtag: {
-    id: 'G-EZQYZSSRW1'
+    id: 'G-EZQYZSSRW1',
+    // loaded only once the visitor accepts analytics (app/composables/useAnalyticsConsent.ts)
+    initMode: 'manual'
   },
 
   // ** 5. Runtime Config **
