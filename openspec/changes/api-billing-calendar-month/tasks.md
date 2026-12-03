@@ -1,0 +1,32 @@
+## 1. Pre-flight
+
+- [x] 1.1 Stripe test mode, Checkout: `billing_cycle_anchor` to the next 1st is accepted and Stripe prorates (461p for Hobby 5k on 3 Dec); a one-off `price_data` line is accepted with `create_prorations`; `proration_behavior: 'none'` is rejected with a one-time price. Test sessions expired. (2026-12-03)
+- [x] 1.2 Stripe test mode, test clock: after a `cancel_at_period_end` subscription ends, its final invoice is a draft and a meter event timestamped inside the ended period, sent then, is billed on it. Test clock deleted. (2026-12-03)
+- [ ] 1.3 Stripe test mode: `subscriptions.update` with `proration_behavior: 'always_invoice'`, `proration_date` and an `add_invoice_items` `price_data` line puts the top-up on the same proration invoice. Record the result; if it doesn't, stop and revise D4 before coding it.
+
+## 2. Arithmetic
+
+- [ ] 2.1 `shared/utils/apiBilling.ts`: `nextMonthStart`, `proRataShare`, `proRataPence`, `chargedPence` (£1 minimum), `allowanceFor` (floored), per design D3.
+- [ ] 2.2 Unit tests in `shared/utils/tests/apiBilling.spec.ts`: the spec's worked examples (16 Dec Hobby 15k → 516p, 7,740; 29 Dec Hobby 5k → 48p → 100p, 1,000; upgrade 5k → 15k on 16 Dec → 258p, +5,160; downgrade → −5,160), month lengths (28/29/30/31 days), the first second and last second of a month, and a December → January rollover.
+
+## 3. Checkout and level changes
+
+- [ ] 3.1 `checkout.post.ts`: `subscription_data.billing_cycle_anchor` = `nextMonthStart(now)`, `proration_behavior: 'create_prorations'`, and a "minimum first charge" one-off line when `proRataPence` < 100. Update its tests.
+- [ ] 3.2 `change-level.post.ts`: pass `proration_date`; on an upgrade under the minimum, add the top-up with `add_invoice_items`. Update its tests (declined card still 402).
+- [ ] 3.3 `applyApiBillingEvent` (`billing.ts`): in the applying transaction, write `monthlyAllowance[month]` for a new paid subscription (from `start_date`) and adjust it for a level change (from the subscription's previous and new level and the proration instant). A duplicate event changes nothing. Tests for each, including a redelivered event.
+
+## 4. Final overage on cancellation
+
+- [ ] 4.1 `applyApiBillingEvent`: on `customer.subscription.deleted` for a paid account, set `endedPlan` with `plan: 'free'`, then report the ended month's overage through `reportMonth` (export it), timestamped inside that month. A failed report is logged and doesn't fail the webhook. Tests: reported then downgraded; report fails, downgrade still applied; no usage over the allowance sends nothing.
+- [ ] 4.2 `reportUsage`: use the stored `monthlyAllowance[month]` when present (stop overwriting it); during the 48-hour tail also report accounts with `endedPlan` for the ended month; clear `endedPlan` after the tail. Tests, including exactly-once with the webhook send (same identifier).
+
+## 5. Dashboard and copy
+
+- [ ] 5.1 `GET /api/developer/usage` returns the month's recorded allowance as `included`, falling back to the level's. Tests.
+- [ ] 5.2 i18n: "billed on the 1st, first month pro rata (minimum £1)" in `i18n/locales/en-GB/developers.json` and `en-US/developers.json`, shown on `app/pages/pricing.vue` and the dashboard plan card (`app/pages/dashboard.vue`). No hardcoded strings.
+
+## 6. Backlog and verification
+
+- [ ] 6.1 BACKLOG.md: immediate cancellations (dashboard, dunning) don't bill final usage without `invoice_now`.
+- [ ] 6.2 Update `openspec/specs/api-metering-billing` via the archive; spell out the final-report behaviour in the module comments of `billing.ts` and `reportUsage.ts`.
+- [ ] 6.3 `pnpm test:verify`, then `agy-pr-review -p -b feature/benchmarkmyrole-api` to APPROVE AND MERGE; fix real findings as their own commits.
