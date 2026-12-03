@@ -182,11 +182,24 @@ const startAllowance = (level: PlanLevel, startedAt: number): AllowanceChange =>
   };
 };
 
+const recordedAllowance = (account: AccountData, month: string): number | null => {
+  const recorded = account.monthlyAllowance?.[month];
+  return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
+};
+
+// What `level` includes for `month` with nothing recorded: the first month's share when the
+// subscription started in it (its checkout may not have arrived yet), otherwise a full month
+const firstMonthAllowance = (level: PlanLevel, month: string, startedAt: number | null): number =>
+  startedAt !== null && usageMonth(startedAt) === month
+    ? startAllowance(level, startedAt).value
+    : included(level);
+
 // A level change made through change-level, read from the event's own snapshot: its metadata
 // names the level left and the instant Stripe prorated from (design D2)
 const levelChangeAllowance = (
   event: Stripe.Event & ApiBillingEvent,
-  account: AccountData
+  account: AccountData,
+  startedAt: number | null
 ): AllowanceChange | null => {
   if (event.type !== 'customer.subscription.updated') {
     return null;
@@ -226,8 +239,8 @@ const levelChangeAllowance = (
     charged,
     pricePence(plan) - pricePence(fromPlan)
   );
-  const recorded = Number(account.monthlyAllowance?.[month]);
-  const before = Number.isFinite(recorded) ? recorded : included(fromPlan);
+  const before =
+    recordedAllowance(account, month) ?? firstMonthAllowance(fromPlan, month, startedAt);
   return { month, value: Math.max(0, before + delta) };
 };
 
@@ -279,10 +292,28 @@ export const applyApiBillingEvent = async (
       return 'ignored' as const;
     }
     const data = (account.data() ?? {}) as AccountData;
+    const startDate = latest?.start_date ? latest.start_date * 1000 : null;
+    // a checkout's subscription started now, if Stripe didn't say when
+    const startedAt = isCheckout ? (startDate ?? event.created * 1000) : startDate;
+    // the level paid for at checkout: a late checkout can arrive after a level change
+    const startLevel = isCheckout ? event.data.object.metadata?.plan : undefined;
+    const purchased =
+      isPlanLevel(startLevel) && isPaidLevel(startLevel)
+        ? startLevel
+        : update.plan && isPaidLevel(update.plan)
+          ? update.plan
+          : null;
+    // a late checkout for the subscription already applied leaves a recorded month alone
+    const alreadyRecorded =
+      current === subscriptionId &&
+      startedAt !== null &&
+      recordedAllowance(data, usageMonth(startedAt)) !== null;
     const allowance =
-      newPurchase && update.plan && isPaidLevel(update.plan) && latest
-        ? startAllowance(update.plan, (latest.start_date ?? event.created) * 1000)
-        : levelChangeAllowance(event, data);
+      newPurchase && purchased && startedAt !== null
+        ? alreadyRecorded
+          ? null
+          : startAllowance(purchased, startedAt)
+        : levelChangeAllowance(event, data, startedAt);
     // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
     // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
     // live mode can fall after midnight and so in the next month

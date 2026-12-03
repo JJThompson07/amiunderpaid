@@ -289,7 +289,7 @@ describe('applyApiBillingEvent', () => {
 
   it('leaves the customer id unset when the subscription has none', async () => {
     live.set('sub_1', subscription({ lookupKey: 'bmr_api_team_50k', customer: null as never }));
-    await apply(checkout());
+    await apply(checkout({ plan: 'team_50k' }));
     expect(writes[0]!.data).toEqual({
       plan: 'team_50k',
       subscriptionId: 'sub_1',
@@ -367,6 +367,25 @@ describe('applyApiBillingEvent', () => {
       // the update was sent while active, but arrives after the deletion was applied
       await apply(event('customer.subscription.updated', subscription({ status: 'active' })));
       expect(writes[0]!.data).toEqual({ plan: 'free', subscriptionId: null, status: 'canceled' });
+    });
+
+    it('records the first month from the level bought, after a level change got there first', async () => {
+      // bought hobby_5k on 16 December, then moved up before the checkout event arrived
+      docs.set('api_accounts/u1', { plan: 'hobby_15k', subscriptionId: null });
+      live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_15k', customer: 'cus_1' }));
+      await apply(checkout({ plan: 'hobby_5k' }));
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+    });
+
+    it("doesn't overwrite a month a level change already recorded", async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'hobby_15k',
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 7740 }
+      });
+      live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_15k', customer: 'cus_1' }));
+      await apply(checkout({ plan: 'hobby_5k' }));
+      expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
     });
 
     it('does not undo a level change from a late checkout', async () => {
@@ -509,6 +528,23 @@ describe('applyApiBillingEvent', () => {
         });
         await apply(change(upgrade));
         // charged 258p of the £5 difference: 10,000 × 258/500 more requests
+        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 10160 } });
+      });
+
+      it("starts from the first month's share when the subscription began that month", async () => {
+        // hobby_5k from 16 December (2,580), then hobby_15k at once: the same 7,740 as buying it
+        live.set('sub_1', subscription({ lookupKey: 'bmr_api_hobby_15k', start_date: DEC_16 }));
+        await apply(change(upgrade));
+        expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7740 } });
+      });
+
+      it("ignores a recorded allowance that isn't a number", async () => {
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': null }
+        });
+        await apply(change(upgrade));
         expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 10160 } });
       });
 
