@@ -89,7 +89,7 @@ Titles are placed on a level ladder: junior → base → senior → lead → hea
 
 - **Base** is a title with no level word, or with "intermediate" or "mid".
 - **Lead** includes manager, supervisor, controller and principal.
-- A job name that **ends** in manager, supervisor or controller names the job with that word ("Financial Controller", "Project Manager"): there it is a role noun, which a candidate MUST contain like any other role noun, and not a level. A title splits into parts at qualifier separators (" - ", "|", "(", ")", ","; not "/", which sits inside job names like "UI/UX Lead Designer"). A part made only of level and scope words ("Senior", "Lead", "Interim") is a qualifier; the job name is the first other part, so "Financial Controller - Hybrid", "Interim - Financial Controller" and "Project Manager UK" all end in their role noun. A title's level comes from its job name and its level-only qualifiers, so "Developer - Senior" is senior, while another qualifier sets none ("Senior Financial Controller - Head Office" is senior). Elsewhere it is the lead level.
+- A manager, supervisor or controller that **ends** a part of the title names the job with that word ("Financial Controller", "Project Manager"): there it is a role noun, which a candidate MUST contain like any other role noun, and not a level. A title's parts are split at qualifier separators (" - ", "|", "(", ")", ","; not "/", which sits inside job names like "UI/UX Lead Designer"), and scope words after the word don't count ("Project Manager UK"). Every other word, qualifiers included, counts towards the title's level, so the rule errs towards rejecting a listing: "Senior Financial Controller - Head Office" reads as head level, and "Maternity Cover - Senior Accountant" is never read as base. Elsewhere in a title, manager, supervisor and controller are the lead level.
 - **Head** includes director and partner.
 - **Executive** includes chief, VP and C-suite titles.
 
@@ -124,7 +124,7 @@ A search with a junior, senior or lead level word MUST accept candidates at the 
 - **WHEN** a user searches for "Financial Controller"
 - **THEN** "Financial Controller" and "Senior Financial Controller" are accepted
 - **AND** "Senior Financial Analyst" and "Finance Lead" are rejected
-- **AND** a "Senior Financial Controller" search accepts "Financial Controller - Hybrid"
+- **AND** a "Senior Financial Controller" search accepts "Financial Controller - Hybrid" and "Interim - Financial Controller"
 
 #### Scenario: Lead search
 

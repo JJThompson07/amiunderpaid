@@ -317,12 +317,13 @@ describe('seniority ladder', () => {
     ).toEqual(['Project Manager UK', 'Project Manager Contract']);
   });
 
-  it('takes the level from the job name, not from qualifiers around it', () => {
+  it('reads the level from every word, qualifiers included, erring towards rejecting', () => {
     const titles = (search: string, jobs: string[]): string[] =>
       filterAndRankJobsByRelevance(
         jobs.map((title) => ({ title })),
         search
       ).map((job) => job.title);
+    // a qualifier's level word counts, so "Head Office" is rejected rather than risk the reverse
     expect(
       titles('Senior Financial Controller', [
         'Senior Financial Controller - Head Office',
@@ -330,17 +331,17 @@ describe('seniority ladder', () => {
         'Contract | Financial Controller',
         'Head of Finance - Financial Controller'
       ])
-    ).toEqual([
-      'Senior Financial Controller - Head Office',
-      'Interim - Financial Controller',
-      'Contract | Financial Controller'
-    ]);
+    ).toEqual(['Interim - Financial Controller', 'Contract | Financial Controller']);
     expect(
       titles('Senior Project Manager', [
         '(Senior) Project Manager',
         'Senior Project Manager (Team Lead)'
       ])
-    ).toEqual(['(Senior) Project Manager', 'Senior Project Manager (Team Lead)']);
+    ).toEqual(['(Senior) Project Manager']);
+    // a senior listing behind a leading qualifier is never read as base
+    expect(
+      titles('Junior Accountant', ['Junior Accountant', 'Maternity Cover - Senior Accountant'])
+    ).toEqual(['Junior Accountant']);
   });
 
   it('keeps a slash inside the job name', () => {

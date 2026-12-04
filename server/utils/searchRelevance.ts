@@ -188,64 +188,48 @@ const HEAD_LEVEL = 4;
 // ("Manager Finance") it's still the lead level. `lead` stays a level wherever it is.
 const ROLE_NOUNS_WHEN_LAST = new Set(['manager', 'supervisor', 'controller']);
 
-// Listings add qualifiers around the job name ("Financial Controller - Hybrid", "Project Manager
-// (Contract)", "Interim - Financial Controller", "Developer - Senior"), split off at these. A
-// slash isn't one: it sits inside real job names ("UI/UX Lead Designer", "C#/.NET Developer").
-const JOB_NAME_END = /\s[-\u2013\u2014]\s|[(),|[\]]/;
-
-/** A part made only of level and scope words ("Senior", "Lead", "Interim"): a qualifier. */
-const isLevelQualifier = (words: string[]): boolean =>
-  words.every(
-    (word) =>
-      SCOPE_MODIFIERS.has(word) ||
-      (LEVEL_RANK[word] !== undefined && !ROLE_NOUNS_WHEN_LAST.has(word))
-  );
+// Listings add qualifiers to a title ("Financial Controller - Hybrid", "Project Manager
+// (Contract)", "Manager, Finance"), split off at these. A slash isn't one: it sits inside real job
+// names ("UI/UX Lead Designer", "C#/.NET Developer").
+const TITLE_PART_END = /\s[-\u2013\u2014]\s|[(),|[\]]/;
 
 type TitleTokens = {
   tokens: string[];
-  /** The words that set the title's level: the job name's, and level-only qualifiers'. */
-  levelTokens: string[];
-  /** The index in `tokens` of the role noun that ends the job name, or -1. */
-  roleNounIndex: number;
+  /** Indexes in `tokens` of role nouns: a ROLE_NOUNS_WHEN_LAST word that ends a part. */
+  roleNouns: Set<number>;
 };
 
 /**
- * The job name is the first part with more than level and scope words in it. Its last word, less
- * any scope words that end it ("Project Manager UK"), is the one that can be a role noun. Its level
- * words set the title's level, with those of a level-only qualifier ("Developer - Senior",
- * "Lead - Financial Controller"); any other qualifier ("- Head Office") sets none.
+ * A manager, supervisor or controller that ends a part of the title, less any scope words after it
+ * ("Financial Controller - Hybrid", "Project Manager UK"), names the job: it's a role noun. Every
+ * other word counts towards the level, qualifiers included (decided 2026-12-04): a stray level word
+ * ("- Head Office") can make a listing be rejected, but a senior one is never read as junior.
  */
 const readTitle = (title: string): TitleTokens => {
-  const tokens = tokenize(title);
-  const levelTokens: string[] = [];
-  let roleNounIndex = -1;
-  let foundJobName = false;
-  let start = 0;
-  for (const part of title.split(JOB_NAME_END)) {
+  const tokens: string[] = [];
+  const roleNouns = new Set<number>();
+  for (const part of title.split(TITLE_PART_END)) {
     const words = tokenize(part);
-    if (words.length > 0 && isLevelQualifier(words)) {
-      levelTokens.push(...words);
-    } else if (words.length > 0 && !foundJobName) {
-      foundJobName = true;
-      let named = words.length;
-      while (SCOPE_MODIFIERS.has(words[named - 1]!)) {
-        named--;
-      }
-      const last = start + named - 1;
-      roleNounIndex = ROLE_NOUNS_WHEN_LAST.has(tokens[last]!) ? last : -1;
-      levelTokens.push(...words.filter((_word, index) => start + index !== roleNounIndex));
+    let named = words.length;
+    while (named > 0 && SCOPE_MODIFIERS.has(words[named - 1]!)) {
+      named--;
     }
-    start += words.length;
+    if (named > 0 && ROLE_NOUNS_WHEN_LAST.has(words[named - 1]!)) {
+      roleNouns.add(tokens.length + named - 1);
+    }
+    tokens.push(...words);
   }
-  return { tokens, levelTokens, roleNounIndex };
+  return { tokens, roleNouns };
 };
 
 /** The highest level word in a title, or null when it has none. */
-const titleLevel = ({ levelTokens }: TitleTokens): number | null =>
-  levelTokens.reduce<number | null>((best, token) => {
-    const rank = LEVEL_RANK[token];
-    return rank === undefined || (best !== null && best >= rank) ? best : rank;
-  }, null);
+const titleLevel = ({ tokens, roleNouns }: TitleTokens): number | null =>
+  tokens
+    .filter((_token, index) => !roleNouns.has(index))
+    .reduce<number | null>((best, token) => {
+      const rank = LEVEL_RANK[token];
+      return rank === undefined || (best !== null && best >= rank) ? best : rank;
+    }, null);
 
 /**
  * A search with a level word accepts its own level and the one step towards base (junior takes
@@ -300,12 +284,12 @@ export const calculateTitleRelevanceScore = (candidateTitle: string, searchTitle
   scoreTitle(new Set(tokenize(candidateTitle)), readTitle(searchTitle));
 
 const scoreTitle = (candidateTokens: Set<string>, search: TitleTokens): number => {
-  const { tokens: searchTokens, roleNounIndex } = search;
+  const { tokens: searchTokens, roleNouns } = search;
   if (searchTokens.length === 0) {
     return 0;
   }
   const requiredTokens = searchTokens.filter(
-    (token, index) => isRequiredToken(token) || index === roleNounIndex
+    (token, index) => isRequiredToken(token) || roleNouns.has(index)
   );
   if (requiredTokens.some((t) => !candidateTokens.has(t))) {
     return 0;
