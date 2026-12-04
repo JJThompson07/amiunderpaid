@@ -26,4 +26,4 @@
 
 ## 6. Gate
 
-- [ ] 6.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?" >> <scratchpad>/verify.log` and confirm `verify-exit=0` (lint, unit + ≥80% per-file coverage, e2e, rules).
+- [x] 6.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?" >> <scratchpad>/verify.log` and confirm `verify-exit=0` (lint, unit + ≥80% per-file coverage, e2e, rules).
