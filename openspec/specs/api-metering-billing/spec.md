@@ -26,7 +26,7 @@ Usage counts and rate-limit windows MUST be held in a store shared across all se
 
 ### Requirement: Plan limits
 
-The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests plus any bonus calls granted for that month, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling of 20 times the included requests plus that month's bonus calls, which returns 429 `quota_exceeded` and alerts support. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header.
+The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests plus any bonus calls granted for that month, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling of 20 times the included requests plus that month's bonus calls, which returns 429 `quota_exceeded` and alerts support. While a Hobby or Team subscription's payment is overdue (`past_due`: Stripe is retrying a declined card), it MUST be hard-capped like Free, at its included requests plus that month's bonus calls, with no overage, since the overage would be written off if the retries run out. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header.
 
 #### Scenario: Free plan exhausted
 
@@ -37,6 +37,11 @@ The Free plan (500 requests a month) MUST be hard-capped at its monthly included
 
 - **WHEN** a paid account exceeds its included requests
 - **THEN** requests keep succeeding and the excess is billed as overage
+
+#### Scenario: Paid plan with an overdue payment
+
+- **WHEN** a Hobby account's renewal was declined and Stripe is retrying it (`past_due`), and the account has used its included requests
+- **THEN** further requests receive 429 `quota_exceeded`, as on Free, until the payment goes through or the month ends
 
 #### Scenario: Free plan with bonus calls
 
@@ -135,7 +140,7 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 
 ### Requirement: A subscription whose payments failed ends on Free
 
-When Stripe's payment retries for an API subscription run out and Stripe's "Manage failed payments" setting cancels the subscription or marks it `unpaid`, the subscription SHALL end and the account SHALL be on Free. (With the setting that leaves it `past_due`, the account keeps its level; that setting is not used.) The webhook MUST treat a subscription that is `unpaid`, or `canceled` with `cancellation_details.reason` `payment_failed`, as ended this way, and MUST mark its own cancel so a redelivered event still recognises it. It MUST cancel the subscription if Stripe hasn't and void its open and uncollectible invoices, so the unpaid amount can't be collected later. It MUST email the user once that the plan has moved to Free, but only when the subscription was the account's own. Its ended month's overage MUST NOT be reported: the card was declined throughout and the user is told they won't be charged, so it is written off. It MUST check the subscription's current status in Stripe first, and leave a subscription that has been paid since alone. Checkout MUST end an `unpaid` subscription the same way rather than refuse the upgrade, and MUST also void the invoices of one Stripe cancelled for failed payment that the webhook never ended. The email goes to the account's Firebase address, or the latest invoice's address when it has none. It says the unpaid invoice was cancelled only when that invoice is void.
+When Stripe's payment retries for an API subscription run out and Stripe's "Manage failed payments" setting cancels the subscription or marks it `unpaid`, the subscription SHALL end and the account SHALL be on Free. (With the setting that leaves it `past_due`, the account keeps its level; that setting is not used.) The webhook MUST treat a subscription that is `unpaid`, or `canceled` with `cancellation_details.reason` `payment_failed`, as ended this way, and MUST mark its own cancel so a redelivered event still recognises it. It MUST cancel the subscription if Stripe hasn't and void its open and uncollectible invoices, so the unpaid amount can't be collected later. The failed renewal invoice also holds the previous month's overage, billed in arrears; voiding it writes that off too (decided 2026-12-04: the card was declined, and overdue use is capped, so the loss is at most one month's overage). It MUST email the user once that the plan has moved to Free, but only when the subscription was the account's own. Its ended month's overage MUST NOT be reported: the card was declined throughout and the user is told they won't be charged, so it is written off. It MUST check the subscription's current status in Stripe first, and leave a subscription that has been paid since alone. Checkout MUST end an `unpaid` subscription the same way rather than refuse the upgrade, and MUST also void the invoices of one Stripe cancelled for failed payment that the webhook never ended. The email goes to the account's Firebase address, or the latest invoice's address when it has none. It says the unpaid invoice was cancelled only when that invoice is void.
 
 #### Scenario: Retries run out and Stripe cancels the subscription
 

@@ -220,6 +220,16 @@ describe('withApi: limits', () => {
     }
   });
 
+  it.each([
+    ['past_due', true],
+    ['active', false],
+    [null, false]
+  ])('passes overdue for a %s subscription: %s', async (status, overdue) => {
+    getAccount.mockResolvedValue({ ...account('hobby_5k'), status });
+    await api(asEvent(fakeEvent(`Bearer ${KEY}`)));
+    expect(checkQuota).toHaveBeenCalledWith('u1', 'hobby_5k', expect.objectContaining({ overdue }));
+  });
+
   it('passes no bonus for an account without any', async () => {
     const event = fakeEvent(`Bearer ${KEY}`);
     await api(asEvent(event));

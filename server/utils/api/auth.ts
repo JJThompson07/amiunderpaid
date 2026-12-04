@@ -135,7 +135,8 @@ export const runAsAccount = async <T>(
 
   const quota = await checkQuota(uid, account.plan, {
     now,
-    bonus: bonusFor(account.bonusCalls, usageMonth(now))
+    bonus: bonusFor(account.bonusCalls, usageMonth(now)),
+    overdue: account.status === 'past_due'
   });
   if (!quota.allowed) {
     if (quota.reason === 'ceiling') {

@@ -134,6 +134,23 @@ describe('checkQuota', () => {
     });
   });
 
+  it('caps an overdue paid level at its allowance plus bonus, with no overage', async () => {
+    values.set('usage:u1:2026-12', 5_099);
+    const overdue = { redis: redis(), now: NOW, bonus: 100, overdue: true };
+    expect(await checkQuota('u1', 'hobby_5k', overdue)).toEqual({
+      allowed: true,
+      used: 5_099,
+      remaining: 1
+    });
+    values.set('usage:u1:2026-12', 5_100);
+    expect(await checkQuota('u1', 'hobby_5k', overdue)).toEqual({
+      allowed: false,
+      reason: 'quota',
+      used: 5_100,
+      remaining: 0
+    });
+  });
+
   it('serves a paid level past its allowance up to 20 times it', async () => {
     values.set('usage:u1:2026-12', 99_999);
     expect(await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW })).toEqual({
