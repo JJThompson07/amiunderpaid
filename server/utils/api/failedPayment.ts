@@ -30,8 +30,8 @@ export const endedByFailedPayment = (subscription: Stripe.Subscription): boolean
       subscription.cancellation_details?.comment === FAILED_PAYMENT_COMMENT));
 
 /**
- * Cancels the subscription if Stripe hasn't, voids its unpaid invoices (open ones, and ones
- * Stripe's settings marked uncollectible, which can still be paid) and deletes a draft one. Checks Stripe first, so a
+ * Cancels the subscription if Stripe hasn't, and voids its unpaid invoices: open ones, and ones
+ * Stripe's settings marked uncollectible, which can still be paid. Checks Stripe first, so a
  * redelivered `unpaid` event can't end a subscription that has since been paid: `ended` is false
  * then, and `latest` says what it is now.
  * A failure throws, so the webhook answers 500 and Stripe redelivers the event.
@@ -79,25 +79,6 @@ export const endFailedSubscription = async (
           }
         })
       )
-    )
-  );
-  // A cancel can leave a draft final invoice for usage reported while it was past_due, which
-  // Stripe finalizes and charges about an hour later. We don't bill a failed plan's last month
-  // (its overage is written off, and the user is told they won't be charged), so delete it. A
-  // draft can't be voided. One that went since (deleted or finalized by a concurrent run) is left
-  // to that run, or to the redelivery this one's error causes.
-  const drafts = await stripe.invoices.list({ subscription: id, status: 'draft', limit: 100 });
-  await Promise.all(
-    drafts.data.map(({ id: invoice }) =>
-      stripe.invoices.del(invoice).catch(async (error: unknown) => {
-        const gone = await stripe.invoices.retrieve(invoice).then(
-          (after) => after.status === 'void',
-          (lookup: { code?: string }) => lookup?.code === 'resource_missing'
-        );
-        if (!gone) {
-          throw error;
-        }
-      })
     )
   );
   return { ended: true, latest };
