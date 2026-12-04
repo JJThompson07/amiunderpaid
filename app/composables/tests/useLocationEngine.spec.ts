@@ -647,6 +647,7 @@ describe('useLocationEngine', () => {
       mockMarket.jobsCount.value = 140;
       mockMarket.meanSalary.value = 52000;
       mockMarket.histogramBuckets.value = [{ value: 40000, count: 6 }];
+      mockMarket.histogramTotalCount.value = 6;
       resolveEngine({
         baselines: {
           macroNational: percentiles(40911),
@@ -666,7 +667,8 @@ describe('useLocationEngine', () => {
           nationalMedianAllRoles: 40911,
           microNationalOfficialTitle: 'Programmers',
           liveBuckets: [{ value: 40000, count: 6 }],
-          totalLiveJobs: 140,
+          // the 6 priced listings, not all 140 (audit C8b)
+          totalLiveJobs: 6,
           meanLiveSalary: 52000
         })
       );
@@ -678,6 +680,23 @@ describe('useLocationEngine', () => {
       );
       mockMarket.jobsCount.value = 0;
       mockMarket.meanSalary.value = 0;
+    });
+
+    it("scores with the engine's priced, trimmed sample size when it has one", async () => {
+      mockRoute.params = { title: 'software-engineer', country: 'uk', location: 'london' };
+      mockMarket.jobsCount.value = 160;
+      mockMarket.histogramBuckets.value = [{ value: 40000, count: 5 }];
+      mockMarket.histogramTotalCount.value = 5;
+      resolveEngine({
+        baselines: { macroNational: percentiles(40911) },
+        live: { histogram: { 40000: 5 }, provider: 'reed', count: 160, sampleSize: 4 }
+      });
+      const engine = await useLocationEngine();
+      expect(engine.mcaScore.value).toEqual({ formatted: true });
+      expect(mockCalculateUKBenchmarkScore).toHaveBeenCalledWith(
+        expect.objectContaining({ totalLiveJobs: 4 })
+      );
+      mockMarket.jobsCount.value = 0;
     });
 
     it('scores from the live histogram alone', async () => {
