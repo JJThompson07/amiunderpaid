@@ -312,6 +312,13 @@ describe('seniority ladder', () => {
       titles('Project Manager (Remote)', ['Senior Project Coordinator', 'Project Manager, Remote'])
     ).toEqual(['Project Manager, Remote']);
     expect(titles('Manager, Finance', ['Senior Finance Analyst'])).toEqual([]);
+    expect(
+      titles('Senior Project Manager', [
+        'Project Manager UK',
+        'Project Manager Contract',
+        'Project Manager/Scrum Master'
+      ])
+    ).toEqual(['Project Manager UK', 'Project Manager Contract', 'Project Manager/Scrum Master']);
   });
 
   it('still reads manager as the lead level when it does not end the job name', () => {

@@ -189,8 +189,9 @@ const HEAD_LEVEL = 4;
 const ROLE_NOUNS_WHEN_LAST = new Set(['manager', 'supervisor', 'controller']);
 
 // Listings add qualifiers after the job name ("Financial Controller - Hybrid", "Project Manager
-// (Contract)", "Manager, Finance"): the job name is the title up to the first of these
-const JOB_NAME_END = /\s[-\u2013\u2014|/]\s|[(,|[]/;
+// (Contract)", "Manager, Finance", "Finance Manager/Controller"): the job name is the title up to
+// the first of these, less any scope words that end it ("Project Manager UK")
+const JOB_NAME_END = /\s[-\u2013\u2014]\s|[(,|[/]/;
 
 type TitleTokens = {
   tokens: string[];
@@ -200,7 +201,11 @@ type TitleTokens = {
 
 const readTitle = (title: string): TitleTokens => {
   const tokens = tokenize(title);
-  const last = tokenize(title.split(JOB_NAME_END)[0] ?? '').length - 1;
+  const jobName = tokenize(title.split(JOB_NAME_END)[0] ?? '');
+  while (jobName.length > 0 && SCOPE_MODIFIERS.has(jobName.at(-1)!)) {
+    jobName.pop();
+  }
+  const last = jobName.length - 1;
   return {
     tokens,
     roleNounIndex: last >= 0 && ROLE_NOUNS_WHEN_LAST.has(tokens[last]!) ? last : -1
@@ -265,15 +270,14 @@ const isRequiredToken = (token: string): boolean =>
  * absent from the candidate title, regardless of how many optional
  * (scope-modifier / hierarchy-level) tokens otherwise overlap.
  */
-export const calculateTitleRelevanceScore = (
-  candidateTitle: string,
-  searchTitle: string
-): number => {
-  const { tokens: searchTokens, roleNounIndex } = readTitle(searchTitle);
+export const calculateTitleRelevanceScore = (candidateTitle: string, searchTitle: string): number =>
+  scoreTitle(new Set(tokenize(candidateTitle)), readTitle(searchTitle));
+
+const scoreTitle = (candidateTokens: Set<string>, search: TitleTokens): number => {
+  const { tokens: searchTokens, roleNounIndex } = search;
   if (searchTokens.length === 0) {
     return 0;
   }
-  const candidateTokens = new Set(tokenize(candidateTitle));
   const requiredTokens = searchTokens.filter(
     (token, index) => isRequiredToken(token) || index === roleNounIndex
   );
@@ -301,14 +305,13 @@ export const filterAndRankJobsByRelevance = <T extends CandidateJob>(
     return jobs;
   }
 
+  // each title parsed once
   return jobs
-    .map((job) => ({ job, score: calculateTitleRelevanceScore(job.title, searchTitle) }))
-    .filter(({ job, score }) => {
-      if (score === 0) {
-        return false;
-      }
-      return isSeniorityCompatible(search, readTitle(job.title));
+    .map((job) => {
+      const candidate = readTitle(job.title);
+      return { job, candidate, score: scoreTitle(new Set(candidate.tokens), search) };
     })
+    .filter(({ candidate, score }) => score > 0 && isSeniorityCompatible(search, candidate))
     .sort((a, b) => b.score - a.score)
     .map(({ job }) => job);
 };
