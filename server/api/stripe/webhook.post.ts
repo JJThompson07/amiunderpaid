@@ -15,12 +15,10 @@ import {
 import type { BillingEmailDeps } from '~~/server/utils/api/billingEmails';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
-import {
-  containDuplicateSubscription,
-  resendAlert
-} from '~~/server/utils/api/duplicateSubscription';
+import { containDuplicateSubscription } from '~~/server/utils/api/duplicateSubscription';
 import { getRedis } from '~~/server/utils/api/redis';
 import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
+import { supportAlert } from '~~/server/utils/supportAlert';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 
 export default defineEventHandler(async (event) => {
@@ -101,7 +99,7 @@ export default defineEventHandler(async (event) => {
         await containDuplicateSubscription(
           stripe,
           { uid: session.metadata?.uid ?? '', kept: outcome.kept, duplicate },
-          resendAlert(config.resendApiKey as string | undefined)
+          supportAlert(config.resendApiKey as string | undefined)
         );
       }
     }

@@ -17,8 +17,8 @@
  * leaves `lookupKey`.
  */
 import type { H3Event } from 'h3';
-import { Resend } from 'resend';
 import { redactCredentials } from '~~/shared/utils/sanitize';
+import { supportAlert } from '../supportAlert';
 import { newRequestId, sendApiError } from './envelope';
 import type { ApiError, ApiSuccess } from './envelope';
 import { lookupKey, markKeyUsed } from './keys';
@@ -40,8 +40,6 @@ export type ApiContext = {
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 export type ApiHandler<T> = (event: H3Event, context: ApiContext) => Promise<ApiResponse<T>>;
 
-const ALERT_TO = 'support@amiunderpaid.com';
-const ALERT_FROM = 'alerts@amiunderpaid.com';
 const ALERTED_MAX = 1_000;
 const alerted = new Set<string>();
 
@@ -66,24 +64,11 @@ const alertCeiling = async (
   }
   alerted.add(marker);
 
-  const apiKey = useRuntimeConfig().resendApiKey as string | undefined;
   const summary = `API account ${uid} on ${plan} reached its safety ceiling: ${used} requests in ${usageMonth(now)}.`;
-  if (!apiKey) {
-    // eslint-disable-next-line no-console -- no email configured, so the log is the alert
-    console.error(`${summary} No RESEND_API_KEY configured; not emailed.`);
-    return;
-  }
-  try {
-    await new Resend(apiKey).emails.send({
-      from: ALERT_FROM,
-      to: ALERT_TO,
-      subject: `⚠️ API safety ceiling reached: ${uid}`,
-      text: `${summary}\nFurther requests get 429 until next month. Check for a runaway client or move the account to Enterprise.`
-    });
-  } catch (error) {
-    // eslint-disable-next-line no-console -- a failed alert must still be visible
-    console.error('API ceiling alert email failed:', redactCredentials(String(error)));
-  }
+  await supportAlert(useRuntimeConfig().resendApiKey as string | undefined)(
+    `⚠️ API safety ceiling reached: ${uid}`,
+    `${summary}\nFurther requests get 429 until next month. Check for a runaway client or move the account to Enterprise.`
+  );
 };
 
 const BEARER = /^Bearer\s+(\S+)$/;

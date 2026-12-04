@@ -26,10 +26,10 @@ const {
   mockSendPlanChangeEmail,
   mockResendSender,
   mockContainDuplicate,
-  mockResendAlert
+  mockSupportAlert
 } = vi.hoisted(() => ({
   mockContainDuplicate: vi.fn(),
-  mockResendAlert: vi.fn(() => 'alert-sender'),
+  mockSupportAlert: vi.fn(() => 'alert-sender'),
   mockConstructEvent: vi.fn(),
   mockGetFirestore: vi.fn(() => ({ collection: vi.fn() })),
   mockApplyApiBillingEvent: vi.fn(),
@@ -49,9 +49,9 @@ vi.mock('~~/server/utils/api/billingEmails', () => ({
 
 // What the containment does is tested in server/utils/api/tests/duplicateSubscription.spec.ts
 vi.mock('~~/server/utils/api/duplicateSubscription', () => ({
-  containDuplicateSubscription: mockContainDuplicate,
-  resendAlert: mockResendAlert
+  containDuplicateSubscription: mockContainDuplicate
 }));
+vi.mock('~~/server/utils/supportAlert', () => ({ supportAlert: mockSupportAlert }));
 
 vi.mock('~~/server/utils/api/reportUsage', () => ({ reportEndedMonth: mockReportEndedMonth }));
 vi.mock('~~/server/utils/api/redis', () => ({ getRedis: (): null => null }));
@@ -179,7 +179,7 @@ describe('Stripe webhook', () => {
         });
 
         await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
-        expect(mockResendAlert).toHaveBeenCalledWith('re_key');
+        expect(mockSupportAlert).toHaveBeenCalledWith('re_key');
         expect(mockContainDuplicate).toHaveBeenCalledWith(
           expect.anything(),
           { uid: 'u1', kept: 'sub_first', duplicate: 'sub_dup' },
