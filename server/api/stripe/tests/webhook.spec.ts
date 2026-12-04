@@ -355,7 +355,7 @@ describe('Stripe webhook', () => {
     ])('ends a %s subscription whose payments failed and emails the user', async (type, state) => {
       const object = { id: 'sub_api', metadata: { product: 'bmr_api', uid: 'u1' }, ...state };
       mockApplyApiBillingEvent.mockResolvedValue('applied');
-      mockEndFailedSubscription.mockResolvedValue(object);
+      mockEndFailedSubscription.mockResolvedValue({ ended: true, latest: object });
       mockConstructEvent.mockReturnValue({ id: 'evt_end', type, data: { object } });
       await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
       expect(mockEndFailedSubscription).toHaveBeenCalledWith(expect.anything(), 'sub_api');
@@ -372,7 +372,7 @@ describe('Stripe webhook', () => {
         metadata: { product: 'bmr_api', uid: 'u1' }
       };
       mockApplyApiBillingEvent.mockResolvedValue('ignored');
-      mockEndFailedSubscription.mockResolvedValue(object);
+      mockEndFailedSubscription.mockResolvedValue({ ended: true, latest: object });
       mockConstructEvent.mockReturnValue({
         id: 'evt_stray',
         type: 'customer.subscription.updated',
@@ -385,7 +385,7 @@ describe('Stripe webhook', () => {
 
     it('sends no ended email when the subscription was paid since', async () => {
       mockApplyApiBillingEvent.mockResolvedValue('ignored');
-      mockEndFailedSubscription.mockResolvedValue(null);
+      mockEndFailedSubscription.mockResolvedValue({ ended: false, latest: { status: 'active' } });
       mockConstructEvent.mockReturnValue({
         id: 'evt_old',
         type: 'customer.subscription.updated',

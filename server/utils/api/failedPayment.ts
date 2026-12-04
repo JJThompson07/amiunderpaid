@@ -13,6 +13,15 @@ import type Stripe from 'stripe';
  */
 export const FAILED_PAYMENT_COMMENT = 'bmr:payment_failed';
 
+/**
+ * Checkout's cancel of an `unpaid` subscription while the account upgrades: deliberately not
+ * FAILED_PAYMENT_COMMENT, so its `deleted` event doesn't send "moved to Free" mid-upgrade.
+ */
+export const REPLACED_AT_CHECKOUT_COMMENT = 'bmr:replaced_at_checkout';
+
+/** What `endFailedSubscription` found: `latest` is the subscription as it first read it. */
+export type EndResult = { ended: boolean; latest: Stripe.Subscription };
+
 /** True for a subscription that ended because its payment retries ran out. */
 export const endedByFailedPayment = (subscription: Stripe.Subscription): boolean =>
   subscription.status === 'unpaid' ||
@@ -23,22 +32,24 @@ export const endedByFailedPayment = (subscription: Stripe.Subscription): boolean
 /**
  * Cancels the subscription if Stripe hasn't, and voids its unpaid invoices: open ones, and ones
  * Stripe's settings marked uncollectible, which can still be paid. Checks Stripe first, so a
- * redelivered `unpaid` event can't end a subscription that has since been paid: returns null then.
+ * redelivered `unpaid` event can't end a subscription that has since been paid: `ended` is false
+ * then, and `latest` says what it is now.
  * A failure throws, so the webhook answers 500 and Stripe redelivers the event.
  */
 export const endFailedSubscription = async (
   stripe: Stripe,
-  id: string
-): Promise<Stripe.Subscription | null> => {
+  id: string,
+  { comment = FAILED_PAYMENT_COMMENT }: { comment?: string } = {}
+): Promise<EndResult> => {
   const latest = await stripe.subscriptions.retrieve(id);
   if (!endedByFailedPayment(latest)) {
-    return null;
+    return { ended: false, latest };
   }
   if (latest.status !== 'canceled') {
     // a second cancel answers resource_missing, so check what a failed one left; if that check
     // fails too, the cancel's own error is the one worth reporting
     await stripe.subscriptions
-      .cancel(id, { cancellation_details: { comment: FAILED_PAYMENT_COMMENT } })
+      .cancel(id, { cancellation_details: { comment } })
       .catch(async (error: unknown) => {
         const status = await stripe.subscriptions.retrieve(id).then(
           (after) => after.status,
@@ -54,10 +65,21 @@ export const endFailedSubscription = async (
       stripe.invoices.list({ subscription: id, status, limit: 100 })
     )
   );
+  // a concurrent run (the `deleted` event our cancel causes, or checkout) may void it first
   await Promise.all(
     unpaid.flatMap(({ data }) =>
-      data.map(({ id: invoice }) => stripe.invoices.voidInvoice(invoice))
+      data.map(({ id: invoice }) =>
+        stripe.invoices.voidInvoice(invoice).catch(async (error: unknown) => {
+          const status = await stripe.invoices.retrieve(invoice).then(
+            (after) => after.status,
+            () => null
+          );
+          if (status !== 'void') {
+            throw error;
+          }
+        })
+      )
     )
   );
-  return latest;
+  return { ended: true, latest };
 };

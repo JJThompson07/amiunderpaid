@@ -66,7 +66,10 @@ vi.mock('../../../utils/api/billing', async (importOriginal) => ({
 
 // What ending a subscription does is tested in server/utils/api/tests/failedPayment.spec.ts
 const endFailedSubscription = vi.fn();
-vi.mock('../../../utils/api/failedPayment', () => ({ endFailedSubscription }));
+vi.mock('../../../utils/api/failedPayment', () => ({
+  endFailedSubscription,
+  REPLACED_AT_CHECKOUT_COMMENT: 'bmr:replaced_at_checkout'
+}));
 
 type Handler = (event: H3Event) => Promise<unknown>;
 const load = async (path: string): Promise<Handler> =>
@@ -93,6 +96,7 @@ beforeEach(() => {
   getAccount.mockResolvedValue(account());
   ensureStripeCustomer.mockResolvedValue('cus_new');
   subscriptionsList.mockResolvedValue({ data: [] });
+  endFailedSubscription.mockResolvedValue({ ended: false, latest: { status: 'unpaid' } });
   sessionsList.mockResolvedValue({ data: [] });
   sessionsExpire.mockResolvedValue({ status: 'expired' });
   priceIdsByLookupKey.mockImplementation(async (_client: unknown, keys: string[]) =>
@@ -256,18 +260,31 @@ describe('POST /api/developer/checkout', () => {
         { id: 'sub_2', status: 'canceled' }
       ]
     });
-    endFailedSubscription.mockResolvedValue({ id: 'sub_1', status: 'unpaid' });
+    endFailedSubscription.mockResolvedValue({
+      ended: true,
+      latest: { id: 'sub_1', status: 'unpaid' }
+    });
     sessionsCreate.mockResolvedValue({ url: 'u' });
     expect(await checkout(event)).toEqual({ url: 'u' });
     expect(endFailedSubscription).toHaveBeenCalledTimes(1);
-    expect(endFailedSubscription).toHaveBeenCalledWith(stripe, 'sub_1');
+    // not the failed-payment comment, so its deleted event sends no "moved to Free" mid-upgrade
+    expect(endFailedSubscription).toHaveBeenCalledWith(stripe, 'sub_1', {
+      comment: 'bmr:replaced_at_checkout'
+    });
   });
 
   it('409s on an unpaid subscription that turns out to have been paid since', async () => {
     subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
-    endFailedSubscription.mockResolvedValue(null);
+    endFailedSubscription.mockResolvedValue({ ended: false, latest: { status: 'active' } });
     await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
     expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('goes ahead when the unpaid subscription was cancelled for another reason since', async () => {
+    subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
+    endFailedSubscription.mockResolvedValue({ ended: false, latest: { status: 'canceled' } });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    expect(await checkout(event)).toEqual({ url: 'u' });
   });
 
   it('goes ahead when every earlier subscription has ended', async () => {

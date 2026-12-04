@@ -3,7 +3,8 @@ import type Stripe from 'stripe';
 import {
   endedByFailedPayment,
   endFailedSubscription,
-  FAILED_PAYMENT_COMMENT
+  FAILED_PAYMENT_COMMENT,
+  REPLACED_AT_CHECKOUT_COMMENT
 } from '../failedPayment';
 
 const sub = (
@@ -21,9 +22,10 @@ const retrieve = vi.fn();
 const cancel = vi.fn();
 const list = vi.fn();
 const voidInvoice = vi.fn();
+const invoiceRetrieve = vi.fn();
 const stripe = {
   subscriptions: { retrieve, cancel },
-  invoices: { list, voidInvoice }
+  invoices: { list, voidInvoice, retrieve: invoiceRetrieve }
 } as unknown as Stripe;
 
 beforeEach(() => {
@@ -52,7 +54,10 @@ describe('endedByFailedPayment', () => {
 describe('endFailedSubscription', () => {
   it('cancels an unpaid subscription and voids its open invoices', async () => {
     retrieve.mockResolvedValue(sub('unpaid'));
-    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ id: 'sub_1' });
+    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({
+      ended: true,
+      latest: { id: 'sub_1' }
+    });
     expect(cancel).toHaveBeenCalledWith('sub_1', {
       cancellation_details: { comment: FAILED_PAYMENT_COMMENT }
     });
@@ -74,7 +79,10 @@ describe('endFailedSubscription', () => {
 
   it('leaves a subscription that has been paid since alone', async () => {
     retrieve.mockResolvedValue(sub('active'));
-    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toBeNull();
+    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({
+      ended: false,
+      latest: { status: 'active' }
+    });
     expect(cancel).not.toHaveBeenCalled();
     expect(voidInvoice).not.toHaveBeenCalled();
   });
@@ -90,7 +98,7 @@ describe('endFailedSubscription', () => {
 
   it('finishes on a redelivery after its own cancel, when the void failed first time', async () => {
     retrieve.mockResolvedValue(sub('canceled', 'cancellation_requested', FAILED_PAYMENT_COMMENT));
-    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.not.toBeNull();
+    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ ended: true });
     expect(cancel).not.toHaveBeenCalled();
     expect(voidInvoice).toHaveBeenCalledWith('in_open');
   });
@@ -100,8 +108,30 @@ describe('endFailedSubscription', () => {
       .mockResolvedValueOnce(sub('unpaid'))
       .mockResolvedValueOnce(sub('canceled', 'cancellation_requested', FAILED_PAYMENT_COMMENT));
     cancel.mockRejectedValue(new Error('resource_missing'));
-    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.not.toBeNull();
+    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ ended: true });
     expect(voidInvoice).toHaveBeenCalled();
+  });
+
+  it('cancels with the comment it is given', async () => {
+    retrieve.mockResolvedValue(sub('unpaid'));
+    await endFailedSubscription(stripe, 'sub_1', { comment: REPLACED_AT_CHECKOUT_COMMENT });
+    expect(cancel).toHaveBeenCalledWith('sub_1', {
+      cancellation_details: { comment: REPLACED_AT_CHECKOUT_COMMENT }
+    });
+  });
+
+  it('carries on when a concurrent run voided the invoice first', async () => {
+    retrieve.mockResolvedValue(sub('canceled', 'payment_failed'));
+    voidInvoice.mockRejectedValue(new Error('already void'));
+    invoiceRetrieve.mockResolvedValue({ id: 'in_open', status: 'void' });
+    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ ended: true });
+  });
+
+  it("throws the void's error when the invoice is still unpaid", async () => {
+    retrieve.mockResolvedValue(sub('canceled', 'payment_failed'));
+    voidInvoice.mockRejectedValue(new Error('stripe down'));
+    invoiceRetrieve.mockRejectedValue(new Error('rate limited'));
+    await expect(endFailedSubscription(stripe, 'sub_1')).rejects.toThrow('stripe down');
   });
 
   it("throws the cancel's own error when the check after it fails too", async () => {
