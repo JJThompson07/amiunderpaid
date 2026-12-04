@@ -502,6 +502,9 @@ export const applyApiBillingEvent = async (
         {
           ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
           ...(allowance ? { monthlyAllowance: { [allowance.month]: allowance.value } } : {}),
+          // a new subscription: a late redelivery for the lapsed one mustn't tell a paying account
+          // it moved to Free
+          ...(first ? { lapsedSubscription: null } : {}),
           ...ended
         },
         { merge: true }

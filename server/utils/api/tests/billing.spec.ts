@@ -346,7 +346,9 @@ describe('applyApiBillingEvent', () => {
           subscriptionId: 'sub_1',
           status: 'active',
           // £5 × 16/31 = 258p buys 5,000 × 258/500 requests for December
-          monthlyAllowance: { '2026-12': 2580 }
+          monthlyAllowance: { '2026-12': 2580 },
+          // a new subscription: no "moved to Free" email for an earlier lapsed one
+          lapsedSubscription: null
         },
         options: { merge: true }
       },
@@ -383,7 +385,8 @@ describe('applyApiBillingEvent', () => {
       plan: 'team_50k',
       subscriptionId: 'sub_1',
       status: 'active',
-      monthlyAllowance: { '2026-12': 25800 }
+      monthlyAllowance: { '2026-12': 25800 },
+      lapsedSubscription: null
     });
   });
 
