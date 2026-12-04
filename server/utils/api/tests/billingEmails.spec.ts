@@ -205,9 +205,8 @@ describe('renderPaymentFailed', () => {
   it("says it was the last attempt, without promising what happens next, when there's no retry", () => {
     const { text } = renderPaymentFailed(invoice({ next_payment_attempt: null }));
     expect(text).toContain('last automatic attempt');
-    // still payable: a cancelled plan's final invoice is never voided, so this is the only way
-    expect(text).toContain('You can still pay the invoice');
-    expect(text).toContain('Pay invoice: https://invoice.stripe.com/i/abc');
+    // the invoice is voided once the plan moves to Free, so there's nothing to pay
+    expect(text).not.toContain('Pay invoice');
     expect(text).not.toContain('will end');
     // the plan isn't kept by paying now: it may already have moved to Free
     expect(text).not.toContain('keep your plan');

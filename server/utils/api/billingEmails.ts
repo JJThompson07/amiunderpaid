@@ -180,12 +180,13 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
       `Your payment of ${due} for the BenchmarkMyRole API was declined.`,
       next
         ? `We’ll try again on ${formatDate(next * 1000)}. To keep your plan without interruption, pay the invoice or update your card before then.`
-        : 'That was the last automatic attempt. You can still pay the invoice. If it stays unpaid and your plan moves to Free because of it, we’ll email you to say so.'
+        : 'That was the last automatic attempt. If your plan moves to Free because of it, we’ll email you to say so.'
     ],
     [{ label: 'Amount due', value: due }, ...invoiceNumberRow(invoice)],
-    // offered after the last attempt too: an invoice that doesn't end the plan (a cancelled plan's
-    // final one) is never voided, and is paid only this way
-    invoiceLink(invoice, 'Pay invoice')
+    // not after the last attempt: in production that one ends the plan and its invoice is voided,
+    // so paying it then would leave the user on Free having paid (a cancelled plan's failed final
+    // invoice is in BACKLOG)
+    next ? invoiceLink(invoice, 'Pay invoice') : null
   );
 };
 
