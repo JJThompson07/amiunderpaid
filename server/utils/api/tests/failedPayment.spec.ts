@@ -1,9 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
-import { endedByFailedPayment, endFailedSubscription } from '../failedPayment';
+import {
+  endedByFailedPayment,
+  endFailedSubscription,
+  FAILED_PAYMENT_COMMENT
+} from '../failedPayment';
 
-const sub = (status: string, reason: string | null = null): Stripe.Subscription =>
-  ({ id: 'sub_1', status, cancellation_details: { reason } }) as unknown as Stripe.Subscription;
+const sub = (
+  status: string,
+  reason: string | null = null,
+  comment: string | null = null
+): Stripe.Subscription =>
+  ({
+    id: 'sub_1',
+    status,
+    cancellation_details: { reason, comment }
+  }) as unknown as Stripe.Subscription;
 
 const retrieve = vi.fn();
 const cancel = vi.fn();
@@ -16,7 +28,9 @@ const stripe = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  list.mockResolvedValue({ data: [{ id: 'in_open' }] });
+  list.mockImplementation(async ({ status }: { status: string }) => ({
+    data: status === 'open' ? [{ id: 'in_open' }] : []
+  }));
   cancel.mockResolvedValue(sub('canceled'));
   voidInvoice.mockResolvedValue({ id: 'in_open', status: 'void' });
 });
@@ -26,6 +40,7 @@ describe('endedByFailedPayment', () => {
     [sub('unpaid'), true],
     [sub('canceled', 'payment_failed'), true],
     [sub('canceled', 'cancellation_requested'), false],
+    [sub('canceled', 'cancellation_requested', FAILED_PAYMENT_COMMENT), true],
     [sub('canceled'), false],
     [sub('past_due'), false],
     [sub('active'), false]
@@ -38,8 +53,15 @@ describe('endFailedSubscription', () => {
   it('cancels an unpaid subscription and voids its open invoices', async () => {
     retrieve.mockResolvedValue(sub('unpaid'));
     await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ id: 'sub_1' });
-    expect(cancel).toHaveBeenCalledWith('sub_1');
+    expect(cancel).toHaveBeenCalledWith('sub_1', {
+      cancellation_details: { comment: FAILED_PAYMENT_COMMENT }
+    });
     expect(list).toHaveBeenCalledWith({ subscription: 'sub_1', status: 'open', limit: 100 });
+    expect(list).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      status: 'uncollectible',
+      limit: 100
+    });
     expect(voidInvoice).toHaveBeenCalledWith('in_open');
   });
 
@@ -57,11 +79,35 @@ describe('endFailedSubscription', () => {
     expect(voidInvoice).not.toHaveBeenCalled();
   });
 
+  it('voids an invoice Stripe marked uncollectible, which can still be paid', async () => {
+    retrieve.mockResolvedValue(sub('canceled', 'payment_failed'));
+    list.mockImplementation(async ({ status }: { status: string }) => ({
+      data: status === 'uncollectible' ? [{ id: 'in_unc' }] : []
+    }));
+    await endFailedSubscription(stripe, 'sub_1');
+    expect(voidInvoice).toHaveBeenCalledWith('in_unc');
+  });
+
+  it('finishes on a redelivery after its own cancel, when the void failed first time', async () => {
+    retrieve.mockResolvedValue(sub('canceled', 'cancellation_requested', FAILED_PAYMENT_COMMENT));
+    await expect(endFailedSubscription(stripe, 'sub_1')).resolves.not.toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(voidInvoice).toHaveBeenCalledWith('in_open');
+  });
+
   it('carries on when another delivery cancelled it first', async () => {
-    retrieve.mockResolvedValueOnce(sub('unpaid')).mockResolvedValueOnce(sub('canceled'));
+    retrieve
+      .mockResolvedValueOnce(sub('unpaid'))
+      .mockResolvedValueOnce(sub('canceled', 'cancellation_requested', FAILED_PAYMENT_COMMENT));
     cancel.mockRejectedValue(new Error('resource_missing'));
     await expect(endFailedSubscription(stripe, 'sub_1')).resolves.not.toBeNull();
     expect(voidInvoice).toHaveBeenCalled();
+  });
+
+  it("throws the cancel's own error when the check after it fails too", async () => {
+    retrieve.mockResolvedValueOnce(sub('unpaid')).mockRejectedValueOnce(new Error('rate limited'));
+    cancel.mockRejectedValue(new Error('stripe down'));
+    await expect(endFailedSubscription(stripe, 'sub_1')).rejects.toThrow('stripe down');
   });
 
   it('throws when the cancel failed, so Stripe redelivers the event', async () => {
