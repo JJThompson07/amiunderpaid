@@ -110,7 +110,7 @@
           {
             "name": "pension_method",
             "in": "query",
-            "description": "How the pension is taken: salary sacrifice (before tax, National Insurance and student loans), net pay (before income tax only) or relief at source (from pay after tax at 80%, the provider adding basic-rate relief). Ignored without `pension`.",
+            "description": "How the pension is taken: salary sacrifice (before tax, National Insurance and student loans), net pay (before income tax only) or relief at source (from pay after tax at 80%, the provider adding basic-rate relief). Defaults to `salary_sacrifice`. Has no effect without `pension`.",
             "schema": {
               "type": "string",
               "enum": ["salary_sacrifice", "net_pay", "relief_at_source"],
