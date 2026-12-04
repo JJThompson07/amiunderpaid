@@ -58,7 +58,7 @@ The result MUST report the method, the amount taken from pay, and the total cont
 
 ### Requirement: Relief-at-source relief claimable
 
-For relief at source, the result SHALL report the extra yearly relief a taxpayer can claim back above the 20% given at source. That figure is the income tax saved by giving the same contribution full relief, minus 20% of the contribution, and never less than zero. Take-home MUST NOT include it, because payroll doesn't pay it. For every other method it MUST be zero.
+For relief at source, the result SHALL report the extra yearly relief a taxpayer can claim back above the 20% given at source. That figure is the income tax saved when adjusted net income is lowered by the gross contribution and the basic band and every band above it are extended by it. The Scottish starter band is not extended. The figure is never less than zero and MUST stay correct when the contribution takes pay below the personal allowance. Take-home MUST NOT include it, because payroll doesn't pay it. For every other method it MUST be zero.
 
 #### Scenario: Higher-rate taxpayer
 
@@ -69,6 +69,11 @@ For relief at source, the result SHALL report the extra yearly relief a taxpayer
 
 - **WHEN** take-home is calculated for £30,000, rest of UK, 5%, relief at source
 - **THEN** relief claimable is £0
+
+#### Scenario: Contribution larger than taxable pay
+
+- **WHEN** take-home is calculated for £60,000, rest of UK, 100%, relief at source
+- **THEN** relief claimable is £1,946 (20% on the £9,730 taxed at 40%)
 
 #### Scenario: Other methods
 

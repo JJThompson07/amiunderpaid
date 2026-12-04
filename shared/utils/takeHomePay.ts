@@ -168,6 +168,32 @@ const incomeTaxOn = (
   return { personalAllowance, bands, tax: bands.reduce((sum, band) => sum + band.tax, 0) };
 };
 
+/**
+ * Income tax once a relief-at-source contribution has had full relief through Self Assessment
+ * (design D2): adjusted net income falls by the gross contribution for the taper, and the basic
+ * band and every band above it are extended by it. Scotland's starter band isn't extended, since
+ * relief at source already gives a starter-rate taxpayer the full 20%.
+ */
+const incomeTaxAfterFullRelief = (
+  gross: number,
+  contribution: number,
+  region: TaxRegion,
+  rates: TaxYearRates
+): number => {
+  const personalAllowance = personalAllowanceFor(gross - contribution, rates);
+  const regionBands = rates.bands[region];
+  const basic = regionBands.findIndex((band) => band.name === 'basic');
+  const extended = regionBands.map((band, index) =>
+    index >= basic && Number.isFinite(band.upTo)
+      ? { ...band, upTo: band.upTo + contribution }
+      : band
+  );
+  return incomeTaxBands(over(gross, personalAllowance), extended).reduce(
+    (sum, band) => sum + band.tax,
+    0
+  );
+};
+
 const deductions = (input: Required<TakeHomeInput>): Deductions => {
   const rates = TAX_YEARS[input.taxYear];
   const gross = Math.max(0, input.gross);
@@ -186,15 +212,13 @@ const deductions = (input: Required<TakeHomeInput>): Deductions => {
   } = incomeTaxOn(taxablePay, input.taxRegion, rates);
   const ni = nationalInsurance(niPay, rates.ni);
   const loans = studentLoanRepayment(niPay, input.studentLoans, rates.studentLoans);
-  // design D2: full relief through Self Assessment gives the net-pay tax (bands extended and
-  // adjusted net income lowered by the gross contribution); 20% of that was given at source
+  // what full relief saves beyond the 20% the provider already added (that 20% is outside
+  // incomeTax, which relief at source works out on the full gross)
   const reliefClaimable =
     method === 'relief_at_source'
       ? Math.max(
           0,
-          incomeTax -
-            incomeTaxOn(gross - contribution, input.taxRegion, rates).tax -
-            contribution * RELIEF_AT_SOURCE_RATE
+          incomeTax - incomeTaxAfterFullRelief(gross, contribution, input.taxRegion, rates)
         )
       : 0;
   return {

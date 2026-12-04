@@ -272,6 +272,24 @@ describe('calculateTakeHome: pension methods', () => {
     ).toBe(4200);
   });
 
+  // review run 2: a contribution that takes pay below the allowance must not claw relief back
+  it.each([
+    // rUK £60k: the £9,730 taxed at 40% gets 20% more, however large the contribution
+    [60000, 85, 'rUK', 1946],
+    [60000, 100, 'rUK', 1946],
+    // Scotland £50k, £35,000: extending the basic band takes all £33,463 above the (unextended)
+    // starter band into 20%, saving 1% on £14,136 at 21% and 22% on £6,338 at 42%
+    [50000, 70, 'scotland', 1535.72]
+  ] as const)(
+    'relief at source: £%s at %s%% (%s) claims £%s',
+    (gross, pensionPct, taxRegion, claimable) => {
+      expect(
+        calculateTakeHome({ gross, pensionPct, taxRegion, pensionMethod: 'relief_at_source' })
+          .pensionReliefClaimable
+      ).toBe(claimable);
+    }
+  );
+
   it('salary sacrifice in Scotland uses the Scottish bands on the reduced pay', () => {
     const result = calculateTakeHome({
       gross: 45000,
