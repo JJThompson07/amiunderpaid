@@ -23,9 +23,10 @@ const cancel = vi.fn();
 const list = vi.fn();
 const voidInvoice = vi.fn();
 const invoiceRetrieve = vi.fn();
+const del = vi.fn();
 const stripe = {
   subscriptions: { retrieve, cancel },
-  invoices: { list, voidInvoice, retrieve: invoiceRetrieve }
+  invoices: { list, voidInvoice, retrieve: invoiceRetrieve, del }
 } as unknown as Stripe;
 
 beforeEach(() => {
@@ -35,6 +36,7 @@ beforeEach(() => {
   }));
   cancel.mockResolvedValue(sub('canceled'));
   voidInvoice.mockResolvedValue({ id: 'in_open', status: 'void' });
+  del.mockResolvedValue({ id: 'in_draft', deleted: true });
 });
 
 describe('endedByFailedPayment', () => {
@@ -125,6 +127,60 @@ describe('endFailedSubscription', () => {
     voidInvoice.mockRejectedValue(new Error('already void'));
     invoiceRetrieve.mockResolvedValue({ id: 'in_open', status: 'void' });
     await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ ended: true });
+  });
+
+  describe('a draft final invoice', () => {
+    beforeEach(() => {
+      retrieve.mockResolvedValue(sub('canceled', 'payment_failed'));
+      list.mockImplementation(async ({ status }: { status: string }) => ({
+        data: status === 'draft' ? [{ id: 'in_draft' }] : []
+      }));
+    });
+
+    it('deletes it, so the written-off overage is never charged', async () => {
+      await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ ended: true });
+      expect(list).toHaveBeenCalledWith({ subscription: 'sub_1', status: 'draft', limit: 100 });
+      expect(del).toHaveBeenCalledWith('in_draft');
+      expect(voidInvoice).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'a concurrent run deleted it',
+        (): void => {
+          invoiceRetrieve.mockRejectedValue({ code: 'resource_missing' });
+        }
+      ],
+      [
+        'a concurrent run voided it',
+        (): void => {
+          invoiceRetrieve.mockResolvedValue({ status: 'void' });
+        }
+      ]
+    ])('carries on when %s', async (_label, arrange) => {
+      del.mockRejectedValue(new Error('no such draft'));
+      arrange();
+      await expect(endFailedSubscription(stripe, 'sub_1')).resolves.toMatchObject({ ended: true });
+    });
+
+    it.each([
+      [
+        'it was finalized since',
+        (): void => {
+          invoiceRetrieve.mockResolvedValue({ status: 'open' });
+        }
+      ],
+      [
+        'the check fails too',
+        (): void => {
+          invoiceRetrieve.mockRejectedValue(new Error('rate limited'));
+        }
+      ]
+    ])("throws the delete's error when %s, so Stripe redelivers", async (_label, arrange) => {
+      del.mockRejectedValue(new Error('stripe down'));
+      arrange();
+      await expect(endFailedSubscription(stripe, 'sub_1')).rejects.toThrow('stripe down');
+    });
   });
 
   it("throws the void's error when the invoice is still unpaid", async () => {
