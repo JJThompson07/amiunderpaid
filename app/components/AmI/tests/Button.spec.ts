@@ -67,9 +67,12 @@ describe('AmI/Button', () => {
     expect(wrapper.find('button').exists()).toBe(false);
   });
 
-  it('blocks a disabled link', async () => {
+  it('renders a disabled link as a disabled button: no destination, no focus', async () => {
     const wrapper = mount(AmIButton, { props: { to: '/x', disabled: true }, global });
-    await wrapper.find('a').trigger('click');
+    expect(wrapper.find('a').exists()).toBe(false);
+    const button = wrapper.find('button');
+    expect(button.attributes('disabled')).toBeDefined();
+    await button.trigger('click');
     expect(wrapper.emitted('click')).toBeUndefined();
   });
 

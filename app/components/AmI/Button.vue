@@ -2,15 +2,16 @@
   <!-- A native <button>, or a link when given `to`, so forms submit, and keyboard and
        screen-reader users can use it (codebase audit C7, 2026-12-03: a <div role="button">
        ignored type="submit", which left the password reset's Save button doing nothing) -->
+  <!-- a disabled one is a disabled <button> even with `to`: a link can't be disabled, and would
+       still navigate and take focus (audit C7 review) -->
   <NuxtLink
-    v-if="to"
+    v-if="to && !disabled"
     ref="button"
     :to="to"
     class="block"
     :class="classes"
     :title="title || undefined"
-    :aria-disabled="disabled || undefined"
-    @click="handleClick">
+    @click="emit('click', $event)">
     <span class="relative z-10 flex h-full flex-col rounded-md">
       <slot />
     </span>
@@ -23,7 +24,7 @@
     :disabled="disabled"
     :aria-busy="loading || undefined"
     :title="title || undefined"
-    @click="handleClick">
+    @click="emit('click', $event)">
     <span class="relative z-10 flex h-full flex-col rounded-md">
       <slot />
     </span>
@@ -110,15 +111,4 @@ const classes = computed(() => [
   { 'whitespace-nowrap': !props.wrap, 'w-full': props.block },
   props.equalPadding ? 'p-2' : 'px-4 py-2'
 ]);
-
-const handleClick = (event: Event): void => {
-  // A disabled link can't be disabled natively, so block it here (a disabled <button> never
-  // fires click at all)
-  if (props.disabled) {
-    event.preventDefault();
-    event.stopPropagation();
-    return;
-  }
-  emit('click', event);
-};
 </script>
