@@ -574,7 +574,7 @@ describe('sendPlanEndedEmail', () => {
     expect(send.mock.calls[0]![0].text).toContain('Team');
   });
 
-  it.each([{ plan: 'free' }, { plan: 'not-a-level' }, {}])(
+  it.each<Record<string, string>>([{ plan: 'free' }, { plan: 'not-a-level' }, {}])(
     'names no level for metadata %o',
     async (metadata) => {
       await sendPlanEndedEmail(deps(), ended({ product: 'bmr_api', uid: 'u1', ...metadata }));
