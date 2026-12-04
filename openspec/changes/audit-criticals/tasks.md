@@ -1,6 +1,7 @@
 ## 1. Pre-flight (confirm the real state before risky steps)
 
-- [ ] 1.1 C3: confirm the production Firebase project has a default Storage bucket, and list any objects under `recruiter_logos/`. This is a read-only production check, so the user runs it or approves it. Record the bucket name and object count in this file. If there's no bucket, change task 4.3 to leave `storage` out of `deploy:rules` and record why.
+- [x] 1.1 C3: confirm the production Firebase project has a default Storage bucket, and list any objects under `recruiter_logos/`. This is a read-only production check, so the user runs it or approves it. Record the bucket name and object count in this file. If there's no bucket, change task 4.3 to leave `storage` out of `deploy:rules` and record why.
+  - **Result (2026-12-04, read-only, approved by the user):** project `amiunderpaid-5a509` has the default bucket `amiunderpaid-5a509.firebasestorage.app` (US-EAST1). Its only top-level folder is `recruiter_logos/`, with 3 objects, left in place (non-goal: no deletion). Storage rules can deploy, so 4.3 goes ahead.
 - [x] 1.2 C5: in Stripe **test mode**, on the pinned `2026-03-25.dahlia` API, find how a subscription's first invoice reaches its payment for a refund (`invoice.payments` → payment intent or charge). Retrieve a real test invoice and record the exact field path in this file before writing any refund code.
   - **Result (2026-12-03):** on `2026-03-25.dahlia` invoices have no `payment_intent` field. The path is `invoices.list({ subscription, expand: ['data.payments'] })`, then the invoice with `billing_reason === 'subscription_create'`, then each `payments.data[]` entry with `status === 'paid'` and `payment.type === 'payment_intent'`, then `refunds.create({ payment_intent: payment.payment_intent })`. Two of five test subscriptions had a £0 first invoice (`amount_paid: 0`, empty `payments`), so a duplicate can have nothing to refund. Cancel it and say so in the alert.
 - [x] 1.3 C5: in Stripe test mode, confirm `checkout.sessions.list({ customer, status: 'open' })` and `checkout.sessions.expire` behave as design.md assumes for a subscription-mode session. Record the result.
@@ -40,7 +41,8 @@
   - a signed-in owner write to `recruiter_logos/<uid>/x.png` is denied;
   - an anonymous read is denied.
   - Run it through `pnpm test:rules`, extending that script and `vitest.rules.config.ts` to include it.
-- [ ] 4.3 Change `package.json` `deploy:rules` to `--only firestore:rules,storage`, using the outcome of 1.1. Confirm `.github/workflows/ci.yml`'s `deploy-rules` job needs no other change.
+- [x] 4.3 Change `package.json` `deploy:rules` to `--only firestore:rules,storage`, using the outcome of 1.1. Confirm `.github/workflows/ci.yml`'s `deploy-rules` job needs no other change.
+  - The `deploy-rules` job has no path filter and runs `pnpm run deploy:rules`, so only its step name changed ("Deploy Firestore and Storage Rules"). It authenticates with the same `FIREBASE_TOKEN`.
 - [x] 4.4 Replace the recruiter-logo note in any docs that mention it (`grep -rn recruiter_logos --exclude-dir=node_modules` outside `openspec/changes/archive`).
 
 ## 5. C4 — remove the admin access key
