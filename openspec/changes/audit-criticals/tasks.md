@@ -173,4 +173,5 @@
 
 ## 10. Gate
 
-- [ ] 10.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?" >> <scratchpad>/verify.log`. It must exit 0 (lint, unit tests with 80% per-file coverage, e2e, Firestore and Storage rules).
+- [x] 10.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?" >> <scratchpad>/verify.log`. It must exit 0 (lint, unit tests with 80% per-file coverage, e2e, Firestore and Storage rules).
+  - **Result (2026-12-04):** `verify-exit=0`: lint clean, 180 files / 2567 tests at ≥80% per file, e2e 78/78, rules tests passed. Re-run after the review fixes and the archive.
