@@ -157,9 +157,13 @@ export const containDuplicateSubscription = async (
   } catch (error) {
     result.failures.push(failure('refund', error));
   }
-  await sendAlert(
-    `Duplicate API subscription ${result.failures.length > 0 ? 'needs action' : 'cancelled and refunded'}`,
-    alertText(found, result)
-  );
+  // a £0 first invoice (deferred minimum) has nothing to refund, so don't claim a refund
+  const summary =
+    result.failures.length > 0
+      ? 'needs action'
+      : result.refunds.length > 0
+        ? 'cancelled and refunded'
+        : 'cancelled';
+  await sendAlert(`Duplicate API subscription ${summary}`, alertText(found, result));
   return result;
 };

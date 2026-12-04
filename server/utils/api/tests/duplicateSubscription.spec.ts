@@ -99,6 +99,7 @@ describe('containDuplicateSubscription', () => {
     const result = await containDuplicateSubscription(stripe, found, alert);
     expect(result).toEqual({ cancelled: true, refunds: [], removedItems: [], failures: [] });
     expect(refundsCreate).not.toHaveBeenCalled();
+    expect(alert.mock.calls[0]![0]).toBe('Duplicate API subscription cancelled');
     expect(alert.mock.calls[0]![1]).toContain('Refunds: none made');
   });
 
