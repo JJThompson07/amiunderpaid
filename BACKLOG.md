@@ -79,6 +79,7 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
   - GA may count only landing pages. Since #193, an in-app navigation sends a custom `page_nav` event rather than `page_view` (`useAnalyticsConsent.ts`). Check GA DebugView after deploy, and send `page_view` with a path-only `page_location` if page changes are missing.
   - Containing a duplicate isn't retried if the function dies partway. The webhook records the event as ignored inside the transaction, before the cancel and refund run, so Stripe's redelivery is ignored. Record the containment as pending, then mark it done after the cancel, or run containment from the redelivery when it's still pending.
     _Main review, 2026-12-04; logged by user decision._
+- **Four cron routes still send their own Resend alerts** (`sync-economics.get.ts`, `sync-trends.get.ts`, `clean-cache.get.ts`, `prewarm-live.get.ts`), each with its own `ALERT_EMAIL_TO`/`FROM`. None checks the `{ error }` a send can resolve with, so a rejected alert is lost silently. Move them onto `supportAlert` (`server/utils/supportAlert.ts`), as `report-usage.get.ts` was. _Pre-existing; raised by the review of `fix/main-review-findings` (run 2), 2026-12-04._
 
 ## Resolved
 
