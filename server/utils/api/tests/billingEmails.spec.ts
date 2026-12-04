@@ -551,7 +551,7 @@ describe('sendPlanChangeEmail', () => {
 
 describe('renderPlanEnded', () => {
   it('says the plan moved to Free, the unpaid invoice is cancelled, and links the dashboard', () => {
-    const { subject, text } = renderPlanEnded('hobby_15k');
+    const { subject, text } = renderPlanEnded('hobby_15k', true);
     expect(subject).toBe('Your BenchmarkMyRole plan has moved to Free');
     expect(text).toContain('your Hobby, 15,000 requests a month plan');
     expect(text).toContain('won’t be charged');
@@ -559,7 +559,13 @@ describe('renderPlanEnded', () => {
   });
 
   it('names no level when the subscription had none', () => {
-    expect(renderPlanEnded(null).text).toContain('your paid plan');
+    expect(renderPlanEnded(null, true).text).toContain('your paid plan');
+  });
+
+  it('claims no cancelled invoice when none was voided', () => {
+    const { text } = renderPlanEnded('hobby_15k', false);
+    expect(text).not.toContain('cancelled');
+    expect(text).toContain('Your API keys keep working');
   });
 });
 
@@ -567,7 +573,7 @@ describe('sendPlanEndedEmail', () => {
   const ended = (metadata: Record<string, string>): Stripe.Subscription =>
     ({ id: 'sub_1', status: 'canceled', metadata }) as unknown as Stripe.Subscription;
   const retrieveInvoice = vi.fn(
-    async () => ({ customer_email: 'billing@example.com' }) as Stripe.Invoice
+    async () => ({ customer_email: 'billing@example.com', status: 'void' }) as Stripe.Invoice
   );
   const invoices = { retrieve: retrieveInvoice };
   // the account records the subscription that took it off a paid plan
@@ -608,6 +614,18 @@ describe('sendPlanEndedEmail', () => {
     await expect(sendPlanEndedEmail(deps(), subscription, invoices)).resolves.toBe('sent');
     expect(retrieveInvoice).toHaveBeenCalledWith('in_1');
     expect(send.mock.calls[0]![0].to).toBe('billing@example.com');
+    expect(send.mock.calls[0]![0].text).toContain('cancelled the unpaid invoice');
+  });
+
+  it('asks Stripe nothing once the email is sent', async () => {
+    const subscription = {
+      ...ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' }),
+      latest_invoice: 'in_1'
+    } as Stripe.Subscription;
+    await sendPlanEndedEmail(deps(), subscription, invoices);
+    retrieveInvoice.mockClear();
+    await expect(sendPlanEndedEmail(deps(), subscription, invoices)).resolves.toBe('already-sent');
+    expect(retrieveInvoice).not.toHaveBeenCalled();
   });
 
   it.each<Record<string, string>>([

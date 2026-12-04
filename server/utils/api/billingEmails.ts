@@ -189,13 +189,14 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
 };
 
 /** A subscription whose payment retries ran out: the account is on Free now. */
-export const renderPlanEnded = (level: PlanLevel | null): EmailMessage =>
+export const renderPlanEnded = (level: PlanLevel | null, invoiceVoided: boolean): EmailMessage =>
   render(
     'Your BenchmarkMyRole plan has moved to Free',
     'Your plan has moved to Free',
     [
       `We couldn’t take payment for your ${level ? levelName(level) : 'paid'} plan after several attempts, so your account is now on the Free plan.`,
-      'We’ve cancelled the unpaid invoice, so you won’t be charged for it. Your API keys keep working within the Free plan’s allowance, and you can upgrade again from your dashboard at any time.'
+      // only what the invoice says happened: one paid or settled elsewhere wasn't cancelled
+      `${invoiceVoided ? 'We’ve cancelled the unpaid invoice, so you won’t be charged for it. ' : ''}Your API keys keep working within the Free plan’s allowance, and you can upgrade again from your dashboard at any time.`
     ],
     [{ label: 'Plan', value: levelName('free') }],
     { label: 'Go to your dashboard', url: `${BILLING_SITE_URL}/dashboard` }
@@ -417,6 +418,11 @@ export const sendPlanEndedEmail = async (
   if (!uid) {
     return null;
   }
+  const identity = `ended-${subscription.id}`;
+  // the `deleted` event our own cancel causes comes here too: once sent, it needs nothing else
+  if ((await deps.db.collection(BILLING_EMAILS_COLLECTION).doc(identity).get()).exists) {
+    return 'already-sent';
+  }
   // only the subscription that took the account off a paid plan (applyApiBillingEvent records it):
   // not a stray one, and not one that failed while the account was already on Free
   const account = (await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get()).data();
@@ -425,16 +431,14 @@ export const sendPlanEndedEmail = async (
   }
   const plan = subscription.metadata?.plan;
   const level = isPlanLevel(plan) && isPaidLevel(plan) ? plan : null;
-  // the invoice emails' fallback address too, for an account with no Firebase email
+  // the failed invoice says whether it was voided, and gives the invoice emails' fallback address
   const latestId = idOf(subscription.latest_invoice);
-  const fallbackEmail = latestId
-    ? ((await invoices.retrieve(latestId)).customer_email ?? null)
-    : null;
+  const invoice = latestId ? await invoices.retrieve(latestId) : null;
   return sendBillingEmail(
     deps,
-    `ended-${subscription.id}`,
+    identity,
     uid,
-    fallbackEmail,
-    renderPlanEnded(level)
+    invoice?.customer_email ?? null,
+    renderPlanEnded(level, invoice?.status === 'void')
   );
 };
