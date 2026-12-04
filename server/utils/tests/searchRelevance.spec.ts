@@ -270,6 +270,40 @@ describe('seniority ladder', () => {
     );
   });
 
+  it('a title ending in controller, manager or supervisor names the job, not a level', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Financial Controller', [
+        'Financial Controller',
+        'Senior Financial Controller',
+        'Senior Financial Analyst',
+        'Finance Lead'
+      ])
+    ).toEqual(['Financial Controller', 'Senior Financial Controller']);
+    expect(
+      titles('Senior Project Manager', [
+        'Senior Project Manager',
+        'Project Manager',
+        'Senior Project Coordinator',
+        'Lead Project Manager'
+      ])
+    ).toEqual(['Senior Project Manager', 'Project Manager']);
+    expect(titles('Warehouse Supervisor', ['Senior Warehouse Operative'])).toEqual([]);
+  });
+
+  it('still reads manager as the lead level when it does not end the title', () => {
+    expect(
+      filterAndRankJobsByRelevance(
+        [{ title: 'Manager, Finance Operations' }, { title: 'Senior Finance Operations Analyst' }],
+        'Manager Finance Operations'
+      ).map((job) => job.title)
+    ).toEqual(['Manager, Finance Operations', 'Senior Finance Operations Analyst']);
+  });
+
   it('a head search takes head-level listings only, not executive or lead ones', () => {
     const jobs = [
       { title: 'Head of Finance' },

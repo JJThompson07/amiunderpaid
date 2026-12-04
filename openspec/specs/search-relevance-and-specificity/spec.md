@@ -89,6 +89,7 @@ Titles are placed on a level ladder: junior → base → senior → lead → hea
 
 - **Base** is a title with no level word, or with "intermediate" or "mid".
 - **Lead** includes manager, supervisor, controller and principal.
+- A title that **ends** in manager, supervisor or controller names the job with that word ("Financial Controller", "Project Manager"): there it is a role noun, which a candidate MUST contain like any other role noun, and not a level. Elsewhere in a title it is the lead level.
 - **Head** includes director and partner.
 - **Executive** includes chief, VP and C-suite titles.
 
@@ -117,6 +118,12 @@ A search with a junior, senior or lead level word MUST accept candidates at the 
 - **WHEN** a user searches for "Senior Software Engineer"
 - **THEN** "Senior Software Engineer" and "Software Engineer" are accepted
 - **AND** "Junior Software Engineer" and "Lead Software Engineer" are rejected
+
+#### Scenario: Controller, manager or supervisor ending a title
+
+- **WHEN** a user searches for "Financial Controller"
+- **THEN** "Financial Controller" and "Senior Financial Controller" are accepted
+- **AND** "Senior Financial Analyst" and "Finance Lead" are rejected
 
 #### Scenario: Lead search
 

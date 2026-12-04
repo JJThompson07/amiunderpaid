@@ -182,12 +182,24 @@ const LEVEL_RANK: Record<string, number> = Object.fromEntries([
 const BASE_LEVEL = 1;
 const HEAD_LEVEL = 4;
 
+// A title that ends in one of these names the job with it ("Financial Controller", "Project
+// Manager"): there it's a role noun, required like any other and not a level, so "Financial
+// Controller" doesn't take "Senior Financial Analyst" (decided 2026-12-04). Elsewhere in a title
+// ("Manager, Finance") it's still the lead level. `lead` stays a level wherever it is.
+const ROLE_NOUNS_WHEN_LAST = new Set(['manager', 'supervisor', 'controller']);
+
+/** True for a title's last token when it names the job (see ROLE_NOUNS_WHEN_LAST). */
+const isTrailingRoleNoun = (token: string, index: number, tokens: string[]): boolean =>
+  index === tokens.length - 1 && ROLE_NOUNS_WHEN_LAST.has(token);
+
 /** The highest level word in a title, or null when it has none. */
 const titleLevel = (tokens: string[]): number | null =>
-  tokens.reduce<number | null>((best, token) => {
-    const rank = LEVEL_RANK[token];
-    return rank === undefined || (best !== null && best >= rank) ? best : rank;
-  }, null);
+  tokens
+    .filter((token, index) => !isTrailingRoleNoun(token, index, tokens))
+    .reduce<number | null>((best, token) => {
+      const rank = LEVEL_RANK[token];
+      return rank === undefined || (best !== null && best >= rank) ? best : rank;
+    }, null);
 
 /**
  * A search with a level word accepts its own level and the one step towards base (junior takes
@@ -247,7 +259,9 @@ export const calculateTitleRelevanceScore = (
     return 0;
   }
   const candidateTokens = new Set(tokenize(candidateTitle));
-  const requiredTokens = searchTokens.filter(isRequiredToken);
+  const requiredTokens = searchTokens.filter(
+    (token, index) => isRequiredToken(token) || isTrailingRoleNoun(token, index, searchTokens)
+  );
   if (requiredTokens.some((t) => !candidateTokens.has(t))) {
     return 0;
   }
