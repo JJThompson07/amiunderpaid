@@ -254,13 +254,21 @@ describe('POST /api/developer/checkout', () => {
         { id: 'sub_2', status: 'canceled' }
       ]
     });
+    subscriptionsCancel.mockResolvedValue({ id: 'sub_1', status: 'canceled' });
     sessionsCreate.mockResolvedValue({ url: 'u' });
     expect(await checkout(event)).toEqual({ url: 'u' });
     expect(subscriptionsCancel).toHaveBeenCalledTimes(1);
     expect(subscriptionsCancel).toHaveBeenCalledWith('sub_1');
+    // last, once nothing else can refuse the upgrade
+    expect(subscriptionsCancel.mock.invocationCallOrder[0]).toBeLessThan(
+      sessionsCreate.mock.invocationCallOrder[0]!
+    );
+    expect(subscriptionsCancel.mock.invocationCallOrder[0]).toBeGreaterThan(
+      priceIdsByLookupKey.mock.invocationCallOrder[0]!
+    );
   });
 
-  it('still 409s on a live subscription alongside an unpaid one, after cancelling it', async () => {
+  it('leaves an unpaid subscription alone when the upgrade is refused', async () => {
     subscriptionsList.mockResolvedValue({
       data: [
         { id: 'sub_1', status: 'unpaid' },
@@ -268,7 +276,22 @@ describe('POST /api/developer/checkout', () => {
       ]
     });
     await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
-    expect(subscriptionsCancel).toHaveBeenCalledWith('sub_1');
+    expect(subscriptionsCancel).not.toHaveBeenCalled();
+  });
+
+  it('goes ahead when a second tab cancelled the unpaid subscription first', async () => {
+    subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
+    subscriptionsCancel.mockRejectedValue(new Error('already canceled'));
+    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', status: 'canceled' });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    expect(await checkout(event)).toEqual({ url: 'u' });
+  });
+
+  it('fails when the unpaid subscription could not be cancelled', async () => {
+    subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
+    subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
+    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', status: 'unpaid' });
+    await expect(checkout(event)).rejects.toThrow('stripe down');
     expect(sessionsCreate).not.toHaveBeenCalled();
   });
 

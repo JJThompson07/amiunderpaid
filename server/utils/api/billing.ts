@@ -332,14 +332,11 @@ export const ensureStripeCustomer = async (
   return customer;
 };
 
-/** Subscription statuses that still bill or could: a Checkout must not add another. */
-export const LIVE_SUBSCRIPTION_STATUSES = new Set([
-  'active',
-  'trialing',
-  'past_due',
-  'incomplete',
-  'unpaid'
-]);
+/**
+ * Subscription statuses that still bill or could: a Checkout must not add another. Not `unpaid`:
+ * that one already left the account on Free, and checkout cancels it instead.
+ */
+export const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due', 'incomplete']);
 
 /** The `stripe_events` reason for a second paid subscription the account didn't take (audit C5). */
 export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';

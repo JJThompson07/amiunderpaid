@@ -79,16 +79,7 @@ export default defineDeveloperHandler(async (event) => {
       statusMessage: 'You already have a plan. Change level from the dashboard instead.'
     });
   const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
-  // An `unpaid` subscription has already moved the account to Free (the webhook treats it as
-  // ended), so it would otherwise block the account from ever upgrading again: cancel it instead.
-  // Its `customer.subscription.deleted` event is then stale or sets Free again, both harmless.
-  const unpaid = subscriptions.data.filter(({ status }) => status === UNPAID);
-  await Promise.all(unpaid.map(({ id }) => stripe.subscriptions.cancel(id)));
-  if (
-    subscriptions.data.some(
-      ({ status }) => status !== UNPAID && LIVE_SUBSCRIPTION_STATUSES.has(status)
-    )
-  ) {
+  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
     throw alreadySubscribed();
   }
   const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
@@ -117,6 +108,23 @@ export default defineDeveloperHandler(async (event) => {
   const deferMinimum = proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
   // a minute before the anchor at the latest, which is at least 34 minutes away
   const expiresAt = Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
+
+  // An `unpaid` subscription has already moved the account to Free (the webhook treats it as
+  // ended), but paying its invoice would revive it alongside the new one: cancel it, last, once
+  // nothing else can refuse the upgrade. Its `customer.subscription.deleted` is then stale or sets
+  // Free again, both harmless. A second tab may have cancelled it first, which is fine.
+  await Promise.all(
+    subscriptions.data
+      .filter(({ status }) => status === UNPAID)
+      .map(({ id }) =>
+        stripe.subscriptions.cancel(id).catch(async (error: unknown) => {
+          const { status } = await stripe.subscriptions.retrieve(id);
+          if (status !== 'canceled') {
+            throw error;
+          }
+        })
+      )
+  );
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
