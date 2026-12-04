@@ -44,10 +44,10 @@ type DocRef = {
 const ref = (path: string): DocRef => ({
   path,
   // a read outside the transaction
-  get: async () => {
+  get: async (): ReturnType<DocRef['get']> => {
     const snapshot = { exists: docs.has(path), data: { ...docs.get(path) } };
     afterRead?.(path, false);
-    return { exists: snapshot.exists, data: () => snapshot.data };
+    return { exists: snapshot.exists, data: (): Record<string, unknown> => snapshot.data };
   }
 });
 const db = {
