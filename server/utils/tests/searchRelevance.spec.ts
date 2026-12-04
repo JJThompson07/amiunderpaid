@@ -364,6 +364,35 @@ describe('seniority ladder', () => {
     ).toEqual(['Software Engineer', 'Director of Software Engineer']);
   });
 
+  it('lets a role-noun listing with no level word suit a search from base up to lead', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(titles('Lead Project Manager', ['Lead Project Manager', 'Project Manager'])).toEqual([
+      'Lead Project Manager',
+      'Project Manager'
+    ]);
+    expect(titles('Senior Project Manager', ['Project Manager'])).toEqual(['Project Manager']);
+    // not a junior search, and not a head one
+    expect(titles('Junior Developer', ['Junior Developer', 'Development Manager'])).toEqual([
+      'Junior Developer'
+    ]);
+    expect(titles('Head of Project Manager', ['Project Manager'])).toEqual([]);
+  });
+
+  it('reads a plural role noun as the job', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Project Manager', ['Project Managers - Multiple Roles', 'Shift Supervisors'])
+    ).toEqual(['Project Managers - Multiple Roles']);
+  });
+
   it('keeps a slash inside the job name', () => {
     const titles = (search: string, jobs: string[]): string[] =>
       filterAndRankJobsByRelevance(

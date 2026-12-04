@@ -17,7 +17,11 @@ const STOP_WORDS = new Set(['of', 'and', '&', 'the', 'in', 'for', 'to', 'at', 'b
 const DOMAIN_STEMS: Record<string, string> = {
   financial: 'finance',
   accounting: 'accountant',
-  development: 'developer'
+  development: 'developer',
+  // a listing for several posts ("Project Managers - Multiple Roles") is still the job
+  managers: 'manager',
+  supervisors: 'supervisor',
+  controllers: 'controller'
 };
 
 type SeniorityTier = 'executive' | 'head_director' | 'manager_lead' | 'mid_core' | 'junior_entry';
@@ -235,16 +239,23 @@ const titleLevel = ({ tokens, roleNouns }: TitleTokens): number | null =>
  * A search with a level word accepts its own level and the one step towards base (junior takes
  * base, senior takes base, lead takes senior), never anything further away. Head and executive
  * searches take their own level only, and an explicit base search ("Intermediate ...") takes base.
- * A search with no level word accepts any level, short of head when it ends in a role noun.
+ * A search with no level word accepts any level, short of head when it ends in a role noun; a
+ * listing with no level word that ends in a role noun suits a search from base up to lead.
  */
 const isSeniorityCompatible = (search: TitleTokens, candidate: TitleTokens): boolean => {
   const searchLevel = titleLevel(search);
-  const candidateLevel = titleLevel(candidate) ?? BASE_LEVEL;
+  const level = titleLevel(candidate);
+  // "Financial Controller" or "Project Manager" with no level word names a job whose level varies
+  // from base up to lead: as a search it takes listings short of head ("Financial Controller /
+  // Finance Director" is out), and as a listing it suits a search from base up to lead ("Lead
+  // Project Manager"), not a junior one
   if (searchLevel === null) {
-    // "Financial Controller" names a job a level up from base, but its level varies, so it takes
-    // any level short of head: not "Financial Controller / Finance Director"
-    return search.roleNouns.size === 0 || candidateLevel < HEAD_LEVEL;
+    return search.roleNouns.size === 0 || (level ?? BASE_LEVEL) < HEAD_LEVEL;
   }
+  if (level === null && candidate.roleNouns.size > 0) {
+    return searchLevel >= BASE_LEVEL && searchLevel < HEAD_LEVEL;
+  }
+  const candidateLevel = level ?? BASE_LEVEL;
   if (candidateLevel === searchLevel) {
     return true;
   }
