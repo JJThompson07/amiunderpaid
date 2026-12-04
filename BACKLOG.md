@@ -69,6 +69,16 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
   - I16: documentation and spec drift (`DEV.md` coverage line, which is the entry above; README hosting claims; `.env.example`; OpenSpec main specs).
   - Nitpicks: dead files, manual Vue imports, `hreflang` trailing slash, `match-title`, a duplicate `SourceResult` type, cache provider checks, `accountCache` eviction, email template escaping and `/openapi.json` CORS, `redactCredentials` coverage, falsy-zero checks, `robots.txt` caching, dead redirect branches, copy glitches, and test teardown. Several are already entries above.
     _From the codebase audit, 2026-12-03; logged by user decision 2026-12-04._
+- **Codebase re-audit, 2026-12-04: 75/100 (C), up from 64.** No criticals; C1–C8 confirmed fixed. Report at `~/projects/amiunderpaid-audit-2026-12-04.md` (local, not committed). I1–I16 above stay open, except that I11 (admin key check, #192) and I12 (playground selects, #194) are partly fixed. New:
+  - I4 evidence: each e2e run logs about 3,490 Vue hydration-mismatch warnings (living-costs 755, affiliate-toast 720, job-search 677, explorer 480, …), which pushed a `pnpm test:verify` log to 1.3 GB. The cause is `useLocationEngine.ts` reading `route.query.compare` during SSR on a query-blind ISR route (CODE_STANDARDS §2): set the visitor's salary in `onMounted` instead.
+  - I17: `pnpm audit` reports 6 critical, 85 high, 67 moderate and 23 low advisories. The criticals are build and dev tooling. Highs on the runtime path include `devalue`, `undici` and `vue-i18n`. 18 packages are a major version behind, and nothing updates them automatically (no Dependabot or Renovate).
+  - I18: the only way to withdraw cookie consent is to clear cookies (`i18n/locales/en-GB/privacy-policy.json:73`). Add a "Cookie settings" link that reopens the banner.
+  - Nitpick: a thinking-aloud comment in `firestore.rules` (~41–42).
+- **Main review (Claude, standing in for `agy-pr-review -p -b main`), 2026-12-04: three billing and analytics items to check after deploy.** Each is plausible but depends on something the code can't show.
+  - A duplicate subscription paid by a delayed method (Bacs, SEPA) would never be cancelled. Its `checkout.session.completed` arrives with `payment_status: 'unpaid'`, so the duplicate check doesn't run, and the later `customer.subscription.updated` isn't a new purchase. This matters only if Checkout offers delayed methods. `checkout.post.ts` doesn't set `payment_method_types`, so the Stripe dashboard decides. Check its payment methods; restricting to cards in code would also close it.
+  - GA may count only landing pages. Since #193, an in-app navigation sends a custom `page_nav` event rather than `page_view` (`useAnalyticsConsent.ts`). Check GA DebugView after deploy, and send `page_view` with a path-only `page_location` if page changes are missing.
+  - Containing a duplicate isn't retried if the function dies partway. The webhook records the event as ignored inside the transaction, before the cancel and refund run, so Stripe's redelivery is ignored. Record the containment as pending, then mark it done after the cancel, or run containment from the redelivery when it's still pending.
+    _Main review, 2026-12-04; logged by user decision._
 
 ## Resolved
 
