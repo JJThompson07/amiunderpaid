@@ -13,7 +13,7 @@
  */
 import Stripe from 'stripe';
 import { getFirestore } from 'firebase-admin/firestore';
-import type { Firestore } from 'firebase-admin/firestore';
+import type { DocumentSnapshot, Firestore } from 'firebase-admin/firestore';
 // relative, not `~~`: scripts/stripe-setup-api-billing.ts imports this file under plain tsx
 import {
   allowanceFor,
@@ -400,9 +400,13 @@ export const applyApiBillingEvent = async (
   const newPurchase = isCheckout && !!subscriptionId && update?.subscriptionId === subscriptionId;
   // The account's subscription, checked in Stripe. Checked again inside the transaction, which
   // re-reads the account: two tabs' checkouts can both land before either is written (audit C5)
+  // the account before the transaction, read once for both checks below
+  let accountBefore: DocumentSnapshot | null = null;
+  const readAccountBefore = async (id: string): Promise<DocumentSnapshot> =>
+    (accountBefore ??= await db.collection(API_ACCOUNTS_COLLECTION).doc(id).get());
   let checked: CurrentCheck | null = null;
   if (newPurchase && uid) {
-    const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+    const snapshot = await readAccountBefore(uid);
     const current = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
     checked = await checkCurrent(
       client ?? getStripe(),
@@ -415,7 +419,7 @@ export const applyApiBillingEvent = async (
   // transaction, so a failure 500s and the redelivery tries again; the idempotency key stops the
   // checkout and the activating update, arriving together, adding it twice.
   if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId && !checked?.live) {
-    const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+    const snapshot = await readAccountBefore(uid);
     const before = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
     if (snapshot.exists && movesOnto(before, update.subscriptionId, isCheckout)) {
       const stripe = client ?? getStripe();

@@ -470,6 +470,19 @@ describe('applyApiBillingEvent', () => {
       );
     });
 
+    it('reads the account once before the transaction for both checks', async () => {
+      live.set('sub_1', deferred());
+      const outsideReads: string[] = [];
+      afterRead = (path, inTransaction): void => {
+        if (!inTransaction) {
+          outsideReads.push(path);
+        }
+      };
+      await apply(checkout());
+      expect(invoiceItemsCreate).toHaveBeenCalledTimes(1);
+      expect(outsideReads).toEqual(['api_accounts/u1']);
+    });
+
     it('adds it from the activating update too, with the same key, but not once applied', async () => {
       live.set('sub_1', deferred());
       await apply(event('customer.subscription.updated', subscription(), 'evt_activate'));
