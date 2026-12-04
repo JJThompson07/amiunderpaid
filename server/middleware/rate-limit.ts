@@ -28,7 +28,7 @@ const pruneExpiredEntries = (now: number): void => {
 
 export default defineEventHandler((event) => {
   // decoded, so /api/user/%74rack-search counts against the same limit
-  const path = routedPathname(event);
+  const path = routedPathname(event, { strict: false });
 
   // Security Remediation: Rate limit unauthenticated public write endpoints
   const matchedRoute = ROUTE_LIMITS.find((r) => path.startsWith(r.route));

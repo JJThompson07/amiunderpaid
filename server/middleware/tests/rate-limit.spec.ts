@@ -42,6 +42,18 @@ describe('Rate Limit Middleware', () => {
     }
   });
 
+  it('passes a path with a stray % instead of refusing it', () => {
+    expect(() => handler(makeEvent('/salary/100%', { ip: '1.2.3.9' }))).not.toThrow();
+  });
+
+  it('still counts an encoded protected path that has a stray % too', () => {
+    const event = makeEvent('/api/user/%73uggestion%', { ip: '1.2.3.10' });
+    for (let i = 0; i < 10; i++) {
+      expect(() => handler(event)).not.toThrow();
+    }
+    expect(() => handler(event)).toThrow();
+  });
+
   it('should allow up to the route limit', () => {
     const event = makeEvent('/api/user/suggestion', { ip: '1.2.3.5' });
 
