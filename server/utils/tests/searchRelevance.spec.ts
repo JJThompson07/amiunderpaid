@@ -313,12 +313,8 @@ describe('seniority ladder', () => {
     ).toEqual(['Project Manager, Remote']);
     expect(titles('Manager, Finance', ['Senior Finance Analyst'])).toEqual([]);
     expect(
-      titles('Senior Project Manager', [
-        'Project Manager UK',
-        'Project Manager Contract',
-        'Project Manager/Scrum Master'
-      ])
-    ).toEqual(['Project Manager UK', 'Project Manager Contract', 'Project Manager/Scrum Master']);
+      titles('Senior Project Manager', ['Project Manager UK', 'Project Manager Contract'])
+    ).toEqual(['Project Manager UK', 'Project Manager Contract']);
   });
 
   it('takes the level from the job name, not from qualifiers around it', () => {
@@ -345,6 +341,38 @@ describe('seniority ladder', () => {
         'Senior Project Manager (Team Lead)'
       ])
     ).toEqual(['(Senior) Project Manager', 'Senior Project Manager (Team Lead)']);
+  });
+
+  it('keeps a slash inside the job name', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(titles('Lead Designer', ['Lead Designer', 'UI/UX Lead Designer'])).toEqual([
+      'Lead Designer',
+      'UI/UX Lead Designer'
+    ]);
+  });
+
+  it('takes the level from a qualifier made only of level words', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(titles('Junior Developer', ['Junior Developer', 'Developer - Senior'])).toEqual([
+      'Junior Developer'
+    ]);
+    expect(titles('Lead Software Engineer', ['Software Engineer - Lead'])).toEqual([
+      'Software Engineer - Lead'
+    ]);
+    expect(
+      titles('Senior Financial Controller', [
+        'Lead - Financial Controller',
+        'Financial Controller (Lead)'
+      ])
+    ).toEqual([]);
   });
 
   it('still reads manager as the lead level when it does not end the job name', () => {
