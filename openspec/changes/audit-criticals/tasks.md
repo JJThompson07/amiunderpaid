@@ -161,7 +161,7 @@
   - events carry no salary or query string;
   - point to `e2e/consent.spec.ts`.
   - Mirror it in `openspec/config.yaml`'s `context:` block.
-- [ ] 9.2 Update `FEATURE_STEPS.md` (local) post-merge items:
+- [x] 9.2 Update `FEATURE_STEPS.md` (local) post-merge items:
   - the user deletes `NUXT_ADMIN_ACCESS_KEY` from Vercel (all environments) and local `.env`;
   - incognito checks on all three domains for no GA or session requests before answering or after Decline;
   - benchmarkmyrole `/privacy-policy` returns 200;
