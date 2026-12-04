@@ -6,20 +6,6 @@ Defines the default Stripe pricing tiers and the associated Firebase storage rul
 
 ## Requirements
 
-### Requirement: Storage security rules configuration
-
-The system SHALL secure recruiter logo uploads in Firebase Storage under `/recruiter_logos/{userId}/*` to allow public read access but block write access unless the user is authenticated and their `uid` matches the `{userId}` path parameter.
-
-#### Scenario: Recruiter uploads their own logo
-
-- **WHEN** an authenticated user attempts to upload a logo to `/recruiter_logos/{userId}/logo.png` with their `uid` equal to `{userId}`
-- **THEN** the system SHALL allow the write operation.
-
-#### Scenario: Unauthenticated user attempts to upload logo
-
-- **WHEN** an unauthenticated user attempts to upload a logo to `/recruiter_logos/{userId}/logo.png`
-- **THEN** the system SHALL deny the write operation.
-
 ### Requirement: Stripe checkout pricing fallback
 
 The Stripe checkout backend route SHALL fall back to a default pricing configuration if the `platform_settings/pricing` document is not present in Firestore, instead of returning a 500 error.
@@ -37,3 +23,17 @@ The Stripe territory cancellation backend route SHALL fall back to the default p
 
 - **WHEN** a cancellation request is processed and `platform_settings/pricing` does not exist in Firestore
 - **THEN** the system SHALL successfully calculate the updated subscription amount using default pricing values.
+
+### Requirement: Firebase Storage denies all access
+
+Firebase Storage rules MUST deny every read and write. The rules MUST be registered in `firebase.json` and deployed with the Firestore rules.
+
+#### Scenario: Signed-in user uploads
+
+- **WHEN** an authenticated user writes any path in the bucket, including `/recruiter_logos/{their uid}/logo.png`
+- **THEN** the write is denied
+
+#### Scenario: Anonymous read
+
+- **WHEN** anyone reads any object in the bucket
+- **THEN** the read is denied

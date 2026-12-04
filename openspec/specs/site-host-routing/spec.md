@@ -178,3 +178,17 @@ On every production host, `/recruiter/territories` and its sub-paths SHALL redir
 
 - **WHEN** a client requests `https://www.amiunderpaid.com/explorer?soc=2134`
 - **THEN** the response is a redirect to `https://www.amiunderpaid.co.uk/explorer?soc=2134`
+
+### Requirement: benchmarkmyrole serves the privacy policy
+
+benchmarkmyrole.com MUST serve `/privacy-policy` itself, without redirecting to amiunderpaid, and its layout MUST link to it.
+
+#### Scenario: Privacy policy on the developer site
+
+- **WHEN** a visitor requests `https://www.benchmarkmyrole.com/privacy-policy`
+- **THEN** the policy is served on benchmarkmyrole with a 200, not redirected
+
+#### Scenario: Footer link
+
+- **WHEN** any benchmarkmyrole page renders
+- **THEN** its layout links to `/privacy-policy`
