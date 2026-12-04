@@ -27,6 +27,8 @@ export type ContainmentResult = {
   cancelled: boolean;
   /** Refund ids, one per payment of the first invoice. */
   refunds: string[];
+  /** Pending invoice items removed from it (a deferred £1 minimum not yet billed). */
+  removedItems: string[];
   /** What failed, already redacted. */
   failures: string[];
 };
@@ -66,6 +68,24 @@ const refundFirstPayment = async (
   }
 };
 
+// A checkout racing the first can be given the deferred £1 minimum as a pending invoice item
+// before it's known to be a duplicate (applyApiBillingEvent adds it before its transaction).
+// Remove it, so it's never billed on the customer's next invoice.
+const removePendingItems = async (
+  stripe: Stripe,
+  customer: string,
+  subscription: string,
+  result: ContainmentResult
+): Promise<void> => {
+  const items = await stripe.invoiceItems.list({ customer, pending: true, limit: 100 });
+  for (const item of items.data) {
+    if (item.parent?.subscription_details?.subscription === subscription) {
+      await stripe.invoiceItems.del(item.id);
+      result.removedItems.push(item.id);
+    }
+  }
+};
+
 const alertText = (found: DuplicateSubscription, result: ContainmentResult): string =>
   [
     `API account ${found.uid} completed a second Checkout while it already had a subscription.`,
@@ -74,6 +94,9 @@ const alertText = (found: DuplicateSubscription, result: ContainmentResult): str
     result.refunds.length > 0
       ? `Refunded in full: ${result.refunds.join(', ')}`
       : 'Refunds: none made (its first invoice had no paid payment, or the refund failed)',
+    ...(result.removedItems.length > 0
+      ? [`Pending invoice items removed: ${result.removedItems.join(', ')}`]
+      : []),
     ...(result.failures.length > 0
       ? ['', 'Failed, finish by hand in the Stripe dashboard:', ...result.failures]
       : [])
@@ -109,16 +132,25 @@ export const containDuplicateSubscription = async (
   found: DuplicateSubscription,
   sendAlert: AlertSender
 ): Promise<ContainmentResult> => {
-  const result: ContainmentResult = { cancelled: false, refunds: [], failures: [] };
+  const result: ContainmentResult = {
+    cancelled: false,
+    refunds: [],
+    removedItems: [],
+    failures: []
+  };
   try {
-    await stripe.subscriptions.cancel(
+    const cancelled = await stripe.subscriptions.cancel(
       found.duplicate,
       {},
       { idempotencyKey: `bmr-duplicate-cancel-${found.duplicate}` }
     );
     result.cancelled = true;
+    const customer = idOf(cancelled.customer);
+    if (customer) {
+      await removePendingItems(stripe, customer, found.duplicate, result);
+    }
   } catch (error) {
-    result.failures.push(failure('cancel', error));
+    result.failures.push(failure(result.cancelled ? 'remove pending items' : 'cancel', error));
   }
   try {
     await refundFirstPayment(stripe, found.duplicate, result);

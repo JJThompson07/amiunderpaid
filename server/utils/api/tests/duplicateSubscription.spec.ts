@@ -13,11 +13,18 @@ const { containDuplicateSubscription, resendAlert } = await import('../duplicate
 const cancel = vi.fn();
 const invoicesList = vi.fn();
 const refundsCreate = vi.fn();
+const itemsList = vi.fn();
+const itemsDel = vi.fn();
 const stripe = {
   subscriptions: { cancel },
   invoices: { list: invoicesList },
+  invoiceItems: { list: itemsList, del: itemsDel },
   refunds: { create: refundsCreate }
 } as unknown as Stripe;
+const pendingItem = (id: string, subscription: string): unknown => ({
+  id,
+  parent: { type: 'subscription_details', subscription_details: { subscription } }
+});
 
 const found = { uid: 'u1', kept: 'sub_first', duplicate: 'sub_dup' };
 
@@ -36,7 +43,8 @@ const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  cancel.mockResolvedValue({ id: 'sub_dup', status: 'canceled' });
+  cancel.mockResolvedValue({ id: 'sub_dup', status: 'canceled', customer: 'cus_1' });
+  itemsList.mockResolvedValue({ data: [] });
   invoicesList.mockResolvedValue(firstInvoice([paid('pi_1')]));
   refundsCreate.mockResolvedValue({ id: 're_1' });
 });
@@ -45,7 +53,7 @@ describe('containDuplicateSubscription', () => {
   it('cancels the duplicate and refunds its first payment, each once', async () => {
     const alert = vi.fn();
     const result = await containDuplicateSubscription(stripe, found, alert);
-    expect(result).toEqual({ cancelled: true, refunds: ['re_1'], failures: [] });
+    expect(result).toEqual({ cancelled: true, refunds: ['re_1'], removedItems: [], failures: [] });
     expect(cancel).toHaveBeenCalledWith(
       'sub_dup',
       {},
@@ -89,7 +97,7 @@ describe('containDuplicateSubscription', () => {
     invoicesList.mockResolvedValue(firstInvoice([]));
     const alert = vi.fn();
     const result = await containDuplicateSubscription(stripe, found, alert);
-    expect(result).toEqual({ cancelled: true, refunds: [], failures: [] });
+    expect(result).toEqual({ cancelled: true, refunds: [], removedItems: [], failures: [] });
     expect(refundsCreate).not.toHaveBeenCalled();
     expect(alert.mock.calls[0]![1]).toContain('Refunds: none made');
   });
@@ -119,6 +127,37 @@ describe('containDuplicateSubscription', () => {
     expect(result).toMatchObject({ cancelled: true, refunds: [] });
     expect(result.failures).toEqual(['refund: card_declined']);
     expect(alert.mock.calls[0]![0]).toBe('Duplicate API subscription needs action');
+  });
+
+  it("removes the duplicate's own pending invoice items, and no others", async () => {
+    itemsList.mockResolvedValue({
+      data: [
+        pendingItem('ii_min', 'sub_dup'),
+        pendingItem('ii_other', 'sub_first'),
+        { id: 'ii_loose', parent: null }
+      ]
+    });
+    const alert = vi.fn();
+    const result = await containDuplicateSubscription(stripe, found, alert);
+    expect(itemsList).toHaveBeenCalledWith({ customer: 'cus_1', pending: true, limit: 100 });
+    expect(itemsDel.mock.calls).toEqual([['ii_min']]);
+    expect(result.removedItems).toEqual(['ii_min']);
+    expect(alert.mock.calls[0]![1]).toContain('Pending invoice items removed: ii_min');
+  });
+
+  it('reports a failed cleanup and still refunds', async () => {
+    itemsList.mockRejectedValue(new Error('rate limited'));
+    const alert = vi.fn();
+    const result = await containDuplicateSubscription(stripe, found, alert);
+    expect(result).toMatchObject({ cancelled: true, refunds: ['re_1'] });
+    expect(result.failures).toEqual(['remove pending items: rate limited']);
+    expect(alert.mock.calls[0]![0]).toBe('Duplicate API subscription needs action');
+  });
+
+  it('skips the cleanup when the cancelled subscription has no customer', async () => {
+    cancel.mockResolvedValue({ id: 'sub_dup', status: 'canceled', customer: null });
+    await containDuplicateSubscription(stripe, found, vi.fn());
+    expect(itemsList).not.toHaveBeenCalled();
   });
 
   it('says the kept subscription is unknown when the account has none recorded', async () => {

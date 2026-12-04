@@ -83,6 +83,8 @@ See proposal.md for the why. The findings were checked against the code on 2026-
   3. Expire the customer's `open` Checkout sessions before creating the new one, so at most one can complete.
 - **Contain.** In `applyApiBillingEvent`, a `newPurchase` whose account already holds a different subscription that is not ended doesn't overwrite it.
   - The event is recorded as `ignored` with reason `duplicate-subscription`.
+  - The decision is made inside the transaction, against the account as the transaction reads it. If that subscription isn't the one checked in Stripe (the other tab's checkout landed in between), it's checked and the transaction re-run, at most twice before the event fails for Stripe to redeliver. The outcome carries the kept subscription to the webhook. _(Added after `agy-pr-review`, 2026-12-04: a pre-transaction read let two racing checkouts both apply.)_
+  - In that race the deferred £1 minimum can already be on the duplicate as a pending invoice item, so containment deletes the duplicate's pending items too.
   - After the transaction, the webhook cancels the duplicate (`subscriptions.cancel`, idempotent) and refunds the payment of its first invoice in full (idempotency key `bmr-duplicate-refund-<subscriptionId>`).
   - It then emails `support@amiunderpaid.com`, with the uid, both subscription ids and the refund id. Only ids go in the email, no keys or full error text (CODE_STANDARDS §9.6).
 - **How the refund finds the payment.** On `2026-03-25.dahlia` the invoice's payment is reached through `invoice.payments` (the old `invoice.payment_intent` field is gone). A pre-flight task confirms the exact path in Stripe test mode before any refund code is written.

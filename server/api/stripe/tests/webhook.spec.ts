@@ -159,17 +159,6 @@ describe('Stripe webhook', () => {
 
   // audit C5: a second Checkout tab's subscription
   describe('a duplicate subscription', () => {
-    const accountDoc = (data: Record<string, unknown> | undefined): void => {
-      mockGetFirestore.mockReturnValue({
-        collection: vi.fn(() => ({
-          doc: vi.fn(() => ({
-            get: async (): Promise<{ data: () => typeof data }> => ({
-              data: (): typeof data => data
-            })
-          }))
-        }))
-      } as never);
-    };
     const checkoutEvent = (subscription: unknown): unknown => ({
       id: 'evt_dup',
       type: 'checkout.session.completed',
@@ -182,10 +171,12 @@ describe('Stripe webhook', () => {
     ])(
       'is cancelled and refunded, keeping the account on its first (%s)',
       async (_l, subscription) => {
-        accountDoc({ subscriptionId: 'sub_first' });
         config.resendApiKey = 're_key';
         mockConstructEvent.mockReturnValue(checkoutEvent(subscription));
-        mockApplyApiBillingEvent.mockResolvedValue('duplicate-subscription');
+        mockApplyApiBillingEvent.mockResolvedValue({
+          outcome: 'duplicate-subscription',
+          kept: 'sub_first'
+        });
 
         await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
         expect(mockResendAlert).toHaveBeenCalledWith('re_key');
@@ -196,14 +187,6 @@ describe('Stripe webhook', () => {
         );
       }
     );
-
-    it('names no kept subscription when the account has none', async () => {
-      accountDoc(undefined);
-      mockConstructEvent.mockReturnValue(checkoutEvent('sub_dup'));
-      mockApplyApiBillingEvent.mockResolvedValue('duplicate-subscription');
-      await handler({} as H3Event);
-      expect(mockContainDuplicate.mock.calls[0]![1]).toMatchObject({ kept: null });
-    });
 
     it.each(['applied', 'ignored', 'duplicate'])(
       'is not touched on a %s outcome',
@@ -217,7 +200,10 @@ describe('Stripe webhook', () => {
 
     it('does nothing without a subscription id', async () => {
       mockConstructEvent.mockReturnValue(checkoutEvent(null));
-      mockApplyApiBillingEvent.mockResolvedValue('duplicate-subscription');
+      mockApplyApiBillingEvent.mockResolvedValue({
+        outcome: 'duplicate-subscription',
+        kept: 'sub_first'
+      });
       await handler({} as H3Event);
       expect(mockContainDuplicate).not.toHaveBeenCalled();
     });

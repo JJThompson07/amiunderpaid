@@ -340,24 +340,25 @@ export const LIVE_SUBSCRIPTION_STATUSES = new Set([
 /** The `stripe_events` reason for a second paid subscription the account didn't take (audit C5). */
 export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';
 
-// The account's subscription when it isn't `subscriptionId` and Stripe still has it running: a
-// checkout for `subscriptionId` is then a second subscription (two Checkout tabs), not a
-// replacement. Read from Stripe, not the account, so a cancellation whose event hasn't landed yet
-// isn't mistaken for a live subscription. A failed read throws, so Stripe redelivers.
-const liveOtherSubscription = async (
-  db: Firestore,
-  stripe: Stripe,
-  uid: string,
-  subscriptionId: string
-): Promise<string | null> => {
-  const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
-  const current = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
-  if (!current || current === subscriptionId) {
-    return null;
-  }
-  const existing = await stripe.subscriptions.retrieve(current);
-  return PAID_STATUSES.has(existing.status) ? current : null;
-};
+/** What a checkout found when it checked the account's subscription in Stripe. */
+type CurrentCheck = { current: string | null; live: boolean };
+
+// Whether the account's subscription `current` still bills, so a checkout for a different one is a
+// second subscription (two Checkout tabs) rather than a replacement. Read from Stripe, not the
+// account, so a cancellation whose event hasn't landed yet isn't mistaken for a live
+// subscription. A failed read throws, so Stripe redelivers.
+const checkCurrent = async (stripe: Stripe, current: string | null): Promise<CurrentCheck> => ({
+  current,
+  live: !!current && PAID_STATUSES.has((await stripe.subscriptions.retrieve(current)).status)
+});
+
+/** A duplicate checkout: the account kept `kept`, and the webhook cancels the new subscription. */
+export type DuplicateOutcome = { outcome: typeof DUPLICATE_SUBSCRIPTION; kept: string };
+export type ApiBillingOutcome = 'applied' | 'duplicate' | 'ignored' | DuplicateOutcome;
+
+/** The transaction's answer when the account's subscription changed since it was checked. */
+type Recheck = { recheck: string };
+const MAX_RECHECKS = 2;
 
 /**
  * Apply an API billing event to `api_accounts/{uid}` once (the `stripe_events` doc is created in
@@ -379,7 +380,7 @@ const liveOtherSubscription = async (
 export const applyApiBillingEvent = async (
   event: Stripe.Event & ApiBillingEvent,
   { db = getFirestore(), client }: { db?: Firestore; client?: Stripe } = {}
-): Promise<'applied' | 'duplicate' | 'ignored' | typeof DUPLICATE_SUBSCRIPTION> => {
+): Promise<ApiBillingOutcome> => {
   const object = event.data.object;
   const uid = object.metadata?.uid;
   const seen = db.collection('stripe_events').doc(event.id);
@@ -393,16 +394,24 @@ export const applyApiBillingEvent = async (
       ? await (client ?? getStripe()).subscriptions.retrieve(subscriptionId)
       : null;
   const update = latest ? fromSubscription(latest) : null;
-  const duplicateOf =
-    isCheckout && uid && subscriptionId && update?.subscriptionId === subscriptionId
-      ? await liveOtherSubscription(db, client ?? getStripe(), uid, subscriptionId)
-      : null;
+  const newPurchase = isCheckout && !!subscriptionId && update?.subscriptionId === subscriptionId;
+  // The account's subscription, checked in Stripe. Checked again inside the transaction, which
+  // re-reads the account: two tabs' checkouts can both land before either is written (audit C5)
+  let checked: CurrentCheck | null = null;
+  if (newPurchase && uid) {
+    const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
+    const current = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
+    checked = await checkCurrent(
+      client ?? getStripe(),
+      current && current !== subscriptionId ? current : null
+    );
+  }
 
   // A first part-month under £1 charged nothing at checkout: put the £1 minimum on the 1st's
   // invoice, once, when the account first moves onto the subscription (design D1). Outside the
   // transaction, so a failure 500s and the redelivery tries again; the idempotency key stops the
   // checkout and the activating update, arriving together, adding it twice.
-  if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId && !duplicateOf) {
+  if (latest?.metadata?.minimum === 'deferred' && uid && update?.subscriptionId && !checked?.live) {
     const snapshot = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
     const before = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
     if (snapshot.exists && movesOnto(before, update.subscriptionId, isCheckout)) {
@@ -419,78 +428,96 @@ export const applyApiBillingEvent = async (
     }
   }
 
-  const outcome = await db.runTransaction(async (tx) => {
-    const previous = await tx.get(seen);
-    if (previous.exists) {
-      // a redelivery keeps its first outcome: an event ignored then is still ignored, so what
-      // follows it in the webhook (the plan change email) doesn't act on it either
-      return previous.data()?.ignored === true ? ('ignored' as const) : ('duplicate' as const);
-    }
-    const record = { type: event.type, processedAt: new Date().toISOString() };
-    const accountRef = uid ? db.collection(API_ACCOUNTS_COLLECTION).doc(uid) : null;
-    const account = accountRef ? await tx.get(accountRef) : null;
-    const current = account?.exists ? (account.data()?.subscriptionId as string | null) : null;
+  const runOnce = (): Promise<ApiBillingOutcome | Recheck> =>
+    db.runTransaction(async (tx): Promise<ApiBillingOutcome | Recheck> => {
+      const previous = await tx.get(seen);
+      if (previous.exists) {
+        // a redelivery keeps its first outcome: an event ignored then is still ignored, so what
+        // follows it in the webhook (the plan change email) doesn't act on it either
+        return previous.data()?.ignored === true ? ('ignored' as const) : ('duplicate' as const);
+      }
+      const record = { type: event.type, processedAt: new Date().toISOString() };
+      const accountRef = uid ? db.collection(API_ACCOUNTS_COLLECTION).doc(uid) : null;
+      const account = accountRef ? await tx.get(accountRef) : null;
+      const current = account?.exists ? (account.data()?.subscriptionId as string | null) : null;
 
-    if (duplicateOf && current === duplicateOf) {
-      tx.create(seen, { ...record, ignored: true, reason: DUPLICATE_SUBSCRIPTION });
-      return DUPLICATE_SUBSCRIPTION;
+      if (newPurchase && current && current !== subscriptionId) {
+        // the account moved onto another subscription after it was checked: check that one first
+        if (checked?.current !== current) {
+          return { recheck: current };
+        }
+        if (checked.live) {
+          tx.create(seen, { ...record, ignored: true, reason: DUPLICATE_SUBSCRIPTION });
+          return { outcome: DUPLICATE_SUBSCRIPTION, kept: current };
+        }
+      }
+      const stale = !!current && current !== subscriptionId && !newPurchase;
+      if (!accountRef || !account?.exists || !update || stale) {
+        tx.create(seen, { ...record, ignored: true });
+        return 'ignored' as const;
+      }
+      const data = (account.data() ?? {}) as AccountData;
+      // The first month is recorded when the account first moves onto the subscription, by the
+      // checkout or by the update that activates it, whichever arrives first (an asynchronous
+      // payment only ever sends the update). A later event for it leaves the month alone.
+      const first =
+        update.subscriptionId === subscriptionId && movesOnto(current, subscriptionId, isCheckout);
+      const startDate = latest?.start_date ? latest.start_date * 1000 : null;
+      // a new subscription started now, if Stripe didn't say when
+      const startedAt = startDate ?? (first ? event.created * 1000 : null);
+      // the level bought: `startPlan` survives a level change, which rewrites `plan`
+      const startLevel = latest?.metadata?.startPlan ?? (isCheckout ? object.metadata?.plan : null);
+      const purchased =
+        isPlanLevel(startLevel) && isPaidLevel(startLevel)
+          ? startLevel
+          : update.plan && isPaidLevel(update.plan)
+            ? update.plan
+            : null;
+      const allowance =
+        levelChangeAllowance(event, data, startedAt) ??
+        (first && purchased && startedAt !== null ? startAllowance(purchased, startedAt) : null);
+      // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
+      // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
+      // live mode can fall after midnight and so in the next month
+      const endedAt =
+        ((latest ? baseItem(latest)?.current_period_end : undefined) ??
+          latest?.ended_at ??
+          event.created) * 1000;
+      const ended =
+        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
+          ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
+          : {};
+      tx.set(
+        accountRef,
+        {
+          ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+          ...(allowance ? { monthlyAllowance: { [allowance.month]: allowance.value } } : {}),
+          ...ended
+        },
+        { merge: true }
+      );
+      tx.create(seen, record);
+      return 'applied' as const;
+    });
+
+  let result = await runOnce();
+  for (let rechecks = 0; typeof result === 'object' && 'recheck' in result; rechecks++) {
+    if (rechecks === MAX_RECHECKS) {
+      // still changing under us: fail, so Stripe redelivers the event later
+      throw new Error(`API billing event ${event.id}: the account's subscription kept changing`);
     }
-    const newPurchase = isCheckout && update?.subscriptionId === subscriptionId;
-    const stale = !!current && current !== subscriptionId && !newPurchase;
-    if (!accountRef || !account?.exists || !update || stale) {
-      tx.create(seen, { ...record, ignored: true });
-      return 'ignored' as const;
-    }
-    const data = (account.data() ?? {}) as AccountData;
-    // The first month is recorded when the account first moves onto the subscription, by the
-    // checkout or by the update that activates it, whichever arrives first (an asynchronous
-    // payment only ever sends the update). A later event for it leaves the month alone.
-    const first =
-      update.subscriptionId === subscriptionId && movesOnto(current, subscriptionId, isCheckout);
-    const startDate = latest?.start_date ? latest.start_date * 1000 : null;
-    // a new subscription started now, if Stripe didn't say when
-    const startedAt = startDate ?? (first ? event.created * 1000 : null);
-    // the level bought: `startPlan` survives a level change, which rewrites `plan`
-    const startLevel = latest?.metadata?.startPlan ?? (isCheckout ? object.metadata?.plan : null);
-    const purchased =
-      isPlanLevel(startLevel) && isPaidLevel(startLevel)
-        ? startLevel
-        : update.plan && isPaidLevel(update.plan)
-          ? update.plan
-          : null;
-    const allowance =
-      levelChangeAllowance(event, data, startedAt) ??
-      (first && purchased && startedAt !== null ? startAllowance(purchased, startedAt) : null);
-    // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
-    // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
-    // live mode can fall after midnight and so in the next month
-    const endedAt =
-      ((latest ? baseItem(latest)?.current_period_end : undefined) ??
-        latest?.ended_at ??
-        event.created) * 1000;
-    const ended =
-      update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
-        ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
-        : {};
-    tx.set(
-      accountRef,
-      {
-        ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
-        ...(allowance ? { monthlyAllowance: { [allowance.month]: allowance.value } } : {}),
-        ...ended
-      },
-      { merge: true }
-    );
-    tx.create(seen, record);
-    return 'applied' as const;
-  });
+    checked = await checkCurrent(client ?? getStripe(), result.recheck);
+    result = await runOnce();
+  }
+  const outcome = result;
 
   if (outcome === 'applied' && uid) {
     forgetAccount(uid);
   }
-  if (outcome === 'ignored' || outcome === DUPLICATE_SUBSCRIPTION) {
+  if (outcome === 'ignored' || typeof outcome === 'object') {
+    const label = typeof outcome === 'object' ? outcome.outcome : outcome;
     // eslint-disable-next-line no-console -- an API billing event we couldn't apply needs a look
-    console.warn(`API billing event ${event.id} (${event.type}) ${outcome}`);
+    console.warn(`API billing event ${event.id} (${event.type}) ${label}`);
   }
   return outcome;
 };

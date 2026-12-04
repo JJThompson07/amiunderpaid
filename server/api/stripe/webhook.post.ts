@@ -1,5 +1,4 @@
 import type Stripe from 'stripe';
-import { API_ACCOUNTS_COLLECTION } from '~~/server/utils/api/plans';
 import {
   applyApiBillingEvent,
   DUPLICATE_SUBSCRIPTION,
@@ -93,17 +92,15 @@ export default defineEventHandler(async (event) => {
 
     // A second subscription from a second Checkout tab (audit C5): the account kept its first one,
     // so cancel this one, refund it and tell support. Only on the first delivery (a redelivery
-    // comes back as 'duplicate'), and never failing the webhook, so it can't refund twice
-    if (outcome === DUPLICATE_SUBSCRIPTION) {
+    // comes back as 'ignored'), and never failing the webhook, so it can't refund twice
+    if (typeof outcome === 'object' && outcome.outcome === DUPLICATE_SUBSCRIPTION) {
       const session = stripeEvent.data.object as Stripe.Checkout.Session;
-      const uid = session.metadata?.uid ?? '';
       const duplicate =
         typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
       if (duplicate) {
-        const account = await db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get();
         await containDuplicateSubscription(
           stripe,
-          { uid, kept: (account.data()?.subscriptionId as string | null) ?? null, duplicate },
+          { uid: session.metadata?.uid ?? '', kept: outcome.kept, duplicate },
           resendAlert(config.resendApiKey as string | undefined)
         );
       }

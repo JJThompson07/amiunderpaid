@@ -35,6 +35,8 @@ const {
 const docs = new Map<string, Record<string, unknown>>();
 const writes: { op: string; path: string; data: unknown; options?: unknown }[] = [];
 let concurrentWinner: string | null = null;
+// another delivery's write landing between our reads (two Checkout tabs racing, audit C5)
+let afterRead: ((path: string, inTransaction: boolean) => void) | null = null;
 type DocRef = {
   path: string;
   get: () => Promise<{ exists: boolean; data: () => Record<string, unknown> | undefined }>;
@@ -42,7 +44,11 @@ type DocRef = {
 const ref = (path: string): DocRef => ({
   path,
   // a read outside the transaction
-  get: async () => ({ exists: docs.has(path), data: () => docs.get(path) })
+  get: async () => {
+    const snapshot = { exists: docs.has(path), data: { ...docs.get(path) } };
+    afterRead?.(path, false);
+    return { exists: snapshot.exists, data: () => snapshot.data };
+  }
 });
 const db = {
   collection: (name: string): { doc: (id: string) => DocRef } => ({
@@ -61,11 +67,13 @@ const db = {
         if (staged.length > 0) {
           throw new Error('Firestore transactions require all reads before all writes.');
         }
-        return {
+        const snapshot = {
           // a concurrent delivery's marker lands after this read but before our create()
           exists: docs.has(path) && path !== concurrentWinner,
-          data: (): Record<string, unknown> | undefined => docs.get(path)
+          data: docs.has(path) ? { ...docs.get(path) } : undefined
         };
+        afterRead?.(path, true);
+        return { exists: snapshot.exists, data: (): typeof snapshot.data => snapshot.data };
       },
       set: (r: { path: string }, data: unknown, options: unknown) =>
         staged.push({ op: 'set', path: r.path, data, options }),
@@ -183,6 +191,7 @@ beforeEach(() => {
   docs.clear();
   writes.length = 0;
   concurrentWinner = null;
+  afterRead = null;
   resetBilling();
   config.stripeSecretKey = 'sk_test_x';
   docs.set('api_accounts/u1', { plan: 'free', subscriptionId: null });
@@ -598,7 +607,10 @@ describe('applyApiBillingEvent', () => {
       'keeps the first subscription when it is %s, and records the event',
       async (status) => {
         live.set('sub_first', subscription({ id: 'sub_first', status: status as 'active' }));
-        expect(await apply(checkout())).toBe('duplicate-subscription');
+        expect(await apply(checkout())).toEqual({
+          outcome: 'duplicate-subscription',
+          kept: 'sub_first'
+        });
         expect(writes).toEqual([
           {
             op: 'create',
@@ -618,8 +630,54 @@ describe('applyApiBillingEvent', () => {
           metadata: { product: 'bmr_api', uid: 'u1', minimum: 'deferred' }
         })
       );
-      expect(await apply(checkout())).toBe('duplicate-subscription');
+      expect(await apply(checkout())).toMatchObject({ outcome: 'duplicate-subscription' });
       expect(invoiceItemsCreate).not.toHaveBeenCalled();
+    });
+
+    describe("when the other tab's checkout lands while this one is being handled", () => {
+      beforeEach(() => {
+        // the account had no subscription when this delivery first read it
+        docs.set('api_accounts/u1', { plan: 'free', subscriptionId: null });
+        afterRead = (path, inTransaction): void => {
+          if (path === 'api_accounts/u1' && !inTransaction) {
+            docs.set(path, { plan: 'hobby_15k', subscriptionId: 'sub_first' });
+          }
+        };
+      });
+
+      it('checks the new subscription and keeps it, instead of overwriting it', async () => {
+        expect(await apply(checkout())).toEqual({
+          outcome: 'duplicate-subscription',
+          kept: 'sub_first'
+        });
+        expect(retrieve).toHaveBeenCalledWith('sub_first');
+        expect(writes).toEqual([
+          expect.objectContaining({ op: 'create', path: 'stripe_events/evt_1' })
+        ]);
+      });
+
+      it('replaces it when Stripe says it has already ended', async () => {
+        live.set('sub_first', subscription({ id: 'sub_first', status: 'canceled' }));
+        expect(await apply(checkout())).toBe('applied');
+        expect(writes[0]!.data).toMatchObject({ subscriptionId: 'sub_1' });
+      });
+
+      it('throws, so Stripe redelivers, when the subscription keeps changing', async () => {
+        // every read finds a newer subscription than the one just checked
+        let n = 0;
+        docs.set('api_accounts/u1', { plan: 'hobby_15k', subscriptionId: 'sub_other_0' });
+        afterRead = (path): void => {
+          if (path === 'api_accounts/u1') {
+            n += 1;
+            docs.set(path, { plan: 'hobby_15k', subscriptionId: `sub_other_${n}` });
+          }
+        };
+        for (let i = 0; i <= 5; i++) {
+          live.set(`sub_other_${i}`, subscription({ id: `sub_other_${i}` }));
+        }
+        await expect(apply(checkout())).rejects.toThrow('kept changing');
+        expect(writes).toEqual([]);
+      });
     });
 
     it('is not handled again on redelivery (it keeps its first, ignored outcome)', async () => {
