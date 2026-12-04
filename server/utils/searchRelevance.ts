@@ -227,16 +227,9 @@ const isSeniorityCompatible = (searchTokens: string[], candidateTokens: string[]
  * design.md Decision 1's Reviewer Correction for the worked-example evidence
  * behind this split.
  */
-const isRequiredToken = (token: string): boolean => {
-  if (LEVEL_RANK[token] !== undefined) {
-    return false;
-  }
-  const tier = classifySeniorityTier(token);
-  if (tier !== null && tier !== 'mid_core') {
-    return false;
-  }
-  return !SCOPE_MODIFIERS.has(token);
-};
+// LEVEL_RANK holds every tier word except the mid_core role nouns, which stay required
+const isRequiredToken = (token: string): boolean =>
+  LEVEL_RANK[token] === undefined && !SCOPE_MODIFIERS.has(token);
 
 /**
  * Fraction (0-1) of search-title tokens present in the candidate title, after
