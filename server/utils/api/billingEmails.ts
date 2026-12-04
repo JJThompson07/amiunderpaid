@@ -16,7 +16,7 @@ import { renderBrandedEmail } from '../emailTemplate';
 import type { DataBoxItem } from '../emailTemplate';
 import { levelChangeOf } from './billing';
 import type { LevelChange } from './billing';
-import { API_ACCOUNTS_COLLECTION, PLANS } from './plans';
+import { API_ACCOUNTS_COLLECTION, isPaidLevel, isPlanLevel, PLANS } from './plans';
 import { idOf } from './stripeId';
 import type { PlanFamily, PlanLevel } from './plans';
 import { redactCredentials } from '../../../shared/utils/sanitize';
@@ -410,7 +410,8 @@ export const sendPlanChangeEmail = async (
 /** The "moved to Free" email for a subscription whose payment retries ran out, once per subscription. */
 export const sendPlanEndedEmail = async (
   deps: BillingEmailDeps,
-  subscription: Stripe.Subscription
+  subscription: Stripe.Subscription,
+  invoices: { retrieve: (id: string) => Promise<Stripe.Invoice> }
 ): Promise<SendResult | null> => {
   const uid = subscription.metadata?.uid;
   if (!uid) {
@@ -423,6 +424,17 @@ export const sendPlanEndedEmail = async (
     return null;
   }
   const plan = subscription.metadata?.plan;
-  const level = plan && plan in PLANS && plan !== 'free' ? (plan as PlanLevel) : null;
-  return sendBillingEmail(deps, `ended-${subscription.id}`, uid, null, renderPlanEnded(level));
+  const level = isPlanLevel(plan) && isPaidLevel(plan) ? plan : null;
+  // the invoice emails' fallback address too, for an account with no Firebase email
+  const latestId = idOf(subscription.latest_invoice);
+  const fallbackEmail = latestId
+    ? ((await invoices.retrieve(latestId)).customer_email ?? null)
+    : null;
+  return sendBillingEmail(
+    deps,
+    `ended-${subscription.id}`,
+    uid,
+    fallbackEmail,
+    renderPlanEnded(level)
+  );
 };

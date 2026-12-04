@@ -116,7 +116,7 @@ export default defineEventHandler(async (event) => {
       if (endedByFailedPayment(subscription)) {
         const { ended, latest } = await endFailedSubscription(stripe, subscription.id);
         if (ended && outcome !== 'ignored') {
-          await sendOrRetry(() => sendPlanEndedEmail(emailDeps(), latest));
+          await sendOrRetry(() => sendPlanEndedEmail(emailDeps(), latest, stripe.invoices));
         }
       }
     }

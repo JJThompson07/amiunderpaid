@@ -361,7 +361,8 @@ describe('Stripe webhook', () => {
       expect(mockEndFailedSubscription).toHaveBeenCalledWith(expect.anything(), 'sub_api');
       expect(mockSendPlanEndedEmail).toHaveBeenCalledWith(
         expect.objectContaining({ db: expect.anything() }),
-        object
+        object,
+        expect.anything()
       );
     });
 
