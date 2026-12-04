@@ -35,9 +35,17 @@ const subscriptionsRetrieve = vi.fn();
 const subscriptionsUpdate = vi.fn();
 const sessionsList = vi.fn();
 const sessionsExpire = vi.fn();
+const sessionsRetrieve = vi.fn();
 const subscriptionsList = vi.fn();
 const stripe = {
-  checkout: { sessions: { create: sessionsCreate, list: sessionsList, expire: sessionsExpire } },
+  checkout: {
+    sessions: {
+      create: sessionsCreate,
+      list: sessionsList,
+      expire: sessionsExpire,
+      retrieve: sessionsRetrieve
+    }
+  },
   billingPortal: { sessions: { create: portalCreate } },
   subscriptions: {
     list: subscriptionsList,
@@ -82,6 +90,7 @@ beforeEach(() => {
   ensureStripeCustomer.mockResolvedValue('cus_new');
   subscriptionsList.mockResolvedValue({ data: [] });
   sessionsList.mockResolvedValue({ data: [] });
+  sessionsExpire.mockResolvedValue({ status: 'expired' });
   priceIdsByLookupKey.mockImplementation(async (_client: unknown, keys: string[]) =>
     Object.fromEntries(keys.map((key) => [key, `price_${key}`]))
   );
@@ -256,6 +265,22 @@ describe('POST /api/developer/checkout', () => {
     expect(sessionsExpire.mock.invocationCallOrder[1]).toBeLessThan(
       sessionsCreate.mock.invocationCallOrder[0]!
     );
+  });
+
+  it('carries on when another request expired the session first', async () => {
+    sessionsList.mockResolvedValue({ data: [{ id: 'cs_a' }] });
+    sessionsExpire.mockRejectedValue(new Error('already expired'));
+    sessionsRetrieve.mockResolvedValue({ id: 'cs_a', status: 'expired' });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    expect(await checkout(event)).toEqual({ url: 'u' });
+  });
+
+  it('fails when a session it could not expire is still open', async () => {
+    sessionsList.mockResolvedValue({ data: [{ id: 'cs_a' }] });
+    sessionsExpire.mockRejectedValue(new Error('Stripe is down'));
+    sessionsRetrieve.mockResolvedValue({ id: 'cs_a', status: 'open' });
+    await expect(checkout(event)).rejects.toThrow('Stripe is down');
+    expect(sessionsCreate).not.toHaveBeenCalled();
   });
 
   it('opens no session when Stripe fails on the way (the handler wrapper answers 503)', async () => {

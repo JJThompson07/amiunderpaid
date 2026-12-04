@@ -79,7 +79,16 @@ export default defineDeveloperHandler(async (event) => {
     });
   }
   const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
-  await Promise.all(open.data.map(({ id }) => stripe.checkout.sessions.expire(id)));
+  // a second click can expire the same session first; that's fine as long as it's no longer open
+  await Promise.all(
+    open.data.map(({ id }) =>
+      stripe.checkout.sessions.expire(id).catch(async (error: unknown) => {
+        if ((await stripe.checkout.sessions.retrieve(id)).status === 'open') {
+          throw error;
+        }
+      })
+    )
+  );
 
   const baseKey = PLANS[plan].stripeBasePriceLookupKey!;
   const prices = await priceIdsByLookupKey(stripe, [baseKey, OVERAGE_PRICE_LOOKUP_KEY]);
