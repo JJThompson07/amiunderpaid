@@ -205,6 +205,8 @@ describe('renderPaymentFailed', () => {
   it("says it was the last attempt, without promising what happens next, when there's no retry", () => {
     const { text } = renderPaymentFailed(invoice({ next_payment_attempt: null }));
     expect(text).toContain('last automatic attempt');
+    // the invoice is voided once the plan moves to Free, so there's nothing to pay
+    expect(text).not.toContain('Pay invoice');
     expect(text).not.toContain('will end');
     // the plan isn't kept by paying now: it may already have moved to Free
     expect(text).not.toContain('keep your plan');
@@ -564,6 +566,21 @@ describe('renderPlanEnded', () => {
 describe('sendPlanEndedEmail', () => {
   const ended = (metadata: Record<string, string>): Stripe.Subscription =>
     ({ id: 'sub_1', status: 'canceled', metadata }) as unknown as Stripe.Subscription;
+  // the account records the subscription that took it off a paid plan
+  beforeEach(() => {
+    docs.set('api_accounts/u1', { plan: 'free', lapsedSubscription: 'sub_1' });
+  });
+
+  it.each([
+    ['a stray subscription', { lapsedSubscription: 'sub_other' }],
+    ['an account that was already on Free', {}]
+  ])('sends nothing for %s', async (_label, account) => {
+    docs.set('api_accounts/u1', { plan: 'free', ...account });
+    await expect(
+      sendPlanEndedEmail(deps(), ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' }))
+    ).resolves.toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
 
   it('sends once per subscription, naming the level it had', async () => {
     const subscription = ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' });

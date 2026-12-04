@@ -32,6 +32,7 @@ import {
   PLANS
 } from './plans';
 import type { PlanLevel } from './plans';
+import { endedByFailedPayment } from './failedPayment';
 import { idOf } from './stripeId';
 
 export const API_PRODUCT = 'bmr_api';
@@ -492,10 +493,17 @@ export const applyApiBillingEvent = async (
         ((latest ? baseItem(latest)?.current_period_end : undefined) ??
           latest?.ended_at ??
           event.created) * 1000;
-      const ended =
-        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
-          ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
-          : {};
+      // A plan whose payments failed is written off instead (decided 2026-12-04): the card was
+      // declined throughout, and the user is told they won't be charged. `lapsedSubscription` is
+      // what the "moved to Free" email checks, so only the subscription that took the account off a
+      // paid plan gets one
+      const endsPaidPlan =
+        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan);
+      const ended = !endsPaidPlan
+        ? {}
+        : latest && endedByFailedPayment(latest)
+          ? { lapsedSubscription: subscriptionId }
+          : { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) };
       tx.set(
         accountRef,
         {

@@ -183,7 +183,8 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
         : 'That was the last automatic attempt. If your plan moves to Free because of it, we’ll email you to say so.'
     ],
     [{ label: 'Amount due', value: due }, ...invoiceNumberRow(invoice)],
-    invoiceLink(invoice, 'Pay invoice')
+    // after the last attempt the invoice is voided when the plan moves to Free, so don't offer it
+    next ? invoiceLink(invoice, 'Pay invoice') : null
   );
 };
 
@@ -413,6 +414,12 @@ export const sendPlanEndedEmail = async (
 ): Promise<SendResult | null> => {
   const uid = subscription.metadata?.uid;
   if (!uid) {
+    return null;
+  }
+  // only the subscription that took the account off a paid plan (applyApiBillingEvent records it):
+  // not a stray one, and not one that failed while the account was already on Free
+  const account = (await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get()).data();
+  if (account?.lapsedSubscription !== subscription.id) {
     return null;
   }
   const plan = subscription.metadata?.plan;

@@ -746,7 +746,24 @@ describe('applyApiBillingEvent', () => {
       expect(writes[0]!.data).toEqual({ status: 'incomplete' });
     });
 
-    it.each(['canceled', 'unpaid', 'incomplete_expired', 'paused'] as const)(
+    it.each([
+      ['unpaid', {}],
+      ['canceled', { cancellation_details: { reason: 'payment_failed' } }]
+    ] as const)(
+      'writes off a %s plan whose payments failed: no ended month, the subscription recorded',
+      async (status, fields) => {
+        live.set('sub_1', subscription({ status, ...fields } as never));
+        await apply(updated());
+        expect(writes[0]!.data).toEqual({
+          plan: 'free',
+          subscriptionId: null,
+          status,
+          lapsedSubscription: 'sub_1'
+        });
+      }
+    );
+
+    it.each(['canceled', 'incomplete_expired', 'paused'] as const)(
       'drops a %s subscription to free',
       async (status) => {
         live.set('sub_1', subscription({ status }));
