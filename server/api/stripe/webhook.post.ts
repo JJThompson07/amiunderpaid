@@ -19,6 +19,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { containDuplicateSubscription } from '~~/server/utils/api/duplicateSubscription';
 import { endedByFailedPayment, endFailedSubscription } from '~~/server/utils/api/failedPayment';
 import { getRedis } from '~~/server/utils/api/redis';
+import { idOf } from '~~/server/utils/api/stripeId';
 import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
 import { supportAlert } from '~~/server/utils/supportAlert';
 import { redactCredentials } from '~~/shared/utils/sanitize';
@@ -95,8 +96,7 @@ export default defineEventHandler(async (event) => {
     // comes back as 'ignored'), and never failing the webhook, so it can't refund twice
     if (typeof outcome === 'object' && outcome.outcome === DUPLICATE_SUBSCRIPTION) {
       const session = stripeEvent.data.object as Stripe.Checkout.Session;
-      const duplicate =
-        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+      const duplicate = idOf(session.subscription);
       if (duplicate) {
         await containDuplicateSubscription(
           stripe,

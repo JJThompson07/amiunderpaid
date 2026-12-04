@@ -17,6 +17,7 @@ import type { DataBoxItem } from '../emailTemplate';
 import { levelChangeOf } from './billing';
 import type { LevelChange } from './billing';
 import { API_ACCOUNTS_COLLECTION, PLANS } from './plans';
+import { idOf } from './stripeId';
 import type { PlanFamily, PlanLevel } from './plans';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { nextMonthStart, usageMonth } from '../../../shared/utils/apiBilling';
@@ -388,8 +389,7 @@ export const sendPlanChangeEmail = async (
     return 'already-sent';
   }
   const account = (await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get()).data();
-  const latest = subscription.latest_invoice;
-  const latestId = typeof latest === 'string' ? latest : (latest?.id ?? null);
+  const latestId = idOf(subscription.latest_invoice);
   let chargeInvoice: ChargeInvoice | null = null;
   let fallbackEmail: string | null = null;
   if (change.charged > 0 && !change.deferred && latestId) {
