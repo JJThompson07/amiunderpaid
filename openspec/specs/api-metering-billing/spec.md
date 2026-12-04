@@ -135,7 +135,7 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 
 ### Requirement: A subscription whose payments failed ends on Free
 
-When Stripe's payment retries for an API subscription run out, the subscription SHALL end and the account SHALL be on Free, whichever way Stripe's "Manage failed payments" setting is set. The webhook MUST treat a subscription that is `unpaid`, or `canceled` with `cancellation_details.reason` `payment_failed`, as ended this way. It MUST cancel the subscription if Stripe hasn't, void its open invoices so the unpaid amount can't be collected later, and email the user once that the plan has moved to Free. It MUST check the subscription's current status in Stripe first, and leave a subscription that has been paid since alone.
+When Stripe's payment retries for an API subscription run out and Stripe's "Manage failed payments" setting cancels the subscription or marks it `unpaid`, the subscription SHALL end and the account SHALL be on Free. (With the setting that leaves it `past_due`, the account keeps its level; that setting is not used.) The webhook MUST treat a subscription that is `unpaid`, or `canceled` with `cancellation_details.reason` `payment_failed`, as ended this way, and MUST mark its own cancel so a redelivered event still recognises it. It MUST cancel the subscription if Stripe hasn't and void its open and uncollectible invoices, so the unpaid amount can't be collected later. It MUST email the user once that the plan has moved to Free, but only when the subscription was the account's own. It MUST check the subscription's current status in Stripe first, and leave a subscription that has been paid since alone. Checkout MUST end an `unpaid` subscription the same way rather than refuse the upgrade.
 
 #### Scenario: Retries run out and Stripe cancels the subscription
 
@@ -145,9 +145,24 @@ When Stripe's payment retries for an API subscription run out, the subscription 
 #### Scenario: Retries run out and Stripe marks the subscription unpaid
 
 - **WHEN** a subscription becomes `unpaid`
-- **THEN** the webhook cancels it, voids its open invoice and emails the user, so a new checkout isn't blocked by it
+- **THEN** the webhook cancels it, voids its unpaid invoices and emails the user, so a new checkout isn't blocked by it
+
+#### Scenario: A redelivery after the webhook's own cancel
+
+- **WHEN** the webhook cancelled an `unpaid` subscription but voiding its invoice failed, and Stripe redelivers the event
+- **THEN** the redelivery recognises the cancel as its own and voids the invoice and sends the email
 
 #### Scenario: A redelivered event after the invoice was paid
 
 - **WHEN** an `unpaid` event is redelivered after the user paid the invoice and the subscription is `active` again
 - **THEN** the subscription is left alone and no email is sent
+
+#### Scenario: A stray subscription's payments fail
+
+- **WHEN** a subscription that isn't the account's current one goes `unpaid`
+- **THEN** it is cancelled and its invoices voided, the account keeps its plan, and no email is sent
+
+#### Scenario: Checkout with an unpaid subscription the webhook never ended
+
+- **WHEN** a Free account with an `unpaid` subscription starts a checkout
+- **THEN** checkout ends that subscription and goes ahead
