@@ -112,14 +112,14 @@ export default defineDeveloperHandler(async (event) => {
   // a minute before the anchor at the latest, which is at least 34 minutes away
   const expiresAt = Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
 
-  // An `unpaid` subscription already left the account on Free. The webhook ends it, but one it never
-  // saw (unpaid before that code shipped, or redeliveries exhausted) would otherwise be revived by
-  // paying its invoice, so end it here the same way: last, once nothing else can refuse the upgrade.
-  // That re-reads it first, and the fresh status decides: one paid since is active again, and blocks
+  // A subscription that ended by failed payment already left the account on Free, and the webhook
+  // ends it. One it never saw (from before that code shipped, or redeliveries exhausted) would
+  // otherwise linger: an `unpaid` one revived by paying its invoice, a cancelled one with its
+  // invoice still open and collectable. So end it here the same way: last, once nothing else can
+  // refuse the upgrade. That re-reads it first, and the fresh status decides: one paid since is
+  // active again, and blocks
   const unpaidNow = await Promise.all(
     subscriptions.data
-      // and one Stripe cancelled for failed payment that the webhook never ended: its invoice is
-      // still open and collectable
       .filter((subscription) => endedByFailedPayment(subscription))
       .map(async ({ id }) => {
         const { ended, latest } = await endFailedSubscription(stripe, id, {
