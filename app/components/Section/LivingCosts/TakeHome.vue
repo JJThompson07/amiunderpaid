@@ -77,7 +77,7 @@
           </label>
         </div>
         <span
-          v-if="userTakeHome.pensionReliefClaimable > 0"
+          v-if="Math.round(userTakeHome.pensionReliefClaimable) > 0"
           class="text-2xs text-slate-500"
           data-testid="living-costs-pension-relief">
           {{
