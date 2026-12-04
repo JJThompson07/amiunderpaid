@@ -93,7 +93,7 @@ Titles are placed on a level ladder: junior → base → senior → lead → hea
 - **Head** includes director and partner.
 - **Executive** includes chief, VP and C-suite titles.
 
-A search with a junior, senior or lead level word MUST accept candidates at the same level and at the one level towards base, and MUST reject every other level. A head or executive search MUST accept only candidates at its own level. An explicit base search ("Intermediate …") accepts only base-level candidates. A search with no level word accepts any level. Role nouns (engineer, nurse, analyst, …) MUST NOT count as a level.
+A search with a junior, senior or lead level word MUST accept candidates at the same level and at the one level towards base, and MUST reject every other level. A head or executive search MUST accept only candidates at its own level. An explicit base search ("Intermediate …") accepts only base-level candidates. A search with no level word accepts any level, except that one ending in a manager, supervisor or controller role noun ("Financial Controller") MUST reject head and executive candidates ("Financial Controller / Finance Director"). Role nouns (engineer, nurse, analyst, …) MUST NOT count as a level.
 
 #### Scenario: Rejecting mid-level roles on an executive or head-level search
 

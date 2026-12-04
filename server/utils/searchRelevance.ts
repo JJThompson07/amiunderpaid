@@ -235,14 +235,16 @@ const titleLevel = ({ tokens, roleNouns }: TitleTokens): number | null =>
  * A search with a level word accepts its own level and the one step towards base (junior takes
  * base, senior takes base, lead takes senior), never anything further away. Head and executive
  * searches take their own level only, and an explicit base search ("Intermediate ...") takes base.
- * A search with no level word accepts any level.
+ * A search with no level word accepts any level, short of head when it ends in a role noun.
  */
 const isSeniorityCompatible = (search: TitleTokens, candidate: TitleTokens): boolean => {
   const searchLevel = titleLevel(search);
-  if (searchLevel === null) {
-    return true;
-  }
   const candidateLevel = titleLevel(candidate) ?? BASE_LEVEL;
+  if (searchLevel === null) {
+    // "Financial Controller" names a job a level up from base, but its level varies, so it takes
+    // any level short of head: not "Financial Controller / Finance Director"
+    return search.roleNouns.size === 0 || candidateLevel < HEAD_LEVEL;
+  }
   if (candidateLevel === searchLevel) {
     return true;
   }

@@ -344,6 +344,26 @@ describe('seniority ladder', () => {
     ).toEqual(['Junior Accountant']);
   });
 
+  it('turns down head and executive listings for a role-noun search with no level word', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Financial Controller', [
+        'Financial Controller',
+        'Senior Financial Controller',
+        'Financial Controller / Finance Director',
+        'Group Financial Controller - Director'
+      ])
+    ).toEqual(['Financial Controller', 'Senior Financial Controller']);
+    // a plain search with no role noun still takes any level
+    expect(
+      titles('Software Engineer', ['Software Engineer', 'Director of Software Engineer'])
+    ).toEqual(['Software Engineer', 'Director of Software Engineer']);
+  });
+
   it('keeps a slash inside the job name', () => {
     const titles = (search: string, jobs: string[]): string[] =>
       filterAndRankJobsByRelevance(
