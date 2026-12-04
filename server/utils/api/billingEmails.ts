@@ -180,11 +180,12 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
       `Your payment of ${due} for the BenchmarkMyRole API was declined.`,
       next
         ? `We’ll try again on ${formatDate(next * 1000)}. To keep your plan without interruption, pay the invoice or update your card before then.`
-        : 'That was the last automatic attempt. If your plan moves to Free because of it, we’ll email you to say so.'
+        : 'That was the last automatic attempt. You can still pay the invoice. If it stays unpaid and your plan moves to Free because of it, we’ll email you to say so.'
     ],
     [{ label: 'Amount due', value: due }, ...invoiceNumberRow(invoice)],
-    // after the last attempt the invoice is voided when the plan moves to Free, so don't offer it
-    next ? invoiceLink(invoice, 'Pay invoice') : null
+    // offered after the last attempt too: an invoice that doesn't end the plan (a cancelled plan's
+    // final one) is never voided, and is paid only this way
+    invoiceLink(invoice, 'Pay invoice')
   );
 };
 
@@ -196,7 +197,7 @@ export const renderPlanEnded = (level: PlanLevel | null, invoiceVoided: boolean)
     [
       `We couldn’t take payment for your ${level ? levelName(level) : 'paid'} plan after several attempts, so your account is now on the Free plan.`,
       // only what the invoice says happened: one paid or settled elsewhere wasn't cancelled
-      `${invoiceVoided ? 'We’ve cancelled the unpaid invoice, so you won’t be charged for it. ' : ''}Your API keys keep working within the Free plan’s allowance, and you can upgrade again from your dashboard at any time.`
+      `${invoiceVoided ? 'We’ve cancelled the unpaid invoice, so you won’t be charged for it. ' : ''}Your API keys keep working on the Free plan. If you’ve already used more than its monthly allowance this month, requests start again on the 1st. You can upgrade again from your dashboard at any time.`
     ],
     [{ label: 'Plan', value: levelName('free') }],
     { label: 'Go to your dashboard', url: `${BILLING_SITE_URL}/dashboard` }
