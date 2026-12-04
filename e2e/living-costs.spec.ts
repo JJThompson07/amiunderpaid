@@ -179,6 +179,16 @@ test.describe('Living costs', () => {
     await expect(page.getByTestId('living-costs-pension-method')).toHaveValue('relief_at_source');
   });
 
+  test('the privacy policy names the remembered student loan and pension choices', async ({
+    page
+  }) => {
+    await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+    await page.goto('/privacy-policy');
+    await expect(page.locator('body')).toContainText(
+      'your student loan plan and pension percentage and type on the living costs breakdown'
+    );
+  });
+
   test('a USA page has no Living costs section', async ({ page }) => {
     await openResults(page, '/salary/software-engineer/usa/texas', null);
     await expect(page.locator('h1').first()).toBeVisible();

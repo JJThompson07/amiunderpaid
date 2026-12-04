@@ -22,7 +22,7 @@
 
 ## 5. Privacy
 
-- [ ] 5.1 `i18n/locales/{en-GB,en-US}/privacy-policy.json`: in the "Some features store what you choose" paragraph, list the pension percentage and method next to the student loan plan. Verify that `/privacy-policy` shows it in both locales (an existing privacy e2e or a quick check under `pnpm dev`).
+- [x] 5.1 `i18n/locales/{en-GB,en-US}/privacy-policy.json`: in the "Some features store what you choose" paragraph, list the pension percentage and method next to the student loan plan. Verify that `/privacy-policy` shows it in both locales (an existing privacy e2e or a quick check under `pnpm dev`).
 
 ## 6. Gate
 

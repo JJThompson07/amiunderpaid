@@ -71,7 +71,7 @@
       "1": "When you first visit, we ask whether you accept analytics. Until you accept, Google Analytics is not loaded: no analytics cookies are set, no analytics requests are made and your visit is not counted.",
       "2": "If you accept, Google Analytics sets its cookies (named _ga and _ga_<id>, kept for up to two years), and we keep a small note in your browser's storage of the last day your visit was counted, so it is counted once a day.",
       "3": "Either way, a cookie named analytics_consent remembers your choice for one year. To change your choice, clear this site's cookies in your browser and you will be asked again.",
-      "4": "Some features store what you choose in your browser, because you asked them to: your student loan plan on the living costs breakdown, a note that you dismissed an offer (cleared when you close the tab), and, if you sign in, your sign-in session. These are not used for tracking."
+      "4": "Some features store what you choose in your browser, because you asked them to: your student loan plan and pension percentage and type on the living costs breakdown, a note that you dismissed an offer (cleared when you close the tab), and, if you sign in, your sign-in session. These are not used for tracking."
     }
   },
   "developers": {
