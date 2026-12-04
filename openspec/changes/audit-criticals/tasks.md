@@ -143,7 +143,8 @@
   - the same on the developer host.
   - Never click Accept (CODE_STANDARDS §10).
 - [x] 8.6 Add `privacy-policy` to `BMR_ALLOWLIST` in `shared/utils/hostRouting.ts` and a footer link in `app/layouts/developer.vue` (i18n key under `developers.*`). Update `shared/utils/tests/hostRouting.spec.ts` (benchmarkmyrole `/privacy-policy` is not redirected) and the `vercel.json`/build-output route test if routes are generated from the allowlist.
-- [ ] 8.7 Rewrite the privacy copy to the `privacy-disclosures` spec in both `i18n/locales/en-GB/` and `en-US/`. Show the user the full wording diff and get approval before merge (human gate).
+- [x] 8.7 Rewrite the privacy copy to the `privacy-disclosures` spec in both `i18n/locales/en-GB/` and `en-US/`. Show the user the full wording diff and get approval before merge (human gate).
+  - **Approved by the user, 2026-12-04.**
   - **Policy (`privacy-policy.json`):**
     - collection (anonymous search records, visit counts after consent, developer accounts);
     - sources and processors (the full list);
