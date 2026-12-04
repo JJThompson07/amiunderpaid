@@ -1,4 +1,9 @@
-import { calculateTakeHome, personalAllowanceFor, TAX_YEARS } from '../takeHomePay';
+import {
+  calculateTakeHome,
+  PENSION_METHODS,
+  personalAllowanceFor,
+  TAX_YEARS
+} from '../takeHomePay';
 import { describe, expect, it } from 'vitest';
 
 // Expected values are worked by hand from the gov.uk 2026-27 rates in TAX_YEARS
@@ -148,8 +153,9 @@ describe('calculateTakeHome: student loans', () => {
 
 describe('calculateTakeHome: pension and edge inputs', () => {
   it('takes a net-pay pension before income tax but not before NI', () => {
-    const result = calculateTakeHome({ gross: 30000, pensionPct: 5 });
+    const result = calculateTakeHome({ gross: 30000, pensionPct: 5, pensionMethod: 'net_pay' });
     expect(result).toMatchObject({
+      pensionMethod: 'net_pay',
       pension: 1500,
       incomeTax: 3186,
       nationalInsurance: 1394.4,
@@ -158,7 +164,10 @@ describe('calculateTakeHome: pension and edge inputs', () => {
   });
 
   it('a pension lowers the income used for the allowance taper', () => {
-    expect(calculateTakeHome({ gross: 104000, pensionPct: 5 }).personalAllowance).toBe(12570);
+    expect(
+      calculateTakeHome({ gross: 104000, pensionPct: 5, pensionMethod: 'net_pay' })
+        .personalAllowance
+    ).toBe(12570);
     expect(calculateTakeHome({ gross: 104000 }).personalAllowance).toBe(10570);
   });
 
@@ -181,5 +190,133 @@ describe('calculateTakeHome: pension and edge inputs', () => {
     for (const url of Object.values(RATES.source)) {
       expect(url).toMatch(/^https:\/\/www\.gov\.uk\//);
     }
+  });
+});
+
+// openspec pension-in-take-home: the user's own payslip (£65k, Plan 1, 5% salary sacrifice) is
+// £3,603 a month; the other two methods are worked by hand from the same rates
+describe('calculateTakeHome: pension methods', () => {
+  const PAYSLIP = { gross: 65000, studentLoans: ['plan1' as const], pensionPct: 5 };
+
+  it('salary sacrifice lowers the pay for tax, NI and student loans', () => {
+    const result = calculateTakeHome({ ...PAYSLIP, pensionMethod: 'salary_sacrifice' });
+    expect(result).toMatchObject({
+      gross: 65000,
+      pensionMethod: 'salary_sacrifice',
+      incomeTax: 12132,
+      nationalInsurance: 3245.6,
+      studentLoan: 3136.5,
+      pension: 3250,
+      pensionContribution: 3250,
+      pensionReliefClaimable: 0,
+      net: 43235.9
+    });
+    expect(Math.round(result.netMonthly)).toBe(3603);
+  });
+
+  it('defaults to salary sacrifice', () => {
+    expect(calculateTakeHome(PAYSLIP)).toEqual(
+      calculateTakeHome({ ...PAYSLIP, pensionMethod: 'salary_sacrifice' })
+    );
+  });
+
+  it('net pay lowers income tax only', () => {
+    const result = calculateTakeHome({ ...PAYSLIP, pensionMethod: 'net_pay' });
+    const none = calculateTakeHome({ ...PAYSLIP, pensionPct: 0 });
+    expect(result).toMatchObject({ incomeTax: 12132, pension: 3250, pensionReliefClaimable: 0 });
+    expect(result.nationalInsurance).toBe(none.nationalInsurance);
+    expect(result.studentLoan).toBe(none.studentLoan);
+    expect(Math.round(result.netMonthly)).toBe(3573);
+  });
+
+  it('relief at source takes 80% from pay after tax and reports the relief to claim', () => {
+    const result = calculateTakeHome({ ...PAYSLIP, pensionMethod: 'relief_at_source' });
+    expect(result).toMatchObject({
+      incomeTax: 13432,
+      nationalInsurance: 3310.6,
+      studentLoan: 3429,
+      pension: 2600,
+      pensionContribution: 3250,
+      // 40% relief on £3,250 is £1,300, of which £650 was given at source
+      pensionReliefClaimable: 650,
+      net: 42228.4
+    });
+    expect(Math.round(result.netMonthly)).toBe(3519);
+  });
+
+  it('a basic-rate taxpayer has no relief to claim', () => {
+    expect(
+      calculateTakeHome({ gross: 30000, pensionPct: 5, pensionMethod: 'relief_at_source' })
+        .pensionReliefClaimable
+    ).toBe(0);
+  });
+
+  it('a Scottish higher-rate taxpayer claims 22% on top of the 20% at source', () => {
+    // £60,000 is £47,430 taxable, well inside the 42% band (from £31,092 of taxable income), so
+    // the whole £3,000 contribution gets 42%: 22% more than the 20% given at source = £660
+    const result = calculateTakeHome({
+      gross: 60000,
+      taxRegion: 'scotland',
+      pensionPct: 5,
+      pensionMethod: 'relief_at_source'
+    });
+    expect(result.pensionReliefClaimable).toBe(660);
+  });
+
+  it('relief at source in the taper also claims the allowance it gives back', () => {
+    // £110,000 at 10%: £11,000 gross takes adjusted net income to £99,000, giving back £5,000 of
+    // allowance; 40% on £16,000 = £6,400 saved, less £2,200 given at source
+    expect(
+      calculateTakeHome({ gross: 110000, pensionPct: 10, pensionMethod: 'relief_at_source' })
+        .pensionReliefClaimable
+    ).toBe(4200);
+  });
+
+  it('salary sacrifice in Scotland uses the Scottish bands on the reduced pay', () => {
+    const result = calculateTakeHome({
+      gross: 45000,
+      taxRegion: 'scotland',
+      pensionPct: 10,
+      pensionMethod: 'salary_sacrifice'
+    });
+    expect(result.incomeTax).toBe(
+      calculateTakeHome({ gross: 40500, taxRegion: 'scotland' }).incomeTax
+    );
+  });
+
+  it('salary sacrifice in the taper gives back the allowance', () => {
+    expect(
+      calculateTakeHome({ gross: 110000, pensionPct: 10, pensionMethod: 'salary_sacrifice' })
+        .personalAllowance
+    ).toBe(12570);
+  });
+
+  it.each(PENSION_METHODS)('%s: no pension gives the same figures as none at all', (method) => {
+    const none = calculateTakeHome({ gross: 65000, studentLoans: ['plan1'] });
+    expect(
+      calculateTakeHome({
+        gross: 65000,
+        studentLoans: ['plan1'],
+        pensionPct: 0,
+        pensionMethod: method
+      })
+    ).toEqual({ ...none, pensionMethod: method });
+  });
+
+  it.each(PENSION_METHODS)('%s: the deductions add up to net', (method) => {
+    const r = calculateTakeHome({ ...PAYSLIP, pensionMethod: method });
+    expect(r.gross - r.incomeTax - r.nationalInsurance - r.studentLoan - r.pension).toBeCloseTo(
+      r.net,
+      2
+    );
+  });
+
+  it.each([
+    [150, 65000],
+    [Number.NaN, 0]
+  ])('clamps a %s%% pension to %s', (pct, contribution) => {
+    expect(calculateTakeHome({ gross: 65000, pensionPct: pct }).pensionContribution).toBe(
+      contribution
+    );
   });
 });

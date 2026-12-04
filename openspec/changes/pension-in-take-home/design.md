@@ -30,7 +30,12 @@ _Alternative considered:_ a separate `salarySacrifice` boolean. Rejected because
 
 `pensionReliefClaimable = max(0, incomeTax(full gross) − incomeTax(net pay with the same C) − 0.2 × C)`, rounded to pennies, for relief at source only. Full relief through self assessment extends the bands by the gross contribution and lowers adjusted net income. That gives the same tax as deducting C before tax, which net pay already models, so no second band algorithm is needed. The `max(0, …)` covers basic-rate taxpayers and Scottish starter-rate taxpayers, who keep the full 20% anyway.
 
-Pre-flight (task 1.1): confirm on gov.uk that a Scottish taxpayer's relief-at-source claim works out to the net-pay tax figure (relief at their marginal Scottish rate). If it doesn't, this decision changes before any code is written.
+Pre-flight (task 1.1, checked 2026-12-04):
+
+- Relief above 20% is given at the marginal rate, up to the income taxed at each rate. Rest of UK: "20% up to the amount of any income you have paid 40% tax on", "25% … 45%". Scotland: 1% (21%), 22% (42%), 25% (45%), 28% (48%). A Scottish starter-rate (19%) taxpayer keeps the full 20% ("You do not need to pay the difference"). Sources: https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief and https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm044220.
+- Adjusted net income takes off the grossed-up relief-at-source contribution: "take off the 'grossed-up' amount - what you paid plus the basic rate of tax". So the taper uses gross − C, which is what the net-pay calculation already does. Source: https://www.gov.uk/guidance/adjusted-net-income.
+- Student loan deductions use "the same gross pay amount that you would use to work out your employer's secondary Class 1 National Insurance contributions" (https://www.gov.uk/guidance/special-rules-for-student-loans), and salary sacrifice "may reduce the cash earnings on which National Insurance contributions are charged" (https://www.gov.uk/guidance/salary-sacrifice-and-the-effects-on-paye). So salary sacrifice lowers the student loan base too, as D1's table has it.
+- The formula is applied to the total, not band by band, so it also captures relief from the taper. A band-by-band version would miss it: at £110k it would give 0.3 × C where the real saving is 0.4 × C. The one place the total can differ from gov.uk's per-rate wording is a contribution that crosses the 3,967-wide Scottish starter band. There, the 1% shortfall on the starter slice offsets a little of the relief above it. That only happens at incomes where the higher-rate relief is 0 anyway, so the `max(0, …)` gives the same answer.
 
 `marginalRate` is still worked out from `net`, so for relief at source it excludes the claimable relief. That's consistent with the payslip framing.
 
@@ -46,7 +51,7 @@ Add `pensionPct: Ref<number>` and `pensionMethod: Ref<PensionMethod>`, each with
 
 ## Risks / Trade-offs
 
-- [The default flips from net pay to salary sacrifice inside a shared utility] → No caller passes a pension today (checked: `useLivingCosts.ts`, `benchmark.ts`, `economics.ts`), and the existing spec tests run with no pension and must stay green.
+- [The default flips from net pay to salary sacrifice inside a shared utility] → No caller passes a pension today (checked 2026-12-04, task 1.2: `grep -rn pensionPct app server shared` finds only `takeHomePay.ts` itself), and the existing spec tests run with no pension and must stay green.
 - [Salary sacrifice under a real scheme can't take pay below the minimum wage, and from April 2029 NI relief is capped at £2,000] → Out of scope for 2026–27. The cap goes in a later tax year's rate table.
 - [A percentage of total gross isn't how qualifying-earnings schemes work] → The card's label says "% of salary". Qualifying earnings is a named non-goal.
 

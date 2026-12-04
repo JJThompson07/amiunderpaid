@@ -6,14 +6,23 @@
  * Every rate is from gov.uk (task 1.4), with each figure's page in `source`. Annual figures only.
  *
  * Out of scope: marriage allowance, blind person's allowance, tax codes other than the standard
- * allowance, and salary sacrifice. The pension is a "net pay" arrangement: taken before income
- * tax (so it also lowers adjusted net income for the allowance taper) but not before National
- * Insurance or student loans, which gov.uk bases on pay "before tax and other deductions".
+ * allowance, employer pension contributions and qualifying-earnings pension bases.
+ *
+ * Employee pensions (openspec pension-in-take-home, design D1/D2) are a percentage of gross,
+ * applied by one of three methods:
+ * - salary sacrifice (the default): pay is reduced before income tax, NI and student loans, which
+ *   gov.uk bases on the same pay as employer NI;
+ * - net pay: taken before income tax (so it also lowers adjusted net income for the taper) but not
+ *   before NI or student loans;
+ * - relief at source: taken from pay after tax at 80%, the provider adding 20%. Relief above 20%
+ *   is claimed through Self Assessment, so it's reported but not in take-home.
  */
 
 export type TaxRegion = 'rUK' | 'scotland';
 export type StudentLoanPlan = 'plan1' | 'plan2' | 'plan4' | 'plan5' | 'postgraduate';
 export type TaxYear = '2026-27';
+export const PENSION_METHODS = ['salary_sacrifice', 'net_pay', 'relief_at_source'] as const;
+export type PensionMethod = (typeof PENSION_METHODS)[number];
 
 type Band = { name: string; rate: number; upTo: number };
 
@@ -72,8 +81,10 @@ export type TakeHomeInput = {
   taxYear?: TaxYear;
   taxRegion?: TaxRegion;
   studentLoans?: StudentLoanPlan[];
-  /** Employee pension contribution as a percentage of gross (e.g. 5 for 5%). */
+  /** Employee pension contribution as a percentage of gross (e.g. 5 for 5%), clamped to 0–100. */
   pensionPct?: number;
+  /** How the pension is taken; salary sacrifice when not given. */
+  pensionMethod?: PensionMethod;
 };
 
 export type TaxBandBreakdown = { name: string; rate: number; taxable: number; tax: number };
@@ -86,7 +97,13 @@ export type TakeHome = {
   incomeTax: number;
   nationalInsurance: number;
   studentLoan: number;
+  pensionMethod: PensionMethod;
+  /** Taken from pay: the full contribution, or 80% of it for relief at source. */
   pension: number;
+  /** Paid into the pension, including relief added at source. */
+  pensionContribution: number;
+  /** Relief at source only: yearly relief above 20% claimable through Self Assessment. */
+  pensionReliefClaimable: number;
   net: number;
   netMonthly: number;
   /** Share of the next £100 of gross lost to tax, NI, loans and pension (0.6 in the taper). */
@@ -138,24 +155,55 @@ const studentLoanRepayment = (
 
 type Deductions = Omit<TakeHome, 'marginalRate' | 'netMonthly' | 'taxYear' | 'taxRegion'>;
 
+/** Basic-rate relief a relief-at-source provider adds; payroll takes the rest of the contribution. */
+const RELIEF_AT_SOURCE_RATE = 0.2;
+
+const incomeTaxOn = (adjustedNet: number, region: TaxRegion, rates: TaxYearRates) => {
+  const personalAllowance = personalAllowanceFor(adjustedNet, rates);
+  const bands = incomeTaxBands(over(adjustedNet, personalAllowance), rates.bands[region]);
+  return { personalAllowance, bands, tax: bands.reduce((sum, band) => sum + band.tax, 0) };
+};
+
 const deductions = (input: Required<TakeHomeInput>): Deductions => {
   const rates = TAX_YEARS[input.taxYear];
   const gross = Math.max(0, input.gross);
-  const pension = (gross * Math.max(0, input.pensionPct)) / 100;
-  const adjustedNet = gross - pension;
-  const personalAllowance = personalAllowanceFor(adjustedNet, rates);
-  const bands = incomeTaxBands(over(adjustedNet, personalAllowance), rates.bands[input.taxRegion]);
-  const incomeTax = bands.reduce((sum, band) => sum + band.tax, 0);
-  const ni = nationalInsurance(gross, rates.ni);
-  const loans = studentLoanRepayment(gross, input.studentLoans, rates.studentLoans);
+  const contribution = (gross * Math.min(100, Math.max(0, input.pensionPct))) / 100;
+  const method = input.pensionMethod;
+  // design D1: the pay each deduction is worked out on, and what leaves the payslip
+  const taxablePay = method === 'relief_at_source' ? gross : gross - contribution;
+  const niPay = method === 'salary_sacrifice' ? gross - contribution : gross;
+  const fromPay =
+    method === 'relief_at_source' ? contribution * (1 - RELIEF_AT_SOURCE_RATE) : contribution;
+
+  const {
+    personalAllowance,
+    bands,
+    tax: incomeTax
+  } = incomeTaxOn(taxablePay, input.taxRegion, rates);
+  const ni = nationalInsurance(niPay, rates.ni);
+  const loans = studentLoanRepayment(niPay, input.studentLoans, rates.studentLoans);
+  // design D2: full relief through Self Assessment gives the net-pay tax (bands extended and
+  // adjusted net income lowered by the gross contribution); 20% of that was given at source
+  const reliefClaimable =
+    method === 'relief_at_source'
+      ? Math.max(
+          0,
+          incomeTax -
+            incomeTaxOn(gross - contribution, input.taxRegion, rates).tax -
+            contribution * RELIEF_AT_SOURCE_RATE
+        )
+      : 0;
   return {
     gross: pennies(gross),
     personalAllowance,
     incomeTax: pennies(incomeTax),
     nationalInsurance: pennies(ni),
     studentLoan: pennies(loans),
-    pension: pennies(pension),
-    net: pennies(gross - incomeTax - ni - loans - pension),
+    pensionMethod: method,
+    pension: pennies(fromPay),
+    pensionContribution: pennies(contribution),
+    pensionReliefClaimable: pennies(reliefClaimable),
+    net: pennies(gross - incomeTax - ni - loans - fromPay),
     bands
   };
 };
@@ -163,12 +211,14 @@ const deductions = (input: Required<TakeHomeInput>): Deductions => {
 const MARGINAL_STEP = 100;
 
 export const calculateTakeHome = (input: TakeHomeInput): TakeHome => {
+  const pensionPct = input.pensionPct ?? 0;
   const full: Required<TakeHomeInput> = {
     gross: Number.isFinite(input.gross) ? input.gross : 0,
     taxYear: input.taxYear ?? CURRENT_TAX_YEAR,
     taxRegion: input.taxRegion ?? 'rUK',
     studentLoans: [...new Set(input.studentLoans ?? [])],
-    pensionPct: input.pensionPct ?? 0
+    pensionPct: Number.isFinite(pensionPct) ? pensionPct : 0,
+    pensionMethod: input.pensionMethod ?? 'salary_sacrifice'
   };
   const result = deductions(full);
   const next = deductions({ ...full, gross: result.gross + MARGINAL_STEP });
