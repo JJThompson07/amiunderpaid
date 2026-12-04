@@ -31,11 +31,23 @@
               </option>
             </select>
           </label>
+          <label v-else-if="field === 'pension_method'" class="block">
+            <span :class="LABEL">{{ $t('developers.playground.fields.pension_method') }}</span>
+            <select v-model="values.pension_method" :class="FIELD">
+              <option value="">{{ $t('developers.playground.pension-methods.default') }}</option>
+              <option value="net_pay">
+                {{ $t('developers.playground.pension-methods.net_pay') }}
+              </option>
+              <option value="relief_at_source">
+                {{ $t('developers.playground.pension-methods.relief_at_source') }}
+              </option>
+            </select>
+          </label>
           <label v-else class="block">
             <span :class="LABEL">{{ $t(`developers.playground.fields.${field}`) }}</span>
             <input
               v-model="values[field]"
-              :inputmode="field === 'salary' ? 'numeric' : undefined"
+              :inputmode="INPUT_MODES[field]"
               :placeholder="$t(`developers.playground.placeholders.${field}`)"
               :class="FIELD" />
           </label>
@@ -69,13 +81,36 @@ const { t } = useI18n();
 useHead({ title: () => t('developers.meta.pages.playground') });
 
 type Field =
-  'role' | 'soc' | 'location' | 'salary' | 'student_loan' | 'tax_region' | 'strict' | 'q';
+  | 'role'
+  | 'soc'
+  | 'location'
+  | 'salary'
+  | 'student_loan'
+  | 'tax_region'
+  | 'pension'
+  | 'pension_method'
+  | 'strict'
+  | 'q';
 
 const ENDPOINTS: PlaygroundEndpoint[] = ['benchmark', 'roles/search', 'geo/economics'];
 const FIELDS: Record<PlaygroundEndpoint, Field[]> = {
-  benchmark: ['role', 'soc', 'location', 'salary', 'student_loan', 'tax_region', 'strict'],
+  benchmark: [
+    'role',
+    'soc',
+    'location',
+    'salary',
+    'student_loan',
+    'tax_region',
+    'pension',
+    'pension_method',
+    'strict'
+  ],
   'roles/search': ['q'],
   'geo/economics': ['location']
+};
+const INPUT_MODES: Partial<Record<Field, 'numeric' | 'decimal'>> = {
+  salary: 'numeric',
+  pension: 'decimal'
 };
 const LABEL = 'text-xs font-bold tracking-wider uppercase text-slate-500';
 const FIELD = 'w-full px-3 py-2 mt-1 text-sm bg-white border rounded-lg border-slate-200';
@@ -83,7 +118,9 @@ const FIELD = 'w-full px-3 py-2 mt-1 text-sm bg-white border rounded-lg border-s
 const { errorMessage, runPlayground, user } = useDeveloperAccount();
 const verified = ref(user.value?.emailVerified === true);
 const endpoint = ref<PlaygroundEndpoint>('benchmark');
-const values = reactive<Record<string, string>>({});
+// The selects' "default" options have value '': starting undefined would match no option and show
+// a blank select. params() still drops the empty values.
+const values = reactive<Record<string, string>>({ tax_region: '', pension_method: '' });
 const strict = ref(false);
 const running = ref(false);
 const response = ref('');

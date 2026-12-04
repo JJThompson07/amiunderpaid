@@ -2,12 +2,19 @@
 // D3): take-home, rent share and house-price-to-earnings at the visitor's own salary. The salary
 // only exists on the client (`?compare`, which ISR ignores), so these figures are rendered inside
 // <ClientOnly>; the path-only figures come straight from the engine's economics block.
-import type { ComputedRef, Ref } from 'vue';
-import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
-import type { StudentLoanPlan, TakeHome, TaxRegion } from '~~/shared/utils/takeHomePay';
+import type { ComputedRef, Ref, WritableComputedRef } from 'vue';
+import { calculateTakeHome, PENSION_METHODS } from '~~/shared/utils/takeHomePay';
+import type {
+  PensionMethod,
+  StudentLoanPlan,
+  TakeHome,
+  TaxRegion
+} from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 
 export const STUDENT_LOAN_STORAGE_KEY = 'living_costs_student_loan';
+export const PENSION_PCT_STORAGE_KEY = 'living_costs_pension_pct';
+export const PENSION_METHOD_STORAGE_KEY = 'living_costs_pension_method';
 export const STUDENT_LOAN_OPTIONS = [
   'none',
   'plan1',
@@ -21,6 +28,9 @@ export type StudentLoanOption = (typeof STUDENT_LOAN_OPTIONS)[number];
 export type UseLivingCostsReturn = {
   taxRegion: ComputedRef<TaxRegion>;
   studentLoan: Ref<StudentLoanOption>;
+  /** Employee pension as a % of salary; anything set is clamped to 0–100. */
+  pensionPct: WritableComputedRef<number>;
+  pensionMethod: Ref<PensionMethod>;
   /** Null without a salary. */
   userTakeHome: ComputedRef<TakeHome | null>;
   /** Area average monthly rent ÷ the visitor's monthly take-home. */
@@ -32,23 +42,52 @@ export type UseLivingCostsReturn = {
 const isOption = (value: unknown): value is StudentLoanOption =>
   STUDENT_LOAN_OPTIONS.includes(value as StudentLoanOption);
 
-// Storage can be missing (SSR), blocked or throw (private mode): the selector then just starts at
-// "none" and isn't remembered
-const loadStudentLoan = (): StudentLoanOption => {
+const isPensionMethod = (value: unknown): value is PensionMethod =>
+  PENSION_METHODS.includes(value as PensionMethod);
+
+/** A pension percentage from 0 to 100; anything else (empty input, text, NaN) is 0. */
+export const clampPensionPct = (value: unknown): number => {
+  // Number(), not parseFloat: '5abc' is not a percentage (and matches loadPensionPct)
+  const pct =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  return Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
+};
+
+// Storage can be missing (SSR), blocked or throw (private mode): each choice then just starts at
+// its default and isn't remembered
+const load = (key: string): string | null => {
   try {
-    const stored = window.localStorage.getItem(STUDENT_LOAN_STORAGE_KEY);
-    return isOption(stored) ? stored : 'none';
+    return window.localStorage.getItem(key);
   } catch {
-    return 'none';
+    return null;
   }
 };
 
-const saveStudentLoan = (value: StudentLoanOption): void => {
+const save = (key: string, value: string): void => {
   try {
-    window.localStorage.setItem(STUDENT_LOAN_STORAGE_KEY, value);
+    window.localStorage.setItem(key, value);
   } catch {
     // not remembered; the figures are still right for this visit
   }
+};
+
+const loadStudentLoan = (): StudentLoanOption => {
+  const stored = load(STUDENT_LOAN_STORAGE_KEY);
+  return isOption(stored) ? stored : 'none';
+};
+
+const loadPensionPct = (): number => {
+  const stored = Number(load(PENSION_PCT_STORAGE_KEY) ?? '');
+  return Number.isFinite(stored) && stored >= 0 && stored <= 100 ? stored : 0;
+};
+
+const loadPensionMethod = (): PensionMethod => {
+  const stored = load(PENSION_METHOD_STORAGE_KEY);
+  return isPensionMethod(stored) ? stored : 'salary_sacrifice';
 };
 
 // UK-only section: fixed en-GB formatting, so the server and client render the same text
@@ -99,7 +138,19 @@ export const useLivingCosts = (
   userSalary: Ref<number>
 ): UseLivingCostsReturn => {
   const studentLoan = ref<StudentLoanOption>(loadStudentLoan());
-  watch(studentLoan, saveStudentLoan);
+  watch(studentLoan, (value) => save(STUDENT_LOAN_STORAGE_KEY, value));
+
+  const storedPensionPct = ref(loadPensionPct());
+  const pensionPct = computed<number>({
+    get: () => storedPensionPct.value,
+    set: (value) => {
+      storedPensionPct.value = clampPensionPct(value);
+    }
+  });
+  watch(storedPensionPct, (value) => save(PENSION_PCT_STORAGE_KEY, String(value)));
+
+  const pensionMethod = ref<PensionMethod>(loadPensionMethod());
+  watch(pensionMethod, (value) => save(PENSION_METHOD_STORAGE_KEY, value));
 
   const taxRegion = computed<TaxRegion>(() => economics.value?.taxRegion ?? 'rUK');
 
@@ -109,7 +160,13 @@ export const useLivingCosts = (
       return null;
     }
     const plans: StudentLoanPlan[] = studentLoan.value === 'none' ? [] : [studentLoan.value];
-    return calculateTakeHome({ gross, taxRegion: taxRegion.value, studentLoans: plans });
+    return calculateTakeHome({
+      gross,
+      taxRegion: taxRegion.value,
+      studentLoans: plans,
+      pensionPct: storedPensionPct.value,
+      pensionMethod: pensionMethod.value
+    });
   });
 
   const userRentShare = computed<number | null>(() => {
@@ -124,5 +181,13 @@ export const useLivingCosts = (
     return price && Number.isFinite(salary) && salary > 0 ? round(price.average / salary, 2) : null;
   });
 
-  return { taxRegion, studentLoan, userTakeHome, userRentShare, userHousePriceToEarnings };
+  return {
+    taxRegion,
+    studentLoan,
+    pensionPct,
+    pensionMethod,
+    userTakeHome,
+    userRentShare,
+    userHousePriceToEarnings
+  };
 };

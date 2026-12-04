@@ -95,6 +95,27 @@
               "type": "string",
               "enum": ["ruk", "scotland"]
             }
+          },
+          {
+            "name": "pension",
+            "in": "query",
+            "description": "Employee pension contribution as a percentage of gross salary, for take-home pay.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "example": 5
+          },
+          {
+            "name": "pension_method",
+            "in": "query",
+            "description": "How the pension is taken: salary sacrifice (before tax, National Insurance and student loans), net pay (before income tax only) or relief at source (from pay after tax at 80%, the provider adding basic-rate relief). Defaults to `salary_sacrifice`. Has no effect without `pension`.",
+            "schema": {
+              "type": "string",
+              "enum": ["salary_sacrifice", "net_pay", "relief_at_source"],
+              "default": "salary_sacrifice"
+            }
           }
         ],
         "responses": {
@@ -196,7 +217,10 @@
                       "incomeTax": 8232,
                       "nationalInsurance": 3050.6,
                       "studentLoan": 0,
+                      "pensionMethod": "salary_sacrifice",
                       "pension": 0,
+                      "pensionContribution": 0,
+                      "pensionReliefClaimable": 0,
                       "net": 40717.4,
                       "netMonthly": 3393.12,
                       "marginalRate": 0.42,
@@ -1051,8 +1075,21 @@
           "studentLoan": {
             "type": "number"
           },
+          "pensionMethod": {
+            "type": "string",
+            "enum": ["salary_sacrifice", "net_pay", "relief_at_source"]
+          },
           "pension": {
-            "type": "number"
+            "type": "number",
+            "description": "Taken from pay: the full contribution, or 80% of it for relief at source."
+          },
+          "pensionContribution": {
+            "type": "number",
+            "description": "Paid into the pension, including relief added at source."
+          },
+          "pensionReliefClaimable": {
+            "type": "number",
+            "description": "Relief at source only: yearly relief above 20% claimable through Self Assessment. Not included in net."
           },
           "net": {
             "type": "number"
@@ -1093,7 +1130,10 @@
           "incomeTax",
           "nationalInsurance",
           "studentLoan",
+          "pensionMethod",
           "pension",
+          "pensionContribution",
+          "pensionReliefClaimable",
           "net",
           "netMonthly",
           "marginalRate",

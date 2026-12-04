@@ -5,10 +5,13 @@ import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 
 import {
+  clampPensionPct,
   comparePayToPrices,
   formatGbp,
   formatMonth,
   formatShare,
+  PENSION_METHOD_STORAGE_KEY,
+  PENSION_PCT_STORAGE_KEY,
   STUDENT_LOAN_STORAGE_KEY,
   useLivingCosts
 } from '../useLivingCosts';
@@ -58,6 +61,11 @@ describe('useLivingCosts', () => {
   beforeEach(() => {
     store.clear();
     vi.clearAllMocks();
+    // a test that makes storage throw on every call must not leak into the next
+    storage.getItem.mockImplementation((key: string) => store.get(key) ?? null);
+    storage.setItem.mockImplementation((key: string, value: string) => {
+      store.set(key, value);
+    });
   });
 
   afterEach(() => {
@@ -142,6 +150,84 @@ describe('useLivingCosts', () => {
     costs.studentLoan.value = 'plan1';
     await nextTick();
     expect(costs.userTakeHome.value?.studentLoan).toBeGreaterThan(0);
+  });
+
+  describe('pension', () => {
+    it('starts at no pension and salary sacrifice', () => {
+      const costs = mount(ref(economicsFor()), ref(65000));
+      expect(costs.pensionPct.value).toBe(0);
+      expect(costs.pensionMethod.value).toBe('salary_sacrifice');
+      expect(costs.userTakeHome.value?.pension).toBe(0);
+    });
+
+    it("applies the pension to the visitor's take-home and rent share, and remembers it", async () => {
+      const costs = mount(ref(economicsFor()), ref(65000));
+      costs.studentLoan.value = 'plan1';
+      costs.pensionPct.value = 5;
+      await nextTick();
+
+      // the payslip in the spec: £65k, Plan 1, 5% salary sacrifice = £3,603 a month
+      expect(Math.round(costs.userTakeHome.value!.netMonthly)).toBe(3603);
+      expect(costs.userRentShare.value).toBe(
+        Math.round((1300 / costs.userTakeHome.value!.netMonthly) * 1000) / 1000
+      );
+      expect(store.get(PENSION_PCT_STORAGE_KEY)).toBe('5');
+
+      costs.pensionMethod.value = 'relief_at_source';
+      await nextTick();
+      expect(costs.userTakeHome.value?.pensionReliefClaimable).toBe(650);
+      expect(store.get(PENSION_METHOD_STORAGE_KEY)).toBe('relief_at_source');
+
+      const next = mount(ref(economicsFor()), ref(65000));
+      expect(next.pensionPct.value).toBe(5);
+      expect(next.pensionMethod.value).toBe('relief_at_source');
+    });
+
+    it.each([
+      [150, 100],
+      [-2, 0],
+      ['', 0],
+      ['abc', 0],
+      ['7.5', 7.5]
+    ])('clamps %j to %s when set', (input, expected) => {
+      const costs = mount(ref(economicsFor()), ref(65000));
+      costs.pensionPct.value = input as number;
+      expect(costs.pensionPct.value).toBe(expected);
+    });
+
+    it.each(['150', '-1', 'abc'])('ignores a stored percentage of %j', (stored) => {
+      store.set(PENSION_PCT_STORAGE_KEY, stored);
+      expect(mount(ref(economicsFor()), ref(65000)).pensionPct.value).toBe(0);
+    });
+
+    it('ignores an unknown stored method', () => {
+      store.set(PENSION_METHOD_STORAGE_KEY, 'cash');
+      expect(mount(ref(economicsFor()), ref(65000)).pensionMethod.value).toBe('salary_sacrifice');
+    });
+
+    it('still works when storage throws', async () => {
+      storage.getItem.mockImplementation(() => {
+        throw new Error('SecurityError');
+      });
+      storage.setItem.mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+      const costs = mount(ref(economicsFor()), ref(65000));
+      expect(costs.pensionPct.value).toBe(0);
+      costs.pensionPct.value = 5;
+      costs.pensionMethod.value = 'net_pay';
+      await nextTick();
+      expect(costs.userTakeHome.value?.pension).toBe(3250);
+    });
+
+    it('clampPensionPct accepts numbers and numeric text only', () => {
+      expect(clampPensionPct(5)).toBe(5);
+      expect(clampPensionPct('12')).toBe(12);
+      expect(clampPensionPct(Number.NaN)).toBe(0);
+      expect(clampPensionPct(undefined)).toBe(0);
+      expect(clampPensionPct('5abc')).toBe(0);
+      expect(clampPensionPct('  ')).toBe(0);
+    });
   });
 
   describe('formatting', () => {

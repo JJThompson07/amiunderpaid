@@ -169,6 +169,8 @@
       "salary": "Salary (optional)",
       "student_loan": "Student loans (optional)",
       "tax_region": "Tax region (optional)",
+      "pension": "Pension % (optional)",
+      "pension_method": "Pension type",
       "strict": "Strict role matching",
       "q": "Search",
       "default": "From the location"
@@ -179,6 +181,7 @@
       "location": "Manchester or M1",
       "salary": "45000",
       "student_loan": "plan2,postgraduate",
+      "pension": "5",
       "q": "nurse"
     },
     "run": "Run request",
@@ -188,6 +191,11 @@
     "tax-regions": {
       "ruk": "England, Wales and Northern Ireland",
       "scotland": "Scotland"
+    },
+    "pension-methods": {
+      "default": "Salary sacrifice (default)",
+      "net_pay": "Net pay",
+      "relief_at_source": "Relief at source"
     }
   },
   "docs": {

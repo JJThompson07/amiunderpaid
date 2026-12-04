@@ -75,11 +75,12 @@ const mockRoutes = async (
 };
 
 const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate((target) => {
+  // returns the push so evaluate waits for the navigation to finish
+  await page.evaluate(async (target) => {
     const nuxtRoot = document.querySelector('#__nuxt');
     // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
     const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    router?.push(target);
+    await router?.push(target);
   }, path);
 };
 
@@ -140,6 +141,66 @@ test.describe('Living costs', () => {
       'Scottish income tax bands'
     );
     await expect(page.getByTestId('living-costs-rent-yours')).toBeVisible();
+  });
+
+  test("a pension changes the visitor's take-home, and the choice carries to the next page", async ({
+    page
+  }) => {
+    // openspec pension-in-take-home: the user's payslip, £65k, Plan 1, 5% salary sacrifice
+    await openResults(
+      page,
+      '/salary/software-engineer/uk/manchester?compare=65000',
+      economics('rUK', 'Manchester')
+    );
+    const yours = page.getByTestId('living-costs-take-home-yours');
+    const method = page.getByTestId('living-costs-pension-method');
+    await expect(method).toBeDisabled();
+
+    await page.getByTestId('living-costs-student-loan').selectOption('plan1');
+    await page.getByTestId('living-costs-pension-pct').fill('5');
+    await expect(method).toBeEnabled();
+    await expect(method).toHaveValue('salary_sacrifice');
+    await expect(yours).toContainText('£3,603/month');
+    // the role-median figure is path-only and ignores the visitor's pension
+    await expect(page.getByTestId('living-costs-take-home')).toContainText('£3,361/month');
+    await expect(page.getByTestId('living-costs-pension-relief')).toHaveCount(0);
+
+    // clearing the box mid-edit leaves it empty (no pension) instead of writing 0 back in, and
+    // an out-of-range value is kept while typing but tidied to the clamped value on blur
+    const pct = page.getByTestId('living-costs-pension-pct');
+    await pct.fill('');
+    await expect(pct).toHaveValue('');
+    await expect(yours).toContainText('£3,736/month');
+    await pct.fill('150');
+    await pct.blur();
+    await expect(pct).toHaveValue('100');
+    await pct.fill('5');
+    await expect(yours).toContainText('£3,603/month');
+
+    await method.selectOption('relief_at_source');
+    await expect(yours).toContainText('£3,519/month');
+    await expect(page.getByTestId('living-costs-pension-relief')).toContainText('£650 a year');
+
+    expect(
+      await page.evaluate(() => [
+        localStorage.getItem('living_costs_pension_pct'),
+        localStorage.getItem('living_costs_pension_method')
+      ])
+    ).toEqual(['5', 'relief_at_source']);
+    await navigateClientSide(page, '/salary/software-engineer/uk/leeds?compare=65000');
+    await expect(page).toHaveURL(/\/uk\/leeds\?compare=65000$/);
+    await expect(page.getByTestId('living-costs-pension-pct')).toHaveValue('5');
+    await expect(page.getByTestId('living-costs-pension-method')).toHaveValue('relief_at_source');
+  });
+
+  test('the privacy policy names the remembered student loan and pension choices', async ({
+    page
+  }) => {
+    await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+    await page.goto('/privacy-policy');
+    await expect(page.locator('body')).toContainText(
+      'your student loan plan and pension percentage and type on the living costs breakdown'
+    );
   });
 
   test('a USA page has no Living costs section', async ({ page }) => {

@@ -8,8 +8,13 @@
  */
 import type { H3Event } from 'h3';
 import { calculateRegionalModifier } from '~~/shared/utils/math';
-import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
-import type { StudentLoanPlan, TakeHome, TaxRegion } from '~~/shared/utils/takeHomePay';
+import { calculateTakeHome, PENSION_METHODS } from '~~/shared/utils/takeHomePay';
+import type {
+  PensionMethod,
+  StudentLoanPlan,
+  TakeHome,
+  TaxRegion
+} from '~~/shared/utils/takeHomePay';
 import type { PercentileData } from '~~/shared/utils/types';
 import { resolveUkLocation } from '~~/shared/utils/ukGeo';
 import type { UkLocation } from '~~/shared/utils/ukGeo';
@@ -121,6 +126,9 @@ type BenchmarkQuery = {
   strict: boolean;
   studentLoans: StudentLoanPlan[];
   taxRegion: TaxRegion | null;
+  /** Employee pension % of salary, 0 when not given. */
+  pensionPct: number;
+  pensionMethod: PensionMethod;
 };
 
 const QUERY_PARAMS = [
@@ -130,7 +138,9 @@ const QUERY_PARAMS = [
   'salary',
   'strict',
   'student_loan',
-  'tax_region'
+  'tax_region',
+  'pension',
+  'pension_method'
 ] as const;
 
 const text = (value: unknown): string | null => {
@@ -201,6 +211,21 @@ export const parseBenchmarkQuery = (
     return { ok: false, invalid: { param: 'tax_region', reason: 'ruk or scotland' } };
   }
 
+  // openspec pension-in-take-home: a method without a percentage is accepted and changes nothing
+  const pensionText = text(query.pension);
+  const pensionPct = pensionText === null ? 0 : Number(pensionText);
+  if (!Number.isFinite(pensionPct) || pensionPct < 0 || pensionPct > 100) {
+    return { ok: false, invalid: { param: 'pension', reason: 'a percentage from 0 to 100' } };
+  }
+
+  const methodText = text(query.pension_method)?.toLowerCase() ?? 'salary_sacrifice';
+  if (!(PENSION_METHODS as readonly string[]).includes(methodText)) {
+    return {
+      ok: false,
+      invalid: { param: 'pension_method', reason: PENSION_METHODS.join(', ') }
+    };
+  }
+
   return {
     ok: true,
     value: {
@@ -210,7 +235,9 @@ export const parseBenchmarkQuery = (
       salary,
       strict: strictText === 'true',
       studentLoans: studentLoans as StudentLoanPlan[],
-      taxRegion: regionText === null ? null : regionText === 'ruk' ? 'rUK' : 'scotland'
+      taxRegion: regionText === null ? null : regionText === 'ruk' ? 'rUK' : 'scotland',
+      pensionPct,
+      pensionMethod: methodText as PensionMethod
     }
   };
 };
@@ -372,7 +399,9 @@ export const benchmarkHandler = async (
     data.takeHome = calculateTakeHome({
       gross: query.salary,
       taxRegion: query.taxRegion ?? (location.regionGss === SCOTLAND_GSS ? 'scotland' : 'rUK'),
-      studentLoans: query.studentLoans
+      studentLoans: query.studentLoans,
+      pensionPct: query.pensionPct,
+      pensionMethod: query.pensionMethod
     });
     sources.push(SOURCES.tax);
   }
