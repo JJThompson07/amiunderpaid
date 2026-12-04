@@ -11,7 +11,7 @@
 import type Stripe from 'stripe';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import type { AlertSender } from '../supportAlert';
-import { idOf } from './billing';
+import { idOf } from './stripeId';
 
 export type DuplicateSubscription = {
   uid: string;
