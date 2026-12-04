@@ -986,6 +986,7 @@ describe('ensureStripeCustomer', () => {
 
   it('creates the customer with an idempotency key and stores it', async () => {
     expect(await ensureStripeCustomer(stripe, 'u1', 'dev@example.com', db)).toBe('cus_new');
+    expect(forgetAccount).toHaveBeenCalledWith('u1');
     expect(customersCreate).toHaveBeenCalledWith(
       { email: 'dev@example.com', metadata: { product: 'bmr_api', uid: 'u1' } },
       { idempotencyKey: 'bmr-customer-u1' }

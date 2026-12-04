@@ -318,7 +318,7 @@ export const ensureStripeCustomer = async (
     { idempotencyKey: `bmr-customer-${uid}` }
   );
   const accountRef = db.collection(API_ACCOUNTS_COLLECTION).doc(uid);
-  return db.runTransaction(async (tx) => {
+  const customer = await db.runTransaction(async (tx) => {
     const stored = (await tx.get(accountRef)).data()?.stripeCustomerId;
     if (typeof stored === 'string' && stored) {
       return stored;
@@ -326,6 +326,9 @@ export const ensureStripeCustomer = async (
     tx.set(accountRef, { stripeCustomerId: created.id }, { merge: true });
     return created.id;
   });
+  // the cached account would otherwise still say it has no customer
+  forgetAccount(uid);
+  return customer;
 };
 
 /** Subscription statuses that still bill or could: a Checkout must not add another. */
