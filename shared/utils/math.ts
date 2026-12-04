@@ -144,6 +144,12 @@ export const calculateLivePercentile = (
     return null;
   }
 
+  // Every priced listing in one bucket (e.g. all advertised at the same salary): a salary at that
+  // value is the middle of the market, not the bottom of it (audit C8d)
+  if (sortedBuckets.length === 1 && salary === topBucketMin) {
+    return 50;
+  }
+
   let jobsBelow = 0;
 
   // --- SCENARIO A: Salary is below the open-ended bucket ---
@@ -219,8 +225,12 @@ export const calculateLivePercentile = (
 
   jobsBelow = lowerJobsCount + topBucketCount * positionInTopBucket;
 
-  // Use validSalaryJobs instead of totalJobs
-  const finalPercentile = (jobsBelow / validSalaryJobs) * 100;
+  // Use validSalaryJobs instead of totalJobs. With a single bucket its value is the median (see
+  // above), so a salary above it climbs from 50, not from the bottom (audit C8d review)
+  const finalPercentile =
+    sortedBuckets.length === 1
+      ? 50 + 50 * positionInTopBucket
+      : (jobsBelow / validSalaryJobs) * 100;
 
   return Math.min(
     Math.max(Math.round(finalPercentile * 10) / 10, SCORE_LIMITS.MIN),

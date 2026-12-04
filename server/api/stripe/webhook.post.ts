@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 import {
   applyApiBillingEvent,
+  DUPLICATE_SUBSCRIPTION,
   getStripe,
   isApiBillingEvent,
   isApiInvoiceEvent
@@ -14,6 +15,10 @@ import {
 import type { BillingEmailDeps } from '~~/server/utils/api/billingEmails';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
+import {
+  containDuplicateSubscription,
+  resendAlert
+} from '~~/server/utils/api/duplicateSubscription';
 import { getRedis } from '~~/server/utils/api/redis';
 import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
 import { redactCredentials } from '~~/shared/utils/sanitize';
@@ -84,6 +89,22 @@ export default defineEventHandler(async (event) => {
       db,
       client: stripe
     });
+
+    // A second subscription from a second Checkout tab (audit C5): the account kept its first one,
+    // so cancel this one, refund it and tell support. Only on the first delivery (a redelivery
+    // comes back as 'ignored'), and never failing the webhook, so it can't refund twice
+    if (typeof outcome === 'object' && outcome.outcome === DUPLICATE_SUBSCRIPTION) {
+      const session = stripeEvent.data.object as Stripe.Checkout.Session;
+      const duplicate =
+        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+      if (duplicate) {
+        await containDuplicateSubscription(
+          stripe,
+          { uid: session.metadata?.uid ?? '', kept: outcome.kept, duplicate },
+          resendAlert(config.resendApiKey as string | undefined)
+        );
+      }
+    }
 
     // A subscription that just ended gets its last month's overage reported now, while its final
     // invoice is still a draft (openspec api-billing-calendar-month, design D5). The downgrade has

@@ -16,15 +16,16 @@ describe('developer-layout middleware', () => {
     setPageLayout.mockClear();
   });
 
-  it('uses the developer layout on the benchmarkmyrole root', () => {
+  it.each(['/', '/privacy-policy'])('uses the developer layout on benchmarkmyrole %s', (path) => {
     host = 'www.benchmarkmyrole.com';
-    run({ path: '/' });
+    run({ path });
     expect(setPageLayout).toHaveBeenCalledWith('developer');
   });
 
   it.each([
     ['www.benchmarkmyrole.com', '/about'],
     ['www.amiunderpaid.co.uk', '/'],
+    ['www.amiunderpaid.co.uk', '/privacy-policy'],
     ['www.amiunderpaid.com', '/']
   ])('keeps the default layout on %s%s', (requestHost, path) => {
     host = requestHost;

@@ -221,3 +221,65 @@ describe('searchRelevance', () => {
     });
   });
 });
+
+// audit C8c: the seniority ladder agreed 2026-12-03 (junior -> base -> senior -> lead -> head ->
+// executive). A level search takes its own level and one step towards base; head and executive
+// take their own level only; a search with no level word takes any level.
+describe('seniority ladder', () => {
+  const pool = [
+    'Junior Software Engineer',
+    'Software Engineer',
+    'Intermediate Software Engineer',
+    'Senior Software Engineer',
+    'Lead Software Engineer',
+    'Principal Software Engineer',
+    'Head of Software Engineering',
+    'Chief Software Engineer'
+  ];
+  const accepted = (search: string): string[] =>
+    filterAndRankJobsByRelevance(
+      pool.map((title) => ({ title })),
+      search
+    )
+      .map((job) => job.title)
+      .sort();
+
+  it.each([
+    [
+      'Junior Software Engineer',
+      ['Intermediate Software Engineer', 'Junior Software Engineer', 'Software Engineer']
+    ],
+    ['Intermediate Software Engineer', ['Intermediate Software Engineer', 'Software Engineer']],
+    [
+      'Senior Software Engineer',
+      ['Intermediate Software Engineer', 'Senior Software Engineer', 'Software Engineer']
+    ],
+    [
+      'Lead Software Engineer',
+      ['Lead Software Engineer', 'Principal Software Engineer', 'Senior Software Engineer']
+    ],
+    ['Chief Software Engineer', ['Chief Software Engineer']]
+  ])('%s accepts its level and one step towards base', (search, expected) => {
+    expect(accepted(search)).toEqual(expected);
+  });
+
+  it('a search with no level word accepts every level that shares its role noun', () => {
+    // "Head of Software Engineering" has "engineering", not the required "engineer"
+    expect(accepted('Software Engineer')).toEqual(
+      pool.filter((title) => title !== 'Head of Software Engineering').sort()
+    );
+  });
+
+  it('a head search takes head-level listings only, not executive or lead ones', () => {
+    const jobs = [
+      { title: 'Head of Finance' },
+      { title: 'Finance Director' },
+      { title: 'Chief Finance Officer' },
+      { title: 'Finance Manager' }
+    ];
+    expect(filterAndRankJobsByRelevance(jobs, 'Head of Finance').map((job) => job.title)).toEqual([
+      'Head of Finance',
+      'Finance Director'
+    ]);
+  });
+});

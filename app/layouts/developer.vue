@@ -50,6 +50,11 @@
       class="relative z-10 py-8 px-4 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
       <p>&copy; {{ $t('developers.footer.copy') }}</p>
       <p class="mt-1 text-xs">{{ $t('developers.footer.contains-ons') }}</p>
+      <NuxtLink
+        to="/privacy-policy"
+        class="inline-block mt-3 text-xs text-slate-400 hover:text-slate-600 transition-colors">
+        {{ $t('navbar.privacy-policy') }}
+      </NuxtLink>
     </footer>
 
     <SectionSharedCookieBanner />

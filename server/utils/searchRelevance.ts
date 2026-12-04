@@ -96,15 +96,6 @@ const SENIORITY_TIERS: Record<SeniorityTier, string[]> = {
   junior_entry: ['assistant', 'junior', 'trainee', 'intern', 'graduate', 'apprentice', 'associate']
 };
 
-// Rank order used to compare seniority: higher = more senior.
-const TIER_RANK: Record<SeniorityTier, number> = {
-  executive: 4,
-  head_director: 3,
-  manager_lead: 2,
-  mid_core: 1,
-  junior_entry: 0
-};
-
 // Scope-modifier denylist for extractSearchAnchorPhrase. Deliberately excludes
 // every word already present in SENIORITY_TIERS above (head, chief, director,
 // lead, principal, junior, associate) -- those are the signal the anchor scan
@@ -173,27 +164,51 @@ export const classifySeniorityTier = (token: string): SeniorityTier | null => {
   return null;
 };
 
-const getHighestSeniorityTier = (tokens: string[]): SeniorityTier | null => {
-  let best: SeniorityTier | null = null;
-  for (const token of tokens) {
-    const tier = classifySeniorityTier(token);
-    if (tier && (best === null || TIER_RANK[tier] > TIER_RANK[best])) {
-      best = tier;
-    }
-  }
-  return best;
-};
+// The seniority ladder the guardrail compares on (audit C8c, levels agreed 2026-12-03): junior ->
+// base -> senior -> lead -> head -> executive. Kept apart from SENIORITY_TIERS, which also drives
+// extractSearchAnchorPhrase's provider queries: here `senior` is a level and `principal` sits with
+// lead, and role nouns (mid_core: engineer, nurse, ...) are not a level at all. A title with no
+// level word is base; `intermediate`/`mid` mark base explicitly.
+const LEVEL_RANK: Record<string, number> = Object.fromEntries([
+  ...SENIORITY_TIERS.junior_entry.map((word) => [word, 0]),
+  ['intermediate', 1],
+  ['mid', 1],
+  ['senior', 2],
+  ...SENIORITY_TIERS.manager_lead.map((word) => [word, 3]),
+  ['principal', 3],
+  ...SENIORITY_TIERS.head_director.filter((word) => word !== 'principal').map((word) => [word, 4]),
+  ...SENIORITY_TIERS.executive.map((word) => [word, 5])
+]);
+const BASE_LEVEL = 1;
+const HEAD_LEVEL = 4;
 
+/** The highest level word in a title, or null when it has none. */
+const titleLevel = (tokens: string[]): number | null =>
+  tokens.reduce<number | null>((best, token) => {
+    const rank = LEVEL_RANK[token];
+    return rank === undefined || (best !== null && best >= rank) ? best : rank;
+  }, null);
+
+/**
+ * A search with a level word accepts its own level and the one step towards base (junior takes
+ * base, senior takes base, lead takes senior), never anything further away. Head and executive
+ * searches take their own level only, and an explicit base search ("Intermediate ...") takes base.
+ * A search with no level word accepts any level.
+ */
 const isSeniorityCompatible = (searchTokens: string[], candidateTokens: string[]): boolean => {
-  const searchTier = getHighestSeniorityTier(searchTokens);
-  if (searchTier === null) {
+  const searchLevel = titleLevel(searchTokens);
+  if (searchLevel === null) {
     return true;
   }
-  const candidateTier = getHighestSeniorityTier(candidateTokens);
-  if (candidateTier === null) {
+  const candidateLevel = titleLevel(candidateTokens) ?? BASE_LEVEL;
+  if (candidateLevel === searchLevel) {
+    return true;
+  }
+  if (searchLevel >= HEAD_LEVEL || searchLevel === BASE_LEVEL) {
     return false;
   }
-  return TIER_RANK[candidateTier] >= TIER_RANK[searchTier];
+  const towardsBase = searchLevel < BASE_LEVEL ? searchLevel + 1 : searchLevel - 1;
+  return candidateLevel === towardsBase;
 };
 
 /**
@@ -212,13 +227,9 @@ const isSeniorityCompatible = (searchTokens: string[], candidateTokens: string[]
  * design.md Decision 1's Reviewer Correction for the worked-example evidence
  * behind this split.
  */
-const isRequiredToken = (token: string): boolean => {
-  const tier = classifySeniorityTier(token);
-  if (tier !== null && tier !== 'mid_core') {
-    return false;
-  }
-  return !SCOPE_MODIFIERS.has(token);
-};
+// LEVEL_RANK holds every tier word except the mid_core role nouns, which stay required
+const isRequiredToken = (token: string): boolean =>
+  LEVEL_RANK[token] === undefined && !SCOPE_MODIFIERS.has(token);
 
 /**
  * Fraction (0-1) of search-title tokens present in the candidate title, after

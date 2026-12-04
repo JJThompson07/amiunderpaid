@@ -300,7 +300,9 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     }
     const context = buildEngineContext(userSalary.value, baselines.value, {
       buckets: market.histogramBuckets.value,
-      count: market.jobsCount.value || 0,
+      // the priced listings, as the server engine scores them (audit C8b): the weight tier and live
+      // confidence follow listings with a salary, not every listing found
+      count: liveSampleSize.value ?? market.histogramTotalCount.value,
       mean: market.meanSalary.value || 0
     });
     if (!context) {

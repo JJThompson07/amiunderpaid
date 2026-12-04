@@ -19,14 +19,15 @@
         </p>
 
         <AmIButton
+          block
           :disabled="runningActions['clean-cache']"
           class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white"
           @click="runCacheCleanup">
-          <div class="flex gap-2 items-center">
+          <span class="flex gap-2 items-center">
             <RefreshCcw v-if="runningActions['clean-cache']" class="w-4 h-4 animate-spin" />
             <Trash2 v-else class="w-4 h-4" />
             {{ runningActions['clean-cache'] ? 'Cleaning Cache...' : 'Run Cache Cleanup' }}
-          </div>
+          </span>
         </AmIButton>
       </div>
 
@@ -64,14 +65,15 @@
         </table>
 
         <AmIButton
+          block
           :disabled="runningActions['sync-trends']"
           class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
           @click="runSyncTrends">
-          <div class="flex gap-2 items-center">
+          <span class="flex gap-2 items-center">
             <RefreshCcw v-if="runningActions['sync-trends']" class="w-4 h-4 animate-spin" />
             <TrendingUp v-else class="w-4 h-4" />
             {{ runningActions['sync-trends'] ? 'Syncing...' : 'Run Trends Sync' }}
-          </div>
+          </span>
         </AmIButton>
       </div>
 
@@ -108,14 +110,15 @@
         </table>
 
         <AmIButton
+          block
           :disabled="runningActions['sync-economics']"
           class="flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-white"
           @click="runSyncEconomics">
-          <div class="flex gap-2 items-center">
+          <span class="flex gap-2 items-center">
             <RefreshCcw v-if="runningActions['sync-economics']" class="w-4 h-4 animate-spin" />
             <Landmark v-else class="w-4 h-4" />
             {{ runningActions['sync-economics'] ? 'Syncing...' : 'Run economics sync now' }}
-          </div>
+          </span>
         </AmIButton>
       </div>
     </div>

@@ -82,11 +82,9 @@
 
         <!-- CTA -->
         <div class="mt-16 text-center">
-          <NuxtLink to="/">
-            <AmIButton title="Go to salary search" size="lg">{{
-              $t('buttons.check-salary-now')
-            }}</AmIButton>
-          </NuxtLink>
+          <AmIButton to="/" title="Go to salary search">{{
+            $t('buttons.check-salary-now')
+          }}</AmIButton>
         </div>
 
         <AmIBenchmarkMyRoleCta placement="mca-score" variant="panel" class="mt-16" />

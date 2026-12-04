@@ -189,7 +189,12 @@ export default defineNuxtConfig({
   },
 
   gtag: {
-    id: 'G-EZQYZSSRW1'
+    id: 'G-EZQYZSSRW1',
+    // loaded only once the visitor accepts analytics (app/composables/useAnalyticsConsent.ts)
+    initMode: 'manual',
+    // GA's own page view reports the full URL, query and all (`?compare=` is the visitor's salary);
+    // useAnalyticsConsent sends a path-only one instead
+    config: { send_page_view: false }
   },
 
   // ** 5. Runtime Config **
@@ -220,7 +225,6 @@ export default defineNuxtConfig({
 
     public: {
       firebaseProjectId,
-      adminAccessKey: process.env.NUXT_ADMIN_ACCESS_KEY,
       gtagId: 'G-EZQYZSSRW1',
       stripePublicKey: process.env.NUXT_PUBLIC_STRIPE_KEY,
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://amiunderpaid.co.uk'

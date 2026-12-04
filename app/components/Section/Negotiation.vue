@@ -260,6 +260,7 @@ const cards = computed(() => {
       bgColour: 'bg-white',
       animationColour: 'bg-slate-200',
       textColour: 'text-slate-900',
+      block: true,
       class: 'border-slate-300 border'
     }
   };

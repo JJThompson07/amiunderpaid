@@ -103,8 +103,7 @@
               class="w-full text-center"
               :loading="loading"
               :disabled="title === ''"
-              :title="submitButtonText"
-              @click.prevent="handleSearch">
+              :title="submitButtonText">
               {{ submitButtonText }}
             </AmIButton>
           </AmIAnimatedBorder>
@@ -333,7 +332,6 @@ const executeNavigation = async (finalTitle: string, finalGovId?: string): Promi
     finalTitle.trim(),
     activeCountry.value,
     location.value,
-    String(salary.value),
     schedule.value,
     contract.value
   );

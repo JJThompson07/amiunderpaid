@@ -65,6 +65,18 @@ const text = (value: unknown): string =>
   value === undefined || value === null ? '' : String(value);
 
 /** Normalises a jobs/salary query; a location that only names the country means national. */
+// The only schedule and contract values the providers understand (`reed.ts`, `jooble.ts`) or the
+// search form sends. Anything else becomes the default before it reaches a provider call or the
+// cache key, so it can't put a `/` in a Firestore path or vary the key to skip the cache and spend
+// provider quota (audit C6)
+const JOB_TYPES: readonly string[] = ['full-time', 'part-time', 'all'];
+const CONTRACT_TYPES: readonly string[] = ['permanent', 'contract', 'temp', 'all'];
+
+const allowed = (value: unknown, values: readonly string[], fallback: string): string => {
+  const lowered = text(value).toLowerCase();
+  return values.includes(lowered) ? lowered : fallback;
+};
+
 export const parseLiveSearch = (query: {
   title?: unknown;
   location?: unknown;
@@ -81,8 +93,8 @@ export const parseLiveSearch = (query: {
     // Lowercased so the cache key matches after URL unslugifying
     title: text(query.title).toLowerCase().trim(),
     location: COUNTRY_ALIASES[country].includes(location.toLowerCase().trim()) ? '' : location,
-    jobType: (text(query.jobType) || 'full-time').toLowerCase(),
-    contract: (text(query.contractType) || 'permanent').toLowerCase(),
+    jobType: allowed(query.jobType, JOB_TYPES, 'full-time'),
+    contract: allowed(query.contractType, CONTRACT_TYPES, 'permanent'),
     category: text(query.category).toLowerCase().trim()
   };
 };

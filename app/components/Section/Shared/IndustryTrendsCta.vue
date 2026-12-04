@@ -10,14 +10,14 @@
           {{ $t('landing.industryTrendsCta.body') }}
         </p>
       </div>
-      <NuxtLink to="/insights/industry-trends" class="shrink-0">
-        <AmIButton
-          bg-colour="bg-primary-500"
-          animation-colour="bg-primary-400"
-          text-colour="text-white">
-          {{ $t('landing.industryTrendsCta.cta') }}
-        </AmIButton>
-      </NuxtLink>
+      <AmIButton
+        to="/insights/industry-trends"
+        class="shrink-0"
+        bg-colour="bg-primary-500"
+        animation-colour="bg-primary-400"
+        text-colour="text-white">
+        {{ $t('landing.industryTrendsCta.cta') }}
+      </AmIButton>
     </div>
   </section>
 </template>

@@ -214,10 +214,10 @@
             animation-colour="bg-secondary-400"
             title="Sync Records"
             @click="seedToFirestore">
-            <div class="flex items-center gap-2">
+            <span class="flex items-center gap-2">
               <CheckCircle2 class="w-4 h-4" />
               <span>Sync {{ formatCount(parsedData.length) }} Records</span>
-            </div>
+            </span>
           </AmIButton>
         </AmIAnimatedBorder>
 
@@ -235,10 +235,10 @@
             :text-colour="!selectedFile ? 'text-slate-400' : 'text-white'"
             title="Parse Spreadsheet"
             @click="handleParse">
-            <div class="flex items-center justify-center gap-2">
+            <span class="flex items-center justify-center gap-2">
               <LoaderCircle v-if="parsing" class="w-4 h-4 animate-spin" />
               <span v-else>Parse Spreadsheet</span>
-            </div>
+            </span>
           </AmIButton>
         </AmIAnimatedBorder>
       </div>

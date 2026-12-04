@@ -173,7 +173,8 @@ describe('resolveHostRoute', () => {
     '/sitemap.xml',
     '/benchmarkmyrole-logo.png',
     '/benchmarkmyrole-favicon.ico',
-    '/benchmarkmyrole-openapi.json'
+    '/benchmarkmyrole-openapi.json',
+    '/privacy-policy'
   ])('benchmarkmyrole serves allowlisted %s itself', (path) => {
     expect(route(BMR, path)).toEqual(PASS);
   });
