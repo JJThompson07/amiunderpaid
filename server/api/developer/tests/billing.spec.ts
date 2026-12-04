@@ -64,6 +64,10 @@ vi.mock('../../../utils/api/billing', async (importOriginal) => ({
   priceIdsByLookupKey
 }));
 
+// What ending a subscription does is tested in server/utils/api/tests/failedPayment.spec.ts
+const endFailedSubscription = vi.fn();
+vi.mock('../../../utils/api/failedPayment', () => ({ endFailedSubscription }));
+
 type Handler = (event: H3Event) => Promise<unknown>;
 const load = async (path: string): Promise<Handler> =>
   ((await import(path)) as { default: Handler }).default;
@@ -244,6 +248,27 @@ describe('POST /api/developer/checkout', () => {
       expect(sessionsCreate).not.toHaveBeenCalled();
     }
   );
+
+  it('ends an unpaid subscription the webhook never ended, and goes ahead', async () => {
+    subscriptionsList.mockResolvedValue({
+      data: [
+        { id: 'sub_1', status: 'unpaid' },
+        { id: 'sub_2', status: 'canceled' }
+      ]
+    });
+    endFailedSubscription.mockResolvedValue({ id: 'sub_1', status: 'unpaid' });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    expect(await checkout(event)).toEqual({ url: 'u' });
+    expect(endFailedSubscription).toHaveBeenCalledTimes(1);
+    expect(endFailedSubscription).toHaveBeenCalledWith(stripe, 'sub_1');
+  });
+
+  it('409s on an unpaid subscription that turns out to have been paid since', async () => {
+    subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
+    endFailedSubscription.mockResolvedValue(null);
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
+    expect(sessionsCreate).not.toHaveBeenCalled();
+  });
 
   it('goes ahead when every earlier subscription has ended', async () => {
     subscriptionsList.mockResolvedValue({

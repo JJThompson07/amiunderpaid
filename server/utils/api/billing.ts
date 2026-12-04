@@ -331,7 +331,8 @@ export const ensureStripeCustomer = async (
 
 /**
  * Subscription statuses that still bill or could: a Checkout must not add another. An `unpaid` one
- * is cancelled by the webhook (failedPayment.ts), so it only blocks until that has run.
+ * is ended by the webhook, or by checkout itself (failedPayment.ts), so it blocks only when it
+ * turns out to have been paid since.
  */
 export const LIVE_SUBSCRIPTION_STATUSES = new Set([
   'active',

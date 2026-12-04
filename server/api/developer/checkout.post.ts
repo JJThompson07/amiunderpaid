@@ -25,6 +25,7 @@ import {
   requireCheckoutEnabled,
   requireDeveloper
 } from '../../utils/api/developer';
+import { endFailedSubscription } from '../../utils/api/failedPayment';
 import { getAccount, OVERAGE_PRICE_LOOKUP_KEY, PLANS } from '../../utils/api/plans';
 import { MINIMUM_CHARGE_PENCE, nextMonthStart, proRataPence } from '~~/shared/utils/apiBilling';
 
@@ -77,7 +78,23 @@ export default defineDeveloperHandler(async (event) => {
       statusMessage: 'You already have a plan. Change level from the dashboard instead.'
     });
   const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
-  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+  // An `unpaid` one already left the account on Free. The webhook ends it, but one it never saw
+  // (unpaid before that code shipped, or redeliveries exhausted) would block this account for good,
+  // so end it here the same way. That re-reads it first: one paid since is active again, and blocks
+  const ended = new Set(
+    (
+      await Promise.all(
+        subscriptions.data
+          .filter(({ status }) => status === 'unpaid')
+          .map(({ id }) => endFailedSubscription(stripe, id))
+      )
+    ).flatMap((subscription) => (subscription ? [subscription.id] : []))
+  );
+  if (
+    subscriptions.data.some(
+      ({ id, status }) => !ended.has(id) && LIVE_SUBSCRIPTION_STATUSES.has(status)
+    )
+  ) {
     throw alreadySubscribed();
   }
   const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
