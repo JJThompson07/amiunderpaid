@@ -61,6 +61,14 @@ Welcome to the **Am I Underpaid?** and **Benchmark My Role** developer documenta
 - **Stuck ports**: if `pnpm dev` says the emulators are already running (a closed terminal or a force-quit can leave them up), run `pnpm kill-ports`. It stops the emulators the way Ctrl-C does, so they still save their data, then frees port 3000. It force-kills only what doesn't stop within a minute.
 - **`pnpm test:rules`** starts its own emulators on the same ports, so stop `pnpm dev` before running it, or `pnpm test:verify`, which includes it.
 - **`pnpm dev:live`** runs against the production project as `pnpm dev` used to. Use it only when you mean to read or write production data. Local e2e (`pnpm test:e2e`) uses it with its mocked endpoints.
+- **Stripe webhooks locally**: forward test-mode events with the Stripe CLI, using the test key from `.env` (`stripe login` may hold other sandboxes):
+
+  ```bash
+  stripe listen --api-key "$STRIPE_SECRET_KEY" --forward-to localhost:3000/api/stripe/webhook \
+    --events checkout.session.completed,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed
+  ```
+
+  It prints a `whsec_…` signing secret: start `pnpm dev` with `STRIPE_WEBHOOK_SECRET` set to it (a set variable beats `.env`). Those five events are everything the webhook handles; a dashboard endpoint, test or live, needs the same five. A test clock (`stripe.testHelpers.testClocks`) runs a subscription through renewals and failed payments in minutes. Delete the clock afterwards, which deletes its customers too.
 
 ## 2. Multi-Tenant Domain Setup
 
