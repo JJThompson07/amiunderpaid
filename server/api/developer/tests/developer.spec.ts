@@ -203,6 +203,7 @@ describe('GET /api/developer/usage', () => {
       maxKeys: 1,
       activeKeyCount: 1,
       status: 'active',
+      overdue: false,
       month: '2026-11',
       used: 1234,
       complete: true,
@@ -210,6 +211,12 @@ describe('GET /api/developer/usage', () => {
     });
     expect(readUsage).toHaveBeenCalledWith('u1');
     expect(event.headers['Cache-Control']).toBe('no-store');
+  });
+
+  it('says when a payment is overdue', async () => {
+    getAccount.mockResolvedValue({ ...account, status: 'past_due' });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ overdue: true });
   });
 
   it("shows the month's paid-for allowance on a paid plan", async () => {
