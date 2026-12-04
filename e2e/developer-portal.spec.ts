@@ -237,6 +237,41 @@ test("a paid plan shows the level's allowance, and this month's part-month allow
   await expect(page.getByTestId('current-plan')).toHaveText('Hobby, 15,000 requests a month');
 });
 
+test('the playground sends the pension and its type with a benchmark request', async ({ page }) => {
+  // openspec pension-in-take-home task 4.3. Routed after the shared mock, so it answers first.
+  let sent: unknown = null;
+  await page.route(/\/api\/developer\/playground$/, (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ json: { data: {} } });
+  });
+  await page.goto('/signup');
+  await page.getByLabel('Email address').fill(EMAIL);
+  await page.getByLabel('Password').fill('correct-horse');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.goto('/playground');
+  await page.getByLabel('Job title').fill('Software developer');
+  await page.getByLabel('UK location').fill('Leeds');
+  await page.getByLabel('Salary (optional)').fill('65000');
+  await page.getByLabel('Pension % (optional)').fill('5');
+  await page.getByLabel('Pension type').selectOption('relief_at_source');
+  await page.getByRole('button', { name: 'Run request' }).click();
+
+  await expect
+    .poll(() => sent)
+    .toEqual({
+      endpoint: 'benchmark',
+      params: {
+        role: 'Software developer',
+        location: 'Leeds',
+        salary: '65000',
+        pension: '5',
+        pension_method: 'relief_at_source'
+      }
+    });
+});
+
 test('signed-out visitors are sent to log in, keeping where they were going', async ({ page }) => {
   await page.goto('/playground');
   await expect(page).toHaveURL(/\/login\?redirect=(%2F|\/)playground$/);

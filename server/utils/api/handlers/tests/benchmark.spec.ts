@@ -140,6 +140,11 @@ describe('parseBenchmarkQuery', () => {
     [{ role: 'nurse', location: 'Leeds', strict: 'yes' }, 'strict'],
     [{ role: 'nurse', location: 'Leeds', student_loan: 'plan2,plan3' }, 'student_loan'],
     [{ role: 'nurse', location: 'Leeds', tax_region: 'wales' }, 'tax_region'],
+    [{ role: 'nurse', location: 'Leeds', pension: '-1' }, 'pension'],
+    [{ role: 'nurse', location: 'Leeds', pension: '101' }, 'pension'],
+    [{ role: 'nurse', location: 'Leeds', pension: 'abc' }, 'pension'],
+    [{ role: 'nurse', location: 'Leeds', pension: '5', pension_method: 'cash' }, 'pension_method'],
+    [{ role: 'nurse', location: 'Leeds', pension: ['5', '6'] }, 'pension'],
     // repeated parameters arrive as arrays, and would otherwise be read as absent
     [{ role: 'nurse', location: 'Leeds', strict: ['true', 'true'] }, 'strict'],
     [{ role: 'nurse', location: 'Leeds', student_loan: ['plan1', 'plan2'] }, 'student_loan'],
@@ -160,7 +165,9 @@ describe('parseBenchmarkQuery', () => {
         salary: '52000',
         strict: 'TRUE',
         student_loan: 'Plan2, postgraduate',
-        tax_region: 'Scotland'
+        tax_region: 'Scotland',
+        pension: '7.5',
+        pension_method: 'Relief_At_Source'
       })
     ).toEqual({
       ok: true,
@@ -171,7 +178,9 @@ describe('parseBenchmarkQuery', () => {
         salary: 52000,
         strict: true,
         studentLoans: ['plan2', 'postgraduate'],
-        taxRegion: 'scotland'
+        taxRegion: 'scotland',
+        pensionPct: 7.5,
+        pensionMethod: 'relief_at_source'
       }
     });
   });
@@ -186,7 +195,9 @@ describe('parseBenchmarkQuery', () => {
         salary: null,
         strict: false,
         studentLoans: [],
-        taxRegion: null
+        taxRegion: null,
+        pensionPct: 0,
+        pensionMethod: 'salary_sacrifice'
       }
     });
     expect(
@@ -323,6 +334,43 @@ describe('benchmarkHandler', () => {
     };
     expect(body.data.score).toBeNull();
     expect(body.data.pay.regionalBasis).toBe('national');
+  });
+
+  it('applies a pension, defaulting to salary sacrifice', async () => {
+    type Body = {
+      data: {
+        takeHome: {
+          pensionMethod: string;
+          pension: number;
+          pensionContribution: number;
+          pensionReliefClaimable: number;
+          netMonthly: number;
+        };
+      };
+    };
+    const query = { role: 'x', location: 'Leeds', salary: '65000', student_loan: 'plan1' };
+    const sacrifice = (await call(fakeEvent({ ...query, pension: '5' }))) as Body;
+    expect(sacrifice.data.takeHome).toMatchObject({
+      pensionMethod: 'salary_sacrifice',
+      pension: 3250,
+      pensionContribution: 3250,
+      pensionReliefClaimable: 0
+    });
+    expect(Math.round(sacrifice.data.takeHome.netMonthly)).toBe(3603);
+
+    const netPay = (await call(
+      fakeEvent({ ...query, pension: '5', pension_method: 'net_pay' })
+    )) as Body;
+    expect(Math.round(netPay.data.takeHome.netMonthly)).toBe(3573);
+
+    const ras = (await call(
+      fakeEvent({ ...query, pension: '5', pension_method: 'relief_at_source' })
+    )) as Body;
+    expect(ras.data.takeHome).toMatchObject({ pension: 2600, pensionReliefClaimable: 650 });
+
+    // a method on its own changes nothing
+    const methodOnly = (await call(fakeEvent({ ...query, pension_method: 'net_pay' }))) as Body;
+    expect(methodOnly.data.takeHome.pension).toBe(0);
   });
 
   it('uses Scottish tax for a Scottish location unless overridden', async () => {
