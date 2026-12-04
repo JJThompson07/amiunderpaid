@@ -152,11 +152,11 @@
     - the updated date.
   - **Short copy:** `landing.json` `privacy-note`, `faq.json` `gdpr` and `searchDataUsage` answers, and `common.json` `cookie.message` if needed.
   - **Privacy note link:** `app/components/Section/Shared/PrivacyNote.vue` links to `/privacy-policy`.
-- [ ] 8.8 Remove the GA-before-consent entry from `BACKLOG.md` (~30).
+- [x] 8.8 Remove the GA-before-consent entry from `BACKLOG.md` (~30).
 
 ## 9. Standards
 
-- [ ] 9.1 Add a CODE_STANDARDS.md rule (a new §9.8 "Analytics and browser storage wait for consent"):
+- [x] 9.1 Add a CODE_STANDARDS.md rule (a new §9.8 "Analytics and browser storage wait for consent"):
   - no analytics script, event or non-essential browser-storage write before `analytics_consent === 'granted'`;
   - events carry no salary or query string;
   - point to `e2e/consent.spec.ts`.

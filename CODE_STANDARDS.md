@@ -163,6 +163,15 @@ The BenchmarkMyRole API (`api.benchmarkmyrole.com/v1/*`) is the one surface wher
 - **Every handler under `server/routes/v1/` MUST be wrapped in `withApi`** (`server/utils/api/auth.ts`), e.g. `export default withApi(benchmarkHandler)`. `withApi` does key authentication, the per-key rate limit, the free-plan quota, usage metering and the `{ data, meta }` / `{ error }` envelope; a bare `defineEventHandler` there would be an unauthenticated, unmetered endpoint. Put the handler logic in `server/utils/api/handlers/` so the developer playground can run it through `runAsAccount` too. `server/routes/tests/openapi.json.spec.ts` fails when a `v1` route and `public/benchmarkmyrole-openapi.json` disagree, so a new route needs its OpenAPI operation in the same change.
 - **API keys and the `Authorization` header MUST never be logged or persisted unhashed.** Store only the HMAC-SHA256 hash keyed with `API_KEY_PEPPER` (`hashKey` in `server/utils/api/keys.ts`), and keep a masked form for display. The full key is returned exactly once, in the create-key response, and the portal drops it from memory when its modal closes. Never put a key or the raw header in `console.*` output, error messages, Firestore, Redis or alert emails.
 
+### 9.8 Analytics and Browser Storage Wait for Consent
+
+The cookie banner's `analytics_consent` cookie is the only switch for tracking (codebase audit C2, 2026-12-03: gtag.js loaded and sent page views on every visit, and the visit counter wrote `localStorage` and posted, whatever the visitor chose).
+
+- **Nothing tracks before `analytics_consent === 'granted'`:** no analytics script, no analytics event, no visit count, and no browser-storage write made for analytics. `nuxt-gtag` runs with `initMode: 'manual'`, and `useAnalyticsConsent()` (`app/composables/useAnalyticsConsent.ts`) is the one place that starts it. New tracking goes through `useAnalytics().trackEvent` or checks `useAnalyticsConsent().granted`; never call `gtag()` or `initialize()` directly.
+- **Events carry no salary and no query string.** Send `to.path`, never `to.fullPath` (`?compare=` holds the visitor's salary), and build event params field by field rather than spreading an object.
+- Storage a visitor's own action asks for (a remembered choice, a dismissed offer, a sign-in session) needs no consent, but the privacy policy lists it. So does any new processor or anything new kept about a visitor.
+- `e2e/consent.spec.ts` fails if any Google tag, Google Analytics or `/api/analytics/session` request happens before the banner is answered or after Decline, on either site.
+
 ## 10. Verification Before Recommending
 
 Before proposing or implementing a change that is irreversible, environment-dependent, or changes a failure mode, **verify the actual current state rather than assuming it**. Confident, plausible-sounding recommendations that turn out to be wrong about the real environment have previously caused real damage on this project (e.g. wrongly recommending Playwright e2e tests hit live endpoints instead of mocks, which broke CI and burned significant time/tokens before being reverted).
