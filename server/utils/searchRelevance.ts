@@ -184,6 +184,7 @@ const LEVEL_RANK: Record<string, number> = Object.fromEntries([
   ...SENIORITY_TIERS.executive.map((word) => [word, 5])
 ]);
 const BASE_LEVEL = 1;
+const LEAD_LEVEL = 3;
 const HEAD_LEVEL = 4;
 
 // A job name that ends in one of these names the job with it ("Financial Controller", "Project
@@ -226,6 +227,10 @@ const readTitle = (title: string): TitleTokens => {
   return { tokens, roleNouns };
 };
 
+/** The role nouns a title ends a part with ("manager", "controller"). */
+const roleNounWords = ({ tokens, roleNouns }: TitleTokens): Set<string> =>
+  new Set([...roleNouns].map((index) => tokens[index]!));
+
 /** The highest level word in a title, or null when it has none. */
 const titleLevel = ({ tokens, roleNouns }: TitleTokens): number | null =>
   tokens
@@ -239,23 +244,28 @@ const titleLevel = ({ tokens, roleNouns }: TitleTokens): number | null =>
  * A search with a level word accepts its own level and the one step towards base (junior takes
  * base, senior takes base, lead takes senior), never anything further away. Head and executive
  * searches take their own level only, and an explicit base search ("Intermediate ...") takes base.
- * A search with no level word accepts any level, short of head when it ends in a role noun; a
- * listing with no level word that ends in a role noun suits a search from base up to lead.
+ * A search with no level word accepts any level, short of head when it ends in a role noun. A
+ * listing with no level word that ends in a role noun suits a search short of head for the same
+ * role noun, and otherwise reads as lead.
  */
 const isSeniorityCompatible = (search: TitleTokens, candidate: TitleTokens): boolean => {
   const searchLevel = titleLevel(search);
   const level = titleLevel(candidate);
   // "Financial Controller" or "Project Manager" with no level word names a job whose level varies
-  // from base up to lead: as a search it takes listings short of head ("Financial Controller /
-  // Finance Director" is out), and as a listing it suits a search from base up to lead ("Lead
-  // Project Manager"), not a junior one
+  // from base up to lead. As a search it takes listings short of head ("Financial Controller /
+  // Finance Director" is out). As a listing it suits a search short of head for the same job
+  // ("Lead Project Manager", "Junior Project Manager"), and for any other job it reads as the lead
+  // level it was before, so "Senior Developer" doesn't take "Development Manager"
   if (searchLevel === null) {
     return search.roleNouns.size === 0 || (level ?? BASE_LEVEL) < HEAD_LEVEL;
   }
   if (level === null && candidate.roleNouns.size > 0) {
-    return searchLevel >= BASE_LEVEL && searchLevel < HEAD_LEVEL;
+    const sameJob = [...roleNounWords(candidate)].some((word) => roleNounWords(search).has(word));
+    if (sameJob) {
+      return searchLevel < HEAD_LEVEL;
+    }
   }
-  const candidateLevel = level ?? BASE_LEVEL;
+  const candidateLevel = level ?? (candidate.roleNouns.size > 0 ? LEAD_LEVEL : BASE_LEVEL);
   if (candidateLevel === searchLevel) {
     return true;
   }

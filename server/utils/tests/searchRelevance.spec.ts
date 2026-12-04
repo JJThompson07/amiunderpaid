@@ -364,7 +364,7 @@ describe('seniority ladder', () => {
     ).toEqual(['Software Engineer', 'Director of Software Engineer']);
   });
 
-  it('lets a role-noun listing with no level word suit a search from base up to lead', () => {
+  it('lets a role-noun listing with no level word suit a search for the same job short of head', () => {
     const titles = (search: string, jobs: string[]): string[] =>
       filterAndRankJobsByRelevance(
         jobs.map((title) => ({ title })),
@@ -375,11 +375,27 @@ describe('seniority ladder', () => {
       'Project Manager'
     ]);
     expect(titles('Senior Project Manager', ['Project Manager'])).toEqual(['Project Manager']);
-    // not a junior search, and not a head one
-    expect(titles('Junior Developer', ['Junior Developer', 'Development Manager'])).toEqual([
-      'Junior Developer'
-    ]);
+    expect(titles('Junior Project Manager', ['Project Manager'])).toEqual(['Project Manager']);
     expect(titles('Head of Project Manager', ['Project Manager'])).toEqual([]);
+  });
+
+  it('reads a manager listing for another job as the lead level', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Senior Developer', [
+        'Senior Developer',
+        'Development Manager',
+        'Software Development Manager'
+      ])
+    ).toEqual(['Senior Developer']);
+    expect(titles('Senior Accountant', ['Accounting Manager'])).toEqual([]);
+    expect(titles('Intermediate Accountant', ['Accounting Manager'])).toEqual([]);
+    expect(titles('Junior Developer', ['Development Manager'])).toEqual([]);
+    expect(titles('Lead Developer', ['Development Manager'])).toEqual(['Development Manager']);
   });
 
   it('reads a plural role noun as the job', () => {
