@@ -50,6 +50,26 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 - **`app/pages/auth/reset-password.vue` calls `getAuth()` directly** (~lines 101 and 119) instead of `useFirebaseAuth()` (CODE_STANDARDS §3). _Raised as pre-existing by `agy-pr-review -p -b feature/benchmarkmyrole-api` on `audit-criticals`, 2026-12-04; confirmed by reading the file._
 - **The admin login redirects to `?redirect=` unchecked** (`app/pages/admin/login.vue` ~49). `navigateTo` refuses external URLs, so it isn't an open redirect, but it should only accept a path under `/admin`. _Same review._
 
+- **Codebase audit improvements and nitpicks (I1–I16, 14 nitpicks).** The 2026-12-03 `codebase-auditor` run on `feature/benchmarkmyrole-api` scored 64/100. Its eight criticals were fixed (C1 in #192, C2–C8 in `audit-criticals`, #193). The rest are deferred until after the integration branch reaches `main` (user decision, 2026-12-04). Full detail, with file and line references, is in the report at `~/projects/amiunderpaid-audit-2026-12-03.md` (local, not committed). Recheck each finding against the code before fixing; the line numbers date from 2026-12-03.
+  - I1: `useDevProviderOverride()` isn't gated on `import.meta.dev`, so production sets a `devProviderOverride` cookie on `/salary/**` and `/jobs/**`.
+  - I2: four API billing and alert edge cases (mid-month cancellation skips overage retries, resubscription overwrites the month's allowance, concurrent level changes, ignored Resend `{ error }`).
+  - I3: no Ordnance Survey Crown copyright attribution for the UK boundary GeoJSONs, and no OGL notice or `/data-sources` link in the consumer footer.
+  - I4: `?compare`-dependent SSR on `/salary/**` (hydration mismatches), and `marketDataYear` taken from the clock instead of `baselines.dataYear`.
+  - I5: unauthenticated Firestore reads from random well-formed API keys, plus unthrottled public write endpoints and a spoofable `cf-ipcountry` fallback.
+  - I6: no HTTP security headers (CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`).
+  - I7: Firestore rules looser than any client needs (`platform_settings`, `job_titles`, `users/{uid}` self-writes), with gaps in `tests/firestore.spec.ts`.
+  - I8: `useUserLogging` tests assert nothing behind `v8 ignore`, and the `/v1/**` route wrappers are never imported by a test.
+  - I9: e2e specs mock deleted endpoints, leave `/api/engine/benchmark` and Algolia unmocked, and three don't block GA.
+  - I10: `lint:i18n` isn't in `pnpm lint` or CI, a shallow checkout disables structure-lint's new-file gate, and CI runs only on `main`.
+  - I11: broken admin workflows (backfill without auth headers, stalled pagination, approve flow).
+  - I12: frontend component and composable defects (`Autocomplete` clear, `useNuxtApp()` after `await`, and others). The `playground.vue` blank select was fixed in `pension-in-take-home`.
+  - I13: performance (44-query burst per uncached `/api/explorer/regions?soc=`, two Redis round trips before every `/v1/*` handler, serial transactions).
+  - I14: server hardening (`reed.ts` 500 naming the provider, raw errors from admin and cron endpoints, handlers bypassing `useAdminFirestore()`).
+  - I15: multi-tenant, i18n and SEO hygiene (`www.benchmarkmyrole.com` missing from the `en-GB` domains, substring host matching, about 15 hardcoded strings, no `app/error.vue`).
+  - I16: documentation and spec drift (`DEV.md` coverage line, which is the entry above; README hosting claims; `.env.example`; OpenSpec main specs).
+  - Nitpicks: dead files, manual Vue imports, `hreflang` trailing slash, `match-title`, a duplicate `SourceResult` type, cache provider checks, `accountCache` eviction, email template escaping and `/openapi.json` CORS, `redactCredentials` coverage, falsy-zero checks, `robots.txt` caching, dead redirect branches, copy glitches, and test teardown. Several are already entries above.
+    _From the codebase audit, 2026-12-03; logged by user decision 2026-12-04._
+
 ## Resolved
 
 - **GA loaded and sent page views before analytics consent** (codebase audit C2, 2026-12-03). Fixed in `audit-criticals`: `nuxt-gtag` runs with `initMode: 'manual'` and starts only once `analytics_consent` is granted (`app/composables/useAnalyticsConsent.ts`), `page_nav` sends the path only, the `search` event no longer carries the salary, and the daily visit count waits for consent too. `e2e/consent.spec.ts` sees no tracking request before the banner is answered or after Decline on either site, and fails with the old `auto` mode.
