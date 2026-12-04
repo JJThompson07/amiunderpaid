@@ -38,8 +38,7 @@
             type="password"
             :label="passwordLabel || $t('login.common.password-label')"
             :placeholder="passwordPlaceholder || $t('login.common.password-placeholder')"
-            :icon="KeyRound"
-            @keyup.enter="handleSubmit" />
+            :icon="KeyRound" />
 
           <slot />
 
@@ -112,7 +111,7 @@ import { ref } from 'vue';
 import { ArrowLeft, KeyRound, Mail } from 'lucide-vue-next';
 
 // Much cleaner props now that the common texts are handled by i18n directly!
-defineProps({
+const props = defineProps({
   icon: { type: [Object, Function], required: true },
   signupIcon: { type: [Object, Function], default: null },
   title: { type: String, required: true },
@@ -145,7 +144,12 @@ const toggleMode = (): void => {
   emit('clearError');
 };
 
+// Enter in a field submits the form natively through the submit button (codebase audit C7), so
+// there's no separate Enter handler; a submit while one is in flight is ignored
 const handleSubmit = (): void => {
+  if (props.loading) {
+    return;
+  }
   if (isLogin.value) {
     emit('login', { email: email.value, password: password.value });
   } else {
