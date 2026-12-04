@@ -134,10 +134,10 @@
           animation-colour="bg-emerald-400"
           title="Sync mappings"
           @click="seedToFirestore">
-          <div class="flex items-center gap-2">
+          <span class="flex items-center gap-2">
             <CheckCircle2 class="w-4 h-4" />
             <span>Sync {{ parsedData.length }} Mappings</span>
-          </div>
+          </span>
         </AmIButton>
 
         <AmIButton
@@ -149,10 +149,10 @@
           :text-colour="!selectedFile ? 'text-slate-400' : 'text-white'"
           title="Parse Index"
           @click="handleParse">
-          <div class="flex items-center justify-center gap-2">
+          <span class="flex items-center justify-center gap-2">
             <LoaderCircle v-if="parsing" class="w-4 h-4 animate-spin" />
             <span v-else>Parse Index</span>
-          </div>
+          </span>
         </AmIButton>
       </div>
     </div>

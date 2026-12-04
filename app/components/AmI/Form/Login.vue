@@ -64,7 +64,7 @@
                 block
                 :disabled="loading"
                 type="submit">
-                <div class="flex items-center justify-center gap-2">
+                <span class="flex items-center justify-center gap-2">
                   <span
                     v-if="loading"
                     class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -79,7 +79,7 @@
                           : $t('login.common.sign-up-btn')
                     }}
                   </span>
-                </div>
+                </span>
               </AmIButton>
             </AmIAnimatedBorder>
           </div>
