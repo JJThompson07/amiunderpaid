@@ -10,6 +10,8 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
       <SectionLivingCostsTakeHome
         v-model:student-loan="studentLoan"
+        v-model:pension-pct="pensionPct"
+        v-model:pension-method="pensionMethod"
         :economics="economics"
         :user-take-home="userTakeHome"
         :note="payNote" />
@@ -39,10 +41,14 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
-const { studentLoan, userTakeHome, userRentShare, userHousePriceToEarnings } = useLivingCosts(
-  toRef(props, 'economics'),
-  toRef(props, 'userSalary')
-);
+const {
+  studentLoan,
+  pensionPct,
+  pensionMethod,
+  userTakeHome,
+  userRentShare,
+  userHousePriceToEarnings
+} = useLivingCosts(toRef(props, 'economics'), toRef(props, 'userSalary'));
 
 // The same note the pay card shows for an estimated regional figure (design: estimated inputs
 // are disclosed); a national figure says so too, since the ratios then aren't area-specific

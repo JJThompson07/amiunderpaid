@@ -158,7 +158,11 @@ type Deductions = Omit<TakeHome, 'marginalRate' | 'netMonthly' | 'taxYear' | 'ta
 /** Basic-rate relief a relief-at-source provider adds; payroll takes the rest of the contribution. */
 const RELIEF_AT_SOURCE_RATE = 0.2;
 
-const incomeTaxOn = (adjustedNet: number, region: TaxRegion, rates: TaxYearRates) => {
+const incomeTaxOn = (
+  adjustedNet: number,
+  region: TaxRegion,
+  rates: TaxYearRates
+): { personalAllowance: number; bands: TaxBandBreakdown[]; tax: number } => {
   const personalAllowance = personalAllowanceFor(adjustedNet, rates);
   const bands = incomeTaxBands(over(adjustedNet, personalAllowance), rates.bands[region]);
   return { personalAllowance, bands, tax: bands.reduce((sum, band) => sum + band.tax, 0) };

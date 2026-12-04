@@ -48,6 +48,42 @@
             </option>
           </select>
         </label>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <label class="flex items-center gap-2">
+            {{ $t('living-costs.take-home.pension.label') }}
+            <input
+              v-model.number="pensionPct"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              inputmode="decimal"
+              class="w-16 px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
+              data-testid="living-costs-pension-pct" />
+          </label>
+          <label class="flex items-center gap-2">
+            <span class="sr-only">{{ $t('living-costs.take-home.pension.method') }}</span>
+            <select
+              v-model="pensionMethod"
+              :disabled="pensionPct === 0"
+              class="px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white disabled:opacity-50"
+              data-testid="living-costs-pension-method">
+              <option v-for="method in PENSION_METHODS" :key="method" :value="method">
+                {{ $t(`living-costs.take-home.pension.methods.${method}`) }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <span
+          v-if="userTakeHome.pensionReliefClaimable > 0"
+          class="text-2xs text-slate-500"
+          data-testid="living-costs-pension-relief">
+          {{
+            $t('living-costs.take-home.pension.relief-note', {
+              amount: formatGbp(userTakeHome.pensionReliefClaimable)
+            })
+          }}
+        </span>
       </div>
     </ClientOnly>
   </SectionLivingCostsCard>
@@ -55,8 +91,8 @@
 
 <script setup lang="ts">
 import { Wallet } from 'lucide-vue-next';
-import type { TakeHome } from '~~/shared/utils/takeHomePay';
-import { CURRENT_TAX_YEAR } from '~~/shared/utils/takeHomePay';
+import type { PensionMethod, TakeHome } from '~~/shared/utils/takeHomePay';
+import { CURRENT_TAX_YEAR, PENSION_METHODS } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 import type { StudentLoanOption } from '~/composables/useLivingCosts';
 import { formatGbp, STUDENT_LOAN_OPTIONS } from '~/composables/useLivingCosts';
@@ -68,6 +104,8 @@ defineProps<{
 }>();
 
 const studentLoan = defineModel<StudentLoanOption>('studentLoan', { required: true });
+const pensionPct = defineModel<number>('pensionPct', { required: true });
+const pensionMethod = defineModel<PensionMethod>('pensionMethod', { required: true });
 
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 </script>

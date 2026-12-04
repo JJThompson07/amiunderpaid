@@ -23,6 +23,16 @@
       "plan5": "Plan 5",
       "postgraduate": "Postgraduate loan"
     },
+    "pension": {
+      "label": "Pension (% of salary)",
+      "method": "Pension type",
+      "methods": {
+        "salary_sacrifice": "Salary sacrifice",
+        "net_pay": "Net pay",
+        "relief_at_source": "Relief at source"
+      },
+      "relief-note": "You can claim about {amount} a year more tax relief through Self Assessment."
+    },
     "dataset": "GOV.UK income tax and National Insurance rates"
   },
   "rent": {
