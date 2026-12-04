@@ -179,7 +179,7 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
     [
       `Your payment of ${due} for the BenchmarkMyRole API was declined.`,
       next
-        ? `We’ll try again on ${formatDate(next * 1000)}. To keep your plan without interruption, pay the invoice or update your card before then.`
+        ? `We’ll try again on ${formatDate(next * 1000)}. Until it goes through, your API requests stop at your plan’s monthly allowance, with no overage. To keep your plan, pay the invoice or update your card before then.`
         : 'That was the last automatic attempt. If your plan moves to Free because of it, we’ll email you to say so.'
     ],
     [{ label: 'Amount due', value: due }, ...invoiceNumberRow(invoice)],
