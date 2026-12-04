@@ -89,7 +89,7 @@ Titles are placed on a level ladder: junior → base → senior → lead → hea
 
 - **Base** is a title with no level word, or with "intermediate" or "mid".
 - **Lead** includes manager, supervisor, controller and principal.
-- A job name that **ends** in manager, supervisor or controller names the job with that word ("Financial Controller", "Project Manager"): there it is a role noun, which a candidate MUST contain like any other role noun, and not a level. The job name is the title up to its first qualifier separator (" - ", "|", "(", ",", "/"), less any scope words that end it (UK, Contract, …), so "Financial Controller - Hybrid" and "Project Manager UK" end in their role noun. Elsewhere it is the lead level.
+- A job name that **ends** in manager, supervisor or controller names the job with that word ("Financial Controller", "Project Manager"): there it is a role noun, which a candidate MUST contain like any other role noun, and not a level. The job name is the first part of the title, between qualifier separators (" - ", "|", "(", ")", ",", "/"), that has more than scope words in it, so "Financial Controller - Hybrid", "Interim - Financial Controller" and "Project Manager UK" all end in their role noun. Only the job name's level words set a title's level, so "Senior Financial Controller - Head Office" is senior. Elsewhere it is the lead level.
 - **Head** includes director and partner.
 - **Executive** includes chief, VP and C-suite titles.
 

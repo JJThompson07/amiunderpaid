@@ -321,6 +321,32 @@ describe('seniority ladder', () => {
     ).toEqual(['Project Manager UK', 'Project Manager Contract', 'Project Manager/Scrum Master']);
   });
 
+  it('takes the level from the job name, not from qualifiers around it', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Senior Financial Controller', [
+        'Senior Financial Controller - Head Office',
+        'Interim - Financial Controller',
+        'Contract | Financial Controller',
+        'Head of Finance - Financial Controller'
+      ])
+    ).toEqual([
+      'Senior Financial Controller - Head Office',
+      'Interim - Financial Controller',
+      'Contract | Financial Controller'
+    ]);
+    expect(
+      titles('Senior Project Manager', [
+        '(Senior) Project Manager',
+        'Senior Project Manager (Team Lead)'
+      ])
+    ).toEqual(['(Senior) Project Manager', 'Senior Project Manager (Team Lead)']);
+  });
+
   it('still reads manager as the lead level when it does not end the job name', () => {
     expect(
       filterAndRankJobsByRelevance(

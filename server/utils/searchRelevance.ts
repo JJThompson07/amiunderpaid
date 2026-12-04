@@ -188,34 +188,51 @@ const HEAD_LEVEL = 4;
 // ("Manager Finance") it's still the lead level. `lead` stays a level wherever it is.
 const ROLE_NOUNS_WHEN_LAST = new Set(['manager', 'supervisor', 'controller']);
 
-// Listings add qualifiers after the job name ("Financial Controller - Hybrid", "Project Manager
-// (Contract)", "Manager, Finance", "Finance Manager/Controller"): the job name is the title up to
-// the first of these, less any scope words that end it ("Project Manager UK")
-const JOB_NAME_END = /\s[-\u2013\u2014]\s|[(,|[/]/;
+// Listings add qualifiers around the job name ("Financial Controller - Head Office", "Project
+// Manager (Contract)", "Interim - Financial Controller", "Finance Manager/Controller"): the job
+// name is the first part between these that has more than scope words in it ("Interim" alone is
+// a qualifier). Its level words set the title's level, and its last word, less any scope words
+// that end it ("Project Manager UK"), is the one that can be a role noun.
+const JOB_NAME_END = /\s[-\u2013\u2014]\s|[(),|[\]/]/;
 
 type TitleTokens = {
   tokens: string[];
+  /** The job name's tokens: `tokens.slice(jobStart, jobEnd)`. */
+  jobStart: number;
+  jobEnd: number;
   /** The index in `tokens` of the role noun that ends the job name, or -1. */
   roleNounIndex: number;
 };
 
 const readTitle = (title: string): TitleTokens => {
   const tokens = tokenize(title);
-  const jobName = tokenize(title.split(JOB_NAME_END)[0] ?? '');
-  while (jobName.length > 0 && SCOPE_MODIFIERS.has(jobName.at(-1)!)) {
-    jobName.pop();
+  let start = 0;
+  for (const part of title.split(JOB_NAME_END)) {
+    const words = tokenize(part);
+    if (words.some((word) => !SCOPE_MODIFIERS.has(word))) {
+      let named = words.length;
+      while (SCOPE_MODIFIERS.has(words[named - 1]!)) {
+        named--;
+      }
+      const last = start + named - 1;
+      return {
+        tokens,
+        jobStart: start,
+        jobEnd: start + words.length,
+        roleNounIndex: ROLE_NOUNS_WHEN_LAST.has(tokens[last]!) ? last : -1
+      };
+    }
+    start += words.length;
   }
-  const last = jobName.length - 1;
-  return {
-    tokens,
-    roleNounIndex: last >= 0 && ROLE_NOUNS_WHEN_LAST.has(tokens[last]!) ? last : -1
-  };
+  // nothing but scope words (or nothing at all): the whole title, with no role noun
+  return { tokens, jobStart: 0, jobEnd: tokens.length, roleNounIndex: -1 };
 };
 
-/** The highest level word in a title, or null when it has none. */
-const titleLevel = ({ tokens, roleNounIndex }: TitleTokens): number | null =>
+/** The highest level word in a title's job name, or null when it has none. */
+const titleLevel = ({ tokens, jobStart, jobEnd, roleNounIndex }: TitleTokens): number | null =>
   tokens
-    .filter((_token, index) => index !== roleNounIndex)
+    .slice(jobStart, jobEnd)
+    .filter((_token, index) => index + jobStart !== roleNounIndex)
     .reduce<number | null>((best, token) => {
       const rank = LEVEL_RANK[token];
       return rank === undefined || (best !== null && best >= rank) ? best : rank;
