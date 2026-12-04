@@ -179,12 +179,25 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
       `Your payment of ${due} for the BenchmarkMyRole API was declined.`,
       next
         ? `We’ll try again on ${formatDate(next * 1000)}. To keep your plan without interruption, pay the invoice or update your card before then.`
-        : 'That was the last automatic attempt. Pay the invoice to keep your plan.'
+        : 'That was the last automatic attempt. If your plan moves to Free because of it, we’ll email you to say so.'
     ],
     [{ label: 'Amount due', value: due }, ...invoiceNumberRow(invoice)],
     invoiceLink(invoice, 'Pay invoice')
   );
 };
+
+/** A subscription whose payment retries ran out: the account is on Free now. */
+export const renderPlanEnded = (level: PlanLevel | null): EmailMessage =>
+  render(
+    'Your BenchmarkMyRole plan has moved to Free',
+    'Your plan has moved to Free',
+    [
+      `We couldn’t take payment for your ${level ? levelName(level) : 'paid'} plan after several attempts, so your account is now on the Free plan.`,
+      'We’ve cancelled the unpaid invoice, so you won’t be charged for it. Your API keys keep working within the Free plan’s allowance, and you can upgrade again from your dashboard at any time.'
+    ],
+    [{ label: 'Plan', value: levelName('free') }],
+    { label: 'Go to your dashboard', url: `${BILLING_SITE_URL}/dashboard` }
+  );
 
 /** The invoice an upgrade charged at once, when it could be retrieved. */
 export type ChargeInvoice = { amountPaid: number; url: string | null };
@@ -391,4 +404,18 @@ export const sendPlanChangeEmail = async (
     fallbackEmail,
     renderPlanChange(change, includedAfter(account, change), chargeInvoice)
   );
+};
+
+/** The "moved to Free" email for a subscription whose payment retries ran out, once per subscription. */
+export const sendPlanEndedEmail = async (
+  deps: BillingEmailDeps,
+  subscription: Stripe.Subscription
+): Promise<SendResult | null> => {
+  const uid = subscription.metadata?.uid;
+  if (!uid) {
+    return null;
+  }
+  const plan = subscription.metadata?.plan;
+  const level = plan && plan in PLANS && plan !== 'free' ? (plan as PlanLevel) : null;
+  return sendBillingEmail(deps, `ended-${subscription.id}`, uid, null, renderPlanEnded(level));
 };

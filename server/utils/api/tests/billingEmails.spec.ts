@@ -30,11 +30,13 @@ const {
   levelName,
   renderPaymentFailed,
   renderPlanChange,
+  renderPlanEnded,
   renderReceipt,
   resendSender,
   sendBillingEmail,
   sendInvoiceEmail,
-  sendPlanChangeEmail
+  sendPlanChangeEmail,
+  sendPlanEndedEmail
 } = await import('../billingEmails');
 
 const DEC_16 = Date.UTC(2026, 11, 16);
@@ -204,6 +206,8 @@ describe('renderPaymentFailed', () => {
     const { text } = renderPaymentFailed(invoice({ next_payment_attempt: null }));
     expect(text).toContain('last automatic attempt');
     expect(text).not.toContain('will end');
+    // the plan isn't kept by paying now: it may already have moved to Free
+    expect(text).not.toContain('keep your plan');
   });
 });
 
@@ -539,6 +543,47 @@ describe('sendPlanChangeEmail', () => {
     const noUid = levelEvent('hobby_5k', 'hobby_15k', DEC_16);
     delete (noUid.data.object as { metadata: Record<string, string> }).metadata.uid;
     await expect(sendPlanChangeEmail(deps(), noUid, { retrieve })).resolves.toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('renderPlanEnded', () => {
+  it('says the plan moved to Free, the unpaid invoice is cancelled, and links the dashboard', () => {
+    const { subject, text } = renderPlanEnded('hobby_15k');
+    expect(subject).toBe('Your BenchmarkMyRole plan has moved to Free');
+    expect(text).toContain('your Hobby, 15,000 requests a month plan');
+    expect(text).toContain('won’t be charged');
+    expect(text).toContain('Go to your dashboard: https://www.benchmarkmyrole.com/dashboard');
+  });
+
+  it('names no level when the subscription had none', () => {
+    expect(renderPlanEnded(null).text).toContain('your paid plan');
+  });
+});
+
+describe('sendPlanEndedEmail', () => {
+  const ended = (metadata: Record<string, string>): Stripe.Subscription =>
+    ({ id: 'sub_1', status: 'canceled', metadata }) as unknown as Stripe.Subscription;
+
+  it('sends once per subscription, naming the level it had', async () => {
+    const subscription = ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' });
+    await expect(sendPlanEndedEmail(deps(), subscription)).resolves.toBe('sent');
+    await expect(sendPlanEndedEmail(deps(), subscription)).resolves.toBe('already-sent');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toBe('ended-sub_1');
+    expect(send.mock.calls[0]![0].text).toContain('Team');
+  });
+
+  it.each([{ plan: 'free' }, { plan: 'not-a-level' }, {}])(
+    'names no level for metadata %o',
+    async (metadata) => {
+      await sendPlanEndedEmail(deps(), ended({ product: 'bmr_api', uid: 'u1', ...metadata }));
+      expect(send.mock.calls[0]![0].text).toContain('your paid plan');
+    }
+  );
+
+  it('sends nothing without a uid', async () => {
+    await expect(sendPlanEndedEmail(deps(), ended({ product: 'bmr_api' }))).resolves.toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
 });

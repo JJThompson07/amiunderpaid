@@ -37,7 +37,6 @@ const sessionsList = vi.fn();
 const sessionsExpire = vi.fn();
 const sessionsRetrieve = vi.fn();
 const subscriptionsList = vi.fn();
-const subscriptionsCancel = vi.fn();
 const stripe = {
   checkout: {
     sessions: {
@@ -49,7 +48,6 @@ const stripe = {
   },
   billingPortal: { sessions: { create: portalCreate } },
   subscriptions: {
-    cancel: subscriptionsCancel,
     list: subscriptionsList,
     retrieve: subscriptionsRetrieve,
     update: subscriptionsUpdate
@@ -228,7 +226,7 @@ describe('POST /api/developer/checkout', () => {
     expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
   });
 
-  it.each(['active', 'trialing', 'past_due', 'incomplete'])(
+  it.each(['active', 'trialing', 'past_due', 'incomplete', 'unpaid'])(
     "409s when the customer already has a subscription that's %s",
     async (status) => {
       subscriptionsList.mockResolvedValue({
@@ -246,54 +244,6 @@ describe('POST /api/developer/checkout', () => {
       expect(sessionsCreate).not.toHaveBeenCalled();
     }
   );
-
-  it('cancels an unpaid subscription, which left the account on Free, and goes ahead', async () => {
-    subscriptionsList.mockResolvedValue({
-      data: [
-        { id: 'sub_1', status: 'unpaid' },
-        { id: 'sub_2', status: 'canceled' }
-      ]
-    });
-    subscriptionsCancel.mockResolvedValue({ id: 'sub_1', status: 'canceled' });
-    sessionsCreate.mockResolvedValue({ url: 'u' });
-    expect(await checkout(event)).toEqual({ url: 'u' });
-    expect(subscriptionsCancel).toHaveBeenCalledTimes(1);
-    expect(subscriptionsCancel).toHaveBeenCalledWith('sub_1');
-    // last, once nothing else can refuse the upgrade
-    expect(subscriptionsCancel.mock.invocationCallOrder[0]).toBeLessThan(
-      sessionsCreate.mock.invocationCallOrder[0]!
-    );
-    expect(subscriptionsCancel.mock.invocationCallOrder[0]).toBeGreaterThan(
-      priceIdsByLookupKey.mock.invocationCallOrder[0]!
-    );
-  });
-
-  it('leaves an unpaid subscription alone when the upgrade is refused', async () => {
-    subscriptionsList.mockResolvedValue({
-      data: [
-        { id: 'sub_1', status: 'unpaid' },
-        { id: 'sub_2', status: 'active' }
-      ]
-    });
-    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
-    expect(subscriptionsCancel).not.toHaveBeenCalled();
-  });
-
-  it('goes ahead when a second tab cancelled the unpaid subscription first', async () => {
-    subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
-    subscriptionsCancel.mockRejectedValue(new Error('already canceled'));
-    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', status: 'canceled' });
-    sessionsCreate.mockResolvedValue({ url: 'u' });
-    expect(await checkout(event)).toEqual({ url: 'u' });
-  });
-
-  it('fails when the unpaid subscription could not be cancelled', async () => {
-    subscriptionsList.mockResolvedValue({ data: [{ id: 'sub_1', status: 'unpaid' }] });
-    subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
-    subscriptionsRetrieve.mockResolvedValue({ id: 'sub_1', status: 'unpaid' });
-    await expect(checkout(event)).rejects.toThrow('stripe down');
-    expect(sessionsCreate).not.toHaveBeenCalled();
-  });
 
   it('goes ahead when every earlier subscription has ended', async () => {
     subscriptionsList.mockResolvedValue({

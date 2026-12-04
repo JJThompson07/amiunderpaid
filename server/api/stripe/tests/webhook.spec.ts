@@ -26,8 +26,12 @@ const {
   mockSendPlanChangeEmail,
   mockResendSender,
   mockContainDuplicate,
-  mockSupportAlert
+  mockSupportAlert,
+  mockSendPlanEndedEmail,
+  mockEndFailedSubscription
 } = vi.hoisted(() => ({
+  mockSendPlanEndedEmail: vi.fn(),
+  mockEndFailedSubscription: vi.fn(),
   mockContainDuplicate: vi.fn(),
   mockSupportAlert: vi.fn(() => 'alert-sender'),
   mockConstructEvent: vi.fn(),
@@ -44,7 +48,14 @@ vi.mock('~~/server/utils/api/billingEmails', () => ({
   firebaseUserEmail: vi.fn(),
   resendSender: mockResendSender,
   sendInvoiceEmail: mockSendInvoiceEmail,
-  sendPlanChangeEmail: mockSendPlanChangeEmail
+  sendPlanChangeEmail: mockSendPlanChangeEmail,
+  sendPlanEndedEmail: mockSendPlanEndedEmail
+}));
+
+// Which subscriptions count and what ending one does is tested in failedPayment.spec.ts
+vi.mock('~~/server/utils/api/failedPayment', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  endFailedSubscription: mockEndFailedSubscription
 }));
 
 // What the containment does is tested in server/utils/api/tests/duplicateSubscription.spec.ts
@@ -333,6 +344,56 @@ describe('Stripe webhook', () => {
       });
       await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
       expect(mockSendPlanChangeEmail).toHaveBeenCalledTimes(sends);
+    });
+
+    it.each([
+      ['customer.subscription.updated', { status: 'unpaid' }],
+      [
+        'customer.subscription.deleted',
+        { status: 'canceled', cancellation_details: { reason: 'payment_failed' } }
+      ]
+    ])('ends a %s subscription whose payments failed and emails the user', async (type, state) => {
+      const object = { id: 'sub_api', metadata: { product: 'bmr_api', uid: 'u1' }, ...state };
+      mockApplyApiBillingEvent.mockResolvedValue('applied');
+      mockEndFailedSubscription.mockResolvedValue(object);
+      mockConstructEvent.mockReturnValue({ id: 'evt_end', type, data: { object } });
+      await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
+      expect(mockEndFailedSubscription).toHaveBeenCalledWith(expect.anything(), 'sub_api');
+      expect(mockSendPlanEndedEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ db: expect.anything() }),
+        object
+      );
+    });
+
+    it('sends no ended email when the subscription was paid since', async () => {
+      mockApplyApiBillingEvent.mockResolvedValue('ignored');
+      mockEndFailedSubscription.mockResolvedValue(null);
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_old',
+        type: 'customer.subscription.updated',
+        data: { object: { id: 'sub_api', status: 'unpaid', metadata: { product: 'bmr_api' } } }
+      });
+      await handler({} as H3Event);
+      expect(mockEndFailedSubscription).toHaveBeenCalled();
+      expect(mockSendPlanEndedEmail).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an active update', 'customer.subscription.updated', { status: 'active' }],
+      [
+        'a requested cancellation',
+        'customer.subscription.deleted',
+        { status: 'canceled', cancellation_details: { reason: 'cancellation_requested' } }
+      ]
+    ])('leaves %s alone', async (_label, type, state) => {
+      mockApplyApiBillingEvent.mockResolvedValue('applied');
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_x',
+        type,
+        data: { object: { id: 'sub_api', metadata: { product: 'bmr_api' }, ...state } }
+      });
+      await handler({} as H3Event);
+      expect(mockEndFailedSubscription).not.toHaveBeenCalled();
     });
 
     it.each(['customer.subscription.deleted', 'checkout.session.completed'])(

@@ -35,8 +35,6 @@ const SESSION_MS = 60 * MINUTE_MS;
 const LAST_MINUTES_MS = 35 * MINUTE_MS;
 /** The 503's `data.reason` in those minutes, so the dashboard can say why and until when. */
 const BILLING_ROLLOVER = 'billing-rollover';
-/** A subscription whose payment retries ran out: it no longer holds a level. */
-const UNPAID = 'unpaid';
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
@@ -108,23 +106,6 @@ export default defineDeveloperHandler(async (event) => {
   const deferMinimum = proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
   // a minute before the anchor at the latest, which is at least 34 minutes away
   const expiresAt = Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
-
-  // An `unpaid` subscription has already moved the account to Free (the webhook treats it as
-  // ended), but paying its invoice would revive it alongside the new one: cancel it, last, once
-  // nothing else can refuse the upgrade. Its `customer.subscription.deleted` is then stale or sets
-  // Free again, both harmless. A second tab may have cancelled it first, which is fine.
-  await Promise.all(
-    subscriptions.data
-      .filter(({ status }) => status === UNPAID)
-      .map(({ id }) =>
-        stripe.subscriptions.cancel(id).catch(async (error: unknown) => {
-          const { status } = await stripe.subscriptions.retrieve(id);
-          if (status !== 'canceled') {
-            throw error;
-          }
-        })
-      )
-  );
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',

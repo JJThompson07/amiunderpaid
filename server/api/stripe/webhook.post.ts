@@ -10,12 +10,14 @@ import {
   firebaseUserEmail,
   resendSender,
   sendInvoiceEmail,
-  sendPlanChangeEmail
+  sendPlanChangeEmail,
+  sendPlanEndedEmail
 } from '~~/server/utils/api/billingEmails';
 import type { BillingEmailDeps } from '~~/server/utils/api/billingEmails';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
 import { containDuplicateSubscription } from '~~/server/utils/api/duplicateSubscription';
+import { endedByFailedPayment, endFailedSubscription } from '~~/server/utils/api/failedPayment';
 import { getRedis } from '~~/server/utils/api/redis';
 import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
 import { supportAlert } from '~~/server/utils/supportAlert';
@@ -101,6 +103,19 @@ export default defineEventHandler(async (event) => {
           { uid: session.metadata?.uid ?? '', kept: outcome.kept, duplicate },
           supportAlert(config.resendApiKey as string | undefined)
         );
+      }
+    }
+
+    // Payment retries ran out: the account is on Free already. End the subscription for good, void
+    // its open invoice and tell the user (decided 2026-12-04). On every delivery, since each step is
+    // safe to repeat: a failure throws, and Stripe's redelivery finishes the job
+    if (stripeEvent.type !== 'checkout.session.completed') {
+      const subscription = stripeEvent.data.object as Stripe.Subscription;
+      if (endedByFailedPayment(subscription)) {
+        const ended = await endFailedSubscription(stripe, subscription.id);
+        if (ended) {
+          await sendOrRetry(() => sendPlanEndedEmail(emailDeps(), ended));
+        }
       }
     }
 

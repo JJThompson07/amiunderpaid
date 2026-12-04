@@ -132,3 +132,22 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 
 - **WHEN** 800 overage units were already reported for a `hobby_5k` account at 5,800 requests and an admin then grants 1,000 bonus calls
 - **THEN** nothing is credited back, and no further overage is reported until the account passes 6,800 requests
+
+### Requirement: A subscription whose payments failed ends on Free
+
+When Stripe's payment retries for an API subscription run out, the subscription SHALL end and the account SHALL be on Free, whichever way Stripe's "Manage failed payments" setting is set. The webhook MUST treat a subscription that is `unpaid`, or `canceled` with `cancellation_details.reason` `payment_failed`, as ended this way. It MUST cancel the subscription if Stripe hasn't, void its open invoices so the unpaid amount can't be collected later, and email the user once that the plan has moved to Free. It MUST check the subscription's current status in Stripe first, and leave a subscription that has been paid since alone.
+
+#### Scenario: Retries run out and Stripe cancels the subscription
+
+- **WHEN** a `hobby_15k` subscription's last retry fails and Stripe cancels it with reason `payment_failed`
+- **THEN** the account is on Free, the failed renewal invoice is void, and the user gets one "Your plan has moved to Free" email
+
+#### Scenario: Retries run out and Stripe marks the subscription unpaid
+
+- **WHEN** a subscription becomes `unpaid`
+- **THEN** the webhook cancels it, voids its open invoice and emails the user, so a new checkout isn't blocked by it
+
+#### Scenario: A redelivered event after the invoice was paid
+
+- **WHEN** an `unpaid` event is redelivered after the user paid the invoice and the subscription is `active` again
+- **THEN** the subscription is left alone and no email is sent
