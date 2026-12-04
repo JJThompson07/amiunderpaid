@@ -50,6 +50,7 @@ describe('AmI/Button', () => {
 
   it('is natively disabled and emits nothing when disabled', async () => {
     const wrapper = mount(AmIButton, { props: { disabled: true }, global });
+    expect(wrapper.find('button').classes()).not.toContain('block');
     const button = wrapper.find('button');
     expect(button.attributes('disabled')).toBeDefined();
     await button.trigger('click');
@@ -72,6 +73,8 @@ describe('AmI/Button', () => {
     expect(wrapper.find('a').exists()).toBe(false);
     const button = wrapper.find('button');
     expect(button.attributes('disabled')).toBeDefined();
+    // laid out like the link it stands in for, so disabling it doesn't change its width
+    expect(button.classes()).toContain('block');
     await button.trigger('click');
     expect(wrapper.emitted('click')).toBeUndefined();
   });

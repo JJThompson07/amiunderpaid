@@ -20,7 +20,7 @@
     v-else
     ref="button"
     :type="type"
-    :class="classes"
+    :class="[classes, { block: to }]"
     :disabled="disabled"
     :aria-busy="loading || undefined"
     :title="title || undefined"
