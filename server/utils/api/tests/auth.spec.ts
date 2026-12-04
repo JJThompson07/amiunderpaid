@@ -78,7 +78,8 @@ const account = (plan: string): Record<string, unknown> => ({
   activeKeyCount: 1,
   stripeCustomerId: null,
   subscriptionId: null,
-  status: null
+  status: null,
+  monthlyAllowance: {}
 });
 const okBody = {
   data: { ok: true },
@@ -234,6 +235,37 @@ describe('withApi: limits', () => {
     const event = fakeEvent(`Bearer ${KEY}`);
     await api(asEvent(event));
     expect(checkQuota).toHaveBeenCalledWith('u1', 'free', expect.objectContaining({ bonus: 0 }));
+  });
+
+  it("passes an overdue account this month's recorded allowance, and gives it the quota header", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 15, 10));
+    try {
+      getAccount.mockResolvedValue({
+        ...account('hobby_5k'),
+        status: 'past_due',
+        monthlyAllowance: { '2026-11': 9000, '2026-12': 2580 }
+      });
+      checkQuota.mockResolvedValue({ allowed: true, used: 2000, remaining: 580 });
+      const event = fakeEvent(`Bearer ${KEY}`);
+      expect(await api(asEvent(event))).toBe(okBody);
+      expect(checkQuota).toHaveBeenCalledWith(
+        'u1',
+        'hobby_5k',
+        expect.objectContaining({ overdue: true, allowance: 2580 })
+      );
+      expect(event.responseHeaders['X-Quota-Remaining']).toBe('579');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('429s an overdue account at its allowance, with no quota left', async () => {
+    getAccount.mockResolvedValue({ ...account('hobby_5k'), status: 'past_due' });
+    checkQuota.mockResolvedValue({ allowed: false, reason: 'quota', used: 5000, remaining: 0 });
+    const event = fakeEvent(`Bearer ${KEY}`);
+    expect(await api(asEvent(event))).toMatchObject({ error: { code: 'quota_exceeded' } });
+    expect(event.responseHeaders['X-Quota-Remaining']).toBe('0');
   });
 
   it('serves a paid account past its allowance, without a quota header', async () => {

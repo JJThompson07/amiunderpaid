@@ -8,6 +8,7 @@ const {
   createAccount,
   forgetAccount,
   getAccount,
+  isOverdue,
   isPaidLevel,
   isPlanLevel,
   PLAN_LEVELS,
@@ -80,6 +81,17 @@ describe('PLANS', () => {
       'team_100k',
       'team_250k'
     ]);
+  });
+});
+
+describe('isOverdue', () => {
+  it.each([
+    ['past_due', true],
+    ['active', false],
+    ['unpaid', false],
+    [null, false]
+  ])('%s → %s', (status, overdue) => {
+    expect(isOverdue({ status })).toBe(overdue);
   });
 });
 

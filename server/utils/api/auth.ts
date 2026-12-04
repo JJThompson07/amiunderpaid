@@ -6,7 +6,8 @@
  * 2-3. `Authorization: Bearer bmr_live_…` → the key's owner, or 401 `invalid_api_key`
  * 4. the owner's plan
  * 5. per-key requests-per-second limit, or 429 `rate_limited`
- * 6. monthly quota (Free) or safety ceiling (Hobby, Team), or 429 `quota_exceeded`
+ * 6. monthly quota (Free, or an overdue Hobby or Team) or safety ceiling (Hobby, Team), or 429
+ *    `quota_exceeded`
  * 7. the handler
  * 8. a 2xx is counted as one billable request
  * 9. rate-limit and quota headers
@@ -24,7 +25,7 @@ import type { ApiError, ApiSuccess } from './envelope';
 import { lookupKey, markKeyUsed } from './keys';
 import { checkQuota, recordBillable } from './metering';
 import { usageMonth } from '~~/shared/utils/apiBilling';
-import { bonusFor, getAccount, PLANS } from './plans';
+import { bonusFor, getAccount, isOverdue, PLANS } from './plans';
 import type { ApiAccount, PlanLevel } from './plans';
 import { checkRateLimit } from './rateLimit';
 
@@ -133,16 +134,19 @@ export const runAsAccount = async <T>(
     return sendApiError(event, 'rate_limited', requestId);
   }
 
+  const overdue = isOverdue(account);
   const quota = await checkQuota(uid, account.plan, {
     now,
     bonus: bonusFor(account.bonusCalls, usageMonth(now)),
-    overdue: account.status === 'past_due'
+    overdue,
+    allowance: account.monthlyAllowance[usageMonth(now)]
   });
   if (!quota.allowed) {
     if (quota.reason === 'ceiling') {
       await alertCeiling(uid, account.plan, quota.used, now);
     }
-    if (plan.family === 'free') {
+    // under a hard cap: Free, or a paid level while its payment is overdue
+    if (plan.family === 'free' || overdue) {
       setResponseHeader(event, 'X-Quota-Remaining', '0');
     }
     return sendApiError(event, 'quota_exceeded', requestId);
@@ -161,7 +165,7 @@ export const runAsAccount = async <T>(
       // after the response, but kept alive until it lands (a serverless instance may freeze)
       event.waitUntil(markKeyUsed(keyId, { now }));
     }
-    if (plan.family === 'free' && quota.remaining !== null) {
+    if (quota.remaining !== null) {
       setResponseHeader(event, 'X-Quota-Remaining', String(Math.max(0, quota.remaining - 1)));
     }
   }

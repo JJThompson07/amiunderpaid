@@ -151,6 +151,25 @@ describe('checkQuota', () => {
     });
   });
 
+  it("caps an overdue account at the month's recorded allowance, which overage is billed against", async () => {
+    values.set('usage:u1:2026-12', 2_580);
+    const overdue = { redis: redis(), now: NOW, overdue: true };
+    expect(await checkQuota('u1', 'hobby_5k', { ...overdue, allowance: 2_580 })).toMatchObject({
+      allowed: false,
+      reason: 'quota'
+    });
+    // a recorded allowance below zero is none; one that isn't a number falls back to the level's
+    expect(await checkQuota('u1', 'hobby_5k', { ...overdue, allowance: -5 })).toMatchObject({
+      allowed: false
+    });
+    expect(await checkQuota('u1', 'hobby_5k', { ...overdue, allowance: Number.NaN })).toMatchObject(
+      {
+        allowed: true,
+        remaining: 2_420
+      }
+    );
+  });
+
   it('serves a paid level past its allowance up to 20 times it', async () => {
     values.set('usage:u1:2026-12', 99_999);
     expect(await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW })).toEqual({
