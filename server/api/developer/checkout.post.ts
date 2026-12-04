@@ -25,7 +25,11 @@ import {
   requireCheckoutEnabled,
   requireDeveloper
 } from '../../utils/api/developer';
-import { endFailedSubscription, REPLACED_AT_CHECKOUT_COMMENT } from '../../utils/api/failedPayment';
+import {
+  endedByFailedPayment,
+  endFailedSubscription,
+  REPLACED_AT_CHECKOUT_COMMENT
+} from '../../utils/api/failedPayment';
 import { getAccount, OVERAGE_PRICE_LOOKUP_KEY, PLANS } from '../../utils/api/plans';
 import { MINIMUM_CHARGE_PENCE, nextMonthStart, proRataPence } from '~~/shared/utils/apiBilling';
 
@@ -114,7 +118,9 @@ export default defineDeveloperHandler(async (event) => {
   // That re-reads it first, and the fresh status decides: one paid since is active again, and blocks
   const unpaidNow = await Promise.all(
     subscriptions.data
-      .filter(({ status }) => status === 'unpaid')
+      // and one Stripe cancelled for failed payment that the webhook never ended: its invoice is
+      // still open and collectable
+      .filter((subscription) => endedByFailedPayment(subscription))
       .map(async ({ id }) => {
         const { ended, latest } = await endFailedSubscription(stripe, id, {
           comment: REPLACED_AT_CHECKOUT_COMMENT

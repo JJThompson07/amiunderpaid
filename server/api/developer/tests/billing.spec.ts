@@ -66,9 +66,10 @@ vi.mock('../../../utils/api/billing', async (importOriginal) => ({
 
 // What ending a subscription does is tested in server/utils/api/tests/failedPayment.spec.ts
 const endFailedSubscription = vi.fn();
-vi.mock('../../../utils/api/failedPayment', () => ({
-  endFailedSubscription,
-  REPLACED_AT_CHECKOUT_COMMENT: 'bmr:replaced_at_checkout'
+// which subscriptions count is the real rule; ending one is tested in failedPayment.spec.ts
+vi.mock('../../../utils/api/failedPayment', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  endFailedSubscription
 }));
 
 type Handler = (event: H3Event) => Promise<unknown>;
@@ -285,6 +286,25 @@ describe('POST /api/developer/checkout', () => {
     endFailedSubscription.mockResolvedValue({ ended: false, latest: { status: 'active' } });
     await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
     expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('also ends one Stripe cancelled for failed payment, whose invoice is still open', async () => {
+    subscriptionsList.mockResolvedValue({
+      data: [
+        { id: 'sub_1', status: 'canceled', cancellation_details: { reason: 'payment_failed' } },
+        {
+          id: 'sub_2',
+          status: 'canceled',
+          cancellation_details: { reason: 'cancellation_requested' }
+        }
+      ]
+    });
+    endFailedSubscription.mockResolvedValue({ ended: true, latest: { status: 'canceled' } });
+    await checkout(event);
+    expect(endFailedSubscription).toHaveBeenCalledTimes(1);
+    expect(endFailedSubscription).toHaveBeenCalledWith(stripe, 'sub_1', {
+      comment: 'bmr:replaced_at_checkout'
+    });
   });
 
   it('leaves an unpaid subscription alone when the upgrade is refused', async () => {
