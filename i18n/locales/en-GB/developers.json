@@ -134,7 +134,7 @@
       "title": "Your plan",
       "current": "{name}, {included}",
       "enterprise": "Enterprise plan. Contact us to change it.",
-      "past-due": "Your last payment failed. Update your payment method to keep this plan.",
+      "past-due": "Your last payment failed. Until it goes through, requests stop at your plan's allowance, with no overage. Update your payment method to keep this plan.",
       "manage": "Manage billing",
       "upgrade": "Upgrade",
       "change": "Change level",
