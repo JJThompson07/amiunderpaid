@@ -331,17 +331,10 @@ export const ensureStripeCustomer = async (
 };
 
 /**
- * Subscription statuses that still bill or could: a Checkout must not add another. An `unpaid` one
- * is ended by the webhook, or by checkout itself (failedPayment.ts), so it blocks only when it
- * turns out to have been paid since.
+ * Subscription statuses that still bill or could: a Checkout must not add another. Not `unpaid`:
+ * that one already left the account on Free, and checkout ends it (failedPayment.ts).
  */
-export const LIVE_SUBSCRIPTION_STATUSES = new Set([
-  'active',
-  'trialing',
-  'past_due',
-  'incomplete',
-  'unpaid'
-]);
+export const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due', 'incomplete']);
 
 /** The `stripe_events` reason for a second paid subscription the account didn't take (audit C5). */
 export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';

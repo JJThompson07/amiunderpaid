@@ -234,7 +234,7 @@ describe('POST /api/developer/checkout', () => {
     expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
   });
 
-  it.each(['active', 'trialing', 'past_due', 'incomplete', 'unpaid'])(
+  it.each(['active', 'trialing', 'past_due', 'incomplete'])(
     "409s when the customer already has a subscription that's %s",
     async (status) => {
       subscriptionsList.mockResolvedValue({
@@ -271,6 +271,13 @@ describe('POST /api/developer/checkout', () => {
     expect(endFailedSubscription).toHaveBeenCalledWith(stripe, 'sub_1', {
       comment: 'bmr:replaced_at_checkout'
     });
+    // last, once nothing else can refuse the upgrade
+    expect(endFailedSubscription.mock.invocationCallOrder[0]).toBeGreaterThan(
+      priceIdsByLookupKey.mock.invocationCallOrder[0]!
+    );
+    expect(endFailedSubscription.mock.invocationCallOrder[0]).toBeLessThan(
+      sessionsCreate.mock.invocationCallOrder[0]!
+    );
   });
 
   it('409s on an unpaid subscription that turns out to have been paid since', async () => {
@@ -278,6 +285,17 @@ describe('POST /api/developer/checkout', () => {
     endFailedSubscription.mockResolvedValue({ ended: false, latest: { status: 'active' } });
     await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
     expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('leaves an unpaid subscription alone when the upgrade is refused', async () => {
+    subscriptionsList.mockResolvedValue({
+      data: [
+        { id: 'sub_1', status: 'unpaid' },
+        { id: 'sub_2', status: 'active' }
+      ]
+    });
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
+    expect(endFailedSubscription).not.toHaveBeenCalled();
   });
 
   it('goes ahead when the unpaid subscription was cancelled for another reason since', async () => {

@@ -78,22 +78,7 @@ export default defineDeveloperHandler(async (event) => {
       statusMessage: 'You already have a plan. Change level from the dashboard instead.'
     });
   const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
-  // An `unpaid` one already left the account on Free. The webhook ends it, but one it never saw
-  // (unpaid before that code shipped, or redeliveries exhausted) would block this account for good,
-  // so end it here the same way. That re-reads it first, and the fresh status decides: one paid
-  // since is active again, and blocks
-  const statuses = await Promise.all(
-    subscriptions.data.map(async ({ id, status }) => {
-      if (status !== 'unpaid') {
-        return status;
-      }
-      const { ended, latest } = await endFailedSubscription(stripe, id, {
-        comment: REPLACED_AT_CHECKOUT_COMMENT
-      });
-      return ended ? 'canceled' : latest.status;
-    })
-  );
-  if (statuses.some((status) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
     throw alreadySubscribed();
   }
   const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
@@ -122,6 +107,24 @@ export default defineDeveloperHandler(async (event) => {
   const deferMinimum = proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
   // a minute before the anchor at the latest, which is at least 34 minutes away
   const expiresAt = Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
+
+  // An `unpaid` subscription already left the account on Free. The webhook ends it, but one it never
+  // saw (unpaid before that code shipped, or redeliveries exhausted) would otherwise be revived by
+  // paying its invoice, so end it here the same way: last, once nothing else can refuse the upgrade.
+  // That re-reads it first, and the fresh status decides: one paid since is active again, and blocks
+  const unpaidNow = await Promise.all(
+    subscriptions.data
+      .filter(({ status }) => status === 'unpaid')
+      .map(async ({ id }) => {
+        const { ended, latest } = await endFailedSubscription(stripe, id, {
+          comment: REPLACED_AT_CHECKOUT_COMMENT
+        });
+        return ended ? 'canceled' : latest.status;
+      })
+  );
+  if (unpaidNow.some((status) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+    throw alreadySubscribed();
+  }
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
