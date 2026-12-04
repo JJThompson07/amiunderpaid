@@ -40,6 +40,7 @@ describe('Admin Guard Middleware', () => {
     '/api/%61%64%6D%69%6E/suggestions',
     '/api//admin/suggestions',
     '/api%2Fadmin/suggestions',
+    '/%61pi/admin/suggestions',
     '/api/admin'
   ])('should call verifyAdmin for %s', async (path) => {
     const event = { path } as unknown as H3Event;
@@ -55,6 +56,14 @@ describe('Admin Guard Middleware', () => {
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 });
     expect(verifyAdmin).not.toHaveBeenCalled();
   });
+
+  it.each(['/salary/100%', '/jobs/%E0%A4%A/x'])(
+    'lets %s through to the router: a stray % off /api is not the guard’s to refuse',
+    async (path) => {
+      await expect(handler({ path } as unknown as H3Event)).resolves.toBeUndefined();
+      expect(verifyAdmin).not.toHaveBeenCalled();
+    }
+  );
 
   it('should NOT call verifyAdmin for non-admin routes', async () => {
     const event = { path: '/api/user/profile' } as unknown as H3Event;

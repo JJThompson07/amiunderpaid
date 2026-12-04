@@ -9,10 +9,10 @@ import type { H3Event } from 'h3';
  * handler, so `/api/%61dmin/grant-admin` reaches `/api/admin/grant-admin` while the raw path
  * doesn't start with `/api/admin/` (codebase audit C1, 2026-12-03). Decoding every escape
  * (`decodeURIComponent`, so `%2F` too) can only make a gate match more paths, never fewer.
- * A malformed escape (a stray `%`) is refused with a 400 when `strict`, the default, since a
- * gate that guards something (admin-guard) mustn't guess. Gates that only shape a response
- * (rate-limit, api-host) run on every request, so they pass `strict: false`: each well-formed run of
- * escapes is decoded and a malformed one is kept as it is, and the router answers the request.
+ * A malformed escape (a stray `%`) is refused with a 400 when `strict`, the default. Middleware
+ * runs on every request, so it first matches with `strict: false`, which decodes each well-formed
+ * run of escapes and keeps a malformed one as it is; a gate that guards something (admin-guard)
+ * then decodes strictly once the path could be one it gates.
  */
 export const routedPathname = (event: H3Event, { strict = true } = {}): string => {
   const raw = getRequestURL(event).pathname;
