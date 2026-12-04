@@ -107,13 +107,15 @@ export default defineEventHandler(async (event) => {
     }
 
     // Payment retries ran out: the account is on Free already. End the subscription for good, void
-    // its open invoice and tell the user (decided 2026-12-04). On every delivery, since each step is
-    // safe to repeat: a failure throws, and Stripe's redelivery finishes the job
+    // its unpaid invoices and tell the user (decided 2026-12-04). On every delivery, since each step
+    // is safe to repeat: a failure throws, and Stripe's redelivery finishes the job. An ignored event
+    // is for a subscription that isn't the account's (a stray duplicate): it's ended too, but the
+    // account keeps its plan, so the user isn't told it moved to Free
     if (stripeEvent.type !== 'checkout.session.completed') {
       const subscription = stripeEvent.data.object as Stripe.Subscription;
       if (endedByFailedPayment(subscription)) {
         const ended = await endFailedSubscription(stripe, subscription.id);
-        if (ended) {
+        if (ended && outcome !== 'ignored') {
           await sendOrRetry(() => sendPlanEndedEmail(emailDeps(), ended));
         }
       }

@@ -365,6 +365,24 @@ describe('Stripe webhook', () => {
       );
     });
 
+    it("ends a stray subscription's failed payment without telling the user they're on Free", async () => {
+      const object = {
+        id: 'sub_stray',
+        status: 'unpaid',
+        metadata: { product: 'bmr_api', uid: 'u1' }
+      };
+      mockApplyApiBillingEvent.mockResolvedValue('ignored');
+      mockEndFailedSubscription.mockResolvedValue(object);
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_stray',
+        type: 'customer.subscription.updated',
+        data: { object }
+      });
+      await handler({} as H3Event);
+      expect(mockEndFailedSubscription).toHaveBeenCalledWith(expect.anything(), 'sub_stray');
+      expect(mockSendPlanEndedEmail).not.toHaveBeenCalled();
+    });
+
     it('sends no ended email when the subscription was paid since', async () => {
       mockApplyApiBillingEvent.mockResolvedValue('ignored');
       mockEndFailedSubscription.mockResolvedValue(null);
