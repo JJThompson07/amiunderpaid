@@ -38,9 +38,9 @@ const navigate = (hooks: { before: Hook[]; after: Hook[] }, path: string): void 
   hooks.after.forEach((hook) => hook({ path }));
 };
 
-const setHost = (host: string): void => {
+const setHost = (host: string, pathname = '/'): void => {
   Object.defineProperty(window, 'location', {
-    value: { host, hostname: host.split(':')[0] },
+    value: { host, hostname: host.split(':')[0], pathname },
     configurable: true
   });
 };
@@ -88,6 +88,23 @@ describe('accept and decline', () => {
     useAnalyticsConsent().accept();
     expect(consent.value).toBe('granted');
     expect(initialize).toHaveBeenCalledTimes(1);
+  });
+
+  it('Accept lifts the opt-out on the page the visitor is on, before the tag loads', () => {
+    setHost('www.amiunderpaid.co.uk', '/salary/nurse/uk');
+    const analytics = useAnalyticsConsent();
+    analytics.trackNavigation(fakeRouter('/salary/nurse/uk').router);
+    expect(gaDisabled()).toBe(true);
+    initialize.mockImplementationOnce(() => expect(gaDisabled()).toBe(false));
+    analytics.accept();
+    expect(initialize).toHaveBeenCalledTimes(1);
+    expect(gaDisabled()).toBe(false);
+  });
+
+  it('keeps the opt-out on an admin page after Accept', () => {
+    setHost('www.amiunderpaid.co.uk', '/admin/search-logs');
+    useAnalyticsConsent().accept();
+    expect(gaDisabled()).toBe(true);
   });
 
   it('Decline records it and loads nothing', () => {

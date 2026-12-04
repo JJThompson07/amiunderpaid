@@ -31,11 +31,23 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
   const started = useState('analytics-started', () => false);
   const granted = computed(() => analyticsConsent.value === 'granted');
 
+  // local development and the admin console are never tracked, even with consent
+  const silent = (path: string): boolean =>
+    !granted.value || isLocalhost() || path.startsWith('/admin');
+  // gtag.js reads this opt-out flag on every hit, so it must be right before the tag loads
+  const syncOptOut = (path: string): void => {
+    const gtagWindow = window as unknown as GtagDisableWindow;
+    gtagWindow[`ga-disable-${useRuntimeConfig().public.gtagId}`] = silent(path);
+  };
+
   const start = (): void => {
     if (started.value || !granted.value) {
       return;
     }
     started.value = true;
+    // Accept comes after trackNavigation disabled GA for this page; lift that first, or this
+    // page's view and events are dropped until the next navigation (audit C2 review)
+    syncOptOut(window.location.pathname);
     initialize();
     // benchmarkmyrole.com contains ".com" too, but isn't the US consumer site
     const developerSite = isDeveloperHost(window.location.host, false);
@@ -55,15 +67,9 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
   };
 
   const trackNavigation = (router: AppRouter): void => {
-    const gtagId = useRuntimeConfig().public.gtagId;
-    const gtagWindow = window as unknown as GtagDisableWindow;
-    // local development and the admin console are never tracked, even with consent
-    const silent = (path: string): boolean =>
-      !granted.value || isLocalhost() || path.startsWith('/admin');
-
-    gtagWindow[`ga-disable-${gtagId}`] = silent(router.currentRoute.value.path);
+    syncOptOut(router.currentRoute.value.path);
     router.beforeEach((to) => {
-      gtagWindow[`ga-disable-${gtagId}`] = silent(to.path);
+      syncOptOut(to.path);
     });
     router.afterEach((to) => {
       if (!silent(to.path)) {
