@@ -142,6 +142,43 @@ test.describe('Living costs', () => {
     await expect(page.getByTestId('living-costs-rent-yours')).toBeVisible();
   });
 
+  test("a pension changes the visitor's take-home, and the choice carries to the next page", async ({
+    page
+  }) => {
+    // openspec pension-in-take-home: the user's payslip, £65k, Plan 1, 5% salary sacrifice
+    await openResults(
+      page,
+      '/salary/software-engineer/uk/manchester?compare=65000',
+      economics('rUK', 'Manchester')
+    );
+    const yours = page.getByTestId('living-costs-take-home-yours');
+    const method = page.getByTestId('living-costs-pension-method');
+    await expect(method).toBeDisabled();
+
+    await page.getByTestId('living-costs-student-loan').selectOption('plan1');
+    await page.getByTestId('living-costs-pension-pct').fill('5');
+    await expect(method).toBeEnabled();
+    await expect(method).toHaveValue('salary_sacrifice');
+    await expect(yours).toContainText('£3,603/month');
+    // the role-median figure is path-only and ignores the visitor's pension
+    await expect(page.getByTestId('living-costs-take-home')).toContainText('£3,361/month');
+    await expect(page.getByTestId('living-costs-pension-relief')).toHaveCount(0);
+
+    await method.selectOption('relief_at_source');
+    await expect(yours).toContainText('£3,519/month');
+    await expect(page.getByTestId('living-costs-pension-relief')).toContainText('£650 a year');
+
+    expect(
+      await page.evaluate(() => [
+        localStorage.getItem('living_costs_pension_pct'),
+        localStorage.getItem('living_costs_pension_method')
+      ])
+    ).toEqual(['5', 'relief_at_source']);
+    await navigateClientSide(page, '/salary/software-engineer/uk/leeds?compare=65000');
+    await expect(page.getByTestId('living-costs-pension-pct')).toHaveValue('5');
+    await expect(page.getByTestId('living-costs-pension-method')).toHaveValue('relief_at_source');
+  });
+
   test('a USA page has no Living costs section', async ({ page }) => {
     await openResults(page, '/salary/software-engineer/usa/texas', null);
     await expect(page.locator('h1').first()).toBeVisible();
