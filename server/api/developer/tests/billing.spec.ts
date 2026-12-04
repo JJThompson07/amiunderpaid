@@ -275,6 +275,14 @@ describe('POST /api/developer/checkout', () => {
     expect(await checkout(event)).toEqual({ url: 'u' });
   });
 
+  it('409s when the other tab completed its session in the meantime', async () => {
+    sessionsList.mockResolvedValue({ data: [{ id: 'cs_a' }] });
+    sessionsExpire.mockRejectedValue(new Error('session is complete'));
+    sessionsRetrieve.mockResolvedValue({ id: 'cs_a', status: 'complete' });
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
+    expect(sessionsCreate).not.toHaveBeenCalled();
+  });
+
   it('fails when a session it could not expire is still open', async () => {
     sessionsList.mockResolvedValue({ data: [{ id: 'cs_a' }] });
     sessionsExpire.mockRejectedValue(new Error('Stripe is down'));

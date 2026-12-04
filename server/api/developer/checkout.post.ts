@@ -71,19 +71,26 @@ export default defineDeveloperHandler(async (event) => {
   // second Checkout tab would otherwise create a second subscription billed alongside the first.
   // A duplicate that still slips through is cancelled and refunded by the webhook.
   const customer = account.stripeCustomerId ?? (await ensureStripeCustomer(stripe, uid, email));
-  const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
-  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
-    throw createError({
+  const alreadySubscribed = (): Error =>
+    createError({
       statusCode: 409,
       statusMessage: 'You already have a plan. Change level from the dashboard instead.'
     });
+  const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
+  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+    throw alreadySubscribed();
   }
   const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
-  // a second click can expire the same session first; that's fine as long as it's no longer open
+  // A session that won't expire was either expired by a second click (fine), completed by the
+  // other tab since the check above (it has a plan now, so 409), or is still open (fail)
   await Promise.all(
     open.data.map(({ id }) =>
       stripe.checkout.sessions.expire(id).catch(async (error: unknown) => {
-        if ((await stripe.checkout.sessions.retrieve(id)).status === 'open') {
+        const { status } = await stripe.checkout.sessions.retrieve(id);
+        if (status === 'complete') {
+          throw alreadySubscribed();
+        }
+        if (status === 'open') {
           throw error;
         }
       })
