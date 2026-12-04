@@ -80,7 +80,7 @@ describe('useSessionLogging', () => {
 
   it.each([
     ['a headless browser', 'Mozilla/5.0', true],
-    ['a crawler', 'Googlebot/2.1', false]
+    ['a crawler', 'Mozilla/5.0 (compatible; SomeSpider/1.0)', false]
   ])('ignores %s', async (_label, agent, webdriver) => {
     setAgent(agent, webdriver);
     granted.value = true;

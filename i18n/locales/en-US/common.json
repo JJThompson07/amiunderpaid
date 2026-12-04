@@ -13,7 +13,7 @@
   },
   "cookie": {
     "strong": "We value your privacy.",
-    "message": "We use cookies solely for Google Analytics to understand how visitors interact with our site so we can improve it. You can choose to accept or decline these analytics cookies.",
+    "message": "We'd like to use Google Analytics cookies to understand how visitors use the site so we can improve it. Nothing is tracked unless you accept.",
     "accept": "Accept",
     "decline": "Decline"
   },

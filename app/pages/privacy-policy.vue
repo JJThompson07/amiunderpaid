@@ -8,7 +8,7 @@
         <p class="mt-4 text-lg text-slate-500">
           {{
             $t('privacy-policy.updated', {
-              date: new Date(2026, 1).toLocaleDateString(locale, {
+              date: new Date(2026, 11).toLocaleDateString(locale, {
                 year: 'numeric',
                 month: 'long'
               })
@@ -35,6 +35,9 @@
           </p>
           <p class="mt-2">
             {{ $t('privacy-policy.collection.body.3') }}
+          </p>
+          <p class="mt-2">
+            {{ $t('privacy-policy.collection.body.4') }}
           </p>
         </section>
 
@@ -79,16 +82,40 @@
 
         <section>
           <h2 class="text-xl font-bold text-slate-900 mb-4">
-            {{ $t('privacy-policy.cookies.heading') }}
+            {{ $t('privacy-policy.processors.heading') }}
           </h2>
           <p>
-            {{ $t('privacy-policy.cookies.body.1') }}
+            {{ $t('privacy-policy.processors.desc') }}
+          </p>
+          <ul class="list-disc pl-5 mt-2 space-y-1">
+            <li v-for="processor in PROCESSORS" :key="processor">
+              <strong>{{ $t(`privacy-policy.processors.list.${processor}.name`) }}</strong>
+              {{ $t(`privacy-policy.processors.list.${processor}.desc`) }}
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-xl font-bold text-slate-900 mb-4">
+            {{ $t('privacy-policy.cookies.heading') }}
+          </h2>
+          <p
+            v-for="(paragraph, index) in ['1', '2', '3', '4']"
+            :key="paragraph"
+            :class="{ 'mt-2': index > 0 }">
+            {{ $t(`privacy-policy.cookies.body.${paragraph}`) }}
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-xl font-bold text-slate-900 mb-4">
+            {{ $t('privacy-policy.developers.heading') }}
+          </h2>
+          <p>
+            {{ $t('privacy-policy.developers.body.1') }}
           </p>
           <p class="mt-2">
-            {{ $t('privacy-policy.cookies.body.2') }}
-          </p>
-          <p class="mt-2">
-            {{ $t('privacy-policy.cookies.body.3') }}
+            {{ $t('privacy-policy.developers.body.2') }}
           </p>
         </section>
 
@@ -109,6 +136,18 @@
 </template>
 
 <script setup lang="ts">
+// every processor that receives data (openspec privacy-disclosures, audit C2)
+const PROCESSORS = [
+  'firebase',
+  'vercel',
+  'analytics',
+  'algolia',
+  'providers',
+  'stripe',
+  'resend',
+  'upstash'
+] as const;
+
 const { locale, t } = useI18n();
 useSeoMeta({
   title: t('meta.privacy-policy.title'),

@@ -6,9 +6,13 @@
       <span class="w-1.5 h-1.5 bg-primary-500 rounded-full animate-pulse" />
       {{ $t('common.live-market-data', { year: new Date().getFullYear() }) }}
     </div>
-    <p>
-      {{ $t('landing.privacy-note') }}
-    </p>
+    <i18n-t keypath="landing.privacy-note" tag="p">
+      <template #link>
+        <NuxtLink to="/privacy-policy" class="underline hover:text-slate-600 transition-colors">
+          {{ $t('landing.privacy-note-link') }}
+        </NuxtLink>
+      </template>
+    </i18n-t>
   </section>
 </template>
 

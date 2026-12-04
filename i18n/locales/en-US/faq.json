@@ -51,7 +51,7 @@
         },
         "gdpr": {
           "question": "What do you do with my data?",
-          "answer": "We take your privacy seriously. Any data you enter is used solely to provide you with accurate salary comparisons and insights. We do not sell or share your personal information with third parties. For more details, please refer to our Privacy Policy."
+          "answer": "We take your privacy seriously. You don't need an account, and we never ask for your name. Each search is kept as an anonymous record (job title, location, the salary you entered and your filters, with no name, account or IP address), which we use to improve our matching and coverage. We never sell it. Analytics only run if you accept them. Our Privacy Policy lists everything we keep and who processes it."
         },
         "whatIfIAmFairlyPaid": {
           "question": "What if the tool says I am fairly paid?",
@@ -98,7 +98,7 @@
         },
         "searchDataUsage": {
           "question": "What do you do with my search data?",
-          "answer": "Your job title, location, and salary inputs are used only to generate your MCA Score and are never sold to recruiters or employers. See our Privacy Policy for the full details on how search data is stored and used."
+          "answer": "Your job title, location and salary are used to generate your MCA Score, and are kept as an anonymous search record with no name, account or IP address. They are never sold to recruiters or employers. See our Privacy Policy for the full details on how search data is stored and used."
         },
         "negotiationLeverage": {
           "question": "How can I use this data to negotiate my salary?",
