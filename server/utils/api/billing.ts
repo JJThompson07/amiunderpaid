@@ -32,6 +32,8 @@ import {
   PLANS
 } from './plans';
 import type { PlanLevel } from './plans';
+import { endedByFailedPayment } from './failedPayment';
+import { idOf } from './stripeId';
 
 export const API_PRODUCT = 'bmr_api';
 export const METER_EVENT_NAME = 'bmr_api_request';
@@ -157,9 +159,6 @@ type AccountUpdate = {
   subscriptionId?: string | null;
   status: string;
 };
-
-const idOf = (value: string | { id: string } | null): string | null =>
-  typeof value === 'string' ? value : (value?.id ?? null);
 
 const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | null => {
   if (!PAID_STATUSES.has(subscription.status) && subscription.status !== NOT_STARTED) {
@@ -331,14 +330,11 @@ export const ensureStripeCustomer = async (
   return customer;
 };
 
-/** Subscription statuses that still bill or could: a Checkout must not add another. */
-export const LIVE_SUBSCRIPTION_STATUSES = new Set([
-  'active',
-  'trialing',
-  'past_due',
-  'incomplete',
-  'unpaid'
-]);
+/**
+ * Subscription statuses that still bill or could: a Checkout must not add another. Not `unpaid`:
+ * that one already left the account on Free, and checkout ends it (failedPayment.ts).
+ */
+export const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_due', 'incomplete']);
 
 /** The `stripe_events` reason for a second paid subscription the account didn't take (audit C5). */
 export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';
@@ -490,15 +486,25 @@ export const applyApiBillingEvent = async (
         ((latest ? baseItem(latest)?.current_period_end : undefined) ??
           latest?.ended_at ??
           event.created) * 1000;
-      const ended =
-        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
-          ? { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) }
-          : {};
+      // A plan whose payments failed is written off instead (decided 2026-12-04): the card was
+      // declined throughout, and the user is told they won't be charged. `lapsedSubscription` is
+      // what the "moved to Free" email checks, so only the subscription that took the account off a
+      // paid plan gets one
+      const endsPaidPlan =
+        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan);
+      const ended = !endsPaidPlan
+        ? {}
+        : latest && endedByFailedPayment(latest)
+          ? { lapsedSubscription: subscriptionId }
+          : { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) };
       tx.set(
         accountRef,
         {
           ...Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
           ...(allowance ? { monthlyAllowance: { [allowance.month]: allowance.value } } : {}),
+          // a new subscription: a late redelivery for the lapsed one mustn't tell a paying account
+          // it moved to Free
+          ...(first ? { lapsedSubscription: null } : {}),
           ...ended
         },
         { merge: true }

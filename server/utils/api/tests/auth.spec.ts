@@ -264,7 +264,7 @@ describe('withApi: limits', () => {
     checkQuota.mockResolvedValue({ allowed: false, reason: 'ceiling', used: 1e6, remaining: 0 });
     const event = fakeEvent(`Bearer ${KEY}`);
     expect(await api(asEvent(event))).toMatchObject({ error: { code: 'quota_exceeded' } });
-    expect(error).toHaveBeenCalledWith('API ceiling alert email failed:', expect.any(String));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('alert failed: resend down'));
   });
 
   it('forgets old alerts once the set is full', async () => {

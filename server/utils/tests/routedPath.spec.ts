@@ -39,4 +39,16 @@ describe('routedPathname', () => {
       expect.objectContaining({ statusCode: 400 })
     );
   });
+
+  it.each([
+    ['/salary/100%', '/salary/100%'],
+    ['/api/user/%74rack-search%', '/api/user/track-search%'],
+    ['/%761/benchmark/%zz', '/v1/benchmark/%zz'],
+    ['/caf%C3%A9/%E0%A4%A//x', '/café/%E0%A4%A/x']
+  ])(
+    'with strict: false, decodes what it can of %s and keeps the malformed escape',
+    (raw, routed) => {
+      expect(routedPathname(at(raw), { strict: false })).toBe(routed);
+    }
+  );
 });

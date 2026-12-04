@@ -30,11 +30,13 @@ const {
   levelName,
   renderPaymentFailed,
   renderPlanChange,
+  renderPlanEnded,
   renderReceipt,
   resendSender,
   sendBillingEmail,
   sendInvoiceEmail,
-  sendPlanChangeEmail
+  sendPlanChangeEmail,
+  sendPlanEndedEmail
 } = await import('../billingEmails');
 
 const DEC_16 = Date.UTC(2026, 11, 16);
@@ -203,7 +205,11 @@ describe('renderPaymentFailed', () => {
   it("says it was the last attempt, without promising what happens next, when there's no retry", () => {
     const { text } = renderPaymentFailed(invoice({ next_payment_attempt: null }));
     expect(text).toContain('last automatic attempt');
+    // the invoice is voided once the plan moves to Free, so there's nothing to pay
+    expect(text).not.toContain('Pay invoice');
     expect(text).not.toContain('will end');
+    // the plan isn't kept by paying now: it may already have moved to Free
+    expect(text).not.toContain('keep your plan');
   });
 });
 
@@ -539,6 +545,108 @@ describe('sendPlanChangeEmail', () => {
     const noUid = levelEvent('hobby_5k', 'hobby_15k', DEC_16);
     delete (noUid.data.object as { metadata: Record<string, string> }).metadata.uid;
     await expect(sendPlanChangeEmail(deps(), noUid, { retrieve })).resolves.toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('renderPlanEnded', () => {
+  it('says the plan moved to Free, the unpaid invoice is cancelled, and links the dashboard', () => {
+    const { subject, text } = renderPlanEnded('hobby_15k', true);
+    expect(subject).toBe('Your BenchmarkMyRole plan has moved to Free');
+    expect(text).toContain('your Hobby, 15,000 requests a month plan');
+    expect(text).toContain('won’t be charged');
+    expect(text).toContain('requests start again on the 1st');
+    expect(text).toContain('Go to your dashboard: https://www.benchmarkmyrole.com/dashboard');
+  });
+
+  it('names no level when the subscription had none', () => {
+    expect(renderPlanEnded(null, true).text).toContain('your paid plan');
+  });
+
+  it('claims no cancelled invoice when none was voided', () => {
+    const { text } = renderPlanEnded('hobby_15k', false);
+    expect(text).not.toContain('cancelled');
+    expect(text).toContain('Your API keys keep working');
+  });
+});
+
+describe('sendPlanEndedEmail', () => {
+  const ended = (metadata: Record<string, string>): Stripe.Subscription =>
+    ({ id: 'sub_1', status: 'canceled', metadata }) as unknown as Stripe.Subscription;
+  const retrieveInvoice = vi.fn(
+    async () => ({ customer_email: 'billing@example.com', status: 'void' }) as Stripe.Invoice
+  );
+  const invoices = { retrieve: retrieveInvoice };
+  // the account records the subscription that took it off a paid plan
+  beforeEach(() => {
+    docs.set('api_accounts/u1', { plan: 'free', lapsedSubscription: 'sub_1' });
+  });
+
+  it.each([
+    ['a stray subscription', { lapsedSubscription: 'sub_other' }],
+    ['an account that was already on Free', {}]
+  ])('sends nothing for %s', async (_label, account) => {
+    docs.set('api_accounts/u1', { plan: 'free', ...account });
+    await expect(
+      sendPlanEndedEmail(
+        deps(),
+        ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' }),
+        invoices
+      )
+    ).resolves.toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends once per subscription, naming the level it had', async () => {
+    const subscription = ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' });
+    await expect(sendPlanEndedEmail(deps(), subscription, invoices)).resolves.toBe('sent');
+    await expect(sendPlanEndedEmail(deps(), subscription, invoices)).resolves.toBe('already-sent');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toBe('ended-sub_1');
+    expect(send.mock.calls[0]![0].text).toContain('Team');
+  });
+
+  it("falls back to the latest invoice's address when the account has none", async () => {
+    userEmail.mockResolvedValue(null);
+    const subscription = {
+      ...ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' }),
+      latest_invoice: 'in_1'
+    } as Stripe.Subscription;
+    await expect(sendPlanEndedEmail(deps(), subscription, invoices)).resolves.toBe('sent');
+    expect(retrieveInvoice).toHaveBeenCalledWith('in_1');
+    expect(send.mock.calls[0]![0].to).toBe('billing@example.com');
+    expect(send.mock.calls[0]![0].text).toContain('cancelled the unpaid invoice');
+  });
+
+  it('asks Stripe nothing once the email is sent', async () => {
+    const subscription = {
+      ...ended({ product: 'bmr_api', uid: 'u1', plan: 'team_50k' }),
+      latest_invoice: 'in_1'
+    } as Stripe.Subscription;
+    await sendPlanEndedEmail(deps(), subscription, invoices);
+    retrieveInvoice.mockClear();
+    await expect(sendPlanEndedEmail(deps(), subscription, invoices)).resolves.toBe('already-sent');
+    expect(retrieveInvoice).not.toHaveBeenCalled();
+  });
+
+  it.each<Record<string, string>>([
+    { plan: 'free' },
+    { plan: 'not-a-level' },
+    { plan: 'constructor' },
+    {}
+  ])('names no level for metadata %o', async (metadata) => {
+    await sendPlanEndedEmail(
+      deps(),
+      ended({ product: 'bmr_api', uid: 'u1', ...metadata }),
+      invoices
+    );
+    expect(send.mock.calls[0]![0].text).toContain('your paid plan');
+  });
+
+  it('sends nothing without a uid', async () => {
+    await expect(
+      sendPlanEndedEmail(deps(), ended({ product: 'bmr_api' }), invoices)
+    ).resolves.toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
 });

@@ -10,17 +10,18 @@ import {
   firebaseUserEmail,
   resendSender,
   sendInvoiceEmail,
-  sendPlanChangeEmail
+  sendPlanChangeEmail,
+  sendPlanEndedEmail
 } from '~~/server/utils/api/billingEmails';
 import type { BillingEmailDeps } from '~~/server/utils/api/billingEmails';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
-import {
-  containDuplicateSubscription,
-  resendAlert
-} from '~~/server/utils/api/duplicateSubscription';
+import { containDuplicateSubscription } from '~~/server/utils/api/duplicateSubscription';
+import { endedByFailedPayment, endFailedSubscription } from '~~/server/utils/api/failedPayment';
 import { getRedis } from '~~/server/utils/api/redis';
+import { idOf } from '~~/server/utils/api/stripeId';
 import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
+import { supportAlert } from '~~/server/utils/supportAlert';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 
 export default defineEventHandler(async (event) => {
@@ -95,14 +96,28 @@ export default defineEventHandler(async (event) => {
     // comes back as 'ignored'), and never failing the webhook, so it can't refund twice
     if (typeof outcome === 'object' && outcome.outcome === DUPLICATE_SUBSCRIPTION) {
       const session = stripeEvent.data.object as Stripe.Checkout.Session;
-      const duplicate =
-        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+      const duplicate = idOf(session.subscription);
       if (duplicate) {
         await containDuplicateSubscription(
           stripe,
           { uid: session.metadata?.uid ?? '', kept: outcome.kept, duplicate },
-          resendAlert(config.resendApiKey as string | undefined)
+          supportAlert(config.resendApiKey as string | undefined)
         );
+      }
+    }
+
+    // Payment retries ran out: the account is on Free already. End the subscription for good, void
+    // its unpaid invoices and tell the user (decided 2026-12-04). On every delivery, since each step
+    // is safe to repeat: a failure throws, and Stripe's redelivery finishes the job. An ignored event
+    // is for a subscription that isn't the account's (a stray duplicate): it's ended too, but the
+    // account keeps its plan, so the user isn't told it moved to Free
+    if (stripeEvent.type !== 'checkout.session.completed') {
+      const subscription = stripeEvent.data.object as Stripe.Subscription;
+      if (endedByFailedPayment(subscription)) {
+        const { ended, latest } = await endFailedSubscription(stripe, subscription.id);
+        if (ended && outcome !== 'ignored') {
+          await sendOrRetry(() => sendPlanEndedEmail(emailDeps(), latest, stripe.invoices));
+        }
       }
     }
 

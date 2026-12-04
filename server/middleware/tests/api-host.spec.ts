@@ -26,7 +26,9 @@ describe('API host gate', () => {
     'https://www.benchmarkmyrole.com/openapi.json',
     // codebase audit C1: the router decodes, so encoded API paths are caught too
     'https://www.amiunderpaid.co.uk/%761/benchmark?role=actuary',
-    'https://www.amiunderpaid.com/%2F%761/roles/search?q=nurse'
+    'https://www.amiunderpaid.com/%2F%761/roles/search?q=nurse',
+    // a stray % elsewhere in the path doesn't hide the API path
+    'https://www.amiunderpaid.co.uk/%761/benchmark/100%'
   ])('answers %s with the JSON 404', (url) => {
     const body = productionGate(event(url));
     expect(body).toEqual({
@@ -48,6 +50,8 @@ describe('API host gate', () => {
     // not an API path
     'https://www.amiunderpaid.co.uk/salary/actuary/uk',
     'https://www.amiunderpaid.co.uk/api/v1/benchmark',
+    // a stray % is the router's to answer, not a 400 from here
+    'https://www.amiunderpaid.co.uk/salary/100%',
     // dev hosts only count in dev
     'http://ami-uk.localhost:3000/v1/benchmark'
   ])('passes %s', (url) => {

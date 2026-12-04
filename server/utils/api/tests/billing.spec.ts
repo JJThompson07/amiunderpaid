@@ -346,7 +346,9 @@ describe('applyApiBillingEvent', () => {
           subscriptionId: 'sub_1',
           status: 'active',
           // £5 × 16/31 = 258p buys 5,000 × 258/500 requests for December
-          monthlyAllowance: { '2026-12': 2580 }
+          monthlyAllowance: { '2026-12': 2580 },
+          // a new subscription: no "moved to Free" email for an earlier lapsed one
+          lapsedSubscription: null
         },
         options: { merge: true }
       },
@@ -383,7 +385,8 @@ describe('applyApiBillingEvent', () => {
       plan: 'team_50k',
       subscriptionId: 'sub_1',
       status: 'active',
-      monthlyAllowance: { '2026-12': 25800 }
+      monthlyAllowance: { '2026-12': 25800 },
+      lapsedSubscription: null
     });
   });
 
@@ -746,7 +749,24 @@ describe('applyApiBillingEvent', () => {
       expect(writes[0]!.data).toEqual({ status: 'incomplete' });
     });
 
-    it.each(['canceled', 'unpaid', 'incomplete_expired', 'paused'] as const)(
+    it.each([
+      ['unpaid', {}],
+      ['canceled', { cancellation_details: { reason: 'payment_failed' } }]
+    ] as const)(
+      'writes off a %s plan whose payments failed: no ended month, the subscription recorded',
+      async (status, fields) => {
+        live.set('sub_1', subscription({ status, ...fields } as never));
+        await apply(updated());
+        expect(writes[0]!.data).toEqual({
+          plan: 'free',
+          subscriptionId: null,
+          status,
+          lapsedSubscription: 'sub_1'
+        });
+      }
+    );
+
+    it.each(['canceled', 'incomplete_expired', 'paused'] as const)(
       'drops a %s subscription to free',
       async (status) => {
         live.set('sub_1', subscription({ status }));

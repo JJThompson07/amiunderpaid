@@ -59,7 +59,7 @@ For Hobby and Team accounts, the requests over the month's paid-for allowance (U
 
 ### Requirement: Subscription state follows Stripe
 
-The account's plan MUST be set from Stripe webhook events for API subscriptions only (identified by `product: 'bmr_api'` metadata), and any other Stripe event MUST be acknowledged without changing an API account. When an API subscription is deleted, the ended month's unreported overage MUST be reported to Stripe before the account downgrades to free, so it is billed on the subscription's final invoice. If that report fails, the downgrade MUST still happen and the hourly report MUST send it.
+The account's plan MUST be set from Stripe webhook events for API subscriptions only (identified by `product: 'bmr_api'` metadata), and any other Stripe event MUST be acknowledged without changing an API account. When an API subscription is deleted, the ended month's unreported overage MUST be reported to Stripe before the account downgrades to free, so it is billed on the subscription's final invoice. If that report fails, the downgrade MUST still happen and the hourly report MUST send it. A subscription that ended because its payments failed is the exception: its ended month's overage is written off (see below).
 
 #### Scenario: Subscription cancelled
 
@@ -132,3 +132,38 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 
 - **WHEN** 800 overage units were already reported for a `hobby_5k` account at 5,800 requests and an admin then grants 1,000 bonus calls
 - **THEN** nothing is credited back, and no further overage is reported until the account passes 6,800 requests
+
+### Requirement: A subscription whose payments failed ends on Free
+
+When Stripe's payment retries for an API subscription run out and Stripe's "Manage failed payments" setting cancels the subscription or marks it `unpaid`, the subscription SHALL end and the account SHALL be on Free. (With the setting that leaves it `past_due`, the account keeps its level; that setting is not used.) The webhook MUST treat a subscription that is `unpaid`, or `canceled` with `cancellation_details.reason` `payment_failed`, as ended this way, and MUST mark its own cancel so a redelivered event still recognises it. It MUST cancel the subscription if Stripe hasn't and void its open and uncollectible invoices, so the unpaid amount can't be collected later. It MUST email the user once that the plan has moved to Free, but only when the subscription was the account's own. Its ended month's overage MUST NOT be reported: the card was declined throughout and the user is told they won't be charged, so it is written off. It MUST check the subscription's current status in Stripe first, and leave a subscription that has been paid since alone. Checkout MUST end an `unpaid` subscription the same way rather than refuse the upgrade, and MUST also void the invoices of one Stripe cancelled for failed payment that the webhook never ended. The email goes to the account's Firebase address, or the latest invoice's address when it has none. It says the unpaid invoice was cancelled only when that invoice is void.
+
+#### Scenario: Retries run out and Stripe cancels the subscription
+
+- **WHEN** a `hobby_15k` subscription's last retry fails and Stripe cancels it with reason `payment_failed`
+- **THEN** the account is on Free, the failed renewal invoice is void, and the user gets one "Your plan has moved to Free" email
+- **AND** no overage for the month it ended is reported
+
+#### Scenario: Retries run out and Stripe marks the subscription unpaid
+
+- **WHEN** a subscription becomes `unpaid`
+- **THEN** the webhook cancels it, voids its unpaid invoices and emails the user, so a new checkout isn't blocked by it
+
+#### Scenario: A redelivery after the webhook's own cancel
+
+- **WHEN** the webhook cancelled an `unpaid` subscription but voiding its invoice failed, and Stripe redelivers the event
+- **THEN** the redelivery recognises the cancel as its own and voids the invoice and sends the email
+
+#### Scenario: A redelivered event after the invoice was paid
+
+- **WHEN** an `unpaid` event is redelivered after the user paid the invoice and the subscription is `active` again
+- **THEN** the subscription is left alone and no email is sent
+
+#### Scenario: A stray subscription's payments fail
+
+- **WHEN** a subscription that isn't the account's current one goes `unpaid`
+- **THEN** it is cancelled and its invoices voided, the account keeps its plan, and no email is sent
+
+#### Scenario: Checkout with an unpaid subscription the webhook never ended
+
+- **WHEN** a Free account with an `unpaid` subscription starts a checkout
+- **THEN** checkout ends that subscription and goes ahead

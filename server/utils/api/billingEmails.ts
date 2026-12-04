@@ -16,7 +16,8 @@ import { renderBrandedEmail } from '../emailTemplate';
 import type { DataBoxItem } from '../emailTemplate';
 import { levelChangeOf } from './billing';
 import type { LevelChange } from './billing';
-import { API_ACCOUNTS_COLLECTION, PLANS } from './plans';
+import { API_ACCOUNTS_COLLECTION, isPaidLevel, isPlanLevel, PLANS } from './plans';
+import { idOf } from './stripeId';
 import type { PlanFamily, PlanLevel } from './plans';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { nextMonthStart, usageMonth } from '../../../shared/utils/apiBilling';
@@ -179,12 +180,29 @@ export const renderPaymentFailed = (invoice: Stripe.Invoice): EmailMessage => {
       `Your payment of ${due} for the BenchmarkMyRole API was declined.`,
       next
         ? `We’ll try again on ${formatDate(next * 1000)}. To keep your plan without interruption, pay the invoice or update your card before then.`
-        : 'That was the last automatic attempt. Pay the invoice to keep your plan.'
+        : 'That was the last automatic attempt. If your plan moves to Free because of it, we’ll email you to say so.'
     ],
     [{ label: 'Amount due', value: due }, ...invoiceNumberRow(invoice)],
-    invoiceLink(invoice, 'Pay invoice')
+    // not after the last attempt: in production that one ends the plan and its invoice is voided,
+    // so paying it then would leave the user on Free having paid (a cancelled plan's failed final
+    // invoice is in BACKLOG)
+    next ? invoiceLink(invoice, 'Pay invoice') : null
   );
 };
+
+/** A subscription whose payment retries ran out: the account is on Free now. */
+export const renderPlanEnded = (level: PlanLevel | null, invoiceVoided: boolean): EmailMessage =>
+  render(
+    'Your BenchmarkMyRole plan has moved to Free',
+    'Your plan has moved to Free',
+    [
+      `We couldn’t take payment for your ${level ? levelName(level) : 'paid'} plan after several attempts, so your account is now on the Free plan.`,
+      // only what the invoice says happened: one paid or settled elsewhere wasn't cancelled
+      `${invoiceVoided ? 'We’ve cancelled the unpaid invoice, so you won’t be charged for it. ' : ''}Your API keys keep working on the Free plan. If you’ve already used more than its monthly allowance this month, requests start again on the 1st. You can upgrade again from your dashboard at any time.`
+    ],
+    [{ label: 'Plan', value: levelName('free') }],
+    { label: 'Go to your dashboard', url: `${BILLING_SITE_URL}/dashboard` }
+  );
 
 /** The invoice an upgrade charged at once, when it could be retrieved. */
 export type ChargeInvoice = { amountPaid: number; url: string | null };
@@ -375,8 +393,7 @@ export const sendPlanChangeEmail = async (
     return 'already-sent';
   }
   const account = (await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get()).data();
-  const latest = subscription.latest_invoice;
-  const latestId = typeof latest === 'string' ? latest : (latest?.id ?? null);
+  const latestId = idOf(subscription.latest_invoice);
   let chargeInvoice: ChargeInvoice | null = null;
   let fallbackEmail: string | null = null;
   if (change.charged > 0 && !change.deferred && latestId) {
@@ -390,5 +407,40 @@ export const sendPlanChangeEmail = async (
     uid,
     fallbackEmail,
     renderPlanChange(change, includedAfter(account, change), chargeInvoice)
+  );
+};
+
+/** The "moved to Free" email for a subscription whose payment retries ran out, once per subscription. */
+export const sendPlanEndedEmail = async (
+  deps: BillingEmailDeps,
+  subscription: Stripe.Subscription,
+  invoices: { retrieve: (id: string) => Promise<Stripe.Invoice> }
+): Promise<SendResult | null> => {
+  const uid = subscription.metadata?.uid;
+  if (!uid) {
+    return null;
+  }
+  const identity = `ended-${subscription.id}`;
+  // the `deleted` event our own cancel causes comes here too: once sent, it needs nothing else
+  if ((await deps.db.collection(BILLING_EMAILS_COLLECTION).doc(identity).get()).exists) {
+    return 'already-sent';
+  }
+  // only the subscription that took the account off a paid plan (applyApiBillingEvent records it):
+  // not a stray one, and not one that failed while the account was already on Free
+  const account = (await deps.db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get()).data();
+  if (account?.lapsedSubscription !== subscription.id) {
+    return null;
+  }
+  const plan = subscription.metadata?.plan;
+  const level = isPlanLevel(plan) && isPaidLevel(plan) ? plan : null;
+  // the failed invoice says whether it was voided, and gives the invoice emails' fallback address
+  const latestId = idOf(subscription.latest_invoice);
+  const invoice = latestId ? await invoices.retrieve(latestId) : null;
+  return sendBillingEmail(
+    deps,
+    identity,
+    uid,
+    invoice?.customer_email ?? null,
+    renderPlanEnded(level, invoice?.status === 'void')
   );
 };

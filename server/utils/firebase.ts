@@ -49,8 +49,21 @@ export const useAdminFirestore = (): Firestore => {
   return getFirestore(useAdminApp());
 };
 
+// One check per request: admin-guard and then the handler both call verifyAdmin, and each check
+// is a round trip to Firebase Auth. Keyed on the event, so it ends with the request.
+const adminChecks = new WeakMap<H3Event, Promise<{ uid: string }>>();
+
 /** 401/403 unless the request carries an admin's ID token or session cookie; returns the admin's uid. */
-export const verifyAdmin = async (event: H3Event): Promise<{ uid: string }> => {
+export const verifyAdmin = (event: H3Event): Promise<{ uid: string }> => {
+  let check = adminChecks.get(event);
+  if (!check) {
+    check = checkAdmin(event);
+    adminChecks.set(event, check);
+  }
+  return check;
+};
+
+const checkAdmin = async (event: H3Event): Promise<{ uid: string }> => {
   const auth = getAuth(useAdminApp());
   let decodedToken = null;
 

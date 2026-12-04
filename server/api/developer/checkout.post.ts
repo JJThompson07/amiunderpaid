@@ -25,6 +25,11 @@ import {
   requireCheckoutEnabled,
   requireDeveloper
 } from '../../utils/api/developer';
+import {
+  endedByFailedPayment,
+  endFailedSubscription,
+  REPLACED_AT_CHECKOUT_COMMENT
+} from '../../utils/api/failedPayment';
 import { getAccount, OVERAGE_PRICE_LOOKUP_KEY, PLANS } from '../../utils/api/plans';
 import { MINIMUM_CHARGE_PENCE, nextMonthStart, proRataPence } from '~~/shared/utils/apiBilling';
 
@@ -106,6 +111,26 @@ export default defineDeveloperHandler(async (event) => {
   const deferMinimum = proRataPence(PLANS[plan].priceGbp! * 100, now) < MINIMUM_CHARGE_PENCE;
   // a minute before the anchor at the latest, which is at least 34 minutes away
   const expiresAt = Math.min(now + SESSION_MS, firstOfNextMonth - MINUTE_MS);
+
+  // A subscription that ended by failed payment already left the account on Free, and the webhook
+  // ends it. One it never saw (from before that code shipped, or redeliveries exhausted) would
+  // otherwise linger: an `unpaid` one revived by paying its invoice, a cancelled one with its
+  // invoice still open and collectable. So end it here the same way: last, once nothing else can
+  // refuse the upgrade. That re-reads it first, and the fresh status decides: one paid since is
+  // active again, and blocks
+  const unpaidNow = await Promise.all(
+    subscriptions.data
+      .filter((subscription) => endedByFailedPayment(subscription))
+      .map(async ({ id }) => {
+        const { ended, latest } = await endFailedSubscription(stripe, id, {
+          comment: REPLACED_AT_CHECKOUT_COMMENT
+        });
+        return ended ? 'canceled' : latest.status;
+      })
+  );
+  if (unpaidNow.some((status) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+    throw alreadySubscribed();
+  }
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',

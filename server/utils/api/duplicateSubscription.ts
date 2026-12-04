@@ -8,12 +8,10 @@
 // deferred minimum), and then there's nothing to refund. Every Stripe call has an idempotency key,
 // and nothing here throws: the webhook acknowledges the event either way, so a failure is reported
 // in the alert rather than retried into a second refund.
-import { Resend } from 'resend';
 import type Stripe from 'stripe';
 import { redactCredentials } from '../../../shared/utils/sanitize';
-
-const ALERT_TO = 'support@amiunderpaid.com';
-const ALERT_FROM = 'alerts@amiunderpaid.com';
+import type { AlertSender } from '../supportAlert';
+import { idOf } from './stripeId';
 
 export type DuplicateSubscription = {
   uid: string;
@@ -32,11 +30,6 @@ export type ContainmentResult = {
   /** What failed, already redacted. */
   failures: string[];
 };
-
-type AlertSender = (subject: string, text: string) => Promise<void>;
-
-const idOf = (value: string | { id: string } | null | undefined): string | null =>
-  typeof value === 'string' ? value : (value?.id ?? null);
 
 const failure = (step: string, error: unknown): string =>
   `${step}: ${redactCredentials(error instanceof Error ? error.message : String(error))}`;
@@ -101,31 +94,6 @@ const alertText = (found: DuplicateSubscription, result: ContainmentResult): str
       ? ['', 'Failed, finish by hand in the Stripe dashboard:', ...result.failures]
       : [])
   ].join('\n');
-
-/** Sends an alert through Resend; resolves either way, logging a failure. */
-export const resendAlert =
-  (apiKey: string | undefined): AlertSender =>
-  async (subject, text) => {
-    if (!apiKey) {
-      // eslint-disable-next-line no-console -- no key, so the log is the only place this shows
-      console.error(`${subject} (no Resend key, alert not sent)\n${text}`);
-      return;
-    }
-    try {
-      const { error } = await new Resend(apiKey).emails.send({
-        from: ALERT_FROM,
-        to: ALERT_TO,
-        subject,
-        text
-      });
-      if (error) {
-        throw new Error(error.message);
-      }
-    } catch (error) {
-      // eslint-disable-next-line no-console -- the alert is lost, so the log has to carry it
-      console.error(`${subject} (alert failed: ${failure('send', error)})\n${text}`);
-    }
-  };
 
 export const containDuplicateSubscription = async (
   stripe: Stripe,

@@ -19,7 +19,7 @@ const API_ROOTS = new Set(['/v1', '/v1/']);
 export const createApiHostGate = (isDev: boolean): ((event: H3Event) => ApiError | undefined) =>
   defineEventHandler((event) => {
     // decoded, so /%761/... on a consumer host gets the 404 too
-    const pathname = routedPathname(event);
+    const pathname = routedPathname(event, { strict: false });
     if (!isApiPath(pathname)) {
       return;
     }

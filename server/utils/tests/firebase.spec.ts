@@ -159,7 +159,23 @@ describe('server/utils/firebase', () => {
   });
 
   describe('verifyAdmin', () => {
-    const event = {} as unknown as H3Event;
+    // a new request each test: the check is remembered per request
+    let event: H3Event;
+    beforeEach(() => {
+      event = {} as unknown as H3Event;
+    });
+
+    it('checks once per request, however many times it is called', async () => {
+      getHeaderMock.mockReturnValue('Bearer valid-token');
+      mockVerifyIdToken.mockResolvedValue({ admin: true, uid: 'admin-1' });
+
+      await mod.verifyAdmin(event);
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-1' });
+      expect(mockVerifyIdToken).toHaveBeenCalledTimes(1);
+
+      await mod.verifyAdmin({} as unknown as H3Event);
+      expect(mockVerifyIdToken).toHaveBeenCalledTimes(2);
+    });
 
     it('resolves when a valid Bearer token belongs to an admin', async () => {
       getHeaderMock.mockReturnValue('Bearer valid-token');

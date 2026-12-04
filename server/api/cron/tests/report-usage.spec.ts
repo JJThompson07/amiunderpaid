@@ -104,22 +104,20 @@ describe('GET /api/cron/report-usage', () => {
     mockReportUsage.mockResolvedValue(failed);
     await cronHandler(event);
     expect(mockResendSend).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledWith(
-      '🚨 No RESEND_API_KEY configured; usage report failures were not emailed.'
-    );
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('no Resend key, alert not sent'));
   });
 
   it('survives a failed alert email', async () => {
     mockReportUsage.mockResolvedValue(failed);
     mockResendSend.mockRejectedValue(new Error('resend down'));
     await expect(cronHandler(event)).resolves.toBe(failed);
-    expect(error).toHaveBeenCalledWith('Usage report alert email failed:', 'Error');
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('alert failed: resend down'));
   });
 
-  it('logs a non-Error alert failure generically', async () => {
+  it('logs the alert when Resend answers with an error instead of throwing', async () => {
     mockReportUsage.mockResolvedValue(failed);
-    mockResendSend.mockRejectedValue('nope');
-    await cronHandler(event);
-    expect(error).toHaveBeenCalledWith('Usage report alert email failed:', 'error');
+    mockResendSend.mockResolvedValue({ data: null, error: { message: 'domain not verified' } });
+    await expect(cronHandler(event)).resolves.toBe(failed);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('domain not verified'));
   });
 });
