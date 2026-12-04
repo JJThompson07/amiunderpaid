@@ -52,14 +52,16 @@
           <label class="flex items-center gap-2">
             {{ $t('living-costs.take-home.pension.label') }}
             <input
-              v-model.number="pensionPct"
+              :value="pensionInput"
               type="number"
               min="0"
               max="100"
               step="0.5"
               inputmode="decimal"
               class="w-16 px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
-              data-testid="living-costs-pension-pct" />
+              data-testid="living-costs-pension-pct"
+              @input="onPensionInput"
+              @blur="pensionInput = String(pensionPct)" />
           </label>
           <label class="flex items-center gap-2">
             <span class="sr-only">{{ $t('living-costs.take-home.pension.method') }}</span>
@@ -95,7 +97,7 @@ import type { PensionMethod, TakeHome } from '~~/shared/utils/takeHomePay';
 import { CURRENT_TAX_YEAR, PENSION_METHODS } from '~~/shared/utils/takeHomePay';
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 import type { StudentLoanOption } from '~/composables/useLivingCosts';
-import { formatGbp, STUDENT_LOAN_OPTIONS } from '~/composables/useLivingCosts';
+import { clampPensionPct, formatGbp, STUDENT_LOAN_OPTIONS } from '~/composables/useLivingCosts';
 
 defineProps<{
   economics: EngineEconomics;
@@ -106,6 +108,21 @@ defineProps<{
 const studentLoan = defineModel<StudentLoanOption>('studentLoan', { required: true });
 const pensionPct = defineModel<number>('pensionPct', { required: true });
 const pensionMethod = defineModel<PensionMethod>('pensionMethod', { required: true });
+
+// The box keeps what the visitor typed (an empty box mid-edit, or 150) while the figures use the
+// clamped %; binding v-model to the clamped value would rewrite the box under them. It's tidied to
+// the clamped value on blur, and follows the % when it changes from elsewhere.
+const pensionInput = ref(String(pensionPct.value));
+const onPensionInput = (event: Event): void => {
+  const text = (event.target as HTMLInputElement).value;
+  pensionInput.value = text;
+  pensionPct.value = clampPensionPct(text);
+};
+watch(pensionPct, (pct) => {
+  if (clampPensionPct(pensionInput.value) !== pct) {
+    pensionInput.value = String(pct);
+  }
+});
 
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 </script>

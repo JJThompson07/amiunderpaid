@@ -164,6 +164,18 @@ test.describe('Living costs', () => {
     await expect(page.getByTestId('living-costs-take-home')).toContainText('£3,361/month');
     await expect(page.getByTestId('living-costs-pension-relief')).toHaveCount(0);
 
+    // clearing the box mid-edit leaves it empty (no pension) instead of writing 0 back in, and
+    // an out-of-range value is kept while typing but tidied to the clamped value on blur
+    const pct = page.getByTestId('living-costs-pension-pct');
+    await pct.fill('');
+    await expect(pct).toHaveValue('');
+    await expect(yours).toContainText('£3,736/month');
+    await pct.fill('150');
+    await pct.blur();
+    await expect(pct).toHaveValue('100');
+    await pct.fill('5');
+    await expect(yours).toContainText('£3,603/month');
+
     await method.selectOption('relief_at_source');
     await expect(yours).toContainText('£3,519/month');
     await expect(page.getByTestId('living-costs-pension-relief')).toContainText('£650 a year');
