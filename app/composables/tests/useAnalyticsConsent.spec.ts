@@ -40,7 +40,7 @@ const navigate = (hooks: { before: Hook[]; after: Hook[] }, path: string): void 
 
 const setHost = (host: string, pathname = '/'): void => {
   Object.defineProperty(window, 'location', {
-    value: { host, hostname: host.split(':')[0], pathname },
+    value: { host, hostname: host.split(':')[0], pathname, origin: `https://${host}` },
     configurable: true
   });
 };
@@ -80,6 +80,32 @@ describe('start', () => {
     consent.value = 'granted';
     useAnalyticsConsent().start();
     expect(gtag).toHaveBeenCalledWith('set', { site_domain: host, site_market: market });
+  });
+});
+
+describe('the page GA reports', () => {
+  it('is set to the path alone before the tag loads, then a page view is sent', () => {
+    // the visitor's URL is /salary/nurse/uk?compare=41000; GA must never see the query
+    setHost('www.amiunderpaid.co.uk', '/salary/nurse/uk');
+    consent.value = 'granted';
+    initialize.mockImplementationOnce(() =>
+      expect(gtag).toHaveBeenCalledWith('set', {
+        page_location: 'https://www.amiunderpaid.co.uk/salary/nurse/uk'
+      })
+    );
+    document.title = 'Nurse salary';
+    useAnalyticsConsent().start();
+    expect(gtag).toHaveBeenLastCalledWith('event', 'page_view', { page_title: 'Nurse salary' });
+  });
+
+  it('follows each tracked navigation, by path', () => {
+    consent.value = 'granted';
+    const hooks = fakeRouter('/');
+    useAnalyticsConsent().trackNavigation(hooks.router);
+    navigate(hooks, '/how-it-works');
+    expect(gtag).toHaveBeenCalledWith('set', {
+      page_location: 'https://www.amiunderpaid.co.uk/how-it-works'
+    });
   });
 });
 

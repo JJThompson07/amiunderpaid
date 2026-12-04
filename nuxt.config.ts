@@ -191,7 +191,10 @@ export default defineNuxtConfig({
   gtag: {
     id: 'G-EZQYZSSRW1',
     // loaded only once the visitor accepts analytics (app/composables/useAnalyticsConsent.ts)
-    initMode: 'manual'
+    initMode: 'manual',
+    // GA's own page view reports the full URL, query and all (`?compare=` is the visitor's salary);
+    // useAnalyticsConsent sends a path-only one instead
+    config: { send_page_view: false }
   },
 
   // ** 5. Runtime Config **

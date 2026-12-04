@@ -40,6 +40,12 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
     gtagWindow[`ga-disable-${useRuntimeConfig().public.gtagId}`] = silent(path);
   };
 
+  // Every hit reports this as its page, so it's the path alone: GA would otherwise use the full
+  // URL, and a query can carry the visitor's salary (`?compare=`, audit C2 review)
+  const setPage = (path: string): void => {
+    gtag('set', { page_location: `${window.location.origin}${path}` });
+  };
+
   const start = (): void => {
     if (started.value || !granted.value) {
       return;
@@ -48,6 +54,7 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
     // Accept comes after trackNavigation disabled GA for this page; lift that first, or this
     // page's view and events are dropped until the next navigation (audit C2 review)
     syncOptOut(window.location.pathname);
+    setPage(window.location.pathname);
     initialize();
     // benchmarkmyrole.com contains ".com" too, but isn't the US consumer site
     const developerSite = isDeveloperHost(window.location.host, false);
@@ -55,6 +62,8 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
       site_domain: window.location.hostname,
       site_market: developerSite ? 'API' : window.location.hostname.includes('.com') ? 'US' : 'UK'
     });
+    // the page view GA no longer sends itself (`send_page_view: false` in nuxt.config.ts)
+    gtag('event', 'page_view', { page_title: document.title });
   };
 
   const accept = (): void => {
@@ -70,6 +79,9 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
     syncOptOut(router.currentRoute.value.path);
     router.beforeEach((to) => {
       syncOptOut(to.path);
+      if (!silent(to.path)) {
+        setPage(to.path);
+      }
     });
     router.afterEach((to) => {
       if (!silent(to.path)) {
