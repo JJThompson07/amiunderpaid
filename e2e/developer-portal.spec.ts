@@ -254,6 +254,12 @@ test('the playground sends the pension and its type with a benchmark request', a
   await page.getByLabel('Job title').fill('Software developer');
   await page.getByLabel('UK location').fill('Leeds');
   await page.getByLabel('Salary (optional)').fill('65000');
+  // both selects start on their default option, not blank
+  await expect(page.getByLabel('Tax region (optional)')).toHaveValue('');
+  await expect(page.getByLabel('Pension type')).toHaveValue('');
+  await expect(page.getByLabel('Pension type').locator('option:checked')).toHaveText(
+    'Salary sacrifice (default)'
+  );
   await page.getByLabel('Pension % (optional)').fill('5');
   await page.getByLabel('Pension type').selectOption('relief_at_source');
   await page.getByRole('button', { name: 'Run request' }).click();

@@ -118,7 +118,9 @@ const FIELD = 'w-full px-3 py-2 mt-1 text-sm bg-white border rounded-lg border-s
 const { errorMessage, runPlayground, user } = useDeveloperAccount();
 const verified = ref(user.value?.emailVerified === true);
 const endpoint = ref<PlaygroundEndpoint>('benchmark');
-const values = reactive<Record<string, string>>({});
+// The selects' "default" options have value '': starting undefined would match no option and show
+// a blank select. params() still drops the empty values.
+const values = reactive<Record<string, string>>({ tax_region: '', pension_method: '' });
 const strict = ref(false);
 const running = ref(false);
 const response = ref('');
