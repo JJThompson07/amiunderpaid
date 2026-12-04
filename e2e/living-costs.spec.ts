@@ -75,11 +75,12 @@ const mockRoutes = async (
 };
 
 const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate((target) => {
+  // returns the push so evaluate waits for the navigation to finish
+  await page.evaluate(async (target) => {
     const nuxtRoot = document.querySelector('#__nuxt');
     // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
     const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    router?.push(target);
+    await router?.push(target);
   }, path);
 };
 
@@ -187,6 +188,7 @@ test.describe('Living costs', () => {
       ])
     ).toEqual(['5', 'relief_at_source']);
     await navigateClientSide(page, '/salary/software-engineer/uk/leeds?compare=65000');
+    await expect(page).toHaveURL(/\/uk\/leeds\?compare=65000$/);
     await expect(page.getByTestId('living-costs-pension-pct')).toHaveValue('5');
     await expect(page.getByTestId('living-costs-pension-method')).toHaveValue('relief_at_source');
   });
