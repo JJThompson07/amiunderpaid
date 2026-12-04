@@ -37,6 +37,7 @@ const sessionsList = vi.fn();
 const sessionsExpire = vi.fn();
 const sessionsRetrieve = vi.fn();
 const subscriptionsList = vi.fn();
+const subscriptionsCancel = vi.fn();
 const stripe = {
   checkout: {
     sessions: {
@@ -48,6 +49,7 @@ const stripe = {
   },
   billingPortal: { sessions: { create: portalCreate } },
   subscriptions: {
+    cancel: subscriptionsCancel,
     list: subscriptionsList,
     retrieve: subscriptionsRetrieve,
     update: subscriptionsUpdate
@@ -226,7 +228,7 @@ describe('POST /api/developer/checkout', () => {
     expect(sessionsCreate.mock.calls[0]![0]).not.toHaveProperty('customer_email');
   });
 
-  it.each(['active', 'trialing', 'past_due', 'incomplete', 'unpaid'])(
+  it.each(['active', 'trialing', 'past_due', 'incomplete'])(
     "409s when the customer already has a subscription that's %s",
     async (status) => {
       subscriptionsList.mockResolvedValue({
@@ -244,6 +246,31 @@ describe('POST /api/developer/checkout', () => {
       expect(sessionsCreate).not.toHaveBeenCalled();
     }
   );
+
+  it('cancels an unpaid subscription, which left the account on Free, and goes ahead', async () => {
+    subscriptionsList.mockResolvedValue({
+      data: [
+        { id: 'sub_1', status: 'unpaid' },
+        { id: 'sub_2', status: 'canceled' }
+      ]
+    });
+    sessionsCreate.mockResolvedValue({ url: 'u' });
+    expect(await checkout(event)).toEqual({ url: 'u' });
+    expect(subscriptionsCancel).toHaveBeenCalledTimes(1);
+    expect(subscriptionsCancel).toHaveBeenCalledWith('sub_1');
+  });
+
+  it('still 409s on a live subscription alongside an unpaid one, after cancelling it', async () => {
+    subscriptionsList.mockResolvedValue({
+      data: [
+        { id: 'sub_1', status: 'unpaid' },
+        { id: 'sub_2', status: 'active' }
+      ]
+    });
+    await expect(checkout(event)).rejects.toMatchObject({ statusCode: 409 });
+    expect(subscriptionsCancel).toHaveBeenCalledWith('sub_1');
+    expect(sessionsCreate).not.toHaveBeenCalled();
+  });
 
   it('goes ahead when every earlier subscription has ended', async () => {
     subscriptionsList.mockResolvedValue({

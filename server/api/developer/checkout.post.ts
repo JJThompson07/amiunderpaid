@@ -35,6 +35,8 @@ const SESSION_MS = 60 * MINUTE_MS;
 const LAST_MINUTES_MS = 35 * MINUTE_MS;
 /** The 503's `data.reason` in those minutes, so the dashboard can say why and until when. */
 const BILLING_ROLLOVER = 'billing-rollover';
+/** A subscription whose payment retries ran out: it no longer holds a level. */
+const UNPAID = 'unpaid';
 
 export default defineDeveloperHandler(async (event) => {
   requireCheckoutEnabled();
@@ -77,7 +79,16 @@ export default defineDeveloperHandler(async (event) => {
       statusMessage: 'You already have a plan. Change level from the dashboard instead.'
     });
   const subscriptions = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 });
-  if (subscriptions.data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.has(status))) {
+  // An `unpaid` subscription has already moved the account to Free (the webhook treats it as
+  // ended), so it would otherwise block the account from ever upgrading again: cancel it instead.
+  // Its `customer.subscription.deleted` event is then stale or sets Free again, both harmless.
+  const unpaid = subscriptions.data.filter(({ status }) => status === UNPAID);
+  await Promise.all(unpaid.map(({ id }) => stripe.subscriptions.cancel(id)));
+  if (
+    subscriptions.data.some(
+      ({ status }) => status !== UNPAID && LIVE_SUBSCRIPTION_STATUSES.has(status)
+    )
+  ) {
     throw alreadySubscribed();
   }
   const open = await stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 });
