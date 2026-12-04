@@ -87,6 +87,14 @@ describe('Math Engine: calculateLivePercentile', () => {
     it('scores a salary above it as before', () => {
       expect(calculateLivePercentile(60000, single, 5, 50000)).toBe(99);
     });
+
+    it('never scores a salary above it lower than one at it', () => {
+      const salaries = [50000, 50001, 51000, 52000, 55000, 58000, 60000];
+      const scores = salaries.map((salary) => calculateLivePercentile(salary, single, 5, 50000)!);
+      expect(scores[1]).toBe(50);
+      expect(scores[3]).toBe(60);
+      scores.slice(1).forEach((score, i) => expect(score).toBeGreaterThanOrEqual(scores[i]!));
+    });
   });
 
   const mockBuckets = [

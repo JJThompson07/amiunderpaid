@@ -225,8 +225,12 @@ export const calculateLivePercentile = (
 
   jobsBelow = lowerJobsCount + topBucketCount * positionInTopBucket;
 
-  // Use validSalaryJobs instead of totalJobs
-  const finalPercentile = (jobsBelow / validSalaryJobs) * 100;
+  // Use validSalaryJobs instead of totalJobs. With a single bucket its value is the median (see
+  // above), so a salary above it climbs from 50, not from the bottom (audit C8d review)
+  const finalPercentile =
+    sortedBuckets.length === 1
+      ? 50 + 50 * positionInTopBucket
+      : (jobsBelow / validSalaryJobs) * 100;
 
   return Math.min(
     Math.max(Math.round(finalPercentile * 10) / 10, SCORE_LIMITS.MIN),
