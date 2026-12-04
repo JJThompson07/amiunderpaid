@@ -225,6 +225,8 @@ describe('useLivingCosts', () => {
       expect(clampPensionPct('12')).toBe(12);
       expect(clampPensionPct(Number.NaN)).toBe(0);
       expect(clampPensionPct(undefined)).toBe(0);
+      expect(clampPensionPct('5abc')).toBe(0);
+      expect(clampPensionPct('  ')).toBe(0);
     });
   });
 

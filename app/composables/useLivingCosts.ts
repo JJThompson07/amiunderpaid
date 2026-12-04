@@ -47,7 +47,13 @@ const isPensionMethod = (value: unknown): value is PensionMethod =>
 
 /** A pension percentage from 0 to 100; anything else (empty input, text, NaN) is 0. */
 export const clampPensionPct = (value: unknown): number => {
-  const pct = typeof value === 'number' ? value : Number.parseFloat(String(value));
+  // Number(), not parseFloat: '5abc' is not a percentage (and matches loadPensionPct)
+  const pct =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
   return Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
 };
 
