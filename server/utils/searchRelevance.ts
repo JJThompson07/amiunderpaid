@@ -182,20 +182,35 @@ const LEVEL_RANK: Record<string, number> = Object.fromEntries([
 const BASE_LEVEL = 1;
 const HEAD_LEVEL = 4;
 
-// A title that ends in one of these names the job with it ("Financial Controller", "Project
+// A job name that ends in one of these names the job with it ("Financial Controller", "Project
 // Manager"): there it's a role noun, required like any other and not a level, so "Financial
 // Controller" doesn't take "Senior Financial Analyst" (decided 2026-12-04). Elsewhere in a title
-// ("Manager, Finance") it's still the lead level. `lead` stays a level wherever it is.
+// ("Manager Finance") it's still the lead level. `lead` stays a level wherever it is.
 const ROLE_NOUNS_WHEN_LAST = new Set(['manager', 'supervisor', 'controller']);
 
-/** True for a title's last token when it names the job (see ROLE_NOUNS_WHEN_LAST). */
-const isTrailingRoleNoun = (token: string, index: number, tokens: string[]): boolean =>
-  index === tokens.length - 1 && ROLE_NOUNS_WHEN_LAST.has(token);
+// Listings add qualifiers after the job name ("Financial Controller - Hybrid", "Project Manager
+// (Contract)", "Manager, Finance"): the job name is the title up to the first of these
+const JOB_NAME_END = /\s[-\u2013\u2014|/]\s|[(,|[]/;
+
+type TitleTokens = {
+  tokens: string[];
+  /** The index in `tokens` of the role noun that ends the job name, or -1. */
+  roleNounIndex: number;
+};
+
+const readTitle = (title: string): TitleTokens => {
+  const tokens = tokenize(title);
+  const last = tokenize(title.split(JOB_NAME_END)[0] ?? '').length - 1;
+  return {
+    tokens,
+    roleNounIndex: last >= 0 && ROLE_NOUNS_WHEN_LAST.has(tokens[last]!) ? last : -1
+  };
+};
 
 /** The highest level word in a title, or null when it has none. */
-const titleLevel = (tokens: string[]): number | null =>
+const titleLevel = ({ tokens, roleNounIndex }: TitleTokens): number | null =>
   tokens
-    .filter((token, index) => !isTrailingRoleNoun(token, index, tokens))
+    .filter((_token, index) => index !== roleNounIndex)
     .reduce<number | null>((best, token) => {
       const rank = LEVEL_RANK[token];
       return rank === undefined || (best !== null && best >= rank) ? best : rank;
@@ -207,12 +222,12 @@ const titleLevel = (tokens: string[]): number | null =>
  * searches take their own level only, and an explicit base search ("Intermediate ...") takes base.
  * A search with no level word accepts any level.
  */
-const isSeniorityCompatible = (searchTokens: string[], candidateTokens: string[]): boolean => {
-  const searchLevel = titleLevel(searchTokens);
+const isSeniorityCompatible = (search: TitleTokens, candidate: TitleTokens): boolean => {
+  const searchLevel = titleLevel(search);
   if (searchLevel === null) {
     return true;
   }
-  const candidateLevel = titleLevel(candidateTokens) ?? BASE_LEVEL;
+  const candidateLevel = titleLevel(candidate) ?? BASE_LEVEL;
   if (candidateLevel === searchLevel) {
     return true;
   }
@@ -254,13 +269,13 @@ export const calculateTitleRelevanceScore = (
   candidateTitle: string,
   searchTitle: string
 ): number => {
-  const searchTokens = tokenize(searchTitle);
+  const { tokens: searchTokens, roleNounIndex } = readTitle(searchTitle);
   if (searchTokens.length === 0) {
     return 0;
   }
   const candidateTokens = new Set(tokenize(candidateTitle));
   const requiredTokens = searchTokens.filter(
-    (token, index) => isRequiredToken(token) || isTrailingRoleNoun(token, index, searchTokens)
+    (token, index) => isRequiredToken(token) || index === roleNounIndex
   );
   if (requiredTokens.some((t) => !candidateTokens.has(t))) {
     return 0;
@@ -281,8 +296,8 @@ export const filterAndRankJobsByRelevance = <T extends CandidateJob>(
   jobs: T[],
   searchTitle: string
 ): T[] => {
-  const searchTokens = tokenize(searchTitle);
-  if (searchTokens.length === 0) {
+  const search = readTitle(searchTitle);
+  if (search.tokens.length === 0) {
     return jobs;
   }
 
@@ -292,7 +307,7 @@ export const filterAndRankJobsByRelevance = <T extends CandidateJob>(
       if (score === 0) {
         return false;
       }
-      return isSeniorityCompatible(searchTokens, tokenize(job.title));
+      return isSeniorityCompatible(search, readTitle(job.title));
     })
     .sort((a, b) => b.score - a.score)
     .map(({ job }) => job);

@@ -295,13 +295,32 @@ describe('seniority ladder', () => {
     expect(titles('Warehouse Supervisor', ['Senior Warehouse Operative'])).toEqual([]);
   });
 
-  it('still reads manager as the lead level when it does not end the title', () => {
+  it('finds the job name before a qualifier like "- Hybrid", "(Contract)" or ", Finance"', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Senior Financial Controller', [
+        'Financial Controller - Hybrid',
+        'Financial Controller | Leeds',
+        'Senior Financial Analyst'
+      ])
+    ).toEqual(['Financial Controller - Hybrid', 'Financial Controller | Leeds']);
+    expect(
+      titles('Project Manager (Remote)', ['Senior Project Coordinator', 'Project Manager, Remote'])
+    ).toEqual(['Project Manager, Remote']);
+    expect(titles('Manager, Finance', ['Senior Finance Analyst'])).toEqual([]);
+  });
+
+  it('still reads manager as the lead level when it does not end the job name', () => {
     expect(
       filterAndRankJobsByRelevance(
-        [{ title: 'Manager, Finance Operations' }, { title: 'Senior Finance Operations Analyst' }],
+        [{ title: 'Manager Finance Operations' }, { title: 'Senior Finance Operations Analyst' }],
         'Manager Finance Operations'
       ).map((job) => job.title)
-    ).toEqual(['Manager, Finance Operations', 'Senior Finance Operations Analyst']);
+    ).toEqual(['Manager Finance Operations', 'Senior Finance Operations Analyst']);
   });
 
   it('a head search takes head-level listings only, not executive or lead ones', () => {
