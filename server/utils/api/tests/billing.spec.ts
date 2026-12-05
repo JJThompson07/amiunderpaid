@@ -869,6 +869,16 @@ describe('applyApiBillingEvent', () => {
       }
     );
 
+    it('records a lapse under the month it happened, not a period Stripe has since rolled on to', async () => {
+      // applied late: the unpaid subscription's period has moved on to February
+      live.set(
+        'sub_1',
+        subscription({ status: 'unpaid', items: periodItems(Date.UTC(2027, 1, 1) / 1000) } as never)
+      );
+      await apply(updated());
+      expect(writes[0]!.data).toMatchObject({ lapsedMonth: '2026-12' });
+    });
+
     it.each(['canceled', 'incomplete_expired', 'paused'] as const)(
       'drops a %s subscription to free',
       async (status) => {

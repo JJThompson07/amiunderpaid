@@ -546,7 +546,9 @@ export const applyApiBillingEvent = async (
               lapsedSubscription: subscriptionId,
               // the written-off month, which a new subscription in it adds to (resubscribeAllowance)
               lapsedPlan: data.plan,
-              lapsedMonth: usageMonth(endedAt - 1000)
+              // when the plan stopped, not its period end: Stripe keeps rolling an unpaid
+              // subscription's periods on, so a late delivery would name a later month
+              lapsedMonth: usageMonth((latest?.ended_at ?? event.created) * 1000)
             }
           : { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) };
       tx.set(
