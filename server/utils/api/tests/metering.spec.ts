@@ -184,6 +184,30 @@ describe('checkQuota', () => {
     });
   });
 
+  it("bases the ceiling on the month's recorded allowance when it's higher (a re-subscribe)", async () => {
+    // team_50k ended mid-December after 150,000 requests; hobby_5k started on the 16th, so
+    // December's allowance is 52,580 and the ceiling 1,051,600, not 100,000
+    values.set('usage:u1:2026-12', 150_000);
+    expect(
+      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance: 52_580 })
+    ).toMatchObject({ allowed: true });
+    values.set('usage:u1:2026-12', 1_051_600);
+    expect(
+      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance: 52_580 })
+    ).toMatchObject({ allowed: false, reason: 'ceiling' });
+    // a first part-month below the level's allowance keeps the level's ceiling
+    values.set('usage:u1:2026-12', 99_999);
+    expect(
+      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance: 2580 })
+    ).toMatchObject({ allowed: true });
+    values.set('usage:u1:2026-12', 100_000);
+    for (const allowance of [2580, Number.NaN]) {
+      expect(
+        await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance })
+      ).toMatchObject({ allowed: false, reason: 'ceiling' });
+    }
+  });
+
   it("raises a free account's cap by its bonus calls (spec: Free plan with bonus calls)", async () => {
     for (const [used, allowed, remaining] of [
       [1200, true, 300],

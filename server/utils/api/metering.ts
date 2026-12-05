@@ -38,7 +38,10 @@ export type QuotaDecision =
  * (openspec admin-api-accounts), which raise both limits.
  * - Free: hard cap at its allowance plus the bonus.
  * - Hobby and Team: overage is served and billed, up to 20 times the allowance plus the bonus
- *   (`ceiling`). While `overdue` (a declined card Stripe is retrying), a hard cap like Free's at
+ *   (`ceiling`). The allowance is the level's, or the month's recorded one when that's higher: a
+ *   new subscription in the month a plan ended adds to that plan's allowance (billing.ts), and the
+ *   month's usage includes the ended plan's requests, so the new level's own figure could put a
+ *   heavy month over the ceiling at once. While `overdue` (a declined card Stripe is retrying), a hard cap like Free's at
  *   `allowance` (the month's recorded allowance, which overage is billed against) plus the bonus:
  *   if the retries run out, that month's overage is written off (failedPayment.ts), so none is
  *   served.
@@ -85,7 +88,11 @@ export const checkQuota = async (
       ? { allowed: false, reason: 'quota', used, remaining: 0 }
       : { allowed: true, used, remaining: cap - used };
   }
-  return used >= monthlyIncluded * SAFETY_CEILING_MULTIPLE + extra
+  const ceilingBase =
+    allowance !== undefined && Number.isFinite(allowance)
+      ? Math.max(monthlyIncluded, allowance)
+      : monthlyIncluded;
+  return used >= ceilingBase * SAFETY_CEILING_MULTIPLE + extra
     ? { allowed: false, reason: 'ceiling', used, remaining: 0 }
     : { allowed: true, used, remaining: null };
 };
