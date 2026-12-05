@@ -13,7 +13,7 @@ import type { Redis } from '@upstash/redis';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 import { usageMonth } from '~~/shared/utils/apiBilling';
 import { useAdminFirestore } from '../firebase';
-import { PLANS, SAFETY_CEILING_MULTIPLE } from './plans';
+import { PLANS, SAFETY_CEILING_MULTIPLE, usedSince } from './plans';
 import type { PlanLevel } from './plans';
 import { getRedis } from './redis';
 
@@ -53,8 +53,9 @@ export const checkQuota = async (
     now = Date.now(),
     bonus = 0,
     overdue = false,
-    allowance
-  }: Deps & { bonus?: number; overdue?: boolean; allowance?: number } = {}
+    allowance,
+    baseline
+  }: Deps & { bonus?: number; overdue?: boolean; allowance?: number; baseline?: number } = {}
 ): Promise<QuotaDecision> => {
   const { family, monthlyIncluded } = PLANS[plan];
   if (monthlyIncluded === null) {
@@ -66,7 +67,9 @@ export const checkQuota = async (
     if (!redis) {
       throw new Error('not configured');
     }
-    used = Number((await redis.get<number | string>(usageKey(uid, usageMonth(now)))) ?? 0);
+    const counted = Number((await redis.get<number | string>(usageKey(uid, usageMonth(now)))) ?? 0);
+    // a paid subscription that began mid-month counts only what came after its baseline
+    used = family === 'free' ? counted : usedSince(counted, baseline);
   } catch (error) {
     // eslint-disable-next-line no-console -- an outage of the shared store must show in the function logs
     console.warn('Usage store unavailable; quota not enforced:', errorText(error));

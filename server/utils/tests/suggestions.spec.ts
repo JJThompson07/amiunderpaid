@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 
-vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn() }));
+vi.mock('firebase-admin/firestore', () => ({
+  getFirestore: vi.fn(),
+  FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
+}));
 
 const { recordSuggestion } = await import('../suggestions');
 
@@ -59,14 +62,15 @@ describe('recordSuggestion', () => {
     get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ count: 1 }) }] });
     await recordSuggestion(input, db);
     expect(doc).toHaveBeenCalledWith('s1');
-    expect(update).toHaveBeenCalledWith({ count: 2, source: 'api' });
+    // atomic, and the first suggestion's source is kept
+    expect(update).toHaveBeenCalledWith({ count: { increment: 1 } });
     expect(add).not.toHaveBeenCalled();
   });
 
   it('treats a missing count as 1', async () => {
     get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({}) }] });
     await recordSuggestion(input, db);
-    expect(update).toHaveBeenCalledWith({ count: 2, source: 'api' });
+    expect(update).toHaveBeenCalledWith({ count: 2 });
   });
 
   it.each([

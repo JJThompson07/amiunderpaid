@@ -14,12 +14,14 @@ import { API_KEYS_COLLECTION } from './keys';
 import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey } from './metering';
 import {
   API_ACCOUNTS_COLLECTION,
+  baselineFor,
   bonusFor,
   forgetAccount,
   isPaidLevel,
   isPlanLevel,
   PLAN_LEVELS,
-  PLANS
+  PLANS,
+  usedSince
 } from './plans';
 import type { PlanFamily, PlanLevel } from './plans';
 
@@ -161,7 +163,10 @@ export const buildAdminAccountsReport = async ({
     const plan: PlanLevel = isPlanLevel(data.plan) ? data.plan : 'free';
     const { family, monthlyIncluded } = PLANS[plan];
     const paid = isPaidLevel(plan);
-    const used = usage.counts[i] ?? 0;
+    // a paid subscription that began mid-month is billed only on what came after its baseline,
+    // on top of the overage reported by then, as reportUsage bills it
+    const baseline = paid ? baselineFor(data.usageBaseline, month) : null;
+    const used = usedSince(usage.counts[i] ?? 0, baseline?.used);
     // The month's paid-for allowance on a paid level, as reportUsage bills it; Free's is fixed.
     // A previous month is read against the account's plan now.
     const recorded = asMap(data.monthlyAllowance)[month];
@@ -185,7 +190,10 @@ export const buildAdminAccountsReport = async ({
       paidFor,
       bonus,
       allowance,
-      overage: paid && allowance !== null ? Math.max(0, used - allowance) : null,
+      overage:
+        paid && allowance !== null
+          ? (baseline?.reported ?? 0) + Math.max(0, used - allowance)
+          : null,
       reportedOverage: paid ? asNumber(asMap(data.reportedOverage)[month]) : null,
       activeKeys: key?.count ?? 0,
       lastUsedAt: key?.lastUsedAt ?? null

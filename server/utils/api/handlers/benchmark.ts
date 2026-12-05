@@ -3,8 +3,9 @@
  * UK location, optionally a salary, → resolution, official pay with its regional basis, the
  * regional modifier, geo-economics, and with a salary the MCA score and take-home pay.
  *
- * Live (Reed-derived) data is included only when `apiLiveDataEnabled` is on; otherwise the engine
- * skips it entirely, so the score comes from official data alone.
+ * The API never uses live job-board data: Reed's terms of use don't allow it, so the engine skips
+ * the live tier entirely (no Reed call, no live block) and the score comes from official data alone.
+ * There is deliberately no switch to turn it on.
  */
 import type { H3Event } from 'h3';
 import { calculateRegionalModifier } from '~~/shared/utils/math';
@@ -22,7 +23,7 @@ import { redactCredentials } from '~~/shared/utils/sanitize';
 import { getGeoEconomics } from '../../economics';
 import type { GeoEconomics } from '../../economics';
 import { computeBenchmark } from '../../engine/computeBenchmark';
-import type { EngineOutput, RegionalBasis } from '../../engine/types';
+import type { RegionalBasis } from '../../engine/types';
 import { recordSuggestion } from '../../suggestions';
 import type { ApiContext, ApiResponse } from '../auth';
 import { ok, sendApiError } from '../envelope';
@@ -61,11 +62,6 @@ export const SOURCES = {
     name: 'GOV.UK income tax, National Insurance and student loan rates',
     licence: OGL,
     url: 'https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027'
-  },
-  live: {
-    name: 'Live job listings',
-    licence: 'Used under licence from the listing provider',
-    url: 'https://www.benchmarkmyrole.com/docs'
   }
 } as const satisfies Record<string, ApiSource>;
 
@@ -107,13 +103,6 @@ export type BenchmarkData = {
   } | null;
   score?: { mca: number; confidence: number; breakdown: Record<string, number | null> } | null;
   takeHome?: TakeHome;
-  live?: {
-    basis: string;
-    sampleSize: number | null;
-    mean: number | null;
-    percentiles: Record<string, number> | null;
-    stale: boolean;
-  } | null;
 };
 
 type Invalid = { param: string; reason: string };
@@ -279,17 +268,6 @@ const toEconomics = (
   };
 };
 
-const toLive = (live: EngineOutput['live']): BenchmarkData['live'] =>
-  live
-    ? {
-        basis: live.basis,
-        sampleSize: live.sampleSize,
-        mean: live.mean,
-        percentiles: live.percentiles,
-        stale: live.stale
-      }
-    : null;
-
 // A failed geo-economics read shouldn't fail the benchmark: the section is context
 const loadEconomics = async (input: string): Promise<GeoEconomics | null> => {
   try {
@@ -319,7 +297,6 @@ export const benchmarkHandler = async (
     return sendApiError(event, 'unsupported_country', requestId, { param: 'location' });
   }
 
-  const includeLive = useRuntimeConfig().apiLiveDataEnabled === true;
   const [engine, economics] = await Promise.all([
     computeBenchmark(event, {
       country: 'UK',
@@ -327,7 +304,8 @@ export const benchmarkHandler = async (
       title: query.role,
       location: query.location,
       salary: query.salary,
-      includeLive
+      // never Reed: its terms of use don't allow the API to use it
+      includeLive: false
     }),
     loadEconomics(query.location)
   ]);
@@ -404,13 +382,6 @@ export const benchmarkHandler = async (
       pensionMethod: query.pensionMethod
     });
     sources.push(SOURCES.tax);
-  }
-
-  if (includeLive) {
-    data.live = toLive(engine.live);
-    if (engine.live) {
-      sources.push(SOURCES.live);
-    }
   }
 
   return ok(data, { requestId, dataYear: baselines.dataYear, sources });

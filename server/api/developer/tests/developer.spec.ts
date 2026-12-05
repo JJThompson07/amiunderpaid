@@ -86,7 +86,8 @@ const account = {
   stripeCustomerId: 'cus_1',
   subscriptionId: 'sub_1',
   status: 'active',
-  monthlyAllowance: {} as Record<string, number>
+  monthlyAllowance: {} as Record<string, number>,
+  usageBaseline: {} as Record<string, number>
 };
 const KEY_ID = 'a'.repeat(64);
 
@@ -131,6 +132,7 @@ describe('GET /api/developer/keys', () => {
     expect(await keysGet(asEvent(event))).toEqual({ keys: [{ id: KEY_ID }] });
     expect(listKeys).toHaveBeenCalledWith('u1');
     expect(event.headers['Cache-Control']).toBe('no-store');
+    expect(limitByIp).toHaveBeenCalledWith(event, 'read');
   });
 
   it('401s without a valid token', async () => {
@@ -169,10 +171,10 @@ describe('POST /api/developer/keys', () => {
 describe('DELETE /api/developer/keys/{id}', () => {
   it("revokes the caller's key", async () => {
     revokeKey.mockResolvedValue(undefined);
-    expect(await keyDelete(asEvent(fakeEvent(undefined, { id: KEY_ID })))).toEqual({
-      revoked: true
-    });
+    const event = fakeEvent(undefined, { id: KEY_ID });
+    expect(await keyDelete(asEvent(event))).toEqual({ revoked: true });
     expect(revokeKey).toHaveBeenCalledWith('u1', KEY_ID);
+    expect(limitByIp).toHaveBeenCalledWith(event, 'keys');
   });
 
   it("404s another user's key (revokeKey checks ownership)", async () => {
@@ -211,6 +213,19 @@ describe('GET /api/developer/usage', () => {
     });
     expect(readUsage).toHaveBeenCalledWith('u1');
     expect(event.headers['Cache-Control']).toBe('no-store');
+  });
+
+  it('is rate-limited per IP before anything is read', async () => {
+    limitByIp.mockRejectedValue(Object.assign(new Error('slow down'), { statusCode: 429 }));
+    await expect(usageGet(asEvent(fakeEvent()))).rejects.toMatchObject({ statusCode: 429 });
+    expect(limitByIp).toHaveBeenCalledWith(expect.anything(), 'read');
+    expect(getAccount).not.toHaveBeenCalled();
+  });
+
+  it("counts a paid plan's usage from its baseline, as it's billed", async () => {
+    getAccount.mockResolvedValue({ ...account, usageBaseline: { '2026-12': 250_000 } });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 251_234, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ used: 1_234 });
   });
 
   it('says when a payment is overdue', async () => {

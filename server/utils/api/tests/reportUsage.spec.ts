@@ -209,6 +209,27 @@ describe('reportUsage', () => {
     });
   });
 
+  it('bills a subscription that began mid-month only on usage after its baseline', async () => {
+    // 250k used under an earlier plan (300 of it reported), then Hobby 5k from mid-month
+    account('u1', {
+      plan: 'hobby_5k',
+      monthlyAllowance: { '2026-12': 2_580 },
+      reportedOverage: { '2026-12': 300 },
+      usageBaseline: { '2026-12': { used: 250_000, reported: 300 } }
+    });
+    counters.set('usage:u1:2026-12', 252_000);
+    expect(await run()).toMatchObject({ sent: 0, failures: [] });
+    counters.set('usage:u1:2026-12', 252_600);
+    expect(await run()).toMatchObject({ sent: 1, failures: [] });
+    // 2,600 after the baseline, 20 over the 2,580 allowance, on top of the 300 already reported
+    expect(meterEventsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: 'u1-2026-12-320',
+        payload: expect.objectContaining({ value: '20' })
+      })
+    );
+  });
+
   it('sends only the delta on the next run, and nothing when the count is unchanged', async () => {
     account('u1', { plan: 'hobby_5k' });
     counters.set('usage:u1:2026-12', 5_250);

@@ -1,9 +1,10 @@
 // GET /api/developer/usage: the caller's plan and this month's usage against it.
 import { readUsage } from '../../utils/api/metering';
-import { bonusFor, getAccount, isOverdue, PLANS } from '../../utils/api/plans';
-import { defineDeveloperHandler, requireDeveloper } from '../../utils/api/developer';
+import { bonusFor, getAccount, isOverdue, PLANS, usedSince } from '../../utils/api/plans';
+import { defineDeveloperHandler, limitByIp, requireDeveloper } from '../../utils/api/developer';
 
 export default defineDeveloperHandler(async (event) => {
+  await limitByIp(event, 'read');
   const { uid } = await requireDeveloper(event);
   const account = await getAccount(uid, { fresh: true });
   if (!account) {
@@ -31,7 +32,11 @@ export default defineDeveloperHandler(async (event) => {
     // capped at `included` with no overage until the payment goes through
     overdue: isOverdue(account),
     month: usage.month,
-    used: usage.used,
+    // a paid subscription that began mid-month counts only what came after its baseline
+    used:
+      plan.family === 'free'
+        ? usage.used
+        : usedSince(usage.used, account.usageBaseline[usage.month]),
     // false when part of the count couldn't be read; the dashboard says the figure may be low
     complete: usage.complete
   };

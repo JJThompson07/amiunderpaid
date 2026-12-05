@@ -1,11 +1,12 @@
 // DELETE /api/developer/keys/{id}: revoke one of the caller's keys. Someone else's key is a 404.
 import { revokeKey } from '../../../utils/api/keys';
-import { defineDeveloperHandler, requireDeveloper } from '../../../utils/api/developer';
+import { defineDeveloperHandler, limitByIp, requireDeveloper } from '../../../utils/api/developer';
 
 // key ids are HMAC-SHA256 hex digests
 const KEY_ID = /^[0-9a-f]{64}$/;
 
 export default defineDeveloperHandler(async (event) => {
+  await limitByIp(event, 'keys');
   const { uid } = await requireDeveloper(event);
   const id = getRouterParam(event, 'id') ?? '';
   if (!KEY_ID.test(id)) {

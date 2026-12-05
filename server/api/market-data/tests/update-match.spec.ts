@@ -15,7 +15,8 @@ const mockDoc = vi.fn(() => ({ update: mockUpdate }));
 const mockWhere = vi.fn(() => ({ where: mockWhere, get: mockGet }));
 const mockCollection = vi.fn(() => ({ where: mockWhere, doc: mockDoc, add: mockAdd }));
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: vi.fn(() => ({ collection: mockCollection }))
+  getFirestore: vi.fn(() => ({ collection: mockCollection })),
+  FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
 }));
 
 describe('market-data update-match endpoint', () => {
@@ -105,7 +106,8 @@ describe('market-data update-match endpoint', () => {
 
     expect(res).toEqual({ success: true });
     expect(mockDoc).toHaveBeenCalledWith('existing_1');
-    expect(mockUpdate).toHaveBeenCalledWith({ count: 5, source: 'site' });
+    // atomic, keeping the suggestion's original source
+    expect(mockUpdate).toHaveBeenCalledWith({ count: { increment: 1 } });
     expect(mockAdd).not.toHaveBeenCalled();
   });
 
@@ -118,7 +120,7 @@ describe('market-data update-match endpoint', () => {
 
     await handler(event);
 
-    expect(mockUpdate).toHaveBeenCalledWith({ count: 2, source: 'site' });
+    expect(mockUpdate).toHaveBeenCalledWith({ count: 2 });
   });
 
   it('silently returns success: false if the Firestore query fails', async () => {

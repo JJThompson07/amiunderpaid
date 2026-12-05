@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The public BenchmarkMyRole API on its own host (`api.benchmarkmyrole.com/v1`): the benchmark, role search and geo endpoints, one response envelope with consistent errors and data attribution, live provider data withheld by default, and fuzzy role resolutions fed to the suggestion queue.
+The public BenchmarkMyRole API on its own host (`api.benchmarkmyrole.com/v1`): the benchmark, role search and geo endpoints, one response envelope with consistent errors and data attribution, no live provider data (Reed's terms of use), and fuzzy role resolutions fed to the suggestion queue.
 
 ## Requirements
 
@@ -79,18 +79,18 @@ Every v1 success MUST use the envelope `{ data, meta }`, with `meta` carrying th
 - **WHEN** a benchmark response includes ONS figures
 - **THEN** `meta.sources` lists the ONS datasets used with the Open Government Licence v3.0
 
-### Requirement: Live provider data withheld by default
+### Requirement: No live provider data
 
-Live job-market data derived from a commercial provider MUST be omitted from every v1 response unless the server-side `apiLiveDataEnabled` flag is true. The flag MUST default to false.
+The v1 API MUST NOT call Reed or return data derived from it: Reed's terms of use allow only the amiunderpaid website's job and search results to use it. The benchmark SHALL skip the live tier entirely, scoring from official data alone, and there MUST be no configuration that turns it on. The developer playground, which runs the same handler, follows the same rule.
 
-#### Scenario: Flag off
+#### Scenario: A benchmark request
 
-- **WHEN** `apiLiveDataEnabled` is false and the engine produced a live block from Reed
-- **THEN** the v1 response contains no `live` field
+- **WHEN** a v1 benchmark request is served, by key or from the playground
+- **THEN** no Reed call is made or reserved, the response contains no `live` field, and `meta.sources` lists no listing provider
 
 ### Requirement: Fuzzy API resolutions feed the suggestion queue
 
-When a v1 request resolves a role by fuzzy search, the system SHALL record the free-text term and the chosen code in `job_suggestions` with `source: 'api'`, incrementing an existing pending suggestion for the same term, code and country rather than duplicating it.
+When a v1 request resolves a role by fuzzy search, the system SHALL record the free-text term and the chosen code in `job_suggestions` with `source: 'api'`, incrementing an existing pending suggestion for the same term, code and country rather than duplicating it. The increment MUST be atomic, so concurrent requests are all counted, and it MUST keep the existing suggestion's `source`.
 
 #### Scenario: Repeated fuzzy term
 

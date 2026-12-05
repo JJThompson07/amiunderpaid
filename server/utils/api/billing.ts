@@ -178,7 +178,11 @@ const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | nu
     : null;
 };
 
-type AccountData = { plan?: unknown; monthlyAllowance?: Record<string, unknown> };
+type AccountData = {
+  plan?: unknown;
+  monthlyAllowance?: Record<string, unknown>;
+  reportedOverage?: Record<string, unknown>;
+};
 type AllowanceChange = { month: string; value: number };
 
 const pricePence = (level: PlanLevel): number => (PLANS[level].priceGbp ?? 0) * 100;
@@ -378,7 +382,20 @@ const MAX_RECHECKS = 2;
  */
 export const applyApiBillingEvent = async (
   event: Stripe.Event & ApiBillingEvent,
-  { db = getFirestore(), client }: { db?: Firestore; client?: Stripe } = {}
+  {
+    db = getFirestore(),
+    client,
+    usageSoFar
+  }: {
+    db?: Firestore;
+    client?: Stripe;
+    /**
+     * The account's usage in the month containing `at` (Redis plus fallback), for a new
+     * subscription's baseline. It throws when the count can't be read in full, so the webhook
+     * 500s and Stripe redelivers rather than record a baseline too low.
+     */
+    usageSoFar?: (uid: string, at: number) => Promise<number>;
+  } = {}
 ): Promise<ApiBillingOutcome> => {
   const object = event.data.object;
   const uid = object.metadata?.uid;
@@ -428,6 +445,21 @@ export const applyApiBillingEvent = async (
         },
         { idempotencyKey: `bmr-minimum-${update.subscriptionId}` }
       );
+    }
+  }
+
+  // A subscription that starts mid-month after the account already used some of it (an earlier
+  // plan, or Free) is billed and capped only on what comes after: that earlier usage was billed,
+  // written off, or free. Read outside the transaction (Redis isn't part of it); recorded only if
+  // the account moves onto this subscription
+  const startAt = (latest?.start_date ?? event.created) * 1000;
+  let usedBefore = 0;
+  if (uid && update?.subscriptionId && update.plan && isPaidLevel(update.plan) && usageSoFar) {
+    const snapshot = await readAccountBefore(uid);
+    const before = snapshot.exists ? (snapshot.data()?.subscriptionId as string | null) : null;
+    // only an event that can move the account onto it: not every renewal and level change
+    if (snapshot.exists && movesOnto(before, update.subscriptionId, isCheckout)) {
+      usedBefore = await usageSoFar(uid, startAt);
     }
   }
 
@@ -505,6 +537,19 @@ export const applyApiBillingEvent = async (
           // a new subscription: a late redelivery for the lapsed one mustn't tell a paying account
           // it moved to Free
           ...(first ? { lapsedSubscription: null } : {}),
+          ...(first && usedBefore > 0
+            ? {
+                usageBaseline: {
+                  [usageMonth(startAt)]: {
+                    used: usedBefore,
+                    reported: Math.max(
+                      0,
+                      Number(data.reportedOverage?.[usageMonth(startAt)] ?? 0) || 0
+                    )
+                  }
+                }
+              }
+            : {}),
           ...ended
         },
         { merge: true }

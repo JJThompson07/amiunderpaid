@@ -27,7 +27,7 @@ export type Plan = {
   family: PlanFamily;
   /** Requests included per UTC calendar month; null is unlimited (Enterprise). */
   monthlyIncluded: number | null;
-  /** Requests per second per key. */
+  /** Requests per second per account, shared by all its keys. */
   rps: number;
   maxKeys: number;
   /** Monthly price in GBP excluding VAT; null is agreed per customer. */
@@ -110,7 +110,37 @@ export type ApiAccount = {
   monthlyAllowance: Record<string, number>;
   /** Free calls an admin added per UTC month (openspec admin-api-accounts), on top of the above. */
   bonusCalls: Record<string, number>;
+  /**
+   * Per UTC month, the usage counted before the account moved onto its current subscription
+   * mid-month (an earlier plan's, or Free's): the new plan is billed and capped only on what came
+   * after it. See `baselineFor`.
+   */
+  usageBaseline: Record<string, number>;
 };
+
+/** Usage before a mid-month subscription began, and the overage already reported by then. */
+export type UsageBaseline = { used: number; reported: number };
+
+/** The month's baseline from an account's `usageBaseline` field, or null when it has none. */
+export const baselineFor = (raw: unknown, month: string): UsageBaseline | null => {
+  const entry =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>)[month] : undefined;
+  if (!entry || typeof entry !== 'object') {
+    return null;
+  }
+  const { used, reported } = entry as Record<string, unknown>;
+  return typeof used === 'number' && Number.isFinite(used) && used > 0
+    ? {
+        used,
+        reported:
+          typeof reported === 'number' && Number.isFinite(reported) ? Math.max(0, reported) : 0
+      }
+    : null;
+};
+
+/** The month's usage counted against the current subscription: what came after its baseline. */
+export const usedSince = (used: number, baseline: number | undefined): number =>
+  Math.max(0, used - (baseline ?? 0));
 
 /**
  * A Hobby or Team subscription whose renewal was declined while Stripe retries it (`past_due`). It keeps its
@@ -152,7 +182,15 @@ const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   subscriptionId: typeof data.subscriptionId === 'string' ? data.subscriptionId : null,
   status: typeof data.status === 'string' ? data.status : null,
   monthlyAllowance: monthMap(data.monthlyAllowance),
-  bonusCalls: monthMap(data.bonusCalls)
+  bonusCalls: monthMap(data.bonusCalls),
+  usageBaseline: Object.fromEntries(
+    Object.keys(
+      data.usageBaseline && typeof data.usageBaseline === 'object' ? data.usageBaseline : {}
+    ).flatMap((month) => {
+      const baseline = baselineFor(data.usageBaseline, month);
+      return baseline ? [[month, baseline.used]] : [];
+    })
+  )
 });
 
 /** The bonus calls `bonusCalls` holds for `month`: 0 when there are none, never below 0. */

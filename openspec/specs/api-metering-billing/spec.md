@@ -26,7 +26,7 @@ Usage counts and rate-limit windows MUST be held in a store shared across all se
 
 ### Requirement: Plan limits
 
-The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests plus any bonus calls granted for that month, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling of 20 times the included requests plus that month's bonus calls, which returns 429 `quota_exceeded` and alerts support. While a Hobby or Team subscription's payment is overdue (`past_due`: Stripe is retrying a declined card), it MUST be hard-capped like Free, at its included requests plus that month's bonus calls, with no overage, since the overage would be written off if the retries run out. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header.
+The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests plus any bonus calls granted for that month, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling of 20 times the included requests plus that month's bonus calls, which returns 429 `quota_exceeded` and alerts support. While a Hobby or Team subscription's payment is overdue (`past_due`: Stripe is retrying a declined card), it MUST be hard-capped like Free, at its included requests plus that month's bonus calls, with no overage, since the overage would be written off if the retries run out. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header. The limit SHALL apply per account, shared by all its keys, so keys an account kept after moving to a plan with fewer keys don't raise it.
 
 #### Scenario: Free plan exhausted
 
@@ -42,6 +42,11 @@ The Free plan (500 requests a month) MUST be hard-capped at its monthly included
 
 - **WHEN** a Hobby account's renewal was declined and Stripe is retrying it (`past_due`), and the account has used its included requests
 - **THEN** further requests receive 429 `quota_exceeded`, as on Free, until the payment goes through or the month ends
+
+#### Scenario: Keys kept after a downgrade
+
+- **WHEN** a Team account with 5 active keys moves to Free (2 requests a second) and sends requests on all 5 keys at once
+- **THEN** at most 2 requests a second are served across the account, and the rest get 429 `rate_limited`
 
 #### Scenario: Free plan with bonus calls
 
@@ -116,7 +121,7 @@ Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so
 
 ### Requirement: A month's allowance is what was paid for
 
-A paid account's included requests for a month SHALL be the sum, over each charge or credit for that month, of the level's monthly allowance × the amount ÷ the level's monthly price, rounded down. A full month's renewal includes the full allowance. Requests already counted that month, on any plan, MUST count against it. Overage SHALL be reported against this allowance plus any bonus calls granted for the month. Bonus calls MUST NOT reduce overage already reported to Stripe.
+A paid account's included requests for a month SHALL be the sum, over each charge or credit for that month, of the level's monthly allowance × the amount ÷ the level's monthly price, rounded down. A full month's renewal includes the full allowance. Requests already counted that month under the same subscription, on any of its levels, MUST count against it. When an account moves onto a new paid subscription mid-month, the month's requests counted before it (on Free, or on a plan that ended) SHALL be recorded as a baseline, together with the overage already reported for the month; the new subscription's quota, usage figure and overage SHALL count only requests after the baseline, and its overage is reported on top of what was already reported. If the month's usage can't be read in full, the event MUST fail so Stripe redelivers it, rather than record a baseline too low. Overage SHALL be reported against this allowance plus any bonus calls granted for the month. Bonus calls MUST NOT reduce overage already reported to Stripe.
 
 #### Scenario: First part-month
 
@@ -127,6 +132,11 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 
 - **WHEN** a `hobby_5k` subscription starts on 29 December and is charged the £1 minimum
 - **THEN** December includes 1,000 requests (5,000 × £1 / £5)
+
+#### Scenario: Subscribing again in the month a plan ended
+
+- **WHEN** an account used 250,000 requests on a plan that ended (its overage written off, or 300 units already reported), then subscribes to `hobby_5k` mid-month with a part-month allowance of 2,580
+- **THEN** its quota, the dashboard's usage and the overage report count only requests from then on: nothing is billed until 2,580 more requests, the next 20 are reported as 20 units (cumulative 320), and the safety ceiling isn't reached at once
 
 #### Scenario: Bonus calls before overage is reported
 
