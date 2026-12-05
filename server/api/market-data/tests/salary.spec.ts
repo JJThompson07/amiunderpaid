@@ -29,14 +29,18 @@ const response = (provider: 'reed' | 'jooble', count = 10): JobSearchResponse =>
 
 vi.mock('../../../utils/reed', () => ({ fetchReedData: vi.fn() }));
 vi.mock('../../../utils/jooble', () => ({ fetchJoobleData: vi.fn() }));
-vi.mock('../../../utils/providerQuota', () => ({ reserveReedCalls: vi.fn() }));
+vi.mock('../../../utils/providerQuota', () => ({
+  reserveReedCalls: vi.fn(),
+  reserveVisitorSearch: vi.fn()
+}));
+vi.mock('../../../utils/clientIp', () => ({ liveSearchVisitor: vi.fn(() => '1.2.3.4') }));
 // the site-request check has its own tests (server/utils/tests/siteRequest.spec.ts)
 const requireSiteRequest = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/siteRequest', () => ({ requireSiteRequest }));
 
 const { fetchReedData } = await import('../../../utils/reed');
 const { fetchJoobleData } = await import('../../../utils/jooble');
-const { reserveReedCalls } = await import('../../../utils/providerQuota');
+const { reserveReedCalls, reserveVisitorSearch } = await import('../../../utils/providerQuota');
 type SalaryResult = {
   histogram: Record<string, number>;
   mean: number;
@@ -81,6 +85,7 @@ describe('market-data salary endpoint', () => {
     vi.mocked(fetchReedData).mockResolvedValue(response('reed'));
     vi.mocked(fetchJoobleData).mockResolvedValue(response('jooble'));
     vi.mocked(reserveReedCalls).mockResolvedValue(true);
+    vi.mocked(reserveVisitorSearch).mockResolvedValue(true);
     const emptyDoc = (): MockDoc => ({
       get: vi.fn().mockResolvedValue({ exists: false }),
       set: vi.fn().mockResolvedValue(undefined)
@@ -360,6 +365,38 @@ describe('market-data salary endpoint', () => {
       getQueryMock.mockReturnValue({ title: 'Engineer', country: 'us', devProvider: 'auto' });
 
       await expect(salaryHandler(event)).resolves.toMatchObject({ provider: 'jooble' });
+    });
+  });
+
+  describe("a visitor's daily share", () => {
+    it('counts a fresh UK search against the visitor before reserving Reed calls', async () => {
+      await salaryHandler(event);
+
+      expect(reserveVisitorSearch).toHaveBeenCalledWith('1.2.3.4');
+      expect(reserveReedCalls).toHaveBeenCalled();
+    });
+
+    it('serves stale data to a visitor over their share, spending none of the Reed budget', async () => {
+      vi.mocked(reserveVisitorSearch).mockResolvedValue(false);
+      hit(distributionDoc, {
+        data: { histogram: { 1: 1 }, mean: 1, count: 1, provider: 'reed' },
+        expiresAt: past
+      });
+
+      await expect(salaryHandler(event)).resolves.toMatchObject({ count: 1, stale: true });
+      expect(reserveReedCalls).not.toHaveBeenCalled();
+      expect(fetchReedData).not.toHaveBeenCalled();
+    });
+
+    it('is not consulted on a cache hit', async () => {
+      hit(distributionDoc, {
+        data: { histogram: { 1: 1 }, mean: 1, count: 1, provider: 'reed' },
+        expiresAt: future
+      });
+
+      await salaryHandler(event);
+
+      expect(reserveVisitorSearch).not.toHaveBeenCalled();
     });
   });
 

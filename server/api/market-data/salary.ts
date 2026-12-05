@@ -24,6 +24,7 @@ import {
 import type { LiveStats } from '../../utils/liveSearch';
 import type { MarketDataProvider } from '~~/shared/utils/market-data';
 import { redactCredentials } from '~~/shared/utils/sanitize';
+import { liveSearchVisitor } from '../../utils/clientIp';
 import { requireSiteRequest } from '../../utils/siteRequest';
 
 type SalaryResult = LiveStats & { stale?: boolean };
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event): Promise<SalaryResult> => {
   }
 
   try {
-    return toLiveStats(await refreshLiveEntry(db, search));
+    return toLiveStats(await refreshLiveEntry(db, search, { visitor: liveSearchVisitor(event) }));
   } catch (error) {
     if (!(error instanceof LiveQuotaExhaustedError)) {
       return failUnavailable(error);

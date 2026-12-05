@@ -213,6 +213,9 @@ export default defineNuxtConfig({
     // a blank value means unset (Number('') would be 0); an explicit 0 still turns them off
     reedCallReserve: Number(process.env.NUXT_REED_CALL_RESERVE?.trim() || 50),
     reedPrewarmCallBudget: Number(process.env.NUXT_REED_PREWARM_CALL_BUDGET?.trim() || 300),
+    // fresh UK live searches one visitor (IP) may start per UTC day, so no one visitor can spend
+    // the daily cap above (server/utils/providerQuota.ts)
+    reedVisitorDailySearches: Number(process.env.NUXT_REED_VISITOR_DAILY_SEARCHES) || 25,
     algoliaApplicationId: process.env.ALGOLIA_APPLICATION_ID,
     // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
     // it never needs the admin key)

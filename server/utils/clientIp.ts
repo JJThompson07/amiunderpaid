@@ -15,3 +15,12 @@ export const getClientIP = (event: H3Event): string => {
   }
   return getRequestIP(event, { xForwardedFor: true }) || 'unknown-ip';
 };
+
+/**
+ * The caller's IP as a live-search visitor, or undefined when it isn't known (then only the
+ * shared Reed budget applies, rather than every unknown caller sharing one small allowance).
+ */
+export const liveSearchVisitor = (event: H3Event): string | undefined => {
+  const ip = getClientIP(event);
+  return ip === 'unknown-ip' ? undefined : ip;
+};

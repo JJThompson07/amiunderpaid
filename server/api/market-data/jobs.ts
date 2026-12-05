@@ -8,6 +8,7 @@
  * (reed-percentiles-and-geo-cascade, design D3) the newest cached listings are served even if
  * expired, marked `stale: true`, and with none cached the response is empty.
  */
+import { liveSearchVisitor } from '../../utils/clientIp';
 import { getMockFallbackJobs } from '../../utils/fallback';
 import {
   fetchLiveSearch,
@@ -121,7 +122,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const fresh = await refreshLiveEntry(db, search);
+    const fresh = await refreshLiveEntry(db, search, { visitor: liveSearchVisitor(event) });
     return { ...sliceJobsForResponse(withStats(fresh), limit), ...adminMatch };
   } catch (e) {
     if (!(e instanceof LiveQuotaExhaustedError)) {

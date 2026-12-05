@@ -2,7 +2,8 @@
 // /api/market-data/jobs and /salary) answer only the website: its pages in the browser and its
 // server render. Reed's terms allow its data only in the website's job and search results, and
 // the benchmark itself is what the paid API sells. This stops casual scripts and scrapers, not
-// someone who fakes the headers; per-IP limits are the follow-up (BACKLOG.md).
+// someone who fakes the headers. What protects the Reed budget from them is the per-visitor daily
+// share of fresh UK searches (reserveVisitorSearch in providerQuota.ts).
 import { randomBytes } from 'node:crypto';
 import type { H3Event } from 'h3';
 import { SITE_REQUEST_HEADER } from '../../shared/utils/siteRequest';

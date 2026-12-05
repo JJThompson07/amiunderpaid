@@ -7,12 +7,12 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 vi.mock('../reed', () => ({ fetchReedData: vi.fn() }));
 vi.mock('../jooble', () => ({ fetchJoobleData: vi.fn() }));
-vi.mock('../providerQuota', () => ({ reserveReedCalls: vi.fn() }));
+vi.mock('../providerQuota', () => ({ reserveReedCalls: vi.fn(), reserveVisitorSearch: vi.fn() }));
 vi.stubGlobal('useRuntimeConfig', () => ({}));
 
 const { fetchReedData } = await import('../reed');
 const { fetchJoobleData } = await import('../jooble');
-const { reserveReedCalls } = await import('../providerQuota');
+const { reserveReedCalls, reserveVisitorSearch } = await import('../providerQuota');
 const {
   fetchLiveSearch,
   liveCacheKey,
@@ -70,6 +70,7 @@ describe('liveSearch', () => {
     vi.mocked(fetchReedData).mockResolvedValue(response('reed'));
     vi.mocked(fetchJoobleData).mockResolvedValue(response('jooble'));
     vi.mocked(reserveReedCalls).mockResolvedValue(true);
+    vi.mocked(reserveVisitorSearch).mockResolvedValue(true);
   });
 
   describe('parseLiveSearch and liveCacheKey', () => {
@@ -152,10 +153,38 @@ describe('liveSearch', () => {
       expect(fetchReedData).not.toHaveBeenCalled();
     });
 
+    it("counts a UK search against the visitor's share, then reserves Reed calls", async () => {
+      await fetchLiveSearch(search, undefined, { visitor: '1.2.3.4' });
+
+      expect(reserveVisitorSearch).toHaveBeenCalledWith('1.2.3.4');
+      expect(reserveReedCalls).toHaveBeenCalledWith(2);
+      expect(fetchReedData).toHaveBeenCalled();
+    });
+
+    it('refuses a visitor over their share without reserving Reed calls', async () => {
+      vi.mocked(reserveVisitorSearch).mockResolvedValue(false);
+
+      await expect(
+        fetchLiveSearch(search, undefined, { visitor: '1.2.3.4' })
+      ).rejects.toBeInstanceOf(quotaExhaustedError);
+      expect(reserveReedCalls).not.toHaveBeenCalled();
+      expect(fetchReedData).not.toHaveBeenCalled();
+    });
+
+    it("has no visitor share for the server's own searches (no visitor)", async () => {
+      await fetchLiveSearch(search);
+
+      expect(reserveVisitorSearch).not.toHaveBeenCalled();
+      expect(reserveReedCalls).toHaveBeenCalledWith(2);
+    });
+
     it('never counts a US (Jooble) search', async () => {
-      await fetchLiveSearch(parseLiveSearch({ title: 'nurse', country: 'us' }));
+      await fetchLiveSearch(parseLiveSearch({ title: 'nurse', country: 'us' }), undefined, {
+        visitor: '1.2.3.4'
+      });
 
       expect(fetchJoobleData).toHaveBeenCalled();
+      expect(reserveVisitorSearch).not.toHaveBeenCalled();
       expect(reserveReedCalls).not.toHaveBeenCalled();
     });
 
@@ -171,6 +200,12 @@ describe('liveSearch', () => {
   });
 
   describe('refreshLiveEntry', () => {
+    it("passes the visitor on to the live search's share check", async () => {
+      await refreshLiveEntry(fakeDb({}, []), search, { visitor: '1.2.3.4' });
+
+      expect(reserveVisitorSearch).toHaveBeenCalledWith('1.2.3.4');
+    });
+
     it('replaces the jobs doc fields it owns (not a deep merge) and writes the distribution doc as stats', async () => {
       const writes: { collection: string; data: unknown; options?: unknown }[] = [];
 

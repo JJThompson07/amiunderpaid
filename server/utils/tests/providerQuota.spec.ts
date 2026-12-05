@@ -6,8 +6,16 @@ vi.mock('../firebase', () => ({ useAdminFirestore: vi.fn() }));
 let mockConfig: Record<string, unknown>;
 vi.stubGlobal('useRuntimeConfig', () => mockConfig);
 
-const { getReedUsage, prewarmCallBudget, reedBudget, reserveReedCalls } =
-  await import('../providerQuota');
+const {
+  getReedUsage,
+  prewarmCallBudget,
+  reedBudget,
+  reedVisitorDailySearches,
+  reserveReedCalls,
+  reserveVisitorSearch
+} = await import('../providerQuota');
+// Redis isn't configured here, so the visitor share is counted by the in-memory fallback
+const { clearRateLimitMemory } = await import('../api/rateLimit');
 
 type Usage = { month?: number; days?: Record<string, number> };
 let store: Map<string, Usage>;
@@ -179,5 +187,56 @@ describe('providerQuota', () => {
     [0, 0]
   ])('reads a pre-warm budget of %j as %i', (value, expected) => {
     expect(prewarmCallBudget({ reedPrewarmCallBudget: value })).toBe(expected);
+  });
+});
+
+describe('reserveVisitorSearch', () => {
+  const NOON = new Date('2026-11-30T12:00:00Z');
+
+  beforeEach(() => {
+    mockConfig = {};
+    clearRateLimitMemory();
+    delete process.env.E2E;
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows a visitor 25 fresh searches a UTC day, then refuses', async () => {
+    for (let i = 0; i < 25; i++) {
+      expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(true);
+    }
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(false);
+    // another visitor has their own share, and the next UTC day starts afresh
+    expect(await reserveVisitorSearch('5.6.7.8', NOON)).toBe(true);
+    expect(await reserveVisitorSearch('1.2.3.4', new Date('2026-12-01T00:00:01Z'))).toBe(true);
+  });
+
+  it('takes its allowance from runtimeConfig', async () => {
+    mockConfig = { reedVisitorDailySearches: 1 };
+
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(true);
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(false);
+  });
+
+  it('counts nothing under e2e, where Reed is mocked', async () => {
+    process.env.E2E = 'true';
+    mockConfig = { reedVisitorDailySearches: 1 };
+
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(true);
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(true);
+  });
+
+  it.each([
+    [undefined, 25],
+    ['', 25],
+    ['  ', 25],
+    [0, 25],
+    ['10', 10],
+    [3, 3]
+  ])('reads an allowance of %j as %i', (value, expected) => {
+    expect(reedVisitorDailySearches({ reedVisitorDailySearches: value })).toBe(expected);
   });
 });

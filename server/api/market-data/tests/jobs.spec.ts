@@ -34,13 +34,17 @@ const joobleResponse = (count = 20): JobSearchResponse => ({
 
 vi.mock('../../../utils/reed', () => ({ fetchReedData: vi.fn() }));
 vi.mock('../../../utils/jooble', () => ({ fetchJoobleData: vi.fn() }));
-vi.mock('../../../utils/providerQuota', () => ({ reserveReedCalls: vi.fn() }));
+vi.mock('../../../utils/providerQuota', () => ({
+  reserveReedCalls: vi.fn(),
+  reserveVisitorSearch: vi.fn()
+}));
+vi.mock('../../../utils/clientIp', () => ({ liveSearchVisitor: vi.fn(() => '1.2.3.4') }));
 // the site-request check has its own tests (server/utils/tests/siteRequest.spec.ts)
 const requireSiteRequest = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/siteRequest', () => ({ requireSiteRequest }));
 
 const { fetchReedData } = await import('../../../utils/reed');
-const { reserveReedCalls } = await import('../../../utils/providerQuota');
+const { reserveReedCalls, reserveVisitorSearch } = await import('../../../utils/providerQuota');
 const { fetchJoobleData } = await import('../../../utils/jooble');
 const jobsHandler = (await import('../jobs')).default as unknown as (
   event: H3Event
@@ -69,6 +73,7 @@ describe('market-data jobs endpoint', () => {
     vi.mocked(fetchReedData).mockResolvedValue(reedResponse());
     vi.mocked(fetchJoobleData).mockResolvedValue(joobleResponse());
     vi.mocked(reserveReedCalls).mockResolvedValue(true);
+    vi.mocked(reserveVisitorSearch).mockResolvedValue(true);
     cacheDoc = {
       get: vi.fn().mockResolvedValue({ exists: false }),
       set: vi.fn().mockResolvedValue(undefined)
@@ -338,6 +343,23 @@ describe('market-data jobs endpoint', () => {
     await expect(jobsHandler(event)).resolves.toMatchObject({
       percentiles: null,
       sampleSize: null
+    });
+  });
+
+  describe("a visitor's daily share", () => {
+    it('counts a fresh UK search against the visitor', async () => {
+      await jobsHandler(event);
+
+      expect(reserveVisitorSearch).toHaveBeenCalledWith('1.2.3.4');
+    });
+
+    it('serves a visitor over their share stale listings, spending none of the Reed budget', async () => {
+      vi.mocked(reserveVisitorSearch).mockResolvedValue(false);
+      cached(reedResponse(3), { expiresAt: past });
+
+      await expect(jobsHandler(event)).resolves.toMatchObject({ count: 3, stale: true });
+      expect(reserveReedCalls).not.toHaveBeenCalled();
+      expect(fetchReedData).not.toHaveBeenCalled();
     });
   });
 

@@ -4,7 +4,8 @@
 //   market_jobs_cache / market_distribution_cache document;
 // - concurrent callers on one instance share one provider search (design D1);
 // - a UK search reserves its Reed calls first and fails with LiveQuotaExhaustedError when the
-//   budget is low (design D3);
+//   budget is low (design D3), or when the visitor who asked for it has used their own daily
+//   share of fresh searches;
 // - a fresh result is written to both caches by one function, so whichever endpoint fetched it,
 //   the other one reuses it.
 import { FieldValue } from 'firebase-admin/firestore';
@@ -19,7 +20,7 @@ import {
   marketCacheExpiry
 } from './marketCachePolicy';
 import type { MarketCacheDoc } from './marketCachePolicy';
-import { reserveReedCalls } from './providerQuota';
+import { reserveReedCalls, reserveVisitorSearch } from './providerQuota';
 import { fetchReedData } from './reed';
 import { singleFlight } from './singleFlight';
 import type { SalaryPercentiles } from '~~/shared/utils/math';
@@ -121,12 +122,20 @@ export const toLiveStats = (data: {
 });
 
 /**
+ * Who asked for a live search: the visitor's IP for a website request, absent for the server's
+ * own work (the nightly pre-warm), which has its own budget.
+ */
+export type LiveSearchOptions = { visitor?: string };
+
+/**
  * The provider search for `search`. `devProviderOverride` (dev/e2e only, checked by the caller)
- * pins a provider and is never counted against the Reed budget.
+ * pins a provider and is never counted against the Reed budget. A UK search for a `visitor`
+ * counts against their daily share first, so a refused visitor reserves no Reed calls.
  */
 export const fetchLiveSearch = (
   search: LiveSearch,
-  devProviderOverride?: string
+  devProviderOverride?: string,
+  { visitor }: LiveSearchOptions = {}
 ): Promise<JobSearchResponse> =>
   singleFlight(`${liveCacheKey(search)}|${devProviderOverride || 'auto'}`, async () => {
     const { country, title, location, jobType, contract, category } = search;
@@ -135,8 +144,13 @@ export const fetchLiveSearch = (
         ? fetchJoobleData(title, location, jobType, contract, category)
         : fetchReedData(title, location, jobType, contract, category);
     }
-    if (country === 'gb' && !(await reserveReedCalls(REED_CALLS_PER_SEARCH))) {
-      throw new LiveQuotaExhaustedError();
+    if (country === 'gb') {
+      if (visitor && !(await reserveVisitorSearch(visitor))) {
+        throw new LiveQuotaExhaustedError();
+      }
+      if (!(await reserveReedCalls(REED_CALLS_PER_SEARCH))) {
+        throw new LiveQuotaExhaustedError();
+      }
     }
     return fetchRegionalMarketData(title, location, country, jobType, contract, category);
   });
@@ -150,9 +164,10 @@ export const fetchLiveSearch = (
  */
 export const refreshLiveEntry = async (
   db: Firestore,
-  search: LiveSearch
+  search: LiveSearch,
+  options: LiveSearchOptions = {}
 ): Promise<JobSearchResponse> => {
-  const data = await fetchLiveSearch(search);
+  const data = await fetchLiveSearch(search, undefined, options);
   const key = liveCacheKey(search);
   const common = {
     categoryTag: search.category || 'unknown',

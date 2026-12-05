@@ -5,6 +5,7 @@
 // counting protects the quota, so it fails closed. Reed publishes no Jobseeker quota (task 1.3),
 // so the caps are our own budget, set in runtimeConfig.
 import type { Firestore } from 'firebase-admin/firestore';
+import { checkRateLimit } from './api/rateLimit';
 import { useAdminFirestore } from './firebase';
 import { redactCredentials } from '~~/shared/utils/sanitize';
 
@@ -43,6 +44,17 @@ export const reedBudget = (config: BudgetConfig): ReedBudget => ({
  */
 export const prewarmCallBudget = (config: { reedPrewarmCallBudget?: number | string }): number =>
   count(config.reedPrewarmCallBudget, 300, 0);
+
+/**
+ * How many fresh UK searches one visitor (IP) may start in a UTC day. Without it, one visitor
+ * could spend the whole daily Reed cap on made-up searches, leaving every other visitor with stale
+ * or official-only data until midnight. Read like the caps above, so a blank env var means unset.
+ */
+export const reedVisitorDailySearches = (config: {
+  reedVisitorDailySearches?: number | string;
+}): number => count(config.reedVisitorDailySearches, 25, 1);
+
+const DAY_SECONDS = 24 * 60 * 60;
 
 const utcParts = (now: Date): { docId: string; day: string } => {
   const iso = now.toISOString();
@@ -85,6 +97,26 @@ export const reserveReedCalls = async (
     );
     return false;
   }
+};
+
+/**
+ * Counts one fresh UK search against `visitor`'s daily allowance; false means they've used it
+ * today. Checked before reserveReedCalls, so a refused visitor never spends the shared budget.
+ * Counted in Redis in a fixed UTC-day window (the key expires with it), falling back to a
+ * per-instance count when Redis is unavailable: the shared daily cap above still holds then.
+ */
+export const reserveVisitorSearch = async (
+  visitor: string,
+  now: Date = new Date()
+): Promise<boolean> => {
+  if (isUncounted()) {
+    return true;
+  }
+  const limit = reedVisitorDailySearches(useRuntimeConfig());
+  const { allowed } = await checkRateLimit(`reed:visitor:${visitor}`, limit, DAY_SECONDS, {
+    now: now.getTime()
+  });
+  return allowed;
 };
 
 /** This UTC day's and month's counted Reed calls, for the pre-warm summary. */
