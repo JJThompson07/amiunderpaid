@@ -912,7 +912,7 @@
         }
       },
       "X-Quota-Remaining": {
-        "description": "Free plan only: requests left this calendar month (UTC).",
+        "description": "Free plan, or a paid plan while a payment is overdue (no overage then): requests left this calendar month (UTC).",
         "schema": {
           "type": "integer"
         }

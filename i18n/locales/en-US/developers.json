@@ -128,13 +128,14 @@
       "incomplete": "Part of this month's count couldn't be read just now, so it may be a little higher.",
       "overage": "Requests over your allowance are billed at £{rate} per 1,000.",
       "free-stop": "Requests stop when the allowance is used up, until the 1st.",
+      "overdue-stop": "While your payment is overdue, requests stop when the allowance is used up, until the payment goes through.",
       "bonus": "Includes 1 bonus request we've added for this month. | Includes {bonus} bonus requests we've added for this month."
     },
     "plan": {
       "title": "Your plan",
       "current": "{name}, {included}",
       "enterprise": "Enterprise plan. Contact us to change it.",
-      "past-due": "Your last payment failed. Update your payment method to keep this plan.",
+      "past-due": "Your last payment failed. Until it goes through, requests stop at your plan's allowance, with no overage. Update your payment method to keep this plan.",
       "manage": "Manage billing",
       "upgrade": "Upgrade",
       "change": "Change level",
@@ -208,7 +209,7 @@
     },
     "limits": {
       "title": "Rate limits and quotas",
-      "body": "Each key has a per-second limit for its plan. Every response carries X-RateLimit-Limit and X-RateLimit-Remaining, and a 429 carries Retry-After. Free accounts also get X-Quota-Remaining. Only successful (2xx) responses count towards usage."
+      "body": "Each key has a per-second limit for its plan. Every response carries X-RateLimit-Limit and X-RateLimit-Remaining, and a 429 carries Retry-After. Free accounts, and paid accounts while a payment is overdue, also get X-Quota-Remaining. Only successful (2xx) responses count towards usage."
     },
     "errors": {
       "title": "Errors",

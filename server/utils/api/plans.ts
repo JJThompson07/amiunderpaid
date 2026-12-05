@@ -112,6 +112,14 @@ export type ApiAccount = {
   bonusCalls: Record<string, number>;
 };
 
+/**
+ * A Hobby or Team subscription whose renewal was declined while Stripe retries it (`past_due`). It keeps its
+ * level, but is capped at its allowance with no overage (metering.ts checkQuota), since a failed
+ * plan's overage is written off (failedPayment.ts).
+ */
+export const isOverdue = (account: Pick<ApiAccount, 'plan' | 'status'>): boolean =>
+  isPaidLevel(account.plan) && account.status === 'past_due';
+
 export const API_ACCOUNTS_COLLECTION = 'api_accounts';
 
 const ACCOUNT_TTL_MS = 60_000;

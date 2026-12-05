@@ -46,6 +46,10 @@
         <p v-if="usage.family === 'free'" class="mt-3 text-xs text-slate-500">
           {{ $t('developers.dashboard.usage.free-stop') }}
         </p>
+        <!-- an overdue payment is capped at the allowance (server/utils/api/metering.ts) -->
+        <p v-else-if="usage.overdue" class="mt-3 text-xs text-slate-500">
+          {{ $t('developers.dashboard.usage.overdue-stop') }}
+        </p>
         <p v-else-if="usage.family !== 'enterprise' && plans" class="mt-3 text-xs text-slate-500">
           {{ $t('developers.dashboard.usage.overage', { rate: plans.overageGbpPer1000 }) }}
         </p>
@@ -143,7 +147,7 @@
             }}
           </template>
         </p>
-        <p v-if="usage.status === 'past_due'" class="mt-2 text-sm text-red-600">
+        <p v-if="usage.overdue" class="mt-2 text-sm text-red-600">
           {{ $t('developers.dashboard.plan.past-due') }}
         </p>
 

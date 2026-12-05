@@ -32,6 +32,8 @@ export type DeveloperUsage = {
   maxKeys: number;
   activeKeyCount: number;
   status: string | null;
+  /** A declined renewal Stripe is retrying: capped at `included`, no overage, until it's paid. */
+  overdue: boolean;
   month: string;
   used: number;
   complete: boolean;

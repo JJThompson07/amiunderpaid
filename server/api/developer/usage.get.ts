@@ -1,6 +1,6 @@
 // GET /api/developer/usage: the caller's plan and this month's usage against it.
 import { readUsage } from '../../utils/api/metering';
-import { bonusFor, getAccount, PLANS } from '../../utils/api/plans';
+import { bonusFor, getAccount, isOverdue, PLANS } from '../../utils/api/plans';
 import { defineDeveloperHandler, requireDeveloper } from '../../utils/api/developer';
 
 export default defineDeveloperHandler(async (event) => {
@@ -28,6 +28,8 @@ export default defineDeveloperHandler(async (event) => {
     maxKeys: plan.maxKeys,
     activeKeyCount: account.activeKeyCount,
     status: account.status,
+    // capped at `included` with no overage until the payment goes through
+    overdue: isOverdue(account),
     month: usage.month,
     used: usage.used,
     // false when part of the count couldn't be read; the dashboard says the figure may be low

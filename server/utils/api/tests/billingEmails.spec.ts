@@ -199,6 +199,7 @@ describe('renderPaymentFailed', () => {
     expect(subject).toContain('payment');
     expect(text).toContain('Your payment of £5.00');
     expect(text).toContain('try again on 2 February 2027');
+    expect(text).toContain('stop at your plan’s monthly allowance, with no overage');
     expect(text).toContain('Pay invoice: https://invoice.stripe.com/i/abc');
   });
 
