@@ -26,7 +26,7 @@ Usage counts and rate-limit windows MUST be held in a store shared across all se
 
 ### Requirement: Plan limits
 
-The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests plus any bonus calls granted for that month, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling of 20 times the included requests plus that month's bonus calls, which returns 429 `quota_exceeded` and alerts support. While a Hobby or Team subscription's payment is overdue (`past_due`: Stripe is retrying a declined card), it MUST be hard-capped like Free, at its included requests plus that month's bonus calls, with no overage, since the overage would be written off if the retries run out. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header. The limit SHALL apply per account, shared by all its keys, so keys an account kept after moving to a plan with fewer keys don't raise it.
+The Free plan (500 requests a month) MUST be hard-capped at its monthly included requests plus any bonus calls granted for that month, returning 429 `quota_exceeded` once reached. Hobby and Team levels MUST NOT be capped at their included requests; usage above them is billed as overage at £1 per 1,000 requests, up to a safety ceiling ("The safety ceiling covers the new plan, not a carry-over"), which returns 429 `quota_exceeded` and alerts support. While a Hobby or Team subscription's payment is overdue (`past_due`: Stripe is retrying a declined card), it MUST be hard-capped like Free, at its included requests plus that month's bonus calls and any overage billed before a carry-over, with no overage. Enterprise MUST NOT be capped. Every plan MUST enforce its per-second rate limit with 429 `rate_limited` and a `Retry-After` header. The limit SHALL apply per account, shared by all its keys, so keys an account kept after moving to a plan with fewer keys don't raise it.
 
 #### Scenario: Free plan exhausted
 
@@ -121,7 +121,7 @@ Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so
 
 ### Requirement: A month's allowance is what was paid for
 
-A paid account's included requests for a month SHALL be the sum, over each charge or credit for that month, of the level's monthly allowance × the amount ÷ the level's monthly price, rounded down. A full month's renewal includes the full allowance. Requests already counted that month, on any plan, MUST count against it. Overage SHALL be reported against this allowance plus any bonus calls granted for the month. Bonus calls MUST NOT reduce overage already reported to Stripe.
+A paid account's included requests for a month SHALL be the sum, over each charge or credit for the month, of the level's allowance × the amount ÷ its price, rounded down, plus any carry-over under "A new subscription adds to the month's allowance". A full month's renewal includes the full allowance. Requests counted that month, on any plan, MUST count against it. Overage SHALL be reported against this allowance plus the month's bonus calls, which MUST NOT reduce overage already reported.
 
 #### Scenario: First part-month
 
@@ -177,3 +177,46 @@ When Stripe's payment retries for an API subscription run out and Stripe's "Mana
 
 - **WHEN** a Free account with an `unpaid` subscription starts a checkout
 - **THEN** checkout ends that subscription and goes ahead
+
+### Requirement: A new subscription adds to the month's allowance
+
+A subscription that starts in a month in which an earlier paid plan ended or lapsed MUST add its first month's share to that plan's allowance for the month, never replace it. With nothing recorded for the month, the earlier plan SHALL count at its full allowance, including a lapsed plan whose month was written off.
+
+#### Scenario: A new subscription in the month a plan ended
+
+- **WHEN** a `hobby_5k` plan that renewed on 1 December (5,000 included) ends, and a new `hobby_5k` subscription starts at 00:00 UTC on 16 December and is charged £2.58
+- **THEN** December includes 7,580 requests (5,000 + 5,000 × £2.58 / £5), the requests made on the first plan count against them, and overage the first plan already reported stays billed and isn't reported again
+
+#### Scenario: The ended plan's final report hadn't run
+
+- **WHEN** a `hobby_5k` plan used 7,000 requests in December (5,000 included) with no overage reported yet, and a new `hobby_5k` subscription raises December to 7,580 before the old plan's final report runs
+- **THEN** the old plan's 2,000 requests of overage aren't billed, and the new plan's overage starts at 7,580
+
+#### Scenario: A new subscription in the month a plan lapsed
+
+- **WHEN** a `team_50k` renewal on 1 December fails, the plan lapses and its December is written off, and a new `hobby_5k` subscription starts at 00:00 UTC on 16 December
+- **THEN** December includes 52,580 requests (50,000 + 2,580)
+
+#### Scenario: A plan that ended the month before
+
+- **WHEN** a `hobby_5k` plan cancelled at the end of November is still shown as paid when December's allowance is first recorded, and a new `hobby_5k` subscription starts at 00:00 UTC on 16 December
+- **THEN** December includes 2,580 requests: the figure recorded for a plan that didn't run in December isn't added
+
+### Requirement: The safety ceiling covers the new plan, not a carry-over
+
+A Hobby or Team account's safety ceiling SHALL be 20 times its level's monthly allowance, plus the month's included requests beyond the level's, the overage billed for the month before the new subscription started, and the month's bonus calls. A carry-over or a mid-month downgrade then raises the ceiling once, never 20 times.
+
+#### Scenario: Re-subscribing after a heavy month
+
+- **WHEN** a `team_50k` plan used 150,000 requests in December (100,000 overage billed) and ended, and a `hobby_5k` subscription starts on 16 December (December includes 52,580)
+- **THEN** the ceiling is 247,580 requests (100,000 + 47,580 + 100,000), so the new plan is served for about 20 times its own level
+
+#### Scenario: Re-subscribing after a lapse
+
+- **WHEN** a `team_50k` plan lapsed in December and a `hobby_5k` subscription starts on 16 December (December includes 52,580)
+- **THEN** the ceiling is 147,580 requests, not 20 times 52,580
+
+#### Scenario: A first part-month
+
+- **WHEN** a free account takes `hobby_5k` on 16 December (December includes 2,580)
+- **THEN** the ceiling is 100,000 requests, the level's own
