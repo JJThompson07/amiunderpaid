@@ -8,7 +8,7 @@ const { useSiteFetchHeaders } = await import('../useSiteFetchHeaders');
 describe('useSiteFetchHeaders', () => {
   it("sends the server's token in the server render", () => {
     mockRequestEvent.mockReturnValue({ context: { siteRequestToken: 'abc' } });
-    expect(useSiteFetchHeaders()).toEqual({ 'x-amiu-site-request': 'abc' });
+    expect(useSiteFetchHeaders()).toEqual({ 'x-site-request': 'abc' });
   });
 
   it.each([

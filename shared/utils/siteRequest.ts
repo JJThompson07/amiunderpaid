@@ -3,4 +3,4 @@
  * Reed-derived or benchmark data (`server/utils/siteRequest.ts`). Its value is a random
  * per-process token that never leaves the server.
  */
-export const SITE_REQUEST_HEADER = 'x-amiu-site-request';
+export const SITE_REQUEST_HEADER = 'x-site-request';

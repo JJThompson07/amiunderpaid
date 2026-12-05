@@ -29,7 +29,7 @@ vi.stubGlobal('computed', (fn: () => unknown) => {
 const mock$fetch = vi.fn();
 vi.stubGlobal('$fetch', mock$fetch);
 vi.stubGlobal('useSiteFetchHeaders', (): Record<string, string> => ({
-  'x-amiu-site-request': 'tok'
+  'x-site-request': 'tok'
 }));
 
 describe('useJobs', () => {
@@ -49,7 +49,7 @@ describe('useJobs', () => {
     await composable.fetchJobs('Developer', 'London', 'gb');
 
     expect(mock$fetch).toHaveBeenCalledWith('/api/market-data/jobs', {
-      headers: { 'x-amiu-site-request': 'tok' },
+      headers: { 'x-site-request': 'tok' },
       params: {
         title: 'Developer',
         location: 'London',
@@ -113,7 +113,7 @@ describe('useJobs', () => {
     await composable.fetchJobs('Developer', 'London', 'gb', 'full-time', 'permanent', 'reed');
 
     expect(mock$fetch).toHaveBeenCalledWith('/api/market-data/jobs', {
-      headers: { 'x-amiu-site-request': 'tok' },
+      headers: { 'x-site-request': 'tok' },
       params: {
         title: 'Developer',
         location: 'London',
@@ -131,7 +131,7 @@ describe('useJobs', () => {
     await composable.fetchJobs('Developer', 'London', 'gb', 'full-time', 'permanent', 'auto');
 
     expect(mock$fetch).toHaveBeenCalledWith('/api/market-data/jobs', {
-      headers: { 'x-amiu-site-request': 'tok' },
+      headers: { 'x-site-request': 'tok' },
       params: {
         title: 'Developer',
         location: 'London',
@@ -157,7 +157,7 @@ describe('useJobs', () => {
     );
 
     expect(mock$fetch).toHaveBeenCalledWith('/api/market-data/jobs', {
-      headers: { 'x-amiu-site-request': 'tok' },
+      headers: { 'x-site-request': 'tok' },
       params: {
         title: 'Developer',
         location: 'London',

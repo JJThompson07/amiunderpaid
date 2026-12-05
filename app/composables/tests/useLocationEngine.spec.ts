@@ -54,7 +54,7 @@ vi.stubGlobal('useMarketData', () => mockMarketData);
 
 vi.stubGlobal('useDevProviderOverride', () => ({ value: 'auto' }));
 vi.stubGlobal('useSiteFetchHeaders', (): Record<string, string> => ({
-  'x-amiu-site-request': 'tok'
+  'x-site-request': 'tok'
 }));
 
 let lastAsyncDataKey = '';

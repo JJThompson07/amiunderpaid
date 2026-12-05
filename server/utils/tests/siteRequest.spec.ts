@@ -21,9 +21,7 @@ describe('requireSiteRequest', () => {
   });
 
   it("lets the server render's own call through with the token", () => {
-    expect(() =>
-      requireSiteRequest(event({ 'x-amiu-site-request': siteRequestToken() }))
-    ).not.toThrow();
+    expect(() => requireSiteRequest(event({ 'x-site-request': siteRequestToken() }))).not.toThrow();
   });
 
   it.each(['same-origin', 'same-site'])('lets a browser %s request through', (site) => {
@@ -47,8 +45,8 @@ describe('requireSiteRequest', () => {
     ['a script with no headers', {}],
     ['another host in the Referer', { referer: 'https://scraper.example/' }],
     ['a malformed Referer', { referer: 'not a url' }],
-    ['a wrong token', { 'x-amiu-site-request': 'f'.repeat(64) }],
-    ['a token of the wrong length', { 'x-amiu-site-request': 'short' }]
+    ['a wrong token', { 'x-site-request': 'f'.repeat(64) }],
+    ['a token of the wrong length', { 'x-site-request': 'short' }]
   ])('refuses %s with an opaque 403', (_case, headers) => {
     expect(() => requireSiteRequest(event(headers))).toThrow(
       expect.objectContaining({ statusCode: 403, statusMessage: 'Forbidden' })
