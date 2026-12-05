@@ -15,10 +15,12 @@ The earlier fix (#198, a usage baseline recorded when the new subscription start
 
 - `server/utils/api/billing.ts` (`resubscribeAllowance`, the lapse record) and its tests.
 - `api-metering-billing` spec: a new requirement, "A new subscription adds to the month's allowance", and "A month's allowance is what was paid for" points to it, since a lapsed plan's carried-over month was never paid for.
-- `server/utils/api/metering.ts`: the paid safety ceiling is based on the month's recorded allowance when that's higher than the level's, so a heavy month on the ended plan doesn't block the new one at once. This also widens a mid-month downgrade's ceiling for the rest of that month, to 20 times what was paid for it (a new requirement, "The safety ceiling follows the month's allowance").
+- `server/utils/api/metering.ts`: the paid safety ceiling is 20 times the level, plus the allowance carried over and the overage billed against the ended plan (`endedOverage`), so a heavy month on the ended plan doesn't block the new one, and a carried-over or written-off month never raises it 20 times (a new requirement, "The safety ceiling covers the new plan, not a carry-over", and "Plan limits" points to it).
 - A checkout that takes over from a subscription Stripe has already ended, before that subscription's own event arrives, records the old plan's end or lapse itself.
 - `server/utils/api/reportUsage.ts`: the lapse fields are cleared after the month's tail, like the ended ones.
-- No change to how `reportUsage.ts` reports overage: it already reports only the increase over what was reported, so each plan's overage is billed once.
+- `server/utils/api/reportUsage.ts`: the ended plan's final report bills against its own allowance (`endedAllowance`, recorded with a carry-over), once, recording `endedOverage`; the hourly run makes it for a paying account whose webhook report didn't happen. The ended and lapsed cleanups fail independently.
+- The developer dashboard and the admin accounts page count the ended plan's billed overage, so "included" and "overage" match what's billed.
+- Otherwise no change to how `reportUsage.ts` reports overage: it already reports only the increase over what was reported, so each plan's overage is billed once.
 
 ## Non-goals
 

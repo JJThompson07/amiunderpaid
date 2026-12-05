@@ -3,12 +3,15 @@
 - [x] 1.1 In `server/utils/api/billing.ts`, add a new subscription's first month to the allowance of a paid plan that ended or lapsed in the same month (`resubscribeAllowance`); with nothing recorded, use that plan's full allowance; a recorded figure below 0 counts as 0.
 - [x] 1.2 Record `lapsedPlan` and `lapsedMonth` when a plan lapses after failed payments.
 - [x] 1.3 Leave a month alone when no plan ended or lapsed in it (a figure the hourly run recorded for a plan cancelled at the previous period end is replaced, as before).
-- [x] 1.4 Base the paid safety ceiling (`checkQuota`) on the month's recorded allowance when it's higher than the level's.
+- [x] 1.4 Paid safety ceiling (`checkQuota`): 20 times the level, plus the carried-over allowance, the ended plan's billed overage (`endedOverage`) and bonus calls.
 - [x] 1.5 Record a lapse's month from when the plan stopped (`ended_at`, else the event's time), not its current period end, which Stripe rolls on for an unpaid subscription.
 - [x] 1.6 Clear `lapsedPlan`/`lapsedMonth` with the ended fields once the month's tail is over (`reportUsage.ts`), leaving `lapsedSubscription`.
 - [x] 1.7 Record the old plan's end or lapse when a new checkout takes over from a subscription Stripe has already ended, before its own event arrives.
 - [x] 1.8 With a plan both ended and lapsed in the month and nothing recorded, carry over the larger.
-- [x] 1.9 Spec: the ceiling follows the month's allowance (downgrade included).
+- [x] 1.9 Spec: "The safety ceiling covers the new plan, not a carry-over"; "Plan limits" points to it.
+- [x] 1.10 Record `endedAllowance` with a carry-over; the ended plan's final report bills against it once and records `endedOverage`; the hourly run makes an outstanding final report for a paying account first.
+- [x] 1.11 The dashboard's `included` and the admin overage count `endedOverage`.
+- [x] 1.12 The ended and lapsed cleanups each have their own try.
 
 ## 2. Tests
 
