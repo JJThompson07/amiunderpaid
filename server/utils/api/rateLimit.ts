@@ -66,13 +66,19 @@ const countInMemory = (key: string, windowMs: number, now: number): number => {
 
 /**
  * Count one request against `bucket` (e.g. `key:<hash>` or `ip:account:<ip>`) and say whether it
- * is within `limit` per `windowSeconds`.
+ * is within `limit` per `windowSeconds`. `memoryFallback: false` lets everything through while
+ * Redis is unavailable instead of counting per instance: for a long window whose entries would
+ * otherwise fill the in-memory map the short limits share, when something else already caps it.
  */
 export const checkRateLimit = async (
   bucket: string,
   limit: number,
   windowSeconds: number,
-  { redis = getRedis(), now = Date.now() }: { redis?: Redis | null; now?: number } = {}
+  {
+    redis = getRedis(),
+    now = Date.now(),
+    memoryFallback = true
+  }: { redis?: Redis | null; now?: number; memoryFallback?: boolean } = {}
 ): Promise<RateLimitResult> => {
   const windowMs = windowSeconds * 1000;
   const window = Math.floor(now / windowMs);
@@ -93,6 +99,9 @@ export const checkRateLimit = async (
     count = incremented;
   } catch (error) {
     warnDegraded(now, error);
+    if (!memoryFallback) {
+      return { allowed: true, limit, remaining: limit, retryAfter, degraded: true };
+    }
     count = countInMemory(key, windowMs, now);
     degraded = true;
   }

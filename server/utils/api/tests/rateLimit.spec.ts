@@ -108,6 +108,22 @@ describe('checkRateLimit', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  it('lets everything through on a Redis error without the memory fallback', async () => {
+    for (let i = 0; i < 3; i++) {
+      expect(
+        await checkRateLimit('reed:visitor:x', 1, 86_400, {
+          redis: failingRedis,
+          now: 0,
+          memoryFallback: false
+        })
+      ).toMatchObject({ allowed: true, remaining: 1, degraded: true });
+    }
+    // nothing was counted in memory, so the shared map stays free for the short limits
+    expect(
+      (await checkRateLimit('reed:visitor:x', 1, 86_400, { redis: null, now: 0 })).remaining
+    ).toBe(0);
+  });
+
   it('uses the fallback when the store is not configured', async () => {
     const result = await checkRateLimit('key:k3', 5, 1, { now: 0 });
     expect(result).toMatchObject({ allowed: true, remaining: 4, degraded: true });

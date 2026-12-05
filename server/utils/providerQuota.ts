@@ -102,8 +102,9 @@ export const reserveReedCalls = async (
 /**
  * Counts one fresh UK search against `visitor`'s daily allowance; false means they've used it
  * today. Checked before reserveReedCalls, so a refused visitor never spends the shared budget.
- * Counted in Redis in a fixed UTC-day window (the key expires with it), falling back to a
- * per-instance count when Redis is unavailable: the shared daily cap above still holds then.
+ * Counted in Redis in a fixed UTC-day window (the key expires with it). While Redis is
+ * unavailable every visitor is let through and the shared daily cap above is what holds: a
+ * per-instance count would fill the in-memory map the API's short rate limits share.
  */
 export const reserveVisitorSearch = async (
   visitor: string,
@@ -114,7 +115,8 @@ export const reserveVisitorSearch = async (
   }
   const limit = reedVisitorDailySearches(useRuntimeConfig());
   const { allowed } = await checkRateLimit(`reed:visitor:${visitor}`, limit, DAY_SECONDS, {
-    now: now.getTime()
+    now: now.getTime(),
+    memoryFallback: false
   });
   return allowed;
 };

@@ -2,6 +2,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 
 vi.mock('../firebase', () => ({ useAdminFirestore: vi.fn() }));
+// A Redis pipeline fake over a counter map, for the visitor share; null means Redis is down
+const redisCounters = new Map<string, number>();
+let redisUp = true;
+vi.mock('../api/redis', () => ({
+  getRedis: (): unknown => {
+    if (!redisUp) {
+      return null;
+    }
+    const ops: (() => number)[] = [];
+    const pipeline = {
+      incr: (key: string): unknown => {
+        ops.push(() => {
+          const next = (redisCounters.get(key) ?? 0) + 1;
+          redisCounters.set(key, next);
+          return next;
+        });
+        return pipeline;
+      },
+      expire: (): unknown => {
+        ops.push(() => 1);
+        return pipeline;
+      },
+      exec: async (): Promise<number[]> => ops.map((op) => op())
+    };
+    return { pipeline: (): unknown => pipeline };
+  }
+}));
 
 let mockConfig: Record<string, unknown>;
 vi.stubGlobal('useRuntimeConfig', () => mockConfig);
@@ -14,8 +41,6 @@ const {
   reserveReedCalls,
   reserveVisitorSearch
 } = await import('../providerQuota');
-// Redis isn't configured here, so the visitor share is counted by the in-memory fallback
-const { clearRateLimitMemory } = await import('../api/rateLimit');
 
 type Usage = { month?: number; days?: Record<string, number> };
 let store: Map<string, Usage>;
@@ -195,7 +220,8 @@ describe('reserveVisitorSearch', () => {
 
   beforeEach(() => {
     mockConfig = {};
-    clearRateLimitMemory();
+    redisCounters.clear();
+    redisUp = true;
     delete process.env.E2E;
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
@@ -212,6 +238,14 @@ describe('reserveVisitorSearch', () => {
     // another visitor has their own share, and the next UTC day starts afresh
     expect(await reserveVisitorSearch('5.6.7.8', NOON)).toBe(true);
     expect(await reserveVisitorSearch('1.2.3.4', new Date('2026-12-01T00:00:01Z'))).toBe(true);
+  });
+
+  it('lets every visitor through while Redis is down (the shared cap still holds)', async () => {
+    redisUp = false;
+    mockConfig = { reedVisitorDailySearches: 1 };
+
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(true);
+    expect(await reserveVisitorSearch('1.2.3.4', NOON)).toBe(true);
   });
 
   it('takes its allowance from runtimeConfig', async () => {
