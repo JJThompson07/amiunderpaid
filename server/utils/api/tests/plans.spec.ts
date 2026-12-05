@@ -138,7 +138,8 @@ describe('getAccount', () => {
       subscriptionId: 'sub_1',
       status: 'active',
       monthlyAllowance: {},
-      bonusCalls: {}
+      bonusCalls: {},
+      endedOverage: {}
     });
 
     await getAccount('u1', { db, now: 59_999 });
@@ -157,7 +158,8 @@ describe('getAccount', () => {
       subscriptionId: null,
       status: null,
       monthlyAllowance: {},
-      bonusCalls: {}
+      bonusCalls: {},
+      endedOverage: {}
     });
   });
 
@@ -250,7 +252,8 @@ describe('createAccount', () => {
         subscriptionId: null,
         status: null,
         monthlyAllowance: {},
-        bonusCalls: {}
+        bonusCalls: {},
+        endedOverage: {}
       }
     });
     expect(collection).toHaveBeenCalledWith('api_accounts');

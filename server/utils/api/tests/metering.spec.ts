@@ -184,26 +184,31 @@ describe('checkQuota', () => {
     });
   });
 
-  it("bases the ceiling on the month's recorded allowance when it's higher (a re-subscribe)", async () => {
-    // team_50k ended mid-December after 150,000 requests; hobby_5k started on the 16th, so
-    // December's allowance is 52,580 and the ceiling 1,051,600, not 100,000
-    values.set('usage:u1:2026-12', 150_000);
-    expect(
-      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance: 52_580 })
-    ).toMatchObject({ allowed: true });
-    values.set('usage:u1:2026-12', 1_051_600);
+  it('adds a plan that ended this month to the ceiling, not 20 times it (a re-subscribe)', async () => {
+    // team_50k used 150,000 in December (100,000 overage billed) and ended; hobby_5k started on
+    // the 16th, so December includes 52,580: 100,000 + 47,580 + 100,000
+    const opts = { redis: redis(), now: NOW, allowance: 52_580, endedOverage: 100_000 };
+    values.set('usage:u1:2026-12', 247_579);
+    expect(await checkQuota('u1', 'hobby_5k', opts)).toMatchObject({ allowed: true });
+    values.set('usage:u1:2026-12', 247_580);
+    expect(await checkQuota('u1', 'hobby_5k', opts)).toMatchObject({
+      allowed: false,
+      reason: 'ceiling'
+    });
+    // a lapsed team_50k's written-off month adds its 50,000 once, not 20 times
+    values.set('usage:u1:2026-12', 147_580);
     expect(
       await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance: 52_580 })
     ).toMatchObject({ allowed: false, reason: 'ceiling' });
-    // a first part-month below the level's allowance keeps the level's ceiling
-    values.set('usage:u1:2026-12', 99_999);
-    expect(
-      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance: 2580 })
-    ).toMatchObject({ allowed: true });
+    // a first part-month below the level's allowance keeps the level's ceiling; junk counts as 0
     values.set('usage:u1:2026-12', 100_000);
-    for (const allowance of [2580, Number.NaN]) {
+    for (const extra of [
+      { allowance: 2580 },
+      { allowance: Number.NaN, endedOverage: Number.NaN },
+      { endedOverage: -5 }
+    ]) {
       expect(
-        await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, allowance })
+        await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, ...extra })
       ).toMatchObject({ allowed: false, reason: 'ceiling' });
     }
   });

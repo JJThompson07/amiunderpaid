@@ -79,7 +79,8 @@ const account = (plan: string): Record<string, unknown> => ({
   stripeCustomerId: null,
   subscriptionId: null,
   status: null,
-  monthlyAllowance: {}
+  monthlyAllowance: {},
+  endedOverage: {}
 });
 const okBody = {
   data: { ok: true },
@@ -197,6 +198,26 @@ describe('withApi: limits', () => {
     expect(event.responseHeaders['X-Quota-Remaining']).toBe('0');
     expect(send).not.toHaveBeenCalled();
     expect(recordBillable).not.toHaveBeenCalled();
+  });
+
+  it("passes this month's overage billed against an ended plan to the quota check", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 15, 10));
+    try {
+      getAccount.mockResolvedValue({
+        ...account('hobby_5k'),
+        endedOverage: { '2026-11': 9000, '2026-12': 2000 }
+      });
+      checkQuota.mockResolvedValue({ allowed: true, used: 7000, remaining: null });
+      expect(await api(asEvent(fakeEvent(`Bearer ${KEY}`)))).toBe(okBody);
+      expect(checkQuota).toHaveBeenCalledWith(
+        'u1',
+        'hobby_5k',
+        expect.objectContaining({ endedOverage: 2000 })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("passes this month's bonus calls to the quota check, and only this month's", async () => {
