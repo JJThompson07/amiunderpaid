@@ -440,6 +440,40 @@ describe('applyApiBillingEvent', () => {
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
     });
 
+    it.each([
+      [
+        'cancelled',
+        { status: 'canceled' },
+        { endedPlan: 'hobby_5k', endedMonth: '2026-12' }
+      ],
+      ['unpaid', { status: 'unpaid' }, { lapsedPlan: 'hobby_5k', lapsedMonth: '2026-12' }]
+    ] as const)(
+      "records a %s plan's end when the new checkout arrives before that plan's own event",
+      async (_, fields, record) => {
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_old',
+          monthlyAllowance: { '2026-12': 5000 }
+        });
+        live.set(
+          'sub_old',
+          subscription({
+            id: 'sub_old',
+            items: periodItems(Date.UTC(2027, 0, 1) / 1000),
+            ...fields
+          } as never)
+        );
+        expect(await apply(checkout())).toBe('applied');
+        expect(writes[0]!.data).toMatchObject({
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 7580 },
+          ...record
+        });
+        // the new plan is paying: no "moved to Free" email for the old one
+        expect(writes[0]!.data).toMatchObject({ lapsedSubscription: null });
+      }
+    );
+
     it('counts a lapsed plan at its full allowance when the month was never recorded', async () => {
       docs.set('api_accounts/u1', {
         plan: 'free',

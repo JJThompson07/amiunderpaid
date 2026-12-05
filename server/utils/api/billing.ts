@@ -388,16 +388,49 @@ export const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_d
 export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';
 
 /** What a checkout found when it checked the account's subscription in Stripe. */
-type CurrentCheck = { current: string | null; live: boolean };
+type CurrentCheck = { current: string | null; live: boolean; subscription?: Stripe.Subscription };
 
 // Whether the account's subscription `current` still bills, so a checkout for a different one is a
 // second subscription (two Checkout tabs) rather than a replacement. Read from Stripe, not the
 // account, so a cancellation whose event hasn't landed yet isn't mistaken for a live
 // subscription. A failed read throws, so Stripe redelivers.
-const checkCurrent = async (stripe: Stripe, current: string | null): Promise<CurrentCheck> => ({
-  current,
-  live: !!current && PAID_STATUSES.has((await stripe.subscriptions.retrieve(current)).status)
-});
+const checkCurrent = async (stripe: Stripe, current: string | null): Promise<CurrentCheck> => {
+  if (!current) {
+    return { current, live: false };
+  }
+  const subscription = await stripe.subscriptions.retrieve(current);
+  return { current, live: PAID_STATUSES.has(subscription.status), subscription };
+};
+
+/**
+ * What to record when paid `plan` stops with `subscription`.
+ * - An ordinary end keeps the plan and the month it was last billed for, for the final report.
+ *   The period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
+ *   live mode can fall after midnight and so in the next month.
+ * - A plan whose payments failed is written off instead (decided 2026-12-04): the card was
+ *   declined throughout, and the user is told they won't be charged. Its month is when the plan
+ *   stopped, not its period end, since Stripe keeps rolling an unpaid subscription's periods on.
+ *   An `unpaid` one has no `ended_at`, so it's the event's time: approximate only if that event
+ *   failed for Stripe's whole retry window and a later one was applied first. A new subscription
+ *   in the month adds to either (resubscribeAllowance).
+ */
+const endRecord = (
+  subscription: Stripe.Subscription | null,
+  plan: PlanLevel,
+  eventCreated: number
+): Pick<AccountData, 'endedPlan' | 'endedMonth' | 'lapsedPlan' | 'lapsedMonth'> => {
+  if (subscription && endedByFailedPayment(subscription)) {
+    return {
+      lapsedPlan: plan,
+      lapsedMonth: usageMonth((subscription.ended_at ?? eventCreated) * 1000)
+    };
+  }
+  const endedAt =
+    ((subscription ? baseItem(subscription)?.current_period_end : undefined) ??
+      subscription?.ended_at ??
+      eventCreated) * 1000;
+  return { endedPlan: plan, endedMonth: usageMonth(endedAt - 1000) };
+};
 
 /** A duplicate checkout: the account kept `kept`, and the webhook cancels the new subscription. */
 export type DuplicateOutcome = { outcome: typeof DUPLICATE_SUBSCRIPTION; kept: string };
@@ -507,7 +540,22 @@ export const applyApiBillingEvent = async (
         tx.create(seen, { ...record, ignored: true });
         return 'ignored' as const;
       }
-      const data = (account.data() ?? {}) as AccountData;
+      const stored = (account.data() ?? {}) as AccountData;
+      // A new purchase taking over from a subscription Stripe has ended, before that one's own
+      // event arrived (out of order, or still being redelivered): record the old plan's end here.
+      // Its event will then be stale and ignored, and without the record the new plan would
+      // replace the month's allowance rather than add to it
+      const takenOver =
+        newPurchase &&
+        !!current &&
+        current !== subscriptionId &&
+        checked?.current === current &&
+        !checked.live &&
+        isPlanLevel(stored.plan) &&
+        isPaidLevel(stored.plan)
+          ? endRecord(checked.subscription ?? null, stored.plan, event.created)
+          : {};
+      const data: AccountData = { ...stored, ...takenOver };
       // The first month is recorded when the account first moves onto the subscription, by the
       // checkout or by the update that activates it, whichever arrives first (an asynchronous
       // payment only ever sends the update). A later event for it leaves the month alone.
@@ -529,31 +577,17 @@ export const applyApiBillingEvent = async (
         (first && purchased && startedAt !== null
           ? resubscribeAllowance(data, startAllowance(purchased, startedAt))
           : null);
-      // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
-      // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
-      // live mode can fall after midnight and so in the next month
-      const endedAt =
-        ((latest ? baseItem(latest)?.current_period_end : undefined) ??
-          latest?.ended_at ??
-          event.created) * 1000;
-      // A plan whose payments failed is written off instead (decided 2026-12-04): the card was
-      // declined throughout, and the user is told they won't be charged. `lapsedSubscription` is
-      // what the "moved to Free" email checks, so only the subscription that took the account off a
-      // paid plan gets one
-      const endsPaidPlan =
-        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan);
-      const ended = !endsPaidPlan
-        ? {}
-        : latest && endedByFailedPayment(latest)
+      // `lapsedSubscription` is what the "moved to Free" email checks, so only the subscription
+      // that took the account off a paid plan gets one
+      const ended =
+        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
           ? {
-              lapsedSubscription: subscriptionId,
-              // the written-off month, which a new subscription in it adds to (resubscribeAllowance)
-              lapsedPlan: data.plan,
-              // when the plan stopped, not its period end: Stripe keeps rolling an unpaid
-              // subscription's periods on, so a late delivery would name a later month
-              lapsedMonth: usageMonth((latest?.ended_at ?? event.created) * 1000)
+              ...endRecord(latest, data.plan, event.created),
+              ...(latest && endedByFailedPayment(latest)
+                ? { lapsedSubscription: subscriptionId }
+                : {})
             }
-          : { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) };
+          : {};
       tx.set(
         accountRef,
         {
@@ -562,6 +596,7 @@ export const applyApiBillingEvent = async (
           // a new subscription: a late redelivery for the lapsed one mustn't tell a paying account
           // it moved to Free
           ...(first ? { lapsedSubscription: null } : {}),
+          ...takenOver,
           ...ended
         },
         { merge: true }
