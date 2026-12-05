@@ -193,6 +193,20 @@ describe('buildAdminAccountsReport', () => {
     expect(row?.reportedOverage).toBe(0);
   });
 
+  it('counts overage billed against a plan that ended in the month', async () => {
+    // hobby_5k ended with 2,000 overage billed; a new one raised December to 7,580
+    account('u1', {
+      plan: 'hobby_5k',
+      monthlyAllowance: { '2026-12': 7580 },
+      reportedOverage: { '2026-12': 2000 },
+      endedOverage: { '2026-12': 2000 }
+    });
+    counters.set('usage:u1:2026-12', 7000);
+    expect((await report()).accounts[0]).toMatchObject({ overage: 2000, reportedOverage: 2000 });
+    counters.set('usage:u1:2026-12', 10000);
+    expect((await report()).accounts[0]).toMatchObject({ overage: 2420 });
+  });
+
   it("uses a paid level's own allowance for a month with none recorded", async () => {
     account('u1', { plan: 'team_50k', monthlyAllowance: { '2026-12': 'broken' } });
     expect((await report()).accounts[0]).toMatchObject({ paidFor: 50000, allowance: 50000 });
