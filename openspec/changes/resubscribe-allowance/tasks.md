@@ -1,6 +1,6 @@
 ## 1. Allowance on a new subscription
 
-- [x] 1.1 In `server/utils/api/billing.ts`, add a new subscription's first month to the allowance of a paid plan that ended or lapsed in the same month (`resubscribeAllowance`); with nothing recorded, use that plan's full allowance; a recorded figure below 0 counts as 0.
+- [x] 1.1 In `server/utils/api/billing.ts`, add a new subscription's first month to the allowance of a paid plan that ended or lapsed in the same month (`resubscribeAllowance`); with nothing recorded, use that plan's full allowance; a recorded figure below 0 counts as that plan's full allowance.
 - [x] 1.2 Record `lapsedPlan` and `lapsedMonth` when a plan lapses after failed payments.
 - [x] 1.3 Leave a month alone when no plan ended or lapsed in it (a figure the hourly run recorded for a plan cancelled at the previous period end is replaced, as before).
 - [x] 1.4 Paid safety ceiling (`checkQuota`): 20 times the level, plus the carried-over allowance, the overage billed before the carry-over (`carriedOverage`) and bonus calls.
