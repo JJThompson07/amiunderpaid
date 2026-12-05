@@ -46,7 +46,9 @@ describe('requireSiteRequest', () => {
     ['another host in the Referer', { referer: 'https://scraper.example/' }],
     ['a malformed Referer', { referer: 'not a url' }],
     ['a wrong token', { 'x-site-request': 'f'.repeat(64) }],
-    ['a token of the wrong length', { 'x-site-request': 'short' }]
+    ['a token of the wrong length', { 'x-site-request': 'short' }],
+    // 64 characters but 128 bytes: a 403, never a 500 from timingSafeEqual
+    ['a non-ASCII token of the right character length', { 'x-site-request': 'é'.repeat(64) }]
   ])('refuses %s with an opaque 403', (_case, headers) => {
     expect(() => requireSiteRequest(event(headers))).toThrow(
       expect.objectContaining({ statusCode: 403, statusMessage: 'Forbidden' })

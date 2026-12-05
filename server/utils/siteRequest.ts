@@ -3,9 +3,10 @@
 // server render. Reed's terms allow its data only in the website's job and search results, and
 // the benchmark itself is what the paid API sells. This stops casual scripts and scrapers, not
 // someone who fakes the headers; per-IP limits are the follow-up (BACKLOG.md).
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { H3Event } from 'h3';
 import { SITE_REQUEST_HEADER } from '../../shared/utils/siteRequest';
+import { safeEqual } from './safeEqual';
 
 // Per process: the render and the endpoints it calls in-process share it
 const token = randomBytes(32).toString('hex');
@@ -13,13 +14,8 @@ const token = randomBytes(32).toString('hex');
 /** The token the server render sends in `SITE_REQUEST_HEADER`. Server-only: never serialise it. */
 export const siteRequestToken = (): string => token;
 
-const isRenderCall = (event: H3Event): boolean => {
-  const sent = getRequestHeader(event, SITE_REQUEST_HEADER);
-  if (!sent || sent.length !== token.length) {
-    return false;
-  }
-  return timingSafeEqual(Buffer.from(sent), Buffer.from(token));
-};
+const isRenderCall = (event: H3Event): boolean =>
+  safeEqual(getRequestHeader(event, SITE_REQUEST_HEADER), token);
 
 const SAME_SITE = new Set(['same-origin', 'same-site']);
 
