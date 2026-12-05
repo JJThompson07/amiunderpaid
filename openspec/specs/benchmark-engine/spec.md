@@ -102,7 +102,7 @@ If the live market histogram is unavailable (every provider failed), the engine 
 
 ### Requirement: Suggestions record their source
 
-Every `job_suggestions` document MUST carry a `source` field identifying its origin (`site` for automatic matches from the results page, `user` for user-submitted corrections, `api` for public API fuzzy matches), and the admin suggestions list SHALL display it. A document from before the field existed reads as `site`. All writes SHALL go through one shared writer. Repeating a pending suggestion SHALL increment its count and read and write it in one transaction, so concurrent requests are all counted, and its `source` SHALL become the strongest seen: `user` over `site` over `api`.
+Every new `job_suggestions` document MUST carry a `source` field identifying its origin (`site` for automatic matches from the results page, `user` for user-submitted corrections, `api` for public API fuzzy matches), and the admin suggestions list SHALL display it. A document from before the field existed reads as `site`. Recording a suggestion, whether creating it or repeating it, SHALL go through one shared function (`recordSuggestion`); the admin's approve and reject act on documents directly. Repeating a pending suggestion SHALL increment its count atomically, so concurrent requests are all counted, and its `source` SHALL become the strongest seen: `user` over `site` over `api`. A change of label SHALL re-read it in a transaction, so a concurrent write can't leave it weaker.
 
 #### Scenario: Automatic match recorded
 

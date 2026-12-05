@@ -1,7 +1,7 @@
 import { recordSuggestion } from '../../../utils/suggestions';
 
-// A user's pick in the ambiguity flow. It goes through recordSuggestion, the one writer to
-// `job_suggestions`, so its count is atomic and its label follows the strongest-source rule
+// A user's pick in the ambiguity flow. It goes through recordSuggestion, which records every
+// suggestion, so its count is atomic and its label follows the strongest-source rule
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const country =

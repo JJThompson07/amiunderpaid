@@ -14,19 +14,9 @@ const mockAdd = vi.fn();
 const mockDoc = vi.fn(() => ({ update: mockUpdate }));
 const mockWhere = vi.fn(() => ({ where: mockWhere, get: mockGet }));
 const mockCollection = vi.fn(() => ({ where: mockWhere, doc: mockDoc, add: mockAdd }));
-// The transaction reads the doc the query found and writes through `update`
-const mockRunTransaction = vi.fn(
-  async (
-    fn: (tx: { get: () => unknown; update: (ref: unknown, data: unknown) => void }) => unknown
-  ) => {
-    const snapshot = (await mockGet.mock.results.at(-1)!.value) as {
-      docs: { data: () => unknown }[];
-    };
-    return fn({ get: () => snapshot.docs[0], update: (_ref, data) => mockUpdate(data) });
-  }
-);
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: vi.fn(() => ({ collection: mockCollection, runTransaction: mockRunTransaction }))
+  getFirestore: vi.fn(() => ({ collection: mockCollection })),
+  FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
 }));
 
 describe('market-data update-match endpoint', () => {
@@ -116,8 +106,8 @@ describe('market-data update-match endpoint', () => {
 
     expect(res).toEqual({ success: true });
     expect(mockDoc).toHaveBeenCalledWith('existing_1');
-    // in a transaction; a doc from before `source` existed already reads as 'site'
-    expect(mockUpdate).toHaveBeenCalledWith({ count: 5 });
+    // atomic; a doc from before `source` existed already reads as 'site'
+    expect(mockUpdate).toHaveBeenCalledWith({ count: { increment: 1 } });
     expect(mockAdd).not.toHaveBeenCalled();
   });
 

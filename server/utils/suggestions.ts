@@ -1,4 +1,4 @@
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 
 /**
@@ -11,8 +11,14 @@ export type SuggestionSource = 'site' | 'user' | 'api';
 // Which label a suggestion keeps when several sources suggest it
 const SOURCE_STRENGTH: Record<SuggestionSource, number> = { api: 0, site: 1, user: 2 };
 
-const isSuggestionSource = (value: unknown): value is SuggestionSource =>
-  typeof value === 'string' && value in SOURCE_STRENGTH;
+// A doc from before `source` existed reads as 'site', as the admin page shows it
+const labelOf = (value: unknown): SuggestionSource =>
+  typeof value === 'string' && Object.hasOwn(SOURCE_STRENGTH, value)
+    ? (value as SuggestionSource)
+    : 'site';
+
+const isStronger = (incoming: SuggestionSource, existing: unknown): boolean =>
+  SOURCE_STRENGTH[incoming] > SOURCE_STRENGTH[labelOf(existing)];
 
 export type SuggestionInput = {
   term: string;
@@ -46,22 +52,24 @@ export const recordSuggestion = async (
 
   const match = existing.docs[0];
   if (match) {
-    // In one transaction, so concurrent requests are all counted and the label can't end weaker
-    // than the strongest source seen: a user's explicit pick beats the site's automatic match,
-    // which beats an API fuzzy match. A doc from before `source` existed reads as 'site', as the
-    // admin page shows it; one with no count (none are written that way now) counts as 1.
+    // The count goes up atomically, with no lock: repeats are frequent and a lock would queue
+    // them. The label becomes the strongest source seen (a user's explicit pick beats the site's
+    // automatic match, which beats an API fuzzy match), so only a stronger source, which is rare,
+    // takes a transaction, re-reading the label so a concurrent write can't leave it weaker. A doc
+    // with no count (none are written that way now) counts as 1.
     const ref = suggestions.doc(match.id);
-    await db.runTransaction(async (tx) => {
-      const data = (await tx.get(ref)).data() ?? {};
-      const current = isSuggestionSource(data.source) ? data.source : 'site';
-      const count = typeof data.count === 'number' ? data.count : 1;
-      tx.update(ref, {
-        count: count + 1,
-        ...(SOURCE_STRENGTH[input.source] > SOURCE_STRENGTH[current]
-          ? { source: input.source }
-          : {})
+    const count = typeof match.data().count === 'number' ? FieldValue.increment(1) : 2;
+    if (isStronger(input.source, match.data().source)) {
+      await db.runTransaction(async (tx) => {
+        const current = (await tx.get(ref)).data()?.source;
+        tx.update(ref, {
+          count,
+          ...(isStronger(input.source, current) ? { source: input.source } : {})
+        });
       });
-    });
+    } else {
+      await ref.update({ count });
+    }
     return true;
   }
 
