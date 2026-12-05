@@ -174,6 +174,22 @@ describe('buildAdminAccountsReport', () => {
     ]);
   });
 
+  it("counts a mid-month subscription from its baseline, as it's billed", async () => {
+    account('u1', {
+      plan: 'hobby_5k',
+      monthlyAllowance: { '2026-12': 2580 },
+      reportedOverage: { '2026-12': 320 },
+      usageBaseline: { '2026-12': { used: 250000, reported: 300 } }
+    });
+    counters.set('usage:u1:2026-12', 252600);
+    expect((await report()).accounts[0]).toMatchObject({
+      used: 2600,
+      allowance: 2580,
+      overage: 320,
+      reportedOverage: 320
+    });
+  });
+
   it("reads the previous month's usage, allowance and bonus", async () => {
     account('u1', {
       plan: 'hobby_15k',

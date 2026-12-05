@@ -79,7 +79,8 @@ const account = (plan: string): Record<string, unknown> => ({
   stripeCustomerId: null,
   subscriptionId: null,
   status: null,
-  monthlyAllowance: {}
+  monthlyAllowance: {},
+  usageBaseline: {}
 });
 const okBody = {
   data: { ok: true },

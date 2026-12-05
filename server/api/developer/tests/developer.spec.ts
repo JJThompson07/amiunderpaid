@@ -86,7 +86,8 @@ const account = {
   stripeCustomerId: 'cus_1',
   subscriptionId: 'sub_1',
   status: 'active',
-  monthlyAllowance: {} as Record<string, number>
+  monthlyAllowance: {} as Record<string, number>,
+  usageBaseline: {} as Record<string, number>
 };
 const KEY_ID = 'a'.repeat(64);
 
@@ -211,6 +212,12 @@ describe('GET /api/developer/usage', () => {
     });
     expect(readUsage).toHaveBeenCalledWith('u1');
     expect(event.headers['Cache-Control']).toBe('no-store');
+  });
+
+  it("counts a paid plan's usage from its baseline, as it's billed", async () => {
+    getAccount.mockResolvedValue({ ...account, usageBaseline: { '2026-12': 250_000 } });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 251_234, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ used: 1_234 });
   });
 
   it('says when a payment is overdue', async () => {

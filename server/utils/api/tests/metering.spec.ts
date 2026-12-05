@@ -170,6 +170,17 @@ describe('checkQuota', () => {
     );
   });
 
+  it("counts a paid level's usage from its baseline, and Free's from the month's start", async () => {
+    values.set('usage:u1:2026-12', 250_000);
+    // Hobby 5k's ceiling is 100,000: only the 1,000 since the baseline count
+    expect(
+      await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, baseline: 249_000 })
+    ).toEqual({ allowed: true, used: 1_000, remaining: null });
+    expect(
+      await checkQuota('u1', 'free', { redis: redis(), now: NOW, baseline: 249_000 })
+    ).toMatchObject({ allowed: false, reason: 'quota' });
+  });
+
   it('serves a paid level past its allowance up to 20 times it', async () => {
     values.set('usage:u1:2026-12', 99_999);
     expect(await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW })).toEqual({

@@ -66,6 +66,8 @@ vi.mock('~~/server/utils/supportAlert', () => ({ supportAlert: mockSupportAlert 
 
 vi.mock('~~/server/utils/api/reportUsage', () => ({ reportEndedMonth: mockReportEndedMonth }));
 vi.mock('~~/server/utils/api/redis', () => ({ getRedis: (): null => null }));
+const mockReadUsage = vi.fn();
+vi.mock('~~/server/utils/api/metering', () => ({ readUsage: mockReadUsage }));
 
 vi.mock('stripe', () => ({
   default: class Stripe {
@@ -148,7 +150,32 @@ describe('Stripe webhook', () => {
     await expect(handler({} as H3Event)).resolves.toEqual({ received: true });
     expect(mockApplyApiBillingEvent).toHaveBeenCalledWith(stripeEvent, {
       db: expect.anything(),
-      client: expect.anything()
+      client: expect.anything(),
+      usageSoFar: expect.any(Function)
+    });
+  });
+
+  describe("a new subscription's usage baseline", () => {
+    const usageSoFar = async (): Promise<(uid: string, at: number) => Promise<number>> => {
+      mockConstructEvent.mockReturnValue({
+        id: 'evt_api',
+        type: 'customer.subscription.updated',
+        data: { object: { id: 'sub_api', metadata: { product: 'bmr_api' } } }
+      });
+      mockApplyApiBillingEvent.mockResolvedValue('applied');
+      await handler({} as H3Event);
+      return mockApplyApiBillingEvent.mock.calls[0]![1].usageSoFar;
+    };
+
+    it("reads the month's usage at the subscription's start", async () => {
+      mockReadUsage.mockResolvedValue({ month: '2026-12', used: 250, complete: true });
+      await expect((await usageSoFar())('u1', 1_000)).resolves.toBe(250);
+      expect(mockReadUsage).toHaveBeenCalledWith('u1', expect.objectContaining({ now: 1_000 }));
+    });
+
+    it('throws when the count is incomplete, so Stripe redelivers rather than record too little', async () => {
+      mockReadUsage.mockResolvedValue({ month: '2026-12', used: 3, complete: false });
+      await expect((await usageSoFar())('u1', 1_000)).rejects.toThrow('Usage store unavailable');
     });
   });
 
