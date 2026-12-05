@@ -87,7 +87,7 @@ export default defineNuxtConfig({
           ...DEVELOPER_AUTH_ROUTE_RULES
         }
       : {
-          '/salary/**': { swr: DAY_IN_S, ssr: true },
+          '/salary/**': { swr: 60, ssr: true }, // TEMPORARY diag: revert before merge
           // ISR keyed on ?soc= only: the page's output depends on nothing else (no host)
           '/explorer': { isr: { expiration: DAY_IN_S, allowQuery: ['soc'] } },
           // No swr rule here intentionally: Nitro's internal cache is path-only and
