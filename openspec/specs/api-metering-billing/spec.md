@@ -133,6 +133,12 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 - **WHEN** a `hobby_5k` subscription starts on 29 December and is charged the £1 minimum
 - **THEN** December includes 1,000 requests (5,000 × £1 / £5)
 
+#### Scenario: A new subscription in the month a plan ended
+
+- **WHEN** a `hobby_5k` plan that renewed on 1 December (5,000 included) ends, and a new `hobby_5k` subscription starts at 00:00 UTC on 16 December and is charged £2.58
+- **THEN** December includes 7,580 requests (5,000 + 5,000 × £2.58 / £5), the requests made on the first plan count against them, and overage the first plan already reported stays billed and isn't reported again
+- **AND** this holds when the first plan ended because its payments failed and its December was written off: its 5,000 still count towards December
+
 #### Scenario: Bonus calls before overage is reported
 
 - **WHEN** a `hobby_5k` account on a full month has used 5,800 requests, nothing has been reported, and an admin grants 1,000 bonus calls

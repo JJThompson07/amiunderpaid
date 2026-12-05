@@ -178,7 +178,12 @@ const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | nu
     : null;
 };
 
-type AccountData = { plan?: unknown; monthlyAllowance?: Record<string, unknown> };
+type AccountData = {
+  plan?: unknown;
+  monthlyAllowance?: Record<string, unknown>;
+  endedPlan?: unknown;
+  endedMonth?: unknown;
+};
 type AllowanceChange = { month: string; value: number };
 
 const pricePence = (level: PlanLevel): number => (PLANS[level].priceGbp ?? 0) * 100;
@@ -196,6 +201,29 @@ const startAllowance = (level: PlanLevel, startedAt: number): AllowanceChange =>
 const recordedAllowance = (account: AccountData, month: string): number | null => {
   const recorded = account.monthlyAllowance?.[month];
   return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
+};
+
+/**
+ * A new subscription's first month, added to what an earlier plan already paid for in that month.
+ * A month's allowance is the sum of what was paid for it (openspec api-metering-billing), and the
+ * hourly report bills the month's whole usage beyond it, the earlier plan's requests included, so
+ * replacing it would bill those as overage. The report only ever sends the increase over what it
+ * already reported, so each plan's overage is billed once. Unused allowance from the earlier plan
+ * carries over for the rest of the month, even when that plan's payment failed and was written
+ * off (decided 2026-12-05). With nothing recorded, a paid plan that ended this month counts at its
+ * full allowance: it renewed on the 1st, before the hourly run had recorded it.
+ */
+const resubscribeAllowance = (account: AccountData, start: AllowanceChange): AllowanceChange => {
+  const recorded = recordedAllowance(account, start.month);
+  const ended =
+    account.endedMonth === start.month &&
+    isPlanLevel(account.endedPlan) &&
+    isPaidLevel(account.endedPlan)
+      ? included(account.endedPlan)
+      : 0;
+  // a level change's intermediate figure can dip below 0 (see levelChangeAllowance)
+  const earlier = recorded === null ? ended : Math.max(0, recorded);
+  return { month: start.month, value: earlier + start.value };
 };
 
 // What `level` includes for `month` with nothing recorded: the first month's share when the
@@ -478,7 +506,9 @@ export const applyApiBillingEvent = async (
             : null;
       const allowance =
         levelChangeAllowance(event, data, startedAt) ??
-        (first && purchased && startedAt !== null ? startAllowance(purchased, startedAt) : null);
+        (first && purchased && startedAt !== null
+          ? resubscribeAllowance(data, startAllowance(purchased, startedAt))
+          : null);
       // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
       // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
       // live mode can fall after midnight and so in the next month

@@ -361,6 +361,80 @@ describe('applyApiBillingEvent', () => {
     expect(forgetAccount).toHaveBeenCalledWith('u1');
   });
 
+  describe('re-subscribing in the month a plan ended', () => {
+    it("adds the new plan's first month to what the earlier plan paid for", async () => {
+      // hobby_5k renewed on 1 December, ended, and a new hobby_5k starts on the 16th
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-11': 5000, '2026-12': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+      await apply(checkout());
+      // 5,000 already paid for + 2,580 for the rest of December, so the 5,000 the first plan
+      // covered aren't billed again as the new plan's overage
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
+    });
+
+    it('carries over a written-off plan the same way (decided 2026-12-05)', async () => {
+      // a team_50k renewal failed and the plan lapsed; its December was never paid
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': 50000 },
+        lapsedSubscription: 'sub_old'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it("counts a plan that ended this month at its full allowance when the month wasn't recorded yet", async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        endedPlan: 'team_50k',
+        endedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it('adds nothing for a plan that ended in an earlier month', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-11': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-11'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+    });
+
+    it('reads a recorded figure below 0 as nothing paid for', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': -400 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+    });
+
+    it('adds only once: a later event for the new subscription leaves the month alone', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'hobby_5k',
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 7580 }
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+    });
+  });
+
   it('reads an expanded subscription and customer too', async () => {
     live.set(
       'sub_2',
