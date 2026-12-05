@@ -35,13 +35,13 @@ Reed is the UK live-market provider. The account allows 1,000 calls a day and 30
 ## Scope
 
 - The single-flight wrapper, percentile computation, quota guard, live cascade in the engine, and pre-warm cron.
-- UK only for the quota guard and cascade, since Reed serves only UK. USA (Careerjet → Jooble) also benefits from single-flight deduplication and percentiles, since both providers use `buildTieredJobResponse`.
+- UK only for the quota guard and cascade, since Reed serves only UK. USA (Jooble) also benefits from single-flight deduplication and percentiles, since it uses `buildTieredJobResponse`.
 
 ## Non-goals
 
 - Reed licence or commercial terms (user action), and exposing live data through the API (`api-keys-metering-billing`, behind a flag).
 - A shared cross-instance lock for single-flight. Per-instance deduplication removes the common case (one page's two parallel requests land on one instance under Fluid Compute). Rare cross-instance duplicates are bounded by the quota guard.
-- Careerjet or Jooble quota tracking. The same guard pattern could be applied later if needed.
+- Jooble quota tracking. Our Jooble key allows only 100 requests/day (confirmed by the user 2026-11-29); once spent, US searches 503 and score from BLS baselines. The same guard pattern could be applied later if that proves too tight.
 - Changing cache TTLs (`liveCachePrimaryTtlDays` and `liveCacheFallbackTtlHours` from server `runtimeConfig`, introduced in `remove-adzuna-official-industry-trends`).
 
 ## Capabilities

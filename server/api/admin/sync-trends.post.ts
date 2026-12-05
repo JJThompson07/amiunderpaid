@@ -1,13 +1,11 @@
+// The admin page's "Sync industry trends" button: the same ONS + BLS sync as the daily cron, but
+// forced by default so an admin can re-pull a revised month on demand. Body: { force?: boolean }.
 import { runIndustryTrendsSync } from '../../utils/industryTrendsSync';
+import type { IndustryTrendsSyncSummary } from '../../utils/industryTrendsSync';
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (event): Promise<IndustryTrendsSyncSummary> => {
   await verifyAdmin(event);
 
-  // months=1 returns an empty {} from Adzuna's /history endpoint every time
-  // (confirmed live against the real API) -- 2 is the smallest value that
-  // actually returns data, so that's the default for a non-backfill sync.
-  const body = await readBody<{ months?: number }>(event).catch(() => ({}) as { months?: number });
-  const months = body?.months === 12 ? 12 : 2;
-
-  return await runIndustryTrendsSync(months);
+  const body = await readBody<{ force?: unknown }>(event).catch(() => null);
+  return await runIndustryTrendsSync({ force: body?.force !== false });
 });

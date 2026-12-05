@@ -1,6 +1,6 @@
 ## Context
 
-- After `site-separation`, `shared/utils/hostRouting.ts` is the single host-rule table, compiled into `nitro.vercel.config.routes` and mirrored in dev by a `process.dev` middleware. `www.benchmarkmyrole.com/` rewrites to `/developers`, which uses a `developer` layout.
+- After `site-separation`, `shared/utils/hostRouting.ts` is the single host-rule table, compiled into `nitro.vercel.config.routes` and mirrored in dev by a `process.dev` middleware. `www.benchmarkmyrole.com/` renders the developer landing from `app/pages/index.vue` (chosen by host) on the `developer` layout. The table is redirect-only, because Vercel rewrites into Nitro 404.
 - After the three data changes:
   - `computeBenchmark(event, input)` returns resolution, baselines with `basis`, a live block with `provider`, and the score.
   - `getGeoEconomics(location)` and `resolveUkLocation` exist.
@@ -26,18 +26,22 @@
 
 ### D1. Host and path layout
 
-| Host                      | Path                                                           | Result                                    |
-| ------------------------- | -------------------------------------------------------------- | ----------------------------------------- |
-| `api.benchmarkmyrole.com` | `/v1/(.*)`                                                     | rewrite → `/api/v1/$1`                    |
-| `api.benchmarkmyrole.com` | `/openapi.json`                                                | rewrite → `/benchmarkmyrole-openapi.json` |
-| `api.benchmarkmyrole.com` | anything else                                                  | rewrite → `/api/v1/not-found` (JSON 404)  |
-| any other host            | `/api/v1/(.*)`                                                 | rewrite → `/api/v1/not-found`             |
-| `www.benchmarkmyrole.com` | `/(docs\|pricing\|playground\|dashboard\|login\|signup)(/.*)?` | rewrite → `/developers/$1$2`              |
-| `www.benchmarkmyrole.com` | `/developers/(.*)`                                             | 301 → `/$1`                               |
+Revised 2026-11-30 before implementation: the original table reached the API and the portal through Vercel rewrites (`/v1/*` → `/api/v1/*`, `/docs` → `/developers/docs`). A Build Output rewrite into a Nitro function hands it the original URL, so it 404s (CODE_STANDARDS §2, and the header of `hostRouting.ts`), and a rewritten page breaks on hydration because the client router routes from `window.location`. Everything is served at its real path instead, and the host rule table stays redirect-only.
 
-- These rules are added to the table and its exhaustive tests, including the compiled-route equivalence test, before the BMR catch-all redirect.
-- The dev host map gains `api.localhost:3000`.
-- The API host's `/` returns the JSON 404 (with a `docs` link field), not HTML.
+- **API:** handlers live in `server/routes/v1/**`, so Nitro serves them at `/v1/...` directly. `server/routes/openapi.json.get.ts` serves `public/benchmarkmyrole-openapi.json` at `/openapi.json`.
+- **API single-host gate:** `server/middleware/api-host.ts` answers `/v1/**` and `/openapi.json` with the JSON 404 envelope on the known non-API hosts (the two amiunderpaid hosts and `www.benchmarkmyrole.com`, production and dev). Unknown hosts (Vercel previews, plain `localhost`) pass, the same convention as `resolveHostRoute`, so previews and e2e can call the API. These paths are never ISR-cached, so the middleware sees the real host.
+- **Edge rules** (added to the redirect table, matched before the BMR catch-all):
+
+| Host                      | Path                                                                      | Result                                            |
+| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| `api.benchmarkmyrole.com` | anything except `/v1/**` and `/openapi.json`                              | redirect → `https://www.benchmarkmyrole.com/docs` |
+| `www.benchmarkmyrole.com` | `/developers/(docs\|pricing\|playground\|dashboard\|login\|signup)(/.*)?` | redirect → `/$1$2`                                |
+| `www.benchmarkmyrole.com` | `/developers` and anything else under it                                  | redirect → `/` (existing rule)                    |
+| amiunderpaid hosts        | `/(docs\|pricing\|playground\|dashboard\|login\|signup)(/.*)?`            | redirect → `https://www.benchmarkmyrole.com/$1$2` |
+
+- The six portal paths join `BMR_ALLOWLIST`. Redirects use `REDIRECT_STATUS` like every other rule (302 until the site-separation burn-in flips it to 301).
+- The API host joins `HostSet` (`api`) with dev host `api.localhost:3000`. Redirecting its stray paths at the edge, rather than answering a JSON 404 from Nitro, also covers ISR-cached paths like `/salary/**`, which Vercel would otherwise serve from cache on any host.
+- **Portal pages** are `app/pages/{docs,pricing,playground,dashboard,login,signup}.vue`, each with `definePageMeta({ layout: 'developer' })`. None of those paths exist today. `/` keeps choosing the developer landing by host in `app/pages/index.vue`.
 
 ### D2. Request pipeline
 
@@ -48,45 +52,70 @@
 3. Compute `hash = HMAC-SHA256(apiKeyPepper, key)` and read `api_keys/{hash}`, using a 60s in-memory positive cache and a 10s negative cache. Both caches are hard-capped (positive 5,000 entries, negative 5,000 entries): on insert, expired entries are swept and, if the cap is still reached, the oldest entry is evicted (FIFO via `map.keys().next()`). A flood of random invalid keys therefore costs bounded memory and only churns the negative cache. If not found or revoked: 401.
 4. Read the plan from `api_accounts/{uid}` (cached 60s).
 5. Rate limit: Redis `INCR rl:{keyHash}:{epochSecond}` + `EXPIRE 2`. Over `plan.rps`: 429 `rate_limited` with `Retry-After: 1`.
-6. Quota (free plan only): Redis `GET usage:{uid}:{YYYY-MM}` ≥ `plan.monthlyIncluded`: 429 `quota_exceeded`. Paid plans aren't hard-capped, except for a safety ceiling of `plan.monthlyIncluded × 20`, which returns 429 `quota_exceeded` and emails support.
+6. Quota (Free only): Redis `GET usage:{uid}:{YYYY-MM}` ≥ `plan.monthlyIncluded`: 429 `quota_exceeded`. Hobby and Team aren't hard-capped, except for a safety ceiling of `plan.monthlyIncluded × 20`, which returns 429 `quota_exceeded` and emails support. Enterprise has no cap.
 7. Run the handler.
-8. On a 2xx, one pipelined Redis round-trip: `INCR usage:{uid}:{YYYY-MM}` + `EXPIRE … 5184000 NX` (60 days), `INCR usage:{uid}:{YYYY-MM-DDTHH}` + `EXPIRE … 172800 NX` (48h), and `SADD active:{YYYY-MM-DDTHH} {uid}` + `EXPIRE … 172800 NX`. This is the billable count. Every usage key has a TTL, and the hourly active-account set lets the reporting cron avoid `SCAN`.
+8. On a 2xx, one pipelined Redis round-trip: `INCR usage:{uid}:{YYYY-MM}` + `EXPIRE … 5184000 NX` (60 days). This is the billable count, and every usage key has a TTL. The original hourly keys and `active:{H}` set were dropped with the D5 rewrite: the reporting cron reads each paid account's month counter instead.
 9. Set `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-Quota-Remaining` (free plan), and wrap the response in the envelope.
 
-Redis errors at steps 5 and 6 fail open: an in-memory per-instance limiter applies and a warning is logged. A Redis error at step 8 writes `FieldValue.increment(1)` to `api_usage_fallback/{uid}_{YYYY-MM-DDTHH}`, so billable usage is never lost.
+Redis errors at steps 5 and 6 fail open: an in-memory per-instance limiter applies and a warning is logged. A Redis error at step 8 writes `FieldValue.increment(1)` to `api_usage_fallback/{uid}_{YYYY-MM}`, so billable usage is never lost. An account's month usage is always Redis plus that doc.
 
 ### D3. Key format and storage
 
 - **Format:** `bmr_live_` + base62(32 bytes from `crypto.randomBytes`). Displayed once at creation; afterwards only `bmr_live_…` + the last 4 characters.
 - **`api_keys/{hmacHex}`:** `{ uid, name, last4, createdAt, revokedAt: null, lastUsedAt }`. `lastUsedAt` is written at most once an hour per key, using the in-memory cache's timestamp to throttle.
 - **Pepper:** `apiKeyPepper`, a new private runtime secret. Without the pepper, a Firestore export can't be turned into working keys.
-- **Limits:** at most 5 non-revoked keys per uid, enforced in a transaction on `api_accounts/{uid}.activeKeyCount`.
+- **Limits:** at most the plan's `maxKeys` non-revoked keys per uid (D4: 1 on Free and Hobby, 5 on Team, 20 on Enterprise), enforced in a transaction on `api_accounts/{uid}.activeKeyCount`. Moving to a plan with fewer keys doesn't revoke any; it only blocks creating more until the count is under the new limit.
 - **Revocation:** a transaction that is a no-op if `revokedAt` is already set (so a duplicate request can't double-decrement), otherwise sets `revokedAt` and writes `activeKeyCount = Math.max(0, count - 1)`. The instance handling the revocation evicts the hash from its own positive cache immediately. Other instances' 60s positive caches can serve a revoked key for up to 60s. That's documented in the docs and acceptable.
 - **Rules:** `api_keys`, `api_accounts` and `api_usage_fallback` are all `allow read, write: if false`. The dashboard goes through server routes.
 
 ### D4. Plans as config
 
-- `server/utils/api/plans.ts` defines `PLANS: Record<'free'|'starter'|'pro', { monthlyIncluded, rps, stripePriceLookupKeys: { base?, metered? } }>`. Numbers come from task 1.1.
-- Lookup keys (`bmr_api_starter_base`, `bmr_api_starter_metered`, …) decouple code from Stripe price ids. `scripts/stripe-setup-api-billing.ts` creates the products, prices and meter idempotently by lookup key, run against test mode first.
+Decided by the user on 2026-11-30 (task 1.1), with Team re-priced the same day from £25/£45/£95 to £20/£30/£50 so the steps up stay small and Team starts just above Hobby's top level. Prices are monthly, in GBP, excluding VAT.
+
+| Plan       | Level        | Price      | Included requests/month | Keys | Requests/second | Over the included requests      |
+| ---------- | ------------ | ---------- | ----------------------- | ---- | --------------- | ------------------------------- |
+| Free       | `free`       | £0         | 500                     | 1    | 2               | hard stop, 429 `quota_exceeded` |
+| Hobby      | `hobby_5k`   | £5         | 5,000                   | 1    | 5               | £1 per 1,000 (overage)          |
+| Hobby      | `hobby_15k`  | £10        | 15,000                  | 1    | 5               | £1 per 1,000                    |
+| Hobby      | `hobby_30k`  | £15        | 30,000                  | 1    | 5               | £1 per 1,000                    |
+| Team       | `team_50k`   | £20        | 50,000                  | 5    | 20              | £1 per 1,000                    |
+| Team       | `team_100k`  | £30        | 100,000                 | 5    | 20              | £1 per 1,000                    |
+| Team       | `team_250k`  | £50        | 250,000                 | 5    | 20              | £1 per 1,000                    |
+| Enterprise | `enterprise` | by contact | unlimited               | 20   | 50              | n/a                             |
+
+- Overage (£1 per 1,000, i.e. £0.001 a request) is dearer than every level's own rate (£0.38–£1 per 1,000), so moving up a level is always cheaper than living on overage. Per 1,000 included requests the ladder runs £1.00, £0.67, £0.50 (Hobby) and £0.40, £0.30, £0.20 (Team).
+- **Enterprise is "Contact us"**: the pricing page links an email, and its plan is set on `api_accounts/{uid}` by hand (Firestore console) with no Stripe subscription. It has no monthly cap or safety ceiling, and its usage is never reported to Stripe (billed by agreement). Free and Hobby keys-per-plan and the Enterprise key count and rate are implementation defaults, not user decisions; change them here if needed.
+- **Live (Reed) market data is not in any plan.** `apiLiveDataEnabled` stays false. The user's view (2026-11-30) is that it would be its own tier, if offered at all, once the Reed licence allows it.
+- `server/utils/api/plans.ts` defines `PLANS: Record<PlanLevel, { family: 'free'|'hobby'|'team'|'enterprise', monthlyIncluded: number | null, rps, maxKeys, priceGbp: number | null, stripeBasePriceLookupKey: string | null }>`, with `PlanLevel` the level ids above. `monthlyIncluded: null` means unlimited.
+- Lookup keys decouple code from Stripe price ids. `scripts/stripe-setup-api-billing.ts` creates the products (one per family: Hobby, Team), prices and meter idempotently by lookup key, run against test mode first.
 - **Meter:** `event_name: 'bmr_api_request'`, `default_aggregation: sum`, `customer_mapping: by stripe_customer_id`, `value_settings.event_payload_key: 'value'`.
-- **Metered prices** are tiered with the first `monthlyIncluded` units at 0, so included calls and overage are one price.
+- **One overage price for every level**: `bmr_api_overage`, metered on the meter above, flat £0.001 a unit (`unit_amount_decimal: '0.1'` pence). Every Hobby and Team subscription has two items, its level's base price and this overage price. The meter receives **only requests over the level's allowance**, which we compute (D5), so the included allowance is never a Stripe tier.
+  - Why not a graduated metered price per level: task 1.3 found that swapping a subscription's metered item mid-period bills the removed item's usage as **0**. 7,000 requests sent before a 5k → 15k swap disappeared from the invoice, 2,000 of them over the allowance. With one shared overage price that never changes, there's nothing to swap.
+  - The allowance follows the UTC calendar month, the same month as the Free cap, the dashboard and `X-Quota-Remaining`, not the subscription's billing anniversary.
+- **Base prices** have lookup keys `bmr_api_<level>` (e.g. `bmr_api_hobby_5k`).
+- **Changing level** (e.g. Hobby 5k → 15k, or Hobby → Team) on an existing subscription goes through `POST /api/developer/change-level`, which swaps only the base item in `subscriptions.update` with prorations; the overage item is left alone. The new allowance applies to the whole current month at the next report: overage already reported isn't credited back after an upgrade, and a downgrade's extra overage is billed from then on.
+- **Billing Portal:** test mode had **no** portal configuration (task 1.3), so the setup script also creates one idempotently (found by `metadata.product = 'bmr_api'`) with payment-method update, invoice history and cancellation, and subscription update **off** (level changes go through our endpoint). The billing-portal endpoint passes that configuration's id.
 
-### D5. Usage reporting (exactly-once)
+### D5. Usage reporting (exactly-once, overage only)
 
-`GET /api/cron/report-usage` runs hourly at `:05`. For the previous hour bucket `H`:
+`GET /api/cron/report-usage` runs hourly at `:05`. Rewritten 2026-11-30 after task 1.3 (see D4): Stripe receives only the requests over a level's allowance.
 
-1. Read the uids that had usage in `H` with `SMEMBERS active:{H}` (one round-trip, no keyspace `SCAN`), then `MGET usage:{uid}:{H}` for them. Add any `api_usage_fallback/*_{H}` docs and sum per uid.
-2. For each paid account: `stripe.billing.meterEvents.create({ event_name, payload: { stripe_customer_id, value }, identifier: \`${uid}-${H}\`, timestamp: end of H })`. Stripe rejects a duplicate identifier, which makes retries and overlapping runs safe.
-3. Record `api_accounts/{uid}.lastReportedHour = H`, then batch-delete that account's `api_usage_fallback/{uid}_{H}` doc. Fallback docs are only deleted after Stripe accepted (or rejected as duplicate) the meter event, so an unreported hour's fallback is never lost. The cron also re-reports any unreported hour from the last 24h (Stripe's identifier dedup window covers that, and the 48h Redis TTL keeps the hourly keys alive for it).
+1. List the Hobby and Team accounts (`api_accounts` whose `plan` is a Hobby or Team level, with a `stripeCustomerId`). Free and Enterprise are never reported. Accounts are few, so this is one query, with no Redis `SCAN` and no per-hour active set.
+2. For the current UTC month `M`, and also the previous month during the first 48 hours of a new month (so a month's last hour is still reported), per account: `used = usage:{uid}:{M}` (one `MGET` for all accounts) + `api_usage_fallback/{uid}_{M}`, and `overage = max(0, used − PLANS[plan].monthlyIncluded)`.
+3. If `api_accounts/{uid}.pendingOverage[M]` is set, a previous run died after calling Stripe: re-send that event (same identifier, so Stripe rejects it as a duplicate if it landed), then move it to `reportedOverage[M]` and clear `pendingOverage[M]`.
+4. `delta = overage − reportedOverage[M]` (0 if absent). If `delta > 0`: write `pendingOverage[M] = overage`, call `stripe.billing.meterEvents.create({ event_name: 'bmr_api_request', payload: { stripe_customer_id, value: delta }, identifier: \`${uid}-${M}-${overage}\`, timestamp: now })`, then set `reportedOverage[M] = overage`and clear`pendingOverage[M]`. The identifier is fixed by the cumulative overage, so overlapping runs that read the same count send the same identifier and Stripe rejects the second (task 1.3: a 400 "An event already exists with identifier …"). A duplicate rejection counts as success.
+5. A negative `delta` (an upgrade raised the allowance after overage was reported) sends nothing and isn't credited back.
+6. `api_usage_fallback/{uid}_{M}` docs are kept until month `M` is closed (after its 48-hour tail), then deleted by the same cron. They only exist during a Redis outage.
 
-Free accounts are never reported. Failures for one account don't stop the others, and a summary is emailed only if there were failures.
+Failures for one account don't stop the others, and a summary is emailed only if there were failures.
 
 ### D6. Accounts, sign-up and Stripe
 
 - **Sign-up** (`/signup`): Firebase `createUserWithEmailAndPassword`, then `sendEmailVerification`, then `POST /api/developer/account`. That endpoint verifies the ID token and creates `api_accounts/{uid}` = `{ plan: 'free', createdAt, stripeCustomerId: null, activeKeyCount: 0 }` with the admin SDK. The `users` doc isn't touched, so the existing rules denylist doesn't need changing.
 - **Key creation** requires `email_verified` on the token.
 - **Abuse:** sign-up, account creation and key creation are added to the shared limiter (Redis-backed via the same helper) at 5/min per IP.
-- **Upgrade:** `POST /api/developer/checkout` creates a Checkout session in subscription mode with the plan's base and metered prices, `metadata: { product: 'bmr_api', uid, plan }`, and reuses or creates the Stripe customer.
+- **Upgrade:** `POST /api/developer/checkout` (from Free only) creates a Checkout session in subscription mode with the level's base price and the shared overage price, `metadata: { product: 'bmr_api', uid, plan }` (`plan` is the level id), and reuses or creates the Stripe customer. Enterprise isn't offered.
+- **Change level:** `POST /api/developer/change-level` per D4.
 - **Manage:** `POST /api/developer/billing-portal` opens a Billing Portal session.
 - **Webhook:**
   - `checkout.session.completed` with `metadata.product === 'bmr_api'` sets `api_accounts/{uid}` to `{ plan, stripeCustomerId, subscriptionId, status }`.
@@ -116,7 +145,7 @@ Free accounts are never reported. Failures for one account don't stop the others
 
 ### D9. Portal and playground
 
-- **Pages:** under `app/pages/developers/*`, all on the `developer` layout and fully i18n'd.
+- **Pages:** at their real paths (D1), all on the `developer` layout and fully i18n'd.
 - **Docs:** render `public/benchmarkmyrole-openapi.json` with a small in-house renderer component (operations, parameters, example responses), not a third-party docs bundle.
 - **Playground:** posts to `POST /api/developer/playground` with the user's Firebase ID token. The server calls the same v1 handler logic in-process as that account, counted and billed as normal, so the page needs no API key in the browser.
 - **Unverified users** see the playground disabled with a verify-email prompt.

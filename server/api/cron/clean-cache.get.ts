@@ -1,26 +1,10 @@
-import { timingSafeEqual } from 'node:crypto';
 import { Resend } from 'resend';
+import { verifyCronSecret } from '../../utils/cronAuth';
 import { purgeExpiredCache } from '../../utils/cachePurge';
 import type { PurgeSummary } from '../../utils/cachePurge';
 
 const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
 const ALERT_EMAIL_FROM = 'alerts@amiunderpaid.com';
-
-// Plain !== short-circuits at the first mismatched byte, which (in
-// principle) leaks how many leading characters of CRON_SECRET a guess got
-// right via response-time differences -- this is a publicly reachable
-// endpoint, so compare in constant time the same way sync-trends.get.ts does.
-const isAuthorized = (received: string | undefined, expected: string): boolean => {
-  if (!received) {
-    return false;
-  }
-  const receivedBuf = Buffer.from(received);
-  const expectedBuf = Buffer.from(expected);
-  if (receivedBuf.length !== expectedBuf.length) {
-    return false;
-  }
-  return timingSafeEqual(receivedBuf, expectedBuf);
-};
 
 // Emails a summary on every run, not just on failure -- this is the only
 // unattended (no human watching) run of this purge (the other caller, the
@@ -88,17 +72,8 @@ const sendPurgeCrashEmail = async (
 // automatically sends the CRON_SECRET env var value as `Authorization: Bearer
 // <value>` when it invokes a cron job.
 export default defineEventHandler(async (event) => {
+  verifyCronSecret(event);
   const config = useRuntimeConfig();
-  const expected = config.cronSecret;
-
-  if (!expected) {
-    throw createError({ statusCode: 500, statusMessage: 'Cron purge is misconfigured.' });
-  }
-
-  const authHeader = getHeader(event, 'authorization');
-  if (!isAuthorized(authHeader, `Bearer ${expected}`)) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' });
-  }
 
   try {
     const summary = await purgeExpiredCache();

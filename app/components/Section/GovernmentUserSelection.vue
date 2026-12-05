@@ -18,11 +18,18 @@
     </div>
     <div class="flex-1 flex flex-col gap-4 justify-between">
       <p class="text-xs text-slate-600">
-        <i18n-t keypath="sections.gov-user-selection.content" tag="span" class="leading-relaxed">
+        <i18n-t
+          v-if="industry"
+          keypath="sections.gov-user-selection.content"
+          tag="span"
+          class="leading-relaxed">
           <template #category>
-            <span class="font-bold">{{ adzunaCategory }}</span>
+            <span class="font-bold">{{ industry }}</span>
           </template>
         </i18n-t>
+        <span v-else class="leading-relaxed">{{
+          $t('sections.gov-user-selection.content-no-category')
+        }}</span>
       </p>
 
       <AmIInputAutocomplete
@@ -54,7 +61,8 @@ type GovBenchmarkHit = {
 };
 
 const props = defineProps<{
-  adzunaCategory?: string;
+  /** The matched occupation's industry label. */
+  industry?: string | null;
   country: string;
   canCancel?: boolean;
 }>();

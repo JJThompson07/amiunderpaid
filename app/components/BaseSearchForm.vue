@@ -1,17 +1,5 @@
 <template>
   <div class="relative w-full max-w-5xl mx-auto mt-8">
-    <div v-if="mode === 'benchmark'" class="flex items-center justify-between gap-4 mb-6 w-full">
-      <div class="flex gap-4 items-center w-full">
-        <div class="flex-1" />
-        <AmITabs
-          v-model="internalCountry"
-          :options="countryOptions"
-          round
-          @update:model-value="switchLocale" />
-        <div class="flex flex-1" />
-      </div>
-    </div>
-
     <div
       class="p-3 bg-white/90 backdrop-blur-2xl shadow-2xl rounded-3xl ring-1 ring-slate-900/5 border border-white/60">
       <form class="flex flex-col gap-3" @submit.prevent="handleSearch">
@@ -115,8 +103,7 @@
               class="w-full text-center"
               :loading="loading"
               :disabled="title === ''"
-              :title="submitButtonText"
-              @click.prevent="handleSearch">
+              :title="submitButtonText">
               {{ submitButtonText }}
             </AmIButton>
           </AmIAnimatedBorder>
@@ -124,9 +111,7 @@
       </form>
     </div>
 
-    <div
-      v-if="mode === 'salary' || mode === 'jobs'"
-      class="flex flex-wrap justify-between items-center px-4 py-3 mt-1 gap-y-3">
+    <div class="flex flex-wrap justify-between items-center px-4 py-3 mt-1 gap-y-3">
       <a
         :href="switchSiteUrl"
         class="text-sm font-medium text-slate-500 hover:text-primary-600 transition-colors flex items-center gap-1 group">
@@ -175,27 +160,18 @@ import { slugify } from '~/helpers/utility';
 import type { JobMatchAmbiguous } from '~/composables/useJobDictionary';
 
 const props = defineProps<{
-  mode: 'salary' | 'benchmark' | 'jobs';
-  initialCountry?: string; // Only used in benchmark mode
+  mode: 'salary' | 'jobs';
 }>();
 
-const emit = defineEmits<{
-  (e: 'countryChange', country: string): void;
-}>();
-
-const { setLocale, locale, t } = useI18n();
+const { t } = useI18n();
 const { trackSearch, trackAmbiguousSearch } = useAnalytics();
 const { logSearch } = useUserLogging();
 const route = useRoute();
 const { hostCountry, alternateSiteBaseUrl } = useHostCountry();
 
-const internalCountry = ref(
-  props.mode === 'benchmark' ? props.initialCountry || 'USA' : hostCountry.value
-);
-
 // Collapsed by default once a search has already landed the user on a jobs
 // results route (route.params.title present) -- maximizes result viewport,
-// especially on mobile. Salary/benchmark modes never collapse: no toggle is
+// especially on mobile. Salary mode never collapses: no toggle is
 // rendered for them, and this stays true for the life of the component.
 const isFiltersExpanded = ref(props.mode !== 'jobs' || !route.params.title);
 
@@ -203,11 +179,6 @@ const scheduleOptions = [
   { label: t('search.time.full-time'), value: 'full-time' },
   { label: t('search.time.part-time'), value: 'part-time' },
   { label: t('common.all'), value: 'all' }
-];
-
-const countryOptions = [
-  { label: 'UK', value: 'UK' },
-  { label: 'USA', value: 'USA' }
 ];
 
 const schedule = ref('full-time');
@@ -226,17 +197,14 @@ const showAmbiguityModal = ref<boolean>(false);
 const ambiguityOptions = ref<JobMatchAmbiguous['options']>([]);
 const cleanSearchTitle = ref<string>('');
 
-const activeCountry = computed(() =>
-  props.mode === 'benchmark' ? internalCountry.value : hostCountry.value
-);
+const activeCountry = computed(() => hostCountry.value);
 
 const { fetching, titleOptions, locationOptions, labelToIdMap, fetchTitles, fetchLocations } =
   useJobAutocomplete(activeCountry, location, title);
 
-// Sourced from useJobs().fetchCategories -- a live pass-through of Adzuna's
-// full country-scoped category taxonomy. Not useIndustryTrends: that reads a
-// popularity-gated subset built for trend charts, which would silently hide
-// valid niche industries from this filter.
+// Sourced from useJobs().fetchCategories: the full code-owned industry list for the
+// country (shared/utils/industries.ts). Not useIndustryTrends: that reads only the
+// industries with synced trend data, which is the chart's concern, not this filter's.
 const { categories: industryCategories, fetchCategories } = useJobs();
 const industryOptions = computed(() =>
   industryCategories.value.map((c) => ({ value: c.tag, label: c.label }))
@@ -255,19 +223,6 @@ watch(
 );
 
 const contractOptions = computed(() => {
-  if (props.mode === 'benchmark') {
-    return [
-      {
-        label: t(`search.benchmark.contract.${internalCountry.value.toLowerCase()}.permanent`),
-        value: 'permanent'
-      },
-      {
-        label: t(`search.benchmark.contract.${internalCountry.value.toLowerCase()}.contract`),
-        value: 'contract'
-      },
-      { label: t('common.all'), value: 'all' }
-    ];
-  }
   return [
     { label: t('search.contract.permanent'), value: 'permanent' },
     { label: t('search.contract.contract'), value: 'contract' },
@@ -281,39 +236,12 @@ const periodOptions = computed(() => {
   return [{ label: '/ yr', value: 'year' }];
 });
 
-const titleLabel = computed(() =>
-  props.mode === 'benchmark' ? t('search.benchmark.title.label') : t('search.title.label')
-);
-const titleHelper = computed(() =>
-  props.mode === 'benchmark' ? t('search.benchmark.title.helper') : t('search.title.helper')
-);
-const titlePlaceholder = computed(() =>
-  props.mode === 'benchmark'
-    ? t('search.benchmark.title.placeholder')
-    : t('search.title.placeholder')
-);
-
-const locationLabel = computed(() => {
-  if (props.mode === 'benchmark') {
-    return internalCountry.value === 'USA'
-      ? t('search.benchmark.location.label.usa')
-      : t('search.benchmark.location.label.uk');
-  }
-  return t('search.location.label');
-});
-
-const locationPlaceholder = computed(() => {
-  if (props.mode === 'benchmark') {
-    return internalCountry.value === 'USA'
-      ? t('search.benchmark.location.placeholder.usa')
-      : t('search.benchmark.location.placeholder.uk');
-  }
-  return t('search.location.placeholder');
-});
-
-const salaryLabel = computed(() =>
-  props.mode === 'benchmark' ? t('search.benchmark.salary.label') : t('search.salary.label')
-);
+const titleLabel = computed(() => t('search.title.label'));
+const titleHelper = computed(() => t('search.title.helper'));
+const titlePlaceholder = computed(() => t('search.title.placeholder'));
+const locationLabel = computed(() => t('search.location.label'));
+const locationPlaceholder = computed(() => t('search.location.placeholder'));
+const salaryLabel = computed(() => t('search.salary.label'));
 
 const submitButtonText = computed(() =>
   props.mode === 'jobs' ? t('buttons.search-jobs') : t('buttons.check-salary')
@@ -322,33 +250,6 @@ const submitButtonText = computed(() =>
 const switchSiteUrl = computed(() =>
   props.mode === 'jobs' ? `${alternateSiteBaseUrl.value}/jobs` : alternateSiteBaseUrl.value
 );
-
-if (props.mode === 'benchmark') {
-  watch(internalCountry, (newVal) => {
-    if (newVal === 'USA') {
-      period.value = 'year';
-    }
-    titleOptions.value = [];
-  });
-
-  watch(
-    locale,
-    (newLocale) => {
-      const expectedCountry = newLocale === 'en-GB' ? 'UK' : 'USA';
-      if (internalCountry.value !== expectedCountry) {
-        internalCountry.value = expectedCountry;
-      }
-    },
-    { immediate: true }
-  );
-}
-
-const switchLocale = (): void => {
-  if (props.mode === 'benchmark') {
-    setLocale(internalCountry.value === 'USA' ? 'en-US' : 'en-GB');
-    emit('countryChange', internalCountry.value);
-  }
-};
 
 const handleSearch = async (): Promise<void> => {
   loading.value = true;
@@ -422,8 +323,7 @@ const executeNavigation = async (finalTitle: string, finalGovId?: string): Promi
   const countrySlug = activeCountry.value.toLowerCase();
   const locationSlug = location.value ? slugify(location.value) : '';
 
-  const basePath =
-    props.mode === 'benchmark' ? '/benchmark' : props.mode === 'jobs' ? '/jobs' : '/salary';
+  const basePath = props.mode === 'jobs' ? '/jobs' : '/salary';
   const path = locationSlug
     ? `${basePath}/${titleSlug}/${countrySlug}/${locationSlug}`
     : `${basePath}/${titleSlug}/${countrySlug}`;
@@ -432,7 +332,6 @@ const executeNavigation = async (finalTitle: string, finalGovId?: string): Promi
     finalTitle.trim(),
     activeCountry.value,
     location.value,
-    String(salary.value),
     schedule.value,
     contract.value
   );

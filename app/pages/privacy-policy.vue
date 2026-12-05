@@ -8,7 +8,7 @@
         <p class="mt-4 text-lg text-slate-500">
           {{
             $t('privacy-policy.updated', {
-              date: new Date(2026, 1).toLocaleDateString(locale, {
+              date: new Date(2026, 11).toLocaleDateString(locale, {
                 year: 'numeric',
                 month: 'long'
               })
@@ -26,10 +26,7 @@
           <p>
             {{
               $t('privacy-policy.collection.body.1', {
-                name:
-                  $siteBrand === 'benchmarkmyrole'
-                    ? $t('privacy-policy.benchmark.name')
-                    : $t('privacy-policy.name')
+                name: $t('privacy-policy.name')
               })
             }}
           </p>
@@ -38,6 +35,9 @@
           </p>
           <p class="mt-2">
             {{ $t('privacy-policy.collection.body.3') }}
+          </p>
+          <p class="mt-2">
+            {{ $t('privacy-policy.collection.body.4') }}
           </p>
         </section>
 
@@ -64,16 +64,33 @@
               </i18n-t>
             </li>
             <li>
-              <div class="flex gap-1 items-center">
-                <i18n-t
-                  keypath="privacy-policy.sources.body.list.3"
-                  tag="p"
-                  class="leading-relaxed">
-                  <template #adzuna>
-                    <strong>{{ $t('privacy-policy.sources.body.list.adzuna') }}</strong>
-                  </template>
-                </i18n-t>
-              </div>
+              <i18n-t keypath="privacy-policy.sources.body.list.3" tag="p" class="leading-relaxed">
+                <template #reed>
+                  <strong>{{ $t('privacy-policy.sources.body.list.reed') }}</strong>
+                </template>
+              </i18n-t>
+            </li>
+            <li>
+              <i18n-t keypath="privacy-policy.sources.body.list.4" tag="p" class="leading-relaxed">
+                <template #jooble>
+                  <strong>{{ $t('privacy-policy.sources.body.list.jooble') }}</strong>
+                </template>
+              </i18n-t>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-xl font-bold text-slate-900 mb-4">
+            {{ $t('privacy-policy.processors.heading') }}
+          </h2>
+          <p>
+            {{ $t('privacy-policy.processors.desc') }}
+          </p>
+          <ul class="list-disc pl-5 mt-2 space-y-1">
+            <li v-for="processor in PROCESSORS" :key="processor">
+              <strong>{{ $t(`privacy-policy.processors.list.${processor}.name`) }}</strong>
+              {{ $t(`privacy-policy.processors.list.${processor}.desc`) }}
             </li>
           </ul>
         </section>
@@ -82,18 +99,27 @@
           <h2 class="text-xl font-bold text-slate-900 mb-4">
             {{ $t('privacy-policy.cookies.heading') }}
           </h2>
-          <p>
-            {{ $t('privacy-policy.cookies.body.1') }}
-          </p>
-          <p class="mt-2">
-            {{ $t('privacy-policy.cookies.body.2') }}
-          </p>
-          <p class="mt-2">
-            {{ $t('privacy-policy.cookies.body.3') }}
+          <p
+            v-for="(paragraph, index) in ['1', '2', '3', '4']"
+            :key="paragraph"
+            :class="{ 'mt-2': index > 0 }">
+            {{ $t(`privacy-policy.cookies.body.${paragraph}`) }}
           </p>
         </section>
 
-        <section v-if="$siteBrand !== 'benchmarkmyrole'">
+        <section>
+          <h2 class="text-xl font-bold text-slate-900 mb-4">
+            {{ $t('privacy-policy.developers.heading') }}
+          </h2>
+          <p>
+            {{ $t('privacy-policy.developers.body.1') }}
+          </p>
+          <p class="mt-2">
+            {{ $t('privacy-policy.developers.body.2') }}
+          </p>
+        </section>
+
+        <section>
           <h2 class="text-xl font-bold text-slate-900 mb-4">
             {{ $t('privacy-policy.affiliate.heading') }}
           </h2>
@@ -110,16 +136,21 @@
 </template>
 
 <script setup lang="ts">
-const { $siteBrand } = useNuxtApp();
+// every processor that receives data (openspec privacy-disclosures, audit C2)
+const PROCESSORS = [
+  'firebase',
+  'vercel',
+  'analytics',
+  'algolia',
+  'providers',
+  'stripe',
+  'resend',
+  'upstash'
+] as const;
+
 const { locale, t } = useI18n();
 useSeoMeta({
-  title:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.privacy-policy.benchmark.title')
-      : t('meta.privacy-policy.title'),
-  description:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.privacy-policy.benchmark.description')
-      : t('meta.privacy-policy.description')
+  title: t('meta.privacy-policy.title'),
+  description: t('meta.privacy-policy.description')
 });
 </script>

@@ -34,15 +34,14 @@
             {{ $t('buttons.broaden-search', { country }) }}
           </AmIButton>
         </div>
-        <NuxtLink to="/" class="w-full mt-auto">
-          <AmIButton
-            block
-            bg-colour="bg-white"
-            text-colour="text-slate-700"
-            class="border border-slate-200 hover:bg-slate-50">
-            {{ $t('sections.no-data.option-1.button') }}
-          </AmIButton>
-        </NuxtLink>
+        <AmIButton
+          to="/"
+          block
+          bg-colour="bg-white"
+          text-colour="text-slate-700"
+          class="mt-auto border border-slate-200 hover:bg-slate-50">
+          {{ $t('sections.no-data.option-1.button') }}
+        </AmIButton>
       </div>
 
       <!-- Option 2: Select Category -->
@@ -85,8 +84,6 @@ type SalaryBenchmarkHit = {
   id_code?: string;
   soc?: string;
 };
-
-const { $siteBrand } = useNuxtApp();
 
 const props = defineProps<{
   title: string;
@@ -159,7 +156,7 @@ const handleSearch = (val: string): void => {
 };
 
 const broadenSearch = async (): Promise<void> => {
-  const urlStart = $siteBrand === 'benchmarkmyrole' ? '/benchmark' : '/salary';
+  const urlStart = '/salary';
   const newPath = `${urlStart}/${route.params.title}/${route.params.country}`;
 
   // 1. Navigate to the broader path

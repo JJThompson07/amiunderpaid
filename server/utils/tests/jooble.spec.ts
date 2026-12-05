@@ -251,6 +251,58 @@ describe('Jooble Provider', () => {
     });
   });
 
+  describe('processJoobleData statistics and categories', () => {
+    const job = (id: number, title: string, salary: string): JoobleJobResponse['jobs'][number] => ({
+      title,
+      location: 'New York',
+      snippet: '',
+      salary,
+      source: 'jooble',
+      type: 'full-time',
+      link: `https://example.com/${id}`,
+      company: 'Acme',
+      updated: '2026-11-01',
+      id: String(id)
+    });
+
+    it('tags listings with the requested industry, or unknown without one', () => {
+      const response = { totalCount: 1, jobs: [job(1, 'Nurse', '$80k')] };
+
+      expect(
+        processJoobleData(response, 'full-time', 'permanent', 'Nurse', 'healthcare-nursing-jobs')
+          .results[0]?.category
+      ).toEqual({ label: 'Healthcare & Social Assistance', tag: 'healthcare-nursing-jobs' });
+      expect(
+        processJoobleData(response, 'full-time', 'permanent', 'Nurse').results[0]?.category
+      ).toEqual({ label: 'Unknown', tag: 'unknown' });
+    });
+
+    it('trims salary outliers with the shared IQR rule, like Reed', () => {
+      const salaries = ['$80k', '$82k', '$84k', '$86k', '$88k', '$90k', '$900k'];
+      const response = {
+        totalCount: salaries.length,
+        jobs: salaries.map((salary, i) => job(i + 1, 'Nurse', salary))
+      };
+
+      const result = processJoobleData(response, 'full-time', 'permanent', 'Nurse');
+
+      expect(result.count).toBe(7);
+      expect(result.mean).toBe(85000);
+      expect(result.provider).toBe('jooble');
+    });
+
+    it('returns an empty jooble response when Jooble has no jobs', () => {
+      const result = processJoobleData(
+        { totalCount: 0, jobs: undefined as unknown as JoobleJobResponse['jobs'] },
+        'full-time',
+        'permanent',
+        'Nurse'
+      );
+
+      expect(result).toMatchObject({ count: 0, mean: 0, results: [], provider: 'jooble' });
+    });
+  });
+
   describe('fetchJoobleData', () => {
     it('should throw a misconfiguration error when the API key is missing outside dev/e2e', async () => {
       vi.stubGlobal(
@@ -339,7 +391,7 @@ describe('Jooble Provider', () => {
     it('should send the extracted anchor phrase, not the full raw title, as keywords', async () => {
       fetchMock.mockResolvedValue({ totalCount: 0, jobs: [] });
 
-      // Jooble's matching direction is reversed from Reed/Adzuna: the shorter
+      // Jooble's matching direction is reversed from Reed: the shorter
       // anchor phrase produces cleaner results, so "Group Head of Finance"
       // (with the recognized "group" modifier stripped) is sent, not the
       // full raw title. See design.md sec 3c.
@@ -355,12 +407,19 @@ describe('Jooble Provider', () => {
       );
     });
 
-    it('should throw 500 error if fetch fails', async () => {
-      fetchMock.mockRejectedValue(new Error('Network error'));
+    it('should throw a 503 without the raw fetch error in data when the fetch fails', async () => {
+      const captured: Record<string, unknown>[] = [];
+      vi.stubGlobal('createError', (err: Record<string, unknown>) => {
+        captured.push(err);
+        return new Error(String(err.statusMessage));
+      });
+      fetchMock.mockRejectedValue(new Error('[POST] "https://jooble.org/api/test-key": 403'));
 
       await expect(
         fetchJoobleData('Developer', 'Chicago', 'full-time', 'permanent')
       ).rejects.toThrow('Market data temporarily unavailable.');
+      expect(captured[0]).toMatchObject({ statusCode: 503 });
+      expect(captured[0]).not.toHaveProperty('data');
     });
   });
 });

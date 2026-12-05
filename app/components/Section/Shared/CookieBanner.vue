@@ -49,13 +49,16 @@ onMounted(() => {
   }
 });
 
+// Accept starts Google Analytics there and then; nothing loads before it (audit C2)
+const consent = useAnalyticsConsent();
+
 const accept = (): void => {
-  analyticsConsent.value = 'granted';
+  consent.accept();
   showBanner.value = false;
 };
 
 const decline = (): void => {
-  analyticsConsent.value = 'denied';
+  consent.decline();
   showBanner.value = false;
 };
 </script>

@@ -31,13 +31,13 @@ describe('server/routes/robots.txt', () => {
     expect(mockSetHeader).toHaveBeenCalledWith(event, 'Content-Type', 'text/plain; charset=utf-8');
   });
 
-  it('blocks admin, recruiter, auth, and _nuxt paths and links the origin-scoped sitemap', () => {
+  it('blocks admin, auth and _nuxt paths and links the origin-scoped sitemap', () => {
     const event = {} as unknown as H3Event;
 
     const result = handler(event);
 
     expect(result).toContain('Disallow: /admin/');
-    expect(result).toContain('Disallow: /recruiter/');
+    expect(result).not.toContain('/recruiter');
     expect(result).toContain('Disallow: /auth/');
     expect(result).toContain('Disallow: /_nuxt/');
     expect(result).toContain('Allow: /');

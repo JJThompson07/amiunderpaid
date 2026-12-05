@@ -4,6 +4,8 @@ import type { H3Error, H3Event } from 'h3';
 type MigrateOldHandler = (event: H3Event) => Promise<{ success: boolean; message: string }>;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => new Error(err.message));
 
 const mockReadBody = vi.fn();
@@ -37,6 +39,11 @@ describe('admin job-groups/migrate-old endpoint', () => {
 
     mockBatchSet.mockReturnValue(undefined);
     mockBatchCommit.mockResolvedValue(undefined);
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('reports no benchmarks found for the requested country', async () => {

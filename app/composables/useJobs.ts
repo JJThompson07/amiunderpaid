@@ -1,5 +1,5 @@
 import type { ComputedRef, Ref } from 'vue';
-import { sanitizeAdzunaData } from '~~/shared/utils/sanitize';
+import { sanitizeMarketData } from '~~/shared/utils/sanitize';
 import type {
   JobCategoryEntry,
   JobListing,
@@ -23,9 +23,8 @@ export type {
  * useJobs Composable
  *
  * Fetches market data (jobs, salaries, categories) from our Nuxt API endpoints.
- * Note: Our backend acts as an API gateway. It natively queries Adzuna but will
- * seamlessly fall back to Reed if Adzuna hits a rate limit (429 Error). The client
- * remains completely agnostic to which provider was used.
+ * Note: Our backend acts as an API gateway: Reed serves UK searches and Jooble US
+ * ones, and the response says which. The client never calls a provider directly.
  */
 export type UseJobsReturn = {
   distributionData: Ref<SalaryDistributionResponse | null>;
@@ -55,15 +54,6 @@ export type UseJobsReturn = {
     category?: string,
     resultsPerPage?: number
   ) => Promise<void>;
-  fetchHistogram: (
-    title: string,
-    location: string,
-    country: string,
-    jobType?: string,
-    contractType?: string,
-    devProviderOverride?: string,
-    category?: string
-  ) => Promise<void>;
   fetchCategories: (country: string) => Promise<void>;
   isUnderpaid: (salary: number) => boolean;
 };
@@ -74,6 +64,8 @@ export const useJobs = (): UseJobsReturn => {
     () => null
   );
   const jobsData = useState<JobSearchResponse | null>('market_data_jobs', () => null);
+  // the server render's own calls need the site-request header (useSiteFetchHeaders)
+  const siteHeaders = useSiteFetchHeaders();
   const categories = useState<JobCategoryEntry[]>('market_data_categories', () => []);
   const activeRequests = useState<number>('market_data_loading_count', () => 0);
   const loading = computed(() => activeRequests.value > 0);
@@ -81,9 +73,23 @@ export const useJobs = (): UseJobsReturn => {
     'market_data_cached_gov_id',
     () => undefined
   );
+  // The provider a response from the last searched country would carry, for
+  // when the response itself doesn't say (or there's no response yet).
+  const defaultProvider = useState<MarketDataProvider>(
+    'market_data_default_provider',
+    () => 'reed'
+  );
 
-  const meanSalary = computed<number>(() => jobsData.value?.mean || 0);
-  const jobsCount = computed<number>(() => jobsData.value?.count || 0);
+  // On the salary page distributionData is the benchmark engine's live tier, which can be widened
+  // to a region's or the national listings when the town has too few (reed-percentiles-and-geo-
+  // cascade, design D4). Its mean and count then describe the histogram the page shows and scores
+  // with, so they win over the town's own listings. The jobs page clears it, so it uses jobsData.
+  const meanSalary = computed<number>(
+    () => distributionData.value?.mean ?? jobsData.value?.mean ?? 0
+  );
+  const jobsCount = computed<number>(
+    () => distributionData.value?.count ?? jobsData.value?.count ?? 0
+  );
   const histogramData = computed<HistogramData>(() => distributionData.value?.histogram || {});
 
   const histogramBuckets = computed<HistogramBucket[]>(() =>
@@ -117,7 +123,7 @@ export const useJobs = (): UseJobsReturn => {
     () => histogramBuckets.value.length > 0 && histogramTotalCount.value > 0
   );
   const hasJobsData = computed<boolean>(
-    () => jobsData.value !== null && jobsData.value !== undefined && jobsCount.value > 0
+    () => (!!jobsData.value || !!distributionData.value) && jobsCount.value > 0
   );
   const similarJobsData = computed<JobListing[]>(() => jobsData.value?.similarResults || []);
   const hasSimilarJobsData = computed<boolean>(() => similarJobsData.value.length > 0);
@@ -134,6 +140,7 @@ export const useJobs = (): UseJobsReturn => {
   ): Promise<void> => {
     activeRequests.value++;
     cachedGovIdCode.value = undefined;
+    defaultProvider.value = ['usa', 'us'].includes(country.toLowerCase()) ? 'jooble' : 'reed';
 
     // Wipe the underlying distribution state so computed properties reset
     distributionData.value = null;
@@ -147,6 +154,7 @@ export const useJobs = (): UseJobsReturn => {
       const rawData = await $fetch<
         JobSearchResponse & { gov_id_code?: string; is_admin_verified?: boolean }
       >('/api/market-data/jobs', {
+        headers: siteHeaders,
         params: {
           title: cleanTitle,
           location,
@@ -164,50 +172,15 @@ export const useJobs = (): UseJobsReturn => {
         cachedGovIdCode.value = String(rawData.gov_id_code).trim();
       }
 
-      jobsData.value = sanitizeAdzunaData({
+      jobsData.value = sanitizeMarketData({
         mean: rawData.mean,
         count: rawData.count,
         results: rawData.results,
         similarResults: rawData.similarResults,
-        provider: rawData.provider || 'adzuna'
+        provider: rawData.provider || defaultProvider.value
       });
     } catch {
       jobsData.value = null;
-    } finally {
-      activeRequests.value = Math.max(0, activeRequests.value - 1);
-    }
-  };
-
-  const fetchHistogram = async (
-    title: string,
-    location: string,
-    country: string,
-    jobType: string = 'full-time',
-    contractType: string = 'permanent',
-    devProviderOverride?: string,
-    category?: string
-  ): Promise<void> => {
-    activeRequests.value++;
-
-    try {
-      const rawData = await $fetch<SalaryDistributionResponse>('/api/market-data/salary', {
-        params: {
-          title,
-          location,
-          country,
-          jobType,
-          contractType,
-          devProvider: devProviderOverride === 'auto' ? undefined : devProviderOverride,
-          category
-        }
-      });
-
-      distributionData.value = sanitizeAdzunaData({
-        histogram: rawData.histogram,
-        provider: rawData.provider || 'adzuna'
-      });
-    } catch {
-      distributionData.value = null;
     } finally {
       activeRequests.value = Math.max(0, activeRequests.value - 1);
     }
@@ -222,7 +195,7 @@ export const useJobs = (): UseJobsReturn => {
         { params: { country: countryCode } }
       );
 
-      const sanitized = sanitizeAdzunaData(response);
+      const sanitized = sanitizeMarketData(response);
       categories.value = sanitized.results || [];
     } catch {
       categories.value = [];
@@ -237,7 +210,7 @@ export const useJobs = (): UseJobsReturn => {
   };
 
   const dataProvider = computed<MarketDataProvider>(
-    () => jobsData.value?.provider || distributionData.value?.provider || 'adzuna'
+    () => jobsData.value?.provider || distributionData.value?.provider || defaultProvider.value
   );
 
   return {
@@ -258,7 +231,6 @@ export const useJobs = (): UseJobsReturn => {
     cachedGovIdCode,
     dataProvider,
     fetchJobs,
-    fetchHistogram,
     fetchCategories,
     isUnderpaid
   };

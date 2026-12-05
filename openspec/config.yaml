@@ -4,7 +4,7 @@ schema: spec-driven
 # Keep them in sync in the same change.
 context: |
   PROJECT:
-  Am I Underpaid & Benchmark My Role repository. Dual-tenant, SSR platform.
+  Am I Underpaid & Benchmark My Role repository. SSR platform, one Nuxt app on three domains: amiunderpaid (.co.uk UK, .com USA) is the consumer UI; benchmarkmyrole.com is the developer/API site. Host routing is decided at the edge by shared/utils/hostRouting.ts. Consumer pages never branch on brand; $siteBrand survives only as a tag (the <html> theme class and the brand field on analytics and user-logging events).
 
   TECH STACK:
   Nuxt 4 (Nitro), Vue 3 (Composition API, `<script setup lang="ts">`), Tailwind CSS v4, Firebase (Firestore, Auth, vuefire, firebase-admin), TypeScript (Strict), Vitest.
@@ -12,8 +12,14 @@ context: |
   ARCHITECTURE & SEPARATION OF CONCERNS:
   - Composables: `~/composables/` for reusable business logic.
   - State: `useState()` for global state (No Pinia/Vuex).
+  - Cached routes are host-blind: on swr/isr routes (e.g. /salary/**) never derive output from the request host (useRequestURL(), $siteBrand, host-based locale); use route params (or definePageMeta({ country }) on a fixed-country page with no country param) or the edge table in shared/utils/hostRouting.ts. Host-dependent rendering only on uncached routes, with a comment. No Vercel Build Output `dest` rewrites to Nitro pages (the function sees the original URL). Cached routes are query-blind too: ISR ignores the query string, so anything from a query param (e.g. ?compare, the visitor's salary) renders only after hydration, in <ClientOnly>; SSR output depends on the path alone.
   - Auth Reactivity: ALWAYS use Vuefire's `useCurrentUser()`. NEVER use `useFirebaseAuth()?.currentUser` for UI reactivity.
-  - Server API: `~/server/api/`, authenticated endpoints must verify Firebase token.
+  - Server API: `~/server/api/`, authenticated endpoints must verify Firebase token. Every `~/server/api/admin/` handler calls `verifyAdmin(event)` itself, not only via the admin-guard middleware. Path-gating middleware matches `routedPathname(event)` (decoded), never the raw `getRequestURL(event).pathname`. Cron routes in `~/server/api/cron/` call `verifyCronSecret(event)` first.
+  - Dataset collections: one Firestore collection per imported source table, deterministic code-based doc ids that include the data year; server-only in `firestore.rules` unless a client reads it.
+  - Public API (CODE_STANDARDS.md §9.7): every handler under `server/routes/v1/` MUST be wrapped in `withApi` (`server/utils/api/auth.ts`: key auth, rate limit, quota, metering, envelope), with its logic in `server/utils/api/handlers/` and a matching operation in `public/benchmarkmyrole-openapi.json` (a test enforces the match).
+  - Analytics consent (CODE_STANDARDS.md §9.8): nothing tracks before `analytics_consent === 'granted'` (no analytics script, event, visit count or analytics storage write). `nuxt-gtag` is `initMode: 'manual'` and only `useAnalyticsConsent()` starts it; events send `to.path`, never a salary or query string, and `page_location` is path-only (`send_page_view: false`); storage a visitor's own action asks for needs no consent but goes in the privacy policy. `e2e/consent.spec.ts` enforces it.
+  - Reed data stays on the website (CODE_STANDARDS.md §9.9): the public API never uses Reed (`includeLive: false`, no setting to change it). Website endpoints that serve Reed-derived or benchmark data (`/api/engine/benchmark`, `/api/market-data/jobs`, `/salary`) call `requireSiteRequest(event)` first, and pages calling them pass `headers: useSiteFetchHeaders()` so the server render isn't refused.
+  - API keys and the `Authorization` header MUST never be logged or persisted unhashed: store only the HMAC-SHA256 hash keyed with `API_KEY_PEPPER`; the full key is shown once, at creation.
 
   ENFORCED CONVENTIONS:
   - Base UI components prefixed with `AmI` (e.g., `AmIButton`). Modals with `Modal`, Toasts with `Toast`.
@@ -28,6 +34,7 @@ context: |
   VERIFY BEFORE RECOMMENDING (CODE_STANDARDS.md §10):
   - Before proposing anything irreversible, environment-dependent, or that flips a failure mode from silent to loud (or vice versa), verify the real current state — don't assume it.
   - The e2e/Playwright suite uses mocked endpoints, not live ones; never propose otherwise without explicit current instruction.
+  - `pnpm dev` runs against the Firebase emulators (`demo-amiunderpaid`); manual testing, syncs and seeding happen there. `pnpm dev:live` only when the task is about production data, said explicitly. Data-writing scripts refuse an unintended target: emulator loaders check the emulator host and a `demo-` project; production scripts have a read-only dry run and an explicit write flag.
   - e2e tests must never grant analytics consent (CI runs a production build wired to the live GA property): decline the cookie banner and block GA/GTM requests.
 
 rules:

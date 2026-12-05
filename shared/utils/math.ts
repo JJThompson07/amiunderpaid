@@ -116,7 +116,7 @@ export const calculateRegionalModifier = (
 
 /**
  * CORE ENGINE 3: Live Market Percentile
- * Calculates percentile based on live Adzuna histogram buckets.
+ * Calculates percentile based on live job-board histogram buckets.
  */
 export const calculateLivePercentile = (
   salary: number,
@@ -142,6 +142,12 @@ export const calculateLivePercentile = (
   const validSalaryJobs = sortedBuckets.reduce((sum, bucket) => sum + bucket.count, 0);
   if (validSalaryJobs === 0) {
     return null;
+  }
+
+  // Every priced listing in one bucket (e.g. all advertised at the same salary): a salary at that
+  // value is the middle of the market, not the bottom of it (audit C8d)
+  if (sortedBuckets.length === 1 && salary === topBucketMin) {
+    return 50;
   }
 
   let jobsBelow = 0;
@@ -219,8 +225,12 @@ export const calculateLivePercentile = (
 
   jobsBelow = lowerJobsCount + topBucketCount * positionInTopBucket;
 
-  // Use validSalaryJobs instead of totalJobs
-  const finalPercentile = (jobsBelow / validSalaryJobs) * 100;
+  // Use validSalaryJobs instead of totalJobs. With a single bucket its value is the median (see
+  // above), so a salary above it climbs from 50, not from the bottom (audit C8d review)
+  const finalPercentile =
+    sortedBuckets.length === 1
+      ? 50 + 50 * positionInTopBucket
+      : (jobsBelow / validSalaryJobs) * 100;
 
   return Math.min(
     Math.max(Math.round(finalPercentile * 10) / 10, SCORE_LIMITS.MIN),
@@ -280,7 +290,7 @@ export const calculateBenchmarkScore = (
       finalScore = macroPercentile * rebalancedMacroWeight + livePercentile * rebalancedLiveWeight;
     }
   } else {
-    // 🚨 Scenario C: Adzuna API failed or returned 0 jobs (Live is null)
+    // 🚨 Scenario C: the live provider failed or returned 0 jobs (Live is null)
     finalScore =
       microPercentile !== null
         ? macroPercentile * WEIGHTS.NO_LIVE_DATA.MACRO +
@@ -321,6 +331,34 @@ export const filterSanitySalaries = (
   return salaries.filter((s) => s >= floor && s <= SANITY_CEILING);
 };
 
+/** Linear-interpolation quantile (`q` in 0..1) of an ascending, non-empty array. */
+export const sortedQuantile = (sorted: number[], q: number): number => {
+  const pos = (sorted.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  const lower = sorted[base]!;
+  const upper = sorted[base + 1];
+  return upper === undefined ? lower : lower + rest * (upper - lower);
+};
+
+export type SalaryPercentiles = { p10: number; p25: number; p50: number; p75: number; p90: number };
+
+/** Below this many salaries a live sample gets no percentiles (reed-percentiles-and-geo-cascade D2). */
+export const MIN_PERCENTILE_SAMPLE = 5;
+
+/**
+ * p10–p90 of a salary sample by linear interpolation, rounded to whole units, or null when the
+ * sample has fewer than MIN_PERCENTILE_SAMPLE salaries.
+ */
+export const salaryPercentiles = (salaries: number[]): SalaryPercentiles | null => {
+  if (salaries.length < MIN_PERCENTILE_SAMPLE) {
+    return null;
+  }
+  const sorted = [...salaries].sort((a, b) => a - b);
+  const at = (q: number): number => Math.round(sortedQuantile(sorted, q));
+  return { p10: at(0.1), p25: at(0.25), p50: at(0.5), p75: at(0.75), p90: at(0.9) };
+};
+
 /**
  * CORE ENGINE 7: IQR Outlier Trimming
  * Excludes salaries outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR] to remove extreme
@@ -333,17 +371,8 @@ export const trimSalaryOutliersIqr = (salaries: number[]): number[] => {
   }
 
   const sorted = [...salaries].sort((a, b) => a - b);
-  const quantile = (q: number): number => {
-    const pos = (sorted.length - 1) * q;
-    const base = Math.floor(pos);
-    const rest = pos - base;
-    const lower = sorted[base]!;
-    const upper = sorted[base + 1];
-    return upper === undefined ? lower : lower + rest * (upper - lower);
-  };
-
-  const q1 = quantile(0.25);
-  const q3 = quantile(0.75);
+  const q1 = sortedQuantile(sorted, 0.25);
+  const q3 = sortedQuantile(sorted, 0.75);
   const iqr = q3 - q1;
   const lowerBound = q1 - 1.5 * iqr;
   const upperBound = q3 + 1.5 * iqr;

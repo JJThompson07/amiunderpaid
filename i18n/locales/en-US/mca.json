@@ -67,7 +67,8 @@
     },
     "micro": {
       "label": "Role Benchmark",
-      "description": "How you compare to official government data for direct peers"
+      "description": "How you compare to official government data for direct peers",
+      "estimated": "Estimated from published regional data."
     },
     "macro": {
       "label": "National Economy Baseline",

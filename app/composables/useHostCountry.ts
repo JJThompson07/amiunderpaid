@@ -12,7 +12,7 @@ type UseHostCountryReturn = {
 // the wrong site. This reads the request host directly instead, matching
 // nuxt.config.ts's i18n domains lists, so search requests stay correctly
 // scoped to the site the visitor is actually on.
-const US_DOMAINS = ['ami-us.localhost:3000', 'bmr.us.localhost:3000', 'www.amiunderpaid.com'];
+const US_DOMAINS = ['ami-us.localhost:3000', 'www.amiunderpaid.com'];
 
 export const useHostCountry = (): UseHostCountryReturn => {
   const url = useRequestURL();

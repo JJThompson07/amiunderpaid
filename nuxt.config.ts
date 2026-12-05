@@ -1,4 +1,6 @@
 // nuxt.config.ts
+import { emulatorStartupProblem, wantsEmulators } from './shared/utils/emulators';
+import { PRODUCTION_HOSTS, toVercelRoutes } from './shared/utils/hostRouting';
 import tailwindcss from '@tailwindcss/vite';
 
 // Debug: Check if env vars are loaded
@@ -16,9 +18,42 @@ if (!process.env.FIREBASE_API_KEY && !process.env.CI && process.env.NODE_ENV !==
 // processes/containers, so a process.env mutation here never reaches request
 // handling at runtime. It must be set at Nitro runtime startup instead.
 
+// Local emulator mode (openspec local-dev-firestore-emulator): `pnpm dev` (scripts/dev-emulated.ts)
+// sets LOCAL_EMULATORS and the emulator hosts, never on Vercel. Without the emulators the app would
+// quietly use production, so `nuxt dev` refuses to start.
+const localEmulators = wantsEmulators(process.env);
+const emulatorProblem = emulatorStartupProblem(process.env);
+if (emulatorProblem) {
+  throw new Error(emulatorProblem);
+}
+// Shared production services that environments don't separate (the live Algolia index, Redis
+// counters, alert email) are off in emulator mode, so local work can't change them (design D4).
+// scripts/dev-emulated.ts also blanks their NUXT_* runtime overrides.
+const offInEmulators = <T>(value: T): T | '' => (localEmulators ? '' : value);
+// one project id for the client, vuefire and the server, resolved the way the startup check and
+// server/utils/firebase.ts resolve it, so client tokens and the server can't disagree
+const firebaseProjectId = localEmulators
+  ? process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || ''
+  : process.env.FIREBASE_PROJECT_ID || '';
+if (localEmulators) {
+  // eslint-disable-next-line no-console -- says once, at startup, what local work can't reach
+  console.info(
+    `Emulator mode (${firebaseProjectId}): Firestore and Auth are local. Off: Algolia indexing, Redis counters, alert email.`
+  );
+}
+
 const isDev = process.env.NODE_ENV !== 'production';
 const isE2E = process.env.E2E === 'true';
 const DAY_IN_S = 86400;
+
+// BenchmarkMyRole portal pages that depend on the signed-in Firebase user render on the client
+// only, like the admin area (openspec api-keys-metering-billing, section 7)
+const DEVELOPER_AUTH_ROUTE_RULES = {
+  '/dashboard': { ssr: false },
+  '/playground': { ssr: false },
+  '/login': { ssr: false },
+  '/signup': { ssr: false }
+};
 
 export default defineNuxtConfig({
   // Enable Nuxt 4 features and directory structure
@@ -37,7 +72,7 @@ export default defineNuxtConfig({
   ssr: true,
 
   // ** 2. CONFIGURE CACHING & HYBRID RENDERING (Route Rules) **
-  // SWR caching on /salary/**|/benchmark/** doesn't vary by cookie, so it
+  // SWR caching on /salary/** doesn't vary by cookie, so it
   // would silently ignore the devProviderOverride cookie (see
   // useDevProviderOverride.ts) — the first request to a given URL/build
   // populates the cache and every subsequent request gets served that same
@@ -48,12 +83,13 @@ export default defineNuxtConfig({
     isDev || isE2E
       ? {
           // In E2E dev, we must disable SSR for protected routes to ensure Firebase auth stability
-          '/recruiter/**': { ssr: false },
-          '/admin/**': { ssr: false }
+          '/admin/**': { ssr: false },
+          ...DEVELOPER_AUTH_ROUTE_RULES
         }
       : {
           '/salary/**': { swr: DAY_IN_S, ssr: true },
-          '/benchmark/**': { swr: DAY_IN_S, ssr: true },
+          // ISR keyed on ?soc= only: the page's output depends on nothing else (no host)
+          '/explorer': { isr: { expiration: DAY_IN_S, allowQuery: ['soc'] } },
           // No swr rule here intentionally: Nitro's internal cache is path-only and
           // doesn't vary by Host, so it would bleed one domain's resolved origin
           // (e.g. localhost, from whatever request first populates it) into every
@@ -61,9 +97,19 @@ export default defineNuxtConfig({
           // delegated to Vercel's Host-aware Edge Cache via the Cache-Control
           // header set in server/routes/sitemap.xml.ts.
           // Always disable SSR for highly dynamic, user-specific auth routes
-          '/recruiter/**': { ssr: false },
-          '/admin/**': { ssr: false }
+          '/admin/**': { ssr: false },
+          ...DEVELOPER_AUTH_ROUTE_RULES
         },
+
+  // Host routing runs at Vercel's edge, ahead of the ISR routes Nitro generates from swr:
+  // ISR renders never see the request host (openspec site-host-routing)
+  nitro: {
+    vercel: {
+      config: {
+        routes: toVercelRoutes(PRODUCTION_HOSTS)
+      }
+    }
+  },
 
   css: ['~/assets/css/main.css'],
 
@@ -91,7 +137,7 @@ export default defineNuxtConfig({
     config: {
       apiKey: process.env.FIREBASE_API_KEY || '',
       authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
-      projectId: process.env.FIREBASE_PROJECT_ID || '',
+      projectId: firebaseProjectId,
       storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
       messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
       appId: process.env.FIREBASE_APP_ID || '',
@@ -118,7 +164,7 @@ export default defineNuxtConfig({
         // Update the dev domain here
         domains: isDev
           ? ['localhost:3000', '127.0.0.1:3000', 'ami-uk.localhost:3000', 'bmr.localhost:3000']
-          : ['www.amiunderpaid.co.uk', 'www.benchmarkmyrole.com']
+          : ['www.amiunderpaid.co.uk']
       },
       {
         code: 'en-US',
@@ -126,10 +172,7 @@ export default defineNuxtConfig({
         language: 'en-US',
         file: 'en-US/index.ts',
         domain: isDev ? 'ami-us.localhost:3000' : 'www.amiunderpaid.com',
-        // Update both dev domains here
-        domains: isDev
-          ? ['ami-us.localhost:3000', 'bmr.us.localhost:3000']
-          : ['www.amiunderpaid.com', 'www.benchmarkmyrole.com']
+        domains: isDev ? ['ami-us.localhost:3000'] : ['www.amiunderpaid.com']
       }
     ],
 
@@ -146,24 +189,42 @@ export default defineNuxtConfig({
   },
 
   gtag: {
-    id: 'G-EZQYZSSRW1'
+    id: 'G-EZQYZSSRW1',
+    // loaded only once the visitor accepts analytics (app/composables/useAnalyticsConsent.ts)
+    initMode: 'manual',
+    // GA's own page view reports the full URL, query and all (`?compare=` is the visitor's salary);
+    // useAnalyticsConsent sends a path-only one instead
+    config: { send_page_view: false }
   },
 
   // ** 5. Runtime Config **
   runtimeConfig: {
-    adzunaAppId: process.env.ADZUNA_APP_ID,
-    adzunaAppKey: process.env.ADZUNA_APP_KEY,
     reedApiKey: process.env.REED_API_KEY,
     joobleApiKey: process.env.JOOBLE_API_KEY,
+    blsApiKey: process.env.BLS_API_KEY,
+    // Live job-board cache lifetimes (server-only, not secrets): responses with listings, and
+    // empty responses. Override with NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS / _FALLBACK_TTL_HOURS.
+    liveCachePrimaryTtlDays: Number(process.env.NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS) || 7,
+    liveCacheFallbackTtlHours: Number(process.env.NUXT_LIVE_CACHE_FALLBACK_TTL_HOURS) || 24,
+    // Reed call budget (openspec reed-percentiles-and-geo-cascade, design D3). Reed publishes no
+    // Jobseeker quota, so these are our own caps, counted per UTC day and month in provider_usage.
+    reedDailyCallCap: Number(process.env.NUXT_REED_DAILY_CALL_CAP) || 1000,
+    reedMonthlyCallCap: Number(process.env.NUXT_REED_MONTHLY_CALL_CAP) || 30000,
+    // a blank value means unset (Number('') would be 0); an explicit 0 still turns them off
+    reedCallReserve: Number(process.env.NUXT_REED_CALL_RESERVE?.trim() || 50),
+    reedPrewarmCallBudget: Number(process.env.NUXT_REED_PREWARM_CALL_BUDGET?.trim() || 300),
     algoliaApplicationId: process.env.ALGOLIA_APPLICATION_ID,
-    algoliaAdminApiKey:
+    // Search-only key for the server benchmark engine's fuzzy role resolution (least privilege:
+    // it never needs the admin key)
+    algoliaSearchApiKey: process.env.ALGOLIA_SEARCH_API_KEY,
+    algoliaAdminApiKey: offInEmulators(
       process.env.ALGOLIA_ADMIN_KEY ||
-      process.env.ALGOLIA_ADMIN_API_KEY ||
-      process.env.ALGOLIA_API_KEY,
+        process.env.ALGOLIA_ADMIN_API_KEY ||
+        process.env.ALGOLIA_API_KEY
+    ),
 
     public: {
-      firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
-      adminAccessKey: process.env.NUXT_ADMIN_ACCESS_KEY,
+      firebaseProjectId,
       gtagId: 'G-EZQYZSSRW1',
       stripePublicKey: process.env.NUXT_PUBLIC_STRIPE_KEY,
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://amiunderpaid.co.uk'
@@ -171,12 +232,25 @@ export default defineNuxtConfig({
 
     stripeSecretKey: process.env.STRIPE_SECRET_KEY,
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
-    resendApiKey: process.env.RESEND_API_KEY,
+    resendApiKey: offInEmulators(process.env.RESEND_API_KEY),
     searchTokenSecret: process.env.SEARCH_TOKEN_SECRET,
     // Named CRON_SECRET (not a custom name) to match Vercel's own reserved
     // convention: Vercel automatically sends this env var's value as the
     // Authorization: Bearer header when it invokes a scheduled cron job.
-    cronSecret: process.env.CRON_SECRET
+    cronSecret: process.env.CRON_SECRET,
+    // Public API (openspec api-keys-metering-billing). apiKeyPepper is the HMAC secret API keys
+    // are stored under: without it a database copy can't be turned into working keys, and
+    // without it set no key can be created or checked. Generate once; rotating it revokes
+    // every key.
+    apiKeyPepper: process.env.API_KEY_PEPPER,
+    // Upstash Redis (bmr-api-redis, London) for the API's rate limits and usage counters, under the
+    // names the Vercel Marketplace integration injects. Unset, rate limits fall back to
+    // per-instance memory and usage to Firestore (server/utils/api/redis.ts).
+    redisRestUrl: offInEmulators(process.env.KV_REST_API_URL),
+    redisRestToken: offInEmulators(process.env.KV_REST_API_TOKEN),
+    // Server flags, not secrets. Live (Reed-derived) data stays out of API responses until the
+    // licence allows it, and paid checkout stays off until the live-mode Stripe prices exist.
+    apiCheckoutEnabled: process.env.NUXT_API_CHECKOUT_ENABLED === 'true'
   },
 
   // ** 6. Vite / Tailwind **

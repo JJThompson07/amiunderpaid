@@ -2,7 +2,8 @@
   "heading": "Am I Underpaid?",
   "subheading": "Discover your Market Compensation Alignment (MCA) Score. The definitive US Salary Checker & Market Pay Calculator.",
   "subheading-context": "Stop guessing. We combine official Bureau of Labor Statistics (BLS) benchmarks with over 7,000,000 live job listings to calculate your definitive MCA Score in seconds.",
-  "privacy-note": "Your privacy matters. The information provided above is used solely to generate your results.",
+  "privacy-note": "Your privacy matters. Searches are kept anonymously, with no name, account or IP address. {link}",
+  "privacy-note-link": "Read our privacy policy.",
   "why": {
     "heading": "Why calculate your MCA Score?",
     "body": "In the rapidly shifting {year} US job market, knowing your exact {benchmarks} is essential. Our MCA Score breaks down your compensation against your direct peers, national averages, and live market demand across the country, giving you the leverage you need to negotiate with confidence.",
@@ -19,15 +20,9 @@
   },
   "sources": {
     "ons": "ONS Data",
-    "adzuna": "Adzuna API",
     "reed": "Reed API",
     "jooble": "Jooble API",
     "bls": "BLS Data"
-  },
-  "benchmark": {
-    "heading": "Benchmark My Role",
-    "subheading": "Looking to hire? Ensure your offer stands out.",
-    "subheading-context": "BenchmarkMyRole compares your open roles against live market vacancies and official BLS benchmarks. Generate an MCA Score for your job descriptions to ensure you are offering a highly competitive package to top US talent."
   },
   "industryTrendsCta": {
     "heading": "Wondering how your industry stacks up against the rest of the market?",

@@ -6,12 +6,12 @@ export default defineEventHandler(async (event) => {
 
   // Security Remediation: Prevent arbitrary collection targeting by using an allow-list
   const ALLOWED_COLLECTIONS = [
-    'adzuna_categories',
     'job_titles',
     'platform_settings',
     'regional_salary_benchmarks',
     'salary_benchmarks',
     'uk_job_groups',
+    'uk_regional_occupation_benchmarks',
     'usa_job_groups'
   ];
   if (!ALLOWED_COLLECTIONS.includes(collectionName)) {

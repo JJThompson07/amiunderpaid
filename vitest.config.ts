@@ -28,12 +28,11 @@ export default defineConfig({
         'app/helpers/tests/**',
         'utils/tests/**',
         'utils/seedData.ts',
-        // Static territory lookup-table data (~1,600/470 lines): every entry's
-        // `TERRITORY_BAND_MAP[id] || DEFAULT` fallback compiles to its own
-        // branch, and the fallback side is only reachable for an id that
-        // doesn't exist in the map -- not a meaningful thing to unit test.
-        'utils/locations/uk.ts',
-        'utils/locations/usa.ts'
+        // Generated SOC → industry table (scripts/build-soc-industry-map.ts), tested through
+        // socIndustryMap.ts
+        'shared/utils/socIndustryMap.data.ts',
+        // Generated employment table (same script), tested through socEmployment.ts
+        'shared/utils/socEmployment.data.ts'
       ],
       thresholds: {
         perFile: true,

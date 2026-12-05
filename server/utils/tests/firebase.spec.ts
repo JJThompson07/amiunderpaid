@@ -107,6 +107,16 @@ describe('server/utils/firebase', () => {
       });
     });
 
+    it('ignores the emulator host outside dev (import.meta.dev is false under Vitest)', () => {
+      process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+      try {
+        mod.useAdminApp();
+        expect(mockInitializeApp).toHaveBeenCalledWith(undefined);
+      } finally {
+        delete process.env.FIRESTORE_EMULATOR_HOST;
+      }
+    });
+
     it('throws a 500 when the service account env var is not valid JSON', () => {
       process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 = Buffer.from('not-json').toString('base64');
 
@@ -114,6 +124,27 @@ describe('server/utils/firebase', () => {
         'Server configuration error: Invalid Firebase credentials.'
       );
       expect(mockInitializeApp).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('emulatorProjectId', () => {
+    const emulated = {
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+      GCLOUD_PROJECT: 'demo-amiunderpaid',
+      FIREBASE_PROJECT_ID: 'amiunderpaid-5a509'
+    };
+
+    it("uses the emulator's project in dev once the emulator host is set", () => {
+      expect(mod.emulatorProjectId(emulated, true)).toBe('demo-amiunderpaid');
+      expect(mod.emulatorProjectId({ ...emulated, GCLOUD_PROJECT: undefined }, true)).toBe(
+        'amiunderpaid-5a509'
+      );
+    });
+
+    it('is null outside dev, without an emulator host, or without any project id', () => {
+      expect(mod.emulatorProjectId(emulated, false)).toBeNull();
+      expect(mod.emulatorProjectId({ GCLOUD_PROJECT: 'demo-amiunderpaid' }, true)).toBeNull();
+      expect(mod.emulatorProjectId({ FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080' }, true)).toBeNull();
     });
   });
 
@@ -128,13 +159,29 @@ describe('server/utils/firebase', () => {
   });
 
   describe('verifyAdmin', () => {
-    const event = {} as unknown as H3Event;
+    // a new request each test: the check is remembered per request
+    let event: H3Event;
+    beforeEach(() => {
+      event = {} as unknown as H3Event;
+    });
+
+    it('checks once per request, however many times it is called', async () => {
+      getHeaderMock.mockReturnValue('Bearer valid-token');
+      mockVerifyIdToken.mockResolvedValue({ admin: true, uid: 'admin-1' });
+
+      await mod.verifyAdmin(event);
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-1' });
+      expect(mockVerifyIdToken).toHaveBeenCalledTimes(1);
+
+      await mod.verifyAdmin({} as unknown as H3Event);
+      expect(mockVerifyIdToken).toHaveBeenCalledTimes(2);
+    });
 
     it('resolves when a valid Bearer token belongs to an admin', async () => {
       getHeaderMock.mockReturnValue('Bearer valid-token');
-      mockVerifyIdToken.mockResolvedValue({ admin: true });
+      mockVerifyIdToken.mockResolvedValue({ admin: true, uid: 'admin-1' });
 
-      await expect(mod.verifyAdmin(event)).resolves.toBeUndefined();
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-1' });
       expect(mockVerifyIdToken).toHaveBeenCalledWith('valid-token');
     });
 
@@ -148,9 +195,9 @@ describe('server/utils/firebase', () => {
     it('falls back to the session cookie when there is no Authorization header', async () => {
       getHeaderMock.mockReturnValue(undefined);
       getCookieMock.mockReturnValue('session-cookie');
-      mockVerifySessionCookie.mockResolvedValue({ admin: true });
+      mockVerifySessionCookie.mockResolvedValue({ admin: true, uid: 'admin-2' });
 
-      await expect(mod.verifyAdmin(event)).resolves.toBeUndefined();
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-2' });
       expect(mockVerifyIdToken).not.toHaveBeenCalled();
       expect(mockVerifySessionCookie).toHaveBeenCalledWith('session-cookie', true);
     });
@@ -159,9 +206,9 @@ describe('server/utils/firebase', () => {
       getHeaderMock.mockReturnValue('Bearer bad-token');
       mockVerifyIdToken.mockRejectedValue(new Error('invalid token'));
       getCookieMock.mockReturnValue('session-cookie');
-      mockVerifySessionCookie.mockResolvedValue({ admin: true });
+      mockVerifySessionCookie.mockResolvedValue({ admin: true, uid: 'admin-2' });
 
-      await expect(mod.verifyAdmin(event)).resolves.toBeUndefined();
+      await expect(mod.verifyAdmin(event)).resolves.toEqual({ uid: 'admin-2' });
     });
 
     it('rejects with a 401 when there is no Bearer token and no session cookie', async () => {

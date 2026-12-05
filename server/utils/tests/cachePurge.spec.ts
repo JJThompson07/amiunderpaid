@@ -47,7 +47,7 @@ const setQueue = (collection: string, field: string, op: string, snapshots: Snap
 
 const emptyAllQueues = (): void => {
   queues = {};
-  for (const collection of ['adzuna_jobs_cache', 'adzuna_distribution_cache']) {
+  for (const collection of ['market_jobs_cache', 'market_distribution_cache']) {
     setQueue(collection, 'expiresAt', '<', [makeSnapshot([])]);
     setQueue(collection, 'timestamp', '<', [makeSnapshot([])]);
   }
@@ -94,13 +94,13 @@ describe('purgeExpiredCache', () => {
   });
 
   it('deletes expired and legacy entries from both market-data cache collections', async () => {
-    setQueue('adzuna_jobs_cache', 'expiresAt', '<', [
+    setQueue('market_jobs_cache', 'expiresAt', '<', [
       makeSnapshot([makeDoc('job1'), makeDoc('job2')]),
       makeSnapshot([])
     ]);
-    setQueue('adzuna_jobs_cache', 'timestamp', '<', [makeSnapshot([makeDoc('legacyJob1')])]);
-    setQueue('adzuna_distribution_cache', 'expiresAt', '<', [makeSnapshot([makeDoc('dist1')])]);
-    setQueue('adzuna_distribution_cache', 'timestamp', '<', [
+    setQueue('market_jobs_cache', 'timestamp', '<', [makeSnapshot([makeDoc('legacyJob1')])]);
+    setQueue('market_distribution_cache', 'expiresAt', '<', [makeSnapshot([makeDoc('dist1')])]);
+    setQueue('market_distribution_cache', 'timestamp', '<', [
       makeSnapshot([makeDoc('legacyDist1'), makeDoc('legacyDist2')])
     ]);
 
@@ -114,7 +114,7 @@ describe('purgeExpiredCache', () => {
   it('chunks deletion across multiple batch commits when a query keeps matching', async () => {
     const firstBatch = makeSnapshot(Array.from({ length: 3 }, (_, i) => makeDoc(`job${i}`)));
     const secondBatch = makeSnapshot([makeDoc('job-last')]);
-    setQueue('adzuna_jobs_cache', 'expiresAt', '<', [firstBatch, secondBatch, makeSnapshot([])]);
+    setQueue('market_jobs_cache', 'expiresAt', '<', [firstBatch, secondBatch, makeSnapshot([])]);
 
     const result = await purgeExpiredCache(mockDb);
 
@@ -124,7 +124,7 @@ describe('purgeExpiredCache', () => {
   });
 
   it('propagates a Firestore batch commit failure without swallowing it', async () => {
-    setQueue('adzuna_jobs_cache', 'expiresAt', '<', [makeSnapshot([makeDoc('job1')])]);
+    setQueue('market_jobs_cache', 'expiresAt', '<', [makeSnapshot([makeDoc('job1')])]);
     mockBatchCommit.mockRejectedValueOnce(new Error('firestore unavailable'));
 
     await expect(purgeExpiredCache(mockDb)).rejects.toThrow('firestore unavailable');
@@ -135,7 +135,7 @@ describe('purgeExpiredCache', () => {
     failingQuery.get = vi.fn(() => Promise.reject(new Error('query failed')));
     mockCollection.mockImplementationOnce((name: string) => ({
       where: vi.fn((field: string, op: string) => {
-        if (name === 'adzuna_jobs_cache' && field === 'expiresAt' && op === '<') {
+        if (name === 'market_jobs_cache' && field === 'expiresAt' && op === '<') {
           return failingQuery;
         }
         const ref = queues[queueKey(name, field, op)];
@@ -153,12 +153,12 @@ describe('purgeExpiredCache', () => {
     expect(result).toEqual({ deletedJobs: 0, deletedDistributions: 0 });
   });
 
-  it('honors an explicit options.now override for boundary calculations', async () => {
+  it('honors an explicit options.now override, keeping expired docs for the stale grace period', async () => {
     const fixedNow = new Date('2026-01-01T00:00:00.000Z');
     let capturedExpiresAtBound: unknown;
     mockCollection.mockImplementation((name: string) => ({
       where: vi.fn((field: string, op: string, value: unknown) => {
-        if (name === 'adzuna_jobs_cache' && field === 'expiresAt' && op === '<') {
+        if (name === 'market_jobs_cache' && field === 'expiresAt' && op === '<') {
           capturedExpiresAtBound = value;
         }
         const ref = queues[queueKey(name, field, op)];
@@ -168,6 +168,7 @@ describe('purgeExpiredCache', () => {
 
     await purgeExpiredCache(mockDb, { now: fixedNow });
 
-    expect(capturedExpiresAtBound).toEqual(fixedNow);
+    // expired docs are kept for 30 days so stale serving during a quota outage has them
+    expect(capturedExpiresAtBound).toEqual(new Date('2025-12-02T00:00:00.000Z'));
   });
 });

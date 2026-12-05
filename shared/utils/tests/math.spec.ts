@@ -7,6 +7,8 @@ import {
   calculatePercentile,
   calculateRegionalModifier,
   filterSanitySalaries,
+  salaryPercentiles,
+  sortedQuantile,
   trimSalaryOutliersIqr
 } from '../math';
 import type { PercentileData } from '../types';
@@ -70,6 +72,31 @@ describe('Math Engine: calculateRegionalModifier', () => {
 });
 
 describe('Math Engine: calculateLivePercentile', () => {
+  // audit C8(d): every priced listing in one bucket, e.g. all advertised at the same salary
+  describe('a single bucket', () => {
+    const single = [{ value: 50000, count: 5 }];
+
+    it('scores a salary at its value as the median', () => {
+      expect(calculateLivePercentile(50000, single, 5, 50000)).toBe(50);
+    });
+
+    it('scores a salary below it at the floor', () => {
+      expect(calculateLivePercentile(40000, single, 5, 50000)).toBe(1);
+    });
+
+    it('scores a salary above it as before', () => {
+      expect(calculateLivePercentile(60000, single, 5, 50000)).toBe(99);
+    });
+
+    it('never scores a salary above it lower than one at it', () => {
+      const salaries = [50000, 50001, 51000, 52000, 55000, 58000, 60000];
+      const scores = salaries.map((salary) => calculateLivePercentile(salary, single, 5, 50000)!);
+      expect(scores[1]).toBe(50);
+      expect(scores[3]).toBe(60);
+      scores.slice(1).forEach((score, i) => expect(score).toBeGreaterThanOrEqual(scores[i]!));
+    });
+  });
+
   const mockBuckets = [
     { value: 20000, count: 10 },
     { value: 40000, count: 40 }, // 40k to 60k bucket
@@ -195,5 +222,35 @@ describe('Math Engine: trimSalaryOutliersIqr', () => {
   it('Scenario 3: Keeps a tight, non-skewed sample fully intact', () => {
     const salaries = [70000, 72000, 75000, 78000, 80000];
     expect(trimSalaryOutliersIqr(salaries)).toEqual(salaries);
+  });
+});
+
+describe('Math Engine: sortedQuantile', () => {
+  it('interpolates linearly between neighbours', () => {
+    expect(sortedQuantile([10, 20, 30, 40], 0.5)).toBe(25);
+    expect(sortedQuantile([10, 20, 30, 40], 0)).toBe(10);
+    expect(sortedQuantile([10, 20, 30, 40], 1)).toBe(40);
+  });
+
+  it('returns the only value of a one-item array', () => {
+    expect(sortedQuantile([7], 0.9)).toBe(7);
+  });
+});
+
+describe('Math Engine: salaryPercentiles', () => {
+  it('gives rounded p10–p90 from an unsorted sample', () => {
+    expect(salaryPercentiles([60000, 40000, 50000, 45000, 55000])).toEqual({
+      p10: 42000,
+      p25: 45000,
+      p50: 50000,
+      p75: 55000,
+      p90: 58000
+    });
+    expect(salaryPercentiles([10001, 10002, 10003, 10004, 10006])?.p90).toBe(10005);
+  });
+
+  it('is null below 5 salaries', () => {
+    expect(salaryPercentiles([1, 2, 3, 4])).toBeNull();
+    expect(salaryPercentiles([])).toBeNull();
   });
 });

@@ -51,7 +51,7 @@
         },
         "gdpr": {
           "question": "What do you do with my data?",
-          "answer": "We take your privacy seriously. Any data you enter is used solely to provide you with accurate salary comparisons and insights. We do not sell or share your personal information with third parties. For more details, please refer to our Privacy Policy."
+          "answer": "We take your privacy seriously. You don't need an account, and we never ask for your name. Each search is kept as an anonymous record (job title, location, the salary you entered and your filters, with no name, account or IP address), which we use to improve our matching and coverage. We never sell it. Analytics only run if you accept them. Our Privacy Policy lists everything we keep and who processes it."
         },
         "whatIfIAmFairlyPaid": {
           "question": "What if the tool says I am fairly paid?",
@@ -98,107 +98,11 @@
         },
         "searchDataUsage": {
           "question": "What do you do with my search data?",
-          "answer": "Your job title, location, and salary inputs are used only to generate your MCA Score and are never sold to recruiters or employers. See our Privacy Policy for the full details on how search data is stored and used."
+          "answer": "Your job title, location and salary are used to generate your MCA Score, and are kept as an anonymous search record with no name, account or IP address. They are never sold to recruiters or employers. See our Privacy Policy for the full details on how search data is stored and used."
         },
         "negotiationLeverage": {
           "question": "How can I use this data to negotiate my salary?",
           "answer": "Bring your MCA Score breakdown to your next review as evidence. Showing your employer exactly where you sit against live listings and BLS benchmarks reframes the conversation around market data rather than personal opinion."
-        }
-      }
-    }
-  },
-  "benchmark": {
-    "name": "Benchmark My Role",
-    "search": {
-      "placeholder": "Search FAQs...",
-      "noResults": "No FAQs match your search. Try a different keyword."
-    },
-    "questions": {
-      "section": {
-        "general": {
-          "title": "Market Benchmarking FAQ",
-          "marketValue": {
-            "question": "How is market value determined?",
-            "answer": "Market value is a reflection of real-time supply and demand. Our platform determines this by aggregating over 7,000,000 active job postings alongside federal BLS benchmarks to establish the current 'going rate'."
-          },
-          "dataPillars": {
-            "question": "What data defines the salary range?",
-            "answer": "We calculate ranges using three primary pillars: live job listings (active market demand), official occupational benchmarks, and regional cost-of-labor adjustments. This provides a comprehensive view of the median and distribution curve."
-          },
-          "competitiveOffer": {
-            "question": "What is considered a 'competitive' salary offer?",
-            "answer": "A competitive offer typically aligns with the 50th percentile (median) or higher of active listings. For employers, this ensures high applicant volume; for candidates, it ensures fair compensation relative to the current market."
-          },
-          "benchmarkingFrequency": {
-            "question": "How often should a role be benchmarked?",
-            "answer": "The market is dynamic. Because we analyze live listings, our data reflects economic shifts in real-time. We recommend benchmarking roles quarterly to ensure pay ranges remain aligned with the latest hiring trends."
-          },
-          "employerUtility": {
-            "question": "Can I use this tool to set company compensation bands?",
-            "answer": "Absolutely. Benchmark My Role is designed to help HR teams and hiring managers validate their pay ranges. By checking your intended budget against live data, you ensure your open position is competitive enough to attract top US talent."
-          },
-          "strategicAdvantage": {
-            "question": "Why is objective benchmarking essential?",
-            "answer": "For employers, it prevents talent attrition. For professionals, it provides objective evidence for data-backed negotiations. Transparency reduces friction on both sides of the hiring table, leading to faster, fairer placements."
-          }
-        },
-        "tool": {
-          "title": "Using the Benchmark Tool",
-          "roleSelection": {
-            "question": "How do I select the correct role?",
-            "answer": "Start typing the job function. Our system uses standardized occupational classifications to ensure the data you see is categorized correctly against industry peers, rather than just matching an internal company title."
-          },
-          "uniqueTitles": {
-            "question": "What if I have a unique or hybrid job title?",
-            "answer": "If an exact match isn't available, select the role that represents the core 70% of the responsibilities. Our algorithm cross-references your input against the closest market equivalents to provide a reliable benchmark."
-          },
-          "privacy": {
-            "question": "Is my research anonymous?",
-            "answer": "Yes. Benchmark My Role is a transparency-first platform. You can research market rates without entering personal salary details. Any data provided is anonymized to improve the accuracy of our real-time models."
-          },
-          "gdpr": {
-            "question": "How do you handle data privacy?",
-            "answer": "We adhere to strict data protection standards. We do not sell personal data to third parties. Our purpose is to provide aggregate market insights, and all individual inputs are treated with professional-grade security."
-          },
-          "percentileData": {
-            "question": "How should I interpret the 'Market Leader' (90th percentile) data?",
-            "answer": "For employers, this identifies what is required to headhunt elite talent. For applicants, the 90th percentile represents the rate usually reserved for highly specialized skills or leadership roles in high-competition regions."
-          }
-        },
-        "mca": {
-          "title": "MCA for Recruitment",
-          "recruitmentEdge": {
-            "question": "How does the MCA Score help with talent acquisition?",
-            "answer": "The MCA Score provides an objective third-party metric to justify your compensation bands. Using a data-driven score helps recruiters close candidates faster by proving that an offer is 'Market Leading' based on 7,000,000+ live data points."
-          },
-          "dataTriangulation": {
-            "question": "What are the 'Three Pillars' of the benchmark?",
-            "answer": "We triangulate every role using: 1. Micro Data (Specific peer-to-peer job roles), 2. Macro Data (National economic averages), and 3. Live Data (Real-time demand from 700,000+ active listings). This ensures your offer is grounded in both policy and reality."
-          },
-          "brackets": {
-            "question": "What are the MCA bracket breakdowns?",
-            "answer": "Every benchmark result places the offer into one of five alignment brackets, from 'Action Required' up to 'Market Leader'. See our {link} for a full breakdown of each bracket and what it means for your offer.",
-            "linkText": "MCA Score guide"
-          }
-        },
-        "career": {
-          "title": "Career & Negotiation",
-          "roleReview": {
-            "question": "When should I re-benchmark an open role?",
-            "answer": "Re-run the benchmark any time you're struggling to attract applicants, before extending a counter-offer, or at least once a quarter — live market rates shift faster than most internal pay bands are updated."
-          },
-          "liveMarketData": {
-            "question": "Do you use live job market data?",
-            "answer": "Yes. Alongside official federal BLS benchmarks, we continuously ingest live job listings so every benchmark reflects who's actually hiring right now, not just historical averages."
-          },
-          "searchDataUsage": {
-            "question": "What do you do with my search data?",
-            "answer": "The role, location, and salary figures you enter are used only to generate your benchmark and are never shared with candidates or third parties. See our Privacy Policy for full details."
-          },
-          "negotiationLeverage": {
-            "question": "How can I use this data when extending an offer?",
-            "answer": "Share the MCA breakdown with the candidate as objective evidence your offer is grounded in current market data — it closes negotiations faster than a number with no context behind it."
-          }
         }
       }
     }

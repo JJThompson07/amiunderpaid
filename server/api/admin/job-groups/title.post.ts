@@ -2,6 +2,9 @@
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 export default defineEventHandler(async (event) => {
+  // checked here as well as in server/middleware/admin-guard.ts, so this handler never relies
+  // on the middleware alone
+  await verifyAdmin(event);
   const body = await readBody(event);
   const { country, idCode, newTitle } = body;
 

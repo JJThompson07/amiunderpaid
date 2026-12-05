@@ -6,14 +6,15 @@ export type BenchmarkSummaryRow = {
   year: number;
   period: string;
   count: number;
-  scope: 'National' | 'Regional';
+  scope: 'National' | 'Regional' | 'Occupation × Region';
 };
 
+// ASHE Table 15 (occupation × region) has its own collection and is UK-only
 const COLLECTIONS = [
-  { name: 'salary_benchmarks', scope: 'National' },
-  { name: 'regional_salary_benchmarks', scope: 'Regional' }
+  { name: 'salary_benchmarks', scope: 'National', countries: ['UK', 'USA'] },
+  { name: 'regional_salary_benchmarks', scope: 'Regional', countries: ['UK', 'USA'] },
+  { name: 'uk_regional_occupation_benchmarks', scope: 'Occupation × Region', countries: ['UK'] }
 ] as const;
-const COUNTRIES = ['UK', 'USA'];
 const PERIODS = ['year'];
 const YEARS_BACK = 5;
 
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
 
   const lookups: Promise<BenchmarkSummaryRow>[] = [];
   for (const col of COLLECTIONS) {
-    for (const country of COUNTRIES) {
+    for (const country of col.countries) {
       for (const year of years) {
         for (const period of PERIODS) {
           lookups.push(

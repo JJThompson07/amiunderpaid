@@ -6,23 +6,19 @@
   "close": "Close",
   "the-uk": "the UK",
   "loading": "Loading...",
-  "loading-item": "Loading {item}...",
   "optional": "optional",
   "underpaid": "Underpaid",
   "footer": {
-    "copy": "2026 Am I Underpaid. All rights reserved.",
-    "benchmark": {
-      "copy": "2026 Benchmark My Role. All rights reserved."
-    }
+    "copy": "2026 Am I Underpaid. All rights reserved."
   },
   "cookie": {
     "strong": "We value your privacy.",
-    "message": "We use cookies solely for Google Analytics to understand how visitors interact with our site so we can improve it. You can choose to accept or decline these analytics cookies.",
+    "message": "We'd like to use Google Analytics cookies to understand how visitors use the site so we can improve it. Nothing is tracked unless you accept.",
     "accept": "Accept",
     "decline": "Decline"
   },
   "data": {
-    "disclaimer": "Data based on recent listings from Adzuna. Government benchmarks are based on full-time roles."
+    "disclaimer": "Data based on recent listings from Jooble. Government benchmarks are based on full-time roles."
   },
   "searching": "Searching 7,000,000+ records...",
   "all": "All",
@@ -30,23 +26,15 @@
     "selected": "{count} item selected | {count} items selected",
     "none-found": "No results found matching '{search}'"
   },
-  "logout": "Logout",
   "saved": {
-    "success": "{items} Saved!",
-    "save": "Save",
     "saving": "Saving..."
   },
-  "categories": "Categories",
-  "clear": "Clear",
   "search": "Search",
-  "selected": "Selected",
-  "industries": "Industries",
-  "territories": "Territories",
-  "email": "Email",
-  "uk": "United Kingdom",
-  "usa": "United States",
-  "map": "Map",
-  "list": "List",
   "cancel": "Cancel",
-  "profile": "Profile"
+  "bmr-cta": {
+    "title": "Use this data in your product",
+    "body": "BenchmarkMyRole is our API for employers, recruiters and developers: the same official pay benchmarks behind this site, by role and location.",
+    "detail": "Add take-home pay, regional living costs and live market data to your own tools, with a free plan to start.",
+    "button": "Explore BenchmarkMyRole"
+  }
 }

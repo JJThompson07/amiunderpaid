@@ -202,7 +202,7 @@
 
           <template #provider="{ value }">
             <span class="text-xs text-slate-500 capitalize font-medium">
-              {{ value || 'Adzuna' }}
+              {{ value || '-' }}
             </span>
           </template>
         </AmITable>

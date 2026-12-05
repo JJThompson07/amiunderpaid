@@ -43,21 +43,11 @@ const isOpen = ref(false);
 const override = useDevProviderOverride();
 const { currentCountry } = useRegion();
 
-// Ordered primary-first per region: Reed is UK's primary provider (Adzuna
-// the fallback), Adzuna is USA's primary provider (Jooble the fallback).
-const options = computed(() => {
-  if (currentCountry.value === 'USA') {
-    return [
-      { label: 'Auto', value: 'auto' },
-      { label: 'Adzuna', value: 'adzuna' },
-      { label: 'Jooble', value: 'jooble' }
-    ];
-  }
-
-  return [
-    { label: 'Auto', value: 'auto' },
-    { label: 'Reed', value: 'reed' },
-    { label: 'Adzuna', value: 'adzuna' }
-  ];
-});
+// One live provider per region (Reed for the UK, Jooble for the USA); Auto lets the server pick it
+const options = computed(() => [
+  { label: 'Auto', value: 'auto' },
+  currentCountry.value === 'USA'
+    ? { label: 'Jooble', value: 'jooble' }
+    : { label: 'Reed', value: 'reed' }
+]);
 </script>

@@ -2,15 +2,13 @@
   "heading": "Privacy Policy",
   "updated": "Last updated: {date}",
   "name": "Am I Underpaid?",
-  "benchmark": {
-    "name": "Benchmark My Role"
-  },
   "collection": {
-    "heading": "1. Data Collection & Usage",
+    "heading": "1. What We Collect",
     "body": {
-      "1": "We prioritize your privacy. \"{name}\" does not require you to create an account or provide personal identification to use our salary benchmarking tools.",
-      "2": "The salary information and job titles you enter into our calculator are processed to provide you with a comparison against our database. We do not store your specific entry linked to your personal identity.",
-      "3": "We use Google Analytics to anonymously track website usage and improve our services. This data is aggregated and cannot be used to identify you personally."
+      "1": "\"{name}\" does not ask you to create an account or give your name to use its salary tools.",
+      "2": "Each salary search is kept as an anonymous record: the job title, country and location, the salary you entered (if any), your filters, the results we showed and the date. The record holds no name, account, IP address or cookie id, so it cannot be linked back to you. We use these records to improve our job-title matching and data coverage, and we never sell them.",
+      "3": "If you accept analytics, we also count visits per day by city and country (no IP address is kept), and Google Analytics records how the site is used. If you decline, neither happens.",
+      "4": "If you sign up for the BenchmarkMyRole API, see section 5 for what your account keeps."
     }
   },
   "sources": {
@@ -22,21 +20,69 @@
         "ons": "ONS (Office for National Statistics):",
         "2": "{bls} Used for USA job titles and salary benchmarks.",
         "bls": "BLS (Bureau of Labor Statistics):",
-        "3": "{adzuna} Used for real-time job listing data.",
-        "adzuna": "Adzuna Intelligence:"
+        "3": "{reed} Used for real-time UK job listings. We send only the job title and location searched, never your IP address or other personal data.",
+        "reed": "Reed:",
+        "4": "{jooble} Used for real-time USA job listings. We send only the job title and location searched, never your IP address or other personal data.",
+        "jooble": "Jooble:"
+      }
+    }
+  },
+  "processors": {
+    "heading": "3. Who Processes Data for Us",
+    "desc": "These services process data on our behalf to run the sites:",
+    "list": {
+      "firebase": {
+        "name": "Google Cloud and Firebase:",
+        "desc": "store the anonymous search records, visit counts and developer accounts, and handle sign-in."
+      },
+      "vercel": {
+        "name": "Vercel:",
+        "desc": "hosts both sites. Like any web host, it receives your IP address with each request, and gives us your approximate city and country for the visit count."
+      },
+      "analytics": {
+        "name": "Google Analytics:",
+        "desc": "measures how the sites are used, only if you accept analytics."
+      },
+      "algolia": {
+        "name": "Algolia:",
+        "desc": "powers the job-title suggestions as you type, and indexes the anonymous search records for our own analysis."
+      },
+      "providers": {
+        "name": "Reed and Jooble:",
+        "desc": "receive the job title and location searched, as described in section 2."
+      },
+      "stripe": {
+        "name": "Stripe:",
+        "desc": "takes payments for paid API plans. We never see or store your card details."
+      },
+      "resend": {
+        "name": "Resend:",
+        "desc": "sends developer account emails, such as invoices and plan changes."
+      },
+      "upstash": {
+        "name": "Upstash:",
+        "desc": "holds API usage counts, and IP addresses for about a minute to limit how often a request can be made."
       }
     }
   },
   "cookies": {
-    "heading": "3. Cookies & Consent",
+    "heading": "4. Cookies & Browser Storage",
     "body": {
-      "1": "We use cookies solely for Google Analytics to understand how visitors interact with our site.",
-      "2": "When you first visit our website, you are asked to accept or decline these analytics cookies. If you accept, a small file (cookie) is stored in your browser for up to one year to remember your preference and enable analytics tracking. If you decline, your visit will not be tracked.",
-      "3": "You can clear your cookies or change your preferences at any time through your web browser settings."
+      "1": "When you first visit, we ask whether you accept analytics. Until you accept, Google Analytics is not loaded: no analytics cookies are set, no analytics requests are made and your visit is not counted.",
+      "2": "If you accept, Google Analytics sets its cookies (named _ga and _ga_<id>, kept for up to two years), and we keep a small note in your browser's storage of the last day your visit was counted, so it is counted once a day.",
+      "3": "Either way, a cookie named analytics_consent remembers your choice for one year. To change your choice, clear this site's cookies in your browser and you will be asked again.",
+      "4": "Some features store what you choose in your browser, because you asked them to: your student loan plan and pension percentage and type on the living costs breakdown, a note that you dismissed an offer (cleared when you close the tab), and, if you sign in, your sign-in session. These are not used for tracking."
+    }
+  },
+  "developers": {
+    "heading": "5. BenchmarkMyRole API Accounts",
+    "body": {
+      "1": "This policy also covers benchmarkmyrole.com. If you create a developer account there, we keep your email address, your plan, your API usage counts and your billing records, and a one-way fingerprint of each API key (never the key itself).",
+      "2": "Payments are handled by Stripe and account emails are sent by Resend (see section 3). We keep no log of your requests: the job titles, locations and salaries you send are used to answer them, and are not stored against your account. Market data fetched to answer a request is cached by job title and location and shared by everyone, as it is on our own sites."
     }
   },
   "affiliate": {
-    "heading": "4. Affiliate Disclosure",
+    "heading": "6. Affiliate Disclosure",
     "body": {
       "1": "This website contains affiliate links. If you click on a link for a third-party service (such as CV writing services or negotiation courses) and make a purchase, we may earn a commission at no extra cost to you.",
       "2": "We believe the only way to successfully progress in your career is to invest in yourself, and we only recommend services that provide genuine value to our users. We carefully vet all affiliate partners to ensure they meet our standards for quality and relevance to career development."

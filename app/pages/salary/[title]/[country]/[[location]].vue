@@ -22,7 +22,7 @@
     </div>
 
     <LazySectionNoData
-      v-if="!pending && !adzunaLoading && !hasGovernmentData && !hasJobsData"
+      v-if="!pending && !marketLoading && !hasGovernmentData && !hasJobsData"
       :title="displayTitle"
       :location="location"
       :country="country"
@@ -50,52 +50,42 @@
           :user-salary="userSalary"
           :currency-symbol="currencySymbol"
           :matched-title="matchedTitle"
-          :location="location" />
+          :location="location"
+          :regional-basis="regionalBasis" />
       </div>
 
-      <!-- 3. Take Action / Basic Recruiters Grid -->
-      <div v-if="hasRecruiters" class="flex flex-col gap-4 mt-2 w-full">
-        <div class="px-1">
-          <h3 class="text-xl md:text-2xl text-slate-900 font-bold">
-            {{ $t('recruiter.search-results.action-title', 'Take action now') }}
-          </h3>
-          <p class="text-slate-500 mt-1">
-            {{ recruiterSectionTitle }}
-          </p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <AmIRecruiterButton
-            v-for="card in recruiterCards"
-            :key="card.recruiterId"
-            :card="card"
-            :location="location || country"
-            @click="openRecruiterModal" />
-        </div>
-      </div>
-
-      <!-- 4. Market Data (Adzuna distribution + Government benchmark) -->
-      <div class="flex flex-col md:flex-row gap-6 w-full">
-        <div v-if="hasJobsData" class="flex flex-col flex-1 min-w-0 gap-3 adzuna-section">
-          <LazySectionAdzunaComparison
+      <!-- 4. Market Data (live listings distribution + Government benchmark). From md up the cards
+           sit on one grid whose five rows (header, info, figures, verdict, footer) each card
+           shares through subgrid, so the two variance boxes line up whatever the live card shows
+           above its figures. -->
+      <div
+        class="flex flex-col gap-6 w-full md:grid md:grid-flow-col md:auto-cols-fr md:grid-rows-[auto_auto_auto_auto_1fr] md:gap-y-0">
+        <div
+          v-if="hasJobsData"
+          class="flex flex-col flex-1 min-w-0 gap-3 market-section md:row-span-5 md:grid md:grid-rows-subgrid">
+          <LazySectionMarketComparison
             class="flex-1"
             :buckets="histogramBuckets"
             :histogram-range="histogramRange"
             :histogram-max-count="histogramMaxCount"
             :histogram-total-count="histogramTotalCount"
-            :is-underpaid="isUnderpaidAdzuna(userSalary)"
+            :is-underpaid="isUnderpaidMarket(userSalary)"
             :currency-symbol="currencySymbol"
             :average-salary="meanSalary"
             :current-salary="userSalary"
-            :loading="adzunaLoading"
+            :loading="marketLoading"
             :country="country"
             :location="location"
             :display-title="displayTitle"
-            :jobs-count="jobsCount" />
+            :jobs-count="jobsCount"
+            :percentiles="livePercentiles"
+            :sample-size="liveSampleSize"
+            :live-basis="liveBasis" />
         </div>
 
         <div
           v-if="hasGovernmentData && !showUserSelection"
-          class="flex flex-col flex-1 min-w-0 gap-3 government-section relative">
+          class="flex flex-col flex-1 min-w-0 gap-3 government-section relative md:row-span-5 md:grid md:grid-rows-subgrid">
           <LazySectionGovernmentComparison
             class="overflow-hidden flex-1"
             :is-fallback="!hasJobsData"
@@ -118,10 +108,10 @@
 
         <div
           v-if="(hasJobsData && !hasGovernmentData && !resolving && !pending) || showUserSelection"
-          class="flex flex-col flex-1 min-w-0 gap-3 relative">
+          class="flex flex-col flex-1 min-w-0 gap-3 relative md:row-span-5">
           <LazySectionGovernmentUserSelection
             class="flex-1 w-full"
-            :adzuna-category="adzunaCategory"
+            :industry="industry"
             :country="country"
             :can-cancel="hasGovernmentData"
             @select="handleAmbiguitySelect"
@@ -129,29 +119,24 @@
         </div>
       </div>
 
+      <!-- 4b. Living costs: UK pages with a location only (openspec amiunderpaid-seo-funnel) -->
+      <SectionLivingCostsSection
+        v-if="country === 'UK' && location && economics"
+        :economics="economics"
+        :location="location"
+        :user-salary="userSalary" />
+
       <!-- 5. Job Listings (With AmICarousel Restored!) -->
       <div v-if="jobListings.length" class="w-full flex flex-col gap-3 min-w-0">
         <h3 class="relative text-xl md:text-2xl text-slate-900 font-bold sm:whitespace-nowrap px-1">
           <a
-            :href="
-              dataProvider === 'reed'
-                ? 'https://www.reed.co.uk'
-                : dataProvider === 'jooble'
-                  ? 'https://jooble.org'
-                  : $t(`sections.jobs.href.${country.toLowerCase()}`)
-            "
+            :href="PROVIDER_ATTRIBUTION[dataProvider].href"
             target="_blank"
             rel="noopener noreferrer"
             class="text-primary-500 hover:text-primary-700 transition-colors duration-500 ease-in-out"
             >{{ $t('sections.jobs.jobs') }}</a
           >
-          {{
-            dataProvider === 'reed'
-              ? $t('sections.jobs.by-reed')
-              : dataProvider === 'jooble'
-                ? $t('sections.jobs.by-jooble')
-                : $t('sections.jobs.by-adzuna')
-          }}
+          {{ $t(PROVIDER_ATTRIBUTION[dataProvider].labelKey) }}
         </h3>
 
         <span class="text-slate-500 text-2xs uppercase">
@@ -168,24 +153,11 @@
               :market-average="marketAverage"
               :currency-symbol="currencySymbol" />
             <SectionJoobleJobListing
-              v-else-if="dataProvider === 'jooble'"
+              v-else
               :listing="listing"
               :user-salary="userSalary"
               :market-average="marketAverage"
               :currency-symbol="currencySymbol" />
-            <AmICardRole
-              v-else
-              :title="listing.title"
-              :company="listing.company.display_name"
-              :contract="listing.contract_type"
-              :schedule="listing.contract_time"
-              :location="listing.location.display_name"
-              :salary-min="listing.salary_min"
-              :salary-max="listing.salary_max"
-              :user-salary="userSalary"
-              :market-average="marketAverage"
-              :currency-symbol="currencySymbol"
-              :url="listing.redirect_url" />
           </div>
         </AmICarousel>
 
@@ -198,8 +170,8 @@
         </div>
       </div>
 
-      <!-- 6. Action / Negotiation (Hidden if recruiter exists) -->
-      <div v-if="!hasRecruiters" class="flex flex-col gap-6 w-full mt-4">
+      <!-- 6. Action / Negotiation -->
+      <div class="flex flex-col gap-6 w-full mt-4">
         <LazySectionNegotiation
           v-show="hasGovernmentData || hasJobsData"
           :title="displayTitle"
@@ -222,43 +194,9 @@
       </div>
     </div>
 
-    <!-- Recruiter Lead Contact Modal -->
-    <div
-      v-if="showRecruiterModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-      @click.self="showRecruiterModal = false">
-      <div class="w-full max-w-md animate-in zoom-in-95 duration-200">
-        <AmICardLeadContact
-          v-if="selectedRecruiter"
-          :title="selectedRecruiter.title ?? undefined"
-          :content="selectedRecruiter.categoryContent || selectedRecruiter.content || undefined"
-          :brand-bg-colour="selectedRecruiter.brandBgColour"
-          :brand-text-colour="selectedRecruiter.brandTextColour"
-          :logo-url="selectedRecruiter.logoUrl ?? undefined"
-          :agency-name="selectedRecruiter.agencyName ?? undefined"
-          :button-text="selectedRecruiter.buttonText"
-          :location="location || country"
-          :recruiter-id="selectedRecruiter.recruiterId"
-          :searched-role="searchTitle"
-          show-close
-          @close="showRecruiterModal = false" />
-      </div>
-    </div>
-
     <ClientOnly>
-      <AmILoader v-if="pending || adzunaLoading" :message="$t('common.searching')" />
+      <AmILoader v-if="pending || marketLoading" :message="$t('common.searching')" />
     </ClientOnly>
-
-    <!-- Exclusive Recruiter Floating Button -->
-    <div
-      v-if="hasRecruiters && recruiterCards[0]?.isExclusive"
-      class="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-8 fade-in duration-500">
-      <AmILeadFloatingButton
-        :text="getFloatingButtonText(recruiterCards[0])"
-        :bg-colour="recruiterCards[0].brandBgColour"
-        :text-colour="recruiterCards[0].brandTextColour"
-        @click="openRecruiterModal(recruiterCards[0])" />
-    </div>
 
     <!-- Delayed lead affiliate offer (once per session; see useAffiliateOfferToast) -->
     <ToastAffiliateOffer
@@ -273,19 +211,19 @@
 </template>
 
 <script setup lang="ts">
+import { countryOrigin } from '~~/shared/utils/hostRouting';
+import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { Info } from 'lucide-vue-next';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { calculateSalaryVerdict } from '~~/shared/utils/verdict';
-import type { RecruiterCard } from '~~/shared/utils/types';
 
-const { $siteBrand } = useNuxtApp();
 const route = useRoute();
 const { t } = useI18n();
 
 // 🚀 Inject the Engine
 const {
   pending,
-  adzunaLoading,
+  marketLoading,
   resolving,
   showUserSelection,
   userSalary,
@@ -299,7 +237,7 @@ const {
   matchedTitle,
   matchedLocation,
   marketDataYear,
-  adzunaCategory,
+  industry,
   hasGovernmentData,
   hasJobsData,
   mcaScore,
@@ -308,6 +246,11 @@ const {
   marketAverage,
   marketLow,
   marketHigh,
+  regionalBasis,
+  livePercentiles,
+  liveSampleSize,
+  liveBasis,
+  economics,
   jobListings,
   histogramBuckets,
   histogramRange,
@@ -317,50 +260,8 @@ const {
   jobsCount,
   dataProvider,
   handleAmbiguitySelect,
-  isUnderpaidAdzuna
-} = await useLocationEngine('salary');
-
-const { recruiterCards } = await useRecruiterCards(
-  location,
-  matchedLocation,
-  adzunaCategory,
-  country,
-  'salary'
-);
-
-// 👇 New logic to completely hide distractions if a recruiter exists!
-const hasRecruiters = computed(() => {
-  return recruiterCards.value && recruiterCards.value.length > 0;
-});
-
-const recruiterSectionTitle = computed(() => {
-  if (recruiterCards.value?.[0]?.isExclusive) {
-    const cat = adzunaCategory.value || 'your industry';
-    const loc = location.value || country.value || 'your region';
-    return t('recruiter.search-results.exclusive-subtitle', { category: cat, location: loc });
-  }
-  return t('recruiter.search-results.basic-subtitle', 'Speak to an expert to improve your MCA');
-});
-
-const getFloatingButtonText = (card: RecruiterCard): string => {
-  const base = card.buttonText || 'Contact Us';
-  const incentive = route.path.includes('/benchmark') ? 'candidates' : 'roles';
-  const loc = location.value || country.value || 'their location';
-
-  return base
-    .replace(/{location}/gi, loc)
-    .replace(/{agency}/gi, card.agencyName || 'our agency')
-    .replace(/{incentive}/gi, incentive);
-};
-
-// Modal State Logic
-const showRecruiterModal = ref(false);
-const selectedRecruiter = ref<RecruiterCard | null>(null);
-
-const openRecruiterModal = (card: RecruiterCard): void => {
-  selectedRecruiter.value = card;
-  showRecruiterModal.value = true;
-};
+  isUnderpaidMarket
+} = await useLocationEngine();
 
 // A new results page is a new page view: reset which affiliate cards count as seen. This runs
 // in setup, before SectionNegotiation registers its cards, so it can't wipe this page's views.
@@ -381,9 +282,8 @@ const {
   country,
   verdict: affiliateVerdict,
   isSettled: () =>
-    !pending.value && !adzunaLoading.value && !resolving.value && !showUserSelection.value,
-  hasResults: () => hasGovernmentData.value || hasJobsData.value,
-  hasRecruiters: () => Boolean(hasRecruiters.value)
+    !pending.value && !marketLoading.value && !resolving.value && !showUserSelection.value,
+  hasResults: () => hasGovernmentData.value || hasJobsData.value
 });
 
 onMounted(() => {
@@ -401,9 +301,9 @@ const currentSearchId = useState<string>('currentSearchId');
 const { updateSearchLog } = useUserLogging();
 
 watch(
-  [pending, adzunaLoading, currentSearchId],
+  [pending, marketLoading, currentSearchId],
   () => {
-    if (pending.value || adzunaLoading.value) {
+    if (pending.value || marketLoading.value) {
       return;
     }
     if (!currentSearchId.value) {
@@ -433,7 +333,9 @@ watch(
 );
 
 // ** SEO **
-const url = useRequestURL();
+// Absolute URLs come from the route's country, not the request host: ISR renders are host-blind
+// (they baked `http://localhost` into cached og:image/JSON-LD before this)
+const siteOrigin = countryOrigin(String(route.params.country), import.meta.dev);
 
 useSeoMeta({
   title: () => {
@@ -460,12 +362,12 @@ useSeoMeta({
     const locStr = location.value || country.value;
     return t('meta.location.ogDescription', { displayTitle: displayTitle.value, locStr });
   },
-  ogImage: `${url.origin}/${$siteBrand}-og.png`,
+  ogImage: `${siteOrigin}/amiunderpaid-og.png`,
   twitterCard: 'summary',
   robots: () => {
     if (
       !resolving.value &&
-      !adzunaLoading.value &&
+      !marketLoading.value &&
       !hasGovernmentData.value &&
       !hasJobsData.value
     ) {
@@ -484,24 +386,24 @@ useHead({
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: url.origin },
+            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: siteOrigin },
             {
               '@type': 'ListItem',
               position: 2,
               name: t('meta.location.header.title', { displayTitle: displayTitle.value }),
-              item: `${url.origin}${route.path}`
+              item: `${siteOrigin}${route.path}`
             },
             {
               '@type': 'ListItem',
               position: 3,
               name: displayTitle.value,
-              item: `${url.origin}/salary/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/salary/${route.params.title}/${route.params.country}`
             },
             {
               '@type': 'ListItem',
               position: 4,
               name: country.value,
-              item: `${url.origin}/salary/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/salary/${route.params.title}/${route.params.country}`
             },
             ...(location.value
               ? [
@@ -509,7 +411,7 @@ useHead({
                     '@type': 'ListItem',
                     position: 5,
                     name: location.value,
-                    item: `${url.origin}/salary/${route.params.title}/${route.params.country}/${route.params.location}`
+                    item: `${siteOrigin}/salary/${route.params.title}/${route.params.country}/${route.params.location}`
                   }
                 ]
               : [])

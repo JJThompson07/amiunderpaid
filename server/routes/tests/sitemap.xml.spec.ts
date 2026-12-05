@@ -40,9 +40,7 @@ describe('sitemap.xml', () => {
     const jobsQuery = makeChainableQuery(jobsDocs);
     const industryQuery = makeChainableQuery(industryDocs);
     useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) =>
-        name === 'adzuna_industry_trends' ? industryQuery : jobsQuery
-      )
+      collection: vi.fn((name: string) => (name === 'industry_trends' ? industryQuery : jobsQuery))
     });
   };
 
@@ -59,15 +57,27 @@ describe('sitemap.xml', () => {
     );
   });
 
+  type TrendDoc = { categoryTag: string; country?: string };
+  const trendDoc = (categoryTag: string, country?: string): { data: () => TrendDoc } => ({
+    data: (): TrendDoc => ({ categoryTag, country })
+  });
+
+  it.each([
+    ['https://www.amiunderpaid.co.uk', true],
+    ['https://www.amiunderpaid.com', false],
+    ['http://localhost:3000', false]
+  ])('lists the UK-only /explorer on %s: %s', async (origin, listed) => {
+    getRequestURLMock.mockReturnValue({ origin });
+    mockDb([], []);
+
+    const xml = await sitemapHandler({} as unknown as H3Event);
+
+    expect(xml.includes(`<loc>${origin}/explorer</loc>`)).toBe(listed);
+  });
+
   it('scopes industry trend routes to gb on the UK amiunderpaid domain and dedupes tags', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
-    mockDb(
-      [],
-      [
-        { data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) },
-        { data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) }
-      ]
-    );
+    mockDb([], [trendDoc('it-jobs', 'gb'), trendDoc('it-jobs', 'gb')]);
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
@@ -79,38 +89,32 @@ describe('sitemap.xml', () => {
 
   it('scopes industry trend routes to us on the US amiunderpaid domain', async () => {
     getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.com' });
-    mockDb([], [{ data: (): { categoryTag: string } => ({ categoryTag: 'sales-jobs' }) }]);
+    mockDb([], [trendDoc('retail-jobs', 'us')]);
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
     expect(xml).toContain(
-      '<loc>https://www.amiunderpaid.com/insights/industry-trends/sales-jobs</loc>'
+      '<loc>https://www.amiunderpaid.com/insights/industry-trends/retail-jobs</loc>'
     );
   });
 
-  it('includes categories from every country on the benchmark domain', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
+  it('lists only industries in the country taxonomy', async () => {
+    getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.com' });
+    // a dropped Adzuna tag, a UK-only industry on a US doc, a doc with no tag or country
     mockDb(
       [],
       [
-        { data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) },
-        { data: (): { categoryTag: string } => ({ categoryTag: 'admin-jobs' }) }
+        trendDoc('sales-jobs', 'us'),
+        trendDoc('property-jobs', 'us'),
+        trendDoc('', 'us'),
+        trendDoc('it-jobs')
       ]
     );
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
-    expect(xml).toContain('/insights/industry-trends/it-jobs');
-    expect(xml).toContain('/insights/industry-trends/admin-jobs');
-  });
-
-  it('skips industry trend docs with no categoryTag', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
-    mockDb([], [{ data: (): { categoryTag: string } => ({ categoryTag: '' }) }]);
-
-    const xml = await sitemapHandler({} as unknown as H3Event);
-
-    expect(xml).not.toContain('/insights/industry-trends/undefined');
+    expect(xml).not.toMatch(/industry-trends\/(sales-jobs|property-jobs|it-jobs|undefined)/);
+    expect(xml).not.toContain('/insights/industry-trends/</loc>');
     expect(xml).toContain('/insights/industry-trends</loc>');
   });
 
@@ -155,9 +159,7 @@ describe('sitemap.xml', () => {
     const jobsQuery = makeChainableQuery(jobsDocs);
     const industryQuery = makeChainableQuery([]);
     useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) =>
-        name === 'adzuna_industry_trends' ? industryQuery : jobsQuery
-      )
+      collection: vi.fn((name: string) => (name === 'industry_trends' ? industryQuery : jobsQuery))
     });
 
     const xml = await sitemapHandler({} as unknown as H3Event);
@@ -171,26 +173,12 @@ describe('sitemap.xml', () => {
     const jobsQuery = makeChainableQuery([]);
     const industryQuery = makeChainableQuery([]);
     useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) =>
-        name === 'adzuna_industry_trends' ? industryQuery : jobsQuery
-      )
+      collection: vi.fn((name: string) => (name === 'industry_trends' ? industryQuery : jobsQuery))
     });
 
     await sitemapHandler({} as unknown as H3Event);
 
     expect(jobsQuery.where).not.toHaveBeenCalled();
-  });
-
-  it('uses the /benchmark route prefix and does not scope jobs by country on the benchmark domain', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
-    mockDb(
-      [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'UK' }) }],
-      []
-    );
-
-    const xml = await sitemapHandler({} as unknown as H3Event);
-
-    expect(xml).toContain('<loc>https://www.benchmarkmyrole.com/benchmark/nurse/UK</loc>');
   });
 
   it('includes the /jobs landing page as a static route', async () => {
@@ -236,15 +224,35 @@ describe('sitemap.xml', () => {
     expect(xml).toContain('<loc>https://www.amiunderpaid.co.uk/jobs/nurse/UK</loc>');
   });
 
-  it('indexes /jobs/... routes on the benchmark domain, unlike the brand-exclusive /benchmark routes', async () => {
-    getRequestURLMock.mockReturnValue({ origin: 'https://www.benchmarkmyrole.com' });
+  it('lists the public developer pages on benchmarkmyrole, without reading Firestore', async () => {
+    getRequestURLMock.mockReturnValue({
+      origin: 'https://www.benchmarkmyrole.com',
+      host: 'www.benchmarkmyrole.com'
+    });
     mockDb(
       [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'USA' }) }],
+      [{ data: (): { categoryTag: string } => ({ categoryTag: 'it-jobs' }) }]
+    );
+
+    const xml = await sitemapHandler({} as unknown as H3Event);
+
+    expect(xml.match(/<loc>/g)).toHaveLength(3);
+    for (const path of ['/', '/docs', '/pricing']) {
+      expect(xml).toContain(`<loc>https://www.benchmarkmyrole.com${path}</loc>`);
+    }
+    expect(xml).not.toContain('/playground');
+    expect(useAdminFirestoreMock).not.toHaveBeenCalled();
+  });
+
+  it('never lists /benchmark URLs on amiunderpaid', async () => {
+    getRequestURLMock.mockReturnValue({ origin: 'https://www.amiunderpaid.co.uk' });
+    mockDb(
+      [{ data: (): { title: string; country: string } => ({ title: 'Nurse', country: 'UK' }) }],
       []
     );
 
     const xml = await sitemapHandler({} as unknown as H3Event);
 
-    expect(xml).toContain('<loc>https://www.benchmarkmyrole.com/jobs/nurse/USA</loc>');
+    expect(xml).not.toContain('/benchmark');
   });
 });

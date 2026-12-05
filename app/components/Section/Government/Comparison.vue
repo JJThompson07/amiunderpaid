@@ -53,7 +53,7 @@
           :diff-percent="diffPercent"
           :is-underpaid="isUnderpaid" />
         <AmIButton
-          class="w-max text-2xs shadow-md ml-auto"
+          class="block w-max text-2xs shadow-md ml-auto"
           :title="$t('buttons.not-best-match')"
           bg-colour="bg-amber-600"
           text-colour="text-white"

@@ -49,9 +49,6 @@ describe('AFFILIATE_PARTNERS', () => {
   });
 
   it('keeps each partner referral id on its url', () => {
-    expect(AFFILIATE_PARTNERS['salary-negotiator'].url).toBe(
-      'https://thesalarynegotiator.com/courses?ref=ndlknjh'
-    );
     expect(AFFILIATE_PARTNERS['purple-cv'].url).toBe(
       'https://purplecv.co.uk/cv-writing?wpam_id=1293'
     );
@@ -69,19 +66,20 @@ describe('getAffiliateUrl', () => {
 });
 
 describe('getOrderedAffiliateOffers', () => {
-  it.each(['underpaid', 'unknown'] as const)(
-    'leads UK %s users with Salary Negotiator',
-    (verdict) => {
-      expect(slugs('UK', verdict)).toEqual(['salary-negotiator', 'purple-cv', 'cv-library']);
-    }
-  );
-
-  it.each(['fair', 'overpaid'] as const)('leads UK %s users with PurpleCV', (verdict) => {
-    expect(slugs('UK', verdict)).toEqual(['purple-cv', 'salary-negotiator', 'cv-library']);
+  it.each(['underpaid', 'unknown'] as const)('leads UK %s users with CV-Library', (verdict) => {
+    expect(slugs('UK', verdict)).toEqual(['cv-library', 'purple-cv']);
   });
 
-  it.each(VERDICTS)('only offers Salary Negotiator to %s US users', (verdict) => {
-    expect(slugs('USA', verdict)).toEqual(['salary-negotiator']);
+  it.each(['fair', 'overpaid'] as const)('leads UK %s users with PurpleCV', (verdict) => {
+    expect(slugs('UK', verdict)).toEqual(['purple-cv', 'cv-library']);
+  });
+
+  it.each(VERDICTS)('offers %s US users no partner', (verdict) => {
+    expect(slugs('USA', verdict)).toEqual([]);
+  });
+
+  it('no longer lists The Salary Negotiator, whose programme has ended', () => {
+    expect(Object.keys(AFFILIATE_PARTNERS)).not.toContain('salary-negotiator');
   });
 
   it('offers nothing for an unsupported country', () => {
@@ -90,40 +88,40 @@ describe('getOrderedAffiliateOffers', () => {
 
   it('does not reorder the shared registry', () => {
     getOrderedAffiliateOffers('UK', 'fair');
-    expect(AFFILIATE_OFFERS.map((offer) => offer.slug)).toEqual([
-      'salary-negotiator',
-      'purple-cv',
-      'cv-library'
-    ]);
+    expect(AFFILIATE_OFFERS.map((offer) => offer.slug)).toEqual(['cv-library', 'purple-cv']);
   });
 });
 
 describe('getLeadAffiliateOffer', () => {
   it('returns the first ordered offer', () => {
     expect(getLeadAffiliateOffer('UK', 'overpaid')?.slug).toBe('purple-cv');
-    expect(getLeadAffiliateOffer('USA', 'overpaid')?.slug).toBe('salary-negotiator');
+    expect(getLeadAffiliateOffer('UK', 'underpaid')?.slug).toBe('cv-library');
   });
 
   it('returns null when no offer serves the country', () => {
     expect(getLeadAffiliateOffer('FR', 'underpaid')).toBeNull();
+    expect(getLeadAffiliateOffer('USA', 'underpaid')).toBeNull();
   });
 });
 
 describe('affiliate copy coverage', () => {
   describe.each(Object.keys(LOCALES) as (keyof typeof LOCALES)[])('%s', (locale) => {
-    it.each(COUNTRIES.flatMap((country) => VERDICTS.map((verdict) => [country, verdict] as const)))(
-      'has toast copy for the %s %s lead offer',
-      (country, verdict) => {
-        const lead = getLeadAffiliateOffer(country, verdict);
-        expect(lead).not.toBeNull();
+    // every (country, verdict) with a lead offer; the US has none since The Salary Negotiator
+    // left, which the getOrderedAffiliateOffers tests pin down
+    it.each(
+      COUNTRIES.flatMap((country) => VERDICTS.map((verdict) => [country, verdict] as const)).filter(
+        ([country, verdict]) => getLeadAffiliateOffer(country, verdict) !== null
+      )
+    )('has toast copy for the %s %s lead offer', (country, verdict) => {
+      const lead = getLeadAffiliateOffer(country, verdict);
+      expect(lead).not.toBeNull();
 
-        const keys = getAffiliateToastCopyKeys(lead!.slug, verdict);
-        expect(translate(locale, keys.title)).toEqual(expect.any(String));
-        expect(translate(locale, keys.message)).toEqual(expect.any(String));
-        expect(translate(locale, keys.cta)).toEqual(expect.any(String));
-        expect(translate(locale, 'toast.affiliate.sponsored')).toEqual(expect.any(String));
-      }
-    );
+      const keys = getAffiliateToastCopyKeys(lead!.slug, verdict);
+      expect(translate(locale, keys.title)).toEqual(expect.any(String));
+      expect(translate(locale, keys.message)).toEqual(expect.any(String));
+      expect(translate(locale, keys.cta)).toEqual(expect.any(String));
+      expect(translate(locale, 'toast.affiliate.sponsored')).toEqual(expect.any(String));
+    });
 
     it.each(AFFILIATE_OFFERS.map((offer) => [offer.slug, offer] as const))(
       'has grid card copy for %s',

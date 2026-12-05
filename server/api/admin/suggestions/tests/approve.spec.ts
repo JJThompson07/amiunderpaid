@@ -4,6 +4,8 @@ import type { H3Error, H3Event } from 'h3';
 type ApproveHandler = (event: H3Event) => Promise<{ success: boolean }>;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => new Error(err.message));
 vi.stubGlobal('getHeader', () => 'Bearer admin-token');
 
@@ -44,6 +46,11 @@ describe('admin suggestions/approve endpoint', () => {
     mockGroupSet.mockResolvedValue(undefined);
     mockSuggestionUpdate.mockResolvedValue(undefined);
     mockFetch.mockResolvedValue({ success: true });
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('merges the suggested title into the UK job group and marks it approved', async () => {

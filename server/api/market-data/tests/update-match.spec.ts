@@ -15,7 +15,8 @@ const mockDoc = vi.fn(() => ({ update: mockUpdate }));
 const mockWhere = vi.fn(() => ({ where: mockWhere, get: mockGet }));
 const mockCollection = vi.fn(() => ({ where: mockWhere, doc: mockDoc, add: mockAdd }));
 vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: vi.fn(() => ({ collection: mockCollection }))
+  getFirestore: vi.fn(() => ({ collection: mockCollection })),
+  FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
 }));
 
 describe('market-data update-match endpoint', () => {
@@ -61,9 +62,24 @@ describe('market-data update-match endpoint', () => {
         target_group_name: 'Software Engineers',
         country: 'UK',
         count: 1,
-        status: 'pending'
+        status: 'pending',
+        // an automatic match from the results page (is_automatic unset/true)
+        source: 'site'
       })
     );
+  });
+
+  it("records a user's ambiguity selection as source 'user'", async () => {
+    mockReadBody.mockResolvedValue({
+      title: 'Engineer',
+      gov_id_code: 'soc_123',
+      country: 'UK',
+      is_automatic: false
+    });
+
+    await handler({} as unknown as H3Event);
+
+    expect(mockAdd).toHaveBeenCalledWith(expect.objectContaining({ source: 'user' }));
   });
 
   it('maps US-style country aliases to USA', async () => {
@@ -90,7 +106,8 @@ describe('market-data update-match endpoint', () => {
 
     expect(res).toEqual({ success: true });
     expect(mockDoc).toHaveBeenCalledWith('existing_1');
-    expect(mockUpdate).toHaveBeenCalledWith({ count: 5 });
+    // atomic; a doc from before `source` existed already reads as 'site'
+    expect(mockUpdate).toHaveBeenCalledWith({ count: { increment: 1 } });
     expect(mockAdd).not.toHaveBeenCalled();
   });
 

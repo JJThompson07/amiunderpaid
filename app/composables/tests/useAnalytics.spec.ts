@@ -37,12 +37,11 @@ describe('useAnalytics', () => {
   it('tracks search when consent is granted', () => {
     const { trackSearch } = useAnalytics();
     mockCookieValue = 'granted';
-    trackSearch('Developer', 'UK', 'London', '50000');
+    trackSearch('Developer', 'UK', 'London');
     expect(mockGtag).toHaveBeenCalledWith('event', 'search', {
       job_title: 'Developer',
       country: 'UK',
       location: 'London',
-      current_salary: '50000',
       schedule: 'full-time',
       contract: 'permanent',
       brand: 'TestBrand'
@@ -52,7 +51,7 @@ describe('useAnalytics', () => {
   it('does not track search when consent is missing', () => {
     const { trackSearch } = useAnalytics();
     mockCookieValue = null;
-    trackSearch('Developer', 'UK', 'London', '50000');
+    trackSearch('Developer', 'UK', 'London');
     expect(mockGtag).not.toHaveBeenCalled();
   });
 

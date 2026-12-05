@@ -1,7 +1,7 @@
 <template>
   <ModalGeneric
     :model-value="modelValue"
-    title="Reset Password"
+    :title="$t('account.forgot-password.title')"
     @update:model-value="$emit('update:modelValue', $event)">
     <div class="p-6">
       <p class="text-sm text-slate-500 mb-6">
@@ -10,8 +10,8 @@
 
       <AmIInputGeneric
         v-model="resetEmail"
-        label="Email Address"
-        placeholder="you@agency.com"
+        :label="$t('account.forgot-password.email-label')"
+        :placeholder="$t('account.forgot-password.email-placeholder')"
         :icon="Mail"
         @keyup.enter="submitPasswordReset" />
     </div>
@@ -26,16 +26,16 @@
         </button>
 
         <AmIButton
-          title="Send Reset Link"
+          :title="$t('account.forgot-password.action.send-link')"
           :loading="resetLoading"
           class="py-2! px-5! text-sm shadow-none"
           @click="submitPasswordReset">
-          <div class="flex items-center gap-2">
+          <span class="flex items-center gap-2">
             <span
               v-if="resetLoading"
               class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             <span>{{ $t('account.forgot-password.action.send-link') }}</span>
-          </div>
+          </span>
         </AmIButton>
       </div>
     </template>
@@ -61,7 +61,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
 }>();
 
-const { resetPassword } = useRecruiterAuth();
+const { resetPassword } = useAuth();
 const { showToast } = useSystemToast();
 const { t } = useI18n();
 

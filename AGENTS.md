@@ -1,6 +1,6 @@
 # Agent Instructions
 
-You are an autonomous AI coding agent operating in the Am I Underpaid & Benchmark My Role repository. This file is shared context for every AI agent working in this repo — imported automatically into Claude Code's `CLAUDE.md` via `@AGENTS.md`, and read directly by Antigravity and any other AGENTS.md-compatible tool.
+You are an autonomous AI coding agent operating in the Am I Underpaid & Benchmark My Role repository (amiunderpaid is the consumer UI; benchmarkmyrole.com is the developer/API site). This file is shared context for every AI agent working in this repo — imported automatically into Claude Code's `CLAUDE.md` via `@AGENTS.md`, and read directly by Antigravity and any other AGENTS.md-compatible tool.
 
 ## 1. Two-Agent Workflow: Who Does What
 
@@ -21,7 +21,7 @@ Either agent can cross into the other's lane when explicitly asked — Claude ca
 - **The Golden Rule:** NEVER use `useFirebaseAuth()?.currentUser` for UI reactivity. Always use `useCurrentUser()`.
 - **The Security Rule:** NEVER read secrets via `process.env` or `config.public` in server handlers. ALL credentials MUST be accessed exclusively via Nuxt's private `runtimeConfig` (e.g. `config.myApiKey`). Any new secret MUST also be registered in `nuxt.config.ts` `runtimeConfig` before use.
 - **The Error Message Rule:** Server error messages returned to the client MUST be opaque. NEVER include provider names, country codes, or internal routing details in `statusMessage`. Use `503` for downstream provider failures and `500` for server misconfigurations.
-- **The Dev-Gate Rule:** Any feature that only exists for local development (e.g. provider overrides, debug toggles) MUST be gated behind `process.dev` (server) and `import.meta.dev` (client). Zero dev-only surface area in production.
+- **The Dev-Gate Rule:** Any feature that only exists for local development (e.g. provider overrides, debug toggles) MUST be gated behind `import.meta.dev`, on the server and the client (not `process.dev`, see `CODE_STANDARDS.md` §9.5). Zero dev-only surface area in production.
 - **The Verify-Before-Recommending Rule:** Before proposing or implementing anything irreversible (data deletion/migration), anything that changes silent-failure to loud-failure behavior, or anything that depends on infrastructure specifics (hosting platform, trusted proxy headers, deployed env vars), verify the real current state first instead of assuming it. See `CODE_STANDARDS.md` §10. This repo's Playwright/e2e suite uses mocked endpoints — never propose pointing it at live endpoints without explicit, current instruction.
 
 ## 3. OpenSpec Workflow

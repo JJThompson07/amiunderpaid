@@ -1,6 +1,6 @@
 # Codebase Standards & Guidelines
 
-You are an AI assistant helping to build a dual-tenant, server-side rendered (SSR) platform (AmIUnderpaid & BenchmarkMyRole). Please strictly adhere to the following architecture, tech stack, and conventions.
+You are an AI assistant helping to build a server-side rendered (SSR) platform served from one Nuxt app on three domains: amiunderpaid (`.co.uk` for UK content, `.com` for USA content) is the consumer UI, and benchmarkmyrole.com is the developer/API site. Which host serves which path is decided at the edge by `shared/utils/hostRouting.ts`. Please strictly adhere to the following architecture, tech stack, and conventions.
 
 ## 1. Core Tech Stack
 
@@ -18,8 +18,10 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
 
 - **Script Setup:** Always use `<script setup lang="ts">`. Never use the Options API.
 - **Auto-Imports:** Rely on Nuxt's auto-import functionality. Do not manually import Vue composables (`ref`, `computed`, `watch`) or Nuxt composables (`useRouter`, `MapsTo`) unless explicitly required. Do not manually import components from the `~/components` directory.
-- **Composables:** Encapsulate reusable business logic inside the `~/composables/` directory (e.g., `useRecruiterAuth()`, `useSystemToast()`).
+- **Composables:** Encapsulate reusable business logic inside the `~/composables/` directory (e.g., `useDeveloperAccount()`, `useSystemToast()`).
 - **State Management:** Use Nuxt `useState()` for global reactive state. Do not use Pinia or Vuex.
+- **Cached routes are host-blind:** On routes cached via `swr`/`isr` route rules (e.g. `/salary/**`), never derive output from the request host (`useRequestURL()`, `$siteBrand`, host-based locale). Vercel ISR renders don't see the real host, so whatever the first render produced is served on every domain (the 2026-11-11 bug: UK result pages carried a `.com` canonical and `lang="en-US"`). Derive it from route params instead, or decide it at the edge in `shared/utils/hostRouting.ts`. A cached page that serves one fixed country but has no `country` param (e.g. the UK-only `/explorer`) declares it with `definePageMeta({ country: 'uk' })`. The locale middleware (`app/middleware/domain-routing.global.ts`) and the canonical in `app/layouts/default.vue` read it the same way they read the param. Host-dependent rendering is allowed only on uncached routes, with a comment saying why (e.g. `app/pages/index.vue`'s developer landing). Don't use Vercel Build Output `dest` rewrites to reach a Nitro-rendered page either: the function receives the original URL and 404s.
+- **Cached routes are query-blind too:** an ISR render ignores the query string, so the cached HTML for `/salary/…?compare=41000` is the same page every visitor gets (checked in production 2026-11-12 and 2026-12-01). Anything derived from a query param, above all the visitor's own salary (`?compare`), must render only after hydration: compute it on the client and wrap it in `<ClientOnly>`, and keep server-rendered figures a function of the path alone. See `app/components/Section/LivingCosts/` (role-median figures in SSR, the visitor's own figures in `<ClientOnly>`) and the MCA score.
 
 ## 3. The Golden Rule of Firebase & Vuefire
 
@@ -34,7 +36,7 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
 - **Global / Generic Components:** All reusable base UI components are prefixed with `AmI` (e.g., `AmIButton`, `AmITable`, `AmIInputGeneric`).
 - **Modals & Toasts:** Modals are prefixed with `Modal` (e.g., `ModalForgotPassword.vue`). Toasts are prefixed with `Toast` (e.g., `ToastGeneric.vue`, `ToastNotification.vue`).
 - **Props & Emits:** Use explicit `defineProps` and `defineEmits`. Type complex props using `PropType` from `vue`.
-- **Multi-Tenancy:** When UI needs to change based on the current site, use `const { $siteBrand } = useNuxtApp()`.
+- **Multi-Tenancy:** Consumer pages and components never branch on the brand: there is only one consumer site. `$siteBrand` (from `useNuxtApp()`) survives only as a tag: the `<html>` theme class and the brand field on analytics and user-logging events. The benchmarkmyrole developer site has its own layout (`app/layouts/developer.vue`).
 
 ## 5. Styling (Tailwind CSS)
 
@@ -61,6 +63,10 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
   const decodedToken = await getAuth().verifyIdToken(token);
   const userId = decodedToken.uid;
   ```
+- **Admin routes:** every handler under `~/server/api/admin/` calls `await verifyAdmin(event)` itself, first, even though `server/middleware/admin-guard.ts` also gates the prefix. One gap in the middleware must not expose every handler behind it (codebase audit C1, 2026-12-03: `/api/%61dmin/grant-admin` skipped the guard and granted admin with no login). Never hand-roll the check with `verifyIdToken`: that proves a login, not the admin claim. `server/api/admin/tests/handlers-verify-admin.spec.ts` enforces this for every file in the directory.
+- **Middleware that gates by path matches the decoded path.** Nitro's router decodes the path before it picks a handler, but `getRequestURL(event).pathname` is still percent-encoded, so `/api/%61dmin/…` reaches `/api/admin/…` while failing a `startsWith('/api/admin/')` check. Match on `routedPathname(event)` (`server/utils/routedPath.ts`), which decodes, collapses repeated slashes, and refuses a malformed escape with a 400, and test the gate with an encoded path. `admin-guard.ts`, `rate-limit.ts` and `api-host.ts` do. Global middleware runs on every request, so it must not 400 a stray `%` outside the paths it gates, or one bad link breaks the whole site: match first on `routedPathname(event, { strict: false })`, which decodes what it can and keeps a malformed escape as it is. A gate that only shapes the response (`rate-limit.ts`, `api-host.ts`) stops there. A gate that guards something (`admin-guard.ts`) decodes strictly once the path could fall under its prefix, and refuses a malformed escape there rather than guess.
+- **Cron routes:** scheduled jobs live in `~/server/api/cron/` (outside `/api/admin/`, which `admin-guard.ts` gates on a Firebase admin session that Vercel Cron doesn't have) and call `verifyCronSecret(event)` from `server/utils/cronAuth.ts` first. It does the timing-safe `CRON_SECRET` bearer comparison: 500 when the secret is unset, 401 otherwise. Don't hand-roll the comparison. Register the schedule in `vercel.json` `crons`.
+- **Dataset collections:** each imported source table gets its own Firestore collection (e.g. `uk_regional_occupation_benchmarks` for ASHE Table 15). Never mix two source tables in one collection that only a field tells apart, because every delete, count and query then has to work around the other table. Doc ids are deterministic, built from codes rather than display names, and include the data year (e.g. `uk-<region GSS>-<SOC>-<year>-year`). That way a new year's upload adds docs, re-uploading a year (provisional → revised) overwrites them in place, and each year can be deleted on its own. A new collection is `allow read, write: if false` in `firestore.rules` unless a client genuinely reads it, with a rules test.
 
 ## 8. Unit Testing
 
@@ -69,6 +75,7 @@ You are an AI assistant helping to build a dual-tenant, server-side rendered (SS
 - **Execution:** All changes MUST pass the test suite (`pnpm vitest run`) before being committed or archived.
 - **Location:** Tests should be located in a `tests/` directory adjacent to the file being tested (e.g., `~/shared/utils/tests/math.spec.ts`).
 - **Reusable `AmI/**` components with real logic:** A base component under `app/components/AmI/**` that carries genuine logic (state derivation, clamping, formatting — not a thin presentational wrapper) gets a unit test under an adjacent `tests/` dir too, same convention as composables/server utils (e.g. `app/components/AmI/Input/tests/RangeSlider.spec.ts`). Use `@vue/test-utils` (`mount`), and stub Nuxt's auto-imported composables/Vue Composition API globals the component references (`ref`, `computed`, `useI18n`, etc.) via `vi.stubGlobal`, mirroring the pattern already used to test composables (see `app/composables/tests/useIndustryTrends.spec.ts`) — there is no Nuxt-aware test environment configured in `vitest.config.ts`, so these are not auto-injected under plain Vitest the way they are inside the real app. Note: `vitest.config.ts`'s `coverage.include` glob does not currently cover `app/components/**` at all, so the 80%-per-file threshold below does not mechanically enforce this convention yet — write the test anyway; do not expand `coverage.include` to a blanket `app/components/**` as a side effect of a single new component, since that would retroactively demand coverage from every pre-existing, currently-untested component in the repo (a separate, much larger change).
+- **Files a `scripts/` script imports use relative imports.** Scripts run under plain `pnpm tsx`, which doesn't resolve Nuxt's `~~`/`~` aliases, but Vitest does, so an aliased import anywhere in a script's import chain passes every unit test and fails only when the script is run for real (caught in `api-billing-calendar-month`: `server/utils/api/billing.ts` gained a `~~/shared/utils/…` import and broke `scripts/stripe-setup-api-billing.ts`, which the live rollout runs). Import `shared/` from `server/` with a relative path in those files, and keep a test that walks the script's imports for aliases (see the "runs under plain tsx" test in `scripts/tests/stripe-setup-api-billing.spec.ts`).
 - **Composables with watchers:** when a composable under test creates `watch`/`computed` effects outside a component, run each instance inside an `effectScope()` and `stop()` it in the test's teardown, the way a real unmount would. Otherwise watchers from one test stay live and react to the next test's `beforeEach` resets, leaking state between tests (e.g. writing `sessionStorage`). See `app/composables/tests/useAffiliateOfferToast.spec.ts`.
 - **Coverage threshold vs. static lookup-table data:** `vitest.config.ts` enforces 80% coverage on all four metrics per file. For files that are purely static lookup tables (e.g. `utils/locations/uk.ts`/`usa.ts`, each territory entry expressed as its own `MAP[id] || DEFAULT` fallback), the fallback side of every entry's branch is only reachable for an id that doesn't exist in the map — not a meaningful behavior to unit test. Add such files to `coverage.exclude` (see the existing `shared/utils/market-data.ts`/`utils/seedData.ts` entries) rather than writing tests against nonexistent IDs to satisfy the threshold. This does not apply to composables or logic-bearing files with genuinely untested `if`/`else` branches — those must be tested, not excluded.
 
@@ -112,7 +119,7 @@ runtimeConfig: {
 
 Server error messages returned to the client **MUST NOT** reveal:
 
-- Provider or vendor names (e.g. `'Adzuna'`, `'Reed'`)
+- Provider or vendor names (e.g. `'Reed'`, `'Jooble'`)
 - Country routing logic (e.g. `for ${countryCode}`)
 - Internal infrastructure topology
 
@@ -123,7 +130,7 @@ throw createError({ statusCode: 503, statusMessage: 'Market data temporarily una
 // ❌ FORBIDDEN — leaks internal architecture
 throw createError({
   statusCode: 500,
-  statusMessage: `Failed to fetch Adzuna jobs for ${countryCode}`
+  statusMessage: `Failed to fetch Reed jobs for ${countryCode}`
 });
 ```
 
@@ -141,16 +148,37 @@ Use `503 Service Unavailable` (not `500`) when the failure is caused by a downst
 
 ### 9.5 Dev-Only Features
 
-Features that exist only for local development **MUST** be gated behind both:
-
-- `process.dev` on the server side (Nitro handlers)
-- `import.meta.dev` on the client side (Vue components / composables)
+Features that exist only for local development **MUST** be gated behind `import.meta.dev`, on the server (Nitro handlers and utilities) as well as the client (Vue components and composables). Both builds replace it with a literal `false` in production, so the gated code is dropped. Don't use `process.dev`: it is the deprecated Nuxt 2 spelling, and no code in this repo uses it. A gate that e2e also needs combines the two explicitly, e.g. `import.meta.dev || process.env.E2E === 'true'` in `server/utils/reed.ts`.
 
 This guarantees zero surface area in production builds.
 
 ### 9.6 Credentials in Third-Party Error Messages
 
-Some third-party API clients (e.g. `ofetch`/`$fetch`) embed the full request URL — including any credentials sent as query params, since that's how some providers like Adzuna accept them — in the message of a thrown error. Never let that raw error message flow unredacted into anywhere it could persist or be forwarded: `console.error`/log output, outbound alert emails, admin-endpoint HTTP responses, or Firestore documents. Strip credential-shaped query params (e.g. `app_id`, `app_key`, `api_key`, `token`) before storing or surfacing the message, the same way `redactAdzunaCredentials` does in `server/utils/industryTrendsSync.ts`. This is distinct from §9.3's opaque-client-error rule — §9.3 is about not naming providers/countries in a message that was already going to be generic; this is about a literal secret value appearing verbatim in a caught error's `.message`.
+Some third-party API clients (e.g. `ofetch`/`$fetch`) embed the full request URL — including any credential sent as a query param (BLS's `registrationkey`) or a path segment (Jooble's `https://jooble.org/api/<key>`) — in the message of a thrown error. Never let that raw error message flow unredacted into anywhere it could persist or be forwarded: `console.error`/log output, outbound alert emails, admin-endpoint HTTP responses, or Firestore documents. Pass the message through `redactCredentials` in `shared/utils/sanitize.ts` before storing or surfacing it; it strips credential-shaped query params (`app_id`, `app_key`, `api_key`, `apikey`, `key`, `registrationkey`, `token`), Jooble's key path segment, and a key a provider echoes back in its own error text (BLS answers a bad key with `The key:<key> provided by the User is invalid`). Extend it there when a new provider takes or echoes its key some other way, and keep one copy: don't write a local redaction helper beside it. This is distinct from §9.3's opaque-client-error rule — §9.3 is about not naming providers/countries in a message that was already going to be generic; this is about a literal secret value appearing verbatim in a caught error's `.message`.
+
+### 9.7 Public API Handlers and API Keys
+
+The BenchmarkMyRole API (`api.benchmarkmyrole.com/v1/*`) is the one surface where callers authenticate with an API key rather than a Firebase token.
+
+- **Every handler under `server/routes/v1/` MUST be wrapped in `withApi`** (`server/utils/api/auth.ts`), e.g. `export default withApi(benchmarkHandler)`. `withApi` does key authentication, the per-key rate limit, the free-plan quota, usage metering and the `{ data, meta }` / `{ error }` envelope; a bare `defineEventHandler` there would be an unauthenticated, unmetered endpoint. Put the handler logic in `server/utils/api/handlers/` so the developer playground can run it through `runAsAccount` too. `server/routes/tests/openapi.json.spec.ts` fails when a `v1` route and `public/benchmarkmyrole-openapi.json` disagree, so a new route needs its OpenAPI operation in the same change.
+- **API keys and the `Authorization` header MUST never be logged or persisted unhashed.** Store only the HMAC-SHA256 hash keyed with `API_KEY_PEPPER` (`hashKey` in `server/utils/api/keys.ts`), and keep a masked form for display. The full key is returned exactly once, in the create-key response, and the portal drops it from memory when its modal closes. Never put a key or the raw header in `console.*` output, error messages, Firestore, Redis or alert emails.
+
+### 9.8 Analytics and Browser Storage Wait for Consent
+
+The cookie banner's `analytics_consent` cookie is the only switch for tracking (codebase audit C2, 2026-12-03: gtag.js loaded and sent page views on every visit, and the visit counter wrote `localStorage` and posted, whatever the visitor chose).
+
+- **Nothing tracks before `analytics_consent === 'granted'`:** no analytics script, no analytics event, no visit count, and no browser-storage write made for analytics. `nuxt-gtag` runs with `initMode: 'manual'`, and `useAnalyticsConsent()` (`app/composables/useAnalyticsConsent.ts`) is the one place that starts it. New tracking goes through `useAnalytics().trackEvent` or checks `useAnalyticsConsent().granted`; never call `gtag()` or `initialize()` directly.
+- **Events carry no salary and no query string.** Send `to.path`, never `to.fullPath` (`?compare=` holds the visitor's salary), and build event params field by field rather than spreading an object. GA reports every hit against `page_location`, which defaults to the full URL, so keep `send_page_view: false` in the `gtag` config and let `useAnalyticsConsent()` set a path-only `page_location` and send the page view.
+- Storage a visitor's own action asks for (a remembered choice, a dismissed offer, a sign-in session) needs no consent, but the privacy policy lists it. So does any new processor or anything new kept about a visitor.
+- `e2e/consent.spec.ts` fails if any Google tag, Google Analytics or `/api/analytics/session` request happens before the banner is answered or after Decline, on either site.
+
+### 9.9 Reed Data Stays on the Website
+
+Reed's terms of use allow its data only in the amiunderpaid website's own job and search results.
+
+- **The public API never uses Reed.** `/v1/benchmark` (and the developer playground, which runs the same handler) passes `includeLive: false` to the engine, and there is no setting to change that.
+- **A website endpoint that serves Reed-derived data, or the benchmark the paid API sells, calls `requireSiteRequest(event)` first** (`server/utils/siteRequest.ts`). Today: `/api/engine/benchmark`, `/api/market-data/jobs` and `/api/market-data/salary`. It lets through the browser's same-origin calls (`Sec-Fetch-Site`, or a same-host `Referer` for browsers without it) and the server render's own calls, which send a per-process token from `useSiteFetchHeaders()`. Everything else gets an opaque 403. A page that calls one of these endpoints passes `headers: useSiteFetchHeaders()` to its `$fetch`, or its server render is refused.
+- This stops casual scripts, not someone who fakes the headers. Visitors aren't rate-limited beyond it, by decision (2026-12-05, `BACKLOG.md`): the shared Reed caps in `server/utils/providerQuota.ts` are the only guard on the budget.
 
 ## 10. Verification Before Recommending
 
@@ -161,6 +189,7 @@ This applies in particular to:
 - **Irreversible or destructive actions** — deleting a Firestore collection, dropping a document, force-pushing, discarding data. Prefer a reversible intermediate step (leave old data in place unread for a burn-in period, dry-run against an export/emulator, diff before/after) over doing the irreversible thing in the same change that also does the fix.
 - **Behavior that changes silent-failure to loud-failure (or vice versa)** — e.g. turning a fallback default into a thrown error. Before flipping this, verify the production data/config that the new code path will run against is actually in the state you're assuming (query the real document, don't infer from the schema).
 - **Infrastructure-specific assumptions** — trusted proxy headers, hosting platform behavior (Vercel vs. Netlify vs. Cloudflare Pages), deployed environment variables. Confirm the actual deployed target and its real behavior before writing code that depends on it; don't infer it from what the README says is "supported."
+- **Local development data** — `pnpm dev` runs against the Firebase emulators under the `demo-amiunderpaid` project (DEV.md, "Local data"), so manual testing, syncs and seeding happen there, not in production. Use `pnpm dev:live` only when the task is about production data, and say so. A script that writes Firestore refuses any target that isn't the intended one: an emulator loader checks for the emulator host and a `demo-` project before its first write (`scripts/emulator-seed.ts`), and a script that's meant to change production has a read-only dry run and an explicit flag for the write (`scripts/purge-adzuna-data.ts --execute`).
 - **Test strategy changes** — this repository's Playwright/e2e suite uses **mocked** endpoints, not live ones. Do not propose or implement a change that points e2e tests at live/production endpoints without explicit, current instruction to do so. The same applies to analytics: CI runs e2e against a production build (`pnpm preview`), where `import.meta.dev` is false and `nuxt-gtag` points at the live GA property, so an e2e test must never grant analytics consent. Answer the cookie banner with **Decline** (it still resolves the banner) and block `google-analytics.com`/`googletagmanager.com` with `page.route()` — see `e2e/affiliate-toast.spec.ts`.
 
 When a proposal touches any of the above, its `tasks.md` MUST include an explicit verification/pre-flight task (confirm the real state) before the risky task, not just the risky task itself.

@@ -81,20 +81,6 @@ The system SHALL explicitly deny access to all collections not explicitly grante
 - **WHEN** a client attempts to read `search_history` directly
 - **THEN** Firestore denies the request
 
-### Requirement: territory_category_owners access control
-
-The system SHALL allow authenticated users to read `territory_category_owners` documents and SHALL deny all client-side writes; only server-side code (the Stripe webhook and cancellation endpoint, both using the Admin SDK) may write.
-
-#### Scenario: Authenticated recruiter reads territory locks
-
-- **WHEN** an authenticated user queries the `territory_category_owners` collection
-- **THEN** Firestore allows the read
-
-#### Scenario: Client attempts to write a territory lock directly
-
-- **WHEN** any client (authenticated or not) attempts to write to a `territory_category_owners` document
-- **THEN** Firestore denies the write
-
 ### Requirement: Strict profile field protection
 
 The system SHALL prevent users from updating sensitive fields on their own profile.
@@ -123,3 +109,12 @@ The system SHALL automatically deploy `firestore.rules` to the live Firebase pro
 
 - **WHEN** changes are opened in a non-main pull request, or any verification suite fails
 - **THEN** the CI/CD pipeline does not execute Firestore rules deployment
+
+### Requirement: Retired recruiter collections are server-only
+
+`territory_category_owners`, `leads` and `recruiter_contact_settings` MUST deny all client reads and writes while their data is retained for the burn-in period.
+
+#### Scenario: Client reads a retired collection
+
+- **WHEN** an authenticated client queries `territory_category_owners`
+- **THEN** Firestore denies the read

@@ -26,19 +26,12 @@
         "pay-cut": "Pay Cut",
         "pay-rise": "Pay Rise"
       }
-    },
-    "benchmarkmyrole": {
-      "compare": {
-        "no-change": "Competitive",
-        "pay-cut": "Lower",
-        "pay-rise": "Higher"
-      }
     }
   },
   "value-prop": {
     "live-listings": {
       "title": "Live Listings",
-      "body": "Search real, current vacancies pulled directly from Adzuna and Jooble."
+      "body": "Search real, current vacancies pulled directly from Jooble."
     },
     "dual-tier": {
       "title": "Exact & Similar Roles",

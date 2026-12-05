@@ -49,8 +49,7 @@ const page = {
   country: ref('UK'),
   verdict: ref<SalaryVerdict>('underpaid'),
   isSettled: ref(true),
-  hasResults: ref(true),
-  hasRecruiters: ref(false)
+  hasResults: ref(true)
 };
 
 // each instance runs in its own effect scope, stopped on unmount like a real component,
@@ -96,7 +95,6 @@ describe('useAffiliateOfferToast', () => {
     page.verdict.value = 'underpaid';
     page.isSettled.value = true;
     page.hasResults.value = true;
-    page.hasRecruiters.value = false;
   });
 
   afterEach(() => {
@@ -112,14 +110,14 @@ describe('useAffiliateOfferToast', () => {
 
     await elapse(1);
     expect(toast.isVisible.value).toBe(true);
-    expect(toast.offer.value?.slug).toBe('salary-negotiator');
+    expect(toast.offer.value?.slug).toBe('cv-library');
     expect(toast.copyKeys.value).toEqual({
-      title: 'toast.affiliate.salary-negotiator.underpaid.title',
-      message: 'toast.affiliate.salary-negotiator.underpaid.message',
-      cta: 'toast.affiliate.salary-negotiator.cta'
+      title: 'toast.affiliate.cv-library.underpaid.title',
+      message: 'toast.affiliate.cv-library.underpaid.message',
+      cta: 'toast.affiliate.cv-library.cta'
     });
     expect(mockTrackAffiliateImpression).toHaveBeenCalledWith({
-      partner: 'salary-negotiator',
+      partner: 'cv-library',
       placement: 'toast',
       country: 'UK',
       verdict: 'underpaid'
@@ -171,18 +169,12 @@ describe('useAffiliateOfferToast', () => {
     expect(mockTrackAffiliateImpression).not.toHaveBeenCalled();
   });
 
-  it('never shows when a recruiter covers the search', async () => {
-    page.hasRecruiters.value = true;
+  it.each(['FR', 'USA'])('never shows when no offer serves %s', async (country) => {
+    page.country.value = country;
     const toast = mountToast();
     await elapse();
     expect(toast.isVisible.value).toBe(false);
-  });
-
-  it('never shows when no offer serves the country', async () => {
-    page.country.value = 'FR';
-    const toast = mountToast();
-    await elapse();
-    expect(toast.isVisible.value).toBe(false);
+    expect(mockTrackAffiliateImpression).not.toHaveBeenCalled();
   });
 
   it('waits for the cookie banner to be answered before starting the delay', async () => {
@@ -224,7 +216,7 @@ describe('useAffiliateOfferToast', () => {
   });
 
   it('does not show if the lead card was already seen in the grid', async () => {
-    seenInGrid.value = ['salary-negotiator:negotiation-grid'];
+    seenInGrid.value = ['cv-library:negotiation-grid'];
     const toast = mountToast();
     await elapse();
     expect(toast.isVisible.value).toBe(false);
@@ -284,7 +276,7 @@ describe('useAffiliateOfferToast', () => {
     toast.onCtaClick();
 
     expect(mockTrackAffiliateClick).toHaveBeenCalledWith({
-      partner: 'salary-negotiator',
+      partner: 'cv-library',
       placement: 'toast',
       country: 'UK',
       verdict: 'underpaid'
@@ -298,7 +290,7 @@ describe('useAffiliateOfferToast', () => {
     toast.onDismiss();
 
     expect(mockTrackAffiliateDismiss).toHaveBeenCalledWith({
-      partner: 'salary-negotiator',
+      partner: 'cv-library',
       placement: 'toast',
       country: 'UK',
       verdict: 'underpaid'

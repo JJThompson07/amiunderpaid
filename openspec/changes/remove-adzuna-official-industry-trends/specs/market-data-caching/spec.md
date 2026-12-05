@@ -2,21 +2,21 @@
 
 ### Requirement: Fallback-provider results expire independently of the primary provider
 
-The market-data endpoints (`server/api/market-data/jobs.ts`, `server/api/market-data/salary.ts`) SHALL cache responses with listings from the regional primary provider (Reed for UK, Careerjet for USA) for `config.liveCachePrimaryTtlDays` days (default 7). Responses from the fallback provider (Jooble for USA) and zero-listing responses SHALL be cached for `config.liveCacheFallbackTtlHours` hours (default 24). Both values are server `runtimeConfig`; no per-category TTL is read from Firestore.
+The market-data endpoints (`server/api/market-data/jobs.ts`, `server/api/market-data/salary.ts`) SHALL cache responses with listings from the regional provider (Reed for UK, Jooble for USA) for `config.liveCachePrimaryTtlDays` days (default 7). Zero-listing responses SHALL be cached for `config.liveCacheFallbackTtlHours` hours (default 24). Both values are server `runtimeConfig`; no per-category TTL is read from Firestore.
 
 #### Scenario: Adzuna serves the request
 
 - **WHEN** a market-data request would previously have been served by Adzuna
-- **THEN** no Adzuna call is made; the request is served by the regional primary provider, and a document with listings from that provider gets `expiresAt` = now + `config.liveCachePrimaryTtlDays` days (default 7).
+- **THEN** no Adzuna call is made; the request is served by the regional provider, and a document with listings from that provider gets `expiresAt` = now + `config.liveCachePrimaryTtlDays` days (default 7).
 
 #### Scenario: A fallback provider serves the request
 
-- **WHEN** a USA market-data request falls back to Jooble, or a primary provider returns zero listings
+- **WHEN** Reed (UK) or Jooble (USA) returns zero listings (there is no longer a separate USA fallback provider: Jooble is the only one)
 - **THEN** the cached document's `expiresAt` is set to now plus `config.liveCacheFallbackTtlHours` hours (default 24).
 
 #### Scenario: salary.ts does not inherit a long cache window from the jobs cache on a fallback response
 
-- **WHEN** `salary.ts` reuses or writes a fallback-provider or zero-listing response
+- **WHEN** `salary.ts` reuses or writes a zero-listing response
 - **THEN** its `expiresAt` is now plus `config.liveCacheFallbackTtlHours` hours, never the primary TTL.
 
 ### Requirement: Cache Key Versioning & Stale Provider Invalidation
@@ -32,7 +32,7 @@ The market-data cache layer SHALL prefix cache keys with `v2-`, use one key form
 
 - **WHEN** a job search request is executed on `/api/market-data/jobs` for a given title, location, country, jobType, contractType, and category
 - **THEN** it SHALL write the result to `market_jobs_cache` with key `${generateCacheKey(title, location, country, category)}-${jobType}-${contractType}`
-- **AND** a subsequent `/api/market-data/salary` request for the same parameters SHALL reuse `{ histogram, mean, count, provider }` from that document for any active provider (`reed`, `careerjet`, or `jooble`) without an upstream request.
+- **AND** a subsequent `/api/market-data/salary` request for the same parameters SHALL reuse `{ histogram, mean, count, provider }` from that document for either active provider (`reed` or `jooble`) without an upstream request.
 
 #### Scenario: Full result retention in jobs cache
 

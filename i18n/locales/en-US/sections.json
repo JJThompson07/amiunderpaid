@@ -1,11 +1,14 @@
 {
-  "adzuna": {
+  "market": {
     "title": "Live {country} Market Comparison",
     "results": "Market benchmark based on current live vacancy postings.",
     "live-rate": "Live Market Rate: {currency}{rate}",
     "view-salary-distribution": "View Salary Distribution",
     "salary-distribution": "Salary Distribution",
-    "no-data": "No live data available for this role and location."
+    "no-data": "No live data available for this role and location.",
+    "sample-size": "No salaried listings | Based on {count} salaried listing | Based on {count} salaried listings",
+    "wider-area": "Based on wider-area listings, as there were too few here.",
+    "typical-range": "Middle half of listings: {currency}{low} – {currency}{high}"
   },
   "government": {
     "title": "Government Benchmarks",
@@ -26,6 +29,7 @@
   "gov-user-selection": {
     "title": "No Official Government Data",
     "content": "This is a highly specialized role without a direct government classification. The insights provided are calculated in real-time from active market listings in the {category} sector. To view official benchmarks, please search for the closest government category below:",
+    "content-no-category": "This is a highly specialized role without a direct government classification. The insights provided are calculated in real-time from active market listings. To view official benchmarks, please search for the closest government category below:",
     "search": "Search government categories",
     "search-placeholder": "e.g. Engineering professionals"
   },
@@ -34,13 +38,6 @@
     "custom-email-script": "Your Custom Negotiation Script",
     "copied": "Copied!",
     "copy": "Copy to Clipboard",
-    "salary-negotiator": {
-      "title": "Master Salary Negotiations",
-      "strapline": "Knowing your worth is just the beginning",
-      "body": "We've partnered with {name} to help you secure the compensation you deserve. Learn the exact scripts used by top US executives to maximize their offers.",
-      "name": "The Salary Negotiator",
-      "cta": "View Courses"
-    },
     "purple-cv": {
       "title": "Resume Writing Services",
       "strapline": "A standard template won't land the interview",
@@ -93,13 +90,8 @@
   },
   "jobs": {
     "jobs": "Jobs",
-    "by-adzuna": "By Adzuna",
     "by-reed": "By Reed",
     "by-jooble": "By Jooble",
-    "href": {
-      "uk": "https://www.adzuna.co.uk",
-      "usa": "https://www.adzuna.com"
-    },
     "caption": "See how your role compares against similar roles",
     "tier": {
       "exact": "Exact Matches",
@@ -119,7 +111,7 @@
     },
     "landing": {
       "heading": "Find Your Next Role",
-      "subheading": "Search live US job listings from Adzuna and Jooble in one place.",
+      "subheading": "Search live US job listings from Jooble in one place.",
       "popular": {
         "heading": "Popular Job Searches"
       }

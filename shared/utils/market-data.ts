@@ -6,7 +6,17 @@
  * out of sync on what the API contract looks like.
  */
 
-export type MarketDataProvider = 'adzuna' | 'reed' | 'jooble';
+import type { SalaryPercentiles } from './math';
+
+export type MarketDataProvider = 'reed' | 'jooble';
+
+/** Where each live provider's listings link back to, and the i18n key for its "By …" credit. */
+export const PROVIDER_ATTRIBUTION: Readonly<
+  Record<MarketDataProvider, { href: string; labelKey: string }>
+> = {
+  reed: { href: 'https://www.reed.co.uk', labelKey: 'sections.jobs.by-reed' },
+  jooble: { href: 'https://jooble.org', labelKey: 'sections.jobs.by-jooble' }
+};
 
 export type JobLocation = {
   display_name: string;
@@ -22,7 +32,7 @@ export type JobCompany = {
   display_name: string;
 };
 
-/** A single job listing in the unified schema (normalised from Adzuna or Reed). */
+/** A single job listing in the unified schema (normalised from Reed or Jooble). */
 export type JobListing = {
   id: number;
   title: string;
@@ -48,12 +58,25 @@ export type JobSearchResponse = {
   similarResults?: JobListing[];
   provider: MarketDataProvider;
   histogram?: Record<number, number>;
+  /** p10–p90 of the trimmed salaries behind `mean`; null below 5 salaries or on a legacy cache doc. */
+  percentiles?: SalaryPercentiles | null;
+  /** How many trimmed salaries `mean`, `histogram` and `percentiles` come from. */
+  sampleSize?: number | null;
+  /** True when served from an expired cache entry because the provider quota was low. */
+  stale?: boolean;
 };
 
 /** Response shape for the /api/market-data/salary endpoint. */
 export type SalaryDistributionResponse = {
   histogram: Record<number, number>;
+  /** Mean annual salary of the listings behind the histogram; the engine's live percentile needs it. */
+  mean?: number;
+  /** Number of listings behind the histogram. */
+  count?: number;
   provider: MarketDataProvider;
+  percentiles?: SalaryPercentiles | null;
+  sampleSize?: number | null;
+  stale?: boolean;
 };
 
 /** A single job category entry returned by the categories endpoint. */
@@ -74,7 +97,7 @@ export type IndustryTrendEntry = {
   label: string;
   history: HistoryPoint[];
   /**
-   * Count of distinct adzuna_jobs_cache search variants for this category --
+   * Count of distinct market_jobs_cache search variants for this category --
    * a real-user-driven proxy for lookup popularity, used to pick the default
    * set of industries shown on load. See countCategoryLookups() for what
    * this does and doesn't measure.

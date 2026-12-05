@@ -87,3 +87,12 @@ Pre-flight task 1.6 confirms the exact dataset names and vintage on the Geoporta
   → The `basis` hatch and legend make that explicit.
 - **[Trade-off] Recruiter data is unread but still stored for 30+ days.**
   → It's deliberate, per §10. The follow-up deletion change is scheduled by task 7.3.
+
+## Implementation notes
+
+Places where the build departed from the decisions above. tasks.md has the evidence for each.
+
+- **D2:** redirects use the shared `REDIRECT_STATUS` (302 until the host-routing burn-in ends, then 301 everywhere). Vercel's edge appends the request query to `Location` itself, so the "drop the query" variant isn't possible there. There is no `/admin` index page, so the retired `/admin/recruiters` and `/admin/banding` pages redirect to `/admin/admin-actions`.
+- **D3:** the allowlist also keeps `/api/__session`, which nuxt-vuefire uses to mint the developer portal's session cookie, and `/openapi.json`. The analytics session ping on benchmarkmyrole now gets the redirect and fails silently; that is accepted.
+- **D4:** no LAD roll-up and no `derived` flag. Every GB county and unitary authority has its own Table 7.7a row. Only NI's 11 districts and the Isles of Scilly have no data, and they show as "No regional figure".
+- **D6:** the colour ramp is the theme's `--primary-*` scale rather than `generateColorScale` (CODE_STANDARDS §5 reserves that for colours with no theme scale). Locale and canonical come from `definePageMeta({ country: 'uk' })`, read by the same middleware and layout code that reads `/salary`'s country param.

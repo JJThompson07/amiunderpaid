@@ -8,6 +8,9 @@ type JobTitleRecord = {
 };
 
 export default defineEventHandler(async (event) => {
+  // checked here as well as in server/middleware/admin-guard.ts, so this handler never relies
+  // on the middleware alone
+  await verifyAdmin(event);
   try {
     const body = await readMultipartFormData(event);
     if (!body) {

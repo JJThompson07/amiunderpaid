@@ -46,14 +46,12 @@
 import { HomeIcon } from 'lucide-vue-next';
 import type { RouteLocationNormalizedGeneric } from 'vue-router';
 
-const { $siteBrand } = useNuxtApp();
-
 const props = defineProps<{
   route: RouteLocationNormalizedGeneric;
   displayTitle: string;
   country: string;
   location?: string;
-  /** Overrides the default salary/benchmark base path, e.g. for the /jobs search experience. */
+  /** Overrides the default /salary base path, e.g. for the /jobs search experience. */
   basePath?: string;
 }>();
 
@@ -61,7 +59,7 @@ const urlStart = computed<string>(() => {
   if (props.basePath) {
     return props.basePath;
   }
-  return $siteBrand === 'benchmarkmyrole' ? '/benchmark' : '/salary';
+  return '/salary';
 });
 </script>
 
