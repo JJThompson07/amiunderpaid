@@ -3,10 +3,13 @@
 - [x] 1.1 In `server/utils/api/billing.ts`, add a new subscription's first month to the allowance of a paid plan that ended or lapsed in the same month (`resubscribeAllowance`); with nothing recorded, use that plan's full allowance; a recorded figure below 0 counts as 0.
 - [x] 1.2 Record `lapsedPlan` and `lapsedMonth` when a plan lapses after failed payments.
 - [x] 1.3 Leave a month alone when no plan ended or lapsed in it (a figure the hourly run recorded for a plan cancelled at the previous period end is replaced, as before).
+- [x] 1.4 Base the paid safety ceiling (`checkQuota`) on the month's recorded allowance when it's higher than the level's.
+- [x] 1.5 Record a lapse's month from when the plan stopped (`ended_at`, else the event's time), not its current period end, which Stripe rolls on for an unpaid subscription.
+- [x] 1.6 Clear `lapsedPlan`/`lapsedMonth` with the ended fields once the month's tail is over (`reportUsage.ts`), leaving `lapsedSubscription`.
 
 ## 2. Tests
 
-- [x] 2.1 `server/utils/api/tests/billing.spec.ts`: ended plan with a recorded month; lapsed plan with and without a recorded month; nothing recorded after an end; a plan that ended the month before; a recorded figure below 0; a later event for the new subscription adds nothing; the lapse write records plan and month.
+- [x] 2.1 `server/utils/api/tests/billing.spec.ts`: ended plan with a recorded month; lapsed plan with and without a recorded month; nothing recorded after an end; a plan that ended the month before; a recorded figure below 0; a later event for the new subscription adds nothing; activation by the update ahead of the checkout; both an ended and a lapsed plan in the month; the lapse write records plan and month, including when applied late. `metering.spec.ts`: the ceiling from a higher recorded allowance. `reportUsage.spec.ts`: the lapse fields cleared after the tail.
 
 ## 3. Verification
 

@@ -14,7 +14,9 @@ The earlier fix (#198, a usage baseline recorded when the new subscription start
 ## Impact
 
 - `server/utils/api/billing.ts` (`resubscribeAllowance`, the lapse record) and its tests.
-- `api-metering-billing` spec: a new requirement, "A new subscription adds to the month's allowance".
+- `api-metering-billing` spec: a new requirement, "A new subscription adds to the month's allowance", and "A month's allowance is what was paid for" points to it, since a lapsed plan's carried-over month was never paid for.
+- `server/utils/api/metering.ts`: the paid safety ceiling is based on the month's recorded allowance when that's higher than the level's, so a heavy month on the ended plan doesn't block the new one at once.
+- `server/utils/api/reportUsage.ts`: the lapse fields are cleared after the month's tail, like the ended ones.
 - No change to `reportUsage.ts`: it already reports only the increase over what was reported, so each plan's overage is billed once.
 
 ## Non-goals
