@@ -426,8 +426,7 @@ describe('applyApiBillingEvent', () => {
       });
     });
 
-    it('adds the recorded figure once when a plan both ended and lapsed that month', async () => {
-      // with nothing recorded, the ended plan counts
+    it('counts the larger plan when one ended and another lapsed that month, with nothing recorded', async () => {
       docs.set('api_accounts/u1', {
         plan: 'free',
         subscriptionId: null,
@@ -437,15 +436,11 @@ describe('applyApiBillingEvent', () => {
         lapsedMonth: '2026-12'
       });
       await apply(checkout());
-      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
     });
 
     it.each([
-      [
-        'cancelled',
-        { status: 'canceled' },
-        { endedPlan: 'hobby_5k', endedMonth: '2026-12' }
-      ],
+      ['cancelled', { status: 'canceled' }, { endedPlan: 'hobby_5k', endedMonth: '2026-12' }],
       ['unpaid', { status: 'unpaid' }, { lapsedPlan: 'hobby_5k', lapsedMonth: '2026-12' }]
     ] as const)(
       "records a %s plan's end when the new checkout arrives before that plan's own event",

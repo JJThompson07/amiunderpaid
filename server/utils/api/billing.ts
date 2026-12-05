@@ -208,18 +208,22 @@ const recordedAllowance = (account: AccountData, month: string): number | null =
   return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
 };
 
-// The paid plan that ended or lapsed in `month`, if one did
-const planEndedIn = (account: AccountData, month: string): PlanLevel | null => {
-  for (const [plan, ended] of [
+// The paid plan that ended or lapsed in `month`, if one did; the larger, if both did (each would
+// have recorded its allowance, so with nothing recorded the larger is the closer figure)
+const planEndedIn = (account: AccountData, month: string): PlanLevel | null =>
+  [
     [account.endedPlan, account.endedMonth],
     [account.lapsedPlan, account.lapsedMonth]
-  ]) {
-    if (ended === month && isPlanLevel(plan) && isPaidLevel(plan)) {
-      return plan;
-    }
-  }
-  return null;
-};
+  ]
+    .filter(
+      (pair): pair is [PlanLevel, string] =>
+        pair[1] === month && isPlanLevel(pair[0]) && isPaidLevel(pair[0])
+    )
+    .map(([plan]) => plan)
+    .reduce<PlanLevel | null>(
+      (best, plan) => (best === null || included(plan) > included(best) ? plan : best),
+      null
+    );
 
 /**
  * A new subscription's first month, added to what an earlier plan already paid for in that month.
