@@ -103,8 +103,14 @@ describe('limitByIp', () => {
     expect(event.responseHeaders['Retry-After']).toBe(42);
   });
 
-  it('has the limits from task 5.5, plus one for the Stripe-calling billing endpoints', () => {
-    expect(DEVELOPER_IP_LIMITS).toEqual({ account: 5, keys: 10, playground: 30, billing: 10 });
+  it('has the limits from task 5.5, plus the billing endpoints and the dashboard reads', () => {
+    expect(DEVELOPER_IP_LIMITS).toEqual({
+      account: 5,
+      keys: 10,
+      playground: 30,
+      billing: 10,
+      read: 60
+    });
   });
 });
 
