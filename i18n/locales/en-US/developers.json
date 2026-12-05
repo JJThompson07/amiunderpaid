@@ -24,7 +24,7 @@
   "landing": {
     "badge": "Now available",
     "title": "UK salary benchmarking, as an API",
-    "body": "Match any job title to an official occupation, then get national and regional pay, a market comparison score, take-home pay and local cost of living in one request. Built on ONS data.",
+    "body": "Match any job title to an official occupation, then get national and regional pay, a market comparison score, take-home pay and local cost of living in one request. Built on ONS data. Every figure is official government data, never job-board listings or scraped data. UK only for now, with US coverage coming soon.",
     "cta-primary": "Get a free API key",
     "cta-secondary": "Read the docs",
     "free-note": "500 free requests a month. No card needed.",
@@ -216,8 +216,8 @@
       "body": "Errors share one shape, with a stable code, a message and the request id. Quote the request id when you contact support."
     },
     "attribution": {
-      "title": "Attribution",
-      "body": "The data comes from official sources under the Open Government Licence v3.0. Each response lists its sources in meta.sources: show that attribution wherever you display the data."
+      "title": "Data sources and attribution",
+      "body": "Every figure comes from official government sources (ONS statistics and GOV.UK tax rates) under the Open Government Licence v3.0, never from job-board listings or scraped data. The API covers the UK only for now; US coverage, also from official government data, is coming soon. Each response lists its sources in meta.sources: show that attribution wherever you display the data."
     },
     "operations": "Endpoints",
     "parameters": "Parameters",
