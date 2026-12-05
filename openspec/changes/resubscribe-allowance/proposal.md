@@ -1,0 +1,23 @@
+## Why
+
+Re-subscribing to an API plan in the same month an earlier plan ended billed the earlier plan's usage again. The new subscription's part-month allowance replaced `monthlyAllowance[month]` instead of adding to it, so the hourly report billed the month's whole usage beyond the smaller figure, including requests the earlier plan had already covered, and the new plan could hit its 20× safety ceiling straight away. The spec already said a month's allowance is the sum of what was paid for it; the code didn't do that.
+
+The earlier fix (#198, a usage baseline recorded when the new subscription starts) was reverted: it needed Redis in the webhook, raced the hourly report, and every usage reader had to subtract the baseline.
+
+## What Changes
+
+- A subscription's first month adds to the allowance an earlier paid plan recorded for that month, when that plan ended or lapsed in the same month. With nothing recorded, the ended plan counts at its full allowance (it renewed on the 1st, before the hourly run recorded it).
+- A lapse (a plan ended by failed payments) now records `lapsedPlan` and `lapsedMonth`, as a normal end records `endedPlan` and `endedMonth`.
+- A figure recorded for the month with no plan ending or lapsing in it isn't added: the hourly run records a full month for any account that still looks paid, including one whose period-end cancellation hasn't arrived yet.
+- Decided 2026-12-05: unused allowance from the earlier plan carries over for the rest of the month, even from a plan whose failed month was written off. The alternative (reading the month's usage at the start) is #198's approach.
+
+## Impact
+
+- `server/utils/api/billing.ts` (`resubscribeAllowance`, the lapse record) and its tests.
+- `api-metering-billing` spec: a new requirement, "A new subscription adds to the month's allowance".
+- No change to `reportUsage.ts`: it already reports only the increase over what was reported, so each plan's overage is billed once.
+
+## Non-goals
+
+- Refunds or credits support issues by hand when cancelling. The carried-over allowance doesn't subtract them; support adjusts the month's allowance (BACKLOG).
+- Re-billing a written-off month's overage, and a failed plan's draft final invoice (BACKLOG).
