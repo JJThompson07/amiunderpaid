@@ -373,8 +373,12 @@ describe('applyApiBillingEvent', () => {
       });
       await apply(checkout());
       // 5,000 already paid for + 2,580 for the rest of December, so the 5,000 the first plan
-      // covered aren't billed again as the new plan's overage
-      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
+      // covered aren't billed again as the new plan's overage; the old plan's final report keeps
+      // its own 5,000
+      expect(writes[0]!.data).toMatchObject({
+        monthlyAllowance: { '2026-12': 7580 },
+        endedAllowance: 5000
+      });
     });
 
     it('carries over a written-off plan the same way (decided 2026-12-05)', async () => {
@@ -389,6 +393,8 @@ describe('applyApiBillingEvent', () => {
       });
       await apply(checkout());
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+      // written off, so there's no final report to keep a figure for
+      expect(writes[0]!.data).not.toHaveProperty('endedAllowance');
     });
 
     it("counts a plan that ended this month at its full allowance when the month wasn't recorded yet", async () => {

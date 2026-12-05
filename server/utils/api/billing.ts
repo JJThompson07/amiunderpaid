@@ -188,6 +188,7 @@ type AccountData = {
   endedMonth?: unknown;
   lapsedPlan?: unknown;
   lapsedMonth?: unknown;
+  endedAllowance?: unknown;
 };
 type AllowanceChange = { month: string; value: number };
 
@@ -576,11 +577,28 @@ export const applyApiBillingEvent = async (
           : update.plan && isPaidLevel(update.plan)
             ? update.plan
             : null;
+      const levelChange = levelChangeAllowance(event, data, startedAt);
       const allowance =
-        levelChangeAllowance(event, data, startedAt) ??
+        levelChange ??
         (first && purchased && startedAt !== null
           ? resubscribeAllowance(data, startAllowance(purchased, startedAt))
           : null);
+      // A carry-over raises the month the ended plan's final report would bill against: keep
+      // that plan's own figure for it (reportEnded in reportUsage.ts), or its overage not yet
+      // reported would be absorbed by the new plan's allowance
+      const endedPlanOwn =
+        !levelChange &&
+        allowance &&
+        data.endedMonth === allowance.month &&
+        isPlanLevel(data.endedPlan) &&
+        isPaidLevel(data.endedPlan)
+          ? {
+              endedAllowance: Math.max(
+                0,
+                recordedAllowance(data, allowance.month) ?? included(data.endedPlan)
+              )
+            }
+          : {};
       // `lapsedSubscription` is what the "moved to Free" email checks, so only the subscription
       // that took the account off a paid plan gets one
       const ended =
@@ -601,6 +619,7 @@ export const applyApiBillingEvent = async (
           // it moved to Free
           ...(first ? { lapsedSubscription: null } : {}),
           ...takenOver,
+          ...endedPlanOwn,
           ...ended
         },
         { merge: true }

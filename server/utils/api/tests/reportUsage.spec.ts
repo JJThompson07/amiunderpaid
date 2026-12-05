@@ -524,6 +524,54 @@ describe('reportUsage', () => {
       });
     });
 
+    it("makes a paying account's outstanding final report first, against the ended plan's own figure", async () => {
+      // the old plan's event came late: the hourly run catches up within the hour
+      account('u1', {
+        plan: 'hobby_5k',
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12',
+        endedAllowance: 5_000,
+        monthlyAllowance: { '2026-12': 7_580 }
+      });
+      counters.set('usage:u1:2026-12', 7_000);
+      expect(await run(MID)).toMatchObject({ sent: 1, failures: [] });
+      expect(store.get('api_accounts/u1')).toMatchObject({
+        reportedOverage: { '2026-12': 2000 },
+        endedOverage: { '2026-12': 2000 }
+      });
+      // the next run bills only the new plan's usage beyond 7,580 + 2,000
+      counters.set('usage:u1:2026-12', 9_580);
+      expect(await run(MID)).toMatchObject({ sent: 0 });
+      counters.set('usage:u1:2026-12', 9_600);
+      expect(await run(MID)).toMatchObject({ sent: 1 });
+      expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 2020 } });
+    });
+
+    it("skips a paying account's month when its outstanding final report fails", async () => {
+      account('u1', {
+        plan: 'hobby_5k',
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12',
+        endedAllowance: 5_000,
+        monthlyAllowance: { '2026-12': 7_580 }
+      });
+      counters.set('usage:u1:2026-12', 7_000);
+      meterEventsCreate.mockRejectedValueOnce(new Error('stripe down'));
+      expect(await run(MID)).toMatchObject({
+        sent: 0,
+        failures: [{ uid: 'u1', month: '2026-12', error: 'stripe down' }]
+      });
+      expect(meterEventsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the lapsed fields even when clearing the ended ones fails', async () => {
+      ended();
+      account('u3', { plan: 'free', lapsedPlan: 'team_50k', lapsedMonth: '2026-12' });
+      failUpdatesFor.add('api_accounts/u1');
+      expect((await run(AFTER_TAIL)).failures).toHaveLength(1);
+      expect(store.get('api_accounts/u3')).not.toHaveProperty('lapsedPlan');
+    });
+
     it('forgets the ended plan once the tail is over', async () => {
       ended();
       account('u2', { plan: 'hobby_5k' });
@@ -570,6 +618,34 @@ describe('reportUsage', () => {
         expect(await reportEndedMonth(deps(Date.UTC(2027, 0, 1, 0, 0, 5)), 'u1')).toBe(1);
         expect(meterEventsCreate.mock.calls[0]![0].identifier).toBe('u1-2026-12-600');
         expect(store.get('api_accounts/u1')).toMatchObject({ reportedOverage: { '2026-12': 600 } });
+      });
+
+      it("bills against the ended plan's own allowance after a carry-over, once", async () => {
+        // a new hobby_5k raised December to 7,580 before the old one's final report ran
+        ended({
+          plan: 'hobby_5k',
+          monthlyAllowance: { '2026-12': 7_580 },
+          endedAllowance: 5_000,
+          reportedOverage: {}
+        });
+        counters.set('usage:u1:2026-12', 7_000);
+        expect(await reportEndedMonth(deps(MID), 'u1')).toBe(1);
+        expect(meterEventsCreate.mock.calls[0]![0].identifier).toBe('u1-2026-12-2000');
+        expect(store.get('api_accounts/u1')).toMatchObject({
+          reportedOverage: { '2026-12': 2000 },
+          endedOverage: { '2026-12': 2000 }
+        });
+        // done: the new plan's later requests aren't billed against the old plan's figure
+        counters.set('usage:u1:2026-12', 8_000);
+        expect(await reportEndedMonth(deps(MID), 'u1')).toBe(0);
+        expect(store.get('api_accounts/u1')).toMatchObject({ endedOverage: { '2026-12': 2000 } });
+      });
+
+      it('records the overage billed even when the final report has nothing to send', async () => {
+        ended();
+        counters.set('usage:u1:2026-12', 5_200);
+        expect(await reportEndedMonth(deps(MID), 'u1')).toBe(0);
+        expect(store.get('api_accounts/u1')).toMatchObject({ endedOverage: { '2026-12': 500 } });
       });
 
       it('sends nothing for an account that has not ended, or does not exist', async () => {
