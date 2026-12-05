@@ -523,7 +523,7 @@ describe('applyApiBillingEvent', () => {
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
     });
 
-    it('reads a recorded figure below 0 as nothing paid for', async () => {
+    it("counts the ended plan's full allowance for a recorded figure below 0", async () => {
       docs.set('api_accounts/u1', {
         plan: 'free',
         subscriptionId: null,
@@ -532,7 +532,8 @@ describe('applyApiBillingEvent', () => {
         endedMonth: '2026-12'
       });
       await apply(checkout());
-      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+      // an out-of-order level change's figure, whose correcting event will now be ignored as stale
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
     });
 
     it('adds only once: a later event for the new subscription leaves the month alone', async () => {

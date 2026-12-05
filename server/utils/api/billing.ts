@@ -252,8 +252,10 @@ const resubscribeAllowance = (account: AccountData, start: AllowanceChange): All
   if (!ended) {
     return start;
   }
-  // a level change's intermediate figure can dip below 0 (see levelChangeAllowance)
-  const earlier = Math.max(0, recordedAllowance(account, start.month) ?? included(ended));
+  // A level change's intermediate figure can dip below 0 (see levelChangeAllowance). Carried over,
+  // the event that would correct it is then stale and ignored, so count the plan's full allowance
+  const recorded = recordedAllowance(account, start.month);
+  const earlier = recorded === null || recorded < 0 ? included(ended) : recorded;
   return { month: start.month, value: earlier + start.value };
 };
 
