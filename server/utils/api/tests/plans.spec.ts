@@ -86,12 +86,16 @@ describe('PLANS', () => {
 
 describe('isOverdue', () => {
   it.each([
-    ['past_due', true],
-    ['active', false],
-    ['unpaid', false],
-    [null, false]
-  ])('%s → %s', (status, overdue) => {
-    expect(isOverdue({ status })).toBe(overdue);
+    ['hobby_5k', 'past_due', true],
+    ['team_50k', 'past_due', true],
+    ['hobby_5k', 'active', false],
+    ['hobby_5k', 'unpaid', false],
+    ['hobby_5k', null, false],
+    // a level with no allowance to cap at, whatever status was left behind
+    ['enterprise', 'past_due', false],
+    ['free', 'past_due', false]
+  ] as const)('%s %s → %s', (plan, status, overdue) => {
+    expect(isOverdue({ plan, status })).toBe(overdue);
   });
 });
 
