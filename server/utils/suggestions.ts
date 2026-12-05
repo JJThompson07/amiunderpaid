@@ -8,6 +8,9 @@ import type { Firestore } from 'firebase-admin/firestore';
  */
 export type SuggestionSource = 'site' | 'user' | 'api';
 
+// Which label a suggestion keeps when several sources suggest it
+const SOURCE_STRENGTH: Record<SuggestionSource, number> = { api: 0, site: 1, user: 2 };
+
 export type SuggestionInput = {
   term: string;
   code: string;
@@ -40,11 +43,18 @@ export const recordSuggestion = async (
 
   const match = existing.docs[0];
   if (match) {
-    // An atomic increment, so concurrent requests don't overwrite each other's counts. The source
-    // stays the one that first suggested it: an API request mustn't relabel a site suggestion.
-    // A doc with no count (none are written that way now) counts as 1, so it becomes 2.
-    const hasCount = typeof match.data().count === 'number';
-    await suggestions.doc(match.id).update({ count: hasCount ? FieldValue.increment(1) : 2 });
+    // An atomic increment, so concurrent requests don't overwrite each other's counts. The label
+    // becomes the strongest source seen: a user's explicit pick beats the site's automatic match,
+    // which beats an API fuzzy match, so neither an API request nor a later automatic match
+    // hides that users confirmed it. A doc with no count (none are written that way now) is 1.
+    const data = match.data();
+    const hasCount = typeof data.count === 'number';
+    const stronger =
+      SOURCE_STRENGTH[input.source] > (SOURCE_STRENGTH[data.source as SuggestionSource] ?? -1);
+    await suggestions.doc(match.id).update({
+      count: hasCount ? FieldValue.increment(1) : 2,
+      ...(stronger ? { source: input.source } : {})
+    });
     return true;
   }
 

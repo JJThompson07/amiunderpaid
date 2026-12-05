@@ -62,15 +62,37 @@ describe('recordSuggestion', () => {
     get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ count: 1 }) }] });
     await recordSuggestion(input, db);
     expect(doc).toHaveBeenCalledWith('s1');
-    // atomic, and the first suggestion's source is kept
-    expect(update).toHaveBeenCalledWith({ count: { increment: 1 } });
+    // atomic; a doc with no source takes this one
+    expect(update).toHaveBeenCalledWith({ count: { increment: 1 }, source: 'api' });
     expect(add).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['api', 'site', true],
+    ['site', 'user', true],
+    ['api', 'user', true],
+    ['user', 'site', false],
+    ['site', 'api', false],
+    ['user', 'api', false],
+    [undefined, 'api', true]
+  ] as const)(
+    'a %s suggestion repeated by %s relabels it: %s',
+    async (existing, incoming, relabels) => {
+      get.mockResolvedValue({
+        docs: [{ id: 's1', data: (): unknown => ({ count: 3, source: existing }) }]
+      });
+      await recordSuggestion({ ...input, source: incoming }, db);
+      expect(update).toHaveBeenCalledWith({
+        count: { increment: 1 },
+        ...(relabels ? { source: incoming } : {})
+      });
+    }
+  );
 
   it('treats a missing count as 1', async () => {
     get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({}) }] });
     await recordSuggestion(input, db);
-    expect(update).toHaveBeenCalledWith({ count: 2 });
+    expect(update).toHaveBeenCalledWith({ count: 2, source: 'api' });
   });
 
   it.each([

@@ -106,8 +106,8 @@ describe('market-data update-match endpoint', () => {
 
     expect(res).toEqual({ success: true });
     expect(mockDoc).toHaveBeenCalledWith('existing_1');
-    // atomic, keeping the suggestion's original source
-    expect(mockUpdate).toHaveBeenCalledWith({ count: { increment: 1 } });
+    // atomic; a doc with no source takes this one
+    expect(mockUpdate).toHaveBeenCalledWith({ count: { increment: 1 }, source: 'site' });
     expect(mockAdd).not.toHaveBeenCalled();
   });
 
@@ -120,7 +120,7 @@ describe('market-data update-match endpoint', () => {
 
     await handler(event);
 
-    expect(mockUpdate).toHaveBeenCalledWith({ count: 2 });
+    expect(mockUpdate).toHaveBeenCalledWith({ count: 2, source: 'site' });
   });
 
   it('silently returns success: false if the Firestore query fails', async () => {
