@@ -90,7 +90,7 @@ The v1 API MUST NOT call Reed or return data derived from it: Reed's terms of us
 
 ### Requirement: Fuzzy API resolutions feed the suggestion queue
 
-When a v1 request resolves a role by fuzzy search, the system SHALL record the free-text term and the chosen code in `job_suggestions` with `source: 'api'`, incrementing an existing pending suggestion for the same term, code and country rather than duplicating it.
+When a v1 request resolves a role by fuzzy search, the system SHALL record the free-text term and the chosen code in `job_suggestions` with `source: 'api'`, incrementing an existing pending suggestion for the same term, code and country rather than duplicating it. The increment MUST be atomic, so concurrent requests are all counted, and it MUST keep the existing suggestion's `source`.
 
 #### Scenario: Repeated fuzzy term
 
