@@ -9,7 +9,10 @@
  * included requests are what was paid for: a start or a level change records the month's
  * allowance in `monthlyAllowance[YYYY-MM]`, in the same transaction that applies the event. A
  * subscription that ends records `endedPlan` and `endedMonth` so its last overage can still be
- * reported (`reportEndedMonth` in reportUsage.ts, which the webhook calls next).
+ * reported (`reportEndedMonth` in reportUsage.ts, which the webhook calls next); one whose
+ * payments failed records `lapsedPlan` and `lapsedMonth` instead, and its month is written off.
+ * A new subscription in the month a plan ended or lapsed adds its share to that plan's allowance
+ * for the month rather than replacing it (`resubscribeAllowance`).
  */
 import Stripe from 'stripe';
 import { getFirestore } from 'firebase-admin/firestore';
