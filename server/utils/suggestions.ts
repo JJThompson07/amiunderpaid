@@ -1,4 +1,4 @@
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 
 /**
@@ -40,11 +40,8 @@ export const recordSuggestion = async (
 
   const match = existing.docs[0];
   if (match) {
-    // An atomic increment, so concurrent requests don't overwrite each other's counts. The source
-    // stays the one that first suggested it: an API request mustn't relabel a site suggestion.
-    // A doc with no count (none are written that way now) counts as 1, so it becomes 2.
-    const hasCount = typeof match.data().count === 'number';
-    await suggestions.doc(match.id).update({ count: hasCount ? FieldValue.increment(1) : 2 });
+    const count = (match.data().count as number | undefined) || 1;
+    await suggestions.doc(match.id).update({ count: count + 1, source: input.source });
     return true;
   }
 

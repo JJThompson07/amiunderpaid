@@ -3,7 +3,7 @@
   "info": {
     "title": "BenchmarkMyRole API",
     "version": "2026-11-01",
-    "description": "UK salary benchmarks, role resolution and geo-economics from official government data only (ONS statistics and GOV.UK tax rates), never job-board listings or scraped data. The API covers the UK only for now; US coverage, also from official government data, is coming soon.\n\nEvery request needs an API key (`Authorization: Bearer bmr_live_…`) from https://www.benchmarkmyrole.com/dashboard. A 2xx response counts as one billable request; errors are free. Contains public sector information licensed under the Open Government Licence v3.0: keep the attribution in `meta.sources` wherever you show the data.",
+    "description": "UK salary benchmarks, role resolution and geo-economics from official ONS data.\n\nEvery request needs an API key (`Authorization: Bearer bmr_live_…`) from https://www.benchmarkmyrole.com/dashboard. A 2xx response counts as one billable request; errors are free. Contains public sector information licensed under the Open Government Licence v3.0: keep the attribution in `meta.sources` wherever you show the data.",
     "contact": {
       "url": "https://www.benchmarkmyrole.com/docs"
     }

@@ -112,8 +112,9 @@ export type EngineInput = ResolveRoleInput & {
   devProvider?: string | null;
   /**
    * False skips the live tier entirely: no provider call, and a score from official baselines
-   * alone. The public API always passes false: Reed's terms of use don't allow
-   * the API to use it, so it neither spends the Reed budget nor shapes an API score. Defaults to true.
+   * alone. The public API passes its `apiLiveDataEnabled` flag (openspec
+   * api-keys-metering-billing), so withheld live data neither spends the Reed budget nor shapes
+   * the score. Defaults to true.
    */
   includeLive?: boolean;
   /**

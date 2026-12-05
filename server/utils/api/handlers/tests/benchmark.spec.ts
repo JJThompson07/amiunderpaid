@@ -26,7 +26,7 @@ vi.stubGlobal('setResponseStatus', (e: FakeEvent, status: number) => {
 vi.stubGlobal('setResponseHeader', (e: FakeEvent, name: string, value: string) => {
   e.headers[name] = value;
 });
-const config = {};
+const config = { apiLiveDataEnabled: false };
 vi.stubGlobal('useRuntimeConfig', () => config);
 
 const computeBenchmark = vi.fn();
@@ -119,6 +119,7 @@ const economics = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  config.apiLiveDataEnabled = false;
   computeBenchmark.mockResolvedValue(engineOutput());
   getGeoEconomics.mockResolvedValue(economics);
   recordSuggestion.mockResolvedValue(true);
@@ -451,15 +452,40 @@ describe('benchmarkHandler', () => {
   });
 
   describe('live data', () => {
-    it("is never requested or returned: Reed's terms don't allow the API to use it", async () => {
-      // even if the engine had a live block, nothing reaches the response
+    it('is absent and never requested while the flag is off', async () => {
       const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
         data: Record<string, unknown>;
-        meta: { sources: { name: string }[] };
       };
       expect(computeBenchmark.mock.calls[0]![1]).toMatchObject({ includeLive: false });
       expect('live' in body.data).toBe(false);
-      expect(body.meta.sources.map((source) => source.name).join(' ')).not.toMatch(/live|listing/i);
+    });
+
+    it('is included, with its source, when the flag is on', async () => {
+      config.apiLiveDataEnabled = true;
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: { live: unknown };
+        meta: { sources: unknown[] };
+      };
+      expect(computeBenchmark.mock.calls[0]![1]).toMatchObject({ includeLive: true });
+      expect(body.data.live).toEqual({
+        basis: 'exact',
+        sampleSize: 12,
+        mean: 51000,
+        percentiles: { p10: 40000, p25: 45000, p50: 50000, p75: 55000, p90: 60000 },
+        stale: false
+      });
+      expect(body.meta.sources).toContainEqual(SOURCES.live);
+    });
+
+    it('is null when the flag is on but there was no live data', async () => {
+      config.apiLiveDataEnabled = true;
+      computeBenchmark.mockResolvedValue(engineOutput({ live: null }));
+      const body = (await call(fakeEvent({ role: 'x', location: 'Leeds' }))) as {
+        data: { live: unknown };
+        meta: { sources: unknown[] };
+      };
+      expect(body.data.live).toBeNull();
+      expect(body.meta.sources).not.toContainEqual(SOURCES.live);
     });
   });
 

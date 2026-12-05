@@ -5,7 +5,7 @@
  * 1. request id, set as `X-Request-Id`
  * 2-3. `Authorization: Bearer bmr_live_…` → the key's owner, or 401 `invalid_api_key`
  * 4. the owner's plan
- * 5. per-account requests-per-second limit (shared by all its keys), or 429 `rate_limited`
+ * 5. per-key requests-per-second limit, or 429 `rate_limited`
  * 6. monthly quota (Free, or an overdue Hobby or Team) or safety ceiling (Hobby, Team), or 429
  *    `quota_exceeded`
  * 7. the handler
@@ -94,7 +94,7 @@ const unavailable = (event: H3Event, requestId: string, error: unknown): ApiErro
 };
 
 /**
- * Steps 4-9 for an already-identified account. `bucket` is the rate-limit bucket (the account's,
+ * Steps 4-9 for an already-identified account. `bucket` is the rate-limit bucket (the key's id,
  * or the playground's account bucket); `keyId` is set for key requests so `lastUsedAt` updates.
  */
 export const runAsAccount = async <T>(
@@ -139,8 +139,7 @@ export const runAsAccount = async <T>(
     now,
     bonus: bonusFor(account.bonusCalls, usageMonth(now)),
     overdue,
-    allowance: account.monthlyAllowance[usageMonth(now)],
-    baseline: account.usageBaseline[usageMonth(now)]
+    allowance: account.monthlyAllowance[usageMonth(now)]
   });
   if (!quota.allowed) {
     if (quota.reason === 'ceiling') {
@@ -195,9 +194,7 @@ export const withApi = <T>(handler: ApiHandler<T>): ((event: H3Event) => Promise
       {
         requestId,
         uid: identity.uid,
-        // per account, not per key: an account that downgraded keeps its extra keys, and they
-        // mustn't multiply the plan's requests a second
-        bucket: `account:${identity.uid}`,
+        bucket: `key:${identity.keyId}`,
         keyId: identity.keyId,
         params: { ...getQuery(event), ...getRouterParams(event, { decode: true }) }
       },

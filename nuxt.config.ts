@@ -250,6 +250,7 @@ export default defineNuxtConfig({
     redisRestToken: offInEmulators(process.env.KV_REST_API_TOKEN),
     // Server flags, not secrets. Live (Reed-derived) data stays out of API responses until the
     // licence allows it, and paid checkout stays off until the live-mode Stripe prices exist.
+    apiLiveDataEnabled: process.env.NUXT_API_LIVE_DATA_ENABLED === 'true',
     apiCheckoutEnabled: process.env.NUXT_API_CHECKOUT_ENABLED === 'true'
   },
 
