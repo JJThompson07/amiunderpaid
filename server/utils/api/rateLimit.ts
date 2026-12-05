@@ -29,6 +29,7 @@ let lastWarned = -Infinity;
 export const clearRateLimitMemory = (): void => {
   memory.clear();
   lastWarned = -Infinity;
+  lastWarnedUnlimited = -Infinity;
 };
 
 const warnDegraded = (now: number, error: unknown): void => {
@@ -39,6 +40,22 @@ const warnDegraded = (now: number, error: unknown): void => {
   const reason = error instanceof Error ? error.message : 'not configured';
   // eslint-disable-next-line no-console -- an outage of the shared store must show in the function logs
   console.warn('Rate limit store unavailable; limiting per instance:', redactCredentials(reason));
+};
+
+// A limit with no in-memory fallback is off during an outage, which its own line says (its own
+// once-a-minute throttle, so the per-instance warning above can't hide it)
+let lastWarnedUnlimited = -Infinity;
+
+const warnUnlimited = (now: number, bucket: string, error: unknown): void => {
+  if (now - lastWarnedUnlimited < WARN_INTERVAL_MS) {
+    return;
+  }
+  lastWarnedUnlimited = now;
+  const reason = error instanceof Error ? error.message : 'not configured';
+  // the bucket's kind only (e.g. `reed:visitor`), never the IP or key it ends in
+  const kind = bucket.split(':').slice(0, 2).join(':');
+  // eslint-disable-next-line no-console -- an outage that turns a limit off must show in the function logs
+  console.warn(`Rate limit store unavailable; ${kind} is not limited:`, redactCredentials(reason));
 };
 
 const countInMemory = (key: string, windowMs: number, now: number): number => {
@@ -94,14 +111,17 @@ export const checkRateLimit = async (
     const [incremented] = await redis
       .pipeline()
       .incr(key)
-      .expire(key, windowSeconds + 1)
+      // until just after this window ends, not a whole window after the latest count: a day-long
+      // window's key (which can hold an IP) is gone soon after its day
+      .expire(key, retryAfter + 1)
       .exec<[number, number]>();
     count = incremented;
   } catch (error) {
-    warnDegraded(now, error);
     if (!memoryFallback) {
+      warnUnlimited(now, bucket, error);
       return { allowed: true, limit, remaining: limit, retryAfter, degraded: true };
     }
+    warnDegraded(now, error);
     count = countInMemory(key, windowMs, now);
     degraded = true;
   }

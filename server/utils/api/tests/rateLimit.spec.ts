@@ -79,9 +79,18 @@ describe('checkRateLimit', () => {
     expect(exec).toHaveBeenCalledTimes(3);
   });
 
-  it('gives every window key a TTL just past the window', async () => {
+  it('gives every window key a TTL just past the end of its window', async () => {
     await checkRateLimit('ip:account:1.2.3.4', 5, 60, { redis: fakeRedis(), now: 0 });
     expect(expires).toEqual([['rl:ip:account:1.2.3.4:0', 61]]);
+  });
+
+  it('never keeps a key past its window because of a late count', async () => {
+    // 23:59:30 UTC in a day-long window: the key goes 31s later, not a day later
+    await checkRateLimit('reed:visitor:1.2.3.4', 25, 86_400, {
+      redis: fakeRedis(),
+      now: 86_400_000 - 30_000
+    });
+    expect(expires).toEqual([['rl:reed:visitor:1.2.3.4:0', 31]]);
   });
 
   it('starts a fresh count in the next window', async () => {
@@ -118,6 +127,11 @@ describe('checkRateLimit', () => {
         })
       ).toMatchObject({ allowed: true, remaining: 1, degraded: true });
     }
+    // said once a minute, naming the limit's kind only, never the IP
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toBe(
+      'Rate limit store unavailable; reed:visitor is not limited:'
+    );
     // nothing was counted in memory, so the shared map stays free for the short limits
     expect(
       (await checkRateLimit('reed:visitor:x', 1, 86_400, { redis: null, now: 0 })).remaining
