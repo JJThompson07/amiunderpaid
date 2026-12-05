@@ -90,9 +90,14 @@ The v1 API MUST NOT call Reed or return data derived from it: Reed's terms of us
 
 ### Requirement: Fuzzy API resolutions feed the suggestion queue
 
-When a v1 request resolves a role by fuzzy search, the system SHALL record the free-text term and the chosen code in `job_suggestions` with `source: 'api'`, incrementing an existing pending suggestion for the same term, code and country rather than duplicating it. The increment MUST be atomic, so concurrent requests are all counted. The suggestion's `source` SHALL be the strongest source that has suggested it: `user` (an explicit pick) over `site` over `api`.
+When a v1 request resolves a role by fuzzy search, the system SHALL record the free-text term and the chosen code in `job_suggestions` with `source: 'api'`, incrementing an existing pending suggestion for the same term, code and country rather than duplicating it. The increment and the label follow the benchmark-engine spec's "Suggestions record their source": an API match never relabels a suggestion that the site or a user made.
 
 #### Scenario: Repeated fuzzy term
 
 - **WHEN** two API requests resolve `devops wizard` by fuzzy match to the same code
 - **THEN** one pending suggestion exists with `source: 'api'` and `count: 2`
+
+#### Scenario: Fuzzy term the site already suggested
+
+- **WHEN** a pending suggestion for `devops wizard` has `source: 'site'` and an API request resolves the same term to the same code
+- **THEN** its count goes up by one and its `source` stays `site`

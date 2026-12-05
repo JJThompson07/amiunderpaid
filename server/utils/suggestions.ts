@@ -1,4 +1,4 @@
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 
 /**
@@ -10,6 +10,9 @@ export type SuggestionSource = 'site' | 'user' | 'api';
 
 // Which label a suggestion keeps when several sources suggest it
 const SOURCE_STRENGTH: Record<SuggestionSource, number> = { api: 0, site: 1, user: 2 };
+
+const isSuggestionSource = (value: unknown): value is SuggestionSource =>
+  typeof value === 'string' && value in SOURCE_STRENGTH;
 
 export type SuggestionInput = {
   term: string;
@@ -43,17 +46,21 @@ export const recordSuggestion = async (
 
   const match = existing.docs[0];
   if (match) {
-    // An atomic increment, so concurrent requests don't overwrite each other's counts. The label
-    // becomes the strongest source seen: a user's explicit pick beats the site's automatic match,
-    // which beats an API fuzzy match, so neither an API request nor a later automatic match
-    // hides that users confirmed it. A doc with no count (none are written that way now) is 1.
-    const data = match.data();
-    const hasCount = typeof data.count === 'number';
-    const stronger =
-      SOURCE_STRENGTH[input.source] > (SOURCE_STRENGTH[data.source as SuggestionSource] ?? -1);
-    await suggestions.doc(match.id).update({
-      count: hasCount ? FieldValue.increment(1) : 2,
-      ...(stronger ? { source: input.source } : {})
+    // In one transaction, so concurrent requests are all counted and the label can't end weaker
+    // than the strongest source seen: a user's explicit pick beats the site's automatic match,
+    // which beats an API fuzzy match. A doc from before `source` existed reads as 'site', as the
+    // admin page shows it; one with no count (none are written that way now) counts as 1.
+    const ref = suggestions.doc(match.id);
+    await db.runTransaction(async (tx) => {
+      const data = (await tx.get(ref)).data() ?? {};
+      const current = isSuggestionSource(data.source) ? data.source : 'site';
+      const count = typeof data.count === 'number' ? data.count : 1;
+      tx.update(ref, {
+        count: count + 1,
+        ...(SOURCE_STRENGTH[input.source] > SOURCE_STRENGTH[current]
+          ? { source: input.source }
+          : {})
+      });
     });
     return true;
   }

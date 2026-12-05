@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 
-vi.mock('firebase-admin/firestore', () => ({
-  getFirestore: vi.fn(),
-  FieldValue: { increment: (n: number): { increment: number } => ({ increment: n }) }
-}));
+vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn() }));
 
 const { recordSuggestion } = await import('../suggestions');
 
@@ -14,7 +11,20 @@ const add = vi.fn();
 const doc = vi.fn(() => ({ update }));
 const where = vi.fn();
 const collection = vi.fn(() => ({ where, doc, add }));
-const db = { collection } as unknown as Firestore;
+// The transaction reads the doc the query found and writes through `update`
+type Snapshot = { docs: { data: () => unknown }[] };
+const runTransaction = vi.fn(
+  async (
+    fn: (tx: { get: () => unknown; update: (ref: unknown, data: unknown) => void }) => unknown
+  ) => {
+    const snapshot = (await get.mock.results.at(-1)!.value) as Snapshot;
+    return fn({
+      get: () => snapshot.docs[0],
+      update: (_ref, data) => update(data)
+    });
+  }
+);
+const db = { collection, runTransaction } as unknown as Firestore;
 
 const input = {
   term: '  DevOps Wizard ',
@@ -58,12 +68,14 @@ describe('recordSuggestion', () => {
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ target_group_name: '' }));
   });
 
-  it('bumps an existing pending suggestion instead of duplicating it', async () => {
-    get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ count: 1 }) }] });
+  it('bumps an existing pending suggestion in a transaction instead of duplicating it', async () => {
+    get.mockResolvedValue({
+      docs: [{ id: 's1', data: (): unknown => ({ count: 1, source: 'api' }) }]
+    });
     await recordSuggestion(input, db);
     expect(doc).toHaveBeenCalledWith('s1');
-    // atomic; a doc with no source takes this one
-    expect(update).toHaveBeenCalledWith({ count: { increment: 1 }, source: 'api' });
+    expect(runTransaction).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith({ count: 2 });
     expect(add).not.toHaveBeenCalled();
   });
 
@@ -74,7 +86,12 @@ describe('recordSuggestion', () => {
     ['user', 'site', false],
     ['site', 'api', false],
     ['user', 'api', false],
-    [undefined, 'api', true]
+    ['user', 'user', false],
+    // a doc from before `source` existed reads as 'site', as the admin page shows it
+    [undefined, 'api', false],
+    [undefined, 'site', false],
+    [undefined, 'user', true],
+    ['bogus', 'api', false]
   ] as const)(
     'a %s suggestion repeated by %s relabels it: %s',
     async (existing, incoming, relabels) => {
@@ -83,16 +100,16 @@ describe('recordSuggestion', () => {
       });
       await recordSuggestion({ ...input, source: incoming }, db);
       expect(update).toHaveBeenCalledWith({
-        count: { increment: 1 },
+        count: 4,
         ...(relabels ? { source: incoming } : {})
       });
     }
   );
 
   it('treats a missing count as 1', async () => {
-    get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({}) }] });
+    get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ source: 'api' }) }] });
     await recordSuggestion(input, db);
-    expect(update).toHaveBeenCalledWith({ count: 2, source: 'api' });
+    expect(update).toHaveBeenCalledWith({ count: 2 });
   });
 
   it.each([
