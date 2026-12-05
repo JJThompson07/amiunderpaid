@@ -124,6 +124,8 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const marketData = useMarketData();
 
   const devProviderOverride = useDevProviderOverride();
+  // the server render's own calls need the site-request header (useSiteFetchHeaders)
+  const siteHeaders = useSiteFetchHeaders();
 
   // 4. The Orchestrator
   const asyncDataKey = computed<string>(
@@ -155,6 +157,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
         // One call for resolution, baselines and the live histogram (openspec
         // server-side-mca-engine): the browser no longer queries the search index for them
         const engine = await $fetch('/api/engine/benchmark', {
+          headers: siteHeaders,
           params: {
             title: searchTitle.value,
             soc: govId.value || market.cachedGovIdCode.value || undefined,

@@ -20,6 +20,7 @@ import { isServableMarketCacheDoc, MARKET_JOBS_CACHE } from '../../utils/marketC
 import type { MarketCacheDoc } from '../../utils/marketCachePolicy';
 import type { JobSearchResponse, MarketDataProvider } from '~~/shared/utils/market-data';
 import { redactCredentials } from '~~/shared/utils/sanitize';
+import { requireSiteRequest } from '../../utils/siteRequest';
 
 // `market_jobs_cache` always persists the full (up to ~100-listing) dual-tier
 // payload so /jobs and /salary share one warmed document, but a caller that
@@ -69,6 +70,8 @@ const emptyResponse = (provider: MarketDataProvider): JobSearchResponse => ({
 });
 
 export default defineEventHandler(async (event) => {
+  // Reed's terms allow its data only in the website's own job and search results
+  requireSiteRequest(event);
   const query = getQuery(event);
   const search = parseLiveSearch(query);
   // checked after parsing, so a blank or whitespace-only title never spends a provider call

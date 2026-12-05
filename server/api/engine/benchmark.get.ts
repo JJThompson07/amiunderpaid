@@ -2,6 +2,7 @@
 // server-side-mca-engine, design D5). Not cached itself: baselines are cached in memory, live data
 // in Firestore, and the calling page at the edge.
 import { computeBenchmark } from '../../utils/engine/computeBenchmark';
+import { requireSiteRequest } from '../../utils/siteRequest';
 import type { EngineCountry } from '../../utils/engine/types';
 
 const COUNTRIES: Record<string, EngineCountry> = { UK: 'UK', USA: 'USA' };
@@ -18,6 +19,8 @@ const parseSalary = (value: unknown): number | null => {
 };
 
 export default defineEventHandler(async (event) => {
+  // the website's own endpoint: the paid API serves the benchmark to everyone else
+  requireSiteRequest(event);
   const query = getQuery(event);
   const country = COUNTRIES[String(query.country ?? '').toUpperCase()];
   const title = optionalString(query.title);
