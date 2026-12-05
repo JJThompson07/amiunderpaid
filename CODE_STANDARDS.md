@@ -178,7 +178,7 @@ Reed's terms of use allow its data only in the amiunderpaid website's own job an
 
 - **The public API never uses Reed.** `/v1/benchmark` (and the developer playground, which runs the same handler) passes `includeLive: false` to the engine, and there is no setting to change that.
 - **A website endpoint that serves Reed-derived data, or the benchmark the paid API sells, calls `requireSiteRequest(event)` first** (`server/utils/siteRequest.ts`). Today: `/api/engine/benchmark`, `/api/market-data/jobs` and `/api/market-data/salary`. It lets through the browser's same-origin calls (`Sec-Fetch-Site`, or a same-host `Referer` for browsers without it) and the server render's own calls, which send a per-process token from `useSiteFetchHeaders()`. Everything else gets an opaque 403. A page that calls one of these endpoints passes `headers: useSiteFetchHeaders()` to its `$fetch`, or its server render is refused.
-- This stops casual scripts, not someone who fakes the headers. Per-IP limits on these endpoints are the follow-up (`BACKLOG.md`).
+- This stops casual scripts, not someone who fakes the headers. Visitors aren't rate-limited beyond it, by decision (2026-12-05, `BACKLOG.md`): the shared Reed caps in `server/utils/providerQuota.ts` are the only guard on the budget.
 
 ## 10. Verification Before Recommending
 

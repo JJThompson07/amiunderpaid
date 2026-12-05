@@ -361,6 +361,192 @@ describe('applyApiBillingEvent', () => {
     expect(forgetAccount).toHaveBeenCalledWith('u1');
   });
 
+  describe('re-subscribing in the month a plan ended', () => {
+    it("adds the new plan's first month to what the earlier plan paid for", async () => {
+      // hobby_5k renewed on 1 December, ended, and a new hobby_5k starts on the 16th
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-11': 5000, '2026-12': 5000 },
+        reportedOverage: { '2026-11': 900, '2026-12': 2000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+      await apply(checkout());
+      // 5,000 already paid for + 2,580 for the rest of December, so the 5,000 the first plan
+      // covered aren't billed again as the new plan's overage; the overage billed so far was the
+      // first plan's, kept for the new plan's ceiling
+      expect(writes[0]!.data).toMatchObject({
+        monthlyAllowance: { '2026-12': 7580 },
+        carriedOverage: { '2026-12': 2000 }
+      });
+    });
+
+    it('carries over a written-off plan the same way (decided 2026-12-05)', async () => {
+      // a team_50k renewal failed and the plan lapsed; its December was never paid
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': 50000 },
+        lapsedSubscription: 'sub_old',
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+      // nothing billed for the month so far
+      expect(writes[0]!.data).toMatchObject({ carriedOverage: { '2026-12': 0 } });
+    });
+
+    it("counts a plan that ended this month at its full allowance when the month wasn't recorded yet", async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        endedPlan: 'team_50k',
+        endedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it('adds to the earlier plan when the update activates the new one, ahead of the checkout', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+      live.set(
+        'sub_1',
+        subscription({
+          lookupKey: 'bmr_api_hobby_5k',
+          customer: 'cus_1',
+          start_date: DEC_16,
+          metadata: { product: 'bmr_api', uid: 'u1', plan: 'hobby_5k', startPlan: 'hobby_5k' }
+        })
+      );
+      await apply(event('customer.subscription.updated', subscription(), 'evt_activate'));
+      expect(writes[0]!.data).toMatchObject({
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 7580 }
+      });
+    });
+
+    it('counts the larger plan when one ended and another lapsed that month, with nothing recorded', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12',
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it.each([
+      ['cancelled', { status: 'canceled' }, { endedPlan: 'hobby_5k', endedMonth: '2026-12' }],
+      ['unpaid', { status: 'unpaid' }, { lapsedPlan: 'hobby_5k', lapsedMonth: '2026-12' }]
+    ] as const)(
+      "records a %s plan's end when the new checkout arrives before that plan's own event",
+      async (_, fields, record) => {
+        docs.set('api_accounts/u1', {
+          plan: 'hobby_5k',
+          subscriptionId: 'sub_old',
+          monthlyAllowance: { '2026-12': 5000 }
+        });
+        live.set(
+          'sub_old',
+          subscription({
+            id: 'sub_old',
+            items: periodItems(Date.UTC(2027, 0, 1) / 1000),
+            ...fields
+          } as never)
+        );
+        expect(await apply(checkout())).toBe('applied');
+        expect(writes[0]!.data).toMatchObject({
+          subscriptionId: 'sub_1',
+          monthlyAllowance: { '2026-12': 7580 },
+          ...record
+        });
+        // the new plan is paying: no "moved to Free" email for the old one
+        expect(writes[0]!.data).toMatchObject({ lapsedSubscription: null });
+      }
+    );
+
+    it('counts a lapsed plan at its full allowance when the month was never recorded', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it('replaces a month the hourly run recorded for a plan that ended the month before', async () => {
+      // cancelled at the period end (30 November), its deletion applied after the 00:05 run on
+      // 1 December had recorded a full December nobody paid for
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-11'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+    });
+
+    it('keeps no billed overage for a new subscription with nothing carried over', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        reportedOverage: { '2026-12': 'lots' }
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).not.toHaveProperty('carriedOverage');
+    });
+
+    it('adds nothing for a plan that ended in an earlier month', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-11': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-11'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+    });
+
+    it("counts the ended plan's full allowance for a recorded figure below 0", async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': -400 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+      await apply(checkout());
+      // an out-of-order level change's figure, whose correcting event will now be ignored as stale
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
+    });
+
+    it('adds only once: a later event for the new subscription leaves the month alone', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'hobby_5k',
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 7580 }
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).not.toHaveProperty('monthlyAllowance');
+    });
+  });
+
   it('reads an expanded subscription and customer too', async () => {
     live.set(
       'sub_2',
@@ -753,7 +939,7 @@ describe('applyApiBillingEvent', () => {
       ['unpaid', {}],
       ['canceled', { cancellation_details: { reason: 'payment_failed' } }]
     ] as const)(
-      'writes off a %s plan whose payments failed: no ended month, the subscription recorded',
+      'writes off a %s plan whose payments failed: no ended month, the lapse recorded',
       async (status, fields) => {
         live.set('sub_1', subscription({ status, ...fields } as never));
         await apply(updated());
@@ -761,10 +947,22 @@ describe('applyApiBillingEvent', () => {
           plan: 'free',
           subscriptionId: null,
           status,
-          lapsedSubscription: 'sub_1'
+          lapsedSubscription: 'sub_1',
+          lapsedPlan: 'hobby_5k',
+          lapsedMonth: '2026-12'
         });
       }
     );
+
+    it('records a lapse under the month it happened, not a period Stripe has since rolled on to', async () => {
+      // applied late: the unpaid subscription's period has moved on to February
+      live.set(
+        'sub_1',
+        subscription({ status: 'unpaid', items: periodItems(Date.UTC(2027, 1, 1) / 1000) } as never)
+      );
+      await apply(updated());
+      expect(writes[0]!.data).toMatchObject({ lapsedMonth: '2026-12' });
+    });
 
     it.each(['canceled', 'incomplete_expired', 'paused'] as const)(
       'drops a %s subscription to free',

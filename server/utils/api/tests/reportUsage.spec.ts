@@ -524,6 +524,14 @@ describe('reportUsage', () => {
       });
     });
 
+    it('clears the lapsed fields even when clearing the ended ones fails', async () => {
+      ended();
+      account('u3', { plan: 'free', lapsedPlan: 'team_50k', lapsedMonth: '2026-12' });
+      failUpdatesFor.add('api_accounts/u1');
+      expect((await run(AFTER_TAIL)).failures).toHaveLength(1);
+      expect(store.get('api_accounts/u3')).not.toHaveProperty('lapsedPlan');
+    });
+
     it('forgets the ended plan once the tail is over', async () => {
       ended();
       account('u2', { plan: 'hobby_5k' });
@@ -531,6 +539,21 @@ describe('reportUsage', () => {
       expect(store.get('api_accounts/u1')).not.toHaveProperty('endedPlan');
       expect(store.get('api_accounts/u1')).not.toHaveProperty('endedMonth');
       expect(store.get('api_accounts/u2')).not.toHaveProperty('endedPlan');
+    });
+
+    it('forgets a lapsed plan once the tail is over, keeping the subscription it names', async () => {
+      account('u3', {
+        plan: 'free',
+        lapsedSubscription: 'sub_old',
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      account('u4', { plan: 'free', lapsedPlan: 'team_50k', lapsedMonth: '2027-01' });
+      await run(AFTER_TAIL);
+      expect(store.get('api_accounts/u3')).not.toHaveProperty('lapsedPlan');
+      expect(store.get('api_accounts/u3')).not.toHaveProperty('lapsedMonth');
+      expect(store.get('api_accounts/u3')).toMatchObject({ lapsedSubscription: 'sub_old' });
+      expect(store.get('api_accounts/u4')).toMatchObject({ lapsedMonth: '2027-01' });
     });
 
     it('reports a failed clean-up without failing the run', async () => {

@@ -9,7 +9,10 @@
  * included requests are what was paid for: a start or a level change records the month's
  * allowance in `monthlyAllowance[YYYY-MM]`, in the same transaction that applies the event. A
  * subscription that ends records `endedPlan` and `endedMonth` so its last overage can still be
- * reported (`reportEndedMonth` in reportUsage.ts, which the webhook calls next).
+ * reported (`reportEndedMonth` in reportUsage.ts, which the webhook calls next); one whose
+ * payments failed records `lapsedPlan` and `lapsedMonth` instead, and its month is written off.
+ * A new subscription in the month a plan ended or lapsed adds its share to that plan's allowance
+ * for the month rather than replacing it (`resubscribeAllowance`).
  */
 import Stripe from 'stripe';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -178,7 +181,15 @@ const fromSubscription = (subscription: Stripe.Subscription): AccountUpdate | nu
     : null;
 };
 
-type AccountData = { plan?: unknown; monthlyAllowance?: Record<string, unknown> };
+type AccountData = {
+  plan?: unknown;
+  monthlyAllowance?: Record<string, unknown>;
+  endedPlan?: unknown;
+  endedMonth?: unknown;
+  lapsedPlan?: unknown;
+  lapsedMonth?: unknown;
+  reportedOverage?: Record<string, unknown>;
+};
 type AllowanceChange = { month: string; value: number };
 
 const pricePence = (level: PlanLevel): number => (PLANS[level].priceGbp ?? 0) * 100;
@@ -196,6 +207,56 @@ const startAllowance = (level: PlanLevel, startedAt: number): AllowanceChange =>
 const recordedAllowance = (account: AccountData, month: string): number | null => {
   const recorded = account.monthlyAllowance?.[month];
   return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
+};
+
+// The overage reported for `month` so far; 0 when there's none or it isn't a number
+const billedSoFar = (account: AccountData, month: string): number => {
+  const reported = account.reportedOverage?.[month];
+  return typeof reported === 'number' && Number.isFinite(reported) ? Math.max(0, reported) : 0;
+};
+
+// The paid plan that ended or lapsed in `month`, if one did; the larger, if both did (each would
+// have recorded its allowance, so with nothing recorded the larger is the closer figure)
+const planEndedIn = (account: AccountData, month: string): PlanLevel | null =>
+  [
+    [account.endedPlan, account.endedMonth],
+    [account.lapsedPlan, account.lapsedMonth]
+  ]
+    .filter(
+      (pair): pair is [PlanLevel, string] =>
+        pair[1] === month && isPlanLevel(pair[0]) && isPaidLevel(pair[0])
+    )
+    .map(([plan]) => plan)
+    .reduce<PlanLevel | null>(
+      (best, plan) => (best === null || included(plan) > included(best) ? plan : best),
+      null
+    );
+
+/**
+ * A new subscription's first month, added to what an earlier plan already paid for in that month.
+ * A month's allowance is the sum of what was paid for it (openspec api-metering-billing), and the
+ * hourly report bills the month's whole usage beyond it, the earlier plan's requests included, so
+ * replacing it would bill those as overage. The report only ever sends the increase over what it
+ * already reported, so each plan's overage is billed once. Unused allowance from the earlier plan
+ * carries over for the rest of the month, even when that plan's payment failed and was written
+ * off (decided 2026-12-05).
+ *
+ * Only a plan that ended or lapsed in that month counts. A figure recorded for the month without
+ * one isn't added: the hourly run records a full month for an account that still looks paid, so a
+ * plan cancelled at the period end whose deletion arrived after that run leaves a month nobody
+ * paid for. With nothing recorded, the ended plan counts at its full allowance: it renewed on the
+ * 1st, before the hourly run had recorded it.
+ */
+const resubscribeAllowance = (account: AccountData, start: AllowanceChange): AllowanceChange => {
+  const ended = planEndedIn(account, start.month);
+  if (!ended) {
+    return start;
+  }
+  // A level change's intermediate figure can dip below 0 (see levelChangeAllowance). Carried over,
+  // the event that would correct it is then stale and ignored, so count the plan's full allowance
+  const recorded = recordedAllowance(account, start.month);
+  const earlier = recorded === null || recorded < 0 ? included(ended) : recorded;
+  return { month: start.month, value: earlier + start.value };
 };
 
 // What `level` includes for `month` with nothing recorded: the first month's share when the
@@ -340,16 +401,49 @@ export const LIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'trialing', 'past_d
 export const DUPLICATE_SUBSCRIPTION = 'duplicate-subscription';
 
 /** What a checkout found when it checked the account's subscription in Stripe. */
-type CurrentCheck = { current: string | null; live: boolean };
+type CurrentCheck = { current: string | null; live: boolean; subscription?: Stripe.Subscription };
 
 // Whether the account's subscription `current` still bills, so a checkout for a different one is a
 // second subscription (two Checkout tabs) rather than a replacement. Read from Stripe, not the
 // account, so a cancellation whose event hasn't landed yet isn't mistaken for a live
 // subscription. A failed read throws, so Stripe redelivers.
-const checkCurrent = async (stripe: Stripe, current: string | null): Promise<CurrentCheck> => ({
-  current,
-  live: !!current && PAID_STATUSES.has((await stripe.subscriptions.retrieve(current)).status)
-});
+const checkCurrent = async (stripe: Stripe, current: string | null): Promise<CurrentCheck> => {
+  if (!current) {
+    return { current, live: false };
+  }
+  const subscription = await stripe.subscriptions.retrieve(current);
+  return { current, live: PAID_STATUSES.has(subscription.status), subscription };
+};
+
+/**
+ * What to record when paid `plan` stops with `subscription`.
+ * - An ordinary end keeps the plan and the month it was last billed for, for the final report.
+ *   The period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
+ *   live mode can fall after midnight and so in the next month.
+ * - A plan whose payments failed is written off instead (decided 2026-12-04): the card was
+ *   declined throughout, and the user is told they won't be charged. Its month is when the plan
+ *   stopped, not its period end, since Stripe keeps rolling an unpaid subscription's periods on.
+ *   An `unpaid` one has no `ended_at`, so it's the event's time: approximate only if that event
+ *   failed for Stripe's whole retry window and a later one was applied first. A new subscription
+ *   in the month adds to either (resubscribeAllowance).
+ */
+const endRecord = (
+  subscription: Stripe.Subscription | null,
+  plan: PlanLevel,
+  eventCreated: number
+): Pick<AccountData, 'endedPlan' | 'endedMonth' | 'lapsedPlan' | 'lapsedMonth'> => {
+  if (subscription && endedByFailedPayment(subscription)) {
+    return {
+      lapsedPlan: plan,
+      lapsedMonth: usageMonth((subscription.ended_at ?? eventCreated) * 1000)
+    };
+  }
+  const endedAt =
+    ((subscription ? baseItem(subscription)?.current_period_end : undefined) ??
+      subscription?.ended_at ??
+      eventCreated) * 1000;
+  return { endedPlan: plan, endedMonth: usageMonth(endedAt - 1000) };
+};
 
 /** A duplicate checkout: the account kept `kept`, and the webhook cancels the new subscription. */
 export type DuplicateOutcome = { outcome: typeof DUPLICATE_SUBSCRIPTION; kept: string };
@@ -459,7 +553,22 @@ export const applyApiBillingEvent = async (
         tx.create(seen, { ...record, ignored: true });
         return 'ignored' as const;
       }
-      const data = (account.data() ?? {}) as AccountData;
+      const stored = (account.data() ?? {}) as AccountData;
+      // A new purchase taking over from a subscription Stripe has ended, before that one's own
+      // event arrived (out of order, or still being redelivered): record the old plan's end here.
+      // Its event will then be stale and ignored, and without the record the new plan would
+      // replace the month's allowance rather than add to it
+      const takenOver =
+        newPurchase &&
+        !!current &&
+        current !== subscriptionId &&
+        checked?.current === current &&
+        !checked.live &&
+        isPlanLevel(stored.plan) &&
+        isPaidLevel(stored.plan)
+          ? endRecord(checked.subscription ?? null, stored.plan, event.created)
+          : {};
+      const data: AccountData = { ...stored, ...takenOver };
       // The first month is recorded when the account first moves onto the subscription, by the
       // checkout or by the update that activates it, whichever arrives first (an asynchronous
       // payment only ever sends the update). A later event for it leaves the month alone.
@@ -476,27 +585,35 @@ export const applyApiBillingEvent = async (
           : update.plan && isPaidLevel(update.plan)
             ? update.plan
             : null;
+      const levelChange = levelChangeAllowance(event, data, startedAt);
       const allowance =
-        levelChangeAllowance(event, data, startedAt) ??
-        (first && purchased && startedAt !== null ? startAllowance(purchased, startedAt) : null);
-      // a paid plan ending: keep what it was, and the month it ended in, for the final report. The
-      // period end is exactly 00:00 on the 1st; `ended_at` is when Stripe processed it, which in
-      // live mode can fall after midnight and so in the next month
-      const endedAt =
-        ((latest ? baseItem(latest)?.current_period_end : undefined) ??
-          latest?.ended_at ??
-          event.created) * 1000;
-      // A plan whose payments failed is written off instead (decided 2026-12-04): the card was
-      // declined throughout, and the user is told they won't be charged. `lapsedSubscription` is
-      // what the "moved to Free" email checks, so only the subscription that took the account off a
-      // paid plan gets one
-      const endsPaidPlan =
-        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan);
-      const ended = !endsPaidPlan
-        ? {}
-        : latest && endedByFailedPayment(latest)
-          ? { lapsedSubscription: subscriptionId }
-          : { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) };
+        levelChange ??
+        (first && purchased && startedAt !== null
+          ? resubscribeAllowance(data, startAllowance(purchased, startedAt))
+          : null);
+      // A carry-over: keep the overage billed for the month so far, which was the earlier plan's,
+      // for the new plan's ceiling and dashboard (checkQuota, usage.get.ts). Read here, not from
+      // the usage counter: if the earlier plan's final report hasn't run yet, the figure is low,
+      // which only lowers the ceiling for a while, never bills anyone wrongly
+      const carriedOverage =
+        !levelChange && allowance && planEndedIn(data, allowance.month)
+          ? {
+              carriedOverage: {
+                [allowance.month]: billedSoFar(stored, allowance.month)
+              }
+            }
+          : {};
+      // `lapsedSubscription` is what the "moved to Free" email checks, so only the subscription
+      // that took the account off a paid plan gets one
+      const ended =
+        update.plan === 'free' && isPlanLevel(data.plan) && isPaidLevel(data.plan)
+          ? {
+              ...endRecord(latest, data.plan, event.created),
+              ...(latest && endedByFailedPayment(latest)
+                ? { lapsedSubscription: subscriptionId }
+                : {})
+            }
+          : {};
       tx.set(
         accountRef,
         {
@@ -505,6 +622,8 @@ export const applyApiBillingEvent = async (
           // a new subscription: a late redelivery for the lapsed one mustn't tell a paying account
           // it moved to Free
           ...(first ? { lapsedSubscription: null } : {}),
+          ...takenOver,
+          ...carriedOverage,
           ...ended
         },
         { merge: true }

@@ -110,6 +110,8 @@ export type ApiAccount = {
   monthlyAllowance: Record<string, number>;
   /** Free calls an admin added per UTC month (openspec admin-api-accounts), on top of the above. */
   bonusCalls: Record<string, number>;
+  /** Overage billed per UTC month by the time a new subscription carried over an ended plan's allowance. */
+  carriedOverage: Record<string, number>;
 };
 
 /**
@@ -152,7 +154,8 @@ const toAccount = (uid: string, data: Record<string, unknown>): ApiAccount => ({
   subscriptionId: typeof data.subscriptionId === 'string' ? data.subscriptionId : null,
   status: typeof data.status === 'string' ? data.status : null,
   monthlyAllowance: monthMap(data.monthlyAllowance),
-  bonusCalls: monthMap(data.bonusCalls)
+  bonusCalls: monthMap(data.bonusCalls),
+  carriedOverage: monthMap(data.carriedOverage)
 });
 
 /** The bonus calls `bonusCalls` holds for `month`: 0 when there are none, never below 0. */

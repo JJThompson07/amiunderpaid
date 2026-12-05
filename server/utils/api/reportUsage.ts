@@ -313,6 +313,9 @@ const deleteClosedFallbackDocs = async ({ db }: Deps, month: string): Promise<nu
 };
 
 const ENDED_FIELDS = ['endedPlan', 'endedMonth'] as const;
+// a lapse's month is written off rather than reported, but a new subscription in it reads it
+// (resubscribeAllowance in billing.ts), so it's kept until the month's tail is over too
+const LAPSED_FIELDS = ['lapsedPlan', 'lapsedMonth'] as const;
 
 // The paid level and month a subscription that ended was last billed for, if it still needs reporting
 const endedOf = (data: Record<string, unknown>): { plan: PlanLevel; month: string } | null =>
@@ -347,13 +350,19 @@ export const reportEndedMonth = async (deps: Deps, uid: string): Promise<number>
   });
 };
 
-// After a month's tail, nothing more will be billed for it: forget which accounts ended in it
-const clearEnded = async ({ db }: Deps, month: string): Promise<void> => {
+// After a month's tail, nothing more will be billed for it: forget which accounts ended (or
+// lapsed) in it
+const clearEnded = async (
+  { db }: Deps,
+  month: string,
+  monthField: string,
+  fields: readonly string[]
+): Promise<void> => {
   const snapshot = await db
     .collection(API_ACCOUNTS_COLLECTION)
-    .where('endedMonth', '<=', month)
+    .where(monthField, '<=', month)
     .get();
-  const patch = Object.fromEntries(ENDED_FIELDS.map((field) => [field, FieldValue.delete()]));
+  const patch = Object.fromEntries(fields.map((field) => [field, FieldValue.delete()]));
   // a Firestore batch takes at most 500 writes
   for (let start = 0; start < snapshot.docs.length; start += FIRESTORE_BATCH_LIMIT) {
     const batch = db.batch();
@@ -449,10 +458,16 @@ export const reportUsage = async (deps: Deps): Promise<UsageReportSummary> => {
     } catch (error) {
       summary.failures.push({ uid: '*', month: closed, error: messageOf(error) });
     }
-    try {
-      await clearEnded(deps, closed);
-    } catch (error) {
-      summary.failures.push({ uid: '*', month: closed, error: messageOf(error) });
+    // each on its own, so one failing doesn't hold the other back
+    for (const [monthField, fields] of [
+      ['endedMonth', ENDED_FIELDS],
+      ['lapsedMonth', LAPSED_FIELDS]
+    ] as const) {
+      try {
+        await clearEnded(deps, closed, monthField, fields);
+      } catch (error) {
+        summary.failures.push({ uid: '*', month: closed, error: messageOf(error) });
+      }
     }
   }
   return summary;
