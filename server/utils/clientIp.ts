@@ -41,13 +41,34 @@ const ipv6Prefix64 = (ip: string): string | null => {
     .join(':')}::/64`;
 };
 
+// The same mapping written in hex: ::ffff:c000:201 is 192.0.2.1
+const IPV4_MAPPED_HEX = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i;
+
+const hexToIpv4 = (high: string, low: string): string => {
+  const h = parseInt(high, 16);
+  const l = parseInt(low, 16);
+  return [h >> 8, h & 255, l >> 8, l & 255].join('.');
+};
+
+// A /64 of all zeros holds the special addresses (loopback, IPv4-mapped and -compatible), not
+// one visitor's network: key those by the full address
+const ZERO_PREFIX = '0:0:0:0::/64';
+
 /** The visitor an IP stands for: an IPv4 address, or an IPv6 address's /64 network. */
 export const visitorOfIp = (ip: string): string => {
   const mapped = IPV4_MAPPED.exec(ip);
   if (mapped?.[1]) {
     return mapped[1];
   }
-  return ip.includes(':') ? (ipv6Prefix64(ip) ?? ip) : ip;
+  const hex = IPV4_MAPPED_HEX.exec(ip);
+  if (hex?.[1] && hex[2]) {
+    return hexToIpv4(hex[1], hex[2]);
+  }
+  if (!ip.includes(':')) {
+    return ip;
+  }
+  const prefix = ipv6Prefix64(ip);
+  return prefix && prefix !== ZERO_PREFIX ? prefix : ip.toLowerCase();
 };
 
 /**
