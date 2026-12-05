@@ -171,6 +171,31 @@ describe('liveSearch', () => {
       expect(fetchReedData).not.toHaveBeenCalled();
     });
 
+    it('refuses only the visitor over their share, not one sharing the same search', async () => {
+      let release!: () => void;
+      vi.mocked(fetchReedData).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = (): void => resolve(response('reed'));
+          })
+      );
+      vi.mocked(reserveVisitorSearch).mockImplementation(async (visitor) => visitor === 'ok');
+
+      const allowed = fetchLiveSearch(search, undefined, { visitor: 'ok' });
+      const refused = fetchLiveSearch(search, undefined, { visitor: 'over' });
+      await expect(refused).rejects.toBeInstanceOf(quotaExhaustedError);
+      await vi.waitFor(() => expect(fetchReedData).toHaveBeenCalled());
+      release();
+
+      await expect(allowed).resolves.toMatchObject({ provider: 'reed' });
+    });
+
+    it('never counts a pinned dev provider against the visitor', async () => {
+      await fetchLiveSearch(search, 'reed', { visitor: '1.2.3.4' });
+
+      expect(reserveVisitorSearch).not.toHaveBeenCalled();
+    });
+
     it("has no visitor share for the server's own searches (no visitor)", async () => {
       await fetchLiveSearch(search);
 

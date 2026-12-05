@@ -132,28 +132,30 @@ export type LiveSearchOptions = { visitor?: string };
  * pins a provider and is never counted against the Reed budget. A UK search for a `visitor`
  * counts against their daily share first, so a refused visitor reserves no Reed calls.
  */
-export const fetchLiveSearch = (
+export const fetchLiveSearch = async (
   search: LiveSearch,
   devProviderOverride?: string,
   { visitor }: LiveSearchOptions = {}
-): Promise<JobSearchResponse> =>
-  singleFlight(`${liveCacheKey(search)}|${devProviderOverride || 'auto'}`, async () => {
+): Promise<JobSearchResponse> => {
+  // Checked before joining a shared search, so a visitor over their share is refused alone,
+  // never another visitor who asked for the same search at the same moment
+  const pinned = !!devProviderOverride && devProviderOverride !== 'auto';
+  if (search.country === 'gb' && visitor && !pinned && !(await reserveVisitorSearch(visitor))) {
+    throw new LiveQuotaExhaustedError();
+  }
+  return singleFlight(`${liveCacheKey(search)}|${devProviderOverride || 'auto'}`, async () => {
     const { country, title, location, jobType, contract, category } = search;
     if (devProviderOverride && devProviderOverride !== 'auto') {
       return devProviderOverride === 'jooble'
         ? fetchJoobleData(title, location, jobType, contract, category)
         : fetchReedData(title, location, jobType, contract, category);
     }
-    if (country === 'gb') {
-      if (visitor && !(await reserveVisitorSearch(visitor))) {
-        throw new LiveQuotaExhaustedError();
-      }
-      if (!(await reserveReedCalls(REED_CALLS_PER_SEARCH))) {
-        throw new LiveQuotaExhaustedError();
-      }
+    if (country === 'gb' && !(await reserveReedCalls(REED_CALLS_PER_SEARCH))) {
+      throw new LiveQuotaExhaustedError();
     }
     return fetchRegionalMarketData(title, location, country, jobType, contract, category);
   });
+};
 
 /**
  * Fetches `search` live and writes it to both caches. The jobs doc replaces only the fields this
