@@ -25,8 +25,8 @@ describe('resolveLocale', () => {
     [undefined, 'ami-us.localhost', 'en-US'],
     // unknown hosts keep i18n's own choice
     [undefined, 'localhost', null]
-  ])('country %s on %s -> %s', (country, host, expected) => {
-    expect(resolveLocale(country, host)).toBe(expected);
+  ])('country %s on %s -> %s', (country, requestHost, expected) => {
+    expect(resolveLocale(country, requestHost)).toBe(expected);
   });
 
   it('gives the developer host en-GB, unless the route names a country', () => {
@@ -72,7 +72,7 @@ describe('domain-routing middleware', () => {
     expect(setLocale).toHaveBeenCalledWith('en-GB');
   });
 
-  it('matches the developer host on host and port, as hostRouting does', async () => {
+  it('needs the exact developer host, port included, as hostRouting does', async () => {
     hostname = 'www.benchmarkmyrole.com';
     host = 'www.benchmarkmyrole.com:8443';
     locale.value = 'en-US';
