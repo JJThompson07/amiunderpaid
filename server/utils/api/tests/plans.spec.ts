@@ -4,7 +4,6 @@ import type { Firestore } from 'firebase-admin/firestore';
 vi.mock('../../firebase', () => ({ useAdminFirestore: vi.fn() }));
 
 const {
-  baselineFor,
   bonusFor,
   createAccount,
   forgetAccount,
@@ -14,8 +13,7 @@ const {
   isPlanLevel,
   PLAN_LEVELS,
   PLANS,
-  SAFETY_CEILING_MULTIPLE,
-  usedSince
+  SAFETY_CEILING_MULTIPLE
 } = await import('../plans');
 
 const get = vi.fn();
@@ -101,27 +99,6 @@ describe('isOverdue', () => {
   });
 });
 
-describe('baselineFor and usedSince', () => {
-  it.each([
-    [{ '2026-12': { used: 250, reported: 30 } }, { used: 250, reported: 30 }],
-    [{ '2026-12': { used: 250 } }, { used: 250, reported: 0 }],
-    [{ '2026-12': { used: 250, reported: -4 } }, { used: 250, reported: 0 }],
-    [{ '2026-12': { used: 0, reported: 3 } }, null],
-    [{ '2026-12': { used: 'x' } }, null],
-    [{ '2026-12': 250 }, null],
-    [{ '2026-11': { used: 250 } }, null],
-    [undefined, null]
-  ])('%o → %o', (raw, baseline) => {
-    expect(baselineFor(raw, '2026-12')).toEqual(baseline);
-  });
-
-  it('counts usage after the baseline, never below zero', () => {
-    expect(usedSince(1_200, 1_000)).toBe(200);
-    expect(usedSince(900, 1_000)).toBe(0);
-    expect(usedSince(900, undefined)).toBe(900);
-  });
-});
-
 describe('bonusFor', () => {
   it("reads a month's bonus calls, 0 when missing, non-numeric or negative", () => {
     expect(bonusFor({ '2026-12': 500 }, '2026-12')).toBe(500);
@@ -137,19 +114,6 @@ describe('getAccount', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     forgetAccount();
-  });
-
-  it("reads each month's usage baseline, skipping any that isn't one", async () => {
-    get.mockResolvedValue({
-      exists: true,
-      data: () => ({
-        plan: 'hobby_5k',
-        usageBaseline: { '2026-11': { used: 900, reported: 0 }, '2026-12': 'broken' }
-      })
-    });
-    expect((await getAccount('u9', { db, now: 0, fresh: true }))?.usageBaseline).toEqual({
-      '2026-11': 900
-    });
   });
 
   it('reads the account and caches it for 60 seconds', async () => {
@@ -174,8 +138,7 @@ describe('getAccount', () => {
       subscriptionId: 'sub_1',
       status: 'active',
       monthlyAllowance: {},
-      bonusCalls: {},
-      usageBaseline: {}
+      bonusCalls: {}
     });
 
     await getAccount('u1', { db, now: 59_999 });
@@ -194,8 +157,7 @@ describe('getAccount', () => {
       subscriptionId: null,
       status: null,
       monthlyAllowance: {},
-      bonusCalls: {},
-      usageBaseline: {}
+      bonusCalls: {}
     });
   });
 
@@ -288,8 +250,7 @@ describe('createAccount', () => {
         subscriptionId: null,
         status: null,
         monthlyAllowance: {},
-        bonusCalls: {},
-        usageBaseline: {}
+        bonusCalls: {}
       }
     });
     expect(collection).toHaveBeenCalledWith('api_accounts');

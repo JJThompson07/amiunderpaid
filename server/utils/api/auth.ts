@@ -139,8 +139,7 @@ export const runAsAccount = async <T>(
     now,
     bonus: bonusFor(account.bonusCalls, usageMonth(now)),
     overdue,
-    allowance: account.monthlyAllowance[usageMonth(now)],
-    baseline: account.usageBaseline[usageMonth(now)]
+    allowance: account.monthlyAllowance[usageMonth(now)]
   });
   if (!quota.allowed) {
     if (quota.reason === 'ceiling') {

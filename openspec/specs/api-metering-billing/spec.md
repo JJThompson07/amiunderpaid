@@ -121,7 +121,7 @@ Every Hobby and Team subscription SHALL renew on the 1st of each month (UTC), so
 
 ### Requirement: A month's allowance is what was paid for
 
-A paid account's included requests for a month SHALL be the sum, over each charge or credit for that month, of the level's monthly allowance × the amount ÷ the level's monthly price, rounded down. A full month's renewal includes the full allowance. Requests already counted that month under the same subscription, on any of its levels, MUST count against it. When an account moves onto a new paid subscription mid-month, the month's requests counted before it (on Free, or on a plan that ended) SHALL be recorded as a baseline, together with the overage already reported for the month; the new subscription's quota, usage figure and overage SHALL count only requests after the baseline, and its overage is reported on top of what was already reported. If the month's usage can't be read in full, the event MUST fail so Stripe redelivers it, rather than record a baseline too low. Overage SHALL be reported against this allowance plus any bonus calls granted for the month. Bonus calls MUST NOT reduce overage already reported to Stripe.
+A paid account's included requests for a month SHALL be the sum, over each charge or credit for that month, of the level's monthly allowance × the amount ÷ the level's monthly price, rounded down. A full month's renewal includes the full allowance. Requests already counted that month, on any plan, MUST count against it. Overage SHALL be reported against this allowance plus any bonus calls granted for the month. Bonus calls MUST NOT reduce overage already reported to Stripe.
 
 #### Scenario: First part-month
 
@@ -132,11 +132,6 @@ A paid account's included requests for a month SHALL be the sum, over each charg
 
 - **WHEN** a `hobby_5k` subscription starts on 29 December and is charged the £1 minimum
 - **THEN** December includes 1,000 requests (5,000 × £1 / £5)
-
-#### Scenario: Subscribing again in the month a plan ended
-
-- **WHEN** an account used 250,000 requests on a plan that ended (its overage written off, or 300 units already reported), then subscribes to `hobby_5k` mid-month with a part-month allowance of 2,580
-- **THEN** its quota, the dashboard's usage and the overage report count only requests from then on: nothing is billed until 2,580 more requests, the next 20 are reported as 20 units (cumulative 320), and the safety ceiling isn't reached at once
 
 #### Scenario: Bonus calls before overage is reported
 
