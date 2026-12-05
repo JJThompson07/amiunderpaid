@@ -359,17 +359,20 @@ const LEVEL_RELOAD_DELAY_MS = 1500;
 const changeTo = (): Promise<void> =>
   act(async () => {
     const level = targetLevel.value;
-    await account.changeLevel(level);
+    const { changed } = await account.changeLevel(level);
+    // the toast says the change shows once billing confirms it
     showToast(t('developers.toast.success'), t('developers.dashboard.plan.changed'), 'success');
-    // Show the new level, allowance and key limit. Stripe has applied the change, but the account
-    // moves when its webhook lands, usually within seconds: reload until it has, a few times
+    if (!changed) {
+      return;
+    }
+    // Stripe has applied it, and the account moves when its webhook lands, usually within
+    // seconds: check usage alone, quietly, a few times, then reload the page's data once
     for (let attempt = 0; attempt < LEVEL_RELOAD_ATTEMPTS; attempt++) {
-      if (attempt > 0) {
-        await new Promise((resolve) => setTimeout(resolve, LEVEL_RELOAD_DELAY_MS));
-      }
-      await load();
-      if (usage.value?.plan === level) {
-        break;
+      await new Promise((resolve) => setTimeout(resolve, LEVEL_RELOAD_DELAY_MS));
+      const current = await account.getUsage().catch(() => null);
+      if (current?.plan === level) {
+        await load();
+        return;
       }
     }
   });
