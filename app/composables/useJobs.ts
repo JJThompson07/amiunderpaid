@@ -1,6 +1,5 @@
 import type { ComputedRef, Ref } from 'vue';
 import { sanitizeMarketData } from '~~/shared/utils/sanitize';
-import { liveSearchTitle } from '~~/shared/utils/liveSearchTitle';
 import type {
   JobCategoryEntry,
   JobListing,
@@ -146,8 +145,10 @@ export const useJobs = (): UseJobsReturn => {
     // Wipe the underlying distribution state so computed properties reset
     distributionData.value = null;
 
-    // the server cleans it the same way (parseLiveSearch); cleaned here too so the request is tidy
-    const cleanTitle = liveSearchTitle(title);
+    const cleanTitle = title
+      .replace(/\s*\(.*?\)\s*/g, '')
+      .replace(/[^a-zA-Z0-9\s]/g, '')
+      .trim();
 
     try {
       const rawData = await $fetch<
