@@ -61,7 +61,7 @@
       },
       "upstash": {
         "name": "Upstash:",
-        "desc": "holds API usage counts, and IP addresses for about a minute to limit how often a request can be made."
+        "desc": "holds API usage counts, and IP addresses for about a minute to limit how often a request can be made. On the UK site, it also counts new live job searches per IP address for the day, so no one visitor can use up our daily allowance; each count is deleted after that day."
       }
     }
   },
