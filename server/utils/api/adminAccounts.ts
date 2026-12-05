@@ -173,6 +173,7 @@ export const buildAdminAccountsReport = async ({
           : monthlyIncluded;
     const bonus = monthlyIncluded === null ? 0 : bonusFor(asMap(data.bonusCalls), month);
     const allowance = paidFor === null ? null : paidFor + bonus;
+    const carriedOverage = Math.max(0, asNumber(asMap(data.carriedOverage)[month]));
     const key = keys.get(doc.id);
     return {
       uid: doc.id,
@@ -185,7 +186,12 @@ export const buildAdminAccountsReport = async ({
       paidFor,
       bonus,
       allowance,
-      overage: paid && allowance !== null ? Math.max(0, used - allowance) : null,
+      // what's billed for the month: overage billed before a carry-over (the ended plan's), then
+      // this plan's beyond its allowance and that (reportUsage.ts)
+      overage:
+        paid && allowance !== null
+          ? carriedOverage + Math.max(0, used - allowance - carriedOverage)
+          : null,
       reportedOverage: paid ? asNumber(asMap(data.reportedOverage)[month]) : null,
       activeKeys: key?.count ?? 0,
       lastUsedAt: key?.lastUsedAt ?? null

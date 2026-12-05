@@ -86,7 +86,8 @@ const account = {
   stripeCustomerId: 'cus_1',
   subscriptionId: 'sub_1',
   status: 'active',
-  monthlyAllowance: {} as Record<string, number>
+  monthlyAllowance: {} as Record<string, number>,
+  carriedOverage: {} as Record<string, number>
 };
 const KEY_ID = 'a'.repeat(64);
 
@@ -232,6 +233,18 @@ describe('GET /api/developer/usage', () => {
     getAccount.mockResolvedValue({ ...account, monthlyAllowance: { '2026-12': 7740 } });
     readUsage.mockResolvedValue({ month: '2026-12', used: 10, complete: true });
     expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 7740 });
+  });
+
+  it('counts overage billed against a plan that ended this month as included', async () => {
+    // hobby_5k ended with 2,000 overage billed; a new one raised December to 7,580
+    getAccount.mockResolvedValue({
+      ...account,
+      plan: 'hobby_5k',
+      monthlyAllowance: { '2026-12': 7580 },
+      carriedOverage: { '2026-11': 900, '2026-12': 2000 }
+    });
+    readUsage.mockResolvedValue({ month: '2026-12', used: 7000, complete: true });
+    expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 9580 });
   });
 
   it('shows an allowance below zero as 0', async () => {
