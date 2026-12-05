@@ -22,6 +22,7 @@ import type { MarketCacheDoc } from './marketCachePolicy';
 import { reserveReedCalls } from './providerQuota';
 import { fetchReedData } from './reed';
 import { singleFlight } from './singleFlight';
+import { liveSearchTitle } from '~~/shared/utils/liveSearchTitle';
 import type { SalaryPercentiles } from '~~/shared/utils/math';
 import type { JobSearchResponse, MarketDataProvider } from '~~/shared/utils/market-data';
 
@@ -90,8 +91,9 @@ export const parseLiveSearch = (query: {
   const location = text(query.location);
   return {
     country,
-    // Lowercased so the cache key matches after URL unslugifying
-    title: text(query.title).toLowerCase().trim(),
+    // Cleaned the one way every caller shares, so the jobs call, the engine's salary call and the
+    // pre-warm reach the same cache entry; lowercased so the key matches after URL unslugifying
+    title: liveSearchTitle(text(query.title)).toLowerCase(),
     location: COUNTRY_ALIASES[country].includes(location.toLowerCase().trim()) ? '' : location,
     jobType: allowed(query.jobType, JOB_TYPES, 'full-time'),
     contract: allowed(query.contractType, CONTRACT_TYPES, 'permanent'),
