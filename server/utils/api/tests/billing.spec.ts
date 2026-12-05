@@ -402,6 +402,44 @@ describe('applyApiBillingEvent', () => {
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
     });
 
+    it('adds to the earlier plan when the update activates the new one, ahead of the checkout', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12'
+      });
+      live.set(
+        'sub_1',
+        subscription({
+          lookupKey: 'bmr_api_hobby_5k',
+          customer: 'cus_1',
+          start_date: DEC_16,
+          metadata: { product: 'bmr_api', uid: 'u1', plan: 'hobby_5k', startPlan: 'hobby_5k' }
+        })
+      );
+      await apply(event('customer.subscription.updated', subscription(), 'evt_activate'));
+      expect(writes[0]!.data).toMatchObject({
+        subscriptionId: 'sub_1',
+        monthlyAllowance: { '2026-12': 7580 }
+      });
+    });
+
+    it('adds the recorded figure once when a plan both ended and lapsed that month', async () => {
+      // with nothing recorded, the ended plan counts
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-12',
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 7580 } });
+    });
+
     it('counts a lapsed plan at its full allowance when the month was never recorded', async () => {
       docs.set('api_accounts/u1', {
         plan: 'free',
