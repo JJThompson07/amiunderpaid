@@ -15,11 +15,11 @@ The earlier fix (#198, a usage baseline recorded when the new subscription start
 
 - `server/utils/api/billing.ts` (`resubscribeAllowance`, the lapse record) and its tests.
 - `api-metering-billing` spec: a new requirement, "A new subscription adds to the month's allowance", and "A month's allowance is what was paid for" points to it, since a lapsed plan's carried-over month was never paid for.
-- `server/utils/api/metering.ts`: the paid safety ceiling is 20 times the level, plus the allowance carried over and the overage billed against the ended plan (`endedOverage`), so a heavy month on the ended plan doesn't block the new one, and a carried-over or written-off month never raises it 20 times (a new requirement, "The safety ceiling covers the new plan, not a carry-over", and "Plan limits" points to it).
+- `server/utils/api/metering.ts`: the paid safety ceiling is 20 times the level, plus the allowance carried over and the overage billed for the month before the new subscription started (`carriedOverage`, recorded with the carry-over), so a heavy month on the ended plan doesn't block the new one, and a carried-over or written-off month never raises it 20 times (a new requirement, "The safety ceiling covers the new plan, not a carry-over", and "Plan limits" points to it).
 - A checkout that takes over from a subscription Stripe has already ended, before that subscription's own event arrives, records the old plan's end or lapse itself.
 - `server/utils/api/reportUsage.ts`: the lapse fields are cleared after the month's tail, like the ended ones.
-- `server/utils/api/reportUsage.ts`: the ended plan's final report bills against its own allowance (`endedAllowance`, recorded with a carry-over), once, recording `endedOverage`; the hourly run makes it for a paying account whose webhook report didn't happen. The ended and lapsed cleanups fail independently.
-- The developer dashboard and the admin accounts page count the ended plan's billed overage, so "included" and "overage" match what's billed.
+- `server/utils/api/reportUsage.ts`: the ended and lapsed cleanups fail independently. The ended plan's final report is unchanged: when it hasn't run by the time the carry-over is written (its event arrives after the new checkout, or its report failed), its overage not yet billed is absorbed by the new plan's allowance. That undercharges, never overcharges, and is rare; an earlier attempt to bill it separately overcharged the new plan in several orderings (review run 5), so it was dropped (`BACKLOG.md`).
+- The developer dashboard, the admin accounts page and the overdue cap count `carriedOverage`, so "included", "overage" and the cap match where the new plan's overage starts.
 - Otherwise no change to how `reportUsage.ts` reports overage: it already reports only the increase over what was reported, so each plan's overage is billed once.
 
 ## Non-goals

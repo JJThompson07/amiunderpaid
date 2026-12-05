@@ -2,17 +2,17 @@
 
 ### Requirement: A new subscription adds to the month's allowance
 
-A subscription that starts in a month in which an earlier paid plan ended or lapsed MUST add its first month's share to that plan's allowance for the month, never replace it. The ended plan's final report MUST still bill against its own allowance. With nothing recorded for the month, the earlier plan SHALL count at its full allowance, including a lapsed plan whose month was written off.
+A subscription that starts in a month in which an earlier paid plan ended or lapsed MUST add its first month's share to that plan's allowance for the month, never replace it. With nothing recorded for the month, the earlier plan SHALL count at its full allowance, including a lapsed plan whose month was written off.
 
 #### Scenario: A new subscription in the month a plan ended
 
 - **WHEN** a `hobby_5k` plan that renewed on 1 December (5,000 included) ends, and a new `hobby_5k` subscription starts at 00:00 UTC on 16 December and is charged £2.58
 - **THEN** December includes 7,580 requests (5,000 + 5,000 × £2.58 / £5), the requests made on the first plan count against them, and overage the first plan already reported stays billed and isn't reported again
 
-#### Scenario: The ended plan's final report comes after the new subscription
+#### Scenario: The ended plan's final report hadn't run
 
-- **WHEN** a `hobby_5k` plan used 7,000 requests in December (5,000 included), and a new `hobby_5k` subscription raises December to 7,580 before the old plan's final report runs
-- **THEN** the final report bills 2,000 requests of overage, and the new plan's overage starts at 9,580
+- **WHEN** a `hobby_5k` plan used 7,000 requests in December (5,000 included) with no overage reported yet, and a new `hobby_5k` subscription raises December to 7,580 before the old plan's final report runs
+- **THEN** the old plan's 2,000 requests of overage aren't billed, and the new plan's overage starts at 7,580
 
 #### Scenario: A new subscription in the month a plan lapsed
 
@@ -26,7 +26,7 @@ A subscription that starts in a month in which an earlier paid plan ended or lap
 
 ### Requirement: The safety ceiling covers the new plan, not a carry-over
 
-A Hobby or Team account's safety ceiling SHALL be 20 times its level's monthly allowance, plus the month's included requests beyond the level's, the overage billed against a plan that ended in the month, and the month's bonus calls. A carry-over or a mid-month downgrade then raises the ceiling once, never 20 times.
+A Hobby or Team account's safety ceiling SHALL be 20 times its level's monthly allowance, plus the month's included requests beyond the level's, the overage billed for the month before the new subscription started, and the month's bonus calls. A carry-over or a mid-month downgrade then raises the ceiling once, never 20 times.
 
 #### Scenario: Re-subscribing after a heavy month
 
