@@ -4,6 +4,8 @@ Pre-existing issues found while working on something else, including the "pre-ex
 
 ## Open
 
+- **The `i18n_redirected` cookie is written without being asked for, and the privacy policy doesn't list it.** With `detectBrowserLanguage.useCookie` on, every `$i18n.setLocale` call from `app/middleware/domain-routing.global.ts` sets it, before the cookie banner is answered, on all three sites. CODE_STANDARDS §9.8 lets storage the visitor didn't ask for through only with consent, and anything stored must be in the privacy policy. Fix: turn `useCookie` off (the host and the route now decide the locale on every known host), or list the cookie in the privacy policy.
+  _Raised by the Claude code review of `fix/main-review-5`, 2026-12-05 (agy out of quota); confirmed: no locale file or page mentions `i18n_redirected`._
 - **DEV.md misstates the server coverage threshold.** It says `server/**` has "a relaxed starting threshold of 0%", but `vitest.config.ts` (`thresholds.perFile: true`, 80% on all four metrics) and AGENTS.md §5 enforce 80% per file on `server/**` too.
   _Raised by `agy-pr-review` on the `local-dev-firestore-emulator` PR, 2026-12-01; confirmed against `vitest.config.ts`._
 - **Local dev SSR renders raw i18n keys.** Under `pnpm dev`, server-rendered pages show keys like `meta.index.title`, and the log reports `Not found '<key>' key in 'en' locale messages`: SSR resolves the locale `en`, which has no messages. The client hydrates with the right strings, and production and e2e (`E2E=true`, no `differentDomains`) are unaffected. _Found 2026-11-28 during `site-separation`; reproduced on `main` @ `5702a9a`._
