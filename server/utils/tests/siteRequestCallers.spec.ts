@@ -47,12 +47,14 @@ describe('site-request guard', () => {
     }
   );
 
-  const appFiles = files(join(ROOT, 'app'), /\.(ts|vue)$/);
-  const calls = appFiles.flatMap((file) => {
+  // Every mention of a guarded route in a quoted string (', " or `, with or without a query or a
+  // trailing path), whatever calls it: $fetch, $fetch.raw, useRequestFetch()(…), useFetch…
+  const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const mentions = files(join(ROOT, 'app'), /\.(ts|vue)$/).flatMap((file) => {
     const source = readFileSync(file, 'utf8');
     return guarded.flatMap(({ route }) =>
-      [...source.matchAll(new RegExp(`\\$fetch(<[^(]*>)?\\(\\s*'${route}'`, 'g'))].map((match) => ({
-        file,
+      [...source.matchAll(new RegExp(`['"\`]${escape(route)}(?![\\w-])`, 'g'))].map((match) => ({
+        file: relative(ROOT, file),
         route,
         source,
         at: match.index
@@ -60,30 +62,55 @@ describe('site-request guard', () => {
     );
   });
 
-  it('finds the app calls to guarded routes', () => {
-    expect(calls.length).toBeGreaterThanOrEqual(2);
+  // The whole call the string is an argument of: back to its unmatched `(`, then forward to the
+  // `)` that closes it
+  const enclosingCall = (source: string, at: number): string => {
+    let depth = 0;
+    let open = at;
+    for (; open >= 0; open--) {
+      const char = source[open];
+      if (char === ')') {
+        depth++;
+      } else if (char === '(') {
+        if (depth === 0) {
+          break;
+        }
+        depth--;
+      }
+    }
+    depth = 0;
+    for (let close = open; close < source.length; close++) {
+      const char = source[close];
+      if (char === '(') {
+        depth++;
+      } else if (char === ')' && --depth === 0) {
+        return source.slice(open, close + 1);
+      }
+    }
+    return source.slice(open);
+  };
+
+  it('finds exactly the known calls to guarded routes', () => {
+    // a new call joins this list once it's been checked below
+    expect(mentions.map(({ file, route }) => `${file} → ${route}`).sort()).toEqual([
+      'app/composables/useJobs.ts → /api/market-data/jobs',
+      'app/composables/useLocationEngine.ts → /api/engine/benchmark'
+    ]);
   });
 
-  it.each(calls.map((call) => [relative(ROOT, call.file), call.route, call]))(
+  it.each(mentions.map((mention) => [mention.file, mention.route, mention]))(
     '%s sends the site-request header to %s',
     (_file, _route, { source, at }) => {
-      // the call's options pass the headers, which come from useSiteFetchHeaders()
-      const call = source.slice(at, source.indexOf('\n      }', at) + 1 || undefined);
-      expect(call).toMatch(/headers: siteHeaders/);
+      expect(enclosingCall(source, at)).toMatch(/\bheaders: siteHeaders\b/);
       expect(source).toMatch(/const siteHeaders = useSiteFetchHeaders\(\);/);
     }
   );
 
-  it("doesn't call a guarded route any other way", () => {
-    const other = appFiles.flatMap((file) =>
-      guarded
-        .filter(({ route }) =>
-          new RegExp(`(useFetch|useLazyFetch|fetch)\\(\\s*'${route}'`).test(
-            readFileSync(file, 'utf8').replaceAll('$fetch', '')
-          )
-        )
-        .map(({ route }) => `${relative(ROOT, file)} → ${route}`)
+  it('reads a call to its own closing bracket, however it is indented', () => {
+    const source =
+      "x(a);\n    run(\n        $fetch('/r', {\n            headers: h,\n  }),\n    );\nheaders: siteHeaders";
+    expect(enclosingCall(source, source.indexOf("'/r'"))).toBe(
+      "$fetch('/r', {\n            headers: h,\n  })".slice('$fetch'.length)
     );
-    expect(other).toEqual([]);
   });
 });
