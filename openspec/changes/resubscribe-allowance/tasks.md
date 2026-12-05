@@ -6,6 +6,9 @@
 - [x] 1.4 Base the paid safety ceiling (`checkQuota`) on the month's recorded allowance when it's higher than the level's.
 - [x] 1.5 Record a lapse's month from when the plan stopped (`ended_at`, else the event's time), not its current period end, which Stripe rolls on for an unpaid subscription.
 - [x] 1.6 Clear `lapsedPlan`/`lapsedMonth` with the ended fields once the month's tail is over (`reportUsage.ts`), leaving `lapsedSubscription`.
+- [x] 1.7 Record the old plan's end or lapse when a new checkout takes over from a subscription Stripe has already ended, before its own event arrives.
+- [x] 1.8 With a plan both ended and lapsed in the month and nothing recorded, carry over the larger.
+- [x] 1.9 Spec: the ceiling follows the month's allowance (downgrade included).
 
 ## 2. Tests
 
