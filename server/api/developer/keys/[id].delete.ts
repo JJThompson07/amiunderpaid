@@ -6,7 +6,7 @@ import { defineDeveloperHandler, limitByIp, requireDeveloper } from '../../../ut
 const KEY_ID = /^[0-9a-f]{64}$/;
 
 export default defineDeveloperHandler(async (event) => {
-  await limitByIp(event, 'keys');
+  await limitByIp(event, 'revoke');
   const { uid } = await requireDeveloper(event);
   const id = getRouterParam(event, 'id') ?? '';
   if (!KEY_ID.test(id)) {

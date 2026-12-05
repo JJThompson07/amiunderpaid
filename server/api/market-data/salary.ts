@@ -24,6 +24,7 @@ import {
 import type { LiveStats } from '../../utils/liveSearch';
 import type { MarketDataProvider } from '~~/shared/utils/market-data';
 import { redactCredentials } from '~~/shared/utils/sanitize';
+import { requireSiteRequest } from '../../utils/siteRequest';
 
 type SalaryResult = LiveStats & { stale?: boolean };
 
@@ -45,6 +46,8 @@ const withoutExpiry = ({ expiresAt: _, ...stats }: LiveStats & { expiresAt: numb
   stats;
 
 export default defineEventHandler(async (event): Promise<SalaryResult> => {
+  // Reed's terms allow its data only in the website's own job and search results
+  requireSiteRequest(event);
   const query = getQuery(event);
   const search = parseLiveSearch(query);
   // checked after parsing, so a blank or whitespace-only title never spends a provider call

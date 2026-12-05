@@ -30,6 +30,9 @@ const response = (provider: 'reed' | 'jooble', count = 10): JobSearchResponse =>
 vi.mock('../../../utils/reed', () => ({ fetchReedData: vi.fn() }));
 vi.mock('../../../utils/jooble', () => ({ fetchJoobleData: vi.fn() }));
 vi.mock('../../../utils/providerQuota', () => ({ reserveReedCalls: vi.fn() }));
+// the site-request check has its own tests (server/utils/tests/siteRequest.spec.ts)
+const requireSiteRequest = vi.hoisted(() => vi.fn());
+vi.mock('../../../utils/siteRequest', () => ({ requireSiteRequest }));
 
 const { fetchReedData } = await import('../../../utils/reed');
 const { fetchJoobleData } = await import('../../../utils/jooble');
@@ -89,6 +92,16 @@ describe('market-data salary endpoint', () => {
     }));
     useAdminFirestoreMock.mockReturnValue({ collection: collectionSpy });
     getQueryMock.mockReturnValue({ title: 'Engineer', country: 'gb' });
+  });
+
+  it('answers only the website: a refused request reads no cache and calls no provider', async () => {
+    requireSiteRequest.mockImplementationOnce(() => {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    });
+    await expect(salaryHandler(event)).rejects.toMatchObject({ statusCode: 403 });
+    expect(requireSiteRequest).toHaveBeenCalledWith(event);
+    expect(collectionSpy).not.toHaveBeenCalled();
+    expect(fetchReedData).not.toHaveBeenCalled();
   });
 
   it.each([{}, { title: '   ' }])(

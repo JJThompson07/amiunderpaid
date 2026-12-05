@@ -64,6 +64,8 @@ export const useJobs = (): UseJobsReturn => {
     () => null
   );
   const jobsData = useState<JobSearchResponse | null>('market_data_jobs', () => null);
+  // the server render's own calls need the site-request header (useSiteFetchHeaders)
+  const siteHeaders = useSiteFetchHeaders();
   const categories = useState<JobCategoryEntry[]>('market_data_categories', () => []);
   const activeRequests = useState<number>('market_data_loading_count', () => 0);
   const loading = computed(() => activeRequests.value > 0);
@@ -152,6 +154,7 @@ export const useJobs = (): UseJobsReturn => {
       const rawData = await $fetch<
         JobSearchResponse & { gov_id_code?: string; is_admin_verified?: boolean }
       >('/api/market-data/jobs', {
+        headers: siteHeaders,
         params: {
           title: cleanTitle,
           location,

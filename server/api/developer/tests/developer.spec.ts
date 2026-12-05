@@ -173,7 +173,7 @@ describe('DELETE /api/developer/keys/{id}', () => {
     const event = fakeEvent(undefined, { id: KEY_ID });
     expect(await keyDelete(asEvent(event))).toEqual({ revoked: true });
     expect(revokeKey).toHaveBeenCalledWith('u1', KEY_ID);
-    expect(limitByIp).toHaveBeenCalledWith(event, 'keys');
+    expect(limitByIp).toHaveBeenCalledWith(event, 'revoke');
   });
 
   it("404s another user's key (revokeKey checks ownership)", async () => {
@@ -305,7 +305,7 @@ describe('POST /api/developer/playground', () => {
         {
           requestId: expect.stringMatching(/^req_[0-9a-f]{16}$/),
           uid: 'u1',
-          bucket: 'playground:u1',
+          bucket: 'account:u1',
           params: { role: 'nurse', salary: '30000', strict: 'true' }
         },
         handler

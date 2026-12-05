@@ -172,6 +172,14 @@ The cookie banner's `analytics_consent` cookie is the only switch for tracking (
 - Storage a visitor's own action asks for (a remembered choice, a dismissed offer, a sign-in session) needs no consent, but the privacy policy lists it. So does any new processor or anything new kept about a visitor.
 - `e2e/consent.spec.ts` fails if any Google tag, Google Analytics or `/api/analytics/session` request happens before the banner is answered or after Decline, on either site.
 
+### 9.9 Reed Data Stays on the Website
+
+Reed's terms of use allow its data only in the amiunderpaid website's own job and search results.
+
+- **The public API never uses Reed.** `/v1/benchmark` (and the developer playground, which runs the same handler) passes `includeLive: false` to the engine, and there is no setting to change that.
+- **A website endpoint that serves Reed-derived data, or the benchmark the paid API sells, calls `requireSiteRequest(event)` first** (`server/utils/siteRequest.ts`). Today: `/api/engine/benchmark`, `/api/market-data/jobs` and `/api/market-data/salary`. It lets through the browser's same-origin calls (`Sec-Fetch-Site`, or a same-host `Referer` for browsers without it) and the server render's own calls, which send a per-process token from `useSiteFetchHeaders()`. Everything else gets an opaque 403. A page that calls one of these endpoints passes `headers: useSiteFetchHeaders()` to its `$fetch`, or its server render is refused.
+- This stops casual scripts, not someone who fakes the headers. Per-IP limits on these endpoints are the follow-up (`BACKLOG.md`).
+
 ## 10. Verification Before Recommending
 
 Before proposing or implementing a change that is irreversible, environment-dependent, or changes a failure mode, **verify the actual current state rather than assuming it**. Confident, plausible-sounding recommendations that turn out to be wrong about the real environment have previously caused real damage on this project (e.g. wrongly recommending Playwright e2e tests hit live endpoints instead of mocks, which broke CI and burned significant time/tokens before being reverted).

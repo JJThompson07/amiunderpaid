@@ -353,10 +353,38 @@ const manageBilling = (): Promise<void> =>
     window.location.assign(url);
   });
 
+const LEVEL_RELOAD_ATTEMPTS = 5;
+const LEVEL_RELOAD_DELAY_MS = 1500;
+// stops the level check when the user leaves the page
+let unmounted = false;
+onBeforeUnmount(() => {
+  unmounted = true;
+});
+
 const changeTo = (): Promise<void> =>
   act(async () => {
-    await account.changeLevel(targetLevel.value);
+    const level = targetLevel.value;
+    await account.changeLevel(level);
+    // the toast says the change shows once billing confirms it
     showToast(t('developers.toast.success'), t('developers.dashboard.plan.changed'), 'success');
+    // Stripe has applied it (or already had: a repeat click answers `changed: false` while the
+    // webhook is still on its way), and the account moves when the webhook lands, usually within
+    // seconds. Check usage alone, quietly, until it shows the level, then reload the page's data
+    // once; if it never does, reload anyway, so a failure is reported and the page is current
+    for (
+      let attempt = 0;
+      attempt < LEVEL_RELOAD_ATTEMPTS && usage.value?.plan !== level && !unmounted;
+      attempt++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, LEVEL_RELOAD_DELAY_MS));
+      const current = await account.getUsage().catch(() => null);
+      if (current?.plan === level) {
+        break;
+      }
+    }
+    if (!unmounted) {
+      await load();
+    }
   });
 
 // The key is shown once: drop it from memory when the modal closes

@@ -21,8 +21,11 @@ export const DEVELOPER_IP_LIMITS = {
   account: 5,
   keys: 10,
   playground: 30,
-  // listing keys and reading usage: once per dashboard load, never polled
+  // listing keys and reading usage: once per dashboard load, plus up to 5 usage checks after a
+  // level change
   read: 60,
+  // its own bucket, so rotating a leaked key isn't blocked by the creates beside it
+  revoke: 20,
   // checkout, change-level and billing-portal each call Stripe
   billing: 10
 } as const;

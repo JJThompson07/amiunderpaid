@@ -894,13 +894,13 @@
         }
       },
       "X-RateLimit-Limit": {
-        "description": "Requests allowed per second for this key's plan.",
+        "description": "Requests allowed per second on your plan, shared by all your account's keys.",
         "schema": {
           "type": "integer"
         }
       },
       "X-RateLimit-Remaining": {
-        "description": "Requests left in the current second.",
+        "description": "Requests your account has left in the current second, across all its keys.",
         "schema": {
           "type": "integer"
         }

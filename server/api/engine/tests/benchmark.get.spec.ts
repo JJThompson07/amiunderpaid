@@ -16,6 +16,9 @@ vi.stubGlobal('isError', (value: unknown) => value instanceof StubH3Error);
 
 const computeBenchmark = vi.fn();
 vi.mock('../../../utils/engine/computeBenchmark', () => ({ computeBenchmark }));
+// the site-request check has its own tests (server/utils/tests/siteRequest.spec.ts)
+const requireSiteRequest = vi.hoisted(() => vi.fn());
+vi.mock('../../../utils/siteRequest', () => ({ requireSiteRequest }));
 
 type Handler = (event: H3Event) => Promise<unknown>;
 const { default: handler } = (await import('../benchmark.get')) as unknown as { default: Handler };
@@ -34,6 +37,14 @@ describe('GET /api/engine/benchmark', () => {
 
   afterEach(() => {
     delete process.env.E2E;
+  });
+
+  it('answers only the website: a refused request reaches no engine', async () => {
+    requireSiteRequest.mockImplementationOnce(() => {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    });
+    await expect(call({ country: 'UK', title: 'Dev' })).rejects.toMatchObject({ statusCode: 403 });
+    expect(computeBenchmark).not.toHaveBeenCalled();
   });
 
   it.each([
