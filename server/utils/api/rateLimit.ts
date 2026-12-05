@@ -1,6 +1,6 @@
 /**
  * Fixed-window rate limits shared across instances through Redis (openspec
- * api-keys-metering-billing, design D2 step 5): per API key per second, and per IP per minute on
+ * api-keys-metering-billing, design D2 step 5): per API account per second, and per IP per minute on
  * the developer portal's account, key and playground endpoints.
  *
  * When Redis is unreachable or not configured the limit falls back to a per-instance in-memory

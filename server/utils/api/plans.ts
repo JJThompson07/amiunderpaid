@@ -27,7 +27,7 @@ export type Plan = {
   family: PlanFamily;
   /** Requests included per UTC calendar month; null is unlimited (Enterprise). */
   monthlyIncluded: number | null;
-  /** Requests per second per key. */
+  /** Requests per second per account, shared by all its keys. */
   rps: number;
   maxKeys: number;
   /** Monthly price in GBP excluding VAT; null is agreed per customer. */

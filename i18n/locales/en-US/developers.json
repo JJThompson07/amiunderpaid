@@ -209,7 +209,7 @@
     },
     "limits": {
       "title": "Rate limits and quotas",
-      "body": "Each key has a per-second limit for its plan. Every response carries X-RateLimit-Limit and X-RateLimit-Remaining, and a 429 carries Retry-After. Free accounts, and paid accounts while a payment is overdue, also get X-Quota-Remaining. Only successful (2xx) responses count towards usage."
+      "body": "Each account has a per-second limit for its plan, shared by all its keys. Every response carries X-RateLimit-Limit and X-RateLimit-Remaining, and a 429 carries Retry-After. Free accounts, and paid accounts while a payment is overdue, also get X-Quota-Remaining. Only successful (2xx) responses count towards usage."
     },
     "errors": {
       "title": "Errors",

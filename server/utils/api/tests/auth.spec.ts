@@ -168,7 +168,7 @@ describe('withApi: authentication', () => {
 });
 
 describe('withApi: limits', () => {
-  it('429s over the per-second rate with Retry-After, rate-limited per key at the plan rate', async () => {
+  it('429s over the per-second rate with Retry-After, rate-limited per account (shared by its keys) at the plan rate', async () => {
     getAccount.mockResolvedValue(account('team_50k'));
     checkRateLimit.mockResolvedValue({
       allowed: false,
@@ -180,7 +180,7 @@ describe('withApi: limits', () => {
     const event = fakeEvent(`Bearer ${KEY}`);
     expect(await api(asEvent(event))).toMatchObject({ error: { code: 'rate_limited' } });
     expect(event.status).toBe(429);
-    expect(checkRateLimit).toHaveBeenCalledWith('key:hash1', 20, 1, expect.any(Object));
+    expect(checkRateLimit).toHaveBeenCalledWith('account:u1', 20, 1, expect.any(Object));
     expect(event.responseHeaders).toMatchObject({
       'Retry-After': 1,
       'X-RateLimit-Limit': '20',
