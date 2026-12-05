@@ -1,6 +1,6 @@
 // POST /api/developer/playground (openspec api-keys-metering-billing, developer-portal spec): runs
 // a v1 handler in-process as the signed-in, verified caller, with no API key in the browser. Rate
-// limited and metered exactly like a key request (bucket `playground:{uid}`).
+// limited and metered exactly like a key request, in the account's own per-second bucket.
 import type { ApiHandler } from '../../utils/api/auth';
 import { runAsAccount } from '../../utils/api/auth';
 import { newRequestId } from '../../utils/api/envelope';
@@ -73,5 +73,6 @@ export default defineDeveloperHandler(async (event) => {
 
   const requestId = newRequestId();
   setResponseHeader(event, 'X-Request-Id', requestId);
-  return runAsAccount(event, { requestId, uid, bucket: `playground:${uid}`, params }, handler);
+  // the account's bucket, shared with its keys, so the playground can't add to the plan's rate
+  return runAsAccount(event, { requestId, uid, bucket: `account:${uid}`, params }, handler);
 });

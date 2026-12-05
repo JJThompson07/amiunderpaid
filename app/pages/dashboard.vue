@@ -353,10 +353,25 @@ const manageBilling = (): Promise<void> =>
     window.location.assign(url);
   });
 
+const LEVEL_RELOAD_ATTEMPTS = 5;
+const LEVEL_RELOAD_DELAY_MS = 1500;
+
 const changeTo = (): Promise<void> =>
   act(async () => {
-    await account.changeLevel(targetLevel.value);
+    const level = targetLevel.value;
+    await account.changeLevel(level);
     showToast(t('developers.toast.success'), t('developers.dashboard.plan.changed'), 'success');
+    // Show the new level, allowance and key limit. Stripe has applied the change, but the account
+    // moves when its webhook lands, usually within seconds: reload until it has, a few times
+    for (let attempt = 0; attempt < LEVEL_RELOAD_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, LEVEL_RELOAD_DELAY_MS));
+      }
+      await load();
+      if (usage.value?.plan === level) {
+        break;
+      }
+    }
   });
 
 // The key is shown once: drop it from memory when the modal closes

@@ -109,7 +109,8 @@ describe('limitByIp', () => {
       keys: 10,
       playground: 30,
       billing: 10,
-      read: 60
+      read: 60,
+      revoke: 20
     });
   });
 });
