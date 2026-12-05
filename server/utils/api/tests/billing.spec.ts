@@ -383,7 +383,9 @@ describe('applyApiBillingEvent', () => {
         plan: 'free',
         subscriptionId: null,
         monthlyAllowance: { '2026-12': 50000 },
-        lapsedSubscription: 'sub_old'
+        lapsedSubscription: 'sub_old',
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
       });
       await apply(checkout());
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
@@ -398,6 +400,31 @@ describe('applyApiBillingEvent', () => {
       });
       await apply(checkout());
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it('counts a lapsed plan at its full allowance when the month was never recorded', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
+    });
+
+    it('replaces a month the hourly run recorded for a plan that ended the month before', async () => {
+      // cancelled at the period end (30 November), its deletion applied after the 00:05 run on
+      // 1 December had recorded a full December nobody paid for
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        monthlyAllowance: { '2026-12': 5000 },
+        endedPlan: 'hobby_5k',
+        endedMonth: '2026-11'
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
     });
 
     it('adds nothing for a plan that ended in an earlier month', async () => {
@@ -827,7 +854,7 @@ describe('applyApiBillingEvent', () => {
       ['unpaid', {}],
       ['canceled', { cancellation_details: { reason: 'payment_failed' } }]
     ] as const)(
-      'writes off a %s plan whose payments failed: no ended month, the subscription recorded',
+      'writes off a %s plan whose payments failed: no ended month, the lapse recorded',
       async (status, fields) => {
         live.set('sub_1', subscription({ status, ...fields } as never));
         await apply(updated());
@@ -835,7 +862,9 @@ describe('applyApiBillingEvent', () => {
           plan: 'free',
           subscriptionId: null,
           status,
-          lapsedSubscription: 'sub_1'
+          lapsedSubscription: 'sub_1',
+          lapsedPlan: 'hobby_5k',
+          lapsedMonth: '2026-12'
         });
       }
     );

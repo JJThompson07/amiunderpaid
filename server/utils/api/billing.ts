@@ -183,6 +183,8 @@ type AccountData = {
   monthlyAllowance?: Record<string, unknown>;
   endedPlan?: unknown;
   endedMonth?: unknown;
+  lapsedPlan?: unknown;
+  lapsedMonth?: unknown;
 };
 type AllowanceChange = { month: string; value: number };
 
@@ -203,6 +205,19 @@ const recordedAllowance = (account: AccountData, month: string): number | null =
   return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
 };
 
+// The paid plan that ended or lapsed in `month`, if one did
+const planEndedIn = (account: AccountData, month: string): PlanLevel | null => {
+  for (const [plan, ended] of [
+    [account.endedPlan, account.endedMonth],
+    [account.lapsedPlan, account.lapsedMonth]
+  ]) {
+    if (ended === month && isPlanLevel(plan) && isPaidLevel(plan)) {
+      return plan;
+    }
+  }
+  return null;
+};
+
 /**
  * A new subscription's first month, added to what an earlier plan already paid for in that month.
  * A month's allowance is the sum of what was paid for it (openspec api-metering-billing), and the
@@ -210,19 +225,21 @@ const recordedAllowance = (account: AccountData, month: string): number | null =
  * replacing it would bill those as overage. The report only ever sends the increase over what it
  * already reported, so each plan's overage is billed once. Unused allowance from the earlier plan
  * carries over for the rest of the month, even when that plan's payment failed and was written
- * off (decided 2026-12-05). With nothing recorded, a paid plan that ended this month counts at its
- * full allowance: it renewed on the 1st, before the hourly run had recorded it.
+ * off (decided 2026-12-05).
+ *
+ * Only a plan that ended or lapsed in that month counts. A figure recorded for the month without
+ * one isn't added: the hourly run records a full month for an account that still looks paid, so a
+ * plan cancelled at the period end whose deletion arrived after that run leaves a month nobody
+ * paid for. With nothing recorded, the ended plan counts at its full allowance: it renewed on the
+ * 1st, before the hourly run had recorded it.
  */
 const resubscribeAllowance = (account: AccountData, start: AllowanceChange): AllowanceChange => {
-  const recorded = recordedAllowance(account, start.month);
-  const ended =
-    account.endedMonth === start.month &&
-    isPlanLevel(account.endedPlan) &&
-    isPaidLevel(account.endedPlan)
-      ? included(account.endedPlan)
-      : 0;
+  const ended = planEndedIn(account, start.month);
+  if (!ended) {
+    return start;
+  }
   // a level change's intermediate figure can dip below 0 (see levelChangeAllowance)
-  const earlier = recorded === null ? ended : Math.max(0, recorded);
+  const earlier = Math.max(0, recordedAllowance(account, start.month) ?? included(ended));
   return { month: start.month, value: earlier + start.value };
 };
 
@@ -525,7 +542,12 @@ export const applyApiBillingEvent = async (
       const ended = !endsPaidPlan
         ? {}
         : latest && endedByFailedPayment(latest)
-          ? { lapsedSubscription: subscriptionId }
+          ? {
+              lapsedSubscription: subscriptionId,
+              // the written-off month, which a new subscription in it adds to (resubscribeAllowance)
+              lapsedPlan: data.plan,
+              lapsedMonth: usageMonth(endedAt - 1000)
+            }
           : { endedPlan: data.plan, endedMonth: usageMonth(endedAt - 1000) };
       tx.set(
         accountRef,
