@@ -533,6 +533,21 @@ describe('reportUsage', () => {
       expect(store.get('api_accounts/u2')).not.toHaveProperty('endedPlan');
     });
 
+    it('forgets a lapsed plan once the tail is over, keeping the subscription it names', async () => {
+      account('u3', {
+        plan: 'free',
+        lapsedSubscription: 'sub_old',
+        lapsedPlan: 'team_50k',
+        lapsedMonth: '2026-12'
+      });
+      account('u4', { plan: 'free', lapsedPlan: 'team_50k', lapsedMonth: '2027-01' });
+      await run(AFTER_TAIL);
+      expect(store.get('api_accounts/u3')).not.toHaveProperty('lapsedPlan');
+      expect(store.get('api_accounts/u3')).not.toHaveProperty('lapsedMonth');
+      expect(store.get('api_accounts/u3')).toMatchObject({ lapsedSubscription: 'sub_old' });
+      expect(store.get('api_accounts/u4')).toMatchObject({ lapsedMonth: '2027-01' });
+    });
+
     it('reports a failed clean-up without failing the run', async () => {
       ended();
       failUpdatesFor.add('api_accounts/u1');
