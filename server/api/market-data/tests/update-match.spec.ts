@@ -106,7 +106,7 @@ describe('market-data update-match endpoint', () => {
 
     expect(res).toEqual({ success: true });
     expect(mockDoc).toHaveBeenCalledWith('existing_1');
-    // atomic, keeping the suggestion's original source
+    // atomic; a doc from before `source` existed already reads as 'site'
     expect(mockUpdate).toHaveBeenCalledWith({ count: { increment: 1 } });
     expect(mockAdd).not.toHaveBeenCalled();
   });

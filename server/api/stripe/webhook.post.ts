@@ -19,7 +19,6 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { containDuplicateSubscription } from '~~/server/utils/api/duplicateSubscription';
 import { endedByFailedPayment, endFailedSubscription } from '~~/server/utils/api/failedPayment';
 import { getRedis } from '~~/server/utils/api/redis';
-import { readUsage } from '~~/server/utils/api/metering';
 import { idOf } from '~~/server/utils/api/stripeId';
 import { reportEndedMonth } from '~~/server/utils/api/reportUsage';
 import { supportAlert } from '~~/server/utils/supportAlert';
@@ -89,14 +88,7 @@ export default defineEventHandler(async (event) => {
     const db = getFirestore();
     const outcome = await applyApiBillingEvent(stripeEvent as Stripe.Event & ApiBillingEvent, {
       db,
-      client: stripe,
-      usageSoFar: async (uid, at) => {
-        const usage = await readUsage(uid, { db, now: at });
-        if (!usage.complete) {
-          throw new Error('Usage store unavailable: no baseline for a new subscription');
-        }
-        return usage.used;
-      }
+      client: stripe
     });
 
     // A second subscription from a second Checkout tab (audit C5): the account kept its first one,

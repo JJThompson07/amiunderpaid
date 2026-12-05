@@ -11,10 +11,30 @@ const { recordSuggestion } = await import('../suggestions');
 const get = vi.fn();
 const update = vi.fn();
 const add = vi.fn();
-const doc = vi.fn(() => ({ update }));
+const docRef = { update };
+const doc = vi.fn(() => docRef);
 const where = vi.fn();
 const collection = vi.fn(() => ({ where, doc, add }));
-const db = { collection } as unknown as Firestore;
+// What the transaction reads: by default the doc the query found; a test can set a newer one
+let txSource: unknown = undefined;
+const txGet = vi.fn();
+const txUpdate = vi.fn();
+const runTransaction = vi.fn(
+  async (
+    fn: (tx: {
+      get: (ref: unknown) => unknown;
+      update: (ref: unknown, data: unknown) => void;
+    }) => unknown
+  ) =>
+    fn({
+      get: (ref) => {
+        txGet(ref);
+        return { data: (): unknown => ({ source: txSource }) };
+      },
+      update: (ref, data) => txUpdate(ref, data)
+    })
+);
+const db = { collection, runTransaction } as unknown as Firestore;
 
 const input = {
   term: '  DevOps Wizard ',
@@ -27,6 +47,7 @@ const input = {
 describe('recordSuggestion', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    txSource = undefined;
     where.mockImplementation(() => ({ where, get }));
     get.mockResolvedValue({ docs: [] });
   });
@@ -58,17 +79,66 @@ describe('recordSuggestion', () => {
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ target_group_name: '' }));
   });
 
-  it('bumps an existing pending suggestion instead of duplicating it', async () => {
-    get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ count: 1 }) }] });
+  it('bumps an existing pending suggestion atomically, with no lock, instead of duplicating it', async () => {
+    get.mockResolvedValue({
+      docs: [{ id: 's1', data: (): unknown => ({ count: 1, source: 'api' }) }]
+    });
     await recordSuggestion(input, db);
     expect(doc).toHaveBeenCalledWith('s1');
-    // atomic, and the first suggestion's source is kept
     expect(update).toHaveBeenCalledWith({ count: { increment: 1 } });
+    expect(runTransaction).not.toHaveBeenCalled();
     expect(add).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['api', 'site', true],
+    ['site', 'user', true],
+    ['api', 'user', true],
+    ['user', 'site', false],
+    ['site', 'api', false],
+    ['user', 'api', false],
+    ['user', 'user', false],
+    // a doc from before `source` existed reads as 'site', as the admin page shows it
+    [undefined, 'api', false],
+    [undefined, 'site', false],
+    [undefined, 'user', true],
+    ['bogus', 'api', false],
+    // an inherited name isn't a source
+    ['constructor', 'user', true]
+  ] as const)(
+    'a %s suggestion repeated by %s relabels it: %s',
+    async (existing, incoming, relabels) => {
+      get.mockResolvedValue({
+        docs: [{ id: 's1', data: (): unknown => ({ count: 3, source: existing }) }]
+      });
+      txSource = existing;
+      await recordSuggestion({ ...input, source: incoming }, db);
+      if (relabels) {
+        // in a transaction that re-reads the same doc it writes
+        expect(txGet).toHaveBeenCalledWith(docRef);
+        expect(txUpdate).toHaveBeenCalledWith(docRef, {
+          count: { increment: 1 },
+          source: incoming
+        });
+        expect(update).not.toHaveBeenCalled();
+      } else {
+        expect(update).toHaveBeenCalledWith({ count: { increment: 1 } });
+        expect(runTransaction).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it("doesn't relabel when a stronger source landed since the lookup", async () => {
+    get.mockResolvedValue({
+      docs: [{ id: 's1', data: (): unknown => ({ count: 3, source: 'api' }) }]
+    });
+    txSource = 'user';
+    await recordSuggestion({ ...input, source: 'site' }, db);
+    expect(txUpdate).toHaveBeenCalledWith(docRef, { count: { increment: 1 } });
+  });
+
   it('treats a missing count as 1', async () => {
-    get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({}) }] });
+    get.mockResolvedValue({ docs: [{ id: 's1', data: (): unknown => ({ source: 'api' }) }] });
     await recordSuggestion(input, db);
     expect(update).toHaveBeenCalledWith({ count: 2 });
   });

@@ -102,12 +102,17 @@ If the live market histogram is unavailable (every provider failed), the engine 
 
 ### Requirement: Suggestions record their source
 
-Every write to `job_suggestions` MUST carry a `source` field identifying its origin (`site` for automatic matches from the results page, `user` for user-submitted corrections), and the admin suggestions list SHALL display it.
+Every new `job_suggestions` document MUST carry a `source` field identifying its origin (`site` for automatic matches from the results page, `user` for user-submitted corrections, `api` for public API fuzzy matches), and the admin suggestions list SHALL display it. A document from before the field existed reads as `site`. Recording a suggestion, whether creating it or repeating it, SHALL go through one shared function (`recordSuggestion`); the admin's approve and reject act on documents directly. Repeating a pending suggestion SHALL increment its count atomically, so concurrent requests are all counted, and its `source` SHALL become the strongest seen: `user` over `site` over `api`. A change of label SHALL re-read it in a transaction, so a concurrent write can't leave it weaker.
 
 #### Scenario: Automatic match recorded
 
-- **WHEN** the results page records an automatic title→code match
-- **THEN** the created or incremented `job_suggestions` document has `source: 'site'`
+- **WHEN** the results page records an automatic title→code match that has no pending suggestion yet
+- **THEN** the created `job_suggestions` document has `source: 'site'` and `count: 1`
+
+#### Scenario: Users confirm an API match
+
+- **WHEN** a pending suggestion has `source: 'api'` and a user then picks the same match in the ambiguity flow
+- **THEN** its count goes up by one and its `source` becomes `user`, and a later API or automatic match of it leaves `source: 'user'`
 
 ### Requirement: UK regional occupation cascade with stated basis
 

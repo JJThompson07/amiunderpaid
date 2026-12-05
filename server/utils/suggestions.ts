@@ -8,6 +8,18 @@ import type { Firestore } from 'firebase-admin/firestore';
  */
 export type SuggestionSource = 'site' | 'user' | 'api';
 
+// Which label a suggestion keeps when several sources suggest it
+const SOURCE_STRENGTH: Record<SuggestionSource, number> = { api: 0, site: 1, user: 2 };
+
+// A doc from before `source` existed reads as 'site', as the admin page shows it
+const labelOf = (value: unknown): SuggestionSource =>
+  typeof value === 'string' && Object.hasOwn(SOURCE_STRENGTH, value)
+    ? (value as SuggestionSource)
+    : 'site';
+
+const isStronger = (incoming: SuggestionSource, existing: unknown): boolean =>
+  SOURCE_STRENGTH[incoming] > SOURCE_STRENGTH[labelOf(existing)];
+
 export type SuggestionInput = {
   term: string;
   code: string;
@@ -40,11 +52,24 @@ export const recordSuggestion = async (
 
   const match = existing.docs[0];
   if (match) {
-    // An atomic increment, so concurrent requests don't overwrite each other's counts. The source
-    // stays the one that first suggested it: an API request mustn't relabel a site suggestion.
-    // A doc with no count (none are written that way now) counts as 1, so it becomes 2.
-    const hasCount = typeof match.data().count === 'number';
-    await suggestions.doc(match.id).update({ count: hasCount ? FieldValue.increment(1) : 2 });
+    // The count goes up atomically, with no lock: repeats are frequent and a lock would queue
+    // them. The label becomes the strongest source seen (a user's explicit pick beats the site's
+    // automatic match, which beats an API fuzzy match), so only a stronger source, which is rare,
+    // takes a transaction, re-reading the label so a concurrent write can't leave it weaker. A doc
+    // with no count (none are written that way now) counts as 1.
+    const ref = suggestions.doc(match.id);
+    const count = typeof match.data().count === 'number' ? FieldValue.increment(1) : 2;
+    if (isStronger(input.source, match.data().source)) {
+      await db.runTransaction(async (tx) => {
+        const current = (await tx.get(ref)).data()?.source;
+        tx.update(ref, {
+          count,
+          ...(isStronger(input.source, current) ? { source: input.source } : {})
+        });
+      });
+    } else {
+      await ref.update({ count });
+    }
     return true;
   }
 

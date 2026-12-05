@@ -333,44 +333,6 @@ describe('applyApiBillingEvent', () => {
       ...extra
     });
 
-  describe("a new subscription's usage baseline", () => {
-    const usageSoFar = vi.fn<(uid: string, at: number) => Promise<number>>();
-    const applyWithUsage = (e: ApiEvent): ReturnType<typeof applyApiBillingEvent> =>
-      applyApiBillingEvent(e, { db, client, usageSoFar });
-
-    it("records the month's usage so far, and the overage already reported, when the account moves onto it", async () => {
-      docs.set('api_accounts/u1', {
-        plan: 'free',
-        subscriptionId: null,
-        reportedOverage: { '2026-12': 300 }
-      });
-      usageSoFar.mockResolvedValue(250_000);
-      expect(await applyWithUsage(checkout())).toBe('applied');
-      expect(usageSoFar).toHaveBeenCalledWith('u1', expect.any(Number));
-      expect(writes[0]!.data).toMatchObject({
-        usageBaseline: { '2026-12': { used: 250_000, reported: 300 } }
-      });
-    });
-
-    it('records none when the month has no usage yet', async () => {
-      usageSoFar.mockResolvedValue(0);
-      await applyWithUsage(checkout());
-      expect(writes[0]!.data).not.toHaveProperty('usageBaseline');
-    });
-
-    it("doesn't read usage for an event on the account's current subscription", async () => {
-      docs.set('api_accounts/u1', { plan: 'hobby_5k', subscriptionId: 'sub_1' });
-      await applyWithUsage(event('customer.subscription.updated', subscription()));
-      expect(usageSoFar).not.toHaveBeenCalled();
-    });
-
-    it("fails, so Stripe redelivers, when the usage count can't be read", async () => {
-      usageSoFar.mockRejectedValue(new Error('Usage store unavailable'));
-      await expect(applyWithUsage(checkout())).rejects.toThrow('Usage store unavailable');
-      expect(writes).toEqual([]);
-    });
-  });
-
   it('moves a free account onto the purchased level after checkout', async () => {
     expect(await apply(checkout())).toBe('applied');
     expect(retrieve).toHaveBeenCalledWith('sub_1');

@@ -36,7 +36,6 @@ import { fallbackDocId, USAGE_FALLBACK_COLLECTION, usageKey } from './metering';
 import { usageMonth } from '~~/shared/utils/apiBilling';
 import {
   API_ACCOUNTS_COLLECTION,
-  baselineFor,
   bonusFor,
   isPaidLevel,
   isPlanLevel,
@@ -176,15 +175,7 @@ const claim = (
     // (out-of-order level changes can leave it below zero for a moment)
     const allowance = stored === undefined ? (levelAllowance ?? Infinity) : Math.max(0, stored);
     // bonus calls an admin added are free on top of it (openspec admin-api-accounts)
-    // A subscription that began mid-month is billed only on usage after its baseline, on top of
-    // what was already reported by then; the identifiers stay one rising figure for the month
-    const baseline = baselineFor(data.usageBaseline, month);
-    const overage =
-      (baseline?.reported ?? 0) +
-      Math.max(
-        0,
-        used - (baseline?.used ?? 0) - allowance - bonusFor(asMap(data.bonusCalls), month)
-      );
+    const overage = Math.max(0, used - allowance - bonusFor(asMap(data.bonusCalls), month));
     const pending = pendingRaw === undefined ? null : asNumber(pendingRaw);
     // a dead run's pending figure is re-sent exactly; otherwise the overage now
     const value = pending !== null && pending > reported ? pending : overage;
