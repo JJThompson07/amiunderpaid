@@ -187,7 +187,7 @@ describe('checkQuota', () => {
   it('adds a plan that ended this month to the ceiling, not 20 times it (a re-subscribe)', async () => {
     // team_50k used 150,000 in December (100,000 overage billed) and ended; hobby_5k started on
     // the 16th, so December includes 52,580: 100,000 + 47,580 + 100,000
-    const opts = { redis: redis(), now: NOW, allowance: 52_580, endedOverage: 100_000 };
+    const opts = { redis: redis(), now: NOW, allowance: 52_580, carriedOverage: 100_000 };
     values.set('usage:u1:2026-12', 247_579);
     expect(await checkQuota('u1', 'hobby_5k', opts)).toMatchObject({ allowed: true });
     values.set('usage:u1:2026-12', 247_580);
@@ -204,13 +204,31 @@ describe('checkQuota', () => {
     values.set('usage:u1:2026-12', 100_000);
     for (const extra of [
       { allowance: 2580 },
-      { allowance: Number.NaN, endedOverage: Number.NaN },
-      { endedOverage: -5 }
+      { allowance: Number.NaN, carriedOverage: Number.NaN },
+      { carriedOverage: -5 }
     ]) {
       expect(
         await checkQuota('u1', 'hobby_5k', { redis: redis(), now: NOW, ...extra })
       ).toMatchObject({ allowed: false, reason: 'ceiling' });
     }
+  });
+
+  it('raises an overdue cap by the overage billed before a carry-over, but not a free cap', async () => {
+    // 7,000 used, 2,000 of it billed against the ended plan; December includes 7,580
+    values.set('usage:u1:2026-12', 9_579);
+    expect(
+      await checkQuota('u1', 'hobby_5k', {
+        redis: redis(),
+        now: NOW,
+        overdue: true,
+        allowance: 7_580,
+        carriedOverage: 2_000
+      })
+    ).toEqual({ allowed: true, used: 9_579, remaining: 1 });
+    values.set('usage:u1:2026-12', 500);
+    expect(
+      await checkQuota('u1', 'free', { redis: redis(), now: NOW, carriedOverage: 2_000 })
+    ).toMatchObject({ allowed: false, reason: 'quota' });
   });
 
   it("raises a free account's cap by its bonus calls (spec: Free plan with bonus calls)", async () => {

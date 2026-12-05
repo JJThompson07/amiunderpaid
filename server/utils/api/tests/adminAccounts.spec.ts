@@ -199,7 +199,7 @@ describe('buildAdminAccountsReport', () => {
       plan: 'hobby_5k',
       monthlyAllowance: { '2026-12': 7580 },
       reportedOverage: { '2026-12': 2000 },
-      endedOverage: { '2026-12': 2000 }
+      carriedOverage: { '2026-12': 2000 }
     });
     counters.set('usage:u1:2026-12', 7000);
     expect((await report()).accounts[0]).toMatchObject({ overage: 2000, reportedOverage: 2000 });

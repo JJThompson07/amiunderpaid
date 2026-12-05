@@ -368,16 +368,17 @@ describe('applyApiBillingEvent', () => {
         plan: 'free',
         subscriptionId: null,
         monthlyAllowance: { '2026-11': 5000, '2026-12': 5000 },
+        reportedOverage: { '2026-11': 900, '2026-12': 2000 },
         endedPlan: 'hobby_5k',
         endedMonth: '2026-12'
       });
       await apply(checkout());
       // 5,000 already paid for + 2,580 for the rest of December, so the 5,000 the first plan
-      // covered aren't billed again as the new plan's overage; the old plan's final report keeps
-      // its own 5,000
+      // covered aren't billed again as the new plan's overage; the overage billed so far was the
+      // first plan's, kept for the new plan's ceiling
       expect(writes[0]!.data).toMatchObject({
         monthlyAllowance: { '2026-12': 7580 },
-        endedAllowance: 5000
+        carriedOverage: { '2026-12': 2000 }
       });
     });
 
@@ -393,8 +394,8 @@ describe('applyApiBillingEvent', () => {
       });
       await apply(checkout());
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 52580 } });
-      // written off, so there's no final report to keep a figure for
-      expect(writes[0]!.data).not.toHaveProperty('endedAllowance');
+      // nothing billed for the month so far
+      expect(writes[0]!.data).toMatchObject({ carriedOverage: { '2026-12': 0 } });
     });
 
     it("counts a plan that ended this month at its full allowance when the month wasn't recorded yet", async () => {
@@ -498,6 +499,16 @@ describe('applyApiBillingEvent', () => {
       });
       await apply(checkout());
       expect(writes[0]!.data).toMatchObject({ monthlyAllowance: { '2026-12': 2580 } });
+    });
+
+    it('keeps no billed overage for a new subscription with nothing carried over', async () => {
+      docs.set('api_accounts/u1', {
+        plan: 'free',
+        subscriptionId: null,
+        reportedOverage: { '2026-12': 'lots' }
+      });
+      await apply(checkout());
+      expect(writes[0]!.data).not.toHaveProperty('carriedOverage');
     });
 
     it('adds nothing for a plan that ended in an earlier month', async () => {

@@ -40,11 +40,13 @@ export type QuotaDecision =
  * - Hobby and Team: overage is served and billed, up to 20 times the allowance plus the bonus
  *   (`ceiling`). The month's usage includes a plan that ended in it, so its share comes on top:
  *   the allowance carried over from it (the month's recorded allowance beyond the level's, which
- *   a mid-month downgrade also leaves) and the overage billed against it (`endedOverage`, from its
- *   final report). The new plan itself gets 20 times its level, never 20 times a carry-over. While `overdue` (a declined card Stripe is retrying), a hard cap like Free's at
- *   `allowance` (the month's recorded allowance, which overage is billed against) plus the bonus:
- *   if the retries run out, that month's overage is written off (failedPayment.ts), so none is
- *   served.
+ *   a mid-month downgrade also leaves) and the overage billed by the time the new plan started
+ *   (`carriedOverage`, billing.ts). The new plan itself gets 20 times its level, never 20 times
+ *   a carry-over.
+ * - While `overdue` (a declined card Stripe is retrying), a hard cap like Free's at `allowance`
+ *   (the month's recorded allowance, which overage is billed against) plus the carried overage
+ *   and the bonus: if the retries run out, that month's overage is written off
+ *   (failedPayment.ts), so none is served.
  * - Enterprise: unlimited, nothing read.
  * `remaining` is reported under a hard cap only, Free or overdue (the `X-Quota-Remaining` header).
  */
@@ -57,8 +59,8 @@ export const checkQuota = async (
     bonus = 0,
     overdue = false,
     allowance,
-    endedOverage = 0
-  }: Deps & { bonus?: number; overdue?: boolean; allowance?: number; endedOverage?: number } = {}
+    carriedOverage = 0
+  }: Deps & { bonus?: number; overdue?: boolean; allowance?: number; carriedOverage?: number } = {}
 ): Promise<QuotaDecision> => {
   const { family, monthlyIncluded } = PLANS[plan];
   if (monthlyIncluded === null) {
@@ -79,12 +81,14 @@ export const checkQuota = async (
 
   // a bonus that isn't a finite number counts as none
   const extra = Number.isFinite(bonus) ? Math.max(0, bonus) : 0;
+  // usage the earlier plan's overage already paid for, which this plan's overage starts after
+  const billedBefore = Number.isFinite(carriedOverage) ? Math.max(0, carriedOverage) : 0;
   if (family === 'free' || overdue) {
     const included =
       family !== 'free' && allowance !== undefined && Number.isFinite(allowance)
         ? Math.max(0, allowance)
         : monthlyIncluded;
-    const cap = included + extra;
+    const cap = included + (family === 'free' ? 0 : billedBefore) + extra;
     return used >= cap
       ? { allowed: false, reason: 'quota', used, remaining: 0 }
       : { allowed: true, used, remaining: cap - used };
@@ -93,7 +97,6 @@ export const checkQuota = async (
     allowance !== undefined && Number.isFinite(allowance)
       ? Math.max(0, allowance - monthlyIncluded)
       : 0;
-  const billedBefore = Number.isFinite(endedOverage) ? Math.max(0, endedOverage) : 0;
   return used >= monthlyIncluded * SAFETY_CEILING_MULTIPLE + carried + billedBefore + extra
     ? { allowed: false, reason: 'ceiling', used, remaining: 0 }
     : { allowed: true, used, remaining: null };

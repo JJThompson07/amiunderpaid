@@ -80,7 +80,7 @@ const account = (plan: string): Record<string, unknown> => ({
   subscriptionId: null,
   status: null,
   monthlyAllowance: {},
-  endedOverage: {}
+  carriedOverage: {}
 });
 const okBody = {
   data: { ok: true },
@@ -206,14 +206,14 @@ describe('withApi: limits', () => {
     try {
       getAccount.mockResolvedValue({
         ...account('hobby_5k'),
-        endedOverage: { '2026-11': 9000, '2026-12': 2000 }
+        carriedOverage: { '2026-11': 9000, '2026-12': 2000 }
       });
       checkQuota.mockResolvedValue({ allowed: true, used: 7000, remaining: null });
       expect(await api(asEvent(fakeEvent(`Bearer ${KEY}`)))).toBe(okBody);
       expect(checkQuota).toHaveBeenCalledWith(
         'u1',
         'hobby_5k',
-        expect.objectContaining({ endedOverage: 2000 })
+        expect.objectContaining({ carriedOverage: 2000 })
       );
     } finally {
       vi.useRealTimers();

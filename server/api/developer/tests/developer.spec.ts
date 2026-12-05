@@ -87,7 +87,7 @@ const account = {
   subscriptionId: 'sub_1',
   status: 'active',
   monthlyAllowance: {} as Record<string, number>,
-  endedOverage: {} as Record<string, number>
+  carriedOverage: {} as Record<string, number>
 };
 const KEY_ID = 'a'.repeat(64);
 
@@ -241,7 +241,7 @@ describe('GET /api/developer/usage', () => {
       ...account,
       plan: 'hobby_5k',
       monthlyAllowance: { '2026-12': 7580 },
-      endedOverage: { '2026-11': 900, '2026-12': 2000 }
+      carriedOverage: { '2026-11': 900, '2026-12': 2000 }
     });
     readUsage.mockResolvedValue({ month: '2026-12', used: 7000, complete: true });
     expect(await usageGet(asEvent(fakeEvent()))).toMatchObject({ included: 9580 });

@@ -17,11 +17,12 @@ export default defineDeveloperHandler(async (event) => {
   const paidFor = plan.family === 'free' ? undefined : account.monthlyAllowance[usage.month];
   // bonus calls an admin added for the month come on top (openspec admin-api-accounts)
   const bonus = plan.monthlyIncluded === null ? 0 : bonusFor(account.bonusCalls, usage.month);
-  // The month's count includes a plan that ended in it. Overage billed against that plan moves
-  // where this plan's overage starts by as much (reportUsage.ts), so it counts as included here:
-  // the bar then fills to where new overage begins
+  // The month's count includes a plan that ended in it. Overage billed for it before this plan
+  // started moves where this plan's overage starts by as much (reportUsage.ts only bills beyond
+  // what's reported), so it counts as included here: the bar fills to where new overage begins,
+  // and to where an overdue account is capped (checkQuota)
   const billedBefore =
-    plan.family === 'free' ? 0 : Math.max(0, account.endedOverage[usage.month] ?? 0);
+    plan.family === 'free' ? 0 : Math.max(0, account.carriedOverage[usage.month] ?? 0);
   setResponseHeader(event, 'Cache-Control', 'no-store');
   return {
     plan: account.plan,

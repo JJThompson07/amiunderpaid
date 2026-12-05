@@ -188,7 +188,7 @@ type AccountData = {
   endedMonth?: unknown;
   lapsedPlan?: unknown;
   lapsedMonth?: unknown;
-  endedAllowance?: unknown;
+  reportedOverage?: Record<string, unknown>;
 };
 type AllowanceChange = { month: string; value: number };
 
@@ -207,6 +207,12 @@ const startAllowance = (level: PlanLevel, startedAt: number): AllowanceChange =>
 const recordedAllowance = (account: AccountData, month: string): number | null => {
   const recorded = account.monthlyAllowance?.[month];
   return typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null;
+};
+
+// The overage reported for `month` so far; 0 when there's none or it isn't a number
+const billedSoFar = (account: AccountData, month: string): number => {
+  const reported = account.reportedOverage?.[month];
+  return typeof reported === 'number' && Number.isFinite(reported) ? Math.max(0, reported) : 0;
 };
 
 // The paid plan that ended or lapsed in `month`, if one did; the larger, if both did (each would
@@ -583,20 +589,16 @@ export const applyApiBillingEvent = async (
         (first && purchased && startedAt !== null
           ? resubscribeAllowance(data, startAllowance(purchased, startedAt))
           : null);
-      // A carry-over raises the month the ended plan's final report would bill against: keep
-      // that plan's own figure for it (reportEnded in reportUsage.ts), or its overage not yet
-      // reported would be absorbed by the new plan's allowance
-      const endedPlanOwn =
-        !levelChange &&
-        allowance &&
-        data.endedMonth === allowance.month &&
-        isPlanLevel(data.endedPlan) &&
-        isPaidLevel(data.endedPlan)
+      // A carry-over: keep the overage billed for the month so far, which was the earlier plan's,
+      // for the new plan's ceiling and dashboard (checkQuota, usage.get.ts). Read here, not from
+      // the usage counter: if the earlier plan's final report hasn't run yet, the figure is low,
+      // which only lowers the ceiling for a while, never bills anyone wrongly
+      const carriedOverage =
+        !levelChange && allowance && planEndedIn(data, allowance.month)
           ? {
-              endedAllowance: Math.max(
-                0,
-                recordedAllowance(data, allowance.month) ?? included(data.endedPlan)
-              )
+              carriedOverage: {
+                [allowance.month]: billedSoFar(stored, allowance.month)
+              }
             }
           : {};
       // `lapsedSubscription` is what the "moved to Free" email checks, so only the subscription
@@ -619,7 +621,7 @@ export const applyApiBillingEvent = async (
           // it moved to Free
           ...(first ? { lapsedSubscription: null } : {}),
           ...takenOver,
-          ...endedPlanOwn,
+          ...carriedOverage,
           ...ended
         },
         { merge: true }
