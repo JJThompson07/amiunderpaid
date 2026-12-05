@@ -179,12 +179,9 @@ export default defineNuxtConfig({
     // Pointing to your external file handles the defineI18nConfig issue
     vueI18n: './i18n.config.ts',
 
-    // No cookie: the route's country or the host decides the locale on every known host
-    // (app/middleware/domain-routing.global.ts), so there's nothing to remember, and a cookie the
-    // visitor didn't ask for would need consent (CODE_STANDARDS §9.8). The browser language only
-    // decides on unknown hosts (previews, plain localhost, e2e)
     detectBrowserLanguage: {
-      useCookie: false,
+      useCookie: true,
+      cookieKey: 'i18n_redirected',
       redirectOn: 'root',
       alwaysRedirect: false,
       fallbackLocale: 'en-US'
