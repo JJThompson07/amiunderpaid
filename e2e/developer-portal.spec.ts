@@ -237,6 +237,20 @@ test("a paid plan shows the level's allowance, and this month's part-month allow
   await expect(page.getByTestId('current-plan')).toHaveText('Hobby, 15,000 requests a month');
 });
 
+test('BenchmarkMyRole links back to amiunderpaid from its nav and footer', async ({ page }) => {
+  await page.goto('/docs');
+  // CI runs a production build; locally e2e runs `pnpm dev:live`, whose links stay local
+  const origin = process.env.CI ? 'https://www.amiunderpaid.co.uk' : 'http://ami-uk.localhost:3000';
+  await expect(page.getByTestId('amiunderpaid-link-nav')).toHaveAttribute(
+    'href',
+    `${origin}/?utm_source=benchmarkmyrole&utm_medium=bmr-nav`
+  );
+  await expect(page.getByTestId('amiunderpaid-link-footer')).toHaveAttribute(
+    'href',
+    `${origin}/?utm_source=benchmarkmyrole&utm_medium=bmr-footer`
+  );
+});
+
 test('the playground sends the pension and its type with a benchmark request', async ({ page }) => {
   // openspec pension-in-take-home task 4.3. Routed after the shared mock, so it answers first.
   let sent: unknown = null;

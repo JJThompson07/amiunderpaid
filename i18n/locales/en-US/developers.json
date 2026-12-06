@@ -19,7 +19,9 @@
     "dashboard": "Dashboard",
     "login": "Log in",
     "signup": "Get an API key",
-    "signout": "Sign out"
+    "signout": "Sign out",
+    "amiunderpaid": "Am I Underpaid?",
+    "amiunderpaid-title": "Check your own salary on Am I Underpaid"
   },
   "landing": {
     "badge": "Now available",
@@ -250,6 +252,7 @@
   },
   "footer": {
     "copy": "BenchmarkMyRole",
-    "contains-ons": "Contains public sector information licensed under the Open Government Licence v3.0."
+    "contains-ons": "Contains public sector information licensed under the Open Government Licence v3.0.",
+    "amiunderpaid": "Checking your own salary? Try Am I Underpaid"
   }
 }
