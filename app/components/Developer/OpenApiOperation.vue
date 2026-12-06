@@ -26,7 +26,7 @@
             <tr
               v-for="parameter in operation.parameters"
               :key="parameter.name"
-              class="border-t border-slate-100 align-top">
+              class="border-t border-slate-100 align-top odd:bg-white even:bg-slate-50">
               <td class="px-3 py-2 font-mono whitespace-nowrap">
                 {{ parameter.name }}
                 <span v-if="parameter.required" class="block text-xs text-red-600 font-sans">
@@ -66,7 +66,7 @@
           <tr
             v-for="response in operation.responses"
             :key="response.status"
-            class="border-t border-slate-100 align-top"
+            class="border-t border-slate-100 align-top odd:bg-white even:bg-slate-50"
             data-testid="response-status">
             <td class="px-3 py-2 font-mono font-bold">{{ response.status }}</td>
             <td class="px-3 py-2 text-slate-700">{{ response.description }}</td>

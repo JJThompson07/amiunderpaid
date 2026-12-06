@@ -12,7 +12,7 @@
         <tr
           v-for="field in fields"
           :key="field.name"
-          class="border-t border-slate-100 align-top"
+          class="border-t border-slate-100 align-top odd:bg-white even:bg-slate-50"
           data-testid="response-field">
           <td class="px-3 py-2 font-mono text-xs break-all text-slate-900">{{ field.name }}</td>
           <td class="px-3 py-2">
