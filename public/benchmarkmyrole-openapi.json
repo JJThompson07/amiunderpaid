@@ -1391,7 +1391,8 @@
               },
               "level": {
                 "type": "string",
-                "description": "Geography level: lad (local authority), ctyua (county or unitary authority), region or country."
+                "description": "Geography level: lad (local authority), ctyua (county or unitary authority), area (a metropolitan county, e.g. Greater Manchester), region or country.",
+                "enum": ["lad", "ctyua", "area", "region", "country"]
               },
               "region": {
                 "type": ["string", "null"],
