@@ -20,7 +20,7 @@
             :href="AMIUNDERPAID_LINKS.nav"
             rel="noopener"
             :title="$t('developers.nav.amiunderpaid-title')"
-            class="hover:text-primary-600"
+            class="whitespace-nowrap hover:text-primary-600"
             data-testid="amiunderpaid-link-nav">
             {{ $t('developers.nav.amiunderpaid') }}
           </a>
