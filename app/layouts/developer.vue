@@ -59,18 +59,20 @@
       class="relative z-10 py-8 px-4 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
       <p>&copy; {{ $t('developers.footer.copy') }}</p>
       <p class="mt-1 text-xs">{{ $t('developers.footer.contains-ons') }}</p>
-      <a
-        :href="AMIUNDERPAID_LINKS.footer"
-        rel="noopener"
-        class="inline-block mt-3 mr-4 text-xs font-semibold text-primary-700 hover:text-primary-800 transition-colors"
-        data-testid="amiunderpaid-link-footer">
-        {{ $t('developers.footer.amiunderpaid') }}
-      </a>
-      <NuxtLink
-        to="/privacy-policy"
-        class="inline-block mt-3 text-xs text-slate-400 hover:text-slate-600 transition-colors">
-        {{ $t('navbar.privacy-policy') }}
-      </NuxtLink>
+      <div class="flex flex-wrap items-center justify-center mt-3 gap-x-4 gap-y-1 text-xs">
+        <a
+          :href="AMIUNDERPAID_LINKS.footer"
+          rel="noopener"
+          class="font-semibold text-primary-700 hover:text-primary-800 transition-colors"
+          data-testid="amiunderpaid-link-footer">
+          {{ $t('developers.footer.amiunderpaid') }}
+        </a>
+        <NuxtLink
+          to="/privacy-policy"
+          class="text-slate-400 hover:text-slate-600 transition-colors">
+          {{ $t('navbar.privacy-policy') }}
+        </NuxtLink>
+      </div>
     </footer>
 
     <SectionSharedCookieBanner />
