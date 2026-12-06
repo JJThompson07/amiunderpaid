@@ -200,7 +200,7 @@
                     },
                     "score": {
                       "mca": 61,
-                      "confidence": 8,
+                      "confidence": 6,
                       "breakdown": {
                         "modifier": 0.9,
                         "normalizedSalary": 57777,
