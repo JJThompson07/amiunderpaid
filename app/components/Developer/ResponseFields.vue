@@ -1,11 +1,16 @@
 <template>
-  <div class="overflow-auto border rounded-xl border-slate-200 max-h-112">
+  <!-- focusable so keyboard users can scroll it (axe scrollable-region-focusable) -->
+  <div
+    tabindex="0"
+    role="region"
+    :aria-label="$t('developers.docs.fields.title')"
+    class="overflow-auto border rounded-xl border-slate-200 max-h-112 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
     <table class="w-full text-sm text-left">
       <thead class="sticky top-0 text-xs uppercase text-white bg-primary-700">
         <tr>
-          <th class="px-3 py-2">{{ $t('developers.docs.fields.field') }}</th>
-          <th class="px-3 py-2">{{ $t('developers.docs.fields.type') }}</th>
-          <th class="px-3 py-2">{{ $t('developers.docs.description') }}</th>
+          <th scope="col" class="px-3 py-2">{{ $t('developers.docs.fields.field') }}</th>
+          <th scope="col" class="px-3 py-2">{{ $t('developers.docs.fields.type') }}</th>
+          <th scope="col" class="px-3 py-2">{{ $t('developers.docs.description') }}</th>
         </tr>
       </thead>
       <tbody>
