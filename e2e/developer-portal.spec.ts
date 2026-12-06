@@ -263,6 +263,13 @@ test('the playground shows the key for the endpoint it will call', async ({ page
   await page.getByLabel('Endpoint').selectOption('roles/search');
   await expect(fields.filter({ hasText: 'data.candidates[].confidence' })).toHaveCount(1);
   await expect(fields.filter({ hasText: 'data.score.mca' })).toHaveCount(0);
+  await page.getByLabel('Endpoint').selectOption('geo/economics');
+  await expect(fields.filter({ hasText: 'data.rent.average' })).toHaveCount(1);
+  // the key scrolls, so keyboard users can focus it
+  await expect(page.getByRole('region', { name: 'Response fields' })).toHaveAttribute(
+    'tabindex',
+    '0'
+  );
 });
 
 test('the playground sends the pension and its type with a benchmark request', async ({ page }) => {
