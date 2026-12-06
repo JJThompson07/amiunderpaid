@@ -17,9 +17,9 @@
         <table class="w-full text-sm text-left">
           <thead class="text-xs uppercase text-white bg-primary-700">
             <tr>
-              <th class="px-3 py-2">{{ $t('developers.docs.parameter') }}</th>
-              <th class="px-3 py-2">{{ $t('developers.docs.in') }}</th>
-              <th class="px-3 py-2">{{ $t('developers.docs.description') }}</th>
+              <th scope="col" class="px-3 py-2">{{ $t('developers.docs.parameter') }}</th>
+              <th scope="col" class="px-3 py-2">{{ $t('developers.docs.in') }}</th>
+              <th scope="col" class="px-3 py-2">{{ $t('developers.docs.description') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -57,9 +57,9 @@
       <table class="w-full text-sm text-left">
         <thead class="text-xs uppercase text-white bg-primary-700">
           <tr>
-            <th class="px-3 py-2">{{ $t('developers.docs.status') }}</th>
-            <th class="px-3 py-2">{{ $t('developers.docs.meaning') }}</th>
-            <th class="px-3 py-2">{{ $t('developers.docs.error-codes') }}</th>
+            <th scope="col" class="px-3 py-2">{{ $t('developers.docs.status') }}</th>
+            <th scope="col" class="px-3 py-2">{{ $t('developers.docs.meaning') }}</th>
+            <th scope="col" class="px-3 py-2">{{ $t('developers.docs.error-codes') }}</th>
           </tr>
         </thead>
         <tbody>
