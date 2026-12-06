@@ -182,7 +182,7 @@ export const flattenOperations = (doc: Json): DocOperation[] => {
           codes: responseCodes(asObject(response.content))
         };
       });
-      const success = asObject(asObject(asObject(operation.responses)['200']).content);
+      const success = asObject(resolveRef(doc, asObject(operation.responses)['200']).content);
       const example = asObject(success['application/json']).example;
       const fields = responseFields(doc, asObject(success['application/json']).schema);
       return {

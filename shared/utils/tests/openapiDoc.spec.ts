@@ -195,6 +195,27 @@ describe('responseFields', () => {
     }
   );
 
+  it('follows a 200 response given as a reference', () => {
+    const [operation] = flattenOperations({
+      components: {
+        responses: {
+          Ok: {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: { properties: { id: { type: 'string', description: 'Id.' } } },
+                example: { id: 'x' }
+              }
+            }
+          }
+        }
+      },
+      paths: { '/x': { get: { responses: { 200: { $ref: '#/components/responses/Ok' } } } } }
+    });
+    expect(operation!.fields).toEqual([{ name: 'id', type: 'string', description: 'Id.' }]);
+    expect(operation!.exampleResponse).toContain('"id": "x"');
+  });
+
   it('unwraps a nullable reference, follows array items and stops at a cycle', () => {
     const cyclic = {
       components: {
