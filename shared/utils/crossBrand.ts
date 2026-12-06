@@ -1,4 +1,4 @@
-// Links from amiunderpaid to BenchmarkMyRole (openspec amiunderpaid-seo-funnel, cross-brand-cta
+// Links between amiunderpaid and BenchmarkMyRole (openspec amiunderpaid-seo-funnel, cross-brand-cta
 // spec). Absolute, since BenchmarkMyRole is another domain, and tagged so GA can tell the
 // placements apart. Under `pnpm dev` they point at the local hosts (DEV_HOSTS) instead, so a
 // click stays in the local app and its emulator data. Callers pass `import.meta.dev`, which a
@@ -25,6 +25,21 @@ export const benchmarkMyRoleUrl = (
 ): string => {
   const url = new URL(path, benchmarkMyRoleOrigin(isDev));
   url.searchParams.set('utm_source', 'amiunderpaid');
+  url.searchParams.set('utm_medium', placement);
+  return url.toString();
+};
+
+/** Where on BenchmarkMyRole a link back to amiunderpaid sits: the `utm_medium`. */
+export type BmrBackLinkPlacement = 'bmr-nav' | 'bmr-footer';
+
+/**
+ * `https://www.amiunderpaid.co.uk/?utm_source=benchmarkmyrole&utm_medium=<placement>`: the way
+ * back from the developer site. The UK site, because the API covers the UK only.
+ */
+export const amiUnderpaidUrl = (placement: BmrBackLinkPlacement, isDev: boolean): string => {
+  const hosts = isDev ? DEV_HOSTS : PRODUCTION_HOSTS;
+  const url = new URL('/', `${hosts.scheme}://${hosts.uk}`);
+  url.searchParams.set('utm_source', 'benchmarkmyrole');
   url.searchParams.set('utm_medium', placement);
   return url.toString();
 };

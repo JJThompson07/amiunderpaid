@@ -15,6 +15,15 @@
             active-class="text-primary-600">
             {{ $t(`developers.nav.${link}`) }}
           </NuxtLink>
+          <!-- the way back to the consumer site, which links here from its nav and footer -->
+          <a
+            :href="AMIUNDERPAID_LINKS.nav"
+            rel="noopener"
+            :title="$t('developers.nav.amiunderpaid-title')"
+            class="hover:text-primary-600"
+            data-testid="amiunderpaid-link-nav">
+            {{ $t('developers.nav.amiunderpaid') }}
+          </a>
         </nav>
         <!-- the auth state only exists in the browser, so it never renders during SSR -->
         <ClientOnly>
@@ -50,6 +59,13 @@
       class="relative z-10 py-8 px-4 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
       <p>&copy; {{ $t('developers.footer.copy') }}</p>
       <p class="mt-1 text-xs">{{ $t('developers.footer.contains-ons') }}</p>
+      <a
+        :href="AMIUNDERPAID_LINKS.footer"
+        rel="noopener"
+        class="inline-block mt-3 mr-4 text-xs font-semibold text-primary-700 hover:text-primary-800 transition-colors"
+        data-testid="amiunderpaid-link-footer">
+        {{ $t('developers.footer.amiunderpaid') }}
+      </a>
       <NuxtLink
         to="/privacy-policy"
         class="inline-block mt-3 text-xs text-slate-400 hover:text-slate-600 transition-colors">
@@ -68,8 +84,14 @@
 
 <script setup lang="ts">
 import { useCurrentUser } from 'vuefire';
+import { amiUnderpaidUrl } from '~~/shared/utils/crossBrand';
 
 const LINKS = ['docs', 'pricing', 'playground'] as const;
+// the local site under `pnpm dev`, so a click stays in the local app
+const AMIUNDERPAID_LINKS = {
+  nav: amiUnderpaidUrl('bmr-nav', import.meta.dev),
+  footer: amiUnderpaidUrl('bmr-footer', import.meta.dev)
+};
 
 const { locale, t } = useI18n();
 const route = useRoute();
