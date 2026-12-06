@@ -480,7 +480,8 @@
                           "maxItems": 10,
                           "items": {
                             "$ref": "#/components/schemas/RoleCandidate"
-                          }
+                          },
+                          "description": "Occupations matching q, best first."
                         }
                       },
                       "required": ["candidates"]
@@ -923,14 +924,17 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Source name."
           },
           "licence": {
-            "type": "string"
+            "type": "string",
+            "description": "Licence the data is published under."
           },
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Where the source is published."
           }
         },
         "required": ["name", "licence", "url"]
@@ -939,20 +943,24 @@
         "type": "object",
         "properties": {
           "requestId": {
-            "type": "string"
+            "type": "string",
+            "description": "Unique id for this request. Quote it when contacting support."
           },
           "version": {
             "type": "string",
-            "const": "2026-11-01"
+            "const": "2026-11-01",
+            "description": "API version the response follows."
           },
           "dataYear": {
-            "type": ["integer", "null"]
+            "type": ["integer", "null"],
+            "description": "Year of the ONS ASHE pay data used. Null when no pay data was used."
           },
           "sources": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Source"
-            }
+            },
+            "description": "The data sources behind this response. Attribution is required (see Attribution above)."
           }
         },
         "required": ["requestId", "version", "dataYear", "sources"]
@@ -995,22 +1003,28 @@
         "type": "object",
         "properties": {
           "p10": {
-            "type": ["number", "null"]
+            "type": ["number", "null"],
+            "description": "10th percentile annual gross pay in GBP: 10% of employees earn less. Null when ONS suppresses it."
           },
           "p25": {
-            "type": ["number", "null"]
+            "type": ["number", "null"],
+            "description": "25th percentile (lower quartile) annual gross pay in GBP. Null when ONS suppresses it."
           },
           "median": {
-            "type": "number"
+            "type": "number",
+            "description": "Median (50th percentile) annual gross pay in GBP: half of employees earn less."
           },
           "p75": {
-            "type": ["number", "null"]
+            "type": ["number", "null"],
+            "description": "75th percentile (upper quartile) annual gross pay in GBP. Null when ONS suppresses it."
           },
           "p90": {
-            "type": ["number", "null"]
+            "type": ["number", "null"],
+            "description": "90th percentile annual gross pay in GBP: 10% of employees earn more. Null when ONS suppresses it."
           },
           "mean": {
-            "type": ["number", "null"]
+            "type": ["number", "null"],
+            "description": "Mean (average) annual gross pay in GBP. Null when not published."
           }
         },
         "required": ["p10", "p25", "median", "p75", "p90", "mean"]
@@ -1019,10 +1033,12 @@
         "type": "object",
         "properties": {
           "soc": {
-            "type": "string"
+            "type": "string",
+            "description": "SOC 2020 code of another occupation the role could match."
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Official ONS title of that occupation."
           }
         },
         "required": ["soc", "title"]
@@ -1031,20 +1047,25 @@
         "type": "object",
         "properties": {
           "soc": {
-            "type": "string"
+            "type": "string",
+            "description": "SOC 2020 code (Standard Occupational Classification, 4 digits)."
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Official ONS title of the occupation."
           },
           "group": {
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "The SOC 2020 group the occupation belongs to, when known."
           },
           "method": {
             "type": "string",
-            "enum": ["soc", "synonym", "fuzzy"]
+            "enum": ["soc", "synonym", "fuzzy"],
+            "description": "How the query matched: soc (exact code), synonym (a known job title) or fuzzy (closest text match)."
           },
           "confidence": {
-            "type": "number"
+            "type": "number",
+            "description": "Match confidence from 0 to 1: 1 for soc, 0.95 for synonym, 0.6 to 0.8 for fuzzy."
           }
         },
         "required": ["soc", "title", "group", "method", "confidence"]
@@ -1054,30 +1075,38 @@
         "properties": {
           "taxYear": {
             "type": "string",
-            "example": "2026-27"
+            "example": "2026-27",
+            "description": "UK tax year the rates are from, e.g. 2026-27."
           },
           "taxRegion": {
             "type": "string",
-            "enum": ["rUK", "scotland"]
+            "enum": ["rUK", "scotland"],
+            "description": "Income tax rates used: rUK (England, Wales, Northern Ireland) or scotland."
           },
           "gross": {
-            "type": "number"
+            "type": "number",
+            "description": "The salary you sent, in GBP per year."
           },
           "personalAllowance": {
-            "type": "number"
+            "type": "number",
+            "description": "Tax-free personal allowance in GBP, after any taper above £100,000."
           },
           "incomeTax": {
-            "type": "number"
+            "type": "number",
+            "description": "Yearly income tax in GBP."
           },
           "nationalInsurance": {
-            "type": "number"
+            "type": "number",
+            "description": "Yearly employee Class 1 National Insurance in GBP."
           },
           "studentLoan": {
-            "type": "number"
+            "type": "number",
+            "description": "Yearly student loan repayments in GBP, across every plan sent."
           },
           "pensionMethod": {
             "type": "string",
-            "enum": ["salary_sacrifice", "net_pay", "relief_at_source"]
+            "enum": ["salary_sacrifice", "net_pay", "relief_at_source"],
+            "description": "How the pension is taken: salary_sacrifice, net_pay or relief_at_source."
           },
           "pension": {
             "type": "number",
@@ -1092,13 +1121,16 @@
             "description": "Relief at source only: yearly relief above 20% claimable through Self Assessment. Not included in net."
           },
           "net": {
-            "type": "number"
+            "type": "number",
+            "description": "Yearly take-home pay in GBP after tax, NI, student loan and pension."
           },
           "netMonthly": {
-            "type": "number"
+            "type": "number",
+            "description": "Take-home pay per month in GBP (net ÷ 12)."
           },
           "marginalRate": {
-            "type": "number"
+            "type": "number",
+            "description": "Share of the next £100 of salary lost to tax, NI, student loan and pension, from 0 to 1 (0.6 in the personal allowance taper)."
           },
           "bands": {
             "type": "array",
@@ -1106,20 +1138,25 @@
               "type": "object",
               "properties": {
                 "name": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Tax band name, e.g. basic, higher."
                 },
                 "rate": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "The band's tax rate, from 0 to 1."
                 },
                 "taxable": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "Income taxed in this band, in GBP."
                 },
                 "tax": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "Tax due in this band, in GBP."
                 }
               },
               "required": ["name", "rate", "taxable", "tax"]
-            }
+            },
+            "description": "Income tax by band."
           }
         },
         "required": [
@@ -1147,47 +1184,58 @@
             "type": "object",
             "properties": {
               "soc": {
-                "type": ["string", "null"]
+                "type": ["string", "null"],
+                "description": "SOC 2020 code (Standard Occupational Classification, 4 digits). Null when no occupation matched."
               },
               "title": {
-                "type": "string"
+                "type": "string",
+                "description": "Official ONS title of the occupation."
               },
               "resolution": {
                 "type": "object",
                 "properties": {
                   "method": {
                     "type": "string",
-                    "enum": ["soc", "synonym", "fuzzy", "generic"]
+                    "enum": ["soc", "synonym", "fuzzy", "generic"],
+                    "description": "soc (exact code), synonym (a known job title), fuzzy (closest text match) or generic (no match: all-roles figures)."
                   },
                   "confidence": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "Match confidence from 0 to 1: 1 for soc, 0.95 for synonym, 0.6 to 0.8 for fuzzy, 0 for generic."
                   },
                   "alternatives": {
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/RoleAlternative"
-                    }
+                    },
+                    "description": "Other occupations the role could match, best first. Send one as soc to pin it."
                   }
                 },
-                "required": ["method", "confidence", "alternatives"]
+                "required": ["method", "confidence", "alternatives"],
+                "description": "How the role was matched."
               }
             },
-            "required": ["soc", "title", "resolution"]
+            "required": ["soc", "title", "resolution"],
+            "description": "The occupation the request resolved to."
           },
           "location": {
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Location name."
               },
               "gss": {
-                "type": "string"
+                "type": "string",
+                "description": "ONS GSS geography code (e.g. E09000033 for Westminster)."
               },
               "region": {
-                "type": ["string", "null"]
+                "type": ["string", "null"],
+                "description": "The region or nation it sits in."
               }
             },
-            "required": ["name", "gss", "region"]
+            "required": ["name", "gss", "region"],
+            "description": "The UK location the request resolved to."
           },
           "pay": {
             "type": "object",
@@ -1200,7 +1248,8 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "UK-wide pay for the occupation."
               },
               "regional": {
                 "oneOf": [
@@ -1210,17 +1259,21 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Pay for the occupation in the location's region. Null when there is no regional figure."
               },
               "regionalBasis": {
                 "type": "string",
-                "enum": ["regional", "regional-estimated", "regional-parent", "national"]
+                "enum": ["regional", "regional-estimated", "regional-parent", "national"],
+                "description": "Where the regional figure comes from: regional (published by ONS), regional-estimated (estimated from the region's mean), regional-parent (from the occupation's parent 3-digit group, scaled) or national (no regional figure)."
               },
               "regionalModifier": {
-                "type": "number"
+                "type": "number",
+                "description": "How regional pay compares with the UK for all jobs: region median ÷ UK median. Above 1 pays more than the UK average."
               }
             },
-            "required": ["national", "regional", "regionalBasis", "regionalModifier"]
+            "required": ["national", "regional", "regionalBasis", "regionalModifier"],
+            "description": "Official pay for the occupation (ONS ASHE)."
           },
           "economics": {
             "type": ["object", "null"],
@@ -1229,51 +1282,86 @@
                 "type": ["object", "null"],
                 "properties": {
                   "month": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Month of the figure (YYYY-MM)."
                   },
                   "annualChangePct": {
-                    "type": ["number", "null"]
+                    "type": ["number", "null"],
+                    "description": "Change over 12 months, in percent."
                   }
                 },
-                "required": ["month", "annualChangePct"]
+                "required": ["month", "annualChangePct"],
+                "description": "Inflation (ONS CPIH: consumer prices including owner occupiers' housing costs)."
               },
               "rent": {
                 "type": ["object", "null"],
                 "properties": {
                   "month": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Month of the figure (YYYY-MM)."
                   },
                   "monthlyAverage": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "Average monthly private rent in GBP."
                   },
                   "area": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Area the rent figure covers."
                   },
                   "annualChangePct": {
-                    "type": ["number", "null"]
+                    "type": ["number", "null"],
+                    "description": "Change over 12 months, in percent."
                   }
                 },
-                "required": ["month", "monthlyAverage", "area", "annualChangePct"]
+                "required": ["month", "monthlyAverage", "area", "annualChangePct"],
+                "description": "Average private rent (ONS Price Index of Private Rents)."
               },
               "rentToMedianPayRatio": {
-                "type": ["number", "null"]
+                "type": ["number", "null"],
+                "description": "A year's average rent ÷ the median pay used. 0.3 means rent takes 30% of gross pay."
               }
             },
-            "required": ["cpih", "rent", "rentToMedianPayRatio"]
+            "required": ["cpih", "rent", "rentToMedianPayRatio"],
+            "description": "Cost-of-living context for the location. Null when unavailable."
           },
           "score": {
             "type": ["object", "null"],
             "properties": {
               "mca": {
-                "type": "number"
+                "type": "number",
+                "description": "MCA (Market Compensation Alignment) score from 1 to 99: where the salary sits against the market, weighting the occupation's pay and all-roles pay. 50 is the middle of the market."
               },
               "confidence": {
-                "type": "number"
+                "type": "number",
+                "description": "Confidence in the score, out of 10, from the data behind it: 6 with a regional figure for the occupation, 3 with a UK-wide one only, 2 with all-roles data only."
               },
               "breakdown": {
                 "type": "object",
                 "additionalProperties": {
                   "type": ["number", "null"]
+                },
+                "description": "The figures the score is built from.",
+                "properties": {
+                  "modifier": {
+                    "type": "number",
+                    "description": "The regional modifier used (see pay.regionalModifier)."
+                  },
+                  "normalizedSalary": {
+                    "type": "number",
+                    "description": "The salary adjusted to a UK-wide equivalent: salary ÷ modifier."
+                  },
+                  "macroPercentile": {
+                    "type": "number",
+                    "description": "The salary's percentile among all UK employees: 70 means it is above 70% of them."
+                  },
+                  "microPercentile": {
+                    "type": ["number", "null"],
+                    "description": "The salary's percentile among employees in the occupation. Null without occupation data."
+                  },
+                  "livePercentile": {
+                    "type": ["number", "null"],
+                    "description": "Always null: the API uses official data only."
+                  }
                 }
               }
             },
@@ -1294,59 +1382,75 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Location name."
               },
               "gss": {
-                "type": "string"
+                "type": "string",
+                "description": "ONS GSS geography code (e.g. E09000033 for Westminster)."
               },
               "level": {
-                "type": "string"
+                "type": "string",
+                "description": "Geography level: lad (local authority), ctyua (county or unitary authority), region or country."
               },
               "region": {
-                "type": ["string", "null"]
+                "type": ["string", "null"],
+                "description": "The region or nation it sits in."
               }
             },
-            "required": ["name", "gss", "level", "region"]
+            "required": ["name", "gss", "level", "region"],
+            "description": "The UK location the request resolved to."
           },
           "cpih": {
             "type": ["object", "null"],
             "properties": {
               "month": {
-                "type": "string"
+                "type": "string",
+                "description": "Month of the figure (YYYY-MM)."
               },
               "index": {
-                "type": "number"
+                "type": "number",
+                "description": "Index value (2015 = 100)."
               },
               "annualChangePct": {
-                "type": ["number", "null"]
+                "type": ["number", "null"],
+                "description": "Change over 12 months, in percent."
               }
             },
-            "required": ["month", "index", "annualChangePct"]
+            "required": ["month", "index", "annualChangePct"],
+            "description": "Inflation (ONS CPIH: consumer prices including owner occupiers' housing costs)."
           },
           "rent": {
             "type": ["object", "null"],
             "properties": {
               "month": {
-                "type": "string"
+                "type": "string",
+                "description": "Month of the figure (YYYY-MM)."
               },
               "average": {
-                "type": "number"
+                "type": "number",
+                "description": "Average monthly private rent in GBP."
               },
               "annualChangePct": {
-                "type": ["number", "null"]
+                "type": ["number", "null"],
+                "description": "Change over 12 months, in percent."
               },
               "gss": {
-                "type": "string"
+                "type": "string",
+                "description": "ONS GSS code of the area the rent figure covers."
               },
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Area the rent figure covers."
               },
               "level": {
                 "type": "string",
-                "enum": ["lad", "ctyua", "region", "country"]
+                "enum": ["lad", "ctyua", "region", "country"],
+                "description": "Geography level of that area: lad, ctyua, region or country."
               }
             },
-            "required": ["month", "average", "annualChangePct", "gss", "name", "level"]
+            "required": ["month", "average", "annualChangePct", "gss", "name", "level"],
+            "description": "Average private rent (ONS Price Index of Private Rents), from the most local area published."
           }
         },
         "required": ["location", "cpih", "rent"]

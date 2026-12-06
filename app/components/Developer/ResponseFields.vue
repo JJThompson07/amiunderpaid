@@ -1,0 +1,35 @@
+<template>
+  <div class="overflow-auto border rounded-xl border-slate-200 max-h-112">
+    <table class="w-full text-sm text-left">
+      <thead class="sticky top-0 text-xs uppercase bg-slate-50 text-slate-500">
+        <tr>
+          <th class="px-3 py-2">{{ $t('developers.docs.fields.field') }}</th>
+          <th class="px-3 py-2">{{ $t('developers.docs.fields.type') }}</th>
+          <th class="px-3 py-2">{{ $t('developers.docs.description') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="field in fields"
+          :key="field.name"
+          class="border-t border-slate-100 align-top"
+          data-testid="response-field">
+          <td class="px-3 py-2 font-mono text-xs break-all text-slate-900">{{ field.name }}</td>
+          <td class="px-3 py-2">
+            <code class="text-xs text-slate-500">{{ field.type }}</code>
+          </td>
+          <td class="px-3 py-2 text-slate-700">{{ field.description }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import type { DocField } from '~~/shared/utils/openapiDoc';
+
+defineProps({
+  fields: { type: Array as PropType<DocField[]>, required: true }
+});
+</script>

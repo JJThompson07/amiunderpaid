@@ -189,6 +189,7 @@
     "running": "Running…",
     "response": "Response",
     "empty": "Run a request to see the JSON response.",
+    "fields-intro": "What each field in this endpoint's response means.",
     "tax-regions": {
       "ruk": "England, Wales and Northern Ireland",
       "scotland": "Scotland"
@@ -228,6 +229,15 @@
     "example-request": "Example request",
     "example-response": "Example response",
     "responses": "Responses",
+    "status": "Status",
+    "meaning": "Meaning",
+    "error-codes": "Error codes",
+    "fields": {
+      "title": "Response fields",
+      "intro": "What each field in a successful response means. Amounts are annual GBP unless the field says otherwise.",
+      "field": "Field",
+      "type": "Type"
+    },
     "openapi": "Download the OpenAPI document"
   },
   "errors": {

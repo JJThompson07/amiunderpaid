@@ -17,6 +17,9 @@ export type DocParameter = {
 
 export type DocResponse = { status: string; description: string; codes: string[] };
 
+/** One row of a response's field key: its dotted path (`[]` marks an array item), type and meaning. */
+export type DocField = { name: string; type: string; description: string };
+
 export type DocOperation = {
   id: string;
   method: string;
@@ -25,6 +28,8 @@ export type DocOperation = {
   description: string;
   parameters: DocParameter[];
   responses: DocResponse[];
+  /** The 200 response's fields that the document describes, in schema order. */
+  fields: DocField[];
   exampleRequest: string;
   exampleResponse: string | null;
 };
@@ -94,6 +99,49 @@ const responseCodes = (content: Json): string[] => {
     .filter((code, i, all) => code && all.indexOf(code) === i);
 };
 
+const MAX_FIELD_DEPTH = 8;
+
+// A `oneOf`/`anyOf` of one schema and `null` (how the document writes a nullable `$ref`)
+const unwrapNullable = (doc: Json, schema: Json): { schema: Json; nullable: boolean } => {
+  const options = (schema.oneOf ?? schema.anyOf) as unknown[] | undefined;
+  if (!Array.isArray(options)) {
+    return { schema, nullable: false };
+  }
+  const branches = options.map((option) => resolveRef(doc, option));
+  const value = branches.filter((branch) => branch.type !== 'null');
+  return value.length === 1
+    ? { schema: value[0]!, nullable: value.length < branches.length }
+    : { schema, nullable: false };
+};
+
+/**
+ * Every field of a response schema that has a description, as dotted paths (`data.pay.national.p25`,
+ * `meta.sources[].url`). A field without one, like the envelope's `data`, gives no row of its own,
+ * but its children still do.
+ */
+export const responseFields = (doc: Json, schema: unknown, prefix = '', depth = 0): DocField[] => {
+  if (depth > MAX_FIELD_DEPTH) {
+    return [];
+  }
+  return Object.entries(asObject(resolveRef(doc, schema).properties)).flatMap(([key, raw]) => {
+    const wrapper = asObject(raw);
+    const { schema: field, nullable } = unwrapNullable(doc, resolveRef(doc, wrapper));
+    const name = `${prefix}${key}`;
+    const description = text(wrapper.description) || text(field.description);
+    const isArray =
+      field.type === 'array' || (Array.isArray(field.type) && field.type.includes('array'));
+    const label = isArray ? 'array' : describeSchema(field);
+    const orNull = nullable || (Array.isArray(field.type) && field.type.includes('null'));
+    const row: DocField[] = description
+      ? [{ name, type: orNull ? `${label} | null` : label, description }]
+      : [];
+    const children = isArray
+      ? responseFields(doc, field.items, `${name}[].`, depth + 1)
+      : responseFields(doc, field, `${name}.`, depth + 1);
+    return [...row, ...children];
+  });
+};
+
 /**
  * A curl command for the operation, filling path parameters and the required query parameters from
  * their examples, plus any optional one marked `x-in-example` (e.g. /v1/benchmark needs role or
@@ -136,6 +184,7 @@ export const flattenOperations = (doc: Json): DocOperation[] => {
       });
       const success = asObject(asObject(asObject(operation.responses)['200']).content);
       const example = asObject(success['application/json']).example;
+      const fields = responseFields(doc, asObject(success['application/json']).schema);
       return {
         id: text(operation.operationId) || `${method}-${path}`,
         method: method.toUpperCase(),
@@ -144,6 +193,7 @@ export const flattenOperations = (doc: Json): DocOperation[] => {
         description: text(operation.description),
         parameters,
         responses,
+        fields,
         exampleRequest: exampleCurl(baseUrl, path, parameters),
         exampleResponse: example === undefined ? null : JSON.stringify(example, null, 2)
       };

@@ -53,15 +53,40 @@
     <h4 class="mt-6 text-sm font-bold tracking-wider uppercase text-slate-500">
       {{ $t('developers.docs.responses') }}
     </h4>
-    <ul class="mt-2 space-y-1 text-sm">
-      <li v-for="response in operation.responses" :key="response.status">
-        <span class="font-mono font-bold">{{ response.status }}</span>
-        <span class="text-slate-600"> {{ response.description }}</span>
-        <code v-for="code in response.codes" :key="code" class="ml-2 text-xs text-slate-500">
-          {{ code }}
-        </code>
-      </li>
-    </ul>
+    <div class="mt-2 overflow-x-auto border rounded-xl border-slate-200">
+      <table class="w-full text-sm text-left">
+        <thead class="text-xs uppercase bg-slate-50 text-slate-500">
+          <tr>
+            <th class="px-3 py-2">{{ $t('developers.docs.status') }}</th>
+            <th class="px-3 py-2">{{ $t('developers.docs.meaning') }}</th>
+            <th class="px-3 py-2">{{ $t('developers.docs.error-codes') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="response in operation.responses"
+            :key="response.status"
+            class="border-t border-slate-100 align-top"
+            data-testid="response-status">
+            <td class="px-3 py-2 font-mono font-bold">{{ response.status }}</td>
+            <td class="px-3 py-2 text-slate-700">{{ response.description }}</td>
+            <td class="px-3 py-2">
+              <code v-for="code in response.codes" :key="code" class="block text-xs text-slate-500">
+                {{ code }}
+              </code>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <template v-if="operation.fields.length">
+      <h4 class="mt-6 text-sm font-bold tracking-wider uppercase text-slate-500">
+        {{ $t('developers.docs.fields.title') }}
+      </h4>
+      <p class="mt-1 text-sm text-slate-600">{{ $t('developers.docs.fields.intro') }}</p>
+      <DeveloperResponseFields :fields="operation.fields" class="mt-2" />
+    </template>
 
     <template v-if="operation.exampleResponse">
       <h4 class="mt-6 text-sm font-bold tracking-wider uppercase text-slate-500">
