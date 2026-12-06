@@ -33,9 +33,9 @@
                   {{ $t('developers.docs.required') }}
                 </span>
               </td>
-              <td class="px-3 py-2 text-slate-500">{{ parameter.in }}</td>
+              <td class="px-3 py-2 text-slate-600">{{ parameter.in }}</td>
               <td class="px-3 py-2">
-                <code class="text-xs text-slate-500">{{ parameter.type }}</code>
+                <code class="text-xs text-slate-600">{{ parameter.type }}</code>
                 <p class="text-slate-700">{{ parameter.description }}</p>
               </td>
             </tr>
@@ -71,7 +71,7 @@
             <td class="px-3 py-2 font-mono font-bold">{{ response.status }}</td>
             <td class="px-3 py-2 text-slate-700">{{ response.description }}</td>
             <td class="px-3 py-2">
-              <code v-for="code in response.codes" :key="code" class="block text-xs text-slate-500">
+              <code v-for="code in response.codes" :key="code" class="block text-xs text-slate-600">
                 {{ code }}
               </code>
             </td>

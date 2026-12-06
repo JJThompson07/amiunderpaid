@@ -21,7 +21,7 @@
           data-testid="response-field">
           <td class="px-3 py-2 font-mono text-xs break-all text-slate-900">{{ field.name }}</td>
           <td class="px-3 py-2">
-            <code class="text-xs text-slate-500">{{ field.type }}</code>
+            <code class="text-xs text-slate-600">{{ field.type }}</code>
           </td>
           <td class="px-3 py-2 text-slate-700">{{ field.description }}</td>
         </tr>
