@@ -239,14 +239,15 @@ test("a paid plan shows the level's allowance, and this month's part-month allow
 
 test('BenchmarkMyRole links back to amiunderpaid from its nav and footer', async ({ page }) => {
   await page.goto('/docs');
-  // e2e runs a production build, so these are the production links
+  // CI runs a production build; locally e2e runs `pnpm dev:live`, whose links stay local
+  const origin = process.env.CI ? 'https://www.amiunderpaid.co.uk' : 'http://ami-uk.localhost:3000';
   await expect(page.getByTestId('amiunderpaid-link-nav')).toHaveAttribute(
     'href',
-    'https://www.amiunderpaid.co.uk/?utm_source=benchmarkmyrole&utm_medium=bmr-nav'
+    `${origin}/?utm_source=benchmarkmyrole&utm_medium=bmr-nav`
   );
   await expect(page.getByTestId('amiunderpaid-link-footer')).toHaveAttribute(
     'href',
-    'https://www.amiunderpaid.co.uk/?utm_source=benchmarkmyrole&utm_medium=bmr-footer'
+    `${origin}/?utm_source=benchmarkmyrole&utm_medium=bmr-footer`
   );
 });
 
