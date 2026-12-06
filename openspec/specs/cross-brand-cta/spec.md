@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Where amiunderpaid links to BenchmarkMyRole. The consumer site carries tagged links to the developer product in set places, and keeps cross-brand panels off salary result pages.
+Where amiunderpaid and BenchmarkMyRole link to each other. The consumer site carries tagged links to the developer product in set places, and keeps cross-brand panels off salary result pages. BenchmarkMyRole links back, so a visitor who followed one of those links has a way back.
 
 ## Requirements
 
@@ -23,3 +23,12 @@ The BenchmarkMyRole panel MUST NOT be rendered on `/salary/**` or `/jobs/**` pag
 
 - **WHEN** a visitor opens any `/salary/...` page
 - **THEN** no BenchmarkMyRole panel is present in the page body
+
+### Requirement: BenchmarkMyRole links back to amiunderpaid
+
+BenchmarkMyRole SHALL link to `https://www.amiunderpaid.co.uk` in its main navigation and its footer, the UK site because the API covers the UK only. Each link MUST carry `utm_source=benchmarkmyrole` and a `utm_medium` naming its placement (`bmr-nav`, `bmr-footer`), and its text MUST come from i18n files.
+
+#### Scenario: Navigation link
+
+- **WHEN** a visitor on any BenchmarkMyRole portal page clicks the "Am I Underpaid?" navigation link
+- **THEN** they go to `https://www.amiunderpaid.co.uk/?utm_source=benchmarkmyrole&utm_medium=bmr-nav`
