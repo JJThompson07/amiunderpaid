@@ -15,7 +15,7 @@
       </h4>
       <div class="mt-2 overflow-x-auto border rounded-xl border-slate-200">
         <table class="w-full text-sm text-left">
-          <thead class="text-xs uppercase bg-slate-50 text-slate-500">
+          <thead class="text-xs uppercase text-white bg-primary-700">
             <tr>
               <th class="px-3 py-2">{{ $t('developers.docs.parameter') }}</th>
               <th class="px-3 py-2">{{ $t('developers.docs.in') }}</th>
@@ -55,7 +55,7 @@
     </h4>
     <div class="mt-2 overflow-x-auto border rounded-xl border-slate-200">
       <table class="w-full text-sm text-left">
-        <thead class="text-xs uppercase bg-slate-50 text-slate-500">
+        <thead class="text-xs uppercase text-white bg-primary-700">
           <tr>
             <th class="px-3 py-2">{{ $t('developers.docs.status') }}</th>
             <th class="px-3 py-2">{{ $t('developers.docs.meaning') }}</th>

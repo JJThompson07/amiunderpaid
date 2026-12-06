@@ -1,7 +1,7 @@
 <template>
   <div class="overflow-auto border rounded-xl border-slate-200 max-h-112">
     <table class="w-full text-sm text-left">
-      <thead class="sticky top-0 text-xs uppercase bg-slate-50 text-slate-500">
+      <thead class="sticky top-0 text-xs uppercase text-white bg-primary-700">
         <tr>
           <th class="px-3 py-2">{{ $t('developers.docs.fields.field') }}</th>
           <th class="px-3 py-2">{{ $t('developers.docs.fields.type') }}</th>
