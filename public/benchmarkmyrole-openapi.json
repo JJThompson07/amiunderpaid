@@ -960,7 +960,7 @@
             "items": {
               "$ref": "#/components/schemas/Source"
             },
-            "description": "The data sources behind this response. Attribution is required (see Attribution above)."
+            "description": "The data sources behind this response. Show this attribution wherever you display the data."
           }
         },
         "required": ["requestId", "version", "dataYear", "sources"]
