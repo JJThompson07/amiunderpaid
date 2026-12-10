@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import openapi from '../../../public/benchmarkmyrole-openapi.json';
-import { describeSchema, exampleCurl, flattenOperations, resolveRef } from '../openapiDoc';
+import {
+  describeSchema,
+  exampleCurl,
+  flattenOperations,
+  resolveRef,
+  responseFields
+} from '../openapiDoc';
 
 const doc = openapi as unknown as Record<string, unknown>;
 
@@ -117,9 +123,134 @@ describe('flattenOperations', () => {
         description: '',
         parameters: [],
         responses: [{ status: '204', description: 'Nothing', codes: [] }],
+        fields: [],
         exampleRequest: 'curl "/x" \\\n  -H "Authorization: Bearer $BMR_API_KEY"',
         exampleResponse: null
       }
     ]);
+  });
+});
+
+describe('responseFields', () => {
+  const operations = flattenOperations(doc);
+
+  it("keys the benchmark response's fields by dotted path, with nullable types", () => {
+    const fields = operations[0]!.fields;
+    expect(fields.find((f) => f.name === 'data.pay.regional.p25')).toEqual({
+      name: 'data.pay.regional.p25',
+      type: 'number | null',
+      description: expect.stringContaining('25th percentile')
+    });
+    expect(fields.find((f) => f.name === 'data.pay.national')?.type).toBe('object | null');
+    expect(fields.find((f) => f.name === 'data.pay.regionalBasis')?.type).toBe(
+      'regional | regional-estimated | regional-parent | national'
+    );
+    expect(fields.map((f) => f.name)).toContain('data.takeHome.bands[].rate');
+    expect(fields.map((f) => f.name)).toContain('meta.sources[].url');
+    // the envelope's own data/meta have no description, so no row of their own
+    expect(fields.map((f) => f.name)).not.toContain('data');
+  });
+
+  // The docs page and the playground show this key: a new response field must say what it means
+  it.each(operations.map((operation) => [operation.path, operation]))(
+    'describes every field of the %s response',
+    (_path, operation) => {
+      const success = resolveRef(
+        doc,
+        (doc.paths as Record<string, Record<string, { responses: Record<string, unknown> }>>)[
+          operation.path
+        ]!.get!.responses['200']
+      );
+      const schema = (success.content as Record<string, { schema: unknown }>)['application/json']!
+        .schema;
+      const leaves: string[] = [];
+      const walk = (node: unknown, prefix: string): void => {
+        const resolved = resolveRef(doc, node);
+        const options = (resolved.oneOf ?? resolved.anyOf) as unknown[] | undefined;
+        const value = options
+          ? resolveRef(
+              doc,
+              options.find((o) => resolveRef(doc, o).type !== 'null')
+            )
+          : resolved;
+        const properties = (value.type === 'array' ? resolveRef(doc, value.items) : value)
+          .properties as Record<string, unknown> | undefined;
+        if (!properties) {
+          leaves.push(prefix.replace(/(\[\])?\.$/, ''));
+          return;
+        }
+        for (const [key, child] of Object.entries(properties)) {
+          const childValue = resolveRef(doc, child);
+          walk(child, `${prefix}${key}${childValue.type === 'array' ? '[]' : ''}.`);
+        }
+      };
+      walk(schema, '');
+      const described = new Set(
+        operation.fields.map((f) => f.name.replace(/\[\]$/, '').replace(/\[\]\./g, '[].'))
+      );
+      const missing = leaves
+        .map((leaf) => leaf.replace(/\[\]$/, ''))
+        .filter((leaf) => !described.has(leaf));
+      expect(missing).toEqual([]);
+    }
+  );
+
+  it('follows a 200 response given as a reference', () => {
+    const [operation] = flattenOperations({
+      components: {
+        responses: {
+          Ok: {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: { properties: { id: { type: 'string', description: 'Id.' } } },
+                example: { id: 'x' }
+              }
+            }
+          }
+        }
+      },
+      paths: { '/x': { get: { responses: { 200: { $ref: '#/components/responses/Ok' } } } } }
+    });
+    expect(operation!.fields).toEqual([{ name: 'id', type: 'string', description: 'Id.' }]);
+    expect(operation!.exampleResponse).toContain('"id": "x"');
+  });
+
+  it('unwraps a nullable reference, follows array items and stops at a cycle', () => {
+    const cyclic = {
+      components: {
+        schemas: {
+          Node: {
+            type: 'object',
+            properties: { next: { $ref: '#/components/schemas/Node', description: 'Next.' } }
+          },
+          Item: { type: 'object', properties: { id: { type: 'string', description: 'Id.' } } }
+        }
+      }
+    };
+    expect(
+      responseFields(cyclic, {
+        properties: {
+          item: {
+            oneOf: [{ $ref: '#/components/schemas/Item' }, { type: 'null' }],
+            description: 'An item.'
+          },
+          list: {
+            type: 'array',
+            description: 'Items.',
+            items: { $ref: '#/components/schemas/Item' }
+          },
+          bare: { type: 'string' }
+        }
+      })
+    ).toEqual([
+      { name: 'item', type: 'object | null', description: 'An item.' },
+      { name: 'item.id', type: 'string', description: 'Id.' },
+      { name: 'list', type: 'array', description: 'Items.' },
+      { name: 'list[].id', type: 'string', description: 'Id.' }
+    ]);
+    // a self-referencing schema stops at the depth cap instead of recursing forever
+    expect(responseFields(cyclic, { $ref: '#/components/schemas/Node' }).length).toBe(9);
+    expect(responseFields(cyclic, undefined)).toEqual([]);
   });
 });

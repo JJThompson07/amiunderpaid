@@ -68,12 +68,20 @@
         <pre
           class="p-4 mt-2 overflow-auto text-xs text-slate-100 rounded-xl bg-slate-900 min-h-64 max-h-160"
           data-testid="playground-response"><code>{{ response || $t('developers.playground.empty') }}</code></pre>
+
+        <h2 class="mt-8 text-sm font-bold tracking-wider uppercase text-slate-500">
+          {{ $t('developers.docs.fields.title') }}
+        </h2>
+        <p class="mt-1 text-sm text-slate-600">{{ $t('developers.playground.fields-intro') }}</p>
+        <DeveloperResponseFields :fields="fields" class="mt-2" />
       </section>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import openapi from '~~/public/benchmarkmyrole-openapi.json';
+import { flattenOperations } from '~~/shared/utils/openapiDoc';
 import type { PlaygroundEndpoint } from '~/composables/useDeveloperAccount';
 
 definePageMeta({ layout: 'developer', middleware: ['developer'] });
@@ -112,6 +120,13 @@ const INPUT_MODES: Partial<Record<Field, 'numeric' | 'decimal'>> = {
   salary: 'numeric',
   pension: 'decimal'
 };
+// Each endpoint's operation in the OpenAPI document, for its field key
+const OPERATION_PATHS: Record<PlaygroundEndpoint, string> = {
+  benchmark: '/v1/benchmark',
+  'roles/search': '/v1/roles/search',
+  'geo/economics': '/v1/geo/{location}/economics'
+};
+const operations = flattenOperations(openapi as unknown as Record<string, unknown>);
 const LABEL = 'text-xs font-bold tracking-wider uppercase text-slate-500';
 const FIELD = 'w-full px-3 py-2 mt-1 text-sm bg-white border rounded-lg border-slate-200';
 
@@ -124,6 +139,10 @@ const values = reactive<Record<string, string>>({ tax_region: '', pension_method
 const strict = ref(false);
 const running = ref(false);
 const response = ref('');
+const fields = computed(
+  () =>
+    operations.find((operation) => operation.path === OPERATION_PATHS[endpoint.value])?.fields ?? []
+);
 
 // Only this endpoint's non-empty fields, as the query string would carry them
 const params = (): Record<string, string> => {

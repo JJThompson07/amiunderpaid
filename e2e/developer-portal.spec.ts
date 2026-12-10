@@ -237,6 +237,41 @@ test("a paid plan shows the level's allowance, and this month's part-month allow
   await expect(page.getByTestId('current-plan')).toHaveText('Hobby, 15,000 requests a month');
 });
 
+test("the docs list each endpoint's responses in a table, with a key to its fields", async ({
+  page
+}) => {
+  await page.goto('/docs');
+  const benchmark = page.locator('#getBenchmark');
+  const unprocessable = benchmark.getByTestId('response-status').filter({ hasText: '422' });
+  await expect(unprocessable.locator('td')).toHaveCount(3);
+  await expect(unprocessable).toContainText('role_unresolved');
+  const p25 = benchmark.getByTestId('response-field').filter({ hasText: 'data.pay.regional.p25' });
+  await expect(p25).toContainText('number | null');
+  await expect(p25).toContainText('25th percentile');
+});
+
+test('the playground shows the key for the endpoint it will call', async ({ page }) => {
+  await page.goto('/signup');
+  await page.getByLabel('Email address').fill(EMAIL);
+  await page.getByLabel('Password').fill('correct-horse');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.goto('/playground');
+  const fields = page.getByTestId('response-field');
+  await expect(fields.filter({ hasText: 'data.score.mca' })).toHaveCount(1);
+  await page.getByLabel('Endpoint').selectOption('roles/search');
+  await expect(fields.filter({ hasText: 'data.candidates[].confidence' })).toHaveCount(1);
+  await expect(fields.filter({ hasText: 'data.score.mca' })).toHaveCount(0);
+  await page.getByLabel('Endpoint').selectOption('geo/economics');
+  await expect(fields.filter({ hasText: 'data.rent.average' })).toHaveCount(1);
+  // the key scrolls, so keyboard users can focus it
+  await expect(page.getByRole('region', { name: 'Response fields' })).toHaveAttribute(
+    'tabindex',
+    '0'
+  );
+});
+
 test('BenchmarkMyRole links back to amiunderpaid from its nav and footer', async ({ page }) => {
   await page.goto('/docs');
   // CI runs a production build; locally e2e runs `pnpm dev:live`, whose links stay local
