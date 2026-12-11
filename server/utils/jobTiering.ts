@@ -7,6 +7,7 @@ import type {
 import {
   buildHistogramBuckets,
   filterSanitySalaries,
+  salaryPercentiles,
   trimSalaryOutliersIqr
 } from '~~/shared/utils/math';
 
@@ -55,6 +56,8 @@ export const buildTieredJobResponse = (
     mean,
     count: results.length + similarResults.length,
     histogram,
+    percentiles: salaryPercentiles(trimmedSalaries),
+    sampleSize: trimmedSalaries.length,
     results,
     similarResults,
     provider

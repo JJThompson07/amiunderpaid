@@ -29,13 +29,30 @@ describe('industry-trends API', () => {
     }
   });
 
+  const where = vi.fn();
+  const collection = vi.fn();
   const mockTrendsDocs = (docs: unknown[]): void => {
-    useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn(() => ({
-        where: vi.fn(() => ({ get: vi.fn().mockResolvedValue(makeSnapshot(docs)) }))
-      }))
-    });
+    where.mockReturnValue({ get: vi.fn().mockResolvedValue(makeSnapshot(docs)) });
+    collection.mockReturnValue({ where });
+    useAdminFirestoreMock.mockReturnValue({ collection });
   };
+
+  it.each([
+    [{ country: 'usa' }, 'us'],
+    [{ country: 'US' }, 'us'],
+    [{ country: 'uk' }, 'gb'],
+    [{ country: 'fr' }, 'gb'],
+    [{}, 'gb']
+  ])('reads industry_trends for the normalised country (%o → %s)', async (query, country) => {
+    getQueryMock.mockReturnValue(query);
+    mockTrendsDocs([]);
+
+    const result = await industryTrendsHandler({} as unknown as H3Event);
+
+    expect(collection).toHaveBeenCalledWith('industry_trends');
+    expect(where).toHaveBeenCalledWith('country', '==', country);
+    expect(result).toEqual({ country, industries: [] });
+  });
 
   it('passes through lookupCount already stored on the trend doc', async () => {
     getQueryMock.mockReturnValue({ country: 'gb' });

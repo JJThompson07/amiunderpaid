@@ -24,7 +24,6 @@ export type UseJobSearchEngineReturn = {
   jobsCount: ComputedRef<number>;
   meanSalary: ReturnType<typeof useJobs>['meanSalary'];
   dataProvider: ReturnType<typeof useJobs>['dataProvider'];
-  adzunaCategory: ComputedRef<string | undefined>;
 };
 
 const unslugify = (slug: string): string => {
@@ -77,13 +76,7 @@ const sortListings = (jobs: JobListing[], mode: JobSortMode): JobListing[] => {
  * useLocationEngine.ts's route/fetch patterns but stripped of
  * salary-comparison-specific logic (no MCA scoring, no government-data
  * resolution) -- see openspec/changes/live-job-search-and-tier-split
- * design.md Decision 4. Recruiter card integration is deliberately NOT done
- * here: useRecruiterCards() calls useRoute() internally, and calling it
- * after this composable's own internal `await useAsyncData(...)` loses
- * Nuxt's async instance context (only a page/component's top-level <script
- * setup> gets that preserved across awaits) -- confirmed via a real 500 at
- * runtime. Call useRecruiterCards() from the consuming page instead, exactly
- * like useLocationEngine.ts's callers already do.
+ * design.md Decision 4.
  */
 export const useJobSearchEngine = async (): Promise<UseJobSearchEngineReturn> => {
   const route = useRoute();
@@ -136,12 +129,6 @@ export const useJobSearchEngine = async (): Promise<UseJobSearchEngineReturn> =>
     () => sortedExactListings.value.length + sortedSimilarListings.value.length
   );
 
-  const adzunaCategory = computed<string | undefined>(
-    () =>
-      jobs.jobsData.value?.results?.[0]?.category?.label ||
-      jobs.similarJobsData.value?.[0]?.category?.label
-  );
-
   watch(sortMode, (newMode) => {
     navigateTo({ query: { ...route.query, sort: newMode } }, { replace: true });
   });
@@ -163,7 +150,6 @@ export const useJobSearchEngine = async (): Promise<UseJobSearchEngineReturn> =>
     hasSimilarJobsData: jobs.hasSimilarJobsData,
     jobsCount,
     meanSalary: jobs.meanSalary,
-    dataProvider: jobs.dataProvider,
-    adzunaCategory
+    dataProvider: jobs.dataProvider
   };
 };

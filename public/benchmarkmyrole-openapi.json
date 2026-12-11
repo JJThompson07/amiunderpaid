@@ -1,0 +1,1461 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BenchmarkMyRole API",
+    "version": "2026-11-01",
+    "description": "UK salary benchmarks, role resolution and geo-economics from official government data only (ONS statistics and GOV.UK tax rates), never job-board listings or scraped data. The API covers the UK only for now; US coverage, also from official government data, is coming soon.\n\nEvery request needs an API key (`Authorization: Bearer bmr_live_…`) from https://www.benchmarkmyrole.com/dashboard. A 2xx response counts as one billable request; errors are free. Contains public sector information licensed under the Open Government Licence v3.0: keep the attribution in `meta.sources` wherever you show the data.",
+    "contact": {
+      "url": "https://www.benchmarkmyrole.com/docs"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.benchmarkmyrole.com"
+    }
+  ],
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "paths": {
+    "/v1/benchmark": {
+      "get": {
+        "operationId": "getBenchmark",
+        "summary": "Benchmark a UK role and location",
+        "description": "Resolves the role to a SOC 2020 code, returns official national and regional pay with how the regional figure was derived, the region's pay modifier and geo-economics. With `salary` it also returns the MCA score and 2026-27 take-home pay.",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "x-in-example": true,
+            "description": "Free-text job title. Give `role` or `soc`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "software developer"
+          },
+          {
+            "name": "soc",
+            "in": "query",
+            "description": "A 4-digit SOC 2020 code; takes precedence over `role`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}$"
+            },
+            "example": "2134"
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": true,
+            "description": "UK place name, outcode or full postcode.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "M1"
+          },
+          {
+            "name": "salary",
+            "in": "query",
+            "x-in-example": true,
+            "description": "Annual gross salary in GBP.",
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 10000000
+            },
+            "example": 52000
+          },
+          {
+            "name": "strict",
+            "in": "query",
+            "description": "When true, anything less certain than an exact code or synonym answers 422 `role_unresolved` with alternatives.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "student_loan",
+            "in": "query",
+            "description": "Comma-separated student loan plans for take-home pay.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "plan2,postgraduate"
+          },
+          {
+            "name": "tax_region",
+            "in": "query",
+            "description": "Overrides the tax region inferred from the location.",
+            "schema": {
+              "type": "string",
+              "enum": ["ruk", "scotland"]
+            }
+          },
+          {
+            "name": "pension",
+            "in": "query",
+            "description": "Employee pension contribution as a percentage of gross salary, for take-home pay.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "example": 5
+          },
+          {
+            "name": "pension_method",
+            "in": "query",
+            "description": "How the pension is taken: salary sacrifice (before tax, National Insurance and student loans), net pay (before income tax only) or relief at source (from pay after tax at 80%, the provider adding basic-rate relief). Defaults to `salary_sacrifice`. Has no effect without `pension`.",
+            "schema": {
+              "type": "string",
+              "enum": ["salary_sacrifice", "net_pay", "relief_at_source"],
+              "default": "salary_sacrifice"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK. Counts as one billable request.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-Quota-Remaining": {
+                "$ref": "#/components/headers/X-Quota-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Benchmark"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "role": {
+                      "soc": "2134",
+                      "title": "Programmers and software development professionals",
+                      "resolution": {
+                        "method": "synonym",
+                        "confidence": 0.95,
+                        "alternatives": []
+                      }
+                    },
+                    "location": {
+                      "name": "Manchester",
+                      "gss": "E08000003",
+                      "region": "North West"
+                    },
+                    "pay": {
+                      "national": {
+                        "p10": 33000,
+                        "p25": 41000,
+                        "median": 50000,
+                        "p75": 61000,
+                        "p90": 74000,
+                        "mean": 53900
+                      },
+                      "regional": {
+                        "p10": 31200,
+                        "p25": 38900,
+                        "median": 46000,
+                        "p75": 56100,
+                        "p90": null,
+                        "mean": 49300
+                      },
+                      "regionalBasis": "regional",
+                      "regionalModifier": 0.9
+                    },
+                    "economics": {
+                      "cpih": {
+                        "month": "2026-10",
+                        "annualChangePct": 3.1
+                      },
+                      "rent": {
+                        "month": "2026-09",
+                        "monthlyAverage": 1150,
+                        "area": "Manchester",
+                        "annualChangePct": 6.2
+                      },
+                      "rentToMedianPayRatio": 0.3
+                    },
+                    "score": {
+                      "mca": 61,
+                      "confidence": 6,
+                      "breakdown": {
+                        "modifier": 0.9,
+                        "normalizedSalary": 57777,
+                        "macroPercentile": 70,
+                        "microPercentile": 55,
+                        "livePercentile": null
+                      }
+                    },
+                    "takeHome": {
+                      "taxYear": "2026-27",
+                      "taxRegion": "rUK",
+                      "gross": 52000,
+                      "personalAllowance": 12570,
+                      "incomeTax": 8232,
+                      "nationalInsurance": 3050.6,
+                      "studentLoan": 0,
+                      "pensionMethod": "salary_sacrifice",
+                      "pension": 0,
+                      "pensionContribution": 0,
+                      "pensionReliefClaimable": 0,
+                      "net": 40717.4,
+                      "netMonthly": 3393.12,
+                      "marginalRate": 0.42,
+                      "bands": [
+                        {
+                          "name": "basic",
+                          "rate": 0.2,
+                          "taxable": 37700,
+                          "tax": 7540
+                        },
+                        {
+                          "name": "higher",
+                          "rate": 0.4,
+                          "taxable": 1730,
+                          "tax": 692
+                        },
+                        {
+                          "name": "additional",
+                          "rate": 0.45,
+                          "taxable": 0,
+                          "tax": 0
+                        }
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "version": "2026-11-01",
+                    "dataYear": 2025,
+                    "sources": [
+                      {
+                        "name": "ONS Annual Survey of Hours and Earnings (ASHE)",
+                        "licence": "Open Government Licence v3.0",
+                        "url": "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/earningsandworkinghours"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameter, named in `details.param`.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_request",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "details": {
+                      "param": "location",
+                      "reason": "required, up to 100 characters"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or revoked API key.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_api_key",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-second rate limit (`rate_limited`, with `Retry-After`) or monthly allowance (`quota_exceeded`).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-Quota-Remaining": {
+                "$ref": "#/components/headers/X-Quota-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Too many requests. Slow down and retry after the Retry-After interval.",
+                        "requestId": "req_3f9a1c0d2b7e4a65"
+                      }
+                    }
+                  },
+                  "quota_exceeded": {
+                    "value": {
+                      "error": {
+                        "code": "quota_exceeded",
+                        "message": "This account's monthly request allowance is used up.",
+                        "requestId": "req_3f9a1c0d2b7e4a65"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Retry shortly.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "service_unavailable",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unsupported_country` for a location outside the UK, or `role_unresolved` in strict mode.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unsupported_country": {
+                    "value": {
+                      "error": {
+                        "code": "unsupported_country",
+                        "message": "The location is not in a supported country. The API covers the UK.",
+                        "requestId": "req_3f9a1c0d2b7e4a65",
+                        "details": {
+                          "param": "location"
+                        }
+                      }
+                    }
+                  },
+                  "role_unresolved": {
+                    "value": {
+                      "error": {
+                        "code": "role_unresolved",
+                        "message": "The role could not be matched exactly. See the suggested alternatives.",
+                        "requestId": "req_3f9a1c0d2b7e4a65",
+                        "details": {
+                          "alternatives": [
+                            {
+                              "soc": "2134",
+                              "title": "Programmers and software development professionals"
+                            },
+                            {
+                              "soc": "2135",
+                              "title": "IT business analysts"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/roles/search": {
+      "get": {
+        "operationId": "searchRoles",
+        "summary": "Search UK occupations",
+        "description": "Up to 10 ranked SOC 2020 candidates: an exact code, then exact synonyms, then fuzzy title matches.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "nurse"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK. Counts as one billable request.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-Quota-Remaining": {
+                "$ref": "#/components/headers/X-Quota-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "candidates": {
+                          "type": "array",
+                          "maxItems": 10,
+                          "items": {
+                            "$ref": "#/components/schemas/RoleCandidate"
+                          },
+                          "description": "Occupations matching q, best first."
+                        }
+                      },
+                      "required": ["candidates"]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "candidates": [
+                      {
+                        "soc": "2231",
+                        "title": "Nurses",
+                        "group": "Nurses",
+                        "method": "synonym",
+                        "confidence": 0.95
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "version": "2026-11-01",
+                    "dataYear": null,
+                    "sources": [
+                      {
+                        "name": "ONS Standard Occupational Classification 2020 (SOC 2020)",
+                        "licence": "Open Government Licence v3.0",
+                        "url": "https://www.ons.gov.uk/methodology/classificationsandstandards/standardoccupationalclassificationsoc/soc2020"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or over-long `q`.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_request",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "details": {
+                      "param": "q",
+                      "reason": "required, up to 100 characters"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or revoked API key.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_api_key",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-second rate limit (`rate_limited`, with `Retry-After`) or monthly allowance (`quota_exceeded`).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-Quota-Remaining": {
+                "$ref": "#/components/headers/X-Quota-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Too many requests. Slow down and retry after the Retry-After interval.",
+                        "requestId": "req_3f9a1c0d2b7e4a65"
+                      }
+                    }
+                  },
+                  "quota_exceeded": {
+                    "value": {
+                      "error": {
+                        "code": "quota_exceeded",
+                        "message": "This account's monthly request allowance is used up.",
+                        "requestId": "req_3f9a1c0d2b7e4a65"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Retry shortly.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "service_unavailable",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/geo/{location}/economics": {
+      "get": {
+        "operationId": "getGeoEconomics",
+        "summary": "Geo-economics for a UK location",
+        "description": "The location's region, latest CPIH inflation and average private rent for the most specific area that publishes one.",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "path",
+            "required": true,
+            "description": "UK place name, outcode or full postcode (URL-encoded).",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "CV34"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK. Counts as one billable request.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-Quota-Remaining": {
+                "$ref": "#/components/headers/X-Quota-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GeoEconomics"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "location": {
+                      "name": "Warwick",
+                      "gss": "E07000222",
+                      "level": "lad",
+                      "region": "West Midlands"
+                    },
+                    "cpih": {
+                      "month": "2026-10",
+                      "index": 140.1,
+                      "annualChangePct": 3.1
+                    },
+                    "rent": {
+                      "month": "2026-09",
+                      "average": 1100,
+                      "annualChangePct": 5,
+                      "gss": "E07000222",
+                      "name": "Warwick",
+                      "level": "lad"
+                    }
+                  },
+                  "meta": {
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "version": "2026-11-01",
+                    "dataYear": null,
+                    "sources": [
+                      {
+                        "name": "ONS Consumer Prices Index including owner occupiers’ housing costs (CPIH)",
+                        "licence": "Open Government Licence v3.0",
+                        "url": "https://www.ons.gov.uk/economy/inflationandpriceindices"
+                      },
+                      {
+                        "name": "ONS Price Index of Private Rents (PIPR)",
+                        "licence": "Open Government Licence v3.0",
+                        "url": "https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/privaterentandhousepricesuk/latest"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or over-long location.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_request",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "details": {
+                      "param": "location",
+                      "reason": "required, up to 100 characters"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The location isn't a recognised UK place, outcode or postcode.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65",
+                    "details": {
+                      "param": "location"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or revoked API key.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_api_key",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-second rate limit (`rate_limited`, with `Retry-After`) or monthly allowance (`quota_exceeded`).",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-Quota-Remaining": {
+                "$ref": "#/components/headers/X-Quota-Remaining"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "rate_limited": {
+                    "value": {
+                      "error": {
+                        "code": "rate_limited",
+                        "message": "Too many requests. Slow down and retry after the Retry-After interval.",
+                        "requestId": "req_3f9a1c0d2b7e4a65"
+                      }
+                    }
+                  },
+                  "quota_exceeded": {
+                    "value": {
+                      "error": {
+                        "code": "quota_exceeded",
+                        "message": "This account's monthly request allowance is used up.",
+                        "requestId": "req_3f9a1c0d2b7e4a65"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable. Retry shortly.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "service_unavailable",
+                    "message": "…",
+                    "requestId": "req_3f9a1c0d2b7e4a65"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "bmr_live_ followed by 43 base62 characters",
+        "description": "Create keys in the dashboard. A key is shown once; store it as a secret and never ship it to a browser."
+      }
+    },
+    "headers": {
+      "X-Request-Id": {
+        "description": "Quote this when contacting support.",
+        "schema": {
+          "type": "string",
+          "pattern": "^req_[0-9a-f]{16}$"
+        }
+      },
+      "X-RateLimit-Limit": {
+        "description": "Requests allowed per second on your plan, shared by all your account's keys.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "X-RateLimit-Remaining": {
+        "description": "Requests your account has left in the current second, across all its keys.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Retry-After": {
+        "description": "Seconds to wait before retrying.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "X-Quota-Remaining": {
+        "description": "Free plan, or a paid plan while a payment is overdue (no overage then): requests left this calendar month (UTC).",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "schemas": {
+      "Source": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Source name."
+          },
+          "licence": {
+            "type": "string",
+            "description": "Licence the data is published under."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where the source is published."
+          }
+        },
+        "required": ["name", "licence", "url"]
+      },
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "description": "Unique id for this request. Quote it when contacting support."
+          },
+          "version": {
+            "type": "string",
+            "const": "2026-11-01",
+            "description": "API version the response follows."
+          },
+          "dataYear": {
+            "type": ["integer", "null"],
+            "description": "Year of the ONS ASHE pay data used. Null when no pay data was used."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "description": "The data sources behind this response. Show this attribution wherever you display the data."
+          }
+        },
+        "required": ["requestId", "version", "dataYear", "sources"]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_api_key",
+                  "rate_limited",
+                  "quota_exceeded",
+                  "invalid_request",
+                  "not_found",
+                  "unsupported_country",
+                  "role_unresolved",
+                  "service_unavailable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "details": {
+                "description": "Request-specific context, e.g. `param` and `reason`, or `alternatives`."
+              }
+            },
+            "required": ["code", "message", "requestId"]
+          }
+        },
+        "required": ["error"]
+      },
+      "PaySet": {
+        "type": "object",
+        "properties": {
+          "p10": {
+            "type": ["number", "null"],
+            "description": "10th percentile annual gross pay in GBP: 10% of employees earn less. Null when ONS suppresses it."
+          },
+          "p25": {
+            "type": ["number", "null"],
+            "description": "25th percentile (lower quartile) annual gross pay in GBP. Null when ONS suppresses it."
+          },
+          "median": {
+            "type": "number",
+            "description": "Median (50th percentile) annual gross pay in GBP: half of employees earn less."
+          },
+          "p75": {
+            "type": ["number", "null"],
+            "description": "75th percentile (upper quartile) annual gross pay in GBP. Null when ONS suppresses it."
+          },
+          "p90": {
+            "type": ["number", "null"],
+            "description": "90th percentile annual gross pay in GBP: 10% of employees earn more. Null when ONS suppresses it."
+          },
+          "mean": {
+            "type": ["number", "null"],
+            "description": "Mean (average) annual gross pay in GBP. Null when not published."
+          }
+        },
+        "required": ["p10", "p25", "median", "p75", "p90", "mean"]
+      },
+      "RoleAlternative": {
+        "type": "object",
+        "properties": {
+          "soc": {
+            "type": "string",
+            "description": "SOC 2020 code of another occupation the role could match."
+          },
+          "title": {
+            "type": "string",
+            "description": "Official ONS title of that occupation."
+          }
+        },
+        "required": ["soc", "title"]
+      },
+      "RoleCandidate": {
+        "type": "object",
+        "properties": {
+          "soc": {
+            "type": "string",
+            "description": "SOC 2020 code (Standard Occupational Classification, 4 digits)."
+          },
+          "title": {
+            "type": "string",
+            "description": "Official ONS title of the occupation."
+          },
+          "group": {
+            "type": ["string", "null"],
+            "description": "The SOC 2020 group the occupation belongs to, when known."
+          },
+          "method": {
+            "type": "string",
+            "enum": ["soc", "synonym", "fuzzy"],
+            "description": "How the query matched: soc (exact code), synonym (a known job title) or fuzzy (closest text match)."
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Match confidence from 0 to 1: 1 for soc, 0.95 for synonym, 0.6 to 0.8 for fuzzy."
+          }
+        },
+        "required": ["soc", "title", "group", "method", "confidence"]
+      },
+      "TakeHome": {
+        "type": "object",
+        "properties": {
+          "taxYear": {
+            "type": "string",
+            "example": "2026-27",
+            "description": "UK tax year the rates are from, e.g. 2026-27."
+          },
+          "taxRegion": {
+            "type": "string",
+            "enum": ["rUK", "scotland"],
+            "description": "Income tax rates used: rUK (England, Wales, Northern Ireland) or scotland."
+          },
+          "gross": {
+            "type": "number",
+            "description": "The salary you sent, in GBP per year."
+          },
+          "personalAllowance": {
+            "type": "number",
+            "description": "Tax-free personal allowance in GBP, after any taper above £100,000."
+          },
+          "incomeTax": {
+            "type": "number",
+            "description": "Yearly income tax in GBP."
+          },
+          "nationalInsurance": {
+            "type": "number",
+            "description": "Yearly employee Class 1 National Insurance in GBP."
+          },
+          "studentLoan": {
+            "type": "number",
+            "description": "Yearly student loan repayments in GBP, across every plan sent."
+          },
+          "pensionMethod": {
+            "type": "string",
+            "enum": ["salary_sacrifice", "net_pay", "relief_at_source"],
+            "description": "How the pension is taken: salary_sacrifice, net_pay or relief_at_source."
+          },
+          "pension": {
+            "type": "number",
+            "description": "Taken from pay: the full contribution, or 80% of it for relief at source."
+          },
+          "pensionContribution": {
+            "type": "number",
+            "description": "Paid into the pension, including relief added at source."
+          },
+          "pensionReliefClaimable": {
+            "type": "number",
+            "description": "Relief at source only: yearly relief above 20% claimable through Self Assessment. Not included in net."
+          },
+          "net": {
+            "type": "number",
+            "description": "Yearly take-home pay in GBP after tax, NI, student loan and pension."
+          },
+          "netMonthly": {
+            "type": "number",
+            "description": "Take-home pay per month in GBP (net ÷ 12)."
+          },
+          "marginalRate": {
+            "type": "number",
+            "description": "Share of the next £100 of salary lost to tax, NI, student loan and pension, from 0 to 1 (0.6 in the personal allowance taper)."
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Tax band name, e.g. basic, higher."
+                },
+                "rate": {
+                  "type": "number",
+                  "description": "The band's tax rate, from 0 to 1."
+                },
+                "taxable": {
+                  "type": "number",
+                  "description": "Income taxed in this band, in GBP."
+                },
+                "tax": {
+                  "type": "number",
+                  "description": "Tax due in this band, in GBP."
+                }
+              },
+              "required": ["name", "rate", "taxable", "tax"]
+            },
+            "description": "Income tax by band."
+          }
+        },
+        "required": [
+          "taxYear",
+          "taxRegion",
+          "gross",
+          "personalAllowance",
+          "incomeTax",
+          "nationalInsurance",
+          "studentLoan",
+          "pensionMethod",
+          "pension",
+          "pensionContribution",
+          "pensionReliefClaimable",
+          "net",
+          "netMonthly",
+          "marginalRate",
+          "bands"
+        ]
+      },
+      "Benchmark": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "object",
+            "properties": {
+              "soc": {
+                "type": ["string", "null"],
+                "description": "SOC 2020 code (Standard Occupational Classification, 4 digits). Null when no occupation matched."
+              },
+              "title": {
+                "type": "string",
+                "description": "Official ONS title of the occupation."
+              },
+              "resolution": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": ["soc", "synonym", "fuzzy", "generic"],
+                    "description": "soc (exact code), synonym (a known job title), fuzzy (closest text match) or generic (no match: all-roles figures)."
+                  },
+                  "confidence": {
+                    "type": "number",
+                    "description": "Match confidence from 0 to 1: 1 for soc, 0.95 for synonym, 0.6 to 0.8 for fuzzy, 0 for generic."
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RoleAlternative"
+                    },
+                    "description": "Other occupations the role could match, best first. Send one as soc to pin it."
+                  }
+                },
+                "required": ["method", "confidence", "alternatives"],
+                "description": "How the role was matched."
+              }
+            },
+            "required": ["soc", "title", "resolution"],
+            "description": "The occupation the request resolved to."
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Location name."
+              },
+              "gss": {
+                "type": "string",
+                "description": "ONS GSS geography code (e.g. E09000033 for Westminster)."
+              },
+              "region": {
+                "type": ["string", "null"],
+                "description": "The region or nation it sits in."
+              }
+            },
+            "required": ["name", "gss", "region"],
+            "description": "The UK location the request resolved to."
+          },
+          "pay": {
+            "type": "object",
+            "properties": {
+              "national": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PaySet"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "UK-wide pay for the occupation."
+              },
+              "regional": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PaySet"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Pay for the occupation in the location's region. Null when there is no regional figure."
+              },
+              "regionalBasis": {
+                "type": "string",
+                "enum": ["regional", "regional-estimated", "regional-parent", "national"],
+                "description": "Where the regional figure comes from: regional (published by ONS), regional-estimated (estimated from the region's mean), regional-parent (from the occupation's parent 3-digit group, scaled) or national (no regional figure)."
+              },
+              "regionalModifier": {
+                "type": "number",
+                "description": "How regional pay compares with the UK for all jobs: region median ÷ UK median. Above 1 pays more than the UK average."
+              }
+            },
+            "required": ["national", "regional", "regionalBasis", "regionalModifier"],
+            "description": "Official pay for the occupation (ONS ASHE)."
+          },
+          "economics": {
+            "type": ["object", "null"],
+            "properties": {
+              "cpih": {
+                "type": ["object", "null"],
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "description": "Month of the figure (YYYY-MM)."
+                  },
+                  "annualChangePct": {
+                    "type": ["number", "null"],
+                    "description": "Change over 12 months, in percent."
+                  }
+                },
+                "required": ["month", "annualChangePct"],
+                "description": "Inflation (ONS CPIH: consumer prices including owner occupiers' housing costs)."
+              },
+              "rent": {
+                "type": ["object", "null"],
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "description": "Month of the figure (YYYY-MM)."
+                  },
+                  "monthlyAverage": {
+                    "type": "number",
+                    "description": "Average monthly private rent in GBP."
+                  },
+                  "area": {
+                    "type": "string",
+                    "description": "Area the rent figure covers."
+                  },
+                  "annualChangePct": {
+                    "type": ["number", "null"],
+                    "description": "Change over 12 months, in percent."
+                  }
+                },
+                "required": ["month", "monthlyAverage", "area", "annualChangePct"],
+                "description": "Average private rent (ONS Price Index of Private Rents)."
+              },
+              "rentToMedianPayRatio": {
+                "type": ["number", "null"],
+                "description": "A year's average rent ÷ the median pay used. 0.3 means rent takes 30% of gross pay."
+              }
+            },
+            "required": ["cpih", "rent", "rentToMedianPayRatio"],
+            "description": "Cost-of-living context for the location. Null when unavailable."
+          },
+          "score": {
+            "type": ["object", "null"],
+            "properties": {
+              "mca": {
+                "type": "number",
+                "description": "MCA (Market Compensation Alignment) score from 1 to 99: where the salary sits against the market, weighting the occupation's pay and all-roles pay. 50 is the middle of the market."
+              },
+              "confidence": {
+                "type": "number",
+                "description": "Confidence in the score, out of 10, from the data behind it: 6 with a regional figure for the occupation, 3 with a UK-wide one only, 2 with all-roles data only."
+              },
+              "breakdown": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": ["number", "null"]
+                },
+                "description": "The figures the score is built from.",
+                "properties": {
+                  "modifier": {
+                    "type": "number",
+                    "description": "The regional modifier used (see pay.regionalModifier)."
+                  },
+                  "normalizedSalary": {
+                    "type": "number",
+                    "description": "The salary adjusted to a UK-wide equivalent: salary ÷ modifier."
+                  },
+                  "macroPercentile": {
+                    "type": "number",
+                    "description": "The salary's percentile among all UK employees: 70 means it is above 70% of them."
+                  },
+                  "microPercentile": {
+                    "type": ["number", "null"],
+                    "description": "The salary's percentile among employees in the occupation. Null without occupation data."
+                  },
+                  "livePercentile": {
+                    "type": ["number", "null"],
+                    "description": "Always null: the API uses official data only."
+                  }
+                }
+              }
+            },
+            "required": ["mca", "confidence", "breakdown"],
+            "description": "Present only with `salary`; null when there isn't enough data to score."
+          },
+          "takeHome": {
+            "$ref": "#/components/schemas/TakeHome",
+            "description": "Present only with `salary`."
+          }
+        },
+        "required": ["role", "location", "pay", "economics"]
+      },
+      "GeoEconomics": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Location name."
+              },
+              "gss": {
+                "type": "string",
+                "description": "ONS GSS geography code (e.g. E09000033 for Westminster)."
+              },
+              "level": {
+                "type": "string",
+                "description": "Geography level: lad (local authority), ctyua (county or unitary authority), area (a metropolitan county, e.g. Greater Manchester), region or country.",
+                "enum": ["lad", "ctyua", "area", "region", "country"]
+              },
+              "region": {
+                "type": ["string", "null"],
+                "description": "The region or nation it sits in."
+              }
+            },
+            "required": ["name", "gss", "level", "region"],
+            "description": "The UK location the request resolved to."
+          },
+          "cpih": {
+            "type": ["object", "null"],
+            "properties": {
+              "month": {
+                "type": "string",
+                "description": "Month of the figure (YYYY-MM)."
+              },
+              "index": {
+                "type": "number",
+                "description": "Index value (2015 = 100)."
+              },
+              "annualChangePct": {
+                "type": ["number", "null"],
+                "description": "Change over 12 months, in percent."
+              }
+            },
+            "required": ["month", "index", "annualChangePct"],
+            "description": "Inflation (ONS CPIH: consumer prices including owner occupiers' housing costs)."
+          },
+          "rent": {
+            "type": ["object", "null"],
+            "properties": {
+              "month": {
+                "type": "string",
+                "description": "Month of the figure (YYYY-MM)."
+              },
+              "average": {
+                "type": "number",
+                "description": "Average monthly private rent in GBP."
+              },
+              "annualChangePct": {
+                "type": ["number", "null"],
+                "description": "Change over 12 months, in percent."
+              },
+              "gss": {
+                "type": "string",
+                "description": "ONS GSS code of the area the rent figure covers."
+              },
+              "name": {
+                "type": "string",
+                "description": "Area the rent figure covers."
+              },
+              "level": {
+                "type": "string",
+                "enum": ["lad", "ctyua", "region", "country"],
+                "description": "Geography level of that area: lad, ctyua, region or country."
+              }
+            },
+            "required": ["month", "average", "annualChangePct", "gss", "name", "level"],
+            "description": "Average private rent (ONS Price Index of Private Rents), from the most local area published."
+          }
+        },
+        "required": ["location", "cpih", "rent"]
+      }
+    }
+  }
+}

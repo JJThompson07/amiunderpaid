@@ -51,9 +51,10 @@ export default defineConfig({
     }
   ],
 
-  /* Run your local dev server before starting the tests */
+  /* Run your local dev server before starting the tests. Locally that's dev:live, not the
+     emulator-backed dev: e2e mocks its endpoints and keeps its own server (local-dev-firestore-emulator). */
   webServer: {
-    command: `E2E=true pnpm run ${process.env.CI ? 'preview' : 'dev'}`,
+    command: `E2E=true pnpm run ${process.env.CI ? 'preview' : 'dev:live'}`,
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI
   }

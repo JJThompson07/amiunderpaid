@@ -9,23 +9,24 @@ When building or updating features, you MUST ensure that all UI, data fetching, 
 - **Detection Method:** Use the `useRegion()` composable (`isUSSite`, `isUKSite`, `currentCountry`) on the frontend to determine the active tenant.
 - **Server-Side:** Use the `country` query parameter (e.g. `country=us` or `country=gb`) passed to endpoints.
 
-## 2. Market Data Providers & Fallbacks
+## 2. Market Data Providers
 
-We use Adzuna as our primary real-time market data source globally. However, rate limits (429s) require seamless geographical fallbacks:
+Each region has one live job board for listings and salary distributions, and one official statistics body for benchmarks and industry earnings trends:
 
-| Region         | Primary Provider | Fallback Provider | API Credentials                   |
-| -------------- | ---------------- | ----------------- | --------------------------------- |
-| **UK (`gb`)**  | Adzuna API       | **Reed API**      | `adzunaAppId/Key`, `reedApiKey`   |
-| **USA (`us`)** | Adzuna API       | **Jooble API**    | `adzunaAppId/Key`, `joobleApiKey` |
+| Region         | Live listings  | Official statistics                                   | API credentials             |
+| -------------- | -------------- | ----------------------------------------------------- | --------------------------- |
+| **UK (`gb`)**  | **Reed API**   | **ONS** (ASHE benchmarks, AWE by industry for trends) | `reedApiKey`                |
+| **USA (`us`)** | **Jooble API** | **BLS** (OEWS benchmarks, CES for industry trends)    | `joobleApiKey`, `blsApiKey` |
 
-### Fallback Orchestration
+### Provider Routing
 
-- Server endpoints (`/api/market-data/jobs.ts`, `/api/market-data/salary.ts`) use a unified orchestrator `executeMarketFallback` in `server/utils/fallback.ts`.
-- Never hardcode the fallback provider. Always route based on `countryCode`.
+- Server endpoints (`/api/market-data/jobs.ts`, `/api/market-data/salary.ts`) call `fetchRegionalMarketData` in `server/utils/fallback.ts`, which routes on `countryCode`. Never hardcode a provider.
+- There is no secondary job board. When the provider fails (429, 5xx, network), the endpoint returns an opaque 503 and the benchmark engine scores from the official baselines alone. Zero listings is a normal, empty answer.
+- Cached responses live in `market_jobs_cache` / `market_distribution_cache` and are served only when they came from the country's current provider (`server/utils/marketCachePolicy.ts`).
 
 ### Salary Data Normalization
 
-Different fallback APIs return salary structures uniquely:
+Each provider returns salaries in its own shape:
 
 - **Reed (UK):** Returns distinct numerical boundaries (`minimumSalary`, `maximumSalary`).
 - **Jooble (USA):** Returns unstructured text strings (`salary: "$95k - $120k"`).
@@ -33,15 +34,15 @@ Different fallback APIs return salary structures uniquely:
 
 ### Histogram Capping
 
-To ensure consistent frontend rendering of salary distributions, fallback histograms must be artificially capped to a **maximum of 7 cleanly rounded buckets**. This aligns with Adzuna's default behaviour and prevents the UI from breaking horizontally. This logic is enforced by `buildHistogramBuckets` in `shared/utils/math.ts`.
+To ensure consistent frontend rendering of salary distributions, histograms built from provider listings must be capped to a **maximum of 7 cleanly rounded buckets**, which keeps the UI from breaking horizontally. This logic is enforced by `buildHistogramBuckets` in `shared/utils/math.ts`.
 
 ## 3. UI and Content Boundaries
 
 - **Translations:** Ensure all brand references match the target region.
   - UK: Use `en-GB` translations (e.g. ONS, Reed, £).
   - USA: Use `en-US` translations (e.g. BLS, Jooble, $).
-- **Trust Badges:** Components like `TrustBadges.vue` must use `v-if="isUSSite"` to swap out government and fallback logos accordingly (e.g. ONS vs BLS, Reed vs Jooble).
-- **Job Cards:** Provider attribution tags (e.g. "By Jooble" vs "By Reed") and external tracking links MUST route dynamically. Ensure `AmICardRole` gracefully handles Edge Cases like missing fallback salaries (displaying "Salary not provided" instead of `$0`).
+- **Trust Badges:** Components like `TrustBadges.vue` choose their sources from `useRegion()` (`isUSSite`): ONS and Reed for the UK, BLS and Jooble for the USA.
+- **Job Cards:** Provider attribution tags (e.g. "By Jooble" vs "By Reed") and external tracking links MUST route dynamically. Ensure `AmICardRole` gracefully handles edge cases like missing salaries (displaying "Salary not provided" instead of `$0`).
 
 ## 4. Environment Validation
 

@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "title": "UK Pay Map: Salaries by Region for Any Role | AmIUnderpaid",
+    "description": "See what any role pays across the UK. Official ONS earnings data by region, county and unitary authority, with estimated figures clearly marked."
+  },
+  "header": "UK pay map",
+  "intro": "Pick a role to see its median pay in each region, or browse what all jobs pay in each county and unitary authority. All figures are official ONS earnings data.",
+  "role": {
+    "label": "Role",
+    "placeholder": "e.g. Software Developer",
+    "helper": "Choose a job title from the list",
+    "clear": "Show all roles"
+  },
+  "heading": {
+    "all": "All roles: median annual pay by area",
+    "role": "{title}: median annual pay by region"
+  },
+  "national": "UK median: {value}",
+  "legend": {
+    "estimated": "Estimated",
+    "no-data": "No regional figure"
+  },
+  "tooltip": {
+    "label": {
+      "role-median": "Median for this role",
+      "all-median": "Median, all jobs",
+      "vs-uk": "vs UK median ({value})",
+      "range": "Middle half earns"
+    },
+    "vs-uk": {
+      "above": "{percent}% above",
+      "below": "{percent}% below",
+      "same": "In line"
+    },
+    "range": "{p25} – {p75}",
+    "no-data": "No regional figure published"
+  },
+  "basis": {
+    "regional": "Published for this region",
+    "regional-estimated": "Estimated from this region's average pay",
+    "regional-parent": "Estimated from the wider occupation group in this region",
+    "national": "No regional figure"
+  },
+  "ni-note": "ONS doesn't publish pay by occupation for Northern Ireland, so it has no regional figure for a role.",
+  "loading": "Loading the map...",
+  "error": "We couldn't load pay data just now. Please try again shortly.",
+  "not-found": "We don't have official pay data for that role yet.",
+  "source": "Source: ONS Annual Survey of Hours and Earnings {year}, full-time gross annual pay (Tables 15 and 7.7a). Contains public sector information licensed under the Open Government Licence v3.0.",
+  "api": {
+    "title": "Use this data in your product",
+    "body": "The same figures, plus take-home pay and live market data, are available from the BenchmarkMyRole API.",
+    "illustrative": "Illustrative response for {region}, built from the figures on this map.",
+    "pick-role": "Pick a role to see a sample API response for it.",
+    "cta": "Try it live"
+  }
+}

@@ -12,10 +12,7 @@
           @click="openMenu = false">
           <div
             class="flex items-center gap-1 text-xl font-bold tracking-tight text-primary-600 select-none rounded-xl bg-slate-100/50">
-            <img
-              :src="`/${String($siteBrand)}-logo.png`"
-              class="h-12 w-12"
-              :alt="String($siteBrand)" />
+            <img src="/amiunderpaid-logo.png" class="h-12 w-12" alt="amiunderpaid" />
           </div>
         </NuxtLink>
 
@@ -52,11 +49,7 @@
     <footer class="py-8 text-sm text-center bg-white border-t border-slate-200 text-slate-400">
       <p>
         &copy;
-        {{
-          $siteBrand === 'benchmarkmyrole'
-            ? $t('common.footer.benchmark.copy')
-            : $t('common.footer.copy')
-        }}
+        {{ $t('common.footer.copy') }}
       </p>
       <div class="mt-4 flex justify-center gap-6 items-center">
         <NuxtLink
@@ -69,6 +62,9 @@
           class="text-xs text-slate-400 hover:text-slate-600 transition-colors">
           {{ $t('navbar.faq') }}
         </NuxtLink>
+        <AmIBenchmarkMyRoleCta
+          placement="footer"
+          class="text-xs font-bold text-slate-500 hover:text-primary-600 transition-colors" />
       </div>
     </footer>
 
@@ -85,10 +81,10 @@
 import { computed, onMounted, ref } from 'vue';
 import { MenuIcon, XIcon } from 'lucide-vue-next';
 import type { Link, Meta } from '@unhead/vue';
+import { countryOrigin } from '~~/shared/utils/hostRouting';
 const { isAdmin } = useUserRole();
 const { locale } = useI18n();
 
-const { $siteBrand } = useNuxtApp();
 const route = useRoute();
 const { toastState } = useSystemToast();
 
@@ -127,48 +123,43 @@ useHead({
 
     const cleanPath = route.path === '/' ? '' : route.path;
 
+    // Country-scoped pages (/salary|/jobs/<title>/<country>, and /explorer through its page
+    // meta) are ISR-cached and host-blind, so their domain comes from the route (design D6)
+    const scopedCountry = route.params.country ?? route.meta.country;
+    const routeCountry = typeof scopedCountry === 'string' ? scopedCountry.toLowerCase() : null;
+
     // ✨ 2. Build a rock-solid SSR base URL (No more localhost leaks!)
-    const getBaseUrl = (): string => {
-      if (import.meta.dev) {
-        return 'http://localhost:3000';
-      }
-      if ($siteBrand === 'amiunderpaid') {
-        return locale.value === 'en-GB'
-          ? 'https://www.amiunderpaid.co.uk'
-          : 'https://www.amiunderpaid.com';
-      }
-      return 'https://www.benchmarkmyrole.com';
-    };
+    const baseUrl = countryOrigin(
+      routeCountry ?? (locale.value === 'en-GB' ? 'uk' : 'usa'),
+      import.meta.dev
+    );
 
-    const baseUrl = getBaseUrl();
+    // 3. Explicit multi-domain alternates. Not for country-scoped pages: a UK and a USA result
+    // page describe different data, so neither is a locale variant of the other
+    // Remove i18n's generated alternates to prevent conflicting rules
+    i18nLinks = i18nLinks.filter((l) => l.rel !== 'alternate');
 
-    // 3. Inject explicit multi-domain logic exclusively for Am I Underpaid
-    if ($siteBrand === 'amiunderpaid') {
-      // Remove i18n's generated alternates to prevent conflicting rules
-      i18nLinks = i18nLinks.filter((l) => l.rel !== 'alternate');
-
-      if (!import.meta.dev) {
-        i18nLinks.push(
-          {
-            rel: 'alternate',
-            hreflang: 'en-GB',
-            href: `https://www.amiunderpaid.co.uk${cleanPath}`
-          },
-          { rel: 'alternate', hreflang: 'en-US', href: `https://www.amiunderpaid.com${cleanPath}` },
-          {
-            rel: 'alternate',
-            hreflang: 'x-default',
-            href: `https://www.amiunderpaid.com${cleanPath}`
-          }
-        );
-      }
+    if (!import.meta.dev && !routeCountry) {
+      i18nLinks.push(
+        {
+          rel: 'alternate',
+          hreflang: 'en-GB',
+          href: `https://www.amiunderpaid.co.uk${cleanPath}`
+        },
+        { rel: 'alternate', hreflang: 'en-US', href: `https://www.amiunderpaid.com${cleanPath}` },
+        {
+          rel: 'alternate',
+          hreflang: 'x-default',
+          href: `https://www.amiunderpaid.com${cleanPath}`
+        }
+      );
     }
 
     return [
       ...i18nLinks,
       // ✨ 4. Force the absolute, correct Canonical URL using our bulletproof baseUrl
       { rel: 'canonical', href: `${baseUrl}${cleanPath || '/'}` },
-      { rel: 'icon', type: 'image/x-icon', href: `/${String($siteBrand)}-favicon.ico` }
+      { rel: 'icon', type: 'image/x-icon', href: '/amiunderpaid-favicon.ico' }
     ] as unknown as Link[];
   }),
   // Same untyped `MetaAttrs` (Record<string, string>) shape from @nuxtjs/i18n cannot

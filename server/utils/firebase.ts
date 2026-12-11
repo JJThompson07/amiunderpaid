@@ -3,11 +3,27 @@ import { type Firestore, getFirestore, type Query } from 'firebase-admin/firesto
 import { getAuth } from 'firebase-admin/auth';
 import type { H3Event } from 'h3';
 
+/**
+ * The emulator project to use, or null outside emulator mode (openspec
+ * local-dev-firestore-emulator, design D2). Only in dev, and only once `pnpm dev`
+ * (scripts/dev-emulated.ts) has set FIRESTORE_EMULATOR_HOST: the app then runs without credentials under the emulator's
+ * `demo-` project, so the production service account that `.env` still loads is never used.
+ */
+export const emulatorProjectId = (env: NodeJS.ProcessEnv, isDev: boolean): string | null =>
+  isDev && env.FIRESTORE_EMULATOR_HOST
+    ? env.GCLOUD_PROJECT || env.FIREBASE_PROJECT_ID || null
+    : null;
+
 export const useAdminApp = (): App => {
   const apps = getApps();
   // If VueFire already initialized the app via nuxt.config.ts, just use it!
   if (apps.length > 0) {
     return apps[0]!;
+  }
+
+  const emulatorProject = emulatorProjectId(process.env, import.meta.dev === true);
+  if (emulatorProject) {
+    return initializeApp({ projectId: emulatorProject });
   }
 
   let serviceAccount: ServiceAccount | undefined;
@@ -33,7 +49,21 @@ export const useAdminFirestore = (): Firestore => {
   return getFirestore(useAdminApp());
 };
 
-export const verifyAdmin = async (event: H3Event): Promise<void> => {
+// One check per request: admin-guard and then the handler both call verifyAdmin, and each check
+// is a round trip to Firebase Auth. Keyed on the event, so it ends with the request.
+const adminChecks = new WeakMap<H3Event, Promise<{ uid: string }>>();
+
+/** 401/403 unless the request carries an admin's ID token or session cookie; returns the admin's uid. */
+export const verifyAdmin = (event: H3Event): Promise<{ uid: string }> => {
+  let check = adminChecks.get(event);
+  if (!check) {
+    check = checkAdmin(event);
+    adminChecks.set(event, check);
+  }
+  return check;
+};
+
+const checkAdmin = async (event: H3Event): Promise<{ uid: string }> => {
   const auth = getAuth(useAdminApp());
   let decodedToken = null;
 
@@ -79,6 +109,7 @@ export const verifyAdmin = async (event: H3Event): Promise<void> => {
       statusMessage: 'Forbidden: Admin access required'
     });
   }
+  return { uid: decodedToken.uid };
 };
 
 export const batchDelete = async (

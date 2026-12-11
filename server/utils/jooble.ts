@@ -1,10 +1,7 @@
-import {
-  calculateTitleRelevanceScore,
-  extractSearchAnchorPhrase,
-  filterAndRankJobsByRelevance
-} from './searchRelevance';
+import { buildTieredJobResponse } from './jobTiering';
+import { calculateTitleRelevanceScore, extractSearchAnchorPhrase } from './searchRelevance';
+import { listingCategory } from '~~/shared/utils/industries';
 import type { JobListing, JobSearchResponse } from '~~/shared/utils/market-data';
-import { buildHistogramBuckets } from '~~/shared/utils/math';
 
 export type JoobleJobResponse = {
   totalCount: number;
@@ -95,7 +92,7 @@ type JoobleSearchParams = {
 
 // Jooble's REST API body has no category/industry/sector field (confirmed against
 // help.jooble.org's REST API docs — only keywords, location, radius, salary, and
-// pagination exist), so an Adzuna category tag (e.g. "it-jobs") is turned into a
+// pagination exist), so an industry tag (e.g. "it-jobs") is turned into a
 // plain-language keyword and folded into the search term instead.
 const buildKeywordsWithCategory = (title: string, category?: string): string => {
   if (!category) {
@@ -151,7 +148,7 @@ export const fetchJoobleData = async (
 
   const url = `https://jooble.org/api/${apiKey}`;
 
-  // Jooble's matching behavior runs the opposite direction from Reed/Adzuna:
+  // Jooble's matching behavior runs the opposite direction from Reed:
   // shorter queries are cleaner, longer ones are noisier (live-verified
   // 2026-09-17: anchor phrase 3044 clean results vs 11,169 noisy results for
   // the full raw title -- see design.md sec 3c). So Jooble is queried with
@@ -172,12 +169,14 @@ export const fetchJoobleData = async (
       timeout: 6000
     });
 
-    return processJoobleData(response, jobType, contractType, title);
+    return processJoobleData(response, jobType, contractType, title, category);
   } catch (e) {
+    // `cause`, not `data`: h3 serialises `data` into the response, and the
+    // fetch error's message embeds the request URL, key included (§9.6).
     throw createError({
       statusCode: 503,
       statusMessage: 'Market data temporarily unavailable.',
-      data: e
+      cause: e
     });
   }
 };
@@ -186,14 +185,12 @@ export const processJoobleData = (
   response: JoobleJobResponse,
   jobType: string,
   contractType: string,
-  searchTitle: string
+  searchTitle: string,
+  category?: string
 ): JobSearchResponse => {
-  const jobs = response.jobs || [];
-
-  const mappedJobs: JobListing[] = jobs.map((job) => {
+  const mappedJobs: JobListing[] = (response.jobs || []).map((job) => {
     const parsedSalary = parseJoobleSalary(job.salary, jobType);
 
-    // Map to Adzuna structure so frontend doesn't break
     return {
       id: Number(job.id) || Date.now() + Math.random(),
       title: job.title,
@@ -205,7 +202,7 @@ export const processJoobleData = (
       salary_min: parsedSalary.min,
       salary_max: parsedSalary.max,
       raw_salary: parsedSalary.raw,
-      category: { label: 'Unknown', tag: 'unknown' },
+      category: listingCategory(category),
       company: { display_name: job.company },
       contract_time: jobType,
       contract_type: contractType,
@@ -214,40 +211,16 @@ export const processJoobleData = (
     };
   });
 
-  // Partition into Tier 1 (results, full token-overlap with the search
-  // title) and Tier 2 (similarResults, partial but seniority-compatible)
-  // matches. Jooble previously applied no relevance filtering at all -- this
-  // also newly drops score-0 listings missing a required domain token. See
-  // design.md Decision 2.
-  const compatibleJobs = filterAndRankJobsByRelevance(mappedJobs, searchTitle);
-  const results = compatibleJobs.filter(
+  // Jooble answers one query, so its tiers are split by title match: Tier 1 (results) is a full
+  // token-overlap with the search title, Tier 2 (similarResults) a partial one. Relevance
+  // filtering, sanity bounds, IQR trimming and the histogram then run in buildTieredJobResponse,
+  // the same as for Reed.
+  const tier1 = mappedJobs.filter(
     (job) => calculateTitleRelevanceScore(job.title, searchTitle) === 1
   );
-  const similarResults = compatibleJobs.filter(
+  const tier2 = mappedJobs.filter(
     (job) => calculateTitleRelevanceScore(job.title, searchTitle) < 1
   );
 
-  const validSalaries = compatibleJobs
-    .filter((job) => job.salary_min && job.salary_max)
-    .map((job) => (job.salary_min + job.salary_max) / 2);
-  const mean =
-    validSalaries.length > 0
-      ? Math.round(validSalaries.reduce((sum, s) => sum + s, 0) / validSalaries.length)
-      : 0;
-  const histogram = buildHistogramBuckets(validSalaries, 7);
-
-  // Sort each tier independently by highest maximum salary descending
-  const sortedResults = [...results].sort((a, b) => (b.salary_max || 0) - (a.salary_max || 0));
-  const sortedSimilar = [...similarResults].sort(
-    (a, b) => (b.salary_max || 0) - (a.salary_max || 0)
-  );
-
-  return {
-    mean,
-    count: sortedResults.length + sortedSimilar.length,
-    histogram,
-    results: sortedResults,
-    similarResults: sortedSimilar,
-    provider: 'jooble' as const
-  };
+  return buildTieredJobResponse(tier1, tier2, searchTitle, jobType, 'us', 'jooble');
 };

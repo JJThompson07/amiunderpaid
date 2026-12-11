@@ -221,3 +221,245 @@ describe('searchRelevance', () => {
     });
   });
 });
+
+// audit C8c: the seniority ladder agreed 2026-12-03 (junior -> base -> senior -> lead -> head ->
+// executive). A level search takes its own level and one step towards base; head and executive
+// take their own level only; a search with no level word takes any level.
+describe('seniority ladder', () => {
+  const pool = [
+    'Junior Software Engineer',
+    'Software Engineer',
+    'Intermediate Software Engineer',
+    'Senior Software Engineer',
+    'Lead Software Engineer',
+    'Principal Software Engineer',
+    'Head of Software Engineering',
+    'Chief Software Engineer'
+  ];
+  const accepted = (search: string): string[] =>
+    filterAndRankJobsByRelevance(
+      pool.map((title) => ({ title })),
+      search
+    )
+      .map((job) => job.title)
+      .sort();
+
+  it.each([
+    [
+      'Junior Software Engineer',
+      ['Intermediate Software Engineer', 'Junior Software Engineer', 'Software Engineer']
+    ],
+    ['Intermediate Software Engineer', ['Intermediate Software Engineer', 'Software Engineer']],
+    [
+      'Senior Software Engineer',
+      ['Intermediate Software Engineer', 'Senior Software Engineer', 'Software Engineer']
+    ],
+    [
+      'Lead Software Engineer',
+      ['Lead Software Engineer', 'Principal Software Engineer', 'Senior Software Engineer']
+    ],
+    ['Chief Software Engineer', ['Chief Software Engineer']]
+  ])('%s accepts its level and one step towards base', (search, expected) => {
+    expect(accepted(search)).toEqual(expected);
+  });
+
+  it('a search with no level word accepts every level that shares its role noun', () => {
+    // "Head of Software Engineering" has "engineering", not the required "engineer"
+    expect(accepted('Software Engineer')).toEqual(
+      pool.filter((title) => title !== 'Head of Software Engineering').sort()
+    );
+  });
+
+  it('a title ending in controller, manager or supervisor names the job, not a level', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Financial Controller', [
+        'Financial Controller',
+        'Senior Financial Controller',
+        'Senior Financial Analyst',
+        'Finance Lead'
+      ])
+    ).toEqual(['Financial Controller', 'Senior Financial Controller']);
+    expect(
+      titles('Senior Project Manager', [
+        'Senior Project Manager',
+        'Project Manager',
+        'Senior Project Coordinator',
+        'Lead Project Manager'
+      ])
+    ).toEqual(['Senior Project Manager', 'Project Manager']);
+    expect(titles('Warehouse Supervisor', ['Senior Warehouse Operative'])).toEqual([]);
+  });
+
+  it('finds the job name before a qualifier like "- Hybrid", "(Contract)" or ", Finance"', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Senior Financial Controller', [
+        'Financial Controller - Hybrid',
+        'Financial Controller | Leeds',
+        'Senior Financial Analyst'
+      ])
+    ).toEqual(['Financial Controller - Hybrid', 'Financial Controller | Leeds']);
+    expect(
+      titles('Project Manager (Remote)', ['Senior Project Coordinator', 'Project Manager, Remote'])
+    ).toEqual(['Project Manager, Remote']);
+    expect(titles('Manager, Finance', ['Senior Finance Analyst'])).toEqual([]);
+    expect(
+      titles('Senior Project Manager', ['Project Manager UK', 'Project Manager Contract'])
+    ).toEqual(['Project Manager UK', 'Project Manager Contract']);
+  });
+
+  it('reads the level from every word, qualifiers included, erring towards rejecting', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    // a qualifier's level word counts, so "Head Office" is rejected rather than risk the reverse
+    expect(
+      titles('Senior Financial Controller', [
+        'Senior Financial Controller - Head Office',
+        'Interim - Financial Controller',
+        'Contract | Financial Controller',
+        'Head of Finance - Financial Controller'
+      ])
+    ).toEqual(['Interim - Financial Controller', 'Contract | Financial Controller']);
+    expect(
+      titles('Senior Project Manager', [
+        '(Senior) Project Manager',
+        'Senior Project Manager (Team Lead)'
+      ])
+    ).toEqual(['(Senior) Project Manager']);
+    // a senior listing behind a leading qualifier is never read as base
+    expect(
+      titles('Junior Accountant', ['Junior Accountant', 'Maternity Cover - Senior Accountant'])
+    ).toEqual(['Junior Accountant']);
+  });
+
+  it('turns down head and executive listings for a role-noun search with no level word', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Financial Controller', [
+        'Financial Controller',
+        'Senior Financial Controller',
+        'Financial Controller / Finance Director',
+        'Group Financial Controller - Director'
+      ])
+    ).toEqual(['Financial Controller', 'Senior Financial Controller']);
+    // a plain search with no role noun still takes any level
+    expect(
+      titles('Software Engineer', ['Software Engineer', 'Director of Software Engineer'])
+    ).toEqual(['Software Engineer', 'Director of Software Engineer']);
+  });
+
+  it('lets a role-noun listing with no level word suit a search for the same job short of head', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(titles('Lead Project Manager', ['Lead Project Manager', 'Project Manager'])).toEqual([
+      'Lead Project Manager',
+      'Project Manager'
+    ]);
+    expect(titles('Senior Project Manager', ['Project Manager'])).toEqual(['Project Manager']);
+    expect(titles('Junior Project Manager', ['Project Manager'])).toEqual(['Project Manager']);
+    expect(titles('Head of Project Manager', ['Project Manager'])).toEqual([]);
+  });
+
+  it('reads a manager listing for another job as the lead level', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Senior Developer', [
+        'Senior Developer',
+        'Development Manager',
+        'Software Development Manager'
+      ])
+    ).toEqual(['Senior Developer']);
+    expect(titles('Senior Accountant', ['Accounting Manager'])).toEqual([]);
+    expect(titles('Intermediate Accountant', ['Accounting Manager'])).toEqual([]);
+    expect(titles('Junior Developer', ['Development Manager'])).toEqual([]);
+    expect(titles('Lead Developer', ['Development Manager'])).toEqual(['Development Manager']);
+  });
+
+  it('reads a plural role noun as the job', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(
+      titles('Project Manager', ['Project Managers - Multiple Roles', 'Shift Supervisors'])
+    ).toEqual(['Project Managers - Multiple Roles']);
+  });
+
+  it('keeps a slash inside the job name', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(titles('Lead Designer', ['Lead Designer', 'UI/UX Lead Designer'])).toEqual([
+      'Lead Designer',
+      'UI/UX Lead Designer'
+    ]);
+  });
+
+  it('takes the level from a qualifier made only of level words', () => {
+    const titles = (search: string, jobs: string[]): string[] =>
+      filterAndRankJobsByRelevance(
+        jobs.map((title) => ({ title })),
+        search
+      ).map((job) => job.title);
+    expect(titles('Junior Developer', ['Junior Developer', 'Developer - Senior'])).toEqual([
+      'Junior Developer'
+    ]);
+    expect(titles('Lead Software Engineer', ['Software Engineer - Lead'])).toEqual([
+      'Software Engineer - Lead'
+    ]);
+    expect(
+      titles('Senior Financial Controller', [
+        'Lead - Financial Controller',
+        'Financial Controller (Lead)'
+      ])
+    ).toEqual([]);
+  });
+
+  it('still reads manager as the lead level when it does not end the job name', () => {
+    expect(
+      filterAndRankJobsByRelevance(
+        [{ title: 'Manager Finance Operations' }, { title: 'Senior Finance Operations Analyst' }],
+        'Manager Finance Operations'
+      ).map((job) => job.title)
+    ).toEqual(['Manager Finance Operations', 'Senior Finance Operations Analyst']);
+  });
+
+  it('a head search takes head-level listings only, not executive or lead ones', () => {
+    const jobs = [
+      { title: 'Head of Finance' },
+      { title: 'Finance Director' },
+      { title: 'Chief Finance Officer' },
+      { title: 'Finance Manager' }
+    ];
+    expect(filterAndRankJobsByRelevance(jobs, 'Head of Finance').map((job) => job.title)).toEqual([
+      'Head of Finance',
+      'Finance Director'
+    ]);
+  });
+});

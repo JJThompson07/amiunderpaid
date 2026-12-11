@@ -1,772 +1,620 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SyncSummary } from '../industryTrendsSync';
+import * as XLSX from 'xlsx';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getIndustriesForCountry } from '~~/shared/utils/industries';
 
-vi.mock('firebase-admin/firestore', () => ({
-  FieldValue: { serverTimestamp: vi.fn(() => 'server-timestamp') }
-}));
+// ---------- Firestore fake: docs by path, plus a log of every write ----------
+const store = new Map<string, Record<string, unknown>>();
+const writes: { path: string; data: Record<string, unknown>; merge: boolean }[] = [];
+let cacheDocs: Record<string, unknown>[] = [];
+let failCommit = false;
+let failMetaSet = false;
+let failCacheRead = false;
 
-const mockConfig = { adzunaAppId: 'test-id', adzunaAppKey: 'test-key' };
-vi.stubGlobal('useRuntimeConfig', () => mockConfig);
-vi.stubGlobal('createError', (err: { statusCode?: number; statusMessage?: string }) => {
-  const e = new Error(err.statusMessage) as Error & { statusCode?: number };
-  e.statusCode = err.statusCode;
-  return e;
-});
-const $fetchMock = vi.fn();
-vi.stubGlobal('$fetch', $fetchMock);
-const useAdminFirestoreMock = vi.fn();
-vi.stubGlobal('useAdminFirestore', useAdminFirestoreMock);
-const removeItemMock = vi.fn().mockResolvedValue(undefined);
-vi.stubGlobal('useStorage', () => ({ removeItem: removeItemMock }));
-
-const makeSnapshot = (docs: unknown[]): { docs: { data: () => unknown }[] } => ({
-  docs: docs.map((data) => ({ data: () => data }))
-});
-
-type DocSetFn = (data: unknown, opts: { merge: boolean }) => Promise<void>;
-type DocGetFn = () => Promise<{ data: () => unknown }>;
-type MockDocRef = {
-  set: ReturnType<typeof vi.fn<DocSetFn>>;
-  get: ReturnType<typeof vi.fn<DocGetFn>>;
+const docRef = (collection: string, id: string): unknown => {
+  const path = `${collection}/${id}`;
+  return {
+    path,
+    get: async (): Promise<{ data: () => Record<string, unknown> | undefined }> => ({
+      data: (): Record<string, unknown> | undefined => store.get(path)
+    }),
+    set: async (data: Record<string, unknown>, options?: { merge?: boolean }): Promise<void> => {
+      if (failMetaSet) {
+        throw new Error('firestore down');
+      }
+      writes.push({ path, data, merge: Boolean(options?.merge) });
+      store.set(path, options?.merge ? { ...store.get(path), ...data } : data);
+    }
+  };
 };
 
-const makeDocRef = (): MockDocRef => ({
-  set: vi.fn().mockResolvedValue(undefined),
-  get: vi.fn().mockResolvedValue({ data: () => undefined })
+vi.mock('../firebase', () => ({
+  useAdminFirestore: (): unknown => ({
+    collection: (name: string) => ({
+      doc: (id: string) => docRef(name, id),
+      select: () => ({
+        get: async (): Promise<unknown> => {
+          if (failCacheRead) {
+            throw new Error('cache read failed');
+          }
+          return { docs: cacheDocs.map((data) => ({ data: (): unknown => data })) };
+        }
+      })
+    }),
+    batch: (): unknown => {
+      const pending: { path: string; data: Record<string, unknown> }[] = [];
+      return {
+        set: (ref: { path: string }, data: Record<string, unknown>): void => {
+          pending.push({ path: ref.path, data });
+        },
+        commit: async (): Promise<void> => {
+          if (failCommit) {
+            throw new Error('commit failed');
+          }
+          for (const write of pending) {
+            writes.push({ ...write, merge: false });
+            store.set(write.path, write.data);
+          }
+        }
+      };
+    }
+  })
+}));
+
+const invalidate = vi.fn();
+vi.mock('../industryTrendsCache', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  invalidateIndustryTrendsCache: invalidate
+}));
+
+const $fetch = vi.fn();
+vi.stubGlobal('$fetch', $fetch);
+const runtimeConfig = { blsApiKey: 'bls-secret-key' };
+vi.stubGlobal('useRuntimeConfig', () => runtimeConfig);
+
+const {
+  BLS_URL,
+  ONS_PAGES,
+  buildUkSeries,
+  countCategoryLookups,
+  findOnsWorkbookLink,
+  parseBlsResponse,
+  parseOnsWorkbook,
+  runIndustryTrendsSync,
+  syncUkIndustryTrends,
+  syncUsIndustryTrends
+} = await import('../industryTrendsSync');
+
+const UK = getIndustriesForCountry('gb');
+const US = getIndustriesForCountry('us');
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+];
+const NOW = new Date('2026-11-29T06:00:00Z');
+
+// ---------- ONS fixtures ----------
+
+type MonthLabel = { label: string; month: string };
+
+// Oldest first, ending at `end`; the last is provisional and the one before revised, as ONS does
+const monthLabels = (count: number, end = { year: 2026, month: 9 }): MonthLabel[] =>
+  Array.from({ length: count }, (_, i) => {
+    const total = end.year * 12 + end.month - 1 - (count - 1 - i);
+    const year = Math.floor(total / 12);
+    const name = MONTH_NAMES[total % 12]!;
+    const suffix = i === count - 1 ? ' (p)' : i === count - 2 ? ' (r)' : '';
+    return {
+      label: `${year} ${name}${suffix}`,
+      month: `${year}-${String((total % 12) + 1).padStart(2, '0')}`
+    };
+  });
+
+type WorkbookOptions = {
+  months?: number;
+  end?: { year: number; month: number };
+  omit?: string[];
+  awe?: number;
+  bookType?: 'xls' | 'xlsx';
+};
+
+// The real layout: title rows, industry names, then the CDID row, then one row per month
+const onsWorkbook = (
+  sheetName: string,
+  industries: typeof UK,
+  { months = 40, end, omit = [], awe = 600, bookType = 'xlsx' }: WorkbookOptions = {}
+): ArrayBuffer => {
+  const cdids = industries
+    .flatMap(({ uk }) => [uk!.aweCdid, uk!.bonusCdid, uk!.arrearsCdid])
+    .filter((cdid) => !omit.includes(cdid));
+  const values = (cdid: string): number => {
+    const industry = industries.find(({ uk }) => uk!.aweCdid === cdid);
+    if (industry) {
+      return awe;
+    }
+    return industries.some(({ uk }) => uk!.bonusCdid === cdid) ? 20 : 1;
+  };
+  const rows: unknown[][] = [
+    ['EARN03 Average Weekly Earnings'],
+    ['Date of publication: 17 November 2026'],
+    [],
+    ['All figures are in pounds (£)'],
+    [null, ...cdids.map(() => 'Average Weekly Earnings')],
+    ['CDID', ...cdids],
+    ...monthLabels(months, end).map(({ label }) => [label, ...cdids.map(values)]),
+    ['p = Provisional']
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Intro']]), 'Introduction');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetName);
+  return XLSX.write(wb, { type: 'array', bookType }) as ArrayBuffer;
+};
+
+const UK_EARN03 = UK.filter(({ uk }) => uk!.workbook === 'earn03');
+const UK_EARN02 = UK.filter(({ uk }) => uk!.workbook === 'earn02');
+const earn03 = (options?: WorkbookOptions): ArrayBuffer =>
+  onsWorkbook('1. NSA ind monthly figs', UK_EARN03, options);
+const earn02 = (options?: WorkbookOptions): ArrayBuffer =>
+  onsWorkbook('4. NSA sect monthly figs', UK_EARN02, options);
+
+const datasetPage = (name: string, ext = 'xls'): string => `
+  <a href="/file?uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/${name}/previous/v1/${name}.${ext}">Old</a>
+  <a href="/file?uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/${name}/current/${name}nov2026.${ext}">Current</a>`;
+
+// ---------- BLS fixture ----------
+
+const blsSeries = (id: string, months = 34, weekly = '1200.50'): unknown => ({
+  seriesID: id,
+  data: [
+    ...monthLabels(months, { year: 2026, month: 10 }).map(({ month }) => ({
+      year: month.slice(0, 4),
+      period: `M${month.slice(5)}`,
+      value: weekly
+    })),
+    { year: '2025', period: 'M13', value: '9999' }
+  ].reverse()
 });
 
-// Sync scope now comes entirely from the /categories response (not
-// adzuna_jobs_cache), so every test needs a categories mock. This is the
-// default gb set most tests sync against; us defaults to an empty
-// /categories response unless a test explicitly cares about it. Since an
-// empty response is now treated as an explicit per-country failure (see
-// "records an explicit failure when a country's categories response is
-// empty" below), every test using this default implicitly records one extra
-// failed result for 'us' -- tests below that assert on aggregate
-// synced/failed counts account for that +1.
-const GB_CATEGORIES_RESPONSE = [
-  { tag: 'it-jobs', label: 'IT Jobs' },
-  { tag: 'sales-jobs', label: 'Sales Jobs' }
-];
+const blsResponse = ({
+  omit = [] as string[],
+  months = 34
+}: { omit?: string[]; months?: number } = {}): Record<string, unknown> => ({
+  status: 'REQUEST_SUCCEEDED',
+  message: [],
+  Results: {
+    series: US.map(({ us }) => us!.cesSeriesId)
+      .filter((id) => !omit.includes(id))
+      .map((id) => blsSeries(id, months))
+  }
+});
 
-let runIndustryTrendsSync: (months: number, now?: Date) => Promise<SyncSummary>;
+// ---------- $fetch routing ----------
 
-describe('runIndustryTrendsSync', () => {
-  let docRefs: Map<string, MockDocRef>;
-  let runTransactionMock: ReturnType<
-    typeof vi.fn<(cb: (tx: unknown) => Promise<void>) => Promise<void>>
-  >;
+type Routes = {
+  earn03Page?: string | Error;
+  earn02Page?: string | Error;
+  earn03Book?: ArrayBuffer | Error;
+  earn02Book?: ArrayBuffer | Error;
+  bls?: unknown;
+};
 
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    if (!runIndustryTrendsSync) {
-      ({ runIndustryTrendsSync } = await import('../industryTrendsSync'));
+const route = (routes: Routes = {}): void => {
+  const value = (v: unknown): unknown => {
+    if (v instanceof Error) {
+      throw v;
     }
+    return v;
+  };
+  $fetch.mockImplementation(async (url: string) => {
+    if (url === ONS_PAGES.earn03) {
+      return value(routes.earn03Page ?? datasetPage('averageweeklyearningsbyindustryearn03'));
+    }
+    if (url === ONS_PAGES.earn02) {
+      return value(routes.earn02Page ?? datasetPage('averageweeklyearningsbysectorearn02'));
+    }
+    if (url.includes('earn03')) {
+      return value(routes.earn03Book ?? earn03());
+    }
+    if (url.includes('earn02')) {
+      return value(routes.earn02Book ?? earn02());
+    }
+    if (url === BLS_URL) {
+      return value(routes.bls ?? blsResponse());
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  });
+};
 
-    docRefs = new Map();
-    runTransactionMock = vi.fn(async (callback: (tx: unknown) => Promise<void>) => {
-      const tx = {
-        get: vi.fn().mockResolvedValue({ data: () => undefined }),
-        set: vi.fn((ref: MockDocRef, data: unknown) => ref.set(data, { merge: true }))
-      };
-      await callback(tx);
+const httpError = (status: number, url: string): Error =>
+  Object.assign(new Error(`[POST] "${url}?registrationkey=bls-secret-key": ${status}`), {
+    status
+  });
+
+const trendWrites = (country: string): typeof writes =>
+  writes.filter(({ path }) => path.startsWith(`industry_trends/${country}_`));
+const metaWrites = (country: string): typeof writes =>
+  writes.filter(({ path }) => path === `industry_trends_meta/${country}`);
+
+describe('industry trends sync', () => {
+  beforeEach(() => {
+    store.clear();
+    writes.length = 0;
+    cacheDocs = [];
+    failCommit = false;
+    failMetaSet = false;
+    failCacheRead = false;
+    runtimeConfig.blsApiKey = 'bls-secret-key';
+    $fetch.mockReset();
+    invalidate.mockReset();
+    route();
+  });
+
+  describe('findOnsWorkbookLink', () => {
+    it.each(['xls', 'xlsx'])('takes the current .%s link, not a previous version', (ext) => {
+      expect(findOnsWorkbookLink(datasetPage('averageweeklyearningsbyindustryearn03', ext))).toBe(
+        `https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/averageweeklyearningsbyindustryearn03/current/averageweeklyearningsbyindustryearn03nov2026.${ext}`
+      );
     });
 
-    const cacheDocs = [
-      { categoryTag: 'it-jobs', searchParams: { country: 'gb' } },
-      { categoryTag: 'it-jobs', searchParams: { country: 'gb' } },
-      { categoryTag: 'it-jobs', searchParams: { country: 'gb' } },
-      { categoryTag: 'sales-jobs', searchParams: { country: 'gb' } }
-    ];
-
-    useAdminFirestoreMock.mockReturnValue({
-      collection: vi.fn((name: string) => {
-        if (name === 'adzuna_jobs_cache') {
-          return {
-            select: vi.fn(() => ({ get: vi.fn().mockResolvedValue(makeSnapshot(cacheDocs)) }))
-          };
-        }
-        if (name === 'adzuna_industry_trends') {
-          return {
-            doc: vi.fn((id: string) => {
-              if (!docRefs.has(id)) {
-                docRefs.set(id, makeDocRef());
-              }
-              return docRefs.get(id)!;
-            })
-          };
-        }
-        throw new Error(`unexpected collection: ${name}`);
-      }),
-      runTransaction: (cb: (tx: unknown) => Promise<void>) => runTransactionMock(cb)
+    it('throws when the page links no workbook', () => {
+      expect(() => findOnsWorkbookLink('<a href="/file?uri=/x/current/notes.pdf">x</a>')).toThrow(
+        'No workbook link'
+      );
     });
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('throws a 500 when Adzuna credentials are missing', async () => {
-    mockConfig.adzunaAppId = '';
-    await expect(runIndustryTrendsSync(12)).rejects.toThrow(
-      'Market data service is misconfigured.'
-    );
-    mockConfig.adzunaAppId = 'test-id';
-  });
-
-  it('backfill (months >= 12): writes lookupCount computed from adzuna_jobs_cache onto each doc', async () => {
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 50000 } });
+  describe('parseOnsWorkbook', () => {
+    it('reads provisional and revised month labels, in an .xls workbook too', () => {
+      const columns = parseOnsWorkbook(
+        earn03({ months: 3, bookType: 'xls' }),
+        /^\d+\.\s*NSA ind monthly figs$/i
+      );
+      expect([...columns.get('K5E9')!.keys()]).toEqual(['2026-07', '2026-08', '2026-09']);
+      expect(columns.get('K5E9')!.get('2026-09')).toBe(600);
     });
 
-    const summary = await runIndustryTrendsSync(12);
+    it('throws when the monthly sheet is missing', () => {
+      expect(() => parseOnsWorkbook(earn03(), /^\d+\. NSA sect monthly figs$/)).toThrow(
+        'no monthly figures sheet'
+      );
+    });
 
-    expect(summary).toEqual({
-      success: true,
-      months: 12,
-      synced: 2,
-      failed: 1,
-      results: expect.arrayContaining([
+    it('throws when the sheet has no CDID row', () => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['x']]), '1. NSA ind monthly figs');
+      const data = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      expect(() => parseOnsWorkbook(data, /NSA ind monthly figs/)).toThrow('no CDID row');
+    });
+  });
+
+  describe('buildUkSeries', () => {
+    it('subtracts bonuses and arrears, annualises, keeps the newest 36 months', () => {
+      const series = buildUkSeries({
+        earn03: parseOnsWorkbook(earn03(), /NSA ind monthly figs/),
+        earn02: parseOnsWorkbook(earn02(), /NSA sect monthly figs/)
+      });
+      expect(series).toHaveLength(19);
+      const it = series.find(({ industry }) => industry.tag === 'it-jobs')!;
+      expect(it.history).toHaveLength(36);
+      expect(it.history.at(-1)).toEqual({ month: '2026-09', average: Math.round(579 * 52) });
+      expect(it.history[0]!.month).toBe('2023-10');
+      // manufacturing comes from the EARN02 workbook
+      const manufacturing = series.find(({ industry }) => industry.tag === 'manufacturing-jobs')!;
+      expect(manufacturing.history).toHaveLength(36);
+    });
+  });
+
+  describe('parseBlsResponse', () => {
+    it('annualises weekly earnings, skips M13 and keeps the newest 36 months', () => {
+      const series = parseBlsResponse(blsResponse({ months: 40 }) as never);
+      expect(series).toHaveLength(16);
+      expect(series[0]!.history).toHaveLength(36);
+      expect(series[0]!.history.at(-1)).toEqual({
+        month: '2026-10',
+        average: Math.round(1200.5 * 52)
+      });
+      expect(series[0]!.history.some(({ average }) => average === Math.round(9999 * 52))).toBe(
+        false
+      );
+    });
+
+    it('drops unparseable points', () => {
+      const response = blsResponse() as { Results: { series: { data: unknown[] }[] } };
+      response.Results.series[0]!.data.push(
+        { year: '2026', period: 'M11', value: '-' },
+        { period: 'M11', value: '1' }
+      );
+      expect(parseBlsResponse(response as never)[0]!.history).toHaveLength(34);
+    });
+
+    it('fails when BLS did not process the request', () => {
+      expect(() =>
+        parseBlsResponse({ status: 'REQUEST_NOT_PROCESSED', message: ['Daily threshold'] })
+      ).toThrow('BLS request failed: REQUEST_NOT_PROCESSED Daily threshold');
+      expect(() => parseBlsResponse({})).toThrow('BLS request failed: no status');
+    });
+
+    it('fails on REQUEST_SUCCEEDED with 15 of 16 series', () => {
+      expect(() => parseBlsResponse(blsResponse({ omit: ['CES4422000011'] }) as never)).toThrow(
+        'missing series CES4422000011'
+      );
+    });
+  });
+
+  describe('countCategoryLookups', () => {
+    it('counts cache docs per industry for one country, ignoring unknown and other countries', () => {
+      const counts = countCategoryLookups(
+        [
+          { categoryTag: 'it-jobs', searchParams: { country: 'GB' } },
+          { categoryTag: 'it-jobs', searchParams: { country: 'gb' } },
+          { categoryTag: 'it-jobs', searchParams: { country: 'us' } },
+          { categoryTag: 'unknown', searchParams: { country: 'gb' } },
+          { searchParams: { country: 'gb' } },
+          { categoryTag: 'retail-jobs' }
+        ],
+        'gb'
+      );
+      expect(Object.fromEntries(counts)).toEqual({ 'it-jobs': 2 });
+    });
+  });
+
+  describe('syncUkIndustryTrends', () => {
+    it('backfills every UK industry and the meta doc on a first run', async () => {
+      cacheDocs = [{ categoryTag: 'it-jobs', searchParams: { country: 'gb' } }];
+      const result = await syncUkIndustryTrends({ now: NOW });
+
+      expect(result).toEqual({
+        country: 'gb',
+        status: 'ok',
+        skipped: false,
+        latestMonth: '2026-09',
+        industryCount: 19
+      });
+      expect(trendWrites('gb')).toHaveLength(19);
+      expect(store.get('industry_trends/gb_it-jobs')).toMatchObject({
+        country: 'gb',
+        categoryTag: 'it-jobs',
+        label: 'IT & Communications',
+        sicSection: 'J',
+        lookupCount: 1,
+        updatedAt: NOW
+      });
+      expect(store.get('industry_trends/gb_retail-jobs')).toMatchObject({ lookupCount: 0 });
+      expect(store.get('industry_trends_meta/gb')).toEqual({
+        source: 'ons_awe',
+        country: 'gb',
+        seasonallyAdjusted: false,
+        latestMonth: '2026-09',
+        industryCount: 19,
+        lastSyncedAt: NOW,
+        lastCheckedAt: NOW,
+        lastError: null
+      });
+    });
+
+    it('skips the industry writes on a quiet day', async () => {
+      store.set('industry_trends_meta/gb', { latestMonth: '2026-09', industryCount: 19 });
+      const result = await syncUkIndustryTrends({ now: NOW });
+
+      expect(result).toMatchObject({ status: 'ok', skipped: true, latestMonth: '2026-09' });
+      expect(trendWrites('gb')).toHaveLength(0);
+      expect(metaWrites('gb')).toEqual([
         {
-          categoryTag: 'it-jobs',
-          country: 'gb',
-          status: 'ok',
-          label: 'IT Jobs',
-          latestMonth: '2026-01',
-          latestAverage: 50000
-        },
-        {
-          categoryTag: 'sales-jobs',
-          country: 'gb',
-          status: 'ok',
-          label: 'Sales Jobs',
-          latestMonth: '2026-01',
-          latestAverage: 50000
+          path: 'industry_trends_meta/gb',
+          data: { lastCheckedAt: NOW, lastError: null },
+          merge: true
         }
-      ])
+      ]);
     });
 
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'IT Jobs', lookupCount: 3 }),
-      { merge: true }
-    );
-    expect(docRefs.get('gb_sales-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'Sales Jobs', lookupCount: 1 }),
-      { merge: true }
-    );
-  });
-
-  it('monthly delta (months < 12): merges into existing history via a transaction and still stores lookupCount', async () => {
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-02': 51000 } });
+    it('writes when a new month is out', async () => {
+      store.set('industry_trends_meta/gb', { latestMonth: '2026-08', industryCount: 19 });
+      expect(await syncUkIndustryTrends({ now: NOW })).toMatchObject({ skipped: false });
+      expect(trendWrites('gb')).toHaveLength(19);
     });
 
-    await runIndustryTrendsSync(1);
-
-    expect(runTransactionMock).toHaveBeenCalled();
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({
-        history: [{ month: '2026-02', average: 51000 }],
-        lookupCount: 3
-      }),
-      { merge: true }
-    );
-  });
-
-  it('skips the Adzuna call for a monthly delta when the stored doc already has the most recent complete month', async () => {
-    const now = new Date(Date.UTC(2026, 9, 2)); // Oct 2, 2026 -> expected month '2026-09'
-    docRefs.set('gb_it-jobs', {
-      set: vi.fn().mockResolvedValue(undefined),
-      get: vi
-        .fn()
-        .mockResolvedValue({ data: () => ({ history: [{ month: '2026-09', average: 50000 }] }) })
+    it('rewrites the same month when forced', async () => {
+      store.set('industry_trends_meta/gb', { latestMonth: '2026-09', industryCount: 19 });
+      expect(await syncUkIndustryTrends({ force: true, now: NOW })).toMatchObject({
+        skipped: false
+      });
+      expect(trendWrites('gb')).toHaveLength(19);
     });
 
-    let itJobsHistoryCalls = 0;
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        itJobsHistoryCalls += 1;
-      }
-      return Promise.resolve({ month: { '2026-09': 99999 } });
+    it.each([
+      ['a rate-limited dataset page', { earn03Page: httpError(429, ONS_PAGES.earn03) }, '429'],
+      ['a failing workbook download', { earn02Book: httpError(503, 'https://ons/earn02') }, '503'],
+      ['a page with no workbook link', { earn02Page: '<p>moved</p>' }, 'No workbook link'],
+      ['a workbook missing a CDID', { earn03Book: earn03({ omit: ['K58B'] }) }, 'CDID K58B'],
+      ['too few months', { earn03Book: earn03({ months: 11 }) }, 'need 12'],
+      ['an implausible value', { earn03Book: earn03({ awe: 5000 }) }, 'outside 10000']
+    ])('fails closed on %s, leaving the docs untouched', async (_case, routes, message) => {
+      store.set('industry_trends_meta/gb', { latestMonth: '2026-08', industryCount: 19 });
+      route(routes as Routes);
+      const result = await syncUkIndustryTrends({ now: NOW });
+
+      expect(result.status).toBe('error');
+      expect(result.status === 'error' && result.error).toContain(message);
+      expect(trendWrites('gb')).toHaveLength(0);
+      expect(store.get('industry_trends_meta/gb')).toMatchObject({
+        latestMonth: '2026-08',
+        lastError: expect.stringContaining(message),
+        lastCheckedAt: NOW
+      });
     });
 
-    const summary = await runIndustryTrendsSync(1, now);
-
-    expect(itJobsHistoryCalls).toBe(0);
-    expect(summary.results.find((r) => r.categoryTag === 'it-jobs')).toEqual({
-      categoryTag: 'it-jobs',
-      country: 'gb',
-      status: 'ok',
-      label: 'IT Jobs',
-      skipped: true
-    });
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      { lookupCount: 3, updatedAt: 'server-timestamp' },
-      { merge: true }
-    );
-    expect(docRefs.get('gb_sales-jobs')?.set).toHaveBeenCalled();
-  });
-
-  it('does not skip a monthly delta when the stored doc is missing the most recent complete month', async () => {
-    const now = new Date(Date.UTC(2026, 9, 2)); // Oct 2, 2026 -> expected month '2026-09'
-    docRefs.set('gb_it-jobs', {
-      set: vi.fn().mockResolvedValue(undefined),
-      get: vi
-        .fn()
-        .mockResolvedValue({ data: () => ({ history: [{ month: '2026-08', average: 48000 }] }) })
-    });
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-09': 52000 } });
+    it('fails without writing when the cache read for lookup counts fails', async () => {
+      failCacheRead = true;
+      expect(await syncUkIndustryTrends({ now: NOW })).toMatchObject({
+        status: 'error',
+        error: 'cache read failed'
+      });
+      expect(trendWrites('gb')).toHaveLength(0);
     });
 
-    await runIndustryTrendsSync(1, now);
-
-    expect(runTransactionMock).toHaveBeenCalled();
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ history: [{ month: '2026-09', average: 52000 }] }),
-      { merge: true }
-    );
-  });
-
-  it('does not skip a 12-month backfill even when the doc already has the most recent complete month', async () => {
-    const now = new Date(Date.UTC(2026, 9, 2)); // Oct 2, 2026 -> expected month '2026-09'
-    docRefs.set('gb_it-jobs', {
-      set: vi.fn().mockResolvedValue(undefined),
-      get: vi
-        .fn()
-        .mockResolvedValue({ data: () => ({ history: [{ month: '2026-09', average: 50000 }] }) })
-    });
-
-    let itJobsHistoryCalls = 0;
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        itJobsHistoryCalls += 1;
-      }
-      return Promise.resolve({ month: { '2026-09': 55000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12, now);
-
-    expect(itJobsHistoryCalls).toBe(1);
-    const itJobsResult = summary.results.find((r) => r.categoryTag === 'it-jobs');
-    expect(itJobsResult?.skipped).toBeUndefined();
-    expect(itJobsResult?.status).toBe('ok');
-  });
-
-  it('retries once after a 429 and succeeds, still storing lookupCount', async () => {
-    let historyCalls = 0;
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      historyCalls += 1;
-      if (historyCalls === 1) {
-        return Promise.reject({ statusCode: 429 });
-      }
-      return Promise.resolve({ month: { '2026-01': 45000 } });
-    });
-
-    vi.useFakeTimers();
-    const promise = runIndustryTrendsSync(12);
-    await vi.advanceTimersByTimeAsync(10_000);
-    const summary = await promise;
-    vi.useRealTimers();
-
-    expect(summary.failed).toBe(1);
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ lookupCount: 3 }),
-      { merge: true }
-    );
-  });
-
-  it('retries after a 503 (Service Temporarily Unavailable) the same as a 429, and succeeds', async () => {
-    let historyCalls = 0;
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      historyCalls += 1;
-      if (historyCalls === 1) {
-        return Promise.reject({ statusCode: 503 });
-      }
-      return Promise.resolve({ month: { '2026-01': 45000 } });
-    });
-
-    vi.useFakeTimers();
-    const promise = runIndustryTrendsSync(12);
-    await vi.advanceTimersByTimeAsync(10_000);
-    const summary = await promise;
-    vi.useRealTimers();
-
-    expect(summary.failed).toBe(1);
-  });
-
-  it('retries a second time after a full rate-limit window when the first 10s retry also fails, and succeeds', async () => {
-    let itJobsCalls = 0;
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category !== 'it-jobs') {
-        return Promise.resolve({ month: { '2026-01': 40000 } });
-      }
-      itJobsCalls += 1;
-      if (itJobsCalls === 1) {
-        return Promise.reject({ statusCode: 429 });
-      }
-      if (itJobsCalls === 2) {
-        return Promise.reject({ statusCode: 503 });
-      }
-      return Promise.resolve({ month: { '2026-01': 45000 } });
-    });
-
-    vi.useFakeTimers();
-    const promise = runIndustryTrendsSync(12);
-    await vi.advanceTimersByTimeAsync(10_000 + 60_000);
-    const summary = await promise;
-    vi.useRealTimers();
-
-    expect(itJobsCalls).toBe(3);
-    expect(summary.failed).toBe(1);
-  });
-
-  it('gives up and reports an error after the final retry is also rate-limited', async () => {
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.reject({ statusCode: 429 });
-    });
-
-    vi.useFakeTimers();
-    const promise = runIndustryTrendsSync(12);
-    await vi.advanceTimersByTimeAsync(10_000 + 60_000);
-    const summary = await promise;
-    vi.useRealTimers();
-
-    expect(summary.failed).toBe(3);
-  });
-
-  it('redacts app_id/app_key from a stored error message instead of leaking live credentials', async () => {
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        return Promise.reject(
-          new Error(
-            '[GET] "https://api.adzuna.com/v1/api/jobs/gb/history?app_id=real-app-id&app_key=real-app-key&category=it-jobs&months=12&content-type=application%2Fjson": 500 Internal Server Error'
-          )
-        );
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    const failure = summary.results.find((r) => r.categoryTag === 'it-jobs');
-    expect(failure?.error).not.toContain('real-app-id');
-    expect(failure?.error).not.toContain('real-app-key');
-    expect(failure?.error).toContain('app_id=REDACTED');
-    expect(failure?.error).toContain('app_key=REDACTED');
-  });
-
-  it('does not write a doc when Adzuna returns no history months for a category', async () => {
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        return Promise.resolve({ month: {} });
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.synced).toBe(2);
-    expect(summary.failed).toBe(1);
-    expect(docRefs.get('gb_it-jobs')?.set).not.toHaveBeenCalled();
-    expect(docRefs.get('gb_sales-jobs')?.set).toHaveBeenCalled();
-  });
-
-  it('records a per-pair error and keeps syncing the rest when a history fetch fails', async () => {
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        return Promise.reject(new Error('boom'));
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.synced).toBe(1);
-    expect(summary.failed).toBe(2);
-    expect(summary.results).toContainEqual({
-      categoryTag: 'it-jobs',
-      country: 'gb',
-      status: 'error',
-      error: 'boom',
-      label: 'IT Jobs'
-    });
-  });
-
-  it('falls back to the tag as label when a categories entry has no label', async () => {
-    // An entry missing `tag` entirely contributes no pair to sync (there's
-    // nothing to call /history with) -- that's a separate, unsynced case,
-    // not a label-fallback case. This tests the fallback for entries that
-    // do have a tag but no label.
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: [{ tag: 'it-jobs' }, { tag: 'sales-jobs' }] });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    await runIndustryTrendsSync(12);
-
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'it-jobs' }),
-      { merge: true }
-    );
-    expect(docRefs.get('gb_sales-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'sales-jobs' }),
-      { merge: true }
-    );
-  });
-
-  it('treats a history response with no month field as having zero history points', async () => {
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        return Promise.resolve({});
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.synced).toBe(2);
-    expect(docRefs.get('gb_it-jobs')?.set).not.toHaveBeenCalled();
-  });
-
-  it('de-duplicates merged history by month, keeping the freshest average for the current period', async () => {
-    runTransactionMock.mockImplementationOnce(async (callback: (tx: unknown) => Promise<void>) => {
-      const tx = {
-        get: vi.fn().mockResolvedValue({
-          data: () => ({
-            history: [
-              { month: '2026-01', average: 40000 },
-              { month: '2026-02', average: 41000 }
-            ]
-          })
-        }),
-        set: vi.fn((ref: MockDocRef, data: unknown) => ref.set(data, { merge: true }))
-      };
-      await callback(tx);
-    });
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        return Promise.resolve({ month: { '2026-02': 52000 } });
-      }
-      return Promise.resolve({ month: {} });
-    });
-
-    await runIndustryTrendsSync(1);
-
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({
-        history: [
-          { month: '2026-01', average: 40000 },
-          { month: '2026-02', average: 52000 }
-        ]
-      }),
-      { merge: true }
-    );
-  });
-
-  it('records "Unknown error" when a history fetch rejects with a non-Error value', async () => {
-    $fetchMock.mockImplementation((url: string, opts?: { params?: { category?: string } }) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      if (opts?.params?.category === 'it-jobs') {
-        return Promise.reject('rate limit exceeded');
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.results).toContainEqual(
-      expect.objectContaining({ categoryTag: 'it-jobs', status: 'error', error: 'Unknown error' })
-    );
-  });
-
-  it('paces requests into multiple batches when more pairs exist than the per-minute rate limit', async () => {
-    const manyCategories = Array.from({ length: 21 }, (_, i) => ({
-      tag: `cat-${i}`,
-      label: `Cat ${i}`
-    }));
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: manyCategories });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    vi.useFakeTimers();
-    const promise = runIndustryTrendsSync(12);
-    await vi.advanceTimersByTimeAsync(60_000);
-    const summary = await promise;
-    vi.useRealTimers();
-
-    expect(summary.results).toHaveLength(22);
-    expect(summary.failed).toBe(1);
-  });
-
-  it('invalidates the industry-trends cache for both countries after a sync run', async () => {
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    await runIndustryTrendsSync(12);
-
-    expect(removeItemMock).toHaveBeenCalledWith(
-      '/cache:nitro/functions:industryTrendsFetch:gb.json'
-    );
-    expect(removeItemMock).toHaveBeenCalledWith(
-      '/cache:nitro/functions:industryTrendsFetch:us.json'
-    );
-  });
-
-  it('does not fail the sync when cache invalidation itself errors', async () => {
-    removeItemMock.mockRejectedValueOnce(new Error('storage unavailable'));
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 40000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.failed).toBe(1);
-    expect(summary.synced).toBe(2);
-  });
-
-  it('syncs a category with zero adzuna_jobs_cache docs, driven entirely by the /categories response', async () => {
-    // beforeEach's default adzuna_jobs_cache mock has no entries at all for
-    // this tag -- this is the regression test for the production bug: a
-    // category must sync even with zero recent search traffic.
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({
-          results: [{ tag: 'engineering-jobs', label: 'Engineering Jobs' }]
-        });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 60000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.synced).toBe(1);
-    expect(docRefs.get('gb_engineering-jobs')?.set).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'Engineering Jobs', lookupCount: 0 }),
-      { merge: true }
-    );
-  });
-
-  it('attempts both tracked countries every run, independent of adzuna_jobs_cache contents', async () => {
-    // beforeEach's default adzuna_jobs_cache mock only contains gb docs.
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: [{ tag: 'it-jobs', label: 'IT Jobs' }] });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [{ tag: 'sales-jobs', label: 'Sales Jobs' }] });
-      }
-      return Promise.resolve({ month: { '2026-01': 70000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.synced).toBe(2);
-    expect(docRefs.get('gb_it-jobs')?.set).toHaveBeenCalled();
-    expect(docRefs.get('us_sales-jobs')?.set).toHaveBeenCalled();
-  });
-
-  it('records an explicit failure when a country categories fetch fails, without blocking the other tracked country', async () => {
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.reject({ statusCode: 500 });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [{ tag: 'sales-jobs', label: 'Sales Jobs' }] });
-      }
-      return Promise.resolve({ month: { '2026-01': 55000 } });
-    });
-
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.results).toContainEqual(
-      expect.objectContaining({
-        categoryTag: 'categories-fetch',
+    it('still reports the failure when the meta doc cannot be written either', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      failCommit = true;
+      failMetaSet = true;
+      expect(await syncUkIndustryTrends({ now: NOW })).toEqual({
         country: 'gb',
         status: 'error',
-        label: 'Category Taxonomy'
-      })
-    );
-    expect(docRefs.get('us_sales-jobs')?.set).toHaveBeenCalled();
-    expect(summary.synced).toBe(1);
-    expect(summary.failed).toBe(1);
+        error: 'commit failed'
+      });
+      expect(consoleError).toHaveBeenCalledWith(
+        '[industry-trends] could not record the gb failure:',
+        'firestore down'
+      );
+      consoleError.mockRestore();
+    });
   });
 
-  it("records an explicit failure when a country's categories response is empty, without blocking the other tracked country", async () => {
-    // A 200 response with zero results is production-anomalous (each tracked
-    // country has ~27 categories) and must be surfaced the same way as a
-    // fetch failure -- not reported as a silent 0 synced/0 failed for 'us'.
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      return Promise.resolve({ month: { '2026-01': 60000 } });
+  describe('syncUsIndustryTrends', () => {
+    it('backfills every US industry from one BLS request', async () => {
+      const result = await syncUsIndustryTrends({ now: NOW });
+
+      expect(result).toEqual({
+        country: 'us',
+        status: 'ok',
+        skipped: false,
+        latestMonth: '2026-10',
+        industryCount: 16
+      });
+      const blsCalls = $fetch.mock.calls.filter(([url]) => url === BLS_URL);
+      expect(blsCalls).toHaveLength(1);
+      expect(blsCalls[0]![1]).toEqual({
+        method: 'POST',
+        body: {
+          seriesid: US.map(({ us }) => us!.cesSeriesId),
+          startyear: '2023',
+          endyear: '2026',
+          registrationkey: 'bls-secret-key'
+        }
+      });
+      expect(trendWrites('us')).toHaveLength(16);
+      expect(store.get('industry_trends/us_it-jobs')).toMatchObject({
+        country: 'us',
+        naicsLabel: 'Information'
+      });
+      expect(store.get('industry_trends_meta/us')).toMatchObject({
+        source: 'bls_ces',
+        seasonallyAdjusted: true,
+        industryCount: 16
+      });
     });
 
-    const summary = await runIndustryTrendsSync(12);
-
-    expect(summary.results).toContainEqual({
-      categoryTag: 'categories-fetch',
-      country: 'us',
-      status: 'error',
-      label: 'Category Taxonomy',
-      error: 'Adzuna categories response contained zero results.'
+    it('uses the current year when no date is given', async () => {
+      await syncUsIndustryTrends();
+      const year = new Date().getUTCFullYear();
+      expect($fetch.mock.calls[0]![1].body.endyear).toBe(String(year));
     });
-    expect(summary.synced).toBe(2);
-    expect(summary.failed).toBe(1);
+
+    it('skips the industry writes on a quiet day', async () => {
+      store.set('industry_trends_meta/us', { latestMonth: '2026-10', industryCount: 16 });
+      expect(await syncUsIndustryTrends({ now: NOW })).toMatchObject({ skipped: true });
+      expect(trendWrites('us')).toHaveLength(0);
+    });
+
+    it('fails when the API key is missing, without calling BLS', async () => {
+      runtimeConfig.blsApiKey = '';
+      expect(await syncUsIndustryTrends({ now: NOW })).toMatchObject({
+        status: 'error',
+        error: 'BLS API key is not configured.'
+      });
+      expect($fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a 429', httpError(429, BLS_URL)],
+      ['a 500', httpError(500, BLS_URL)]
+    ])('fails closed on %s and redacts the key from the stored error', async (_case, error) => {
+      route({ bls: error });
+      const result = await syncUsIndustryTrends({ now: NOW });
+
+      expect(result.status).toBe('error');
+      const stored = String(store.get('industry_trends_meta/us')?.lastError);
+      expect(stored).toContain('registrationkey=REDACTED');
+      expect(stored).not.toContain('bls-secret-key');
+      expect(JSON.stringify(result)).not.toContain('bls-secret-key');
+      expect(trendWrites('us')).toHaveLength(0);
+    });
+
+    it('fails on a response missing one series', async () => {
+      route({ bls: blsResponse({ omit: ['CES1021000011'] }) });
+      expect(await syncUsIndustryTrends({ now: NOW })).toMatchObject({
+        status: 'error',
+        error: 'BLS response is missing series CES1021000011.'
+      });
+      expect(trendWrites('us')).toHaveLength(0);
+    });
+
+    it('records a non-Error rejection as text', async () => {
+      route({ bls: undefined });
+      $fetch.mockImplementation(async () => Promise.reject('socket hang up'));
+      expect(await syncUsIndustryTrends({ now: NOW })).toMatchObject({
+        status: 'error',
+        error: 'socket hang up'
+      });
+    });
   });
 
-  it('skips the inter-batch rate-limit sleep when every pair in a batch was skipped (already fresh)', async () => {
-    const now = new Date(Date.UTC(2026, 9, 2)); // Oct 2, 2026 -> expected month '2026-09'
-    docRefs.set('gb_it-jobs', {
-      set: vi.fn().mockResolvedValue(undefined),
-      get: vi
-        .fn()
-        .mockResolvedValue({ data: () => ({ history: [{ month: '2026-09', average: 50000 }] }) })
-    });
-    docRefs.set('gb_sales-jobs', {
-      set: vi.fn().mockResolvedValue(undefined),
-      get: vi
-        .fn()
-        .mockResolvedValue({ data: () => ({ history: [{ month: '2026-09', average: 40000 }] }) })
-    });
+  describe('runIndustryTrendsSync', () => {
+    it('syncs both countries, reads the cache once and invalidates the endpoint cache', async () => {
+      const summary = await runIndustryTrendsSync({ now: NOW });
 
-    $fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/gb/categories')) {
-        return Promise.resolve({ results: GB_CATEGORIES_RESPONSE });
-      }
-      if (url.includes('/us/categories')) {
-        return Promise.resolve({ results: [] });
-      }
-      throw new Error('a monthly delta should never call /history when every pair is skipped');
+      expect(summary).toEqual({
+        results: [
+          expect.objectContaining({ country: 'gb', status: 'ok', skipped: false }),
+          expect.objectContaining({ country: 'us', status: 'ok', skipped: false })
+        ],
+        wrote: true,
+        failed: 0
+      });
+      expect(invalidate).toHaveBeenCalledOnce();
     });
 
-    const start = Date.now();
-    const summary = await runIndustryTrendsSync(1, now);
-    const elapsed = Date.now() - start;
+    it('writes one country while the other fails', async () => {
+      route({ bls: blsResponse({ omit: ['CES8000000011'] }) });
+      const summary = await runIndustryTrendsSync({ now: NOW });
 
-    expect(summary.results.filter((r) => r.skipped)).toHaveLength(2);
-    // No real timers were advanced/faked here -- if the sleep had fired,
-    // this synchronous-ish run would take ~60s instead of a few ms.
-    expect(elapsed).toBeLessThan(5_000);
+      expect(summary.failed).toBe(1);
+      expect(summary.wrote).toBe(true);
+      expect(summary.results[1]).toMatchObject({ country: 'us', status: 'error' });
+      expect(trendWrites('gb')).toHaveLength(19);
+      expect(trendWrites('us')).toHaveLength(0);
+      expect(invalidate).toHaveBeenCalledOnce();
+    });
+
+    it('does not invalidate on a quiet day', async () => {
+      store.set('industry_trends_meta/gb', { latestMonth: '2026-09', industryCount: 19 });
+      store.set('industry_trends_meta/us', { latestMonth: '2026-10', industryCount: 16 });
+      const summary = await runIndustryTrendsSync({ now: NOW });
+
+      expect(summary).toMatchObject({ wrote: false, failed: 0 });
+      expect(writes.every(({ path }) => path.startsWith('industry_trends_meta/'))).toBe(true);
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the run result when cache invalidation fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      invalidate.mockRejectedValueOnce(new Error('storage down'));
+      const summary = await runIndustryTrendsSync({ force: true, now: NOW });
+
+      expect(summary).toMatchObject({ wrote: true, failed: 0 });
+      expect(consoleError).toHaveBeenCalledWith(
+        '[industry-trends] cache invalidation failed:',
+        'storage down'
+      );
+      consoleError.mockRestore();
+    });
   });
 });

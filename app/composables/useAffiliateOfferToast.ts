@@ -13,7 +13,6 @@ type UseAffiliateOfferToastOptions = {
   isSettled: MaybeRefOrGetter<boolean>;
   // government or live job data exists, i.e. not the no-data state
   hasResults: MaybeRefOrGetter<boolean>;
-  hasRecruiters: MaybeRefOrGetter<boolean>;
 };
 
 type AffiliateToastCopyKeys = ReturnType<typeof getAffiliateToastCopyKeys>;
@@ -28,8 +27,8 @@ type UseAffiliateOfferToastReturn = {
 
 /**
  * Delayed, once-per-session offer toast for the lead affiliate partner on a salary results
- * page. The 7s timer only runs while the page is eligible (results loaded, has data, no
- * recruiter, cookie banner answered, not already shown this session). If a system toast is
+ * page. The 7s timer only runs while the page is eligible (results loaded, has data,
+ * cookie banner answered, not already shown this session). If a system toast is
  * open when the delay ends, it waits for that toast to close. It never shows if the user has
  * already seen the lead partner's card in the negotiation grid on this page.
  */
@@ -84,7 +83,6 @@ export const useAffiliateOfferToast = (
     () =>
       toValue(options.isSettled) &&
       toValue(options.hasResults) &&
-      !toValue(options.hasRecruiters) &&
       analyticsConsent.value !== null &&
       leadOffer.value !== null &&
       !sessionSuppressed.value

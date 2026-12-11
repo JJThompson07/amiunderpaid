@@ -2,7 +2,7 @@ import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import type { Ref } from 'vue';
 
 export type UseAdminAuthReturn = {
-  login: (email: string, password: string, accessKey: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
   loading: Ref<boolean>;
   error: Ref<string>;
@@ -14,14 +14,7 @@ export const useAdminAuth = (): UseAdminAuthReturn => {
   const error = ref('');
   const { t } = useI18n();
 
-  const login = async (email: string, password: string, accessKey: string): Promise<boolean> => {
-    const config = useRuntimeConfig();
-
-    if (accessKey !== config.public.adminAccessKey) {
-      error.value = t('auth.errors.invalid_access_key');
-      return false;
-    }
-
+  const login = async (email: string, password: string): Promise<boolean> => {
     if (!auth) {
       error.value = t('auth.errors.service_not_ready');
       return false;

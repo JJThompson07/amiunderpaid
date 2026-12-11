@@ -1,4 +1,5 @@
-import type { H3Event } from 'h3';
+import { getClientIP } from '../utils/clientIp';
+import { routedPathname } from '../utils/routedPath';
 
 // In-memory rate limiting cache, bounded via pruneExpiredEntries below.
 // Deployed on Vercel (single project, no multi-instance store yet): limits are
@@ -10,26 +11,9 @@ const rateLimits = new Map<string, { count: number; lastReset: number }>();
 const WINDOW_MS = 60 * 1000; // 1 minute window
 
 const ROUTE_LIMITS: { route: string; maxRequests: number }[] = [
-  { route: '/api/user/leads/submit', maxRequests: 5 },
-  { route: '/api/user/recruiter/request-access', maxRequests: 5 },
   { route: '/api/user/suggestion', maxRequests: 10 },
   { route: '/api/user/track-search', maxRequests: 30 }
 ];
-
-// Vercel overwrites this header at its edge and never forwards a client-supplied
-// value (see https://vercel.com/docs/headers/request-headers#x-forwarded-for), so
-// x-forwarded-for is not actually spoofable in this deployment today. We read
-// x-vercel-forwarded-for specifically as defense-in-depth: unlike x-forwarded-for,
-// Vercel guarantees it stays trustworthy even if a proxy/WAF is later added in
-// front of Vercel. Falls back to the standard header for local dev, where neither
-// Vercel header exists.
-const getClientIP = (event: H3Event): string => {
-  const vercelForwardedFor = getRequestHeader(event, 'x-vercel-forwarded-for');
-  if (vercelForwardedFor) {
-    return vercelForwardedFor.split(',')[0]?.trim() || 'unknown-ip';
-  }
-  return getRequestIP(event, { xForwardedFor: true }) || 'unknown-ip';
-};
 
 // Sweeps every key, not just the one being written, so an attacker (or burst of
 // distinct one-off clients) can't leave a trail of dead entries that are never
@@ -43,7 +27,8 @@ const pruneExpiredEntries = (now: number): void => {
 };
 
 export default defineEventHandler((event) => {
-  const path = getRequestURL(event).pathname;
+  // decoded, so /api/user/%74rack-search counts against the same limit
+  const path = routedPathname(event, { strict: false });
 
   // Security Remediation: Rate limit unauthenticated public write endpoints
   const matchedRoute = ROUTE_LIMITS.find((r) => path.startsWith(r.route));

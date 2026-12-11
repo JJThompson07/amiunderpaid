@@ -3,11 +3,23 @@
   "crons": [
     {
       "path": "/api/cron/sync-trends",
-      "schedule": "0 3 2 * *"
+      "schedule": "0 6 * * *"
     },
     {
       "path": "/api/cron/clean-cache",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/sync-economics",
+      "schedule": "0 5 20 * *"
+    },
+    {
+      "path": "/api/cron/prewarm-live",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/report-usage",
+      "schedule": "5 * * * *"
     }
   ]
 }

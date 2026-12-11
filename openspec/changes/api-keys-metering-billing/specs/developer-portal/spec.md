@@ -7,7 +7,7 @@
 #### Scenario: Old internal path
 
 - **WHEN** a client requests `https://www.benchmarkmyrole.com/developers/docs`
-- **THEN** the response is a 301 to `https://www.benchmarkmyrole.com/docs`
+- **THEN** the response redirects (the site's current redirect status) to `https://www.benchmarkmyrole.com/docs`
 
 ### Requirement: Self-serve sign-up and dashboard
 

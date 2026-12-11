@@ -11,6 +11,8 @@ type ParseCodingIndexHandler = (
 type MultipartItem = { name: string; data: Buffer };
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 
 const mockReadMultipartFormData = vi.fn();
 vi.mock('h3', () => ({
@@ -38,6 +40,11 @@ describe('admin parse-coding-index endpoint', () => {
     vi.clearAllMocks();
     const mod = await import('../parse-coding-index.post');
     handler = mod.default as unknown as ParseCodingIndexHandler;
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('returns success: false when no request body is present', async () => {

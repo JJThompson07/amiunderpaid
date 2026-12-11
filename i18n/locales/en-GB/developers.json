@@ -1,0 +1,268 @@
+{
+  "meta": {
+    "title": "BenchmarkMyRole API | UK salary benchmarks for developers",
+    "description": "A UK salary benchmarking API built on official ONS earnings data: role matching, regional pay, take-home pay and cost of living. Free to start.",
+    "pages": {
+      "docs": "API documentation | BenchmarkMyRole",
+      "pricing": "Pricing | BenchmarkMyRole API",
+      "playground": "Playground | BenchmarkMyRole API",
+      "dashboard": "Dashboard | BenchmarkMyRole API",
+      "login": "Log in | BenchmarkMyRole API",
+      "signup": "Sign up | BenchmarkMyRole API"
+    }
+  },
+  "nav": {
+    "home": "BenchmarkMyRole home",
+    "docs": "Docs",
+    "pricing": "Pricing",
+    "playground": "Playground",
+    "dashboard": "Dashboard",
+    "login": "Log in",
+    "signup": "Get an API key",
+    "signout": "Sign out",
+    "amiunderpaid": "Am I Underpaid?",
+    "amiunderpaid-title": "Check your own salary on Am I Underpaid"
+  },
+  "landing": {
+    "badge": "Now available",
+    "title": "UK salary benchmarking, as an API",
+    "body": "Match any job title to an official occupation, then get national and regional pay, a market comparison score, take-home pay and local cost of living in one request. Built on ONS data. Every figure is official government data, never job-board listings or scraped data. UK only for now, with US coverage coming soon.",
+    "cta-primary": "Get a free API key",
+    "cta-secondary": "Read the docs",
+    "free-note": "500 free requests a month. No card needed.",
+    "features": {
+      "roles": {
+        "title": "Role matching",
+        "body": "Free-text titles resolve to SOC 2020 occupations, with alternatives when a title is ambiguous."
+      },
+      "pay": {
+        "title": "Official pay data",
+        "body": "ONS ASHE percentiles nationally and by region, with how each regional figure was derived."
+      },
+      "geo": {
+        "title": "Take-home pay and cost of living",
+        "body": "2026-27 income tax, National Insurance and student loans, plus local CPIH inflation and private rents."
+      }
+    },
+    "example-title": "One request"
+  },
+  "pricing": {
+    "title": "Simple, cheap pricing",
+    "subtitle": "Start free. Pay a little more as you grow, and only for what you use over your allowance.",
+    "free": "Free",
+    "per-month": "£{price} / month",
+    "included": "{count} requests a month",
+    "rps": "{rps} requests a second",
+    "keys": "1 API key | {count} API keys",
+    "overage": "Then £{rate} per 1,000 requests",
+    "hard-stop": "Requests stop at the allowance",
+    "level": "Level",
+    "unlimited": "Unlimited requests",
+    "contact": "Contact us",
+    "start-free": "Start free",
+    "choose": "Choose this level",
+    "coming-soon": "Paid plans are launching soon. Start free today.",
+    "vat": "Prices exclude VAT. Allowances reset on the 1st of each month (UTC).",
+    "billing": "Paid plans are billed on the 1st of each month. If you start mid-month, you pay for the days left and get requests in the same proportion. When that comes to under £1, nothing is charged until the 1st, when £1 is added to your first full month.",
+    "families": {
+      "free": {
+        "name": "Free",
+        "blurb": "For trying the API and small side projects."
+      },
+      "hobby": {
+        "name": "Hobby",
+        "blurb": "For personal projects and prototypes."
+      },
+      "team": {
+        "name": "Team",
+        "blurb": "For products in production."
+      },
+      "enterprise": {
+        "name": "Enterprise",
+        "blurb": "For high volumes, agreed terms and invoicing."
+      }
+    }
+  },
+  "auth": {
+    "signup-title": "Create your developer account",
+    "signup-subtitle": "Free plan included: 500 requests a month.",
+    "login-title": "Log in",
+    "login-subtitle": "Manage your API keys and usage.",
+    "email": "Email address",
+    "password": "Password",
+    "password-hint": "At least 6 characters.",
+    "signup-submit": "Create account",
+    "login-submit": "Log in",
+    "working": "Working…",
+    "have-account": "Already have an account? Log in",
+    "no-account": "New here? Create an account"
+  },
+  "verify": {
+    "title": "Verify your email",
+    "body": "We sent a verification link to {email}. Verify your email to create API keys and use the playground.",
+    "resend": "Resend email",
+    "resent": "Verification email sent.",
+    "check": "I've verified my email",
+    "not-yet": "Your email isn't verified yet. Open the link in the email, then try again."
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loading": "Loading your account…",
+    "keys": {
+      "title": "API keys",
+      "empty": "You don't have any API keys yet.",
+      "name-label": "Key name",
+      "name-placeholder": "e.g. Production server",
+      "create": "Create key",
+      "revoke": "Revoke",
+      "revoked": "Revoked",
+      "created": "Created {date}",
+      "last-used": "Last used {date}",
+      "never-used": "Never used",
+      "limit": "Your plan allows 1 active key. Revoke it to create another. | Your plan allows {count} active keys. Revoke one to create another.",
+      "revoke-note": "Revoked keys stop working within a minute."
+    },
+    "usage": {
+      "title": "Usage this month",
+      "of": "{used} of {included} requests",
+      "count": "{used} requests",
+      "month": "{month}, UTC",
+      "incomplete": "Part of this month's count couldn't be read just now, so it may be a little higher.",
+      "overage": "Requests over your allowance are billed at £{rate} per 1,000.",
+      "free-stop": "Requests stop when the allowance is used up, until the 1st.",
+      "overdue-stop": "While your payment is overdue, requests stop when the allowance is used up, until the payment goes through.",
+      "bonus": "Includes 1 bonus request we've added for this month. | Includes {bonus} bonus requests we've added for this month."
+    },
+    "plan": {
+      "title": "Your plan",
+      "current": "{name}, {included}",
+      "enterprise": "Enterprise plan. Contact us to change it.",
+      "past-due": "Your last payment failed. Until it goes through, requests stop at your plan's allowance, with no overage. Update your payment method to keep this plan.",
+      "manage": "Manage billing",
+      "upgrade": "Upgrade",
+      "change": "Change level",
+      "change-submit": "Switch level",
+      "change-note": "A change is charged or credited for the days left this month, and this month's included requests move in the same proportion. An upgrade costs at least £1; when the difference is less, £1 is added to your bill on the 1st instead.",
+      "changed": "Level change requested. It shows here once billing confirms it.",
+      "checkout-success": "Thanks. Your plan updates as soon as payment is confirmed.",
+      "unavailable": "Paid plans are launching soon."
+    }
+  },
+  "key-created": {
+    "title": "Your new API key",
+    "body": "Copy this key now and store it somewhere safe, like a secrets manager. It won't be shown again.",
+    "copy": "Copy key",
+    "copied": "Copied",
+    "done": "I've stored it",
+    "never-browser": "Never put it in browser code or a public repository."
+  },
+  "playground": {
+    "title": "Playground",
+    "subtitle": "Try the API on your account without an API key. Each run counts as one request.",
+    "endpoint": "Endpoint",
+    "endpoints": {
+      "benchmark": "Benchmark a role",
+      "roles/search": "Search roles",
+      "geo/economics": "Geo-economics"
+    },
+    "fields": {
+      "role": "Job title",
+      "soc": "SOC code (optional)",
+      "location": "UK location",
+      "salary": "Salary (optional)",
+      "student_loan": "Student loans (optional)",
+      "tax_region": "Tax region (optional)",
+      "pension": "Pension % (optional)",
+      "pension_method": "Pension type",
+      "strict": "Strict role matching",
+      "q": "Search",
+      "default": "From the location"
+    },
+    "placeholders": {
+      "role": "Software developer",
+      "soc": "2134",
+      "location": "Manchester or M1",
+      "salary": "45000",
+      "student_loan": "plan2,postgraduate",
+      "pension": "5",
+      "q": "nurse"
+    },
+    "run": "Run request",
+    "running": "Running…",
+    "response": "Response",
+    "empty": "Run a request to see the JSON response.",
+    "fields-intro": "What each field in this endpoint's response means.",
+    "tax-regions": {
+      "ruk": "England, Wales and Northern Ireland",
+      "scotland": "Scotland"
+    },
+    "pension-methods": {
+      "default": "Salary sacrifice (default)",
+      "net_pay": "Net pay",
+      "relief_at_source": "Relief at source"
+    }
+  },
+  "docs": {
+    "title": "API documentation",
+    "subtitle": "Everything you need to call the BenchmarkMyRole API.",
+    "base-url": "Base URL",
+    "auth": {
+      "title": "Authentication",
+      "body": "Send your API key as a bearer token on every request. Keep keys on your server: never in browser code."
+    },
+    "limits": {
+      "title": "Rate limits and quotas",
+      "body": "Each account has a per-second limit for its plan, shared by all its keys. Every response carries X-RateLimit-Limit and X-RateLimit-Remaining, and a 429 carries Retry-After. Free accounts, and paid accounts while a payment is overdue, also get X-Quota-Remaining. Only successful (2xx) responses count towards usage."
+    },
+    "errors": {
+      "title": "Errors",
+      "body": "Errors share one shape, with a stable code, a message and the request id. Quote the request id when you contact support."
+    },
+    "attribution": {
+      "title": "Data sources and attribution",
+      "body": "Every figure comes from official government sources (ONS statistics and GOV.UK tax rates) under the Open Government Licence v3.0, never from job-board listings or scraped data. The API covers the UK only for now; US coverage, also from official government data, is coming soon. Each response lists its sources in meta.sources: show that attribution wherever you display the data."
+    },
+    "operations": "Endpoints",
+    "parameters": "Parameters",
+    "parameter": "Parameter",
+    "in": "In",
+    "description": "Description",
+    "required": "required",
+    "example-request": "Example request",
+    "example-response": "Example response",
+    "responses": "Responses",
+    "status": "Status",
+    "meaning": "Meaning",
+    "error-codes": "Error codes",
+    "fields": {
+      "title": "Response fields",
+      "intro": "What each field in a successful response means. Amounts are annual GBP unless the field says otherwise.",
+      "field": "Field",
+      "type": "Type"
+    },
+    "openapi": "Download the OpenAPI document"
+  },
+  "errors": {
+    "invalid": "That request wasn't valid. Check the form and try again.",
+    "signed-out": "Your session has ended. Log in again.",
+    "forbidden": "You can't do that yet. Verify your email first, or check your plan.",
+    "not-found": "We couldn't find that. Refresh and try again.",
+    "conflict": "That doesn't apply to your current plan.",
+    "payment-declined": "Your card was declined, so your plan hasn't changed. Update your card in billing and try again.",
+    "rate-limited": "Too many attempts. Wait a minute and try again.",
+    "unavailable": "That's not available just now. Try again in a few minutes.",
+    "billing-rollover": "Paid plans can't be started in the last 35 minutes of a month, while billing moves on to the next month. Try again from 00:00 UTC.",
+    "unexpected": "Something went wrong. Please try again."
+  },
+  "toast": {
+    "success": "Done",
+    "error": "Something went wrong",
+    "key-revoked": "Key revoked.",
+    "copy-failed": "Couldn't copy. Select the key and copy it manually."
+  },
+  "footer": {
+    "copy": "BenchmarkMyRole",
+    "contains-ons": "Contains public sector information licensed under the Open Government Licence v3.0.",
+    "amiunderpaid": "Checking your own salary? Try Am I Underpaid"
+  }
+}

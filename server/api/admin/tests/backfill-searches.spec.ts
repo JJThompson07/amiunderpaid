@@ -16,15 +16,10 @@ const emptySnap: Snap = { empty: true, docs: [] };
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => new Error(err.message));
-vi.stubGlobal('getRequestHeader', () => mockAuthHeader);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 
-let mockAuthHeader: string | undefined;
-const mockVerifyIdToken = vi.fn();
-vi.mock('firebase-admin/auth', () => ({
-  getAuth: vi.fn(() => ({ verifyIdToken: mockVerifyIdToken }))
-}));
-
-vi.mock('../../../utils/adzuna', () => ({
+vi.mock('../../../utils/marketCacheKey', () => ({
   generateCacheKey: vi.fn(() => 'cache-key')
 }));
 
@@ -72,18 +67,18 @@ describe('admin backfill-searches endpoint', () => {
     const mod = await import('../backfill-searches.post');
     handler = mod.default as unknown as BackfillHandler;
 
-    mockAuthHeader = 'Bearer valid-token';
-    mockVerifyIdToken.mockResolvedValue({ uid: 'admin_1' });
+    mockVerifyAdmin.mockResolvedValue({ uid: 'admin_1' });
     queryQueues = {};
     docGetQueues = {};
     searchHistorySetSpy.mockClear();
   });
 
-  it('rejects without a Bearer token', async () => {
-    mockAuthHeader = undefined;
+  it('refuses a non-admin before reading anything', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
     const event = {} as unknown as H3Event;
 
-    await expect(handler(event)).rejects.toThrow();
+    await expect(handler(event)).rejects.toThrow('Unauthorized');
+    expect(mockCollection).not.toHaveBeenCalled();
   });
 
   it('backfills a UK doc missing MCA data and marks it updated', async () => {
@@ -109,8 +104,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
-    docGetQueues.adzuna_jobs_cache = [
+    docGetQueues.market_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_jobs_cache = [
       {
         exists: true,
         data: (): unknown => ({
@@ -195,7 +190,7 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_jobs_cache = [
+    docGetQueues.market_jobs_cache = [
       { exists: true, data: (): unknown => ({ data: { results: [] }, gov_id_code: '2136' }) }
     ];
     queryQueues.salary_benchmarks = [
@@ -316,7 +311,7 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [
+    docGetQueues.market_distribution_cache = [
       {
         exists: true,
         data: (): never => {
@@ -354,8 +349,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
-    docGetQueues.adzuna_jobs_cache = [
+    docGetQueues.market_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_jobs_cache = [
       {
         exists: true,
         data: (): unknown => ({
@@ -433,8 +428,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
-    docGetQueues.adzuna_jobs_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_jobs_cache = [{ exists: false, data: (): unknown => undefined }];
 
     const event = {} as unknown as H3Event;
     const res = await handler(event);
@@ -492,8 +487,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
-    docGetQueues.adzuna_jobs_cache = [
+    docGetQueues.market_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_jobs_cache = [
       {
         exists: true,
         data: (): unknown => ({
@@ -568,8 +563,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: true, data: (): unknown => ({}) }];
-    docGetQueues.adzuna_jobs_cache = [{ exists: true, data: (): unknown => ({}) }];
+    docGetQueues.market_distribution_cache = [{ exists: true, data: (): unknown => ({}) }];
+    docGetQueues.market_jobs_cache = [{ exists: true, data: (): unknown => ({}) }];
     queryQueues.job_titles = [{ empty: false, docs: [{ data: (): unknown => ({ soc: '2136' }) }] }];
     queryQueues.salary_benchmarks = [
       { empty: false, docs: [{ data: (): unknown => ({ salary: 30000 }) }] },
@@ -605,8 +600,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
-    docGetQueues.adzuna_jobs_cache = [
+    docGetQueues.market_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_jobs_cache = [
       {
         exists: true,
         data: (): unknown => ({
@@ -645,8 +640,8 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
-    docGetQueues.adzuna_jobs_cache = [
+    docGetQueues.market_distribution_cache = [{ exists: false, data: (): unknown => undefined }];
+    docGetQueues.market_jobs_cache = [
       {
         exists: true,
         data: (): unknown => ({ data: { results: [{ salary_max: 75000 }], count: 1 } })
@@ -681,7 +676,7 @@ describe('admin backfill-searches endpoint', () => {
         ]
       }
     ];
-    docGetQueues.adzuna_distribution_cache = [
+    docGetQueues.market_distribution_cache = [
       {
         exists: true,
         data: (): never => {
@@ -703,21 +698,27 @@ describe('admin backfill-searches endpoint', () => {
       limit: vi.fn().mockReturnThis(),
       get: vi.fn().mockRejectedValue(undefined)
     }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const event = {} as unknown as H3Event;
 
     await expect(handler(event)).rejects.toThrow('Backfill failed');
+    expect(error).toHaveBeenCalledWith('Backfill failed', 'undefined');
+    error.mockRestore();
   });
 
-  it('wraps a top-level query failure in a 500', async () => {
+  it('wraps a top-level query failure in an opaque 500 and logs the cause', async () => {
     mockCollection.mockImplementationOnce(() => ({
       orderBy: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
       get: vi.fn().mockRejectedValue(new Error('firestore unavailable'))
     }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const event = {} as unknown as H3Event;
 
-    await expect(handler(event)).rejects.toThrow('firestore unavailable');
+    await expect(handler(event)).rejects.toThrow(/^Backfill failed$/);
+    expect(error).toHaveBeenCalledWith('Backfill failed', 'firestore unavailable');
+    error.mockRestore();
   });
 });

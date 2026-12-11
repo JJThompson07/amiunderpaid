@@ -29,7 +29,7 @@ describe('admin delete endpoint', () => {
 
     mockVerifyAdmin.mockResolvedValue(undefined);
     mockReadBody.mockResolvedValue({
-      collectionName: 'adzuna_jobs_cache',
+      collectionName: 'market_jobs_cache',
       filters: { country: 'gb' }
     });
     mockBatchDelete.mockResolvedValue(5);
@@ -44,7 +44,7 @@ describe('admin delete endpoint', () => {
   });
 
   it('rejects an empty filters object to prevent a full collection wipe', async () => {
-    mockReadBody.mockResolvedValue({ collectionName: 'adzuna_jobs_cache', filters: {} });
+    mockReadBody.mockResolvedValue({ collectionName: 'market_jobs_cache', filters: {} });
     const event = {} as unknown as H3Event;
 
     await expect(handler(event)).rejects.toThrow(
@@ -59,10 +59,10 @@ describe('admin delete endpoint', () => {
     const res = await handler(event);
 
     expect(res).toEqual({ success: true, count: 5 });
-    expect(mockBatchDelete).toHaveBeenCalledWith('adzuna_jobs_cache', { country: 'gb' });
+    expect(mockBatchDelete).toHaveBeenCalledWith('market_jobs_cache', { country: 'gb' });
   });
 
-  it.each(['salary_benchmarks', 'regional_salary_benchmarks'])(
+  it.each(['salary_benchmarks', 'regional_salary_benchmarks', 'uk_regional_occupation_benchmarks'])(
     'deletes a filtered %s government benchmark dataset',
     async (collectionName) => {
       const filters = { country: 'UK', year: 2025, period: 'year' };

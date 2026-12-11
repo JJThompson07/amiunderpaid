@@ -222,6 +222,38 @@ describe('useJobAutocomplete', () => {
     expect(mockSearch).toHaveBeenCalledTimes(1);
   });
 
+  it('gives a second instance the ids of a title search another instance cached', async () => {
+    mockSearch.mockResolvedValueOnce({
+      hits: [{ title: 'Nurse', group: 'Health (2231)', soc: '2231' }]
+    });
+
+    // e.g. the home page's search, then /explorer's role picker
+    const first = useJobAutocomplete(mockRef('UK'), mockRef(''), mockRef(''));
+    await first.fetchTitles('nurse-shared');
+    const second = useJobAutocomplete(mockRef('UK'), mockRef(''), mockRef(''));
+    await second.fetchTitles('nurse-shared');
+
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+    expect(second.titleOptions.value).toEqual([
+      { label: 'Nurse (Health)', value: 'Nurse (Health)' }
+    ]);
+    expect(second.labelToIdMap.value).toEqual({ 'Nurse (Health)': '2231' });
+  });
+
+  it('starts the label map afresh once it holds more than 200 ids', async () => {
+    const hits = Array.from({ length: 201 }, (_, i) => ({ title: `Role ${i}`, soc: String(i) }));
+    mockSearch.mockResolvedValueOnce({ hits }).mockResolvedValueOnce({
+      hits: [{ title: 'Baker', soc: '5432' }]
+    });
+
+    const composable = useJobAutocomplete(mockRef('UK'), mockRef(''), mockRef(''));
+    await composable.fetchTitles('many-roles');
+    expect(Object.keys(composable.labelToIdMap.value)).toHaveLength(201);
+    await composable.fetchTitles('baker-only');
+
+    expect(composable.labelToIdMap.value).toEqual({ Baker: '5432' });
+  });
+
   it('fetches titles again if the search term is the same but the location context changes (cache miss)', async () => {
     mockSearch.mockResolvedValue({
       hits: [{ title: 'Another Title' }]

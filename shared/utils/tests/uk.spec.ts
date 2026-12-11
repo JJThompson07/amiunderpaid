@@ -109,4 +109,38 @@ describe('UK Engine: calculateUKBenchmarkScore', () => {
     // Only has Macro data. Score should equal the Macro Percentile.
     expect(result.score).toBe(result.breakdown.macroPercentile);
   });
+
+  // audit C8(a): the regional credit needs a regional occupation baseline, as in usa.ts
+  describe('confidence score', () => {
+    const base = {
+      userSalary: 50000,
+      macroNationalData: mockNationalData,
+      microNationalData: mockNationalData,
+      microNationalOfficialTitle: 'Software developers',
+      regionalMedianAllRoles: null,
+      nationalMedianAllRoles: null,
+      liveBuckets: [],
+      totalLiveJobs: 0,
+      meanLiveSalary: 0
+    };
+
+    it('gives a national-only result the national credit, not the regional one', () => {
+      // 2 baseline + 1 national, no live tier
+      expect(calculateUKBenchmarkScore({ ...base, microRegionalData: null }).confidenceScore).toBe(
+        3
+      );
+    });
+
+    it('gives the regional credit when a regional baseline was used', () => {
+      // 2 baseline + 4 regional, whatever the national title is
+      for (const title of ['Software developers', 'All']) {
+        const result = calculateUKBenchmarkScore({
+          ...base,
+          microNationalOfficialTitle: title,
+          microRegionalData: mockRegionalData
+        });
+        expect(result.confidenceScore).toBe(6);
+      }
+    });
+  });
 });

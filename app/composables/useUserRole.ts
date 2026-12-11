@@ -4,7 +4,6 @@ export const useUserRole = (): {
   userRole: Ref<string | null>;
   isRoleLoading: Ref<boolean>;
   isAdmin: ComputedRef<boolean>;
-  isRecruiter: ComputedRef<boolean>;
   isStandardUser: ComputedRef<boolean>;
 } => {
   const user = useCurrentUser();
@@ -26,7 +25,7 @@ export const useUserRole = (): {
           const userSnap = await getDoc(userDocRef);
 
           if (userSnap.exists()) {
-            // Grab the 'role' field (e.g., 'admin', 'recruiter')
+            // Grab the 'role' field (e.g. 'admin'; retired 'recruiter' roles still stored are neither admin nor standard)
             userRole.value = userSnap.data().role || 'user';
           } else {
             // Fallback if they don't have a document yet
@@ -49,14 +48,12 @@ export const useUserRole = (): {
 
   // Helper computed properties for your UI
   const isAdmin = computed(() => userRole.value === 'admin');
-  const isRecruiter = computed(() => userRole.value === 'recruiter');
   const isStandardUser = computed(() => userRole.value === 'user');
 
   return {
     userRole,
     isRoleLoading,
     isAdmin,
-    isRecruiter,
     isStandardUser
   };
 };

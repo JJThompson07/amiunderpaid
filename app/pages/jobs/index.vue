@@ -55,7 +55,6 @@ import { Briefcase, Layers, TrendingUp } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { slugify } from '~/helpers/utility';
 
-const { $siteBrand } = useNuxtApp();
 const { t, tm } = useI18n();
 const { currentCountry } = useRegion();
 const isDev = import.meta.dev;
@@ -95,7 +94,7 @@ useSeoMeta({
   description: () => t('meta.jobs_index.description'),
   ogTitle: () => t('meta.jobs_index.title'),
   ogDescription: () => t('meta.jobs_index.description'),
-  ogImage: `${baseUrl}/${$siteBrand}-og.png`,
+  ogImage: `${baseUrl}/amiunderpaid-og.png`,
   twitterCard: 'summary_large_image'
 });
 

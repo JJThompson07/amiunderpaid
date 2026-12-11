@@ -7,6 +7,8 @@ type JobGroupsHandler = (event: H3Event) => Promise<{
 }>;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => new Error(err.message));
 
 let mockQuery: Record<string, string>;
@@ -36,6 +38,11 @@ describe('admin job-groups listing endpoint', () => {
         { id: '1136', data: (): unknown => ({}) }
       ]
     });
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('defaults to the UK collection and sorts groups by id_code', async () => {

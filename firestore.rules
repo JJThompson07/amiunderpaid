@@ -45,19 +45,12 @@ service cloud.firestore {
     }
 
     // --- Client-touched collections --- //
-    match /leads/{id} {
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.recruiterId == request.auth.uid);
-      allow write: if false; // server-only, via leads/submit.post.ts
-    }
-    match /territory_category_owners/{id} {
-      allow read: if isAuthenticated();
-      allow write: if false; // server-only, via the Stripe webhook and cancel-territory endpoint
-    }
-    match /recruiter_contact_settings/{uid} {
-      allow read: if true; // rendered on public salary pages
-      allow write: if isOwner(uid) || isAdmin();
-    }
-    match /adzuna_categories/{id} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+    // Retired recruiter product (recruiter-deprecation-and-regional-explorer): no code reads or
+    // writes these any more; the data is kept, server-only, until the recruiter-data-retirement
+    // change exports and deletes it after the burn-in
+    match /leads/{id}                       { allow read, write: if false; }
+    match /territory_category_owners/{id}   { allow read, write: if false; }
+    match /recruiter_contact_settings/{uid} { allow read, write: if false; }
     match /job_titles/{id}        { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     match /user_sessions/{id}     { allow read: if isAdmin();         allow write: if false; }
     match /search_history/{id}    { allow read, write: if false; }    // server-only
@@ -65,5 +58,34 @@ service cloud.firestore {
     match /job_suggestions/{id}   { allow read: if isAdmin();         allow write: if false; }
     match /uk_job_groups/{id}     { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     match /usa_job_groups/{id}    { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+
+    // UK geo-economics (openspec uk-geo-economics-ingestion): written by the admin seeder and the
+    // economics cron through the Admin SDK, read only by the server engine and API
+    match /uk_regional_occupation_benchmarks/{id} { allow read, write: if false; }
+    match /uk_economic_indicators/{id}            { allow read, write: if false; }
+    match /uk_rents/{id}                          { allow read, write: if false; }
+    // HM Land Registry UK HPI (openspec amiunderpaid-seo-funnel), written by the economics cron
+    match /uk_house_prices/{id}                   { allow read, write: if false; }
+
+    // Live-provider caches and official industry trends (openspec
+    // remove-adzuna-official-industry-trends): server-only, read through the API
+    match /market_jobs_cache/{id}                 { allow read, write: if false; }
+    match /market_distribution_cache/{id}         { allow read, write: if false; }
+    match /industry_trends/{id}                   { allow read, write: if false; }
+    match /industry_trends_meta/{id}              { allow read, write: if false; }
+    // Reed call counter (openspec reed-percentiles-and-geo-cascade): server-only
+    match /provider_usage/{id}                    { allow read, write: if false; }
+    // BenchmarkMyRole API (openspec api-keys-metering-billing, design D3): keys (peppered hashes),
+    // accounts and the metering fallback are server-only; the dashboard reads them through
+    // /api/developer/**, never directly, including the owner of an account or key
+    match /api_keys/{id}                          { allow read, write: if false; }
+    match /api_accounts/{id}                      { allow read, write: if false; }
+    match /api_usage_fallback/{id}                { allow read, write: if false; }
+    match /api_billing_emails/{id}                { allow read, write: if false; }
+    // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
+    match /adzuna_categories/{id}                 { allow read, write: if false; }
+    match /adzuna_industry_trends/{id}            { allow read, write: if false; }
+    match /adzuna_jobs_cache/{id}                 { allow read, write: if false; }
+    match /adzuna_distribution_cache/{id}         { allow read, write: if false; }
   }
 }

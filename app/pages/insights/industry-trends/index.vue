@@ -44,19 +44,25 @@
 </template>
 
 <script setup lang="ts">
+import { getIndustriesForCountry } from '~~/shared/utils/industries';
+
 const { t } = useI18n();
-const { $siteBrand } = useNuxtApp();
-const { industries } = useIndustryTrends();
+const { currentCountry } = useRegion();
+const { industries: trendIndustries } = useIndustryTrends();
+
+// Only the industries this host's country publishes a series for (property,
+// public sector and agriculture are UK-only), in taxonomy order. This route
+// isn't swr/isr-cached, so reading the host's country is safe here.
+const industries = computed(() => {
+  const tags = getIndustriesForCountry(currentCountry.value).map((industry) => industry.tag);
+  return trendIndustries.value
+    .filter((industry) => tags.includes(industry.categoryTag))
+    .sort((a, b) => tags.indexOf(a.categoryTag) - tags.indexOf(b.categoryTag));
+});
 
 useSeoMeta({
-  title:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.industry-trends.benchmark.title')
-      : t('meta.industry-trends.title'),
-  description:
-    $siteBrand === 'benchmarkmyrole'
-      ? t('meta.industry-trends.benchmark.description')
-      : t('meta.industry-trends.description')
+  title: t('meta.industry-trends.title'),
+  description: t('meta.industry-trends.description')
 });
 
 const handleJumpToIndustry = (event: Event): void => {

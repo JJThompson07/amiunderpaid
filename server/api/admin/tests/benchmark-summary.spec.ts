@@ -72,10 +72,23 @@ describe('admin benchmark-summary endpoint', () => {
   it('checks both collections, both countries and the last five years', async () => {
     await handler({} as H3Event);
 
-    // 2 collections × 2 countries × 5 years × 1 period
-    expect(mockCollection).toHaveBeenCalledTimes(20);
+    // 2 collections × 2 countries × 5 years × 1 period, plus the UK-only Table 15 collection × 5 years
+    expect(mockCollection).toHaveBeenCalledTimes(25);
+    expect(mockCollection).toHaveBeenCalledWith('uk_regional_occupation_benchmarks');
     expect(mockCollection).toHaveBeenCalledWith('salary_benchmarks');
     expect(mockCollection).toHaveBeenCalledWith('regional_salary_benchmarks');
+  });
+
+  it('reports UK Table 15 (its own collection) as its own scope', async () => {
+    counts[`regional_salary_benchmarks|UK|${year}|year`] = 782;
+    counts[`uk_regional_occupation_benchmarks|UK|${year}|year`] = 4327;
+
+    const rows = await handler({} as H3Event);
+
+    expect(rows).toEqual([
+      { country: 'UK', year, period: 'year', count: 782, scope: 'Regional' },
+      { country: 'UK', year, period: 'year', count: 4327, scope: 'Occupation × Region' }
+    ]);
   });
 
   it('rejects non-admins before touching Firestore', async () => {

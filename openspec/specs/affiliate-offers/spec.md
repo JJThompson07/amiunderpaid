@@ -8,27 +8,37 @@ Surfaces verdict-relevant affiliate offers to salary benchmarking users via an o
 
 ### Requirement: Data-driven Affiliate Offer Ordering by Verdict and Country
 
-The system SHALL organize affiliate offers through a centralized registry that filters offers by user country and orders them by relevance to the user's salary verdict (`'underpaid'`, `'fair'`, `'overpaid'`, or `'unknown'`), placing the lead offer first in the negotiation section.
+The system SHALL organize affiliate offers through a centralized registry that filters offers by user country and orders them by relevance to the user's salary verdict (`'underpaid'`, `'fair'`, `'overpaid'`, or `'unknown'`), placing the lead offer first in the negotiation section. The registry SHALL NOT include The Salary Negotiator, whose affiliate programme has ended.
 
 #### Scenario: Underpaid user viewing negotiation grid
 
-- **WHEN** an underpaid user (`verdict === 'underpaid'`) views the negotiation section
-- **THEN** Salary Negotiator is presented as the primary lead offer first in the grid.
+- **WHEN** an underpaid UK user (`country === 'UK'` and `verdict === 'underpaid'`) views the negotiation section
+- **THEN** CV-Library is presented as the lead offer first in the grid, followed by PurpleCV.
+
+#### Scenario: Unknown verdict UK user viewing negotiation grid
+
+- **WHEN** a UK user whose verdict is unknown (`verdict === 'unknown'`) views the negotiation section
+- **THEN** CV-Library is presented as the lead offer first in the grid, followed by PurpleCV.
 
 #### Scenario: Fairly paid UK user viewing negotiation grid
 
 - **WHEN** a fairly paid UK user (`country === 'UK'` and `verdict === 'fair'`) views the negotiation section
-- **THEN** PurpleCV is presented as the lead offer first in the grid, followed by Salary Negotiator and CV-Library.
+- **THEN** PurpleCV is presented as the lead offer first in the grid, followed by CV-Library.
 
 #### Scenario: Overpaid UK user viewing negotiation grid
 
 - **WHEN** an overpaid UK user (`country === 'UK'` and `verdict === 'overpaid'`) views the negotiation section
-- **THEN** PurpleCV is presented as the lead offer first in the grid, followed by Salary Negotiator and CV-Library.
+- **THEN** PurpleCV is presented as the lead offer first in the grid, followed by CV-Library.
 
 #### Scenario: US user viewing negotiation grid
 
 - **WHEN** a US user (`country === 'USA'`) views the negotiation section
-- **THEN** PurpleCV and CV-Library are filtered out, and the grid presents only Salary Negotiator alongside the custom email script.
+- **THEN** PurpleCV and CV-Library are filtered out, and the grid presents only the custom email script.
+
+#### Scenario: No offer toast without an offer
+
+- **WHEN** a US user's salary results finish loading
+- **THEN** no affiliate offer toast is scheduled or displayed, because no offer serves their country.
 
 #### Scenario: Standalone desktop card slot removed
 
@@ -64,49 +74,6 @@ The system SHALL display an affiliate offer toast prompt on the salary results p
 - **WHEN** a salary search returns no government data and no live job data (`!hasGovernmentData && !hasJobsData`)
 - **THEN** the affiliate offer toast is not scheduled or displayed.
 
-### Requirement: Comprehensive Verdict-Specific Toast Messaging
-
-The system SHALL define toast headline and description copy for every supported partner and verdict combination so that every valid (country, verdict) search resolves to complete localization keys in both `en-GB` and `en-US`.
-
-#### Scenario: Underpaid Salary Negotiator toast copy
-
-- **WHEN** Salary Negotiator is shown to an underpaid user (`verdict === 'underpaid'`)
-- **THEN** the toast copy focuses on closing the salary gap and securing fair market compensation.
-
-#### Scenario: Fair Salary Negotiator toast copy
-
-- **WHEN** Salary Negotiator is shown as the lead offer to a fairly paid US user (`verdict === 'fair'`)
-- **THEN** the toast copy focuses on performance reviews, merit increases, and bonus negotiation.
-
-#### Scenario: Overpaid Salary Negotiator toast copy
-
-- **WHEN** Salary Negotiator is shown as the lead offer to an overpaid US user (`verdict === 'overpaid'`)
-- **THEN** the toast copy focuses on executive compensation, equity, and total package negotiation.
-
-#### Scenario: Unknown verdict Salary Negotiator toast copy
-
-- **WHEN** Salary Negotiator is shown to a user whose verdict is unknown (`verdict === 'unknown'`)
-- **THEN** the toast copy focuses on discovering market worth and salary negotiation strategies.
-
-#### Scenario: Fair salary PurpleCV toast copy
-
-- **WHEN** PurpleCV is shown to a fairly paid UK user (`verdict === 'fair'`)
-- **THEN** the toast copy focuses on professional CV review and interview readiness.
-
-#### Scenario: Overpaid salary PurpleCV toast copy
-
-- **WHEN** PurpleCV is shown to an overpaid UK user (`verdict === 'overpaid'`)
-- **THEN** the toast copy focuses on executive positioning, leadership storytelling, and next-level career progression.
-
-### Requirement: Recruiter Coverage Suppression
-
-The system SHALL suppress the affiliate offer toast entirely whenever an active recruiter coverage exists for the searched role and location.
-
-#### Scenario: Recruiter matches user search
-
-- **WHEN** the search results return one or more recruiter cards (`hasRecruiters === true`)
-- **THEN** the affiliate offer toast is completely suppressed.
-
 ### Requirement: Session Frequency Capping on Display
 
 The system SHALL cap affiliate offer toast frequency to at most once per browser session. The suppression flag SHALL be recorded immediately upon the toast being displayed. In environments where storage is blocked, suppression SHALL persist for the lifetime of the session.
@@ -138,12 +105,17 @@ The system SHALL cap affiliate offer toast frequency to at most once per browser
 
 ### Requirement: Page Scope Restriction
 
-The affiliate offer toast SHALL appear strictly on salary results pages (`/salary/...`) and SHALL NOT be rendered on benchmark results pages (`/benchmark/...`).
+The affiliate offer toast SHALL appear strictly on salary results pages (`/salary/...`) and SHALL NOT be rendered on any other page. The former `/benchmark/...` results pages no longer exist: those URLs 301 to `/salary/...`, where the toast follows its normal rules.
+
+#### Scenario: User visits a non-salary page
+
+- **WHEN** a user visits `/jobs/[title]/[country]/[[location]]` or any other page outside `/salary/...`
+- **THEN** no affiliate offer toast is scheduled or rendered.
 
 #### Scenario: User visits benchmark page
 
-- **WHEN** a user visits `/benchmark/[title]/[country]/[[location]]`
-- **THEN** no affiliate offer toast is scheduled or rendered.
+- **WHEN** a user requests `/benchmark/[title]/[country]/[[location]]`
+- **THEN** they are 301-redirected to `/salary/[title]/[country]/[[location]]`, and the toast is scheduled only under the salary page's normal rules
 
 ### Requirement: Negotiation Email Script Verdict Alignment
 
@@ -186,3 +158,27 @@ The system SHALL render all negotiation grid card descriptions using Vue I18n te
 
 - **WHEN** the negotiation section renders in any supported locale or country
 - **THEN** zero `v-html` directives and zero raw HTML string concatenations are evaluated for card bodies.
+
+### Requirement: Verdict-Specific Toast Messaging per Offered Partner
+
+The system SHALL define toast headline and description copy for every supported partner and verdict combination so that every valid (country, verdict) search resolves to complete localization keys in both `en-GB` and `en-US`.
+
+#### Scenario: Underpaid CV-Library toast copy
+
+- **WHEN** CV-Library is shown to an underpaid UK user (`verdict === 'underpaid'`)
+- **THEN** the toast copy focuses on finding a better-paid role by registering a CV so employers come to the user.
+
+#### Scenario: Unknown verdict CV-Library toast copy
+
+- **WHEN** CV-Library is shown to a UK user whose verdict is unknown (`verdict === 'unknown'`)
+- **THEN** the toast copy focuses on discovering what employers will pay by registering a CV.
+
+#### Scenario: Fair salary PurpleCV toast copy
+
+- **WHEN** PurpleCV is shown to a fairly paid UK user (`verdict === 'fair'`)
+- **THEN** the toast copy focuses on professional CV review and interview readiness.
+
+#### Scenario: Overpaid salary PurpleCV toast copy
+
+- **WHEN** PurpleCV is shown to an overpaid UK user (`verdict === 'overpaid'`)
+- **THEN** the toast copy focuses on executive positioning, leadership storytelling, and next-level career progression.

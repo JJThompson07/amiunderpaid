@@ -33,7 +33,7 @@ export const calculateUSABenchmarkScore = (ctx: EngineContext): BenchmarkResult 
     ? calculatePercentile(userSalary, macroRegionalData)
     : calculatePercentile(normalizedSalary, macroNationalData);
 
-  // LIVE: Real-time Adzuna data
+  // LIVE: Real-time job-board data (Jooble)
   const livePercentile = calculateLivePercentile(
     userSalary,
     liveBuckets,

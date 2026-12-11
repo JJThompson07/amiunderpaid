@@ -31,7 +31,7 @@ const mockJobs = {
   hasJobsData: { value: false },
   hasSimilarJobsData: { value: false },
   meanSalary: { value: 0 },
-  dataProvider: { value: 'adzuna' },
+  dataProvider: { value: 'jooble' },
   loading: { value: false }
 };
 vi.stubGlobal('useJobs', () => mockJobs);
@@ -261,14 +261,6 @@ describe('useJobSearchEngine', () => {
     const engine = await useJobSearchEngine();
 
     expect(engine.jobsCount.value).toBe(3);
-  });
-
-  it('derives adzunaCategory from the first exact-match result', async () => {
-    mockJobs.jobsData.value = { results: [{ id: 1, category: { label: 'IT Jobs' } }] };
-
-    const engine = await useJobSearchEngine();
-
-    expect(engine.adzunaCategory.value).toBe('IT Jobs');
   });
 
   it('navigates with an updated sort query param when sortMode changes', async () => {

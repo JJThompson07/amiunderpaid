@@ -1,6 +1,7 @@
 import { REED_LOCATION_MAP } from '../constants/locations';
 import { buildTieredJobResponse } from './jobTiering';
 import { extractSearchAnchorPhrase } from './searchRelevance';
+import { listingCategory } from '~~/shared/utils/industries';
 import type { JobListing, JobSearchResponse } from '~~/shared/utils/market-data';
 
 export type ReedJobResponse = {
@@ -31,7 +32,7 @@ type ReedSearchParams = {
 
 // Reed's search API has no sector/category/industry parameter (confirmed against
 // reed.co.uk/developers/jobseeker — only keywords, locationName, distance, salary
-// bounds, and contract/time flags exist), so an Adzuna category tag (e.g.
+// bounds, and contract/time flags exist), so an industry tag (e.g.
 // "it-jobs") is turned into a plain-language keyword and folded into the search
 // term instead.
 const buildCategoryKeyword = (category?: string): string => {
@@ -167,11 +168,9 @@ export const fetchReedData = async (
   //
   // Settled independently (not Promise.all) so a transient failure on ONE
   // tier's request (timeout, rate limit) doesn't discard the other tier's
-  // already-successful results -- losing good Reed data would incorrectly
-  // trigger the caller's regional fallback to Adzuna even though Reed
-  // genuinely had usable listings. Only a failure on BOTH tiers means Reed
+  // already-successful results. Only a failure on BOTH tiers means Reed
   // itself is actually unreachable, which should still propagate as a
-  // provider failure.
+  // provider failure (the caller then scores from ONS baselines alone).
   const [tier1Outcome, tier2Outcome] = await Promise.allSettled([
     search(buildTier1Keywords(title, anchorPhrase, categoryKeyword)),
     search(buildTier2Keywords(title, categoryKeyword))
@@ -186,8 +185,8 @@ export const fetchReedData = async (
   const tier2Response = tier2Outcome.status === 'fulfilled' ? tier2Outcome.value : emptyResponse;
 
   return buildTieredJobResponse(
-    mapReedJobs(tier1Response, jobType, contractType),
-    mapReedJobs(tier2Response, jobType, contractType),
+    mapReedJobs(tier1Response, jobType, contractType, category),
+    mapReedJobs(tier2Response, jobType, contractType, category),
     title,
     jobType,
     'gb', // Reed only ever serves UK (gb) listings.
@@ -199,10 +198,10 @@ export const fetchReedData = async (
 export const mapReedJobs = (
   response: ReedJobResponse,
   jobType: string,
-  contractType: string
+  contractType: string,
+  category?: string
 ): JobListing[] =>
   (response.results || []).map((job) => ({
-    // Map to Adzuna structure so frontend doesn't break
     id: job.jobId,
     title: job.jobTitle,
     description: job.jobDescription,
@@ -212,7 +211,7 @@ export const mapReedJobs = (
     },
     salary_min: job.minimumSalary || 0,
     salary_max: job.maximumSalary || 0,
-    category: { label: 'Unknown', tag: 'unknown' },
+    category: listingCategory(category),
     company: { display_name: job.employerName },
     contract_time: jobType,
     contract_type: contractType,

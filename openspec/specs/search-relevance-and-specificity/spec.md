@@ -85,7 +85,15 @@ Tier 2 candidate job listings SHALL be fetched using relaxed keywords or extract
 
 ### Requirement: Seniority & Role-Hierarchy Guardrails
 
-When a search query includes a leadership or seniority anchor (e.g., "head", "director", "manager", "chief", "lead", "assistant", "junior", "intern"), candidate listings MUST align with that seniority tier. Candidate listings that possess conflicting or non-leadership role nouns without matching the searched seniority level SHALL be rejected.
+Titles are placed on a level ladder: junior → base → senior → lead → head → executive.
+
+- **Base** is a title with no level word, or with "intermediate" or "mid".
+- **Lead** includes manager, supervisor, controller and principal.
+- A manager, supervisor or controller that **ends** a part of the title names the job with that word ("Financial Controller", "Project Manager"): there it is a role noun, which a candidate MUST contain like any other role noun, and not a level. A title's parts are split at qualifier separators (" - ", "|", "(", ")", ","; not "/", which sits inside job names like "UI/UX Lead Designer"), and scope words after the word don't count ("Project Manager UK"). Every other word, qualifiers included, counts towards the title's level, so the rule errs towards rejecting a listing: "Senior Financial Controller - Head Office" reads as head level, and "Maternity Cover - Senior Accountant" is never read as base. Elsewhere in a title, manager, supervisor and controller are the lead level.
+- **Head** includes director and partner.
+- **Executive** includes chief, VP and C-suite titles.
+
+A search with a junior, senior or lead level word MUST accept candidates at the same level and at the one level towards base, and MUST reject every other level. A head or executive search MUST accept only candidates at its own level. An explicit base search ("Intermediate …") accepts only base-level candidates. A search with no level word accepts any level, except that one ending in a manager, supervisor or controller role noun ("Financial Controller") MUST reject head and executive candidates ("Financial Controller / Finance Director"). A candidate with no level word that ends in one of those role nouns ("Project Manager") MUST suit a search short of head that ends in the same role noun ("Lead Project Manager", "Junior Project Manager"); for any other search it reads as the lead level, so "Senior Developer" rejects "Development Manager". The plurals managers, supervisors and controllers read as the singular. Role nouns (engineer, nurse, analyst, …) MUST NOT count as a level.
 
 #### Scenario: Rejecting mid-level roles on an executive or head-level search
 
@@ -98,6 +106,42 @@ When a search query includes a leadership or seniority anchor (e.g., "head", "di
 - **WHEN** a user searches for "Group Head of Finance"
 - **AND** a candidate listing has the title "Head of Finance & Corporate Accounting" or "Director of Group Finance"
 - **THEN** the system SHALL accept the listing as matching the leadership hierarchy.
+
+#### Scenario: Junior search
+
+- **WHEN** a user searches for "Junior Software Engineer"
+- **THEN** "Junior Software Engineer", "Software Engineer" and "Intermediate Software Engineer" are accepted
+- **AND** "Senior Software Engineer" and "Principal Software Engineer" are rejected
+
+#### Scenario: Senior search
+
+- **WHEN** a user searches for "Senior Software Engineer"
+- **THEN** "Senior Software Engineer" and "Software Engineer" are accepted
+- **AND** "Junior Software Engineer" and "Lead Software Engineer" are rejected
+
+#### Scenario: Controller, manager or supervisor ending a title
+
+- **WHEN** a user searches for "Financial Controller"
+- **THEN** "Financial Controller" and "Senior Financial Controller" are accepted
+- **AND** "Senior Financial Analyst" and "Finance Lead" are rejected
+- **AND** a "Senior Financial Controller" search accepts "Financial Controller - Hybrid" and "Interim - Financial Controller"
+
+#### Scenario: Lead search
+
+- **WHEN** a user searches for "Lead Software Engineer"
+- **THEN** "Lead Software Engineer", "Principal Software Engineer" and "Senior Software Engineer" are accepted
+- **AND** "Software Engineer" is rejected
+
+#### Scenario: Intermediate search
+
+- **WHEN** a user searches for "Intermediate Software Engineer"
+- **THEN** "Intermediate Software Engineer" and "Software Engineer" are accepted
+- **AND** "Junior Software Engineer" and "Senior Software Engineer" are rejected
+
+#### Scenario: Base search
+
+- **WHEN** a user searches for "Software Engineer"
+- **THEN** listings at every level are accepted, as before
 
 ### Requirement: Search Anchor Phrase Extraction
 

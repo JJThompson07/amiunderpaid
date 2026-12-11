@@ -1,4 +1,11 @@
+import { resolveEmulatorMode } from '../../shared/utils/emulators';
+
 export default defineNitroPlugin(() => {
+  // Emulator mode (openspec local-dev-firestore-emulator, design D3). nuxt.config.ts already
+  // refuses to start without the emulators; this catches a server started some other way.
+  const emulated = resolveEmulatorMode(process.env, import.meta.dev === true);
+  // emulator mode never hands vuefire the production service account that .env still loads
+
   // nuxt-vuefire's own admin app (used to mint the __session cookie — see
   // node_modules/vuefire/dist/server, ensureAdminApp) resolves its credentials
   // from GOOGLE_APPLICATION_CREDENTIALS independently of useAdminApp() below.
@@ -7,7 +14,11 @@ export default defineNitroPlugin(() => {
   // platforms (Vercel) the build and the deployed runtime function are
   // separate processes, so a build-time process.env mutation never reaches
   // the function actually handling requests.
-  if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  if (
+    !emulated &&
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 &&
+    !process.env.GOOGLE_APPLICATION_CREDENTIALS
+  ) {
     try {
       const decoded = Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString(
         'utf-8'

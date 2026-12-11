@@ -4,7 +4,7 @@ import type { SalaryVerdict } from './verdict';
 // 🤝 AFFILIATE PARTNERS
 // ==========================================
 
-export type AffiliatePartnerSlug = 'salary-negotiator' | 'purple-cv' | 'cv-library';
+export type AffiliatePartnerSlug = 'purple-cv' | 'cv-library';
 
 // 'toast' is reserved for the delayed offer toast added by verdict-relevant-affiliate-offers
 export type AffiliatePlacement = 'negotiation-grid' | 'standalone-xl' | 'toast';
@@ -23,10 +23,6 @@ export type AffiliateTrackingPayload = {
 };
 
 export const AFFILIATE_PARTNERS: Record<AffiliatePartnerSlug, AffiliatePartner> = {
-  'salary-negotiator': {
-    slug: 'salary-negotiator',
-    url: 'https://thesalarynegotiator.com/courses?ref=ndlknjh'
-  },
   'purple-cv': {
     slug: 'purple-cv',
     url: 'https://purplecv.co.uk/cv-writing?wpam_id=1293'
@@ -76,13 +72,15 @@ const offerCopyKeys = (
 });
 
 export const AFFILIATE_OFFERS: readonly AffiliateOfferConfig[] = [
+  // UK job board; leads for underpaid and unknown verdicts since The Salary Negotiator's
+  // programme ended (openspec remove-salary-negotiator-affiliate, a stopgap)
   {
-    ...AFFILIATE_PARTNERS['salary-negotiator'],
-    ...offerCopyKeys('salary-negotiator'),
-    countries: ['UK', 'USA'],
+    ...AFFILIATE_PARTNERS['cv-library'],
+    ...offerCopyKeys('cv-library'),
+    countries: ['UK'],
     leadVerdicts: ['underpaid', 'unknown'],
     priority: 1,
-    premier: true,
+    premier: false,
     sponsored: true
   },
   {
@@ -93,15 +91,6 @@ export const AFFILIATE_OFFERS: readonly AffiliateOfferConfig[] = [
     leadVerdicts: ['fair', 'overpaid'],
     priority: 2,
     premier: true,
-    sponsored: true
-  },
-  {
-    ...AFFILIATE_PARTNERS['cv-library'],
-    ...offerCopyKeys('cv-library'),
-    countries: ['UK'],
-    leadVerdicts: [],
-    priority: 3,
-    premier: false,
     sponsored: true
   }
 ];

@@ -4,6 +4,12 @@ import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
+import type { LiveTier, RegionalBasis } from '~~/server/utils/engine/types';
+import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { TaxRegion } from '~~/shared/utils/takeHomePay';
+import type { LiveBasis } from '~~/server/utils/liveCascade';
+import type { SalaryPercentiles } from '~~/shared/utils/math';
+import { resolveIndustryFromSoc } from '~~/shared/utils/socIndustryMap';
 
 // The shape of an ambiguity-modal selection: an Algolia job-title hit resolved
 // to a specific government occupation group. `group` mirrors the source hit
@@ -19,7 +25,7 @@ export type AmbiguityMatch = {
 
 export type UseLocationEngineReturn = {
   pending: Ref<boolean>;
-  adzunaLoading: ReturnType<typeof useJobs>['loading'];
+  marketLoading: ReturnType<typeof useJobs>['loading'];
   resolving: ReturnType<typeof useMarketData>['resolving'];
   showUserSelection: Ref<boolean>;
   userSalary: Ref<number>;
@@ -33,7 +39,7 @@ export type UseLocationEngineReturn = {
   matchedTitle: ReturnType<typeof useMarketData>['matchedTitle'];
   matchedLocation: ComputedRef<string>;
   marketDataYear: Ref<number>;
-  adzunaCategory: ComputedRef<string | undefined>;
+  industry: ComputedRef<string | undefined>;
   hasGovernmentData: ComputedRef<boolean>;
   hasJobsData: ReturnType<typeof useJobs>['hasJobsData'];
   mcaScore: ComputedRef<McaUiData | null>;
@@ -43,6 +49,23 @@ export type UseLocationEngineReturn = {
   marketLow: ComputedRef<number>;
   marketHigh: ComputedRef<number>;
   regionalData: ComputedRef<SalaryBenchmark | null>;
+  /** UK only: how the regional occupation figure was derived; null for the USA or no data. */
+  regionalBasis: ComputedRef<RegionalBasis | null>;
+  /** The live tier's p10–p90, or null when it has fewer than 5 salaries or there's no live tier. */
+  livePercentiles: ComputedRef<SalaryPercentiles | null>;
+  /** How many salaries the live tier comes from; null when unknown or no live tier. */
+  liveSampleSize: ComputedRef<number | null>;
+  /** Which search the live tier comes from (UK can widen to its region or nationally). */
+  liveBasis: ComputedRef<LiveBasis | null>;
+  /** True when the live tier is older cached data served because the Reed budget was low. */
+  liveStale: ComputedRef<boolean>;
+  /**
+   * UK with a recognised location: area living costs at the role's typical pay (openspec
+   * amiunderpaid-seo-funnel). Path-only, so safe in the cached HTML; null otherwise.
+   */
+  economics: ComputedRef<EngineEconomics | null>;
+  /** The tax region the location implies (Scotland or the rest of the UK). */
+  taxRegion: ComputedRef<TaxRegion>;
   jobListings: ComputedRef<JobListing[]>;
   isAdminVerified: ComputedRef<boolean>;
   histogramBuckets: ReturnType<typeof useJobs>['histogramBuckets'];
@@ -53,12 +76,10 @@ export type UseLocationEngineReturn = {
   jobsCount: ReturnType<typeof useJobs>['jobsCount'];
   dataProvider: ReturnType<typeof useJobs>['dataProvider'];
   handleAmbiguitySelect: (match: AmbiguityMatch) => Promise<void>;
-  isUnderpaidAdzuna: ReturnType<typeof useJobs>['isUnderpaid'];
+  isUnderpaidMarket: ReturnType<typeof useJobs>['isUnderpaid'];
 };
 
-export const useLocationEngine = async (
-  mode: 'salary' | 'benchmark'
-): Promise<UseLocationEngineReturn> => {
+export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const route = useRoute();
   const { t } = useI18n();
   const { trackAmbiguousSearch } = useAnalytics();
@@ -92,22 +113,24 @@ export const useLocationEngine = async (
   const location = computed<string>(() =>
     route.params.location ? unslugify(route.params.location as string) : ''
   );
-  const userSalary = ref<number>(Number(route.query.compare) || 0);
+  // ?compare is visitor input: Infinity, a negative or a non-number would reach every salary card
+  const compare = Number(route.query.compare);
+  const userSalary = ref<number>(Number.isFinite(compare) && compare > 0 ? compare : 0);
   const searchTitle = ref<string>((route.query.q as string) || displayTitle.value);
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
   // 3. Import Data Composables
-  const adzuna = useJobs();
+  const market = useJobs();
   const marketData = useMarketData();
-  const macroData = useMacroData();
-  const microData = useMicroData();
 
   const devProviderOverride = useDevProviderOverride();
+  // the server render's own calls need the site-request header (useSiteFetchHeaders)
+  const siteHeaders = useSiteFetchHeaders();
 
   // 4. The Orchestrator
   const asyncDataKey = computed<string>(
     () =>
-      `${mode}-${country.value}-${location.value}-${searchTitle.value}-${devProviderOverride.value}-${category.value || 'none'}`
+      `salary-${country.value}-${location.value}-${searchTitle.value}-${devProviderOverride.value}-${category.value || 'none'}`
   );
 
   const {
@@ -117,87 +140,115 @@ export const useLocationEngine = async (
   } = await useAsyncData(
     asyncDataKey.value,
     async () => {
-      await Promise.all([
-        adzuna.fetchJobs(
-          searchTitle.value,
-          location.value,
-          country.value,
-          jobType.value,
-          contractType.value,
-          devProviderOverride.value,
-          category.value
-        ),
-        adzuna.fetchHistogram(
-          searchTitle.value,
-          location.value,
-          country.value,
-          jobType.value,
-          contractType.value,
-          devProviderOverride.value,
-          category.value
-        )
-      ]);
+      // Listings are display-only and stay a separate call; they also carry an admin-verified
+      // title→code match, which the engine then uses
+      await market.fetchJobs(
+        searchTitle.value,
+        location.value,
+        country.value,
+        jobType.value,
+        contractType.value,
+        devProviderOverride.value,
+        category.value
+      );
 
-      const targetGovId = govId.value || adzuna.cachedGovIdCode.value;
+      marketData.resolving.value = true;
+      try {
+        // One call for resolution, baselines and the live histogram (openspec
+        // server-side-mca-engine): the browser no longer queries the search index for them
+        const engine = await $fetch('/api/engine/benchmark', {
+          headers: siteHeaders,
+          params: {
+            title: searchTitle.value,
+            soc: govId.value || market.cachedGovIdCode.value || undefined,
+            country: country.value,
+            location: location.value || undefined,
+            schedule: jobType.value,
+            contract: contractType.value,
+            category: category.value,
+            devProvider:
+              devProviderOverride.value === 'auto' ? undefined : devProviderOverride.value
+          }
+        });
 
-      if (country.value === 'UK') {
-        await marketData.resolveUkIdentity(searchTitle.value, targetGovId);
-      } else {
-        await marketData.resolveUsaIdentity(searchTitle.value, targetGovId);
+        market.distributionData.value = engine.live
+          ? sanitizeMarketData({
+              histogram: engine.live.histogram,
+              mean: engine.live.mean ?? undefined,
+              count: engine.live.count,
+              provider: engine.live.provider
+            })
+          : null;
+
+        const { resolution } = engine;
+        marketData.matchedIdCode.value = resolution.soc ?? undefined;
+        marketData.matchedTitle.value = engine.baselines.officialTitle || resolution.title;
+        marketData.isGenericFallback.value = resolution.method === 'generic';
+        // the matched group first, then the other groups the title also matched
+        marketData.ambiguousMatches.value = resolution.alternatives.length
+          ? [
+              {
+                title: resolution.title,
+                soc: resolution.soc ?? undefined,
+                group: resolution.title
+              },
+              ...resolution.alternatives.map((alt) => ({
+                title: alt.title,
+                soc: alt.soc,
+                group: alt.group ?? undefined
+              }))
+            ]
+          : [];
+
+        const live: LiveTier | null = engine.live;
+        return {
+          baselines: engine.baselines,
+          basis: engine.basis ?? null,
+          economics: engine.economics ?? null,
+          live: live
+            ? {
+                percentiles: live.percentiles ?? null,
+                sampleSize: live.sampleSize ?? null,
+                basis: live.basis ?? 'exact',
+                stale: live.stale === true
+              }
+            : null
+        };
+      } catch {
+        market.distributionData.value = null;
+        marketData.matchedIdCode.value = undefined;
+        marketData.matchedTitle.value = '';
+        marketData.isGenericFallback.value = false;
+        marketData.ambiguousMatches.value = [];
+        return { baselines: null, basis: null, economics: null, live: null };
+      } finally {
+        marketData.resolving.value = false;
       }
-
-      const resolvedTitle = marketData.matchedTitle.value || searchTitle.value;
-      const resolvedId = marketData.matchedIdCode.value;
-
-      const [macro, micro] = await Promise.all([
-        macroData.fetchMacroBaselines(country.value, location.value),
-        microData.fetchMicroBaselines(
-          country.value,
-          resolvedTitle,
-          location.value,
-          resolvedId,
-          marketData.matchedBenchmarkHit.value
-        )
-      ]);
-
-      if (micro.officialGroupTitle) {
-        marketData.matchedTitle.value = micro.officialGroupTitle;
-      }
-
-      // Strip large collections out to prevent massive hydration bloat
-      if (macro.allRegionalData) {
-        delete (macro as unknown as Record<string, unknown>).allRegionalData;
-      }
-      if (micro.allRegionalMicroData) {
-        delete (micro as unknown as Record<string, unknown>).allRegionalMicroData;
-      }
-
-      return {
-        macro,
-        micro,
-        resolvedTitle: micro.officialGroupTitle || resolvedTitle,
-        resolvedId
-      };
     },
     { watch: [asyncDataKey], dedupe: 'defer', server: true }
   );
 
   // 5. The Bridge Computeds
+  const baselines = computed(() => pageData.value?.baselines ?? null);
+  const regionalBasis = computed<RegionalBasis | null>(() => pageData.value?.basis ?? null);
+  const livePercentiles = computed(() => pageData.value?.live?.percentiles ?? null);
+  const liveSampleSize = computed(() => pageData.value?.live?.sampleSize ?? null);
+  const liveBasis = computed(() => pageData.value?.live?.basis ?? null);
+  const liveStale = computed(() => pageData.value?.live?.stale ?? false);
+  const economics = computed<EngineEconomics | null>(() => pageData.value?.economics ?? null);
+  const taxRegion = computed<TaxRegion>(() => economics.value?.taxRegion ?? 'rUK');
   const marketAverage = computed<number>(
-    () =>
-      pageData.value?.micro?.microNationalData?.mean ||
-      pageData.value?.micro?.microNationalData?.p50 ||
-      0
+    () => baselines.value?.microNational?.mean || baselines.value?.microNational?.p50 || 0
   );
-  const marketLow = computed<number>(() => pageData.value?.micro?.microNationalData?.p25 || 0);
-  const marketHigh = computed<number>(() => pageData.value?.micro?.microNationalData?.p75 || 0);
+  const marketLow = computed<number>(() => baselines.value?.microNational?.p25 || 0);
+  const marketHigh = computed<number>(() => baselines.value?.microNational?.p75 || 0);
   const marketDataYear = ref<number>(new Date().getFullYear());
   const matchedLocation = computed<string>(() =>
-    pageData.value?.micro?.microRegionalData ? location.value : 'National'
+    baselines.value?.microRegional ? location.value : 'National'
   );
 
   const regionalData = computed<SalaryBenchmark | null>(() => {
-    const data = pageData.value?.micro?.microRegionalData;
+    const data = baselines.value?.microRegional;
     if (!data) {
       return null;
     }
@@ -232,40 +283,34 @@ export const useLocationEngine = async (
       : getRawDiffPercentage(userSalary.value, marketAverage.value)
   );
   const jobListings = computed(() =>
-    (adzuna.jobsData.value?.results || []).sort(
+    (market.jobsData.value?.results || []).sort(
       (a: JobListing, b: JobListing) => b.salary_max - a.salary_max
     )
   );
   const isAdminVerified = computed<boolean>(() =>
-    Boolean(userSelected.value || govId.value || !!adzuna.cachedGovIdCode.value)
+    Boolean(userSelected.value || govId.value || !!market.cachedGovIdCode.value)
   );
-  const adzunaCategory = computed<string | undefined>(
-    () => adzuna.jobsData.value?.results?.[0]?.category?.label
+  // The matched occupation's main industry (industry taxonomy, design D4)
+  const industry = computed<string | undefined>(
+    () => resolveIndustryFromSoc(country.value, marketData.matchedIdCode.value)?.label
   );
 
+  // Scored client-side so the salary slider re-scores without a refetch (design D6), from the
+  // same context builder the server engine uses
   const mcaScore = computed(() => {
-    if (!pageData.value?.macro?.macroNationalData) {
+    if (!baselines.value) {
       return null;
     }
-    const hasMicro = !!pageData.value?.micro?.microNationalData;
-    const hasLive = (adzuna.histogramTotalCount.value || 0) > 0;
-    if (!hasMicro && !hasLive) {
+    const context = buildEngineContext(userSalary.value, baselines.value, {
+      buckets: market.histogramBuckets.value,
+      // the priced listings, as the server engine scores them (audit C8b): the weight tier and live
+      // confidence follow listings with a salary, not every listing found
+      count: liveSampleSize.value ?? market.histogramTotalCount.value,
+      mean: market.meanSalary.value || 0
+    });
+    if (!context) {
       return null;
     }
-
-    const context = {
-      userSalary: userSalary.value,
-      macroNationalData: pageData.value.macro.macroNationalData,
-      macroRegionalData: pageData.value.macro.userRegionalData || null,
-      microNationalData: pageData.value.micro.microNationalData || null,
-      microRegionalData: pageData.value.micro.microRegionalData || null,
-      microNationalOfficialTitle: pageData.value.micro.officialGroupTitle || '',
-      regionalMedianAllRoles: pageData.value.macro.regionalMedianAllRoles,
-      nationalMedianAllRoles: pageData.value.macro.nationalMedianAllRoles,
-      liveBuckets: adzuna.histogramBuckets.value,
-      totalLiveJobs: adzuna.jobsCount.value || 0,
-      meanLiveSalary: adzuna.meanSalary.value || 0
-    };
 
     const scorers: Record<string, (ctx: EngineContext) => BenchmarkResult> = {
       UK: calculateUKBenchmarkScore,
@@ -345,10 +390,9 @@ export const useLocationEngine = async (
         matchedLocation.value.toLowerCase() !== location.value.toLowerCase()
       ) {
         if (matchedLocation.value.toLowerCase() === country.value.toLowerCase()) {
-          // Dynamic redirect based on the mode
           navigateTo(
             {
-              path: `/${mode}/${route.params.title}/${route.params.country}`,
+              path: `/salary/${route.params.title}/${route.params.country}`,
               query: route.query,
               state: { ...history.state }
             },
@@ -372,7 +416,7 @@ export const useLocationEngine = async (
   return {
     // State
     pending,
-    adzunaLoading: adzuna.loading,
+    marketLoading: market.loading,
     resolving: marketData.resolving,
     showUserSelection,
     userSalary,
@@ -387,10 +431,10 @@ export const useLocationEngine = async (
     matchedTitle: marketData.matchedTitle,
     matchedLocation,
     marketDataYear,
-    adzunaCategory,
+    industry,
     // Computeds
     hasGovernmentData,
-    hasJobsData: adzuna.hasJobsData,
+    hasJobsData: market.hasJobsData,
     mcaScore,
     diffPercent,
     isUnderpaid,
@@ -398,17 +442,24 @@ export const useLocationEngine = async (
     marketLow,
     marketHigh,
     regionalData,
+    regionalBasis,
+    livePercentiles,
+    liveSampleSize,
+    liveBasis,
+    liveStale,
+    economics,
+    taxRegion,
     jobListings,
     isAdminVerified,
-    histogramBuckets: adzuna.histogramBuckets,
-    histogramRange: adzuna.histogramRange,
-    histogramMaxCount: adzuna.histogramMaxCount,
-    histogramTotalCount: adzuna.histogramTotalCount,
-    meanSalary: adzuna.meanSalary,
-    jobsCount: adzuna.jobsCount,
-    dataProvider: adzuna.dataProvider,
+    histogramBuckets: market.histogramBuckets,
+    histogramRange: market.histogramRange,
+    histogramMaxCount: market.histogramMaxCount,
+    histogramTotalCount: market.histogramTotalCount,
+    meanSalary: market.meanSalary,
+    jobsCount: market.jobsCount,
+    dataProvider: market.dataProvider,
     // Methods
     handleAmbiguitySelect,
-    isUnderpaidAdzuna: adzuna.isUnderpaid
+    isUnderpaidMarket: market.isUnderpaid
   };
 };

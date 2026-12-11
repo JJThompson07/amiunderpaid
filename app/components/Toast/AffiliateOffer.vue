@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { Binoculars, FileText, TrendingUp, X } from 'lucide-vue-next';
+import { Binoculars, FileText, X } from 'lucide-vue-next';
 import type { Component } from 'vue';
 import type { AffiliatePartnerSlug } from '~~/shared/utils/affiliates';
 import { computed } from 'vue';
@@ -82,14 +82,6 @@ defineEmits<{
 
 // presentation stays here rather than in the server-importable offer registry
 const THEMES: Record<AffiliatePartnerSlug, ToastTheme> = {
-  'salary-negotiator': {
-    wrapper: 'bg-white border-salary-negotiator-200',
-    iconBg: 'bg-salary-negotiator-100 border-salary-negotiator-200/50',
-    iconColour: 'text-salary-negotiator-600',
-    badge: 'bg-salary-negotiator-100 text-salary-negotiator-600',
-    cta: 'bg-salary-negotiator-500 hover:bg-salary-negotiator-700',
-    icon: TrendingUp
-  },
   'purple-cv': {
     wrapper: 'bg-white border-purple-cv-200',
     iconBg: 'bg-purple-cv-100 border-purple-cv-200/50',

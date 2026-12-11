@@ -54,7 +54,7 @@ describe('cron/clean-cache', () => {
   it('errors out with 500 if CRON_SECRET is not configured', async () => {
     mockConfig.cronSecret = undefined;
 
-    await expect(cronHandler({} as H3Event)).rejects.toThrow('Cron purge is misconfigured.');
+    await expect(cronHandler({} as H3Event)).rejects.toThrow('Cron job is misconfigured.');
     expect(mockPurgeExpiredCache).not.toHaveBeenCalled();
   });
 

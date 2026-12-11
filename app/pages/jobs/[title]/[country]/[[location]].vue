@@ -40,7 +40,7 @@
     <div v-show="!pending && hasJobsData" class="relative flex flex-col gap-6 px-4 xl:px-0 mt-2">
       <div v-if="hasJobsData" class="flex flex-wrap gap-3 justify-between items-center">
         <NuxtLink
-          :to="`/${$siteBrand === 'benchmarkmyrole' ? 'benchmark' : 'salary'}/${route.params.title}/${route.params.country}${location ? `/${route.params.location}` : ''}`"
+          :to="`/salary/${route.params.title}/${route.params.country}${location ? `/${route.params.location}` : ''}`"
           class="inline-flex items-center gap-2 w-fit px-4 py-2.5 text-sm font-medium text-primary-900 bg-primary-50 border border-primary-200 rounded-xl hover:bg-primary-100 hover:border-primary-300 transition-all duration-300">
           {{ $t('sections.jobs.view-salary-benchmark', { displayTitle }) }}
         </NuxtLink>
@@ -111,46 +111,6 @@
             :url="listing.redirect_url" />
         </div>
       </div>
-
-      <!-- Take Action / Recruiters Grid -->
-      <div v-if="hasRecruiters" class="flex flex-col gap-4 mt-2 w-full">
-        <div class="px-1">
-          <h3 class="text-xl md:text-2xl text-slate-900 font-bold">
-            {{ $t('recruiter.search-results.action-title', 'Take action now') }}
-          </h3>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <AmIRecruiterButton
-            v-for="card in recruiterCards"
-            :key="card.recruiterId"
-            :card="card"
-            :location="location || country"
-            @click="openRecruiterModal" />
-        </div>
-      </div>
-    </div>
-
-    <!-- Recruiter Lead Contact Modal -->
-    <div
-      v-if="showRecruiterModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-      @click.self="showRecruiterModal = false">
-      <div class="w-full max-w-md animate-in zoom-in-95 duration-200">
-        <AmICardLeadContact
-          v-if="selectedRecruiter"
-          :title="selectedRecruiter.title ?? undefined"
-          :content="selectedRecruiter.categoryContent || selectedRecruiter.content || undefined"
-          :brand-bg-colour="selectedRecruiter.brandBgColour"
-          :brand-text-colour="selectedRecruiter.brandTextColour"
-          :logo-url="selectedRecruiter.logoUrl ?? undefined"
-          :agency-name="selectedRecruiter.agencyName ?? undefined"
-          :button-text="selectedRecruiter.buttonText"
-          :location="location || country"
-          :recruiter-id="selectedRecruiter.recruiterId"
-          :searched-role="searchTitle"
-          show-close
-          @close="showRecruiterModal = false" />
-      </div>
     </div>
 
     <ClientOnly>
@@ -160,12 +120,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import type { RecruiterCard } from '~~/shared/utils/types';
+import { countryOrigin } from '~~/shared/utils/hostRouting';
+import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
+import { onMounted } from 'vue';
 
 const route = useRoute();
 const { t } = useI18n();
-const { $siteBrand } = useNuxtApp();
 
 const {
   pending,
@@ -173,67 +133,27 @@ const {
   displayTitle,
   country,
   location,
-  searchTitle,
   sortMode,
   sortedExactListings,
   sortedSimilarListings,
   hasJobsData,
   jobsCount,
-  adzunaCategory,
   dataProvider
 } = await useJobSearchEngine();
 
-// Called here rather than inside useJobSearchEngine: useRecruiterCards() calls
-// useRoute() internally, and calling it after a composable's own internal
-// `await useAsyncData(...)` loses Nuxt's async instance context (only a
-// page/component's top-level <script setup> keeps that across awaits) --
-// mirrors the salary/benchmark pages' established pattern.
-const { recruiterCards } = await useRecruiterCards(
-  location,
-  location,
-  adzunaCategory,
-  country,
-  'jobs'
-);
-
 const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
-// Mirrors the provider-attribution link on the salary/benchmark results pages.
-const providerHref = computed<string>(() => {
-  if (dataProvider.value === 'reed') {
-    return 'https://www.reed.co.uk';
-  }
-  if (dataProvider.value === 'jooble') {
-    return 'https://jooble.org';
-  }
-  return t(`sections.jobs.href.${country.value.toLowerCase()}`);
-});
-
-const providerAttribution = computed<string>(() => {
-  if (dataProvider.value === 'reed') {
-    return t('sections.jobs.by-reed');
-  }
-  if (dataProvider.value === 'jooble') {
-    return t('sections.jobs.by-jooble');
-  }
-  return t('sections.jobs.by-adzuna');
-});
+// Mirrors the provider-attribution link on the salary results page.
+const providerHref = computed<string>(() => PROVIDER_ATTRIBUTION[dataProvider.value].href);
+const providerAttribution = computed<string>(() =>
+  t(PROVIDER_ATTRIBUTION[dataProvider.value].labelKey)
+);
 
 const sortOptions = computed(() => [
   { label: t('sections.jobs.sort.relevance'), value: 'relevance' },
   { label: t('sections.jobs.sort.salary_max'), value: 'salary_max' },
   { label: t('sections.jobs.sort.salary_min'), value: 'salary_min' }
 ]);
-
-const hasRecruiters = computed(() => recruiterCards.value && recruiterCards.value.length > 0);
-
-const showRecruiterModal = ref(false);
-const selectedRecruiter = ref<RecruiterCard | null>(null);
-
-const openRecruiterModal = (card: RecruiterCard): void => {
-  selectedRecruiter.value = card;
-  showRecruiterModal.value = true;
-};
 
 onMounted(() => {
   const { sort, ...remainingQuery } = route.query;
@@ -243,7 +163,9 @@ onMounted(() => {
 });
 
 // ** SEO **
-const url = useRequestURL();
+// Absolute URLs come from the route's country, not the request host: ISR renders are host-blind
+// (they baked `http://localhost` into cached og:image/JSON-LD before this)
+const siteOrigin = countryOrigin(String(route.params.country), import.meta.dev);
 
 useSeoMeta({
   title: () => {
@@ -266,7 +188,7 @@ useSeoMeta({
     const locStr = location.value || country.value;
     return t('meta.jobs.ogDescription', { displayTitle: displayTitle.value, locStr });
   },
-  ogImage: `${url.origin}/${$siteBrand}-og.png`,
+  ogImage: `${siteOrigin}/amiunderpaid-og.png`,
   twitterCard: 'summary',
   robots: () =>
     !pending.value && !loading.value && !hasJobsData.value ? 'noindex' : 'index, follow'
@@ -281,18 +203,18 @@ useHead({
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
           itemListElement: [
-            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: url.origin },
+            { '@type': 'ListItem', position: 1, name: t('navbar.home'), item: siteOrigin },
             {
               '@type': 'ListItem',
               position: 2,
               name: t('navbar.jobs'),
-              item: `${url.origin}/jobs`
+              item: `${siteOrigin}/jobs`
             },
             {
               '@type': 'ListItem',
               position: 3,
               name: displayTitle.value,
-              item: `${url.origin}/jobs/${route.params.title}/${route.params.country}`
+              item: `${siteOrigin}/jobs/${route.params.title}/${route.params.country}`
             },
             ...(location.value
               ? [
@@ -300,7 +222,7 @@ useHead({
                     '@type': 'ListItem',
                     position: 4,
                     name: location.value,
-                    item: `${url.origin}${route.path}`
+                    item: `${siteOrigin}${route.path}`
                   }
                 ]
               : [])

@@ -1,43 +1,7 @@
-// Google Analytics opt-out flag: gtag.js reads `window['ga-disable-<GTAG_ID>']`
-// to decide whether to skip tracking for that measurement ID.
-type GtagDisableWindow = Window & Record<`ga-disable-${string}`, boolean>;
-
+// Google Analytics starts only with consent, and navigations are tracked only then (see
+// app/composables/useAnalyticsConsent.ts)
 export default defineNuxtPlugin(() => {
-  const config = useRuntimeConfig();
-  const router = useRouter();
-  const gtagId = config.public.gtagId;
-  const { gtag } = useGtag();
-  const gtagWindow = window as unknown as GtagDisableWindow;
-
-  const isLocalhost =
-    window.location.hostname.includes('localhost') || window.location.hostname === '127.0.0.1';
-
-  if (!isLocalhost) {
-    gtag('set', {
-      site_domain: window.location.hostname,
-      site_market: window.location.hostname.includes('.com') ? 'US' : 'UK'
-    });
-  }
-
-  // Check initial route on load
-  if (isLocalhost || router.currentRoute.value.path.startsWith('/admin')) {
-    gtagWindow[`ga-disable-${gtagId}`] = true;
-  }
-
-  router.beforeEach((to) => {
-    if (isLocalhost || to.path.startsWith('/admin')) {
-      gtagWindow[`ga-disable-${gtagId}`] = true;
-    } else {
-      gtagWindow[`ga-disable-${gtagId}`] = false;
-    }
-  });
-
-  router.afterEach((to) => {
-    if (!isLocalhost && !to.path.startsWith('/admin')) {
-      gtag('event', 'page_nav', {
-        page: to.fullPath,
-        page_title: document.title // Includes the (UK)/(USA) distinction if you added it
-      });
-    }
-  });
+  const { start, trackNavigation } = useAnalyticsConsent();
+  start();
+  trackNavigation(useRouter());
 });

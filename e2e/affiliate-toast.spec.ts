@@ -44,9 +44,6 @@ const mockRoutes = async (page: Page): Promise<void> => {
   await page.route('**/api/engine/micro-baselines**', async (route) => {
     await route.fulfill({ status: 200, json: {} });
   });
-  await page.route('**/api/user/search/recruiter-card**', async (route) => {
-    await route.fulfill({ status: 200, json: { success: true, cards: [] } });
-  });
   await page.route('**/api/user/log-search**', async (route) => {
     await route.fulfill({ status: 200, json: { id: 'mocked-id' } });
   });
@@ -147,7 +144,7 @@ test.describe('Affiliate offer toast', () => {
 
     // seeing the lead card in the grid suppresses the toast for this search
     await page.locator('a[rel="sponsored"]').first().scrollIntoViewIfNeeded();
-    await expect.poll(() => seenImpressions(page)).toContain('salary-negotiator:negotiation-grid');
+    await expect.poll(() => seenImpressions(page)).toContain('cv-library:negotiation-grid');
     await page.clock.fastForward(TOAST_DELAY_MS);
     await expect(offerToast(page)).toHaveCount(0);
 
@@ -181,6 +178,24 @@ test.describe('Affiliate offer toast', () => {
     await page.clock.fastForward(TOAST_DELAY_MS);
     await expect(offerToast(page)).toHaveCount(0);
   });
+
+  // No partner serves the US since The Salary Negotiator's programme ended, so US results
+  // get the email script card alone and no toast (openspec remove-salary-negotiator-affiliate)
+  test('US results show no partner offers and no toast', async ({ page }) => {
+    await answerCookieBanner(page);
+    await navigateClientSide(page, '/salary/software-engineer/usa?compare=35000');
+    await expect(page.locator('h1').first()).toContainText('Software Engineer', {
+      ignoreCase: true
+    });
+
+    const grid = page.locator('div.grid').filter({ hasText: 'Email Template' }).last();
+    await expect(grid).toBeVisible();
+    await expect(grid.locator('a[rel="sponsored"]')).toHaveCount(0);
+    await expect(page.locator('a[rel="sponsored"]')).toHaveCount(0);
+
+    await page.clock.fastForward(TOAST_DELAY_MS);
+    await expect(offerToast(page)).toHaveCount(0);
+  });
 });
 
 test.describe('Negotiation grid card bodies', () => {
@@ -200,10 +215,7 @@ test.describe('Negotiation grid card bodies', () => {
     // the card grid itself (innermost .grid containing the script card), so the negative
     // assertions below cover every card body, not just a header row
     const grid = page.locator('div.grid').filter({ hasText: 'Email Template' }).last();
-    await expect(grid).toContainText('help you bridge the gap');
-    await expect(page.locator('strong.text-salary-negotiator-500')).toHaveText(
-      'The Salary Negotiator'
-    );
+    await expect(grid).toContainText('Register your free CV');
     await expect(page.locator('strong.text-purple-cv-700')).toHaveText('PurpleCV');
     await expect(page.locator('strong.text-cv-library-700')).toHaveText('CV-Library');
 

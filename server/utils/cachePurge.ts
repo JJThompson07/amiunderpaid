@@ -1,3 +1,4 @@
+import { MARKET_DISTRIBUTION_CACHE, MARKET_JOBS_CACHE } from './marketCachePolicy';
 import type { Firestore, Query } from 'firebase-admin/firestore';
 
 export type PurgeOptions = {
@@ -11,13 +12,16 @@ export type PurgeSummary = {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-// Legacy adzuna_jobs_cache/adzuna_distribution_cache docs predate the
-// expiresAt field. Their longest possible TTL (primary-provider cacheDays)
+// Legacy cache docs without an expiresAt field (from the old cache format). Their longest possible TTL (primary-provider cacheDays)
 // was 120 days, so timestamp < now-120d safely captures every legacy entry
 // without needing a compound query.
 const LEGACY_CACHE_TTL_DAYS = 120;
 
 const BATCH_LIMIT = 500;
+
+// An expired doc stays this long: while the Reed quota is exhausted, a search is served its newest
+// cached result even if it has expired (live-market-cascade spec), which needs the doc to exist
+export const STALE_GRACE_DAYS = 30;
 
 const daysAgo = (now: Date, days: number): Date => new Date(now.getTime() - days * MS_PER_DAY);
 
@@ -44,7 +48,7 @@ const deleteAllMatching = async (db: Firestore, query: Query): Promise<number> =
 
 // Purges expired/legacy entries from one market-data cache collection.
 // Two sequential queries rather than one compound OR: modern docs are caught
-// by `expiresAt < now`, and since those are deleted first, the legacy
+// by `expiresAt` older than the stale grace period, and since those are deleted first, the legacy
 // `timestamp < now-120d` pass can never re-match (and thus never
 // double-count) a doc the first pass already removed.
 const purgeCacheCollection = async (
@@ -54,7 +58,10 @@ const purgeCacheCollection = async (
 ): Promise<number> => {
   const collectionRef = db.collection(collectionName);
 
-  const expiredCount = await deleteAllMatching(db, collectionRef.where('expiresAt', '<', now));
+  const expiredCount = await deleteAllMatching(
+    db,
+    collectionRef.where('expiresAt', '<', daysAgo(now, STALE_GRACE_DAYS))
+  );
 
   const legacyCount = await deleteAllMatching(
     db,
@@ -70,8 +77,8 @@ export const purgeExpiredCache = async (
 ): Promise<PurgeSummary> => {
   const now = options.now ?? new Date();
 
-  const deletedJobs = await purgeCacheCollection(db, 'adzuna_jobs_cache', now);
-  const deletedDistributions = await purgeCacheCollection(db, 'adzuna_distribution_cache', now);
+  const deletedJobs = await purgeCacheCollection(db, MARKET_JOBS_CACHE, now);
+  const deletedDistributions = await purgeCacheCollection(db, MARKET_DISTRIBUTION_CACHE, now);
 
   return {
     deletedJobs,

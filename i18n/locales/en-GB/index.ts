@@ -14,13 +14,15 @@ import card from './card.json';
 import email from './email.json';
 import faq from './faq.json';
 import login from './login.json';
-import recruiter from './recruiter.json';
 import mca from './mca.json';
 import account from './account.json';
 import toast from './toast.json';
 import auth from './auth.json';
 import admin from './admin.json';
 import insights from './insights.json';
+import developers from './developers.json';
+import explorer from './explorer.json';
+import livingCosts from './living-costs.json';
 
 export default defineI18nLocale(async () => {
   return {
@@ -40,12 +42,14 @@ export default defineI18nLocale(async () => {
     email,
     faq,
     login,
-    recruiter,
     mca,
     account,
     toast,
     auth,
     admin,
-    insights
+    insights,
+    developers,
+    explorer,
+    'living-costs': livingCosts
   };
 });

@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Error } from 'h3';
 
-type SuggestionsHandler = () => Promise<{
+type SuggestionsHandler = (event?: unknown) => Promise<{
   success: boolean;
   suggestions: Record<string, unknown>[];
 }>;
 
 vi.stubGlobal('defineEventHandler', <T>(fn: T): T => fn);
+const mockVerifyAdmin = vi.fn();
+vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.stubGlobal('createError', (err: Partial<H3Error>) => new Error(err.message));
 
 const mockGet = vi.fn();
@@ -23,6 +25,11 @@ describe('admin suggestions listing endpoint', () => {
     vi.clearAllMocks();
     const mod = await import('../index.get');
     handler = mod.default as unknown as SuggestionsHandler;
+  });
+
+  it('refuses a non-admin itself, without relying on the admin-guard middleware', async () => {
+    mockVerifyAdmin.mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(handler({} as never)).rejects.toThrow('Unauthorized');
   });
 
   it('returns pending suggestions with their document id', async () => {

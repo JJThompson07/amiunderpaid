@@ -1,8 +1,9 @@
 import { getAuth } from 'firebase-admin/auth';
 
 export default defineEventHandler(async (event) => {
-  // This endpoint is protected by server/middleware/admin-guard.ts
-  // Only existing admins (with the claim) can reach this block.
+  // checked here as well as in server/middleware/admin-guard.ts, so this handler never relies
+  // on the middleware alone
+  await verifyAdmin(event);
 
   const body = await readBody(event);
   const uid = body?.uid;

@@ -18,11 +18,9 @@
           </template>
         </i18n-t>
       </p>
-      <NuxtLink v-if="showButton" to="/">
-        <AmIButton title="Try a different search" text-colour="text-white">
-          {{ $t('card.no-data.try-different') }}
-        </AmIButton>
-      </NuxtLink>
+      <AmIButton v-if="showButton" to="/" title="Try a different search" text-colour="text-white">
+        {{ $t('card.no-data.try-different') }}
+      </AmIButton>
     </div>
   </div>
 </template>
