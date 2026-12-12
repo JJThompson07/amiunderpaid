@@ -206,8 +206,8 @@ The user can also skip the upload and fill in the form from scratch.
 
 **Experience band adjustments**
 
-- **Junior (0–3):** projects, volunteering and education count more; achievements count less
-- **Intermediate and Senior (3–10):** weights as above
+- **Junior (under 3):** projects, volunteering and education count more; achievements count less
+- **Intermediate and Senior (3 to under 10):** weights as above
 - **Veteran (10+):** achievements count more; education is not scored
 - Length: about one page is fine for Junior, up to two for everyone else; only clearly excessive length loses points
 
@@ -353,7 +353,7 @@ Each option shows its title, a one-line description and its credit cost.
 - Effective years = years in their current line of work + (years in other work × transfer factor)
 - Current line of work = the SOC group or field of their most recent role (or their target role in Climb the Ladder)
 - Transfer factor per previous role is set by the skills overlap between that role and the current field, from the skills data: unrelated work = 0.1, up to 0.5 for closely related work
-- Bands from effective years: Junior 0–3, Intermediate 3–6, Senior 6–10, Veteran 10+
+- Bands from effective years: Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more
 - Transferable strengths from other work (e.g. team leadership) still count in the CV score and are shown as strengths
 - Example: 1.7 years as a developer plus 8 years in restaurant management at about 0.15 = about 2.9 effective years, so Junior
 
@@ -389,7 +389,7 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 
 **Sign-up promo:** every new user gets 10 free credits when they join, enough for one Make Your Case report, or a mix such as three job advert matches and a Define Your Path. Granted once per verified email, recorded in the credits ledger as a promo grant.
 
-- Prices are set per tool, not per experience band. The only band-based price is the first-job-hunt offer: a one-off pop-up for Junior users (0 to 3 years), e.g. "First job hunt? Your first job advert match is on us." It nudges them from Define Your Path into Climb the Ladder
+- Prices are set per tool, not per experience band. The only band-based price is the first-job-hunt offer: a one-off pop-up for Junior users (under 3 years), e.g. "First job hunt? Your first job advert match is on us." It nudges them from Define Your Path into Climb the Ladder
 - Free: salary search, account, CV upload or manual profile entry, confirm form, CV score, and viewing or comparing saved reports
 - Stripe Checkout; credits added by webhook, with a ledger of purchases and spends
 - Bundles keep Stripe's fixed fee per transaction (roughly 1.5% + 20p for UK cards, check current rates) to a small share
@@ -505,7 +505,7 @@ What users submit builds our own salary and career database, and it's anonymised
 
 ## Open questions
 
-- [ ] Decided: experience bands for routing (Junior 0–3, Intermediate 3–6, Senior 6–10, Veteran 10+), see My Next Move
+- [ ] Decided: experience bands for routing (Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more), see My Next Move
 - [ ] Licence checks for skills data (LMI for All, O\*NET)
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
