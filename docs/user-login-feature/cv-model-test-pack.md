@@ -724,7 +724,7 @@ Requirements: (R) ACCA or CIMA qualified (**hard requirement**); (R) month-end c
 
 ## Match pairings and expected results
 
-Verdicts use the agreed rules: 60% requirements and 40% skills; strong is 80% or more, good is 60 to 79%, stretch is below 60%. Expected verdicts are a guide; the main test is whether each requirement's met, possible or not met matches.
+Verdicts use the agreed rules: 60% requirements and 40% skills; strong is 80% or more, good is 60 to 79%, stretch is below 60%. Expected verdicts are a guide and assume every possible line is answered Yes (the match asks before scoring); the main test is whether each requirement's met, possible or not met matches.
 
 | Pairing          | Expected verdict                                  | Requirement checks                                                                                                                                                                                                                                                                                                    |
 | ---------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
