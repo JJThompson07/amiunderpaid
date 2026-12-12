@@ -306,7 +306,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 - [ ] Run the model test and pick a provider
 - [ ] Done: wording agreed (see Step 1)
 
-`natural` and the regex rules stay for stripping personal details, and as a fallback if the AI API is down.
+Regex rules strip personal details before any AI call, and act as the fallback if the AI API is down.
 
 ## Phase 4: Dashboard
 
