@@ -44,7 +44,7 @@ Customer service, cash handling, teamwork, Microsoft Word
 
 - Roles: Sales Assistant, Bakehouse & Co, Sep 2023 to present (part-time)
 - Volunteering: Charity shop volunteer, Hearts Charity Shop, summer 2023
-- Years of experience: about 3 (part-time) → **Junior**
+- Years of experience: 3.25 calendar years part-time, counted at half: about 1.6 → **Junior**
 - Skills: customer service, cash handling, teamwork, Microsoft Word, training staff, opening and closing
 - Education: BTEC Level 3 Business (Merit); 7 GCSEs incl. English 6, Maths 5
 - Traps: part-time role; skills only in the text (training, opening up) should still be found
@@ -84,7 +84,7 @@ Canva | Google Analytics | Meta Ads Manager | Copywriting | SEO basics | Excel |
 **Answer key**
 
 - Roles: Marketing Assistant, Loop Homewares, Sep 2025 to present; Marketing Intern, Northwind Digital, Jun to Aug 2024; Student Ambassador, University of Manchester, Oct 2023 to Jun 2025 (part-time)
-- Years of experience: about 1.5 (incl. internship) → **Junior**
+- Years of experience: about 1.5 (incl. internship), plus the part-time ambassador role at half times its transfer factor: under 2 → **Junior**
 - Skills: Canva, Google Analytics, Meta Ads Manager, copywriting, SEO, Excel, Shopify, social media campaigns, presenting to groups
 - Education: BA (Hons) Marketing, First Class, 2025
 - Projects: RetroThread Shopify store, £2,400 sales

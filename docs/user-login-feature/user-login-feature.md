@@ -334,7 +334,7 @@ The home screen after login: where they stand, what they've done and what to do 
 - **History:** every report, path and match they've created, reopenable
 - **Metrics:** years of experience, number of skills, score changes over time, salary updates over time
 - **Career timeline:** a small preview of their roles
-- **My Next Move:** entry to the three tools, with the one that suits their experience promoted first. Routing uses effective years of experience (see Experience band calculation below): Junior (0 to 3 years) sees Define Your Path first, Intermediate (3 to 6) sees Climb the Ladder first, and Senior (6 to 10) and Veteran (10+) see Make Your Case first. The seniority band also feeds the negotiation targets and Climb the Ladder matching. All three tools stay available to everyone.
+- **My Next Move:** entry to the three tools, with the one that suits their experience promoted first. Routing uses effective years of experience (see Experience band calculation below): Junior (under 3 years) sees Define Your Path first, Intermediate (3 to under 6) sees Climb the Ladder first, and Senior (6 to under 10) and Veteran (10 or more) see Make Your Case first. The seniority band also feeds the negotiation targets and Climb the Ladder matching. All three tools stay available to everyone.
 - **Nudges:** "Update your salary" yearly or after a job change
 
 ### My Next Move cards
@@ -353,6 +353,7 @@ Each option shows its title, a one-line description and its credit cost.
 - Effective years = years in their current line of work + (years in other work × transfer factor)
 - Current line of work = the SOC group or field of their most recent role (or their target role in Climb the Ladder)
 - Transfer factor per previous role is set by the skills overlap between that role and the current field, from the skills data: unrelated work = 0.1, up to 0.5 for closely related work
+- Part-time roles count at half: each year part-time adds 0.5 years before the transfer factor. Time already covered by another role (e.g. part-time freelancing alongside a full-time job) isn't counted twice. The confirm form shows the result so the user can correct it.
 - Bands from effective years: Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more
 - Transferable strengths from other work (e.g. team leadership) still count in the CV score and are shown as strengths
 - Example: 1.7 years as a developer plus 8 years in restaurant management at about 0.15 = about 2.9 effective years, so Junior
