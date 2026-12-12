@@ -14,6 +14,7 @@ These settle how the feature fits the live site. They override anything below th
 4. **The result page is cached.** `/salary/**` pages are ISR-cached and blind to the host, the query string and who is signed in (CODE_STANDARDS §2). The "Now what?" call to action renders the same for everyone in the server HTML; anything that depends on being signed in renders only after hydration, inside `<ClientOnly>`.
 5. **This spec supersedes the earlier negotiation doc.** Phase 7 below is the source of truth for Make Your Case. The earlier doc's pricing (pay-as-you-go or subscription) and API data flow are replaced by the credits system and decision 1.
 6. **AI depth.** Every AI step offers a choice of depth (a cheaper or a stronger model). See AI depth under Core engine.
+7. **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, LMI for All skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (`shared/utils/hostRouting.ts`), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
 
 ## Build order
 
@@ -21,7 +22,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
 
 1. **Phase 1: Login and accounts**
    1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing
-   2. 1b: Profile (salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
+   2. 1b: Profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
 2. **Phase 2: CV upload and reading**
    1. 2a: Upload (Word, PDF), text extraction, personal details stripping, employer placeholders, user notice
    2. 2b: AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b). _Blocked by: model test_
