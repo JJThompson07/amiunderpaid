@@ -25,7 +25,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    2. 1b: Profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
 2. **Phase 2: CV upload and reading**
    1. 2a: Upload (Word, PDF), text extraction, personal details stripping, employer placeholders, user notice
-   2. 2b: AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b). _Blocked by: model test_
+   2. 2b: AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_
    3. 2c: Skills data import: O\*NET / LMI for All skills mapped to SOC, essential vs desirable. _Blocked by: licence check_
 3. **Phase 3: Confirm form and free CV score**
    1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option
@@ -139,7 +139,7 @@ Every user gets one free, broad overview after their profile is built, whether b
 ### CV versions
 
 - Users can keep revising their profile, and each confirmed version is saved so they can compare scores over time.
-- Store structured data only, never files: a few KB per version in Firestore, as numbered versions under the user. Keep the last 10.
+- Store structured data only, never files: a few KB per version in Firestore, as numbered versions under the user's consumer profile (never the `users` collection, Platform decision 3). Keep the last 10.
 - Manual edits are free. Only an AI re-read of a new CV file costs 1 credit (at Base depth).
 
 ### Lessons from the first real CV test (CV 20, 3 Dec 2026)
