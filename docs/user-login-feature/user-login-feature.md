@@ -21,7 +21,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
 
 1. **Phase 1: Login and accounts**
    1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing
-   2. 1b: Profile (salary, title normalised to SOC, location), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
+   2. 1b: Profile (salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
 2. **Phase 2: CV upload and reading**
    1. 2a: Upload (Word, PDF), text extraction, personal details stripping, employer placeholders, user notice
    2. 2b: AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b). _Blocked by: model test_
@@ -125,7 +125,7 @@ From the first screen, users choose between uploading a CV and entering their de
 - **Enter manually** (a clear link right beside the upload, never hidden): opens the same confirm form, empty. It has the same sections: experience (add multiple roles with achievements), skills pills, education, certifications, profile summary, projects or volunteering, and languages.
 - **Equal treatment.** A manual profile gets the same CV score, experience band, routing and access to all three tools as an uploaded one. No feature requires a CV file.
 - **Switch any time.** A manual user can upload a CV later to pre-fill or update their profile, and an upload user can edit everything by hand.
-- **No AI step for manual entry.** Nothing is sent to the AI provider, so the AI consent tickbox only appears on the upload route.
+- **No AI step for manual entry.** Nothing is sent to the AI provider, so the AI consent tickbox only appears on the upload route. The optional pay-data tickbox appears on both routes.
 
 ### Free CV overview
 
@@ -240,7 +240,7 @@ Optional tickbox, unticked by default:
 
 > Add my anonymised data to help others check their pay.
 
-Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings.
+Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Nothing a user submits is kept for the shared database unless it's ticked.
 
 The full privacy policy should still be checked by someone qualified.
 
