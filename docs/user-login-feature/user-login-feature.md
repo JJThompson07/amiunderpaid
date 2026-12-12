@@ -168,7 +168,7 @@ A dry run on Josh's own CV against the six test adverts surfaced these rules. Th
 We strip personal details with rules, then an AI API reads the anonymised CV into structured data. We keep only that data and delete the file.
 
 - Accept Word (.docx) and PDF only
-- Extract text: mammoth for Word, pdf.js or pdf-parse for PDF
+- Extract text: mammoth for Word, pdf.js (`pdfjs-dist`) for PDF, using each text item's x/y position so two-column layouts are read column by column
 - Strip personal details before anything leaves our server (see Core engine)
 - The AI reads the anonymised text into a fixed format: roles, dates, responsibilities, achievements, skills, education, certifications, projects and languages
 - Employer placeholders are swapped back for the real names after the AI returns
@@ -373,16 +373,16 @@ One credit system covers all three tools. No lifetime plan for now. Credits are 
 
 Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI step, at prices set after the model test (see AI depth).
 
-| What                                                                               | Credits (Base depth)                                                     |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Free CV overview: first read, "we see you as" summary, CV score (upload or manual) | Free, once, at any depth                                                 |
-| AI re-read of an updated CV                                                        | 1                                                                        |
-| Manual edits and saved CV versions                                                 | Free                                                                     |
-| Define Your Path                                                                   | 1                                                                        |
-| Climb the Ladder: match against a job title                                        | 1                                                                        |
-| Climb the Ladder: match against a pasted job advert (AI read)                      | 3                                                                        |
-| Make Your Case                                                                     | 10                                                                       |
-| First-job-hunt offer (Junior band, once per user)                                  | Free: their first Climb the Ladder job advert match (normally 3 credits) |
+| What                                                                              | Credits (Base depth)                                                                   |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Free CV overview: first AI read (upload), "we see you as" summary, first CV score | First AI read free, once, at any depth; manual entry and score updates are always free |
+| AI re-read of an updated CV                                                       | 1                                                                                      |
+| Manual edits and saved CV versions                                                | Free                                                                                   |
+| Define Your Path                                                                  | 1                                                                                      |
+| Climb the Ladder: match against a job title                                       | 1                                                                                      |
+| Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                      |
+| Make Your Case                                                                    | 10                                                                                     |
+| First-job-hunt offer (Junior band, once per user)                                 | Free: their first Climb the Ladder job advert match (normally 3 credits)               |
 
 Climb the Ladder is priced per item, so users can mix and match: 10 credits gets three adverts and one title, or ten titles. Everything stays in whole credits.
 
