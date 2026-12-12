@@ -149,7 +149,7 @@ NVQ Level 3 Health and Social Care, Care Certificate, Safe Administration of Med
 **Answer key**
 
 - Roles: Senior Care Assistant, Oakview Care Home, Mar 2023 to present; Care Assistant, Oakview Care Home, Jan 2021 to Feb 2023; Kitchen Assistant, Sunny Days Nursery, 2018 to 2020
-- Years of experience: about 8.5 → **Senior** (about 6 in care)
+- Years of experience: about 8.5 in total, about 6 in care; effective years about 6.3 (kitchen work at a transfer factor of about 0.1 to 0.15) → **Senior**
 - Skills: team leadership, medication administration, care planning, personal care, dementia care, meal preparation, record keeping
 - Certifications: NVQ Level 3 Health and Social Care, Care Certificate, Safe Administration of Medication, First Aid at Work
 - Education: none listed (should prompt a question, not a penalty)
@@ -730,10 +730,10 @@ Verdicts use the agreed rules: 60% requirements and 40% skills; strong is 80% or
 | ---------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CV 2 × Advert A  | Strong (borderline Good)        | Degree met; 1+ year campaigns **possible** (about 1.5 years incl. internship); Meta Ads met; Google Analytics met; copywriting met; SEO, Canva and e-commerce all met |
 | CV 1 × Advert A  | Stretch                         | Degree not met; campaigns not met; Meta Ads not met; Analytics not met; copywriting not met                                                                           |
-| CV 11 × Advert B | Strong                          | All required met; Python met; energy sector met                                                                                                                       |
+| CV 11 × Advert B | Strong, plus step-down note     | All required met; Python met; energy sector met                                                                                                                       |
 | CV 6 × Advert B  | Stretch                         | SQL not met; Power BI/Tableau not met; analyst years not met; stakeholder comms **possible**; numerate subject **possible** (A Level Maths, no degree)                |
 | CV 5 × Advert B  | Stretch                         | SQL met; BI tool not met; 2+ years analyst not met                                                                                                                    |
-| CV 12 × Advert C | Strong                          | All required met; telecoms met; workforce planning met                                                                                                                |
+| CV 12 × Advert C | Strong, plus step-down note     | All required met; telecoms met; workforce planning met                                                                                                                |
 | CV 17 × Advert C | Good                            | Team leading met; contact centre **not met**; KPIs met; coaching **possible** (toolbox talks)                                                                         |
 | CV 15 × Advert D | Strong                          | All required and desirable met                                                                                                                                        |
 | CV 5 × Advert D  | Stretch, plus seniority warning | TypeScript met; 5+ years not met (in tech); AWS not met; system design not met; mentoring **possible** (managed staff)                                                |

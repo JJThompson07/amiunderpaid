@@ -30,7 +30,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option
    2. 3b: CV score engine and results screen with reasons and tips (needs 2c)
 4. **Phase 4: Dashboard**
-   1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing
+   1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder
    2. 4b: History, metrics, timeline preview, salary update nudges
 5. **Phase 5: Credits and reports framework**
    1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, first-job-hunt offer, 10 free sign-up credits. _Blocked by: Josh opening the Stripe account_
@@ -139,7 +139,7 @@ Every user gets one free, broad overview after their profile is built, whether b
 
 - Users can keep revising their profile, and each confirmed version is saved so they can compare scores over time.
 - Store structured data only, never files: a few KB per version in Firestore, as numbered versions under the user. Keep the last 10.
-- Manual edits are free. Only an AI re-read of a new CV file costs 1 credit.
+- Manual edits are free. Only an AI re-read of a new CV file costs 1 credit (at Base depth).
 
 ### Lessons from the first real CV test (CV 20, 3 Dec 2026)
 
@@ -336,17 +336,18 @@ The home screen after login: where they stand, what they've done and what to do 
 - **Career timeline:** a small preview of their roles
 - **My Next Move:** entry to the three tools, with the one that suits their experience promoted first. Routing uses effective years of experience (see Experience band calculation below): Junior (under 3 years) sees Define Your Path first, Intermediate (3 to under 6) sees Climb the Ladder first, and Senior (6 to under 10) and Veteran (10 or more) see Make Your Case first. The seniority band also feeds the negotiation targets and Climb the Ladder matching. All three tools stay available to everyone.
 - **Nudges:** "Update your salary" yearly or after a job change
+- **Matched jobs placeholder:** space for a future "Show me jobs that match" opt-in (see Related: matched jobs); nothing behind it in this build
 
 ### My Next Move cards
 
 Each option shows its title, a one-line description and its credit cost.
 
-| Card             | Description                                                                                                                      | Credits                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| Your CV          | Upload or fill in your CV, see how we read you, and get your free CV score with tips.                                            | Free (1 for an AI re-read)    |
-| Define Your Path | Find the careers your skills and interests point to, and the steps to get there.                                                 | 1                             |
-| Climb the Ladder | See how well you fit a job, internal or elsewhere: your strengths, your gaps and what to brush up on.                            | 1 per job title, 3 per advert |
-| Make Your Case   | Prepare for the big conversation: a pay rise, promotion, interview, review or job offer, with your figures, scripts and replies. | 10                            |
+| Card             | Description                                                                                                                      | Credits                                  |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Your CV          | Upload or fill in your CV, see how we read you, and get your free CV score with tips.                                            | Free (1 for an AI re-read at Base depth) |
+| Define Your Path | Find the careers your skills and interests point to, and the steps to get there.                                                 | 1                                        |
+| Climb the Ladder | See how well you fit a job, internal or elsewhere: your strengths, your gaps and what to brush up on.                            | 1 per job title, 3 per advert            |
+| Make Your Case   | Prepare for the big conversation: a pay rise, promotion, interview, review or job offer, with your figures, scripts and replies. | 10                                       |
 
 **Experience band calculation**
 
