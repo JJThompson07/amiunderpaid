@@ -286,7 +286,7 @@ The full privacy policy should still be checked by someone qualified.
 
 ### Model choice
 
-Pick the model by testing, not reputation. Take 20 real CVs with personal details stripped, plus a few job ads, and run them through the cheap tier of each candidate. Compare extraction accuracy, match accuracy and cost per CV.
+Pick the model by testing, not reputation. Run the [CV model test pack](cv-model-test-pack.md) (19 fake CVs plus Josh's real CV, with personal details stripped, and the 6 job adverts) through every candidate tier of each provider, not just the cheapest. Compare extraction accuracy, match accuracy, consistency across reruns, and cost per CV and per match (see Hard stop before 2b).
 
 Candidates (check current names and pricing at test time): OpenAI GPT 5.6 tiers (Josh has named Luna, Terra and Solar), Google Gemini (Neon, Hydrogen, Carbon), and Anthropic's Claude tiers. Leaning towards OpenAI. The winning provider supplies all three depths (see AI depth and Hard stop before 2b).
 
