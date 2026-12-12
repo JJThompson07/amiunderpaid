@@ -14,7 +14,7 @@ These settle how the feature fits the live site. They override anything below th
 4. **The result page is cached.** `/salary/**` pages are ISR-cached and blind to the host, the query string and who is signed in (CODE_STANDARDS §2). The "Now what?" call to action renders the same for everyone in the server HTML; anything that depends on being signed in renders only after hydration, inside `<ClientOnly>`.
 5. **This spec supersedes the earlier negotiation doc.** Phase 7 below is the source of truth for Make Your Case. The earlier doc's pricing (pay-as-you-go or subscription) and API data flow are replaced by the credits system and decision 1.
 6. **AI depth.** Every AI step offers a choice of depth (a cheaper or a stronger model). See AI depth under Core engine.
-7. **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, LMI for All skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (`shared/utils/hostRouting.ts`), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
+7. **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, LMI for All skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (1a adds the rule to `shared/utils/hostRouting.ts`, which today redirects only `/explorer` on that host), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
 
 ## Build order
 
@@ -148,7 +148,7 @@ A dry run on Josh's own CV against the six test adverts surfaced these rules. Th
 
 **Reading and stripping**
 
-- **Strip whole links.** Remove every URL, not just the name: profile handles often contain the person's name.
+- **Strip whole links.** Remove every URL, including ones without `https://` (`linkedin.com/in/…`, `github.com/…`, a bare personal domain), not just the name: profile handles often contain the person's name.
 - **Use layout-aware PDF extraction.** Two-column CVs mix sidebar text into the experience. Extract with positions (pdf.js text items with x/y) and read each column separately, or detect the sidebar by its x position, before anything goes to the AI.
 - **Carry employers across page breaks.** A role with no employer heading inherits the employer above it.
 - **Keep empty roles.** A role with only a title and dates still counts towards the timeline, and the confirm form asks the user to add a line about it.
@@ -320,7 +320,7 @@ What to carry over:
 
 - **"Here's how we see you" banner:** one-line summary (title and experience band), "Yes, that's me" and "Edit my profile" buttons, and three headline numbers (CV score, effective years, skills count).
 - **Experience timeline:** each role with dates, employer and a short achievement summary. Inline tips sit on the specific role they're about (e.g. "add a figure to show your impact here"), and empty roles are greyed with a prompt.
-- **Skills as grouped pills** with a key: filled = shown in a role, outlined = listed only.
+- **Skills as grouped pills** with a key: filled = shown in a role or project, outlined = listed only.
 - **Education, projects, certifications and languages** as small cards, with "add" prompts where something is missing (grade, project links).
 - **CV score card:** total out of 100, a bar per area (achievements, skills, completeness, timeline, readability) and the top three tips.
 - **Quick questions card:** highlighted, with the open questions from the read (gaps, empty roles) and an "Answer now" button. Josh especially likes this and the tips.
@@ -514,6 +514,10 @@ What users submit builds our own salary and career database, and it's anonymised
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
 - [ ] Credit prices for Deeper and Deepest (after the model test)
+- [ ] 2a, employer placeholders: how employers are found before any AI call (prose-only roles, one-line career summaries and two-column layouts defeat simple rules), and whether the user confirms the list alongside the name check on upload
+- [ ] 2a, name replacement: send a fixed neutral token (e.g. `[Candidate]`) to the AI rather than the display name, in case a user picks their real name as it; match whole words only, full name first, then parts, with a guard so a name part that's also a common word (Ward, Mark, Black) isn't replaced in "surgical ward" or "CSCS Black Card"
+- [ ] 8b/8c, seniority: how an advert is given a band, the band gap that turns a note into a warning, and one set of labels (the test pack uses step-down note, seniority note, seniority warning and overqualified note)
+- [ ] 5b: whether the Junior first-job-hunt offer (a free first job advert match) runs at any depth, like the free first CV read, or Base only
 - [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b and 5a) how the 10 sign-up credits, the free first CV read and the Junior first-job-hunt offer stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
 
 Decided: no lifetime plan; one credit system across all three tools at £5 for 30 and £10 for 100, with set credit costs per tool (see Phase 5); negotiation and the other tools use credits rather than their own models; CV score is free; CVs accepted as Word or PDF. Decided 11 Dec 2026: the seven Platform decisions at the top (user data collected now and kept out of the API; own Stripe account; one login with separate data; cached result page; this spec supersedes the negotiation doc; AI depth with a default in settings and a choice each time, the first CV read free once at any depth; UK only at launch, with a `country` field on the profile for US later).
