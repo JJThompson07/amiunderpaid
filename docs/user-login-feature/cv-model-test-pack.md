@@ -186,7 +186,7 @@ JavaScript, TypeScript, React, Node.js, SQL, PostgreSQL, Git, team leadership, r
 
 - Roles: Junior Web Developer, Pixelworks Studio, Apr 2025 to present; Assistant Restaurant Manager, The Lanes Bistro, 2016 to 2024
 - Training: CodeForge bootcamp, Sep 2024 to Mar 2025
-- Years of experience: about 10 in total**, about 1.7 in tech; effective years about 2.9 (transfer factor about 0.15) → Junior**
+- Years of experience: **about 10 in total**, about 1.7 in tech; **effective years about 2.9 (transfer factor about 0.15) → Junior**
 - Skills: JavaScript, TypeScript, React, Node.js, SQL, PostgreSQL, Git, team leadership, rota planning, stock control
 - Traps: GitHub URL to strip; **band must use effective years (current field weighted most), not total years; team leadership should show as a transferable strength**
 

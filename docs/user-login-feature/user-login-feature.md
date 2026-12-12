@@ -490,7 +490,7 @@ For promotion where they are, or a move somewhere new.
 
 ## Related: matched jobs
 
-Matched jobs and employer login are a separate feature, built later. See [recruiter-login-feature](https://claude.ai/artifact/1MXexgawzXBywTknNzNn3n). Employers will be their own account type with their own data, under the same one-login rule (Platform decision 3). The only part in this build is space on the dashboard for a future "Show me jobs that match" opt-in.
+Matched jobs and employer login are a separate feature, built later. See [recruiter-login-feature](https://claude.ai/artifact/1MXexgawzXBywTknNzNn3n) (if the link can't be opened from the repo, ask Josh to export it and add it to `docs/`). Employers will be their own account type with their own data, under the same one-login rule (Platform decision 3). The only part in this build is space on the dashboard for a future "Show me jobs that match" opt-in.
 
 ## Data and privacy
 
@@ -510,5 +510,6 @@ What users submit builds our own salary and career database, and it's anonymised
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
 - [ ] Credit prices for Deeper and Deepest (after the model test)
+- [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b and 5a) how the 10 sign-up credits and the free first CV read stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
 
 Decided: no lifetime plan; one credit system across all three tools at £5 for 30 and £10 for 100, with set credit costs per tool (see Phase 5); negotiation and the other tools use credits rather than their own models; CV score is free; CVs accepted as Word or PDF. Decided 11 Dec 2026: the six Platform decisions at the top (user data collected now and kept out of the API; own Stripe account; one login with separate data; cached result page; this spec supersedes the negotiation doc; AI depth with a default in settings and a choice each time, the first CV read free once at any depth).
