@@ -91,7 +91,7 @@ When 2a is merged, **stop**. Do not pick a model, and do not write 2b against an
 - [ ] Open the Am I Underpaid Stripe account (blocks 5a; Platform decision 2)
 - [ ] Licence check for O\*NET and LMI for All (blocks 2c)
 - [ ] Review and approve the agent's drafted negotiation scripts and variants (blocks 7c)
-- [ ] Done: user-facing wording agreed (see Core engine, Step 1)
+- [x] Done: user-facing wording agreed (see Core engine, Step 1)
 - [ ] First affiliate partners (blocks 6e)
 
 ## User journey
@@ -305,7 +305,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 ### Needs Josh's input
 
 - [ ] Run the model test and pick a provider
-- [ ] Done: wording agreed (see Step 1)
+- [x] Done: wording agreed (see Step 1)
 
 Regex rules strip personal details before any AI call, and act as the fallback if the AI API is down.
 
@@ -508,7 +508,7 @@ What users submit builds our own salary and career database, and it's anonymised
 
 ## Open questions
 
-- [ ] Decided: experience bands for routing (Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more), see My Next Move
+- [x] Decided: experience bands for routing (Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more), see My Next Move
 - [ ] Licence checks for skills data (LMI for All, O\*NET)
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
