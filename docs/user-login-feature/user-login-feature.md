@@ -223,7 +223,7 @@ The CV interpreter and job match rater are the heart of the logged-in platform. 
 ### Step 1: Strip personal details (before any AI call)
 
 - Regex removes emails, phone numbers, postcodes, addresses and links
-- Users choose a display name (username) at sign-up, and the site never asks for their real name. The real name is found in the CV itself: the top-of-CV name line, plus a check on upload ("We found 'Joshua Thompson' at the top of your CV. We'll replace it with your display name") that the user can correct. Before proposing the name, 2a takes off anything after a title separator with spaces around it (`-`, `—`, `|`, so a hyphenated name like Anne-Marie stays whole) and any post-nominal credentials (e.g. BSc, PGCE, QTS, ACA, MCIOB, RN), so `Daniel Hughes BSc PGCE QTS` proposes "Daniel Hughes" and `Tom Fletcher - Junior Web Developer` proposes "Tom Fletcher": otherwise replacing the name's parts would also wipe those qualifications and job titles from the CV (test pack CVs 5, 7, 8, 10, 16 and 18). That name, and its parts, are then replaced with the display name wherever they appear, before the AI step and in everything stored. Users can add their real name later, only if they want it on PDFs or exports.
+- Users choose a display name (username) at sign-up, and the site never asks for their real name. The real name is found in the CV itself: the top-of-CV name line, plus a check on upload ("We found 'Joshua Thompson' at the top of your CV. We'll replace it with your display name") that the user can correct. Before proposing the name, 2a takes off anything after a title separator with spaces around it (`-`, `—`, `|`, so a hyphenated name like Anne-Marie stays whole) and anything after a gap of three or more spaces (raw text from a two-column layout can put a sidebar heading on the name line, e.g. `MEI LIN    CONTACT`), and any post-nominal credentials (e.g. BSc, PGCE, QTS, ACA, MCIOB, RN), so `Daniel Hughes BSc PGCE QTS` proposes "Daniel Hughes" and `Tom Fletcher - Junior Web Developer` proposes "Tom Fletcher": otherwise replacing the name's parts would also wipe those qualifications and job titles from the CV (test pack CVs 5, 7, 8, 10, 16 and 18). That name, and its parts, are then replaced with the display name wherever they appear, before the AI step and in everything stored. Users can add their real name later, only if they want it on PDFs or exports.
 - Employer names are swapped for placeholders ("Employer 1") and restored after the AI returns
 - Users are told clearly, at upload, what is removed and that the anonymised text is processed by an AI provider
 
@@ -281,7 +281,7 @@ The full privacy policy should still be checked by someone qualified.
 
 ### Step 4: Show the evidence
 
-- Each requirement is shown as met, possible or not met, with the CV line it was matched to, e.g. "Stakeholder management: matched to 'ran weekly updates with directors'"
+- Each requirement is shown as met or not met, with the CV line it was matched to (lines settled by a quick question are labelled "You confirmed this" or "Unanswered"), e.g. "Stakeholder management: matched to 'ran weekly updates with directors'"
 - The user can confirm, reject or point to a better line
 - Corrections are logged to measure accuracy and improve the prompt
 
