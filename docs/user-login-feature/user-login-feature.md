@@ -20,7 +20,7 @@ These settle how the feature fits the live site. They override anything below th
 Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted.
 
 1. **Phase 1: Login and accounts**
-   1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3)
+   1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing
    2. 1b: Profile (salary, title normalised to SOC, location), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
 2. **Phase 2: CV upload and reading**
    1. 2a: Upload (Word, PDF), text extraction, personal details stripping, employer placeholders, user notice
