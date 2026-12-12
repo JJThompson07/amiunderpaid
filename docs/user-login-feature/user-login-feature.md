@@ -260,7 +260,7 @@ The full privacy policy should still be checked by someone qualified.
 - The role's skills come from O\*NET or LMI for All for its SOC code, marked essential or desirable
 - Essential skills count double; desirable count once
 - Evidence weight: only listed as a pill = 0.5; used in a role or project = 1.0; used in one of the last two roles = 1.2
-- Skills score = weighted skills held divided by the maximum possible
+- Skills score = weighted skills held divided by the maximum possible at an evidence weight of 1.0, capped at 100%: the 1.2 recency weight is a bonus that can make up for pill-only skills, never a score above 100%
 
 **Requirements match**
 
