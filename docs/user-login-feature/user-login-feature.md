@@ -1,0 +1,514 @@
+# user-login-feature
+
+Dec 2, 2026 · @Josh
+
+Users log in to Am I Underpaid, upload their CV and get a free CV score. From their dashboard they spend credits on three tools in **My Next Move**: Define Your Path, Make Your Case and Climb the Ladder. The tools read their pay figures from the Benchmark My Role data (official ONS data); users' own submissions don't flow back into it yet (see Data and privacy). This doc is the build spec: build the phases in order, and each one ships on its own.
+
+## Platform decisions (11 Dec 2026)
+
+These settle how the feature fits the live site. They override anything below that reads differently.
+
+1. **User pay data: collect now, API later.** Users' submitted salaries, titles and career paths are collected (with consent) and stored anonymised, but they are not shown on the website or served by the Benchmark My Role API yet. The live API promises official government data only, and that stays true. Blending user data with ONS figures gets its own OpenSpec change later, which also updates the API wording, the OpenAPI document and the privacy policy.
+2. **Stripe: amiunderpaid gets its own account.** The existing Stripe account belongs to Benchmark My Role. Credits are sold through a new Am I Underpaid Stripe account with its own webhook endpoint and signing secret (a new route, not the existing `/api/stripe/webhook`) and its own keys, all in private `runtimeConfig`. Josh opens the account before 5a starts.
+3. **One login, separate data.** One Firebase Auth user per email across both sites; each site keeps its own session. Am I Underpaid account data lives in its own new Firestore collection(s), never in `users` (admin roles and retired recruiter fields) or `api_accounts` (Benchmark My Role developers). Deleting an Am I Underpaid account removes all its consumer data, and removes the Firebase login itself only when no developer account or admin role is attached to it.
+4. **The result page is cached.** `/salary/**` pages are ISR-cached and blind to the host, the query string and who is signed in (CODE_STANDARDS §2). The "Now what?" call to action renders the same for everyone in the server HTML; anything that depends on being signed in renders only after hydration, inside `<ClientOnly>`.
+5. **This spec supersedes the earlier negotiation doc.** Phase 7 below is the source of truth for Make Your Case. The earlier doc's pricing (pay-as-you-go or subscription) and API data flow are replaced by the credits system and decision 1.
+6. **AI depth.** Every AI step offers a choice of depth (a cheaper or a stronger model). See AI depth under Core engine.
+
+## Build order
+
+Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted.
+
+1. **Phase 1: Login and accounts**
+   1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3)
+   2. 1b: Profile (salary, title normalised to SOC, location), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
+2. **Phase 2: CV upload and reading**
+   1. 2a: Upload (Word, PDF), text extraction, personal details stripping, employer placeholders, user notice
+   2. 2b: AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b). _Blocked by: model test_
+   3. 2c: Skills data import: O\*NET / LMI for All skills mapped to SOC, essential vs desirable. _Blocked by: licence check_
+3. **Phase 3: Confirm form and free CV score**
+   1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option
+   2. 3b: CV score engine and results screen with reasons and tips (needs 2c)
+4. **Phase 4: Dashboard**
+   1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing
+   2. 4b: History, metrics, timeline preview, salary update nudges
+5. **Phase 5: Credits and reports framework**
+   1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, first-job-hunt offer, 10 free sign-up credits. _Blocked by: Josh opening the Stripe account_
+   2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings. _Blocked by: depth prices approved with the model choice_
+   3. 5c: Shared report framework: stored reports, PDF export, share image, history entries (used by Phases 6 to 8)
+6. **Phase 6: Define Your Path**
+   1. 6a: Career graph: SOC roles linked by shared skills (needs 2c)
+   2. 6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
+   3. 6c: Interactive web visual
+   4. 6d: Save and compare paths
+   5. 6e: Affiliate course slots. _Blocked by: first affiliate partners_
+7. **Phase 7: Make Your Case**
+   1. 7a: Questionnaire
+   2. 7b: Figures engine: target, range, walk-away, tone opening point
+   3. 7c: Tactics library content and rule selection. _Blocked by: agent drafts the base scripts and variants from this structure, then Josh reviews and approves them_
+   4. 7d: AI personalisation, figure check, regenerate with Softer or Bolder tone
+8. **Phase 8: Climb the Ladder**
+   1. 8a: Target role input: search SOC title or paste an advert
+   2. 8b: Job advert reading into required and desirable requirement lines
+   3. 8c: Match rater: skills match, requirements match, blend, verdict, certification cap, seniority check
+   4. 8d: Evidence screen with confirm, reject or swap line, and correction logging
+   5. 8e: Promotion questions and link to Make Your Case
+
+## For the agent
+
+- This doc is the source of truth. If something here is unclear, ask; don't fill the gap with a guess.
+- One OpenSpec proposal per sub-phase, in the order above. Antigravity writes the proposal, Claude reviews and implements, and the PR is reviewed before merge.
+- Never invent content that needs Josh: tactics scripts, skills weightings, wording users see about AI and personal data. Leave a clearly marked placeholder and flag it.
+- Sub-phases marked _Blocked by_ wait until that item is done.
+- Data and privacy rules apply to every sub-phase.
+
+### Hard stop before 2b: choose the AI model
+
+When 2a is merged, **stop**. Do not pick a model, and do not write 2b against any provider. Instead:
+
+1. **Tell Josh** that 2b is next and the model must be chosen first.
+2. **Build a small test harness** (a script outside the app) that:
+   - loads the CVs and job adverts from the [CV model test pack](cv-model-test-pack.md), plus Josh's own CV if he provides it
+   - runs them through the 2a stripping step first, so only anonymised text is sent
+   - sends each CV to every candidate model with the same prompt, the same output schema (the Phase 3 CV schema) and zero temperature
+   - runs each CV three times per model to check consistency
+   - runs the match pairings from the test pack (requirement verdicts: met, possible, not met)
+   - records tokens, cost and response time per call
+3. **Ask Josh for the API keys** and the exact candidate model names. Current shortlist: OpenAI GPT 5.6 tiers (Josh has named Luna, Terra and Solar; an earlier draft said Luna, Astra, Terra), Google Gemini (Neon, Hydrogen, Carbon), and Anthropic's cheapest current Claude model plus its stronger tiers. Confirm the exact names and pricing at the time; don't assume any.
+4. **Score every model against the answer keys:**
+   - field accuracy: roles, dates, years, band, skills, certifications, education
+   - requirement agreement with the expected match results
+   - consistency: identical output across the three runs
+   - cost per CV and per match, and average speed
+5. **Report back** with a comparison table and the traps each model failed (e.g. CV 3's in-progress NVQ, CV 6's part-qualified ACCA, CV 11's scrambled layout, CV 15's overlapping roles).
+6. **Recommend the three depths** (see AI depth): the provider whose models pass for the least cost supplies all three. **Base** is that provider's cheapest model that passes: 95% field accuracy, 90% requirement agreement, identical reruns. **Deeper** and **Deepest** are its stronger models, and each must pass the same bar to be offered. Propose whole-credit prices for Deeper and Deepest from the measured cost per call, keeping the worst-case margin (Phase 5) at the strongest depth.
+7. **Wait for Josh to confirm** the three models and the depth prices in writing. Only then start 2b.
+
+**Blocking items for Josh**
+
+- [ ] Confirm the three AI depth models and their credit prices after the agent's test harness report (blocks 2b and 5b; see Hard stop before 2b)
+- [ ] Open the Am I Underpaid Stripe account (blocks 5a; Platform decision 2)
+- [ ] Licence check for O\*NET and LMI for All (blocks 2c)
+- [ ] Review and approve the agent's drafted negotiation scripts and variants (blocks 7c)
+- [ ] Done: user-facing wording agreed (see Core engine, Step 1)
+- [ ] First affiliate partners (blocks 6e)
+
+## User journey
+
+1. Free salary search on Am I Underpaid gives a score.
+2. "Now what?" prompts them to create an account.
+3. They add salary, job title and location, and upload their CV.
+4. They confirm or amend what we extracted, and get a free CV score.
+5. The dashboard shows their score, credits and history.
+6. They buy credits and use a tool in My Next Move.
+7. They're prompted to update their salary every year or when they change jobs.
+
+## Phase 1: Login and accounts
+
+A fresh login page and account system, rebuilt from scratch.
+
+- Sign up, log in, log out, password reset and email verification
+- One Firebase login per email, shared with the Benchmark My Role developer portal; each site has its own session. Consumer data goes in its own new collection(s), never `users` or `api_accounts` (Platform decision 3)
+- Profile fields: current salary, job title (normalised to a canonical SOC role) and location
+- Entry point: a "Now what?" call to action on the Am I Underpaid result page. The page is ISR-cached, so the call to action is the same for every visitor in the server HTML, and anything that depends on being signed in renders after hydration (Platform decision 4)
+- Account deletion that removes personal data (UK GDPR): all consumer data, and the Firebase login itself unless a developer account or admin role is attached to it
+
+**Done when:** a user can go from a salary result to a logged-in account with their salary, title and location saved.
+
+## Phase 2: CV upload and parsing
+
+### Two ways to build a profile: upload or enter manually
+
+From the first screen, users choose between uploading a CV and entering their details by hand, like an address field that offers a postcode search or manual entry.
+
+- **Upload CV** (default, shown first): parse it, then show the confirm form pre-filled.
+- **Enter manually** (a clear link right beside the upload, never hidden): opens the same confirm form, empty. It has the same sections: experience (add multiple roles with achievements), skills pills, education, certifications, profile summary, projects or volunteering, and languages.
+- **Equal treatment.** A manual profile gets the same CV score, experience band, routing and access to all three tools as an uploaded one. No feature requires a CV file.
+- **Switch any time.** A manual user can upload a CV later to pre-fill or update their profile, and an upload user can edit everything by hand.
+- **No AI step for manual entry.** Nothing is sent to the AI provider, so the AI consent tickbox only appears on the upload route.
+
+### Free CV overview
+
+Every user gets one free, broad overview after their profile is built, whether by upload or manual entry. There is no separate paid CV review tier. The first AI read of an uploaded CV is a one-time freebie at whatever depth the user picks (see AI depth); every later AI read is charged.
+
+1. **"Here's how we see you."** A short summary, e.g. "Data analyst, Intermediate band, strongest in SQL and reporting." They confirm it or correct it in the form.
+2. **CV score** out of 100, with a few top tips.
+3. **A nudge to the right tool** based on their band: Junior users are pointed to Define Your Path ("see where your skills could take you"), Intermediate users to Climb the Ladder, and Senior and Veteran users to Make Your Case.
+
+### CV versions
+
+- Users can keep revising their profile, and each confirmed version is saved so they can compare scores over time.
+- Store structured data only, never files: a few KB per version in Firestore, as numbered versions under the user. Keep the last 10.
+- Manual edits are free. Only an AI re-read of a new CV file costs 1 credit.
+
+### Lessons from the first real CV test (CV 20, 3 Dec 2026)
+
+A dry run on Josh's own CV against the six test adverts surfaced these rules. The full answer key is kept locally (see the [CV model test pack](cv-model-test-pack.md), CV 20).
+
+**Reading and stripping**
+
+- **Strip whole links.** Remove every URL, not just the name: profile handles often contain the person's name.
+- **Use layout-aware PDF extraction.** Two-column CVs mix sidebar text into the experience. Extract with positions (pdf.js text items with x/y) and read each column separately, or detect the sidebar by its x position, before anything goes to the AI.
+- **Carry employers across page breaks.** A role with no employer heading inherits the employer above it.
+- **Keep empty roles.** A role with only a title and dates still counts towards the timeline, and the confirm form asks the user to add a line about it.
+
+**Matching**
+
+- **Split combined requirements.** "KPI and budget management" becomes two requirements, so half met is never scored as met.
+- **Equivalence list for "or similar".** Keep a short list of accepted equivalents (e.g. AWS, Azure, GCP) and mark it possible when the CV shows only a narrow use, so the user confirms.
+- **Step-down note.** When the user's band or current title is above the advert's level (a Lead applying for Senior), show a note rather than a lower score.
+- **Evidence, not keywords.** Experience in a related role (building e-commerce sites) is possible, not met, for a requirement in a different discipline (running e-commerce marketing).
+
+**CV score tips**
+
+- Older roles without numbers and roles with no description are the most common gaps: tips should point at the specific role.
+- Project names without links should prompt "add a link so employers can see it".
+
+We strip personal details with rules, then an AI API reads the anonymised CV into structured data. We keep only that data and delete the file.
+
+- Accept Word (.docx) and PDF only
+- Extract text: mammoth for Word, pdf.js or pdf-parse for PDF
+- Strip personal details before anything leaves our server (see Core engine)
+- The AI reads the anonymised text into a fixed format: roles, dates, responsibilities, achievements, skills, education, certifications, projects and languages
+- Employer placeholders are swapped back for the real names after the AI returns
+- Dates give durations, total years of experience and the experience band
+- Delete the uploaded file straight after extraction
+
+**Done when:** a typical CV comes back as structured roles, dates, skills and education, with the file deleted.
+
+## Phase 3: Confirm form and free CV score
+
+We show "Here's what we found. Is this right?" and the user corrects a structured form before scoring. This handles messy two-column layouts and keeps our data clean.
+
+| Section                     | Fields                                                                                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Profile summary             | Short text                                                                                                  |
+| Experience (add multiple)   | Job title, employer, start and end dates, responsibilities, achievements (separate list, encourage numbers) |
+| Skills                      | Pill builder                                                                                                |
+| Education (add multiple)    | Level, title, grade                                                                                         |
+| Certifications and licences | Pill builder (e.g. ACCA, AWS)                                                                               |
+| Projects and volunteering   | Title, description, dates                                                                                   |
+| Languages                   | Pill builder, optional                                                                                      |
+
+The user can also skip the upload and fill in the form from scratch.
+
+**Free CV score.** A score out of 100, worked out by our rules from the confirmed CV data. The AI only reads; it never scores.
+
+**Golden rule:** points come off only for things that would genuinely hurt the user with an employer. A style choice (bullets or prose, layout, wording preferences) earns a tip at most, never a penalty.
+
+| Area         | Points | What it measures                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Achievements | 30     | How many roles show quantified wins (numbers, %, £) and clear outcomes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Skills       | 20     | Cohesion with the job type, not a checklist. Each relevant skill is weighted: core skill for their role (SOC list) = 1.0; other relevant skill (desirable for the role or used in neighbouring roles) = 0.75; unrelated = 0. Weighted total equal to the role's number of core skills = meets expectations (about 65%); about 1.5 times that = full marks. Missing core skills never lose points; they get a tip. Skills shown in roles count more than ones only listed. Example: 6 core skills; user has 4 core + 6 relevant others = 8.5, about 95% |
+| Completeness | 20     | The sections expected for their experience band. A missing section prompts a question; "not relevant" = no penalty                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Timeline     | 15     | Unexplained gaps over 6 months, overlapping dates, order                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Readability  | 15     | Easy to read: sentences not overly long, paragraphs short enough to skim, plain wording, consistent formatting. Bullets and prose score equally if clear                                                                                                                                                                                                                                                                                                                                                                                               |
+
+**Experience band adjustments**
+
+- **Junior (0–3):** projects, volunteering and education count more; achievements count less
+- **Intermediate and Senior (3–10):** weights as above
+- **Veteran (10+):** achievements count more; education is not scored
+- Length: about one page is fine for Junior, up to two for everyone else; only clearly excessive length loses points
+
+Every point lost comes with a plain reason and a tip to fix it.
+
+**Done when:** a user confirms their CV data and sees a score with clear reasons and tips.
+
+## Core engine: CV interpreter and job match rater
+
+The CV interpreter and job match rater are the heart of the logged-in platform. Climb the Ladder uses them, and so will the recruiter matching later. **AI reads; our rules decide.** The AI turns text into structured data and judges whether each requirement is met. All weights, scores, cut-offs and verdicts are our own deterministic rules.
+
+### Step 1: Strip personal details (before any AI call)
+
+- Regex removes emails, phone numbers, postcodes, addresses and links
+- Users choose a display name (username) at sign-up, and the site never asks for their real name. The real name is found in the CV itself: the top-of-CV name line, plus a check on upload ("We found 'Joshua Thompson' at the top of your CV. We'll replace it with your display name") that the user can correct. That name, and its parts, are then replaced with the display name wherever they appear, before the AI step and in everything stored. Users can add their real name later, only if they want it on PDFs or exports.
+- Employer names are swapped for placeholders ("Employer 1") and restored after the AI returns
+- Users are told clearly, at upload, what is removed and that the anonymised text is processed by an AI provider
+
+**Agreed user-facing wording (use as written)**
+
+Notice above the upload button:
+
+> **We remove your personal details before an AI reads your CV, and delete the file straight after.** How this works (link to a short explainer with the full detail)
+
+Required consent tickbox:
+
+> I agree to an AI reading my anonymised CV.
+
+Optional tickbox, unticked by default:
+
+> Add my anonymised data to help others check their pay.
+
+Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings.
+
+The full privacy policy should still be checked by someone qualified.
+
+### Step 2: AI reading
+
+- **CV:** the anonymised text goes into the fixed structured format used by the confirm form (Phase 3)
+- **Job:** a pasted or uploaded job ad is split into individual requirement lines, each tagged **required** or **desirable**
+- **Match:** for each requirement, the AI returns met, possible or not met, plus the CV line that proves it
+- Consistency: a fixed prompt, zero temperature and a fixed output schema, so the same input gives the same result
+- Provider must not train on API data; the privacy notice names AI processing
+
+### Step 3: Our scoring rules
+
+**Skills match**
+
+- The role's skills come from O\*NET or LMI for All for its SOC code, marked essential or desirable
+- Essential skills count double; desirable count once
+- Evidence weight: only listed as a pill = 0.5; used in a role or project = 1.0; used in one of the last two roles = 1.2
+- Skills score = weighted skills held divided by the maximum possible
+
+**Requirements match**
+
+- Met = full credit; possible = shown to the user to confirm; not met = none
+- Required lines count double; desirable lines add a bonus but never count against the user
+
+**Blend**
+
+- With a job ad: 60% requirements, 40% skills
+- Job title only, no ad: 100% skills. The result tells the user clearly, e.g. "This score is based on the general skills for this role. Paste a real job advert for a more accurate match against its specific requirements."
+
+**Verdict**
+
+- **Strong match:** 80% or more. **Good match:** 60 to 79%. **Stretch role:** below 60%, shown with what to build.
+- **Hard requirements:** a missing required certification or licence (e.g. ACCA) caps the verdict at Good
+- **Seniority check:** the user's experience band against the role's level, e.g. "a two-band jump from Junior to Senior"
+
+### Step 4: Show the evidence
+
+- Each requirement is shown as met, possible or not met, with the CV line it was matched to, e.g. "Stakeholder management: matched to 'ran weekly updates with directors'"
+- The user can confirm, reject or point to a better line
+- Corrections are logged to measure accuracy and improve the prompt
+
+### Model choice
+
+Pick the model by testing, not reputation. Take 20 real CVs with personal details stripped, plus a few job ads, and run them through the cheap tier of each candidate. Compare extraction accuracy, match accuracy and cost per CV.
+
+Candidates (check current names and pricing at test time): OpenAI GPT 5.6 tiers (Josh has named Luna, Terra and Solar), Google Gemini (Neon, Hydrogen, Carbon), and Anthropic's Claude tiers. Leaning towards OpenAI. The winning provider supplies all three depths (see AI depth and Hard stop before 2b).
+
+### AI depth
+
+Users choose how strong a model reads or writes for them. Depth changes only how well the AI reads and words things; every score, weight, band, cap, verdict and figure still comes from our rules.
+
+- **Three depths: Base, Deeper and Deepest**, each a model from the provider that wins the model test. Working names only: the labels users see are decided with the wording, and the models are confirmed by Josh after the test.
+- **Every AI step offers it:** CV read and re-read, job advert reading and matching (Climb the Ladder), Define Your Path, and Make Your Case personalisation and regeneration.
+- **Default in settings, choice each time.** Users set a default depth in account settings and can change it every time they use an AI step. The choice shows each depth's credit cost before they spend anything.
+- **Prices.** Base costs what Phase 5 lists. Deeper and Deepest cost more, in whole credits, set from the model test's measured costs and approved by Josh with the model choice. Until then, leave them as clearly marked placeholders.
+- **The free first CV read** is free at any depth, once per user.
+- **Consistency holds at every depth:** fixed prompt, zero temperature, fixed output schema, and identical reruns are part of each depth's pass bar.
+- Manual entry sends nothing to the AI, so it has no depth choice.
+
+### Needs Josh's input
+
+- [ ] Run the model test and pick a provider
+- [ ] Done: wording agreed (see Step 1)
+
+`natural` and the regex rules stay for stripping personal details, and as a fallback if the AI API is down.
+
+## Phase 4: Dashboard
+
+### Design reference: career profile mockup
+
+Use the [career profile mockup](https://claude.ai/artifact/CNBqvug8CmWUBosEf5WDVq) as inspiration for the profile and dashboard screens (the profile view after the confirm form, and the Phase 4 dashboard). It was built from Josh's real CV, so it shows real-looking data. Follow its structure and ideas; match the site's existing styles and components rather than copying its exact colours and fonts.
+
+What to carry over:
+
+- **"Here's how we see you" banner:** one-line summary (title and experience band), "Yes, that's me" and "Edit my profile" buttons, and three headline numbers (CV score, effective years, skills count).
+- **Experience timeline:** each role with dates, employer and a short achievement summary. Inline tips sit on the specific role they're about (e.g. "add a figure to show your impact here"), and empty roles are greyed with a prompt.
+- **Skills as grouped pills** with a key: filled = shown in a role, outlined = listed only.
+- **Education, projects, certifications and languages** as small cards, with "add" prompts where something is missing (grade, project links).
+- **CV score card:** total out of 100, a bar per area (achievements, skills, completeness, timeline, readability) and the top three tips.
+- **Quick questions card:** highlighted, with the open questions from the read (gaps, empty roles) and an "Answer now" button. Josh especially likes this and the tips.
+- **Your next move:** the tool recommended for their band is highlighted with its credit cost; the other tools sit below it. Credits balance shown in the header.
+
+If the mockup link can't be opened from the repo, ask Josh to export it (Share, then Export) and add the image to the repo.
+
+The home screen after login: where they stand, what they've done and what to do next.
+
+- **CV score card,** with the top tips to improve it (if a CV is uploaded; otherwise a prompt to upload)
+- **Salary position:** their latest Am I Underpaid score against the benchmark
+- **Credits balance,** with a buy button
+- **History:** every report, path and match they've created, reopenable
+- **Metrics:** years of experience, number of skills, score changes over time, salary updates over time
+- **Career timeline:** a small preview of their roles
+- **My Next Move:** entry to the three tools, with the one that suits their experience promoted first. Routing uses effective years of experience (see Experience band calculation below): Junior (0 to 3 years) sees Define Your Path first, Intermediate (3 to 6) sees Climb the Ladder first, and Senior (6 to 10) and Veteran (10+) see Make Your Case first. The seniority band also feeds the negotiation targets and Climb the Ladder matching. All three tools stay available to everyone.
+- **Nudges:** "Update your salary" yearly or after a job change
+
+### My Next Move cards
+
+Each option shows its title, a one-line description and its credit cost.
+
+| Card             | Description                                                                                                                      | Credits                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| Your CV          | Upload or fill in your CV, see how we read you, and get your free CV score with tips.                                            | Free (1 for an AI re-read)    |
+| Define Your Path | Find the careers your skills and interests point to, and the steps to get there.                                                 | 1                             |
+| Climb the Ladder | See how well you fit a job, internal or elsewhere: your strengths, your gaps and what to brush up on.                            | 1 per job title, 3 per advert |
+| Make Your Case   | Prepare for the big conversation: a pay rise, promotion, interview, review or job offer, with your figures, scripts and replies. | 10                            |
+
+**Experience band calculation**
+
+- Effective years = years in their current line of work + (years in other work × transfer factor)
+- Current line of work = the SOC group or field of their most recent role (or their target role in Climb the Ladder)
+- Transfer factor per previous role is set by the skills overlap between that role and the current field, from the skills data: unrelated work = 0.1, up to 0.5 for closely related work
+- Bands from effective years: Junior 0–3, Intermediate 3–6, Senior 6–10, Veteran 10+
+- Transferable strengths from other work (e.g. team leadership) still count in the CV score and are shown as strengths
+- Example: 1.7 years as a developer plus 8 years in restaurant management at about 0.15 = about 2.9 effective years, so Junior
+
+**Done when:** a logged-in user sees their score, credits, history and metrics, and can reach all three tools.
+
+## Phase 5: Credits and payments
+
+One credit system covers all three tools. No lifetime plan for now. Credits are sold through the Am I Underpaid Stripe account, with its own webhook endpoint and signing secret, separate from Benchmark My Role's (Platform decision 2).
+
+| Bundle      | Price |
+| ----------- | ----- |
+| 30 credits  | £5    |
+| 100 credits | £10   |
+
+Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI step, at prices set after the model test (see AI depth).
+
+| What                                                                               | Credits (Base depth)                                                     |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Free CV overview: first read, "we see you as" summary, CV score (upload or manual) | Free, once, at any depth                                                 |
+| AI re-read of an updated CV                                                        | 1                                                                        |
+| Manual edits and saved CV versions                                                 | Free                                                                     |
+| Define Your Path                                                                   | 1                                                                        |
+| Climb the Ladder: match against a job title                                        | 1                                                                        |
+| Climb the Ladder: match against a pasted job advert (AI read)                      | 3                                                                        |
+| Make Your Case                                                                     | 10                                                                       |
+| First-job-hunt offer (Junior band, once per user)                                  | Free: their first Climb the Ladder job advert match (normally 3 credits) |
+
+Climb the Ladder is priced per item, so users can mix and match: 10 credits gets three adverts and one title, or ten titles. Everything stays in whole credits.
+
+Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pay rise in the same role, pay for extra responsibilities, asking for a promotion, a job interview, an annual review, or negotiating a job offer. It stays at 10 credits as the most AI-heavy report.
+
+**Worst-case margin:** prepaid credits cap the cost. A £10 bundle spent entirely on 10-credit reports costs roughly £1.50 in AI plus about 35p in Stripe fees, leaving about £8 before hosting. Unused credits are pure profit. Confirm with real token costs after the model test, and set the Deeper and Deepest prices so the margin still holds when every credit is spent at Deepest.
+
+**Sign-up promo:** every new user gets 10 free credits when they join, enough for one Make Your Case report, or a mix such as three job advert matches and a Define Your Path. Granted once per verified email, recorded in the credits ledger as a promo grant.
+
+- Prices are set per tool, not per experience band. The only band-based price is the first-job-hunt offer: a one-off pop-up for Junior users (0 to 3 years), e.g. "First job hunt? Your first job advert match is on us." It nudges them from Define Your Path into Climb the Ladder
+- Free: salary search, account, CV upload or manual profile entry, confirm form, CV score, and viewing or comparing saved reports
+- Stripe Checkout; credits added by webhook, with a ledger of purchases and spends
+- Bundles keep Stripe's fixed fee per transaction (roughly 1.5% + 20p for UK cards, check current rates) to a small share
+
+**Done when:** a user can buy a bundle, see the balance update, and spend credits in any tool.
+
+## My Next Move: shared rules
+
+All three tools run the same way: numbers are calculated, advice is picked by rules from a hand-written library, and AI only polishes the wording. Each produces an on-screen report, a PDF and a shareable version.
+
+## Phase 6: Define Your Path
+
+For people starting out, or anyone wanting to change direction: "Let us show you your career path based on your CV."
+
+- Inputs: confirmed CV data plus interests, and what they learned at school, college or university
+- An interactive web of SOC job titles linked by skills, showing the path they've taken and the avenues their skills could open
+- Skills to learn or improve, and stepping-stone roles
+- Save several paths and compare them for free
+- Affiliate links to relevant courses
+
+**Done when:** a user spends a credit and gets an interactive path, a PDF and a shareable image.
+
+## Phase 7: Make Your Case
+
+Make Your Case (formerly Negotiation Strategy): preparation for any big conversation, from a pay rise or promotion to an interview, review or job offer. This section is the source of truth; it supersedes the earlier negotiation doc (Platform decision 5).
+
+- Inputs: CV data, salary score, plus questions like time in the position, notable achievements, last pay rise, extra responsibilities, review date and employer size
+- Output: target figure, realistic range, walk-away point, and tactics, timing and scripts chosen by rules
+
+### Negotiation tactics library
+
+A hand-written library of blocks. Each block has a **tactic**, a **rule** for when it applies, a short **script**, and **timing** advice. The questionnaire answers and the salary score decide which blocks each user gets. The AI only smooths the wording.
+
+1. **Where they stand** (from the score): well underpaid, slightly underpaid, around market rate, or above it. Sets the target figure and how hard to push.
+2. **Their leverage:** outside offer, overdue a raise, extra responsibilities taken on, strong achievements, skills in demand. Each unlocks its own argument.
+3. **Timing:** how close their review is, after a big win, budget season, and when to hold off (e.g. during a restructure).
+4. **What to ask for:** base salary first. If pay is capped, fall back to a title change, training, extra holiday, flexible working or a bonus. If well underpaid for their level, point them to Climb the Ladder for a promotion route.
+5. **The conversation:** open with the benchmark data, anchor at the target figure, handle a no by asking what it would take and getting a review date in writing.
+6. **What they might say back**, with a reply for each:
+
+| They say                                                | Suggested reply                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| "There's no budget right now."                          | Ask for a review date in writing, or non-salary extras now |
+| "You're paid in line with the market."                  | Show the benchmark figures                                 |
+| "Everyone gets the same rise."                          | Make it about your bigger role, not a general rise         |
+| "You need to prove yourself more."                      | Ask exactly what you'd need to show, and by when           |
+| "If we do it for you, we'd have to do it for everyone." | Keep it about your own case and results                    |
+| "Let me think about it."                                | Agree a date to come back to it                            |
+| A lower counter-offer                                   | Meet in the middle, or add extras                          |
+| "Yes."                                                  | Get it in writing, with the start date                     |
+
+**Employer size adjusts the approach:** small company = talk directly to the owner, more flexibility on extras; large company = pay bands, HR and a formal process.
+
+### Script variants by type of ask and seniority
+
+Scripts are not one-size-fits-all. Each block has a few short variants, chosen by rules on two things; the AI then fills in the user's role details.
+
+**Type of ask** (from the questionnaire)
+
+- **Pay rise in the same role:** benchmark gap, performance, time since last rise
+- **Pay for extra responsibilities:** responsibilities already taken on beyond the job description
+- **Promotion salary:** the pay for a new, more senior role. Readiness for the promotion itself is covered by Climb the Ladder (8e), which hands over here once they're ready to ask
+
+**Seniority band** (effective years)
+
+- **Junior:** progress, learning and growing contribution; softer framing
+- **Intermediate:** results, reliability and readiness for more
+- **Senior:** measurable impact and market value
+- **Veteran:** direct, whole-package conversation (salary, bonus, equity, flexibility)
+
+Not every combination needs its own script: each block has variants where the ask or band genuinely changes the approach.
+
+### AI personalisation (hybrid)
+
+- **Rules do the thinking:** they pick the tactic blocks and calculate the target figure, range and walk-away point.
+- **AI does the personal part:** it rewrites the chosen blocks and scripts using the user's own achievements from their CV and questionnaire, e.g. "In March I took over the supplier contracts and cut costs by 12%".
+- **Guardrails:** the AI cannot change figures or add tactics; it only rewrites the blocks it is given. Every figure in the output is checked against the calculated ones, and the report is regenerated if any don't match.
+- **Cost:** one model call per report at the chosen depth; at Base, likely a few pence (check at the model test), against roughly £1.00 to £1.67 per 10-credit report (bigger bundle is about 10p per credit vs 17p).
+
+### Regenerate and compare
+
+- Each report's credit cost covers the report plus up to **2 regenerations**, so 3 versions in total.
+- Users can view the versions side by side and keep their favourite.
+- Tone choice: the first report uses the recommended tone, chosen by the rules from their situation. When regenerating, users can pick Softer or Bolder. Tone changes the wording, how firmly they push and where they open within the calculated range: Bolder opens near the top, Softer nearer the middle. The range and walk-away point never change.
+
+**Done when:** two users in different situations get clearly different, data-backed reports.
+
+## Phase 8: Climb the Ladder
+
+For promotion where they are, or a move somewhere new.
+
+- Inputs: CV data plus a target job title, either typed in or found through search
+- Output: a score and verdict from the job match rater (see Core engine), showing strengths, gaps to brush up on, and the CV evidence for each requirement
+- For promotion: extra questions like company size and the roles above them, plus responsibilities to take on
+- Links to Make Your Case once they've stepped up
+
+**Done when:** a user picks a target role and gets a clear strengths and gaps report.
+
+## Related: matched jobs
+
+Matched jobs and employer login are a separate feature, built later. See [recruiter-login-feature](https://claude.ai/artifact/1MXexgawzXBywTknNzNn3n). Employers will be their own account type with their own data, under the same one-login rule (Platform decision 3). The only part in this build is space on the dashboard for a future "Show me jobs that match" opt-in.
+
+## Data and privacy
+
+What users submit builds our own salary and career database, and it's anonymised before it goes anywhere shared.
+
+- **Collected now, used later (Platform decision 1).** Submitted salaries, titles and career paths are stored anonymised, with consent, but nothing shows them yet: not the website's figures and not the Benchmark My Role API, which stays official government data only.
+- **Blending with ONS (a later OpenSpec change, not this build).** The plan: a role uses our own figure once it has 5 to 10 submissions, and below that falls back to the ONS figure for its SOC group, with older salaries uprated by ASHE pay growth for the occupation. That change also decides where the blended figures appear, and updates the API wording, the OpenAPI document and the privacy policy.
+- **Privacy notice.** It must say that submitted salaries and career paths are kept to build anonymised, aggregated benchmarks in future (UK GDPR), and say when they start being used.
+- **Clear consent** for using a user's career path in the shared career web.
+- **Strip personal data.** Names, employers and contact details are removed before anything goes into shared data.
+- **Store as little as possible.** Only extracted titles and skills, never CV files. This keeps the database small and the privacy promise easy to keep.
+
+## Open questions
+
+- [ ] Decided: experience bands for routing (Junior 0–3, Intermediate 3–6, Senior 6–10, Veteran 10+), see My Next Move
+- [ ] Licence checks for skills data (LMI for All, O\*NET)
+- [ ] First affiliate partners
+- [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
+- [ ] Credit prices for Deeper and Deepest (after the model test)
+
+Decided: no lifetime plan; one credit system across all three tools at £5 for 30 and £10 for 100, with set credit costs per tool (see Phase 5); negotiation and the other tools use credits rather than their own models; CV score is free; CVs accepted as Word or PDF. Decided 11 Dec 2026: the six Platform decisions at the top (user data collected now and kept out of the API; own Stripe account; one login with separate data; cached result page; this spec supersedes the negotiation doc; AI depth with a default in settings and a choice each time, the first CV read free once at any depth).

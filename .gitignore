@@ -39,3 +39,6 @@ FEATURE_STEPS.md
 # Local Firebase emulator data and production reference snapshot (local-dev-firestore-emulator)
 .emulator-data/
 .emulator-seed/
+
+# Real CV test data for the user-login feature (kept out of the public repo)
+docs/user-login-feature/private/
