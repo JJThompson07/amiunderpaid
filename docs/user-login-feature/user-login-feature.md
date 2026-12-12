@@ -307,7 +307,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 - [ ] Run the model test and pick a provider
 - [x] Done: wording agreed (see Step 1)
 
-Regex rules strip personal details before any AI call, and act as the fallback if the AI API is down.
+Regex rules strip personal details before any AI call. There is no regex fallback for reading a CV: if the AI provider is unavailable, the read returns an opaque 503 (CODE_STANDARDS §9.4), charges no credits, and offers a retry or manual entry.
 
 ## Phase 4: Dashboard
 
