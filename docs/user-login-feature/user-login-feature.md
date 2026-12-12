@@ -264,8 +264,9 @@ The full privacy policy should still be checked by someone qualified.
 
 **Requirements match**
 
-- Met = full credit; possible = shown to the user to confirm; not met = none
-- Required lines count double; desirable lines add a bonus but never count against the user
+- **Questions before the score.** Every line the AI marks possible becomes a quick question before any score is shown ("This job asks for month-end close. Have you done it?", Yes / No). The score is built from the answers, so possible never appears in a result.
+- Marks per line: met (or answered Yes) = 1; not met (or answered No) = 0. A skipped question counts as 0, and the result says how many are unanswered, e.g. "Answer 2 questions to improve this score."
+- Required lines count double. Requirements score = marks on required lines × 2, divided by (number of required lines × 2); each desirable line met adds a bonus of 1 to the top, never counts against the user, and the score is capped at 100%. An advert with no required lines scores on its desirable lines alone.
 
 **Blend**
 
