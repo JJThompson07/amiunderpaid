@@ -50,7 +50,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    4. 7d: AI personalisation, figure check, regenerate with Softer or Bolder tone
 8. **Phase 8: Climb the Ladder**
    1. 8a: Target role input: search SOC title or paste an advert
-   2. 8b: Job advert reading into required and desirable requirement lines
+   2. 8b: Job advert reading into required and desirable requirement lines, with certifications and licences flagged
    3. 8c: Match rater: skills match, requirements match, blend, verdict, certification cap, seniority check
    4. 8d: Evidence screen with confirm, reject or swap line, and correction logging
    5. 8e: Promotion questions and link to Make Your Case
@@ -248,7 +248,7 @@ The full privacy policy should still be checked by someone qualified.
 ### Step 2: AI reading
 
 - **CV:** the anonymised text goes into the fixed structured format used by the confirm form (Phase 3)
-- **Job:** a pasted or uploaded job ad is split into individual requirement lines, each tagged **required** or **desirable**
+- **Job:** a pasted or uploaded job ad is split into individual requirement lines, each tagged **required** or **desirable**, and flagged when it asks for a **certification or licence** (e.g. ACCA, a forklift licence), so the verdict's certification cap is applied by rules
 - **Match:** for each requirement, the AI returns met, possible or not met, plus the CV line that proves it
 - Consistency: a fixed prompt, zero temperature and a fixed output schema, so the same input gives the same result
 - Provider must not train on API data; the privacy notice names AI processing
