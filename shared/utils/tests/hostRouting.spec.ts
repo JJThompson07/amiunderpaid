@@ -168,6 +168,7 @@ describe('resolveHostRoute', () => {
     '/api/__session',
     '/_nuxt/entry.js',
     '/__nuxt_error',
+    '/_i18n/FmTWC0_X/en-GB/messages.json',
     '/favicon.ico',
     '/robots.txt',
     '/sitemap.xml',

@@ -80,6 +80,9 @@ export const BMR_ALLOWLIST: readonly string[] = [
   'openapi\\.json$',
   '_nuxt/',
   '__nuxt',
+  // @nuxtjs/i18n's locale messages, which the client fetches after hydration: redirected to
+  // amiunderpaid, the cross-origin fetch fails and every string renders as its key
+  '_i18n/',
   'favicon\\.ico$',
   'robots\\.txt$',
   'sitemap\\.xml$',
