@@ -378,16 +378,16 @@ One credit system covers all three tools. No lifetime plan for now. Credits are 
 
 Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI step, at prices set after the model test (see AI depth).
 
-| What                                                                              | Credits (Base depth)                                                                   |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Free CV overview: first AI read (upload), "we see you as" summary, first CV score | First AI read free, once, at any depth; manual entry and score updates are always free |
-| AI re-read of an updated CV                                                       | 1                                                                                      |
-| Manual edits and saved CV versions                                                | Free                                                                                   |
-| Define Your Path                                                                  | 1                                                                                      |
-| Climb the Ladder: match against a job title                                       | 1                                                                                      |
-| Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                      |
-| Make Your Case                                                                    | 10                                                                                     |
-| First-job-hunt offer (Junior band, once per user)                                 | Free: their first Climb the Ladder job advert match (normally 3 credits)               |
+| What                                                                              | Credits (Base depth)                                                                         |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Free CV overview: first AI read (upload), "we see you as" summary, first CV score | First AI read free, once, at any depth; manual entry and score updates are always free       |
+| AI re-read of an updated CV                                                       | 1                                                                                            |
+| Manual edits and saved CV versions                                                | Free                                                                                         |
+| Define Your Path                                                                  | 1                                                                                            |
+| Climb the Ladder: match against a job title                                       | 1                                                                                            |
+| Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                            |
+| Make Your Case                                                                    | 10                                                                                           |
+| First-job-hunt offer (Junior band, once per user)                                 | Free, once, at any depth: their first Climb the Ladder job advert match (normally 3 credits) |
 
 Climb the Ladder is priced per item, so users can mix and match: 10 credits gets three adverts and one title, or ten titles. Everything stays in whole credits.
 
@@ -518,7 +518,6 @@ What users submit builds our own salary and career database, and it's anonymised
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
 - [ ] Credit prices for Deeper and Deepest (after the model test)
-- [ ] 5b: whether the Junior first-job-hunt offer (a free first job advert match) runs at any depth, like the free first CV read, or Base only
 - [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b and 5a) how the 10 sign-up credits, the free first CV read and the Junior first-job-hunt offer stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
 
 Decided: no lifetime plan; one credit system across all three tools at £5 for 30 and £10 for 100, with set credit costs per tool (see Phase 5); negotiation and the other tools use credits rather than their own models; CV score is free; CVs accepted as Word or PDF. Decided 11 Dec 2026: the seven Platform decisions at the top (user data collected now and kept out of the API; own Stripe account; one login with separate data; cached result page; this spec supersedes the negotiation doc; AI depth with a default in settings and a choice each time, the first CV read free once at any depth; UK only at launch, with a `country` field on the profile for US later).
