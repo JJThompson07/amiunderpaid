@@ -52,15 +52,18 @@ const fakeDb = (
     collection: (name: string) => {
       collections.push(name);
       return {
-        doc: (id: string) => ({
-          get: async () => ({ exists: id in docs, data: () => docs[id] }),
-          create: async (data: Record<string, unknown>) => {
+        doc: (id: string): object => ({
+          get: async (): Promise<object> => ({
+            exists: id in docs,
+            data: (): unknown => docs[id]
+          }),
+          create: async (data: Record<string, unknown>): Promise<void> => {
             if (createError) {
               throw createError;
             }
             docs[id] = data;
           },
-          update: async (data: Record<string, unknown>) => {
+          update: async (data: Record<string, unknown>): Promise<void> => {
             docs[id] = { ...docs[id], ...data };
           }
         })

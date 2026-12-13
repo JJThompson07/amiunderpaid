@@ -12,7 +12,6 @@ import type Stripe from 'stripe';
 import type { Firestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { renderBrandedEmail } from '../emailTemplate';
-import { resendSender } from '../resend';
 import type { EmailMessage, SendEmail } from '../resend';
 import type { DataBoxItem } from '../emailTemplate';
 import { levelChangeOf } from './billing';

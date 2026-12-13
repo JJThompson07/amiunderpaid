@@ -1,3 +1,4 @@
+// cspell:ignore Fwww Faccount didn
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 import type { AuthEmailDeps } from '../authEmails';
