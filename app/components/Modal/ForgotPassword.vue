@@ -7,6 +7,12 @@
       <p class="text-sm text-slate-500 mb-6">
         {{ $t('account.forgot-password.description') }}
       </p>
+      <p
+        v-if="note"
+        class="p-3 mb-6 text-xs font-semibold border rounded-xl text-amber-800 border-amber-200 bg-amber-50"
+        data-testid="forgot-password-note">
+        {{ note }}
+      </p>
 
       <AmIInputGeneric
         v-model="resetEmail"
@@ -44,7 +50,8 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { Mail } from 'lucide-vue-next'; // Removed CheckCircle as it's no longer needed
+import { Mail } from 'lucide-vue-next';
+import { ADMIN_RESET_ENDPOINT } from '~/composables/useAuth';
 
 const props = defineProps({
   modelValue: {
@@ -52,6 +59,16 @@ const props = defineProps({
     default: false
   },
   initialEmail: {
+    type: String,
+    default: ''
+  },
+  // the server endpoint that sends the reset email: the admin login's by default
+  endpoint: {
+    type: String,
+    default: ADMIN_RESET_ENDPOINT
+  },
+  // a notice shown above the email field (the consumer login's shared-password notice)
+  note: {
     type: String,
     default: ''
   }
@@ -91,7 +108,7 @@ const submitPasswordReset = async (): Promise<void> => {
 
   resetLoading.value = true;
 
-  const success = await resetPassword(resetEmail.value);
+  const success = await resetPassword(resetEmail.value, props.endpoint);
 
   if (success) {
     // Show the success toast and automatically close the modal

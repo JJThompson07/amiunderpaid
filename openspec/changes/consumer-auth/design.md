@@ -130,9 +130,9 @@ Am I Underpaid (`.co.uk` for UK, `.com` for USA) and Benchmark My Role (`www.ben
 #### 4a. Shared Resend transport & Auth emails (`server/utils/resend.ts`, `server/utils/authEmails.ts`)
 
 - **`server/utils/resend.ts`**:
-  - Extracts `SendEmail`, `EmailMessage`, and `resendSender(apiKey, label)` from `server/utils/api/billingEmails.ts` into one shared module (re-exported by `billingEmails.ts` for full backwards compatibility). Returns `null` when `apiKey` is unset; wraps `new Resend(apiKey).emails.send(message, { idempotencyKey })` and throws on `{ error }`.
+  - Extracts `SendEmail`, `EmailMessage`, and `resendSender(apiKey, label)` from `server/utils/api/billingEmails.ts` into one shared module. (Implementation: `billingEmails.ts` imports it but does not re-export it, because Nuxt's server auto-import warned about the duplicate export; `server/api/stripe/webhook.post.ts` imports `resendSender` from `server/utils/resend.ts` directly.) Returns `null` when `apiKey` is unset; wraps `new Resend(apiKey).emails.send(message, { idempotencyKey })` and throws on `{ error }`.
 - **`server/utils/authEmails.ts`**:
-  - Imports copy directly from `i18n/locales/en-GB/email.json` (`email.auth.*`, `resolveJsonModule: true` verified in `tsconfig.json`), renders HTML via `renderBrandedEmail` (`server/utils/emailTemplate.ts`, which runs `escapeHtml` on every heading, paragraph, CTA label, CTA URL, and brand name), and builds a matching plain-text `text` part using `getBrandName(brand)`.
+  - **Implementation deviation:** the copy lives in `server/utils/authEmails.ts` (`AUTH_EMAIL_COPY`, `AUTH_EMAIL_FOOTER`) in English, like every other server email (api-billing-emails D5), not in `i18n/locales/*/email.json`. That file holds the client app's negotiation email, and the locale files aren't loaded in Nitro handlers. The text is Josh's approved wording (2026-12-13), and the unit tests assert it. Renders HTML via `renderBrandedEmail` (`server/utils/emailTemplate.ts`, which runs `escapeHtml` on every heading, paragraph, CTA label, CTA URL, and brand name), and builds a matching plain-text `text` part using `getBrandName(brand)`.
   - **Action link generation & normalisation (`rewriteAuthActionLink`):**
     - Calls `getAuth().generateEmailVerificationLink(email, actionCodeSettings)` or `getAuth().generatePasswordResetLink(email, actionCodeSettings)` with `{ url: continueUrl }` (when a continue URL is set).
     - **Honouring vs. rewriting the Action URL:** In production Firebase, `generateEmailVerificationLink` / `generatePasswordResetLink` uses the Firebase Console's configured Action URL (`https://amiunderpaid.com/auth/action?mode=...&oobCode=...&apiKey=...&continueUrl=...`). However, in the local Firebase Auth emulator (`pnpm dev`), the emulator ignores Console templates and returns `http://127.0.0.1:9099/emulator/action?mode=...&oobCode=...&continueUrl=...`, which would bypass our Nuxt `/auth/action` pages. Therefore `rewriteAuthActionLink(generatedLink, actionOrigin, dev)` parses `mode`, `oobCode`, and (validated) `continueUrl` from the generated URL and normalises it to `${actionOrigin}/auth/action?mode=...&oobCode=...[&continueUrl=...]` (dropping Firebase's `apiKey` query parameter, which our `/auth/*` pages do not use). In production `actionOrigin` is `https://www.amiunderpaid.co.uk`; in dev (`import.meta.dev === true`) it uses the local consumer origin (`http://ami-uk.localhost:3000` or the current local origin).
@@ -213,11 +213,11 @@ Am I Underpaid (`.co.uk` for UK, `.com` for USA) and Benchmark My Role (`www.ben
 
 ### Layer 7: i18n, Privacy Policy Hand-off & Copy Placeholders
 
-- Extend `i18n/locales/en-GB/account.json`, `i18n/locales/en-US/account.json`, `i18n/locales/en-GB/email.json`, and `i18n/locales/en-US/email.json` in lockstep (verified by `pnpm lint:i18n`).
+- Extend `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (verified by `pnpm lint:i18n`). The auth email copy is server-side (see Layer 4's implementation deviation), so `email.json` is unchanged.
 - **Josh wording placeholders (flagged in Task 1.4):**
   - Display-name personal-data helper note on `/account/signup` and `AccountDisplayNamePrompt.vue`.
   - Shared-login / shared-password notice on `/account/login`, `ModalForgotPassword` (consumer mode), `/account/settings` password-reset section, and `/auth/reset-password`.
-  - Resend auth email subjects, headings, paragraphs, and CTA labels in `i18n/locales/*/email.json` (`email.auth.consumer.verify`, `email.auth.consumer.reset`, `email.auth.developer.verify`, `email.auth.developer.reset`).
+  - Resend auth email subjects, headings, paragraphs, and CTA labels (in `server/utils/authEmails.ts`, see above).
 - **Privacy policy hand-off for 1b (`CODE_STANDARDS.md` §9.8):**
   - `i18n/locales/en-GB/privacy-policy.json` section 4 (`cookies.body.4`) already discloses sign-in session storage (`"and, if you sign in, your sign-in session. These are not used for tracking."`).
   - 1b updates section 1, adds the consumer accounts section, and broadens Resend in section 3 from developer emails to account emails on both sites before public links and the "Now what?" CTA ship.
@@ -269,7 +269,7 @@ Am I Underpaid (`.co.uk` for UK, `.com` for USA) and Benchmark My Role (`www.ben
 
 ### D9. Branded auth emails via Resend with per-site endpoints (`server/utils/authEmails.ts`)
 
-- **Decision:** Replace Firebase's built-in email sender everywhere with Resend via one shared `server/utils/authEmails.ts` utility (using a shared `server/utils/resend.ts` sender also used by `billingEmails.ts`, `renderBrandedEmail` from `server/utils/emailTemplate.ts`, and i18n copy from `i18n/locales/*/email.json`). Expose thin site-specific endpoints rather than one host-sniffing endpoint:
+- **Decision:** Replace Firebase's built-in email sender everywhere with Resend via one shared `server/utils/authEmails.ts` utility (using a shared `server/utils/resend.ts` sender also used by `billingEmails.ts`, `renderBrandedEmail` from `server/utils/emailTemplate.ts`, and approved English copy kept in `server/utils/authEmails.ts`). Expose thin site-specific endpoints rather than one host-sniffing endpoint:
   - Verification: `POST /api/account/verify-email` (behind `requireConsumerAccountsEnabled()`, consumer brand) and `POST /api/developer/verify-email` (live, developer brand).
   - Password reset: `POST /api/account/reset-password` (behind `requireConsumerAccountsEnabled()`, consumer brand, `/account/login` continue URL) and `POST /api/auth/reset-password` (live, admin login).
 - **Rationale:**

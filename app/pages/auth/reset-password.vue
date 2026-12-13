@@ -6,6 +6,11 @@
           {{ $t('account.reset-password.title') }}
         </h1>
         <p class="text-slate-500">{{ $t('account.reset-password.helper') }}</p>
+        <p
+          class="p-3 mt-4 text-xs font-semibold text-left border rounded-xl text-amber-800 border-amber-200 bg-amber-50"
+          data-testid="shared-password-note">
+          {{ $t('account.shared-password') }}
+        </p>
       </div>
 
       <div
@@ -32,7 +37,15 @@
         <p class="text-slate-700 font-bold mb-6">
           {{ $t('account.reset-password.success.title') }}
         </p>
+        <a
+          v-if="safeContinueUrl"
+          :href="safeContinueUrl"
+          data-testid="continue-link"
+          class="block w-full px-4 py-3 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700">
+          {{ $t('account.reset-password.continue') }}
+        </a>
         <AmIButton
+          v-else
           :title="$t('account.reset-password.success.action.home')"
           class="w-full"
           @click="navigateTo('/')">
@@ -69,9 +82,10 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { confirmPasswordReset, getAuth, verifyPasswordResetCode } from 'firebase/auth';
+import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
+import { useFirebaseAuth } from 'vuefire';
 
 definePageMeta({
   layout: false
@@ -85,6 +99,11 @@ const error = ref('');
 const loading = ref(false);
 const success = ref(false);
 const codeVerified = ref(false);
+const auth = useFirebaseAuth();
+// only our own sites' pages; with none (the admin login's reset) it's Back to home
+const safeContinueUrl = computed(() =>
+  validateContinueUrl(route.query.continueUrl, import.meta.dev)
+);
 
 onMounted(async () => {
   const code = route.query.oobCode as string;
@@ -98,7 +117,9 @@ onMounted(async () => {
 
   // Verify the code before showing the form, so a bad link never offers a password field
   try {
-    const auth = getAuth();
+    if (!auth) {
+      throw new Error('auth not ready');
+    }
     await verifyPasswordResetCode(auth, actionCode.value);
     codeVerified.value = true;
   } catch {
@@ -116,8 +137,9 @@ const handleReset = async (): Promise<void> => {
   error.value = '';
 
   try {
-    const auth = getAuth();
-    // This function actually updates the user's password in Firebase!
+    if (!auth) {
+      throw new Error('auth not ready');
+    }
     await confirmPasswordReset(auth, actionCode.value, newPassword.value);
     success.value = true;
   } catch {

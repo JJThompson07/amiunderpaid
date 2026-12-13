@@ -28,10 +28,6 @@ export const BILLING_FROM = 'BenchmarkMyRole <billing@benchmarkmyrole.com>';
 // the apex redirects here, and the logo is served from it (design pre-flight 5)
 export const BILLING_SITE_URL = 'https://www.benchmarkmyrole.com';
 
-// the shared Resend sender (server/utils/resend.ts), re-exported where billing has always found it
-export type { EmailMessage, SendEmail };
-export { resendSender };
-
 export type BillingEmailDeps = {
   db: Firestore;
   /** null when no Resend key is configured: nothing can be sent. */

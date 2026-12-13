@@ -66,6 +66,14 @@ describe('useDeveloperAccount', () => {
       });
     });
 
+    it('still signs up when the verification email fails', async () => {
+      createUserWithEmailAndPassword.mockResolvedValue({ user: fakeUser() });
+      fetchMock.mockResolvedValueOnce({ plan: 'free' }).mockRejectedValueOnce({ statusCode: 503 });
+      await expect(
+        useDeveloperAccount().signUp('dev@example.com', 'secret12')
+      ).resolves.toBeUndefined();
+    });
+
     it('signs in and makes sure the account exists', async () => {
       await useDeveloperAccount().signIn('dev@example.com', 'secret12');
       expect(signInWithEmailAndPassword).toHaveBeenCalledWith(auth, 'dev@example.com', 'secret12');

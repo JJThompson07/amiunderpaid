@@ -8,12 +8,12 @@ import {
 } from '~~/server/utils/api/billing';
 import {
   firebaseUserEmail,
-  resendSender,
   sendInvoiceEmail,
   sendPlanChangeEmail,
   sendPlanEndedEmail
 } from '~~/server/utils/api/billingEmails';
 import type { BillingEmailDeps } from '~~/server/utils/api/billingEmails';
+import { resendSender } from '~~/server/utils/resend';
 import type { ApiBillingEvent } from '~~/server/utils/api/billing';
 import { getFirestore } from 'firebase-admin/firestore';
 import { containDuplicateSubscription } from '~~/server/utils/api/duplicateSubscription';

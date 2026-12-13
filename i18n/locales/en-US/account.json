@@ -23,7 +23,8 @@
         "2": "Return to your original dashboard tab",
         "3": "Click \"Resend Email\" to get a new link"
       }
-    }
+    },
+    "continue": "Continue"
   },
   "reset-password": {
     "title": "Create New Password",
@@ -39,7 +40,8 @@
       "action": {
         "home": "Back to home"
       }
-    }
+    },
+    "continue": "Continue to log in"
   },
   "forgot-password": {
     "title": "Reset Password",
@@ -59,11 +61,80 @@
     },
     "success": {
       "title": "Check your inbox",
-      "message": "We've sent a password reset link to {email}"
+      "message": "If {email} has an account, we've sent it a password reset link."
     }
   },
   "form": {
     "new-password": "New Password",
     "save-password": "Save Password"
+  },
+  "action": {
+    "loading": "Checking your link..."
+  },
+  "shared-password": "Am I Underpaid and BenchmarkMyRole share one login, so this changes your password on both.",
+  "consumer": {
+    "meta": {
+      "login": "Log in | Am I Underpaid",
+      "signup": "Create your account | Am I Underpaid",
+      "account": "Your account | Am I Underpaid",
+      "settings": "Account settings | Am I Underpaid"
+    },
+    "auth": {
+      "login-title": "Log in",
+      "signup-title": "Create your account",
+      "display-name": "Display name",
+      "display-name-note": "This is just what we'll call you on your account. It doesn't need to be your real name.",
+      "email": "Email",
+      "password": "Password",
+      "password-hint": "At least 6 characters.",
+      "shared-login": "Already use BenchmarkMyRole? Log in with the same email and password.",
+      "login-submit": "Log in",
+      "signup-submit": "Create account",
+      "working": "Please wait...",
+      "forgot": "Forgot password?",
+      "have-account": "Already have an account? Log in",
+      "no-account": "New here? Create an account"
+    },
+    "verify": {
+      "title": "Confirm your email",
+      "body": "We sent a link to {email}. Open it to confirm your email address.",
+      "check": "I've verified my email",
+      "resend": "Resend email",
+      "resent": "Sent. Check your inbox.",
+      "not-yet": "Not confirmed yet. Open the link in the email first."
+    },
+    "display-name-prompt": {
+      "title": "What should we call you?",
+      "save": "Save"
+    },
+    "home": {
+      "greeting": "Hi, {name}",
+      "settings": "Account settings",
+      "sign-out": "Sign out"
+    },
+    "settings": {
+      "title": "Account settings",
+      "back": "Back to your account",
+      "email": "Email",
+      "verified": "Confirmed",
+      "not-verified": "Not confirmed yet",
+      "display-name": "Display name",
+      "save": "Save",
+      "saved": "Display name saved.",
+      "password": "Password",
+      "send-reset": "Email me a password reset link",
+      "reset-sent": "We've sent a password reset link to your email.",
+      "sign-out": "Sign out"
+    },
+    "errors": {
+      "email-in-use": "That email already has a login. Log in with it instead.",
+      "display-name": "Enter a display name of 2 to 50 characters.",
+      "invalid": "Check what you entered and try again.",
+      "signed-out": "Your session has ended. Please log in again.",
+      "not-found": "We couldn’t find your account. Please log in again.",
+      "rate-limited": "Too many attempts. Please wait a moment and try again.",
+      "unavailable": "Something went wrong on our side. Please try again shortly.",
+      "unexpected": "Something went wrong. Please try again."
+    }
   }
 }

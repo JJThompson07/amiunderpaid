@@ -159,7 +159,11 @@ export const useDeveloperAccount = (): DeveloperAccountApi => {
   const signUp = async (email: string, password: string): Promise<void> => {
     await createUserWithEmailAndPassword(requireAuth(), email, password);
     await ensureAccount();
-    await sendVerification();
+    try {
+      await sendVerification();
+    } catch {
+      // the account exists and is signed in; the dashboard's banner has its own Resend button
+    }
   };
 
   /** Sign in; the account call is idempotent, so a user who signed up elsewhere gets one too. */
