@@ -46,11 +46,11 @@ const {
 // What each email says and how it's sent once is tested in server/utils/api/tests/billingEmails.spec.ts
 vi.mock('~~/server/utils/api/billingEmails', () => ({
   firebaseUserEmail: vi.fn(),
-  resendSender: mockResendSender,
   sendInvoiceEmail: mockSendInvoiceEmail,
   sendPlanChangeEmail: mockSendPlanChangeEmail,
   sendPlanEndedEmail: mockSendPlanEndedEmail
 }));
+vi.mock('~~/server/utils/resend', () => ({ resendSender: mockResendSender }));
 
 // Which subscriptions count and what ending one does is tested in failedPayment.spec.ts
 vi.mock('~~/server/utils/api/failedPayment', async (importOriginal) => ({

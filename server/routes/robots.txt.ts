@@ -13,6 +13,8 @@ export default defineEventHandler((event) => {
     'Allow: /',
     'Disallow: /admin/',
     'Disallow: /auth/',
+    // the signed-in consumer pages (they also send noindex, which covers /account itself)
+    'Disallow: /account/',
     'Disallow: /_nuxt/',
     '',
     `Sitemap: ${origin}/sitemap.xml`

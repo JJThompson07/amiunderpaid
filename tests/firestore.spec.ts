@@ -232,6 +232,38 @@ describe('Firestore Security Rules', () => {
       );
     });
 
+    it('denies everyone direct access to consumer accounts and their sub-collections', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        await db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .set({ displayName: 'Alex', country: 'uk' });
+        await db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .collection('cv_versions')
+          .doc('1')
+          .set({ title: 'Nurse' });
+      });
+      const contexts = [
+        testEnv.authenticatedContext('alice', { email_verified: true }),
+        testEnv.authenticatedContext('bob'),
+        testEnv.authenticatedContext('admin', { admin: true }),
+        testEnv.unauthenticatedContext()
+      ];
+      for (const ctx of contexts) {
+        const account = ctx.firestore().collection('consumer_accounts').doc('alice');
+        const cv = account.collection('cv_versions').doc('1');
+        await assertFails(account.get());
+        await assertFails(account.set({ displayName: 'Changed' }));
+        await assertFails(account.update({ credits: 1000 }));
+        await assertFails(account.delete());
+        await assertFails(cv.get());
+        await assertFails(cv.set({ title: 'Changed' }));
+      }
+    });
+
     it("denies a developer their own bonus calls and the admin's adjustment log", async () => {
       await testEnv.withSecurityRulesDisabled(async (context) => {
         const db = context.firestore();

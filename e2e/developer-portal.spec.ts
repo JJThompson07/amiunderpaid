@@ -63,8 +63,9 @@ const mockFirebaseAuth = async (page: Page): Promise<void> => {
       }
     })
   );
+  // verification emails go through /api/developer/verify-email; Firebase's own sender is never used
   await page.route(/identitytoolkit\.googleapis\.com\/.*accounts:sendOobCode/, (route) =>
-    route.fulfill({ json: { email: EMAIL } })
+    route.abort()
   );
   await page.route(/securetoken\.googleapis\.com/, (route) =>
     route.fulfill({
@@ -115,6 +116,10 @@ const mockDeveloperApi = async (page: Page): Promise<void> => {
     }
     if (path === 'account' && method === 'POST') {
       return json(route, { plan: 'free', activeKeyCount: keys.length }, 201);
+    }
+    // the verification email goes through the server and Resend, never Firebase's sendOobCode
+    if (path === 'verify-email' && method === 'POST') {
+      return json(route, { sent: false, alreadyVerified: true });
     }
     if (path === 'plans') {
       return json(route, {

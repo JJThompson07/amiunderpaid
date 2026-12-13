@@ -7,6 +7,12 @@
       <p class="text-sm text-slate-500 mb-6">
         {{ $t('account.forgot-password.description') }}
       </p>
+      <p
+        v-if="note"
+        class="p-3 mb-6 text-xs font-semibold border rounded-xl text-amber-800 border-amber-200 bg-amber-50"
+        data-testid="forgot-password-note">
+        {{ note }}
+      </p>
 
       <AmIInputGeneric
         v-model="resetEmail"
@@ -28,6 +34,7 @@
         <AmIButton
           :title="$t('account.forgot-password.action.send-link')"
           :loading="resetLoading"
+          :disabled="resetLoading"
           class="py-2! px-5! text-sm shadow-none"
           @click="submitPasswordReset">
           <span class="flex items-center gap-2">
@@ -43,8 +50,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { Mail } from 'lucide-vue-next'; // Removed CheckCircle as it's no longer needed
+import { Mail } from 'lucide-vue-next';
+import { ADMIN_RESET_ENDPOINT } from '~/composables/useAuth';
 
 const props = defineProps({
   modelValue: {
@@ -54,6 +61,16 @@ const props = defineProps({
   initialEmail: {
     type: String,
     default: ''
+  },
+  // the server endpoint that sends the reset email: the admin login's by default
+  endpoint: {
+    type: String,
+    default: ADMIN_RESET_ENDPOINT
+  },
+  // a notice shown above the email field (the consumer login's shared-password notice)
+  note: {
+    type: String,
+    default: ''
   }
 });
 
@@ -61,7 +78,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
 }>();
 
-const { resetPassword } = useAuth();
+const { error: resetError, resetPassword } = useAuth();
 const { showToast } = useSystemToast();
 const { t } = useI18n();
 
@@ -80,6 +97,10 @@ watch(
 );
 
 const submitPasswordReset = async (): Promise<void> => {
+  // Enter in the field can submit again while the button is disabled
+  if (resetLoading.value) {
+    return;
+  }
   if (!resetEmail.value) {
     showToast(
       t('account.forgot-password.email-required.title'),
@@ -91,7 +112,7 @@ const submitPasswordReset = async (): Promise<void> => {
 
   resetLoading.value = true;
 
-  const success = await resetPassword(resetEmail.value);
+  const success = await resetPassword(resetEmail.value, props.endpoint);
 
   if (success) {
     // Show the success toast and automatically close the modal
@@ -104,7 +125,8 @@ const submitPasswordReset = async (): Promise<void> => {
   } else {
     showToast(
       t('account.forgot-password.reset-failed.title'),
-      t('account.forgot-password.reset-failed.message'),
+      // the server's reason (a bad address, too many tries, an outage) when there is one
+      resetError.value || t('account.forgot-password.reset-failed.message'),
       'error'
     );
   }

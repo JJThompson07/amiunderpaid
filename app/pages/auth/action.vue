@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-    <AmILoader message="Verifying secure link..." />
+    <AmILoader :message="$t('account.action.loading')" />
   </div>
 </template>
 
@@ -17,6 +17,9 @@ const route = useRoute();
 onMounted(async () => {
   const mode = route.query.mode as string;
   const oobCode = route.query.oobCode as string;
+  // checked again where it's shown; passed on as it came
+  const continueUrl = route.query.continueUrl;
+  const forward = typeof continueUrl === 'string' ? { continueUrl } : {};
 
   // If the link is totally broken or missing the code, send them home
   if (!mode || !oobCode) {
@@ -30,7 +33,7 @@ onMounted(async () => {
       // Send them to the page we just built!
       await navigateTo({
         path: '/auth/verify-email',
-        query: { mode, oobCode }
+        query: { mode, oobCode, ...forward }
       });
       break;
 
@@ -38,7 +41,7 @@ onMounted(async () => {
       // Send them to the new password reset page we are about to build
       await navigateTo({
         path: '/auth/reset-password',
-        query: { mode, oobCode }
+        query: { mode, oobCode, ...forward }
       });
       break;
 

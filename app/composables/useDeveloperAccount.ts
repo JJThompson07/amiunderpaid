@@ -5,7 +5,6 @@
 import {
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
-  sendEmailVerification,
   signInWithEmailAndPassword
 } from 'firebase/auth';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
@@ -153,11 +152,18 @@ export const useDeveloperAccount = (): DeveloperAccountApi => {
     return auth;
   };
 
-  /** Create the Firebase user, send the verification email and create the free API account. */
+  // the branded verification email, sent by the server through Resend (openspec consumer-auth D9)
+  const sendVerification = (): Promise<unknown> => call('verify-email', { method: 'POST' });
+
+  /** Create the Firebase user and the free API account, then send the verification email. */
   const signUp = async (email: string, password: string): Promise<void> => {
-    const credential = await createUserWithEmailAndPassword(requireAuth(), email, password);
-    await sendEmailVerification(credential.user);
+    await createUserWithEmailAndPassword(requireAuth(), email, password);
     await ensureAccount();
+    try {
+      await sendVerification();
+    } catch {
+      // the account exists and is signed in; the dashboard's banner has its own Resend button
+    }
   };
 
   /** Sign in; the account call is idempotent, so a user who signed up elsewhere gets one too. */
@@ -172,7 +178,7 @@ export const useDeveloperAccount = (): DeveloperAccountApi => {
 
   const resendVerification = async (): Promise<void> => {
     if (user.value) {
-      await sendEmailVerification(user.value);
+      await sendVerification();
     }
   };
 

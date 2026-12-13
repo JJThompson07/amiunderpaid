@@ -6,7 +6,7 @@
       <div
         v-if="status === 'loading'"
         class="flex flex-col items-center animate-in fade-in duration-300">
-        <AmILoader message="Verifying your email..." />
+        <AmILoader :message="$t('account.email-verification.loading')" />
       </div>
 
       <div
@@ -46,6 +46,13 @@
             {{ $t('account.email-verification.verified.step.2') }}
           </p>
         </div>
+        <a
+          v-if="safeContinueUrl"
+          :href="safeContinueUrl"
+          data-testid="continue-link"
+          class="w-full px-4 py-3 mt-6 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700">
+          {{ $t('account.email-verification.continue') }}
+        </a>
       </div>
 
       <div
@@ -97,7 +104,6 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { applyActionCode, getAuth } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
@@ -112,6 +118,10 @@ const route = useRoute();
 const { t } = useI18n();
 const status = ref<'loading' | 'success' | 'error'>('loading');
 const errorMessage = ref('');
+// only our own sites' pages, so a crafted link can't send anyone elsewhere
+const safeContinueUrl = computed(() =>
+  validateContinueUrl(route.query.continueUrl, import.meta.dev)
+);
 
 onMounted(async () => {
   // Firebase appends these exact parameters to the URL

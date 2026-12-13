@@ -103,14 +103,15 @@ describe('limitByIp', () => {
     expect(event.responseHeaders['Retry-After']).toBe(42);
   });
 
-  it('has the limits from task 5.5, plus the billing endpoints and the dashboard reads', () => {
+  it('has the limits from task 5.5, plus billing, the dashboard reads and the verification email', () => {
     expect(DEVELOPER_IP_LIMITS).toEqual({
       account: 5,
       keys: 10,
       playground: 30,
       billing: 10,
       read: 60,
-      revoke: 20
+      revoke: 20,
+      verifyEmail: 10
     });
   });
 });

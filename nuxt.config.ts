@@ -55,6 +55,12 @@ const DEVELOPER_AUTH_ROUTE_RULES = {
   '/signup': { ssr: false }
 };
 
+// The consumer account pages (openspec consumer-auth D6) depend on the signed-in user too, and are
+// never cached
+const CONSUMER_AUTH_ROUTE_RULES = {
+  '/account/**': { ssr: false }
+};
+
 export default defineNuxtConfig({
   // Enable Nuxt 4 features and directory structure
   future: {
@@ -84,7 +90,8 @@ export default defineNuxtConfig({
       ? {
           // In E2E dev, we must disable SSR for protected routes to ensure Firebase auth stability
           '/admin/**': { ssr: false },
-          ...DEVELOPER_AUTH_ROUTE_RULES
+          ...DEVELOPER_AUTH_ROUTE_RULES,
+          ...CONSUMER_AUTH_ROUTE_RULES
         }
       : {
           '/salary/**': { swr: DAY_IN_S, ssr: true },
@@ -98,7 +105,8 @@ export default defineNuxtConfig({
           // header set in server/routes/sitemap.xml.ts.
           // Always disable SSR for highly dynamic, user-specific auth routes
           '/admin/**': { ssr: false },
-          ...DEVELOPER_AUTH_ROUTE_RULES
+          ...DEVELOPER_AUTH_ROUTE_RULES,
+          ...CONSUMER_AUTH_ROUTE_RULES
         },
 
   // Host routing runs at Vercel's edge, ahead of the ISR routes Nitro generates from swr:
@@ -227,7 +235,13 @@ export default defineNuxtConfig({
       firebaseProjectId,
       gtagId: 'G-EZQYZSSRW1',
       stripePublicKey: process.env.NUXT_PUBLIC_STRIPE_KEY,
-      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://amiunderpaid.co.uk'
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://amiunderpaid.co.uk',
+      // The logged-in consumer section (openspec consumer-auth D8): an on/off switch, not a
+      // secret. Off unless set, so each sub-phase ships to main unseen; e2e builds turn it on
+      // unless told otherwise, and pnpm dev sets it (scripts/dev-emulated.ts)
+      consumerAccountsEnabled:
+        process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED === 'true' ||
+        (isE2E && process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED !== 'false')
     },
 
     stripeSecretKey: process.env.STRIPE_SECRET_KEY,

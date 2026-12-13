@@ -27,7 +27,9 @@ export const DEVELOPER_IP_LIMITS = {
   // its own bucket, so rotating a leaked key isn't blocked by the creates beside it
   revoke: 20,
   // checkout, change-level and billing-portal each call Stripe
-  billing: 10
+  billing: 10,
+  // the verification email (openspec consumer-auth D9)
+  verifyEmail: 10
 } as const;
 
 /** The signed-in developer behind the request's Firebase ID token, or a 401. */

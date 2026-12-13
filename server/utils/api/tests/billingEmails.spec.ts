@@ -32,7 +32,6 @@ const {
   renderPlanChange,
   renderPlanEnded,
   renderReceipt,
-  resendSender,
   sendBillingEmail,
   sendInvoiceEmail,
   sendPlanChangeEmail,
@@ -352,28 +351,6 @@ describe('sendBillingEmail', () => {
       'a string'
     );
     expect(docs.size).toBe(0);
-  });
-});
-
-describe('resendSender', () => {
-  it('is null without a key', () => {
-    expect(resendSender(undefined)).toBeNull();
-    expect(resendSender('')).toBeNull();
-  });
-
-  it('sends through Resend with the idempotency key, and throws on an error result', async () => {
-    const sender = resendSender('re_123')!;
-    expect(resendKeys).toEqual(['re_123']);
-    const message = { subject: 'S', html: 'H', text: 'T', from: BILLING_FROM, to: 'a@b.test' };
-    mockEmailsSend.mockResolvedValueOnce({ data: { id: 'e1' }, error: null });
-    await sender(message, 'receipt-in_1');
-    expect(mockEmailsSend).toHaveBeenCalledWith(message, { idempotencyKey: 'receipt-in_1' });
-
-    mockEmailsSend.mockResolvedValueOnce({
-      data: null,
-      error: { name: 'validation_error', message: 'domain not verified' }
-    });
-    await expect(sender(message, 'receipt-in_2')).rejects.toThrow('domain not verified');
   });
 });
 
