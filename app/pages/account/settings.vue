@@ -103,6 +103,10 @@ onMounted(async () => {
 });
 
 const run = async (action: () => Promise<void>): Promise<void> => {
+  // Enter in the name field can submit again while the button is disabled
+  if (busy.value) {
+    return;
+  }
   busy.value = true;
   try {
     await action();
