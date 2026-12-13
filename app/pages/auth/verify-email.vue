@@ -104,7 +104,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { applyActionCode, getAuth } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
