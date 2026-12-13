@@ -2,12 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // --- Firebase and vuefire ------------------------------------------------------------------------
 const createUserWithEmailAndPassword = vi.fn();
-const sendEmailVerification = vi.fn();
 const signInWithEmailAndPassword = vi.fn();
 const signOut = vi.fn();
 vi.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword,
-  sendEmailVerification,
   signInWithEmailAndPassword,
   signOut
 }));
@@ -48,7 +46,7 @@ beforeEach(() => {
 
 describe('useDeveloperAccount', () => {
   describe('auth', () => {
-    it('signs up, sends the verification email, then creates the API account', async () => {
+    it('signs up, creates the API account, then has the server send the verification email', async () => {
       const created = fakeUser();
       createUserWithEmailAndPassword.mockResolvedValue({ user: created });
       await useDeveloperAccount().signUp('dev@example.com', 'secret12');
@@ -58,8 +56,11 @@ describe('useDeveloperAccount', () => {
         'dev@example.com',
         'secret12'
       );
-      expect(sendEmailVerification).toHaveBeenCalledWith(created);
-      expect(fetchMock).toHaveBeenCalledWith('/api/developer/account', {
+      expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/developer/account', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer id-token' }
+      });
+      expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/developer/verify-email', {
         method: 'POST',
         headers: { Authorization: 'Bearer id-token' }
       });
@@ -89,11 +90,14 @@ describe('useDeveloperAccount', () => {
 
     it('resends the verification email only when signed in', async () => {
       await useDeveloperAccount().resendVerification();
-      expect(sendEmailVerification).toHaveBeenCalledWith(user.value);
+      expect(fetchMock).toHaveBeenCalledWith('/api/developer/verify-email', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer id-token' }
+      });
       user.value = null;
-      sendEmailVerification.mockClear();
+      fetchMock.mockClear();
       await useDeveloperAccount().resendVerification();
-      expect(sendEmailVerification).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('refreshes verification by reloading the user and forcing a new token', async () => {

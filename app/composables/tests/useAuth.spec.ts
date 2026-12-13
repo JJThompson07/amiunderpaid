@@ -1,21 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sendPasswordResetEmail } from 'firebase/auth';
-import { useAuth } from '../useAuth';
+import { ADMIN_RESET_ENDPOINT, useAuth } from '../useAuth';
 
-vi.mock('firebase/auth', () => ({
-  sendPasswordResetEmail: vi.fn()
-}));
-
-const mockAuth = { currentUser: { uid: '123' } };
-const mockUseFirebaseAuth = vi.fn((): typeof mockAuth | null => mockAuth);
-vi.stubGlobal('useFirebaseAuth', mockUseFirebaseAuth);
+const fetchMock = vi.fn();
+vi.stubGlobal('$fetch', fetchMock);
 vi.stubGlobal('useI18n', () => ({ t: (k: string): string => k }));
 vi.stubGlobal('ref', <T>(val: T) => ({ value: val }));
 
 describe('useAuth', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFirebaseAuth.mockImplementation(() => mockAuth);
   });
 
   it('initializes and provides reactive state', () => {
@@ -25,55 +18,41 @@ describe('useAuth', () => {
   });
 
   describe('resetPassword', () => {
-    it('sends password reset email', async () => {
-      vi.mocked(sendPasswordResetEmail).mockResolvedValue(undefined);
+    it("asks the admin login's endpoint to send the reset email", async () => {
+      fetchMock.mockResolvedValue({ ok: true });
       const { resetPassword, loading } = useAuth();
 
       const promise = resetPassword('test@test.com');
       expect(loading.value).toBe(true);
-      const result = await promise;
+      expect(await promise).toBe(true);
 
-      expect(result).toBe(true);
       expect(loading.value).toBe(false);
-      expect(sendPasswordResetEmail).toHaveBeenCalledWith(mockAuth, 'test@test.com');
+      expect(ADMIN_RESET_ENDPOINT).toBe('/api/auth/reset-password');
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/reset-password', {
+        method: 'POST',
+        body: { email: 'test@test.com' }
+      });
     });
 
-    it('fails when the auth service is unavailable', async () => {
-      mockUseFirebaseAuth.mockImplementation(() => null);
-      const { resetPassword, error, loading } = useAuth();
-
-      const result = await resetPassword('a');
-
-      expect(result).toBe(false);
-      expect(loading.value).toBe(false);
-      expect(error.value).toBe('auth.errors.service_not_ready');
-      expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+    it('uses the endpoint it is given', async () => {
+      fetchMock.mockResolvedValue({ ok: true });
+      await useAuth().resetPassword('a@b.test', '/api/account/reset-password');
+      expect(fetchMock).toHaveBeenCalledWith('/api/account/reset-password', expect.anything());
     });
 
     it.each([
-      ['auth/user-not-found', 'auth.errors.user_not_found'],
-      ['auth/invalid-email', 'auth.errors.invalid_email'],
-      ['auth/unknown', 'auth.errors.reset_failed']
-    ])('maps %s to %s', async (code, key) => {
-      vi.mocked(sendPasswordResetEmail).mockRejectedValue({ code });
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const { resetPassword, error } = useAuth();
-
-      const result = await resetPassword('a');
-
-      expect(result).toBe(false);
-      expect(error.value).toBe(key);
-      consoleSpy.mockRestore();
-    });
-
-    it('treats a non-object rejection as a generic failure', async () => {
-      vi.mocked(sendPasswordResetEmail).mockRejectedValue('boom');
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const { resetPassword, error } = useAuth();
+      [{ response: { status: 400 } }, 'auth.errors.invalid_email'],
+      [{ statusCode: 429 }, 'auth.errors.too_many_requests'],
+      [{ response: { status: 503 } }, 'auth.errors.reset_failed'],
+      ['boom', 'auth.errors.reset_failed'],
+      [null, 'auth.errors.reset_failed']
+    ])('maps %j to %s', async (failure, key) => {
+      fetchMock.mockRejectedValue(failure);
+      const { resetPassword, error, loading } = useAuth();
 
       expect(await resetPassword('a')).toBe(false);
-      expect(error.value).toBe('auth.errors.reset_failed');
-      consoleSpy.mockRestore();
+      expect(error.value).toBe(key);
+      expect(loading.value).toBe(false);
     });
   });
 });

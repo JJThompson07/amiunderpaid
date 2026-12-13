@@ -1,46 +1,42 @@
-import { sendPasswordResetEmail } from 'firebase/auth';
-
-const getFirebaseErrorCode = (e: unknown): string | undefined =>
-  typeof e === 'object' && e !== null && 'code' in e ? (e as { code: string }).code : undefined;
-
 /**
- * Generic Firebase auth actions shared across the app (currently the forgot-password modal on the
- * admin login). The developer portal has its own `useDeveloperAccount`.
+ * Generic auth actions shared across the app: the Forgot password modal on the admin login and
+ * the consumer login. The reset email is sent by the server through Resend (openspec
+ * consumer-auth D9), which answers the same for every valid address, so nothing here can tell
+ * whether an account exists. The developer portal has its own `useDeveloperAccount`.
  */
+const httpStatus = (error: unknown): number | undefined => {
+  const fetchError = error as { statusCode?: number; response?: { status?: number } } | null;
+  return fetchError?.response?.status ?? fetchError?.statusCode;
+};
+
+/** The admin login's reset endpoint; the consumer login passes `/api/account/reset-password`. */
+export const ADMIN_RESET_ENDPOINT = '/api/auth/reset-password';
+
 export const useAuth = (): {
-  resetPassword: (email: string) => Promise<boolean>;
+  resetPassword: (email: string, endpoint?: string) => Promise<boolean>;
   loading: Ref<boolean>;
   error: Ref<string>;
 } => {
-  const auth = useFirebaseAuth();
   const { t } = useI18n();
 
   const loading = ref(false);
   const error = ref('');
 
-  const resetPassword = async (email: string): Promise<boolean> => {
+  const resetPassword = async (
+    email: string,
+    endpoint = ADMIN_RESET_ENDPOINT
+  ): Promise<boolean> => {
     loading.value = true;
     error.value = '';
-
-    if (!auth) {
-      error.value = t('auth.errors.service_not_ready');
-      loading.value = false;
-      return false;
-    }
-
     try {
-      // This sends the standard Firebase reset email
-      await sendPasswordResetEmail(auth, email);
+      await $fetch(endpoint, { method: 'POST', body: { email } });
       return true;
     } catch (err) {
-      // eslint-disable-next-line no-console -- surfaces password-reset failures for debugging; no dedicated error-logging utility exists in the composables layer yet
-      console.error('Password reset error:', err);
-      // Map Firebase errors to user-friendly messages
-      const code = getFirebaseErrorCode(err);
-      if (code === 'auth/user-not-found') {
-        error.value = t('auth.errors.user_not_found');
-      } else if (code === 'auth/invalid-email') {
+      const status = httpStatus(err);
+      if (status === 400) {
         error.value = t('auth.errors.invalid_email');
+      } else if (status === 429) {
+        error.value = t('auth.errors.too_many_requests');
       } else {
         error.value = t('auth.errors.reset_failed');
       }
