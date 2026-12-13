@@ -11,8 +11,9 @@
 import type Stripe from 'stripe';
 import type { Firestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
-import { Resend } from 'resend';
 import { renderBrandedEmail } from '../emailTemplate';
+import { resendSender } from '../resend';
+import type { EmailMessage, SendEmail } from '../resend';
 import type { DataBoxItem } from '../emailTemplate';
 import { levelChangeOf } from './billing';
 import type { LevelChange } from './billing';
@@ -27,13 +28,9 @@ export const BILLING_FROM = 'BenchmarkMyRole <billing@benchmarkmyrole.com>';
 // the apex redirects here, and the logo is served from it (design pre-flight 5)
 export const BILLING_SITE_URL = 'https://www.benchmarkmyrole.com';
 
-export type EmailMessage = { subject: string; html: string; text: string };
-
-/** Sends one email; Resend dedupes on `idempotencyKey` for 24 hours. */
-export type SendEmail = (
-  message: EmailMessage & { from: string; to: string },
-  idempotencyKey: string
-) => Promise<void>;
+// the shared Resend sender (server/utils/resend.ts), re-exported where billing has always found it
+export type { EmailMessage, SendEmail };
+export { resendSender };
 
 export type BillingEmailDeps = {
   db: Firestore;
@@ -270,20 +267,6 @@ export const renderPlanChange = (
 };
 
 // --- sending once -------------------------------------------------------------------------------
-
-/** Sends with the private Resend key, or null when there's none (design D3). */
-export const resendSender = (apiKey: string | undefined): SendEmail | null => {
-  if (!apiKey) {
-    return null;
-  }
-  const resend = new Resend(apiKey);
-  return async (message, idempotencyKey) => {
-    const { error } = await resend.emails.send(message, { idempotencyKey });
-    if (error) {
-      throw new Error(`Billing email failed: ${error.name} ${error.message}`);
-    }
-  };
-};
 
 /**
  * The Firebase user's sign-in address, or null when the user or its address is gone. Any other
