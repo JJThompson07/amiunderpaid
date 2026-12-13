@@ -142,7 +142,7 @@ Am I Underpaid (`.co.uk` for UK, `.com` for USA) and Benchmark My Role (`www.ben
     - When `deps.send === null`:
       - If `isDev` (`import.meta.dev === true`, where `resendApiKey` is blanked by `offInEmulators`), log the generated action link to the server console (`console.info('[dev auth email]', kind, brand, actionLink)`) so local emulator testing works end-to-end without sending real email.
       - If `!isDev` (production misconfiguration: `RESEND_API_KEY` unset), throw opaque `500` (`CODE_STANDARDS.md` §9.4) — never silently pretend an email was sent in production.
-    - When Resend fails/throws: log a redacted diagnostic (`redactCredentials(...)`) containing **neither the action link nor the full email address**, and throw opaque `503` (`'Temporarily unavailable. Please retry shortly.'`, `CODE_STANDARDS.md` §9.3–§9.4).
+    - When Resend fails/throws: log a redacted diagnostic (`redactCredentials(...)`) containing **neither the action link nor the full email address**, and throw opaque `503` (`'Temporarily unavailable. Please retry shortly.'`, `CODE_STANDARDS.md` §9.3–§9.4). A failed reset send also alerts support first (Josh confirmed the `503` on 2026-12-13, after review).
     - On `generatePasswordResetLink` throwing `auth/user-not-found`: swallow silently, send nothing, and return `{ ok: true }` (no account enumeration).
   - **Rate limits for auth emails (via `checkRateLimit` in `server/utils/api/rateLimit.ts`):**
     - Verification email: per-IP (e.g. `10` / min) **and** per-uid (`3` / 15 min, keyed `uid:verify-email:${uid}`).

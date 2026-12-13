@@ -1,7 +1,7 @@
 // POST /api/auth/reset-password (openspec consumer-auth D9): the admin login's Forgot password.
 // Sends an Am I Underpaid reset email through Resend (the admin login is on amiunderpaid; this
 // path isn't served on benchmarkmyrole), with no continue link, so the reset page keeps its
-// Back to home. It answers the same for every valid address. Live in production, so it's not
+// Back to home. It answers the same for every valid address (a Resend outage is a 503). Live in production, so it's not
 // behind the consumer accounts switch.
 import { getClientIP } from '../../utils/clientIp';
 import { defineConsumerHandler } from '../../utils/consumer/account';

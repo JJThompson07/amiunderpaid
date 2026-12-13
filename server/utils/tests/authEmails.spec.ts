@@ -270,9 +270,9 @@ describe('sendPasswordResetEmail', () => {
     await expect(sendPasswordResetEmail(deps, options)).rejects.toThrow('outage');
   });
 
-  it('alerts support instead of failing when the send fails, without the link or address', async () => {
+  it('alerts support and throws when the send fails, without the link or address', async () => {
     const deps = makeDeps({ send: vi.fn().mockRejectedValue(new Error('Email failed: down')) });
-    await expect(sendPasswordResetEmail(deps, options)).resolves.toBeUndefined();
+    await expect(sendPasswordResetEmail(deps, options)).rejects.toThrow('Email failed: down');
     const [subject, text] = vi.mocked(deps.alert).mock.calls[0]!;
     expect(subject).toBe('Password reset email failed');
     expect(text).toContain('Email failed: down');
@@ -282,7 +282,7 @@ describe('sendPasswordResetEmail', () => {
 
   it('alerts with a non-Error failure too', async () => {
     const deps = makeDeps({ send: vi.fn().mockRejectedValue('plain') });
-    await sendPasswordResetEmail(deps, options);
+    await expect(sendPasswordResetEmail(deps, options)).rejects.toBe('plain');
     expect(vi.mocked(deps.alert).mock.calls[0]![1]).toContain('plain');
   });
 

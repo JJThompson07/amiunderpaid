@@ -1,6 +1,7 @@
 // POST /api/account/reset-password (openspec consumer-auth D9): sends an Am I Underpaid password
 // reset email through Resend, whose link comes back to /account/login. It answers the same for
-// every valid address, so nobody can use it to find out who has an account.
+// every valid address, so nobody can use it to find out who has an account; only a Resend outage
+// (an opaque 503, with support alerted) differs.
 import {
   defineConsumerHandler,
   limitConsumerByIp,

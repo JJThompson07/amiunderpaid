@@ -235,9 +235,10 @@ export const sendVerificationEmail = async (
 };
 
 /**
- * A password-reset email. It answers the same way whether or not the address has an account, so
- * nobody can use it to find out who does: an unknown address sends nothing, and a send that fails
- * alerts support instead of failing the request.
+ * A password-reset email. An unknown address sends nothing and answers like a sent one, so nobody
+ * can use it to find out who has an account. A send that fails alerts support and is thrown, for
+ * the endpoint to answer with an opaque 503 (spec: delivery failures are 503; Josh chose this
+ * over a false "sent" on 2026-12-13, accepting that only a Resend outage could hint at an account).
  */
 export const sendPasswordResetEmail = async (
   deps: AuthEmailDeps,
@@ -264,5 +265,6 @@ export const sendPasswordResetEmail = async (
       'Password reset email failed',
       `A ${options.brand} password reset email could not be sent: ${reason}`
     );
+    throw error;
   }
 };
