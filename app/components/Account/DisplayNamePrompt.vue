@@ -35,6 +35,10 @@ const busy = ref(false);
 const error = ref('');
 
 const save = async (): Promise<void> => {
+  // Enter can submit again while the button is disabled
+  if (busy.value) {
+    return;
+  }
   busy.value = true;
   error.value = '';
   try {

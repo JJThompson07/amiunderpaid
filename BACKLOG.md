@@ -127,3 +127,5 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 - **`server/utils/economicsSync.ts` kept its own `redactCredentials`.** Fixed on `fix/integration-review` (2026-12-01): it imports the shared helper, which now also covers `apikey`/`key` and the key BLS echoes in its errors (`The key:<key> provided…`, checked against api.bls.gov). Confirmed by `shared/utils/tests/sanitize.spec.ts`.
 
 - **Live Stripe webhook was registered on the apex domain, which redirects** (`https://amiunderpaid.com/api/stripe/webhook` → `307` to `www`). The owner repointed it to `https://www.amiunderpaid.com/api/stripe/webhook` on 2026-11-29. `curl -X POST` confirms the new URL reaches the handler with no redirect (`400` = no signature). _Found during `site-separation` task 1.3._
+
+- **`app/pages/auth/verify-email.vue` calls `getAuth()` from `firebase/auth` directly** (agy review of consumer-auth, 2026-12-13, pre-existing). `reset-password.vue` moved to `useFirebaseAuth()` in consumer-auth; move this page too, for one Firebase instance across the app (CODE_STANDARDS §3).

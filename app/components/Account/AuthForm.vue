@@ -136,6 +136,10 @@ const redirectQuery = computed(() =>
 );
 
 const submit = async (): Promise<void> => {
+  // Enter can submit again while the button is disabled
+  if (loading.value) {
+    return;
+  }
   loading.value = true;
   error.value = '';
   try {

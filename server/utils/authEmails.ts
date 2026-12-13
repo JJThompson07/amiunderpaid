@@ -184,10 +184,10 @@ export type AuthEmailOptions = {
 const misconfigured = (): Error =>
   createError({ statusCode: 500, statusMessage: 'Email is not configured.' });
 
-const notFound = (error: unknown): boolean => {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 'auth/email-not-found' || code === 'auth/user-not-found';
-};
+// no account to send to; an address Firebase finds malformed (parseEmail is looser) can't have one
+const NO_ACCOUNT = new Set(['auth/email-not-found', 'auth/user-not-found', 'auth/invalid-email']);
+const notFound = (error: unknown): boolean =>
+  NO_ACCOUNT.has(String((error as { code?: unknown } | null)?.code));
 
 /** Sends, or in dev with no key logs the link. Throws what Resend throws. */
 const deliver = async (

@@ -250,7 +250,7 @@ describe('sendPasswordResetEmail', () => {
     );
   });
 
-  it.each(['auth/email-not-found', 'auth/user-not-found'])(
+  it.each(['auth/email-not-found', 'auth/user-not-found', 'auth/invalid-email'])(
     'sends nothing and answers normally for an unknown address (%s)',
     async (code) => {
       const deps = makeDeps();
