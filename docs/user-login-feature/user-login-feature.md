@@ -24,7 +24,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing
    2. 1b: Profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
 2. **Phase 2: CV upload and reading**
-   1. 2a: Upload (Word, PDF), text extraction, personal details stripping, employer placeholders, user notice
+   1. 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice
    2. 2b: AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_
    3. 2c: Skills data import: O\*NET / LMI for All skills mapped to SOC, essential vs desirable. _Blocked by: licence check_
 3. **Phase 3: Confirm form and free CV score**
@@ -224,7 +224,11 @@ The CV interpreter and job match rater are the heart of the logged-in platform. 
 
 - Regex removes emails, phone numbers, postcodes, addresses and links
 - Users choose a display name (username) at sign-up, and the site never asks for their real name. The real name is found in the CV itself: the top-of-CV name line, plus a check on upload ("We found 'Joshua Thompson' at the top of your CV. We'll replace it with your display name") that the user can correct. Before proposing the name, 2a takes off anything after a title separator with spaces around it (`-`, `—`, `|`, so a hyphenated name like Anne-Marie stays whole) and anything after a gap of three or more spaces (raw text from a two-column layout can put a sidebar heading on the name line, e.g. `MEI LIN    CONTACT`), and any post-nominal credentials (e.g. BSc, PGCE, QTS, ACA, MCIOB, RN), so `Daniel Hughes BSc PGCE QTS` proposes "Daniel Hughes" and `Tom Fletcher - Junior Web Developer` proposes "Tom Fletcher": otherwise replacing the name's parts would also wipe those qualifications and job titles from the CV (test pack CVs 5, 7, 8, 10, 16 and 18). That name, and its parts, are then replaced with the display name wherever they appear, before the AI step and in everything stored. Users can add their real name later, only if they want it on PDFs or exports.
-- Employer names are swapped for placeholders ("Employer 1") and restored after the AI returns
+- **Employer names: the user chooses.** On upload, alongside the name check, the user picks one of three:
+  - **Keep them:** employer names go to the AI as written (the notice says so).
+  - **Remove them myself:** they see the text we'll send and delete or edit employer names before anything leaves our server.
+  - **Remove them for me:** our rules find employer names and swap them for placeholders ("Employer 1"); rules can miss some (prose-only roles, one-line career summaries), and the option says so.
+  - Placeholders are swapped back for the real names after the AI returns.
 - Users are told clearly, at upload, what is removed and that the anonymised text is processed by an AI provider
 
 **Agreed user-facing wording (use as written)**
@@ -514,7 +518,6 @@ What users submit builds our own salary and career database, and it's anonymised
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
 - [ ] Credit prices for Deeper and Deepest (after the model test)
-- [ ] 2a, employer placeholders: how employers are found before any AI call (prose-only roles, one-line career summaries and two-column layouts defeat simple rules), and whether the user confirms the list alongside the name check on upload
 - [ ] 2a, name replacement: send a fixed neutral token (e.g. `[Candidate]`) to the AI rather than the display name, in case a user picks their real name as it; match whole words only, full name first, then parts, with a guard so a name part that's also a common word (Ward, Mark, Black) isn't replaced in "surgical ward" or "CSCS Black Card"
 - [ ] 8b/8c, seniority: how an advert is given a band, the band gap that turns a note into a warning, and one set of labels (the test pack uses step-down note, seniority note, seniority warning and overqualified note)
 - [ ] 5b: whether the Junior first-job-hunt offer (a free first job advert match) runs at any depth, like the free first CV read, or Base only
