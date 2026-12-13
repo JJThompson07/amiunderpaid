@@ -50,7 +50,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    4. 7d: AI personalisation, figure check, regenerate with Softer or Bolder tone
 8. **Phase 8: Climb the Ladder**
    1. 8a: Target role input: search SOC title or paste an advert
-   2. 8b: Job advert reading into required and desirable requirement lines, with certifications and licences flagged
+   2. 8b: Job advert reading into required and desirable requirement lines, with certifications and licences flagged, and the job's level (user can change it)
    3. 8c: Match rater: skills match, requirements match, blend, verdict, certification cap, seniority check
    4. 8d: Evidence screen with confirm, reject or swap line, and correction logging
    5. 8e: Promotion questions and link to Make Your Case
@@ -281,7 +281,7 @@ The full privacy policy should still be checked by someone qualified.
 
 - **Strong match:** 80% or more. **Good match:** 60 to 79%. **Stretch role:** below 60%, shown with what to build.
 - **Hard requirements:** a missing required certification or licence (e.g. ACCA) caps the verdict at Good
-- **Seniority check:** the user's experience band against the role's level, e.g. "a two-band jump from Junior to Senior"
+- **Seniority check:** the user's experience band against the job's level. 8b reads the job's level (Junior, Intermediate, Senior or Veteran) from the advert's title and the years it asks for, and the user sees it and can change it. One set of labels: a **step-down note** when the job is below the user's level, a **step-up note** one level above, and a **big jump warning** two or more levels above (e.g. Junior to Senior). None of them changes the score.
 
 ### Step 4: Show the evidence
 
@@ -518,7 +518,6 @@ What users submit builds our own salary and career database, and it's anonymised
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
 - [ ] Credit prices for Deeper and Deepest (after the model test)
-- [ ] 8b/8c, seniority: how an advert is given a band, the band gap that turns a note into a warning, and one set of labels (the test pack uses step-down note, seniority note, seniority warning and overqualified note)
 - [ ] 5b: whether the Junior first-job-hunt offer (a free first job advert match) runs at any depth, like the free first CV read, or Base only
 - [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b and 5a) how the 10 sign-up credits, the free first CV read and the Junior first-job-hunt offer stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
 
