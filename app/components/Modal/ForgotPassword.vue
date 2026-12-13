@@ -34,6 +34,7 @@
         <AmIButton
           :title="$t('account.forgot-password.action.send-link')"
           :loading="resetLoading"
+          :disabled="resetLoading"
           class="py-2! px-5! text-sm shadow-none"
           @click="submitPasswordReset">
           <span class="flex items-center gap-2">
@@ -49,7 +50,6 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
 import { Mail } from 'lucide-vue-next';
 import { ADMIN_RESET_ENDPOINT } from '~/composables/useAuth';
 
@@ -78,7 +78,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
 }>();
 
-const { resetPassword } = useAuth();
+const { error: resetError, resetPassword } = useAuth();
 const { showToast } = useSystemToast();
 const { t } = useI18n();
 
@@ -97,6 +97,10 @@ watch(
 );
 
 const submitPasswordReset = async (): Promise<void> => {
+  // Enter in the field can submit again while the button is disabled
+  if (resetLoading.value) {
+    return;
+  }
   if (!resetEmail.value) {
     showToast(
       t('account.forgot-password.email-required.title'),
@@ -121,7 +125,8 @@ const submitPasswordReset = async (): Promise<void> => {
   } else {
     showToast(
       t('account.forgot-password.reset-failed.title'),
-      t('account.forgot-password.reset-failed.message'),
+      // the server's reason (a bad address, too many tries, an outage) when there is one
+      resetError.value || t('account.forgot-password.reset-failed.message'),
       'error'
     );
   }
