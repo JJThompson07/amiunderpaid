@@ -203,10 +203,13 @@ const deliver = async (
     console.info(`[dev auth email] ${kind} ${brand}: ${link}`);
     return;
   }
-  const minute = Math.floor(deps.now() / 60_000);
+  // keyed on the link, which is new on every send: Resend answers 409 to a reused key whose
+  // content changed, so a key per address and minute broke a second send within the minute.
+  // A retry of this same send still shares the key and is sent once.
+  const linkKey = createHash('sha256').update(link).digest('hex').slice(0, 16);
   await deps.send(
     { ...renderAuthEmail(kind, brand, link), from: AUTH_FROM[brand], to: email },
-    `auth-${kind}-${brand}-${hashEmail(email)}-${minute}`
+    `auth-${kind}-${brand}-${linkKey}`
   );
 };
 

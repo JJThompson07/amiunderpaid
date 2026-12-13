@@ -194,7 +194,18 @@ describe('sendVerificationEmail', () => {
       subject: 'Confirm your email for Am I Underpaid'
     });
     expect(message.text).toContain(`${UK}/auth/action?mode=verifyEmail&oobCode=abc`);
-    expect(key).toBe(`auth-verify-amiunderpaid-${hashEmail('alex@example.com')}-30000000`);
+    expect(key).toMatch(/^auth-verify-amiunderpaid-[0-9a-f]{16}$/);
+  });
+
+  it('gives each new link its own idempotency key, so a resend in the same minute is sent', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.auth.generateEmailVerificationLink)
+      .mockResolvedValueOnce(PROD_LINK)
+      .mockResolvedValueOnce(PROD_LINK.replace('oobCode=abc', 'oobCode=def'));
+    await sendVerificationEmail(deps, options);
+    await sendVerificationEmail(deps, options);
+    const [first, second] = vi.mocked(deps.send!).mock.calls.map(([, key]) => key);
+    expect(first).not.toBe(second);
   });
 
   it('asks for no continue URL when there is none', async () => {
