@@ -39,6 +39,7 @@ describe('server/routes/robots.txt', () => {
     expect(result).toContain('Disallow: /admin/');
     expect(result).not.toContain('/recruiter');
     expect(result).toContain('Disallow: /auth/');
+    expect(result).toContain('Disallow: /account/');
     expect(result).toContain('Disallow: /_nuxt/');
     expect(result).toContain('Allow: /');
     expect(result).toContain('Sitemap: https://amiunderpaid.com/sitemap.xml');

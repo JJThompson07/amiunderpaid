@@ -10,12 +10,24 @@ const runtimeConfig = source.slice(source.indexOf('runtimeConfig: {'));
 const publicBlock = /\n {4}public: \{\n([\s\S]*?)\n {4}\}/.exec(runtimeConfig)?.[1] ?? '';
 const publicKeys = [...publicBlock.matchAll(/^ {6}(\w+)\b/gm)].map((match) => match[1]);
 
-// public by design: browser-side identifiers, never credentials
-const PUBLIC_KEYS = ['firebaseProjectId', 'gtagId', 'siteUrl', 'stripePublicKey'];
+// public by design: browser-side identifiers and on/off switches, never credentials
+const PUBLIC_KEYS = [
+  'consumerAccountsEnabled',
+  'firebaseProjectId',
+  'gtagId',
+  'siteUrl',
+  'stripePublicKey'
+];
 
 describe('public runtime config', () => {
   it('holds only the known public values', () => {
     expect(publicKeys.sort()).toEqual(PUBLIC_KEYS);
+  });
+
+  it('keeps the consumer accounts switch off unless it is set (or an e2e build)', () => {
+    expect(publicBlock).toMatch(
+      /consumerAccountsEnabled:\s*process\.env\.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED === 'true' \|\|\s*\(isE2E && process\.env\.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED !== 'false'\)/
+    );
   });
 
   it('has no admin access key', () => {

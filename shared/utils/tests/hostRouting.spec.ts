@@ -84,6 +84,21 @@ const SCENARIOS: [host: string, url: string, expected: HostRoute][] = [
   [US, '/explorer/', redirect(`https://${UK}/explorer`)],
   [UK, '/explorer?soc=2134', PASS],
   [US, '/explorers', PASS],
+  // consumer accounts are UK-only (openspec consumer-auth)
+  [US, '/account', redirect(`https://${UK}/account`)],
+  [
+    US,
+    '/account/login?redirect=/account',
+    redirect(`https://${UK}/account/login?redirect=/account`)
+  ],
+  [US, '/account/settings', redirect(`https://${UK}/account/settings`)],
+  [US, '/accountant', PASS],
+  [UK, '/account', PASS],
+  [UK, '/account/login', PASS],
+  [UK, '/api/__session', PASS],
+  [US, '/api/__session', PASS],
+  [BMR, '/account/login', redirect(`https://${UK}/account/login`)],
+  [BMR, '/api/developer/verify-email', PASS],
   [BMR, '/developers', redirect(`https://${BMR}/`)],
   // amiunderpaid: landing page lives on benchmarkmyrole
   [UK, '/developers', redirect(`https://${BMR}/`)],
@@ -193,6 +208,11 @@ describe('resolveHostRoute', () => {
         redirect('http://ami-us.localhost:3000/salary/x/usa')
       ],
       ['ami-us.localhost:3000', '/developers', redirect('http://bmr.localhost:3000/')],
+      [
+        'ami-us.localhost:3000',
+        '/account/login',
+        redirect('http://ami-uk.localhost:3000/account/login')
+      ],
       ['api.localhost:3000', '/', redirect('http://bmr.localhost:3000/docs')],
       ['api.localhost:3000', '/v1/benchmark', PASS],
       ['localhost:3000', '/benchmark/x/usa', PASS],

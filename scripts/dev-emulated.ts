@@ -79,6 +79,9 @@ export const emulatorEnv = (env: NodeJS.ProcessEnv, hub: HubListing): NodeJS.Pro
     FIREBASE_EMULATOR_HUB: EMULATOR_HUB,
     FIRESTORE_EMULATOR_HOST: address('firestore'),
     FIREBASE_AUTH_EMULATOR_HOST: address('auth'),
+    // the logged-in consumer section is built behind a switch that's off in production; local
+    // work has it on, unless NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=false is set to see the off state
+    NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED: env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED ?? 'true',
     // nuxt.config.ts turns these off in emulator mode; blank their runtime overrides too, since
     // Nitro applies a NUXT_* variable over runtimeConfig at runtime (design D4)
     ...Object.fromEntries(SHARED_SERVICE_OVERRIDES.map((name) => [name, '']))

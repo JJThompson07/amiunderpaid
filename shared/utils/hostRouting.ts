@@ -180,7 +180,9 @@ const buildRules = (hosts: HostSet): Rule[] => {
     ...amiRules({ host: hosts.uk, base: uk }),
     ...amiRules({ host: hosts.us, base: us }),
     // the explorer shows UK data only, so it lives on the UK domain
-    { host: hosts.us, src: '^/explorer/?$', location: `${uk}/explorer` }
+    { host: hosts.us, src: '^/explorer/?$', location: `${uk}/explorer` },
+    // consumer accounts are UK-only at launch (openspec consumer-auth, Platform decision 7)
+    { host: hosts.us, src: '^/account(/.*)?$', location: `${uk}/account$1` }
   ];
 };
 
