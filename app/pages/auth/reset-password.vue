@@ -106,7 +106,8 @@ const safeContinueUrl = computed(() =>
 );
 
 onMounted(async () => {
-  const code = route.query.oobCode as string;
+  // a repeated ?oobCode= arrives as an array: treat it as no code
+  const code = typeof route.query.oobCode === 'string' ? route.query.oobCode : '';
 
   if (!code) {
     error.value = t('account.reset-password.error.invalid');

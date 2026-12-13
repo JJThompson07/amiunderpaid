@@ -54,7 +54,6 @@ const makeDeps = (overrides: Partial<AuthEmailDeps> = {}): AuthEmailDeps => ({
   },
   alert: vi.fn().mockResolvedValue(undefined),
   dev: false,
-  now: () => 1_800_000_000_000,
   ...overrides
 });
 

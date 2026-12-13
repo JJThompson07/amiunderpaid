@@ -131,7 +131,7 @@
       "display-name": "Enter a display name of 2 to 50 characters.",
       "invalid": "Check what you entered and try again.",
       "signed-out": "Your session has ended. Please log in again.",
-      "not-found": "We couldn’t find your account. Please log in again.",
+      "not-found": "We couldn't find your account. Please log in again.",
       "rate-limited": "Too many attempts. Please wait a moment and try again.",
       "unavailable": "Something went wrong on our side. Please try again shortly.",
       "unexpected": "Something went wrong. Please try again."

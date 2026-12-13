@@ -160,7 +160,6 @@ export type AuthEmailDeps = {
   alert: AlertSender;
   /** `import.meta.dev`: local sites allowed, and with no key the link is logged instead. */
   dev: boolean;
-  now: () => number;
 };
 
 export const authEmailDeps = (): AuthEmailDeps => {
@@ -169,8 +168,7 @@ export const authEmailDeps = (): AuthEmailDeps => {
     send: resendSender(key),
     auth: getAuth(),
     alert: supportAlert(key),
-    dev: import.meta.dev === true,
-    now: Date.now
+    dev: import.meta.dev === true
   };
 };
 
