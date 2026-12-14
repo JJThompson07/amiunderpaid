@@ -73,13 +73,13 @@
   - Header shows `Log in` / `Sign up` on UK pages when signed out and `My account` / `Sign out` when signed in (with `consumerAccountsEnabled` on).
   - `/account` onboarding resolves job title to SOC, accepts UK location + annual salary, leaves optional pay-data consent unticked by default, saves via `PATCH /api/account`, and shows the completed summary.
   - `/account/settings` edits profile fields, toggles optional pay-data consent, and deletes the account after password re-entry (testing both `authDeleted: true` consumer-only flow and `authDeleted: false` shared developer/admin flow).
-- [ ] 8.2 Run `pnpm test:e2e` and confirm `e2e/consumer-profile.spec.ts`, `e2e/consumer-auth.spec.ts`, `e2e/consent.spec.ts`, and `e2e/affiliate-toast.spec.ts` all pass.
+- [x] 8.2 Run `pnpm test:e2e` and confirm `e2e/consumer-profile.spec.ts`, `e2e/consumer-auth.spec.ts`, `e2e/consent.spec.ts`, and `e2e/affiliate-toast.spec.ts` all pass.
 
 ## 9. Verification & Review Gate
 
-- [ ] 9.1 Run `pnpm lint:i18n` and `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per file across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and confirm zero errors and zero warnings.
-- [ ] 9.2 Run `pnpm build` and verify `/salary/**` SSR HTML contains zero auth-dependent or host-dependent CTA/header markup while `/account/**` stays `ssr: false`.
-- [ ] 9.3 Run a local emulator smoke test (`pnpm dev`):
+- [x] 9.1 Run `pnpm lint:i18n` and `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per file across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and confirm zero errors and zero warnings.
+- [x] 9.2 Run `pnpm build` and verify `/salary/**` SSR HTML contains zero auth-dependent or host-dependent CTA/header markup while `/account/**` stays `ssr: false`.
+- [x] 9.3 Run a local emulator smoke test (`pnpm dev`):
   - Switch ON: navigate UK salary result → "Now what?" → sign up → `/account` onboarding (SOC job title + UK postcode/town + annual salary + optional consent) → edit in `/account/settings` → test consumer-only deletion (Auth user removed, `consumer_accounts/{uid}` gone) and shared developer-account deletion (`api_accounts/{uid}` and Firebase Auth user preserved, `consumer_accounts/{uid}` deleted).
   - Switch OFF (`NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=false pnpm dev`): verify no header links, no "Now what?" CTA on `/salary/software-engineer/uk`, no consumer passages on `/privacy-policy`, and `DELETE /api/account` returns `404`.
 - [ ] 9.4 Run `agy-pr-review -p -b main`, verify every finding against the code, fix all real critical issues and improvements (re-running `pnpm test:verify`), archive (`pnpm dlx @fission-ai/openspec archive consumer-profile --yes`), and re-run `pnpm test:verify` before pushing and opening the PR.

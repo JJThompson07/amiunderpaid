@@ -19,6 +19,11 @@ test.describe('SSR Tenant Rendering', () => {
     // Assert a country-specific UK element is rendered by SSR
     // The locale should be en-GB, we can check the html lang attribute
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
+
+    // the page is cached for every visitor: sign-in state and "Now what?" come only after
+    // hydration (openspec consumer-profile), even with the consumer switch on as it is in e2e
+    await expect(page.getByTestId('now-what-cta')).toHaveCount(0);
+    await expect(page.getByTestId('consumer-header-links')).toHaveCount(0);
   });
 
   test('Am I Underpaid USA renders USA specific initial HTML without hydration', async ({
