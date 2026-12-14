@@ -27,6 +27,7 @@ const render = async (isMobile = false): Promise<VueWrapper> => {
   const wrapper = mount(navBar, {
     props: { isMobile },
     global: {
+      mocks: { $t: (key: string): string => key },
       stubs: { NuxtLink: linkStub, AmIBenchmarkMyRoleCta: true, AccountHeaderLinks: true }
     }
   });
