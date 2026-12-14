@@ -210,6 +210,8 @@ const submit = async (): Promise<void> => {
   title.value = updated.jobTitle ?? title.value;
   socTitle.value = updated.jobTitle;
   location.value = updated.location ?? location.value;
+  // the server stores whole pounds: show what was saved
+  salary.value = updated.salary ?? salary.value;
   if (props.mode === 'onboarding') {
     clearProfilePrefill();
   }
