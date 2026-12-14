@@ -156,7 +156,9 @@
     },
     "salary": {
       "label": "Annual salary",
-      "converter": "Paid hourly, daily or weekly? Convert it"
+      "converter": "Paid hourly, daily or weekly? Convert it",
+      "placeholder": "£45,000",
+      "per-year": "/ yr"
     },
     "pay-data-consent": {
       "optional": "Optional",
@@ -178,7 +180,7 @@
     "errors": {
       "job-title": "Choose your job title from the list.",
       "location": "Enter a UK town, city or postcode.",
-      "salary": "Enter your annual salary."
+      "salary": "Enter your annual salary, up to £10,000,000."
     }
   },
   "delete": {

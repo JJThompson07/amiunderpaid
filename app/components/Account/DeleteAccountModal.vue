@@ -4,7 +4,8 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="delete-account-title"
-    data-testid="delete-account-modal">
+    data-testid="delete-account-modal"
+    @keydown.esc="cancel">
     <form
       class="w-full max-w-md p-6 space-y-4 bg-white shadow-2xl rounded-3xl"
       novalidate
@@ -22,6 +23,7 @@
           {{ $t('account.delete.password') }}
         </span>
         <input
+          ref="passwordInput"
           v-model="password"
           type="password"
           autocomplete="current-password"
@@ -40,7 +42,7 @@
           type="button"
           class="px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100"
           :disabled="busy"
-          @click="emit('close')">
+          @click="cancel">
           {{ $t('account.delete.cancel') }}
         </button>
         <button
@@ -67,6 +69,16 @@ const { deleteAccount, errorMessage } = useConsumerAccount();
 const password = ref('');
 const busy = ref(false);
 const error = ref('');
+const passwordInput = ref<HTMLInputElement | null>(null);
+
+// the password is the only thing to do here, so start there
+onMounted(() => passwordInput.value?.focus());
+
+const cancel = (): void => {
+  if (!busy.value) {
+    emit('close');
+  }
+};
 
 const confirm = async (): Promise<void> => {
   if (busy.value) {

@@ -37,10 +37,10 @@
         type="number"
         :step="10"
         :label="$t('account.profile.salary.label')"
-        placeholder="£45,000"
+        :placeholder="$t('account.profile.salary.placeholder')"
         prefix="£"
         :icon="Wallet"
-        :params="PERIOD_OPTIONS"
+        :params="periodOptions"
         param-value="year"
         data-testid="profile-salary" />
       <button
@@ -111,6 +111,7 @@
 
 <script setup lang="ts">
 import { CalculatorIcon, MapPin, Search, Wallet } from 'lucide-vue-next';
+import { normalizeConsumerSalary } from '~~/shared/utils/consumerAccount';
 import type { JobMatchAmbiguous } from '~/composables/useJobDictionary';
 
 // The profile's role, area, salary and optional consent (openspec consumer-profile). The server
@@ -118,9 +119,10 @@ import type { JobMatchAmbiguous } from '~/composables/useJobDictionary';
 const props = defineProps<{ mode: 'onboarding' | 'settings' }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
 
-const PERIOD_OPTIONS = [{ label: '/ yr', value: 'year' }];
-
 const { t } = useI18n();
+const periodOptions = computed(() => [
+  { label: t('account.profile.salary.per-year'), value: 'year' }
+]);
 const { showToast } = useSystemToast();
 const { clearProfilePrefill, errorMessage, profile, profilePrefill, updateProfile } =
   useConsumerAccount();
@@ -184,8 +186,9 @@ const resolveSoc = async (): Promise<boolean> => {
 };
 
 const submit = async (): Promise<void> => {
-  const amount = Number(salary.value);
-  if (!Number.isFinite(amount) || amount <= 0) {
+  // the server's own rule: whole pounds, above 0, at most 10m
+  const amount = normalizeConsumerSalary(Number(salary.value));
+  if (amount === null) {
     error.value = t('account.profile.errors.salary');
     return;
   }
