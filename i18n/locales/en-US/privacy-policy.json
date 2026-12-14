@@ -57,7 +57,7 @@
       },
       "resend": {
         "name": "Resend:",
-        "desc": "sends developer account emails, such as invoices and plan changes."
+        "desc": "sends account emails, such as sign-up verification, password resets, invoices and plan changes."
       },
       "upstash": {
         "name": "Upstash:",
