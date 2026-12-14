@@ -52,9 +52,11 @@
       <div
         v-if="isOpen && filteredOptions.length > 0"
         class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto z-50 py-1">
+        <!-- type="button": picking a suggestion must not submit the form it sits in -->
         <button
           v-for="(option, index) in filteredOptions"
           :key="option.value"
+          type="button"
           class="w-full text-left px-4 py-2.5 text-sm transition-colors"
           :class="
             activeIndex === index
