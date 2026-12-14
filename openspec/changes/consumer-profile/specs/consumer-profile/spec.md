@@ -1,8 +1,8 @@
-<!-- cspell:ignore ccount tickbox hmac -->
+<!-- cspell:ignore ccount tickbox -->
 
 ## Purpose
 
-Defines the UK consumer profile fields, SOC role and UK geography normalisation, optional pay-data consent, post-hydration result-page CTA, UK-scoped header auth links, and UK GDPR account deletion with perk-claim preservation.
+Defines the UK consumer profile fields, SOC role and UK geography normalisation, optional pay-data consent, post-hydration result-page CTA, UK-scoped header auth links, and UK GDPR account deletion.
 
 ## ADDED Requirements
 
@@ -91,11 +91,11 @@ When `consumerAccountsEnabled` is `true`, the global header (`default.vue` and `
 - **WHEN** `locale` is `en-US` (including `/salary/*/usa` and `www.amiunderpaid.com`) OR `consumerAccountsEnabled` is `false`
 - **THEN** no consumer Log in, Sign up, or My account header links render
 
-### Requirement: UK GDPR account deletion with conditional Auth retention and perk-claim preservation
+### Requirement: UK GDPR account deletion with conditional Auth retention
 
 A signed-in consumer SHALL be able to permanently delete their Am I Underpaid consumer account from `/account/settings` after confirming their password (client re-authentication and server `auth_time` verification within 300 seconds). `DELETE /api/account` MUST:
 
-- record an HMAC-SHA256 hash (keyed with private `perkHashPepper`) of the normalised verified email alongside claimed-perk boolean flags in the server-only `consumer_perk_claims` collection (retaining zero raw email, UID, or profile data);
+- decide, before deleting anything, whether the Firebase Auth user must be kept, and fail without deleting anything if that check errors;
 - recursively delete `consumer_accounts/{uid}` and every nested sub-collection;
 - delete the Firebase Auth user **only** when no BenchmarkMyRole developer account (`api_accounts/{uid}`) and no admin role (`users/{uid}` `role === 'admin'` or Firebase Auth custom claim `admin === true`) is attached to that UID;
 - sign the user out of the consumer session on completion.
@@ -103,7 +103,7 @@ A signed-in consumer SHALL be able to permanently delete their Am I Underpaid co
 #### Scenario: Consumer-only user deletes account
 
 - **WHEN** a verified consumer with no `api_accounts/{uid}` document and no admin role re-authenticates with their password and confirms account deletion
-- **THEN** `DELETE /api/account` records the HMAC-SHA256 email hash in `consumer_perk_claims`, deletes `consumer_accounts/{uid}` and all sub-collections, deletes the Firebase Auth user, and signs the user out
+- **THEN** `DELETE /api/account` deletes `consumer_accounts/{uid}` and all sub-collections, deletes the Firebase Auth user, and signs the user out
 
 #### Scenario: User with a BenchmarkMyRole developer account deletes consumer account
 
@@ -119,3 +119,8 @@ A signed-in consumer SHALL be able to permanently delete their Am I Underpaid co
 
 - **WHEN** a caller invokes `DELETE /api/account` with an ID token whose `auth_time` is older than 300 seconds
 - **THEN** the server responds with HTTP 403 and deletes no data or user record
+
+#### Scenario: A failed keep-the-login check deletes nothing
+
+- **WHEN** reading `api_accounts/{uid}`, `users/{uid}` or the Auth user's custom claims fails during `DELETE /api/account`
+- **THEN** the server responds with an opaque HTTP 503, `consumer_accounts/{uid}` is untouched, and the request can be retried

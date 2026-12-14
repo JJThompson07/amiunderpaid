@@ -1,5 +1,12 @@
 <!-- cspell:ignore ccount tickbox hmac centered -->
 
+> **Review decisions (2026-12-14), overriding anything below that reads differently:**
+> - No delete-and-rejoin record in 1b: no `consumer_perk_claims` collection, no `PERK_HASH_PEPPER`, no email hash. It comes in 5a, when there are perks to protect.
+> - `DELETE /api/account` checks whether the login must be kept **before** deleting anything; a failed check deletes nothing (opaque 503, safe to retry).
+> - The new privacy-policy passages render only while `consumerAccountsEnabled` is on, so `[JOSH_WORDING]` drafts never show on the live page.
+> - The Resend processor line was fixed on main separately (2026-12-14), so 1b doesn't change it.
+> - 1a is archived at `openspec/changes/archive/2026-12-13-consumer-auth/` and its specs are in `openspec/specs/consumer-auth/`.
+
 ## Context
 
 See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b** builds directly on the contracts introduced by sub-phase **1a** (`openspec/changes/consumer-auth/`) and existing repo infrastructure verified against the codebase:

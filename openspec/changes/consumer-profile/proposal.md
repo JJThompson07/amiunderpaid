@@ -1,5 +1,12 @@
 <!-- cspell:ignore tickbox hmac -->
 
+> **Review decisions (2026-12-14), overriding anything below that reads differently:**
+> - No delete-and-rejoin record in 1b: no `consumer_perk_claims` collection, no `PERK_HASH_PEPPER`, no email hash. It comes in 5a, when there are perks to protect.
+> - `DELETE /api/account` checks whether the login must be kept **before** deleting anything; a failed check deletes nothing (opaque 503, safe to retry).
+> - The new privacy-policy passages render only while `consumerAccountsEnabled` is on, so `[JOSH_WORDING]` drafts never show on the live page.
+> - The Resend processor line was fixed on main separately (2026-12-14), so 1b doesn't change it.
+> - 1a is archived at `openspec/changes/archive/2026-12-13-consumer-auth/` and its specs are in `openspec/specs/consumer-auth/`.
+
 ## Why
 
 Sub-phase **1a** (`openspec/changes/consumer-auth/`) builds the authentication foundation and minimal `consumer_accounts/{uid}` shell, leaving `/account/*` unlinked from the public site until the consumer profile fields, GDPR account deletion, and updated privacy disclosures exist. Sub-phase **1b** completes Phase 1 (`docs/user-login-feature/user-login-feature.md`) so a UK visitor can go from a salary result page via the "Now what?" call to action to a logged-in account with their annual salary, SOC-normalised job title, UK location, and optional pay-data consent saved, and can permanently delete their consumer account in line with UK GDPR.
