@@ -2,6 +2,8 @@
 
 Pre-existing issues found while working on something else, including the "pre-existing issues" section of an `agy-pr-review` report (AGENTS.md §3, Phase 3). They're logged here instead of being fixed on an unrelated branch. Each entry says where it was found and how it was verified. When an entry is fixed, move it to **Resolved** in the PR that fixes it, with the date and how the fix was confirmed.
 
+Issues from the logged-in consumer section (user-login feature) live in their own list: [`docs/user-login-feature/BACKLOG.md`](docs/user-login-feature/BACKLOG.md).
+
 ## Open
 
 - **No way to suspend an API developer** (Antigravity review of #197 on Claude Sonnet 5.5, 2026-12-05; new in the integration branch). `lookupKey` (`server/utils/api/keys.ts`) checks only `revokedAt` and `uid`, `runAsAccount` (`server/utils/api/auth.ts`) only that the account exists, and `requireDeveloper` (`server/utils/api/developer.ts`) calls `verifyIdToken(token)` without `checkRevoked`. Disabling someone's Firebase account leaves their keys answering and billed, and their portal session working for up to an hour; today the only lever is revoking keys by hand in the Firestore console. **Build before switching on `NUXT_API_CHECKOUT_ENABLED`** (off in production as of 2026-12-05, so nobody can be billed yet, and Free is hard-capped at 500 a month): a `suspended` flag on `api_accounts` that `toAccount` reads and `runAsAccount` refuses, an admin endpoint that sets it and calls `forgetAccount`, and `verifyIdToken(token, true)` in `requireDeveloper`, with tests.

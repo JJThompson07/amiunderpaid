@@ -179,6 +179,15 @@
           :market-average="meanSalary || marketAverage"
           :currency-symbol="currencySymbol"
           :country="country" />
+        <!-- per visitor (sign-in state, ?compare): after hydration only, CODE_STANDARDS §2 -->
+        <ClientOnly>
+          <AccountNowWhatCta
+            v-if="showNowWhatCta"
+            :title="isGenericFallback ? displayTitle : matchedTitle || displayTitle"
+            :soc-code="isGenericFallback ? undefined : matchedIdCode"
+            :location="location"
+            :salary="userSalary" />
+        </ClientOnly>
       </div>
 
       <div
@@ -235,6 +244,8 @@ const {
   contractType,
   currencySymbol,
   matchedTitle,
+  matchedIdCode,
+  isGenericFallback,
   matchedLocation,
   marketDataYear,
   industry,
@@ -262,6 +273,16 @@ const {
   handleAmbiguitySelect,
   isUnderpaidMarket
 } = await useLocationEngine();
+
+// UK consumer accounts only (Platform decision 7), from the route's country, never the host
+const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+const showNowWhatCta = computed(
+  () =>
+    consumerAccountsEnabled &&
+    country.value === 'UK' &&
+    !pending.value &&
+    (hasGovernmentData.value || hasJobsData.value)
+);
 
 // A new results page is a new page view: reset which affiliate cards count as seen. This runs
 // in setup, before SectionNegotiation registers its cards, so it can't wipe this page's views.

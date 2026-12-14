@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { H3Event } from 'h3';
 
@@ -29,16 +30,28 @@ vi.stubGlobal('createError', (err: { statusCode: number; statusMessage: string }
 
 const {
   CONSUMER_ACCOUNTS_COLLECTION,
+  RECENT_AUTH_MAX_AGE_SECONDS,
   createConsumerAccount,
   defineConsumerHandler,
+  deleteConsumerAccount,
   getConsumerAccount,
   limitConsumerByIp,
   requireConsumer,
   requireConsumerAccountsEnabled,
-  updateConsumerDisplayName
+  requireRecentConsumer,
+  updateConsumerProfile
 } = await import('../account');
 
 const event = {} as H3Event;
+const EMPTY = {
+  salary: null,
+  jobTitle: null,
+  socCode: null,
+  location: null,
+  locationGss: null,
+  payDataConsent: false,
+  payDataConsentAt: null
+};
 const NOW = Date.UTC(2026, 11, 13, 10);
 const AT = new Date(NOW).toISOString();
 
@@ -97,23 +110,26 @@ describe('requireConsumer', () => {
     mockVerifyIdToken.mockResolvedValueOnce({
       uid: 'u1',
       email_verified: true,
-      email: 'a@b.test'
+      email: 'a@b.test',
+      auth_time: 1_700_000_000
     });
     await expect(requireConsumer(event)).resolves.toEqual({
       uid: 'u1',
       emailVerified: true,
-      email: 'a@b.test'
+      email: 'a@b.test',
+      authTime: 1_700_000_000
     });
     expect(mockVerifyIdToken).toHaveBeenCalledWith('tok');
   });
 
-  it('treats a missing verified flag and email as false and null', async () => {
+  it('treats a missing verified flag, email and sign-in time as false and null', async () => {
     authHeader = 'Bearer tok';
     mockVerifyIdToken.mockResolvedValueOnce({ uid: 'u1' });
     await expect(requireConsumer(event)).resolves.toEqual({
       uid: 'u1',
       emailVerified: false,
-      email: null
+      email: null,
+      authTime: null
     });
   });
 
@@ -133,11 +149,56 @@ describe('requireConsumer', () => {
   });
 });
 
+describe('requireRecentConsumer', () => {
+  const NOW_S = 1_700_000_000;
+  beforeEach(() => {
+    mockVerifyIdToken.mockReset();
+    authHeader = 'Bearer tok';
+  });
+
+  it.each([0, RECENT_AUTH_MAX_AGE_SECONDS])('passes a password entered %is ago', async (age) => {
+    mockVerifyIdToken.mockResolvedValueOnce({ uid: 'u1', auth_time: NOW_S - age });
+    await expect(requireRecentConsumer(event, NOW_S)).resolves.toMatchObject({ uid: 'u1' });
+  });
+
+  it.each([
+    ['older than five minutes', { uid: 'u1', auth_time: NOW_S - RECENT_AUTH_MAX_AGE_SECONDS - 1 }],
+    ['with no sign-in time', { uid: 'u1' }]
+  ])('answers 403 recent-auth-required for a sign-in %s', async (_label, token) => {
+    mockVerifyIdToken.mockResolvedValueOnce(token);
+    await expect(requireRecentConsumer(event, NOW_S)).rejects.toMatchObject({
+      statusCode: 403,
+      data: { reason: 'recent-auth-required' }
+    });
+  });
+
+  it('defaults to the current time', async () => {
+    mockVerifyIdToken.mockResolvedValueOnce({
+      uid: 'u1',
+      auth_time: Math.floor(Date.now() / 1000)
+    });
+    await expect(requireRecentConsumer(event)).resolves.toMatchObject({ uid: 'u1' });
+  });
+
+  it('answers 401 when signed out', async () => {
+    authHeader = undefined;
+    await expect(requireRecentConsumer(event, NOW_S)).rejects.toMatchObject({ statusCode: 401 });
+  });
+});
+
 describe('limitConsumerByIp', () => {
   it('counts the caller’s IP against the route’s limit', async () => {
     mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, retryAfter: 0 });
     await limitConsumerByIp(event, 'create', 7);
     expect(mockCheckRateLimit).toHaveBeenCalledWith('ip:consumer-create:1.2.3.4', 10, 60, {
+      now: 7
+    });
+  });
+
+  it('allows five deletions a minute per IP', async () => {
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, retryAfter: 0 });
+    await limitConsumerByIp(event, 'delete', 7);
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('ip:consumer-delete:1.2.3.4', 5, 60, {
       now: 7
     });
   });
@@ -187,6 +248,7 @@ describe('consumer_accounts', () => {
       uid: 'u1',
       displayName: 'Alex',
       country: 'uk',
+      ...EMPTY,
       createdAt: AT,
       updatedAt: AT
     });
@@ -199,11 +261,35 @@ describe('consumer_accounts', () => {
     expect((await getConsumerAccount('u1', { db }))?.displayName).toBeNull();
   });
 
-  it('creates a profile with only the 1a fields', async () => {
+  it('reads a saved 1b profile as it was stored', async () => {
+    const saved = {
+      displayName: 'Alex',
+      country: 'uk',
+      salary: 45_000,
+      jobTitle: 'Programmers',
+      socCode: '2134',
+      location: 'Warwick',
+      locationGss: 'E07000222',
+      payDataConsent: true,
+      payDataConsentAt: AT,
+      createdAt: AT,
+      updatedAt: AT
+    };
+    const { db } = fakeDb({ u1: saved });
+    await expect(getConsumerAccount('u1', { db })).resolves.toEqual({ uid: 'u1', ...saved });
+  });
+
+  it('creates a profile with the 1b fields empty and consent off', async () => {
     const { db, docs } = fakeDb();
     const result = await createConsumerAccount('u1', { displayName: 'Alex', db, now: NOW });
     expect(result.created).toBe(true);
-    expect(docs.u1).toEqual({ displayName: 'Alex', country: 'uk', createdAt: AT, updatedAt: AT });
+    expect(docs.u1).toEqual({
+      displayName: 'Alex',
+      country: 'uk',
+      ...EMPTY,
+      createdAt: AT,
+      updatedAt: AT
+    });
   });
 
   it('creates a profile with no display name for a login made elsewhere', async () => {
@@ -213,7 +299,13 @@ describe('consumer_accounts', () => {
   });
 
   it('returns an existing profile unchanged', async () => {
-    const existing = { displayName: 'Saved', country: 'uk', createdAt: AT, updatedAt: AT };
+    const existing = {
+      displayName: 'Saved',
+      country: 'uk',
+      ...EMPTY,
+      createdAt: AT,
+      updatedAt: AT
+    };
     const { db } = fakeDb({ u1: existing }, { code: 6 });
     const result = await createConsumerAccount('u1', { displayName: 'Other', db, now: NOW + 1 });
     expect(result).toEqual({ profile: { uid: 'u1', ...existing }, created: false });
@@ -230,27 +322,258 @@ describe('consumer_accounts', () => {
     const { db } = fakeDb({}, new Error('unavailable'));
     await expect(createConsumerAccount('u1', { db })).rejects.toThrow('unavailable');
   });
+});
 
-  it('updates the display name and updatedAt', async () => {
-    const { db, docs } = fakeDb({
-      u1: { displayName: null, country: 'uk', createdAt: AT, updatedAt: AT }
+// a Firestore fake over several collections, with recursiveDelete and failing reads on demand
+type Store = Record<string, Record<string, Record<string, unknown>>>;
+const multiDb = (
+  store: Store,
+  failing: string[] = []
+): { db: Firestore; store: Store; deleted: string[]; writes: number } => {
+  const state = { deleted: [] as string[], writes: 0 };
+  const db = {
+    collection: (name: string) => ({
+      doc: (id: string): object => ({
+        path: `${name}/${id}`,
+        get: async (): Promise<object> => {
+          if (failing.includes(name)) {
+            throw new Error(`${name} unavailable`);
+          }
+          const data = store[name]?.[id];
+          return { exists: data !== undefined, data: (): unknown => data };
+        },
+        update: async (data: Record<string, unknown>): Promise<void> => {
+          state.writes += 1;
+          store[name] = { ...store[name], [id]: { ...store[name]?.[id], ...data } };
+        }
+      })
+    }),
+    recursiveDelete: async (ref: { path: string }): Promise<void> => {
+      state.deleted.push(ref.path);
+      const [name, id] = ref.path.split('/') as [string, string];
+      delete store[name]?.[id];
+    }
+  } as unknown as Firestore;
+  return {
+    db,
+    store,
+    get deleted(): string[] {
+      return state.deleted;
+    },
+    get writes(): number {
+      return state.writes;
+    }
+  };
+};
+
+const STORED = { displayName: 'Alex', country: 'uk', ...EMPTY, createdAt: AT, updatedAt: AT };
+const GROUPS = {
+  '2134': { group_name: ' Programmers and software development professionals ' },
+  '9999': { group_name: '' }
+};
+
+describe('updateConsumerProfile', () => {
+  const LATER = NOW + 60_000;
+  const LATER_AT = new Date(LATER).toISOString();
+  const setup = (account: Record<string, unknown> = STORED): ReturnType<typeof multiDb> =>
+    multiDb({ consumer_accounts: { u1: { ...account } }, uk_job_groups: GROUPS });
+
+  it('saves salary, the SOC group’s own title and the resolved area', async () => {
+    const fake = setup();
+    const profile = await updateConsumerProfile(
+      'u1',
+      { salary: 45_000.4, socCode: '2134', location: '  cv34 ' },
+      { db: fake.db, now: LATER }
+    );
+    expect(profile).toMatchObject({
+      salary: 45_000,
+      socCode: '2134',
+      jobTitle: 'Programmers and software development professionals',
+      location: 'Warwick',
+      locationGss: 'E07000222',
+      updatedAt: LATER_AT
     });
-    const later = new Date(NOW + 60_000).toISOString();
-    const profile = await updateConsumerDisplayName('u1', 'Alex', { db, now: NOW + 60_000 });
-    expect(profile).toEqual({
-      uid: 'u1',
-      displayName: 'Alex',
-      country: 'uk',
-      createdAt: AT,
-      updatedAt: later
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({
+      salary: 45_000,
+      location: 'Warwick',
+      updatedAt: LATER_AT
     });
-    expect(docs.u1).toMatchObject({ displayName: 'Alex', updatedAt: later });
   });
 
-  it('answers 404 when updating a profile that does not exist', async () => {
-    const { db } = fakeDb();
-    await expect(updateConsumerDisplayName('u1', 'Alex', { db })).rejects.toMatchObject({
+  it('saves a new display name', async () => {
+    const fake = setup();
+    const profile = await updateConsumerProfile(
+      'u1',
+      { displayName: ' Sam  Lee ' },
+      { db: fake.db }
+    );
+    expect(profile.displayName).toBe('Sam Lee');
+  });
+
+  it('clears salary, role and location with null', async () => {
+    const fake = setup({
+      ...STORED,
+      salary: 45_000,
+      socCode: '2134',
+      jobTitle: 'Programmers',
+      location: 'Warwick',
+      locationGss: 'E07000222'
+    });
+    const profile = await updateConsumerProfile(
+      'u1',
+      { salary: null, socCode: null, location: null },
+      { db: fake.db }
+    );
+    expect(profile).toMatchObject({
+      salary: null,
+      socCode: null,
+      jobTitle: null,
+      location: null,
+      locationGss: null
+    });
+  });
+
+  it('records when the pay-data choice changes, and keeps the time when it is saved again', async () => {
+    const fake = setup();
+    const on = await updateConsumerProfile(
+      'u1',
+      { payDataConsent: true },
+      { db: fake.db, now: NOW }
+    );
+    expect(on).toMatchObject({ payDataConsent: true, payDataConsentAt: AT });
+    const same = await updateConsumerProfile(
+      'u1',
+      { payDataConsent: true },
+      { db: fake.db, now: LATER }
+    );
+    expect(same.payDataConsentAt).toBe(AT);
+    const off = await updateConsumerProfile(
+      'u1',
+      { payDataConsent: false },
+      { db: fake.db, now: LATER }
+    );
+    expect(off).toMatchObject({ payDataConsent: false, payDataConsentAt: LATER_AT });
+  });
+
+  it('leaves consent untouched when an unticked box is saved for the first time', async () => {
+    const fake = setup();
+    const profile = await updateConsumerProfile('u1', { payDataConsent: false }, { db: fake.db });
+    expect(profile).toMatchObject({ payDataConsent: false, payDataConsentAt: null });
+  });
+
+  it.each([
+    ['no body', null],
+    ['an array', []],
+    ['an empty object', {}],
+    ['a country', { country: 'usa' }],
+    ['an unknown field alongside a good one', { salary: 45_000, credits: 1000 }],
+    ['a bad display name', { displayName: 'A' }],
+    ['a zero salary', { salary: 0 }],
+    ['a salary over 10m', { salary: 10_000_001 }],
+    ['a salary as text', { salary: '45000' }],
+    ['a malformed SOC code', { socCode: '21' }],
+    ['an unknown SOC code', { socCode: '1234' }],
+    ['a SOC group with no title', { socCode: '9999' }],
+    ['a place outside the UK', { location: 'Atlantis' }],
+    ['an empty place', { location: '  ' }],
+    ['a consent that is not a boolean', { payDataConsent: 'yes' }]
+  ])('answers 400 for %s and saves nothing', async (_label, body) => {
+    const fake = setup();
+    await expect(updateConsumerProfile('u1', body, { db: fake.db })).rejects.toMatchObject({
+      statusCode: 400
+    });
+    expect(fake.writes).toBe(0);
+  });
+
+  it('tags an unknown place so the page can say so', async () => {
+    const fake = setup();
+    await expect(
+      updateConsumerProfile('u1', { location: 'Atlantis' }, { db: fake.db })
+    ).rejects.toMatchObject({ data: { reason: 'invalid-location' } });
+  });
+
+  it('answers 404 when the user has no consumer profile', async () => {
+    const fake = multiDb({});
+    await expect(
+      updateConsumerProfile('u1', { salary: 45_000 }, { db: fake.db })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('deleteConsumerAccount', () => {
+  const fakeAuth = (
+    customClaims: Record<string, unknown> | undefined = undefined,
+    getUserError?: Error
+  ): { auth: Auth; deleteUser: ReturnType<typeof vi.fn> } => {
+    const deleteUser = vi.fn(async () => undefined);
+    const auth = {
+      getUser: vi.fn(async () => {
+        if (getUserError) {
+          throw getUserError;
+        }
+        return { uid: 'u1', customClaims };
+      }),
+      deleteUser
+    } as unknown as Auth;
+    return { auth, deleteUser };
+  };
+
+  it('deletes a consumer-only user’s profile and login', async () => {
+    const fake = multiDb({ consumer_accounts: { u1: STORED } });
+    const { auth, deleteUser } = fakeAuth();
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).resolves.toEqual({
+      deleted: true,
+      authDeleted: true
+    });
+    expect(fake.deleted).toEqual(['consumer_accounts/u1']);
+    expect(deleteUser).toHaveBeenCalledWith('u1');
+  });
+
+  it.each([
+    ['a developer account', { api_accounts: { u1: { plan: 'free' } } }, undefined],
+    ['an admin role in users', { users: { u1: { role: 'admin' } } }, undefined],
+    ['an admin custom claim', {}, { admin: true }]
+  ])('keeps the login of a user with %s', async (_label, extra, claims) => {
+    const fake = multiDb({ consumer_accounts: { u1: STORED }, ...extra });
+    const { auth, deleteUser } = fakeAuth(claims);
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).resolves.toEqual({
+      deleted: true,
+      authDeleted: false
+    });
+    expect(fake.deleted).toEqual(['consumer_accounts/u1']);
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('deletes the login of a user whose users doc holds another role', async () => {
+    const fake = multiDb({ consumer_accounts: { u1: STORED }, users: { u1: { role: 'user' } } });
+    const { auth, deleteUser } = fakeAuth({ admin: false });
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    expect(deleteUser).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['api_accounts', undefined],
+    ['users', undefined],
+    ['auth', new Error('auth unavailable')]
+  ])('deletes nothing when the %s check fails', async (collection, authError) => {
+    const fake = multiDb(
+      { consumer_accounts: { u1: STORED } },
+      collection === 'auth' ? [] : [collection]
+    );
+    const { auth, deleteUser } = fakeAuth(undefined, authError);
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).rejects.toThrow('unavailable');
+    expect(fake.deleted).toEqual([]);
+    expect(deleteUser).not.toHaveBeenCalled();
+    expect(fake.store.consumer_accounts?.u1).toBeDefined();
+  });
+
+  it('answers 404 and touches no login when there is no consumer profile', async () => {
+    const fake = multiDb({ api_accounts: { u1: { plan: 'free' } } });
+    const { auth, deleteUser } = fakeAuth();
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).rejects.toMatchObject({
       statusCode: 404
     });
+    expect(auth.getUser).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 });

@@ -3,11 +3,12 @@
     <!-- Navbar -->
     <header
       class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b bg-white/80 backdrop-blur-md border-slate-200/50">
-      <div class="flex flex-wrap items-center justify-between min-h-16 px-4 md:px-8 py-2">
+      <!-- in normal flow, so nothing overlaps: below 1024px everything is in the menu button -->
+      <div class="flex items-center justify-between gap-4 min-h-16 px-4 md:px-8 py-2">
         <!-- Logo -->
         <NuxtLink
           href="/"
-          class="flex items-center gap-2 absolute"
+          class="flex items-center gap-2 shrink-0"
           :title="$t('navbar.home')"
           @click="openMenu = false">
           <div
@@ -17,10 +18,11 @@
         </NuxtLink>
 
         <!-- Nav -->
-        <LazyAmINavBar v-if="!isMobile" />
+        <LazyAmINavBar v-if="!isCompact" class="min-w-0" />
 
         <!-- CTA -->
-        <div class="flex flex-1 md:flex-0 items-center justify-end gap-4 absolute right-4">
+        <div class="flex items-center justify-end gap-4 shrink-0">
+          <AccountHeaderLinks v-if="!isCompact" />
           <AmIButton
             v-if="isAdmin"
             bg-colour="bg-transparent"
@@ -30,7 +32,12 @@
             @click="handleLogout"
             >{{ $t('buttons.sign-out') }}</AmIButton
           >
-          <button v-if="isMobile" class="p-1" @click="openMenu = !openMenu">
+          <button
+            v-if="isCompact"
+            class="p-1"
+            :aria-label="$t('navbar.menu')"
+            data-testid="menu-button"
+            @click="openMenu = !openMenu">
             <MenuIcon v-if="!openMenu" class="w-5 h-5" />
             <XIcon v-else class="w-5 h-5" />
           </button>
@@ -38,7 +45,7 @@
       </div>
     </header>
 
-    <LazyAmINavBar v-if="openMenu && isMobile" :is-mobile="true" @close="openMenu = false" />
+    <LazyAmINavBar v-if="openMenu && isCompact" :is-mobile="true" @close="openMenu = false" />
 
     <!-- Main Content -->
     <div class="flex-1">
@@ -88,7 +95,7 @@ const { locale } = useI18n();
 const route = useRoute();
 const { toastState } = useSystemToast();
 
-const { isMobile: viewportIsMobile } = useViewport();
+const { isDesktop } = useViewport();
 
 const i18nHead = useLocaleHead({
   seo: true // This single flag now handles SEO and direction attributes
@@ -100,7 +107,8 @@ const isMounted = ref(false);
 onMounted(() => {
   isMounted.value = true;
 });
-const isMobile = computed(() => isMounted.value && viewportIsMobile.value);
+// the full menu needs 1024px: narrower screens get the menu button, which holds every link
+const isCompact = computed(() => isMounted.value && !isDesktop.value);
 
 const openMenu = ref<boolean>(false);
 

@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
+
+// The consumer-account passages are drafts until the switch goes on (openspec consumer-profile):
+// they must never render on the live policy while it's off.
+let enabled: unknown = false;
+vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+vi.stubGlobal('useI18n', () => ({ locale: { value: 'en-GB' }, t: (key: string): string => key }));
+vi.stubGlobal('useSeoMeta', () => undefined);
+
+const privacyPolicy = (await import('../privacy-policy.vue')).default;
+
+const render = (): ReturnType<typeof mount> =>
+  mount(privacyPolicy, {
+    global: {
+      mocks: { $t: (key: string): string => key },
+      stubs: { 'i18n-t': { template: '<p><slot /></p>' } }
+    }
+  });
+
+describe('privacy policy', () => {
+  it('shows no consumer-account passage while the switch is off', () => {
+    enabled = false;
+    const wrapper = render();
+    expect(wrapper.find('[data-testid="privacy-consumers"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
+      'privacy-policy.collection.body.1'
+    );
+    expect(wrapper.html()).not.toContain('privacy-policy.consumers');
+  });
+
+  it('shows the consumer section and the accounts intro once it is on', () => {
+    enabled = true;
+    const wrapper = render();
+    expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
+      'privacy-policy.consumers.body.3'
+    );
+    expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
+      'privacy-policy.collection.body.1-accounts'
+    );
+  });
+});

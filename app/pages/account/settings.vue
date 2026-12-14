@@ -50,6 +50,13 @@
         </button>
       </form>
 
+      <div v-if="profile" data-testid="settings-profile">
+        <h2 class="mb-4 text-xs font-bold tracking-wider uppercase text-slate-500">
+          {{ $t('account.profile.settings-title') }}
+        </h2>
+        <AccountProfileForm mode="settings" />
+      </div>
+
       <div>
         <h2 class="text-xs font-bold tracking-wider uppercase text-slate-500">
           {{ $t('account.consumer.settings.password') }}
@@ -76,6 +83,20 @@
         {{ $t('account.consumer.settings.sign-out') }}
       </button>
     </div>
+
+    <div class="p-6 bg-white border border-red-200 shadow-xl md:p-8 rounded-3xl">
+      <h2 class="text-lg font-black text-red-700">{{ $t('account.delete.title') }}</h2>
+      <p class="mt-1 text-sm text-slate-600">{{ $t('account.delete.intro') }}</p>
+      <button
+        type="button"
+        class="px-4 py-2 mt-4 text-sm font-bold text-red-700 rounded-lg bg-red-50 hover:bg-red-100"
+        data-testid="delete-account-open"
+        @click="showDelete = true">
+        {{ $t('account.delete.open') }}
+      </button>
+    </div>
+
+    <AccountDeleteAccountModal v-if="showDelete" @close="showDelete = false" @deleted="onDeleted" />
   </section>
 </template>
 
@@ -93,6 +114,7 @@ const { showToast } = useSystemToast();
 const name = ref('');
 const busy = ref(false);
 const verified = ref(false);
+const showDelete = ref(false);
 
 onMounted(async () => {
   try {
@@ -136,6 +158,16 @@ const reset = (): Promise<void> =>
       'success'
     );
   });
+
+const onDeleted = async ({ authDeleted }: { authDeleted: boolean }): Promise<void> => {
+  showDelete.value = false;
+  showToast(
+    t('account.delete.title'),
+    t(authDeleted ? 'account.delete.done' : 'account.delete.done-kept-login'),
+    'success'
+  );
+  await navigateTo('/');
+};
 
 const leave = async (): Promise<void> => {
   await signOut();

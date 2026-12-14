@@ -38,7 +38,7 @@
       <div
         class="absolute right-0 top-0 bottom-0 px-3 bg-slate-100 text-slate-600 hover:bg-slate-300/50 flex items-center justify-center cursor-pointer transition-all duration-300 ease-in-out rounded-r-xl"
         :class="inputValue.length > 0 ? 'opacity-100' : 'opacity-0'"
-        @click="inputValue = ''">
+        @click="clearInput">
         <X class="h-4 w-4" />
       </div>
 
@@ -52,9 +52,11 @@
       <div
         v-if="isOpen && filteredOptions.length > 0"
         class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto z-50 py-1">
+        <!-- type="button": picking a suggestion must not submit the form it sits in -->
         <button
           v-for="(option, index) in filteredOptions"
           :key="option.value"
+          type="button"
           class="w-full text-left px-4 py-2.5 text-sm transition-colors"
           :class="
             activeIndex === index
@@ -176,6 +178,14 @@ const selectOption = (option: AutocompleteOption): void => {
 
   isOpen.value = false;
   activeIndex.value = -1;
+};
+
+// clearing must reach the parent too, or its value outlives what the input shows
+const clearInput = (): void => {
+  inputValue.value = '';
+  isOpen.value = false;
+  activeIndex.value = -1;
+  emit('update:modelValue', '');
 };
 
 const onInput = (): void => {

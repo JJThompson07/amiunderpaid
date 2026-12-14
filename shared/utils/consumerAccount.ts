@@ -3,6 +3,11 @@
 
 export const CONSUMER_DISPLAY_NAME_MIN = 2;
 export const CONSUMER_DISPLAY_NAME_MAX = 50;
+/** Annual GBP, the same ceiling as the API's benchmark input (server/utils/api/handlers/benchmark.ts). */
+export const CONSUMER_SALARY_MAX = 10_000_000;
+export const CONSUMER_LOCATION_MAX = 100;
+/** A UK SOC 2020 unit group: the doc id in `uk_job_groups`. */
+export const SOC_CODE_PATTERN = /^\d{4}$/;
 
 /** UK only at launch (Platform decision 7); the field exists so US can come without a migration. */
 export type ConsumerCountry = 'uk';
@@ -12,8 +17,40 @@ export type ConsumerAccountProfile = {
   /** null until set: a login made on BenchmarkMyRole has none on its first sign-in here */
   displayName: string | null;
   country: ConsumerCountry;
+  /** Annual GBP, or null until saved. */
+  salary: number | null;
+  /** The SOC unit group's own title (`uk_job_groups.group_name`), set with `socCode`. */
+  jobTitle: string | null;
+  socCode: string | null;
+  /** The resolved area's name (never a raw postcode), set with `locationGss`. */
+  location: string | null;
+  locationGss: string | null;
+  /** The optional "add my anonymised data" choice (consumer-profile); nothing reads it yet. */
+  payDataConsent: boolean;
+  /** When the choice last changed, or null if it was never ticked. */
+  payDataConsentAt: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+/** The fields `PATCH /api/account` accepts; `null` clears one. */
+export type ConsumerProfilePatch = {
+  displayName?: string;
+  salary?: number | null;
+  socCode?: string | null;
+  location?: string | null;
+  payDataConsent?: boolean;
+};
+
+/**
+ * What a "Now what?" click carries from a result page to onboarding, in memory only: the salary
+ * never goes into a URL or an analytics event (CODE_STANDARDS §9.8).
+ */
+export type ConsumerProfilePrefill = {
+  title?: string;
+  socCode?: string;
+  location?: string;
+  salary?: number;
 };
 
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
@@ -49,3 +86,31 @@ export const safeAccountRedirect = (value: unknown, fallback = '/account'): stri
   }
   return value;
 };
+
+/** An annual salary ready to store (whole pounds, above 0, at most 10m), or null. */
+export const normalizeConsumerSalary = (value: unknown): number | null => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  const pounds = Math.round(value);
+  return pounds > 0 && pounds <= CONSUMER_SALARY_MAX ? pounds : null;
+};
+
+export const isValidSocCode = (value: unknown): value is string =>
+  typeof value === 'string' && SOC_CODE_PATTERN.test(value);
+
+/** A typed place or postcode, trimmed, ready for the server's UK lookup; null when it isn't one. */
+export const normalizeLocationInput = (value: unknown): string | null => {
+  if (typeof value !== 'string' || CONTROL.test(value)) {
+    return null;
+  }
+  const text = value.trim().replace(/\s+/g, ' ');
+  return text.length > 0 && text.length <= CONSUMER_LOCATION_MAX ? text : null;
+};
+
+/** Salary, role and location all saved: what /account's onboarding card asks for. */
+export const isConsumerProfileComplete = (profile: ConsumerAccountProfile | null): boolean =>
+  typeof profile?.salary === 'number' &&
+  Boolean(profile.socCode) &&
+  Boolean(profile.jobTitle) &&
+  Boolean(profile.location);

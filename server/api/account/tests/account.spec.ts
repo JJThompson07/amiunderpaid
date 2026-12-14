@@ -26,7 +26,7 @@ const requireConsumer = vi.fn();
 const limitConsumerByIp = vi.fn();
 const getConsumerAccount = vi.fn();
 const createConsumerAccount = vi.fn();
-const updateConsumerDisplayName = vi.fn();
+const updateConsumerProfile = vi.fn();
 vi.mock('../../../utils/consumer/account', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   defineConsumerHandler: <T>(fn: T): T => fn,
@@ -34,7 +34,7 @@ vi.mock('../../../utils/consumer/account', async (importOriginal) => ({
   getConsumerAccount,
   limitConsumerByIp,
   requireConsumer,
-  updateConsumerDisplayName
+  updateConsumerProfile
 }));
 vi.mock('../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
 
@@ -49,6 +49,13 @@ const PROFILE = {
   uid: 'u1',
   displayName: 'Alex',
   country: 'uk',
+  salary: null,
+  jobTitle: null,
+  socCode: null,
+  location: null,
+  locationGss: null,
+  payDataConsent: false,
+  payDataConsentAt: null,
   createdAt: '2026-12-13T10:00:00.000Z',
   updatedAt: '2026-12-13T10:00:00.000Z'
 };
@@ -73,7 +80,7 @@ describe('with the switch off', () => {
     expect(requireConsumer).not.toHaveBeenCalled();
     expect(getConsumerAccount).not.toHaveBeenCalled();
     expect(createConsumerAccount).not.toHaveBeenCalled();
-    expect(updateConsumerDisplayName).not.toHaveBeenCalled();
+    expect(updateConsumerProfile).not.toHaveBeenCalled();
   });
 });
 
@@ -125,20 +132,22 @@ describe('GET /api/account', () => {
 });
 
 describe('PATCH /api/account', () => {
-  it('saves the normalised display name', async () => {
-    updateConsumerDisplayName.mockResolvedValueOnce(PROFILE);
-    await expect(patch(asEvent(fakeEvent({ displayName: ' Alex ' })))).resolves.toEqual({
-      profile: PROFILE
-    });
-    expect(updateConsumerDisplayName).toHaveBeenCalledWith('u1', 'Alex');
+  it('passes the body to the profile update and returns the saved profile', async () => {
+    updateConsumerProfile.mockResolvedValueOnce(PROFILE);
+    const body = { displayName: 'Alex', salary: 45_000, socCode: '2134', location: 'CV34' };
+    await expect(patch(asEvent(fakeEvent(body)))).resolves.toEqual({ profile: PROFILE });
+    expect(updateConsumerProfile).toHaveBeenCalledWith('u1', body);
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'update');
   });
 
-  it.each([undefined, {}, { displayName: 'A' }, new Error('bad json')])(
-    'answers 400 for body %j',
+  it.each([undefined, new Error('bad json')])(
+    'passes an empty object on for body %j, which the update refuses',
     async (body) => {
+      updateConsumerProfile.mockRejectedValueOnce(
+        Object.assign(new Error('Nothing to update.'), { statusCode: 400 })
+      );
       await expect(patch(asEvent(fakeEvent(body)))).rejects.toMatchObject({ statusCode: 400 });
-      expect(updateConsumerDisplayName).not.toHaveBeenCalled();
+      expect(updateConsumerProfile).toHaveBeenCalledWith('u1', {});
     }
   );
 });

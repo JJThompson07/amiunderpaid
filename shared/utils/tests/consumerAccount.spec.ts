@@ -2,9 +2,16 @@
 import {
   CONSUMER_DISPLAY_NAME_MAX,
   CONSUMER_DISPLAY_NAME_MIN,
+  CONSUMER_LOCATION_MAX,
+  CONSUMER_SALARY_MAX,
+  isConsumerProfileComplete,
+  isValidSocCode,
+  normalizeConsumerSalary,
   normalizeDisplayName,
+  normalizeLocationInput,
   safeAccountRedirect
 } from '../consumerAccount';
+import type { ConsumerAccountProfile } from '../consumerAccount';
 import { describe, expect, it } from 'vitest';
 
 describe('normalizeDisplayName', () => {
@@ -72,5 +79,94 @@ describe('safeAccountRedirect', () => {
 
   it('keeps paths that only start like the auth pages', () => {
     expect(safeAccountRedirect('/account/loginhelp')).toBe('/account/loginhelp');
+  });
+});
+
+describe('normalizeConsumerSalary', () => {
+  it('keeps whole pounds from 1 to 10m', () => {
+    expect(CONSUMER_SALARY_MAX).toBe(10_000_000);
+    expect(normalizeConsumerSalary(1)).toBe(1);
+    expect(normalizeConsumerSalary(45_000)).toBe(45_000);
+    expect(normalizeConsumerSalary(10_000_000)).toBe(10_000_000);
+  });
+
+  it('rounds to whole pounds', () => {
+    expect(normalizeConsumerSalary(45_000.4)).toBe(45_000);
+    expect(normalizeConsumerSalary(45_000.5)).toBe(45_001);
+  });
+
+  it.each([
+    0,
+    -1,
+    0.4,
+    10_000_001,
+    Number.NaN,
+    Infinity,
+    -Infinity,
+    '45000',
+    true,
+    null,
+    undefined
+  ])('refuses %j', (value) => {
+    expect(normalizeConsumerSalary(value)).toBeNull();
+  });
+});
+
+describe('isValidSocCode', () => {
+  it.each(['2134', '1111', '9269'])('accepts %s', (code) => {
+    expect(isValidSocCode(code)).toBe(true);
+  });
+
+  it.each(['213', '21345', ' 2134', 'abcd', '', 2134, null])('refuses %j', (code) => {
+    expect(isValidSocCode(code)).toBe(false);
+  });
+});
+
+describe('normalizeLocationInput', () => {
+  it('trims and collapses spaces', () => {
+    expect(normalizeLocationInput('  CV34   4AB ')).toBe('CV34 4AB');
+    expect(normalizeLocationInput('Warwick')).toBe('Warwick');
+  });
+
+  it('holds at most 100 characters', () => {
+    expect(CONSUMER_LOCATION_MAX).toBe(100);
+    expect(normalizeLocationInput('a'.repeat(100))).toBe('a'.repeat(100));
+    expect(normalizeLocationInput('a'.repeat(101))).toBeNull();
+  });
+
+  it.each(['', '   ', 'War\u0000wick', 42, null])('refuses %j', (value) => {
+    expect(normalizeLocationInput(value)).toBeNull();
+  });
+});
+
+describe('isConsumerProfileComplete', () => {
+  const complete: ConsumerAccountProfile = {
+    uid: 'u1',
+    displayName: 'Alex',
+    country: 'uk',
+    salary: 45_000,
+    jobTitle: 'Programmers and software development professionals',
+    socCode: '2134',
+    location: 'Warwick',
+    locationGss: 'E07000222',
+    payDataConsent: false,
+    payDataConsentAt: null,
+    createdAt: '2026-12-14T10:00:00.000Z',
+    updatedAt: '2026-12-14T10:00:00.000Z'
+  };
+
+  it('is true once salary, role and location are saved, whatever the consent', () => {
+    expect(isConsumerProfileComplete(complete)).toBe(true);
+  });
+
+  it.each(['salary', 'socCode', 'jobTitle', 'location'] as const)(
+    'is false while %s is missing',
+    (field) => {
+      expect(isConsumerProfileComplete({ ...complete, [field]: null })).toBe(false);
+    }
+  );
+
+  it('is false with no profile', () => {
+    expect(isConsumerProfileComplete(null)).toBe(false);
   });
 });

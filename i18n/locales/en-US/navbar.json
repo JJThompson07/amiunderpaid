@@ -18,12 +18,15 @@
   "search-logs": "Search Logs",
   "sessions": "User Sessions",
   "group": {
-    "data-api": "Data & API",
-    "platform-config": "Platform Config",
-    "analytics": "Analytics",
     "resources": "Resources",
-    "insights": "Insights"
+    "insights": "Insights",
+    "admin": "Admin"
   },
   "for-employers": "For employers & developers",
-  "api-accounts": "API Accounts"
+  "api-accounts": "API Accounts",
+  "log-in": "Log in",
+  "sign-up": "Sign up",
+  "my-account": "My account",
+  "sign-out": "Sign out",
+  "menu": "Menu"
 }

@@ -4,7 +4,7 @@
     :class="
       safeIsMobile
         ? 'fixed inset-0 bg-slate-200 z-40 p-4 pt-20 flex-col text-slate-800 gap-6 animate-in slide-in-from-top-10 fade-in duration-300 overflow-y-auto pb-24'
-        : 'text-sm justify-center gap-8'
+        : 'text-sm justify-center gap-6 xl:gap-8 whitespace-nowrap'
     ">
     <template v-for="link in activeLinks" :key="link.label">
       <template v-if="link.children">
@@ -66,8 +66,7 @@
             'transition-all text-center focus:outline-none font-bold',
             safeIsMobile
               ? 'shadow-md w-full p-4 rounded-lg bg-white text-slate-800'
-              : 'text-slate-500 hover:text-primary-600 py-2',
-            isAdmin && !safeIsMobile ? 'italic text-slate-700' : ''
+              : 'text-slate-500 hover:text-primary-600 py-2'
           ]"
           @click="$emit('close')">
           {{ link.label }}
@@ -85,12 +84,14 @@
           : 'py-2 font-bold text-primary-600 hover:text-primary-800 transition-colors whitespace-nowrap'
       " />
 
+    <AccountHeaderLinks v-if="safeIsMobile" mobile @close="$emit('close')" />
+
     <NuxtLink
-      v-if="safeIsMobile && !isAdmin"
+      v-if="safeIsMobile"
       to="/privacy-policy"
       class="transition-colors text-center text-primary-600 bg-slate-100 shadow-md w-full p-4 rounded-lg focus:text-slate-900 focus:outline-0 focus:bg-slate-300 font-bold mt-auto"
       @click="$emit('close')">
-      Privacy Policy
+      {{ $t('navbar.privacy-policy') }}
     </NuxtLink>
   </nav>
 </template>
@@ -126,34 +127,22 @@ onMounted(() => {
 });
 const safeIsMobile = computed(() => isMounted.value && props.isMobile);
 
-// --- 1. ADMIN GROUPS ---
-const adminLinks = computed<NavLink[]>(() => [
-  { to: '/', label: t('navbar.home'), mobileOnly: true },
-  {
-    label: t('navbar.group.data-api'),
-    mobileOnly: false,
-    children: [
-      { to: '/admin/seed', label: t('navbar.seeder') },
-      { to: '/admin/admin-actions', label: t('navbar.admin-actions') },
-      { to: '/admin/coding-index', label: t('navbar.coding-index') }
-    ]
-  },
-  {
-    label: t('navbar.group.platform-config'),
-    mobileOnly: false,
-    children: [{ to: '/admin/job-groups', label: t('navbar.job-groups') }]
-  },
-  {
-    label: t('navbar.group.analytics'),
-    mobileOnly: false,
-    children: [
-      { to: '/admin/user-suggestions', label: t('navbar.user-suggestions') },
-      { to: '/admin/search-logs', label: t('navbar.search-logs') },
-      { to: '/admin/sessions', label: t('navbar.sessions') },
-      { to: '/admin/api-accounts', label: t('navbar.api-accounts') }
-    ]
-  }
-]);
+// --- 1. ADMIN PAGES ---
+// One extra dropdown: an admin still gets every ordinary page (user 2026-12-14)
+const adminGroup = computed<NavLink>(() => ({
+  label: t('navbar.group.admin'),
+  mobileOnly: false,
+  children: [
+    { to: '/admin/seed', label: t('navbar.seeder') },
+    { to: '/admin/admin-actions', label: t('navbar.admin-actions') },
+    { to: '/admin/coding-index', label: t('navbar.coding-index') },
+    { to: '/admin/job-groups', label: t('navbar.job-groups') },
+    { to: '/admin/user-suggestions', label: t('navbar.user-suggestions') },
+    { to: '/admin/search-logs', label: t('navbar.search-logs') },
+    { to: '/admin/sessions', label: t('navbar.sessions') },
+    { to: '/admin/api-accounts', label: t('navbar.api-accounts') }
+  ]
+}));
 
 // --- 2. ORDINARY USER GROUPS ---
 const navLinks = computed<NavLink[]>(() => [
@@ -183,13 +172,15 @@ const navLinks = computed<NavLink[]>(() => [
 ]);
 
 // --- 3. UNIFIED LOGIC ---
-// This automatically picks the correct array based on the user's role and filters out mobile-only items on desktop
+// Everyone gets the site's pages; an admin also gets the admin dropdown
 const activeLinks = computed<NavLink[]>(() => {
   if (isRoleLoading.value) {
     return [];
   }
 
-  const sourceArray: NavLink[] = isAdmin.value ? adminLinks.value : navLinks.value;
+  const sourceArray: NavLink[] = isAdmin.value
+    ? [...navLinks.value, adminGroup.value]
+    : navLinks.value;
 
   return sourceArray.filter((link) => !link.mobileOnly || safeIsMobile.value);
 });

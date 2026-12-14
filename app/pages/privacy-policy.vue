@@ -23,11 +23,14 @@
           <h2 class="text-xl font-bold text-slate-900 mb-4">
             {{ $t('privacy-policy.collection.heading') }}
           </h2>
-          <p>
+          <p data-testid="privacy-collection-intro">
             {{
-              $t('privacy-policy.collection.body.1', {
-                name: $t('privacy-policy.name')
-              })
+              $t(
+                consumerAccountsEnabled
+                  ? 'privacy-policy.collection.body.1-accounts'
+                  : 'privacy-policy.collection.body.1',
+                { name: $t('privacy-policy.name') }
+              )
             }}
           </p>
           <p class="mt-2">
@@ -130,6 +133,19 @@
             {{ $t('privacy-policy.affiliate.body.2') }}
           </p>
         </section>
+
+        <!-- draft wording until the switch goes on, so it never shows on the live page -->
+        <section v-if="consumerAccountsEnabled" data-testid="privacy-consumers">
+          <h2 class="text-xl font-bold text-slate-900 mb-4">
+            {{ $t('privacy-policy.consumers.heading') }}
+          </h2>
+          <p
+            v-for="(paragraph, index) in ['1', '2', '3']"
+            :key="paragraph"
+            :class="{ 'mt-2': index > 0 }">
+            {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}
+          </p>
+        </section>
       </div>
     </div>
   </div>
@@ -149,6 +165,7 @@ const PROCESSORS = [
 ] as const;
 
 const { locale, t } = useI18n();
+const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
 useSeoMeta({
   title: t('meta.privacy-policy.title'),
   description: t('meta.privacy-policy.description')

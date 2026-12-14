@@ -4,12 +4,18 @@
 // Emails (verification, password reset) are sent by the server through Resend, never by Firebase.
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   signOut as firebaseSignOut,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword
 } from 'firebase/auth';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { normalizeDisplayName } from '~~/shared/utils/consumerAccount';
-import type { ConsumerAccountProfile } from '~~/shared/utils/consumerAccount';
+import type {
+  ConsumerAccountProfile,
+  ConsumerProfilePatch,
+  ConsumerProfilePrefill
+} from '~~/shared/utils/consumerAccount';
 
 const firebaseCode = (error: unknown): string | undefined =>
   typeof error === 'object' && error !== null && 'code' in error
@@ -21,6 +27,17 @@ const httpStatus = (error: unknown): number | undefined => {
   return fetchError?.response?.status ?? fetchError?.statusCode;
 };
 
+// the reason an h3 error carries in its `data` (createError({ data: { reason } }))
+const errorReason = (error: unknown): string | undefined => {
+  const body = (error as { data?: { data?: { reason?: unknown } } } | null)?.data;
+  return typeof body?.data?.reason === 'string' ? body.data.reason : undefined;
+};
+
+const REASON_ERRORS: Record<string, string> = {
+  'recent-auth-required': 'account.consumer.errors.recent-auth',
+  'invalid-location': 'account.profile.errors.location'
+};
+
 const AUTH_ERRORS: Record<string, string> = {
   'auth/invalid-credential': 'auth.errors.invalid_credentials',
   'auth/user-not-found': 'auth.errors.invalid_credentials',
@@ -30,7 +47,9 @@ const AUTH_ERRORS: Record<string, string> = {
   'auth/email-already-in-use': 'account.consumer.errors.email-in-use',
   'auth/weak-password': 'auth.errors.weak_password',
   'auth/invalid-email': 'auth.errors.invalid_email',
-  'account/invalid-display-name': 'account.consumer.errors.display-name'
+  'auth/requires-recent-login': 'account.consumer.errors.recent-auth',
+  'account/invalid-display-name': 'account.consumer.errors.display-name',
+  'account/password-required': 'account.delete.errors.password-required'
 };
 
 const HTTP_ERRORS: Record<number, string> = {
@@ -43,18 +62,24 @@ const HTTP_ERRORS: Record<number, string> = {
 
 type Call = (
   path: string,
-  options?: { method?: 'GET' | 'POST' | 'PATCH'; body?: Record<string, unknown> }
+  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: Record<string, unknown> }
 ) => Promise<unknown>;
 
 export type ConsumerAccountApi = {
   user: ReturnType<typeof useCurrentUser>;
   profile: Ref<ConsumerAccountProfile | null>;
+  /** What a result page's "Now what?" carried over, held in memory only (never in a URL). */
+  profilePrefill: Ref<ConsumerProfilePrefill | null>;
+  setProfilePrefill: (prefill: ConsumerProfilePrefill) => void;
+  clearProfilePrefill: () => void;
   errorMessage: (error: unknown) => string;
   signUp: (email: string, password: string, displayName: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   loadProfile: () => Promise<ConsumerAccountProfile>;
   updateDisplayName: (displayName: string) => Promise<ConsumerAccountProfile>;
+  updateProfile: (patch: ConsumerProfilePatch) => Promise<ConsumerAccountProfile>;
+  deleteAccount: (password: string) => Promise<{ authDeleted: boolean }>;
   resendVerification: () => Promise<void>;
   refreshVerification: () => Promise<boolean>;
   sendPasswordReset: (email: string) => Promise<void>;
@@ -66,9 +91,23 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { t } = useI18n();
   // shared by /account and /account/settings, and cleared on sign-out
   const profile = useState<ConsumerAccountProfile | null>('consumerProfile', () => null);
+  const profilePrefill = useState<ConsumerProfilePrefill | null>(
+    'consumerProfilePrefill',
+    () => null
+  );
+  const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
+    profilePrefill.value = { ...prefill };
+  };
+  const clearProfilePrefill = (): void => {
+    profilePrefill.value = null;
+  };
 
   /** A translated message for any Firebase or consumer-endpoint error. */
   const errorMessage = (error: unknown): string => {
+    const reason = errorReason(error);
+    if (reason && REASON_ERRORS[reason]) {
+      return t(REASON_ERRORS[reason]);
+    }
     const code = firebaseCode(error);
     if (code && AUTH_ERRORS[code]) {
       return t(AUTH_ERRORS[code]);
@@ -142,6 +181,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const signOut = async (): Promise<void> => {
     await firebaseSignOut(requireAuth());
     profile.value = null;
+    profilePrefill.value = null;
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -172,6 +212,43 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     return result.profile;
   };
 
+  /** Save part of the profile; the server resolves the SOC title and the area. */
+  const updateProfile = async (patch: ConsumerProfilePatch): Promise<ConsumerAccountProfile> => {
+    const result = (await call('', { method: 'PATCH', body: patch })) as {
+      profile: ConsumerAccountProfile;
+    };
+    profile.value = result.profile;
+    return result.profile;
+  };
+
+  /**
+   * Delete the consumer account: re-enter the password (the server wants a sign-in from the last
+   * five minutes), delete, then sign out. `authDeleted` is false when the login was kept for
+   * BenchmarkMyRole or the admin area.
+   */
+  const deleteAccount = async (password: string): Promise<{ authDeleted: boolean }> => {
+    if (!password) {
+      throw Object.assign(new Error('password required'), { code: 'account/password-required' });
+    }
+    const firebaseAuth = requireAuth();
+    await firebaseAuth.authStateReady();
+    const current = user.value;
+    if (!current?.email) {
+      throw Object.assign(new Error('signed out'), { statusCode: 401 });
+    }
+    await reauthenticateWithCredential(
+      current,
+      EmailAuthProvider.credential(current.email, password)
+    );
+    await current.getIdToken(true);
+    const result = (await call('', { method: 'DELETE' })) as { authDeleted: boolean };
+    // a deleted login is already signed out; signing out again is harmless
+    await firebaseSignOut(firebaseAuth);
+    profile.value = null;
+    profilePrefill.value = null;
+    return { authDeleted: result.authDeleted };
+  };
+
   /**
    * Pick up a verification done in another tab: reload the user and mint a new token, since the
    * server reads `email_verified` from the token. True once verified.
@@ -193,12 +270,17 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   return {
     user,
     profile,
+    profilePrefill,
+    setProfilePrefill,
+    clearProfilePrefill,
     errorMessage,
     signUp,
     signIn,
     signOut,
     loadProfile,
     updateDisplayName,
+    updateProfile,
+    deleteAccount,
     resendVerification,
     refreshVerification,
     sendPasswordReset
