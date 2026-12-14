@@ -1,6 +1,7 @@
 <!-- cspell:ignore tickbox hmac -->
 
 > **Review decisions (2026-12-14), overriding anything below that reads differently:**
+>
 > - No delete-and-rejoin record in 1b: no `consumer_perk_claims` collection, no `PERK_HASH_PEPPER`, no email hash. It comes in 5a, when there are perks to protect.
 > - `DELETE /api/account` checks whether the login must be kept **before** deleting anything; a failed check deletes nothing (opaque 503, safe to retry).
 > - The new privacy-policy passages render only while `consumerAccountsEnabled` is on, so `[JOSH_WORDING]` drafts never show on the live page.

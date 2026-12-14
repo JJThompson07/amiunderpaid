@@ -95,12 +95,21 @@ describe('normalizeConsumerSalary', () => {
     expect(normalizeConsumerSalary(45_000.5)).toBe(45_001);
   });
 
-  it.each([0, -1, 0.4, 10_000_001, Number.NaN, Infinity, -Infinity, '45000', true, null, undefined])(
-    'refuses %j',
-    (value) => {
-      expect(normalizeConsumerSalary(value)).toBeNull();
-    }
-  );
+  it.each([
+    0,
+    -1,
+    0.4,
+    10_000_001,
+    Number.NaN,
+    Infinity,
+    -Infinity,
+    '45000',
+    true,
+    null,
+    undefined
+  ])('refuses %j', (value) => {
+    expect(normalizeConsumerSalary(value)).toBeNull();
+  });
 });
 
 describe('isValidSocCode', () => {

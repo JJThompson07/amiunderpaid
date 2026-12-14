@@ -156,13 +156,10 @@ describe('requireRecentConsumer', () => {
     authHeader = 'Bearer tok';
   });
 
-  it.each([0, RECENT_AUTH_MAX_AGE_SECONDS])(
-    'passes a password entered %is ago',
-    async (age) => {
-      mockVerifyIdToken.mockResolvedValueOnce({ uid: 'u1', auth_time: NOW_S - age });
-      await expect(requireRecentConsumer(event, NOW_S)).resolves.toMatchObject({ uid: 'u1' });
-    }
-  );
+  it.each([0, RECENT_AUTH_MAX_AGE_SECONDS])('passes a password entered %is ago', async (age) => {
+    mockVerifyIdToken.mockResolvedValueOnce({ uid: 'u1', auth_time: NOW_S - age });
+    await expect(requireRecentConsumer(event, NOW_S)).resolves.toMatchObject({ uid: 'u1' });
+  });
 
   it.each([
     ['older than five minutes', { uid: 'u1', auth_time: NOW_S - RECENT_AUTH_MAX_AGE_SECONDS - 1 }],
@@ -176,7 +173,10 @@ describe('requireRecentConsumer', () => {
   });
 
   it('defaults to the current time', async () => {
-    mockVerifyIdToken.mockResolvedValueOnce({ uid: 'u1', auth_time: Math.floor(Date.now() / 1000) });
+    mockVerifyIdToken.mockResolvedValueOnce({
+      uid: 'u1',
+      auth_time: Math.floor(Date.now() / 1000)
+    });
     await expect(requireRecentConsumer(event)).resolves.toMatchObject({ uid: 'u1' });
   });
 
@@ -299,7 +299,13 @@ describe('consumer_accounts', () => {
   });
 
   it('returns an existing profile unchanged', async () => {
-    const existing = { displayName: 'Saved', country: 'uk', ...EMPTY, createdAt: AT, updatedAt: AT };
+    const existing = {
+      displayName: 'Saved',
+      country: 'uk',
+      ...EMPTY,
+      createdAt: AT,
+      updatedAt: AT
+    };
     const { db } = fakeDb({ u1: existing }, { code: 6 });
     const result = await createConsumerAccount('u1', { displayName: 'Other', db, now: NOW + 1 });
     expect(result).toEqual({ profile: { uid: 'u1', ...existing }, created: false });
@@ -351,10 +357,10 @@ const multiDb = (
   return {
     db,
     store,
-    get deleted() {
+    get deleted(): string[] {
       return state.deleted;
     },
-    get writes() {
+    get writes(): number {
       return state.writes;
     }
   };
@@ -396,7 +402,11 @@ describe('updateConsumerProfile', () => {
 
   it('saves a new display name', async () => {
     const fake = setup();
-    const profile = await updateConsumerProfile('u1', { displayName: ' Sam  Lee ' }, { db: fake.db });
+    const profile = await updateConsumerProfile(
+      'u1',
+      { displayName: ' Sam  Lee ' },
+      { db: fake.db }
+    );
     expect(profile.displayName).toBe('Sam Lee');
   });
 
@@ -425,7 +435,11 @@ describe('updateConsumerProfile', () => {
 
   it('records when the pay-data choice changes, and keeps the time when it is saved again', async () => {
     const fake = setup();
-    const on = await updateConsumerProfile('u1', { payDataConsent: true }, { db: fake.db, now: NOW });
+    const on = await updateConsumerProfile(
+      'u1',
+      { payDataConsent: true },
+      { db: fake.db, now: NOW }
+    );
     expect(on).toMatchObject({ payDataConsent: true, payDataConsentAt: AT });
     const same = await updateConsumerProfile(
       'u1',
@@ -547,9 +561,7 @@ describe('deleteConsumerAccount', () => {
       collection === 'auth' ? [] : [collection]
     );
     const { auth, deleteUser } = fakeAuth(undefined, authError);
-    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).rejects.toThrow(
-      'unavailable'
-    );
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).rejects.toThrow('unavailable');
     expect(fake.deleted).toEqual([]);
     expect(deleteUser).not.toHaveBeenCalled();
     expect(fake.store.consumer_accounts?.u1).toBeDefined();

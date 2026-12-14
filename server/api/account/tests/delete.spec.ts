@@ -56,7 +56,11 @@ describe('DELETE /api/account', () => {
   it.each([
     ['429 over the rate limit', 'limit', httpError(429)],
     ['401 when signed out', 'auth', httpError(401)],
-    ['403 for a stale sign-in', 'auth', httpError(403, { data: { reason: 'recent-auth-required' } })]
+    [
+      '403 for a stale sign-in',
+      'auth',
+      httpError(403, { data: { reason: 'recent-auth-required' } })
+    ]
   ])('answers %s and deletes nothing', async (_label, step, error) => {
     (step === 'limit' ? limitConsumerByIp : requireRecentConsumer).mockRejectedValueOnce(error);
     await expect(handler(event)).rejects.toBe(error);

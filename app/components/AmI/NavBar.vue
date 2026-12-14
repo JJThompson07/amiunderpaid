@@ -85,6 +85,8 @@
           : 'py-2 font-bold text-primary-600 hover:text-primary-800 transition-colors whitespace-nowrap'
       " />
 
+    <AccountHeaderLinks v-if="safeIsMobile" mobile @close="$emit('close')" />
+
     <NuxtLink
       v-if="safeIsMobile && !isAdmin"
       to="/privacy-policy"

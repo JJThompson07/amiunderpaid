@@ -8,7 +8,8 @@
       "1": "\"{name}\" does not ask you to create an account or give your name to use its salary tools.",
       "2": "Each salary search is kept as an anonymous record: the job title, country and location, the salary you entered (if any), your filters, the results we showed and the date. The record holds no name, account, IP address or cookie id, so it cannot be linked back to you. We use these records to improve our job-title matching and data coverage, and we never sell them.",
       "3": "If you accept analytics, we also count visits per day by city and country (no IP address is kept), and Google Analytics records how the site is used. If you decline, neither happens.",
-      "4": "If you sign up for the BenchmarkMyRole API, see section 5 for what your account keeps."
+      "4": "If you sign up for the BenchmarkMyRole API, see section 5 for what your account keeps.",
+      "1-accounts": "[JOSH_WORDING: \"{name}\" does not need an account or your name to use its salary tools, and your searches stay anonymous. In the UK you can choose to create a free account; see section 7 for what it keeps.]"
     }
   },
   "sources": {
@@ -86,6 +87,14 @@
     "body": {
       "1": "This website contains affiliate links. If you click on a link for a third-party service (such as CV writing services or negotiation courses) and make a purchase, we may earn a commission at no extra cost to you.",
       "2": "We believe the only way to successfully progress in your career is to invest in yourself, and we only recommend services that provide genuine value to our users. We carefully vet all affiliate partners to ensure they meet our standards for quality and relevance to career development."
+    }
+  },
+  "consumers": {
+    "heading": "7. Am I Underpaid Accounts",
+    "body": {
+      "1": "[JOSH_WORDING: If you create an account on amiunderpaid.co.uk, we keep your email address, a display name (it does not need to be your real name), your country, and, once you add them, your annual salary, your job title matched to its official occupation group, and the area you work in (we keep the area, not your postcode). We keep these to show your pay check in your account.]",
+      "2": "[JOSH_WORDING: Ticking the optional \"Add my anonymised data to help others check their pay.\" box records your choice and when you made it. We may later use consenting members' data, anonymised and combined, to improve pay benchmarks. It is not shown on the website or served by the BenchmarkMyRole API yet. You can change your choice at any time in your account settings.]",
+      "3": "[JOSH_WORDING: You can delete your account at any time from your account settings. This permanently removes your profile and everything saved in it. If you also use your login for a BenchmarkMyRole developer account, or for admin access, the login itself is kept for that; otherwise it is deleted too.]"
     }
   }
 }

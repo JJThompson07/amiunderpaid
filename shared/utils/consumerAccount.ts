@@ -110,8 +110,7 @@ export const normalizeLocationInput = (value: unknown): string | null => {
 
 /** Salary, role and location all saved: what /account's onboarding card asks for. */
 export const isConsumerProfileComplete = (profile: ConsumerAccountProfile | null): boolean =>
-  profile !== null &&
-  profile.salary !== null &&
-  profile.socCode !== null &&
-  profile.jobTitle !== null &&
-  profile.location !== null;
+  typeof profile?.salary === 'number' &&
+  Boolean(profile.socCode) &&
+  Boolean(profile.jobTitle) &&
+  Boolean(profile.location);

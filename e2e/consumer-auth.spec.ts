@@ -199,7 +199,7 @@ test('a BenchmarkMyRole login signs in and is asked for a display name', async (
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByTestId('verify-email')).toHaveCount(0);
   await page.getByTestId('display-name-input').fill('Sam');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect(page.getByTestId('account-home')).toContainText('Hi, Sam');
   expect(mocks.calls).toContainEqual({ call: 'PATCH /api/account', body: { displayName: 'Sam' } });
@@ -231,7 +231,7 @@ test('settings saves the display name, sends a reset email and signs out', async
   const name = page.getByTestId('settings-display-name');
   await expect(name).toHaveValue('Alex');
   await name.fill('Jo');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Display name saved.')).toBeVisible();
   expect(mocks.calls).toContainEqual({ call: 'PATCH /api/account', body: { displayName: 'Jo' } });
 

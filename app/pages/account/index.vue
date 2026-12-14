@@ -34,12 +34,78 @@
           </button>
         </div>
       </div>
+      <template v-if="profile.displayName !== null">
+        <div
+          v-if="!isConsumerProfileComplete(profile)"
+          class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
+          data-testid="profile-onboarding">
+          <h2 class="text-xl font-black text-slate-900">
+            {{ $t('account.profile.onboarding-title') }}
+          </h2>
+          <p class="mt-1 mb-6 text-sm text-slate-500">
+            {{ $t('account.profile.onboarding-intro') }}
+          </p>
+          <AccountProfileForm mode="onboarding" />
+        </div>
+        <div
+          v-else
+          class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
+          data-testid="profile-summary">
+          <h2 class="text-xl font-black text-slate-900">
+            {{ $t('account.consumer.home.summary-title') }}
+          </h2>
+          <dl class="grid gap-4 mt-4 text-sm sm:grid-cols-3">
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                {{ $t('account.profile.summary.role') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-slate-900">
+                {{ profile.jobTitle }}
+                <span class="block text-xs font-medium text-slate-400">
+                  SOC {{ profile.socCode }}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                {{ $t('account.profile.summary.location') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-slate-900">{{ profile.location }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                {{ $t('account.profile.summary.salary') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-slate-900" data-testid="profile-summary-salary">
+                {{
+                  $t('account.profile.summary.per-year', { amount: formatPounds(profile.salary) })
+                }}
+              </dd>
+            </div>
+          </dl>
+          <p class="mt-4 text-xs text-slate-500">
+            {{
+              $t(
+                profile.payDataConsent
+                  ? 'account.profile.summary.consent-on'
+                  : 'account.profile.summary.consent-off'
+              )
+            }}
+          </p>
+          <NuxtLink
+            to="/account/settings"
+            class="inline-block mt-4 text-sm font-bold text-primary-600 hover:text-primary-700">
+            {{ $t('account.profile.summary.edit') }}
+          </NuxtLink>
+        </div>
+      </template>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
 import { useCurrentUser } from 'vuefire';
+import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
@@ -61,6 +127,13 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+const formatPounds = (amount: number | null): string =>
+  new Intl.NumberFormat('en-GB', {
+    style: 'currency',
+    currency: 'GBP',
+    maximumFractionDigits: 0
+  }).format(amount ?? 0);
 
 const leave = async (): Promise<void> => {
   await signOut();

@@ -21,6 +21,7 @@
 
         <!-- CTA -->
         <div class="flex flex-1 md:flex-0 items-center justify-end gap-4 absolute right-4">
+          <AccountHeaderLinks v-if="!isMobile" />
           <AmIButton
             v-if="isAdmin"
             bg-colour="bg-transparent"

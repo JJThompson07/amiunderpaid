@@ -125,7 +125,12 @@ describe('useConsumerAccount', () => {
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
-    const prefill = { title: 'Software engineer', socCode: '2134', location: 'Warwick', salary: 45_000 };
+    const prefill = {
+      title: 'Software engineer',
+      socCode: '2134',
+      location: 'Warwick',
+      salary: 45_000
+    };
     useConsumerAccount().setProfilePrefill(prefill);
     const other = useConsumerAccount();
     expect(other.profilePrefill.value).toEqual(prefill);
@@ -318,7 +323,10 @@ describe('useConsumerAccount', () => {
         { statusCode: 400, data: { data: { reason: 'invalid-location' } } },
         't:account.profile.errors.location'
       ],
-      [{ statusCode: 400, data: { data: { reason: 'other' } } }, 't:account.consumer.errors.invalid'],
+      [
+        { statusCode: 400, data: { data: { reason: 'other' } } },
+        't:account.consumer.errors.invalid'
+      ],
       [{ statusCode: 400, data: { data: { reason: 7 } } }, 't:account.consumer.errors.invalid'],
       [{ response: { status: 429 } }, 't:account.consumer.errors.rate-limited'],
       [{ statusCode: 401 }, 't:account.consumer.errors.signed-out'],

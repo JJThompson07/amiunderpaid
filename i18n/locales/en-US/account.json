@@ -110,7 +110,8 @@
     "home": {
       "greeting": "Hi, {name}",
       "settings": "Account settings",
-      "sign-out": "Sign out"
+      "sign-out": "Sign out",
+      "summary-title": "Your profile"
     },
     "settings": {
       "title": "Account settings",
@@ -134,7 +135,75 @@
       "not-found": "We couldn't find your account. Please log in again.",
       "rate-limited": "Too many attempts. Please wait a moment and try again.",
       "unavailable": "Something went wrong on our side. Please try again shortly.",
-      "unexpected": "Something went wrong. Please try again."
+      "unexpected": "Something went wrong. Please try again.",
+      "recent-auth": "For your security, enter your password again to continue."
     }
+  },
+  "profile": {
+    "onboarding-title": "Complete your profile",
+    "onboarding-intro": "Add your role, area and salary so we can keep your pay check in one place.",
+    "settings-title": "Your profile",
+    "job-title": {
+      "label": "Job title",
+      "placeholder": "e.g. Software engineer",
+      "helper": "Pick the closest match from the list.",
+      "matched": "Matched to {title} (SOC {code})"
+    },
+    "location": {
+      "label": "Where you work",
+      "placeholder": "Town, city or postcode",
+      "helper": "Any UK town, city or postcode. We keep the area, not the postcode."
+    },
+    "salary": {
+      "label": "Annual salary",
+      "converter": "Paid hourly, daily or weekly? Convert it"
+    },
+    "pay-data-consent": {
+      "optional": "Optional",
+      "label": "Add my anonymised data to help others check their pay.",
+      "note": "You can change this at any time in settings. We don't share or use this data yet."
+    },
+    "save": "Save profile",
+    "saving": "Saving...",
+    "saved": "Profile saved.",
+    "summary": {
+      "role": "Role",
+      "location": "Area",
+      "salary": "Salary",
+      "per-year": "{amount} a year",
+      "consent-on": "Your anonymised data can help others check their pay.",
+      "consent-off": "You haven't chosen to add your anonymised data.",
+      "edit": "Edit in settings"
+    },
+    "errors": {
+      "job-title": "Choose your job title from the list.",
+      "location": "Enter a UK town, city or postcode.",
+      "salary": "Enter your annual salary."
+    }
+  },
+  "delete": {
+    "title": "Delete account",
+    "intro": "Permanently delete your Am I Underpaid account and everything saved in it.",
+    "open": "Delete my account",
+    "modal-title": "Delete your account?",
+    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary, role, area and pay-data choice. It cannot be undone.]",
+    "shared-login": "[JOSH_WORDING: If you also use BenchmarkMyRole, your shared login and developer account stay. Only your Am I Underpaid account is deleted.]",
+    "password": "Enter your password to confirm",
+    "confirm": "Delete permanently",
+    "cancel": "Cancel",
+    "working": "Deleting...",
+    "done": "Your account has been deleted.",
+    "done-kept-login": "Your Am I Underpaid account has been deleted. Your BenchmarkMyRole login still works.",
+    "errors": {
+      "password-required": "Enter your password to delete your account."
+    }
+  },
+  "now-what": {
+    "title": "Now what?",
+    "body": "Save this check to a free account, keep track of your pay and see where you could go next.",
+    "signup": "Create a free account",
+    "login": "Already have an account? Log in",
+    "signed-in-body": "Your pay check lives in your account.",
+    "account": "Go to your account"
   }
 }
