@@ -25,7 +25,7 @@
           v-for="match in displayOptions"
           :key="match.id_code"
           class="w-full text-left p-4 rounded-xl hover:bg-primary-50 transition-colors group flex items-center justify-between"
-          @click="$emit('resolve', match.id_code)">
+          @click="$emit('resolve', match.id_code, match.group_name)">
           <div>
             <div class="font-bold text-slate-700 group-hover:text-primary-700">
               {{ match.group_name }}
@@ -87,7 +87,8 @@ const props = defineProps({
 
 // Changed 'select' to 'resolve' to match the parent's @resolve listener
 defineEmits<{
-  (e: 'resolve', id_code: string): void;
+  // the group name too: a match from the box's own search isn't in the options passed in
+  (e: 'resolve', id_code: string, group_name: string): void;
   (e: 'close'): void;
 }>();
 

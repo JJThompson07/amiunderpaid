@@ -234,10 +234,10 @@ const save = async (): Promise<void> => {
   }
 };
 
-const onAmbiguityResolved = async (idCode: string): Promise<void> => {
+const onAmbiguityResolved = async (idCode: string, groupName?: string): Promise<void> => {
   const match = ambiguityOptions.value.find((option) => option.id_code === idCode);
   socCode.value = idCode;
-  socTitle.value = match?.group_name ?? null;
+  socTitle.value = groupName ?? match?.group_name ?? null;
   ambiguityOptions.value = [];
   await save();
 };
