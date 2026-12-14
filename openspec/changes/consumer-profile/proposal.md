@@ -1,4 +1,4 @@
-<!-- cspell:ignore tickbox hmac -->
+<!-- cspell:ignore tickbox -->
 
 > **Review decisions (2026-12-14), overriding anything below that reads differently:**
 >
@@ -33,20 +33,21 @@ Sub-phase **1a** (`openspec/changes/consumer-auth/`) builds the authentication f
   - Rendered inside `<ClientOnly>`, behind `consumerAccountsEnabled`, using `useCurrentUser()` (`CODE_STANDARDS.md` §3).
   - Hidden when `locale === 'en-US'` (matching `NavBar.vue`'s existing `/explorer` rule, keeping cached routes host-blind while hiding UK-only account links on `.com` and `/salary/*/usa` pages) and when an admin session is active (`isAdmin`).
   - Shows **Log in** (`/account/login`) and **Sign up** (`/account/signup`) when signed out, and **My account** (`/account`) and **Sign out** when signed in (desktop header and mobile drawer).
-- **UK GDPR account deletion & delete-and-rejoin perk guard (`DELETE /api/account`):**
+- **UK GDPR account deletion (`DELETE /api/account`):**
   - Requires explicit confirmation and recent password re-authentication (`reauthenticateWithCredential` on client + `auth_time` freshness check on server).
+  - Decides **before deleting anything** whether the Firebase login must be kept; a failed check is an opaque 503 with nothing deleted (safe to retry).
   - Deletes `consumer_accounts/{uid}` and every nested sub-collection recursively via `db.recursiveDelete(...)`.
   - Deletes the Firebase Auth user (`getAuth().deleteUser(uid)`) **only** when no Benchmark My Role developer account (`api_accounts/{uid}`) and no admin role (neither `customClaims.admin === true` nor `users/{uid}` `role === 'admin'`) is attached (Platform decision 3); otherwise keeps the Firebase login intact and signs the user out of Am I Underpaid.
-  - **Delete and re-join perk protection:** retains an HMAC-SHA256 hash of the normalised verified email keyed with a new private runtime secret (`perkHashPepper` / `PERK_HASH_PEPPER`) in a new server-only Firestore collection (`consumer_perk_claims/{emailHash}`) holding only boolean perk-claim flags (`signupCreditsGranted`, `firstCvReadUsed`, `juniorOfferUsed`) and timestamps — zero raw email, UID, or profile data — so Phases 2b and 5a can enforce one-per-verified-email sign-up perks without keeping personal profile data.
+  - No delete-and-rejoin record is kept in 1b (no email hash, no new collection or secret): that comes in 5a, when there are perks to protect.
 - **Privacy policy updates (`app/pages/privacy-policy.vue`, `i18n/locales/*/privacy-policy.json`):**
   - Updates section 1 (`collection`) for optional consumer accounts (while keeping salary searches anonymous).
-  - Broadens Resend in section 3 (`processors.list.resend`) from developer billing emails to account emails on both sites.
-  - Adds a dedicated consumer accounts section disclosing what is stored and why, optional pay-data consent and future anonymised benchmarks (`Data and privacy`), and account deletion (including the one-way email fingerprint kept for sign-up promos and conditional Firebase login retention).
+  - Adds a dedicated consumer accounts section disclosing what is stored and why, optional pay-data consent and future anonymised benchmarks (`Data and privacy`), and account deletion (including conditional Firebase login retention).
+  - Renders those passages only while `consumerAccountsEnabled` is on, so the live policy never shows drafts.
   - Uses `[JOSH_WORDING: ...]` placeholders for all personal-data passages (never final legal copy), flagged for Josh and qualified review before launch (`docs/user-login-feature/user-login-feature.md`).
 
 ## Scope
 
-Sub-phase **1b** from `docs/user-login-feature/user-login-feature.md` plus the header-link follow-up deferred from 1a: privacy policy updates for consumer accounts and Resend, consumer profile fields (`country`, `salary`, `jobTitle` + `socCode`, `location` + `locationGss`, `payDataConsent` + `payDataConsentAt`), `/account` onboarding and `/account/settings` profile/consent editing, post-hydration "Now what?" CTA on UK `/salary/**` pages, header auth links on UK pages, UK GDPR account deletion (`DELETE /api/account`), and the `consumer_perk_claims` HMAC retention foundation for delete-and-rejoin.
+Sub-phase **1b** from `docs/user-login-feature/user-login-feature.md` plus the header-link follow-up deferred from 1a: privacy policy updates for consumer accounts, consumer profile fields (`country`, `salary`, `jobTitle` + `socCode`, `location` + `locationGss`, `payDataConsent` + `payDataConsentAt`), `/account` onboarding and `/account/settings` profile/consent editing, post-hydration "Now what?" CTA on UK `/salary/**` pages, header auth links on UK pages, and UK GDPR account deletion (`DELETE /api/account`).
 
 ## Non-goals
 
@@ -59,36 +60,35 @@ Sub-phase **1b** from `docs/user-login-feature/user-login-feature.md` plus the h
 
 ### New Capabilities
 
-- `consumer-profile`: UK consumer profile fields (annual salary, SOC-normalised job title, UK location + GSS code, optional pay-data consent), `/account` onboarding and `/account/settings` editing, post-hydration "Now what?" CTA on cached UK `/salary/**` pages, UK-scoped header auth links inside `<ClientOnly>`, and UK GDPR account deletion with conditional Firebase Auth retention and HMAC-SHA256 perk-claim preservation.
+- `consumer-profile`: UK consumer profile fields (annual salary, SOC-normalised job title, UK location + GSS code, optional pay-data consent), `/account` onboarding and `/account/settings` editing, post-hydration "Now what?" CTA on cached UK `/salary/**` pages, UK-scoped header auth links inside `<ClientOnly>`, and UK GDPR account deletion with conditional Firebase Auth retention.
 
 ### Modified Capabilities
 
-- `privacy-disclosures`: Updates section 1 (consumer accounts alongside anonymous search), section 3 (Resend covers account emails on both sites), and adds the consumer accounts privacy section covering stored profile data, deletion, perk-claim email fingerprint retention, and optional pay-data consent for future anonymised benchmarks (using `[JOSH_WORDING]` placeholders pending qualified review).
-- `firestore-rules`: Adds explicit server-only `allow read, write: if false` rules for `consumer_perk_claims/{emailHash}` alongside existing server-only collections.
+- `privacy-disclosures`: Updates section 1 (consumer accounts alongside anonymous search) and adds the consumer accounts privacy section covering stored profile data, deletion, and optional pay-data consent for future anonymised benchmarks (shown only while the switch is on, using `[JOSH_WORDING]` placeholders pending qualified review).
+- `firestore-rules`: no change (`consumer_accounts/{uid}` and its sub-collections are already server-only).
 
 ## Impact
 
 - **New runtime dependencies:** None. Reuses existing `firebase-admin`, `vuefire`, `algoliasearch`, `shared/utils/ukGeo.ts`, `@upstash/redis`, and `@nuxtjs/i18n`.
 - **New files:**
-  - `server/utils/consumer/perkClaims.ts` (+ `server/utils/consumer/tests/perkClaims.spec.ts`)
   - `server/api/account/index.delete.ts` (+ tests in `server/api/account/tests/delete.spec.ts`)
-  - `app/components/Account/ProfileForm.vue`, `app/components/Account/NowWhatCta.vue`, `app/components/Account/DeleteAccountModal.vue`
+  - `app/components/Account/ProfileForm.vue`, `app/components/Account/NowWhatCta.vue`, `app/components/Account/DeleteAccountModal.vue`, `app/components/Account/HeaderLinks.vue`
+  - `app/pages/tests/privacy-policy.spec.ts`
   - `e2e/consumer-profile.spec.ts`
 - **Modified files (including contracts added by `consumer-auth`):**
-  - `nuxt.config.ts` (adds `perkHashPepper: process.env.PERK_HASH_PEPPER` to private `runtimeConfig`)
-  - `.env.example` (documents `PERK_HASH_PEPPER=""`)
-  - `scripts/dev-emulated.ts` (+ `scripts/tests/dev-emulated.spec.ts`) — sets dev-only `NUXT_PERK_HASH_PEPPER` fallback in `emulatorEnv`
-  - `firestore.rules` (+ `tests/firestore.spec.ts`) — server-only `consumer_perk_claims` rules
   - `shared/utils/consumerAccount.ts` (added by `consumer-auth`) (+ `shared/utils/tests/consumerAccount.spec.ts`) — profile fields, salary/SOC/location validation helpers, `isConsumerProfileComplete`
   - `server/utils/consumer/account.ts` (added by `consumer-auth`) (+ `server/utils/consumer/tests/account.spec.ts`) — `delete` IP rate-limit bucket, `requireRecentConsumer`, profile field validation/resolution (`uk_job_groups`, `resolveUkLocation`), `updateConsumerProfile`, `deleteConsumerAccount`
   - `server/api/account/index.post.ts`, `index.get.ts`, `index.patch.ts` (added by `consumer-auth`) (+ `server/api/account/tests/account.spec.ts`)
   - `app/composables/useConsumerAccount.ts` (added by `consumer-auth`) (+ `app/composables/tests/useConsumerAccount.spec.ts`) — `updateProfile`, `deleteAccount`, `profilePrefill` state
   - `app/pages/account/index.vue`, `app/pages/account/settings.vue`, `app/pages/account/signup.vue` (added by `consumer-auth`)
   - `app/pages/salary/[title]/[country]/[[location]].vue` — `<ClientOnly>` "Now what?" CTA for UK results
-  - `app/layouts/default.vue`, `app/components/AmI/NavBar.vue` — `<ClientOnly>` header auth links behind `consumerAccountsEnabled` and `locale !== 'en-US'`
+  - `app/layouts/default.vue`, `app/components/AmI/NavBar.vue` — `<ClientOnly>` header auth links behind `consumerAccountsEnabled` and `locale !== 'en-US'`; the header re-flowed so nothing overlaps (below 1024px every link is in the menu button), and admins keep the site's pages with an extra Admin dropdown (user decision 2026-12-14)
+  - `app/components/AmI/Input/Autocomplete.vue` — suggestion rows are `type="button"`, so picking one no longer submits the surrounding form
+  - `app/composables/useLocationEngine.ts` — exposes `matchedIdCode`
+  - `e2e/consumer-auth.spec.ts`, `e2e/ssr.spec.ts`
   - `app/pages/privacy-policy.vue`, `i18n/locales/en-GB/privacy-policy.json`, `i18n/locales/en-US/privacy-policy.json`
   - `i18n/locales/en-GB/account.json`, `i18n/locales/en-US/account.json`, `i18n/locales/en-GB/navbar.json`, `i18n/locales/en-US/navbar.json`
 - **Pre-flight & rollout:**
   - Pre-flight check on `api_accounts`, `users`, and Firebase Auth custom claims structure before implementing irreversible `DELETE /api/account` (`CODE_STANDARDS.md` §10).
   - Qualified legal/privacy review of the updated privacy policy before flipping `NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=true` in production.
-  - `PERK_HASH_PEPPER` generated and set in Vercel production env vars before rollout, and Vercel deployment/SWR purge executed when flipping `NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=true`.
+  - A Vercel redeploy when flipping `NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=true`, which also drops `/salary/**` pages cached with the switch off. No new env vars.

@@ -91,6 +91,20 @@ When `consumerAccountsEnabled` is `true`, the global header (`default.vue` and `
 - **WHEN** `locale` is `en-US` (including `/salary/*/usa` and `www.amiunderpaid.com`) OR `consumerAccountsEnabled` is `false`
 - **THEN** no consumer Log in, Sign up, or My account header links render
 
+### Requirement: Header keeps every link reachable without overlap
+
+The amiunderpaid header (`default.vue`) SHALL lay out the logo, navigation and account/admin controls in normal flow, so no item overlaps another at any width. From 1024px wide the full navigation and the consumer header links show in the header; below 1024px every navigation link and consumer header link is reachable from the menu button instead. No link SHALL be dropped at any width. A signed-in admin SHALL see the same site navigation as any visitor, plus an Admin dropdown listing the admin pages.
+
+#### Scenario: Tablet width moves the links into the menu
+
+- **WHEN** a visitor views a UK page at 900px wide with `consumerAccountsEnabled` on
+- **THEN** the header shows the logo and the menu button with nothing overlapping, and the menu lists every navigation link and Log in / Sign up
+
+#### Scenario: Admin keeps the site's pages
+
+- **WHEN** an admin is signed in on a desktop-width page
+- **THEN** the header shows the ordinary site navigation and an Admin dropdown with the admin pages
+
 ### Requirement: UK GDPR account deletion with conditional Auth retention
 
 A signed-in consumer SHALL be able to permanently delete their Am I Underpaid consumer account from `/account/settings` after confirming their password (client re-authentication and server `auth_time` verification within 300 seconds). `DELETE /api/account` MUST:

@@ -1,4 +1,4 @@
-<!-- cspell:ignore ccount tickbox hmac centered -->
+<!-- cspell:ignore ccount tickbox centered -->
 
 > **Review decisions (2026-12-14), overriding anything below that reads differently:**
 >
@@ -24,7 +24,6 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
   - **Cached `/salary/**` page (`nuxt.config.ts` & `app/pages/salary/[title]/[country]/[[location]].vue`):** Production route rules set `'/salary/**': { swr: DAY_IN_S, ssr: true }` (`DAY_IN_S = 86400`). Per `CODE_STANDARDS.md` §2 and Platform decisions 4 & 7, `/salary/**` renders must be host-blind, query-blind, and auth-blind in SSR HTML; anything per-visitor (such as `?compare=` or auth state) renders only after hydration inside `<ClientOnly>`, and country checks come strictly from `route.params.country` (via `useLocationEngine()`'s `country` computed).
   - **Header & locale (`app/layouts/default.vue`, `app/components/AmI/NavBar.vue`, `app/middleware/domain-routing.global.ts`):** `app/layouts/developer.vue` places `<ClientOnly>` auth links in the top header using `useCurrentUser()`. On amiunderpaid, `domain-routing.global.ts` sets `locale` from `route.params.country` / `route.meta.country` on country-scoped/cached pages and from hostname on uncached pages. `AmI/NavBar.vue` already gates UK-only `/explorer` on `locale.value === 'en-US'` so US pages hide UK-only links without reading the host on cached routes.
   - **Admin roles & developer accounts:** Admin status lives in **both** Firebase Auth custom claims (`decodedToken.admin === true`, checked by `verifyAdmin` in `server/utils/firebase.ts`) and `users/{uid}` (`role: 'admin'`, written by `server/api/admin/grant-admin.post.ts` and `scripts/grant-admin.ts`, read by `useUserRole()`). Developer accounts live in `api_accounts/{uid}` (`server/utils/api/plans.ts`).
-  - **HMAC secrets pattern:** `server/utils/api/keys.ts` (`hashKey`) computes `createHmac('sha256', secret).update(...).digest('hex')` using `useRuntimeConfig().apiKeyPepper` (`API_KEY_PEPPER`), failing closed with `500` when unset.
 
 ## Goals / Non-Goals
 
@@ -34,24 +33,22 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
 - Reuse `useJobAutocomplete`, `useJobDictionary`, `ModalAmbiguity`, `ModalSalaryConverter`, `uk_job_groups`, and `resolveUkLocation` so consumer profiles match the benchmark engine's exact SOC and UK geography model.
 - Provide onboarding completion on `/account` (pre-fillable from `/salary/**` without exposing salary in URLs or GA events) and full editing + deletion on `/account/settings`.
 - Render the "Now what?" CTA inside `<ClientOnly>` on UK `/salary/**` pages and UK-scoped header auth links inside `<ClientOnly>` in `default.vue` / `AmI/NavBar.vue`, both strictly behind `consumerAccountsEnabled` and compliant with cached-route rules.
-- Implement UK GDPR account deletion (`DELETE /api/account`) with recent password re-authentication, recursive sub-collection deletion, conditional Firebase Auth preservation for developers/admins, and HMAC-SHA256 perk-claim retention (`consumer_perk_claims`).
-- Update `privacy-policy.vue` and `i18n/locales/*/privacy-policy.json` with `[JOSH_WORDING: ...]` placeholders covering consumer accounts, optional pay-data consent, deletion + email fingerprint retention, and Resend across both sites.
+- Implement UK GDPR account deletion (`DELETE /api/account`) with recent password re-authentication, recursive sub-collection deletion, and conditional Firebase Auth preservation for developers/admins, decided before anything is deleted.
+- Update `privacy-policy.vue` and `i18n/locales/*/privacy-policy.json` with `[JOSH_WORDING: ...]` placeholders covering consumer accounts, optional pay-data consent and deletion, rendered only while `consumerAccountsEnabled` is on.
 
 **Non-Goals:**
 
 - Turning `consumerAccountsEnabled` on in production or purging/redeploying Vercel before Josh's rollout sign-off.
 - Sending any user-submitted salary or profile data to live benchmark averages, `api.benchmarkmyrole.com/v1/*`, or any shared dataset in 1b (Platform decision 1).
 - CV upload, AI parsing, skills import, CV scoring, credits, Stripe checkout, or My Next Move tools (Phases 2–8).
-- Issuing sign-up credits or free CV reads in 1b (1b creates the `consumer_perk_claims` retention structure only; Phases 2b and 5a populate and check the individual perk flags).
+- Issuing sign-up credits or free CV reads, or keeping any delete-and-rejoin record (5a).
 
 ## Architecture Layer by Layer
 
-### Layer 1: Runtime Config, Shared Types & Validation (`nuxt.config.ts`, `.env.example`, `scripts/dev-emulated.ts`, `shared/utils/consumerAccount.ts`)
+### Layer 1: Shared Types & Validation (`shared/utils/consumerAccount.ts`)
 
-- **`nuxt.config.ts` & `.env.example`:**
-  - Add `perkHashPepper: process.env.PERK_HASH_PEPPER` to private `runtimeConfig` (alongside `apiKeyPepper`, `CODE_STANDARDS.md` §§9.1–9.2). Never expose in `runtimeConfig.public` (`server/utils/tests/publicRuntimeConfig.spec.ts` remains protected).
-  - Add `PERK_HASH_PEPPER=""` to `.env.example`.
-  - In `scripts/dev-emulated.ts` (`emulatorEnv`), default `NUXT_PERK_HASH_PEPPER: env.NUXT_PERK_HASH_PEPPER ?? 'dev-emulator-perk-pepper'` (dev-only emulator convenience, never in `nuxt.config.ts` so production fails closed with `500` when unset).
+No new runtime config or secret.
+
 - **`shared/utils/consumerAccount.ts` (added by `consumer-auth`, extended in 1b):**
   - Constants: `CONSUMER_SALARY_MAX = 10_000_000`, `CONSUMER_LOCATION_MAX = 100`, `SOC_CODE_PATTERN = /^\d{4}$/`.
   - Extend `ConsumerAccountProfile`:
@@ -80,27 +77,10 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
 ### Layer 2: Firestore Collections & Security Rules (`firestore.rules`, `tests/firestore.spec.ts`)
 
 - **`consumer_accounts/{uid}` (added by `consumer-auth`):** retains server-only `allow read, write: if false;` on the document and `/{document=**}`. Existing 1a docs without 1b fields are normalized with defaults (`?? null`, `payDataConsent ?? false`) on read in `getConsumerAccount`.
-- **New server-only collection `consumer_perk_claims/{emailHash}`:**
-  - Document ID: `createHmac('sha256', pepper).update(normalisedEmail).digest('hex')` where `normalisedEmail = email.trim().toLowerCase()`.
-  - Document shape:
-    ```json
-    {
-      "signupCreditsGranted": false,
-      "firstCvReadUsed": false,
-      "juniorOfferUsed": false,
-      "deletedAt": "2026-12-13T12:00:00.000Z",
-      "updatedAt": "2026-12-13T12:00:00.000Z"
-    }
-    ```
-  - Stores **zero** email, UID, display name, or profile fields.
-  - **`firestore.rules`:** add `match /consumer_perk_claims/{emailHash} { allow read, write: if false; }` alongside `consumer_accounts` and `api_accounts`, tested in `tests/firestore.spec.ts` for owner, another user, admin, and unauthenticated clients.
+  No new collection and no rules change.
 
 ### Layer 3: Server Utilities & API Routes (`server/utils/consumer/`, `server/api/account/`)
 
-- **`server/utils/consumer/perkClaims.ts`** (mirrors `server/utils/api/keys.ts`):
-  - `CONSUMER_PERK_CLAIMS_COLLECTION = 'consumer_perk_claims'`.
-  - `hashVerifiedEmail(email: string, secret?: string): string`: reads `useRuntimeConfig().perkHashPepper` (throws opaque `500` `'Server configuration error.'` when missing), normalises `email.trim().toLowerCase()`, returns HMAC-SHA256 hex.
-  - `recordDeletedAccountPerks(email: string, flags: Partial<PerkClaimFlags>, { db, now }): Promise<void>`: writes/merges into `consumer_perk_claims/{emailHash}` inside a transaction (preserving any existing `true` perk flags using logical OR so re-joining and deleting multiple times can never reset a previously claimed perk), setting `deletedAt` and `updatedAt`.
 - **`server/utils/consumer/account.ts` (added by `consumer-auth`, extended in 1b):**
   - Add `delete: 5` to `CONSUMER_IP_LIMITS`.
   - Extend `requireConsumer(event)` return shape (or export `ConsumerAuthContext`) to include `authTime: number | null` (`typeof decoded.auth_time === 'number' ? decoded.auth_time : null`).
@@ -112,14 +92,12 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
     - `salary`: `null` clears to `null`; non-null must pass `normalizeConsumerSalary` (`400` otherwise).
     - `socCode`: `null` clears both `socCode` and `jobTitle` to `null`; non-null must pass `isValidSocCode` and exist in Firestore `uk_job_groups/{socCode}` (`400` if unknown), setting `socCode` and canonical `jobTitle = String(doc.data()?.group_name ?? '').trim()` (falling back to `400` if empty).
     - `location`: `null` clears both `location` and `locationGss` to `null`; non-null must pass `normalizeLocationInput` and resolve via `resolveUkLocation(input)` (`shared/utils/ukGeo.ts`) — throws `400` (`data: { reason: 'invalid-location' }`) when unrecognised, or stores `location: resolved.name` and `locationGss: resolved.gss` (never raw postcodes).
-    - `payDataConsent`: must be `boolean` (`400` otherwise); if `payDataConsent !== existing.payDataConsent` or (`payDataConsent === true && existing.payDataConsentAt === null`), updates `payDataConsent` and sets `payDataConsentAt = now.toISOString()`.
-  - `deleteConsumerAccount(uid, email, emailVerified, { db, auth, now })`:
+    - `payDataConsent`: must be `boolean` (`400` otherwise); only when it differs from `existing.payDataConsent` does it update `payDataConsent` and set `payDataConsentAt = now.toISOString()` (saving the same choice again keeps the time).
+  - `deleteConsumerAccount(uid, { db, auth })`:
     1. Reads `consumer_accounts/{uid}`. If `!doc.exists`, throws opaque `404` (`'Account not found.'`) so non-consumer users can never trigger Auth deletion here.
-    2. Reads any perk-claim flags from `doc.data()` (`signupCreditsGranted`, `firstCvReadUsed`, `juniorOfferUsed` — defaulting `false` in 1b until Phases 2b/5a add them). If `email && emailVerified`, calls `recordDeletedAccountPerks(email, flags, { db, now })`.
-    3. Recursively deletes `consumer_accounts/{uid}` and every sub-collection via `db.recursiveDelete(db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid))`.
-    4. Checks whether Firebase Auth user must be preserved (Platform decision 3):
-       - Reads `api_accounts/{uid}` (`exists`), `users/{uid}` (`data()?.role === 'admin'`), and `auth.getUser(uid)` (`customClaims?.admin === true`).
-       - Only if **all three** are false, calls `await auth.deleteUser(uid)` and returns `{ deleted: true, authDeleted: true }`; otherwise returns `{ deleted: true, authDeleted: false }`.
+    2. **Before deleting anything**, decides whether the Firebase Auth user must be kept (Platform decision 3): reads `api_accounts/{uid}` (`exists`), `users/{uid}` (`data()?.role === 'admin'`) and `auth.getUser(uid)` (`customClaims?.admin === true`). Any read error throws (opaque `503` via `defineConsumerHandler`), so nothing is deleted and the request can be retried.
+    3. Recursively deletes `consumer_accounts/{uid}` and every sub-collection via `db.recursiveDelete(...)`.
+    4. Only if **none** of the three holds, calls `auth.deleteUser(uid)` and returns `{ deleted: true, authDeleted: true }`; otherwise returns `{ deleted: true, authDeleted: false }`.
 - **API routes (`server/api/account/`):**
   - `index.patch.ts` (added by `consumer-auth`): extended from display-name-only to accept any valid partial profile update (`displayName`, `salary`, `socCode`, `location`, `payDataConsent`), keeping `requireConsumerAccountsEnabled()`, `limitConsumerByIp(event, 'update')`, `requireConsumer(event)`, and `defineConsumerHandler`.
   - **New `index.delete.ts` (`DELETE /api/account`):** `requireConsumerAccountsEnabled()` → `limitConsumerByIp(event, 'delete')` → `requireRecentConsumer(event)` → `deleteConsumerAccount(...)` → returns `200 { deleted: true, authDeleted }`. Opaque `401`/`403`/`404`/`429`/`503` errors (`CODE_STANDARDS.md` §§9.3–9.4).
@@ -147,7 +125,7 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
 - **`app/pages/account/settings.vue` (added by `consumer-auth`, extended in 1b):**
   - Adds `<AccountProfileForm mode="settings" />` (editing salary, job title → SOC, location, and toggling the optional pay-data consent tickbox) and a **Danger zone / Delete account** section opening `<AccountDeleteAccountModal>`.
 - **`app/components/Account/DeleteAccountModal.vue`:**
-  - Explains permanent deletion of consumer data, notes shared BenchmarkMyRole login preservation (if applicable) and retention of the one-way email fingerprint for future promos (`[JOSH_WORDING]` checked), requires password entry, shows loading/error state (including wrong password), and emits/navigates on completion.
+  - Explains permanent deletion of consumer data, notes shared BenchmarkMyRole login preservation (if applicable) (`[JOSH_WORDING]` drafts), requires password entry (focused on open, Escape cancels), shows loading/error state (including wrong password), and emits/navigates on completion.
 - **`app/components/Account/NowWhatCta.vue` & `app/pages/salary/[title]/[country]/[[location]].vue`:**
   - Mounted in `app/pages/salary/[title]/[country]/[[location]].vue` inside `<ClientOnly>`:
     ```vue
@@ -169,9 +147,11 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
     - When `user` is truthy (`useCurrentUser()`): `<NuxtLink to="/account">My account</NuxtLink>` and `<button @click="handleConsumerSignOut">Sign out</button>`.
     - When `user` is null: `<NuxtLink to="/account/login">Log in</NuxtLink>` and `<NuxtLink to="/account/signup">Sign up</NuxtLink>`.
   - In `app/components/AmI/NavBar.vue`, inside the mobile drawer (`safeIsMobile`), render the same `<ClientOnly>` block under the same `consumerAccountsEnabled && locale !== 'en-US' && !isAdmin && !isRoleLoading` guard, closing the drawer on click (`@click="$emit('close')"`).
-  - Desktop nav hides the extra auth links inside `default.vue`'s right CTA slot on mobile (or renders them cleanly without overlapping the centered logo/nav — verify layout spacing at `md`/`sm` breakpoints).
+  - Both use one component, `app/components/Account/HeaderLinks.vue`.
+  - **Header re-flow (review fix, user decision 2026-12-14):** the logo, nav and right-hand corner sit in normal flex flow (no `absolute`), so nothing overlaps. From 1024px (`useViewport().isDesktop`) the full nav and the account links show in the header; below it, every link, the account links included, is in the menu button's drawer. No item is dropped at any width.
+  - **Admins** keep the site's ordinary pages, plus one "Admin" dropdown with the admin pages (previously the admin nav replaced them).
 - **Privacy Policy (`app/pages/privacy-policy.vue`, `i18n/locales/*/privacy-policy.json`):**
-  - Update section 1 (`collection.body.1` / add consumer note), broaden `processors.list.resend.desc` in section 3 to cover account emails on both sites, and add a new Consumer Accounts section (`privacy-policy.consumers.*`, section 6 before Affiliate Disclosure or section 6/7) with `[JOSH_WORDING: ...]` placeholders covering stored profile fields, optional pay-data consent and future anonymised benchmarks (Data and privacy), and deletion (including `consumer_perk_claims` HMAC fingerprint retention and conditional Firebase login retention).
+  - While `consumerAccountsEnabled` is on only: swap section 1's intro for `collection.body.1-accounts`, and add a Consumer Accounts section 7 after Affiliate Disclosure (`privacy-policy.consumers.*`), so no section is renumbered with `[JOSH_WORDING: ...]` placeholders covering stored profile fields, optional pay-data consent and future anonymised benchmarks (Data and privacy), and deletion (including conditional Firebase login retention). The Resend line in section 3 was fixed on main separately (#208).
 
 ## Decisions
 
@@ -193,10 +173,10 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
 - **Rationale:** Mirrors `AmI/NavBar.vue`'s existing `/explorer` pattern (line 180). On cached `/salary/**` and `/jobs/**` routes, `domain-routing.global.ts` sets `locale` from `route.params.country` (`uk` → `en-GB`, `usa` → `en-US`), so cached HTML remains 100% host-blind (`CODE_STANDARDS.md` §2) while US visitors on `.com` and `/salary/*/usa` never see UK-only account links that would bounce them to `.co.uk`.
 - **Alternative rejected:** Reading `useRequestURL().host` (breaks ISR/SWR host-blindness) or showing links on `.com` (creates a confusing cross-domain bounce for US visitors).
 
-### D4. Two-step GDPR account deletion with conditional Auth deletion and HMAC perk preservation
+### D4. Two-step GDPR account deletion with conditional Auth deletion, decided first
 
-- **Decision:** Require client-side `reauthenticateWithCredential` + server-side `auth_time` freshness check (`<= 300s`), record an HMAC-SHA256 hash (`perkHashPepper`) of the verified email with claimed-perk flags in server-only `consumer_perk_claims`, run `db.recursiveDelete` on `consumer_accounts/{uid}`, and call `getAuth().deleteUser(uid)` only when neither `api_accounts/{uid}`, `users/{uid}.role === 'admin'`, nor `customClaims.admin === true` is present.
-- **Rationale:** Enforces Platform decision 3 across both admin storage locations (`users/{uid}` and custom claims) and developer accounts (`api_accounts/{uid}`), prevents stale-token CSRF/session-hijack deletion, wipes nested sub-collections cleanly, and blocks delete-and-rejoin promo farming without retaining any email or PII.
+- **Decision:** Require client-side `reauthenticateWithCredential` + server-side `auth_time` freshness check (`<= 300s`), decide whether to keep the login before deleting anything, run `db.recursiveDelete` on `consumer_accounts/{uid}`, and call `getAuth().deleteUser(uid)` only when neither `api_accounts/{uid}`, `users/{uid}.role === 'admin'`, nor `customClaims.admin === true` is present.
+- **Rationale:** Enforces Platform decision 3 across both admin storage locations (`users/{uid}` and custom claims) and developer accounts (`api_accounts/{uid}`), prevents stale-token CSRF/session-hijack deletion, wipes nested sub-collections cleanly, and a failed check can never leave a half-deleted account behind. Guarding sign-up perks against delete-and-rejoin waits for 5a.
 - **Alternative rejected:** Deleting `consumer_accounts/{uid}` with `.delete()` alone (orphans future sub-collections), checking only `customClaims` (misses `users/{uid}` if ever out of sync), or retaining raw deleted emails.
 
 ### D5. Rollout cache note for ISR/SWR `/salary/**` pages
@@ -208,6 +188,5 @@ See [proposal.md](proposal.md) for the motivation and 1b scope. Sub-phase **1b**
 
 - **Stale SWR payload after flipping `consumerAccountsEnabled`:** Cached `/salary/**` pages rendered before the switch flips stay without the "Now what?" CTA until revalidated or redeployed. → **Mitigation:** Redeploy on Vercel when setting `NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=true` (and purge SWR cache if toggling on an existing deployment).
 - **Accidental deletion of a shared developer/admin Firebase Auth user:** If any check fails or a developer account check is skipped, `getAuth().deleteUser(uid)` would break BenchmarkMyRole or Admin login. → **Mitigation:** Pre-flight verification of `api_accounts`, `users`, and custom claims shapes; fail-safe order (check all three before `deleteUser`, abort deletion on Firestore/Auth read error); unit + emulator tests for all three keep-the-login branches.
-- **Missing `PERK_HASH_PEPPER` in production:** `DELETE /api/account` for a verified user would fail closed with `500` if the env var wasn't added before rollout. → **Mitigation:** Pre-rollout checklist item to generate and set `PERK_HASH_PEPPER` in Vercel alongside `NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED`.
 - **Privacy policy legal wording:** Copy written by an agent about UK GDPR rights and data retention can be inaccurate or incomplete. → **Mitigation:** All privacy policy additions use `[JOSH_WORDING: ...]` placeholders and rollout requires qualified review (`docs/user-login-feature/user-login-feature.md`).
-- **Desktop header spacing with new auth links:** `app/layouts/default.vue` positions logo (`absolute`) and right CTA (`absolute right-4`) around centered `AmI/NavBar.vue`. → **Mitigation:** Verify desktop and tablet widths (`md`, `lg`) visually/in e2e so `Log in` / `Sign up` / `My account` / `Sign out` never collide with centered nav items.
+- **Desktop header spacing with new auth links:** the old header pinned the logo and right-hand corner with `absolute` over the centred nav, so new links could collide with it (agy review, 2026-12-14). → **Mitigation:** the header re-flow above; checked at 768, 900, 1024 and 1280px.
