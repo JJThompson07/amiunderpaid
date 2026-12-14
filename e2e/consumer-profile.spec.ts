@@ -386,3 +386,40 @@ for (const authDeleted of [true, false]) {
     await expect(page.getByTestId('header-log-in')).toBeVisible();
   });
 }
+
+const overlaps = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number }
+): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test.describe('the header at every width', () => {
+  for (const width of [1024, 1280]) {
+    test(`${width}px shows the nav and the account links side by side`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await mockAll(page);
+      await page.goto('/');
+      await declineCookies(page);
+      const nav = page.locator('header nav');
+      const links = page.locator('header').getByTestId('consumer-header-links');
+      await expect(links.getByTestId('header-sign-up')).toBeVisible();
+      await expect(page.getByTestId('menu-button')).toHaveCount(0);
+      const [navBox, linksBox] = [await nav.boundingBox(), await links.boundingBox()];
+      expect(navBox && linksBox && overlaps(navBox, linksBox)).toBe(false);
+    });
+  }
+
+  for (const width of [768, 900]) {
+    test(`${width}px keeps every link in the menu button`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await mockAll(page);
+      await page.goto('/');
+      await declineCookies(page);
+      await expect(page.locator('header').getByTestId('consumer-header-links')).toHaveCount(0);
+      await page.getByTestId('menu-button').click();
+      for (const name of ['Jobs', 'About', 'Log in', 'Sign up']) {
+        await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+      }
+    });
+  }
+});
