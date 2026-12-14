@@ -34,13 +34,13 @@ const render = async (isMobile = false): Promise<VueWrapper> => {
   return wrapper;
 };
 
-const hrefs = (wrapper: VueWrapper): string[] =>
+const linkTargets = (wrapper: VueWrapper): string[] =>
   wrapper.findAll('a').map((link) => link.attributes('href') ?? '');
 
 describe('AmI/NavBar', () => {
   it('gives a visitor the site pages and no admin pages', async () => {
     isAdmin.value = false;
-    const links = hrefs(await render());
+    const links = linkTargets(await render());
     expect(links).toEqual(expect.arrayContaining(['/', '/jobs', '/about', '/explorer']));
     expect(links.some((href) => href.startsWith('/admin'))).toBe(false);
   });
@@ -48,7 +48,7 @@ describe('AmI/NavBar', () => {
   it('gives an admin the same site pages plus an Admin dropdown', async () => {
     isAdmin.value = true;
     const wrapper = await render();
-    const links = hrefs(wrapper);
+    const links = linkTargets(wrapper);
     expect(links).toEqual(
       expect.arrayContaining(['/', '/jobs', '/about', '/admin/seed', '/admin/api-accounts'])
     );
@@ -58,20 +58,20 @@ describe('AmI/NavBar', () => {
   it('lists the admin pages in the menu drawer too, with the account links', async () => {
     isAdmin.value = true;
     const wrapper = await render(true);
-    expect(hrefs(wrapper)).toEqual(expect.arrayContaining(['/jobs', '/admin/job-groups']));
+    expect(linkTargets(wrapper)).toEqual(expect.arrayContaining(['/jobs', '/admin/job-groups']));
     expect(wrapper.findComponent({ name: 'AccountHeaderLinks' }).exists()).toBe(true);
   });
 
   it('hides the UK-only explorer on US pages', async () => {
     isAdmin.value = false;
     locale.value = 'en-US';
-    expect(hrefs(await render())).not.toContain('/explorer');
+    expect(linkTargets(await render())).not.toContain('/explorer');
     locale.value = 'en-GB';
   });
 
   it('shows nothing while the role is loading', async () => {
     isRoleLoading.value = true;
-    expect(hrefs(await render())).toEqual([]);
+    expect(linkTargets(await render())).toEqual([]);
     isRoleLoading.value = false;
   });
 });
