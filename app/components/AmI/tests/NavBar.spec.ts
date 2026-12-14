@@ -14,7 +14,7 @@ vi.stubGlobal('onMounted', onMounted);
 vi.stubGlobal('useI18n', () => ({ locale, t: (key: string): string => key }));
 vi.stubGlobal('useUserRole', () => ({ isAdmin, isRoleLoading }));
 
-const NavBar = (await import('../NavBar.vue')).default;
+const navBar = (await import('../NavBar.vue')).default;
 
 const linkStub = defineComponent({
   props: { to: { type: String, default: '' } },
@@ -24,7 +24,7 @@ const linkStub = defineComponent({
 });
 
 const render = async (isMobile = false): Promise<VueWrapper> => {
-  const wrapper = mount(NavBar, {
+  const wrapper = mount(navBar, {
     props: { isMobile },
     global: {
       stubs: { NuxtLink: linkStub, AmIBenchmarkMyRoleCta: true, AccountHeaderLinks: true }
