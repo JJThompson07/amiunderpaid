@@ -8,10 +8,10 @@ vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: en
 vi.stubGlobal('useI18n', () => ({ locale: { value: 'en-GB' }, t: (key: string): string => key }));
 vi.stubGlobal('useSeoMeta', () => undefined);
 
-const PrivacyPolicy = (await import('../privacy-policy.vue')).default;
+const privacyPolicy = (await import('../privacy-policy.vue')).default;
 
 const render = (): ReturnType<typeof mount> =>
-  mount(PrivacyPolicy, {
+  mount(privacyPolicy, {
     global: {
       mocks: { $t: (key: string): string => key },
       stubs: { 'i18n-t': { template: '<p><slot /></p>' } }
