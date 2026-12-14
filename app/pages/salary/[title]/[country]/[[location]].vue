@@ -183,8 +183,8 @@
         <ClientOnly>
           <AccountNowWhatCta
             v-if="showNowWhatCta"
-            :title="matchedTitle || displayTitle"
-            :soc-code="matchedIdCode"
+            :title="isGenericFallback ? displayTitle : matchedTitle || displayTitle"
+            :soc-code="isGenericFallback ? undefined : matchedIdCode"
             :location="location"
             :salary="userSalary" />
         </ClientOnly>
@@ -245,6 +245,7 @@ const {
   currencySymbol,
   matchedTitle,
   matchedIdCode,
+  isGenericFallback,
   matchedLocation,
   marketDataYear,
   industry,

@@ -356,6 +356,7 @@ describe('useLocationEngine', () => {
       const engine = await useLocationEngine();
       expect(mockMarketData.matchedIdCode.value).toBe('2134');
       expect(engine.matchedIdCode.value).toBe('2134');
+      expect(engine.isGenericFallback.value).toBe(false);
       expect(mockMarketData.matchedTitle.value).toBe('Official Title');
       expect(mockMarketData.isGenericFallback.value).toBe(false);
       expect(mockMarketData.ambiguousMatches.value).toEqual([]);

@@ -39,6 +39,8 @@ export type UseLocationEngineReturn = {
   matchedTitle: ReturnType<typeof useMarketData>['matchedTitle'];
   /** The resolved SOC (UK) or OCC (USA) code; carried into account onboarding from "Now what?". */
   matchedIdCode: ReturnType<typeof useMarketData>['matchedIdCode'];
+  /** True when no role matched and the page fell back to the generic "Professional" figures. */
+  isGenericFallback: ReturnType<typeof useMarketData>['isGenericFallback'];
   matchedLocation: ComputedRef<string>;
   marketDataYear: Ref<number>;
   industry: ComputedRef<string | undefined>;
@@ -432,6 +434,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     currencySymbol,
     matchedTitle: marketData.matchedTitle,
     matchedIdCode: marketData.matchedIdCode,
+    isGenericFallback: marketData.isGenericFallback,
     matchedLocation,
     marketDataYear,
     industry,
