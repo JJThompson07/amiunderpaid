@@ -4,6 +4,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="delete-account-title"
+    tabindex="-1"
     data-testid="delete-account-modal"
     @keydown.esc="cancel">
     <form
@@ -71,7 +72,8 @@ const busy = ref(false);
 const error = ref('');
 const passwordInput = ref<HTMLInputElement | null>(null);
 
-// the password is the only thing to do here, so start there
+// the password is the only thing to do here, so start there. tabindex="-1" on the dialog keeps
+// Escape working after a click on its text moves focus off the input
 onMounted(() => passwordInput.value?.focus());
 
 const cancel = (): void => {
