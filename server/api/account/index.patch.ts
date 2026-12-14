@@ -1,21 +1,18 @@
-// PATCH /api/account (openspec consumer-auth): saves the caller's display name.
+// PATCH /api/account (openspec consumer-auth, consumer-profile): saves part of the caller's
+// profile (display name, salary, role, location, pay-data consent). Any wrong field is a 400 and
+// nothing is saved.
 import {
   defineConsumerHandler,
   limitConsumerByIp,
   requireConsumer,
   requireConsumerAccountsEnabled,
-  updateConsumerDisplayName
+  updateConsumerProfile
 } from '../../utils/consumer/account';
-import { normalizeDisplayName } from '../../../shared/utils/consumerAccount';
 
 export default defineConsumerHandler(async (event) => {
   requireConsumerAccountsEnabled();
   await limitConsumerByIp(event, 'update');
   const { uid } = await requireConsumer(event);
-  const body = ((await readBody(event).catch(() => null)) ?? {}) as { displayName?: unknown };
-  const displayName = normalizeDisplayName(body.displayName);
-  if (!displayName) {
-    throw createError({ statusCode: 400, statusMessage: 'Enter a display name.' });
-  }
-  return { profile: await updateConsumerDisplayName(uid, displayName) };
+  const body: unknown = (await readBody(event).catch(() => null)) ?? {};
+  return { profile: await updateConsumerProfile(uid, body) };
 });

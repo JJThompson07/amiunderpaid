@@ -4,18 +4,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const createUserWithEmailAndPassword = vi.fn();
 const signInWithEmailAndPassword = vi.fn();
 const signOut = vi.fn();
+const reauthenticateWithCredential = vi.fn();
 vi.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword,
+  EmailAuthProvider: {
+    credential: (email: string, password: string): object => ({ email, password })
+  },
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut
 }));
 
 type FakeUser = {
+  email: string | null;
   emailVerified: boolean;
   getIdToken: ReturnType<typeof vi.fn>;
   reload: ReturnType<typeof vi.fn>;
 };
 const fakeUser = (): FakeUser => ({
+  email: 'alex@example.com',
   emailVerified: false,
   getIdToken: vi.fn(async () => 'id-token'),
   reload: vi.fn(async () => undefined)
@@ -107,12 +114,101 @@ describe('useConsumerAccount', () => {
     expect(account.profile.value).toEqual(PROFILE);
   });
 
-  it('signs out and forgets the profile', async () => {
+  it('signs out and forgets the profile and any pre-fill', async () => {
     const account = useConsumerAccount();
     account.profile.value = PROFILE as never;
+    account.setProfilePrefill({ title: 'Nurse', salary: 30_000 });
     await account.signOut();
     expect(signOut).toHaveBeenCalledWith(auth);
     expect(account.profile.value).toBeNull();
+    expect(account.profilePrefill.value).toBeNull();
+  });
+
+  it('holds a pre-fill in shared state until cleared', () => {
+    const prefill = { title: 'Software engineer', socCode: '2134', location: 'Warwick', salary: 45_000 };
+    useConsumerAccount().setProfilePrefill(prefill);
+    const other = useConsumerAccount();
+    expect(other.profilePrefill.value).toEqual(prefill);
+    expect(other.profilePrefill.value).not.toBe(prefill);
+    other.clearProfilePrefill();
+    expect(useConsumerAccount().profilePrefill.value).toBeNull();
+  });
+
+  it('saves part of the profile', async () => {
+    const account = useConsumerAccount();
+    const patch = { salary: 45_000, socCode: '2134', location: 'CV34', payDataConsent: false };
+    await expect(account.updateProfile(patch)).resolves.toEqual(PROFILE);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account', {
+      method: 'PATCH',
+      body: patch,
+      ...authed
+    });
+    expect(account.profile.value).toEqual(PROFILE);
+  });
+
+  describe('deleteAccount', () => {
+    it('re-enters the password, deletes, signs out and forgets everything', async () => {
+      fetchMock.mockResolvedValueOnce({ deleted: true, authDeleted: true });
+      const account = useConsumerAccount();
+      account.profile.value = PROFILE as never;
+      account.setProfilePrefill({ salary: 1 });
+      await expect(account.deleteAccount('secret12')).resolves.toEqual({ authDeleted: true });
+      expect(reauthenticateWithCredential).toHaveBeenCalledWith(user.value, {
+        email: 'alex@example.com',
+        password: 'secret12'
+      });
+      expect(user.value?.getIdToken).toHaveBeenCalledWith(true);
+      expect(fetchMock).toHaveBeenCalledWith('/api/account', { method: 'DELETE', ...authed });
+      expect(signOut).toHaveBeenCalledWith(auth);
+      expect(account.profile.value).toBeNull();
+      expect(account.profilePrefill.value).toBeNull();
+    });
+
+    it('reports a kept login', async () => {
+      fetchMock.mockResolvedValueOnce({ deleted: true, authDeleted: false });
+      await expect(useConsumerAccount().deleteAccount('secret12')).resolves.toEqual({
+        authDeleted: false
+      });
+    });
+
+    it('refuses an empty password without touching Firebase', async () => {
+      await expect(useConsumerAccount().deleteAccount('')).rejects.toMatchObject({
+        code: 'account/password-required'
+      });
+      expect(reauthenticateWithCredential).not.toHaveBeenCalled();
+    });
+
+    it('stops at a wrong password, deleting nothing', async () => {
+      reauthenticateWithCredential.mockRejectedValueOnce({ code: 'auth/invalid-credential' });
+      await expect(useConsumerAccount().deleteAccount('wrong')).rejects.toMatchObject({
+        code: 'auth/invalid-credential'
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 when signed out', async () => {
+      user.value = null;
+      await expect(useConsumerAccount().deleteAccount('secret12')).rejects.toMatchObject({
+        statusCode: 401
+      });
+    });
+
+    it('keeps the session when the server refuses', async () => {
+      fetchMock.mockRejectedValueOnce({ statusCode: 503 });
+      const account = useConsumerAccount();
+      account.profile.value = PROFILE as never;
+      await expect(account.deleteAccount('secret12')).rejects.toEqual({ statusCode: 503 });
+      expect(signOut).not.toHaveBeenCalled();
+      expect(account.profile.value).toEqual(PROFILE);
+    });
+
+    it('fails clearly when Firebase auth is not ready', async () => {
+      authInstance = null;
+      await expect(useConsumerAccount().deleteAccount('secret12')).rejects.toMatchObject({
+        code: 'auth/not-ready'
+      });
+    });
   });
 
   it('fails clearly when Firebase auth is not ready', async () => {
@@ -212,6 +308,18 @@ describe('useConsumerAccount', () => {
       [{ code: 'auth/invalid-credential' }, 't:auth.errors.invalid_credentials'],
       [{ code: 'auth/email-already-in-use' }, 't:account.consumer.errors.email-in-use'],
       [{ code: 'account/invalid-display-name' }, 't:account.consumer.errors.display-name'],
+      [{ code: 'auth/requires-recent-login' }, 't:account.consumer.errors.recent-auth'],
+      [{ code: 'account/password-required' }, 't:account.delete.errors.password-required'],
+      [
+        { statusCode: 403, data: { data: { reason: 'recent-auth-required' } } },
+        't:account.consumer.errors.recent-auth'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-location' } } },
+        't:account.profile.errors.location'
+      ],
+      [{ statusCode: 400, data: { data: { reason: 'other' } } }, 't:account.consumer.errors.invalid'],
+      [{ statusCode: 400, data: { data: { reason: 7 } } }, 't:account.consumer.errors.invalid'],
       [{ response: { status: 429 } }, 't:account.consumer.errors.rate-limited'],
       [{ statusCode: 401 }, 't:account.consumer.errors.signed-out'],
       [{ code: 'auth/other' }, 't:account.consumer.errors.unexpected'],

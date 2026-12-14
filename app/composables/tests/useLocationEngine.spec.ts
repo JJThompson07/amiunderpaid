@@ -353,8 +353,9 @@ describe('useLocationEngine', () => {
 
     it('fills the identity state, preferring the official occupation title', async () => {
       resolveEngine({ baselines: { officialTitle: 'Official Title' } });
-      await useLocationEngine();
+      const engine = await useLocationEngine();
       expect(mockMarketData.matchedIdCode.value).toBe('2134');
+      expect(engine.matchedIdCode.value).toBe('2134');
       expect(mockMarketData.matchedTitle.value).toBe('Official Title');
       expect(mockMarketData.isGenericFallback.value).toBe(false);
       expect(mockMarketData.ambiguousMatches.value).toEqual([]);

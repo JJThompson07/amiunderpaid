@@ -4,12 +4,21 @@
  * and the server-only `consumer_accounts` collection. Mirrors `server/utils/api/developer.ts`.
  */
 import type { H3Event } from 'h3';
+import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getClientIP } from '../clientIp';
 import { checkRateLimit } from '../api/rateLimit';
 import { useAdminFirestore } from '../firebase';
+import { API_ACCOUNTS_COLLECTION } from '../api/plans';
+import {
+  isValidSocCode,
+  normalizeConsumerSalary,
+  normalizeDisplayName,
+  normalizeLocationInput
+} from '../../../shared/utils/consumerAccount';
 import { redactCredentials } from '../../../shared/utils/sanitize';
+import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
 
 // never `users` (admin roles) or `api_accounts` (developers): Platform decision 3
@@ -21,10 +30,20 @@ export const CONSUMER_IP_LIMITS = {
   read: 60,
   update: 20,
   verifyEmail: 10,
-  resetPassword: 10
+  resetPassword: 10,
+  delete: 5
 } as const;
 
-export type Consumer = { uid: string; emailVerified: boolean; email: string | null };
+/** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
+export const RECENT_AUTH_MAX_AGE_SECONDS = 300;
+
+export type Consumer = {
+  uid: string;
+  emailVerified: boolean;
+  email: string | null;
+  /** When the user last entered their password (the token's `auth_time`, in seconds). */
+  authTime: number | null;
+};
 
 /**
  * An opaque 404 while the consumer section is switched off. Every consumer endpoint calls this
@@ -48,12 +67,32 @@ export const requireConsumer = async (event: H3Event): Promise<Consumer> => {
     return {
       uid: decoded.uid,
       emailVerified: decoded.email_verified === true,
-      email: typeof decoded.email === 'string' ? decoded.email : null
+      email: typeof decoded.email === 'string' ? decoded.email : null,
+      authTime: typeof decoded.auth_time === 'number' ? decoded.auth_time : null
     };
   } catch {
     // an expired or forged token; the reason stays server-side
     throw createError({ statusCode: 401, statusMessage: 'Sign in to continue.' });
   }
+};
+
+/**
+ * The signed-in user, who entered their password in the last five minutes, or a 403 the page
+ * answers by asking for the password again. Guards account deletion against a stolen session.
+ */
+export const requireRecentConsumer = async (
+  event: H3Event,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): Promise<Consumer> => {
+  const consumer = await requireConsumer(event);
+  if (consumer.authTime === null || nowSeconds - consumer.authTime > RECENT_AUTH_MAX_AGE_SECONDS) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'Please confirm your password to continue.',
+      data: { reason: 'recent-auth-required' }
+    });
+  }
+  return consumer;
 };
 
 /** Count one request from the caller's IP against `route`'s per-minute limit, or 429. */
@@ -102,13 +141,33 @@ export const defineConsumerHandler = <T>(
 
 type StoredAccount = Omit<ConsumerAccountProfile, 'uid'>;
 
-const toProfile = (uid: string, data: StoredAccount): ConsumerAccountProfile => ({
+const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+// a 1a profile has none of the 1b fields: they read as empty
+const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => ({
   uid,
-  displayName: typeof data.displayName === 'string' ? data.displayName : null,
+  displayName: stringOrNull(data.displayName),
   country: 'uk',
-  createdAt: data.createdAt,
-  updatedAt: data.updatedAt
+  salary: typeof data.salary === 'number' ? data.salary : null,
+  jobTitle: stringOrNull(data.jobTitle),
+  socCode: stringOrNull(data.socCode),
+  location: stringOrNull(data.location),
+  locationGss: stringOrNull(data.locationGss),
+  payDataConsent: data.payDataConsent === true,
+  payDataConsentAt: stringOrNull(data.payDataConsentAt),
+  createdAt: data.createdAt ?? '',
+  updatedAt: data.updatedAt ?? ''
 });
+
+const EMPTY_PROFILE_FIELDS = {
+  salary: null,
+  jobTitle: null,
+  socCode: null,
+  location: null,
+  locationGss: null,
+  payDataConsent: false,
+  payDataConsentAt: null
+} as const;
 
 type Store = { db?: Firestore };
 
@@ -137,7 +196,13 @@ export const createConsumerAccount = async (
   }: Store & { displayName?: string | null; now?: number } = {}
 ): Promise<{ profile: ConsumerAccountProfile; created: boolean }> => {
   const at = new Date(now).toISOString();
-  const fresh: StoredAccount = { displayName, country: 'uk', createdAt: at, updatedAt: at };
+  const fresh: StoredAccount = {
+    displayName,
+    country: 'uk',
+    ...EMPTY_PROFILE_FIELDS,
+    createdAt: at,
+    updatedAt: at
+  };
   try {
     await db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid).create(fresh);
     return { profile: toProfile(uid, fresh), created: true };
@@ -151,10 +216,98 @@ export const createConsumerAccount = async (
   }
 };
 
-/** Save a (validated) display name, or 404 when the user has no consumer profile. */
-export const updateConsumerDisplayName = async (
+const UK_JOB_GROUPS_COLLECTION = 'uk_job_groups';
+const PROFILE_FIELDS = new Set(['displayName', 'salary', 'socCode', 'location', 'payDataConsent']);
+
+const invalid = (statusMessage: string, reason?: string): Error =>
+  createError({ statusCode: 400, statusMessage, ...(reason ? { data: { reason } } : {}) });
+
+/**
+ * Check a partial profile update and work out what to store: the SOC code's own title from
+ * `uk_job_groups`, and the place's area name and GSS code (never the postcode typed). Throws a
+ * 400 before anything is written when any field is wrong.
+ */
+const resolveProfileUpdate = async (
+  body: unknown,
+  existing: ConsumerAccountProfile,
+  db: Firestore,
+  at: string
+): Promise<Partial<StoredAccount>> => {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw invalid('Nothing to update.');
+  }
+  const input = body as Record<string, unknown>;
+  const keys = Object.keys(input);
+  // country stays 'uk' at launch (Platform decision 7), so it isn't accepted either
+  if (keys.length === 0 || keys.some((key) => !PROFILE_FIELDS.has(key))) {
+    throw invalid('Nothing to update.');
+  }
+  const changes: Partial<StoredAccount> = {};
+  if ('displayName' in input) {
+    const displayName = normalizeDisplayName(input.displayName);
+    if (!displayName) {
+      throw invalid('Enter a display name.');
+    }
+    changes.displayName = displayName;
+  }
+  if ('salary' in input) {
+    const salary = input.salary === null ? null : normalizeConsumerSalary(input.salary);
+    if (input.salary !== null && salary === null) {
+      throw invalid('Enter a valid annual salary.');
+    }
+    changes.salary = salary;
+  }
+  if ('socCode' in input) {
+    if (input.socCode === null) {
+      changes.socCode = null;
+      changes.jobTitle = null;
+    } else {
+      if (!isValidSocCode(input.socCode)) {
+        throw invalid('Choose a job title from the list.');
+      }
+      const group = await db.collection(UK_JOB_GROUPS_COLLECTION).doc(input.socCode).get();
+      const groupName = group.exists ? group.data()?.group_name : undefined;
+      const jobTitle = typeof groupName === 'string' ? groupName.trim() : '';
+      if (!jobTitle) {
+        throw invalid('Choose a job title from the list.');
+      }
+      changes.socCode = input.socCode;
+      changes.jobTitle = jobTitle;
+    }
+  }
+  if ('location' in input) {
+    if (input.location === null) {
+      changes.location = null;
+      changes.locationGss = null;
+    } else {
+      const place = resolveUkLocation(normalizeLocationInput(input.location));
+      if (!place) {
+        throw invalid('Enter a UK town, city or postcode.', 'invalid-location');
+      }
+      changes.location = place.name;
+      changes.locationGss = place.gss;
+    }
+  }
+  if ('payDataConsent' in input) {
+    if (typeof input.payDataConsent !== 'boolean') {
+      throw invalid('Nothing to update.');
+    }
+    // the time records when the choice changed; saving the same choice again keeps it
+    if (input.payDataConsent !== existing.payDataConsent) {
+      changes.payDataConsent = input.payDataConsent;
+      changes.payDataConsentAt = at;
+    }
+  }
+  return changes;
+};
+
+/**
+ * Save a partial profile update (display name, salary, role, location, pay-data consent), or 404
+ * when the user has no consumer profile, or 400 when any field is wrong (nothing is saved then).
+ */
+export const updateConsumerProfile = async (
   uid: string,
-  displayName: string,
+  body: unknown,
   { db = useAdminFirestore(), now = Date.now() }: Store & { now?: number } = {}
 ): Promise<ConsumerAccountProfile> => {
   const ref = db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid);
@@ -162,7 +315,39 @@ export const updateConsumerDisplayName = async (
   if (!snapshot.exists) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }
+  const stored = snapshot.data() as StoredAccount;
   const updatedAt = new Date(now).toISOString();
-  await ref.update({ displayName, updatedAt });
-  return toProfile(uid, { ...(snapshot.data() as StoredAccount), displayName, updatedAt });
+  const changes = await resolveProfileUpdate(body, toProfile(uid, stored), db, updatedAt);
+  await ref.update({ ...changes, updatedAt });
+  return toProfile(uid, { ...stored, ...changes, updatedAt });
+};
+
+/**
+ * Delete the user's consumer account (UK GDPR): the profile and everything under it, and the
+ * Firebase login too unless BenchmarkMyRole or the admin area still needs it (Platform decision
+ * 3). Whether to keep the login is decided before anything is deleted, so a failed read leaves
+ * everything in place and the request can be retried.
+ */
+export const deleteConsumerAccount = async (
+  uid: string,
+  { db = useAdminFirestore(), auth = getAuth() }: Store & { auth?: Auth } = {}
+): Promise<{ deleted: true; authDeleted: boolean }> => {
+  const ref = db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid);
+  if (!(await ref.get()).exists) {
+    // a developer or admin with no consumer profile can never reach the login deletion below
+    throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
+  }
+  const [developer, user, login] = await Promise.all([
+    db.collection(API_ACCOUNTS_COLLECTION).doc(uid).get(),
+    db.collection('users').doc(uid).get(),
+    auth.getUser(uid)
+  ]);
+  const keepLogin =
+    developer.exists || user.data()?.role === 'admin' || login.customClaims?.admin === true;
+  await db.recursiveDelete(ref);
+  if (keepLogin) {
+    return { deleted: true, authDeleted: false };
+  }
+  await auth.deleteUser(uid);
+  return { deleted: true, authDeleted: true };
 };
