@@ -91,7 +91,7 @@
       to="/privacy-policy"
       class="transition-colors text-center text-primary-600 bg-slate-100 shadow-md w-full p-4 rounded-lg focus:text-slate-900 focus:outline-0 focus:bg-slate-300 font-bold mt-auto"
       @click="$emit('close')">
-      Privacy Policy
+      {{ $t('navbar.privacy-policy') }}
     </NuxtLink>
   </nav>
 </template>
