@@ -38,9 +38,10 @@ const props = defineProps<{ mobile?: boolean }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
 
 const user = useCurrentUser();
-const { locale } = useI18n();
+const { locale, t } = useI18n();
 const { isAdmin, isRoleLoading } = useUserRole();
-const { signOut } = useConsumerAccount();
+const { errorMessage, signOut } = useConsumerAccount();
+const { showToast } = useSystemToast();
 const enabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
 
 const show = computed(
@@ -62,7 +63,11 @@ const close = (): void => emit('close');
 
 const leave = async (): Promise<void> => {
   close();
-  await signOut();
-  await navigateTo('/');
+  try {
+    await signOut();
+    await navigateTo('/');
+  } catch (caught) {
+    showToast(t('navbar.sign-out'), errorMessage(caught), 'error');
+  }
 };
 </script>
