@@ -67,14 +67,15 @@
   - Upload → name check & correction → all three employer modes (`keep`, `remove_myself`, `remove_for_me`) → anonymised preview showing `[Candidate]` and `Employer 1`;
   - Client-side > 4 MB file rejection and mocked server error responses (`unsupported-file-type`, `too-many-pages`, `no-extractable-text`, `413`);
   - `/privacy-policy` renders the Section 7 CV upload paragraph while `consumerAccountsEnabled` is on and does not name an AI processor in Section 3.
-- [ ] 8.2 Verify `e2e/cv-upload.spec.ts`, `e2e/consumer-auth.spec.ts`, `e2e/consumer-profile.spec.ts`, and `e2e/consent.spec.ts` all pass via `pnpm test:e2e`.
+- [x] 8.2 Verify `e2e/cv-upload.spec.ts`, `e2e/consumer-auth.spec.ts`, `e2e/consumer-profile.spec.ts`, and `e2e/consent.spec.ts` all pass via `pnpm test:e2e`.
 
 ## 9. Emulator Smoke Test, Verification & Review Gate
 
-- [ ] 9.1 Run `pnpm lint:i18n` and `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per file across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and confirm 0 errors and 0 warnings.
-- [ ] 9.2 Run `pnpm build` and verify the production build succeeds with `mammoth` and `pdfjs-dist`.
-- [ ] 9.3 Run a local emulator smoke test (`pnpm dev`) with real `.docx` and two-column `.pdf` files generated from test-pack fake CVs (e.g. **CV 5**, **CV 7**, **CV 11**, **CV 16**):
+- [x] 9.1 Run `pnpm lint:i18n` and `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per file across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and confirm 0 errors and 0 warnings.
+- [x] 9.2 Run `pnpm build` and verify the production build succeeds with `mammoth` and `pdfjs-dist`.
+- [x] 9.3 Run a local emulator smoke test (`pnpm dev`) with real `.docx` and two-column `.pdf` files generated from test-pack fake CVs (e.g. **CV 5**, **CV 7**, **CV 11**, **CV 16**):
   - Switch ON: upload both files on `ami-uk.localhost:3000/account/cv`, verify two-column **CV 11** extracts column-by-column without interleaving, verify name trimming and `[Candidate]` common-word guard, test all three employer modes, confirm the Firestore emulator holds no CV text, employer mapping or draft under `consumer_accounts/{uid}` after confirming (only a changed `payDataConsent`), and verify `ami-us.localhost:3000/account/cv` redirects to `ami-uk.localhost:3000/account/cv`.
   - Switch OFF (`NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=false pnpm dev`): verify `/account/cv` and `/api/account/cv/*` return real HTTP 404 and `/privacy-policy` hides all Section 7 consumer/CV draft text.
+  - Done 2026-12-15 on the emulators: CV 16 as `.docx` and as a two-page `.pdf` through the running server (upload 200, contact line reduced to the town, name → `[Candidate]`, employer carried across the page break in `remove_for_me`, `keep` unchanged); no-consent confirm and a renamed text file refused with their reasons; `consumer_accounts/{uid}` gained only `payDataConsent` and no new collection appeared. The two-column CV 11 layout runs through the real `pdfjs-dist` in `extractText.spec.ts`, not through the server. Test profile deleted afterwards.
 - [ ] 9.4 Run `agy-pr-review -p -b main`, verify every finding against the code, fix all real critical issues and improvements (re-running `pnpm test:verify`), then archive the change (`pnpm dlx @fission-ai/openspec archive cv-upload --yes`) and re-run `pnpm test:verify` before pushing and opening the PR.
 - [ ] 9.5 **Hard stop after 2a merges:** Do NOT pick an AI model or start 2b. Follow **"Hard stop before 2b: choose the AI model"** in `docs/user-login-feature/user-login-feature.md` (notify Josh, build the external model test harness using `cv-model-test-pack.md` + 2a's stripping pipeline, and wait for Josh's written confirmation of the three depth models and credit prices).

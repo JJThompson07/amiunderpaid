@@ -287,7 +287,7 @@ test('keep employers, and remove them myself by editing the text', async ({ page
   await page.getByTestId('cv-employer-remove_myself').check();
   const edit = page.getByTestId('cv-edit-text');
   // the copy to edit has no page-break marker
-  await expect(edit).not.toHaveValue(/\u000C/);
+  expect(await edit.inputValue()).not.toContain(PAGE_BREAK);
   await edit.fill('Elizabeth Ward ACA\nFinance Director - a manufacturer - 2018 to present');
   await page.getByTestId('cv-confirm').click();
   await expect(page.getByTestId('cv-anonymised-text')).toContainText('a manufacturer');
