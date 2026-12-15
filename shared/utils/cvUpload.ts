@@ -41,7 +41,8 @@ export type CvUploadPreview = {
   proposedName: string | null;
   /** Employer names the rules found, in first-seen order. */
   detectedEmployers: string[];
-  pageCount: number;
+  /** PDF pages, or null for a Word file (it has no fixed pages). */
+  pageCount: number | null;
 };
 
 /** What `POST /api/account/cv/confirm` takes. */

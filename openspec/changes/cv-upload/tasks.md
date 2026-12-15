@@ -49,7 +49,7 @@
 
 ## 7. Consumer CV Upload Components & Pages
 
-- [ ] 7.1 Create `app/components/Account/CvHowItWorksModal.vue` (wrapping `ModalGeneric`) and `app/components/Account/CvUpload.vue` using `<script setup lang="ts">`, explicit `defineProps`/`defineEmits`, `useCurrentUser()` (`CODE_STANDARDS.md` §3), `$t(...)`/`useI18n()` (§6), Tailwind v4 utility classes (§5), and zero `$siteBrand` branching (§4). Include:
+- [x] 7.1 Create `app/components/Account/CvHowItWorksModal.vue` (wrapping `ModalGeneric`) and `app/components/Account/CvUpload.vue` using `<script setup lang="ts">`, explicit `defineProps`/`defineEmits`, `useCurrentUser()` (`CODE_STANDARDS.md` §3), `$t(...)`/`useI18n()` (§6), Tailwind v4 utility classes (§5), and zero `$siteBrand` branching (§4). Include:
   - Agreed notice above the upload button + `"How this works"` modal trigger;
   - File picker accepting `.docx` and `.pdf` with 4 MB hint and inline client/server error alerts;
   - Required AI-consent checkbox (Confirm disabled until ticked) and visually separate `"Optional"` pay-data checkbox (unticked by default unless already opted in);
@@ -57,7 +57,7 @@
   - Three-way employer-name selector (`Keep them`, `Remove them myself` with editable textarea, `Remove them for me` with detected employers list and prose/summary caveat);
   - Page-break markers shown as blank lines but sent back unchanged for `keep` / `remove_for_me`; `remove_myself` edits a marker-free copy;
   - Anonymised preview screen showing the exact `[Candidate]` / `Employer N` output and a clear note that no AI reads the CV yet and nothing from it is saved.
-- [ ] 7.2 Create `app/pages/account/cv.vue` using the default layout, `definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, and `useSeoMeta({ title: () => t('account.cv.meta.title'), robots: 'noindex, nofollow' })`. Add a `"Your CV"` card linking to `/account/cv` in `app/pages/account/index.vue` (shown once `profile.displayName !== null`). Verify with `pnpm typecheck`.
+- [x] 7.2 Create `app/pages/account/cv.vue` using the default layout, `definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, and `useSeoMeta({ title: () => t('account.cv.meta.title'), robots: 'noindex, nofollow' })`. Add a `"Your CV"` card linking to `/account/cv` in `app/pages/account/index.vue` (shown once `profile.displayName !== null`). Verify with `pnpm typecheck`.
 
 ## 8. Playwright E2E Tests (Mocked Only, Decline Consent — CODE_STANDARDS §10)
 

@@ -59,7 +59,7 @@ describe('readCvFile failures', () => {
     const text = 'Senior software engineer with ten years building payment systems at scale';
     const page = {
       view: [0, 0, 595, 842],
-      getTextContent: async () => ({
+      getTextContent: async (): Promise<{ items: object[] }> => ({
         items: [
           { str: text, transform: [12, 0, 0, 12, 40, 780], width: 400, height: 0 },
           { type: 'beginMarkedContent' }

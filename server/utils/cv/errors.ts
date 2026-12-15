@@ -17,7 +17,9 @@ const MESSAGES: Record<CvErrorReason, [status: number, message: string]> = {
  * The h3 error for a CV upload failure: an opaque message (CODE_STANDARDS §9.3) and the
  * machine-readable `reason` the page turns into a translated explanation.
  */
-export const cvError = (reason: CvErrorReason): Error => {
-  const [statusCode, statusMessage] = MESSAGES[reason];
-  return createError({ statusCode, statusMessage, data: { reason } });
-};
+export const cvError = (reason: CvErrorReason): Error =>
+  createError({
+    statusCode: MESSAGES[reason][0],
+    statusMessage: MESSAGES[reason][1],
+    data: { reason }
+  });
