@@ -1,4 +1,4 @@
-<!-- cspell:ignore EOCD behance dribbble linktr stackoverflow priyashah tomfletcher elliemorgan arjunpatel Hons PGCE ACCA CIMA CIPD MCIOB FCIOB MRICS FRICS MRCGP FRCS FHEA Mensah Oakview Sparkline Arlo Clearpath Thamesford zipcage unpdf -->
+<!-- cspell:ignore subcollection EOCD behance dribbble linktr stackoverflow priyashah tomfletcher elliemorgan arjunpatel Hons PGCE ACCA CIMA CIPD MCIOB FCIOB MRICS FRICS MRCGP FRCS FHEA Mensah Oakview Sparkline Arlo Clearpath Thamesford zipcage unpdf -->
 
 ## Context
 
@@ -19,7 +19,7 @@ Phase 1 (`consumer-auth` #206 and `consumer-profile` #209) established the consu
 - Extract `.docx` text via `mammoth` and layout-aware `.pdf` text via `pdfjs-dist` (`x`/`y` coordinates reading two-column CVs column by column).
 - Deterministically strip emails, phones, postcodes, street addresses, and whole links (including protocol-less and bare domains), propose the candidate's real name with Step 1's trimming rules, and replace confirmed name occurrences with `[Candidate]` using whole-word matching and a common-word guard — verified against the fake CVs in `docs/user-login-feature/cv-model-test-pack.md`.
 - Implement the three-way employer-name choice (`keep`, `remove_myself`, `remove_for_me`) with page-break employer carry-forward, numbered placeholders (`Employer 1`, `Employer 2`, …), and a reversible restore helper ready for 2b.
-- Render the exact agreed notice and checkbox copy from Core Engine Step 1, keep any non-agreed wording as switch-gated `[JOSH_WORDING: …]` placeholders, and hold cleanly under either answer to Josh's two questions in `proposal.md`.
+- Render the exact agreed notice and checkbox copy from Core Engine Step 1 (the required AI-consent checkbox included), keep any non-agreed wording as switch-gated `[JOSH_WORDING: …]` placeholders, and save nothing from the CV (Josh's answers in `proposal.md`).
 
 **Non-Goals:**
 
@@ -40,7 +40,7 @@ Phase 1 (`consumer-auth` #206 and `consumer-profile` #209) established the consu
   - `readMultipartFormData(event)` reads the upload directly into an ephemeral in-memory Node `Buffer` (`file.data`) inside the serverless invocation.
   - Never written to `/tmp`, local filesystem, Firestore, or Firebase Storage (`storage.rules` stays `allow read, write: if false`).
   - Wrapped in `try / finally`: `finally` destroys any open `pdfjs-dist` `PDFDocumentProxy` / `PDFDocumentLoadingTask` (`await doc?.destroy()`), overwrites `file.data.fill(0)`, and drops buffer references before the response returns — whether extraction succeeds, rejects, or times out.
-  - Unit tests assert no `node:fs` or Storage calls occur and spy on Firestore to confirm `upload.post.ts` performs zero Firestore writes and `confirm.post.ts` never stores raw file bytes, filenames, real names, or contact details.
+  - Unit tests assert no `node:fs` or Storage calls occur and spy on Firestore to confirm `upload.post.ts` performs zero Firestore writes and `confirm.post.ts` writes nothing except an optional `payDataConsent` change on `consumer_accounts/{uid}`.
 
 ### Layer 2: Content-Based File Validation & ZIP Safety Guard (`server/utils/cv/validateFile.ts`)
 
@@ -80,9 +80,9 @@ Never trusts `file.filename` extension or multipart `file.type` header:
        - Both left and right columns contain at least **3 distinct text lines** spanning vertically (prevents misclassifying a short right-aligned header or page number as a column).
     3. Any items strictly above the first split-column line whose span crosses the gutter are kept as a **full-width top header** (so a banner name stays on line 1).
     4. Within each column (left column first, then right column), group items into lines within `y`-tolerance (`0.5 * medianHeight`), sort left-to-right by `x`, join adjacent tokens with a space when horizontal gap exceeds a space threshold, and insert paragraph breaks on larger vertical gaps.
-    5. Join pages with an internal non-printable sentinel `\u000C` (form-feed / page break) so `employers.ts` knows exact page-break boundaries; strip `\u000C` into `\n\n` before returning or storing text.
+    5. Join pages with an internal non-printable sentinel `\u000C` (form-feed / page break) so `employers.ts` knows exact page-break boundaries. The markers stay in the `strippedText` the upload returns: the upload step saves nothing, so the client's copy is the only copy, and `confirm.post.ts` needs the markers to carry an employer across a page break. Confirm turns them into `\n\n` only after `applyEmployerChoice`. The UI shows a marker as a blank line, sends the text back unchanged for `keep` / `remove_for_me`, and gives `remove_myself` a marker-free copy to edit (no detection runs in that mode).
 - **Post-extraction caps & timeout:**
-  - Enforces **10-second processing timeout** (`CV_PARSE_TIMEOUT_MS = 10_000`) around extraction (calling `loadingTask.destroy()` on timeout and throwing `503` with `data: { reason: 'processing-timeout' }`, opaque `statusMessage: 'Could not process this file in time.'`).
+  - Enforces **10-second processing timeout** (`CV_PARSE_TIMEOUT_MS = 10_000`) around extraction (calling `loadingTask.destroy()` on timeout and throwing `503` with `data: { reason: 'processing-timeout' }`, opaque `statusMessage: 'Could not process this file in time.'`). This is a `Promise.race`: `pdfjs-dist` runs on the main thread in Node, so the timeout fires only between async steps, not during one long synchronous step. The 10-page cap and 4 MB cap bound that work; it is not a hard CPU limit.
   - Enforces **minimum length** (`< 50` non-whitespace characters → `400`, `reason: 'no-extractable-text'`, catching scanned/image-only PDFs) and **maximum length** (`> 150,000` characters → `400`, `reason: 'text-too-long'`, defending against spoofed ZIP Central Directory uncompressed-size headers).
 
 ### Layer 4: Deterministic Personal-Details Stripping (`server/utils/cv/stripPersonalDetails.ts`)
@@ -98,7 +98,7 @@ Pure, deterministic functions verified against every fake CV in `docs/user-login
    - **Whole links (including protocol-less and bare personal domains — Lessons from CV 20):**
      - Protocol URLs: `https?://[^\s<>)"']+` and `www\.[^\s<>)"']+`.
      - Protocol-less profile/portfolio URLs: `(?:linkedin\.com|github\.com|gitlab\.com|behance\.net|dribbble\.com|twitter\.com|x\.com|medium\.com|linktr\.ee|notion\.site|stackoverflow\.com|instagram\.com|facebook\.com|youtube\.com)\/[^\s|,;)"']+` (**CV 2** `linkedin.com/in/priyashah-fake`, **CV 5** `github.com/tomfletcher-fake`, **CV 18** `behance.net/elliemorgan-fake`).
-     - Bare personal domains: `\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|co\.uk|org\.uk|uk|org|net|dev|io|me|app|design|studio|tech|ai|xyz|info|site|online|portfolio|page|cc)(?:\/[^\s|,;)"']*)?\b` (**CV 15** `arjunpatel-fake.dev`). `.js` is intentionally excluded so `Node.js` (**CV 5**) is never touched.
+     - Bare personal domains: `\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|co\.uk|org\.uk|uk|org|net|dev|io|me|app|design|studio|tech|ai|xyz|info|site|online|portfolio|page|cc)(?:\/[^\s|,;)"']*)?\b` (**CV 15** `arjunpatel-fake.dev`), applied **only on contact/header lines** (the same line rule as outward postcodes below). In body text the endings `net`, `io`, `ai`, `app` and `dev` are also technology names, so `ASP.NET`, `Socket.io` or `Next.app` in a skills list must survive; `.js` is excluded everywhere so `Node.js` (**CV 5**) is never touched. Protocol URLs, `www.` URLs and the profile-site patterns above apply everywhere.
    - **Separator cleanup:** Tidies orphaned separators (`|`, `•`, `·`, `//`, `/`, trailing commas/dashes) left behind on stripped contact lines without collapsing meaningful content lines.
 2. **`proposeCandidateName(text)` (Core Engine Step 1 trimming rules):**
    - Takes the first non-empty line (skipping generic titles like `CURRICULUM VITAE` or `CV`).
@@ -128,29 +128,16 @@ Pure, deterministic functions verified against every fake CV in `docs/user-login
     - **Deduplication:** Normalises case/whitespace when deduplicating so internal promotions (**CV 4** `Oakview Care Home`, **CV 8** `Kingsmere Hospital NHS Trust`, **CV 10** `Caledon Construction Ltd`, **CV 12** `Ulster Northern Bank`, **CV 13** `The Shore Kitchen`, **CV 16** `Thamesford Manufacturing Ltd`, **CV 18** `Fold Studio`, **CV 19** `Royal Navy`) reuse the same `Employer N` placeholder.
 - **`applyEmployerChoice(textWithPageBreaks, mode, options)`:**
   - `keep`: strips `\u000C`, returns `{ anonymisedText, employerMap: {} }`.
-  - `remove_myself`: uses the user's edited text (re-running `stripContactDetails` and `replaceCandidateName` server-side as defence in depth), returns `{ anonymisedText, employerMap: {} }`.
+  - `remove_myself`: uses the user's edited, marker-free text (re-running `stripContactDetails` and `replaceCandidateName` server-side as defence in depth), returns `{ anonymisedText, employerMap: {} }`.
   - `remove_for_me`: replaces every detected employer (longest names first to prevent partial-prefix collisions, whole-word/boundary matched, case-insensitive) with `Employer 1`, `Employer 2`, …, strips `\u000C`, and returns `{ anonymisedText, employerMap: { 'Employer 1': '...', ... } }`.
 - **`restoreEmployerPlaceholders(input, employerMap)` (`shared/utils/cvUpload.ts`):**
-  - Pure helper replacing placeholder keys longest-first (so `Employer 10` is swapped before `Employer 1`) in a string (or recursively across structured CV strings in 2b). Unit-tested in 2a so 2b reuses it directly.
+  - Pure helper replacing placeholder keys longest-first (so `Employer 10` is swapped before `Employer 1`) in a string (or recursively across structured CV strings in 2b). Unit-tested in 2a so 2b reuses it directly. In 2a the mapping is only shown on the preview screen; nothing keeps it.
 
-### Layer 6: Server-Only Staging Storage & Account Deletion (`server/utils/cv/store.ts`)
+### Layer 6: No CV Storage in 2a (Josh, 2026-12-15)
 
-- **Firestore path (under Josh's recommended Question 1 Option A):** `consumer_accounts/{uid}/cv_uploads/current` (single document per user, overwritten on each new upload — never in `users` or `api_accounts`, Platform decision 3).
-- **Document schema:**
-  ```json
-  {
-    "anonymisedText": "string (PII + [Candidate] + employer choice applied)",
-    "employerMode": "keep | remove_myself | remove_for_me",
-    "employerMap": { "Employer 1": "Thamesford Manufacturing Ltd" },
-    "aiConsentAt": "2026-12-15T19:00:00.000Z",
-    "createdAt": "2026-12-15T19:00:00.000Z",
-    "expiresAt": "2026-12-16T19:00:00.000Z"
-  }
-  ```
-  - Never stores the binary file, filename, real candidate name, emails, phones, addresses, postcodes, or links.
-  - `expiresAt` is 24 hours from save (`CV_DRAFT_TTL_MS = 24 * 60 * 60 * 1000`); `getCvDraft(uid)` treats expired drafts as `null` (and deletes the stale doc lazily on read).
-  - Security rules: existing `firestore.rules` (`match /consumer_accounts/{uid} { match /{document=**} { allow read, write: if false; } }`) already blocks all client reads/writes; `tests/firestore.spec.ts` adds an explicit test on `consumer_accounts/{uid}/cv_uploads/current`.
-  - GDPR deletion: `deleteConsumerAccount` in `server/utils/consumer/account.ts` already calls `await db.recursiveDelete(ref)` on `consumer_accounts/{uid}`, deleting `cv_uploads/current` automatically; unit test confirms it.
+- `confirm.post.ts` returns `{ anonymisedText, employerMode, employerMap }` for the preview screen and saves none of it. There is no `server/utils/cv/store.ts`, no `GET /api/account/cv`, and no `consumer_accounts/{uid}/cv_uploads` subcollection, so `firestore.rules`, `tests/firestore.spec.ts` and `deleteConsumerAccount` need no change.
+- The only write in the whole flow is an optional `payDataConsent` / `payDataConsentAt` change on `consumer_accounts/{uid}` (the same field and timestamp rule as 1b's profile).
+- 2b decides what to save once there is a structured result (the spec: "We keep only that data and delete the file").
 
 ### Layer 7: Server API Routes (`server/api/account/cv/`)
 
@@ -160,30 +147,26 @@ All routes use `defineConsumerHandler`, call `requireConsumerAccountsEnabled()` 
   - `requireConsumerAccountsEnabled()` → `limitConsumerByIp(event, 'cvUpload')` (10/min per IP) → `requireConsumer(event)` → per-uid rate limit (`uid:cv-upload:${uid}`, 10 per 15 min via `checkRateLimit`).
   - Pre-checks `Content-Length` (`> 4.25 MB` → `413` `reason: 'file-too-large'`).
   - Reads multipart `file` via `readMultipartFormData(event)` → validates size ≤ 4 MB, content magic bytes, ZIP guard / PDF limits → extracts text in memory → strips contact details → proposes candidate name → detects employers → zeroes & discards buffer in `finally`.
-  - Returns `200`: `{ strippedText, proposedName, detectedEmployers, pageCount }`. (Zero Firestore writes.)
+  - Returns `200`: `{ strippedText, proposedName, detectedEmployers, pageCount }`, where `strippedText` keeps the `\u000C` page-break markers (Layer 3, step 5). Zero Firestore writes.
 - **`POST /api/account/cv/confirm` (`server/api/account/cv/confirm.post.ts`):**
   - `requireConsumerAccountsEnabled()` → `limitConsumerByIp(event, 'cvConfirm')` (20/min per IP) → `requireConsumer(event)`.
-  - Validates JSON body `{ text, candidateName, employerMode, editedText?, aiConsent?, payDataConsent? }`:
-    - Checks `text` / `editedText` length (`50..150,000`), validates `employerMode` (`'keep' | 'remove_myself' | 'remove_for_me'`), requires `aiConsent === true` when AI consent is enabled (Question 2).
-    - Re-runs `stripContactDetails`, `replaceCandidateName(text, candidateName)`, and `applyEmployerChoice` server-side (never trusting client stripping).
-    - If `payDataConsent` boolean is supplied and differs from stored `consumer_accounts/{uid}.payDataConsent`, updates `payDataConsent` and `payDataConsentAt` on `consumer_accounts/{uid}` using the same timestamp rule as 1b.
-    - Under Question 1 Option A: writes `consumer_accounts/{uid}/cv_uploads/current` with 24h TTL.
-  - Returns `200`: `{ anonymisedText, employerMode, employerMap, savedAt, expiresAt }`.
-- **`GET /api/account/cv` (`server/api/account/cv/index.get.ts`):**
-  - `requireConsumerAccountsEnabled()` → `limitConsumerByIp(event, 'read')` → `requireConsumer(event)`.
-  - Returns `{ draft }` (or `{ draft: null }` if absent or expired).
+  - Validates JSON body `{ text, candidateName, employerMode, editedText?, aiConsent, payDataConsent? }`:
+    - Checks `text` / `editedText` length (`50..150,000`), validates `employerMode` (`'keep' | 'remove_myself' | 'remove_for_me'`), requires `aiConsent === true` (otherwise `400`, `reason: 'ai-consent-required'`).
+    - Re-runs `stripContactDetails`, `replaceCandidateName(text, candidateName)`, and `applyEmployerChoice` server-side on the marker-bearing `text` (never trusting client stripping), then turns markers into `\n\n`.
+    - If `payDataConsent` boolean is supplied and differs from stored `consumer_accounts/{uid}.payDataConsent`, updates `payDataConsent` and `payDataConsentAt` on `consumer_accounts/{uid}` using the same timestamp rule as 1b. No other write.
+  - Returns `200`: `{ anonymisedText, employerMode, employerMap }`.
 
 ### Layer 8: Client Composable, UI Components, Pages & Privacy Policy
 
 - **`app/composables/useCvUpload.ts`:**
   - Uses `useCurrentUser()` for reactivity and `useFirebaseAuth()?.authStateReady()` only before `getIdToken()` (`CODE_STANDARDS.md` §3).
-  - Exposes `uploadCv(file)` (client pre-checks `file.size > CV_MAX_FILE_BYTES`, sends `FormData` with `Authorization: Bearer <token>` to `POST /api/account/cv/upload`), `confirmCv(payload)` (`POST /api/account/cv/confirm`), `loadDraft()` (`GET /api/account/cv`), and `errorMessage(error)` mapping every structured `reason` and HTTP status (`400`, `401`, `413`, `429`, `503`) to translated i18n strings.
+  - Exposes `uploadCv(file)` (client pre-checks `file.size > CV_MAX_FILE_BYTES`, sends `FormData` with `Authorization: Bearer <token>` to `POST /api/account/cv/upload`), `confirmCv(payload)` (`POST /api/account/cv/confirm`), and `errorMessage(error)` mapping every structured `reason` and HTTP status (`400`, `401`, `413`, `429`, `503`) to translated i18n strings.
 - **Components:**
   - `app/components/Account/CvHowItWorksModal.vue`: wraps `ModalGeneric`, displays the detailed explanation of what is stripped, how `[Candidate]` and employer placeholders work, and that files are deleted immediately (`[JOSH_WORDING]` placeholder body).
   - `app/components/Account/CvUpload.vue`: multi-step flow:
-    1. **Upload step:** Displays the exact agreed notice above the upload button (`"We remove your personal details before an AI reads your CV, and delete the file straight after."` + `"How this works"` button opening `CvHowItWorksModal`), file picker / dropzone (`accept=".docx,.pdf"`), 4 MB limit hint, required AI-consent checkbox (`"I agree to an AI reading my anonymised CV."`, gated by an explicit flag so Question 2 Option B can toggle it cleanly), and visually separate optional pay-data checkbox (`"Optional"` badge, `"Add my anonymised data to help others check their pay."`, unticked by default unless the user already opted in on their profile).
+    1. **Upload step:** Displays the exact agreed notice above the upload button (`"We remove your personal details before an AI reads your CV, and delete the file straight after."` + `"How this works"` button opening `CvHowItWorksModal`), file picker / dropzone (`accept=".docx,.pdf"`), 4 MB limit hint, required AI-consent checkbox (`"I agree to an AI reading my anonymised CV."`; Confirm stays disabled until it is ticked), and visually separate optional pay-data checkbox (`"Optional"` badge, `"Add my anonymised data to help others check their pay."`, unticked by default unless the user already opted in on their profile).
     2. **Review & employer choice step:** Shows the name check (`"We found '<name>' at the top of your CV. We'll replace it with your display name"`) with editable input to correct/clear the name; shows the three-way employer choice (`Keep them` / `Remove them myself` with editable textarea / `Remove them for me` with detected employers list and prose/summary caveat); Confirm button calls `confirmCv`.
-    3. **Anonymised preview step (end of 2a):** Displays the exact anonymised text (`[Candidate]`, `Employer N`), summary of what was stripped/mapped (when `remove_for_me` is selected, shows the placeholder key), a button to upload a different file, and a clear note that AI CV reading is the next sub-phase (2b).
+    3. **Anonymised preview step (end of 2a):** Displays the exact anonymised text (`[Candidate]`, `Employer N`), summary of what was stripped/mapped (when `remove_for_me` is selected, shows the placeholder key), a button to upload a different file, and a clear note that no AI reads the CV yet and nothing from it is saved.
 - **Pages:**
   - `app/pages/account/cv.vue`: `definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, `useSeoMeta({ title: ..., robots: 'noindex, nofollow' })`, default layout (zero `$siteBrand` branching, `CODE_STANDARDS.md` §4).
   - `app/pages/account/index.vue`: adds a clean `"Your CV"` card linking to `/account/cv` (shown once `profile.displayName !== null`). Note: 3a will add the `"Enter manually"` option beside Upload CV once the confirm form exists.
@@ -214,15 +197,16 @@ All routes use `defineConsumerHandler`, call `requireConsumerAccountsEnabled()` 
 - **Decision:** Detect two-column layouts per page via horizontal interval projection searching for a vertical gutter between 20% and 80% of page width where ≥ 50% of body lines stay on one side and both columns have ≥ 3 vertical lines, keeping full-width top headers above the split.
 - **Rationale:** Solves **CV 11** (Mei Lin sidebar) and **CV 18** (two-column template) deterministically without splitting standard single-column CVs that right-align date ranges on role header lines.
 
-### D5. Staging draft under `consumer_accounts/{uid}/cv_uploads/current` (holds cleanly for Question 1 Options A & B)
+### D5. No saved draft in 2a (Josh, 2026-12-15)
 
-- **Decision:** Under recommended Option A, `confirm.post.ts` writes only `{ anonymisedText, employerMode, employerMap, aiConsentAt, createdAt, expiresAt }` (24-hour TTL) to `consumer_accounts/{uid}/cv_uploads/current`. Under Option B, `store.ts` and `index.get.ts` are omitted and `confirm.post.ts` returns the confirmed preview without writing to Firestore.
-- **Rationale:** Storing the staging draft under `consumer_accounts/{uid}` inherits existing `firestore.rules` server-only protection and 1b's `recursiveDelete` GDPR cleanup, lets 2b consume the confirmed text + `employerMap` directly, and never persists raw files or contact details.
+- **Decision:** `confirm.post.ts` returns the anonymised text and employer mapping for the preview and saves nothing from the CV.
+- **Rationale:** The spec keeps only the structured result and deletes the file; a saved draft of anonymised text isn't in it. A 24-hour draft would also have needed a real expiry (a Firestore TTL policy or a cron), because deleting it only when read lets an abandoned draft live forever. 2b decides what to save.
+- **Consequence:** the page-break markers must survive the round trip through the client (Layer 3, step 5), since the server keeps no copy between upload and confirm.
 
-### D6. Isolated AI-consent gate (holds cleanly for Question 2 Options A & B)
+### D6. AI consent required from 2a (Josh, 2026-12-15)
 
-- **Decision:** Keep the required `"I agree to an AI reading my anonymised CV."` checkbox controlled by a single explicit boolean/config on `AccountCvUpload.vue` and `confirm.post.ts` (enabled by default under recommended Option A, behind `consumerAccountsEnabled`).
-- **Rationale:** Satisfies Build order 2a ("user notice") with exact Step 1 copy while staying invisible in production until launch; if Josh picks Option B, turning off the checkbox for 2a is a one-line toggle with zero architectural rework.
+- **Decision:** The required `"I agree to an AI reading my anonymised CV."` checkbox is built in 2a, and `confirm.post.ts` rejects a confirm without `aiConsent === true`.
+- **Rationale:** Satisfies Build order 2a ("user notice") with the exact Step 1 copy while staying invisible in production behind `consumerAccountsEnabled` until launch.
 
 ### D7. `privacy-policy.consumers.body.4` behind `consumerAccountsEnabled`; Section 3 unchanged until 2b
 
@@ -233,5 +217,6 @@ All routes use `defineConsumerHandler`, call `requireConsumerAccountsEnabled()` 
 
 - **`pdfjs-dist` worker bundling on Vercel / Nitro (`Cannot find module './pdf.worker.mjs'`):** `pdfjs-dist` v5's worker resolution behaves differently under `vitest`/`nuxt dev` vs. a compiled Nitro production build (`pnpm build`). **Mitigation:** Pre-flight Task 1.1 builds with `pnpm build` and runs a real PDF extraction against the built server output before writing the rest of the pipeline, locking in the exact `GlobalWorkerOptions.workerSrc` / `nitro.externals` setup.
 - **Spoofed ZIP Central Directory headers:** A crafted ZIP can under-declare `uncompressedSize` in the Central Directory so it passes the 25 MB header check before inflating larger text. **Mitigation:** Combine the Central Directory check with the 10-second processing timeout and the 150,000-character post-extraction text ceiling (plus Vercel's per-invocation memory cap).
+- **Bare-domain stripping vs technology names:** `ASP.NET`, `Socket.io` and similar look like bare domains. **Mitigation:** bare-domain matching runs only on contact/header lines (Layer 4), with unit tests that body-text technology names survive.
 - **Heuristic employer detection limitations:** Prose-only CVs (**CV 9**, **CV 17**) and one-line summaries (**CV 16** `"audit and management accounting roles at Hartley & Co and Pennington Foods"`) cannot be 100% matched by deterministic rules alone. **Mitigation:** As required by Core Engine Step 1, the `"Remove them for me"` option explicitly warns that rules can miss prose-only roles and one-line summaries, displays the detected list/preview so the user can inspect it, and offers `"Remove them myself"` right beside it for full manual control.
 - **Hard stop before 2b:** After 2a merges, **stop** — do not pick a model or start 2b until the model test harness has run on `cv-model-test-pack.md` + CV 20 and Josh has confirmed the three AI depth models and credit prices in writing.

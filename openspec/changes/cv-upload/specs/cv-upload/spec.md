@@ -1,4 +1,4 @@
-<!-- cspell:ignore priyashah tomfletcher arjunpatel behance elliemorgan PGCE Mensah MCIOB CSCS Thamesford Oakview -->
+<!-- cspell:ignore SMSTS priyashah tomfletcher arjunpatel behance elliemorgan PGCE Mensah MCIOB CSCS Thamesford Oakview -->
 
 ## ADDED Requirements
 
@@ -8,7 +8,7 @@ All CV upload pages (`/account/cv`) and API endpoints (`/api/account/cv/**`) MUS
 
 #### Scenario: CV routes return 404 when the feature switch is off
 
-- **WHEN** `consumerAccountsEnabled` is `false` and a client requests `/account/cv`, `POST /api/account/cv/upload`, `POST /api/account/cv/confirm`, or `GET /api/account/cv`
+- **WHEN** `consumerAccountsEnabled` is `false` and a client requests `/account/cv`, `POST /api/account/cv/upload`, or `POST /api/account/cv/confirm`
 - **THEN** the server responds with HTTP 404 and an opaque error message without reading multipart data, invoking parsers, or accessing Firestore
 
 #### Scenario: Signed-out user is redirected from /account/cv
@@ -18,7 +18,7 @@ All CV upload pages (`/account/cv`) and API endpoints (`/api/account/cv/**`) MUS
 
 #### Scenario: Unauthenticated API request is rejected
 
-- **WHEN** `consumerAccountsEnabled` is `true` and a client calls `POST /api/account/cv/upload`, `POST /api/account/cv/confirm`, or `GET /api/account/cv` without a valid Firebase Bearer ID token
+- **WHEN** `consumerAccountsEnabled` is `true` and a client calls `POST /api/account/cv/upload` or `POST /api/account/cv/confirm` without a valid Firebase Bearer ID token
 - **THEN** the server responds with HTTP 401 and an opaque error message
 
 ### Requirement: Word (.docx) and PDF upload with content-based validation, size and safety caps, and immediate deletion
@@ -54,7 +54,7 @@ The uploaded file MUST exist only in ephemeral in-memory request buffers during 
 
 ### Requirement: Layout-aware text extraction for Word and two-column PDFs
 
-Text extraction SHALL extract `.docx` text cleanly and SHALL extract `.pdf` text using each text item's `x`/`y` coordinates (`transform[4]` and `transform[5]`) so two-column and sidebar PDFs (such as test-pack **CV 11** Mei Lin and **CV 18** Ellie Morgan in a two-column template) are detected by vertical gutter analysis and read column by column rather than interleaved across columns, while keeping full-width top headers at the top and keeping single-column CVs with right-aligned dates intact. Internal page-break boundaries SHALL be preserved during extraction for downstream employer carry-forward and stripped from the final anonymised text.
+Text extraction SHALL extract `.docx` text cleanly and SHALL extract `.pdf` text using each text item's `x`/`y` coordinates (`transform[4]` and `transform[5]`) so two-column and sidebar PDFs (such as test-pack **CV 11** Mei Lin and **CV 18** Ellie Morgan in a two-column template) are detected by vertical gutter analysis and read column by column rather than interleaved across columns, while keeping full-width top headers at the top and keeping single-column CVs with right-aligned dates intact. Internal page-break boundaries SHALL be preserved during extraction and in the text the upload returns, so employer carry-forward still works at confirm (the server keeps no copy between the two), and SHALL be stripped from the final anonymised text.
 
 #### Scenario: Two-column PDF is read column by column without interleaving
 
@@ -74,7 +74,7 @@ Personal-details stripping SHALL deterministically remove:
 - UK and international phone numbers;
 - full UK postcodes (e.g. **CV 1** `LS6 2AB`, **CV 2** `M14 5RT`, **CV 4** `B23 6QP`) and contact-line outward postcodes (e.g. **CV 3** `BS5`, **CV 5** `BN1`, **CV 8** `SE15`) without stripping technical standards such as `BS 7671` (**CV 3**);
 - street addresses (e.g. **CV 4** `12 Fernhill Road`);
-- whole URLs and links, including links with no `https://` protocol and bare personal domains (e.g. **CV 2** `linkedin.com/in/priyashah-fake`, **CV 5** `github.com/tomfletcher-fake`, **CV 15** `arjunpatel-fake.dev`, **CV 18** `behance.net/elliemorgan-fake`) without stripping technology names such as `Node.js` (**CV 5**).
+- whole URLs and links, including links with no `https://` protocol and bare personal domains on contact/header lines (e.g. **CV 2** `linkedin.com/in/priyashah-fake`, **CV 5** `github.com/tomfletcher-fake`, **CV 15** `arjunpatel-fake.dev`, **CV 18** `behance.net/elliemorgan-fake`) without stripping technology names such as `Node.js` (**CV 5**), `ASP.NET` or `Socket.io`.
 
 From the top of the CV, the system SHALL propose the candidate's real name after removing:
 
@@ -96,13 +96,18 @@ The UI SHALL display the proposed name for user confirmation or correction (`"We
 
 #### Scenario: Common-word guard protects ordinary CV words
 
-- **WHEN** a CV for `Elizabeth Ward ACA` mentions `"surgical ward"` or a CV for `Liam Black` mentions `"CSCS Black Card"`
-- **THEN** `"Elizabeth Ward"` and `"Elizabeth"` are replaced with `[Candidate]`, while `"surgical ward"` and `"CSCS Black Card"` remain untouched
+- **WHEN** **CV 16** (`Elizabeth Ward ACA`) has a synthetic line `"Audited the surgical ward budget"` added, or a synthetic CV for `Liam Black` contains **CV 10**'s line `"SMSTS, CSCS Black Card, First Aid at Work"`
+- **THEN** `"Elizabeth Ward"` and `"Elizabeth"` (and `"Liam Black"` and `"Liam"`) are replaced with `[Candidate]`, while `"surgical ward"` and `"CSCS Black Card"` remain untouched
 
 #### Scenario: Links without protocol are stripped while Node.js is preserved
 
 - **WHEN** **CV 2**, **CV 5**, **CV 15**, or **CV 18** is stripped
 - **THEN** `linkedin.com/in/priyashah-fake`, `github.com/tomfletcher-fake`, `arjunpatel-fake.dev`, and `behance.net/elliemorgan-fake` are removed, while `Node.js` in **CV 5** remains intact
+
+#### Scenario: Technology names in body text are not treated as domains
+
+- **WHEN** a CV's skills section lists `ASP.NET`, `Socket.io` and `Node.js`
+- **THEN** all three remain intact after stripping
 
 ### Requirement: Three-way employer-name choice with page-break carry and reversible placeholders
 
@@ -120,25 +125,30 @@ Alongside the name check, the user SHALL choose one of three employer-name optio
 #### Scenario: Employer carries across a page break
 
 - **WHEN** page 1 ends with a role under `Oakview Care Home` and page 2 starts with a subsequent role heading containing only a title and dates (no employer name)
-- **THEN** employer extraction attributes that continuation role to `Oakview Care Home` rather than losing its employer
+- **THEN** employer extraction attributes that continuation role to `Oakview Care Home` rather than losing its employer, including when the text the upload returned is sent back unchanged to `POST /api/account/cv/confirm` with `remove_for_me`
 
 #### Scenario: User chooses "Remove them myself"
 
 - **WHEN** the user selects `remove_myself`, manually replaces an employer name in the editable review box, and confirms
 - **THEN** the server re-runs PII and `[Candidate]` name stripping on the edited text, stores no employer mapping (`{}`), and returns the user's edited anonymised text
 
-### Requirement: Agreed user notice, checkboxes and server-only staging under consumer_accounts
+### Requirement: Agreed user notice and checkboxes, with nothing from the CV saved
 
-The CV upload screen SHALL display the exact agreed notice above the upload button (`"We remove your personal details before an AI reads your CV, and delete the file straight after."` with a `"How this works"` explainer link), the optional pay-data checkbox (`"Add my anonymised data to help others check their pay."`, unticked by default, visually separate, labelled `"Optional"`, syncing to `consumer_accounts/{uid}.payDataConsent`), and — subject to Josh's confirmation of Question 2 — the required AI-consent checkbox (`"I agree to an AI reading my anonymised CV."`). All user-visible text MUST come from i18n files (`en-GB` and `en-US`), with any non-agreed personal-data/AI copy marked as `[JOSH_WORDING: …]` placeholders.
+The CV upload screen SHALL display the exact agreed notice above the upload button (`"We remove your personal details before an AI reads your CV, and delete the file straight after."` with a `"How this works"` explainer link), the required AI-consent checkbox (`"I agree to an AI reading my anonymised CV."`), and the optional pay-data checkbox (`"Add my anonymised data to help others check their pay."`, unticked by default, visually separate, labelled `"Optional"`, syncing to `consumer_accounts/{uid}.payDataConsent`). `POST /api/account/cv/confirm` MUST reject a request without `aiConsent === true`. All user-visible text MUST come from i18n files (`en-GB` and `en-US`), with any non-agreed personal-data/AI copy marked as `[JOSH_WORDING: …]` placeholders.
 
-Any anonymised text and employer-name mapping stored on confirmation (under Josh's recommended Question 1 Option A) MUST live exclusively under `consumer_accounts/{uid}/cv_uploads/current` (never `users` or `api_accounts`), MUST be inaccessible from the client Firestore SDK (`allow read, write: if false`), MUST carry a 24-hour expiry (`expiresAt`), and MUST be permanently deleted when the user deletes their account (`DELETE /api/account` via `recursiveDelete`). No raw uploaded file, real name, or contact details SHALL be persisted.
+In this sub-phase the anonymised text and employer-name mapping SHALL be returned for on-screen review only. No uploaded file, CV text, employer mapping, real name or contact details SHALL be persisted anywhere; the only write SHALL be an optional `payDataConsent` change on `consumer_accounts/{uid}`.
 
-#### Scenario: Staging draft is removed on account deletion
+#### Scenario: Confirming saves nothing from the CV
 
-- **WHEN** a user confirms a CV upload (creating `consumer_accounts/{uid}/cv_uploads/current`) and then deletes their account via `DELETE /api/account`
-- **THEN** `consumer_accounts/{uid}/cv_uploads/current` is deleted along with `consumer_accounts/{uid}`
+- **WHEN** a user uploads a CV and confirms it with any employer mode
+- **THEN** the response contains the anonymised text and employer mapping, and Firestore holds no CV text, employer mapping or draft for that user
+
+#### Scenario: Confirm without AI consent is rejected
+
+- **WHEN** `POST /api/account/cv/confirm` is called without `aiConsent: true`
+- **THEN** the server responds with HTTP 400 (`reason: 'ai-consent-required'`) and returns no anonymised text
 
 #### Scenario: Agreed notice and checkboxes render with exact copy
 
 - **WHEN** a signed-in UK user opens `/account/cv` with `consumerAccountsEnabled` enabled
-- **THEN** the exact agreed notice above the upload button and the visually separate optional pay-data checkbox (unticked by default when not previously opted in) are displayed
+- **THEN** the exact agreed notice above the upload button, the required AI-consent checkbox, and the visually separate optional pay-data checkbox (unticked by default when not previously opted in) are displayed

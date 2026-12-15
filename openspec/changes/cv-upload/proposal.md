@@ -1,4 +1,4 @@
-<!-- cspell:ignore arjunpatel behance PGCE MCIOB CSCS -->
+<!-- cspell:ignore subcollection arjunpatel behance PGCE MCIOB CSCS -->
 
 ## Why
 
@@ -25,19 +25,18 @@ Phase 1 (`consumer-auth` #206 and `consumer-profile` #209) gave UK users an acco
   - **Remove them for me:** deterministic rules detect employer names (deduplicating internal promotions across CVs 4, 8, 10, 12, 13, 16, 18, 19 and carrying employers across page breaks per CV 20 lessons), replace them with `Employer 1`, `Employer 2`, …, and build a reversible mapping plus a `restoreEmployerPlaceholders` helper for 2b; option copy states that rules can miss prose-only roles (**CV 9**, **CV 17**) or one-line career summaries (**CV 16**).
 - **Agreed user notice and checkboxes (Core Engine Step 1, exact wording):**
   - Notice above the upload button: `"We remove your personal details before an AI reads your CV, and delete the file straight after."` + `"How this works"` explainer link.
-  - Required AI-consent checkbox (subject to Question 2 below): `"I agree to an AI reading my anonymised CV."`
+  - Required AI-consent checkbox, shown from 2a behind the switch (Josh, 2026-12-15): `"I agree to an AI reading my anonymised CV."` `confirm.post.ts` refuses a confirm without it.
   - Optional pay-data checkbox (unticked by default, visually separate, labelled `"Optional"`, syncing to `consumer_accounts/{uid}.payDataConsent`): `"Add my anonymised data to help others check their pay."`
   - Any non-agreed user-facing wording (explainer text, employer-option descriptions, new privacy-policy draft paragraph) uses `[JOSH_WORDING: …]` placeholders visible only while `consumerAccountsEnabled` is `true`.
 - **New authenticated Nitro endpoints under `/api/account/cv/**`** (all wrapped in `defineConsumerHandler`, calling `requireConsumerAccountsEnabled()` first, `limitConsumerByIp`, and `requireConsumer`, with opaque errors per `CODE_STANDARDS.md` §9.3–§9.4):
-  - `POST /api/account/cv/upload`: validates & parses uploaded file in memory, strips regex PII, proposes candidate name and detected employers, zeroes & discards the file buffer, and returns the preview payload (nothing stored in Firestore yet).
-  - `POST /api/account/cv/confirm`: applies the user's confirmed real-name override, employer mode (`keep` / `remove_myself` / `remove_for_me`), and optional edits on the server (never trusting client-side stripping), returns the final anonymised text, and (under Question 1's recommended Option A) stores a 24-hour staging draft under `consumer_accounts/{uid}/cv_uploads/current` (automatically denied to clients by existing `firestore.rules` and deleted by 1b's `db.recursiveDelete(ref)`).
-  - `GET /api/account/cv`: returns the user's non-expired staging draft (if Question 1 Option A is chosen) or `{ draft: null }`.
+  - `POST /api/account/cv/upload`: validates & parses uploaded file in memory, strips regex PII, proposes candidate name and detected employers, zeroes & discards the file buffer, and returns the preview payload. The returned text keeps the internal page-break markers (`\u000C`) so employer carry-forward still works at confirm. Zero Firestore writes.
+  - `POST /api/account/cv/confirm`: requires `aiConsent === true`, applies the user's confirmed real-name override, employer mode (`keep` / `remove_myself` / `remove_for_me`), and optional edits on the server (never trusting client-side stripping), and returns the final anonymised text and employer mapping for on-screen review. **Nothing from the CV is saved** (Josh, 2026-12-15): the only write is an optional `payDataConsent` change on `consumer_accounts/{uid}`.
 - **Privacy policy update (behind `consumerAccountsEnabled`):**
-  - Adds one `[JOSH_WORDING]` paragraph to Section 7 (`privacy-policy.consumers.body.4` in `i18n/locales/*/privacy-policy.json`, rendered only while `consumerAccountsEnabled` is `true`) explaining in-memory CV processing, immediate file deletion, personal-details stripping, and account deletion coverage. Section 3 (processors) is untouched because no AI provider or external processor is called in 2a (naming the AI provider is 2b's responsibility).
+  - Adds one `[JOSH_WORDING]` paragraph to Section 7 (`privacy-policy.consumers.body.4` in `i18n/locales/*/privacy-policy.json`, rendered only while `consumerAccountsEnabled` is `true`) explaining in-memory CV processing, immediate file deletion, personal-details stripping, and that nothing from the CV is saved yet. Section 3 (processors) is untouched because no AI provider or external processor is called in 2a (naming the AI provider is 2b's responsibility).
 
 ## Scope
 
-Sub-phase **2a** from `docs/user-login-feature/user-login-feature.md`: `.docx` and `.pdf` upload, upload safety validation and limits, in-memory layout-aware text extraction (`mammoth` + `pdfjs-dist`), personal-details stripping with test-pack coverage, top-of-CV name proposal and correction, three-way employer-name choice with page-break carry and reversible placeholders, agreed notice/checkbox UI, server-only staging draft under `consumer_accounts/{uid}/cv_uploads/current`, and switch-gated privacy-policy disclosure.
+Sub-phase **2a** from `docs/user-login-feature/user-login-feature.md`: `.docx` and `.pdf` upload, upload safety validation and limits, in-memory layout-aware text extraction (`mammoth` + `pdfjs-dist`), personal-details stripping with test-pack coverage, top-of-CV name proposal and correction, three-way employer-name choice with page-break carry and reversible placeholders, agreed notice/checkbox UI, an on-screen anonymised preview (nothing from the CV saved), and switch-gated privacy-policy disclosure.
 
 ## Non-goals
 
@@ -46,43 +45,37 @@ Sub-phase **2a** from `docs/user-login-feature/user-login-feature.md`: `.docx` a
 - **No confirm form or manual CV entry form:** Structured CV editing and `"Enter manually"` live in **3a** (3a adds the `"Enter manually"` link beside Upload CV on `/account/cv`).
 - **No CV score, credits, or Stripe billing:** CV scoring is **3b**; credits and Am I Underpaid Stripe are **5a/5b**.
 - **No AI provider named in the privacy policy:** Naming the AI processor happens in **2b** once the provider is chosen.
+- **No CV storage:** 2a saves no CV text, employer mapping or draft. 2b decides what to save once there's a structured result (the spec keeps only that data).
 - **No USA support:** `/account/cv` is UK-only at launch (Platform decision 7); `www.amiunderpaid.com/account/*` already redirects to `.co.uk` at the edge.
 
-## Questions for Josh
+## Decisions from Josh (2026-12-15)
 
-1. **Where does the 2a flow end (and what is kept, and for how long)?**
-   - **Recommended (Option A — preview + 24-hour staging draft):** After confirming the name check and employer choice, the user sees the exact anonymised text (`[Candidate]`, `Employer N`) that will be sent to the AI in 2b, with a note that AI reading comes next — and nothing further runs. On confirm, the server saves a single staging draft at `consumer_accounts/{uid}/cv_uploads/current` (holding only `anonymisedText`, `employerMode`, `employerMap`, `updatedAt`, `expiresAt` — never the binary file, real name, or contact details), overwritten on re-upload, automatically expired after **24 hours** (and deleted once 2b reads it or immediately on `DELETE /api/account` via `recursiveDelete`). This lets 2b plug directly into `cv_uploads/current` without re-uploading.
-   - **Alternative (Option B — stateless preview only):** Keep nothing in Firestore in 2a; `POST /api/account/cv/confirm` returns the anonymised text in the response for on-screen review only, and persistence waits until 2b.
-   - _Both options share the exact same two-step upload → confirm pipeline; choosing Option B simply omits the Firestore write in `confirm.post.ts` and `GET /api/account/cv`._
-
-2. **Does 2a show the required AI-consent checkbox and the "an AI reads your CV" notice yet, given no AI runs until 2b?**
-   - **Recommended (Option A — show both in 2a behind `consumerAccountsEnabled`):** Render the agreed notice (`"We remove your personal details before an AI reads your CV, and delete the file straight after."` + `"How this works"` explainer), the required `"I agree to an AI reading my anonymised CV."` checkbox, and the optional `"Add my anonymised data to help others check their pay."` checkbox in 2a. Because everything stays hidden behind `consumerAccountsEnabled` until the full launch (after 2b/3a), no live visitor sees it early, the agreed UI/copy is verified now, and the preview screen notes that no AI call is made yet.
-   - **Alternative (Option B — defer the required AI-consent checkbox to 2b):** Show only the stripping/file-deletion notice in 2a and enable the required AI-consent checkbox when 2b wires up the AI provider.
-   - _The checkbox is an isolated gate on `AccountCvUpload.vue` and `confirm.post.ts`; deferring it to 2b changes no extraction, stripping, or storage design._
+1. **Where the 2a flow ends:** Option B, a stateless preview. `POST /api/account/cv/confirm` returns the anonymised text and employer mapping for on-screen review only. Nothing from the CV goes to Firestore in 2a, so there is no `server/utils/cv/store.ts`, no `GET /api/account/cv` and no `cv_uploads` subcollection. 2b decides how to save once it has a structured result.
+2. **AI consent in 2a:** Option A. The agreed notice, the required `"I agree to an AI reading my anonymised CV."` checkbox and the optional pay-data checkbox are built in 2a behind `consumerAccountsEnabled`. The preview screen says no AI call happens yet.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `cv-upload`: UK-only Word (`.docx`) and PDF CV upload, content-based validation and safety caps, in-memory layout-aware text extraction, deterministic personal-details stripping, top-of-CV name confirmation, three-way employer-name choice with page-break carry and reversible placeholders, user notice/consent UI, and server-only staging under `consumer_accounts/{uid}/cv_uploads/current`.
+- `cv-upload`: UK-only Word (`.docx`) and PDF CV upload, content-based validation and safety caps, in-memory layout-aware text extraction, deterministic personal-details stripping, top-of-CV name confirmation, three-way employer-name choice with page-break carry and reversible placeholders, user notice/consent UI, and an on-screen anonymised preview with nothing from the CV saved.
 
 ### Modified Capabilities
 
-- `privacy-disclosures`: Adds a switch-gated `[JOSH_WORDING]` paragraph in Section 7 (`privacy-policy.consumers`, visible only while `consumerAccountsEnabled` is `true`) disclosing in-memory CV processing, immediate file deletion, personal-details stripping, and deletion with the account.
+- `privacy-disclosures`: Adds a switch-gated `[JOSH_WORDING]` paragraph in Section 7 (`privacy-policy.consumers`, visible only while `consumerAccountsEnabled` is `true`) disclosing in-memory CV processing, immediate file deletion, personal-details stripping, and that nothing from the CV is saved yet.
 
 ## Impact
 
 - **New runtime dependencies (explicitly required by `docs/user-login-feature/user-login-feature.md`, Phase 2):**
   - `mammoth`: extracts raw text from `.docx` `Buffer`s in Node with zero native bindings.
   - `pdfjs-dist`: extracts PDF `TextItem`s with `transform` (`x`, `y`) coordinates via `pdfjs-dist/legacy/build/pdf.mjs` so two-column layouts are read column by column.
+- **New dev dependencies (tests only):** `docx` and `pdf-lib`, used inside the unit tests to build real `.docx`/`.pdf` files from the fake CVs in memory, so `mammoth` and `pdfjs-dist` are tested on real bytes (a two-column PDF positioned with `pdf-lib`'s `x`/`y`, a two-page PDF for the page break). No binary fixtures are committed.
 - **New files:**
   - `shared/utils/cvUpload.ts` (+ `shared/utils/tests/cvUpload.spec.ts`)
   - `server/utils/cv/validateFile.ts` (+ `server/utils/cv/tests/validateFile.spec.ts`)
   - `server/utils/cv/extractText.ts` (+ `server/utils/cv/tests/extractText.spec.ts`)
   - `server/utils/cv/stripPersonalDetails.ts` (+ `server/utils/cv/tests/stripPersonalDetails.spec.ts`)
   - `server/utils/cv/employers.ts` (+ `server/utils/cv/tests/employers.spec.ts`)
-  - `server/utils/cv/store.ts` (+ `server/utils/cv/tests/store.spec.ts`)
-  - `server/api/account/cv/upload.post.ts`, `confirm.post.ts`, `index.get.ts` (+ `server/api/account/cv/tests/cv.spec.ts`)
+  - `server/api/account/cv/upload.post.ts`, `confirm.post.ts` (+ `server/api/account/cv/tests/cv.spec.ts`)
   - `app/composables/useCvUpload.ts` (+ `app/composables/tests/useCvUpload.spec.ts`)
   - `app/components/Account/CvUpload.vue`, `app/components/Account/CvHowItWorksModal.vue`
   - `app/pages/account/cv.vue`
@@ -90,9 +83,8 @@ Sub-phase **2a** from `docs/user-login-feature/user-login-feature.md`: `.docx` a
 - **Modified files:**
   - `package.json` & `pnpm-lock.yaml` (adds `mammoth` and `pdfjs-dist`)
   - `nuxt.config.ts` (if pre-flight shows Nitro needs `externals`/`rollupConfig` rules for `pdfjs-dist/legacy/build/pdf.worker.mjs` on Vercel)
-  - `server/utils/consumer/account.ts` (+ `server/utils/consumer/tests/account.spec.ts`) — adds `cvUpload` and `cvConfirm` buckets to `CONSUMER_IP_LIMITS` and verifies `deleteConsumerAccount` removes `cv_uploads` via `recursiveDelete`
+  - `server/utils/consumer/account.ts` (+ `server/utils/consumer/tests/account.spec.ts`) — adds `cvUpload` and `cvConfirm` buckets to `CONSUMER_IP_LIMITS`
   - `app/pages/account/index.vue` — adds link/card to `/account/cv` once display name is set
   - `app/pages/privacy-policy.vue` — renders `privacy-policy.consumers.body.4` while `consumerAccountsEnabled` is `true`
   - `i18n/locales/en-GB/account.json`, `i18n/locales/en-US/account.json`, `i18n/locales/en-GB/privacy-policy.json`, `i18n/locales/en-US/privacy-policy.json`
-  - `tests/firestore.spec.ts` — adds explicit client-denial assertion on `consumer_accounts/{uid}/cv_uploads/current`
-- **Untouched:** `firestore.rules` (already denies all reads/writes on `consumer_accounts/{uid}/{document=**}`), `storage.rules` (already denies everything), `shared/utils/hostRouting.ts` (`^/account(/.*)?$` already routes `/account/cv` as UK-only), `server/middleware/consumer-account-gate.ts` (already 404s `/account/**` when off).
+- **Untouched:** `firestore.rules` and `tests/firestore.spec.ts` (2a adds no collection or subcollection), `storage.rules` (already denies everything), `shared/utils/hostRouting.ts` (`^/account(/.*)?$` already routes `/account/cv` as UK-only), `server/middleware/consumer-account-gate.ts` (already 404s `/account/**` when off).
