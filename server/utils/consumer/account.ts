@@ -31,7 +31,14 @@ export const CONSUMER_IP_LIMITS = {
   update: 20,
   verifyEmail: 10,
   resetPassword: 10,
-  delete: 5
+  delete: 5,
+  cvUpload: 10,
+  cvConfirm: 20
+} as const;
+
+/** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
+export const CONSUMER_USER_LIMITS = {
+  cvUpload: { limit: 10, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -107,6 +114,23 @@ export const limitConsumerByIp = async (
     60,
     { now }
   );
+  if (!result.allowed) {
+    setResponseHeader(event, 'Retry-After', result.retryAfter);
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests. Try again shortly.' });
+  }
+};
+
+/** Count one request from a signed-in user against `route`'s per-user limit, or 429. */
+export const limitConsumerByUser = async (
+  event: H3Event,
+  uid: string,
+  route: keyof typeof CONSUMER_USER_LIMITS,
+  now = Date.now()
+): Promise<void> => {
+  const { limit, windowSeconds } = CONSUMER_USER_LIMITS[route];
+  const result = await checkRateLimit(`uid:consumer-${route}:${uid}`, limit, windowSeconds, {
+    now
+  });
   if (!result.allowed) {
     setResponseHeader(event, 'Retry-After', result.retryAfter);
     throw createError({ statusCode: 429, statusMessage: 'Too many requests. Try again shortly.' });
