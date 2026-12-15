@@ -1,3 +1,4 @@
+// cspell:ignore Thamesford
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 import { Document, Packer, Paragraph } from 'docx';

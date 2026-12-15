@@ -1,3 +1,4 @@
+// cspell:ignore centrals eocd
 import { describe, expect, it, vi } from 'vitest';
 import { Document, Packer, Paragraph } from 'docx';
 import { PDFDocument } from 'pdf-lib';

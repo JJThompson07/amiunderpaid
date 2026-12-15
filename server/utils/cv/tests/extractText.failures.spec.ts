@@ -1,3 +1,4 @@
+// cspell:ignore xref
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Failures a generated file can't produce: an encrypted PDF and a parser that never finishes.

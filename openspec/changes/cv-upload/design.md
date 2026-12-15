@@ -69,8 +69,8 @@ Never trusts `file.filename` extension or multipart `file.type` header:
 - **PDF (`.pdf`) via `pdfjs-dist` on Nitro / Vercel Node 24:**
   - Imports from `pdfjs-dist/legacy/build/pdf.mjs` (the legacy ESM build avoids browser-only DOM globals like `DOMMatrix` / `Path2D` during headless text extraction).
   - **Worker configuration on Nitro/Vercel (verified in pre-flight 1.2, `pdfjs-dist` 6.5.438):** in Node, `pdfjs` runs its worker on the main thread and loads it with a dynamic `import(GlobalWorkerOptions.workerSrc)`. Vercel's file tracing cannot follow that, so a `NITRO_PRESET=vercel` build copies `pdf.mjs` but not `pdf.worker.mjs`, and every PDF upload would fail in production. Fix: `extractText.ts` statically imports `pdfjs-dist/legacy/build/pdf.worker.mjs` and sets `globalThis.pdfjsWorker` to it, which `pdfjs` checks before the dynamic import. With that, both the Vercel trace and `.output/server/node_modules` include the worker, and a built `node .output/server/index.mjs` extracted a real PDF and `.docx`. No `nuxt.config.ts` change is needed. Also verified: `getTextContent()` returns whitespace-only items that span the gutter (e.g. `' '`, 282pt wide), so gutter detection drops items whose `str` is only whitespace.
-  - Calls `getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, disableFontFace: true, isEvalSupported: false, verbosity: 0 })`:
-    - `isEvalSupported: false` disables JavaScript eval inside PDF interpreters.
+  - Calls `getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, disableFontFace: true, verbosity: 0 })`:
+    - No code evaluation: `pdfjs-dist` 6 removed its eval path and with it the `isEvalSupported` option (verified in the installed 6.5.438 build), and PDF scripting stays off unless `enableScripting: true` is passed.
     - Immediately checks `pdfDocument.numPages > CV_MAX_PDF_PAGES` (`10`) → throws `400` (`reason: 'too-many-pages'`).
     - Catches `PasswordException` → throws `400` (`reason: 'password-protected'`).
   - **Two-column / sidebar layout algorithm (`extractPdfPageLines`, pure function testable independently of PDF binary decoding):**
@@ -188,7 +188,7 @@ All routes use `defineConsumerHandler`, call `requireConsumerAccountsEnabled()` 
 
 ### D3. Pure-Buffer ZIP Central Directory guard before `mammoth` + `pdfjs-dist/legacy/build/pdf.mjs`
 
-- **Decision:** Validate `.docx` archives by parsing the ZIP EOCD and Central Directory directly on the `Buffer` before invoking `mammoth.extractRawText({ buffer })`, and use `pdfjs-dist/legacy/build/pdf.mjs` with `isEvalSupported: false`, 10-page cap, and 10s timeout for PDFs.
+- **Decision:** Validate `.docx` archives by parsing the ZIP EOCD and Central Directory directly on the `Buffer` before invoking `mammoth.extractRawText({ buffer })`, and use `pdfjs-dist/legacy/build/pdf.mjs` with no code evaluation (`pdfjs-dist` 6), 10-page cap, and 10s timeout for PDFs.
 - **Rationale:** `mammoth` does not enforce uncompressed size limits or entry caps; inspecting the Central Directory directly requires zero extra dependencies, verifies `word/document.xml` (rejecting `.xlsx`/`.zip` masquerading as `.docx`), and blocks ZIP bombs before decompression. Using `pdfjs-dist`'s legacy ESM build matches Node 24 serverless without canvas/DOM crashes (exact Nitro/Vercel worker bundling verified in Pre-flight Task 1.1 before implementing `extractText.ts`).
 - **Alternative rejected:** Adding a third-party ZIP security dependency (`yauzl`/`zipcage`) — unnecessary runtime dependency for a ~90-line, thoroughly unit-tested Central Directory parser; or `unpdf` — the build spec explicitly specifies `pdfjs-dist` with `x`/`y` item positions for two-column extraction.
 
@@ -220,3 +220,18 @@ All routes use `defineConsumerHandler`, call `requireConsumerAccountsEnabled()` 
 - **Bare-domain stripping vs technology names:** `ASP.NET`, `Socket.io` and similar look like bare domains. **Mitigation:** bare-domain matching runs only on contact/header lines (Layer 4), with unit tests that body-text technology names survive.
 - **Heuristic employer detection limitations:** Prose-only CVs (**CV 9**, **CV 17**) and one-line summaries (**CV 16** `"audit and management accounting roles at Hartley & Co and Pennington Foods"`) cannot be 100% matched by deterministic rules alone. **Mitigation:** As required by Core Engine Step 1, the `"Remove them for me"` option explicitly warns that rules can miss prose-only roles and one-line summaries, displays the detected list/preview so the user can inspect it, and offers `"Remove them myself"` right beside it for full manual control.
 - **Hard stop before 2b:** After 2a merges, **stop** — do not pick a model or start 2b until the model test harness has run on `cv-model-test-pack.md` + CV 20 and Josh has confirmed the three AI depth models and credit prices in writing.
+
+## Implementation Notes (2a build, 2026-12-15)
+
+Where the build departs from the layers above, and why:
+
+- **`pdfjs-dist` 6.5.438, not v5.** It has no `isEvalSupported` option (no eval path at all), so none is passed. In Node it loads its worker with a dynamic import that Vercel's tracing drops; `extractText.ts` imports the worker statically and sets `globalThis.pdfjsWorker` (pre-flight 1.2). Its type lives in `shared/types/pdfjs-worker.d.ts`, the one place every TypeScript project picks up.
+- **pdfjs's copy of the bytes can't be zeroed.** `getDocument` takes over (detaches) the array it is given, and `destroy()` releases it. `readCvFile` zeroes the upload's own buffer, and its copy only if pdfjs never took it.
+- **Layout code in its own file.** `extractPdfPageLines` lives in `server/utils/cv/pdfLayout.ts`, tested on positioned items. `extractText.failures.spec.ts` fakes pdfjs for the cases a generated file can't produce (encrypted PDF, timeout).
+- **Column check.** Instead of "50% of body lines on one side", each column needs 3+ lines and the smaller one at least 10% of the text, so right-aligned dates (little text) never become a column. A header may cross the gutter if it sits in the top quarter of the page (at most 6 lines).
+- **Contact block, not "top 6 lines".** Outward postcodes, bare domains and street addresses are removed from the lines that held an email, phone, link or full postcode, plus two lines either side. Read column by column, CV 11's `Nottingham NG7` sits in the sidebar, far from the top; a top-6 rule would also strip things like `B2B` from a job title.
+- **The name is proposed from the raw text**, before stripping, so the three-space gap on CV 11's name line survives.
+- **Word files have no page count:** `pageCount` is `null` for a `.docx`, and carrying an employer across a page break only happens for PDFs.
+- **Per-user upload limit** is `limitConsumerByUser` in `server/utils/consumer/account.ts` (key `uid:consumer-cvUpload:<uid>`, 10 per 15 minutes), next to the per-IP limiter.
+- **The AI tick comes before the upload:** Upload stays disabled until a file is chosen and the required box is ticked, since the notice and consent sit on the upload step. Confirm still sends `aiConsent: true` and the server still requires it.
+- **Error shape** for every CV refusal comes from `cvError(reason)` in `server/utils/cv/errors.ts`: an opaque message and the `reason` the page translates.

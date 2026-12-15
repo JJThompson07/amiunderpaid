@@ -1,3 +1,4 @@
+// cspell:ignore Clearpath
 import { describe, expect, it } from 'vitest';
 import { extractPdfPageLines } from '../pdfLayout';
 import type { PositionedText } from '../pdfLayout';

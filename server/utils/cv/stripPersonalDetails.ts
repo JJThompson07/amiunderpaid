@@ -1,3 +1,4 @@
+// cspell:ignore ACCA ACMA behance CGMA CIMA CIPD CSCS dribbble FCCA FCIOB FHEA FRCS FRICS Hons linktr MCIOB MCIPD MCIPS MCMI MIET MRCGP MRICS PGCE stackoverflow
 /**
  * Deterministic personal-details stripping before any AI sees a CV (openspec cv-upload, design
  * Layer 4; spec Core engine Step 1). Pure functions, checked against every fake CV in

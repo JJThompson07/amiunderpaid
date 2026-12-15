@@ -1,3 +1,4 @@
+// cspell:ignore Thamesford
 import { describe, expect, it, vi } from 'vitest';
 import { Document, Packer, Paragraph } from 'docx';
 import { PDFDocument, StandardFonts } from 'pdf-lib';

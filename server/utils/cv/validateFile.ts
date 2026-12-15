@@ -1,3 +1,4 @@
+// cspell:ignore EOCD eocd
 /**
  * What kind of file a CV upload really is, judged by its bytes, never its name or Content-Type
  * (openspec cv-upload, design Layer 2). A Word file is a zip: its central directory is read

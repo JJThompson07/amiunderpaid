@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6" data-testid="cv-upload">
-    <!-- 1. upload: the agreed notice, the file and both tickboxes (spec Step 1 wording) -->
+    <!-- 1. upload: the agreed notice, the file and both checkboxes (spec Step 1 wording) -->
     <form v-if="step === 'upload'" class="space-y-5" @submit.prevent="upload">
       <div class="p-4 border rounded-2xl border-primary-100 bg-primary-50" data-testid="cv-notice">
         <p class="text-sm font-bold text-slate-900">{{ $t('account.cv.notice') }}</p>
@@ -209,6 +209,7 @@
 </template>
 
 <script setup lang="ts">
+// cspell:ignore officedocument openxmlformats wordprocessingml
 // The CV upload flow (openspec cv-upload): upload → name check and employer choice → the exact
 // anonymised text. Nothing from the CV is saved; the page holds it in memory until it closes.
 import { CV_MAX_NAME_LENGTH, CV_PAGE_BREAK, validateCvFileClient } from '~~/shared/utils/cvUpload';
