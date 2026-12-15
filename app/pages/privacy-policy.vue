@@ -140,7 +140,7 @@
             {{ $t('privacy-policy.consumers.heading') }}
           </h2>
           <p
-            v-for="(paragraph, index) in ['1', '2', '3']"
+            v-for="(paragraph, index) in ['1', '2', '3', '4']"
             :key="paragraph"
             :class="{ 'mt-2': index > 0 }">
             {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}

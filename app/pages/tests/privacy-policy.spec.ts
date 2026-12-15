@@ -35,6 +35,10 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
       'privacy-policy.consumers.body.3'
     );
+    // the CV upload paragraph (cv-upload)
+    expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
+      'privacy-policy.consumers.body.4'
+    );
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts'
     );

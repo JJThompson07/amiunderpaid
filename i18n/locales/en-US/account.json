@@ -111,7 +111,10 @@
       "greeting": "Hi, {name}",
       "settings": "Account settings",
       "sign-out": "Sign out",
-      "summary-title": "Your profile"
+      "summary-title": "Your profile",
+      "cv-title": "Your CV",
+      "cv-body": "[JOSH_WORDING: Upload your CV in Word or PDF. We remove your personal details first, and you check the anonymised text.]",
+      "cv-link": "Upload your CV"
     },
     "settings": {
       "title": "Account settings",
@@ -207,5 +210,79 @@
     "login": "Already have an account? Log in",
     "signed-in-body": "Your pay check lives in your account.",
     "account": "Go to your account"
+  },
+  "cv": {
+    "meta": {
+      "title": "Your CV | Am I Underpaid"
+    },
+    "title": "Your CV",
+    "intro": "[JOSH_WORDING: Upload your CV and we'll turn it into an anonymised version you can check before anything else happens.]",
+    "notice": "We remove your personal details before an AI reads your CV, and delete the file straight after.",
+    "how-it-works": "How this works",
+    "how-it-works-modal": {
+      "title": "How this works",
+      "body": {
+        "1": "[JOSH_WORDING: We read your Word or PDF file on our server, in memory only. It is never saved, and we delete it as soon as the text is out.]",
+        "2": "[JOSH_WORDING: We remove your email address, phone numbers, postcode, street address and any links, like LinkedIn or a portfolio site.]",
+        "3": "[JOSH_WORDING: We find the name at the top of your CV and ask you to check it. Wherever it appears, we replace it with [Candidate], never your display name.]",
+        "4": "[JOSH_WORDING: You choose what happens to employer names: keep them, remove them yourself, or let us swap them for placeholders like \"Employer 1\".]",
+        "5": "[JOSH_WORDING: You see the exact anonymised text before anything else happens. Right now nothing from your CV is saved, and no AI reads it yet.]"
+      }
+    },
+    "file": {
+      "label": "Choose your CV",
+      "hint": "Word (.docx) or PDF, up to 4 MB and 10 pages.",
+      "chosen": "Selected: {name}"
+    },
+    "ai-consent": "I agree to an AI reading my anonymised CV.",
+    "upload": "Upload CV",
+    "uploading": "Reading your CV…",
+    "review": {
+      "title": "Check before we anonymise it",
+      "name-found": "We found '{name}' at the top of your CV. We'll replace it with your display name",
+      "name-none": "[JOSH_WORDING: We couldn't find a name at the top of your CV. If your name is in it, type it here so we can remove it.]",
+      "name-label": "Name to remove",
+      "name-help": "[JOSH_WORDING: Correct it if it's wrong, or clear it if your CV doesn't include your name.]"
+    },
+    "employers": {
+      "title": "Employer names",
+      "keep": {
+        "label": "Keep them",
+        "description": "[JOSH_WORDING: Employer names go to the AI as written.]"
+      },
+      "remove-myself": {
+        "label": "Remove them myself",
+        "description": "[JOSH_WORDING: Edit the text below to delete or change employer names before anything leaves our server.]",
+        "edit-label": "Your CV text"
+      },
+      "remove-for-me": {
+        "label": "Remove them for me",
+        "description": "[JOSH_WORDING: We swap the employer names we find for placeholders like \"Employer 1\". Our rules can miss some, such as roles described in sentences or a one-line summary of earlier jobs, so check the preview.]",
+        "found": "We found:",
+        "none-found": "[JOSH_WORDING: We didn't find any employer names. Check the preview, or choose \"Remove them myself\".]"
+      }
+    },
+    "confirm": "Confirm",
+    "confirming": "Anonymising…",
+    "back": "Choose a different file",
+    "preview": {
+      "title": "Your anonymised CV",
+      "note": "[JOSH_WORDING: This is the text an AI will read in the next step. No AI has read it yet, and nothing from your CV has been saved.]",
+      "placeholders": "Placeholders used",
+      "start-over": "Upload a different CV"
+    },
+    "errors": {
+      "ai-consent-required": "Tick the box to agree before continuing.",
+      "corrupt-file": "We couldn't read this file. Try saving it again, or as a PDF.",
+      "file-too-large": "This file is over 4 MB. Try a smaller file.",
+      "no-extractable-text": "We couldn't find any text in this file. If it's a scan or a photo, upload the original Word or PDF instead.",
+      "password-protected": "This file is password protected. Remove the password and try again.",
+      "processing-timeout": "This file took too long to read. Please try again, or try a simpler file.",
+      "text-too-long": "This file has more text than a CV usually does. Try a shorter version.",
+      "too-many-pages": "This file has more than 10 pages. Try a shorter version.",
+      "unsafe-archive": "We couldn't read this file. Try saving it again, or as a PDF.",
+      "unsupported-file-type": "Upload a Word (.docx) or PDF file.",
+      "invalid": "Check your choices and try again."
+    }
   }
 }

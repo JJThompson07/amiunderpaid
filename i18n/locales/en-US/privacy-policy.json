@@ -94,7 +94,8 @@
     "body": {
       "1": "[JOSH_WORDING: If you create an account on amiunderpaid.co.uk, we keep your email address, a display name (it does not need to be your real name), your country, and, once you add them, your annual salary, your job title matched to its official occupation group, and the area you work in (we keep the area, not your postcode). We keep these to show your pay check in your account.]",
       "2": "[JOSH_WORDING: Ticking the optional \"Add my anonymised data to help others check their pay.\" box records your choice and when you made it. We may later use consenting members' data, anonymised and combined, to improve pay benchmarks. It is not shown on the website or served by the BenchmarkMyRole API yet. You can change your choice at any time in your account settings.]",
-      "3": "[JOSH_WORDING: You can delete your account at any time from your account settings. This permanently removes your profile and everything saved in it. If you also use your login for a BenchmarkMyRole developer account, or for admin access, the login itself is kept for that; otherwise it is deleted too.]"
+      "3": "[JOSH_WORDING: You can delete your account at any time from your account settings. This permanently removes your profile and everything saved in it. If you also use your login for a BenchmarkMyRole developer account, or for admin access, the login itself is kept for that; otherwise it is deleted too.]",
+      "4": "[JOSH_WORDING: If you upload your CV, we read the Word or PDF file in memory on our server and delete it straight after the text is taken out; the file itself is never stored. Before you see the text, we remove your email address, phone numbers, postcode, street address and links, and replace the name you confirm with a placeholder. You can also choose to remove employer names. At the moment nothing from your CV is saved, and no AI reads it yet; we will update this section before that changes.]"
     }
   }
 }
