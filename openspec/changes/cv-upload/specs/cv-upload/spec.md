@@ -1,0 +1,144 @@
+<!-- cspell:ignore priyashah tomfletcher arjunpatel behance elliemorgan PGCE Mensah MCIOB CSCS Thamesford Oakview -->
+
+## ADDED Requirements
+
+### Requirement: Feature switch and UK-only route gating for CV upload
+
+All CV upload pages (`/account/cv`) and API endpoints (`/api/account/cv/**`) MUST remain behind the `consumerAccountsEnabled` feature switch (`server/middleware/consumer-account-gate.ts`, `app/middleware/consumer-enabled.ts`, and `requireConsumerAccountsEnabled()` called first in every handler), MUST be served only on the UK consumer host (`www.amiunderpaid.co.uk`, with `www.amiunderpaid.com/account/cv` redirecting to `.co.uk` via existing `/account/*` edge rules), and MUST require a signed-in consumer (`app/middleware/consumer.ts` on pages; `requireConsumer(event)` + `limitConsumerByIp` + `defineConsumerHandler` on every API route).
+
+#### Scenario: CV routes return 404 when the feature switch is off
+
+- **WHEN** `consumerAccountsEnabled` is `false` and a client requests `/account/cv`, `POST /api/account/cv/upload`, `POST /api/account/cv/confirm`, or `GET /api/account/cv`
+- **THEN** the server responds with HTTP 404 and an opaque error message without reading multipart data, invoking parsers, or accessing Firestore
+
+#### Scenario: Signed-out user is redirected from /account/cv
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-out visitor opens `/account/cv`
+- **THEN** they are redirected to `/account/login?redirect=/account/cv` without rendering the upload page
+
+#### Scenario: Unauthenticated API request is rejected
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a client calls `POST /api/account/cv/upload`, `POST /api/account/cv/confirm`, or `GET /api/account/cv` without a valid Firebase Bearer ID token
+- **THEN** the server responds with HTTP 401 and an opaque error message
+
+### Requirement: Word (.docx) and PDF upload with content-based validation, size and safety caps, and immediate deletion
+
+The upload endpoint (`POST /api/account/cv/upload`) SHALL accept only Word (`.docx`) and PDF (`.pdf`) files up to 4 MB (`4,194,304` bytes, fitting safely inside Vercel's 4.5 MB function body limit). File type MUST be verified by content (PDF `%PDF-` magic bytes; `.docx` ZIP `PK\x03\x04` signature plus `word/document.xml` in the ZIP Central Directory), never by filename extension or `Content-Type` header. Before full extraction, `.docx` archives MUST pass a ZIP Central Directory safety check (at most 200 entries, at most 25 MB total uncompressed size, compression ratio at most 100:1 on entries over 10 KB, no nested archive files, and no path traversal entries), and PDFs MUST be checked for at most 10 pages with JS evaluation disabled (`isEvalSupported: false`). Extraction MUST enforce a 10-second processing timeout, reject password-protected/encrypted files, reject image-only or empty files producing fewer than 50 non-whitespace characters, and reject extracted text exceeding 150,000 characters.
+
+The uploaded file MUST exist only in ephemeral in-memory request buffers during processing and MUST NEVER be written to disk, Firebase Storage, or Firestore. Its memory buffer and parser document handles MUST be released and zeroed before the handler returns (including on errors). Every error response MUST be opaque (`CODE_STANDARDS.md` §9.3–§9.4), carrying a structured machine-readable `reason` so the UI displays a clear translated explanation.
+
+#### Scenario: File larger than 4 MB is rejected
+
+- **WHEN** a user selects or uploads a file larger than 4 MB
+- **THEN** the client rejects it before uploading (and if sent directly, the server or platform returns HTTP 413), and the UI displays the translated file-too-large message
+
+#### Scenario: Disguised or unsupported file type is rejected
+
+- **WHEN** a user uploads a legacy `.doc` file, a `.txt` file renamed to `.pdf`, or a `.zip`/`.xlsx` archive without `word/document.xml` renamed to `.docx`
+- **THEN** `POST /api/account/cv/upload` responds with HTTP 400 (`reason: 'unsupported-file-type'`) and does not invoke text extraction
+
+#### Scenario: Unsafe .docx archive (ZIP bomb) is rejected before decompression
+
+- **WHEN** a user uploads a `.docx` whose ZIP Central Directory declares more than 25 MB total uncompressed size, more than 200 entries, a compression ratio above 100:1, or a nested archive
+- **THEN** `POST /api/account/cv/upload` responds with HTTP 400 (`reason: 'unsafe-archive'`) without decompressing the archive
+
+#### Scenario: PDF over 10 pages or image-only PDF is rejected
+
+- **WHEN** a user uploads an 11-page PDF or a scanned image-only PDF with fewer than 50 extracted non-whitespace characters
+- **THEN** `POST /api/account/cv/upload` responds with HTTP 400 (`reason: 'too-many-pages'` or `reason: 'no-extractable-text'`)
+
+#### Scenario: Uploaded file is never stored
+
+- **WHEN** a valid `.docx` or `.pdf` CV is uploaded to `POST /api/account/cv/upload`
+- **THEN** no file is written to disk, Firebase Storage, or Firestore, and the raw binary buffer is zeroed and released before the response completes
+
+### Requirement: Layout-aware text extraction for Word and two-column PDFs
+
+Text extraction SHALL extract `.docx` text cleanly and SHALL extract `.pdf` text using each text item's `x`/`y` coordinates (`transform[4]` and `transform[5]`) so two-column and sidebar PDFs (such as test-pack **CV 11** Mei Lin and **CV 18** Ellie Morgan in a two-column template) are detected by vertical gutter analysis and read column by column rather than interleaved across columns, while keeping full-width top headers at the top and keeping single-column CVs with right-aligned dates intact. Internal page-break boundaries SHALL be preserved during extraction for downstream employer carry-forward and stripped from the final anonymised text.
+
+#### Scenario: Two-column PDF is read column by column without interleaving
+
+- **WHEN** a two-column PDF containing **CV 11** (Mei Lin, main experience column on the left and contact/skills/education sidebar on the right) is uploaded
+- **THEN** the extracted text reads the left column's roles and bullets continuously without interleaving sidebar items like `"Power BI"` or `"Tableau"` mid-sentence, followed by the sidebar column
+
+#### Scenario: Single-column PDF with right-aligned dates is not misclassified as two columns
+
+- **WHEN** a single-column PDF has job titles aligned left and dates aligned right on role lines, with full-width bullet descriptions below
+- **THEN** each role title stays paired with its date on the same line rather than splitting dates into a separate column
+
+### Requirement: Deterministic personal-details stripping, top-of-CV name proposal and common-word guard
+
+Personal-details stripping SHALL deterministically remove:
+
+- email addresses;
+- UK and international phone numbers;
+- full UK postcodes (e.g. **CV 1** `LS6 2AB`, **CV 2** `M14 5RT`, **CV 4** `B23 6QP`) and contact-line outward postcodes (e.g. **CV 3** `BS5`, **CV 5** `BN1`, **CV 8** `SE15`) without stripping technical standards such as `BS 7671` (**CV 3**);
+- street addresses (e.g. **CV 4** `12 Fernhill Road`);
+- whole URLs and links, including links with no `https://` protocol and bare personal domains (e.g. **CV 2** `linkedin.com/in/priyashah-fake`, **CV 5** `github.com/tomfletcher-fake`, **CV 15** `arjunpatel-fake.dev`, **CV 18** `behance.net/elliemorgan-fake`) without stripping technology names such as `Node.js` (**CV 5**).
+
+From the top of the CV, the system SHALL propose the candidate's real name after removing:
+
+- anything after a gap of three or more spaces (e.g. **CV 11** `MEI LIN    CONTACT` → `MEI LIN`);
+- anything after a title separator with spaces around it (`-`, `—`, `–`, `|`, `•`, `·`), preserving hyphenated names such as `Anne-Marie` (e.g. **CV 5** `Tom Fletcher - Junior Web Developer` → `Tom Fletcher`; **CV 18** `Ellie Morgan — Graphic Designer` → `Ellie Morgan`);
+- trailing post-nominal credentials (e.g. **CV 7** `Daniel Hughes BSc PGCE QTS` → `Daniel Hughes`; **CV 8** `Grace Mensah RN` → `Grace Mensah`; **CV 10** `RICHARD ALLEN MCIOB` → `RICHARD ALLEN`; **CV 16** `Elizabeth Ward ACA` → `Elizabeth Ward`).
+
+The UI SHALL display the proposed name for user confirmation or correction (`"We found '<name>' at the top of your CV. We'll replace it with your display name"`). On confirmation, the server SHALL replace the full name first and then individual name parts as whole words only with the fixed token `[Candidate]` (never the user's display name), guarded by a common-word list so common words such as `Ward` (**CV 16**), `Mark` (**CV 19**), `Black` (**CV 10** `CSCS Black Card`), `Grace` (**CV 8**), `Turner` (**CV 14**), and `Parker` (**CV 9**) are never stripped out of ordinary phrases (e.g. `"surgical ward"` or `"CSCS Black Card"`).
+
+#### Scenario: Post-nominals, spaced separators and sidebar headings are trimmed before name proposal
+
+- **WHEN** **CV 5**, **CV 7**, **CV 8**, **CV 10**, **CV 11**, **CV 16**, or **CV 18** is uploaded
+- **THEN** the proposed name is `"Tom Fletcher"`, `"Daniel Hughes"`, `"Grace Mensah"`, `"RICHARD ALLEN"`, `"MEI LIN"`, `"Elizabeth Ward"`, and `"Ellie Morgan"` respectively, and qualifications (`BSc`, `PGCE`, `QTS`, `RN`, `MCIOB`, `ACA`) and job titles remain intact in the CV text
+
+#### Scenario: Hyphenated first name stays whole
+
+- **WHEN** a CV header reads `Anne-Marie Clarke - Senior Analyst`
+- **THEN** the proposed name is `"Anne-Marie Clarke"`
+
+#### Scenario: Common-word guard protects ordinary CV words
+
+- **WHEN** a CV for `Elizabeth Ward ACA` mentions `"surgical ward"` or a CV for `Liam Black` mentions `"CSCS Black Card"`
+- **THEN** `"Elizabeth Ward"` and `"Elizabeth"` are replaced with `[Candidate]`, while `"surgical ward"` and `"CSCS Black Card"` remain untouched
+
+#### Scenario: Links without protocol are stripped while Node.js is preserved
+
+- **WHEN** **CV 2**, **CV 5**, **CV 15**, or **CV 18** is stripped
+- **THEN** `linkedin.com/in/priyashah-fake`, `github.com/tomfletcher-fake`, `arjunpatel-fake.dev`, and `behance.net/elliemorgan-fake` are removed, while `Node.js` in **CV 5** remains intact
+
+### Requirement: Three-way employer-name choice with page-break carry and reversible placeholders
+
+Alongside the name check, the user SHALL choose one of three employer-name options before confirming:
+
+- **Keep them:** employer names remain as written in the anonymised text, and the option text states that employer names go to the AI as written;
+- **Remove them myself:** the user edits the contact-and-name-stripped text directly before confirming;
+- **Remove them for me:** deterministic rules detect employer names (deduplicating repeated employers across internal promotions and carrying an employer forward across a page break when a following role heading has no employer of its own), replace every occurrence with numbered placeholders (`Employer 1`, `Employer 2`, …), and produce a reversible placeholder-to-employer mapping plus a restore helper for 2b; the option text states that rules can miss prose-only roles or one-line career summaries.
+
+#### Scenario: Repeated employer across internal promotions receives one placeholder
+
+- **WHEN** **CV 16** (two roles at `Thamesford Manufacturing Ltd`) is confirmed with `remove_for_me`
+- **THEN** both occurrences of `Thamesford Manufacturing Ltd` are replaced with the same placeholder (e.g. `Employer 1`), the mapping records `{ "Employer 1": "Thamesford Manufacturing Ltd" }`, and calling the restore helper swaps `Employer 1` back to `Thamesford Manufacturing Ltd`
+
+#### Scenario: Employer carries across a page break
+
+- **WHEN** page 1 ends with a role under `Oakview Care Home` and page 2 starts with a subsequent role heading containing only a title and dates (no employer name)
+- **THEN** employer extraction attributes that continuation role to `Oakview Care Home` rather than losing its employer
+
+#### Scenario: User chooses "Remove them myself"
+
+- **WHEN** the user selects `remove_myself`, manually replaces an employer name in the editable review box, and confirms
+- **THEN** the server re-runs PII and `[Candidate]` name stripping on the edited text, stores no employer mapping (`{}`), and returns the user's edited anonymised text
+
+### Requirement: Agreed user notice, checkboxes and server-only staging under consumer_accounts
+
+The CV upload screen SHALL display the exact agreed notice above the upload button (`"We remove your personal details before an AI reads your CV, and delete the file straight after."` with a `"How this works"` explainer link), the optional pay-data checkbox (`"Add my anonymised data to help others check their pay."`, unticked by default, visually separate, labelled `"Optional"`, syncing to `consumer_accounts/{uid}.payDataConsent`), and — subject to Josh's confirmation of Question 2 — the required AI-consent checkbox (`"I agree to an AI reading my anonymised CV."`). All user-visible text MUST come from i18n files (`en-GB` and `en-US`), with any non-agreed personal-data/AI copy marked as `[JOSH_WORDING: …]` placeholders.
+
+Any anonymised text and employer-name mapping stored on confirmation (under Josh's recommended Question 1 Option A) MUST live exclusively under `consumer_accounts/{uid}/cv_uploads/current` (never `users` or `api_accounts`), MUST be inaccessible from the client Firestore SDK (`allow read, write: if false`), MUST carry a 24-hour expiry (`expiresAt`), and MUST be permanently deleted when the user deletes their account (`DELETE /api/account` via `recursiveDelete`). No raw uploaded file, real name, or contact details SHALL be persisted.
+
+#### Scenario: Staging draft is removed on account deletion
+
+- **WHEN** a user confirms a CV upload (creating `consumer_accounts/{uid}/cv_uploads/current`) and then deletes their account via `DELETE /api/account`
+- **THEN** `consumer_accounts/{uid}/cv_uploads/current` is deleted along with `consumer_accounts/{uid}`
+
+#### Scenario: Agreed notice and checkboxes render with exact copy
+
+- **WHEN** a signed-in UK user opens `/account/cv` with `consumerAccountsEnabled` enabled
+- **THEN** the exact agreed notice above the upload button and the visually separate optional pay-data checkbox (unticked by default when not previously opted in) are displayed
