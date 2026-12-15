@@ -61,7 +61,7 @@
 
 ## 8. Playwright E2E Tests (Mocked Only, Decline Consent — CODE_STANDARDS §10)
 
-- [ ] 8.1 Create `e2e/cv-upload.spec.ts` with all external endpoints mocked (abort Google Analytics, Google Tag Manager, Firestore, Algolia, and unmocked Firebase endpoints; answer any cookie banner with **Decline**; mock Firebase Auth REST, `/api/__session`, `/api/account`, and `/api/account/cv/**`). Generate synthetic `.docx`/`.pdf` upload buffers directly from the **fake CVs** in `docs/user-login-feature/cv-model-test-pack.md` (never any real CV; `docs/user-login-feature/private/` stays untouched and gitignored). Cover:
+- [x] 8.1 Create `e2e/cv-upload.spec.ts` with all external endpoints mocked (abort Google Analytics, Google Tag Manager, Firestore, Algolia, and unmocked Firebase endpoints; answer any cookie banner with **Decline**; mock Firebase Auth REST, `/api/__session`, `/api/account`, and `/api/account/cv/**`). Generate synthetic `.docx`/`.pdf` upload buffers directly from the **fake CVs** in `docs/user-login-feature/cv-model-test-pack.md` (never any real CV; `docs/user-login-feature/private/` stays untouched and gitignored). Cover:
   - Signed-out visit to `/account/cv` redirects to `/account/login?redirect=/account/cv`;
   - Agreed notice, `"How this works"` modal, required AI checkbox (Confirm disabled until ticked), and visually separate unticked optional pay-data checkbox;
   - Upload → name check & correction → all three employer modes (`keep`, `remove_myself`, `remove_for_me`) → anonymised preview showing `[Candidate]` and `Employer 1`;
