@@ -115,13 +115,20 @@ const isRoleHeading = (line: string): boolean => isRole(line) && !HAS_YEAR.test(
 
 type Section = 'experience' | 'other' | 'none';
 
+/**
+ * A section heading, or null. A bullet, a sentence or a job title is never one, so a role like
+ * `Project Manager` or a bullet like `- Staff training` can't end the Experience section early.
+ */
 const headingOf = (line: string): Section | null => {
   const text = line.trim();
   if (
     !text ||
+    /^[-*•·–]/.test(text) ||
+    /[.;:!?]$/.test(text) ||
     /\d/.test(text) ||
     /[,|•]/.test(text) ||
-    text.split(/\s+/).length > MAX_HEADING_WORDS
+    text.split(/\s+/).length > MAX_HEADING_WORDS ||
+    isRole(text)
   ) {
     return null;
   }

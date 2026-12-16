@@ -82,6 +82,49 @@ describe('detectEmployers on the test pack', () => {
   });
 });
 
+describe('section headings', () => {
+  // role titles and bullets that share a word with a non-experience heading (projects, training,
+  // learning, tools, summary) must not end the Experience section
+  const CV = [
+    'Experience',
+    'Project Manager',
+    'Riverside Housing Trust',
+    '2019 - present',
+    '- Staff training',
+    '- Built internal admin tools',
+    '- Wrote the summary.',
+    'Learning Support Assistant',
+    'Oakview Primary School',
+    '2016 - 2019',
+    'Training Coordinator',
+    'Northwind Digital',
+    '2014 - 2016',
+    '',
+    'Skills',
+    'Riverside Housing Trust volunteer days'
+  ].join('\n');
+
+  it('keeps reading Experience past roles and bullets that look like other headings', () => {
+    expect(detectEmployers(CV).employers).toEqual([
+      'Riverside Housing Trust',
+      'Oakview Primary School',
+      'Northwind Digital'
+    ]);
+  });
+
+  it('still ends Experience at a real heading', () => {
+    const text = [
+      'Experience',
+      'Marketing Analyst, Northwind Digital',
+      '2019 - 2021',
+      'Education',
+      'Support Assistant, Riverside Housing Trust',
+      '2016 - 2019'
+    ];
+    expect(detectEmployers(text.join('\n')).employers).toEqual(['Northwind Digital']);
+  });
+});
+
 describe('page breaks', () => {
   const PAGED = [
     'Experience',
