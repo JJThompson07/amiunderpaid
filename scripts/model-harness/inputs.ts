@@ -31,8 +31,30 @@ export type AdvertInput = { id: string; letter: string; text: string };
 
 export const cvId = (number: number): string => `cv${String(number).padStart(2, '0')}`;
 
-export const CV20_PDF = join(PRIVATE_DIR, 'cv-20.pdf');
-export const CV20_EMPLOYERS = join(PRIVATE_DIR, 'cv-20-employers.json');
+export type PrivateCv = {
+  number: number;
+  /** The upload, in the gitignored private folder. */
+  file: string;
+  employerMode: EmployerMode;
+  /** A swap list: the CV goes in as "remove them myself" would leave it. */
+  swaps?: string;
+  /** The CV has no name on it, so 2a has none to replace. */
+  noName?: boolean;
+};
+
+/**
+ * Real CVs kept in the gitignored private folder, each with its key in `cv-<number>-key.json`.
+ * Without a swap list a CV uses 2a's own employer choice, as a user would.
+ */
+export const PRIVATE_CVS: PrivateCv[] = [
+  // Josh's CV: 2a's rules miss its employer-heading layout (user-login BACKLOG), so a list does it
+  { number: 20, file: 'cv-20.pdf', employerMode: 'remove_myself', swaps: 'cv-20-employers.json' },
+  // StandOut CV's Sales Administrator example, typed out from its two page images
+  { number: 21, file: 'cv-21.pdf', employerMode: 'remove_for_me' },
+  // A senior data analyst's CV, pasted as text with no name or contact details. Kept employers:
+  // "remove them for me" takes "Outline" for one here (user-login BACKLOG)
+  { number: 22, file: 'cv-22.docx', employerMode: 'keep', noName: true }
+];
 
 /** Real name → placeholder. */
 export type EmployerSwaps = Record<string, string>;
@@ -66,13 +88,17 @@ const fileFor = async (number: number, text: string): Promise<Buffer> => {
   return buildDocx(text);
 };
 
+/** `named: false` is a CV with no name on it, where the user would turn down 2a's proposal. */
 export const anonymise = async (
   file: Buffer,
-  employerMode: EmployerMode
+  employerMode: EmployerMode,
+  { named: hasName = true }: { named?: boolean } = {}
 ): Promise<{ text: string; kind: 'docx' | 'pdf'; name: string | null }> => {
   const { text, kind } = await readCvFile(file);
-  const name = proposeCandidateName(text);
-  const named = replaceCandidateName(stripContactDetails(text), name);
+  const name = hasName ? proposeCandidateName(text) : null;
+  const named = hasName
+    ? replaceCandidateName(stripContactDetails(text), name)
+    : stripContactDetails(text);
   return { text: applyEmployerChoice(named, employerMode).anonymisedText, kind, name };
 };
 
@@ -82,20 +108,29 @@ export const buildCvInputs = async (root = process.cwd()): Promise<CvInput[]> =>
     const { text, kind, name } = await anonymise(await fileFor(number, raw), 'keep');
     inputs.push({ id: cvId(number), number, text, file: kind, employerMode: 'keep', name });
   }
-  const cv20 = join(root, CV20_PDF);
-  if (existsSync(cv20)) {
-    // A real CV: its employers become placeholders, as its answer key expects. 2a's rules miss
-    // this layout (user-login BACKLOG), so a gitignored list does it, as "remove them myself" would.
-    const { text, kind, name } = await anonymise(readFileSync(cv20), 'keep');
-    const swaps = JSON.parse(readFileSync(join(root, CV20_EMPLOYERS), 'utf8')) as EmployerSwaps;
-    inputs.push({
-      id: cvId(20),
-      number: 20,
-      text: swapEmployers(text, swaps),
-      file: kind,
-      employerMode: 'remove_myself',
-      name
-    });
+  for (const { number, file: upload, employerMode, swaps, noName } of PRIVATE_CVS) {
+    const path = join(root, PRIVATE_DIR, upload);
+    if (!existsSync(path)) {
+      continue;
+    }
+    const file = readFileSync(path);
+    if (swaps) {
+      const { text, kind, name } = await anonymise(file, 'keep');
+      const list = JSON.parse(
+        readFileSync(join(root, PRIVATE_DIR, swaps), 'utf8')
+      ) as EmployerSwaps;
+      inputs.push({
+        id: cvId(number),
+        number,
+        text: swapEmployers(text, list),
+        file: kind,
+        employerMode,
+        name
+      });
+    } else {
+      const { text, kind, name } = await anonymise(file, employerMode, { named: !noName });
+      inputs.push({ id: cvId(number), number, text, file: kind, employerMode, name });
+    }
   }
   return inputs.sort((a, b) => a.number - b.number);
 };

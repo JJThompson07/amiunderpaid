@@ -3,10 +3,18 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ADVERT_KEYS, CV_KEYS, PAIRING_KEYS } from '../answerKeys';
-import { moveSectionsToSide, splitColumns } from '../documents';
-import { buildAdvertInputs, buildCvInputs, swapEmployers } from '../inputs';
+import { buildPdf, moveSectionsToSide, splitColumns } from '../documents';
+import { anonymise, buildAdvertInputs, buildCvInputs, swapEmployers } from '../inputs';
 import { parseAdverts, parseCvs, readPack } from '../pack';
-import { buildRequests, costOf, customIdOf, MODELS, pairingId, parseCustomId } from '../plan';
+import {
+  buildRequests,
+  costOf,
+  customIdOf,
+  MODELS,
+  pairingId,
+  parseCustomId,
+  requestsForCvs
+} from '../plan';
 import { renderReport, scoreAll, summarise } from '../report';
 import type { ResultRecord } from '../report';
 import { ADVERT_SCHEMA, CV_SCHEMA, MATCH_SCHEMA } from '../schemas';
@@ -388,6 +396,20 @@ describe('experienceYears and bandFor', () => {
 });
 
 describe('documents', () => {
+  it('builds a one-column PDF with its page breaks, and a CV with no name keeps its first line', async () => {
+    // 2a refuses a file with too little text, so each page carries a real-looking paragraph
+    const filler = 'Built weekly sales dashboards and reports for regional managers. '.repeat(4);
+    const pdf = await buildPdf([
+      ['Professional Profile', 'Analyst', filler],
+      ['Education', 'BSc Maths', filler]
+    ]);
+    const { text, kind, name } = await anonymise(pdf, 'keep', { named: false });
+    expect(kind).toBe('pdf');
+    expect(name).toBeNull();
+    expect(text).toMatch(/^Professional Profile/);
+    expect(text.indexOf('Education')).toBeGreaterThan(text.indexOf('Analyst'));
+  });
+
   it("splits CV 11's two text columns into a main column and a sidebar", () => {
     const { main, side } = splitColumns(parseCvs(PACK).get(11)!);
     expect(main).toContain('Riverside Energy');
@@ -484,6 +506,12 @@ describe('plan', () => {
       format: { type: 'json_schema', schema: CV_SCHEMA }
     });
     expect(cvRequests[0]!.params).not.toHaveProperty('temperature');
+  });
+
+  it('limits a submit to one CV: its read and its matches, nothing else', () => {
+    const only = requestsForCvs(requests, [2]);
+    expect(new Set(only.map((request) => request.inputId))).toEqual(new Set(['cv02', 'm-cv02-A']));
+    expect(requestsForCvs(requests, [20])).toEqual([]);
   });
 
   it('sends the match step the full requirement list with ids', () => {

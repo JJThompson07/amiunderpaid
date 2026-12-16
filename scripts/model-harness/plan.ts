@@ -54,6 +54,14 @@ export type HarnessRequest = {
 export const pairingId = (pairing: { cv: number; advert: string }): string =>
   `m-cv${String(pairing.cv).padStart(2, '0')}-${pairing.advert}`;
 
+/** Only the CV reads and matches of the given CVs, to add a new CV without rerunning the rest. */
+export const requestsForCvs = (requests: HarnessRequest[], numbers: number[]): HarnessRequest[] => {
+  const ids = numbers.map((number) => `cv${String(number).padStart(2, '0')}`);
+  return requests.filter((request) =>
+    ids.some((id) => request.inputId === id || request.inputId.startsWith(`m-${id}-`))
+  );
+};
+
 /** Batch custom ids allow letters, digits, `_` and `-`, up to 64 characters. */
 export const customIdOf = (model: ModelKey, inputId: string, run: number): string =>
   `${model}__${inputId}__r${run}`;

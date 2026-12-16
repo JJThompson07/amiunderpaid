@@ -101,6 +101,21 @@ const drawColumn = (
   }
 };
 
+const FULL = { x: PAGE.margin, width: PAGE.width - 2 * PAGE.margin };
+
+/**
+ * A one-column PDF with the page breaks where the original has them, e.g. a real CV typed out from
+ * images. A page that overflows carries on onto the next.
+ */
+export const buildPdf = async (pages: string[][]): Promise<Buffer> => {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (const lines of pages) {
+    drawColumn(pdf, [pdf.addPage([PAGE.width, PAGE.height])], lines, font, FULL);
+  }
+  return Buffer.from(await pdf.save());
+};
+
 export const buildTwoColumnPdf = async ({ main, side }: Columns): Promise<Buffer> => {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);

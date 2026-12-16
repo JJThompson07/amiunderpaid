@@ -723,5 +723,5 @@ export const PAIRING_KEYS: PairingKey[] = [
   }
 ];
 
-/** CV 20's key, kept in the private folder: the CV entry and its six pairings. */
+/** A private CV's key, kept in the private folder: the CV entry and its pairings. */
 export type PrivateKey = { cv: CvKey; pairings: PairingKey[] };

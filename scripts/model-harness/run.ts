@@ -5,13 +5,13 @@
  *   pnpm tsx scripts/model-harness/run.ts prepare   build the anonymised inputs, count tokens, estimate cost (free)
  *   pnpm tsx scripts/model-harness/run.ts smoke     one live CV read, advert and match per model, timed (a few cents)
  *   pnpm tsx scripts/model-harness/run.ts submit    send every request as one batch (the billed run)
- *     add --steps match to rerun one step; collect merges it over the earlier results
+ *     add --steps match to rerun one step, or --cvs 21 to add one CV; collect merges it over the earlier results
  *   pnpm tsx scripts/model-harness/run.ts collect   fetch the batch's results once it has ended
  *   pnpm tsx scripts/model-harness/run.ts report    score the results and write report.md
  *
  * Add `--models haiku,sonnet` to limit the models. Auth is the `ant auth login` profile, which the
  * SDK's zero-argument client picks up. Everything written goes to results/, which is gitignored:
- * it holds CV 20's anonymised text and results.
+ * it holds the private CVs' anonymised text and results.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,10 +19,18 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { Message } from '@anthropic-ai/sdk/resources/messages/messages';
 import { ADVERT_KEYS, CV_KEYS, PAIRING_KEYS } from './answerKeys';
 import type { PrivateKey } from './answerKeys';
-import { buildAdvertInputs, buildCvInputs } from './inputs';
+import { buildAdvertInputs, buildCvInputs, PRIVATE_CVS } from './inputs';
 import { PRIVATE_DIR } from './pack';
 import type { HarnessRequest, ModelKey, Usage } from './plan';
-import { buildRequests, costOf, MODEL_KEYS, MODELS, parseCustomId, RUNS } from './plan';
+import {
+  buildRequests,
+  costOf,
+  MODEL_KEYS,
+  MODELS,
+  parseCustomId,
+  requestsForCvs,
+  RUNS
+} from './plan';
 import type { Keys, ResultRecord } from './report';
 import { renderReport, scoreAll } from './report';
 import type { StepKind } from './types';
@@ -34,14 +42,15 @@ const SMOKE_INPUTS = ['cv01', 'adA', 'm-cv02-A'];
 const OUTPUT_GUESS = { cv: 2500, advert: 1000, match: 2000 };
 
 const loadKeys = (): Keys => {
-  const privateKey = join(process.cwd(), PRIVATE_DIR, 'cv-20-key.json');
-  const extra = existsSync(privateKey)
-    ? (JSON.parse(readFileSync(privateKey, 'utf8')) as PrivateKey)
-    : null;
+  const extras = PRIVATE_CVS.map(({ number }) =>
+    join(process.cwd(), PRIVATE_DIR, `cv-${String(number)}-key.json`)
+  )
+    .filter((path) => existsSync(path))
+    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as PrivateKey);
   return {
-    cvs: extra ? [...CV_KEYS, extra.cv] : CV_KEYS,
+    cvs: [...CV_KEYS, ...extras.map((extra) => extra.cv)],
     adverts: ADVERT_KEYS,
-    pairings: extra ? [...PAIRING_KEYS, ...extra.pairings] : PAIRING_KEYS
+    pairings: [...PAIRING_KEYS, ...extras.flatMap((extra) => extra.pairings)]
   };
 };
 
@@ -95,7 +104,8 @@ const prepare = async (models: ModelKey[]): Promise<HarnessRequest[]> => {
     const leftover = cv.name
       ?.split(/\s+/)
       .find((part) => part.length > 2 && new RegExp(`\\b${part}\\b`, 'i').test(cv.text));
-    if (!cv.name || leftover) {
+    const named = !PRIVATE_CVS.find((entry) => entry.number === cv.number)?.noName;
+    if ((named && !cv.name) || leftover) {
       throw new Error(`${cv.id}: the candidate's name was not fully replaced`);
     }
   }
@@ -109,7 +119,12 @@ const prepare = async (models: ModelKey[]): Promise<HarnessRequest[]> => {
   });
   writeFileSync(file('requests.json'), JSON.stringify(requests, null, 2));
   console.log(
-    `${cvs.length} CVs (CV 20 ${cvs.some((cv) => cv.number === 20) ? 'included' : 'missing'}), ${adverts.length} adverts, ${keys.pairings.length} pairings, ${requests.length} requests.`
+    `${cvs.length} CVs (private: ${
+      cvs
+        .filter((cv) => cv.number >= 20)
+        .map((cv) => cv.number)
+        .join(', ') || 'none'
+    }), ${adverts.length} adverts, ${keys.pairings.length} pairings, ${requests.length} requests.`
   );
   console.log(`Inputs written to ${file('inputs')} for checking.`);
   return requests;
@@ -210,6 +225,19 @@ const stepsArg = (): StepKind[] => {
   return chosen;
 };
 
+/** `--cvs 21` limits a submit to those CVs' reads and matches. */
+const cvsArg = (): number[] | null => {
+  const index = process.argv.indexOf('--cvs');
+  if (index < 0) {
+    return null;
+  }
+  const chosen = (process.argv[index + 1] ?? '').split(',').map(Number);
+  if (chosen.some((number) => !Number.isInteger(number) || number < 1)) {
+    throw new Error('--cvs takes CV numbers, e.g. --cvs 21.');
+  }
+  return chosen;
+};
+
 const submit = async (models: ModelKey[], steps: StepKind[]): Promise<void> => {
   const batches = readBatches();
   if (batches.some((batch) => !batch.collected) && !process.argv.includes('--force')) {
@@ -217,7 +245,11 @@ const submit = async (models: ModelKey[], steps: StepKind[]): Promise<void> => {
       'A batch has not been collected yet. Run "collect", or pass --force to send another.'
     );
   }
-  const requests = (await prepare(models)).filter((request) => steps.includes(request.kind));
+  const cvs = cvsArg();
+  const prepared = await prepare(models);
+  const requests = (cvs ? requestsForCvs(prepared, cvs) : prepared).filter((request) =>
+    steps.includes(request.kind)
+  );
   const batch = await new Anthropic().messages.batches.create({
     requests: requests.map((request) => ({ custom_id: request.customId, params: request.params }))
   });
@@ -327,7 +359,7 @@ const main = async (): Promise<void> => {
     report();
   } else {
     console.log(
-      'Usage: pnpm tsx scripts/model-harness/run.ts <prepare|smoke|submit|collect|report> [--models haiku,sonnet,opus,fable] [--steps cv,advert,match]'
+      'Usage: pnpm tsx scripts/model-harness/run.ts <prepare|smoke|submit|collect|report> [--models haiku,sonnet,opus,fable] [--steps cv,advert,match] [--cvs 21]'
     );
     process.exitCode = 1;
   }
