@@ -22,6 +22,7 @@
           accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           class="block w-full text-sm text-slate-700 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:font-bold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
           data-testid="cv-file-input"
+          :disabled="busy"
           @change="chooseFile" />
         <span class="block mt-1 text-xs text-slate-500">{{ $t('account.cv.file.hint') }}</span>
       </label>

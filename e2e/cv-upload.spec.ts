@@ -298,6 +298,22 @@ test('keep employers, and remove them myself by editing the text', async ({ page
   });
 });
 
+test('a different file cannot be chosen while one is uploading', async ({ page }) => {
+  const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+  await mockAll(page, {
+    upload: async (route) => {
+      await held;
+      await route.fulfill({ json: PREVIEW });
+    }
+  });
+  await signInTo(page, '/account/cv');
+  await chooseCvAndConsent(page);
+  await page.getByTestId('cv-upload-submit').click();
+  await expect(page.getByTestId('cv-file-input')).toBeDisabled();
+  release(undefined);
+  await expect(page.getByTestId('cv-name-check')).toBeVisible();
+});
+
 test('a file over 4 MB is refused before it is sent', async ({ page }) => {
   const calls = await mockAll(page);
   await signInTo(page, '/account/cv');
