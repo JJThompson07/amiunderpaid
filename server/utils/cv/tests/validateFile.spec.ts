@@ -161,6 +161,16 @@ describe('inspectDocxArchive', () => {
     expect(reasonOf(() => inspectDocxArchive(padded))).toBe('unsafe-archive');
   });
 
+  // 0xFFFF in any count field puts that reader into ZIP64 mode, where it reads a second, unchecked
+  // directory, so the per-disk count must match the total
+  it('refuses a per-disk entry count that differs from the total, like the ZIP64 marker', () => {
+    for (const perDisk of [0xffff, 2]) {
+      const zip = buildZip([DOCUMENT]);
+      zip.writeUInt16LE(perDisk, zip.length - 22 + 8);
+      expect(reasonOf(() => inspectDocxArchive(zip))).toBe('unsafe-archive');
+    }
+  });
+
   it('reports an encrypted entry as password protected', () => {
     expect(reasonOf(() => inspectDocxArchive(buildZip([{ ...DOCUMENT, flags: 1 }])))).toBe(
       'password-protected'

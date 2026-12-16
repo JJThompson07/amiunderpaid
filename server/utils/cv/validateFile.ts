@@ -61,12 +61,16 @@ export const inspectDocxArchive = (buffer: Buffer): void => {
   const eocd = findEndOfCentralDirectory(buffer);
   const disk = buffer.readUInt16LE(eocd + 4);
   const directoryDisk = buffer.readUInt16LE(eocd + 6);
+  const entriesOnDisk = buffer.readUInt16LE(eocd + 8);
   const entries = buffer.readUInt16LE(eocd + 10);
   const directorySize = buffer.readUInt32LE(eocd + 12);
   const directoryOffset = buffer.readUInt32LE(eocd + 16);
   if (
     disk !== 0 ||
     directoryDisk !== 0 ||
+    // the ZIP64 marker in any of these fields makes mammoth's zip reader look for a second
+    // directory elsewhere; with the per-disk count tied to the total, no field can hold it
+    entriesOnDisk !== entries ||
     entries === ZIP64_U16 ||
     directorySize === ZIP64_U32 ||
     directoryOffset === ZIP64_U32 ||
