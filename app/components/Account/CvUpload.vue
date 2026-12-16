@@ -163,7 +163,8 @@
         </AmIButton>
         <button
           type="button"
-          class="px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100"
+          class="px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+          :disabled="busy"
           data-testid="cv-back"
           @click="startOver">
           {{ $t('account.cv.back') }}
