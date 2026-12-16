@@ -56,6 +56,22 @@ describe('readCvFile failures', () => {
     expect(await reasonOf(readCvFile(PDF()))).toBe('400 corrupt-file');
   });
 
+  it('reports a PDF that opens but has a damaged page as corrupt', async () => {
+    getDocument.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({
+          view: [0, 0, 595, 842],
+          getTextContent: async (): Promise<never> => Promise.reject(new Error('bad stream')),
+          cleanup: vi.fn()
+        })
+      }),
+      destroy
+    });
+    expect(await reasonOf(readCvFile(PDF()))).toBe('400 corrupt-file');
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
   it('reads a page whose items carry no height from their transform', async () => {
     const text = 'Senior software engineer with ten years building payment systems at scale';
     const page = {

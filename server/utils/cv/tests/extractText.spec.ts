@@ -133,6 +133,24 @@ describe('readCvFile on real files', () => {
     expect(await reasonOf(readCvFile(await docx(long)))).toBe('text-too-long');
   });
 
+  it('refuses a Word file whose compressed document is damaged, though its zip index is fine', async () => {
+    const buffer = await docx(CV16);
+    // find word/document.xml's local header (30 fixed bytes, then the name and the extra field)
+    const LOCAL_HEADER = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+    const name = Buffer.from('word/document.xml');
+    let offset = buffer.indexOf(LOCAL_HEADER);
+    while (!buffer.subarray(offset + 30, offset + 30 + name.length).equals(name)) {
+      offset = buffer.indexOf(LOCAL_HEADER, offset + 4);
+    }
+    const dataStart =
+      offset + 30 + buffer.readUInt16LE(offset + 26) + buffer.readUInt16LE(offset + 28);
+    buffer.fill(0xff, dataStart, dataStart + 40);
+    await expect(readCvFile(buffer)).rejects.toMatchObject({
+      statusCode: 400,
+      data: { reason: 'corrupt-file' }
+    });
+  });
+
   it('refuses a file that is neither a PDF nor a Word file before parsing', async () => {
     expect(await reasonOf(readCvFile(Buffer.from('{\\rtf1 hello}')))).toBe('unsupported-file-type');
   });

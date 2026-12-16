@@ -42,8 +42,14 @@ const tidy = (text: string): string =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
+// The zip check reads only the archive's index, so a damaged compressed part still reaches mammoth
 const extractDocx = async (buffer: Buffer): Promise<CvText> => {
-  const result = await mammoth.extractRawText({ buffer });
+  let result;
+  try {
+    result = await mammoth.extractRawText({ buffer });
+  } catch {
+    throw cvError('corrupt-file');
+  }
   return { text: tidy(result.value), pageCount: null };
 };
 
@@ -77,9 +83,16 @@ const extractPdf = async (
   }
   const pages: string[] = [];
   for (let number = 1; number <= pdf.numPages; number++) {
-    const page = await pdf.getPage(number);
+    let page;
+    let content;
+    try {
+      // a PDF can open cleanly and still have a damaged page
+      page = await pdf.getPage(number);
+      content = await page.getTextContent();
+    } catch {
+      throw cvError('corrupt-file');
+    }
     const [x0, y0, x1, y1] = page.view as [number, number, number, number];
-    const content = await page.getTextContent();
     const items: PositionedText[] = content.items.filter(isTextItem).map((item) => ({
       str: item.str,
       x: Number(item.transform[4]) - x0,
