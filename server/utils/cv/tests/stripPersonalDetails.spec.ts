@@ -1,4 +1,4 @@
-// cspell:ignore ACCA arjunpatel behance CSCS elliemorgan Hons janedoe Mensah Okoro PGCE priyashah SMSTS tomfletcher
+// cspell:ignore Minh ACCA arjunpatel behance CSCS elliemorgan Hons janedoe Mensah Okoro PGCE priyashah SMSTS tomfletcher
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
