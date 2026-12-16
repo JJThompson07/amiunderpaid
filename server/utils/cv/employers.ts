@@ -197,12 +197,10 @@ export const detectEmployers = (text: string): EmployerDetection => {
         ?.trim() ?? '';
     const datedHere = HAS_YEAR.test(line);
     const nextIsDateOnly = next !== '' && segmentsOf(next).length === 0 && HAS_YEAR.test(next);
-    const before = found.size;
-
-    for (const name of employersAfterAt(line)) {
-      record(name);
-    }
-    if (found.size === before && (datedHere || nextIsDateOnly)) {
+    // whether this line named an employer, even one already found (a promotion at the same place)
+    const namedAt = employersAfterAt(line);
+    namedAt.forEach(record);
+    if (namedAt.length === 0 && (datedHere || nextIsDateOnly)) {
       const onLine = employerOnRoleLine(line);
       const segments = segmentsOf(line);
       if (onLine) {
@@ -219,7 +217,7 @@ export const detectEmployers = (text: string): EmployerDetection => {
         carried.push({ line: index, employer: lastEmployer });
       }
     } else if (
-      found.size === before &&
+      namedAt.length === 0 &&
       segmentsOf(line).length === 1 &&
       !isRole(line) &&
       isRoleHeading(previous) &&

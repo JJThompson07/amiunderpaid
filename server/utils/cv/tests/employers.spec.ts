@@ -157,6 +157,19 @@ describe('page breaks', () => {
     const text = `Experience\nChef, Grill One, 2019 - 2020\n${CV_PAGE_BREAK}\nCook, Grill Two, 2017 - 2019`;
     expect(detectEmployers(text).carried).toEqual([]);
   });
+
+  it('does not carry when the role after the break names an employer already found', () => {
+    const text = [
+      'Experience',
+      'HR Advisor, Northwind Bank, 2023 - present',
+      CV_PAGE_BREAK,
+      'HR Assistant at Northwind Bank, 2020 - 2023'
+    ].join('\n');
+    expect(detectEmployers(text)).toEqual({ employers: ['Northwind Bank'], carried: [] });
+    expect(applyEmployerChoice(text, 'remove_for_me').anonymisedText).toBe(
+      'Experience\nHR Advisor, Employer 1, 2023 - present\n\nHR Assistant at Employer 1, 2020 - 2023'
+    );
+  });
 });
 
 describe('applyEmployerChoice', () => {
