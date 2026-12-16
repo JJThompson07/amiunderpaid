@@ -181,12 +181,16 @@ export const detectEmployers = (text: string): EmployerDetection => {
       return;
     }
     const heading = headingOf(line);
+    // only the first line of a page in the same section carries: a heading or a line from another
+    // section ends it, since a wrong employer is worse than none
     if (heading) {
       section = heading;
+      afterPageBreak = false;
       previous = line;
       return;
     }
     if (section !== 'experience') {
+      afterPageBreak = false;
       previous = line;
       return;
     }

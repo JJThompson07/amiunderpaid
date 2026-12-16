@@ -170,6 +170,30 @@ describe('page breaks', () => {
       'Experience\nHR Advisor, Employer 1, 2023 - present\n\nHR Assistant at Employer 1, 2020 - 2023'
     );
   });
+
+  it('does not carry into a new section that starts the next page', () => {
+    const text = [
+      'Experience',
+      'Care Assistant - Oakview Care Home - 2021 to date',
+      CV_PAGE_BREAK,
+      'Volunteering',
+      'Volunteer Coordinator - 2019 to 2021'
+    ].join('\n');
+    expect(detectEmployers(text).carried).toEqual([]);
+  });
+
+  it('does not carry past lines from another section at the top of the next page', () => {
+    const text = [
+      'Work history',
+      'Care Assistant - Oakview Care Home - 2021 to date',
+      CV_PAGE_BREAK,
+      'Skills',
+      'First aid',
+      'Volunteering',
+      'Volunteer Coordinator - 2019 to 2021'
+    ].join('\n');
+    expect(detectEmployers(text).carried).toEqual([]);
+  });
 });
 
 describe('applyEmployerChoice', () => {
