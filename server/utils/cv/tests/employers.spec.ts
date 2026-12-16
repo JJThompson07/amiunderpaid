@@ -145,6 +145,17 @@ describe('brackets inside an employer name', () => {
   });
 });
 
+describe('Role / Employer / Date on three lines', () => {
+  it.each([
+    ['Acme Ltd', 'Mar 2022 - Present, London'],
+    ['Acme (UK) Ltd', 'Mar 2022 - Present'],
+    ['Acme (UK) Ltd', 'Mar 2022 - Present, London']
+  ])('finds %s above "%s"', (employer, date) => {
+    const text = `Experience\nProject Manager\n${employer}\n${date}`;
+    expect(detectEmployers(text).employers).toEqual(['Acme Ltd']);
+  });
+});
+
 describe('"Role at Employer" lines', () => {
   it('reads one with a date on it or on the next line', () => {
     const text = [

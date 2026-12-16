@@ -208,9 +208,9 @@ export const detectEmployers = (text: string): EmployerDetection => {
     const namedAt =
       !BULLET.test(line) && (datedHere || nextIsDateOnly) ? employersAfterAt(line) : [];
     namedAt.forEach(record);
+    const segments = segmentsOf(line);
     if (namedAt.length === 0 && (datedHere || nextIsDateOnly)) {
       const onLine = employerOnRoleLine(line);
-      const segments = segmentsOf(line);
       if (onLine) {
         record(onLine);
       } else if (
@@ -226,14 +226,14 @@ export const detectEmployers = (text: string): EmployerDetection => {
       }
     } else if (
       namedAt.length === 0 &&
-      segmentsOf(line).length === 1 &&
-      !isRole(line) &&
+      segments.length === 1 &&
+      !isRole(segments[0]!) &&
       isRoleHeading(previous) &&
       HAS_YEAR.test(next) &&
-      isName(line)
+      isName(segments[0]!)
     ) {
-      // `Role` / `Employer` / `Date` on three lines (CV 11)
-      record(clean(line));
+      // `Role` / `Employer` / `Date` on three lines (CV 11), brackets removed like the branch above
+      record(segments[0]!);
     }
     afterPageBreak = false;
     previous = line;
