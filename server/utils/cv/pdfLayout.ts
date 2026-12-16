@@ -21,6 +21,7 @@ type Line = { top: number; items: Item[] };
 const GUTTER_SEARCH_FROM = 0.2;
 const GUTTER_SEARCH_TO = 0.8;
 const GUTTER_MIN_WIDTH = 0.03;
+const MAX_PDF_PAGE_POINTS = 14_400;
 // Each column needs a few lines, and the smaller one a real share of the text: right-aligned
 // dates on a single-column CV leave a gap in the middle but hold almost no text.
 const COLUMN_MIN_LINES = 3;
@@ -87,8 +88,9 @@ const linesText = (lines: Line[], fontSize: number): string[] => {
 
 /** The widest empty vertical band in the middle of the page, or null. */
 const findGutter = (lines: Line[], pageWidth: number): { from: number; to: number } | null => {
-  // a malformed page box (zero, negative or NaN width) has no middle to search
-  if (!(pageWidth > 0)) {
+  // a malformed page box (zero, negative, NaN or beyond the PDF spec's 14,400-point maximum) has
+  // no middle worth searching, and a huge one would size the array below
+  if (!(pageWidth > 0) || pageWidth > MAX_PDF_PAGE_POINTS) {
     return null;
   }
   const from = Math.floor(pageWidth * GUTTER_SEARCH_FROM);

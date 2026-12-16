@@ -59,7 +59,7 @@ describe('extractPdfPageLines', () => {
   });
 
   it('reads a page with a malformed box line by line instead of throwing', () => {
-    for (const width of [0, -PAGE_WIDTH, Number.NaN]) {
+    for (const width of [0, -PAGE_WIDTH, Number.NaN, 1e10, Number.POSITIVE_INFINITY]) {
       const text = extractPdfPageLines(twoColumns(CV11_ROWS), width, PAGE_HEIGHT);
       expect(text.split('\n')[0]).toMatch(/^MEI LIN\s+CONTACT$/);
     }
