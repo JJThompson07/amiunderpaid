@@ -73,7 +73,8 @@ const isName = (segment: string): boolean =>
 
 const segmentsOf = (line: string): string[] =>
   line
-    .replace(/\([^)]*\)/g, ' ')
+    // take the spaces round a bracket too, or `Acme (UK) Ltd` leaves a three-space gap that splits
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
     .split(SEPARATOR)
     .map(clean)
     .filter((segment) => segment !== '' && !isDate(segment));
@@ -240,6 +241,7 @@ export const detectEmployers = (text: string): EmployerDetection => {
   return { employers: [...found.values()], carried };
 };
 
+const BETWEEN_WORDS = String.raw`(?:\s*\([^)\n]*\)\s*|\s+)`;
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const withoutPageBreaks = (text: string): string =>
@@ -273,8 +275,9 @@ export const applyEmployerChoice = (
   }
   let anonymised = lines.join('\n');
   for (const name of [...employers].sort((a, b) => b.length - a.length)) {
+    // between words, a bracketed part may sit in the text but not in the name: `Acme (UK) Ltd`
     const pattern = new RegExp(
-      `(?<![\\p{L}\\p{N}])${escapeRegExp(name).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`,
+      `(?<![\\p{L}\\p{N}])${escapeRegExp(name).replace(/\s+/g, BETWEEN_WORDS)}(?![\\p{L}\\p{N}])`,
       'giu'
     );
     anonymised = anonymised.replace(pattern, placeholderOf.get(normalise(name))!);

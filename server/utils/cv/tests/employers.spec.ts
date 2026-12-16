@@ -125,6 +125,26 @@ describe('section headings', () => {
   });
 });
 
+describe('brackets inside an employer name', () => {
+  it('finds the whole name and replaces it with or without the bracketed part', () => {
+    const text = [
+      'Experience',
+      'Analyst, Acme (UK) Ltd, 2020 - 2023',
+      'Finance Director - Thamesford Manufacturing Ltd (turnover £45m) - 2018 to 2020',
+      'Joined Acme (UK) Ltd from Acme Ltd.'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual(['Acme Ltd', 'Thamesford Manufacturing Ltd']);
+    expect(applyEmployerChoice(text, 'remove_for_me').anonymisedText).toBe(
+      [
+        'Experience',
+        'Analyst, Employer 1, 2020 - 2023',
+        'Finance Director - Employer 2 (turnover £45m) - 2018 to 2020',
+        'Joined Employer 1 from Employer 1.'
+      ].join('\n')
+    );
+  });
+});
+
 describe('"Role at Employer" lines', () => {
   it('reads one with a date on it or on the next line', () => {
     const text = [
