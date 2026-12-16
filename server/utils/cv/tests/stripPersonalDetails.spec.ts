@@ -242,6 +242,15 @@ describe('replaceCandidateName', () => {
     );
   });
 
+  it('never wraps a [Candidate] it has already written', () => {
+    expect(replaceCandidateName('Candidate\nCandidate Smith led it', 'Candidate')).toBe(
+      `${CANDIDATE_TOKEN}\n${CANDIDATE_TOKEN} Smith led it`
+    );
+    expect(replaceCandidateName('Sam Candidate\nCandidate led it', 'Sam Candidate')).toBe(
+      `${CANDIDATE_TOKEN}\n${CANDIDATE_TOKEN} led it`
+    );
+  });
+
   it('replaces nothing for an empty or missing name', () => {
     expect(replaceCandidateName('Tom Fletcher', '  ')).toBe('Tom Fletcher');
     expect(replaceCandidateName('Tom Fletcher', null)).toBe('Tom Fletcher');

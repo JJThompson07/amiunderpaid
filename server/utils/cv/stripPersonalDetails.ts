@@ -183,7 +183,13 @@ export const replaceCandidateName = (text: string, confirmedName: string | null)
     (part) => part.length >= MIN_PART_LENGTH && !COMMON_NAME_WORDS.has(part.toLowerCase())
   );
   return [name, ...replaceable].reduce(
-    (current, phrase) => current.replace(wholeWord(phrase), CANDIDATE_TOKEN),
+    (current, phrase) =>
+      current.replace(wholeWord(phrase), (match: string, offset: number) =>
+        // a name like `Sam Candidate` must not turn an earlier `[Candidate]` into `[[Candidate]]`
+        current[offset - 1] === '[' && current[offset + match.length] === ']'
+          ? match
+          : CANDIDATE_TOKEN
+      ),
     text
   );
 };
