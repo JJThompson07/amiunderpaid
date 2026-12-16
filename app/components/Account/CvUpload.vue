@@ -261,6 +261,10 @@ const chooseFile = (event: Event): void => {
 };
 
 const upload = async (): Promise<void> => {
+  // a second submit while the first is still sending
+  if (busy.value) {
+    return;
+  }
   if (!file.value || !aiConsent.value) {
     return;
   }
@@ -282,6 +286,11 @@ const upload = async (): Promise<void> => {
 };
 
 const confirm = async (): Promise<void> => {
+  // a second submit while the first is still sending (the disabled button already blocks Enter;
+  // this holds if the markup changes)
+  if (busy.value) {
+    return;
+  }
   if (!preview.value || !employerMode.value) {
     return;
   }
