@@ -181,6 +181,19 @@ describe('replaceCandidateName', () => {
     );
   });
 
+  it('leaves two-letter words and acronyms alone but still replaces a short surname', () => {
+    const text = 'Minh Do\nI do the AI work for the HR team. Do led it.';
+    expect(replaceCandidateName(text, 'Minh Do')).toBe(
+      `${CANDIDATE_TOKEN}\nI do the AI work for the HR team. Do led it.`
+    );
+    expect(replaceCandidateName('Wei Li\nLi built the service.', 'Wei Li')).toBe(
+      `${CANDIDATE_TOKEN}\n${CANDIDATE_TOKEN} built the service.`
+    );
+    expect(replaceCandidateName('Dr Ai He\nAI tools he used', 'Dr Ai He')).toBe(
+      `${CANDIDATE_TOKEN}\nAI tools he used`
+    );
+  });
+
   // The test pack has the names but not the ordinary phrases; these lines are added to test them.
   it('guards common words: CV 16 Elizabeth Ward with a synthetic "surgical ward" line', () => {
     const text = `${cv(16)}\nAudited the surgical ward budget. Elizabeth chaired the board.`;

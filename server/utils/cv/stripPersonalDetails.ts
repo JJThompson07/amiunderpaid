@@ -148,7 +148,11 @@ export const COMMON_NAME_WORDS = new Set(
     'winter spring autumn rose hope faith joy dawn robin page carter fisher porter hunter miller ' +
     'archer bishop knight marshall chase rich sharp wise little short new love bell moss rice ' +
     // particles that are words of their own in other contexts
-    'de da di del du la le van von st'
+    'de da di del du la le van von st ' +
+    // two-letter words, titles and CV acronyms: a short name part like `Do` or `He` would
+    // otherwise replace every `do` or `he` (short surnames such as Li, Ng or Wu are still replaced)
+    'am an as at be by do go he if in is it me my no of on or so to up us we ' +
+    'mr ms dr ai bi hr it ml pm pr qa ui ux'
   ).split(' ')
 );
 const MIN_PART_LENGTH = 2;
