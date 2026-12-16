@@ -125,6 +125,29 @@ describe('section headings', () => {
   });
 });
 
+describe('"Role at Employer" lines', () => {
+  it('reads one with a date on it or on the next line', () => {
+    const text = [
+      'Experience',
+      'Analyst at Acme Bank, 2020 - 2023',
+      'Junior Analyst at Riverside Housing Trust',
+      '2018 - 2020'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual(['Acme Bank', 'Riverside Housing Trust']);
+  });
+
+  it('does not read a bullet or an undated line as one', () => {
+    const text = [
+      'Experience',
+      'Analyst, Acme Bank, 2020 - 2023',
+      '- Mentored junior staff at Regional Hub, 2021',
+      '• Senior stakeholder at Northwind Digital',
+      'Worked closely with the manager at Head Office'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual(['Acme Bank']);
+  });
+});
+
 describe('page breaks', () => {
   const PAGED = [
     'Experience',

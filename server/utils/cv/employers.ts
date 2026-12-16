@@ -12,6 +12,7 @@ const EXPERIENCE_HEADING =
 const OTHER_HEADING =
   /\b(?:education|qualifications?|training|skills?|study|learning|certifications?|profile|about|projects?|good at|tools|resettlement|licen[cs]es?|interests|hobbies|references|summary|achievements|languages)\b/i;
 const MAX_HEADING_WORDS = 5;
+const BULLET = /^[-*•·–]/;
 
 const MONTH =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
@@ -123,7 +124,7 @@ const headingOf = (line: string): Section | null => {
   const text = line.trim();
   if (
     !text ||
-    /^[-*•·–]/.test(text) ||
+    BULLET.test(text) ||
     /[.;:!?]$/.test(text) ||
     /\d/.test(text) ||
     /[,|•]/.test(text) ||
@@ -201,8 +202,10 @@ export const detectEmployers = (text: string): EmployerDetection => {
         ?.trim() ?? '';
     const datedHere = HAS_YEAR.test(line);
     const nextIsDateOnly = next !== '' && segmentsOf(next).length === 0 && HAS_YEAR.test(next);
-    // whether this line named an employer, even one already found (a promotion at the same place)
-    const namedAt = employersAfterAt(line);
+    // whether this line named an employer, even one already found (a promotion at the same place);
+    // only a dated role line counts, never a bullet like `- Mentored junior staff at Regional Hub`
+    const namedAt =
+      !BULLET.test(line) && (datedHere || nextIsDateOnly) ? employersAfterAt(line) : [];
     namedAt.forEach(record);
     if (namedAt.length === 0 && (datedHere || nextIsDateOnly)) {
       const onLine = employerOnRoleLine(line);
