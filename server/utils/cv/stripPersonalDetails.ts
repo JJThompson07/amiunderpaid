@@ -14,7 +14,8 @@ const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 // out salaries and long numbers.
 const PHONE =
   /(?<![\d£.])(?:(?:\+44|0044)[\s-]?(?:\(0\)[\s-]?)?\d(?:[\s-]?\d){8,9}|0\d(?:[\s-]?\d){8,9}|\(0\d{1,4}\)[\s-]?\d(?:[\s-]?\d){4,8}|\+(?!44)\d(?:[\s-]?\(?\d\)?){7,14})(?![\d])/g;
-const FULL_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/g;
+// In any case (`ls6 2ab`, `Sw1a 1aa`), but not a lowercase ordinal, so `B2B 2nd quarter` survives
+const FULL_POSTCODE = /\b[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d(?!(?:st|nd|rd|th)\b)[A-Za-z]{2}\b/g;
 const PROTOCOL_URL = /\bhttps?:\/\/[^\s<>)"'|]+/gi;
 const WWW_URL = /\bwww\.[^\s<>)"'|]+/gi;
 const PROFILE_URL =

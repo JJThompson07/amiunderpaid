@@ -131,6 +131,15 @@ describe('stripContactDetails on other input', () => {
     }
   });
 
+  it('removes a full postcode in any case, but not a lowercase ordinal', () => {
+    for (const postcode of ['LS6 2AB', 'ls6 2ab', 'Sw1a 1aa', 'M145RT']) {
+      expect(stripContactDetails(`Lives at ${postcode} now`)).toBe('Lives at · now');
+    }
+    expect(stripContactDetails('Grew B2B 2nd quarter revenue')).toBe(
+      'Grew B2B 2nd quarter revenue'
+    );
+  });
+
   it('does not treat a non-UK area as a postcode in the contact block', () => {
     expect(stripContactDetails('jane@mail.test\nRole: QA3 tester')).toBe('\nRole: QA3 tester');
   });
