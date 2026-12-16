@@ -606,7 +606,7 @@ describe('report', () => {
       batchId: 'b1',
       timings: { haiku: 4.2 }
     });
-    expect(text).toContain('| claude-haiku-5-5 | Base |');
+    expect(text).toContain('| claude-haiku-5-5 | Not used |');
     expect(text).toContain('4.2s');
     expect(text).toContain('⚠️ run 3: max_tokens');
     expect(text).toContain('| m-cv05-B | 66.7% ↻ ⚠️ | 100.0% |');
