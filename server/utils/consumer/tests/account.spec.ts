@@ -36,6 +36,7 @@ const {
   deleteConsumerAccount,
   getConsumerAccount,
   limitConsumerByIp,
+  limitConsumerByUser,
   requireConsumer,
   requireConsumerAccountsEnabled,
   requireRecentConsumer,
@@ -195,6 +196,18 @@ describe('limitConsumerByIp', () => {
     });
   });
 
+  it('allows ten CV uploads and twenty confirms a minute per IP', async () => {
+    mockCheckRateLimit.mockResolvedValue({ allowed: true, retryAfter: 0 });
+    await limitConsumerByIp(event, 'cvUpload', 7);
+    await limitConsumerByIp(event, 'cvConfirm', 7);
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('ip:consumer-cvUpload:1.2.3.4', 10, 60, {
+      now: 7
+    });
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('ip:consumer-cvConfirm:1.2.3.4', 20, 60, {
+      now: 7
+    });
+  });
+
   it('allows five deletions a minute per IP', async () => {
     mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, retryAfter: 0 });
     await limitConsumerByIp(event, 'delete', 7);
@@ -207,6 +220,24 @@ describe('limitConsumerByIp', () => {
     mockCheckRateLimit.mockResolvedValueOnce({ allowed: false, retryAfter: 12 });
     await expect(limitConsumerByIp(event, 'read')).rejects.toMatchObject({ statusCode: 429 });
     expect(headers['Retry-After']).toBe(12);
+  });
+});
+
+describe('limitConsumerByUser', () => {
+  it('allows ten CV uploads per user in fifteen minutes', async () => {
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, retryAfter: 0 });
+    await limitConsumerByUser(event, 'u1', 'cvUpload', 7);
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('uid:consumer-cvUpload:u1', 10, 900, {
+      now: 7
+    });
+  });
+
+  it('answers 429 with Retry-After over the limit', async () => {
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: false, retryAfter: 40 });
+    await expect(limitConsumerByUser(event, 'u1', 'cvUpload')).rejects.toMatchObject({
+      statusCode: 429
+    });
+    expect(headers['Retry-After']).toBe(40);
   });
 });
 

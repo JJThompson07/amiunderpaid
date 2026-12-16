@@ -98,6 +98,20 @@
             {{ $t('account.profile.summary.edit') }}
           </NuxtLink>
         </div>
+        <div
+          class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
+          data-testid="cv-card">
+          <h2 class="text-xl font-black text-slate-900">
+            {{ $t('account.consumer.home.cv-title') }}
+          </h2>
+          <p class="mt-1 text-sm text-slate-500">{{ $t('account.consumer.home.cv-body') }}</p>
+          <NuxtLink
+            to="/account/cv"
+            class="inline-block px-4 py-2 mt-4 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+            data-testid="cv-card-link">
+            {{ $t('account.consumer.home.cv-link') }}
+          </NuxtLink>
+        </div>
       </template>
     </template>
   </section>
