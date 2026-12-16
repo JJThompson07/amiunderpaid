@@ -35,7 +35,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    2. 4b: History, metrics, timeline preview, salary update nudges
 5. **Phase 5: Credits and reports framework**
    1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, first-job-hunt offer, 10 free sign-up credits. _Blocked by: Josh opening the Stripe account_
-   2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings. _Blocked by: depth prices approved with the model choice_
+   2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5)
    3. 5c: Shared report framework: stored reports, PDF export, share image, history entries (used by Phases 6 to 8)
 6. **Phase 6: Define Your Path**
    1. 6a: Career graph: SOC roles linked by shared skills (needs 2c)
@@ -71,7 +71,7 @@ When 2a is merged, **stop**. Do not pick a model, and do not write 2b against an
 2. **Build a small test harness** (a script outside the app) that:
    - loads the CVs and job adverts from the [CV model test pack](cv-model-test-pack.md), plus Josh's own CV if he provides it
    - runs them through the 2a stripping step first, so only anonymised text is sent
-   - sends each CV to every candidate model with the same prompt, the same output schema (the Phase 3 CV schema) and zero temperature
+   - sends each CV to every candidate model with the same prompt, the same output schema (the Phase 3 CV schema) and zero temperature (the Anthropic models tested don't accept a temperature setting, so the harness leaves it out)
    - runs each CV three times per model to check consistency
    - runs the match pairings from the test pack (requirement verdicts: met, possible, not met)
    - records tokens, cost and response time per call
@@ -82,7 +82,7 @@ When 2a is merged, **stop**. Do not pick a model, and do not write 2b against an
    - consistency: identical output across the three runs
    - cost per CV and per match, and average speed
 5. **Report back** with a comparison table and the traps each model failed (e.g. CV 3's in-progress NVQ, CV 6's part-qualified ACCA, CV 11's scrambled layout, CV 15's overlapping roles).
-6. **Recommend the three depths** (see AI depth): the provider whose models pass for the least cost supplies all three. **Base** is that provider's cheapest model that passes: 95% field accuracy, 90% requirement agreement, identical reruns. **Deeper** and **Deepest** are its stronger models, and each must pass the same bar to be offered. Propose whole-credit prices for Deeper and Deepest from the measured cost per call, keeping the worst-case margin (Phase 5) at the strongest depth.
+6. **Recommend the three depths** (see AI depth): the provider whose models pass for the least cost supplies all three. **Base** is that provider's cheapest model that passes: 95% field accuracy, 90% requirement agreement, consistent reruns (see Consistency under AI depth). **Deeper** and **Deepest** are its stronger models, and each must pass the same bar to be offered. Propose whole-credit prices for Deeper and Deepest from the measured cost per call, keeping the worst-case margin (Phase 5) at the strongest depth.
 7. **Wait for Josh to confirm** the three models and the depth prices in writing. Only then start 2b.
 
 **Result (16 Dec 2026).** Only Anthropic models were tested. Josh confirmed **Base = Claude Sonnet 5.5, Deeper = Claude Opus 5.5, Deepest = Claude Fable 5.2**. Haiku 5.5 failed requirement agreement (86.7%) and the two-column CV. No model gave identical output on every rerun (these models don't accept a temperature setting), so the rerun bar is still to be settled. The harness is in `scripts/model-harness/`; its results stay local and gitignored.
@@ -100,7 +100,7 @@ Before the skills data is chosen and imported, test whether it can build the car
 
 **Blocking items for Josh**
 
-- [x] Confirm the three AI depth models (16 Dec 2026: Sonnet 5.5, Opus 5.5, Fable 5.2). Credit prices for Deeper and Deepest are decided for the CV re-read and Define Your Path (see Phase 5); the rest still block 5b
+- [x] Confirm the three AI depth models and their credit prices (16 Dec 2026: Sonnet 5.5, Opus 5.5, Fable 5.2; prices in Phase 5)
 - [ ] Open the Am I Underpaid Stripe account (blocks 5a; Platform decision 2)
 - [ ] Licence check for O\*NET and LMI for All (blocks 2c)
 - [ ] Review and approve the agent's drafted negotiation scripts and variants (blocks 7c)
@@ -267,7 +267,7 @@ The full privacy policy should still be checked by someone qualified.
 - **CV:** the anonymised text goes into the fixed structured format used by the confirm form (Phase 3)
 - **Job:** a pasted or uploaded job ad is split into individual requirement lines, each tagged **required** or **desirable**, and flagged when it asks for a **certification or licence** (e.g. ACCA, a forklift licence), so the verdict's certification cap is applied by rules
 - **Match:** for each requirement, the AI returns met, possible or not met, plus the CV line that proves it
-- Consistency: a fixed prompt, zero temperature and a fixed output schema, so the same input gives the same result
+- Consistency: a fixed prompt and a fixed output schema. The models can't be forced to repeat themselves exactly, so the pass bar is the rerun bar under AI depth
 - Provider must not train on API data; the privacy notice names AI processing
 
 ### Step 3: Our scoring rules
@@ -281,6 +281,7 @@ The full privacy policy should still be checked by someone qualified.
 
 **Requirements match**
 
+- **Queried points.** When a verdict rests on something the CV claims but that can't be checked or looks inconsistent, the match flags it as queried, with a short reason. For example, CV 22 calls General Mills, a food company, "a fast-growing fintech firm", and every model took that as fintech experience. The result keeps the AI's verdict, but the review highlights the point for the user to confirm, along with the possible lines below (decided 16 Dec 2026).
 - **Questions before the score.** Every line the AI marks possible becomes a quick question before any score is shown ("This job asks for month-end close. Have you done it?", Yes / No). The score is built from the answers, so possible never appears in a result.
 - Marks per line: met (or answered Yes) = 1; not met (or answered No) = 0. A skipped question counts as 0, and the result says how many are unanswered, e.g. "Answer 2 questions to improve this score."
 - Required lines count double. Requirements score = marks on required lines × 2, divided by (number of required lines × 2); each desirable line met adds a bonus of 1 to the top, never counts against the user, and the score is capped at 100%. An advert with no required lines scores on its desirable lines alone.
@@ -315,9 +316,9 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 - **Three depths: Base, Deeper and Deepest**, each a model from the provider that wins the model test. Working names only: the labels users see are decided with the wording, and the models are confirmed by Josh after the test.
 - **Every AI step offers it:** CV read and re-read, job advert reading and matching (Climb the Ladder), Define Your Path, and Make Your Case personalisation and regeneration.
 - **Default in settings, choice each time.** Users set a default depth in account settings and can change it every time they use an AI step. The choice shows each depth's credit cost before they spend anything.
-- **Prices.** Base costs what Phase 5 lists. Deeper and Deepest cost more, in whole credits, set from the model test's measured costs and approved by Josh with the model choice. Until then, leave them as clearly marked placeholders.
+- **Prices.** Base costs what Phase 5 lists. Deeper and Deepest cost more, in whole credits, set from the model test's measured costs and approved by Josh on 16 Dec 2026 (see Phase 5).
 - **The free first CV read** is free at any depth, once per user.
-- **Consistency holds at every depth:** fixed prompt, zero temperature, fixed output schema, and identical reruns are part of each depth's pass bar.
+- **Consistency holds at every depth:** a fixed prompt and a fixed output schema. The rerun bar for each depth (decided 16 Dec 2026): requirement verdicts the same on at least 95% of reruns, and names, employers and dates never changing between reruns. The models tested can't be forced to repeat themselves exactly (no temperature setting), so 2b's confirm step is where any change is caught. Harness result on 22 CVs: Sonnet and Fable 97.7% of verdicts the same, Opus 95.8%; no model yet keeps names, employers and dates fixed on every CV.
 - Manual entry sends nothing to the AI, so it has no depth choice.
 
 ### Needs Josh's input
@@ -402,7 +403,17 @@ Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI
 | Make Your Case                                                                    | 10                                                                                           |
 | First-job-hunt offer (Junior band, once per user)                                 | Free, once, at any depth: their first Climb the Ladder job advert match (normally 3 credits) |
 
-**Deeper and Deepest prices** (decided 16 Dec 2026): AI re-read 2 and 3 credits, Define Your Path 2 and 3 credits. Job title match, job advert match and Make Your Case are still to be set (proposed: 2 and 3, 4 and 5, 12 and 15). Measured costs at Deepest (Fable 5.2, standard prices): about 4p per CV read and 4.5p per job advert match, well inside the 10p a credit earns on the £10 bundle.
+**Deeper and Deepest prices** (decided 16 Dec 2026):
+
+| What                         | Base | Deeper | Deepest |
+| ---------------------------- | ---- | ------ | ------- |
+| AI re-read of an updated CV  | 1    | 2      | 3       |
+| Define Your Path             | 1    | 2      | 3       |
+| Climb the Ladder: job title  | 1    | 2      | 3       |
+| Climb the Ladder: job advert | 3    | 4      | 5       |
+| Make Your Case               | 10   | 12     | 15      |
+
+Make Your Case isn't measured yet: check its real cost at Deepest once reports exist. Measured costs at Deepest (Fable 5.2, standard prices): about 4p per CV read and 4.5p per job advert match, well inside the 10p a credit earns on the £10 bundle.
 
 Climb the Ladder is priced per item, so users can mix and match: 10 credits gets three adverts and one title, or ten titles. Everything stays in whole credits.
 
@@ -532,8 +543,8 @@ What users submit builds our own salary and career database, and it's anonymised
 - [ ] Licence checks for skills data (LMI for All, O\*NET)
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
-- [ ] Credit prices for Deeper and Deepest: job title match, job advert match and Make Your Case (CV re-read and Define Your Path decided 16 Dec 2026, see Phase 5)
-- [ ] Rerun bar: no tested model repeats itself exactly and none accepts a temperature setting, so replace "identical reruns" and "zero temperature" (proposed: verdicts the same on at least 95% of reruns; names, employers and dates never changing)
+- [x] Decided 16 Dec 2026: credit prices for Deeper and Deepest (see Phase 5)
+- [x] Decided 16 Dec 2026: the rerun bar (see AI depth)
 - [ ] Bands for trainees: whether a trainee or apprentice role caps the band when the years say more (test pack CV 3: an apprentice electrician with Intermediate years)
 - [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b, 2b and 5a) how the 10 sign-up credits, the free first CV read and the Junior first-job-hunt offer stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
 
