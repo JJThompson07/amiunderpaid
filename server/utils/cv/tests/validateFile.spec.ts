@@ -141,6 +141,26 @@ describe('inspectDocxArchive', () => {
     expect(reasonOf(() => inspectDocxArchive(zip))).toBe('unsafe-archive');
   });
 
+  // mammoth's zip reader reads every header it finds from the directory's start, whatever the
+  // count says, so an entry the count leaves out would be decompressed without being checked
+  it('refuses a directory that holds more entries than its record claims', () => {
+    const zip = buildZip([
+      DOCUMENT,
+      { name: 'word/comments.xml', compressed: 1000, uncompressed: 200_000 }
+    ]);
+    zip.writeUInt16LE(1, zip.length - 22 + 8);
+    zip.writeUInt16LE(1, zip.length - 22 + 10);
+    expect(reasonOf(() => inspectDocxArchive(zip))).toBe('unsafe-archive');
+  });
+
+  // when the directory ends short of the end record, that reader shifts where it reads from, so
+  // it would read a different directory from the one checked here
+  it('refuses a gap between the directory and its end record', () => {
+    const zip = buildZip([DOCUMENT]);
+    const padded = Buffer.concat([zip.subarray(0, -22), Buffer.alloc(16), zip.subarray(-22)]);
+    expect(reasonOf(() => inspectDocxArchive(padded))).toBe('unsafe-archive');
+  });
+
   it('reports an encrypted entry as password protected', () => {
     expect(reasonOf(() => inspectDocxArchive(buildZip([{ ...DOCUMENT, flags: 1 }])))).toBe(
       'password-protected'

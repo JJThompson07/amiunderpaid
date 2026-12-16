@@ -49,9 +49,10 @@ const isUnsafeName = (name: string): boolean =>
   NESTED_ARCHIVE.test(name);
 
 /**
- * Check a Word file's zip structure without decompressing it: one disk, at most 200 entries and
- * 25 MB uncompressed, no entry over 100:1, no nested archive or path traversal, no encryption,
- * and a `word/document.xml` (an .xlsx or plain .zip renamed to .docx has none).
+ * Check a Word file's zip structure without decompressing it: one disk, a directory that ends at
+ * the end record and holds exactly the entries it counts, at most 200 entries and 25 MB
+ * uncompressed, no entry over 100:1, no nested archive or path traversal, no encryption, and a
+ * `word/document.xml` (an .xlsx or plain .zip renamed to .docx has none).
  */
 export const inspectDocxArchive = (buffer: Buffer): void => {
   if (buffer.length < EOCD_MIN_SIZE) {
@@ -69,7 +70,9 @@ export const inspectDocxArchive = (buffer: Buffer): void => {
     entries === ZIP64_U16 ||
     directorySize === ZIP64_U32 ||
     directoryOffset === ZIP64_U32 ||
-    directoryOffset + directorySize > eocd
+    // mammoth's zip reader shifts where it reads from when the directory stops short of the end
+    // record, so the directory must end exactly there for it to read the one checked here
+    directoryOffset + directorySize !== eocd
   ) {
     throw cvError('unsafe-archive');
   }
@@ -110,6 +113,11 @@ export const inspectDocxArchive = (buffer: Buffer): void => {
     }
     hasDocument ||= name === 'word/document.xml';
     offset = nameEnd + extraLength + commentLength;
+  }
+  // that reader also reads every header it finds, whatever the count says, so the counted
+  // entries must fill the whole directory
+  if (offset !== eocd) {
+    throw cvError('unsafe-archive');
   }
   if (!hasDocument) {
     throw cvError('unsupported-file-type');
