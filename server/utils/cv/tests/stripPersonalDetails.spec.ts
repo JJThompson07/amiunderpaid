@@ -109,6 +109,10 @@ describe('stripContactDetails on other input', () => {
       '+44 (0)20 7946 0958',
       '0044 7700900123',
       '020 7946 0958',
+      '(020) 7946 0958',
+      '(0113) 496 0000',
+      '(01632) 960001',
+      '(020)79460958',
       '+1 415 555 0134',
       '+353-1-555-0199'
     ]) {
@@ -118,7 +122,10 @@ describe('stripContactDetails on other input', () => {
       '2018 - 2023',
       '£45,000 to £52,000',
       'Order 123456789012',
-      'Reduced costs by 0.8 1234'
+      'Reduced costs by 0.8 1234',
+      'Analyst (2018 - 2023)',
+      'Contract (01/2019 - 03/2021)',
+      'Team (01) 2019'
     ]) {
       expect(stripContactDetails(text)).toBe(text);
     }

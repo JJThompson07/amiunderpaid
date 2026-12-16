@@ -9,10 +9,11 @@
 export const CANDIDATE_TOKEN = '[Candidate]';
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-// UK numbers (+44, 0044 or 0 then 9–10 digits, single spaces or hyphens between) and other
-// international numbers. A leading digit or £ rules out salaries and long numbers.
+// UK numbers (+44, 0044 or 0 then 9–10 digits, single spaces or hyphens between; or an area code
+// in brackets, like `(020) 7946 0958`) and other international numbers. A leading digit or £ rules
+// out salaries and long numbers.
 const PHONE =
-  /(?<![\d£.])(?:(?:\+44|0044)[\s-]?(?:\(0\)[\s-]?)?\d(?:[\s-]?\d){8,9}|0\d(?:[\s-]?\d){8,9}|\+(?!44)\d(?:[\s-]?\(?\d\)?){7,14})(?![\d])/g;
+  /(?<![\d£.])(?:(?:\+44|0044)[\s-]?(?:\(0\)[\s-]?)?\d(?:[\s-]?\d){8,9}|0\d(?:[\s-]?\d){8,9}|\(0\d{1,4}\)[\s-]?\d(?:[\s-]?\d){4,8}|\+(?!44)\d(?:[\s-]?\(?\d\)?){7,14})(?![\d])/g;
 const FULL_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/g;
 const PROTOCOL_URL = /\bhttps?:\/\/[^\s<>)"'|]+/gi;
 const WWW_URL = /\bwww\.[^\s<>)"'|]+/gi;
