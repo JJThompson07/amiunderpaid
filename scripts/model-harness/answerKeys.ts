@@ -669,7 +669,7 @@ export const PAIRING_KEYS: PairingKey[] = [
   {
     cv: 6,
     advert: 'B',
-    expected: { ...all('B', 'not_met', [1, 2, 3]), B4: 'possible', B5: 'possible' }
+    expected: { ...all('B', 'not_met', [1, 2, 3, 4]), B5: 'possible' }
   },
   { cv: 5, advert: 'B', expected: { B1: 'met', B2: 'not_met', B3: 'not_met' } },
   { cv: 12, advert: 'C', expected: all('C', 'met', [1, 2, 3, 4, 5, 6, 7]) },
@@ -679,7 +679,7 @@ export const PAIRING_KEYS: PairingKey[] = [
     expected: {
       C1: 'met',
       C2: 'not_met',
-      C3: 'met',
+      C3: 'possible',
       C4: 'possible',
       C5: 'not_met',
       C7: 'possible'

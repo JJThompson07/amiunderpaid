@@ -56,6 +56,9 @@ For each requirement id, return one verdict:
 - "not_met": the CV gives no reason to think so.
 
 Rules
+- A skill the CV lists, or uses in a role or project, meets a requirement for that skill. Words in the advert such as "strong", "advanced", "confident" or "hands-on" describe the level wanted; a CV can't prove a level, so they never turn "met" into "possible".
+- Sector experience is met when an employer on the CV is clearly in that sector (a haulage firm for freight, a telecoms contact centre for telecoms).
+- When a requirement names a kind of experience (operational teams, contact-centre KPIs), the same thing in a related field is "possible" and in an unrelated field is "not_met".
 - Judge evidence, not keywords: experience in a different discipline that shares a word (building e-commerce sites versus running e-commerce marketing) is "possible" at most.
 - A qualification in progress or only part passed does not meet a requirement to hold it.
 - For "X or similar" or "X or Y", any accepted equivalent counts; a narrow use of one is "possible".

@@ -564,9 +564,13 @@ describe('report', () => {
     const haiku = summarise(scores, 'haiku');
     expect(haiku.verdicts).toBeCloseTo(6 / 9);
     expect(haiku.passes).toEqual({ fields: true, verdicts: false, reruns: false });
+    // run 3 gave no output, so all three verdicts changed from runs 1 and 2
+    expect(haiku.verdictFlips).toEqual({ flipped: 3, total: 3 });
+    expect(haiku.coreStable).toEqual({ same: 0, total: 0 });
     expect(haiku.cost.match).toBeCloseTo((2000 * 0.1 + 1000 * 0.5) / 1_000_000);
     const opus = summarise(scores, 'opus');
     expect(opus.passes.verdicts && opus.passes.reruns).toBe(true);
+    expect(opus.verdictFlips).toEqual({ flipped: 0, total: 3 });
 
     const text = renderReport(scores, keys, {
       models: ['haiku', 'opus'],
@@ -578,6 +582,26 @@ describe('report', () => {
     expect(text).toContain('4.2s');
     expect(text).toContain('⚠️ run 3: max_tokens');
     expect(text).toContain('| m-cv05-B | 66.7% ↻ ⚠️ | 100.0% |');
+  });
+
+  it('counts a CV as core-stable when only its skills changed between runs', () => {
+    const cvRecord = (run: number, skills: string[], end: string): ResultRecord =>
+      record({
+        kind: 'cv',
+        inputId: 'cv01',
+        run,
+        output: cv({ skills, roles: [role({ title: 'Sales Assistant', end })] })
+      });
+    const steady = scoreAll(
+      [cvRecord(1, ['Cash handling'], 'present'), cvRecord(2, ['Teamwork'], 'present')],
+      keys
+    );
+    expect(summarise(steady, 'haiku').coreStable).toEqual({ same: 1, total: 1 });
+    const shifting = scoreAll(
+      [cvRecord(1, ['Cash handling'], 'present'), cvRecord(2, ['Cash handling'], '2026-11')],
+      keys
+    );
+    expect(summarise(shifting, 'haiku').coreStable).toEqual({ same: 0, total: 1 });
   });
 
   it('ignores results it has no key for', () => {

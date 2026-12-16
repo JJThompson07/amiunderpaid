@@ -5,6 +5,7 @@
  *   pnpm tsx scripts/model-harness/run.ts prepare   build the anonymised inputs, count tokens, estimate cost (free)
  *   pnpm tsx scripts/model-harness/run.ts smoke     one live CV read, advert and match per model, timed (a few cents)
  *   pnpm tsx scripts/model-harness/run.ts submit    send every request as one batch (the billed run)
+ *     add --steps match to rerun one step; collect merges it over the earlier results
  *   pnpm tsx scripts/model-harness/run.ts collect   fetch the batch's results once it has ended
  *   pnpm tsx scripts/model-harness/run.ts report    score the results and write report.md
  *
@@ -21,17 +22,10 @@ import type { PrivateKey } from './answerKeys';
 import { buildAdvertInputs, buildCvInputs } from './inputs';
 import { PRIVATE_DIR } from './pack';
 import type { HarnessRequest, ModelKey, Usage } from './plan';
-import {
-  BATCH_DISCOUNT,
-  buildRequests,
-  costOf,
-  MODEL_KEYS,
-  MODELS,
-  parseCustomId,
-  RUNS
-} from './plan';
+import { buildRequests, costOf, MODEL_KEYS, MODELS, parseCustomId, RUNS } from './plan';
 import type { Keys, ResultRecord } from './report';
 import { renderReport, scoreAll } from './report';
+import type { StepKind } from './types';
 
 const RESULTS = join(process.cwd(), 'scripts/model-harness/results');
 const file = (name: string): string => join(RESULTS, name);
@@ -184,33 +178,59 @@ const smoke = async (models: ModelKey[]): Promise<void> => {
   writeFileSync(file('smoke.jsonl'), records.map((record) => JSON.stringify(record)).join('\n'));
 };
 
-const submit = async (models: ModelKey[]): Promise<void> => {
-  if (existsSync(file('batch.json')) && !process.argv.includes('--force')) {
+type BatchEntry = {
+  id: string;
+  models: ModelKey[];
+  steps: StepKind[];
+  created: string;
+  collected: boolean;
+};
+
+const BATCHES = 'batches.json';
+
+const readBatches = (): BatchEntry[] =>
+  existsSync(file(BATCHES))
+    ? (JSON.parse(readFileSync(file(BATCHES), 'utf8')) as BatchEntry[])
+    : [];
+
+const writeBatches = (batches: BatchEntry[]): void => {
+  writeFileSync(file(BATCHES), JSON.stringify(batches, null, 2));
+};
+
+const stepsArg = (): StepKind[] => {
+  const index = process.argv.indexOf('--steps');
+  const all: StepKind[] = ['cv', 'advert', 'match'];
+  if (index < 0) {
+    return all;
+  }
+  const chosen = (process.argv[index + 1] ?? '').split(',') as StepKind[];
+  if (chosen.some((step) => !all.includes(step))) {
+    throw new Error(`Steps are ${all.join(', ')}.`);
+  }
+  return chosen;
+};
+
+const submit = async (models: ModelKey[], steps: StepKind[]): Promise<void> => {
+  const batches = readBatches();
+  if (batches.some((batch) => !batch.collected) && !process.argv.includes('--force')) {
     throw new Error(
-      'A batch was already submitted (results/batch.json). Pass --force to send another.'
+      'A batch has not been collected yet. Run "collect", or pass --force to send another.'
     );
   }
-  const requests = await prepare(models);
+  const requests = (await prepare(models)).filter((request) => steps.includes(request.kind));
   const batch = await new Anthropic().messages.batches.create({
     requests: requests.map((request) => ({ custom_id: request.customId, params: request.params }))
   });
-  writeFileSync(
-    file('batch.json'),
-    JSON.stringify({ id: batch.id, models, created: batch.created_at }, null, 2)
-  );
+  writeBatches([
+    ...batches,
+    { id: batch.id, models, steps, created: batch.created_at, collected: false }
+  ]);
   console.log(
     `Batch ${batch.id} submitted with ${requests.length} requests. Run "collect" once it has ended (usually within the hour).`
   );
 };
 
-const collect = async (): Promise<void> => {
-  const { id } = JSON.parse(readFileSync(file('batch.json'), 'utf8')) as { id: string };
-  const client = new Anthropic();
-  const batch = await client.messages.batches.retrieve(id);
-  if (batch.processing_status !== 'ended') {
-    console.log(`Batch ${id}: ${batch.processing_status}`, batch.request_counts);
-    return;
-  }
+const fetchResults = async (client: Anthropic, id: string): Promise<ResultRecord[]> => {
   const records: ResultRecord[] = [];
   for await (const entry of await client.messages.batches.results(id)) {
     const meta = parseCustomId(entry.custom_id);
@@ -234,15 +254,42 @@ const collect = async (): Promise<void> => {
       });
     }
   }
-  writeFileSync(file('raw.jsonl'), records.map((record) => JSON.stringify(record)).join('\n'));
-  console.log(`Collected ${records.length} results`, batch.request_counts);
+  return records;
+};
+
+/**
+ * Merges each ended batch into raw.jsonl. A later batch replaces an earlier result with the same
+ * custom id (a rerun after a prompt change); the first batch's results are kept in raw-first.jsonl.
+ */
+const collect = async (): Promise<boolean> => {
+  const batches = readBatches();
+  const client = new Anthropic();
+  let waiting = false;
+  for (const entry of batches.filter((batch) => !batch.collected)) {
+    const batch = await client.messages.batches.retrieve(entry.id);
+    if (batch.processing_status !== 'ended') {
+      console.log(`Batch ${entry.id}: ${batch.processing_status}`, batch.request_counts);
+      waiting = true;
+      continue;
+    }
+    const existing = readJsonLines<ResultRecord>('raw.jsonl');
+    if (existing.length > 0 && !existsSync(file('raw-first.jsonl'))) {
+      writeFileSync(file('raw-first.jsonl'), readFileSync(file('raw.jsonl')));
+    }
+    const fresh = await fetchResults(client, entry.id);
+    const replaced = new Set(fresh.map((record) => record.customId));
+    const merged = [...existing.filter((record) => !replaced.has(record.customId)), ...fresh];
+    writeFileSync(file('raw.jsonl'), merged.map((record) => JSON.stringify(record)).join('\n'));
+    entry.collected = true;
+    writeBatches(batches);
+    console.log(`Collected ${fresh.length} results from ${entry.id}`, batch.request_counts);
+  }
+  return !waiting;
 };
 
 const report = (): void => {
-  const { id, models } = JSON.parse(readFileSync(file('batch.json'), 'utf8')) as {
-    id: string;
-    models: ModelKey[];
-  };
+  const records = readJsonLines<ResultRecord>('raw.jsonl');
+  const models = MODEL_KEYS.filter((model) => records.some((record) => record.model === model));
   const smokeRecords = readJsonLines<ResultRecord & { seconds: number }>('smoke.jsonl');
   const timings = Object.fromEntries(
     smokeRecords
@@ -250,17 +297,16 @@ const report = (): void => {
       .map((record) => [record.model, record.seconds])
   );
   const keys = loadKeys();
-  const scores = scoreAll(readJsonLines<ResultRecord>('raw.jsonl'), keys);
+  const scores = scoreAll(records, keys);
   writeFileSync(file('scores.json'), JSON.stringify(scores, null, 2));
+  const batchIds = readBatches()
+    .map((batch) => batch.id)
+    .join(', ');
   writeFileSync(
     file('report.md'),
-    renderReport(scores, keys, { models, runs: RUNS, batchId: id, timings })
+    renderReport(scores, keys, { models, runs: RUNS, batchId: batchIds, timings })
   );
-  const batchCost = readJsonLines<ResultRecord>('raw.jsonl').reduce(
-    (sum, record) => sum + (record.usage ? costOf(record.model, record.usage) * BATCH_DISCOUNT : 0),
-    0
-  );
-  console.log(`Report written to ${file('report.md')}. The batch cost $${batchCost.toFixed(2)}.`);
+  console.log(`Report written to ${file('report.md')}.`);
 };
 
 const main = async (): Promise<void> => {
@@ -272,14 +318,16 @@ const main = async (): Promise<void> => {
   } else if (command === 'smoke') {
     await smoke(models);
   } else if (command === 'submit') {
-    await submit(models);
+    await submit(models, stepsArg());
   } else if (command === 'collect') {
-    await collect();
+    if (await collect()) {
+      console.log('All batches collected.');
+    }
   } else if (command === 'report') {
     report();
   } else {
     console.log(
-      'Usage: pnpm tsx scripts/model-harness/run.ts <prepare|smoke|submit|collect|report> [--models haiku,sonnet,opus]'
+      'Usage: pnpm tsx scripts/model-harness/run.ts <prepare|smoke|submit|collect|report> [--models haiku,sonnet,opus,fable] [--steps cv,advert,match]'
     );
     process.exitCode = 1;
   }

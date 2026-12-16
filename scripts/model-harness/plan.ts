@@ -9,7 +9,7 @@ import { ADVERT_PROMPT, CV_PROMPT, MATCH_PROMPT } from './prompts';
 import { ADVERT_SCHEMA, CV_SCHEMA, MATCH_SCHEMA } from './schemas';
 import type { StepKind } from './types';
 
-export type ModelKey = 'haiku' | 'sonnet' | 'opus';
+export type ModelKey = 'haiku' | 'sonnet' | 'opus' | 'fable';
 
 /** US dollars per million tokens, standard (non-batch) prices, checked 16 Dec 2026. */
 export const MODELS: Record<
@@ -18,7 +18,8 @@ export const MODELS: Record<
 > = {
   haiku: { id: 'claude-haiku-5-5', depth: 'Base', input: 0.1, output: 0.5 },
   sonnet: { id: 'claude-sonnet-5-5', depth: 'Deeper', input: 2, output: 10 },
-  opus: { id: 'claude-opus-5-5', depth: 'Deepest', input: 4, output: 20 }
+  opus: { id: 'claude-opus-5-5', depth: 'Deepest', input: 4, output: 20 },
+  fable: { id: 'claude-fable-5-2', depth: 'Extra', input: 8, output: 40 }
 };
 
 export const MODEL_KEYS = Object.keys(MODELS) as ModelKey[];

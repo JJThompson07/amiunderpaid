@@ -128,6 +128,10 @@ export type ModelSummary = {
   advertFields: number;
   verdicts: number;
   identical: { same: number; total: number };
+  /** Verdicts (met, possible, not met) that changed between runs, out of all verdicts. */
+  verdictFlips: { flipped: number; total: number };
+  /** CVs whose roles, dates and qualifications came out the same on every run (skills may vary). */
+  coreStable: { same: number; total: number };
   /** Average standard-price cost per call, in dollars. */
   cost: Record<StepKind, number>;
   passes: { fields: boolean; verdicts: boolean; reruns: boolean };
@@ -144,12 +148,32 @@ export const summarise = (scores: InputScore[], model: ModelKey): ModelSummary =
   const cvFields = fieldShare('cv');
   const verdicts = fieldShare('match');
   const same = mine.filter((score) => score.identical).length;
+  const verdictFlips = { flipped: 0, total: 0 };
+  for (const score of of('match')) {
+    for (const field of score.runs[0] ?? []) {
+      verdictFlips.total += 1;
+      const verdicts = score.runs.map(
+        (fields) => (fields.find((entry) => entry.id === field.id)?.got ?? '—').split(':')[0]
+      );
+      if (new Set(verdicts).size > 1) {
+        verdictFlips.flipped += 1;
+      }
+    }
+  }
+  const cvScores = of('cv');
+  const coreStable = {
+    same: cvScores.filter((score) => score.differences.every((id) => id.startsWith('skill')))
+      .length,
+    total: cvScores.length
+  };
   return {
     model,
     cvFields,
     advertFields: fieldShare('advert'),
     verdicts,
     identical: { same, total: mine.length },
+    verdictFlips,
+    coreStable,
     cost: {
       cv: mean(of('cv').flatMap((score) => score.costs)),
       advert: mean(of('advert').flatMap((score) => score.costs)),
@@ -212,11 +236,11 @@ export const renderReport = (
     '',
     `Pass bar: ${percent(PASS_BAR.fields)} of CV fields right, ${percent(PASS_BAR.verdicts)} of requirement verdicts right, identical output on every rerun.`,
     '',
-    '| Model | Depth | CV fields | Verdicts | Advert split | Identical reruns | Per CV read | Per advert | Per match | Live CV read time |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Model | Depth | CV fields | Verdicts | Advert split | Identical reruns | Verdict flips | CV core fields stable | Per CV read | Per advert | Per match | Live CV read time |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...summaries.map((summary) => {
       const time = timings[summary.model];
-      return `| ${MODELS[summary.model].id} | ${MODELS[summary.model].depth} | ${tick(summary.passes.fields)} ${percent(summary.cvFields)} | ${tick(summary.passes.verdicts)} ${percent(summary.verdicts)} | ${percent(summary.advertFields)} | ${tick(summary.passes.reruns)} ${summary.identical.same}/${summary.identical.total} | ${pence(summary.cost.cv)} | ${pence(summary.cost.advert)} | ${pence(summary.cost.match)} | ${time === undefined ? '—' : `${time.toFixed(1)}s`} |`;
+      return `| ${MODELS[summary.model].id} | ${MODELS[summary.model].depth} | ${tick(summary.passes.fields)} ${percent(summary.cvFields)} | ${tick(summary.passes.verdicts)} ${percent(summary.verdicts)} | ${percent(summary.advertFields)} | ${tick(summary.passes.reruns)} ${summary.identical.same}/${summary.identical.total} | ${summary.verdictFlips.flipped}/${summary.verdictFlips.total} | ${summary.coreStable.same}/${summary.coreStable.total} | ${pence(summary.cost.cv)} | ${pence(summary.cost.advert)} | ${pence(summary.cost.match)} | ${time === undefined ? '—' : `${time.toFixed(1)}s`} |`;
     }),
     '',
     '## Traps',
