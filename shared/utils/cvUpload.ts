@@ -13,6 +13,9 @@ export const CV_DOCX_RATIO_MIN_BYTES = 10 * 1024;
 export const CV_MAX_PDF_PAGES = 10;
 /** Fewer non-whitespace characters than this means a scanned or empty file. */
 export const CV_MIN_TEXT_LENGTH = 50;
+/** At least `CV_MIN_TEXT_LENGTH` non-whitespace characters: the one test upload and confirm share. */
+export const hasEnoughCvText = (text: string): boolean =>
+  text.replace(/\s/g, '').length >= CV_MIN_TEXT_LENGTH;
 export const CV_MAX_TEXT_LENGTH = 150_000;
 export const CV_PARSE_TIMEOUT_MS = 10_000;
 /** The longest name the user can confirm for replacement. */

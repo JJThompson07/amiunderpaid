@@ -5,8 +5,8 @@
 import {
   CV_MAX_NAME_LENGTH,
   CV_MAX_TEXT_LENGTH,
-  CV_MIN_TEXT_LENGTH,
-  EMPLOYER_MODES
+  EMPLOYER_MODES,
+  hasEnoughCvText
 } from '../../../../shared/utils/cvUpload';
 import type {
   CvConfirmRequest,
@@ -28,9 +28,7 @@ import { replaceCandidateName, stripContactDetails } from '../../../utils/cv/str
 const invalid = (): Error => createError({ statusCode: 400, statusMessage: 'Nothing to confirm.' });
 
 const isCvText = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  value.length <= CV_MAX_TEXT_LENGTH &&
-  value.replace(/\s/g, '').length >= CV_MIN_TEXT_LENGTH;
+  typeof value === 'string' && value.length <= CV_MAX_TEXT_LENGTH && hasEnoughCvText(value);
 
 /** The request body, checked field by field, or a 400 before anything runs. */
 const parseRequest = (body: unknown): CvConfirmRequest => {

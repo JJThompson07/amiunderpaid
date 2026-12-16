@@ -10,9 +10,9 @@ import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import {
   CV_MAX_PDF_PAGES,
   CV_MAX_TEXT_LENGTH,
-  CV_MIN_TEXT_LENGTH,
   CV_PAGE_BREAK,
-  CV_PARSE_TIMEOUT_MS
+  CV_PARSE_TIMEOUT_MS,
+  hasEnoughCvText
 } from '../../../shared/utils/cvUpload';
 import { cvError } from './errors';
 import { extractPdfPageLines } from './pdfLayout';
@@ -107,7 +107,7 @@ const extractPdf = async (
 };
 
 const checkLength = ({ text, pageCount }: CvText): CvText => {
-  if (text.replace(/\s/g, '').length < CV_MIN_TEXT_LENGTH) {
+  if (!hasEnoughCvText(text)) {
     throw cvError('no-extractable-text');
   }
   if (text.length > CV_MAX_TEXT_LENGTH) {

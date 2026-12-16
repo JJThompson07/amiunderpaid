@@ -175,6 +175,18 @@ describe('POST /api/account/cv/upload', () => {
     ).toBe('400 unsupported-file-type');
   });
 
+  it('refuses a file that is almost all contact details, as confirm would', async () => {
+    const data = await docx([
+      'jane.doe.long.address@example-domain.test',
+      '07700 900123',
+      'LS6 2AB',
+      'Leeds'
+    ]);
+    expect(await reasonOf(upload(asEvent({ parts: [{ name: 'file', data }] })))).toBe(
+      '400 no-extractable-text'
+    );
+  });
+
   it('passes on the parser’s reasons, like a disguised file', async () => {
     const data = Buffer.from('{\\rtf1 not really a pdf}');
     expect(await reasonOf(upload(asEvent({ parts: [{ name: 'file', data }] })))).toBe(

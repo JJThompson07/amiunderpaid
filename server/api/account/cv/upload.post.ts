@@ -2,7 +2,11 @@
 // removes contact details, proposes the top-of-CV name and finds employer names for the user to
 // check. Nothing is saved: the file's bytes are zeroed before the response, and the text goes back
 // to the page only. Page breaks stay in the text so the confirm step can still use them.
-import { CV_MAX_BODY_BYTES, CV_MAX_FILE_BYTES } from '../../../../shared/utils/cvUpload';
+import {
+  CV_MAX_BODY_BYTES,
+  CV_MAX_FILE_BYTES,
+  hasEnoughCvText
+} from '../../../../shared/utils/cvUpload';
 import type { CvUploadPreview } from '../../../../shared/utils/cvUpload';
 import {
   defineConsumerHandler,
@@ -37,6 +41,10 @@ export default defineConsumerHandler(async (event): Promise<CvUploadPreview> => 
     }
     const { text, pageCount } = await readCvFile(file.data);
     const strippedText = stripContactDetails(text);
+    // confirm checks the stripped text, so a file that is almost all contact details stops here
+    if (!hasEnoughCvText(strippedText)) {
+      throw cvError('no-extractable-text');
+    }
     return {
       strippedText,
       proposedName: proposeCandidateName(text),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CV_MAX_FILE_BYTES,
+  hasEnoughCvText,
   isCvErrorReason,
   restoreEmployerPlaceholders,
   validateCvFileClient
@@ -64,5 +65,12 @@ describe('restoreEmployerPlaceholders', () => {
 
   it('returns the input unchanged when the map is empty', () => {
     expect(restoreEmployerPlaceholders('Employer 1', {})).toBe('Employer 1');
+  });
+});
+
+describe('hasEnoughCvText', () => {
+  it('counts only non-whitespace characters against the 50-character minimum', () => {
+    expect(hasEnoughCvText('a'.repeat(50))).toBe(true);
+    expect(hasEnoughCvText(`${'a '.repeat(49)}\n\n`)).toBe(false);
   });
 });
