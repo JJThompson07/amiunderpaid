@@ -15,7 +15,7 @@
         to="/account"
         class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
         <ArrowLeftIcon class="w-4 h-4" />
-        {{ $t('account.consumer.home.summary-title') }}
+        {{ $t('account.consumer.settings.back') }}
       </NuxtLink>
       <h1 class="mt-3 text-2xl font-black text-slate-900">{{ $t('account.cv.title') }}</h1>
       <p class="mt-1 mb-6 text-sm text-slate-500">{{ $t('account.cv.intro') }}</p>

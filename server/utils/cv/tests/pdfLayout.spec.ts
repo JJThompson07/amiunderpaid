@@ -58,6 +58,13 @@ describe('extractPdfPageLines', () => {
     expect(lines[lines.indexOf('Stakeholder') + 1]).toBe('communication');
   });
 
+  it('reads a page with a malformed box line by line instead of throwing', () => {
+    for (const width of [0, -PAGE_WIDTH, Number.NaN]) {
+      const text = extractPdfPageLines(twoColumns(CV11_ROWS), width, PAGE_HEIGHT);
+      expect(text.split('\n')[0]).toMatch(/^MEI LIN\s+CONTACT$/);
+    }
+  });
+
   it('keeps a full-width banner above the columns (CV 18 in a two-column template)', () => {
     const banner = { ...item('Ellie Morgan — Graphic Designer', 40, 0), width: 400 };
     const body = twoColumns(

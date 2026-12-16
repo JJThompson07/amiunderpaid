@@ -87,6 +87,10 @@ const linesText = (lines: Line[], fontSize: number): string[] => {
 
 /** The widest empty vertical band in the middle of the page, or null. */
 const findGutter = (lines: Line[], pageWidth: number): { from: number; to: number } | null => {
+  // a malformed page box (zero, negative or NaN width) has no middle to search
+  if (!(pageWidth > 0)) {
+    return null;
+  }
   const from = Math.floor(pageWidth * GUTTER_SEARCH_FROM);
   const to = Math.ceil(pageWidth * GUTTER_SEARCH_TO);
   const covered = new Array<boolean>(to - from + 1).fill(false);

@@ -72,13 +72,13 @@ export default defineConsumerHandler(async (event): Promise<CvConfirmResponse> =
 
   const anonymise = (input: string): string =>
     replaceCandidateName(stripContactDetails(input), request.candidateName);
-  const { anonymisedText, employerMap } = applyEmployerChoice(
-    anonymise(request.text),
-    request.employerMode,
+  // remove_myself works on the user's own edit alone, so the original isn't processed for it
+  const { anonymisedText, employerMap } =
     request.employerMode === 'remove_myself'
-      ? { editedText: anonymise(request.editedText ?? request.text) }
-      : {}
-  );
+      ? applyEmployerChoice('', 'remove_myself', {
+          editedText: anonymise(request.editedText ?? request.text)
+        })
+      : applyEmployerChoice(anonymise(request.text), request.employerMode);
 
   if (request.payDataConsent !== undefined) {
     const profile = await getConsumerAccount(uid);

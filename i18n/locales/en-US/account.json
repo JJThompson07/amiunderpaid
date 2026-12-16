@@ -231,8 +231,7 @@
     },
     "file": {
       "label": "Choose your CV",
-      "hint": "Word (.docx) or PDF, up to 4 MB and 10 pages.",
-      "chosen": "Selected: {name}"
+      "hint": "Word (.docx) or PDF, up to 4 MB and 10 pages."
     },
     "ai-consent": "I agree to an AI reading my anonymised CV.",
     "upload": "Upload CV",
