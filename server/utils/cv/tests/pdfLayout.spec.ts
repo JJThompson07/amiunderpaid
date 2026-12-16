@@ -135,12 +135,26 @@ describe('extractPdfPageLines', () => {
   });
 
   it('does not treat lines deep in the page as a header to look past', () => {
-    // the only crossing line is low on the page, so no columns are found above it
+    // the only crossing line is low on the page, with columns below it: the search for a header
+    // stops at that line's depth rather than looking past it, so the page is read line by line
+    const crossing = 'A full-width line far down the page that crosses the middle';
     const items = [
       ...twoColumns(['Left one       Right one', 'Left two       Right two'], 15),
-      { ...item('A full-width line far down the page that crosses the middle', 40, 40), width: 500 }
+      { ...item(crossing, 40, 40), width: 500 },
+      ...[41, 42, 43].flatMap((row) => [
+        item(`Left ${row}`, 40, row),
+        item(`Right ${row}`, 360, row)
+      ])
     ];
     const lines = extractPdfPageLines(items, PAGE_WIDTH, PAGE_HEIGHT).split('\n');
-    expect(lines[0]).toBe('Left one   Right one');
+    expect(lines).toEqual([
+      'Left one   Right one',
+      'Left two   Right two',
+      '',
+      crossing,
+      'Left 41   Right 41',
+      'Left 42   Right 42',
+      'Left 43   Right 43'
+    ]);
   });
 });
