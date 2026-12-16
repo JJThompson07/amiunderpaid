@@ -42,3 +42,6 @@ FEATURE_STEPS.md
 
 # Real CV test data for the user-login feature (kept out of the public repo)
 docs/user-login-feature/private/
+
+# Model test harness output: anonymised CV text (including Josh's CV) and model results
+scripts/model-harness/results/

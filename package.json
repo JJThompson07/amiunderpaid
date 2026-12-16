@@ -55,6 +55,7 @@
     "xlsx": "file:./vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@firebase/rules-unit-testing": "^5.0.1",
     "@intlify/utils": "^1.0.1",
     "@nuxt/eslint": "^0.7.6",
