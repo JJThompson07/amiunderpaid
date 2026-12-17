@@ -2,7 +2,8 @@
 
 ## 1. Pre-flight (CODE_STANDARDS §10)
 
-- [ ] 1.1 Get Josh's approval of the two error messages in `proposal.md` (`no-extractable-text`, `unsupported-file-type`), or his own wording. Record the approved text and the date here.
+- [x] 1.1 Get Josh's approval of the two error messages in `proposal.md` (`no-extractable-text`, `unsupported-file-type`), or his own wording. Record the approved text and the date here.
+  - Approved by Josh 2026-12-17, as proposed: "We couldn't find any text in this file. If it's a scan or a photo, upload the original Word or PDF for now. We're adding scans and photos soon." and "Upload a Word (.docx) or PDF file. We're adding photos and scans soon."
 - [ ] 1.2 Record the baseline. Run `pnpm vitest run server/utils/cv` and confirm it passes on `main`'s code. Then run a local, uncommitted script that prints `proposeCandidateName` and `detectEmployers` for the harness's private CVs 20–22 (`docs/user-login-feature/private/`, gitignored). Confirm they reproduce the five misses in `design.md`'s table. Nothing from those CVs goes into the repo.
 
 ## 2. Employer detection (`server/utils/cv/employers.ts`)
