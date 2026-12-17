@@ -1,4 +1,4 @@
-// cspell:ignore commis licen Northwind Oakview ober orary ruary uary
+// cspell:ignore Brightpath commis licen Northwind Oakview ober orary ruary uary
 /**
  * Employer names for Step 1's "Remove them for me" (openspec cv-upload, design Layer 5). Rules
  * read role lines in the experience sections and pick out the employer; they can miss roles told
