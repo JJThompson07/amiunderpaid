@@ -1,5 +1,5 @@
 // cspell:ignore Brightwell Kinsley Ledgerly Swiftline
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ADVERT_KEYS, CV_KEYS, PAIRING_KEYS } from '../answerKeys';
@@ -671,5 +671,23 @@ describe('runs under plain tsx', () => {
     visit(join(process.cwd(), 'scripts/model-harness/run.ts'));
     expect(seen.size).toBeGreaterThan(10);
     expect(aliased).toEqual([]);
+  });
+
+  it('calls Anthropic only from run.ts, which no test imports', () => {
+    // billed calls happen only when someone runs a run.ts command, never from `pnpm test`
+    const dir = join(process.cwd(), 'scripts/model-harness');
+    const files = readdirSync(dir).filter((name) => name.endsWith('.ts'));
+    const loadsSdk = files.filter((name) =>
+      readFileSync(join(dir, name), 'utf8')
+        .match(/^import [^;]*? from '[^']+';/gms)
+        ?.some((line) => line.includes('@anthropic-ai/sdk') && !line.startsWith('import type'))
+    );
+    expect(loadsSdk).toEqual(['run.ts']);
+    const specs = readdirSync(join(dir, 'tests')).map((name) => join(dir, 'tests', name));
+    for (const spec of specs) {
+      expect(importsOf(spec).filter((specifier) => /(^|\/)run(\.ts)?$/.test(specifier))).toEqual(
+        []
+      );
+    }
   });
 });
