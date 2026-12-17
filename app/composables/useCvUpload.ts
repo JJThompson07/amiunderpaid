@@ -1,7 +1,10 @@
-// The CV upload's calls (openspec cv-upload): send a Word or PDF CV to be read and stripped, then
-// confirm the name and employer choice. Nothing is saved on the server. Reactive user state comes
-// from useCurrentUser() (CODE_STANDARDS §3); useFirebaseAuth() is only used to wait for it.
+// The CV upload's calls (openspec cv-upload, cv-ai-reading): send a Word or PDF CV to be read and
+// stripped, confirm the name and employer choice, then have it read by AI. Nothing from the CV is
+// saved on the server. Reactive user state comes from useCurrentUser() (CODE_STANDARDS §3);
+// useFirebaseAuth() is only used to wait for it.
+import type { ComputedRef } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
+import type { CvReadRequest, CvReadResponse } from '~~/shared/utils/cvRead';
 import { isCvErrorReason, validateCvFileClient } from '~~/shared/utils/cvUpload';
 import type {
   CvConfirmRequest,
@@ -12,6 +15,7 @@ import type {
 const HTTP_ERRORS: Record<number, string> = {
   400: 'account.cv.errors.invalid',
   401: 'account.consumer.errors.signed-out',
+  409: 'account.cv.errors.read-in-progress',
   // Vercel answers an over-limit body itself, with no reason attached
   413: 'account.cv.errors.file-too-large',
   429: 'account.consumer.errors.rate-limited',
@@ -33,6 +37,11 @@ const errorReason = (error: unknown): string | undefined => {
 export type CvUploadApi = {
   uploadCv: (file: File) => Promise<CvUploadPreview>;
   confirmCv: (request: CvConfirmRequest) => Promise<CvConfirmResponse>;
+  /** The AI read. The result is also kept as `cvDraft` for the confirm form (3a). */
+  readCv: (request: CvReadRequest) => Promise<CvReadResponse>;
+  /** The last AI read, in this tab's memory only, and only for the user who made it. */
+  cvDraft: ComputedRef<CvReadResponse | null>;
+  clearCvDraft: () => void;
   errorMessage: (error: unknown) => string;
 };
 
@@ -40,6 +49,17 @@ export const useCvUpload = (): CvUploadApi => {
   const auth = useFirebaseAuth();
   const user = useCurrentUser();
   const { t } = useI18n();
+  // held per user, so a different sign-in in the same tab never sees someone else's CV
+  const draft = useState<{ uid: string; read: CvReadResponse } | null>(
+    'consumer-cv-read-draft',
+    () => null
+  );
+  const cvDraft = computed(() =>
+    draft.value && draft.value.uid === user.value?.uid ? draft.value.read : null
+  );
+  const clearCvDraft = (): void => {
+    draft.value = null;
+  };
 
   const token = async (): Promise<string> => {
     await auth?.authStateReady();
@@ -71,7 +91,19 @@ export const useCvUpload = (): CvUploadApi => {
       headers: { Authorization: `Bearer ${await token()}` }
     });
 
-  /** A translated message for any upload or confirm error. */
+  const readCv = async (request: CvReadRequest): Promise<CvReadResponse> => {
+    const idToken = await token();
+    const uid = user.value?.uid ?? '';
+    const read = await $fetch<CvReadResponse>('/api/account/cv/read', {
+      method: 'POST',
+      body: request,
+      headers: { Authorization: `Bearer ${idToken}` }
+    });
+    draft.value = { uid, read };
+    return read;
+  };
+
+  /** A translated message for any upload, confirm or read error. */
   const errorMessage = (error: unknown): string => {
     const reason = errorReason(error);
     if (isCvErrorReason(reason)) {
@@ -81,5 +113,5 @@ export const useCvUpload = (): CvUploadApi => {
     return t((status && HTTP_ERRORS[status]) || 'account.consumer.errors.unexpected');
   };
 
-  return { uploadCv, confirmCv, errorMessage };
+  return { uploadCv, confirmCv, readCv, cvDraft, clearCvDraft, errorMessage };
 };

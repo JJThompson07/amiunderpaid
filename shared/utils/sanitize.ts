@@ -53,6 +53,8 @@ const CREDENTIAL_PARAMS = /\b(app_id|app_key|api_key|apikey|key|registrationkey|
 const JOOBLE_KEY_PATH = /(jooble\.org\/api\/)[^/?#\s"']+/gi;
 // BLS echoes a rejected key in its message: "The key:<key> provided by the User is invalid"
 const ECHOED_KEY = /\b(key:)\s*[^\s"']+/gi;
+// Anthropic API keys, should one ever appear in an SDK error message (cv-ai-reading)
+const ANTHROPIC_KEY = /\bsk-ant-[A-Za-z0-9_-]+/g;
 
 /**
  * Strips credentials out of a third-party error message before it is logged, emailed, returned
@@ -61,6 +63,7 @@ const ECHOED_KEY = /\b(key:)\s*[^\s"']+/gi;
  */
 export const redactCredentials = (message: string): string =>
   message
+    .replace(ANTHROPIC_KEY, 'sk-ant-REDACTED')
     .replace(CREDENTIAL_PARAMS, '$1=REDACTED')
     .replace(JOOBLE_KEY_PATH, '$1REDACTED')
     .replace(ECHOED_KEY, '$1REDACTED');

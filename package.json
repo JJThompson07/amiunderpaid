@@ -35,6 +35,7 @@
     "test:verify": "pnpm lint && pnpm test:coverage && pnpm test:e2e && pnpm test:rules"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@nuxtjs/algolia": "^1.11.2",
     "@upstash/redis": "1.41.0",
     "algoliasearch": "^4.27.0",
@@ -55,7 +56,6 @@
     "xlsx": "file:./vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
     "@firebase/rules-unit-testing": "^5.0.1",
     "@intlify/utils": "^1.0.1",
     "@nuxt/eslint": "^0.7.6",

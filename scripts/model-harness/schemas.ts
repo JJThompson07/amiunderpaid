@@ -8,7 +8,6 @@ type Schema = Record<string, unknown>;
 
 const string = { type: 'string' } as const;
 const nullableString = { type: ['string', 'null'] } as const;
-const strings = { type: 'array', items: string } as const;
 
 const object = (properties: Record<string, unknown>): Schema => ({
   type: 'object',
@@ -17,57 +16,8 @@ const object = (properties: Record<string, unknown>): Schema => ({
   additionalProperties: false
 });
 
-const DATE = {
-  ...nullableString,
-  description: 'YYYY-MM when the month is known, YYYY when only the year is, null if not given'
-};
-
-export const CV_SCHEMA: Schema = object({
-  summary: nullableString,
-  roles: {
-    type: 'array',
-    items: object({
-      title: string,
-      employer: nullableString,
-      start: DATE,
-      end: { ...nullableString, description: `${DATE.description}, or "present"` },
-      partTime: { type: 'boolean' },
-      responsibilities: strings,
-      achievements: strings
-    })
-  },
-  careerBreaks: { type: 'array', items: object({ start: DATE, end: DATE }) },
-  skills: strings,
-  education: {
-    type: 'array',
-    items: object({
-      level: string,
-      title: string,
-      institution: nullableString,
-      grade: nullableString,
-      endYear: nullableString,
-      status: { type: 'string', enum: ['completed', 'in_progress'] }
-    })
-  },
-  certifications: {
-    type: 'array',
-    items: object({
-      name: string,
-      status: { type: 'string', enum: ['held', 'in_progress', 'part_qualified'] }
-    })
-  },
-  projects: {
-    type: 'array',
-    items: object({
-      kind: { type: 'string', enum: ['project', 'volunteering'] },
-      title: string,
-      description: nullableString,
-      start: DATE,
-      end: DATE
-    })
-  },
-  languages: { type: 'array', items: object({ language: string, level: nullableString }) }
-});
+// The CV schema is 2b's production schema; the harness tests the same one.
+export { CV_SCHEMA } from '../../shared/utils/cvRead';
 
 export const ADVERT_SCHEMA: Schema = object({
   level: { type: 'string', enum: ['Junior', 'Intermediate', 'Senior', 'Veteran'] },

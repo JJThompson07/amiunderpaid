@@ -56,6 +56,8 @@ const PROFILE = {
   locationGss: null,
   payDataConsent: false,
   payDataConsentAt: null,
+  freeCvReadUsedAt: null,
+  freeCvReadDepth: null,
   createdAt: '2026-12-13T10:00:00.000Z',
   updatedAt: '2026-12-13T10:00:00.000Z'
 };

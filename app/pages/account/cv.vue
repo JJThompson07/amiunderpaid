@@ -7,8 +7,11 @@
       class="p-4 text-sm font-bold text-red-600 border border-red-100 rounded-xl bg-red-50">
       {{ error }}
     </p>
+    <AccountVerifyEmail
+      v-if="!loading && profile && user && !user.emailVerified && !verified"
+      @verified="verified = true" />
     <div
-      v-else-if="profile"
+      v-if="!loading && !error && profile"
       class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
       data-testid="cv-page">
       <NuxtLink
@@ -21,7 +24,11 @@
       <p class="mt-1 mb-6 text-sm text-slate-500">{{ $t('account.cv.intro') }}</p>
       <AccountCvUpload
         :initial-pay-data-consent="profile.payDataConsent"
-        @pay-data-consent-saved="(value) => profile && (profile.payDataConsent = value)" />
+        :email-verified="user?.emailVerified === true || verified"
+        :free-cv-read-used="profile.freeCvReadUsedAt !== null"
+        :display-name="profile.displayName ?? ''"
+        @pay-data-consent-saved="(value) => profile && (profile.payDataConsent = value)"
+        @free-cv-read-used="markFreeReadUsed" />
     </div>
   </section>
 </template>
@@ -35,9 +42,17 @@ definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.cv.meta.title'), robots: 'noindex, nofollow' });
 
-const { errorMessage, loadProfile, profile } = useConsumerAccount();
+const { errorMessage, loadProfile, profile, user } = useConsumerAccount();
 const loading = ref(true);
 const error = ref('');
+// the banner hides once verified; the user object itself isn't reactive to reload()
+const verified = ref(false);
+
+const markFreeReadUsed = (): void => {
+  if (profile.value) {
+    profile.value.freeCvReadUsedAt = new Date().toISOString();
+  }
+};
 
 onMounted(async () => {
   try {

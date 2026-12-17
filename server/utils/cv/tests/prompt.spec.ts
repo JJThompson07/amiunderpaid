@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { AI_DEPTHS } from '../../../../shared/utils/cvRead';
+import { CV_PROMPT, TODAY } from '../../../../scripts/model-harness/prompts';
+import {
+  AI_DEPTH_MODELS,
+  AI_EFFORT,
+  AI_MAX_TOKENS,
+  buildCvPrompt,
+  formatPromptToday
+} from '../prompt';
+
+describe('AI read settings', () => {
+  it('maps every depth to the model the test chose', () => {
+    expect(Object.keys(AI_DEPTH_MODELS)).toEqual([...AI_DEPTHS]);
+    expect(AI_DEPTH_MODELS).toEqual({
+      base: 'claude-sonnet-5-5',
+      deeper: 'claude-opus-5-5',
+      deepest: 'claude-fable-5-2'
+    });
+    expect(AI_EFFORT).toBe('medium');
+    expect(AI_MAX_TOKENS).toBe(16_000);
+  });
+});
+
+describe('formatPromptToday', () => {
+  it('gives the month and year in UTC', () => {
+    expect(formatPromptToday(new Date(Date.UTC(2026, 11, 17)))).toBe('December 2026');
+    expect(formatPromptToday(new Date(Date.UTC(2027, 0, 1)))).toBe('January 2027');
+    // 23:30 on 31 January in UTC is still January, wherever the server runs
+    expect(formatPromptToday(new Date(Date.UTC(2027, 0, 31, 23, 30)))).toBe('January 2027');
+  });
+
+  it('defaults to now', () => {
+    expect(formatPromptToday()).toMatch(/^[A-Z][a-z]+ \d{4}$/);
+  });
+});
+
+describe('buildCvPrompt', () => {
+  it('puts the given month in the prompt', () => {
+    const prompt = buildCvPrompt('March 2027');
+    expect(prompt).toContain('- Today is March 2027.');
+    expect(prompt).not.toContain('${');
+  });
+
+  it('defaults to this month', () => {
+    expect(buildCvPrompt()).toContain(`- Today is ${formatPromptToday()}.`);
+  });
+
+  it('is the prompt the model harness tested', () => {
+    expect(buildCvPrompt(TODAY)).toBe(CV_PROMPT);
+    expect(CV_PROMPT).toContain('- Today is December 2026.');
+  });
+});

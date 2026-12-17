@@ -12,7 +12,7 @@ The pre-2b model harness (`scripts/model-harness/`) verified `@anthropic-ai/sdk@
 
 - Rebuild the anonymised text (`[Candidate]`, `Employer N`) and `employerMap` on the server using the shared 2a anonymisation logic (`server/utils/cv/anonymise.ts`), so unstripped contact details or names from a bugged or tampered client can never reach Anthropic.
 - Support the three chosen models (`base` → `claude-sonnet-5-5`, `deeper` → `claude-opus-5-5`, `deepest` → `claude-fable-5-2`) with strict `stop_reason` + runtime `CV_SCHEMA` validation, `restoreEmployerPlaceholders`, and opaque `500`/`503` errors with zero regex fallback.
-- Guard against concurrent double reads with an Upstash Redis lock (`SET cv-read-lock:<uid> <token> NX EX 60` via `getRedis()`, per-instance in-memory fallback when Redis is unset/unavailable) released in `finally`.
+- Guard against concurrent double reads with an Upstash Redis lock (`SET cv-read-lock:<uid> <token> NX EX 120` via `getRedis()`, per-instance in-memory fallback when Redis is unset/unavailable) released in `finally`.
 - Enforce the one-time free first read at any depth (`freeCvReadUsedAt` / `freeCvReadDepth` on `consumer_accounts/{uid}`), never marking it on any failure, while leaving re-reads off until 5b credits.
 - Keep zero CV file or raw CV text persistence, hold 2b's structured `CvReadData` output in client memory ready for 3a's confirm form, and update `/privacy-policy` behind `consumerAccountsEnabled` to name Anthropic.
 
@@ -36,6 +36,7 @@ The pre-2b model harness (`scripts/model-harness/`) verified `@anthropic-ai/sdk@
    - **Vercel Nitro bundle check:** Run `NITRO_PRESET=vercel pnpm build` after moving `@anthropic-ai/sdk` to `dependencies` and verify the built `.vercel/output` / `.output` bundle resolves `@anthropic-ai/sdk` cleanly with no missing dynamic imports.
    - **Fable live latency vs Vercel function limit:** Sonnet (`3.3s`) and Opus (`4.7s`) are measured; Fable (`claude-fable-5-2`, effort `'medium'`) is unmeasured. Measure Fable on a representative test-pack CV against Vercel's function timeout (`vercel.json` currently sets no `functions` block). If Fable approaches or exceeds default limits, configure `maxDuration` for `server/api/account/cv/read.post.ts` (e.g. via Nitro route config or `vercel.json` `functions`) and set the SDK client `timeout` and `maxRetries` (`maxRetries: 1` or `0` on slow calls) so retries cannot overrun the serverless timeout.
    - **Prompt caching threshold check:** `CV_PROMPT` is about 720 tokens, below Anthropic's minimum prompt-caching threshold. Verify in pre-flight 1.3 whether all three models (`claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2`) cache a prompt of that size; keep `cache_control` omitted unless pre-flight proves all three meet the minimum (if kept, record the exact threshold observed).
+   - **Pre-flight result (2026-12-17, test-pack CV 02):** Fable 7.2s cold / 4.5s cached, Sonnet 4.2s, Opus 4.9s, all `end_turn`. The minimum cacheable prompt is 512 tokens on all three models and the cached prefix (prompt + schema) is 2,634 tokens, so `cache_control` is set on the system text block only (never on the CV text). Vercel's default 300s function limit is kept; the SDK client uses `timeout: 50_000` and `maxRetries: 1` (about 100s worst case), so the lock TTL is 120s rather than 60s, outliving the slowest read.
    - **Anthropic Commercial Terms verification:** Confirm Anthropic's live Commercial Terms of Service (`https://www.anthropic.com/legal/commercial-terms`) and Privacy Center (`https://privacy.claude.com`) confirm API inputs/outputs are not used to train models by default (default 30-day safety retention, zero training).
 
 ### Layer 2: Shared Schema, Depth Mapping, Prompt & Runtime Validator
@@ -98,7 +99,7 @@ The pre-2b model harness (`scripts/model-harness/`) verified `@anthropic-ai/sdk@
    - `confirm.post.ts` and `read.post.ts` both call `parseCvConfirmRequest` and `anonymiseCvRequest` instead of duplicating anonymisation logic.
 2. **`server/utils/cv/readLock.ts` (shared double-read guard):**
    - Uses `getRedis()` from `server/utils/api/redis.ts`.
-   - Before calling Anthropic, attempts `redis.set('cv-read-lock:' + uid, token, { nx: true, ex: 60 })`.
+   - Before calling Anthropic, attempts `redis.set('cv-read-lock:' + uid, token, { nx: true, ex: 120 })`.
    - When `getRedis()` returns `null` (not configured) or throws, falls back to a **per-instance** in-memory `Map<string, { token: string; expiresAt: number }>` (noting explicitly that this fallback only prevents concurrent reads within the same serverless instance, mirroring `server/utils/api/rateLimit.ts`).
    - If the lock is already held, throws `cvError('read-in-progress')` (HTTP `409`) without calling Anthropic.
    - Releases the lock in `finally` (only removing it when the stored token matches) across both success and every error path.
@@ -115,11 +116,11 @@ The pre-2b model harness (`scripts/model-harness/`) verified `@anthropic-ai/sdk@
      4. `if (!emailVerified) throw cvError('email-verification-required')` (403)
      5. `await limitConsumerByUser(event, uid, 'cvRead')` (429)
      6. Parse and validate body (`parseCvConfirmRequest` + valid `depth` in `AI_DEPTHS` → `400` / `ai-consent-required`)
-     7. Load `getConsumerAccount(uid)`: if missing → 404; if `profile.freeCvReadUsedAt !== null` → `throw cvError('free-read-already-used')` (403)
-     8. Acquire `cv-read-lock:<uid>` via `acquireCvReadLock(uid)` (`409` `read-in-progress` if held), then in `try / finally` (releasing the lock in `finally`):
+     7. Acquire `cv-read-lock:<uid>` via `acquireCvReadLock(uid)` (`409` `read-in-progress` if held), then in `try / finally` (releasing the lock in `finally`):
+     8. Load `getConsumerAccount(uid)`: if missing → 404; if `profile.freeCvReadUsedAt !== null` → `throw cvError('free-read-already-used')` (403). This check sits inside the lock (a change made at implementation), so a request that waited behind another read sees that read's marker and never makes a second billed call.
      9. Rebuild `{ anonymisedText, employerMap }` server-side via `anonymiseCvRequest(confirmRequest)`
      10. Call `readCvWithAi({ anonymisedText, employerMap, depth })`
-     11. Persist `freeCvReadUsedAt` and `freeCvReadDepth` on `consumer_accounts/{uid}` via `claimFreeCvRead(uid, depth)`
+     11. Persist `freeCvReadUsedAt` and `freeCvReadDepth` on `consumer_accounts/{uid}` via `claimFreeCvRead(uid, depth)`; if the transaction finds the read already claimed, refuse with `free-read-already-used`
      12. Return `{ cv, depth }`
 
 ### Layer 5: Client State, `/account/cv` UI & Privacy Policy
@@ -143,7 +144,7 @@ The pre-2b model harness (`scripts/model-harness/`) verified `@anthropic-ai/sdk@
 
 1. **Separate `POST /api/account/cv/read` endpoint reusing `server/utils/cv/anonymise.ts`:**
    - Keeping `confirm.post.ts` and `read.post.ts` separate preserves 2a's preview step where the user inspects the exact anonymised text before choosing an AI depth, while sharing `server/utils/cv/anonymise.ts` ensures the server always rebuilds the anonymised text and `employerMap` itself rather than trusting browser input.
-2. **Upstash Redis `cv-read-lock:<uid>` (`NX EX 60`) with per-instance fallback:**
+2. **Upstash Redis `cv-read-lock:<uid>` (`NX EX 120`) with per-instance fallback:**
    - Uses the existing `getRedis()` client (`server/utils/api/redis.ts`) so overlapping reads across Vercel serverless instances are refused with `409` (`read-in-progress`), falling back cleanly to a per-instance map when Redis is not configured in local dev/tests.
 3. **Runtime validator `parseCvReadData` in `shared/utils/cvRead.ts` instead of adding `zod`:**
    - `zod` is not a direct dependency in `package.json`. A small pure validator has zero dependency impact, runs identically on client/server, and achieves full branch coverage easily.

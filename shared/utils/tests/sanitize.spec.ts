@@ -70,6 +70,14 @@ describe('sanitizeUrl', () => {
 });
 
 describe('redactCredentials', () => {
+  it('redacts an Anthropic API key wherever it appears', () => {
+    // cspell:disable-next-line
+    const key = 'sk-ant-api03-Ab_cD-12xYz';
+    const redacted = redactCredentials(`401 invalid api key ${key} (auth)`);
+    expect(redacted).toBe('401 invalid api key sk-ant-REDACTED (auth)');
+    expect(redacted).not.toContain('Ab_cD');
+  });
+
   it.each(['app_id', 'app_key', 'api_key', 'apikey', 'key', 'registrationkey', 'token'])(
     'redacts the %s query param',
     (param) => {

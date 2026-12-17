@@ -30,7 +30,10 @@ vi.stubGlobal('createError', (err: { statusCode: number; statusMessage: string }
 
 const {
   CONSUMER_ACCOUNTS_COLLECTION,
+  CONSUMER_IP_LIMITS,
+  CONSUMER_USER_LIMITS,
   RECENT_AUTH_MAX_AGE_SECONDS,
+  claimFreeCvRead,
   createConsumerAccount,
   defineConsumerHandler,
   deleteConsumerAccount,
@@ -51,7 +54,9 @@ const EMPTY = {
   location: null,
   locationGss: null,
   payDataConsent: false,
-  payDataConsentAt: null
+  payDataConsentAt: null,
+  freeCvReadUsedAt: null,
+  freeCvReadDepth: null
 };
 const NOW = Date.UTC(2026, 11, 13, 10);
 const AT = new Date(NOW).toISOString();
@@ -62,7 +67,30 @@ const fakeDb = (
   createError?: unknown
 ): { db: Firestore; docs: typeof docs; collections: string[] } => {
   const collections: string[] = [];
+  type Ref = {
+    get: () => Promise<object>;
+    update: (data: Record<string, unknown>) => Promise<void>;
+  };
   const db = {
+    // runs the callback once against the same docs: enough for a single-user transaction
+    runTransaction: async <T>(
+      fn: (transaction: {
+        get: (ref: Ref) => Promise<object>;
+        update: (ref: Ref, data: Record<string, unknown>) => void;
+      }) => Promise<T>
+    ): Promise<T> => {
+      const writes: [Ref, Record<string, unknown>][] = [];
+      const result = await fn({
+        get: (ref) => ref.get(),
+        update: (ref, data) => {
+          writes.push([ref, data]);
+        }
+      });
+      for (const [ref, data] of writes) {
+        await ref.update(data);
+      }
+      return result;
+    },
     collection: (name: string) => {
       collections.push(name);
       return {
@@ -307,7 +335,12 @@ describe('consumer_accounts', () => {
       updatedAt: AT
     };
     const { db } = fakeDb({ u1: saved });
-    await expect(getConsumerAccount('u1', { db })).resolves.toEqual({ uid: 'u1', ...saved });
+    await expect(getConsumerAccount('u1', { db })).resolves.toEqual({
+      uid: 'u1',
+      ...saved,
+      freeCvReadUsedAt: null,
+      freeCvReadDepth: null
+    });
   });
 
   it('creates a profile with the 1b fields empty and consent off', async () => {
@@ -606,5 +639,60 @@ describe('deleteConsumerAccount', () => {
     });
     expect(auth.getUser).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('the free AI CV read', () => {
+  it('reads an old profile with no free-read fields as unused', async () => {
+    const { db } = fakeDb({ u1: { displayName: 'Sam', createdAt: AT, updatedAt: AT } });
+    await expect(getConsumerAccount('u1', { db })).resolves.toMatchObject({
+      freeCvReadUsedAt: null,
+      freeCvReadDepth: null
+    });
+  });
+
+  it('ignores a stored depth that is not one of the three', async () => {
+    const { db } = fakeDb({ u1: { freeCvReadUsedAt: AT, freeCvReadDepth: 'max' } });
+    await expect(getConsumerAccount('u1', { db })).resolves.toMatchObject({
+      freeCvReadUsedAt: AT,
+      freeCvReadDepth: null
+    });
+  });
+
+  it('creates new profiles with the free read unused', async () => {
+    const { db, docs } = fakeDb();
+    await createConsumerAccount('u1', { db, now: NOW });
+    expect(docs.u1).toMatchObject({ freeCvReadUsedAt: null, freeCvReadDepth: null });
+  });
+
+  it('claims the free read once, with the depth and time', async () => {
+    const { db, docs } = fakeDb({ u1: { ...EMPTY, displayName: 'Sam' } });
+    await expect(claimFreeCvRead('u1', 'deepest', { db, now: NOW })).resolves.toBe(true);
+    expect(docs.u1).toMatchObject({
+      displayName: 'Sam',
+      freeCvReadUsedAt: AT,
+      freeCvReadDepth: 'deepest',
+      updatedAt: AT
+    });
+    await expect(claimFreeCvRead('u1', 'base', { db, now: NOW + 1000 })).resolves.toBe(false);
+    expect(docs.u1).toMatchObject({ freeCvReadUsedAt: AT, freeCvReadDepth: 'deepest' });
+  });
+
+  it('claims nothing when there is no profile', async () => {
+    const { db, docs } = fakeDb();
+    await expect(claimFreeCvRead('u1', 'base', { db, now: NOW })).resolves.toBe(false);
+    expect(docs).toEqual({});
+  });
+
+  it('never lets PATCH /api/account set the free read', async () => {
+    const { db } = fakeDb({ u1: { ...EMPTY } });
+    await expect(
+      updateConsumerProfile('u1', { freeCvReadUsedAt: null }, { db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('limits AI reads per IP and per user', () => {
+    expect(CONSUMER_IP_LIMITS.cvRead).toBe(10);
+    expect(CONSUMER_USER_LIMITS.cvRead).toEqual({ limit: 5, windowSeconds: 900 });
   });
 });

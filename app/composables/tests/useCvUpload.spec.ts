@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CV_MAX_FILE_BYTES } from '../../../shared/utils/cvUpload';
 
-const user: { value: { getIdToken: () => Promise<string> } | null } = { value: null };
+const user: { value: { uid: string; getIdToken: () => Promise<string> } | null } = {
+  value: null
+};
 const auth = { authStateReady: vi.fn(async () => undefined) };
 let authInstance: typeof auth | null = auth;
 vi.mock('vuefire', () => ({
@@ -12,6 +14,19 @@ vi.mock('vuefire', () => ({
 const fetchMock = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
 vi.stubGlobal('useI18n', () => ({ t: (key: string): string => `t:${key}` }));
+// Nuxt's useState, shared by key like the real one, and a plain computed
+const states = new Map<string, { value: unknown }>();
+vi.stubGlobal('useState', (key: string, init: () => unknown) => {
+  if (!states.has(key)) {
+    states.set(key, { value: init() });
+  }
+  return states.get(key);
+});
+vi.stubGlobal('computed', <T>(get: () => T) => ({
+  get value(): T {
+    return get();
+  }
+}));
 
 const { useCvUpload } = await import('../useCvUpload');
 
@@ -24,7 +39,8 @@ const authed = { Authorization: 'Bearer id-token' };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  user.value = { getIdToken: vi.fn(async () => 'id-token') };
+  states.clear();
+  user.value = { uid: 'u1', getIdToken: vi.fn(async () => 'id-token') };
   authInstance = auth;
   fetchMock.mockResolvedValue({ ok: true });
 });
@@ -76,6 +92,50 @@ describe('confirmCv', () => {
   });
 });
 
+describe('readCv', () => {
+  const request = {
+    text: 'text',
+    candidateName: null,
+    employerMode: 'remove_for_me' as const,
+    aiConsent: true,
+    depth: 'deeper' as const
+  };
+  const read = { cv: { summary: null }, depth: 'deeper' };
+
+  it('posts the request and depth with the ID token, and keeps the result as the draft', async () => {
+    fetchMock.mockResolvedValueOnce(read);
+    const cv = useCvUpload();
+    expect(cv.cvDraft.value).toBeNull();
+    await expect(cv.readCv(request)).resolves.toBe(read);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/read', {
+      method: 'POST',
+      body: request,
+      headers: authed
+    });
+    // another component sees the same draft, e.g. 3a's confirm form
+    expect(useCvUpload().cvDraft.value).toBe(read);
+    cv.clearCvDraft();
+    expect(cv.cvDraft.value).toBeNull();
+  });
+
+  it('hides the draft from a different or signed-out user in the same tab', async () => {
+    fetchMock.mockResolvedValueOnce(read);
+    const cv = useCvUpload();
+    await cv.readCv(request);
+    user.value = { uid: 'u2', getIdToken: vi.fn(async () => 'other') };
+    expect(cv.cvDraft.value).toBeNull();
+    user.value = null;
+    expect(cv.cvDraft.value).toBeNull();
+  });
+
+  it('keeps no draft when the read fails', async () => {
+    fetchMock.mockRejectedValueOnce({ statusCode: 503 });
+    const cv = useCvUpload();
+    await expect(cv.readCv(request)).rejects.toMatchObject({ statusCode: 503 });
+    expect(cv.cvDraft.value).toBeNull();
+  });
+});
+
 describe('errorMessage', () => {
   const { errorMessage } = useCvUpload();
 
@@ -84,11 +144,18 @@ describe('errorMessage', () => {
       't:account.cv.errors.too-many-pages'
     );
     expect(errorMessage({ reason: 'file-too-large' })).toBe('t:account.cv.errors.file-too-large');
+    expect(errorMessage({ data: { data: { reason: 'free-read-already-used' } } })).toBe(
+      't:account.cv.errors.free-read-already-used'
+    );
+    expect(errorMessage({ data: { data: { reason: 'ai-unavailable' } } })).toBe(
+      't:account.cv.errors.ai-unavailable'
+    );
   });
 
   it('falls back to the HTTP status, including Vercel’s own 413', () => {
     expect(errorMessage({ response: { status: 413 } })).toBe('t:account.cv.errors.file-too-large');
     expect(errorMessage({ statusCode: 429 })).toBe('t:account.consumer.errors.rate-limited');
+    expect(errorMessage({ statusCode: 409 })).toBe('t:account.cv.errors.read-in-progress');
     expect(errorMessage({ data: { data: { reason: 'unknown' } }, statusCode: 400 })).toBe(
       't:account.cv.errors.invalid'
     );

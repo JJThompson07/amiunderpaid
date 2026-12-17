@@ -173,7 +173,7 @@
       </div>
     </form>
 
-    <!-- 3. preview: the exact anonymised text; the end of sub-phase 2a -->
+    <!-- 3. preview: the exact anonymised text, then the AI read (cv-ai-reading) -->
     <div v-else-if="step === 'preview' && result" class="space-y-4" data-testid="cv-preview">
       <h2 class="text-xl font-black text-slate-900">{{ $t('account.cv.preview.title') }}</h2>
       <p class="text-sm text-slate-600">{{ $t('account.cv.preview.note') }}</p>
@@ -189,6 +189,82 @@
         class="p-4 overflow-auto text-xs whitespace-pre-wrap border max-h-[32rem] rounded-xl border-slate-200 bg-slate-50 text-slate-800"
         data-testid="cv-anonymised-text"
         >{{ result.anonymisedText }}</pre>
+
+      <div class="pt-4 space-y-3 border-t border-slate-200" data-testid="cv-read">
+        <p
+          v-if="freeReadUsed"
+          class="p-4 text-sm border rounded-2xl border-amber-200 bg-amber-50 text-amber-900"
+          data-testid="cv-read-used">
+          {{ $t('account.cv.read.used') }}
+        </p>
+        <p
+          v-else-if="!emailVerified"
+          class="p-4 text-sm border rounded-2xl border-amber-200 bg-amber-50 text-amber-900"
+          data-testid="cv-read-verify">
+          {{ $t('account.cv.read.verify') }}
+        </p>
+        <form v-else class="space-y-3" @submit.prevent="readWithAi">
+          <fieldset class="space-y-3" data-testid="cv-depths">
+            <legend class="mb-1 text-sm font-bold text-slate-800">
+              {{ $t('account.cv.read.title') }}
+            </legend>
+            <p class="text-xs text-slate-500">{{ $t('account.cv.read.free') }}</p>
+            <label
+              v-for="option in AI_DEPTHS"
+              :key="option"
+              class="flex items-start gap-3 p-3 border cursor-pointer rounded-xl"
+              :class="depth === option ? 'border-primary-500 bg-primary-50' : 'border-slate-200'">
+              <input
+                v-model="depth"
+                type="radio"
+                name="ai-depth"
+                :value="option"
+                class="mt-1 accent-primary-600"
+                :data-testid="`cv-depth-${option}`" />
+              <span>
+                <span class="block text-sm font-semibold text-slate-800">
+                  {{ $t(`account.cv.read.depths.${option}.label`) }}
+                </span>
+                <span class="block mt-1 text-xs text-slate-500">
+                  {{ $t(`account.cv.read.depths.${option}.description`) }}
+                </span>
+              </span>
+            </label>
+          </fieldset>
+          <p v-if="readFailed" class="text-xs text-slate-600" data-testid="cv-read-manual-note">
+            {{ $t('account.cv.read.manual-later') }}
+          </p>
+          <AmIButton
+            type="submit"
+            text-colour="text-white"
+            :loading="busy"
+            :disabled="busy || !depth"
+            :title="$t('account.cv.read.submit')"
+            data-testid="cv-read-submit">
+            {{
+              busy
+                ? $t('account.cv.read.reading')
+                : readFailed
+                  ? $t('account.cv.read.retry')
+                  : $t('account.cv.read.submit')
+            }}
+          </AmIButton>
+        </form>
+      </div>
+
+      <button
+        type="button"
+        class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 hover:bg-primary-50 disabled:opacity-50"
+        :disabled="busy"
+        data-testid="cv-start-over"
+        @click="startOver">
+        {{ $t('account.cv.preview.start-over') }}
+      </button>
+    </div>
+
+    <!-- 4. extracted: what the AI read, held in memory until the confirm form (3a) -->
+    <div v-else-if="step === 'extracted' && cvDraft" class="space-y-4" data-testid="cv-extracted">
+      <AccountCvReadResult :cv="cvDraft.cv" :display-name="displayName" />
       <button
         type="button"
         class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 hover:bg-primary-50"
@@ -212,20 +288,44 @@
 
 <script setup lang="ts">
 // cspell:ignore officedocument openxmlformats wordprocessingml
-// The CV upload flow (openspec cv-upload): upload → name check and employer choice → the exact
-// anonymised text. Nothing from the CV is saved; the page holds it in memory until it closes.
+// The CV upload flow (openspec cv-upload, cv-ai-reading): upload → name check and employer choice
+// → the exact anonymised text and the depth choice → what the AI read. Nothing from the CV is saved
+// except the free-read marker; the page holds the rest in memory until it closes.
+import { AI_DEPTHS } from '~~/shared/utils/cvRead';
+import type { AiDepth } from '~~/shared/utils/cvRead';
 import { CV_MAX_NAME_LENGTH, CV_PAGE_BREAK, validateCvFileClient } from '~~/shared/utils/cvUpload';
-import type { CvConfirmResponse, CvUploadPreview, EmployerMode } from '~~/shared/utils/cvUpload';
+import type {
+  CvConfirmRequest,
+  CvConfirmResponse,
+  CvUploadPreview,
+  EmployerMode
+} from '~~/shared/utils/cvUpload';
 
 const props = defineProps({
   /** The profile's saved pay-data choice, so the optional box starts as the user left it. */
   initialPayDataConsent: {
     type: Boolean,
     default: false
+  },
+  /** The AI read needs a verified email (Josh, 2026-12-17). */
+  emailVerified: {
+    type: Boolean,
+    default: false
+  },
+  /** The one free AI read is already used: re-reads come with credits (5b). */
+  freeCvReadUsed: {
+    type: Boolean,
+    default: false
+  },
+  /** Shown wherever the AI's answer says [Candidate]. */
+  displayName: {
+    type: String,
+    default: ''
   }
 });
 const emit = defineEmits<{
   (e: 'payDataConsentSaved', value: boolean): void;
+  (e: 'freeCvReadUsed'): void;
 }>();
 
 const EMPLOYER_MODE_KEYS: { value: EmployerMode; key: string }[] = [
@@ -234,9 +334,9 @@ const EMPLOYER_MODE_KEYS: { value: EmployerMode; key: string }[] = [
   { value: 'remove_for_me', key: 'remove-for-me' }
 ];
 
-const { confirmCv, errorMessage, uploadCv } = useCvUpload();
+const { clearCvDraft, confirmCv, cvDraft, errorMessage, readCv, uploadCv } = useCvUpload();
 
-const step = ref<'upload' | 'review' | 'preview'>('upload');
+const step = ref<'upload' | 'review' | 'preview' | 'extracted'>('upload');
 const file = ref<File | null>(null);
 const aiConsent = ref(false);
 const payDataConsent = ref(props.initialPayDataConsent);
@@ -248,6 +348,12 @@ const candidateName = ref('');
 const employerMode = ref<EmployerMode | null>(null);
 const editedText = ref('');
 const result = ref<CvConfirmResponse | null>(null);
+// what was confirmed, sent again with the depth: the server anonymises it again itself
+const confirmed = ref<CvConfirmRequest | null>(null);
+const depth = ref<AiDepth | null>(null);
+const readFailed = ref(false);
+const usedHere = ref(false);
+const freeReadUsed = computed(() => props.freeCvReadUsed || usedHere.value);
 
 const placeholders = computed(() => Object.entries(result.value?.employerMap ?? {}));
 
@@ -299,14 +405,15 @@ const confirm = async (): Promise<void> => {
   busy.value = true;
   error.value = '';
   try {
-    result.value = await confirmCv({
+    const request: CvConfirmRequest = {
       text: preview.value.strippedText,
       candidateName: candidateName.value.trim() || null,
       employerMode: employerMode.value,
       ...(employerMode.value === 'remove_myself' ? { editedText: editedText.value } : {}),
-      aiConsent: aiConsent.value,
-      payDataConsent: payDataConsent.value
-    });
+      aiConsent: aiConsent.value
+    };
+    result.value = await confirmCv({ ...request, payDataConsent: payDataConsent.value });
+    confirmed.value = request;
     if (payDataConsent.value !== props.initialPayDataConsent) {
       emit('payDataConsentSaved', payDataConsent.value);
     }
@@ -318,7 +425,39 @@ const confirm = async (): Promise<void> => {
   }
 };
 
+const readWithAi = async (): Promise<void> => {
+  if (busy.value || !confirmed.value || !depth.value || freeReadUsed.value) {
+    return;
+  }
+  busy.value = true;
+  error.value = '';
+  try {
+    await readCv({ ...confirmed.value, depth: depth.value });
+    usedHere.value = true;
+    readFailed.value = false;
+    emit('freeCvReadUsed');
+    step.value = 'extracted';
+  } catch (caught) {
+    error.value = errorMessage(caught);
+    // used in another tab meanwhile: show the used notice rather than a retry
+    if (
+      (caught as { data?: { data?: { reason?: unknown } } }).data?.data?.reason ===
+      'free-read-already-used'
+    ) {
+      usedHere.value = true;
+    } else {
+      readFailed.value = true;
+    }
+  } finally {
+    busy.value = false;
+  }
+};
+
 const startOver = (): void => {
+  clearCvDraft();
+  confirmed.value = null;
+  depth.value = null;
+  readFailed.value = false;
   step.value = 'upload';
   file.value = null;
   preview.value = null;
