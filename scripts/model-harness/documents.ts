@@ -21,7 +21,8 @@ export const buildDocx = async (text: string): Promise<Buffer> =>
  */
 export const splitColumns = (text: string): Columns => {
   const lines = text.split('\n');
-  // where the side column starts: just after the widest gap on any line that has one
+  // where the side column starts: the earliest point any line resumes after its last wide gap.
+  // With no gaps it's Infinity, so every line stays in the main column.
   const starts = lines.flatMap((line) => {
     const gaps = [...line.matchAll(/\s{3,}(?=\S)/g)];
     const last = gaps.at(-1);

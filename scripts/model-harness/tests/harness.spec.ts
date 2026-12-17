@@ -419,6 +419,13 @@ describe('documents', () => {
     expect(main.join(' ')).not.toContain('SKILLS');
   });
 
+  it('keeps a one-column CV whole when no line has a wide gap', () => {
+    expect(splitColumns('Sales Assistant\n\nTill and stock')).toEqual({
+      main: ['Sales Assistant', '', 'Till and stock'],
+      side: []
+    });
+  });
+
   it("moves CV 18's study and tools sections into a sidebar", () => {
     const { main, side } = moveSectionsToSide(parseCvs(PACK).get(18)!, ['STUDY', 'TOOLS & SKILLS']);
     expect(side[0]).toBe('STUDY');
