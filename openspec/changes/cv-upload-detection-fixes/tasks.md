@@ -20,7 +20,7 @@
 
 ## 3. Name proposal (`server/utils/cv/stripPersonalDetails.ts`)
 
-- [ ] 3.1 Return `null` when the first line after any CV title is made only of heading words (decision 7). In `server/utils/cv/tests/stripPersonalDetails.spec.ts`, test `Professional Profile` + paragraph → `null`, `Curriculum Vitae` / `Personal Statement` → `null`, and `Contact Details` → `null`. Check that the existing test-pack name proposals (CVs 5, 7, 8, 10, 11, 16, 18 and the hyphenated name) are unchanged. Verify with `pnpm vitest run server/utils/cv`.
+- [x] 3.1 Return `null` when the first line after any CV title is made only of heading words (decision 7). In `server/utils/cv/tests/stripPersonalDetails.spec.ts`, test `Professional Profile` + paragraph → `null`, `Curriculum Vitae` / `Personal Statement` → `null`, and `Contact Details` → `null`. Check that the existing test-pack name proposals (CVs 5, 7, 8, 10, 11, 16, 18 and the hyphenated name) are unchanged. Verify with `pnpm vitest run server/utils/cv`.
 
 ## 4. Wording (`i18n/locales/en-GB/account.json`, `i18n/locales/en-US/account.json`)
 

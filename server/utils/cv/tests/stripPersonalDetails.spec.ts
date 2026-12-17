@@ -179,6 +179,15 @@ describe('proposeCandidateName', () => {
     expect(proposeCandidateName(cv(17).split('\n').slice(3).join('\n'))).toBeNull();
     expect(proposeCandidateName('BSc PGCE')).toBeNull();
   });
+
+  it('proposes nothing when the CV opens with a section heading', () => {
+    expect(
+      proposeCandidateName('Professional Profile\n\nSenior Data Analyst with 13 years of success.')
+    ).toBeNull();
+    expect(proposeCandidateName('Curriculum Vitae\nPersonal Statement\nI am a nurse.')).toBeNull();
+    expect(proposeCandidateName('Contact Details\nLeeds')).toBeNull();
+    expect(proposeCandidateName('ABOUT ME:\nSam Lee')).toBeNull();
+  });
 });
 
 describe('replaceCandidateName', () => {
