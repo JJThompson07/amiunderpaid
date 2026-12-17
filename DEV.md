@@ -6,7 +6,7 @@ Welcome to the **Am I Underpaid?** and **Benchmark My Role** developer documenta
 
 - **Node.js**: v24.0.0 or higher
 - **pnpm**: v9 or higher
-- **Java**: 11 or higher, for the Firebase Firestore emulator (`java -version`)
+- **Java**: 25 or higher, for the Firebase emulators (`java -version`): `test:rules` runs the latest firebase-tools, which needs Java 25 from 16.0.0
 
 ## 1. Getting Started
 
