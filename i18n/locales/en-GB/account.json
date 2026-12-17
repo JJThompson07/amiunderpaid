@@ -274,13 +274,13 @@
       "ai-consent-required": "Tick the box to agree before continuing.",
       "corrupt-file": "We couldn't read this file. Try saving it again, or as a PDF.",
       "file-too-large": "This file is over 4 MB. Try a smaller file.",
-      "no-extractable-text": "We couldn't find any text in this file. If it's a scan or a photo, upload the original Word or PDF instead.",
+      "no-extractable-text": "We couldn't find any text in this file. If it's a scan or a photo, upload the original Word or PDF for now. We're adding scans and photos soon.",
       "password-protected": "This file is password protected. Remove the password and try again.",
       "processing-timeout": "This file took too long to read. Please try again, or try a simpler file.",
       "text-too-long": "This file has more text than a CV usually does. Try a shorter version.",
       "too-many-pages": "This file has more than 10 pages. Try a shorter version.",
       "unsafe-archive": "We couldn't read this file. Try saving it again, or as a PDF.",
-      "unsupported-file-type": "Upload a Word (.docx) or PDF file.",
+      "unsupported-file-type": "Upload a Word (.docx) or PDF file. We're adding photos and scans soon.",
       "invalid": "Check your choices and try again."
     }
   }

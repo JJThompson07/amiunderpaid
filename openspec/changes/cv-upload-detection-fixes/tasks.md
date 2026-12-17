@@ -24,7 +24,7 @@
 
 ## 4. Wording (`i18n/locales/en-GB/account.json`, `i18n/locales/en-US/account.json`)
 
-- [ ] 4.1 Set `account.cv.errors.no-extractable-text` and `account.cv.errors.unsupported-file-type` to the wording approved in 1.1, in both locales (en-US the same, unless Josh's wording needs a US spelling). Confirm no component or e2e test asserts the old text (`grep -rn "upload the original Word or PDF instead\|Upload a Word (.docx) or PDF file" app e2e`), and update any that does.
+- [x] 4.1 Set `account.cv.errors.no-extractable-text` and `account.cv.errors.unsupported-file-type` to the wording approved in 1.1, in both locales (en-US the same, unless Josh's wording needs a US spelling). Confirm no component or e2e test asserts the old text (`grep -rn "upload the original Word or PDF instead\|Upload a Word (.docx) or PDF file" app e2e`), and update any that does.
 
 ## 5. Real-CV check, backlog and docs
 
