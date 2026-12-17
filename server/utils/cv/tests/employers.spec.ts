@@ -1,4 +1,4 @@
-// cspell:ignore Alarmwise Arlo Bluefin Brightpath Hartfield Clearpath Connectline Glanyrafon Grassmarket Ledgerly Northwind Oakview Pixelworks Sparkline Thamesford Thornbank Ysgol
+// cspell:ignore Alarmwise Arlo Bluefin Brightpath Hartfield Kestrel Clearpath Connectline Glanyrafon Grassmarket Ledgerly Northwind Oakview Pixelworks Sparkline Thamesford Thornbank Ysgol
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -442,5 +442,50 @@ describe('one employer named two ways', () => {
     expect(restoreEmployerPlaceholders(anonymisedText, employerMap)).toContain(
       'Brightpath / Bluefin Analytics, Leeds'
     );
+  });
+});
+
+describe('a sidebar read between two pages of roles', () => {
+  // a two-column PDF as the reader returns it: page 1's main column, its sidebar, then page 2
+  const CV = [
+    'EXPERIENCE',
+    'Northwind Systems, Leeds',
+    'Lead Developer - NOV 2024 - PRESENT',
+    'Led the platform team.',
+    '',
+    'KEY SKILLS',
+    'Leadership:',
+    'Vue, TypeScript.',
+    CV_PAGE_BREAK,
+    'Front End Developer - NOV 2021 - SEPT 2023',
+    'Built the component library.',
+    '',
+    'Kestrel Ltd, York',
+    'Web Developer - MAY 2019 - NOV 2021',
+    '',
+    'EDUCATION',
+    'BEng - SEPT 2011 - JUNE 2015'
+  ].join('\n');
+
+  it('goes back to Experience when the next page opens with a role line, and carries', () => {
+    expect(detectEmployers(CV)).toEqual({
+      employers: ['Northwind Systems', 'Kestrel Ltd'],
+      carried: [{ line: 9, employer: 'Northwind Systems' }],
+      aliases: {}
+    });
+  });
+
+  it('stays out of Experience when the CV never had one', () => {
+    const text = [
+      'Profile',
+      'Developer.',
+      'Skills',
+      'Vue.',
+      CV_PAGE_BREAK,
+      'Front End Developer - NOV 2021 - SEPT 2023',
+      'Kestrel Ltd, York',
+      'Web Developer - MAY 2019 - NOV 2021'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual([]);
   });
 });

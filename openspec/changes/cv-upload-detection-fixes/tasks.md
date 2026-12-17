@@ -17,6 +17,7 @@
 - [x] 2.5 Add aliases for `A / B` headings (decision 5). `EmployerDetection.aliases` is filled in, and `applyEmployerChoice` replaces the employer and each alias with one placeholder. Test the spec scenario (`Brightpath / Bluefin Analytics, Leeds` and the bullet `'BrightPath' to 'Bluefin Analytics'`): one placeholder, the map is `{ "Employer 1": "Brightpath / Bluefin Analytics" }`, and `restoreEmployerPlaceholders` round-trips the heading. Update the `EmployerDetection` type's doc comment.
 - [x] 2.6 Confirm the test pack is unchanged. The `detectEmployers on the test pack` table and every other existing test in `employers.spec.ts` pass with no expectation edited. Verify with `pnpm vitest run server/utils/cv`.
   - No detection result changed. The two tests that compare the whole `detectEmployers` result gained `aliases: {}`, the new field from 2.5. A rule found "Milton Keynes MK9" on CV 17 along the way. That was fixed by requiring the role line under an employer heading to be short, with no sentence, and with only roles in it. A test covers it.
+- [x] 2.7 Go back to Experience when a page opens with a dated role line, and the CV had an Experience heading earlier (design decision 9, added 2026-12-17 by Josh's decision after 5.1 showed CV 20's page 2 was unread). Test the spec scenario (sidebar between two pages: carry plus `Kestrel Ltd`), and that a CV with no Experience heading stays as it was. Verify with `pnpm vitest run server/utils/cv`, with the test pack unchanged.
 
 ## 3. Name proposal (`server/utils/cv/stripPersonalDetails.ts`)
 
@@ -28,12 +29,13 @@
 
 ## 5. Real-CV check, backlog and docs
 
-- [ ] 5.1 Rerun the local script from 1.2 on CVs 20–22. Confirm that:
+- [x] 5.1 Rerun the local script from 1.2 on CVs 20–22. Confirm that:
   - CV 20 gives one employer with both names as aliases;
   - CV 21 gives Jones Security Solutions and AlarmsRUs;
   - CV 22 gives General Mills and IBM, with no `Outline`, and no proposed name.
 
   Report the result in the PR, not the CV text.
+  - 2026-12-17: all three as expected. CV 20 also gives its three page-2 employers after 2.7: four placeholders in all, and the page-2 opening role carries the first employer. A local check of the anonymised text, run through `anonymise(…, 'remove_for_me')`, finds none of the employer names left in any of the three CVs, and `Outline` stays as written in CVs 21 and 22.
 
 - [ ] 5.2 Move the three entries (employer heading, `Date  Employer, Town` / `Outline`, section heading as name) from Open to Resolved in `docs/user-login-feature/BACKLOG.md`, with the date and how each was confirmed (5.1 and the new tests).
 - [ ] 5.3 Add this change's deploy steps to its block in `FEATURE_STEPS.md` (local, gitignored): CI green after merge and Vercel Ready. There are no env vars or console settings. The prod check: with the switch on for a test account, upload a made-up CV with an employer heading and confirm "Remove them for me" catches it, then delete the test account.

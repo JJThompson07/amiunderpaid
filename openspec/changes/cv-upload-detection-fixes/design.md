@@ -70,6 +70,13 @@ After the CV-title skip, if the first line is made only of heading words, `propo
 **8. Wording.**
 Only the values of the two existing keys change, in `en-GB` and `en-US`. No new keys. The wording goes to Josh for approval in this proposal.
 
+**9. A page that opens with a dated role line goes back to Experience.**
+Found while checking task 5.1. CV 20's page 2 holds three more employers (heading layout, decision 4), but the PDF reader returns page 1's sidebar after page 1's main column, so `KEY SKILLS` is the section in force when page 2 starts. When the first line after a page break passes decision 4's role-line check (dated, short, every non-date part a role, no employer of its own), and the CV had a real Experience heading earlier, the section goes back to Experience. The page-break carry then gives that role the employer from before the break, as it would without the sidebar.
+
+- A CV with no Experience heading is read whole already, so it's unchanged.
+- An Education line (`BEng - SEPT 2011 - JUNE 2015`) has no role word, so it never reopens Experience.
+- Added by Josh's decision, 17 Dec 2026.
+
 ## Risks / Trade-offs
 
 - **A new rule could wrongly read a line as an employer.**

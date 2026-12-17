@@ -130,3 +130,8 @@ Inside the experience sections, sub-headings within a role (such as `Outline`, `
 
 - **WHEN** each role has `Outline`, `Key Responsibilities` and `Key Achievements` sub-headings, a role's paragraph contains a year (`grew from 1000 to 2000 staff`), a bullet starts with the verb `Outline`, and a second role follows `Key Achievements` on a new page
 - **THEN** `Outline` is never an employer, the bullet's `Outline` stays as written, and the second role's employer is still detected
+
+#### Scenario: A sidebar read between two pages of roles
+
+- **WHEN** a two-column PDF's text has an `EXPERIENCE` section, then the sidebar's `KEY SKILLS` section, then a page break, and the next page opens with `Front End Developer - NOV 2021 - SEPT 2023` followed later by `Kestrel Ltd, York` above `Web Developer - MAY 2019 - NOV 2021`
+- **THEN** the new page is read as Experience again, its first role carries the employer from before the break, and `Kestrel Ltd` is detected. A CV with no Experience heading is unaffected

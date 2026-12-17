@@ -47,12 +47,13 @@ export type PrivateCv = {
  * Without a swap list a CV uses 2a's own employer choice, as a user would.
  */
 export const PRIVATE_CVS: PrivateCv[] = [
-  // Josh's CV: 2a's rules miss its employer-heading layout (user-login BACKLOG), so a list does it
+  // Josh's CV. 2a's rules missed its employer-heading layout when the harness ran, so a list does
+  // it. The rules catch it since cv-upload-detection-fixes; the list keeps the inputs as they ran
   { number: 20, file: 'cv-20.pdf', employerMode: 'remove_myself', swaps: 'cv-20-employers.json' },
   // StandOut CV's Sales Administrator example, typed out from its two page images
   { number: 21, file: 'cv-21.pdf', employerMode: 'remove_for_me' },
-  // A senior data analyst's CV, pasted as text with no name or contact details. Kept employers:
-  // "remove them for me" takes "Outline" for one here (user-login BACKLOG)
+  // A senior data analyst's CV, pasted as text with no name or contact details. Kept employers,
+  // because "remove them for me" took "Outline" for one when the harness ran (fixed since)
   { number: 22, file: 'cv-22.docx', employerMode: 'keep', noName: true }
 ];
 

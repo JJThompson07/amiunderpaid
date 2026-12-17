@@ -213,6 +213,7 @@ export const detectEmployers = (text: string): EmployerDetection => {
   const aliases: EmployerDetection['aliases'] = {};
   let lastEmployer: string | null = null;
   let afterPageBreak = false;
+  let sawExperience = false;
   let previous = '';
 
   const record = (name: string): void => {
@@ -238,6 +239,12 @@ export const detectEmployers = (text: string): EmployerDetection => {
     if (!line) {
       return;
     }
+    // a two-column PDF reads the sidebar after the main column, so a sidebar heading (`KEY
+    // SKILLS`) can sit between page 1's roles and page 2's. A page that opens with a dated role
+    // line goes back to Experience, if the CV had an Experience heading earlier (CV 20)
+    if (afterPageBreak && section !== 'experience' && sawExperience && isBareRoleLine(line)) {
+      section = 'experience';
+    }
     if (section === 'experience' && ROLE_SUBHEADING.test(line)) {
       afterPageBreak = false;
       previous = line;
@@ -248,6 +255,7 @@ export const detectEmployers = (text: string): EmployerDetection => {
     // section ends it, since a wrong employer is worse than none
     if (heading) {
       section = heading;
+      sawExperience ||= heading === 'experience';
       afterPageBreak = false;
       previous = line;
       return;
