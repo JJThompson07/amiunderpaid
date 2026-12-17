@@ -45,16 +45,19 @@ Sub-phase **2b** from `docs/user-login-feature/user-login-feature.md`: promoting
 - **No cross-deletion email-hash tombstone collection:** How the free first read stays once per verified email after account deletion remains an open question for Josh.
 - **No USA support:** `/account/cv` and `/api/account/cv/**` remain UK-only behind `consumerAccountsEnabled` (Platform decision 7).
 
-## Open Questions & Feature-Doc Discrepancies for Josh
+## Decisions from Josh (2026-12-17)
+
+1. **Verified email required before AI read:** `POST /api/account/cv/read` requires `emailVerified === true` (`403`, `reason: 'email-verification-required'`), and `/account/cv` prompts unverified users to verify before running the AI read.
+2. **Depth choice on Step 3 (`preview`):** Users inspect the exact anonymised text first on the preview screen, then pick their AI depth and submit to Anthropic.
+3. **Minimal 2b interim behaviour before 3a:** Keep 2b minimal behind `consumerAccountsEnabled` — `503` failures offer Retry + a note that `"Enter manually"` arrives in 3a, structured `CvReadData` stays in client memory until 3a adds `cv_versions`, and `freeCvReadUsedAt` / `freeCvReadDepth` are stored on `consumer_accounts/{uid}`.
+
+## Open Questions & Feature-Doc Discrepancies
 
 1. **Depth labels users see (open question):** Working names are `Base`, `Deeper`, and `Deepest`. Until Josh supplies the final labels and descriptions, the UI uses `[JOSH_WORDING: ...]` placeholders.
 2. **Delete and re-join (open question):** Account deletion (`DELETE /api/account`) deletes `consumer_accounts/{uid}`, which also deletes `freeCvReadUsedAt`. How the free first read (alongside 5a's 10 sign-up credits and Junior first-job-hunt offer) remains strictly once per verified email across delete-and-rejoin (e.g., a salted email-hash tombstone collection) is left open for Josh to decide across 1b/2b/5a.
 3. **Final AI and privacy-policy wording (open question):** Naming Anthropic in Section 3 (switch-gated), updating Section 7 (`privacy-policy.consumers.body.4`), and any new user-facing copy about AI reading or depth choice use `[JOSH_WORDING: ...]` placeholders for Josh's approval before `consumerAccountsEnabled` is turned on.
 4. **Discrepancy — `temperature: 0` vs Claude 5.x models:** `docs/user-login-feature/user-login-feature.md` ("Hard stop before 2b" and "Step 2: AI reading") specifies zero temperature, but Anthropic's `claude-sonnet-5-5`, `claude-opus-5-5`, and `claude-fable-5-2` reject a `temperature` parameter (`scripts/model-harness/plan.ts` omits it and uses `output_config.effort = 'medium'`). 2b follows the tested harness configuration.
 5. **Discrepancy — Rerun consistency vs Sonnet/Opus:** The feature doc requires identical reruns at every depth, whereas the 17 Dec 2026 model test showed only Fable (`claude-fable-5-2`) held every title, employer, and date identical across reruns. All three models remain enabled per Josh's decision, with `/account/cv` highlighting that users should check extracted dates, titles, and employers carefully (ahead of 3a's editable confirm form).
-6. **Gap between 2b and 3a — manual entry fallback on 503:** The feature doc requires a 503 error to offer "retry or manual entry", while `"Enter manually"` lives in **3a**. In 2b (with `consumerAccountsEnabled` still `false` in production), a 503 offers Retry and a placeholder note that manual entry arrives in 3a. Confirm whether anything else is wanted before 3a ships.
-7. **Gap between 2b and 3a — `freeCvReadUsedAt` without `cv_versions`:** Because 3a owns `cv_versions` persistence, a user who runs their free read in 2b and closes the tab before 3a ships loses the in-memory `CvReadData` while `freeCvReadUsedAt` stays set. Confirm this interim behaviour is acceptable while the feature switch remains `false` in production.
-8. **Clarification — email verification before AI read:** `user-login-feature.md` refers to the free first read as "once per verified email", while 2a's `/api/account/cv/upload` and `confirm` did not check `emailVerified`. 2b proposes requiring `emailVerified === true` on `POST /api/account/cv/read` (`403`, `reason: 'email-verification-required'`) to prevent unverified accounts from spending Anthropic API quota. Confirm if agreed.
 
 ## Capabilities
 
