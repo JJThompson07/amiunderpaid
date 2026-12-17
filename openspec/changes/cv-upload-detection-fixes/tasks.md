@@ -37,8 +37,8 @@
   Report the result in the PR, not the CV text.
   - 2026-12-17: all three as expected. CV 20 also gives its three page-2 employers after 2.7: four placeholders in all, and the page-2 opening role carries the first employer. A local check of the anonymised text, run through `anonymise(…, 'remove_for_me')`, finds none of the employer names left in any of the three CVs, and `Outline` stays as written in CVs 21 and 22.
 
-- [ ] 5.2 Move the three entries (employer heading, `Date  Employer, Town` / `Outline`, section heading as name) from Open to Resolved in `docs/user-login-feature/BACKLOG.md`, with the date and how each was confirmed (5.1 and the new tests).
-- [ ] 5.3 Add this change's deploy steps to its block in `FEATURE_STEPS.md` (local, gitignored): CI green after merge and Vercel Ready. There are no env vars or console settings. The prod check: with the switch on for a test account, upload a made-up CV with an employer heading and confirm "Remove them for me" catches it, then delete the test account.
+- [x] 5.2 Move the three entries (employer heading, `Date  Employer, Town` / `Outline`, section heading as name) from Open to Resolved in `docs/user-login-feature/BACKLOG.md`, with the date and how each was confirmed (5.1 and the new tests).
+- [x] 5.3 Add this change's deploy steps to its block in `FEATURE_STEPS.md` (local, gitignored): CI green after merge and Vercel Ready. There are no env vars or console settings. The prod check: with the switch on for a test account, upload a made-up CV with an employer heading and confirm "Remove them for me" catches it, then delete the test account.
 
 ## 6. Gate
 
