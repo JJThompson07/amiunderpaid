@@ -343,6 +343,7 @@ describe('dates first, then the employer', () => {
   it.each([
     ['May 2016 - Jan 2018   Alarmwise, Nottingham', 'Alarmwise'],
     ['Feb 2017 – Present Hartfield Mills, London, UK', 'Hartfield Mills'],
+    ['Feb 2020 - Onwards Hartfield Mills, London', 'Hartfield Mills'],
     ['Jan 2018 - Present   Jones Security Solutions, Nottingham', 'Jones Security Solutions']
   ])('finds the employer in "%s", not the town', (line, employer) => {
     const text = `Experience\n${line}\nSales Administrator\nOutline`;
@@ -442,6 +443,15 @@ describe('one employer named two ways', () => {
     expect(restoreEmployerPlaceholders(anonymisedText, employerMap)).toContain(
       'Brightpath / Bluefin Analytics, Leeds'
     );
+  });
+
+  it('records the aliases once when the heading comes back in another case', () => {
+    const text = [
+      CV,
+      'BRIGHTPATH / BLUEFIN ANALYTICS, Leeds',
+      'Developer - JAN 2020 - NOV 2024'
+    ].join('\n');
+    expect(Object.keys(detectEmployers(text).aliases)).toEqual(['Brightpath', 'Bluefin Analytics']);
   });
 
   it('leaves a name that is also an employer on its own with its own placeholder', () => {

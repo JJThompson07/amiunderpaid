@@ -28,7 +28,7 @@ const DATE_TOKEN = new RegExp(
   'gi'
 );
 const HAS_YEAR = /\b(?:19|20)\d{2}\b|'\d{2}\b|\b(?:present|now|to date|onwards)\b/i;
-const DATE_WORD = String.raw`(?:${MONTH}|spring|summer|autumn|winter|(?:19|20)\d{2}|'\d{2}|\d{1,2}/\d{4}|present|now|current|to date)`;
+const DATE_WORD = String.raw`(?:${MONTH}|spring|summer|autumn|winter|(?:19|20)\d{2}|'\d{2}|\d{1,2}/\d{4}|present|now|current|to date|onwards)`;
 /**
  * A date range at the start of a line (`Feb 2017 – Present `, `May 2016 - Jan 2018   `), up to
  * the first word that isn't a date, with any separator after it.
@@ -220,10 +220,11 @@ export const detectEmployers = (text: string): EmployerDetection => {
     const key = normalise(name);
     if (!found.has(key)) {
       found.set(key, name);
-    }
-    if (NAME_SLASH.test(name)) {
-      for (const part of name.split(NAME_SLASH)) {
-        aliases[part] = name;
+      // once per employer, so the same heading in another case adds no second set
+      if (NAME_SLASH.test(name)) {
+        for (const part of name.split(NAME_SLASH)) {
+          aliases[part] = name;
+        }
       }
     }
     lastEmployer = name;
