@@ -35,7 +35,11 @@ export type ResultRecord = {
 
 export type Keys = { cvs: CvKey[]; adverts: AdvertKey[]; pairings: PairingKey[] };
 
-export const PASS_BAR = { fields: 0.95, verdicts: 0.9 };
+/** The rerun bar (decided 16 Dec 2026): at most 5% of verdicts change between runs, and no role's title, employer or dates. */
+export const PASS_BAR = { fields: 0.95, verdicts: 0.9, verdictFlips: 0.05 };
+
+/** A role's title (`found`), employer, start or end: the fields that must never change between runs. */
+const IDENTITY_FIELD = /^role .*: (found|employer|start|end)$/;
 
 const EMPTY_CV: CvExtraction = {
   summary: null,
@@ -132,6 +136,8 @@ export type ModelSummary = {
   verdictFlips: { flipped: number; total: number };
   /** CVs whose roles, dates and qualifications came out the same on every run (skills may vary). */
   coreStable: { same: number; total: number };
+  /** CVs whose role titles, employers and dates came out the same on every run (the rerun bar). */
+  identityStable: { same: number; total: number };
   /** Average standard-price cost per call, in dollars. */
   cost: Record<StepKind, number>;
   passes: { fields: boolean; verdicts: boolean; reruns: boolean };
@@ -166,6 +172,12 @@ export const summarise = (scores: InputScore[], model: ModelKey): ModelSummary =
       .length,
     total: cvScores.length
   };
+  const identityStable = {
+    same: cvScores.filter((score) => !score.differences.some((id) => IDENTITY_FIELD.test(id)))
+      .length,
+    total: cvScores.length
+  };
+  const flipShare = verdictFlips.total === 0 ? 1 : verdictFlips.flipped / verdictFlips.total;
   return {
     model,
     cvFields,
@@ -174,6 +186,7 @@ export const summarise = (scores: InputScore[], model: ModelKey): ModelSummary =
     identical: { same, total: mine.length },
     verdictFlips,
     coreStable,
+    identityStable,
     cost: {
       cv: mean(of('cv').flatMap((score) => score.costs)),
       advert: mean(of('advert').flatMap((score) => score.costs)),
@@ -182,7 +195,10 @@ export const summarise = (scores: InputScore[], model: ModelKey): ModelSummary =
     passes: {
       fields: cvFields >= PASS_BAR.fields,
       verdicts: verdicts >= PASS_BAR.verdicts,
-      reruns: mine.length > 0 && same === mine.length
+      reruns:
+        verdictFlips.total > 0 &&
+        flipShare <= PASS_BAR.verdictFlips &&
+        identityStable.same === identityStable.total
     }
   };
 };
@@ -234,13 +250,13 @@ export const renderReport = (
     '',
     `Batch \`${batchId}\`. ${runs} runs of every CV, advert and pairing per model, effort \`medium\`, same prompts and schemas for all. Costs are standard prices (what a live CV read costs); the batch run itself cost half.`,
     '',
-    `Pass bar: ${percent(PASS_BAR.fields)} of CV fields right, ${percent(PASS_BAR.verdicts)} of requirement verdicts right, identical output on every rerun.`,
+    `Pass bar: ${percent(PASS_BAR.fields)} of CV fields right, ${percent(PASS_BAR.verdicts)} of requirement verdicts right, and on reruns at most ${percent(PASS_BAR.verdictFlips)} of verdicts changing and no role title, employer or date changing.`,
     '',
-    '| Model | Depth | CV fields | Verdicts | Advert split | Identical reruns | Verdict flips | CV core fields stable | Per CV read | Per advert | Per match | Live CV read time |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Model | Depth | CV fields | Verdicts | Advert split | Reruns pass | Verdict flips | Titles, employers, dates stable | CV core fields stable | Identical reruns | Per CV read | Per advert | Per match | Live CV read time |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...summaries.map((summary) => {
       const time = timings[summary.model];
-      return `| ${MODELS[summary.model].id} | ${MODELS[summary.model].depth} | ${tick(summary.passes.fields)} ${percent(summary.cvFields)} | ${tick(summary.passes.verdicts)} ${percent(summary.verdicts)} | ${percent(summary.advertFields)} | ${tick(summary.passes.reruns)} ${summary.identical.same}/${summary.identical.total} | ${summary.verdictFlips.flipped}/${summary.verdictFlips.total} | ${summary.coreStable.same}/${summary.coreStable.total} | ${pence(summary.cost.cv)} | ${pence(summary.cost.advert)} | ${pence(summary.cost.match)} | ${time === undefined ? '—' : `${time.toFixed(1)}s`} |`;
+      return `| ${MODELS[summary.model].id} | ${MODELS[summary.model].depth} | ${tick(summary.passes.fields)} ${percent(summary.cvFields)} | ${tick(summary.passes.verdicts)} ${percent(summary.verdicts)} | ${percent(summary.advertFields)} | ${tick(summary.passes.reruns)} | ${summary.verdictFlips.flipped}/${summary.verdictFlips.total} | ${summary.identityStable.same}/${summary.identityStable.total} | ${summary.coreStable.same}/${summary.coreStable.total} | ${summary.identical.same}/${summary.identical.total} | ${pence(summary.cost.cv)} | ${pence(summary.cost.advert)} | ${pence(summary.cost.match)} | ${time === undefined ? '—' : `${time.toFixed(1)}s`} |`;
     }),
     '',
     '## Traps',

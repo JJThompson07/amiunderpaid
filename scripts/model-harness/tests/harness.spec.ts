@@ -16,7 +16,7 @@ import {
   requestsForCvs
 } from '../plan';
 import { renderReport, scoreAll, summarise } from '../report';
-import type { ResultRecord } from '../report';
+import type { InputScore, ResultRecord } from '../report';
 import { ADVERT_SCHEMA, CV_SCHEMA, MATCH_SCHEMA } from '../schemas';
 import {
   bandFor,
@@ -29,7 +29,7 @@ import {
   scoreCv,
   scoreMatch
 } from '../score';
-import type { AdvertExtraction, CvExtraction, CvRole, FieldResult } from '../types';
+import type { AdvertExtraction, CvExtraction, CvRole, FieldResult, StepKind } from '../types';
 import type { AdvertKey, CvKey } from '../answerKeys';
 
 vi.stubGlobal('createError', (input: { statusMessage: string }) =>
@@ -638,6 +638,43 @@ describe('report', () => {
       keys
     );
     expect(summarise(shifting, 'haiku').coreStable).toEqual({ same: 0, total: 1 });
+    // an end date is one of the fields the rerun bar says must never change
+    expect(summarise(shifting, 'haiku').identityStable).toEqual({ same: 0, total: 1 });
+    expect(summarise(steady, 'haiku').identityStable).toEqual({ same: 1, total: 1 });
+  });
+
+  it('passes reruns at up to 5% of verdicts changing, with titles, employers and dates fixed', () => {
+    const score = (kind: StepKind, runs: FieldResult[][], differences: string[]): InputScore => ({
+      model: 'sonnet',
+      kind,
+      inputId: kind === 'cv' ? 'cv01' : 'm-cv01-A',
+      runs,
+      accuracy: 1,
+      identical: differences.length === 0,
+      differences,
+      years: null,
+      costs: [0],
+      failures: []
+    });
+    const verdicts = (flipped: number): InputScore => {
+      const run = (changed: boolean): FieldResult[] =>
+        Array.from({ length: 20 }, (_, index) => ({
+          id: `A${index + 1}`,
+          pass: true,
+          expected: 'met',
+          got: changed && index < flipped ? 'not_met: no evidence' : 'met: evidence'
+        }));
+      return score('match', [run(false), run(true)], []);
+    };
+    const cvRead = (differences: string[]): InputScore => score('cv', [[]], differences);
+    const reruns = (scores: InputScore[]): boolean => summarise(scores, 'sonnet').passes.reruns;
+    // 1 of 20 verdicts changing is 5%, on the bar; 2 of 20 is over it
+    expect(reruns([verdicts(1), cvRead(['qualification /economics/', 'skill /sql/'])])).toBe(true);
+    expect(reruns([verdicts(2), cvRead([])])).toBe(false);
+    expect(reruns([verdicts(0), cvRead(['role "front end lead": end'])])).toBe(false);
+    expect(reruns([verdicts(0), cvRead(['role "analyst": employer'])])).toBe(false);
+    expect(reruns([verdicts(0), cvRead(['role "analyst": found'])])).toBe(false);
+    expect(reruns([cvRead([])])).toBe(false);
   });
 
   it('ignores results it has no key for', () => {
