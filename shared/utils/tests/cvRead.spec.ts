@@ -125,7 +125,7 @@ describe('parseCvReadData', () => {
       'a built-in name in place of a section',
       (data): unknown => {
         delete data.languages;
-        return (data.toString = 'x');
+        return Object.defineProperty(data, 'toString', { value: 'x', enumerable: true });
       }
     ],
     ['a summary that is not a string', (data): unknown => (data.summary = 3)],
