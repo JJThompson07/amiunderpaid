@@ -85,7 +85,7 @@ When 2a is merged, **stop**. Do not pick a model, and do not write 2b against an
 6. **Recommend the three depths** (see AI depth): the provider whose models pass for the least cost supplies all three. **Base** is that provider's cheapest model that passes: 95% field accuracy, 90% requirement agreement, consistent reruns (see Consistency under AI depth). **Deeper** and **Deepest** are its stronger models, and each must pass the same bar to be offered. Propose whole-credit prices for Deeper and Deepest from the measured cost per call, keeping the worst-case margin (Phase 5) at the strongest depth.
 7. **Wait for Josh to confirm** the three models and the depth prices in writing. Only then start 2b.
 
-**Result (16 Dec 2026).** Only Anthropic models were tested. Josh confirmed **Base = Claude Sonnet 5.5, Deeper = Claude Opus 5.5, Deepest = Claude Fable 5.2**. Haiku 5.5 failed requirement agreement (86.7%) and the two-column CV. No model gave identical output on every rerun (these models don't accept a temperature setting), so the rerun bar is still to be settled. The harness is in `scripts/model-harness/`; its results stay local and gitignored.
+**Result (16 Dec 2026).** Only Anthropic models were tested. Josh confirmed **Base = Claude Sonnet 5.5, Deeper = Claude Opus 5.5, Deepest = Claude Fable 5.2**. Haiku 5.5 failed requirement agreement (86.7%) and the two-column CV. No model gave identical output on every rerun (these models don't accept a temperature setting), so the rerun bar was settled the same day instead (see Consistency under AI depth). The harness is in `scripts/model-harness/`; its results stay local and gitignored.
 
 ### Before 2c: career map test
 
@@ -323,7 +323,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 
 ### Needs Josh's input
 
-- [ ] Run the model test and pick a provider
+- [x] Done 16 Dec 2026: the model test was run and Anthropic picked (see Hard stop before 2b)
 - [x] Done: wording agreed (see Step 1)
 
 Regex rules strip personal details before any AI call. There is no regex fallback for reading a CV: if the AI provider is unavailable, the read returns an opaque 503 (CODE_STANDARDS §9.4), charges no credits, and offers a retry or manual entry.
