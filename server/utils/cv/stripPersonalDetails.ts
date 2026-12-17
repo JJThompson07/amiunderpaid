@@ -146,7 +146,8 @@ export const proposeCandidateName = (text: string): string | null => {
     words.pop();
   }
   const name = words.join(' ').replace(/,$/, '').trim();
-  if (!name || /[\d@]/.test(name) || words.length > MAX_NAME_WORDS) {
+  // checked again once trimmed: `Profile - Financial Services` trims to the heading `Profile`
+  if (!name || /[\d@]/.test(name) || words.length > MAX_NAME_WORDS || isSectionHeading(name)) {
     return null;
   }
   return name;

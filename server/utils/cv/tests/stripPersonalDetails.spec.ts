@@ -187,6 +187,8 @@ describe('proposeCandidateName', () => {
     expect(proposeCandidateName('Curriculum Vitae\nPersonal Statement\nI am a nurse.')).toBeNull();
     expect(proposeCandidateName('Contact Details\nLeeds')).toBeNull();
     expect(proposeCandidateName('ABOUT ME:\nSam Lee')).toBeNull();
+    expect(proposeCandidateName('Profile - Financial Services\nI am an analyst.')).toBeNull();
+    expect(proposeCandidateName('Summary    Available immediately\nI am a nurse.')).toBeNull();
   });
 });
 
