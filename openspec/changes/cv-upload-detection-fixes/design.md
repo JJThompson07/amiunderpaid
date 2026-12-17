@@ -52,15 +52,17 @@ An undated line in Experience is an employer heading when all of these hold:
 - it isn't a bullet, a sub-heading, a section heading or a role;
 - it has no sentence punctuation at the end;
 - its first segment passes `isName`;
-- the next non-empty line is a dated role line that names no employer of its own (no `at`, and `employerOnRoleLine` is null).
+- the next non-empty line is a dated role line that names no employer of its own: no `at`, `employerOnRoleLine` is null, every non-date part is a role, and it's a short line (12 words or fewer) with no sentence punctuation. The last two came from CV 17, where a contact line above a prose paragraph was otherwise taken.
 
 The first segment is recorded, so a trailing `, Town` is dropped by the existing `,` separator. It's checked before the page-break carry, so the role lines under it work as they do today.
 
 **5. Two names, one placeholder.**
 When an employer heading's name contains `/` (spaces around the slash), the full name is recorded as the employer and each part becomes an alias. `EmployerDetection` gains `aliases: Record<string, string>` (alias → employer). `applyEmployerChoice` replaces the employer and its aliases, longest first, all with the employer's placeholder. The map stays `{ "Employer N": "<full name>" }`, so `restoreEmployers` is unchanged. A restored bullet then reads the full `A / B` name where the CV had only `A`. That's acceptable: the user sees and confirms the text in 2b, and the alternative (two placeholders) would tell the AI there were two employers.
 
-**6. CV 11's three-line rule needs a date-only next line.**
-`HAS_YEAR.test(next)` becomes `nextIsDateOnly` (already computed: no non-date segments, and it has a year). CV 11's `Riverside Energy` / `Mar 2022 - Present` still matches. CV 22's `Outline` / paragraph no longer does. The sub-heading class in decision 1 also blocks it.
+**6. CV 11's three-line rule needs the next line to start with a date range.**
+`HAS_YEAR.test(next)` becomes "the next line starts with a leading date range" (decision 2's matcher). CV 11's `Riverside Energy` / `Mar 2022 - Present` still matches, and so do the existing `Mar 2022 - Present, London` tests. CV 22's `Outline` / paragraph no longer does. The sub-heading class in decision 1 also blocks it.
+
+- First planned as "a date-only next line". Changed during implementation, because that broke the existing tests with a town after the dates.
 
 **7. The name proposal refuses a section heading.**
 After the CV-title skip, if the first line is made only of heading words, `proposeCandidateName` returns `null`. The heading words are: profile, professional, personal, statement, summary, career, objective, about, me, contact, details, information, experience, skills, key, core, education, introduction, overview. Taking the next line instead was rejected: the line after a heading is usually a paragraph, and a wrong proposal is worse than none, because the UI already asks the user to type the name.

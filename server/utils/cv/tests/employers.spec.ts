@@ -1,4 +1,4 @@
-// cspell:ignore Arlo Clearpath Connectline Glanyrafon Grassmarket Ledgerly Northwind Oakview Pixelworks Sparkline Thamesford Thornbank Ysgol
+// cspell:ignore Alarmwise Arlo Bluefin Brightpath Hartfield Clearpath Connectline Glanyrafon Grassmarket Ledgerly Northwind Oakview Pixelworks Sparkline Thamesford Thornbank Ysgol
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -193,7 +193,8 @@ describe('page breaks', () => {
   it('carries the employer to a role heading straight after a page break', () => {
     expect(detectEmployers(PAGED)).toEqual({
       employers: ['Oakview Care Home', 'Sunny Days Nursery'],
-      carried: [{ line: 4, employer: 'Oakview Care Home' }]
+      carried: [{ line: 4, employer: 'Oakview Care Home' }],
+      aliases: {}
     });
   });
 
@@ -219,7 +220,11 @@ describe('page breaks', () => {
       CV_PAGE_BREAK,
       'HR Assistant at Northwind Bank, 2020 - 2023'
     ].join('\n');
-    expect(detectEmployers(text)).toEqual({ employers: ['Northwind Bank'], carried: [] });
+    expect(detectEmployers(text)).toEqual({
+      employers: ['Northwind Bank'],
+      carried: [],
+      aliases: {}
+    });
     expect(applyEmployerChoice(text, 'remove_for_me').anonymisedText).toBe(
       'Experience\nHR Advisor, Employer 1, 2023 - present\n\nHR Assistant at Employer 1, 2020 - 2023'
     );
@@ -287,5 +292,155 @@ describe('applyEmployerChoice', () => {
 
   it('returns an empty map when nothing is found', () => {
     expect(applyEmployerChoice(cv(17), 'remove_for_me').employerMap).toEqual({});
+  });
+});
+
+describe('sub-headings inside a role', () => {
+  const CV = [
+    'Career Summary',
+    'Feb 2017 – Present Hartfield Mills, London, UK',
+    'Senior Data Analyst',
+    'Outline',
+    'Analytics for a firm that grew from 1000 to 2000 staff.',
+    'Key Responsibilities',
+    '• Outline business strategies for the board.',
+    'Key Achievements',
+    '• Built 200 dashboards.',
+    CV_PAGE_BREAK,
+    'Key Achievements',
+    '• Cut reporting time by 30%.',
+    'May 2016 - Jan 2018   Alarmwise, Nottingham',
+    'Assistant Data Analyst',
+    'Outline',
+    'Sales reporting for a small team.',
+    '',
+    'Education',
+    'BSc Statistics | University of Leeds | 2013 - 2016'
+  ].join('\n');
+
+  it('never takes one as an employer, and reads the role after it on a new page', () => {
+    expect(detectEmployers(CV).employers).toEqual(['Hartfield Mills', 'Alarmwise']);
+  });
+
+  it('leaves the verb "Outline" in a bullet as written', () => {
+    const { anonymisedText } = applyEmployerChoice(CV, 'remove_for_me');
+    expect(anonymisedText).toContain('• Outline business strategies for the board.');
+    expect(anonymisedText).toContain('Feb 2017 – Present Employer 1, London, UK');
+  });
+
+  it('still ends Experience at a plain Achievements section', () => {
+    const text = [
+      'Experience',
+      'Marketing Analyst, Northwind Digital, 2019 - 2021',
+      'Achievements',
+      'Shortlisted, Grassmarket Awards, 2020'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual(['Northwind Digital']);
+  });
+});
+
+describe('dates first, then the employer', () => {
+  it.each([
+    ['May 2016 - Jan 2018   Alarmwise, Nottingham', 'Alarmwise'],
+    ['Feb 2017 – Present Hartfield Mills, London, UK', 'Hartfield Mills'],
+    ['Jan 2018 - Present   Jones Security Solutions, Nottingham', 'Jones Security Solutions']
+  ])('finds the employer in "%s", not the town', (line, employer) => {
+    const text = `Experience\n${line}\nSales Administrator\nOutline`;
+    expect(detectEmployers(text).employers).toEqual([employer]);
+  });
+
+  it('does not take a role after the dates as an employer', () => {
+    const text = 'Experience\n2019 - 2021 | Marketing Intern\nCampaign reporting.';
+    expect(detectEmployers(text).employers).toEqual([]);
+  });
+});
+
+describe('Role / Outline / a paragraph with a year in it', () => {
+  it('records nothing, because the third line does not start with dates', () => {
+    const text = [
+      'Experience',
+      'Senior Data Analyst',
+      'Outline',
+      'Analytics for a firm that grew from 1000 to 2000 staff.'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual([]);
+  });
+});
+
+describe('an employer heading above dated role lines', () => {
+  const CV = [
+    'EXPERIENCE',
+    'Northwind Systems, Leeds',
+    '',
+    'Lead Developer - NOV 2024 - PRESENT',
+    'Led the move to Northwind Systems’ new platform.',
+    '',
+    'Front End Lead - SEPT 2023 - NOV 2024',
+    'Ran the front end team.'
+  ].join('\n');
+
+  it('takes the name and drops the town', () => {
+    const { anonymisedText, employerMap } = applyEmployerChoice(CV, 'remove_for_me');
+    expect(employerMap).toEqual({ 'Employer 1': 'Northwind Systems' });
+    expect(anonymisedText).toContain('Employer 1, Leeds');
+    expect(anonymisedText).toContain('Led the move to Employer 1’ new platform.');
+  });
+
+  it('does not take a prose line or a bullet above a role line', () => {
+    const text = [
+      'Experience',
+      'Grew the team from three to seven',
+      'Lead Developer - NOV 2024 - PRESENT',
+      '- Northwind Systems rollout',
+      'Front End Lead - SEPT 2023 - NOV 2024',
+      'Kept the build green.',
+      'Developer - 2021 - 2023'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual([]);
+  });
+
+  it('does not take a line above a paragraph that mentions a role and a year', () => {
+    const text = [
+      'Milton Keynes MK9',
+      '',
+      'I started as a Warehouse Operative in January 2022 and was promoted in 2024.'
+    ].join('\n');
+    expect(detectEmployers(text).employers).toEqual([]);
+  });
+});
+
+describe('one employer named two ways', () => {
+  const CV = [
+    'Experience',
+    'Brightpath / Bluefin Analytics, Leeds',
+    'Lead Developer - NOV 2024 - PRESENT',
+    "- Led the rebrand from 'BrightPath' to 'Bluefin Analytics'."
+  ].join('\n');
+
+  it('records the heading as the employer and each name as an alias', () => {
+    expect(detectEmployers(CV)).toEqual({
+      employers: ['Brightpath / Bluefin Analytics'],
+      carried: [],
+      aliases: {
+        Brightpath: 'Brightpath / Bluefin Analytics',
+        'Bluefin Analytics': 'Brightpath / Bluefin Analytics'
+      }
+    });
+  });
+
+  it('gives the heading and both names one placeholder, and restores the heading', () => {
+    const { anonymisedText, employerMap } = applyEmployerChoice(CV, 'remove_for_me');
+    expect(employerMap).toEqual({ 'Employer 1': 'Brightpath / Bluefin Analytics' });
+    expect(anonymisedText).toBe(
+      [
+        'Experience',
+        'Employer 1, Leeds',
+        'Lead Developer - NOV 2024 - PRESENT',
+        "- Led the rebrand from 'Employer 1' to 'Employer 1'."
+      ].join('\n')
+    );
+    expect(restoreEmployerPlaceholders(anonymisedText, employerMap)).toContain(
+      'Brightpath / Bluefin Analytics, Leeds'
+    );
   });
 });
