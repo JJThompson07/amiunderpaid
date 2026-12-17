@@ -1,0 +1,41 @@
+<!-- cspell:ignore Alarmwise Brightpath Bluefin Hartfield Northwind -->
+
+## 1. Pre-flight (CODE_STANDARDS §10)
+
+- [ ] 1.1 Get Josh's approval of the two error messages in `proposal.md` (`no-extractable-text`, `unsupported-file-type`), or his own wording. Record the approved text and the date here.
+- [ ] 1.2 Record the baseline. Run `pnpm vitest run server/utils/cv` and confirm it passes on `main`'s code. Then run a local, uncommitted script that prints `proposeCandidateName` and `detectEmployers` for the harness's private CVs 20–22 (`docs/user-login-feature/private/`, gitignored). Confirm they reproduce the five misses in `design.md`'s table. Nothing from those CVs goes into the repo.
+
+## 2. Employer detection (`server/utils/cv/employers.ts`)
+
+- [ ] 2.1 Add the role sub-heading class (design decision 1). Inside Experience, a sub-heading line keeps the section and records nothing. In `server/utils/cv/tests/employers.spec.ts`, add a made-up two-role CV with `Outline`, `Key Responsibilities` and `Key Achievements` sub-headings, a page break before the second role, and a bullet starting with the verb `Outline`. Assert that both employers are found and `Outline` is not. Verify with `pnpm vitest run server/utils/cv`.
+- [ ] 2.2 Split a leading date range off before segmenting, and add the dates-first rule (decisions 2 and 3). Add tests for `May 2016 - Jan 2018   Alarmwise, Nottingham` and `Feb 2017 – Present Hartfield Mills, London, UK` (one space), each with the title on the next line. Assert that the towns aren't employers, and that `Jan 2018 - Present   Jones Security Solutions, Nottingham` still gives the same result. Verify with `pnpm vitest run server/utils/cv`.
+- [ ] 2.3 Require a date-only next line in CV 11's three-line rule (decision 6). Add a test where `Senior Data Analyst` / `Outline` / a paragraph containing `2000` records nothing. Confirm the existing `CV11_COLUMNS` and three-line tests still pass.
+- [ ] 2.4 Add the employer-heading rule (decision 4). Test the spec scenario: `Northwind Systems, Leeds`, then `Lead Developer - NOV 2024 - PRESENT`, then a later `Front End Lead - SEPT 2023 - NOV 2024`. Also test that an undated prose line or a bullet above a role line is not taken.
+- [ ] 2.5 Add aliases for `A / B` headings (decision 5). `EmployerDetection.aliases` is filled in, and `applyEmployerChoice` replaces the employer and each alias with one placeholder. Test the spec scenario (`Brightpath / Bluefin Analytics, Leeds` and the bullet `'BrightPath' to 'Bluefin Analytics'`): one placeholder, the map is `{ "Employer 1": "Brightpath / Bluefin Analytics" }`, and `restoreEmployerPlaceholders` round-trips the heading. Update the `EmployerDetection` type's doc comment.
+- [ ] 2.6 Confirm the test pack is unchanged. The `detectEmployers on the test pack` table and every other existing test in `employers.spec.ts` pass with no expectation edited. Verify with `pnpm vitest run server/utils/cv`.
+
+## 3. Name proposal (`server/utils/cv/stripPersonalDetails.ts`)
+
+- [ ] 3.1 Return `null` when the first line after any CV title is made only of heading words (decision 7). In `server/utils/cv/tests/stripPersonalDetails.spec.ts`, test `Professional Profile` + paragraph → `null`, `Curriculum Vitae` / `Personal Statement` → `null`, and `Contact Details` → `null`. Check that the existing test-pack name proposals (CVs 5, 7, 8, 10, 11, 16, 18 and the hyphenated name) are unchanged. Verify with `pnpm vitest run server/utils/cv`.
+
+## 4. Wording (`i18n/locales/en-GB/account.json`, `i18n/locales/en-US/account.json`)
+
+- [ ] 4.1 Set `account.cv.errors.no-extractable-text` and `account.cv.errors.unsupported-file-type` to the wording approved in 1.1, in both locales (en-US the same, unless Josh's wording needs a US spelling). Confirm no component or e2e test asserts the old text (`grep -rn "upload the original Word or PDF instead\|Upload a Word (.docx) or PDF file" app e2e`), and update any that does.
+
+## 5. Real-CV check, backlog and docs
+
+- [ ] 5.1 Rerun the local script from 1.2 on CVs 20–22. Confirm that:
+  - CV 20 gives one employer with both names as aliases;
+  - CV 21 gives Jones Security Solutions and AlarmsRUs;
+  - CV 22 gives General Mills and IBM, with no `Outline`, and no proposed name.
+
+  Report the result in the PR, not the CV text.
+
+- [ ] 5.2 Move the three entries (employer heading, `Date  Employer, Town` / `Outline`, section heading as name) from Open to Resolved in `docs/user-login-feature/BACKLOG.md`, with the date and how each was confirmed (5.1 and the new tests).
+- [ ] 5.3 Add this change's deploy steps to its block in `FEATURE_STEPS.md` (local, gitignored): CI green after merge and Vercel Ready. There are no env vars or console settings. The prod check: with the switch on for a test account, upload a made-up CV with an employer heading and confirm "Remove them for me" catches it, then delete the test account.
+
+## 6. Gate
+
+- [ ] 6.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?"` and confirm exit 0: lint, coverage (≥80% per file on `employers.ts` and `stripPersonalDetails.ts`), e2e and rules.
+- [ ] 6.2 Run `agy-pr-review -p -b main` until it gives [APPROVE AND MERGE] with no critical issues or improvements open. Pause and report after each run. Fix each real finding in its own commit.
+- [ ] 6.3 Archive with specs synced (`openspec-archive-change`), run `pnpm test:verify` again, then commit, push and open the PR into `main` with the Verification layout.
