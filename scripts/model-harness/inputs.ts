@@ -122,7 +122,7 @@ export const buildCvInputs = async (root = process.cwd()): Promise<CvInput[]> =>
     }
     const file = readFileSync(path);
     if (swaps) {
-      const { text, kind, name } = await anonymise(file, 'keep');
+      const { text, kind, name } = await anonymise(file, 'keep', { named: !noName });
       const list = JSON.parse(
         readFileSync(join(root, PRIVATE_DIR, swaps), 'utf8')
       ) as EmployerSwaps;

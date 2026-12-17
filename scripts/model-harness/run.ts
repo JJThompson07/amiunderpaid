@@ -187,7 +187,14 @@ const smoke = async (models: ModelKey[]): Promise<void> => {
       `${request.customId}: ${result.status}, ${seconds.toFixed(1)}s, ${usage.input_tokens} in / ${usage.output_tokens} out, $${costOf(request.model, usage).toFixed(4)}`
     );
   }
-  writeFileSync(file('smoke.jsonl'), records.map((record) => JSON.stringify(record)).join('\n'));
+  // keep earlier smoke runs of models not run this time, so `report` still has their timings
+  const kept = readJsonLines<ResultRecord & { seconds: number }>('smoke.jsonl').filter(
+    (record) => !models.includes(record.model)
+  );
+  writeFileSync(
+    file('smoke.jsonl'),
+    [...kept, ...records].map((record) => JSON.stringify(record)).join('\n')
+  );
 };
 
 type BatchEntry = {
