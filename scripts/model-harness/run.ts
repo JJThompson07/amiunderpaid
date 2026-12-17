@@ -247,6 +247,10 @@ const submit = async (models: ModelKey[], steps: StepKind[]): Promise<void> => {
   const requests = (cvs ? requestsForCvs(prepared, cvs) : prepared).filter((request) =>
     steps.includes(request.kind)
   );
+  if (requests.length === 0) {
+    // e.g. --cvs 21 --steps advert: a CV filter keeps only CV reads and matches
+    throw new Error('No requests match the --cvs, --steps and --models given. Nothing was sent.');
+  }
   const batch = await new Anthropic().messages.batches.create({
     requests: requests.map((request) => ({ custom_id: request.customId, params: request.params }))
   });
