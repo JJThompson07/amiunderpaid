@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ADVERT_KEYS, CV_KEYS, PAIRING_KEYS } from '../answerKeys';
 import { buildPdf, moveSectionsToSide, splitColumns } from '../documents';
-import { anonymise, buildAdvertInputs, buildCvInputs, swapEmployers } from '../inputs';
+import { anonymise, buildAdvertInputs, buildCvInputs, nameLeftIn, swapEmployers } from '../inputs';
 import { parseAdverts, parseCvs, readPack } from '../pack';
 import {
   buildRequests,
@@ -456,6 +456,14 @@ describe('inputs', () => {
       'adE',
       'adF'
     ]);
+  });
+
+  it('finds a name left in the text by the same rule 2a replaces it with', () => {
+    expect(nameLeftIn('[Candidate] started in May 2023', 'Sophie May')).toBe(false);
+    expect(nameLeftIn('[Candidate] signed as Sophie', 'Sophie May')).toBe(true);
+    expect(nameLeftIn('[Candidate] wrote c and cc', 'Jo (c++)')).toBe(false);
+    expect(nameLeftIn('[Candidate] worked with Ann-Marie', 'Ann-Marie Li')).toBe(true);
+    expect(nameLeftIn('No name here', null)).toBe(false);
   });
 
   it('swaps employer names longest first, in any case', () => {

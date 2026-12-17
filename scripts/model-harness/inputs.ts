@@ -88,6 +88,13 @@ const fileFor = async (number: number, text: string): Promise<Buffer> => {
   return buildDocx(text);
 };
 
+/**
+ * Whether any part of the name 2a would replace is still in the text. It reruns 2a's own rule, so
+ * it skips the same common words ("May 2023" stays) and escapes the same characters.
+ */
+export const nameLeftIn = (text: string, name: string | null): boolean =>
+  replaceCandidateName(text, name) !== text;
+
 /** `named: false` is a CV with no name on it, where the user would turn down 2a's proposal. */
 export const anonymise = async (
   file: Buffer,

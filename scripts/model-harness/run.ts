@@ -19,7 +19,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { Message } from '@anthropic-ai/sdk/resources/messages/messages';
 import { ADVERT_KEYS, CV_KEYS, PAIRING_KEYS } from './answerKeys';
 import type { PrivateKey } from './answerKeys';
-import { buildAdvertInputs, buildCvInputs, PRIVATE_CVS } from './inputs';
+import { buildAdvertInputs, buildCvInputs, nameLeftIn, PRIVATE_CVS } from './inputs';
 import { PRIVATE_DIR } from './pack';
 import type { HarnessRequest, ModelKey, Usage } from './plan';
 import {
@@ -101,11 +101,8 @@ const prepare = async (models: ModelKey[]): Promise<HarnessRequest[]> => {
   }
   for (const cv of cvs) {
     // the name 2a proposed must be gone from what is sent
-    const leftover = cv.name
-      ?.split(/\s+/)
-      .find((part) => part.length > 2 && new RegExp(`\\b${part}\\b`, 'i').test(cv.text));
     const named = !PRIVATE_CVS.find((entry) => entry.number === cv.number)?.noName;
-    if ((named && !cv.name) || leftover) {
+    if ((named && !cv.name) || nameLeftIn(cv.text, cv.name)) {
       throw new Error(`${cv.id}: the candidate's name was not fully replaced`);
     }
   }
