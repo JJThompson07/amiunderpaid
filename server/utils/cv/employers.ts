@@ -365,13 +365,13 @@ export const applyEmployerChoice = (
     lines[line] = `${lines[line]} — ${employer}`;
   }
   let anonymised = lines.join('\n');
-  // an alias takes its employer's placeholder
+  // an alias takes its employer's placeholder, unless it's an employer found on its own, which
+  // keeps its own (`Brightpath`, then later `Brightpath / Bluefin Analytics`)
   const placeholderFor = new Map<string, string>([
-    ...employers.map((name): [string, string] => [name, placeholderOf.get(normalise(name))!]),
-    ...Object.entries(aliases).map(([alias, name]): [string, string] => [
-      alias,
-      placeholderOf.get(normalise(name))!
-    ])
+    ...Object.entries(aliases)
+      .filter(([alias]) => !placeholderOf.has(normalise(alias)))
+      .map(([alias, name]): [string, string] => [alias, placeholderOf.get(normalise(name))!]),
+    ...employers.map((name): [string, string] => [name, placeholderOf.get(normalise(name))!])
   ]);
   for (const name of [...placeholderFor.keys()].sort((a, b) => b.length - a.length)) {
     // between words, a bracketed part may sit in the text but not in the name: `Acme (UK) Ltd`

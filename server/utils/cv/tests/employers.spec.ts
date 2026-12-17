@@ -443,6 +443,23 @@ describe('one employer named two ways', () => {
       'Brightpath / Bluefin Analytics, Leeds'
     );
   });
+
+  it('leaves a name that is also an employer on its own with its own placeholder', () => {
+    const text = [
+      'Experience',
+      'Brightpath / Bluefin Analytics, Leeds',
+      'Lead Developer - NOV 2024 - PRESENT',
+      'Developer, Brightpath, 2020 - 2024',
+      "- Led the rebrand from 'BrightPath' to 'Bluefin Analytics'."
+    ].join('\n');
+    const { anonymisedText, employerMap } = applyEmployerChoice(text, 'remove_for_me');
+    expect(employerMap).toEqual({
+      'Employer 1': 'Brightpath / Bluefin Analytics',
+      'Employer 2': 'Brightpath'
+    });
+    expect(anonymisedText).toContain('Developer, Employer 2, 2020 - 2024');
+    expect(anonymisedText).toContain("from 'Employer 2' to 'Employer 1'");
+  });
 });
 
 describe('a sidebar read between two pages of roles', () => {
