@@ -43,5 +43,7 @@
 ## 6. Gate
 
 - [x] 6.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?"` and confirm exit 0: lint, coverage (≥80% per file on `employers.ts` and `stripPersonalDetails.ts`), e2e and rules.
-- [ ] 6.2 Run `agy-pr-review -p -b main` until it gives [APPROVE AND MERGE] with no critical issues or improvements open. Pause and report after each run. Fix each real finding in its own commit.
+- [x] 6.2 Run `agy-pr-review -p -b main` until it gives [APPROVE AND MERGE] with no critical issues or improvements open. Pause and report after each run. Fix each real finding in its own commit.
+  - Run 1: APPROVE AND MERGE, 0 critical / 2 improvements / 2 nitpicks / 0 pre-existing, all four fixed.
+  - Run 2: APPROVE AND MERGE, 0 / 0 / 1 / 1. The nitpick and the pre-existing issue were one gap (`isRoleHeading` accepted a bullet), fixed together on Josh's OK. No run 3, since only a nitpick changed.
 - [ ] 6.3 Archive with specs synced (`openspec-archive-change`), run `pnpm test:verify` again, then commit, push and open the PR into `main` with the Verification layout.
