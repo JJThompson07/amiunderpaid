@@ -328,9 +328,14 @@ test('a file over 4 MB is refused before it is sent', async ({ page }) => {
 });
 
 for (const [label, status, reason, message] of [
-  ['an unsupported file', 400, 'unsupported-file-type', 'Upload a Word (.docx) or PDF file.'],
+  [
+    'an unsupported file',
+    400,
+    'unsupported-file-type',
+    "Upload a Word (.docx) or PDF file. We're adding photos and scans soon."
+  ],
   ['too many pages', 400, 'too-many-pages', 'more than 10 pages'],
-  ['a scanned file', 400, 'no-extractable-text', "couldn't find any text"],
+  ['a scanned file', 400, 'no-extractable-text', "for now. We're adding scans and photos soon."],
   ["the platform's own 413", 413, null, 'over 4 MB']
 ] as const) {
   test(`the server refusing ${label} shows a clear message`, async ({ page }) => {

@@ -105,6 +105,20 @@ const POST_NOMINALS = new Set(
     .map((word) => word.toLowerCase())
 );
 const MAX_NAME_WORDS = 5;
+/**
+ * Words a section heading is made of. A top line made only of these (`Professional Profile`,
+ * `Personal Statement`, `Contact Details`) is a heading on a CV with no name, never a name.
+ */
+const HEADING_WORDS = new Set(
+  (
+    'profile professional personal statement summary career objective about me contact details ' +
+    'information experience skills key core education introduction overview'
+  ).split(' ')
+);
+const isSectionHeading = (line: string): boolean => {
+  const words = line.toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.length > 0 && words.every((word) => HEADING_WORDS.has(word));
+};
 
 const isPostNominal = (word: string): boolean =>
   POST_NOMINALS.has(word.replace(/[(),.]/g, '').toLowerCase());
@@ -113,14 +127,15 @@ const isPostNominal = (word: string): boolean =>
  * The candidate's name from the top of the CV, for the user to confirm or correct, or null. Cut
  * at a gap of three or more spaces (a sidebar heading on the name line, CV 11), then at a title
  * separator with spaces both sides (`Tom Fletcher - Junior Web Developer`, CV 5; hyphenated names
- * stay whole), then trailing post-nominals (`Daniel Hughes BSc PGCE QTS`, CV 7).
+ * stay whole), then trailing post-nominals (`Daniel Hughes BSc PGCE QTS`, CV 7). A CV that opens
+ * with a section heading has no name to propose (CV 22): the user types it instead.
  */
 export const proposeCandidateName = (text: string): string | null => {
   const first = text
     .split('\n')
     .map((line) => line.trim())
     .find((line) => line !== '' && !GENERIC_TITLES.has(line.toLowerCase()));
-  if (!first) {
+  if (!first || isSectionHeading(first)) {
     return null;
   }
   const words = first
@@ -131,7 +146,8 @@ export const proposeCandidateName = (text: string): string | null => {
     words.pop();
   }
   const name = words.join(' ').replace(/,$/, '').trim();
-  if (!name || /[\d@]/.test(name) || words.length > MAX_NAME_WORDS) {
+  // checked again once trimmed: `Profile - Financial Services` trims to the heading `Profile`
+  if (!name || /[\d@]/.test(name) || words.length > MAX_NAME_WORDS || isSectionHeading(name)) {
     return null;
   }
   return name;
