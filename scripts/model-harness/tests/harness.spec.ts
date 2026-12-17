@@ -674,6 +674,8 @@ describe('report', () => {
     expect(reruns([verdicts(0), cvRead(['role "front end lead": end'])])).toBe(false);
     expect(reruns([verdicts(0), cvRead(['role "analyst": employer'])])).toBe(false);
     expect(reruns([verdicts(0), cvRead(['role "analyst": found'])])).toBe(false);
+    expect(reruns([verdicts(0), cvRead(['extra role "Maths Subject Lead"'])])).toBe(false);
+    expect(reruns([verdicts(0), cvRead(['role "analyst": part-time'])])).toBe(true);
     expect(reruns([cvRead([])])).toBe(false);
   });
 

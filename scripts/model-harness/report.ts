@@ -38,8 +38,11 @@ export type Keys = { cvs: CvKey[]; adverts: AdvertKey[]; pairings: PairingKey[] 
 /** The rerun bar (decided 16 Dec 2026): at most 5% of verdicts change between runs, and no role's title, employer or dates. */
 export const PASS_BAR = { fields: 0.95, verdicts: 0.9, verdictFlips: 0.05 };
 
-/** A role's title (`found`), employer, start or end: the fields that must never change between runs. */
-const IDENTITY_FIELD = /^role .*: (found|employer|start|end)$/;
+/**
+ * A role's title (`found`), employer, start or end, or a role the key doesn't have: the fields that
+ * must never change between runs (a role added or dropped on one rerun changes all of them).
+ */
+const IDENTITY_FIELD = /^(?:role .*: (?:found|employer|start|end)$|extra role )/;
 
 const EMPTY_CV: CvExtraction = {
   summary: null,
