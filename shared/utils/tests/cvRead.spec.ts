@@ -121,6 +121,13 @@ describe('parseCvReadData', () => {
   it.each<[string, (data: Record<string, unknown>) => unknown]>([
     ['a missing section', (data): unknown => delete data.languages],
     ['an extra section', (data): unknown => (data.salary = '£40k')],
+    [
+      'a built-in name in place of a section',
+      (data): unknown => {
+        delete data.languages;
+        return (data.toString = 'x');
+      }
+    ],
     ['a summary that is not a string', (data): unknown => (data.summary = 3)],
     ['roles that are not an array', (data): unknown => (data.roles = {})],
     ['a role that is not an object', (data): unknown => (data.roles = ['Manager'])],

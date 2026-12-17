@@ -441,7 +441,7 @@ const readWithAi = async (): Promise<void> => {
     error.value = errorMessage(caught);
     // used in another tab meanwhile: show the used notice rather than a retry
     if (
-      (caught as { data?: { data?: { reason?: unknown } } }).data?.data?.reason ===
+      (caught as { data?: { data?: { reason?: unknown } } } | null)?.data?.data?.reason ===
       'free-read-already-used'
     ) {
       usedHere.value = true;

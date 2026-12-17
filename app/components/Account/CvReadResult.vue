@@ -133,7 +133,8 @@ const props = defineProps({
 const { t } = useI18n();
 
 const show = (text: string): string =>
-  props.displayName ? text.replaceAll('[Candidate]', props.displayName) : text;
+  // a function, so a $ in the name is never read as a replacement pattern
+  props.displayName ? text.replaceAll('[Candidate]', () => props.displayName) : text;
 
 const date = (value: string | null): string =>
   value === null

@@ -151,7 +151,7 @@ const shape =
     const keys = Object.keys(value);
     return (
       keys.length === Object.keys(checks).length &&
-      keys.every((key) => key in checks) &&
+      keys.every((key) => Object.hasOwn(checks, key)) &&
       Object.entries(checks).every(([key, check]) => check((value as Record<string, unknown>)[key]))
     );
   };
