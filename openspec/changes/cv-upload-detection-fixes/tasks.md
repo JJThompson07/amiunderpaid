@@ -42,6 +42,6 @@
 
 ## 6. Gate
 
-- [ ] 6.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?"` and confirm exit 0: lint, coverage (≥80% per file on `employers.ts` and `stripPersonalDetails.ts`), e2e and rules.
+- [x] 6.1 Run `pnpm test:verify > <scratchpad>/verify.log 2>&1; echo "verify-exit=$?"` and confirm exit 0: lint, coverage (≥80% per file on `employers.ts` and `stripPersonalDetails.ts`), e2e and rules.
 - [ ] 6.2 Run `agy-pr-review -p -b main` until it gives [APPROVE AND MERGE] with no critical issues or improvements open. Pause and report after each run. Fix each real finding in its own commit.
 - [ ] 6.3 Archive with specs synced (`openspec-archive-change`), run `pnpm test:verify` again, then commit, push and open the PR into `main` with the Verification layout.
