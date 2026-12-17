@@ -27,6 +27,9 @@ describe('privacy policy', () => {
       'privacy-policy.collection.body.1'
     );
     expect(wrapper.html()).not.toContain('privacy-policy.consumers');
+    // the AI CV read's processor is listed only with the switch on (cv-ai-reading)
+    expect(wrapper.html()).not.toContain('processors.list.anthropic');
+    expect(wrapper.html()).toContain('processors.list.upstash.name');
   });
 
   it('shows the consumer section and the accounts intro once it is on', () => {
@@ -42,5 +45,7 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts'
     );
+    expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.name');
+    expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.desc');
   });
 });

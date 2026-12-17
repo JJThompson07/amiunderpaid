@@ -153,7 +153,7 @@
 
 <script setup lang="ts">
 // every processor that receives data (openspec privacy-disclosures, audit C2)
-const PROCESSORS = [
+const ALWAYS = [
   'firebase',
   'vercel',
   'analytics',
@@ -166,6 +166,8 @@ const PROCESSORS = [
 
 const { locale, t } = useI18n();
 const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+// the AI CV read (cv-ai-reading) exists only behind the consumer switch, and so does its processor
+const PROCESSORS = consumerAccountsEnabled ? [...ALWAYS, 'anthropic' as const] : ALWAYS;
 useSeoMeta({
   title: t('meta.privacy-policy.title'),
   description: t('meta.privacy-policy.description')

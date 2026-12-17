@@ -2,11 +2,17 @@ import type { CvErrorReason } from '../../../shared/utils/cvUpload';
 
 const MESSAGES: Record<CvErrorReason, [status: number, message: string]> = {
   'ai-consent-required': [400, 'Please agree before continuing.'],
+  'ai-output-invalid': [503, 'Your CV could not be read just now.'],
+  'ai-timeout': [503, 'Reading your CV took too long.'],
+  'ai-unavailable': [503, 'CV reading is temporarily unavailable.'],
   'corrupt-file': [400, 'This file could not be read.'],
+  'email-verification-required': [403, 'Please verify your email address first.'],
   'file-too-large': [413, 'File is too large.'],
+  'free-read-already-used': [403, 'Your free CV read has been used.'],
   'no-extractable-text': [400, 'No text could be read from this file.'],
   'password-protected': [400, 'This file is password protected.'],
   'processing-timeout': [503, 'Could not process this file in time.'],
+  'read-in-progress': [409, 'Your CV is already being read.'],
   'text-too-long': [400, 'This file has too much text.'],
   'too-many-pages': [400, 'This file has too many pages.'],
   'unsafe-archive': [400, 'This file could not be read.'],

@@ -29,6 +29,16 @@ describe('validateCvFileClient', () => {
 describe('isCvErrorReason', () => {
   it('knows the reasons the server sends and nothing else', () => {
     expect(isCvErrorReason('too-many-pages')).toBe(true);
+    for (const reason of [
+      'email-verification-required',
+      'free-read-already-used',
+      'read-in-progress',
+      'ai-unavailable',
+      'ai-timeout',
+      'ai-output-invalid'
+    ]) {
+      expect(isCvErrorReason(reason)).toBe(true);
+    }
     expect(isCvErrorReason('something-else')).toBe(false);
     expect(isCvErrorReason(undefined)).toBe(false);
   });

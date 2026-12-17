@@ -226,7 +226,7 @@
         "2": "[JOSH_WORDING: We remove your email address, phone numbers, postcode, street address and any links, like LinkedIn or a portfolio site.]",
         "3": "[JOSH_WORDING: We find the name at the top of your CV and ask you to check it. Wherever it appears, we replace it with [Candidate], never your display name.]",
         "4": "[JOSH_WORDING: You choose what happens to employer names: keep them, remove them yourself, or let us swap them for placeholders like \"Employer 1\".]",
-        "5": "[JOSH_WORDING: You see the exact anonymised text before anything else happens. Right now nothing from your CV is saved, and no AI reads it yet.]"
+        "5": "[JOSH_WORDING: You see the exact anonymised text first. Only then, if you choose, an AI reads that anonymised text, never your file or your contact details. Nothing from your CV is saved, only that you've used your free read.]"
       }
     },
     "file": {
@@ -266,17 +266,71 @@
     "back": "Choose a different file",
     "preview": {
       "title": "Your anonymised CV",
-      "note": "[JOSH_WORDING: This is the text an AI will read in the next step. No AI has read it yet, and nothing from your CV has been saved.]",
+      "note": "[JOSH_WORDING: This is the exact text the AI will read if you continue. No AI has read it yet, and nothing from your CV has been saved.]",
       "placeholders": "Placeholders used",
       "start-over": "Upload a different CV"
     },
+    "read": {
+      "title": "[JOSH_WORDING: How deeply should we read your CV?]",
+      "free": "[JOSH_WORDING: Your first read is free, whichever you choose.]",
+      "depths": {
+        "base": {
+          "label": "[JOSH_WORDING: Depth 1 label]",
+          "description": "[JOSH_WORDING: Depth 1 description]"
+        },
+        "deeper": {
+          "label": "[JOSH_WORDING: Depth 2 label]",
+          "description": "[JOSH_WORDING: Depth 2 description]"
+        },
+        "deepest": {
+          "label": "[JOSH_WORDING: Depth 3 label]",
+          "description": "[JOSH_WORDING: Depth 3 description]"
+        }
+      },
+      "submit": "Read my CV",
+      "reading": "Reading your CV…",
+      "retry": "Try again",
+      "manual-later": "[JOSH_WORDING: If this keeps failing, you'll soon be able to enter your details by hand instead.]",
+      "used": "[JOSH_WORDING: You've used your free CV read. Reading your CV again will be possible with credits, coming soon.]",
+      "verify": "[JOSH_WORDING: Confirm your email address to have your CV read. Use the link we sent you, then press \"I've verified my email\" above.]"
+    },
+    "result": {
+      "title": "What we read from your CV",
+      "check": "[JOSH_WORDING: Check the job titles, employers and dates carefully. AI can make mistakes. You'll be able to correct anything soon.]",
+      "summary": "Summary",
+      "roles": "Experience",
+      "none": "No roles found.",
+      "no-employer": "Employer not named",
+      "part-time": "Part-time",
+      "present": "present",
+      "unknown-date": "?",
+      "career-breaks": "Career breaks",
+      "skills": "Skills",
+      "education": "Education",
+      "in-progress": "in progress",
+      "certifications": "Qualifications and certifications",
+      "certification-status": {
+        "held": "held",
+        "in_progress": "in progress",
+        "part_qualified": "part qualified"
+      },
+      "projects": "Projects and volunteering",
+      "volunteering": "volunteering",
+      "languages": "Languages"
+    },
     "errors": {
       "ai-consent-required": "Tick the box to agree before continuing.",
+      "ai-output-invalid": "[JOSH_WORDING: We couldn't read your CV this time. Please try again. Your free read hasn't been used.]",
+      "ai-timeout": "[JOSH_WORDING: Reading your CV took too long. Please try again. Your free read hasn't been used.]",
+      "ai-unavailable": "[JOSH_WORDING: CV reading isn't available right now. Please try again shortly. Your free read hasn't been used.]",
       "corrupt-file": "We couldn't read this file. Try saving it again, or as a PDF.",
+      "email-verification-required": "[JOSH_WORDING: Confirm your email address before we read your CV.]",
       "file-too-large": "This file is over 4 MB. Try a smaller file.",
+      "free-read-already-used": "[JOSH_WORDING: You've already used your free CV read.]",
       "no-extractable-text": "We couldn't find any text in this file. If it's a scan or a photo, upload the original Word or PDF for now. We're adding scans and photos soon.",
       "password-protected": "This file is password protected. Remove the password and try again.",
       "processing-timeout": "This file took too long to read. Please try again, or try a simpler file.",
+      "read-in-progress": "[JOSH_WORDING: Your CV is already being read. Wait a moment, then refresh the page.]",
       "text-too-long": "This file has more text than a CV usually does. Try a shorter version.",
       "too-many-pages": "This file has more than 10 pages. Try a shorter version.",
       "unsafe-archive": "We couldn't read this file. Try saving it again, or as a PDF.",

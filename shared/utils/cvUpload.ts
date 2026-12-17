@@ -70,11 +70,17 @@ export type CvConfirmResponse = {
 
 export const CV_ERROR_REASONS = [
   'ai-consent-required',
+  'ai-output-invalid',
+  'ai-timeout',
+  'ai-unavailable',
   'corrupt-file',
+  'email-verification-required',
   'file-too-large',
+  'free-read-already-used',
   'no-extractable-text',
   'password-protected',
   'processing-timeout',
+  'read-in-progress',
   'text-too-long',
   'too-many-pages',
   'unsafe-archive',

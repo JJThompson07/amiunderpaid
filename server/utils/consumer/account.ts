@@ -17,6 +17,8 @@ import {
   normalizeDisplayName,
   normalizeLocationInput
 } from '../../../shared/utils/consumerAccount';
+import { isAiDepth } from '../../../shared/utils/cvRead';
+import type { AiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
@@ -33,12 +35,15 @@ export const CONSUMER_IP_LIMITS = {
   resetPassword: 10,
   delete: 5,
   cvUpload: 10,
-  cvConfirm: 20
+  cvConfirm: 20,
+  cvRead: 10
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
 export const CONSUMER_USER_LIMITS = {
-  cvUpload: { limit: 10, windowSeconds: 15 * 60 }
+  cvUpload: { limit: 10, windowSeconds: 15 * 60 },
+  // an AI read is billed; only the first is free until credits (5b) arrive
+  cvRead: { limit: 5, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -179,6 +184,8 @@ const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountPr
   locationGss: stringOrNull(data.locationGss),
   payDataConsent: data.payDataConsent === true,
   payDataConsentAt: stringOrNull(data.payDataConsentAt),
+  freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
+  freeCvReadDepth: isAiDepth(data.freeCvReadDepth) ? data.freeCvReadDepth : null,
   createdAt: data.createdAt ?? '',
   updatedAt: data.updatedAt ?? ''
 });
@@ -190,7 +197,9 @@ const EMPTY_PROFILE_FIELDS = {
   location: null,
   locationGss: null,
   payDataConsent: false,
-  payDataConsentAt: null
+  payDataConsentAt: null,
+  freeCvReadUsedAt: null,
+  freeCvReadDepth: null
 } as const;
 
 type Store = { db?: Firestore };
@@ -344,6 +353,28 @@ export const updateConsumerProfile = async (
   const changes = await resolveProfileUpdate(body, toProfile(uid, stored), db, updatedAt);
   await ref.update({ ...changes, updatedAt });
   return toProfile(uid, { ...stored, ...changes, updatedAt });
+};
+
+/**
+ * Mark the user's one free AI CV read as used, in a transaction so two reads can't both claim it.
+ * Called only after a read has succeeded. False when there's no profile or the read was already
+ * used; the caller refuses the read then.
+ */
+export const claimFreeCvRead = async (
+  uid: string,
+  depth: AiDepth,
+  { db = useAdminFirestore(), now = Date.now() }: Store & { now?: number } = {}
+): Promise<boolean> => {
+  const ref = db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid);
+  const at = new Date(now).toISOString();
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists || stringOrNull(snapshot.data()?.freeCvReadUsedAt) !== null) {
+      return false;
+    }
+    transaction.update(ref, { freeCvReadUsedAt: at, freeCvReadDepth: depth, updatedAt: at });
+    return true;
+  });
 };
 
 /**

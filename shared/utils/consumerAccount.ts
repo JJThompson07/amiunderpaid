@@ -1,5 +1,6 @@
 // The consumer account's shared shape and input rules (openspec consumer-auth), used by the
 // /account pages and the /api/account routes alike.
+import type { AiDepth } from './cvRead';
 
 export const CONSUMER_DISPLAY_NAME_MIN = 2;
 export const CONSUMER_DISPLAY_NAME_MAX = 50;
@@ -29,6 +30,13 @@ export type ConsumerAccountProfile = {
   payDataConsent: boolean;
   /** When the choice last changed, or null if it was never ticked. */
   payDataConsentAt: string | null;
+  /**
+   * When the one free AI CV read was used (cv-ai-reading), or null while it's unused. Set only by
+   * the server after a read succeeds; `PATCH /api/account` can't change it.
+   */
+  freeCvReadUsedAt: string | null;
+  /** The depth chosen for the free read, set with `freeCvReadUsedAt`. */
+  freeCvReadDepth: AiDepth | null;
   createdAt: string;
   updatedAt: string;
 };

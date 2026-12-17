@@ -63,6 +63,10 @@
       "upstash": {
         "name": "Upstash:",
         "desc": "holds API usage counts, and IP addresses for about a minute to limit how often a request can be made."
+      },
+      "anthropic": {
+        "name": "Anthropic:",
+        "desc": "[JOSH_WORDING: reads the anonymised text of a CV you choose to have read, to turn it into structured sections. It receives only that anonymised text, never your file, name or contact details, does not use it to train its AI models, and deletes it within 30 days.]"
       }
     }
   },
@@ -95,7 +99,7 @@
       "1": "[JOSH_WORDING: If you create an account on amiunderpaid.co.uk, we keep your email address, a display name (it does not need to be your real name), your country, and, once you add them, your annual salary, your job title matched to its official occupation group, and the area you work in (we keep the area, not your postcode). We keep these to show your pay check in your account.]",
       "2": "[JOSH_WORDING: Ticking the optional \"Add my anonymised data to help others check their pay.\" box records your choice and when you made it. We may later use consenting members' data, anonymised and combined, to improve pay benchmarks. It is not shown on the website or served by the BenchmarkMyRole API yet. You can change your choice at any time in your account settings.]",
       "3": "[JOSH_WORDING: You can delete your account at any time from your account settings. This permanently removes your profile and everything saved in it. If you also use your login for a BenchmarkMyRole developer account, or for admin access, the login itself is kept for that; otherwise it is deleted too.]",
-      "4": "[JOSH_WORDING: If you upload your CV, we read the Word or PDF file in memory on our server and delete it straight after the text is taken out; the file itself is never stored. Before you see the text, we remove your email address, phone numbers, postcode, street address and links, and replace the name you confirm with a placeholder. You can also choose to remove employer names. At the moment nothing from your CV is saved, and no AI reads it yet; we will update this section before that changes.]"
+      "4": "[JOSH_WORDING: If you upload your CV, we read the Word or PDF file in memory on our server and delete it straight after the text is taken out; the file itself is never stored. Before you see the text, we remove your email address, phone numbers, postcode, street address and links, and replace the name you confirm with a placeholder. You can also choose to remove employer names. If you then choose to have your CV read, we send only that anonymised text to Anthropic, whose AI turns it into sections such as your roles, skills and education. Anthropic does not use it to train its models and deletes it within 30 days. We don't save your CV file or its text; we only record that you've used your free read, and which kind of read it was.]"
     }
   }
 }

@@ -210,6 +210,8 @@ export default defineNuxtConfig({
     reedApiKey: process.env.REED_API_KEY,
     joobleApiKey: process.env.JOOBLE_API_KEY,
     blsApiKey: process.env.BLS_API_KEY,
+    // AI CV reading (2b, server/utils/cv/readWithAi.ts): only anonymised CV text is ever sent
+    anthropicApiKey: process.env.ANTHROPIC_API_KEY,
     // Live job-board cache lifetimes (server-only, not secrets): responses with listings, and
     // empty responses. Override with NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS / _FALLBACK_TTL_HOURS.
     liveCachePrimaryTtlDays: Number(process.env.NUXT_LIVE_CACHE_PRIMARY_TTL_DAYS) || 7,
