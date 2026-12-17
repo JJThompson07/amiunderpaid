@@ -136,7 +136,8 @@ const employerOnRoleLine = (line: string): string | null => {
 };
 
 /** A role on its own line, with the employer and dates on the lines below (CVs 8 and 11). */
-const isRoleHeading = (line: string): boolean => isRole(line) && !HAS_YEAR.test(line);
+const isRoleHeading = (line: string): boolean =>
+  !BULLET.test(line) && isRole(line) && !HAS_YEAR.test(line);
 
 type Section = 'experience' | 'other' | 'none';
 

@@ -350,6 +350,11 @@ describe('dates first, then the employer', () => {
     expect(detectEmployers(text).employers).toEqual([employer]);
   });
 
+  it('does not take a bullet with a role word in it as the title line', () => {
+    const text = 'Experience\n2019 - 2021   Completed Migration\n- Senior Developer mentoring';
+    expect(detectEmployers(text).employers).toEqual([]);
+  });
+
   it('does not take a role after the dates as an employer', () => {
     const text = 'Experience\n2019 - 2021 | Marketing Intern\nCampaign reporting.';
     expect(detectEmployers(text).employers).toEqual([]);
