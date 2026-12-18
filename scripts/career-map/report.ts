@@ -40,6 +40,10 @@ export const escapeHtml = (text: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+/** Title-match counts can be fractional when one title matches several occupations. */
+export const formatEntries = (entries: number): string =>
+  Number.isInteger(entries) ? String(entries) : entries.toFixed(1);
+
 export const formatPay = (median: number | null): string =>
   median === null ? 'not published' : `£${Math.round(median).toLocaleString('en-GB')}`;
 
@@ -82,7 +86,7 @@ const renderSource = (profile: SocProfile): string => {
       : '';
     const matches = (profile.titleMatches ?? [])
       .slice(0, 20)
-      .map((match) => `${match.label} (${String(Math.round(match.entries))})`)
+      .map((match) => `${match.label} (${formatEntries(match.entries)})`)
       .join(', ');
     return `<p><b>Titles matched:</b> ${percent(profile.matchedShare)} of the unit's index entries${dropped}. <span class="small">${escapeHtml(matches)}</span></p>`;
   }
@@ -143,8 +147,7 @@ const coverageRow = (label: string, values: string[]): string =>
 const ofUnits = (count: number, coverage: Coverage): string =>
   `<b>${String(count)}</b> of ${String(coverage.units)}`;
 
-const titleOnly = (join: JoinReport, value: string): string =>
-  join.coverage.titleJoined > 0 ? value : '—';
+const titleOnly = (join: JoinReport, value: string): string => (join.key === 'title' ? value : '—');
 
 const renderCoverage = (input: ReportInput): string => {
   const { joins } = input;

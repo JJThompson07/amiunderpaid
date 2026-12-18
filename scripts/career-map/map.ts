@@ -91,10 +91,6 @@ export const normaliseIsco = (value: unknown): string | null => {
   return /^\d{1,4}$/.test(text) ? text.padStart(4, '0') : null;
 };
 
-/**
- * Per ISCO group, the average weight of each skill over the group's ESCO occupations
- * (essential 1, optional 0.5, absent 0).
- */
 /** Adds an item to a keyed group in place, without copying the group. */
 const pushTo = <T>(map: Map<string, T[]>, key: string, item: T): void => {
   const group = map.get(key);
@@ -117,6 +113,10 @@ export const occupationSkills = (relations: EscoRelation[]): Map<string, SkillWe
   return byOccupation;
 };
 
+/**
+ * Per ISCO group, the average weight of each skill over the group's ESCO occupations
+ * (essential 1, optional 0.5, absent 0).
+ */
 export const buildIscoProfiles = (
   occupations: EscoOccupation[],
   relations: EscoRelation[]
@@ -208,7 +208,10 @@ export const buildTitleProfiles = (
   entries.forEach((entry) => pushTo(bySoc, entry.soc, entry));
   const profiles = new Map<string, SocProfile>();
   for (const unit of units) {
-    const fallback = iscoFallback.get(unit.soc)!;
+    const fallback = iscoFallback.get(unit.soc);
+    if (!fallback) {
+      throw new Error(`No ISCO profile for SOC ${unit.soc}`);
+    }
     const own = bySoc.get(unit.soc) ?? [];
     const counts = new Map<string, { occupation: EscoOccupation; entries: number }>();
     let matchedEntries = 0;

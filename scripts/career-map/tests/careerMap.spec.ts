@@ -17,7 +17,7 @@ import {
   transferFactor
 } from '../map';
 import type { EscoOccupation, EscoRelation, IndexEntry, Unit } from '../map';
-import { escapeHtml, formatPay, renderReport } from '../report';
+import { escapeHtml, formatEntries, formatPay, renderReport } from '../report';
 import {
   countIndex,
   escoOccupations,
@@ -52,6 +52,10 @@ describe('parseCsv', () => {
       { a: '3', b: '' }
     ]);
     expect(csvObjects('')).toEqual([]);
+  });
+
+  it('keeps a stray quote inside an unquoted field as text', () => {
+    expect(parseCsv('5" screen,b\n')).toEqual([['5" screen', 'b']]);
   });
 });
 
@@ -218,6 +222,12 @@ describe('buildTitleProfiles', () => {
     });
     expect(buildBranches('2134', title, 5)[0]).toMatchObject({ soc: '2139', identical: false });
   });
+
+  it('fails loudly when a unit has no ISCO profile to fall back on', () => {
+    expect(() => buildTitleProfiles(UNITS, ENTRIES, OCCUPATIONS, RELATIONS, new Map())).toThrow(
+      'No ISCO profile for SOC'
+    );
+  });
 });
 
 describe('overlap and transferFactor', () => {
@@ -310,14 +320,15 @@ describe('sources', () => {
       row(2134, '2134/02', 2512),
       row('2134', '2134/02', 2513),
       row('}}}}', 'x', 2512),
-      row(9252, '9252/00', null)
+      row(9252, '9252/00', null),
+      [null, null, null, null, null, null, 2134, undefined, null, null, null, null, 2512]
     ]);
-    expect(counts.rows).toBe(3);
+    expect(counts.rows).toBe(4);
     expect(counts.entries[0]).toEqual({ soc: '2134', isco: '2512', title: '' });
     expect(counts.subUnits).toBe(2);
     expect(counts.iscoCounts.get('2134')).toEqual(
       new Map([
-        ['2512', 2],
+        ['2512', 3],
         ['2513', 1]
       ])
     );
@@ -432,7 +443,7 @@ describe('renderReport', () => {
     expect(html).toContain('2512 100%');
     expect(html).toContain('(by job title, 2 core skills)');
     expect(html).toContain('Titles matched:</b> 67% of the unit');
-    expect(html).toContain('software developer (2), web developer (1)');
+    expect(html).toContain('software developer (1.5), web developer (0.5)');
     expect(html).toContain('(no title matched, so through ISCO-08, 2 core skills)');
   });
 
@@ -472,5 +483,7 @@ describe('renderReport', () => {
     );
     expect(formatPay(null)).toBe('not published');
     expect(formatPay(29379.2)).toBe('£29,379');
+    expect(formatEntries(3)).toBe('3');
+    expect(formatEntries(1 / 3)).toBe('0.3');
   });
 });

@@ -1,3 +1,6 @@
+/** Written as a char code: Prettier rewrites the escape as the invisible character itself. */
+const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
+
 /**
  * A small RFC 4180 CSV reader for the ESCO download: quoted fields, doubled quotes inside them,
  * and line breaks inside quoted fields (ESCO's alt labels are newline-separated in one cell).
@@ -7,7 +10,7 @@ export const parseCsv = (text: string): string[][] => {
   let row: string[] = [];
   let field = '';
   let quoted = false;
-  const body = text.startsWith('﻿') ? text.slice(1) : text;
+  const body = text.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
   for (let index = 0; index < body.length; index += 1) {
     const char = body[index];
     if (quoted) {
@@ -19,7 +22,7 @@ export const parseCsv = (text: string): string[][] => {
       } else {
         field += char;
       }
-    } else if (char === '"') {
+    } else if (char === '"' && field === '') {
       quoted = true;
     } else if (char === ',') {
       row.push(field);

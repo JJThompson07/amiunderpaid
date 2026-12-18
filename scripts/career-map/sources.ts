@@ -43,7 +43,7 @@ export const unitsFromFramework = (rows: Row[]): Unit[] =>
     .filter((row) => UNIT_CODE.test(String(row[4] ?? '')))
     .map((row) => {
       const soc = String(row[4]);
-      return { soc, title: String(row[5]).trim(), major: Number(soc[0]) };
+      return { soc, title: String(row[5] ?? '').trim(), major: Number(soc[0]) };
     });
 
 export type IndexCounts = {
@@ -69,7 +69,9 @@ export const countIndex = (rows: Row[]): IndexCounts => {
     if (!UNIT_CODE.test(soc) || !isco) {
       continue;
     }
-    subUnits.add(String(row[7]));
+    if (row[7] !== undefined && row[7] !== '') {
+      subUnits.add(String(row[7]));
+    }
     entries.push({ soc, isco, title: String(row[21] ?? '') });
     const counts = iscoCounts.get(soc) ?? new Map<string, number>();
     counts.set(isco, (counts.get(isco) ?? 0) + 1);
