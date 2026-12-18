@@ -98,7 +98,7 @@ Before the skills data is chosen and imported, test whether it can build the car
    - **the branches:** sideways moves to roles whose skills overlap. The overlap score is also the transfer factor in the experience band calculation (0.1 for unrelated work up to 0.5 for closely related work).
 4. Josh reviews the page and decides which skills source 2c imports.
 
-**Result (18 Dec 2026).** The test used ESCO v1.2.1 (English, classification CSVs) and compared two joins:
+**Result (18 Dec 2026).** The test used ESCO v1.2.1 (English, classification CSVs) and compared three joins:
 
 - **Through ISCO-08:** each unit's skills are the ESCO skills of its ISCO-08 groups, mixed by how many index titles carry each code. 411 of 412 units get some skills, but only 241 get a usable list (5 or more core skills). Units that share an ISCO group come out nearly the same: the four warehouse units (9251, 9252, 9253, 9259) overlap at about 0.96, and programmers get no core skills at all.
 - **By job title:** an index title that exactly matches an ESCO occupation label in the same ISCO group takes that occupation's skills. Units with no match fall back to the ISCO join. 368 units join by title, 359 get a usable list, and 406 have a distinct profile. The neighbours are more sensible (fork-lift drivers next to HGV drivers at 0.25, programmers next to IT business analysts at 0.30). Some matches are noise and need cleaning in 2c: delivery operatives match only "mover", 8214 picks up "hearse driver", and 4134 matches "ship planner".

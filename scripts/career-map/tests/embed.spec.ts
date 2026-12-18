@@ -54,6 +54,14 @@ describe('embedTexts', () => {
     await expect(embedTexts(['ab'], dir)).rejects.toThrow('The embedding cache in');
   });
 
+  it('embeds in batches of 512', async () => {
+    const texts = Array.from({ length: 513 }, (_, index) => `t${String(index)}`);
+    const vectors = await embedTexts(texts, tempDir());
+    expect(extract).toHaveBeenCalledTimes(2);
+    expect(extract.mock.calls[1]?.[0]).toEqual(['t512']);
+    expect(vectors.size).toBe(513);
+  });
+
   it('skips the model when every text is cached', async () => {
     const dir = tempDir();
     await embedTexts(['ab'], dir);
