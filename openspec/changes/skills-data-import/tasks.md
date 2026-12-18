@@ -2,41 +2,41 @@
 
 ## 1. Pre-flight Checks (CODE_STANDARDS §10 — Verify Real Data & Build)
 
-- [ ] 1.1 Confirm the local source files and exact column headers in `~/amiunderpaid-data/`:
+- [x] 1.1 Confirm the local source files and exact column headers in `~/amiunderpaid-data/`:
   - `~/amiunderpaid-data/ons/soc2020-coding-index/soc2020volume2thecodingindexexcel03122025.xlsx` (`SOC2020 framework` cols E/F; `SOC2020 coding index` cols G/H/M/V).
   - `~/amiunderpaid-data/esco/v1.2.1/occupations_en.csv` (`conceptUri`, `iscoGroup`, `preferredLabel`, `altLabels`), `occupationSkillRelations_en.csv` (`occupationUri`, `skillUri`, `relationType`), and `skills_en.csv` (`conceptUri`, `preferredLabel`, `altLabels`, `skillType`, `reuseLevel`, `description`, `modifiedDate` — noting the 21 duplicate `conceptUri` rows with identical `preferredLabel` and differing `modifiedDate`).
 - [ ] 1.2 Confirm `@huggingface/transformers` remains in `devDependencies` (not `dependencies`) in `package.json` and is never imported by `app/`, `server/`, or `shared/`. After implementing Layers 1–5, verify `NITRO_PRESET=vercel pnpm build` leaves `@huggingface/transformers` and `~/amiunderpaid-data` out of `.vercel/output`.
 
 ## 2. Shared Skills Primitives (`shared/utils/skills.ts`)
 
-- [ ] 2.1 Create `shared/utils/skills.ts` exporting:
+- [x] 2.1 Create `shared/utils/skills.ts` exporting:
   - `ESCO_VERSION = 'v1.2.1'`, `ESCO_SKILLS_COLLECTION = 'esco_skills'`, `UK_SOC_SKILLS_COLLECTION = 'uk_soc_skills'`.
   - Weight & overlap constants: `ESSENTIAL_WEIGHT = 1`, `OPTIONAL_WEIGHT = 0.5`, `CORE_WEIGHT = 0.5`, `ESSENTIAL_SHARE = 0.5`, `USABLE_CORE_SKILLS = 5`, `CLOSE_OVERLAP = 0.3`, `MIN_TRANSFER = 0.1`, `MAX_TRANSFER = 0.5`.
   - Deterministic ID helpers: `extractEscoSkillId(conceptUri)`, `escoSkillDocId(skillId, version)`, and `ukSocSkillsDocId(soc, version)` (validating 4-digit SOC code and non-empty URL-safe skill ID).
   - Types (`SkillImportance`, `EscoSkillType`, `EscoReuseLevel`, `EscoSkillDoc`, `SocSkillEntry`, `SocSkillJoinMethod`, `SocSkillsDoc`) using `type` (not `interface`) and `T[]` array syntax (`CODE_STANDARDS.md` §11).
   - Pure scoring/overlap helpers: `skillImportanceOf`, `overlap`, `transferFactor`, `skillWeightMap`, `transferFactorBetween`.
-- [ ] 2.2 Create `shared/utils/tests/skills.spec.ts` covering ID extraction/validation, `skillImportanceOf` boundary (an `essentialShare` of `0.5` vs `< 0.5`), weighted Jaccard `overlap`, `transferFactor` curve (`0` → `0.1`, `0.15` → `0.3`, `0.3` → `0.5`, `0.9` → `0.5`), and `transferFactorBetween` (including empty lists), achieving ≥80% coverage across statements, branches, functions, and lines.
+- [x] 2.2 Create `shared/utils/tests/skills.spec.ts` covering ID extraction/validation, `skillImportanceOf` boundary (an `essentialShare` of `0.5` vs `< 0.5`), weighted Jaccard `overlap`, `transferFactor` curve (`0` → `0.1`, `0.15` → `0.3`, `0.3` → `0.5`, `0.9` → `0.5`), and `transferFactorBetween` (including empty lists), achieving ≥80% coverage across statements, branches, functions, and lines.
 
 ## 3. Reuse & Extend `scripts/career-map/`
 
-- [ ] 3.1 Update `scripts/career-map/map.ts` to import `CLOSE_OVERLAP`, `CORE_WEIGHT`, `ESSENTIAL_WEIGHT`, `MAX_TRANSFER`, `MIN_TRANSFER`, `OPTIONAL_WEIGHT`, `USABLE_CORE_SKILLS`, `overlap`, and `transferFactor` from `../../shared/utils/skills` using a relative import (`CODE_STANDARDS.md` §8) and re-export them for `report.ts` and `run.ts`.
-- [ ] 3.2 Update `scripts/career-map/sources.ts` to:
+- [x] 3.1 Update `scripts/career-map/map.ts` to import `CLOSE_OVERLAP`, `CORE_WEIGHT`, `ESSENTIAL_WEIGHT`, `MAX_TRANSFER`, `MIN_TRANSFER`, `OPTIONAL_WEIGHT`, `USABLE_CORE_SKILLS`, `overlap`, and `transferFactor` from `../../shared/utils/skills` using a relative import (`CODE_STANDARDS.md` §8) and re-export them for `report.ts` and `run.ts`.
+- [x] 3.2 Update `scripts/career-map/sources.ts` to:
   - Define `IGNORED_ESCO_LABELS` starting with `'driver'` and `'mover'` (the two the career map test showed) and filter them in `escoOccupations(records, ignoredLabels = IGNORED_ESCO_LABELS)`. Add another label only after the label report in 7.1 shows it causing false matches and Josh agrees.
   - Add `escoSkills(records)` parsing `skills_en.csv` with `column()`, deduplicating by `conceptUri` keeping the latest `modifiedDate`, and extracting `extractEscoSkillId` via relative import from `../../shared/utils/skills`.
   - Extract `loadSkillsSources()` (ONS SOC 2020 coding index + ESCO CSVs without requiring ASHE Table 14.7a) and have `loadSources()` reuse it.
-- [ ] 3.3 Carry an essential share through `scripts/career-map/map.ts`: `occupationSkills` also records `1` for an essential skill and `0` for an optional one, and `buildIscoProfiles`, `buildSocProfiles` and `buildTitleProfiles` blend it with the same shares as `weight` into `SocProfile.essential`. `weight`, overlaps, `coreSkillCount` and the career map report stay unchanged (the existing tests must pass untouched apart from `CLOSE_OVERLAP`).
-- [ ] 3.4 Update `scripts/career-map/tests/careerMap.spec.ts` for `CLOSE_OVERLAP = 0.3` (`transferFactor(0.15) === 0.3`, `transferFactor(0.3) === 0.5`), `IGNORED_ESCO_LABELS` filtering, `escoSkills` deduplication/validation, and the essential share (a unit matched to one occupation: optional skill weight `0.5` / share `0`, essential skill `1` / `1`; a skill essential in one of two equally weighted occupations and optional in the other: share `0.5`), confirming all tests in `scripts/career-map/tests/` pass.
+- [x] 3.3 Carry an essential share through `scripts/career-map/map.ts`: `occupationSkills` also records `1` for an essential skill and `0` for an optional one, and `buildIscoProfiles`, `buildSocProfiles` and `buildTitleProfiles` blend it with the same shares as `weight` into `SocProfile.essential`. `weight`, overlaps, `coreSkillCount` and the career map report stay unchanged (the existing tests must pass untouched apart from `CLOSE_OVERLAP`).
+- [x] 3.4 Update `scripts/career-map/tests/careerMap.spec.ts` for `CLOSE_OVERLAP = 0.3` (`transferFactor(0.15) === 0.3`, `transferFactor(0.3) === 0.5`), `IGNORED_ESCO_LABELS` filtering, `escoSkills` deduplication/validation, and the essential share (a unit matched to one occupation: optional skill weight `0.5` / share `0`, essential skill `1` / `1`; a skill essential in one of two equally weighted occupations and optional in the other: share `0.5`), confirming all tests in `scripts/career-map/tests/` pass.
 
 ## 4. Offline ESCO Import Script (`scripts/import-esco-skills.ts`)
 
-- [ ] 4.1 Create `scripts/import-esco-skills.ts` using relative imports only (`CODE_STANDARDS.md` §8), reusing `scripts/career-map/` (`embed.ts`, `sources.ts`, `map.ts`) and `../../shared/utils/skills`:
+- [x] 4.1 Create `scripts/import-esco-skills.ts` using relative imports only (`CODE_STANDARDS.md` §8), reusing `scripts/career-map/` (`embed.ts`, `sources.ts`, `map.ts`) and `../../shared/utils/skills`:
   - `buildImportPayload(sources, vectors, now)` runs the semantic join (`Xenova/bge-small-en-v1.5`, threshold `0.85`, same ISCO-08 group, ISCO-08 fallback), builds `EscoSkillDoc[]` and `SocSkillsDoc[]` (with `weight` and `essentialShare` rounded to 4 decimals, `importance: skillImportanceOf(essentialShare)`, `coreSkillCount`, `skillLevel`, `country: 'uk'`), and validates invariants (412 SOC units, valid weights, no missing skill references, valid doc IDs) before any write.
   - `parseImportFlags(argv)` parses `--execute`, `--emulator`, `--production` and refuses invalid combinations (`--emulator` + `--production`, or `--execute` without a target).
   - Default mode (no `--execute`): read-only dry run printing counts, coverage, zero-skill units (`5443`), sample SOC summaries with their essential and desirable counts, and the label report (for each ignored label, the occupations it's removed from and the index titles it would have matched; title-joined / fallback / with-skills counts with and without the ignore list), with zero Firestore writes.
   - `--emulator --execute`: checks `FIRESTORE_EMULATOR_HOST` and a `demo-` project ID (`GCLOUD_PROJECT || FIREBASE_PROJECT_ID`) **before the first write**, then writes `esco_skills` and `uk_soc_skills` in 500-doc `WriteBatch` commits.
   - `--production --execute`: refuses if `FIRESTORE_EMULATOR_HOST` is set, loads `.env` (`FIREBASE_SERVICE_ACCOUNT_BASE64`), and writes `esco_skills` and `uk_soc_skills` in 500-doc `WriteBatch` commits.
-- [ ] 4.2 Add `"import:esco": "tsx scripts/import-esco-skills.ts"` to `package.json`.
-- [ ] 4.3 Create `scripts/tests/import-esco-skills.spec.ts` testing:
+- [x] 4.2 Add `"import:esco": "tsx scripts/import-esco-skills.ts"` to `package.json`.
+- [x] 4.3 Create `scripts/tests/import-esco-skills.spec.ts` testing:
   - Flag parsing & safety gates (dry run writes nothing, `--execute` without target throws, `--emulator` + `--production` throws, `--emulator --execute` refuses missing `FIRESTORE_EMULATOR_HOST` or non-`demo-` project before any write, `--production --execute` refuses when `FIRESTORE_EMULATOR_HOST` is set).
   - `buildImportPayload` (essential vs desirable from `essentialShare`, including an optional-only skill at weight `0.5` staying desirable, deterministic IDs, empty-skill fallback unit like `5443`, invariant errors).
   - Batched Firestore writes (500-doc batch splitting).

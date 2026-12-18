@@ -10,6 +10,8 @@ import * as XLSX from 'xlsx';
 import { csvObjects } from './csv';
 import type { EscoOccupation, EscoRelation, IndexEntry, Unit } from './map';
 import { normaliseIsco } from './map';
+import { extractEscoSkillId } from '../../shared/utils/skills';
+import type { EscoReuseLevel, EscoSkillType } from '../../shared/utils/skills';
 
 const DATA = join(homedir(), 'amiunderpaid-data');
 
@@ -107,7 +109,22 @@ const column = (record: Record<string, string>, name: string): string => {
   return value;
 };
 
-export const escoOccupations = (records: Record<string, string>[]): EscoOccupation[] =>
+/**
+ * ESCO labels too generic to match index titles by: ESCO lists "driver" as an alternative label of
+ * hearse driver, so `Driver` entries in 8214 matched it (career map test, 18 Dec 2026). A label
+ * joins only when the 2c dry run's label report shows it matching titles in a unit it doesn't
+ * describe, and Josh agrees.
+ */
+export const IGNORED_ESCO_LABELS: ReadonlySet<string> = new Set(['driver', 'mover']);
+
+/**
+ * ESCO's occupations with their preferred and alternative labels, lower case, minus the ignored
+ * ones. An occupation left with no labels stays in its ISCO group for the ISCO join.
+ */
+export const escoOccupations = (
+  records: Record<string, string>[],
+  ignoredLabels: ReadonlySet<string> = IGNORED_ESCO_LABELS
+): EscoOccupation[] =>
   records.flatMap((record) => {
     const isco = normaliseIsco(column(record, 'iscoGroup'));
     if (!isco) {
@@ -116,7 +133,7 @@ export const escoOccupations = (records: Record<string, string>[]): EscoOccupati
     const label = column(record, 'preferredLabel');
     const labels = [label, ...(record.altLabels ?? '').split('\n')]
       .map((label) => label.trim().toLowerCase())
-      .filter(Boolean);
+      .filter((label) => label && !ignoredLabels.has(label));
     return [{ uri: column(record, 'conceptUri'), label, labels, isco }];
   });
 
@@ -129,32 +146,97 @@ export const escoRelations = (records: Record<string, string>[]): EscoRelation[]
       essential: record.relationType === 'essential'
     }));
 
-export const escoSkillLabels = (records: Record<string, string>[]): Map<string, string> =>
-  new Map(
-    records.map((record) => [column(record, 'conceptUri'), column(record, 'preferredLabel')])
-  );
+export type EscoSkillRecord = {
+  conceptUri: string;
+  skillId: string;
+  preferredLabel: string;
+  altLabels: string[];
+  skillType: EscoSkillType;
+  reuseLevel: EscoReuseLevel;
+  description: string;
+  modifiedDate: string;
+};
 
-export type Sources = {
+const SKILL_TYPES: readonly EscoSkillType[] = ['skill/competence', 'knowledge', ''];
+const REUSE_LEVELS: readonly EscoReuseLevel[] = [
+  'sector-specific',
+  'occupation-specific',
+  'cross-sector',
+  'transversal',
+  ''
+];
+
+const oneOf = <T extends string>(value: string, allowed: readonly T[], name: string): T => {
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`ESCO skill has an unknown ${name}: "${value}"`);
+  }
+  return value as T;
+};
+
+/**
+ * ESCO's skills, one per concept URI. v1.2.1 lists 21 skills twice with the same label and
+ * different `modifiedDate`s: the latest row wins.
+ */
+export const escoSkills = (records: Record<string, string>[]): EscoSkillRecord[] => {
+  const byUri = new Map<string, EscoSkillRecord>();
+  for (const record of records) {
+    const conceptUri = column(record, 'conceptUri');
+    const skill: EscoSkillRecord = {
+      conceptUri,
+      skillId: extractEscoSkillId(conceptUri),
+      preferredLabel: column(record, 'preferredLabel'),
+      altLabels: column(record, 'altLabels')
+        .split('\n')
+        .map((label) => label.trim())
+        .filter(Boolean),
+      skillType: oneOf(column(record, 'skillType'), SKILL_TYPES, 'skillType'),
+      reuseLevel: oneOf(column(record, 'reuseLevel'), REUSE_LEVELS, 'reuseLevel'),
+      description: column(record, 'description'),
+      modifiedDate: column(record, 'modifiedDate')
+    };
+    const existing = byUri.get(conceptUri);
+    if (!existing || skill.modifiedDate > existing.modifiedDate) {
+      byUri.set(conceptUri, skill);
+    }
+  }
+  return [...byUri.values()];
+};
+
+/** What the 2c import needs: the coding index and ESCO, without ASHE. */
+export type SkillsSources = {
   units: Unit[];
   index: IndexCounts;
-  medians: Map<string, number | null>;
   occupations: EscoOccupation[];
   relations: EscoRelation[];
+  skills: EscoSkillRecord[];
   skillLabels: Map<string, string>;
+};
+
+export type Sources = Omit<SkillsSources, 'skills'> & {
+  medians: Map<string, number | null>;
 };
 
 const readCsv = (name: string): Record<string, string>[] =>
   csvObjects(readFileSync(join(SOURCE_FILES.esco, name), 'utf8'));
 
-export const loadSources = (): Sources => {
+export const loadSkillsSources = (
+  ignoredLabels: ReadonlySet<string> = IGNORED_ESCO_LABELS
+): SkillsSources => {
   const codingIndex = XLSX.read(readFileSync(SOURCE_FILES.codingIndex));
-  const ashe = XLSX.read(readFileSync(SOURCE_FILES.ashe));
+  const skills = escoSkills(readCsv('skills_en.csv'));
   return {
     units: unitsFromFramework(sheetRows(codingIndex, 'SOC2020 framework')),
     index: countIndex(sheetRows(codingIndex, 'SOC2020 coding index')),
-    medians: mediansFromAshe(sheetRows(ashe, 'Full-Time')),
-    occupations: escoOccupations(readCsv('occupations_en.csv')),
+    occupations: escoOccupations(readCsv('occupations_en.csv'), ignoredLabels),
     relations: escoRelations(readCsv('occupationSkillRelations_en.csv')),
-    skillLabels: escoSkillLabels(readCsv('skills_en.csv'))
+    skills,
+    skillLabels: new Map(skills.map((skill) => [skill.conceptUri, skill.preferredLabel]))
   };
+};
+
+export const loadSources = (): Sources => {
+  const { units, index, occupations, relations, skillLabels } = loadSkillsSources();
+  const ashe = XLSX.read(readFileSync(SOURCE_FILES.ashe));
+  const medians = mediansFromAshe(sheetRows(ashe, 'Full-Time'));
+  return { units, index, medians, occupations, relations, skillLabels };
 };

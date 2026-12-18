@@ -3,8 +3,33 @@
  * SOC 2020 unit groups three ways (through ISCO-08, by exact job title, and by job title matched
  * by meaning), a ladder per field
  * and sideways branches by skills overlap.
- * Pure functions only; sources.ts reads the files.
+ * Pure functions only; sources.ts reads the files. The weights, overlap and transfer factor live
+ * in shared/utils/skills.ts, which the 2c import and the app share (relative import: scripts run
+ * under plain tsx, CODE_STANDARDS §8).
  */
+import {
+  CLOSE_OVERLAP,
+  CORE_WEIGHT,
+  ESSENTIAL_WEIGHT,
+  MAX_TRANSFER,
+  MIN_TRANSFER,
+  OPTIONAL_WEIGHT,
+  overlap,
+  transferFactor,
+  USABLE_CORE_SKILLS
+} from '../../shared/utils/skills';
+
+export {
+  CLOSE_OVERLAP,
+  CORE_WEIGHT,
+  ESSENTIAL_WEIGHT,
+  MAX_TRANSFER,
+  MIN_TRANSFER,
+  OPTIONAL_WEIGHT,
+  USABLE_CORE_SKILLS,
+  overlap,
+  transferFactor
+};
 
 export type Unit = {
   soc: string;
@@ -53,6 +78,8 @@ export type SkillWeights = Map<string, number>;
 export type IscoProfile = {
   occupations: string[];
   skills: SkillWeights;
+  /** Skill URI → share of the occupations listing it as essential, averaged like `skills`. */
+  essential: SkillWeights;
 };
 
 export type SocProfile = {
@@ -63,6 +90,12 @@ export type SocProfile = {
   matchedShare: number;
   occupations: string[];
   skills: SkillWeights;
+  /**
+   * Skill URI → share of the unit's matched ESCO occupations listing it as essential, blended with
+   * the same shares as `skills`. Keeps ESCO's essential/optional flag, which `skills` can't: an
+   * optional skill weighs 0.5 there.
+   */
+  essential: SkillWeights;
   method: JoinMethod;
   /** Same signature, same skills: what the profile was built from. */
   signature: string;
@@ -71,13 +104,6 @@ export type SocProfile = {
   /** Title joins only: titles turned away (another ISCO group, or too dissimilar). */
   rejected?: number;
 };
-
-export const ESSENTIAL_WEIGHT = 1;
-export const OPTIONAL_WEIGHT = 0.5;
-/** A skill counts as core to a unit at this weight or above. */
-export const CORE_WEIGHT = 0.5;
-/** A unit's skills list is usable with at least this many core skills. */
-export const USABLE_CORE_SKILLS = 5;
 
 /**
  * SOC 2020 skill level by major group (ONS SOC 2020 Volume 1): 4 for managers and
@@ -126,6 +152,27 @@ export const occupationSkills = (relations: EscoRelation[]): Map<string, SkillWe
   return byOccupation;
 };
 
+/** Each ESCO occupation's skills: 1 where it lists the skill as essential, 0 where optional. */
+export const occupationEssentials = (relations: EscoRelation[]): Map<string, SkillWeights> => {
+  const byOccupation = new Map<string, SkillWeights>();
+  for (const relation of relations) {
+    const skills = byOccupation.get(relation.occupationUri) ?? new Map<string, number>();
+    skills.set(
+      relation.skillUri,
+      Math.max(skills.get(relation.skillUri) ?? 0, relation.essential ? 1 : 0)
+    );
+    byOccupation.set(relation.occupationUri, skills);
+  }
+  return byOccupation;
+};
+
+/** Adds `weight × scale` of each skill in `from` to `into`. */
+const addWeighted = (into: SkillWeights, from: SkillWeights | undefined, scale: number): void => {
+  for (const [skill, weight] of from ?? []) {
+    into.set(skill, (into.get(skill) ?? 0) + weight * scale);
+  }
+};
+
 /**
  * Per ISCO group, the average weight of each skill over the group's ESCO occupations
  * (essential 1, optional 0.5, absent 0).
@@ -135,20 +182,20 @@ export const buildIscoProfiles = (
   relations: EscoRelation[]
 ): Map<string, IscoProfile> => {
   const byOccupation = occupationSkills(relations);
+  const essentials = occupationEssentials(relations);
   const grouped = new Map<string, EscoOccupation[]>();
   for (const occupation of occupations) {
     pushTo(grouped, occupation.isco, occupation);
   }
   const profiles = new Map<string, IscoProfile>();
   for (const [isco, members] of grouped) {
-    const totals = new Map<string, number>();
+    const skills = new Map<string, number>();
+    const essential = new Map<string, number>();
     for (const member of members) {
-      for (const [skill, weight] of byOccupation.get(member.uri) ?? []) {
-        totals.set(skill, (totals.get(skill) ?? 0) + weight);
-      }
+      addWeighted(skills, byOccupation.get(member.uri), 1 / members.length);
+      addWeighted(essential, essentials.get(member.uri), 1 / members.length);
     }
-    const skills = new Map([...totals].map(([skill, total]) => [skill, total / members.length]));
-    profiles.set(isco, { occupations: members.map((member) => member.label), skills });
+    profiles.set(isco, { occupations: members.map((member) => member.label), skills, essential });
   }
   return profiles;
 };
@@ -173,13 +220,13 @@ export const buildSocProfiles = (
     const matched = iscoShares.filter((entry) => entry.matched);
     const matchedShare = matched.reduce((sum, entry) => sum + entry.share, 0);
     const skills = new Map<string, number>();
+    const essential = new Map<string, number>();
     const occupations = new Set<string>();
     for (const entry of matched) {
       const profile = iscoProfiles.get(entry.isco)!;
       profile.occupations.forEach((label) => occupations.add(label));
-      for (const [skill, weight] of profile.skills) {
-        skills.set(skill, (skills.get(skill) ?? 0) + (weight * entry.share) / matchedShare);
-      }
+      addWeighted(skills, profile.skills, entry.share / matchedShare);
+      addWeighted(essential, profile.essential, entry.share / matchedShare);
     }
     profiles.set(unit.soc, {
       soc: unit.soc,
@@ -187,6 +234,7 @@ export const buildSocProfiles = (
       matchedShare,
       occupations: [...occupations].sort(),
       skills,
+      essential,
       method: 'isco',
       signature: matched
         .map((entry) => `${entry.isco}:${(entry.share / matchedShare).toFixed(4)}`)
@@ -297,6 +345,7 @@ export const buildTitleProfiles = (
   iscoFallback: Map<string, SocProfile>
 ): Map<string, SocProfile> => {
   const skillsOf = occupationSkills(relations);
+  const essentialsOf = occupationEssentials(relations);
   const bySoc = new Map<string, IndexEntry[]>();
   entries.forEach((entry) => pushTo(bySoc, entry.soc, entry));
   const profiles = new Map<string, SocProfile>();
@@ -327,10 +376,10 @@ export const buildTitleProfiles = (
       continue;
     }
     const skills = new Map<string, number>();
+    const essential = new Map<string, number>();
     for (const { occupation, entries: weight } of counts.values()) {
-      for (const [skill, value] of skillsOf.get(occupation.uri) ?? []) {
-        skills.set(skill, (skills.get(skill) ?? 0) + (value * weight) / matchedEntries);
-      }
+      addWeighted(skills, skillsOf.get(occupation.uri), weight / matchedEntries);
+      addWeighted(essential, essentialsOf.get(occupation.uri), weight / matchedEntries);
     }
     const titleMatches = [...counts.values()]
       .map(({ occupation, entries: weight }) => ({ label: occupation.label, entries: weight }))
@@ -340,6 +389,7 @@ export const buildTitleProfiles = (
       matchedShare: matchedEntries / own.length,
       occupations: titleMatches.map((match) => match.label).sort(),
       skills,
+      essential,
       method: 'title',
       signature: [...counts.values()]
         .map(
@@ -391,37 +441,6 @@ export const coverageOf = (profiles: SocProfile[]): Coverage => {
     titleJoined: profiles.filter((profile) => profile.method === 'title').length,
     rejected: profiles.reduce((sum, profile) => sum + (profile.rejected ?? 0), 0)
   };
-};
-
-/** Weighted Jaccard: the sum of the smaller weights over the sum of the larger ones. */
-export const overlap = (a: SkillWeights, b: SkillWeights): number => {
-  let shared = 0;
-  let union = 0;
-  for (const [skill, weight] of a) {
-    const other = b.get(skill) ?? 0;
-    shared += Math.min(weight, other);
-    union += Math.max(weight, other);
-  }
-  for (const [skill, weight] of b) {
-    if (!a.has(skill)) {
-      union += weight;
-    }
-  }
-  return union === 0 ? 0 : shared / union;
-};
-
-/** Overlap at or above this counts as closely related work. */
-export const CLOSE_OVERLAP = 0.5;
-export const MIN_TRANSFER = 0.1;
-export const MAX_TRANSFER = 0.5;
-
-/**
- * The experience band's transfer factor (feature doc, Experience band calculation): 0.1 for
- * unrelated work, rising in a straight line to 0.5 at `CLOSE_OVERLAP`, capped there.
- */
-export const transferFactor = (score: number): number => {
-  const scaled = Math.min(Math.max(score, 0) / CLOSE_OVERLAP, 1);
-  return Math.round((MIN_TRANSFER + (MAX_TRANSFER - MIN_TRANSFER) * scaled) * 100) / 100;
 };
 
 export type LadderRung = {
