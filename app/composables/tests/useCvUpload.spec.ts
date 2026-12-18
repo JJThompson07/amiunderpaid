@@ -1,9 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CV_MAX_FILE_BYTES } from '../../../shared/utils/cvUpload';
 
-const user: { value: { uid: string; getIdToken: () => Promise<string> } | null } = {
-  value: null
+type FakeUser = {
+  uid: string;
+  emailVerified: boolean;
+  getIdToken: ReturnType<typeof vi.fn>;
+  getIdTokenResult: ReturnType<typeof vi.fn>;
 };
+const fakeUser = (): FakeUser => ({
+  uid: 'u1',
+  emailVerified: false,
+  getIdToken: vi.fn(async (force?: boolean) => (force ? 'fresh-token' : 'id-token')),
+  getIdTokenResult: vi.fn(async () => ({ token: 'id-token', claims: { email_verified: false } }))
+});
+const user: { value: FakeUser | null } = { value: null };
 const auth = { authStateReady: vi.fn(async () => undefined) };
 let authInstance: typeof auth | null = auth;
 vi.mock('vuefire', () => ({
@@ -40,7 +50,7 @@ const authed = { Authorization: 'Bearer id-token' };
 beforeEach(() => {
   vi.clearAllMocks();
   states.clear();
-  user.value = { uid: 'u1', getIdToken: vi.fn(async () => 'id-token') };
+  user.value = fakeUser();
   authInstance = auth;
   fetchMock.mockResolvedValue({ ok: true });
 });
@@ -118,11 +128,25 @@ describe('readCv', () => {
     expect(cv.cvDraft.value).toBeNull();
   });
 
+  it('reads with a fresh token after verifying, when the cached token still says unverified', async () => {
+    // the verification link marks the user verified on Firebase's start-up reload, but the cached
+    // token keeps email_verified: false, which the read endpoint would refuse
+    user.value!.emailVerified = true;
+    fetchMock.mockResolvedValueOnce(read);
+    await useCvUpload().readCv(request);
+    expect(user.value!.getIdToken).toHaveBeenCalledWith(true);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/read', {
+      method: 'POST',
+      body: request,
+      headers: { Authorization: 'Bearer fresh-token' }
+    });
+  });
+
   it('hides the draft from a different or signed-out user in the same tab', async () => {
     fetchMock.mockResolvedValueOnce(read);
     const cv = useCvUpload();
     await cv.readCv(request);
-    user.value = { uid: 'u2', getIdToken: vi.fn(async () => 'other') };
+    user.value = { ...fakeUser(), uid: 'u2' };
     expect(cv.cvDraft.value).toBeNull();
     user.value = null;
     expect(cv.cvDraft.value).toBeNull();
