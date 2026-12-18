@@ -28,6 +28,18 @@ export type IndexEntry = {
 
 export type JoinMethod = 'isco' | 'title' | 'isco-fallback';
 
+/**
+ * Finds the ESCO occupations an index entry's title names. `rejected` marks a title that came
+ * close but was turned away (another ISCO group, or under the similarity threshold).
+ */
+export type TitleMatcher = (entry: IndexEntry) => {
+  occupations: EscoOccupation[];
+  rejected: boolean;
+};
+
+/** A unit-length embedding of a job title or label. */
+export type Vector = Float32Array;
+
 export type EscoRelation = {
   occupationUri: string;
   skillUri: string;
@@ -55,7 +67,7 @@ export type SocProfile = {
   signature: string;
   /** Title join only: ESCO occupations matched, with how many index entries matched each. */
   titleMatches?: { label: string; entries: number }[];
-  /** Title join only: titles that matched an ESCO occupation in a different ISCO group. */
+  /** Title joins only: titles turned away (another ISCO group, or too dissimilar). */
   rejected?: number;
 };
 
@@ -183,26 +195,99 @@ export const buildSocProfiles = (
   return profiles;
 };
 
+/** Index titles are compared lower case and trimmed, like ESCO's labels. */
+export const titleKey = (title: string): string => title.trim().toLowerCase();
+
 /**
- * Each SOC unit's skills from its job titles: every coding index title that exactly matches an
- * ESCO occupation's preferred or alternative label, in the same ISCO-08 group as the entry (a
- * match in another group, e.g. a stock control clerk title matching "accountant", is rejected),
- * mixed by how many entries matched each occupation. A unit with no matching title falls back to
- * its ISCO profile.
+ * Exact matching: a title matches an ESCO occupation whose preferred or alternative label is the
+ * same text, in the same ISCO-08 group as the entry (a match in another group, e.g. a stock
+ * control clerk title matching "accountant", is rejected).
  */
-export const buildTitleProfiles = (
-  units: Unit[],
-  entries: IndexEntry[],
-  occupations: EscoOccupation[],
-  relations: EscoRelation[],
-  iscoFallback: Map<string, SocProfile>
-): Map<string, SocProfile> => {
+export const exactTitleMatcher = (occupations: EscoOccupation[]): TitleMatcher => {
   const byLabel = new Map<string, EscoOccupation[]>();
   for (const occupation of occupations) {
     for (const label of new Set(occupation.labels)) {
       pushTo(byLabel, label, occupation);
     }
   }
+  return (entry) => {
+    const candidates = byLabel.get(titleKey(entry.title)) ?? [];
+    const sameGroup = candidates.filter((candidate) => candidate.isco === entry.isco);
+    return { occupations: sameGroup, rejected: sameGroup.length === 0 && candidates.length > 0 };
+  };
+};
+
+const dot = (a: Vector, b: Vector): number => {
+  let sum = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    sum += a[index] * b[index];
+  }
+  return sum;
+};
+
+/**
+ * Matching by meaning: a title's embedding is compared with the embeddings of every label of the
+ * ESCO occupations in the entry's own ISCO-08 group, and the occupation with the most similar
+ * label is taken when the cosine similarity reaches the threshold (vectors are unit length, so
+ * the dot product is the cosine). Occupations tied at the best score share the entry. Only the
+ * entry's own group is searched, so the whole join is a few million dot products and needs no
+ * vector index.
+ */
+export const semanticTitleMatcher = (
+  occupations: EscoOccupation[],
+  vectors: Map<string, Vector>,
+  threshold: number
+): TitleMatcher => {
+  const byGroup = new Map<string, { occupation: EscoOccupation; vector: Vector }[]>();
+  for (const occupation of occupations) {
+    for (const label of new Set(occupation.labels)) {
+      const vector = vectors.get(label);
+      if (vector) {
+        pushTo(byGroup, occupation.isco, { occupation, vector });
+      }
+    }
+  }
+  const cache = new Map<string, ReturnType<TitleMatcher>>();
+  return (entry) => {
+    const key = `${entry.isco}|${titleKey(entry.title)}`;
+    const cached = cache.get(key);
+    if (cached) {
+      return cached;
+    }
+    const vector = vectors.get(titleKey(entry.title));
+    const labels = vector ? (byGroup.get(entry.isco) ?? []) : [];
+    let best = -Infinity;
+    let winners: EscoOccupation[] = [];
+    for (const label of labels) {
+      const score = dot(vector as Vector, label.vector);
+      if (score > best + 1e-9) {
+        best = score;
+        winners = [label.occupation];
+      } else if (score >= best - 1e-9 && !winners.includes(label.occupation)) {
+        winners.push(label.occupation);
+      }
+    }
+    const result =
+      best >= threshold
+        ? { occupations: winners, rejected: false }
+        : { occupations: [], rejected: labels.length > 0 };
+    cache.set(key, result);
+    return result;
+  };
+};
+
+/**
+ * Each SOC unit's skills from its job titles: every coding index title the matcher links to ESCO
+ * occupations brings their skills, mixed by how many entries matched each occupation. A unit
+ * with no matching title falls back to its ISCO profile.
+ */
+export const buildTitleProfiles = (
+  units: Unit[],
+  entries: IndexEntry[],
+  match: TitleMatcher,
+  relations: EscoRelation[],
+  iscoFallback: Map<string, SocProfile>
+): Map<string, SocProfile> => {
   const skillsOf = occupationSkills(relations);
   const bySoc = new Map<string, IndexEntry[]>();
   entries.forEach((entry) => pushTo(bySoc, entry.soc, entry));
@@ -217,10 +302,9 @@ export const buildTitleProfiles = (
     let matchedEntries = 0;
     let rejected = 0;
     for (const entry of own) {
-      const candidates = byLabel.get(entry.title.trim().toLowerCase()) ?? [];
-      const sameGroup = candidates.filter((candidate) => candidate.isco === entry.isco);
+      const { occupations: sameGroup, rejected: turnedAway } = match(entry);
       if (sameGroup.length === 0) {
-        rejected += candidates.length > 0 ? 1 : 0;
+        rejected += turnedAway ? 1 : 0;
         continue;
       }
       matchedEntries += 1;

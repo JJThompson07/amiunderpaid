@@ -9,9 +9,11 @@ import {
   buildTitleProfiles,
   coreSkillCount,
   coverageOf,
+  exactTitleMatcher,
   normaliseIsco,
   overlap,
   overlapQuantiles,
+  semanticTitleMatcher,
   sharedSkills,
   skillLevelOf,
   transferFactor
@@ -181,7 +183,7 @@ const ENTRIES: IndexEntry[] = [
 
 describe('buildTitleProfiles', () => {
   const isco = buildSocProfiles(UNITS, ISCO_COUNTS, buildIscoProfiles(OCCUPATIONS, RELATIONS));
-  const title = buildTitleProfiles(UNITS, ENTRIES, OCCUPATIONS, RELATIONS, isco);
+  const title = buildTitleProfiles(UNITS, ENTRIES, exactTitleMatcher(OCCUPATIONS), RELATIONS, isco);
 
   it('mixes matched occupations by entries, splitting a title shared by several', () => {
     const programmers = title.get('2134')!;
@@ -224,9 +226,55 @@ describe('buildTitleProfiles', () => {
   });
 
   it('fails loudly when a unit has no ISCO profile to fall back on', () => {
-    expect(() => buildTitleProfiles(UNITS, ENTRIES, OCCUPATIONS, RELATIONS, new Map())).toThrow(
-      'No ISCO profile for SOC'
-    );
+    expect(() =>
+      buildTitleProfiles(UNITS, ENTRIES, exactTitleMatcher(OCCUPATIONS), RELATIONS, new Map())
+    ).toThrow('No ISCO profile for SOC');
+  });
+});
+
+describe('semanticTitleMatcher', () => {
+  const vector = (x: number, y: number): Float32Array => Float32Array.from([x, y]);
+  const vectors = new Map([
+    ['software developer', vector(1, 0)],
+    ['programmer', vector(0, 1)],
+    ['web developer', vector(0.8, 0.6)],
+    ['warehouse worker', vector(0, 1)],
+    ['coder', vector(0.96, 0.28)],
+    ['knitter', vector(0.6, -0.8)]
+  ]);
+  const match = semanticTitleMatcher(OCCUPATIONS, vectors, 0.9);
+  const entry = (title: string, isco = '2512'): IndexEntry => ({ soc: '2134', isco, title });
+  const labels = (title: string, isco?: string): string[] =>
+    match(entry(title, isco)).occupations.map((occupation) => occupation.label);
+
+  it('takes the occupation whose label is most similar, within the entry’s ISCO group', () => {
+    expect(labels(' Coder ')).toEqual(['software developer']);
+    expect(labels('warehouse worker')).toEqual(['software developer', 'web developer']);
+    expect(labels('warehouse worker', '9333')).toEqual(['warehouse worker']);
+  });
+
+  it('shares an entry between occupations tied at the best score', () => {
+    expect(labels('programmer')).toEqual(['software developer', 'web developer']);
+  });
+
+  it('turns away a title under the threshold, but not one it can’t compare', () => {
+    expect(match(entry('knitter'))).toEqual({ occupations: [], rejected: true });
+    expect(match(entry('no vector'))).toEqual({ occupations: [], rejected: false });
+    expect(match(entry('coder', '9999'))).toEqual({ occupations: [], rejected: false });
+  });
+
+  it('remembers each title and group it has matched', () => {
+    expect(match(entry('coder'))).toBe(match(entry('CODER')));
+  });
+
+  it('builds title profiles the same way the exact matcher does', () => {
+    const isco = buildSocProfiles(UNITS, ISCO_COUNTS, buildIscoProfiles(OCCUPATIONS, RELATIONS));
+    const profiles = buildTitleProfiles(UNITS, [entry('coder')], match, RELATIONS, isco);
+    expect(profiles.get('2134')).toMatchObject({
+      method: 'title',
+      matchedShare: 1,
+      titleMatches: [{ label: 'software developer', entries: 1 }]
+    });
   });
 });
 
@@ -392,7 +440,7 @@ describe('FIELDS', () => {
 
 describe('renderReport', () => {
   const isco = buildSocProfiles(UNITS, ISCO_COUNTS, buildIscoProfiles(OCCUPATIONS, RELATIONS));
-  const title = buildTitleProfiles(UNITS, ENTRIES, OCCUPATIONS, RELATIONS, isco);
+  const title = buildTitleProfiles(UNITS, ENTRIES, exactTitleMatcher(OCCUPATIONS), RELATIONS, isco);
   const joins = [
     { key: 'isco', name: 'Through ISCO-08', profiles: isco },
     { key: 'title', name: 'By job title', profiles: title }
@@ -424,7 +472,8 @@ describe('renderReport', () => {
         branches: branchesFor('2134')
       }
     ],
-    branchCount: 3
+    branchCount: 3,
+    semantic: { model: 'test-model', threshold: 0.85 }
   });
 
   it('shows both joins’ coverage, the ESCO credit, the ladder and branches, escaped', () => {
@@ -445,6 +494,8 @@ describe('renderReport', () => {
     expect(html).toContain('Titles matched:</b> 67% of the unit');
     expect(html).toContain('software developer (1.5), web developer (0.5)');
     expect(html).toContain('(no title matched, so through ISCO-08, 2 core skills)');
+    expect(html).toContain('embedded with test-model (run on this machine)');
+    expect(html).toContain('cosine similarity is at least 0.85');
   });
 
   it('marks dropped titles, unmatched ISCO codes and units without a profile', () => {
@@ -472,7 +523,8 @@ describe('renderReport', () => {
       branchCount: 3
     });
     expect(page).toContain('9999 25% (no ESCO occupations)');
-    expect(page).toContain('2 more matched only in another ISCO group (dropped)');
+    expect(page).toContain('2 more turned away (another ISCO group, or too dissimilar)');
+    expect(page).not.toContain('matched by meaning');
     expect(page).toContain('<p>No profile.</p>');
     expect(page).toContain('0000 unknown unit');
   });

@@ -1,7 +1,9 @@
 /**
  * Career map test (user-login-feature, "Before 2c: career map test"). Joins ESCO's occupations and
- * skills to the 412 SOC 2020 unit groups two ways (through ISCO-08, and by job title), then
- * builds a ladder and branches for software and for warehouse and logistics. Local only: no network, no model calls.
+ * skills to the 412 SOC 2020 unit groups three ways (through ISCO-08, by exact job title, and by
+ * job title matched by meaning with a local embedding model), then builds a ladder and branches
+ * for software and for warehouse and logistics. Local only: no API calls. The first run downloads
+ * the public embedding model (see embed.ts).
  *
  *   pnpm tsx scripts/career-map/run.ts
  *
@@ -10,6 +12,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { EMBEDDING_MODEL, embedTexts } from './embed';
 import { FIELDS } from './fields';
 import {
   buildBranches,
@@ -18,7 +21,10 @@ import {
   buildSocProfiles,
   buildTitleProfiles,
   coverageOf,
-  overlapQuantiles
+  exactTitleMatcher,
+  overlapQuantiles,
+  semanticTitleMatcher,
+  titleKey
 } from './map';
 import type { SocProfile } from './map';
 import { renderReport } from './report';
@@ -26,6 +32,8 @@ import type { FieldReport, JoinReport } from './report';
 import { loadSources } from './sources';
 
 const BRANCHES = 10;
+/** Cosine similarity a title needs to take an ESCO occupation in the semantic join. */
+const SEMANTIC_THRESHOLD = 0.85;
 const RESULTS = join(process.cwd(), 'scripts/career-map/results');
 
 const joinReport = (key: string, name: string, profiles: Map<string, SocProfile>): JoinReport => ({
@@ -36,7 +44,7 @@ const joinReport = (key: string, name: string, profiles: Map<string, SocProfile>
   quantiles: overlapQuantiles([...profiles.values()], [0.5, 0.9, 0.99])
 });
 
-const main = (): void => {
+const main = async (): Promise<void> => {
   const sources = loadSources();
   const units = new Map(sources.units.map((unit) => [unit.soc, unit]));
   const isco = buildSocProfiles(
@@ -47,13 +55,28 @@ const main = (): void => {
   const title = buildTitleProfiles(
     sources.units,
     sources.index.entries,
-    sources.occupations,
+    exactTitleMatcher(sources.occupations),
+    sources.relations,
+    isco
+  );
+  const vectors = await embedTexts(
+    [
+      ...sources.index.entries.map((entry) => titleKey(entry.title)),
+      ...sources.occupations.flatMap((occupation) => occupation.labels)
+    ],
+    RESULTS
+  );
+  const semantic = buildTitleProfiles(
+    sources.units,
+    sources.index.entries,
+    semanticTitleMatcher(sources.occupations, vectors, SEMANTIC_THRESHOLD),
     sources.relations,
     isco
   );
   const joins = [
     joinReport('isco', 'Through ISCO-08', isco),
-    joinReport('title', 'By job title', title)
+    joinReport('title', 'By exact job title', title),
+    joinReport('semantic', 'By job title, by meaning', semantic)
   ];
   const fields: FieldReport[] = FIELDS.map((field) => {
     const missing = field.socs.filter((soc) => !units.has(soc));
@@ -82,7 +105,8 @@ const main = (): void => {
     skillLabels: sources.skillLabels,
     joins,
     fields,
-    branchCount: BRANCHES
+    branchCount: BRANCHES,
+    semantic: { model: EMBEDDING_MODEL, threshold: SEMANTIC_THRESHOLD }
   });
   mkdirSync(RESULTS, { recursive: true });
   const out = join(RESULTS, 'career-map.html');
@@ -98,4 +122,4 @@ const main = (): void => {
   console.log(`Wrote ${out}`);
 };
 
-main();
+await main();

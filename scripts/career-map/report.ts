@@ -30,6 +30,8 @@ export type ReportInput = {
   joins: JoinReport[];
   fields: FieldReport[];
   branchCount: number;
+  /** The semantic title join's model and threshold, when that join ran. */
+  semantic?: { model: string; threshold: number };
 };
 
 export const escapeHtml = (text: string): string =>
@@ -82,7 +84,7 @@ const renderBranch = (input: ReportInput, branch: Branch, field: Field): string 
 const renderSource = (profile: SocProfile): string => {
   if (profile.method === 'title') {
     const dropped = profile.rejected
-      ? `, ${String(profile.rejected)} more matched only in another ISCO group (dropped)`
+      ? `, ${String(profile.rejected)} more turned away (another ISCO group, or too dissimilar)`
       : '';
     const matches = (profile.titleMatches ?? [])
       .slice(0, 20)
@@ -141,13 +143,18 @@ const renderField = (input: ReportInput, report: FieldReport): string => `<secti
 ${report.ladder.map((rung) => renderRung(input, report, rung)).join('\n')}
 </section>`;
 
+const renderSemanticNote = (input: ReportInput): string =>
+  input.semantic
+    ? `<li><b>By job title, matched by meaning:</b> as the title join, but each index title is embedded with ${escapeHtml(input.semantic.model)} (run on this machine) and takes the ESCO occupation in its own ISCO-08 group whose name is most similar, when the cosine similarity is at least ${input.semantic.threshold.toFixed(2)}. An exact match scores 1, so every exact match is kept.</li>\n`
+    : '';
+
 const coverageRow = (label: string, values: string[]): string =>
   `<tr><td>${label}</td>${values.map((value) => `<td>${value}</td>`).join('')}</tr>`;
 
 const ofUnits = (count: number, coverage: Coverage): string =>
   `<b>${String(count)}</b> of ${String(coverage.units)}`;
 
-const titleOnly = (join: JoinReport, value: string): string => (join.key === 'title' ? value : '—');
+const titleOnly = (join: JoinReport, value: string): string => (join.key === 'isco' ? '—' : value);
 
 const renderCoverage = (input: ReportInput): string => {
   const { joins } = input;
@@ -165,7 +172,7 @@ const renderCoverage = (input: ReportInput): string => {
       joins.map((join) => titleOnly(join, ofUnits(join.coverage.titleJoined, join.coverage)))
     ),
     coverageRow(
-      'Titles dropped: matched an ESCO occupation only in another ISCO group',
+      'Titles turned away: matched only in another ISCO group, or below the similarity threshold',
       joins.map((join) => titleOnly(join, join.coverage.rejected.toLocaleString('en-GB')))
     ),
     coverageRow(
@@ -202,7 +209,7 @@ h4 { margin: .6rem 0 .2rem; }
 details { border: 1px solid #e5e7eb; border-radius: 6px; margin: .4rem 0; padding: .4rem .8rem; }
 summary { cursor: pointer; }
 .level { display: inline-block; min-width: 4.5rem; font-weight: 600; color: #4b5563; }
-.joins { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.joins { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
 table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
 th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #f3f4f6; padding: .25rem .4rem; }
 .small { font-size: 13px; color: #4b5563; }
@@ -211,14 +218,14 @@ th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #f3f4f6
 </head>
 <body>
 <h1>Career map test</h1>
-<p class="small">Generated ${escapeHtml(input.generated)}. Local only, makes no model calls. This page uses the ESCO classification of the European Commission (v1.2.1), modified: ESCO occupations are grouped to SOC 2020 unit groups.</p>
+<p class="small">Generated ${escapeHtml(input.generated)}. Local only, makes no API calls. This page uses the ESCO classification of the European Commission (v1.2.1), modified: ESCO occupations are grouped to SOC 2020 unit groups.</p>
 <p>SOC 2020 coding index (version 13): ${input.index.rows.toLocaleString('en-GB')} entries in ${input.index.subUnits.toLocaleString('en-GB')} sub-unit groups and ${String(input.units.size)} unit groups.</p>
 
-<h2>Coverage: the two joins</h2>
+<h2>Coverage: the ${String(input.joins.length)} joins</h2>
 <ul>
 <li><b>Through ISCO-08:</b> each index entry carries an ISCO-08 code. A SOC unit gets the average skills of every ESCO occupation in its ISCO groups, mixed by entry share.</li>
 <li><b>By job title:</b> an index title that exactly matches an ESCO occupation's name (preferred or alternative), in the same ISCO-08 group, brings that occupation's skills. A unit gets its matched occupations' skills, mixed by how many entries matched each. Units with no match fall back to the ISCO join.</li>
-</ul>
+${renderSemanticNote(input)}</ul>
 ${renderCoverage(input)}
 
 <h2>How it's scored</h2>
