@@ -8,7 +8,7 @@ Defines the offline ESCO v1.2.1 skills import into UK SOC 2020 skill profiles (`
 
 ### Requirement: Offline ESCO v1.2.1 semantic join and generic-label filtering
 
-The offline import pipeline (`scripts/import-esco-skills.ts`, reusing `scripts/career-map/` modules via relative imports) SHALL join ESCO v1.2.1 occupations (`~/amiunderpaid-data/esco/v1.2.1/`) to the 412 UK SOC 2020 unit groups (`~/amiunderpaid-data/ons/soc2020-coding-index/soc2020volume2thecodingindexexcel03122025.xlsx`) using local `Xenova/bge-small-en-v1.5` embeddings at cosine similarity `>= 0.85` searched strictly within each coding-index entry's own ISCO-08 group (keeping exact matches, which score `1.0`), falling back to the ISCO-08 join for unit groups with no title match. Generic ESCO labels in `IGNORED_ESCO_LABELS` (including `'driver'` and `'mover'`) MUST be excluded from title matching, and `skills_en.csv` rows MUST be deduplicated by `conceptUri` keeping the latest `modifiedDate`. The Nuxt client, Nitro server, and production dependencies MUST NOT import `@huggingface/transformers`, load embeddings, or run vector search at runtime.
+The offline import pipeline (`scripts/import-esco-skills.ts`, reusing `scripts/career-map/` modules via relative imports) SHALL join ESCO v1.2.1 occupations (`~/amiunderpaid-data/esco/v1.2.1/`) to the 412 UK SOC 2020 unit groups (`~/amiunderpaid-data/ons/soc2020-coding-index/soc2020volume2thecodingindexexcel03122025.xlsx`) using local `Xenova/bge-small-en-v1.5` embeddings at cosine similarity `>= 0.85` searched strictly within each coding-index entry's own ISCO-08 group (keeping exact matches, which score `1.0`), falling back to the ISCO-08 join for unit groups with no title match. Generic ESCO labels in `IGNORED_ESCO_LABELS` (starting with `'driver'` and `'mover'`; others only on the dry run's label-report evidence) MUST be excluded from title matching, and `skills_en.csv` rows MUST be deduplicated by `conceptUri` keeping the latest `modifiedDate`. The Nuxt client, Nitro server, and production dependencies MUST NOT import `@huggingface/transformers`, load embeddings, or run vector search at runtime.
 
 #### Scenario: Semantic title join matches within ISCO-08 group and ignores generic labels
 
@@ -29,7 +29,7 @@ The ESCO skills taxonomy and UK SOC 2020 skill profiles MUST be stored in separa
 #### Scenario: Default invocation performs a dry run without writing to Firestore
 
 - **WHEN** `scripts/import-esco-skills.ts` is executed without `--execute`
-- **THEN** it builds and validates all 13,939 `esco_skills` records and 412 `uk_soc_skills` records, prints summary counts, and performs zero Firestore writes
+- **THEN** it builds and validates all 13,939 `esco_skills` records and 412 `uk_soc_skills` records, prints summary counts and the label report (what each ignored label removes, and the join counts with and without the ignore list), and performs zero Firestore writes
 
 #### Scenario: Emulator mode refuses non-emulator targets before any write
 
@@ -43,21 +43,27 @@ The ESCO skills taxonomy and UK SOC 2020 skill profiles MUST be stored in separa
 
 ### Requirement: Shared essential/desirable skill scoring and 0.3 close-overlap transfer factor
 
-Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0, 1]`) and `importance`: `'essential'` when `weight >= CORE_WEIGHT` (`0.5`, matching ESCO essential skills across the unit) and `'desirable'` when `weight < CORE_WEIGHT`. Role-to-role overlap in `shared/utils/skills.ts` MUST use weighted Jaccard `overlap(a, b)`, and `transferFactor(score)` MUST scale linearly from `MIN_TRANSFER` (`0.1`) at `0` overlap to `MAX_TRANSFER` (`0.5`) at `CLOSE_OVERLAP` (`0.3`), capped at `0.5`.
+Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0, 1]`, essential 1 and optional 0.5, used for overlap), its `essentialShare` (`[0, 1]`, the share of the unit's matched ESCO occupations, weighted as `weight` is, that list the skill as essential), and `importance`: `'essential'` when `essentialShare >= ESSENTIAL_SHARE` (`0.5`) and `'desirable'` otherwise. `importance` MUST NOT be derived from `weight`. Role-to-role overlap in `shared/utils/skills.ts` MUST use weighted Jaccard `overlap(a, b)`, and `transferFactor(score)` MUST scale linearly from `MIN_TRANSFER` (`0.1`) at `0` overlap to `MAX_TRANSFER` (`0.5`) at `CLOSE_OVERLAP` (`0.3`), capped at `0.5`.
 
 #### Scenario: Transfer factor reaches 0.5 at overlap 0.3
 
 - **WHEN** `transferFactor` is evaluated for `0`, `0.15`, `0.3`, and `0.6`
 - **THEN** it returns `0.1`, `0.3`, `0.5`, and `0.5` respectively
 
-#### Scenario: Skill importance separates essential from desirable at CORE_WEIGHT
+#### Scenario: Skill importance follows ESCO's essential flag
 
-- **WHEN** `skillImportanceOf` is called with `weight: 0.5` and `weight: 0.446`
+- **WHEN** `skillImportanceOf` is called with an `essentialShare` of `0.5` and of `0.446`
 - **THEN** `0.5` resolves to `'essential'` and `0.446` resolves to `'desirable'`
+
+#### Scenario: An optional-only skill stays desirable at weight 0.5
+
+- **WHEN** a SOC unit's titles all match one ESCO occupation that lists a skill as optional
+- **THEN** that skill has `weight: 0.5`, `essentialShare: 0` and `importance: 'desirable'`
+- **AND** a skill that occupation lists as essential has `weight: 1`, `essentialShare: 1` and `importance: 'essential'`
 
 ### Requirement: Cached UK-only server skills read model
 
-`server/utils/skills.ts` SHALL expose `getUkSocSkills(soc)`, `getAllUkSocSkills()`, and `getTransferFactorForSocs(fromSoc, toSoc)` reading `uk_soc_skills` (`country: 'uk'`, `escoVersion: 'v1.2.1'`) via the Firebase Admin SDK with bounded TTL caching. Invalid SOC codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`) in `getTransferFactorForSocs`, and Firestore errors MUST propagate uncached.
+`server/utils/skills.ts` SHALL expose `getUkSocSkills(soc)` and `getTransferFactorForSocs(fromSoc, toSoc)` reading `uk_soc_skills` (`country: 'uk'`, `escoVersion: 'v1.2.1'`) via the Firebase Admin SDK with bounded TTL caching. Invalid SOC codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`) in `getTransferFactorForSocs`, and Firestore errors MUST propagate uncached.
 
 #### Scenario: Same SOC code returns maximum transfer factor without redundant overlap loss
 
@@ -71,10 +77,15 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 ### Requirement: European Commission ESCO attribution and modification notice
 
-The site MUST display the required ESCO credit (`"This service uses the ESCO classification of the European Commission."`) together with a notice that Am I Underpaid has modified the classification by mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups on `/data-sources#esco` (`app/pages/data-sources.vue`, sourced from `en-GB` and `en-US` `data-sources.json`) and in the `/data-sources` licences summary (`data-sources-licence`). Downstream features displaying ESCO-derived skills or career overlaps (`3a`, `3b`, `6a`, `8c`) SHALL link to `/data-sources#esco` or show the compact ESCO credit.
+While `consumerAccountsEnabled` is on, the site MUST display the required ESCO credit (`"This service uses the ESCO classification of the European Commission."`) together with a notice that Am I Underpaid has modified the classification by mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups on `/data-sources#esco` (`app/pages/data-sources.vue`, sourced from `en-GB` and `en-US` `data-sources.json`) and in the `/data-sources` licences summary (`data-sources-licence`). Downstream features displaying ESCO-derived skills or career overlaps (`3a`, `3b`, `6a`, `8c`) SHALL link to `/data-sources#esco` or show the compact ESCO credit.
 
 #### Scenario: Visitor views ESCO credit and modification notice on /data-sources
 
-- **WHEN** a visitor opens `/data-sources` in either `en-GB` or `en-US`
+- **WHEN** a visitor opens `/data-sources` in either `en-GB` or `en-US` while `consumerAccountsEnabled` is on
 - **THEN** `#esco` renders with `"This service uses the ESCO classification of the European Commission."`, states that it was modified to map ESCO v1.2.1 onto UK SOC 2020 unit groups, and links to `https://esco.ec.europa.eu/`
 - **AND** `data-sources-licence` summarises the ESCO classification licence alongside OGL v3.0
+
+#### Scenario: ESCO credit is hidden while the switch is off
+
+- **WHEN** a visitor opens `/data-sources` while `consumerAccountsEnabled` is off
+- **THEN** neither `#esco` nor the ESCO sentence in `data-sources-licence` renders
