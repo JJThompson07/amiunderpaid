@@ -91,12 +91,21 @@ When 2a is merged, **stop**. Do not pick a model, and do not write 2b against an
 
 Before the skills data is chosen and imported, test whether it can build the career map that 3b, 6a and 6b rely on. This is a script outside the app, makes no model calls, and its output is a local HTML page for Josh to click through:
 
-1. Starting base: the ONS SOC 2020 coding index has 23,984 job titles in 1,385 sub-unit groups and 412 unit groups (the level ASHE publishes pay for). The 412 unit groups are the map's nodes.
+1. Starting base: the ONS SOC 2020 coding index (v13) has 32,376 job titles (32,142 with a unit code) in 1,384 sub-unit groups and 412 unit groups (the level ASHE publishes pay for). The 412 unit groups are the map's nodes.
 2. Join ESCO's occupations and their essential and optional skills to those groups through ISCO-08. Report how many of the 412 get a usable skills list.
 3. For two fields (software, and warehouse and logistics), build:
    - **the ladder:** entry level to senior, ordered by the SOC major group's skill level, then preparation level and ASHE median pay;
    - **the branches:** sideways moves to roles whose skills overlap. The overlap score is also the transfer factor in the experience band calculation (0.1 for unrelated work up to 0.5 for closely related work).
 4. Josh reviews the page and decides which skills source 2c imports.
+
+**Result (18 Dec 2026).** The test used ESCO v1.2.1 (English, classification CSVs) and compared two joins:
+
+- **Through ISCO-08:** each unit's skills are the ESCO skills of its ISCO-08 groups, mixed by how many index titles carry each code. 411 of 412 units get some skills, but only 241 get a usable list (5 or more core skills). Units that share an ISCO group come out nearly the same: the four warehouse units (9251, 9252, 9253, 9259) overlap at about 0.96, and programmers get no core skills at all.
+- **By job title:** an index title that exactly matches an ESCO occupation label in the same ISCO group takes that occupation's skills. Units with no match fall back to the ISCO join. 368 units join by title, 359 get a usable list, and 406 have a distinct profile. The neighbours are more sensible (fork-lift drivers next to HGV drivers at 0.25, programmers next to IT business analysts at 0.30). Some matches are noise and need cleaning in 2c: delivery operatives match only "mover", 8214 picks up "hearse driver", and 4134 matches "ship planner".
+
+- **By job title, matched by meaning:** each index title and each ESCO label is embedded with a small model run on the laptop (`Xenova/bge-small-en-v1.5`, MIT licence, through `@huggingface/transformers`), and a title takes the ESCO occupation in its own ISCO group whose label is most similar, at a cosine similarity of at least 0.85. Exact matches score 1, so all of them are kept. About 6,150 titles match (2,500 exactly), 397 units join by title, 360 get a usable list, and only 2 share a profile. Delivery operatives now sit next to warehouse operatives (0.30) and transport clerks next to transport managers, but fork-lift drivers lose their link to HGV drivers. Embedding all 52,648 titles and labels takes about a minute, once; matching takes a second, because only the entry's own ISCO group is searched, so no vector index is needed. Samples showed 0.85 and above nearly always right, 0.80–0.85 mostly right, and below 0.80 too noisy.
+
+Josh decided **2c imports ESCO joined by job title, matched by meaning at 0.85**, with the ISCO join as the fallback. The matching runs offline in 2c's import script and its result is imported as data: the site never runs the model or searches vectors. ESCO itself lists some generic labels (e.g. "driver" as an alternative name for hearse driver), so 2c needs a short list of labels to ignore. Overlaps under the title join mostly fall between 0.1 and 0.36, so a move counts as **close at an overlap of 0.3** (the transfer factor reaches 0.5 there), not the 0.5 the test started with. The preparation level in the ladder still has no source until the O\*NET licence check. The script is in `scripts/career-map/`; its page stays local and gitignored. ESCO's licence asks for the credit "This service uses the ESCO classification of the European Commission." and for modified versions to be marked as modified.
 
 **Blocking items for Josh**
 
