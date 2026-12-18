@@ -19,12 +19,14 @@ type FakeUser = {
   email: string | null;
   emailVerified: boolean;
   getIdToken: ReturnType<typeof vi.fn>;
+  getIdTokenResult: ReturnType<typeof vi.fn>;
   reload: ReturnType<typeof vi.fn>;
 };
 const fakeUser = (): FakeUser => ({
   email: 'alex@example.com',
   emailVerified: false,
-  getIdToken: vi.fn(async () => 'id-token'),
+  getIdToken: vi.fn(async (force?: boolean) => (force ? 'fresh-token' : 'id-token')),
+  getIdTokenResult: vi.fn(async () => ({ token: 'id-token', claims: { email_verified: false } })),
   reload: vi.fn(async () => undefined)
 });
 const user: { value: FakeUser | null } = { value: null };
@@ -240,6 +242,18 @@ describe('useConsumerAccount', () => {
       const account = useConsumerAccount();
       await expect(account.loadProfile()).resolves.toMatchObject({ displayName: null });
       expect(fetchMock).toHaveBeenLastCalledWith('/api/account', { method: 'POST', ...authed });
+    });
+
+    it('sends a fresh token after verifying, when the cached token still says unverified', async () => {
+      // the verification link marks the user verified on Firebase's start-up reload, but the cached
+      // token keeps email_verified: false
+      user.value!.emailVerified = true;
+      await useConsumerAccount().loadProfile();
+      expect(user.value!.getIdToken).toHaveBeenCalledWith(true);
+      expect(fetchMock).toHaveBeenCalledWith('/api/account', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer fresh-token' }
+      });
     });
 
     it('throws any other failure', async () => {
