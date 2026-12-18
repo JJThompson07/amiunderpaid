@@ -45,3 +45,6 @@ docs/user-login-feature/private/
 
 # Model test harness output: anonymised CV text (including Josh's CV) and model results
 scripts/model-harness/results/
+
+# Career map test output (local page for Josh)
+scripts/career-map/results/
