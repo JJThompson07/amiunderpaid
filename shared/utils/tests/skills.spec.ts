@@ -49,6 +49,8 @@ describe('ESCO ids', () => {
     expect(() => escoSkillDocId('')).toThrow('Invalid ESCO skill id');
     expect(() => ukSocSkillsDocId('213')).toThrow('Invalid SOC unit code');
     expect(() => ukSocSkillsDocId('2134/x')).toThrow('Invalid SOC unit code');
+    expect(() => escoSkillDocId('abc', 'v1/2')).toThrow('Invalid ESCO version');
+    expect(() => ukSocSkillsDocId('2134', '')).toThrow('Invalid ESCO version');
   });
 });
 

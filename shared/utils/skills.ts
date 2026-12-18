@@ -80,11 +80,18 @@ export const extractEscoSkillId = (conceptUri: string): string => {
 
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
+const checkVersion = (version: string): void => {
+  if (!SAFE_ID.test(version)) {
+    throw new Error(`Invalid ESCO version: "${version}"`);
+  }
+};
+
 /** `esco-v1.2.1-<skill id>`: re-importing a version overwrites in place. */
 export const escoSkillDocId = (skillId: string, version: string = ESCO_VERSION): string => {
   if (!SAFE_ID.test(skillId)) {
     throw new Error(`Invalid ESCO skill id: "${skillId}"`);
   }
+  checkVersion(version);
   return `esco-${version}-${skillId}`;
 };
 
@@ -93,6 +100,7 @@ export const ukSocSkillsDocId = (soc: string, version: string = ESCO_VERSION): s
   if (!SOC_CODE_PATTERN.test(soc)) {
     throw new Error(`Invalid SOC unit code: "${soc}"`);
   }
+  checkVersion(version);
   return `uk-${soc}-esco-${version}`;
 };
 
