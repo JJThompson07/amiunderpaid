@@ -7,6 +7,7 @@ import type { EscoSkillRecord } from '../career-map/sources';
 import {
   BATCH_LIMIT,
   buildImportPayload,
+  dryRunNote,
   emulatorProblem,
   joinCounts,
   joinUnits,
@@ -104,6 +105,21 @@ describe('parseImportFlags', () => {
     expect(() => parseImportFlags(['--execute'])).toThrow('--execute needs a target');
     expect(() => parseImportFlags(['--emulator', '--production'])).toThrow('not both');
     expect(() => parseImportFlags(['--force'])).toThrow('Unknown argument: --force');
+  });
+});
+
+describe('dryRunNote', () => {
+  it('asks for a target and --execute, or only --execute once a target is given', () => {
+    expect(dryRunNote({ execute: false, target: null })).toBe(
+      'Dry run: nothing written. Add --emulator or --production with --execute to write.'
+    );
+    // `pnpm import:esco:production` with no --execute (agy review run 3)
+    expect(dryRunNote({ execute: false, target: 'production' })).toBe(
+      'Dry run: nothing written. Add --execute to write to production.'
+    );
+    expect(dryRunNote({ execute: false, target: 'emulator' })).toBe(
+      'Dry run: nothing written. Add --execute to write to the emulator.'
+    );
   });
 });
 

@@ -56,6 +56,14 @@ const SAMPLE_UNITS = ['2134', '8214', '9252'];
 type Target = 'emulator' | 'production';
 export type ImportFlags = { execute: boolean; target: Target | null };
 
+const TARGET_NAMES: Record<Target, string> = { emulator: 'the emulator', production: 'production' };
+
+/** What a dry run says it would take to write: a target and `--execute`, or just `--execute`. */
+export const dryRunNote = (flags: ImportFlags): string =>
+  flags.target
+    ? `Dry run: nothing written. Add --execute to write to ${TARGET_NAMES[flags.target]}.`
+    : 'Dry run: nothing written. Add --emulator or --production with --execute to write.';
+
 /**
  * `--execute` writes and needs exactly one of `--emulator` or `--production`. A bare `--` is
  * ignored: `pnpm import:esco -- --emulator` passes it through to the script.
@@ -430,9 +438,7 @@ const main = async (): Promise<void> => {
   log(renderSummary(payload, joinCounts(unfiltered.socSkills.map((doc) => doc.data)), report));
 
   if (!flags.execute || !flags.target) {
-    log(
-      `\nDry run: nothing written.${flags.target ? '' : ' Add --emulator or --production with --execute to write.'}`
-    );
+    log(`\n${dryRunNote(flags)}`);
     return;
   }
   if (problem()) {
