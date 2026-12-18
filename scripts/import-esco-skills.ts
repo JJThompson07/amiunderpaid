@@ -46,6 +46,12 @@ import { runInEmulators } from './dev-emulated';
 export const SEMANTIC_THRESHOLD = 0.85;
 export const UNIT_COUNT = 412;
 export const BATCH_LIMIT = 500;
+/**
+ * A batch also stays under 8 MB of JSON: Firestore refuses a commit over about 10 MiB with
+ * "Transaction too big", and the 412 unit docs come to about 11 MB (the first production import,
+ * 18 Dec 2026). The emulator doesn't enforce the limit.
+ */
+export const BATCH_BYTES = 8 * 1024 * 1024;
 /** Weights and shares keep 6 decimals: an ISCO-fallback unit's long tail sits around 1e-5. */
 const DECIMALS = 1e6;
 /** Firestore refuses a document over 1 MiB; stay well under it. */
@@ -309,24 +315,47 @@ export const labelReport = (
   }));
 };
 
-/** Writes docs in batches of 500, returning how many were written. */
+type DocToWrite = { id: string; data: object };
+
+/** Splits docs into batches of at most `BATCH_LIMIT` docs and `BATCH_BYTES` of JSON. */
+export const batchDocs = (docs: DocToWrite[]): DocToWrite[][] => {
+  const batches: DocToWrite[][] = [];
+  let current: DocToWrite[] = [];
+  let bytes = 0;
+  for (const doc of docs) {
+    const size = Buffer.byteLength(JSON.stringify(doc.data));
+    if (current.length > 0 && (current.length >= BATCH_LIMIT || bytes + size > BATCH_BYTES)) {
+      batches.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(doc);
+    bytes += size;
+  }
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
+};
+
+/** Writes docs batch by batch (`batchDocs`), returning how many were written. */
 export const writeDocs = async (
   db: Firestore,
   collection: string,
-  docs: { id: string; data: object }[],
+  docs: DocToWrite[],
   log: (line: string) => void
 ): Promise<number> => {
-  for (let start = 0; start < docs.length; start += BATCH_LIMIT) {
+  let written = 0;
+  for (const docsInBatch of batchDocs(docs)) {
     const batch = db.batch();
-    for (const doc of docs.slice(start, start + BATCH_LIMIT)) {
+    for (const doc of docsInBatch) {
       batch.set(db.collection(collection).doc(doc.id), doc.data);
     }
     await batch.commit();
-    log(
-      `${collection}: ${String(Math.min(start + BATCH_LIMIT, docs.length))} of ${String(docs.length)}`
-    );
+    written += docsInBatch.length;
+    log(`${collection}: ${String(written)} of ${String(docs.length)}`);
   }
-  return docs.length;
+  return written;
 };
 
 const sampleLine = (doc: SocSkillsDoc): string => {
