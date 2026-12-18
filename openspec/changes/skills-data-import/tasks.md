@@ -21,7 +21,7 @@
 
 - [x] 3.1 Update `scripts/career-map/map.ts` to import `CLOSE_OVERLAP`, `CORE_WEIGHT`, `ESSENTIAL_WEIGHT`, `MAX_TRANSFER`, `MIN_TRANSFER`, `OPTIONAL_WEIGHT`, `USABLE_CORE_SKILLS`, `overlap`, and `transferFactor` from `../../shared/utils/skills` using a relative import (`CODE_STANDARDS.md` §8) and re-export them for `report.ts` and `run.ts`.
 - [x] 3.2 Update `scripts/career-map/sources.ts` to:
-  - Define `IGNORED_ESCO_LABELS` starting with `'driver'` and `'mover'` (the two the career map test showed) and filter them in `escoOccupations(records, ignoredLabels = IGNORED_ESCO_LABELS)`. Add another label only after the label report in 7.1 shows it causing false matches and Josh agrees.
+  - Define `IGNORED_ESCO_LABELS` as `'driver'` only (Josh, 18 Dec 2026, from the 7.1 label report: `'mover'` decided no title) and filter them in `escoOccupations(records, ignoredLabels = IGNORED_ESCO_LABELS)`. Add another label only after the label report in 7.1 shows it causing false matches and Josh agrees.
   - Add `escoSkills(records)` parsing `skills_en.csv` with `column()`, deduplicating by `conceptUri` keeping the latest `modifiedDate`, and extracting `extractEscoSkillId` via relative import from `../../shared/utils/skills`.
   - Extract `loadSkillsSources()` (ONS SOC 2020 coding index + ESCO CSVs without requiring ASHE Table 14.7a) and have `loadSources()` reuse it.
 - [x] 3.3 Carry an essential share through `scripts/career-map/map.ts`: `occupationSkills` also records `1` for an essential skill and `0` for an optional one, and `buildIscoProfiles`, `buildSocProfiles` and `buildTitleProfiles` blend it with the same shares as `weight` into `SocProfile.essential`. `weight`, overlaps, `coreSkillCount` and the career map report stay unchanged (the existing tests must pass untouched apart from `CLOSE_OVERLAP`).
@@ -62,7 +62,7 @@
 
 ## 7. Local Verification Gate (`CODE_STANDARDS.md` §5 & `AGENTS.md` §3)
 
-- [ ] 7.1 Run the offline dry run (`pnpm import:esco`) and confirm 13,939 ESCO skills, 412 SOC units and zero errors. Report the counts (title-joined, ISCO-fallback, with skills, with 5+ essential skills; the career map test had 397 / 15 / 411 before the ignore list), the essential/desirable split for `2134`, `8214` and `9252`, and the label report to Josh, and wait for his OK on the ignore list before the emulator import.
+- [x] 7.1 Run the offline dry run (`pnpm import:esco`) and confirm 13,939 ESCO skills, 412 SOC units and zero errors. Report the counts (title-joined, ISCO-fallback, with skills, with 5+ essential skills; the career map test had 397 / 15 / 411 before the ignore list), the essential/desirable split for `2134`, `8214` and `9252`, and the label report to Josh, and wait for his OK on the ignore list before the emulator import.
 - [ ] 7.2 Test the emulator import end-to-end against local emulators (`FIRESTORE_EMULATOR_HOST=... GCLOUD_PROJECT=demo-amiunderpaid pnpm import:esco -- --emulator --execute`, or with `pnpm dev` emulators running) and confirm `esco_skills` (`13,939` docs) and `uk_soc_skills` (`412` docs) populate in the emulator without touching production.
 - [ ] 7.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and confirm 0 errors and 0 warnings.
 - [ ] 7.4 Run `NITRO_PRESET=vercel pnpm build` and verify `@huggingface/transformers` and `~/amiunderpaid-data` do not appear in the Nitro output.

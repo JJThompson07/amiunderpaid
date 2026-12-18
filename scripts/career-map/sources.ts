@@ -111,11 +111,12 @@ const column = (record: Record<string, string>, name: string): string => {
 
 /**
  * ESCO labels too generic to match index titles by: ESCO lists "driver" as an alternative label of
- * hearse driver, so `Driver` entries in 8214 matched it (career map test, 18 Dec 2026). A label
- * joins only when the 2c dry run's label report shows it matching titles in a unit it doesn't
- * describe, and Josh agrees.
+ * hearse driver, so the bare `Driver` entries in 8213, 8214 and 8219 matched it (career map test
+ * and the 2c dry run, 18 Dec 2026). A label joins only when the dry run's label report shows it
+ * matching titles in a unit it doesn't describe, and Josh agrees ("mover" was dropped: it decided
+ * no title).
  */
-export const IGNORED_ESCO_LABELS: ReadonlySet<string> = new Set(['driver', 'mover']);
+export const IGNORED_ESCO_LABELS: ReadonlySet<string> = new Set(['driver']);
 
 /**
  * ESCO's occupations with their preferred and alternative labels, lower case, minus the ignored

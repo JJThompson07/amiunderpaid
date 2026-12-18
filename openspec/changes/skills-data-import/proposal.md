@@ -14,7 +14,7 @@ With the pre-2c career map test and licence checks closed on 18 Dec 2026 (`docs/
 - **Reuse and extend `scripts/career-map/` (`sources.ts`, `map.ts`, `tests/careerMap.spec.ts`):**
   - Update `scripts/career-map/map.ts` to import shared constants and `overlap` / `transferFactor` from `../../shared/utils/skills` via relative import (`CODE_STANDARDS.md` §8), keeping re-exports for `report.ts` and `run.ts`.
   - Extend `scripts/career-map/sources.ts` with:
-    - `IGNORED_ESCO_LABELS` filtering generic ESCO labels inside `escoOccupations(records, ignoredLabels)`, starting with the two the career map test showed (`"driver"`, an alternative label of hearse driver, and `"mover"`). More join only on evidence from the dry run's label report, with Josh's agreement.
+    - `IGNORED_ESCO_LABELS` filtering generic ESCO labels inside `escoOccupations(records, ignoredLabels)`, holding `"driver"` only (an alternative label of hearse driver; Josh dropped `"mover"` on 18 Dec 2026 after the label report showed it decided no title). More join only on evidence from the dry run's label report, with Josh's agreement.
     - An essential share carried alongside each skill's weight through the profile builders, so a unit's skills keep ESCO's essential/optional flag.
     - `escoSkills(records)` reading `skills_en.csv` (`conceptUri`, `preferredLabel`, `altLabels`, `skillType`, `reuseLevel`, `description`, `modifiedDate`) and deduplicating by `conceptUri` keeping the latest `modifiedDate` (the v1.2.1 CSV has 21 duplicate `conceptUri` rows with identical `preferredLabel`).
     - `loadSkillsSources()` loading only the ONS coding index and ESCO CSVs (without requiring ASHE Table 14.7a).

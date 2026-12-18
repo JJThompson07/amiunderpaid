@@ -482,7 +482,7 @@ describe('sources', () => {
   });
 
   it('drops ignored generic labels but keeps the occupation for the ISCO join', () => {
-    expect([...IGNORED_ESCO_LABELS]).toEqual(['driver', 'mover']);
+    expect([...IGNORED_ESCO_LABELS]).toEqual(['driver']);
     expect(
       escoOccupations([
         {
@@ -497,7 +497,7 @@ describe('sources', () => {
           altLabels: 'furniture mover',
           iscoGroup: '9333'
         },
-        { conceptUri: 'o3', preferredLabel: 'Mover', altLabels: '', iscoGroup: '9333' }
+        { conceptUri: 'o3', preferredLabel: 'Driver', altLabels: '', iscoGroup: '8322' }
       ])
     ).toEqual([
       {
@@ -506,8 +506,8 @@ describe('sources', () => {
         labels: ['hearse driver', 'funeral driver'],
         isco: '8322'
       },
-      { uri: 'o2', label: 'mover', labels: ['furniture mover'], isco: '9333' },
-      { uri: 'o3', label: 'Mover', labels: [], isco: '9333' }
+      { uri: 'o2', label: 'mover', labels: ['mover', 'furniture mover'], isco: '9333' },
+      { uri: 'o3', label: 'Driver', labels: [], isco: '8322' }
     ]);
     expect(
       escoOccupations(
