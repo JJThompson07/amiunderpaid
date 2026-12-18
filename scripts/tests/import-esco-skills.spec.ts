@@ -90,6 +90,14 @@ describe('parseImportFlags', () => {
     });
   });
 
+  it('ignores the bare -- that pnpm passes through from `pnpm import:esco -- …`', () => {
+    expect(parseImportFlags(['--', '--emulator', '--execute'])).toEqual({
+      execute: true,
+      target: 'emulator'
+    });
+    expect(() => parseImportFlags(['--', '--bogus'])).toThrow('Unknown argument: --bogus');
+  });
+
   it('refuses an execute with no target, both targets, or anything unknown', () => {
     expect(() => parseImportFlags(['--execute'])).toThrow('--execute needs a target');
     expect(() => parseImportFlags(['--emulator', '--production'])).toThrow('not both');

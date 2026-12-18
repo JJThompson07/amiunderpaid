@@ -56,8 +56,12 @@ const SAMPLE_UNITS = ['2134', '8214', '9252'];
 type Target = 'emulator' | 'production';
 export type ImportFlags = { execute: boolean; target: Target | null };
 
-/** `--execute` writes and needs exactly one of `--emulator` or `--production`. */
-export const parseImportFlags = (argv: string[]): ImportFlags => {
+/**
+ * `--execute` writes and needs exactly one of `--emulator` or `--production`. A bare `--` is
+ * ignored: `pnpm import:esco -- --emulator` passes it through to the script.
+ */
+export const parseImportFlags = (rawArgv: string[]): ImportFlags => {
+  const argv = rawArgv.filter((arg) => arg !== '--');
   const known = new Set(['--execute', '--emulator', '--production']);
   const unknown = argv.filter((arg) => !known.has(arg));
   if (unknown.length > 0) {
