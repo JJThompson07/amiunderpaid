@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +44,14 @@ describe('embedTexts', () => {
     await expect(embedTexts(['a', 'b'], tempDir())).rejects.toThrow(
       'The model returned no embedding for "b"'
     );
+  });
+
+  it('refuses a cache whose vectors file doesn’t match its keys', async () => {
+    const dir = tempDir();
+    await embedTexts(['ab', 'abc'], dir);
+    const vectors = readdirSync(dir).find((file) => file.endsWith('.bin'))!;
+    truncateSync(join(dir, vectors), 8);
+    await expect(embedTexts(['ab'], dir)).rejects.toThrow('The embedding cache in');
   });
 
   it('skips the model when every text is cached', async () => {

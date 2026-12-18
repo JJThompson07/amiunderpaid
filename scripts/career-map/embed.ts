@@ -31,6 +31,13 @@ const readCache = (dir: string): Map<string, Vector> => {
   }
   const keys = JSON.parse(readFileSync(paths.keys, 'utf8')) as { dims: number; texts: string[] };
   const bytes = readFileSync(paths.vectors);
+  if (
+    !Number.isInteger(keys.dims) ||
+    keys.dims <= 0 ||
+    bytes.byteLength !== keys.texts.length * keys.dims * 4
+  ) {
+    throw new Error(`The embedding cache in ${dir} is incomplete: delete its embeddings-* files`);
+  }
   const all = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
   keys.texts.forEach((text, index) =>
     cache.set(text, all.slice(index * keys.dims, (index + 1) * keys.dims))
