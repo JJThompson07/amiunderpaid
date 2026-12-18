@@ -69,7 +69,9 @@ const profilesFor = (overrides: SocProfile[] = []): Map<string, SocProfile> => {
       // one occupation listing it as optional: weight 0.5, never essential
       ['test', 0.5, 0],
       ['html', 0.5, 0.5],
-      ['tiny', 0.0000149, 0]
+      ['tiny', 0.0000149, 0],
+      // six optional listings at a sixth each: 0.49999999999999994, stored as 0.5
+      ['float', [1, 2, 3, 4, 5, 6].reduce((sum) => sum + 0.5 / 6, 0), 0]
     ])
   );
   profiles.set('5443', profile('5443', [], 'isco-fallback'));
@@ -77,7 +79,7 @@ const profilesFor = (overrides: SocProfile[] = []): Map<string, SocProfile> => {
   return profiles;
 };
 
-const SKILLS = ['code', 'test', 'html', 'tiny'].map((id) => skill(id));
+const SKILLS = ['code', 'test', 'html', 'tiny', 'float'].map((id) => skill(id));
 const NOW = '2026-12-18T12:00:00.000Z';
 
 describe('parseImportFlags', () => {
@@ -142,7 +144,7 @@ describe('buildImportPayload', () => {
   const programmers = payload.socSkills.find((doc) => doc.id === 'uk-2134-esco-v1.2.1')!.data;
 
   it('builds versioned docs for every skill and unit', () => {
-    expect(payload.escoSkills).toHaveLength(4);
+    expect(payload.escoSkills).toHaveLength(5);
     expect(payload.escoSkills[0]).toEqual({
       id: 'esco-v1.2.1-code',
       data: {
@@ -167,7 +169,8 @@ describe('buildImportPayload', () => {
       skillLevel: 4,
       method: 'title',
       matchedShare: 1,
-      coreSkillCount: 3,
+      // counted from the stored weights, so the float-error 0.5 counts (agy review run 2)
+      coreSkillCount: 4,
       occupations: ['software developer'],
       importedAt: NOW
     });
@@ -176,6 +179,13 @@ describe('buildImportPayload', () => {
   it('takes essential from ESCO’s flag, not the weight, and sorts by weight', () => {
     expect(programmers.skills).toEqual([
       { skillId: 'code', label: 'code', weight: 1, essentialShare: 1, importance: 'essential' },
+      {
+        skillId: 'float',
+        label: 'float',
+        weight: 0.5,
+        essentialShare: 0,
+        importance: 'desirable'
+      },
       { skillId: 'html', label: 'html', weight: 0.5, essentialShare: 0.5, importance: 'essential' },
       { skillId: 'test', label: 'test', weight: 0.5, essentialShare: 0, importance: 'desirable' },
       // a long-tail weight survives the rounding
@@ -341,7 +351,7 @@ describe('renderSummary', () => {
         }
       ]
     );
-    expect(text).toContain('ESCO v1.2.1: 4 skills, 412 SOC units');
+    expect(text).toContain('ESCO v1.2.1: 5 skills, 412 SOC units');
     expect(text).toContain('titleJoined           1   (without the ignore list: 2)');
     expect(text).toContain('units with no skills: 5443');
     expect(text).toContain('2134 Programmers [title]');

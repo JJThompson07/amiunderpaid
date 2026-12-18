@@ -18,6 +18,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  CORE_WEIGHT,
   ESCO_SKILLS_COLLECTION,
   ESCO_VERSION,
   escoSkillDocId,
@@ -32,7 +33,6 @@ import {
   buildIscoProfiles,
   buildSocProfiles,
   buildTitleProfiles,
-  coreSkillCount,
   semanticTitleMatcher,
   skillLevelOf,
   titleKey
@@ -214,7 +214,9 @@ export const buildImportPayload = (
       skillLevel: skillLevelOf(unit.major),
       method: profile.method,
       matchedShare: round(profile.matchedShare),
-      coreSkillCount: coreSkillCount(profile),
+      // from the stored, rounded weights: six occupations listing a skill as optional add up to
+      // 0.49999999999999994, which is stored as 0.5 and must count (agy review run 2)
+      coreSkillCount: skills.filter((skill) => skill.weight >= CORE_WEIGHT).length,
       occupations: profile.occupations,
       skills,
       importedAt
