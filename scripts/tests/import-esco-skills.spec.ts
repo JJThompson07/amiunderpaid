@@ -375,6 +375,11 @@ describe('batchDocs', () => {
     expect(batchDocs([sized('a', BATCH_BYTES), sized('b', 1 + 10)]).length).toBe(2);
   });
 
+  it('keeps docs that exactly fill BATCH_BYTES in one batch', () => {
+    const half = BATCH_BYTES / 2;
+    expect(batchDocs([sized('a', half), sized('b', half)]).map((b) => b.length)).toEqual([2]);
+  });
+
   it('still caps a batch at BATCH_LIMIT docs and returns none for no docs', () => {
     const docs = Array.from({ length: BATCH_LIMIT * 2 + 1 }, (_, i) => sized(String(i), 20));
     expect(batchDocs(docs).map((batch) => batch.length)).toEqual([BATCH_LIMIT, BATCH_LIMIT, 1]);
