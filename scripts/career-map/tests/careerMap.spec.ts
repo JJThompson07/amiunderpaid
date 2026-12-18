@@ -263,6 +263,13 @@ describe('semanticTitleMatcher', () => {
     expect(match(entry('coder', '9999'))).toEqual({ occupations: [], rejected: false });
   });
 
+  it('refuses to compare embeddings of different lengths', () => {
+    const mixed = new Map([...vectors, ['three dims', Float32Array.from([1, 0, 0])]]);
+    expect(() => semanticTitleMatcher(OCCUPATIONS, mixed, 0.9)(entry('three dims'))).toThrow(
+      'Embedding lengths differ: 3 and 2'
+    );
+  });
+
   it('remembers each title and group it has matched', () => {
     expect(match(entry('coder'))).toBe(match(entry('CODER')));
   });

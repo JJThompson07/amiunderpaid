@@ -39,6 +39,13 @@ describe('embedTexts', () => {
     expect([...second.get('abcd')!]).toEqual([4, 1]);
   });
 
+  it('fails loudly when the model returns fewer rows than texts', async () => {
+    extract.mockResolvedValueOnce({ tolist: () => [[1, 1]] });
+    await expect(embedTexts(['a', 'b'], tempDir())).rejects.toThrow(
+      'The model returned no embedding for "b"'
+    );
+  });
+
   it('skips the model when every text is cached', async () => {
     const dir = tempDir();
     await embedTexts(['ab'], dir);

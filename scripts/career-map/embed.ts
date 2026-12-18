@@ -41,7 +41,8 @@ const readCache = (dir: string): Map<string, Vector> => {
 const writeCache = (dir: string, cache: Map<string, Vector>): void => {
   const paths = cachePaths(dir);
   const texts = [...cache.keys()];
-  const dims = cache.get(texts[0])?.length ?? 0;
+  const first = texts[0];
+  const dims = first === undefined ? 0 : (cache.get(first)?.length ?? 0);
   const all = new Float32Array(texts.length * dims);
   texts.forEach((text, index) => all.set(cache.get(text) as Vector, index * dims));
   mkdirSync(dir, { recursive: true });
@@ -62,7 +63,13 @@ export const embedTexts = async (
       const batch = missing.slice(start, start + BATCH);
       const output = await extract(batch, { pooling: 'mean', normalize: true });
       const rows = output.tolist() as number[][];
-      batch.forEach((text, index) => cache.set(text, Float32Array.from(rows[index])));
+      batch.forEach((text, index) => {
+        const row = rows[index];
+        if (!row) {
+          throw new Error(`The model returned no embedding for "${text}"`);
+        }
+        cache.set(text, Float32Array.from(row));
+      });
       process.stdout.write(
         `\rEmbedded ${String(start + batch.length)} of ${String(missing.length)}`
       );

@@ -218,9 +218,12 @@ export const exactTitleMatcher = (occupations: EscoOccupation[]): TitleMatcher =
 };
 
 const dot = (a: Vector, b: Vector): number => {
+  if (a.length !== b.length) {
+    throw new Error(`Embedding lengths differ: ${String(a.length)} and ${String(b.length)}`);
+  }
   let sum = 0;
   for (let index = 0; index < a.length; index += 1) {
-    sum += a[index] * b[index];
+    sum += (a[index] ?? 0) * (b[index] ?? 0);
   }
   return sum;
 };
