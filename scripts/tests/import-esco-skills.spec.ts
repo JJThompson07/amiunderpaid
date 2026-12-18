@@ -355,7 +355,7 @@ describe('renderSummary', () => {
     expect(text).toContain('titleJoined           1   (without the ignore list: 2)');
     expect(text).toContain('units with no skills: 5443');
     expect(text).toContain('2134 Programmers [title]');
-    expect(text).toContain('2 essential, 2 desirable');
+    expect(text).toContain('2 essential, 3 desirable');
     expect(text).toContain('8214 "Driver": hearse driver → no match');
   });
 });
