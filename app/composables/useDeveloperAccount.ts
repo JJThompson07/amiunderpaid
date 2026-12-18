@@ -8,6 +8,7 @@ import {
   signInWithEmailAndPassword
 } from 'firebase/auth';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
+import { freshIdToken } from '~/helpers/idToken';
 
 export type DeveloperKey = {
   id: string;
@@ -126,7 +127,7 @@ export const useDeveloperAccount = (): DeveloperAccountApi => {
     if (!user.value) {
       throw Object.assign(new Error('signed out'), { statusCode: 401 });
     }
-    return user.value.getIdToken(forceRefresh);
+    return freshIdToken(user.value, forceRefresh);
   };
 
   const call = async <T>(

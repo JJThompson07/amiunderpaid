@@ -4,6 +4,7 @@
 // useFirebaseAuth() is only used to wait for it.
 import type { ComputedRef } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
+import { freshIdToken } from '~/helpers/idToken';
 import type { CvReadRequest, CvReadResponse } from '~~/shared/utils/cvRead';
 import { isCvErrorReason, validateCvFileClient } from '~~/shared/utils/cvUpload';
 import type {
@@ -66,7 +67,7 @@ export const useCvUpload = (): CvUploadApi => {
     if (!user.value) {
       throw Object.assign(new Error('signed out'), { statusCode: 401 });
     }
-    return user.value.getIdToken();
+    return freshIdToken(user.value);
   };
 
   /** Check the file in the browser first, then send it to be read. */
