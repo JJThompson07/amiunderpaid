@@ -170,6 +170,8 @@ describe('pull', () => {
 
     expect(counts).toMatchObject({ regional_salary_benchmarks: 1001, uk_job_groups: 1 });
     expect(Object.keys(counts)).toEqual([...SEED_COLLECTIONS]);
+    // the ESCO skills the user section reads (skills-data-import 8.4)
+    expect(SEED_COLLECTIONS).toEqual(expect.arrayContaining(['esco_skills', 'uk_soc_skills']));
     expect(writes).toEqual([]);
     const lines = readFileSync(join(dir, 'regional_salary_benchmarks.ndjson'), 'utf8')
       .trim()

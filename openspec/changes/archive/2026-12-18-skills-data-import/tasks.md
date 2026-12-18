@@ -66,13 +66,13 @@
 - [x] 7.2 Test the emulator import end-to-end against local emulators (`pnpm import:esco:emulator --execute` with `pnpm dev` stopped: it starts the emulators itself and exports to `.emulator-data` on exit) and confirm `esco_skills` (`13,939` docs) and `uk_soc_skills` (`412` docs) populate in the emulator without touching production.
 - [x] 7.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and confirm 0 errors and 0 warnings.
 - [x] 7.4 Run `NITRO_PRESET=vercel pnpm build` and verify `@huggingface/transformers` and `~/amiunderpaid-data` do not appear in the Nitro output.
-- [ ] 7.5 Run `agy-pr-review -p -b main`, verify every finding against the code, fix real findings in their own commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 7.5 Run `agy-pr-review -p -b main`, verify every finding against the code, fix real findings in their own commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 
 ## 8. Deploy & Post-Merge Production Import
 
-- [ ] 8.1 Merge PR to `main` so CI deploys `firestore.rules` (locking `esco_skills` and `uk_soc_skills` as server-only) and the updated `/data-sources` page to production.
-- [ ] 8.2 Run `pnpm import:esco` (dry run) locally, then run `pnpm import:esco:production --execute` (it loads `.env` for `FIREBASE_SERVICE_ACCOUNT_BASE64`; `FIRESTORE_EMULATOR_HOST` must be unset) to populate production Firestore.
-- [ ] 8.3 Verify production Firestore counts (`esco_skills` = `13,939` `esco-v1.2.1-*` docs; `uk_soc_skills` = `412` `uk-*-esco-v1.2.1` docs, spot-checking `uk-2134-esco-v1.2.1`, `uk-8214-esco-v1.2.1` without `"hearse driver"`, and `uk-5443-esco-v1.2.1`), and verify `https://www.amiunderpaid.co.uk/data-sources` does **not** show the ESCO card or licence line yet (the consumer switch is off in production; e2e covers the card with it on).
-- [ ] 8.4 Add `esco_skills` and `uk_soc_skills` to `SEED_COLLECTIONS` in `scripts/emulator-seed.ts` (with its test), run `pnpm seed:pull`, and confirm `pnpm dev` loads both collections into the emulator. Small follow-up PR.
-- [ ] 8.5 Before the switch goes on (3a): Josh signs off the ESCO `[JOSH_WORDING]` strings in `data-sources.json` with the rest of the user section's wording.
-- [ ] 8.6 Once production import and verification pass, archive this change (`pnpm dlx @fission-ai/openspec archive skills-data-import --yes`) in a follow-up PR (`AGENTS.md` Phase 3 archive exception for post-merge rollout tasks).
+- [x] 8.1 Merge PR to `main` so CI deploys `firestore.rules` (locking `esco_skills` and `uk_soc_skills` as server-only) and the updated `/data-sources` page to production.
+- [x] 8.2 Run `pnpm import:esco` (dry run) locally, then run `pnpm import:esco:production --execute` (it loads `.env` for `FIREBASE_SERVICE_ACCOUNT_BASE64`; `FIRESTORE_EMULATOR_HOST` must be unset) to populate production Firestore.
+- [x] 8.3 Verify production Firestore counts (`esco_skills` = `13,939` `esco-v1.2.1-*` docs; `uk_soc_skills` = `412` `uk-*-esco-v1.2.1` docs, spot-checking `uk-2134-esco-v1.2.1`, `uk-8214-esco-v1.2.1` without `"hearse driver"`, and `uk-5443-esco-v1.2.1`), and verify `https://www.amiunderpaid.co.uk/data-sources` does **not** show the ESCO card or licence line yet (the consumer switch is off in production; e2e covers the card with it on).
+- [x] 8.4 Add `esco_skills` and `uk_soc_skills` to `SEED_COLLECTIONS` in `scripts/emulator-seed.ts` (with its test), run `pnpm seed:pull`, and confirm `pnpm dev` loads both collections into the emulator. Small follow-up PR.
+- [ ] 8.5 Before the switch goes on (3a): Josh signs off the ESCO `[JOSH_WORDING]` strings in `data-sources.json` with the rest of the user section's wording. **Carried forward at archive (2026-12-18):** tracked in FEATURE_STEPS.md under 2c and to be a task in the 3a change; it can't be done before 3a.
+- [x] 8.6 Once production import and verification pass, archive this change (`pnpm dlx @fission-ai/openspec archive skills-data-import --yes`) in a follow-up PR (`AGENTS.md` Phase 3 archive exception for post-merge rollout tasks).

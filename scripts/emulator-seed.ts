@@ -36,7 +36,10 @@ export const SEED_COLLECTIONS = [
   'regional_salary_benchmarks',
   'uk_job_groups',
   'usa_job_groups',
-  'job_titles'
+  'job_titles',
+  // ESCO skills for the logged-in user section (openspec skills-data-import)
+  'esco_skills',
+  'uk_soc_skills'
 ] as const;
 
 export const SNAPSHOT_DIR = '.emulator-seed';
