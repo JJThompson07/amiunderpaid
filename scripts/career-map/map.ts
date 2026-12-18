@@ -140,31 +140,28 @@ const pushTo = <T>(map: Map<string, T[]>, key: string, item: T): void => {
   }
 };
 
-/** Each ESCO occupation's skills: essential 1, optional 0.5 (the higher if listed twice). */
-export const occupationSkills = (relations: EscoRelation[]): Map<string, SkillWeights> => {
-  const byOccupation = new Map<string, SkillWeights>();
+/** Each ESCO occupation's skills, valued by `valueOf` (the higher if a skill is listed twice). */
+const valuesByOccupation = (
+  relations: EscoRelation[],
+  valueOf: (essential: boolean) => number
+): Map<string, SkillWeights> => {
+  const occupations = new Map<string, SkillWeights>();
   for (const relation of relations) {
-    const skills = byOccupation.get(relation.occupationUri) ?? new Map<string, number>();
-    const weight = relation.essential ? ESSENTIAL_WEIGHT : OPTIONAL_WEIGHT;
-    skills.set(relation.skillUri, Math.max(skills.get(relation.skillUri) ?? 0, weight));
-    byOccupation.set(relation.occupationUri, skills);
+    const skills = occupations.get(relation.occupationUri) ?? new Map<string, number>();
+    const value = valueOf(relation.essential);
+    skills.set(relation.skillUri, Math.max(skills.get(relation.skillUri) ?? 0, value));
+    occupations.set(relation.occupationUri, skills);
   }
-  return byOccupation;
+  return occupations;
 };
 
+/** Each ESCO occupation's skills: essential 1, optional 0.5 (the higher if listed twice). */
+export const occupationSkills = (relations: EscoRelation[]): Map<string, SkillWeights> =>
+  valuesByOccupation(relations, (essential) => (essential ? ESSENTIAL_WEIGHT : OPTIONAL_WEIGHT));
+
 /** Each ESCO occupation's skills: 1 where it lists the skill as essential, 0 where optional. */
-export const occupationEssentials = (relations: EscoRelation[]): Map<string, SkillWeights> => {
-  const byOccupation = new Map<string, SkillWeights>();
-  for (const relation of relations) {
-    const skills = byOccupation.get(relation.occupationUri) ?? new Map<string, number>();
-    skills.set(
-      relation.skillUri,
-      Math.max(skills.get(relation.skillUri) ?? 0, relation.essential ? 1 : 0)
-    );
-    byOccupation.set(relation.occupationUri, skills);
-  }
-  return byOccupation;
-};
+export const occupationEssentials = (relations: EscoRelation[]): Map<string, SkillWeights> =>
+  valuesByOccupation(relations, (essential) => (essential ? 1 : 0));
 
 /** Adds `weight × scale` of each skill in `from` to `into`. */
 const addWeighted = (into: SkillWeights, from: SkillWeights | undefined, scale: number): void => {
