@@ -7,6 +7,7 @@ import {
   buildLadder,
   buildSocProfiles,
   buildTitleProfiles,
+  CLOSE_OVERLAP,
   coreSkillCount,
   coverageOf,
   exactTitleMatcher,
@@ -24,7 +25,8 @@ import {
   countIndex,
   escoOccupations,
   escoRelations,
-  escoSkillLabels,
+  escoSkills,
+  IGNORED_ESCO_LABELS,
   mediansFromAshe,
   unitsFromFramework
 } from '../sources';
@@ -123,8 +125,37 @@ describe('profiles', () => {
         ['code', 1],
         ['test', 0.5],
         ['html', 0.25]
+      ]),
+      // essential in both; essential in one of two (o1 lists it twice, once as essential); optional
+      essential: weights([
+        ['code', 1],
+        ['test', 0.5],
+        ['html', 0]
       ])
     });
+  });
+
+  it("keeps ESCO's essential flag apart from the weight", () => {
+    // one occupation: an optional skill weighs exactly 0.5 but is never essential
+    const single = buildIscoProfiles(
+      [{ uri: 'o', label: 'florist', labels: ['florist'], isco: '7549' }],
+      [
+        { occupationUri: 'o', skillUri: 'arrange', essential: true },
+        { occupationUri: 'o', skillUri: 'sell', essential: false }
+      ]
+    ).get('7549')!;
+    expect(single.skills).toEqual(
+      weights([
+        ['arrange', 1],
+        ['sell', 0.5]
+      ])
+    );
+    expect(single.essential).toEqual(
+      weights([
+        ['arrange', 1],
+        ['sell', 0]
+      ])
+    );
   });
 
   it("mixes a unit's ISCO groups by entry share and re-weights over the matched ones", () => {
@@ -135,6 +166,7 @@ describe('profiles', () => {
       { isco: '9999', share: 0.25, matched: false }
     ]);
     expect(warehouse.skills).toEqual(weights([['lift', 1]]));
+    expect(warehouse.essential).toEqual(weights([['lift', 1]]));
     expect(soc.get('1111')).toMatchObject({ matchedShare: 0, skills: new Map(), occupations: [] });
   });
 
@@ -198,6 +230,15 @@ describe('buildTitleProfiles', () => {
         ['code', 1],
         ['test', 0.75],
         ['html', 0.125]
+      ])
+    );
+    // the essential share is blended with the same shares: software developer (0.75) lists test as
+    // essential, web developer's html is optional
+    expect(programmers.essential).toEqual(
+      weights([
+        ['code', 1],
+        ['test', 0.75],
+        ['html', 0]
       ])
     );
     expect(programmers.rejected).toBe(0);
@@ -305,7 +346,9 @@ describe('overlap and transferFactor', () => {
   it('runs from 0.1 for no overlap to 0.5 at the close cut-off, capped', () => {
     expect(transferFactor(0)).toBe(0.1);
     expect(transferFactor(-1)).toBe(0.1);
-    expect(transferFactor(0.25)).toBe(0.3);
+    expect(CLOSE_OVERLAP).toBe(0.3);
+    expect(transferFactor(0.15)).toBe(0.3);
+    expect(transferFactor(0.3)).toBe(0.5);
     expect(transferFactor(0.5)).toBe(0.5);
     expect(transferFactor(0.9)).toBe(0.5);
   });
@@ -409,7 +452,7 @@ describe('sources', () => {
     );
   });
 
-  it('reads ESCO occupations, relations and skill labels', () => {
+  it('reads ESCO occupations and relations', () => {
     expect(
       escoOccupations([
         {
@@ -433,15 +476,105 @@ describe('sources', () => {
       { occupationUri: 'o1', skillUri: 's1', essential: true },
       { occupationUri: 'o1', skillUri: 's2', essential: false }
     ]);
-    expect(() => escoSkillLabels([{ uri: 's1', preferredLabel: 'coding' }])).toThrow(
-      'ESCO file has no "conceptUri" column'
-    );
     expect(() => escoRelations([{ relation: 'essential' }])).toThrow(
       'ESCO file has no "relationType" column'
     );
-    expect(escoSkillLabels([{ conceptUri: 's1', preferredLabel: 'coding' }])).toEqual(
-      new Map([['s1', 'coding']])
+  });
+
+  it('drops ignored generic labels but keeps the occupation for the ISCO join', () => {
+    expect([...IGNORED_ESCO_LABELS]).toEqual(['driver']);
+    expect(
+      escoOccupations([
+        {
+          conceptUri: 'o1',
+          preferredLabel: 'hearse driver',
+          altLabels: 'Driver\nfuneral driver',
+          iscoGroup: '8322'
+        },
+        {
+          conceptUri: 'o2',
+          preferredLabel: 'mover',
+          altLabels: 'furniture mover',
+          iscoGroup: '9333'
+        },
+        { conceptUri: 'o3', preferredLabel: 'Driver', altLabels: '', iscoGroup: '8322' }
+      ])
+    ).toEqual([
+      {
+        uri: 'o1',
+        label: 'hearse driver',
+        labels: ['hearse driver', 'funeral driver'],
+        isco: '8322'
+      },
+      { uri: 'o2', label: 'mover', labels: ['mover', 'furniture mover'], isco: '9333' },
+      { uri: 'o3', label: 'Driver', labels: [], isco: '8322' }
+    ]);
+    expect(
+      escoOccupations(
+        [{ conceptUri: 'o1', preferredLabel: 'driver', altLabels: '', iscoGroup: '8322' }],
+        new Set()
+      )[0]!.labels
+    ).toEqual(['driver']);
+  });
+
+  it('reads ESCO skills, keeping the latest row of a skill listed twice', () => {
+    const row = (modifiedDate: string, label: string): Record<string, string> => ({
+      conceptUri: 'http://data.europa.eu/esco/skill/s1',
+      preferredLabel: label,
+      altLabels: 'pump work\n\n run pumps ',
+      skillType: 'skill/competence',
+      reuseLevel: 'sector-specific',
+      description: 'Operate pumps.',
+      modifiedDate
+    });
+    expect(
+      escoSkills([
+        row('2025-11-26T10:07:57.331Z', 'latest'),
+        row('2025-07-31T09:41:33.786Z', 'older'),
+        {
+          ...row('2025-01-01T00:00:00.000Z', 'knowledge'),
+          conceptUri: 'http://data.europa.eu/esco/skill/s2',
+          skillType: '',
+          reuseLevel: ''
+        }
+      ])
+    ).toEqual([
+      {
+        conceptUri: 'http://data.europa.eu/esco/skill/s1',
+        skillId: 's1',
+        preferredLabel: 'latest',
+        altLabels: ['pump work', 'run pumps'],
+        skillType: 'skill/competence',
+        reuseLevel: 'sector-specific',
+        description: 'Operate pumps.',
+        modifiedDate: '2025-11-26T10:07:57.331Z'
+      },
+      expect.objectContaining({ skillId: 's2', skillType: '', reuseLevel: '' })
+    ]);
+  });
+
+  it('refuses an ESCO skill it can’t read', () => {
+    const good = {
+      conceptUri: 'http://data.europa.eu/esco/skill/s1',
+      preferredLabel: 'x',
+      altLabels: '',
+      skillType: 'knowledge',
+      reuseLevel: 'transversal',
+      description: '',
+      modifiedDate: ''
+    };
+    expect(() => escoSkills([{ ...good, skillType: 'other' }])).toThrow(
+      'ESCO skill has an unknown skillType: "other"'
     );
+    expect(() => escoSkills([{ ...good, reuseLevel: 'other' }])).toThrow(
+      'ESCO skill has an unknown reuseLevel: "other"'
+    );
+    expect(() => escoSkills([{ ...good, conceptUri: 'not a uri' }])).toThrow(
+      'Not an ESCO skill URI'
+    );
+    const missing: Record<string, string> = { ...good };
+    delete missing.description;
+    expect(() => escoSkills([missing])).toThrow('ESCO file has no "description" column');
   });
 });
 

@@ -186,6 +186,8 @@ describe('Firestore Security Rules', () => {
       'uk_economic_indicators',
       'uk_rents',
       'uk_house_prices',
+      'esco_skills',
+      'uk_soc_skills',
       'market_jobs_cache',
       'market_distribution_cache',
       'industry_trends',
@@ -208,6 +210,15 @@ describe('Firestore Security Rules', () => {
       await assertFails(alice.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
       await assertFails(admin.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
     });
+
+    it.each(['esco_skills', 'uk_soc_skills'])(
+      'denies signed-out reads and writes to %s',
+      async (collectionName) => {
+        const anon = testEnv.unauthenticatedContext();
+        await assertFails(anon.firestore().collection(collectionName).doc('1').get());
+        await assertFails(anon.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
+      }
+    );
 
     it('denies a developer their own API account, key and usage docs', async () => {
       await testEnv.withSecurityRulesDisabled(async (context) => {

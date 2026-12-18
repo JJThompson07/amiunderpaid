@@ -243,4 +243,21 @@ test.describe('Cross-brand links on result pages', () => {
       'Open Government Licence v3.0'
     );
   });
+
+  test('/data-sources credits ESCO and says we modified it (e2e builds have the consumer switch on)', async ({
+    page
+  }) => {
+    await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+    await page.goto('/data-sources#esco');
+    const esco = page.locator('#esco');
+    await expect(esco).toBeVisible();
+    await expect(esco).toContainText(
+      'This service uses the ESCO classification of the European Commission.'
+    );
+    await expect(page.getByTestId('data-source-esco-modified')).toContainText(
+      'mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups'
+    );
+    await expect(esco.getByRole('link')).toHaveAttribute('href', 'https://esco.ec.europa.eu/');
+    await expect(page.getByTestId('data-sources-licence')).toContainText('ESCO classification');
+  });
 });
