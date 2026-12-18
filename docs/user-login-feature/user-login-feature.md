@@ -14,7 +14,7 @@ These settle how the feature fits the live site. They override anything below th
 4. **The result page is cached.** `/salary/**` pages are ISR-cached and blind to the host, the query string and who is signed in (CODE_STANDARDS §2). The "Now what?" call to action renders the same for everyone in the server HTML; anything that depends on being signed in renders only after hydration, inside `<ClientOnly>`.
 5. **This spec supersedes the earlier negotiation doc.** Phase 7 below is the source of truth for Make Your Case. The earlier doc's pricing (pay-as-you-go or subscription) and API data flow are replaced by the credits system and decision 1.
 6. **AI depth.** Every AI step offers a choice of depth (a cheaper or a stronger model). See AI depth under Core engine.
-7. **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, LMI for All skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (1a adds the rule to `shared/utils/hostRouting.ts`, which today redirects only `/explorer` on that host), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
+7. **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, ESCO skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (1a adds the rule to `shared/utils/hostRouting.ts`, which today redirects only `/explorer` on that host), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
 
 ## Build order
 
@@ -26,7 +26,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
 2. **Phase 2: CV upload and reading**
    1. 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice
    2. 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_
-   3. 2c: Skills data import: ESCO (joined through the ISCO-08 code every coding-index row carries) and/or O\*NET / LMI for All skills mapped to SOC, essential vs desirable. _Blocked by: licence check and the career map test (see Before 2c)_
+   3. 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._
 3. **Phase 3: Confirm form and free CV score**
    1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors)
    2. 3b: CV score engine and results screen with reasons and tips (needs 2c)
@@ -105,13 +105,20 @@ Before the skills data is chosen and imported, test whether it can build the car
 
 - **By job title, matched by meaning:** each index title and each ESCO label is embedded with a small model run on the laptop (`Xenova/bge-small-en-v1.5`, MIT licence, through `@huggingface/transformers`), and a title takes the ESCO occupation in its own ISCO group whose label is most similar, at a cosine similarity of at least 0.85. Exact matches score 1, so all of them are kept. About 6,150 titles match (2,500 exactly), 397 units join by title, 360 get a usable list, and only 2 share a profile. Delivery operatives now sit next to warehouse operatives (0.30) and transport clerks next to transport managers, but fork-lift drivers lose their link to HGV drivers. Embedding all 52,648 titles and labels takes about a minute, once; matching takes a second, because only the entry's own ISCO group is searched, so no vector index is needed. Samples showed 0.85 and above nearly always right, 0.80–0.85 mostly right, and below 0.80 too noisy.
 
-Josh decided **2c imports ESCO joined by job title, matched by meaning at 0.85**, with the ISCO join as the fallback. The matching runs offline in 2c's import script and its result is imported as data: the site never runs the model or searches vectors. ESCO itself lists some generic labels (e.g. "driver" as an alternative name for hearse driver), so 2c needs a short list of labels to ignore. Overlaps under the title join mostly fall between 0.1 and 0.36, so a move counts as **close at an overlap of 0.3** (the transfer factor reaches 0.5 there), not the 0.5 the test started with. The preparation level in the ladder still has no source until the O\*NET licence check. The script is in `scripts/career-map/`; its page stays local and gitignored. ESCO's licence asks for the credit "This service uses the ESCO classification of the European Commission." and for modified versions to be marked as modified.
+Josh decided **2c imports ESCO joined by job title, matched by meaning at 0.85**, with the ISCO join as the fallback. The matching runs offline in 2c's import script and its result is imported as data: the site never runs the model or searches vectors. ESCO itself lists some generic labels (e.g. "driver" as an alternative name for hearse driver), so 2c needs a short list of labels to ignore. Overlaps under the title join mostly fall between 0.1 and 0.36, so a move counts as **close at an overlap of 0.3** (the transfer factor reaches 0.5 there), not the 0.5 the test started with. The preparation level in the ladder has no source in 2c (see Skills data licences below). The script is in `scripts/career-map/`; its page stays local and gitignored. ESCO's licence asks for the credit "This service uses the ESCO classification of the European Commission." and for modified versions to be marked as modified.
+
+**Skills data licences (checked 18 Dec 2026).**
+
+- **ESCO:** usable with the credit above, and a note that we've modified it.
+- **O\*NET:** the downloadable O\*NET® 31.1 Database is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([licence page](https://www.onetcenter.org/license_db.html)): free for commercial use, nothing to sign or register. No data file is excepted (the exceptions are the Career Exploration Tools and the website's own content). Job Zones, Job Zone Reference and the crosswalks are covered. Conditions: credit the database version and USDOL/ETA, link the licence, say what we changed, don't imply endorsement, and add no restrictions. Because we'd map it onto UK SOC, use O\*NET's "edits or additions" credit: "This page includes information from the O\*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the CC BY 4.0 license. O\*NET® is a trademark of USDOL/ETA. Am I Underpaid has modified all or some of this information. USDOL/ETA has not approved, endorsed, or tested these modifications." O\*NET recommends a downloadable list of changes or a contact (support@amiunderpaid.com). Trademark: always "O\*NET®", only as an adjective ("information from the O\*NET database"), never plural or possessive. The logo is optional. Only the Web Services API has separate terms; we'd use the download.
+- **LMI for All:** closed. The Department for Education discontinued it and the API stopped in October 2025, with no plan to bring it back. Its terms also banned storing API data.
+- **What this means:** 2c imports ESCO only and isn't blocked. Preparation level (the ladder's second sort key) can come later from O\*NET Job Zones. LMI for All used to map O\*NET onto UK SOC; instead, O\*NET's own [ESCO crosswalk](https://www.onetcenter.org/crosswalks.html) (CC BY 4.0) could take a unit from UK SOC to its ESCO occupations (2c's join), then O\*NET-SOC, then its Job Zone. Not yet checked: how many of the ESCO occupations 2c picks the crosswalk covers.
 
 **Blocking items for Josh**
 
 - [x] Confirm the three AI depth models and their credit prices (16 Dec 2026: Sonnet 5.5, Opus 5.5, Fable 5.2; prices in Phase 5)
 - [ ] Open the Am I Underpaid Stripe account (blocks 5a; Platform decision 2)
-- [ ] Licence check for O\*NET and LMI for All (blocks 2c)
+- [x] Licence check for O\*NET and LMI for All (18 Dec 2026, see Skills data licences)
 - [ ] Review and approve the agent's drafted negotiation scripts and variants (blocks 7c)
 - [x] Done: user-facing wording agreed (see Core engine, Step 1)
 - [ ] First affiliate partners (blocks 6e)
@@ -283,7 +290,7 @@ The full privacy policy should still be checked by someone qualified.
 
 **Skills match**
 
-- The role's skills come from O\*NET or LMI for All for its SOC code, marked essential or desirable
+- The role's skills come from ESCO for its SOC code (imported in 2c), marked essential or desirable (ESCO's essential and optional skills)
 - Essential skills count double; desirable count once
 - Evidence weight: only listed as a pill = 0.5; used in a role or project = 1.0; used in one of the last two roles = 1.2
 - Skills score = weighted skills held divided by the maximum possible at an evidence weight of 1.0, capped at 100%: the 1.2 recency weight is a bonus that can make up for pill-only skills, never a score above 100%
@@ -549,7 +556,7 @@ What users submit builds our own salary and career database, and it's anonymised
 ## Open questions
 
 - [x] Decided: experience bands for routing (Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more), see My Next Move
-- [ ] Licence checks for skills data (LMI for All, O\*NET)
+- [x] Decided 18 Dec 2026: licence checks for skills data (see Skills data licences under Before 2c)
 - [ ] First affiliate partners
 - [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
 - [x] Decided 16 Dec 2026: credit prices for Deeper and Deepest (see Phase 5)
