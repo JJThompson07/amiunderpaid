@@ -5,7 +5,9 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { EscoOccupation, IndexEntry, SocProfile, Unit } from '../career-map/map';
 import type { EscoSkillRecord } from '../career-map/sources';
 import {
+  BATCH_BYTES,
   BATCH_LIMIT,
+  batchDocs,
   buildImportPayload,
   dryRunNote,
   emulatorProblem,
@@ -350,6 +352,41 @@ describe('writeDocs', () => {
     await expect(writeDocs(db, 'esco_skills', docs, log)).resolves.toBe(503);
     expect(commits).toEqual([500, 3]);
     expect(log).toHaveBeenLastCalledWith('esco_skills: 503 of 503');
+  });
+});
+
+describe('batchDocs', () => {
+  const sized = (id: string, bytes: number): { id: string; data: object } => ({
+    id,
+    // JSON.stringify adds 10 bytes: {"pad":""}
+    data: { pad: 'x'.repeat(bytes - 10) }
+  });
+
+  it('starts a new batch before one would pass BATCH_BYTES', () => {
+    // the first production import: 412 unit docs, about 11 MB, refused as "Transaction too big"
+    const third = Math.floor(BATCH_BYTES / 3);
+    const batches = batchDocs([
+      sized('a', third),
+      sized('b', third),
+      sized('c', third),
+      sized('d', third)
+    ]);
+    expect(batches.map((batch) => batch.map((doc) => doc.id))).toEqual([['a', 'b', 'c'], ['d']]);
+    expect(batchDocs([sized('a', BATCH_BYTES), sized('b', 1 + 10)]).length).toBe(2);
+  });
+
+  it('still caps a batch at BATCH_LIMIT docs and returns none for no docs', () => {
+    const docs = Array.from({ length: BATCH_LIMIT * 2 + 1 }, (_, i) => sized(String(i), 20));
+    expect(batchDocs(docs).map((batch) => batch.length)).toEqual([BATCH_LIMIT, BATCH_LIMIT, 1]);
+    expect(batchDocs([])).toEqual([]);
+  });
+
+  it('keeps a single doc over BATCH_BYTES in a batch of its own', () => {
+    expect(
+      batchDocs([sized('a', 10), sized('big', BATCH_BYTES + 1), sized('c', 10)]).map(
+        (b) => b.length
+      )
+    ).toEqual([1, 1, 1]);
   });
 });
 
