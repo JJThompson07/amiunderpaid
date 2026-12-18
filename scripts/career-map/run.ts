@@ -61,7 +61,7 @@ const main = async (): Promise<void> => {
   );
   const vectors = await embedTexts(
     [
-      ...sources.index.entries.map((entry) => titleKey(entry.title)),
+      ...sources.index.entries.map((entry) => titleKey(entry.title)).filter(Boolean),
       ...sources.occupations.flatMap((occupation) => occupation.labels)
     ],
     RESULTS

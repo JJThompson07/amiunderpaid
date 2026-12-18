@@ -252,12 +252,16 @@ export const semanticTitleMatcher = (
   }
   const cache = new Map<string, ReturnType<TitleMatcher>>();
   return (entry) => {
-    const key = `${entry.isco}|${titleKey(entry.title)}`;
+    const title = titleKey(entry.title);
+    if (title === '') {
+      return { occupations: [], rejected: false };
+    }
+    const key = `${entry.isco}|${title}`;
     const cached = cache.get(key);
     if (cached) {
       return cached;
     }
-    const vector = vectors.get(titleKey(entry.title));
+    const vector = vectors.get(title);
     const labels = vector ? (byGroup.get(entry.isco) ?? []) : [];
     let best = -Infinity;
     let winners: EscoOccupation[] = [];

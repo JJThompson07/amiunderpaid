@@ -261,6 +261,9 @@ describe('semanticTitleMatcher', () => {
     expect(match(entry('knitter'))).toEqual({ occupations: [], rejected: true });
     expect(match(entry('no vector'))).toEqual({ occupations: [], rejected: false });
     expect(match(entry('coder', '9999'))).toEqual({ occupations: [], rejected: false });
+    expect(
+      semanticTitleMatcher(OCCUPATIONS, new Map([...vectors, ['', vector(1, 0)]]), 0.9)(entry('  '))
+    ).toEqual({ occupations: [], rejected: false });
   });
 
   it('refuses to compare embeddings of different lengths', () => {
