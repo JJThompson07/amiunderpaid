@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
+
+// The ESCO credit (openspec skills-data-import) waits for the logged-in consumer section: no page
+// shows ESCO-derived data before it, and its wording is signed off with the section's.
+let enabled: unknown = false;
+vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+vi.stubGlobal('useI18n', () => ({ t: (key: string): string => key }));
+vi.stubGlobal('useSeoMeta', () => undefined);
+
+const dataSources = (await import('../data-sources.vue')).default;
+
+const render = (): ReturnType<typeof mount> =>
+  mount(dataSources, {
+    global: {
+      mocks: { $t: (key: string): string => key },
+      stubs: { SectionSharedBackdrop: true, AmIBenchmarkMyRoleCta: true }
+    }
+  });
+
+describe('data sources', () => {
+  it('shows no ESCO card or licence line while the switch is off', () => {
+    enabled = false;
+    const wrapper = render();
+    expect(wrapper.find('#esco').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain('data-sources.licence.esco');
+    // the other sources are unaffected
+    expect(wrapper.find('#ashe').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="data-source-ashe-modified"]').exists()).toBe(false);
+  });
+
+  it('credits ESCO, says it was modified and links to it once the switch is on', () => {
+    enabled = true;
+    const wrapper = render();
+    const card = wrapper.get('#esco');
+    expect(card.text()).toContain('data-sources.sources.esco.attribution');
+    expect(card.get('[data-testid="data-source-esco-modified"]').text()).toBe(
+      'data-sources.sources.esco.modified'
+    );
+    expect(card.get('a').attributes('href')).toBe('https://esco.ec.europa.eu/');
+    expect(wrapper.get('[data-testid="data-sources-licence"]').text()).toContain(
+      'data-sources.licence.esco'
+    );
+  });
+});

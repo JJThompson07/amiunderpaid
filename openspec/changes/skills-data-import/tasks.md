@@ -44,21 +44,21 @@
 
 ## 5. Server Read Model (`server/utils/skills.ts`)
 
-- [ ] 5.1 Create `server/utils/skills.ts` using relative import `../../shared/utils/skills` and `./firebase` (`useAdminFirestore()`):
+- [x] 5.1 Create `server/utils/skills.ts` using relative import `../../shared/utils/skills` and `./firebase` (`useAdminFirestore()`):
   - `getUkSocSkills(soc, options?)` returning `SocSkillsDoc | null` (validating `SOC_CODE_PATTERN`, bounded TTL cache, propagating Firestore errors uncached).
   - `getTransferFactorForSocs(fromSoc, toSoc, options?)` returning `MAX_TRANSFER` when `fromSoc === toSoc`, `transferFactorBetween` when both exist, and `MIN_TRANSFER` when either is missing or empty.
   - Test helpers `clearSkillsCache()` and `skillsCacheSize()`.
-- [ ] 5.2 Create `server/utils/tests/skills.spec.ts` (mocking `useAdminFirestore()`) covering valid/invalid SOC codes, missing docs, cache hits/expiry/eviction, Firestore error propagation (not cached), and `getTransferFactorForSocs` (same SOC, overlapping SOCs, missing SOC), achieving ≥80% per-file coverage across all four metrics.
+- [x] 5.2 Create `server/utils/tests/skills.spec.ts` (mocking `useAdminFirestore()`) covering valid/invalid SOC codes, missing docs, cache hits/expiry/eviction, Firestore error propagation (not cached), and `getTransferFactorForSocs` (same SOC, overlapping SOCs, missing SOC), achieving ≥80% per-file coverage across all four metrics.
 
 ## 6. Firestore Security Rules & ESCO Attribution
 
-- [ ] 6.1 Update `firestore.rules` to add `match /esco_skills/{id} { allow read, write: if false; }` and `match /uk_soc_skills/{id} { allow read, write: if false; }`.
-- [ ] 6.2 Update `tests/firestore.spec.ts` to add `'esco_skills'` and `'uk_soc_skills'` to the server-only collection denial tests (unauthenticated, authenticated, and admin clients all denied) and run `pnpm test:rules`.
-- [ ] 6.3 Update `app/pages/data-sources.vue`, `i18n/locales/en-GB/data-sources.json`, and `i18n/locales/en-US/data-sources.json` (`CODE_STANDARDS.md` §6):
+- [x] 6.1 Update `firestore.rules` to add `match /esco_skills/{id} { allow read, write: if false; }` and `match /uk_soc_skills/{id} { allow read, write: if false; }`.
+- [x] 6.2 Update `tests/firestore.spec.ts` to add `'esco_skills'` and `'uk_soc_skills'` to the server-only collection denial tests (unauthenticated, authenticated, and admin clients all denied) and run `pnpm test:rules`.
+- [x] 6.3 Update `app/pages/data-sources.vue`, `i18n/locales/en-GB/data-sources.json`, and `i18n/locales/en-US/data-sources.json` (`CODE_STANDARDS.md` §6):
   - Add `{ id: 'esco', icon: Layers, href: 'https://esco.ec.europa.eu/' }` under `uk` in `GROUPS`, rendered (card and `licence.esco` sentence) only when `useRuntimeConfig().public.consumerAccountsEnabled === true`, mirroring `app/pages/privacy-policy.vue`.
   - Add `sources.esco` (`heading`, `body`, `cadence`, `attribution`) and `licence.esco` in both `en-GB` and `en-US`, rendered inside `data-sources-licence`. The licence's sentence `"This service uses the ESCO classification of the European Commission."` is used as written; the modification notice, heading, body, cadence and `licence.esco` are `[JOSH_WORDING: …]` drafts (draft notice: `"Am I Underpaid has modified this classification by mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups."`).
   - Update `cspell.config.json` if `pnpm spellcheck` flags any ESCO terms (`esco`, `isco`, `Competences`), and run `pnpm lint:i18n`.
-- [ ] 6.4 Update `e2e/living-costs.spec.ts` (the `/data-sources` test; e2e builds have the switch on) to assert `#esco` is visible, links to `https://esco.ec.europa.eu/`, and displays `"This service uses the ESCO classification of the European Commission."` plus the modification notice (declining analytics consent and blocking GA/GTM per `CODE_STANDARDS.md` §10).
+- [x] 6.4 Update `e2e/living-costs.spec.ts` (the `/data-sources` test; e2e builds have the switch on) to assert `#esco` is visible, links to `https://esco.ec.europa.eu/`, and displays `"This service uses the ESCO classification of the European Commission."` plus the modification notice (declining analytics consent and blocking GA/GTM per `CODE_STANDARDS.md` §10).
 
 ## 7. Local Verification Gate (`CODE_STANDARDS.md` §5 & `AGENTS.md` §3)
 

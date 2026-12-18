@@ -11,7 +11,7 @@
         </p>
       </div>
 
-      <section v-for="group in GROUPS" :key="group.id" class="mb-12">
+      <section v-for="group in groups" :key="group.id" class="mb-12">
         <h2 class="mb-4 text-xl font-bold text-slate-900">
           {{ $t(`data-sources.groups.${group.id}`) }}
         </h2>
@@ -45,8 +45,15 @@
                 })
               }}
             </p>
-            <p class="mt-3 text-xs text-slate-500 flex-1">
+            <p class="mt-3 text-xs text-slate-500" :class="{ 'flex-1': !source.modified }">
               {{ $t(`data-sources.sources.${source.id}.attribution`) }}
+            </p>
+            <!-- a reused source we've changed says so (ESCO's licence asks for it) -->
+            <p
+              v-if="source.modified"
+              class="mt-1 text-xs text-slate-500 flex-1"
+              :data-testid="`data-source-${source.id}-modified`">
+              {{ $t(`data-sources.sources.${source.id}.modified`) }}
             </p>
             <a
               :href="source.href"
@@ -74,6 +81,9 @@
       <section class="mb-12 p-6 bg-slate-100 rounded-xl" data-testid="data-sources-licence">
         <h2 class="text-lg font-bold text-slate-900">{{ $t('data-sources.licence.heading') }}</h2>
         <p class="mt-2 text-sm text-slate-600">{{ $t('data-sources.licence.body') }}</p>
+        <p v-if="consumerAccountsEnabled" class="mt-2 text-sm text-slate-600">
+          {{ $t('data-sources.licence.esco') }}
+        </p>
         <a
           :href="OGL_URL"
           target="_blank"
@@ -90,10 +100,28 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue';
-import { Building2, Calculator, Flag, Home, Landmark, Search, TrendingUp } from 'lucide-vue-next';
+import {
+  Building2,
+  Calculator,
+  Flag,
+  Home,
+  Landmark,
+  Layers,
+  Search,
+  TrendingUp
+} from 'lucide-vue-next';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 
-type Source = { id: string; icon: Component; href: string; live?: boolean };
+type Source = {
+  id: string;
+  icon: Component;
+  href: string;
+  live?: boolean;
+  /** We've changed the data: the card adds `sources.<id>.modified`. */
+  modified?: boolean;
+  /** Shown only while the logged-in consumer section is switched on. */
+  consumerAccounts?: boolean;
+};
 
 const OGL_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/';
 
@@ -132,7 +160,16 @@ const GROUPS: { id: 'uk' | 'usa'; sources: Source[] }[] = [
         icon: Calculator,
         href: 'https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027'
       },
-      { id: 'reed', icon: Search, href: PROVIDER_ATTRIBUTION.reed.href, live: true }
+      { id: 'reed', icon: Search, href: PROVIDER_ATTRIBUTION.reed.href, live: true },
+      // ESCO skills joined to UK SOC units (openspec skills-data-import): only the user section
+      // shows ESCO-derived data, so its credit waits for the same switch
+      {
+        id: 'esco',
+        icon: Layers,
+        href: 'https://esco.ec.europa.eu/',
+        modified: true,
+        consumerAccounts: true
+      }
     ]
   },
   {
@@ -144,6 +181,12 @@ const GROUPS: { id: 'uk' | 'usa'; sources: Source[] }[] = [
     ]
   }
 ];
+
+const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+const groups = GROUPS.map((group) => ({
+  ...group,
+  sources: group.sources.filter((source) => !source.consumerAccounts || consumerAccountsEnabled)
+}));
 
 const { t } = useI18n();
 useSeoMeta({

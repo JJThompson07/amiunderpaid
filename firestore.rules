@@ -66,6 +66,10 @@ service cloud.firestore {
     match /uk_rents/{id}                          { allow read, write: if false; }
     // HM Land Registry UK HPI (openspec amiunderpaid-seo-funnel), written by the economics cron
     match /uk_house_prices/{id}                   { allow read, write: if false; }
+    // ESCO skills joined to UK SOC 2020 units (openspec skills-data-import), written by
+    // scripts/import-esco-skills.ts and read only by the server
+    match /esco_skills/{id}                       { allow read, write: if false; }
+    match /uk_soc_skills/{id}                     { allow read, write: if false; }
 
     // Live-provider caches and official industry trends (openspec
     // remove-adzuna-official-industry-trends): server-only, read through the API

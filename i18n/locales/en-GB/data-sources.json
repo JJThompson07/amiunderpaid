@@ -67,12 +67,20 @@
       "body": "What US employers are advertising right now, read from current job listings on Jooble.",
       "cadence": "live",
       "attribution": "Jobs by Jooble, used under Jooble's API terms."
+    },
+    "esco": {
+      "heading": "[JOSH_WORDING: European Skills, Competences, Qualifications and Occupations (ESCO)]",
+      "body": "[JOSH_WORDING: The European Commission's classification of skills and occupations. We use it for the skills each UK role needs, matched to UK job titles.]",
+      "cadence": "[JOSH_WORDING: when the European Commission publishes a new version]",
+      "attribution": "This service uses the ESCO classification of the European Commission.",
+      "modified": "[JOSH_WORDING: Am I Underpaid has modified this classification by mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups.]"
     }
   },
   "licence": {
     "heading": "Licences",
     "body": "UK government data on this site is reused under the Open Government Licence v3.0. US government data is in the public domain. Live listings are shown under each provider's terms.",
-    "ogl": "Open Government Licence v3.0"
+    "ogl": "Open Government Licence v3.0",
+    "esco": "[JOSH_WORDING: The ESCO classification is published by the European Commission, and we reuse it under the Commission's terms, saying where we've changed it.]"
   },
   "crowd": {
     "heading": "Crowdsourced Data",
