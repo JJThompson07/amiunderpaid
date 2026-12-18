@@ -13,11 +13,13 @@ vi.mock('firebase/auth', () => ({
 type FakeUser = {
   emailVerified: boolean;
   getIdToken: ReturnType<typeof vi.fn>;
+  getIdTokenResult: ReturnType<typeof vi.fn>;
   reload: ReturnType<typeof vi.fn>;
 };
 const fakeUser = (): FakeUser => ({
   emailVerified: false,
   getIdToken: vi.fn(async () => 'id-token'),
+  getIdTokenResult: vi.fn(async () => ({ token: 'id-token', claims: { email_verified: false } })),
   reload: vi.fn(async () => undefined)
 });
 const user: { value: FakeUser | null } = { value: null };
@@ -149,6 +151,23 @@ describe('useDeveloperAccount', () => {
         headers: { Authorization: 'Bearer id-token' }
       });
       expect(auth!.authStateReady).toHaveBeenCalled();
+    });
+
+    it('creates a key with a fresh token after verifying, when the cached token still says unverified', async () => {
+      // the verification link marks the user verified on Firebase's start-up reload, but the cached
+      // token keeps email_verified: false, which the server would refuse
+      const current = user.value!;
+      current.emailVerified = true;
+      current.getIdToken.mockImplementation(async (force?: boolean) =>
+        force ? 'fresh-token' : 'id-token'
+      );
+      await useDeveloperAccount().createKey('CI');
+      expect(current.getIdToken).toHaveBeenCalledWith(true);
+      expect(fetchMock).toHaveBeenCalledWith('/api/developer/keys', {
+        method: 'POST',
+        body: { name: 'CI' },
+        headers: { Authorization: 'Bearer fresh-token' }
+      });
     });
 
     it('rejects with a 401 when signed out, without calling the server', async () => {
