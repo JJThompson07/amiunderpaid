@@ -1,7 +1,7 @@
 /**
  * Renders the career map test as one self-contained HTML page for Josh to click through: how many
  * SOC units ESCO covers under each join, then a ladder per field with each role's branches under
- * both joins side by side.
+ * every join side by side.
  */
 import type { Field } from './fields';
 import type { Branch, Coverage, LadderRung, SocProfile, Unit } from './map';

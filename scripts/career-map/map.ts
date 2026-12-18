@@ -1,6 +1,7 @@
 /**
  * The career map logic (user-login-feature, "Before 2c: career map test"): ESCO skills joined to
- * SOC 2020 unit groups two ways (through ISCO-08, and by matching job titles), a ladder per field
+ * SOC 2020 unit groups three ways (through ISCO-08, by exact job title, and by job title matched
+ * by meaning), a ladder per field
  * and sideways branches by skills overlap.
  * Pure functions only; sources.ts reads the files.
  */

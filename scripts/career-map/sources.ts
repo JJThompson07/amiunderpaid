@@ -69,7 +69,7 @@ export const countIndex = (rows: Row[]): IndexCounts => {
     if (!UNIT_CODE.test(soc) || !isco) {
       continue;
     }
-    if (row[7] !== undefined && row[7] !== '') {
+    if (row[7] != null && row[7] !== '') {
       subUnits.add(String(row[7]));
     }
     entries.push({ soc, isco, title: String(row[21] ?? '') });
@@ -95,29 +95,44 @@ export const mediansFromAshe = (rows: Row[]): Map<string, number | null> => {
   return medians;
 };
 
+/**
+ * A column ESCO's file must have. `csvObjects` fills every header column, so a missing value means
+ * the column itself is missing (e.g. renamed in a new ESCO release): stop rather than read blanks.
+ */
+const column = (record: Record<string, string>, name: string): string => {
+  const value = record[name];
+  if (value === undefined) {
+    throw new Error(`ESCO file has no "${name}" column`);
+  }
+  return value;
+};
+
 export const escoOccupations = (records: Record<string, string>[]): EscoOccupation[] =>
   records.flatMap((record) => {
-    const isco = normaliseIsco(record.iscoGroup);
+    const isco = normaliseIsco(column(record, 'iscoGroup'));
     if (!isco) {
       return [];
     }
-    const labels = [record.preferredLabel!, ...(record.altLabels ?? '').split('\n')]
+    const label = column(record, 'preferredLabel');
+    const labels = [label, ...(record.altLabels ?? '').split('\n')]
       .map((label) => label.trim().toLowerCase())
       .filter(Boolean);
-    return [{ uri: record.conceptUri!, label: record.preferredLabel!, labels, isco }];
+    return [{ uri: column(record, 'conceptUri'), label, labels, isco }];
   });
 
 export const escoRelations = (records: Record<string, string>[]): EscoRelation[] =>
   records
-    .filter((record) => record.relationType === 'essential' || record.relationType === 'optional')
+    .filter((record) => ['essential', 'optional'].includes(column(record, 'relationType')))
     .map((record) => ({
-      occupationUri: record.occupationUri!,
-      skillUri: record.skillUri!,
+      occupationUri: column(record, 'occupationUri'),
+      skillUri: column(record, 'skillUri'),
       essential: record.relationType === 'essential'
     }));
 
 export const escoSkillLabels = (records: Record<string, string>[]): Map<string, string> =>
-  new Map(records.map((record) => [record.conceptUri!, record.preferredLabel!]));
+  new Map(
+    records.map((record) => [column(record, 'conceptUri'), column(record, 'preferredLabel')])
+  );
 
 export type Sources = {
   units: Unit[];

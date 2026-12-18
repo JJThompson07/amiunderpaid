@@ -433,6 +433,12 @@ describe('sources', () => {
       { occupationUri: 'o1', skillUri: 's1', essential: true },
       { occupationUri: 'o1', skillUri: 's2', essential: false }
     ]);
+    expect(() => escoSkillLabels([{ uri: 's1', preferredLabel: 'coding' }])).toThrow(
+      'ESCO file has no "conceptUri" column'
+    );
+    expect(() => escoRelations([{ relation: 'essential' }])).toThrow(
+      'ESCO file has no "relationType" column'
+    );
     expect(escoSkillLabels([{ conceptUri: 's1', preferredLabel: 'coding' }])).toEqual(
       new Map([['s1', 'coding']])
     );
