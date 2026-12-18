@@ -70,8 +70,8 @@ The semantic join (`Xenova/bge-small-en-v1.5`, cosine `>= 0.85`, searched within
    - `SocSkillEntry`:
      - `skillId: string`
      - `label: string`
-     - `weight: number` (rounded to 4 decimal places, `(0, 1]`): the blended essential-1 / optional-0.5 weight used for overlap
-     - `essentialShare: number` (rounded to 4 decimal places, `[0, 1]`): the share of the unit's matched ESCO occupations, weighted exactly as `weight` is, that list the skill as **essential**
+     - `weight: number` (rounded to 6 decimal places, `(0, 1]`; 4 would round the smallest ISCO-fallback weights, about `1e-5`, to `0`): the blended essential-1 / optional-0.5 weight used for overlap
+     - `essentialShare: number` (rounded to 6 decimal places, `[0, 1]`): the share of the unit's matched ESCO occupations, weighted exactly as `weight` is, that list the skill as **essential**
      - `importance: SkillImportance` (`'essential'` when `essentialShare >= ESSENTIAL_SHARE`, `'desirable'` otherwise)
    - `SocSkillJoinMethod = 'title' | 'isco-fallback'`
    - `SocSkillsDoc`:
