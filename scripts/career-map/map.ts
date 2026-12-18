@@ -95,6 +95,16 @@ export const normaliseIsco = (value: unknown): string | null => {
  * Per ISCO group, the average weight of each skill over the group's ESCO occupations
  * (essential 1, optional 0.5, absent 0).
  */
+/** Adds an item to a keyed group in place, without copying the group. */
+const pushTo = <T>(map: Map<string, T[]>, key: string, item: T): void => {
+  const group = map.get(key);
+  if (group) {
+    group.push(item);
+  } else {
+    map.set(key, [item]);
+  }
+};
+
 /** Each ESCO occupation's skills: essential 1, optional 0.5 (the higher if listed twice). */
 export const occupationSkills = (relations: EscoRelation[]): Map<string, SkillWeights> => {
   const byOccupation = new Map<string, SkillWeights>();
@@ -114,7 +124,7 @@ export const buildIscoProfiles = (
   const byOccupation = occupationSkills(relations);
   const grouped = new Map<string, EscoOccupation[]>();
   for (const occupation of occupations) {
-    grouped.set(occupation.isco, [...(grouped.get(occupation.isco) ?? []), occupation]);
+    pushTo(grouped, occupation.isco, occupation);
   }
   const profiles = new Map<string, IscoProfile>();
   for (const [isco, members] of grouped) {
@@ -190,12 +200,12 @@ export const buildTitleProfiles = (
   const byLabel = new Map<string, EscoOccupation[]>();
   for (const occupation of occupations) {
     for (const label of new Set(occupation.labels)) {
-      byLabel.set(label, [...(byLabel.get(label) ?? []), occupation]);
+      pushTo(byLabel, label, occupation);
     }
   }
   const skillsOf = occupationSkills(relations);
   const bySoc = new Map<string, IndexEntry[]>();
-  entries.forEach((entry) => bySoc.set(entry.soc, [...(bySoc.get(entry.soc) ?? []), entry]));
+  entries.forEach((entry) => pushTo(bySoc, entry.soc, entry));
   const profiles = new Map<string, SocProfile>();
   for (const unit of units) {
     const fallback = iscoFallback.get(unit.soc)!;
