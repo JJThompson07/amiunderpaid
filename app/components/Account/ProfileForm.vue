@@ -381,8 +381,11 @@ const pick = (option: RoleGroupOption): void => {
   error.value = '';
 };
 
+// Keep answers the question: a list opened by Save (waiting for a pick) has nothing left to ask
 const keepMatch = (): void => {
   matchedForTitle.value = titleKey(title.value);
+  closeList();
+  error.value = '';
 };
 
 const openList = async (pendingSave: boolean, options?: RoleGroupOption[]): Promise<void> => {
@@ -482,6 +485,7 @@ const submit = async (): Promise<void> => {
   socCode.value = updated.socCode;
   matchedRole.value = updated.matchedRole;
   matchedForTitle.value = updated.socCode ? titleKey(title.value) : null;
+  closeList();
   location.value = updated.location ?? location.value;
   // the server stores whole pounds: show what was saved
   salary.value = updated.salary ?? salary.value;
