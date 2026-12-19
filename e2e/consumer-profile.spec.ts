@@ -341,21 +341,147 @@ test('the header offers Log in and Sign up, then My account and Sign out', async
   await expect(links.getByTestId('header-log-in')).toBeVisible();
 });
 
-test('settings edits the profile and the optional consent', async ({ page }) => {
+test('settings edits the profile, and the optional consent saves on its own', async ({ page }) => {
   const mocks = await mockAll(page, { existing: COMPLETE });
   await signIn(page, '/account/login?redirect=/account/settings');
   await expect(page).toHaveURL(/\/account\/settings$/);
 
   const form = page.getByTestId('settings-profile');
   await expect(form.getByTestId('profile-soc-match')).toContainText('SOC 2134');
+  // the consent lives in Privacy and data now, not in the profile form (openspec account-layout)
+  await expect(form.getByTestId('profile-consent-input')).toHaveCount(0);
   await form.getByTestId('profile-salary').locator('input').first().fill('52000');
-  await form.getByTestId('profile-consent-input').check();
   await form.getByTestId('profile-save').click();
   await expect(page.getByText('Profile saved.')).toBeVisible();
-
   expect(mocks.calls).toContainEqual({
     call: 'PATCH /api/account',
-    body: { salary: 52000, socCode: '2134', location: 'Warwick', payDataConsent: true }
+    body: { salary: 52000, socCode: '2134', location: 'Warwick' }
+  });
+
+  const consent = page.getByTestId('settings-privacy').getByTestId('profile-consent-input');
+  await consent.check();
+  await expect(consent).toBeEnabled();
+  expect(mocks.calls).toContainEqual({
+    call: 'PATCH /api/account',
+    body: { payDataConsent: true }
+  });
+  await consent.uncheck();
+  await expect(consent).toBeEnabled();
+  expect(mocks.calls).toContainEqual({
+    call: 'PATCH /api/account',
+    body: { payDataConsent: false }
+  });
+});
+
+test('a consent change that fails to save is put back', async ({ page }) => {
+  await mockAll(page, { existing: COMPLETE });
+  // registered after mockAll, so it answers first; everything else falls through
+  await page.route(/\/api\/account$/, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({
+          status: 503,
+          json: { statusMessage: 'Something went wrong on our side. Please try again shortly.' }
+        })
+      : route.fallback()
+  );
+  await signIn(page, '/account/login?redirect=/account/settings');
+  await expect(page).toHaveURL(/\/account\/settings$/);
+
+  const consent = page.getByTestId('settings-privacy').getByTestId('profile-consent-input');
+  await expect(consent).not.toBeChecked();
+  await consent.check({ force: true });
+  await expect(page.getByText('Something went wrong on our side.').first()).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeEnabled();
+});
+
+test('account home links "Check your pay" to the profile\'s own result, and nothing else', async ({
+  page
+}) => {
+  await mockAll(page, { existing: COMPLETE });
+  await signIn(page);
+  await expect(page).toHaveURL(/\/account$/);
+
+  const whatNext = page.getByTestId('what-next');
+  await expect(whatNext.getByRole('link')).toHaveCount(1);
+  const href = await whatNext.getByTestId('what-next-check-pay').getAttribute('href');
+  const url = new URL(href ?? '', 'http://localhost');
+  expect(url.pathname).toBe(
+    '/salary/programmers-and-software-development-professionals/uk/warwick'
+  );
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    q: SOC_TITLE,
+    gov_id: '2134',
+    compare: '45000'
+  });
+});
+
+test.describe('the account pages at desktop and mobile widths', () => {
+  type Box = { x: number; y: number; width: number; height: number };
+  const box = async (page: Page, testId: string): Promise<Box> => {
+    const found = await page.getByTestId(testId).boundingBox();
+    expect(found).not.toBeNull();
+    return found!;
+  };
+
+  test('desktop puts profile beside the CV card, and the settings menu beside the sections', async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockAll(page, { existing: COMPLETE });
+    await signIn(page);
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+    const profile = await box(page, 'profile-summary');
+    const cv = await box(page, 'cv-card');
+    expect(profile.x + profile.width).toBeLessThanOrEqual(cv.x);
+    expect(Math.abs(profile.y - cv.y)).toBeLessThan(2);
+
+    await page.goto('/account/settings');
+    await expect(page.getByTestId('settings-profile')).toBeVisible();
+    const nav = await box(page, 'settings-nav');
+    const section = await box(page, 'settings-profile');
+    expect(nav.x + nav.width).toBeLessThanOrEqual(section.x);
+    const area = await box(page, 'profile-location');
+    const salary = await box(page, 'profile-salary');
+    expect(area.x + area.width).toBeLessThanOrEqual(salary.x);
+  });
+
+  test('mobile stacks the cards, and the settings menu is a row of chips above them', async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockAll(page, { existing: COMPLETE });
+    await signIn(page);
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+    const banner = await box(page, 'account-home');
+    const profile = await box(page, 'profile-summary');
+    const cv = await box(page, 'cv-card');
+    const whatNext = await box(page, 'what-next');
+    expect(banner.y + banner.height).toBeLessThanOrEqual(profile.y);
+    expect(profile.y + profile.height).toBeLessThanOrEqual(cv.y);
+    expect(cv.y + cv.height).toBeLessThanOrEqual(whatNext.y);
+
+    await page.goto('/account/settings');
+    await expect(page.getByTestId('settings-profile')).toBeVisible();
+    const chips = page.getByTestId('settings-nav').getByRole('link');
+    await expect(chips).toHaveCount(4);
+    const tops = await chips.evaluateAll((links) =>
+      links.map((link) => Math.round(link.getBoundingClientRect().top))
+    );
+    expect(new Set(tops).size).toBe(1);
+    const nav = await box(page, 'settings-nav');
+    const first = await page.locator('#account').boundingBox();
+    expect(nav.y + nav.height).toBeLessThanOrEqual(first!.y);
+  });
+
+  test('the account tint stays on the account pages', async ({ page }) => {
+    await mockAll(page);
+    await page.goto('/');
+    await declineCookies(page);
+    await expect(page.getByTestId('account-page-shell')).toHaveCount(0);
+    await page.goto('/account/login');
+    await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('account-page-shell')).toHaveCount(0);
   });
 });
 
