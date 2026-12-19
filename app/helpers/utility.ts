@@ -87,3 +87,38 @@ export const levenshteinDistance = (a: string, b: string): number => {
 
   return prevRow[strA.length]!;
 };
+
+export type ConsumerSalaryRouteInput = {
+  jobTitle: string | null;
+  socCode: string | null;
+  location: string | null;
+  salary: number | null;
+  country: string;
+};
+
+export type ConsumerSalaryRoute = { path: string; query: Record<string, string> };
+
+// The salary result for a saved consumer profile, built the way BaseSearchForm builds a search:
+// gov_id skips the ambiguity check, compare shows the visitor's own pay (client-only, §2).
+export const buildConsumerSalaryRoute = ({
+  jobTitle,
+  socCode,
+  location,
+  salary,
+  country
+}: ConsumerSalaryRouteInput): ConsumerSalaryRoute | null => {
+  const title = jobTitle?.trim();
+  if (!title) {
+    return null;
+  }
+  const area = location?.trim();
+  const base = `/salary/${slugify(title)}/${country.toLowerCase()}`;
+  const query: Record<string, string> = { q: title };
+  if (socCode) {
+    query.gov_id = socCode;
+  }
+  if (salary && salary > 0) {
+    query.compare = String(salary);
+  }
+  return { path: area ? `${base}/${slugify(area)}` : base, query };
+};
