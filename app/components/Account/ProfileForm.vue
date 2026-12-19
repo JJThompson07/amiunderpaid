@@ -366,6 +366,8 @@ const listRows = computed(() => {
 const onTitleInput = (): void => {
   // the match stays: if the title moved away from it, the box asks whether it still fits
   suggestionsOpen.value = true;
+  // the last search's groups belong to the old text: none show until this text's search answers
+  roleGroupOptions.value = [];
   void fetchTitles(title.value);
 };
 
@@ -374,6 +376,7 @@ const pick = (option: RoleGroupOption): void => {
   matchedRole.value = option.group_name;
   matchedForTitle.value = titleKey(title.value);
   suggestionsOpen.value = false;
+  roleGroupOptions.value = [];
   roleListOpen.value = false;
   error.value = '';
 };
