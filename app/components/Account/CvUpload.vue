@@ -478,6 +478,7 @@ import {
   Sparkles as SparklesIcon,
   Star as StarIcon
 } from 'lucide-vue-next';
+import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import {
   CV_MAX_NAME_LENGTH,
@@ -676,10 +677,7 @@ const readWithAi = async (depth: AiDepth): Promise<void> => {
   } catch (caught) {
     error.value = errorMessage(caught);
     // used in another tab meanwhile: show the used notice rather than a retry
-    if (
-      (caught as { data?: { data?: { reason?: unknown } } } | null)?.data?.data?.reason ===
-      'free-read-already-used'
-    ) {
+    if (cvErrorReason(caught) === 'free-read-already-used') {
       usedHere.value = true;
     } else {
       readFailed.value = true;

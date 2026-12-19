@@ -175,6 +175,7 @@ import {
   Star as StarIcon,
   Upload as UploadIcon
 } from 'lucide-vue-next';
+import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import { formatShortDate } from '~/helpers/utility';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { CV_MAX_SAVED, normalizeSavedCvName } from '~~/shared/utils/cvUpload';
@@ -302,10 +303,7 @@ const read = (cv: SavedCv, depth: AiDepth): Promise<void> =>
       }
     } catch (caught) {
       // used in another tab meanwhile: show the used notice rather than a retry
-      if (
-        (caught as { data?: { data?: { reason?: unknown } } } | null)?.data?.data?.reason ===
-        'free-read-already-used'
-      ) {
+      if (cvErrorReason(caught) === 'free-read-already-used') {
         usedHere.value = true;
       } else {
         readFailedId.value = cv.id;
