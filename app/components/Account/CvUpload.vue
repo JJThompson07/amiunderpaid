@@ -1,273 +1,449 @@
 <template>
   <div class="space-y-6" data-testid="cv-upload">
-    <!-- 1. upload: the agreed notice, the file and both checkboxes (spec Step 1 wording) -->
-    <form v-if="step === 'upload'" class="space-y-5" @submit.prevent="upload">
-      <div class="p-4 border rounded-2xl border-primary-100 bg-primary-50" data-testid="cv-notice">
-        <p class="text-sm font-bold text-slate-900">{{ $t('account.cv.notice') }}</p>
-        <button
-          type="button"
-          class="mt-1 text-sm font-bold underline text-primary-700 hover:text-primary-800"
-          data-testid="cv-how-it-works"
-          @click="showHowItWorks = true">
-          {{ $t('account.cv.how-it-works') }}
-        </button>
-      </div>
-
-      <label class="block">
-        <span class="block mb-2 text-sm font-bold text-slate-800">
-          {{ $t('account.cv.file.label') }}
-        </span>
-        <input
-          type="file"
-          accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          class="block w-full text-sm text-slate-700 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:font-bold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
-          data-testid="cv-file-input"
-          :disabled="busy"
-          @change="chooseFile" />
-        <span class="block mt-1 text-xs text-slate-500">{{ $t('account.cv.file.hint') }}</span>
-      </label>
-
-      <label class="flex items-start gap-3 cursor-pointer" data-testid="cv-ai-consent">
-        <input
-          v-model="aiConsent"
-          type="checkbox"
-          required
-          class="w-4 h-4 mt-1 rounded accent-primary-600"
-          data-testid="cv-ai-consent-input" />
-        <span class="text-sm font-semibold text-slate-800">{{ $t('account.cv.ai-consent') }}</span>
-      </label>
-
-      <!-- the optional consent: its own card, unticked until chosen (user-login spec) -->
-      <label
-        class="flex items-start gap-3 p-4 border border-dashed cursor-pointer rounded-2xl border-slate-300 bg-slate-50"
-        data-testid="cv-pay-consent">
-        <input
-          v-model="payDataConsent"
-          type="checkbox"
-          class="w-4 h-4 mt-1 rounded accent-primary-600"
-          data-testid="cv-pay-consent-input" />
-        <span>
-          <span
-            class="inline-block px-2 py-0.5 mb-1 text-3xs font-bold tracking-wider uppercase rounded-full text-slate-600 bg-slate-200">
-            {{ $t('account.profile.pay-data-consent.optional') }}
-          </span>
-          <span class="block text-sm font-semibold text-slate-800">
-            {{ $t('account.profile.pay-data-consent.label') }}
-          </span>
-          <span class="block mt-1 text-xs text-slate-500">
-            {{ $t('account.profile.pay-data-consent.note') }}
-          </span>
-        </span>
-      </label>
-
-      <AmIButton
-        type="submit"
-        text-colour="text-white"
-        class="w-full text-center"
-        :loading="busy"
-        :disabled="busy || !file || !aiConsent"
-        :title="$t('account.cv.upload')"
-        data-testid="cv-upload-submit">
-        {{ busy ? $t('account.cv.uploading') : $t('account.cv.upload') }}
-      </AmIButton>
-    </form>
-
-    <!-- 2. review: the name check and the employer choice, side by side (spec Step 1) -->
-    <form v-else-if="step === 'review' && preview" class="space-y-6" @submit.prevent="confirm">
-      <h2 class="text-xl font-black text-slate-900">{{ $t('account.cv.review.title') }}</h2>
-
-      <div class="space-y-2" data-testid="cv-name-check">
-        <p class="text-sm text-slate-700">
-          {{
-            preview.proposedName
-              ? $t('account.cv.review.name-found', { name: preview.proposedName })
-              : $t('account.cv.review.name-none')
-          }}
-        </p>
-        <label class="block">
-          <span class="block mb-1 text-xs font-bold tracking-wider uppercase text-slate-500">
-            {{ $t('account.cv.review.name-label') }}
-          </span>
-          <input
-            v-model="candidateName"
-            type="text"
-            :maxlength="CV_MAX_NAME_LENGTH"
-            class="w-full px-3 py-2 text-sm border rounded-lg border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            data-testid="cv-name-input" />
-        </label>
-        <p class="text-xs text-slate-500">{{ $t('account.cv.review.name-help') }}</p>
-      </div>
-
-      <fieldset class="space-y-3" data-testid="cv-employers">
-        <legend class="mb-2 text-sm font-bold text-slate-800">
-          {{ $t('account.cv.employers.title') }}
-        </legend>
-        <label
-          v-for="mode in EMPLOYER_MODE_KEYS"
-          :key="mode.value"
-          class="flex items-start gap-3 p-3 border cursor-pointer rounded-xl"
+    <!-- where the user is: upload → check details → confirm and save → AI read (optional) -->
+    <ol
+      class="inline-flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs font-bold bg-white border shadow-sm rounded-2xl border-slate-200"
+      :aria-label="$t('account.cv.steps.label')"
+      data-testid="cv-steps">
+      <template v-for="(item, index) in STEPS" :key="item.key">
+        <li v-if="index > 0" class="text-slate-300" aria-hidden="true">/</li>
+        <li
+          class="flex items-center gap-1.5"
           :class="
-            employerMode === mode.value ? 'border-primary-500 bg-primary-50' : 'border-slate-200'
-          ">
-          <input
-            v-model="employerMode"
-            type="radio"
-            name="employer-mode"
-            :value="mode.value"
-            class="mt-1 accent-primary-600"
-            :data-testid="`cv-employer-${mode.value}`" />
-          <span>
-            <span class="block text-sm font-semibold text-slate-800">
-              {{ $t(`account.cv.employers.${mode.key}.label`) }}
-            </span>
-            <span class="block mt-1 text-xs text-slate-500">
-              {{ $t(`account.cv.employers.${mode.key}.description`) }}
-            </span>
+            index < stepIndex
+              ? 'text-positive-700'
+              : index === stepIndex
+                ? 'text-primary-700'
+                : 'text-slate-400'
+          "
+          :aria-current="index === stepIndex ? 'step' : undefined"
+          :data-testid="`cv-step-${item.key}`">
+          <CheckIcon v-if="index < stepIndex" class="w-4 h-4" />
+          <span
+            v-else
+            class="grid w-4 h-4 rounded-full text-3xs place-items-center"
+            :class="index === stepIndex ? 'text-white bg-primary-600' : 'bg-slate-200'">
+            {{ index + 1 }}
           </span>
-        </label>
+          {{ $t(`account.cv.steps.${item.key}`) }}
+        </li>
+      </template>
+    </ol>
 
-        <div v-if="employerMode === 'remove_for_me'" class="text-sm" data-testid="cv-detected">
-          <template v-if="preview.detectedEmployers.length">
-            <p class="font-semibold text-slate-700">
-              {{ $t('account.cv.employers.remove-for-me.found') }}
-            </p>
-            <ul class="mt-1 list-disc list-inside text-slate-600">
-              <li v-for="name in preview.detectedEmployers" :key="name">{{ name }}</li>
-            </ul>
-          </template>
-          <p v-else class="text-slate-600">
-            {{ $t('account.cv.employers.remove-for-me.none-found') }}
-          </p>
+    <!-- 1 and 2 in one card: the upload, then the name check and the employer choice -->
+    <div
+      v-if="step === 'upload' || (step === 'review' && preview)"
+      class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200">
+      <!-- 1. upload: the agreed notice, the file and both checkboxes (spec Step 1 wording) -->
+      <form v-if="step === 'upload'" class="space-y-5" @submit.prevent="upload">
+        <div
+          class="p-4 border rounded-2xl border-primary-100 bg-primary-50"
+          data-testid="cv-notice">
+          <p class="text-sm font-bold text-slate-900">{{ $t('account.cv.notice') }}</p>
+          <button
+            type="button"
+            class="mt-1 text-sm font-bold underline text-primary-700 hover:text-primary-800"
+            data-testid="cv-how-it-works"
+            @click="showHowItWorks = true">
+            {{ $t('account.cv.how-it-works') }}
+          </button>
         </div>
 
-        <label v-if="employerMode === 'remove_myself'" class="block">
-          <span class="block mb-1 text-xs font-bold tracking-wider uppercase text-slate-500">
-            {{ $t('account.cv.employers.remove-myself.edit-label') }}
+        <label class="block">
+          <span class="block mb-2 text-sm font-bold text-slate-800">
+            {{ $t('account.cv.file.label') }}
           </span>
-          <textarea
-            v-model="editedText"
-            rows="14"
-            class="w-full p-3 font-mono text-xs border rounded-lg border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            data-testid="cv-edit-text" />
+          <input
+            type="file"
+            accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            class="block w-full text-sm text-slate-700 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:font-bold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
+            data-testid="cv-file-input"
+            :disabled="busy"
+            @change="chooseFile" />
+          <span class="block mt-1 text-xs text-slate-500">{{ $t('account.cv.file.hint') }}</span>
         </label>
-      </fieldset>
 
-      <div class="flex flex-wrap gap-3">
+        <label class="flex items-start gap-3 cursor-pointer" data-testid="cv-ai-consent">
+          <input
+            v-model="aiConsent"
+            type="checkbox"
+            required
+            class="w-4 h-4 mt-1 rounded accent-primary-600"
+            data-testid="cv-ai-consent-input" />
+          <span class="text-sm font-semibold text-slate-800">{{
+            $t('account.cv.ai-consent')
+          }}</span>
+        </label>
+
+        <!-- the optional consent: its own card, unticked until chosen (user-login spec) -->
+        <label
+          class="flex items-start gap-3 p-4 border border-dashed cursor-pointer rounded-2xl border-slate-300 bg-slate-50"
+          data-testid="cv-pay-consent">
+          <input
+            v-model="payDataConsent"
+            type="checkbox"
+            class="w-4 h-4 mt-1 rounded accent-primary-600"
+            data-testid="cv-pay-consent-input" />
+          <span>
+            <span
+              class="inline-block px-2 py-0.5 mb-1 text-3xs font-bold tracking-wider uppercase rounded-full text-slate-600 bg-slate-200">
+              {{ $t('account.profile.pay-data-consent.optional') }}
+            </span>
+            <span class="block text-sm font-semibold text-slate-800">
+              {{ $t('account.profile.pay-data-consent.label') }}
+            </span>
+            <span class="block mt-1 text-xs text-slate-500">
+              {{ $t('account.profile.pay-data-consent.note') }}
+            </span>
+          </span>
+        </label>
+
         <AmIButton
           type="submit"
           text-colour="text-white"
+          class="w-full text-center"
           :loading="busy"
-          :disabled="busy || !employerMode"
-          :title="$t('account.cv.confirm')"
-          data-testid="cv-confirm">
-          {{ busy ? $t('account.cv.confirming') : $t('account.cv.confirm') }}
+          :disabled="busy || !file || !aiConsent"
+          :title="$t('account.cv.upload')"
+          data-testid="cv-upload-submit">
+          {{ busy ? $t('account.cv.uploading') : $t('account.cv.upload') }}
         </AmIButton>
-        <button
-          type="button"
-          class="px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
-          :disabled="busy"
-          data-testid="cv-back"
-          @click="startOver">
-          {{ $t('account.cv.back') }}
-        </button>
-      </div>
-    </form>
+      </form>
 
-    <!-- 3. preview: the exact anonymised text, then the AI read (cv-ai-reading) -->
-    <div v-else-if="step === 'preview' && result" class="space-y-4" data-testid="cv-preview">
-      <h2 class="text-xl font-black text-slate-900">{{ $t('account.cv.preview.title') }}</h2>
-      <p class="text-sm text-slate-600">{{ $t('account.cv.preview.note') }}</p>
-      <div v-if="placeholders.length" class="text-xs text-slate-600" data-testid="cv-placeholders">
-        <p class="font-bold">{{ $t('account.cv.preview.placeholders') }}</p>
-        <ul class="mt-1">
-          <li v-for="[placeholder, name] in placeholders" :key="placeholder">
-            {{ placeholder }}: {{ name }}
-          </li>
-        </ul>
-      </div>
-      <pre
-        class="p-4 overflow-auto text-xs whitespace-pre-wrap border max-h-[32rem] rounded-xl border-slate-200 bg-slate-50 text-slate-800"
-        data-testid="cv-anonymised-text"
-        >{{ result.anonymisedText }}</pre>
+      <!-- 2. review: the name check and the employer choice, side by side (spec Step 1) -->
+      <form v-else-if="step === 'review' && preview" class="space-y-6" @submit.prevent="confirm">
+        <h2 class="text-xl font-black text-slate-900">{{ $t('account.cv.review.title') }}</h2>
 
-      <div class="pt-4 space-y-3 border-t border-slate-200" data-testid="cv-read">
-        <p
-          v-if="freeReadUsed"
-          class="p-4 text-sm border rounded-2xl border-amber-200 bg-amber-50 text-amber-900"
-          data-testid="cv-read-used">
-          {{ $t('account.cv.read.used') }}
-        </p>
-        <p
-          v-else-if="!emailVerified"
-          class="p-4 text-sm border rounded-2xl border-amber-200 bg-amber-50 text-amber-900"
-          data-testid="cv-read-verify">
-          {{ $t('account.cv.read.verify') }}
-        </p>
-        <form v-else class="space-y-3" @submit.prevent="readWithAi">
-          <fieldset class="space-y-3" data-testid="cv-depths">
-            <legend class="mb-1 text-sm font-bold text-slate-800">
-              {{ $t('account.cv.read.title') }}
-            </legend>
-            <p class="text-xs text-slate-500">{{ $t('account.cv.read.free') }}</p>
-            <label
-              v-for="option in AI_DEPTHS"
-              :key="option"
-              class="flex items-start gap-3 p-3 border cursor-pointer rounded-xl"
-              :class="depth === option ? 'border-primary-500 bg-primary-50' : 'border-slate-200'">
-              <input
-                v-model="depth"
-                type="radio"
-                name="ai-depth"
-                :value="option"
-                class="mt-1 accent-primary-600"
-                :data-testid="`cv-depth-${option}`" />
-              <span>
-                <span class="block text-sm font-semibold text-slate-800">
-                  {{ $t(`account.cv.read.depths.${option}.label`) }}
-                </span>
-                <span class="block mt-1 text-xs text-slate-500">
-                  {{ $t(`account.cv.read.depths.${option}.description`) }}
-                </span>
-              </span>
-            </label>
-          </fieldset>
-          <p v-if="readFailed" class="text-xs text-slate-600" data-testid="cv-read-manual-note">
-            {{ $t('account.cv.read.manual-later') }}
+        <div class="space-y-2" data-testid="cv-name-check">
+          <p class="text-sm text-slate-700">
+            {{
+              preview.proposedName
+                ? $t('account.cv.review.name-found', { name: preview.proposedName })
+                : $t('account.cv.review.name-none')
+            }}
           </p>
+          <label class="block">
+            <span class="block mb-1 text-xs font-bold tracking-wider uppercase text-slate-500">
+              {{ $t('account.cv.review.name-label') }}
+            </span>
+            <input
+              v-model="candidateName"
+              type="text"
+              :maxlength="CV_MAX_NAME_LENGTH"
+              class="w-full px-3 py-2 text-sm border rounded-lg border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              data-testid="cv-name-input" />
+          </label>
+          <p class="text-xs text-slate-500">{{ $t('account.cv.review.name-help') }}</p>
+        </div>
+
+        <fieldset class="space-y-3" data-testid="cv-employers">
+          <legend class="mb-2 text-sm font-bold text-slate-800">
+            {{ $t('account.cv.employers.title') }}
+          </legend>
+          <label
+            v-for="mode in EMPLOYER_MODE_KEYS"
+            :key="mode.value"
+            class="flex items-start gap-3 p-3 border cursor-pointer rounded-xl"
+            :class="
+              employerMode === mode.value ? 'border-primary-500 bg-primary-50' : 'border-slate-200'
+            ">
+            <input
+              v-model="employerMode"
+              type="radio"
+              name="employer-mode"
+              :value="mode.value"
+              class="mt-1 accent-primary-600"
+              :data-testid="`cv-employer-${mode.value}`" />
+            <span>
+              <span class="block text-sm font-semibold text-slate-800">
+                {{ $t(`account.cv.employers.${mode.key}.label`) }}
+              </span>
+              <span class="block mt-1 text-xs text-slate-500">
+                {{ $t(`account.cv.employers.${mode.key}.description`) }}
+              </span>
+            </span>
+          </label>
+
+          <div v-if="employerMode === 'remove_for_me'" class="text-sm" data-testid="cv-detected">
+            <template v-if="preview.detectedEmployers.length">
+              <p class="font-semibold text-slate-700">
+                {{ $t('account.cv.employers.remove-for-me.found') }}
+              </p>
+              <ul class="mt-1 list-disc list-inside text-slate-600">
+                <li v-for="name in preview.detectedEmployers" :key="name">{{ name }}</li>
+              </ul>
+            </template>
+            <p v-else class="text-slate-600">
+              {{ $t('account.cv.employers.remove-for-me.none-found') }}
+            </p>
+          </div>
+
+          <label v-if="employerMode === 'remove_myself'" class="block">
+            <span class="block mb-1 text-xs font-bold tracking-wider uppercase text-slate-500">
+              {{ $t('account.cv.employers.remove-myself.edit-label') }}
+            </span>
+            <textarea
+              v-model="editedText"
+              rows="14"
+              class="w-full p-3 font-mono text-xs border rounded-lg border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              data-testid="cv-edit-text" />
+          </label>
+        </fieldset>
+
+        <div class="flex flex-wrap gap-3">
           <AmIButton
             type="submit"
             text-colour="text-white"
             :loading="busy"
-            :disabled="busy || !depth"
-            :title="$t('account.cv.read.submit')"
-            data-testid="cv-read-submit">
-            {{
-              busy
-                ? $t('account.cv.read.reading')
-                : readFailed
-                  ? $t('account.cv.read.retry')
-                  : $t('account.cv.read.submit')
-            }}
+            :disabled="busy || !employerMode"
+            :title="$t('account.cv.confirm')"
+            data-testid="cv-confirm">
+            {{ busy ? $t('account.cv.confirming') : $t('account.cv.confirm') }}
           </AmIButton>
+          <button
+            type="button"
+            class="px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+            :disabled="busy"
+            data-testid="cv-back"
+            @click="startOver">
+            {{ $t('account.cv.back') }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 3. confirm and save: the exact anonymised text beside the save panel (openspec saved-cvs) -->
+    <div
+      v-else-if="step === 'preview' && result"
+      class="grid gap-6 min-[900px]:grid-cols-3"
+      data-testid="cv-preview">
+      <section
+        class="min-w-0 p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:col-span-2">
+        <h2 class="flex items-center gap-3 text-xl font-black text-slate-900">
+          <span
+            class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">
+            <EyeIcon class="w-5 h-5" />
+          </span>
+          {{ $t('account.cv.preview.title') }}
+        </h2>
+        <p class="mt-1 text-sm text-slate-600">{{ $t('account.cv.preview.note') }}</p>
+        <div
+          v-if="placeholders.length"
+          class="flex flex-wrap gap-2 mt-4 text-xs"
+          data-testid="cv-placeholders">
+          <span class="px-2 py-1 font-bold rounded-lg bg-slate-100 text-slate-600">
+            {{ $t('account.cv.preview.placeholders') }}
+          </span>
+          <span
+            v-for="[placeholder, name] in placeholders"
+            :key="placeholder"
+            class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
+            {{ placeholder }}: {{ name }}
+          </span>
+        </div>
+        <pre
+          class="p-4 mt-4 overflow-auto text-xs whitespace-pre-wrap border max-h-[32rem] rounded-xl border-slate-200 bg-slate-50 text-slate-800"
+          data-testid="cv-anonymised-text"
+          >{{ result.anonymisedText }}</pre>
+      </section>
+
+      <aside
+        class="self-start overflow-hidden bg-white shadow-xl rounded-3xl ring-2 ring-primary-500 min-[900px]:sticky min-[900px]:top-24"
+        data-testid="cv-save-panel">
+        <div class="px-6 py-5 text-white bg-linear-to-br from-primary-600 to-secondary-700">
+          <h2 class="flex items-center gap-2 text-lg font-black">
+            <CheckIcon class="w-5 h-5" />
+            {{ $t('account.cv.save.title') }}
+          </h2>
+          <p class="mt-1 text-sm text-primary-100">
+            {{ $t('account.cv.save.intro', { max: CV_MAX_SAVED }) }}
+          </p>
+        </div>
+        <form class="p-6 space-y-4" @submit.prevent="save">
+          <label class="block">
+            <span class="block mb-1 text-xs font-bold tracking-wider uppercase text-slate-500">
+              {{ $t('account.cv.save.name-label') }}
+            </span>
+            <input
+              v-model="cvName"
+              type="text"
+              required
+              :maxlength="CV_SAVED_NAME_MAX"
+              class="w-full px-3 py-2 text-sm border rounded-lg border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              data-testid="cv-save-name" />
+            <span class="block mt-1 text-xs text-slate-500">
+              {{ $t('account.cv.save.name-help') }}
+            </span>
+          </label>
+          <label
+            class="flex items-start gap-3 p-3 border rounded-xl border-slate-200 bg-slate-50"
+            :class="isFirstCv ? 'cursor-default' : 'cursor-pointer'"
+            data-testid="cv-save-in-use">
+            <input
+              v-model="useForResults"
+              type="checkbox"
+              :disabled="isFirstCv"
+              class="w-4 h-4 mt-0.5 rounded accent-primary-600"
+              data-testid="cv-save-in-use-input" />
+            <span>
+              <span class="block text-sm font-semibold text-slate-800">
+                {{ $t('account.cv.save.in-use-label') }}
+              </span>
+              <span class="block mt-0.5 text-xs text-slate-500" data-testid="cv-save-in-use-help">
+                {{
+                  isFirstCv || !inUseCv
+                    ? $t('account.cv.save.in-use-first')
+                    : $t('account.cv.save.in-use-replace', { name: inUseCv.name })
+                }}
+              </span>
+            </span>
+          </label>
+          <AmIButton
+            type="submit"
+            text-colour="text-white"
+            class="w-full text-center"
+            :loading="busy"
+            :disabled="busy || !normalizeSavedCvName(cvName)"
+            :title="$t('account.cv.save.submit')"
+            data-testid="cv-save-submit">
+            {{ busy ? $t('account.cv.save.saving') : $t('account.cv.save.submit') }}
+          </AmIButton>
+          <button
+            type="button"
+            class="w-full px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+            :disabled="busy"
+            data-testid="cv-start-over"
+            @click="startOver">
+            {{ $t('account.cv.preview.start-over') }}
+          </button>
+          <p
+            class="flex items-start gap-2 pt-4 text-xs border-t text-slate-500 border-slate-200"
+            data-testid="cv-save-lock">
+            <LockIcon class="w-4 h-4 mt-0.5 shrink-0" />
+            {{ $t('account.cv.save.lock') }}
+          </p>
         </form>
+      </aside>
+    </div>
+
+    <!-- 4. saved: the CV collapsed to a named card, beside the optional AI read -->
+    <div v-else-if="step === 'saved' && savedCv" class="space-y-6" data-testid="cv-saved">
+      <p
+        class="flex items-center gap-2 p-4 text-sm font-bold border rounded-2xl border-positive-100 bg-positive-50 text-positive-700"
+        role="status"
+        data-testid="cv-saved-banner">
+        <CheckIcon class="w-4 h-4 shrink-0" />
+        {{ $t('account.cv.saved.banner', { name: savedCv.name }) }}
+      </p>
+
+      <div class="grid gap-6 min-[900px]:grid-cols-3">
+        <section class="min-w-0 space-y-3 min-[900px]:col-span-2">
+          <div
+            class="bg-white border-2 shadow-xl rounded-3xl"
+            :class="savedCv.inUse ? 'border-primary-500' : 'border-slate-200'"
+            data-testid="cv-saved-card">
+            <button
+              type="button"
+              class="flex items-center w-full gap-3 p-5 text-left"
+              :aria-expanded="expanded"
+              :aria-label="expanded ? $t('account.cv.saved.hide') : $t('account.cv.saved.show')"
+              data-testid="cv-saved-toggle"
+              @click="expanded = !expanded">
+              <span
+                class="grid w-10 h-10 rounded-xl bg-primary-50 text-primary-700 place-items-center">
+                <FileTextIcon class="w-5 h-5" />
+              </span>
+              <span class="flex-1 min-w-0">
+                <span class="block font-black truncate text-slate-900" data-testid="cv-saved-name">
+                  {{ savedCv.name }}
+                </span>
+                <span class="block text-xs text-slate-500">
+                  {{ $t('account.cv.saved.just-now') }} ·
+                  {{ $t('account.cv.saved.words', { count: savedCv.wordCount }) }}
+                </span>
+              </span>
+              <span
+                v-if="savedCv.inUse"
+                class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold text-white rounded-full bg-primary-600"
+                data-testid="cv-saved-in-use">
+                <StarIcon class="w-3 h-3" />
+                {{ $t('account.cv.saved.in-use') }}
+              </span>
+              <ChevronDownIcon
+                class="w-5 h-5 transition-transform text-slate-400"
+                :class="{ 'rotate-180': expanded }" />
+            </button>
+            <!-- CODE_STANDARDS §5: grid rows, never a fixed max-height -->
+            <div
+              class="grid transition-all duration-300 ease-in-out"
+              :class="expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+              data-testid="cv-saved-body">
+              <div class="min-w-0 overflow-hidden">
+                <pre
+                  class="p-4 mx-5 mb-5 overflow-auto text-xs whitespace-pre-wrap border max-h-80 rounded-xl border-slate-200 bg-slate-50 text-slate-800"
+                  data-testid="cv-saved-text"
+                  >{{ savedCv.anonymisedText }}</pre>
+              </div>
+            </div>
+          </div>
+          <NuxtLink
+            to="/account/cvs"
+            class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
+            data-testid="cv-see-all">
+            {{ $t('account.cv.saved.see-all') }}
+            <ChevronRightIcon class="w-4 h-4" />
+          </NuxtLink>
+        </section>
+
+        <aside
+          class="self-start p-6 border shadow-xl rounded-3xl border-secondary-200 bg-linear-to-br from-secondary-50 to-white"
+          data-testid="cv-read-panel">
+          <span class="grid text-white w-9 h-9 rounded-xl place-items-center bg-secondary-600">
+            <SparklesIcon class="w-5 h-5" />
+          </span>
+          <h2 class="mt-2 text-lg font-black text-slate-900">
+            {{ $t('account.cv.read.panel-title') }}
+          </h2>
+          <p v-if="savedCv.read" class="mt-1 text-sm text-slate-600" data-testid="cv-read-done">
+            {{ $t('account.cv.read.done') }}
+          </p>
+          <p v-else-if="skipped" class="mt-1 text-sm text-slate-600" data-testid="cv-read-skipped">
+            {{ $t('account.cv.read.skipped') }}
+          </p>
+          <template v-else>
+            <p class="mt-1 mb-4 text-sm text-slate-600">
+              {{ $t('account.cv.read.panel-intro') }}
+            </p>
+            <AccountCvReadPanel
+              :free-read-used="freeReadUsed"
+              :email-verified="emailVerified"
+              :busy="busy"
+              :failed="readFailed"
+              @read="readWithAi" />
+            <button
+              type="button"
+              class="w-full px-4 py-2 mt-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+              :disabled="busy"
+              data-testid="cv-read-not-now"
+              @click="skipped = true">
+              {{ $t('account.cv.read.not-now') }}
+            </button>
+          </template>
+        </aside>
+      </div>
+
+      <div
+        v-if="savedCv.read"
+        class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
+        data-testid="cv-extracted">
+        <AccountCvReadResult :cv="savedCv.read.data" :display-name="displayName" />
       </div>
 
       <button
+        v-if="!isAtLimit"
         type="button"
         class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 hover:bg-primary-50 disabled:opacity-50"
         :disabled="busy"
-        data-testid="cv-start-over"
-        @click="startOver">
-        {{ $t('account.cv.preview.start-over') }}
-      </button>
-    </div>
-
-    <!-- 4. extracted: what the AI read, held in memory until the confirm form (3a) -->
-    <div v-else-if="step === 'extracted' && cvDraft" class="space-y-4" data-testid="cv-extracted">
-      <AccountCvReadResult :cv="cvDraft.cv" :display-name="displayName" />
-      <button
-        type="button"
-        class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 hover:bg-primary-50"
         data-testid="cv-start-over"
         @click="startOver">
         {{ $t('account.cv.preview.start-over') }}
@@ -288,12 +464,30 @@
 
 <script setup lang="ts">
 // cspell:ignore officedocument openxmlformats wordprocessingml
-// The CV upload flow (openspec cv-upload, cv-ai-reading): upload → name check and employer choice
-// → the exact anonymised text and the depth choice → what the AI read. Nothing from the CV is saved
-// except the free-read marker; the page holds the rest in memory until it closes.
-import { AI_DEPTHS } from '~~/shared/utils/cvRead';
+// The CV upload flow (openspec cv-upload, cv-ai-reading, saved-cvs): upload → name check and
+// employer choice → the exact anonymised text, named and saved to the account → the optional AI
+// read of that saved CV. The file is never stored; the server saves the anonymised text only when
+// the user presses Save, and keeps an AI read with the CV it read.
+import {
+  Check as CheckIcon,
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  Eye as EyeIcon,
+  FileText as FileTextIcon,
+  Lock as LockIcon,
+  Sparkles as SparklesIcon,
+  Star as StarIcon
+} from 'lucide-vue-next';
+import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import type { AiDepth } from '~~/shared/utils/cvRead';
-import { CV_MAX_NAME_LENGTH, CV_PAGE_BREAK, validateCvFileClient } from '~~/shared/utils/cvUpload';
+import {
+  CV_MAX_NAME_LENGTH,
+  CV_MAX_SAVED,
+  CV_PAGE_BREAK,
+  CV_SAVED_NAME_MAX,
+  normalizeSavedCvName,
+  validateCvFileClient
+} from '~~/shared/utils/cvUpload';
 import type {
   CvConfirmRequest,
   CvConfirmResponse,
@@ -333,10 +527,19 @@ const EMPLOYER_MODE_KEYS: { value: EmployerMode; key: string }[] = [
   { value: 'remove_myself', key: 'remove-myself' },
   { value: 'remove_for_me', key: 'remove-for-me' }
 ];
+const STEPS = [
+  { key: 'upload', step: 'upload' },
+  { key: 'check', step: 'review' },
+  { key: 'save', step: 'preview' },
+  { key: 'read', step: 'saved' }
+] as const;
+type Step = (typeof STEPS)[number]['step'];
 
-const { clearCvDraft, confirmCv, cvDraft, errorMessage, readCv, uploadCv } = useCvUpload();
+const { confirmCv, errorMessage, readCv, uploadCv } = useCvUpload();
+const { count, cvs, inUseCv, isAtLimit, saveCv } = useSavedCvs();
 
-const step = ref<'upload' | 'review' | 'preview' | 'extracted'>('upload');
+const step = ref<Step>('upload');
+const stepIndex = computed(() => STEPS.findIndex((item) => item.step === step.value));
 const file = ref<File | null>(null);
 const aiConsent = ref(false);
 const payDataConsent = ref(props.initialPayDataConsent);
@@ -348,12 +551,20 @@ const candidateName = ref('');
 const employerMode = ref<EmployerMode | null>(null);
 const editedText = ref('');
 const result = ref<CvConfirmResponse | null>(null);
-// what was confirmed, sent again with the depth: the server anonymises it again itself
+// what was confirmed, sent again with the name to save: the server anonymises it again itself
 const confirmed = ref<CvConfirmRequest | null>(null);
-const depth = ref<AiDepth | null>(null);
+const cvName = ref('');
+const useForResults = ref(true);
+const savedId = ref<string | null>(null);
+// the CV from the shared list, so its AI read shows here as soon as it lands
+const savedCv = computed(() => cvs.value.find((cv) => cv.id === savedId.value) ?? null);
+const expanded = ref(false);
+const skipped = ref(false);
 const readFailed = ref(false);
 const usedHere = ref(false);
 const freeReadUsed = computed(() => props.freeCvReadUsed || usedHere.value);
+// the first CV is always the one in use (openspec saved-cvs)
+const isFirstCv = computed(() => count.value === 0);
 
 const placeholders = computed(() => Object.entries(result.value?.employerMap ?? {}));
 
@@ -414,6 +625,8 @@ const confirm = async (): Promise<void> => {
     };
     result.value = await confirmCv({ ...request, payDataConsent: payDataConsent.value });
     confirmed.value = request;
+    cvName.value = result.value.proposedTitle ?? '';
+    useForResults.value = true;
     if (payDataConsent.value !== props.initialPayDataConsent) {
       emit('payDataConsentSaved', payDataConsent.value);
     }
@@ -425,25 +638,46 @@ const confirm = async (): Promise<void> => {
   }
 };
 
-const readWithAi = async (): Promise<void> => {
-  if (busy.value || !confirmed.value || !depth.value || freeReadUsed.value) {
+const save = async (): Promise<void> => {
+  const name = normalizeSavedCvName(cvName.value);
+  if (busy.value || !confirmed.value || !name) {
     return;
   }
   busy.value = true;
   error.value = '';
   try {
-    await readCv({ ...confirmed.value, depth: depth.value });
+    const cv = await saveCv({
+      ...confirmed.value,
+      name,
+      inUse: isFirstCv.value || useForResults.value
+    });
+    savedId.value = cv.id;
+    expanded.value = false;
+    skipped.value = false;
+    readFailed.value = false;
+    step.value = 'saved';
+  } catch (caught) {
+    error.value = errorMessage(caught);
+  } finally {
+    busy.value = false;
+  }
+};
+
+const readWithAi = async (depth: AiDepth): Promise<void> => {
+  if (busy.value || !savedId.value || freeReadUsed.value) {
+    return;
+  }
+  busy.value = true;
+  error.value = '';
+  try {
+    await readCv({ cvId: savedId.value, depth });
     usedHere.value = true;
     readFailed.value = false;
     emit('freeCvReadUsed');
-    step.value = 'extracted';
   } catch (caught) {
     error.value = errorMessage(caught);
     // used in another tab meanwhile: show the used notice rather than a retry
-    if (
-      (caught as { data?: { data?: { reason?: unknown } } } | null)?.data?.data?.reason ===
-      'free-read-already-used'
-    ) {
+    if (cvErrorReason(caught) === 'free-read-already-used') {
       usedHere.value = true;
     } else {
       readFailed.value = true;
@@ -454,9 +688,9 @@ const readWithAi = async (): Promise<void> => {
 };
 
 const startOver = (): void => {
-  clearCvDraft();
   confirmed.value = null;
-  depth.value = null;
+  savedId.value = null;
+  skipped.value = false;
   readFailed.value = false;
   step.value = 'upload';
   file.value = null;
@@ -464,6 +698,7 @@ const startOver = (): void => {
   result.value = null;
   editedText.value = '';
   candidateName.value = '';
+  cvName.value = '';
   employerMode.value = null;
   error.value = '';
 };

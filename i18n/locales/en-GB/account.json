@@ -112,9 +112,9 @@
       "settings": "Account settings",
       "sign-out": "Sign out",
       "summary-title": "Your profile",
-      "cv-title": "Your CV",
-      "cv-body": "[JOSH_WORDING: Upload your CV in Word or PDF. We remove your personal details first, and you check the anonymised text.]",
-      "cv-link": "Upload your CV",
+      "cv-title": "Your CVs",
+      "cv-body": "[JOSH_WORDING: Upload your CV in Word or PDF. We remove your personal details first, you check the anonymised text, then save it here.]",
+      "cv-link": "Upload a CV",
       "subtitle-complete": "[JOSH_WORDING: Your profile is set up. See how your pay compares below.]",
       "subtitle-incomplete": "[JOSH_WORDING: Finish your profile to compare your pay.]",
       "what-next": {
@@ -123,7 +123,15 @@
           "title": "[JOSH_WORDING: Check your pay]",
           "body": "[JOSH_WORDING: See how {amount} compares for {role} in {location}.]"
         }
-      }
+      },
+      "cv-count": "{count} of {max}",
+      "cv-manage": "Manage CVs",
+      "cv-saved-on": "Saved {date}",
+      "cv-in-use": "In use",
+      "cv-more": "+{count} more",
+      "cv-limit": "[JOSH_WORDING: You have {max} saved CVs. Delete one to upload another.]",
+      "cv-load-error": "We couldn't load your CVs.",
+      "cv-retry": "Try again"
     },
     "settings": {
       "title": "Account settings",
@@ -214,7 +222,7 @@
     "intro": "Permanently delete your Am I Underpaid account and everything saved in it.",
     "open": "Delete my account",
     "modal-title": "Delete your account?",
-    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary, role, area and pay-data choice. It cannot be undone.]",
+    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary, role, area and pay-data choice, and all your saved CVs with what the AI read from them. It cannot be undone.]",
     "shared-login": "[JOSH_WORDING: If you also use BenchmarkMyRole, your shared login and developer account stay. Only your Am I Underpaid account is deleted.]",
     "password": "Enter your password to confirm",
     "confirm": "Delete permanently",
@@ -239,7 +247,7 @@
       "title": "Your CV | Am I Underpaid"
     },
     "title": "Your CV",
-    "intro": "[JOSH_WORDING: Upload your CV and we'll turn it into an anonymised version you can check before anything else happens.]",
+    "intro": "[JOSH_WORDING: Upload your CV and we'll turn it into an anonymised version. You check it, then save it to your account.]",
     "notice": "We remove your personal details before an AI reads your CV, and delete the file straight after.",
     "how-it-works": "How this works",
     "how-it-works-modal": {
@@ -249,7 +257,7 @@
         "2": "[JOSH_WORDING: We remove your email address, phone numbers, postcode, street address and any links, like LinkedIn or a portfolio site.]",
         "3": "[JOSH_WORDING: We find the name at the top of your CV and ask you to check it. Wherever it appears, we replace it with [Candidate], never your display name.]",
         "4": "[JOSH_WORDING: You choose what happens to employer names: keep them, remove them yourself, or let us swap them for placeholders like \"Employer 1\".]",
-        "5": "[JOSH_WORDING: You see the exact anonymised text first. Only then, if you choose, an AI reads that anonymised text, never your file or your contact details. Nothing from your CV is saved, only that you've used your free read.]"
+        "5": "[JOSH_WORDING: You see the exact anonymised text first. If you're happy with it, you name it and save it to your account: the anonymised text, plus any employer names you chose to hide from the AI so we can put them back in your results. Never your file or your contact details. Only then, if you choose, an AI reads that saved text, and we keep what it read with that CV. Delete a CV, or your account, at any time.]"
       }
     },
     "file": {
@@ -289,7 +297,7 @@
     "back": "Choose a different file",
     "preview": {
       "title": "Your anonymised CV",
-      "note": "[JOSH_WORDING: This is the exact text the AI will read if you continue. No AI has read it yet, and nothing from your CV has been saved.]",
+      "note": "[JOSH_WORDING: This is exactly what we'd save, and what an AI would read if you ask it to. No AI has read it yet.]",
       "placeholders": "Placeholders used",
       "start-over": "Upload a different CV"
     },
@@ -315,7 +323,12 @@
       "retry": "Try again",
       "manual-later": "[JOSH_WORDING: If this keeps failing, you'll soon be able to enter your details by hand instead.]",
       "used": "[JOSH_WORDING: You've used your free CV read. Reading your CV again will be possible with credits, coming soon.]",
-      "verify": "[JOSH_WORDING: Confirm your email address to have your CV read. Use the link we sent you, then press \"I've verified my email\" above.]"
+      "verify": "[JOSH_WORDING: Confirm your email address to have your CV read. Use the link we sent you, then press \"I've verified my email\" above.]",
+      "panel-title": "Have an AI read it?",
+      "panel-intro": "[JOSH_WORDING: We pull out your roles, skills and qualifications from this saved CV. Your first read is free.]",
+      "not-now": "Not now",
+      "skipped": "[JOSH_WORDING: No problem. You can have it read later from Your CVs.]",
+      "done": "[JOSH_WORDING: Done. What the AI read is saved with this CV.]"
     },
     "result": {
       "title": "What we read from your CV",
@@ -358,7 +371,75 @@
       "too-many-pages": "This file has more than 10 pages. Try a shorter version.",
       "unsafe-archive": "We couldn't read this file. Try saving it again, or as a PDF.",
       "unsupported-file-type": "Upload a Word (.docx) or PDF file. We're adding photos and scans soon.",
-      "invalid": "Check your choices and try again."
+      "invalid": "Check your choices and try again.",
+      "cv-limit-reached": "[JOSH_WORDING: You already have 10 saved CVs. Delete one before saving another.]",
+      "cv-not-found": "That CV isn't in your account any more.",
+      "invalid-cv-name": "Give your CV a name of up to 60 characters."
+    },
+    "steps": {
+      "label": "Progress",
+      "upload": "Upload",
+      "check": "Check details",
+      "save": "Confirm and save",
+      "read": "AI read (optional)"
+    },
+    "save": {
+      "title": "Happy with it?",
+      "intro": "[JOSH_WORDING: Give it a name and save it to your account. You can keep up to {max} CVs.]",
+      "name-label": "CV name",
+      "name-help": "[JOSH_WORDING: We suggest one from your job title. Change it to anything.]",
+      "in-use-label": "Use this CV for my results",
+      "in-use-first": "[JOSH_WORDING: Your first saved CV is the one your results use.]",
+      "in-use-replace": "[JOSH_WORDING: Features like your CV score use the CV marked \"In use\". This replaces \"{name}\".]",
+      "submit": "Save CV",
+      "saving": "Saving…",
+      "lock": "[JOSH_WORDING: We save this anonymised text, plus any employer names you chose to hide from the AI so we can put them back in your results. Never your file or contact details. Delete it any time, and it goes when your account does.]"
+    },
+    "saved": {
+      "banner": "[JOSH_WORDING: \"{name}\" is saved to your account.]",
+      "just-now": "Saved just now",
+      "words": "{count} words",
+      "show": "Show the anonymised text",
+      "hide": "Hide the anonymised text",
+      "see-all": "See all your CVs",
+      "in-use": "In use"
+    },
+    "limit": {
+      "title": "You have {max} saved CVs",
+      "body": "[JOSH_WORDING: You can keep up to {max} CVs. Delete one from Your CVs before uploading another.]",
+      "link": "Go to your CVs"
+    },
+    "list": {
+      "meta": {
+        "title": "Your CVs | Am I Underpaid"
+      },
+      "title": "Your CVs",
+      "intro": "[JOSH_WORDING: Anonymised copies saved to your account. The one marked In use is the CV your results are based on.]",
+      "count": "{count} of {max} saved",
+      "upload": "Upload a CV",
+      "limit": "[JOSH_WORDING: You already have {max} saved CVs. Delete one first.]",
+      "empty-title": "No saved CVs yet",
+      "empty-body": "[JOSH_WORDING: Upload your CV, check the anonymised text, then save it here.]",
+      "saved-on": "Saved {date}",
+      "read-status": "AI read · {depth}",
+      "not-read": "AI not read",
+      "in-use": "In use",
+      "used-for-results": "Used for your results",
+      "use": "Use for my results",
+      "rename": "Rename",
+      "rename-label": "New name for this CV",
+      "rename-save": "Save",
+      "rename-cancel": "Cancel",
+      "delete": "Delete",
+      "delete-confirm": "Delete \"{name}\"? This can't be undone.",
+      "delete-confirm-read": "[JOSH_WORDING: Delete \"{name}\"? What the AI read goes too, and your free read isn't given back. This can't be undone.]",
+      "delete-yes": "Delete",
+      "delete-cancel": "Cancel",
+      "choose": "Choose a CV to view it.",
+      "renamed": "CV renamed.",
+      "deleted": "CV deleted.",
+      "in-use-set": "Your results now use \"{name}\".",
+      "retry": "Try again"
     }
   }
 }

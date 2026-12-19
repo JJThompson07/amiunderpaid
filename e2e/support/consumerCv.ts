@@ -1,0 +1,369 @@
+import { expect } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { Document, Packer, Paragraph } from 'docx';
+
+// Shared mocks for the CV e2e specs (cv-upload.spec.ts, saved-cvs.spec.ts): a signed-in consumer,
+// with Firebase Auth's REST endpoints, Firestore, Algolia and every /api/account/** call mocked,
+// so nothing reaches Firebase, Google Analytics or Anthropic. Saved CVs live in an in-memory
+// store that behaves like the server's: the 10-CV limit, one CV in use, the newest taking over
+// when the one in use is deleted. The file is generated from the test pack's fake CV 16, never a
+// real CV. Playwright runs only *.spec.ts files, so this module is never run as a test itself.
+// cspell:ignore algolianet Thamesford
+
+export const EMAIL = 'e2e-cv@example.com';
+export const UID = 'e2e-cv-uid';
+export const PAGE_BREAK = '\u000C';
+
+const base64url = (value: object): string =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+
+// The SDK decodes (never verifies) the ID token for its expiry and claims
+const idToken = (verified = true): string => {
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    base64url({ alg: 'RS256', typ: 'JWT' }),
+    base64url({
+      iss: 'https://securetoken.google.com/e2e',
+      aud: 'e2e',
+      auth_time: now,
+      user_id: UID,
+      sub: UID,
+      iat: now,
+      exp: now + 3600,
+      email: EMAIL,
+      email_verified: verified,
+      firebase: { identities: { email: [EMAIL] }, sign_in_provider: 'password' }
+    }),
+    'signature'
+  ].join('.');
+};
+
+export const PROFILE = {
+  uid: UID,
+  displayName: 'Liz',
+  country: 'uk',
+  salary: 95000,
+  jobTitle: 'Finance and investment analysts and advisers',
+  socCode: '2422',
+  location: 'Reading',
+  locationGss: 'E06000038',
+  payDataConsent: false,
+  payDataConsentAt: null as string | null,
+  freeCvReadUsedAt: null as string | null,
+  freeCvReadDepth: null as string | null,
+  createdAt: '2026-12-15T10:00:00.000Z',
+  updatedAt: '2026-12-15T10:00:00.000Z'
+};
+
+// what the real upload returns for CV 16 (contact details already removed)
+export const STRIPPED = [
+  'Elizabeth Ward ACA',
+  'Finance Director',
+  'Reading',
+  '',
+  'Experience',
+  'Finance Director - Thamesford Manufacturing Ltd (turnover £45m) - 2018 to present',
+  PAGE_BREAK,
+  'Financial Controller - Thamesford Manufacturing Ltd - 2012 to 2018'
+].join('\n');
+
+export const PREVIEW = {
+  strippedText: STRIPPED,
+  proposedName: 'Elizabeth Ward',
+  detectedEmployers: ['Thamesford Manufacturing Ltd'],
+  pageCount: 2
+};
+
+export const ANONYMISED =
+  '[Candidate] ACA\nFinance Director - Employer 1 (turnover £45m)\n\nFinancial Controller - Employer 1';
+
+export const cvFile = async (): Promise<{ name: string; mimeType: string; buffer: Buffer }> => ({
+  name: 'elizabeth-ward-cv.docx',
+  mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  buffer: await Packer.toBuffer(
+    new Document({
+      sections: [{ children: STRIPPED.split('\n').map((line) => new Paragraph(line)) }]
+    })
+  )
+});
+
+// what the server returns for the AI read, with the employer already put back
+export const CV_READ_DATA = {
+  summary: '[Candidate] is a chartered accountant.',
+  roles: [
+    {
+      title: 'Finance Director',
+      employer: 'Thamesford Manufacturing Ltd',
+      start: '2018',
+      end: 'present',
+      partTime: false,
+      responsibilities: ['Led refinancing of a £8m debt facility'],
+      achievements: []
+    }
+  ],
+  careerBreaks: [],
+  skills: ['Refinancing'],
+  education: [],
+  certifications: [{ name: 'ACA', status: 'held' }],
+  projects: [],
+  languages: []
+};
+
+export type MockSavedCv = {
+  id: string;
+  name: string;
+  anonymisedText: string;
+  wordCount: number;
+  employerMode: string;
+  inUse: boolean;
+  read: { data: typeof CV_READ_DATA; depth: string; readAt: string } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** A saved CV for a test's starting state; `day` sets its date, so newer days list first. */
+export const savedCv = (
+  id: string,
+  name: string,
+  day: number,
+  extra: Partial<MockSavedCv> = {}
+): MockSavedCv => {
+  const at = new Date(Date.UTC(2026, 11, day, 10)).toISOString();
+  return {
+    id,
+    name,
+    anonymisedText: `[Candidate]\n${name}\n\nExperience\nEmployer 1`,
+    wordCount: 5,
+    employerMode: 'remove_for_me',
+    inUse: false,
+    read: null,
+    createdAt: at,
+    updatedAt: at,
+    ...extra
+  };
+};
+
+type Calls = { call: string; body: unknown }[];
+export type Mocked = Calls & { saved: MockSavedCv[] };
+type CvMocks = {
+  upload?: (route: Route) => Promise<void>;
+  read?: (route: Route) => Promise<void>;
+  save?: (route: Route) => Promise<void>;
+  list?: (route: Route) => Promise<void>;
+  profile?: Partial<typeof PROFILE>;
+  verified?: boolean;
+  /** Saved CVs to start with, newest first. */
+  cvs?: MockSavedCv[];
+};
+
+const fail = (route: Route, status: number, reason: string): Promise<void> =>
+  route.fulfill({
+    status,
+    json: { statusCode: status, statusMessage: 'Refused.', data: { reason } }
+  });
+
+export const mockAll = async (
+  page: Page,
+  { upload, read, save, list, profile = {}, verified = true, cvs = [] }: CvMocks = {}
+): Promise<Mocked> => {
+  const calls = Object.assign([] as Calls, {
+    saved: cvs.map((cv) => ({ ...cv }))
+  });
+  const store = calls.saved;
+  let nextId = 1;
+  // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
+  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await page.route(/firestore\.googleapis\.com/, (route) => route.abort());
+  await page.route(/algolia\.net|algolianet\.com/, (route) => route.abort());
+  await page.route(/identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com/, (route) =>
+    route.abort()
+  );
+  const session = {
+    idToken: idToken(verified),
+    email: EMAIL,
+    refreshToken: 'refresh-token',
+    expiresIn: '3600',
+    localId: UID
+  };
+  await page.route(/accounts:signInWithPassword/, (route) =>
+    route.fulfill({
+      json: { kind: 'identitytoolkit#VerifyPasswordResponse', registered: true, ...session }
+    })
+  );
+  await page.route(/accounts:lookup/, (route) =>
+    route.fulfill({
+      json: {
+        users: [
+          {
+            localId: UID,
+            email: EMAIL,
+            emailVerified: verified,
+            providerUserInfo: [{ providerId: 'password', email: EMAIL, federatedId: EMAIL }],
+            createdAt: String(Date.now()),
+            lastLoginAt: String(Date.now())
+          }
+        ]
+      }
+    })
+  );
+  await page.route(/securetoken\.googleapis\.com/, (route) =>
+    route.fulfill({
+      json: {
+        access_token: idToken(verified),
+        id_token: idToken(verified),
+        expires_in: '3600',
+        token_type: 'Bearer',
+        refresh_token: 'refresh-token',
+        user_id: UID
+      }
+    })
+  );
+  await page.route('**/api/__session', (route) => route.fulfill({ status: 200, body: '' }));
+
+  await page.route(/\/api\/account(\/|$)/, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    const isUpload = path === '/api/account/cv/upload';
+    const body = isUpload || !request.postData() ? null : request.postDataJSON();
+    calls.push({ call: `${method} ${path}`, body });
+    if (!request.headers().authorization?.startsWith('Bearer ')) {
+      return route.fulfill({ status: 401, json: { statusMessage: 'Sign in to continue.' } });
+    }
+    if (isUpload) {
+      if (store.length >= 10) {
+        return fail(route, 409, 'cv-limit-reached');
+      }
+      return upload ? upload(route) : route.fulfill({ json: PREVIEW });
+    }
+    if (path === '/api/account/cv/confirm') {
+      const confirm = body as { employerMode: string; editedText?: string };
+      if (confirm.employerMode === 'remove_for_me') {
+        return route.fulfill({
+          json: {
+            anonymisedText: ANONYMISED,
+            employerMode: 'remove_for_me',
+            employerMap: { 'Employer 1': 'Thamesford Manufacturing Ltd' },
+            proposedTitle: 'Finance Director'
+          }
+        });
+      }
+      return route.fulfill({
+        json: {
+          anonymisedText: confirm.editedText ?? '[Candidate] ACA\nThamesford Manufacturing Ltd',
+          employerMode: confirm.employerMode,
+          employerMap: {},
+          proposedTitle: null
+        }
+      });
+    }
+    if (path === '/api/account/cv/read') {
+      if (read) {
+        return read(route);
+      }
+      const { cvId, depth } = body as { cvId: string; depth: string };
+      const readAt = new Date().toISOString();
+      const target = store.find((cv) => cv.id === cvId);
+      if (target) {
+        target.read = { data: CV_READ_DATA, depth, readAt };
+      }
+      return route.fulfill({ json: { cvId, cv: CV_READ_DATA, depth, readAt } });
+    }
+    if (path === '/api/account/cv') {
+      if (method === 'GET') {
+        return list ? list(route) : route.fulfill({ json: { cvs: store } });
+      }
+      if (save) {
+        return save(route);
+      }
+      if (store.length >= 10) {
+        return fail(route, 409, 'cv-limit-reached');
+      }
+      const request = body as { name: string; inUse?: boolean; employerMode: string };
+      const inUse = store.length === 0 ? true : (request.inUse ?? true);
+      const now = new Date().toISOString();
+      const created: MockSavedCv = {
+        id: `new-${nextId++}`,
+        name: request.name,
+        anonymisedText: ANONYMISED,
+        wordCount: ANONYMISED.split(/\s+/).length,
+        employerMode: request.employerMode,
+        inUse,
+        read: null,
+        createdAt: now,
+        updatedAt: now
+      };
+      if (inUse) {
+        store.forEach((cv) => (cv.inUse = false));
+      }
+      store.unshift(created);
+      return route.fulfill({ status: 201, json: { cv: created } });
+    }
+    const one = /^\/api\/account\/cv\/([^/]+)$/.exec(path);
+    if (one) {
+      const index = store.findIndex((cv) => cv.id === one[1]);
+      const target = store[index];
+      if (!target) {
+        return fail(route, 404, 'cv-not-found');
+      }
+      if (method === 'PATCH') {
+        const patch = body as { name?: string; inUse?: true };
+        if (patch.name !== undefined) {
+          target.name = patch.name;
+        }
+        if (patch.inUse) {
+          store.forEach((cv) => (cv.inUse = cv.id === target.id));
+        }
+        return route.fulfill({ json: { cv: target, cvs: store } });
+      }
+      if (method === 'DELETE') {
+        store.splice(index, 1);
+        if (target.inUse && store[0]) {
+          store[0].inUse = true;
+        }
+        return route.fulfill({
+          json: { deleted: true, inUseId: store.find((cv) => cv.inUse)?.id ?? null }
+        });
+      }
+    }
+    if (method === 'POST' || method === 'GET') {
+      return route.fulfill({ json: { profile: { ...PROFILE, ...profile }, created: false } });
+    }
+    return route.fulfill({ status: 404, json: { statusMessage: 'Not found.' } });
+  });
+  return calls;
+};
+
+export const signInTo = async (page: Page, path: string): Promise<void> => {
+  await page.goto(`/account/login?redirect=${encodeURIComponent(path)}`);
+  const decline = page.getByRole('button', { name: 'Decline' });
+  if (await decline.isVisible().catch(() => false)) {
+    await decline.click();
+  }
+  await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+  await page.getByLabel('Password').fill('correct-horse');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${path.replace(/[?]/g, '\\?')}$`));
+};
+
+export const chooseCvAndConsent = async (page: Page): Promise<void> => {
+  await page.getByTestId('cv-file-input').setInputFiles(await cvFile());
+  await page.getByTestId('cv-ai-consent-input').check();
+};
+
+/** Upload, confirm the name and remove employers for me, as far as the anonymised preview. */
+export const reachPreview = async (page: Page): Promise<void> => {
+  await chooseCvAndConsent(page);
+  await page.getByTestId('cv-upload-submit').click();
+  await page.getByTestId('cv-name-input').fill('Elizabeth Ward');
+  await page.getByTestId('cv-employer-remove_for_me').check();
+  await page.getByTestId('cv-confirm').click();
+  await expect(page.getByTestId('cv-anonymised-text')).toBeVisible();
+};
+
+/** On to the saved step, keeping the suggested name. */
+export const reachSaved = async (page: Page): Promise<void> => {
+  await reachPreview(page);
+  await page.getByTestId('cv-save-submit').click();
+  await expect(page.getByTestId('cv-saved')).toBeVisible();
+};

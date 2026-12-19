@@ -18,7 +18,6 @@ import {
   normalizeLocationInput
 } from '../../../shared/utils/consumerAccount';
 import { isAiDepth } from '../../../shared/utils/cvRead';
-import type { AiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
@@ -36,14 +35,21 @@ export const CONSUMER_IP_LIMITS = {
   delete: 5,
   cvUpload: 10,
   cvConfirm: 20,
-  cvRead: 10
+  cvRead: 10,
+  // saved CVs (openspec saved-cvs)
+  cvList: 60,
+  cvSave: 20,
+  cvUpdate: 30,
+  cvDelete: 20
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
 export const CONSUMER_USER_LIMITS = {
   cvUpload: { limit: 10, windowSeconds: 15 * 60 },
   // an AI read is billed; only the first is free until credits (5b) arrive
-  cvRead: { limit: 5, windowSeconds: 15 * 60 }
+  cvRead: { limit: 5, windowSeconds: 15 * 60 },
+  // saving anonymises the CV again on the server
+  cvSave: { limit: 20, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -356,29 +362,8 @@ export const updateConsumerProfile = async (
 };
 
 /**
- * Mark the user's one free AI CV read as used, in a transaction so two reads can't both claim it.
- * Called only after a read has succeeded. False when there's no profile or the read was already
- * used; the caller refuses the read then.
- */
-export const claimFreeCvRead = async (
-  uid: string,
-  depth: AiDepth,
-  { db = useAdminFirestore(), now = Date.now() }: Store & { now?: number } = {}
-): Promise<boolean> => {
-  const ref = db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid);
-  const at = new Date(now).toISOString();
-  return db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(ref);
-    if (!snapshot.exists || stringOrNull(snapshot.data()?.freeCvReadUsedAt) !== null) {
-      return false;
-    }
-    transaction.update(ref, { freeCvReadUsedAt: at, freeCvReadDepth: depth, updatedAt: at });
-    return true;
-  });
-};
-
-/**
- * Delete the user's consumer account (UK GDPR): the profile and everything under it, and the
+ * Delete the user's consumer account (UK GDPR): the profile and everything under it (saved CVs and
+ * their AI reads included), and the
  * Firebase login too unless BenchmarkMyRole or the admin area still needs it (Platform decision
  * 3). Whether to keep the login is decided before anything is deleted, so a failed read leaves
  * everything in place and the request can be retried.

@@ -1,6 +1,6 @@
-// cspell:ignore Thamesford samfielding
-// POST /api/account/cv/read with the real checks, anonymisation, AI reader and lock, and the SDK
-// replaced by a fake: these tests never call Anthropic.
+// cspell:ignore Thamesford
+// POST /api/account/cv/read with the real checks, AI reader and lock, the saved-CV store faked and
+// the SDK replaced by a fake: these tests never call Anthropic.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 import { APIError } from '@anthropic-ai/sdk';
@@ -40,11 +40,9 @@ const requireConsumer = vi.fn();
 const limitConsumerByIp = vi.fn();
 const limitConsumerByUser = vi.fn();
 const getConsumerAccount = vi.fn();
-const claimFreeCvRead = vi.fn();
 const useAdminFirestore = vi.fn();
 vi.mock('../../../../utils/consumer/account', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  claimFreeCvRead,
   defineConsumerHandler: <T>(fn: T): T => fn,
   getConsumerAccount,
   limitConsumerByIp,
@@ -52,6 +50,13 @@ vi.mock('../../../../utils/consumer/account', async (importOriginal) => ({
   requireConsumer
 }));
 vi.mock('../../../../utils/firebase', () => ({ useAdminFirestore }));
+const getSavedCvForServer = vi.fn();
+const claimFreeCvReadAndSaveResult = vi.fn();
+vi.mock('../../../../utils/cv/saved', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  claimFreeCvReadAndSaveResult,
+  getSavedCvForServer
+}));
 // no Redis: the lock uses this instance's memory
 vi.mock('../../../../utils/api/redis', () => ({ getRedis: (): null => null }));
 
@@ -59,25 +64,23 @@ const { clearCvReadLockMemory } = await import('../../../../utils/cv/readLock');
 const read = ((await import('../read.post')) as { default: (e: H3Event) => Promise<unknown> })
   .default;
 
-const TEXT = [
-  'Sam Fielding',
-  'sam.fielding@example.com | 07700 900123 | linkedin.com/in/samfielding',
+// what POST /api/account/cv saved: anonymised on the server, with its employer map
+const SAVED_TEXT = [
+  '[Candidate]',
   '',
   'Experience',
-  'Thamesford Manufacturing Ltd',
+  'Employer 1',
   'Shift Manager, Jan 2020 - Present',
-  'Ran the night shift; Sam Fielding trained twelve new starters.'
+  'Ran the night shift; [Candidate] trained twelve new starters.'
 ].join('\n');
+const SAVED = {
+  id: 'cv1',
+  anonymisedText: SAVED_TEXT,
+  employerMap: { 'Employer 1': 'Thamesford Manufacturing Ltd' }
+};
 
 const body = (overrides: Record<string, unknown> = {}): FakeEvent => ({
-  body: {
-    text: TEXT,
-    candidateName: 'Sam Fielding',
-    employerMode: 'remove_for_me',
-    aiConsent: true,
-    depth: 'base',
-    ...overrides
-  }
+  body: { cvId: 'cv1', depth: 'base', ...overrides }
 });
 
 const CV: CvReadData = {
@@ -124,7 +127,8 @@ beforeEach(() => {
   apiKey = 'sk-ant-test-key';
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'a@b.test' });
   getConsumerAccount.mockResolvedValue({ uid: 'u1', freeCvReadUsedAt: null });
-  claimFreeCvRead.mockResolvedValue(true);
+  getSavedCvForServer.mockResolvedValue(SAVED);
+  claimFreeCvReadAndSaveResult.mockResolvedValue(true);
   mockCreate.mockResolvedValue(answer());
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -174,18 +178,22 @@ describe('POST /api/account/cv/read: the request', () => {
     ['an unreadable body', { body: new Error('bad json') }],
     ['no depth', body({ depth: undefined })],
     ['an unknown depth', body({ depth: 'Deepest' })],
-    ['too little text', body({ text: 'short' })],
-    ['an unknown employer mode', body({ employerMode: 'hide' })],
-    ['a bad edit', body({ employerMode: 'remove_myself', editedText: 1 })]
+    ['no CV id', body({ cvId: undefined })],
+    ['an empty CV id', body({ cvId: '' })],
+    ['a path for a CV id', body({ cvId: '../other' })],
+    ['confirm’s old request instead of a CV id', { body: { text: SAVED_TEXT, depth: 'base' } }]
   ])('refuses %s with a 400', async (_label, event) => {
     expect(await outcome(read(asEvent(event)))).toBe('400');
+    expect(getSavedCvForServer).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('needs AI consent', async () => {
-    expect(await outcome(read(asEvent(body({ aiConsent: false }))))).toBe(
-      '400 ai-consent-required'
+  it('answers 404 for a saved CV that is not there', async () => {
+    getSavedCvForServer.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { statusCode: 404, data: { reason: 'cv-not-found' } })
     );
+    expect(await outcome(read(asEvent(body({ cvId: 'gone' }))))).toBe('404 cv-not-found');
+    expect(getSavedCvForServer).toHaveBeenCalledWith('u1', 'gone');
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -199,49 +207,61 @@ describe('POST /api/account/cv/read: the request', () => {
     getConsumerAccount.mockResolvedValueOnce({ uid: 'u1', freeCvReadUsedAt: '2026-12-17' });
     expect(await outcome(read(asEvent(body())))).toBe('403 free-read-already-used');
     expect(mockCreate).not.toHaveBeenCalled();
-    expect(claimFreeCvRead).not.toHaveBeenCalled();
+    expect(getSavedCvForServer).not.toHaveBeenCalled();
+    expect(claimFreeCvReadAndSaveResult).not.toHaveBeenCalled();
   });
 });
 
 describe('POST /api/account/cv/read: what reaches the AI', () => {
-  it('anonymises again on the server, so no contact details, name or employer get through', async () => {
-    const response = await read(asEvent(body()));
-    const sent = sentText();
-    expect(sent).not.toMatch(/sam\.fielding@example\.com|07700|linkedin|Sam|Fielding/);
-    expect(sent).not.toContain('Thamesford');
-    expect(sent).toContain('[Candidate]');
-    expect(sent).toContain('Employer 1');
-    // the server's own map puts the employer back
+  it('sends the saved anonymised text and puts the employer back from the saved map', async () => {
+    const response = (await read(asEvent(body()))) as Record<string, unknown>;
+    expect(sentText()).toBe(SAVED_TEXT);
     expect(response).toEqual({
+      cvId: 'cv1',
       cv: { ...CV, roles: [{ ...CV.roles[0], employer: 'Thamesford Manufacturing Ltd' }] },
-      depth: 'base'
+      depth: 'base',
+      readAt: expect.any(String)
     });
   });
 
-  it('ignores anonymised text or an employer map the page sends', async () => {
+  it('ignores any text or employer map the page sends', async () => {
     await read(
       asEvent(
         body({
+          text: 'Sam Fielding sam.fielding@example.com',
           anonymisedText: 'Sam Fielding sam.fielding@example.com',
           employerMap: { 'Employer 1': 'Somewhere Else' }
         })
       )
     );
-    expect(sentText()).not.toMatch(/Sam|@/);
+    expect(sentText()).toBe(SAVED_TEXT);
+    const [, , saved] = claimFreeCvReadAndSaveResult.mock.calls[0] as [string, string, never];
+    expect(JSON.stringify(saved)).not.toContain('Somewhere Else');
   });
 
-  it('records the free read with the depth only after the read succeeds', async () => {
-    await read(asEvent(body({ depth: 'deepest' })));
+  it('saves the result with the CV and the free read together, only after the read', async () => {
+    const response = (await read(asEvent(body({ depth: 'deepest' })))) as { readAt: string };
     expect(mockCreate.mock.calls[0]![0]).toMatchObject({ model: 'claude-fable-5-2' });
-    expect(claimFreeCvRead).toHaveBeenCalledWith('u1', 'deepest');
+    expect(claimFreeCvReadAndSaveResult).toHaveBeenCalledWith('u1', 'cv1', {
+      data: { ...CV, roles: [{ ...CV.roles[0], employer: 'Thamesford Manufacturing Ltd' }] },
+      depth: 'deepest',
+      readAt: response.readAt
+    });
     expect(mockCreate.mock.invocationCallOrder[0]).toBeLessThan(
-      claimFreeCvRead.mock.invocationCallOrder[0]!
+      claimFreeCvReadAndSaveResult.mock.invocationCallOrder[0]!
     );
   });
 
   it('refuses the result when another read claimed the free read first', async () => {
-    claimFreeCvRead.mockResolvedValueOnce(false);
+    claimFreeCvReadAndSaveResult.mockResolvedValueOnce(false);
     expect(await outcome(read(asEvent(body())))).toBe('403 free-read-already-used');
+  });
+
+  it('answers 404 when the CV was deleted during the read', async () => {
+    claimFreeCvReadAndSaveResult.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { statusCode: 404, data: { reason: 'cv-not-found' } })
+    );
+    expect(await outcome(read(asEvent(body())))).toBe('404 cv-not-found');
   });
 });
 
@@ -297,7 +317,8 @@ describe('POST /api/account/cv/read: the lock and failures', () => {
     ],
     [
       'a failed save',
-      (): unknown => claimFreeCvRead.mockRejectedValueOnce(new Error('firestore down')),
+      (): unknown =>
+        claimFreeCvReadAndSaveResult.mockRejectedValueOnce(new Error('firestore down')),
       'firestore down'
     ]
   ])('with %s, records nothing and frees the lock', async (_label, arrange, expected) => {
@@ -311,7 +332,7 @@ describe('POST /api/account/cv/read: the lock and failures', () => {
     );
     expect(result).toBe(expected);
     if (expected !== 'firestore down') {
-      expect(claimFreeCvRead).not.toHaveBeenCalled();
+      expect(claimFreeCvReadAndSaveResult).not.toHaveBeenCalled();
     }
     // the lock was released: a retry is not refused as in progress
     apiKey = 'sk-ant-test-key';

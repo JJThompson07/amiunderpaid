@@ -47,6 +47,8 @@ vi.mock('../../../../utils/consumer/account', async (importOriginal) => ({
   updateConsumerProfile
 }));
 vi.mock('../../../../utils/firebase', () => ({ useAdminFirestore }));
+const countSavedCvs = vi.fn();
+vi.mock('../../../../utils/cv/saved', () => ({ countSavedCvs }));
 
 type Handler = (event: H3Event) => Promise<unknown>;
 const load = async (path: string): Promise<Handler> =>
@@ -100,7 +102,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   enabled = true;
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'a@b.test' });
-  getConsumerAccount.mockResolvedValue({ uid: 'u1', payDataConsent: false });
+  getConsumerAccount.mockResolvedValue({ uid: 'u1', payDataConsent: false, jobTitle: null });
+  countSavedCvs.mockResolvedValue(0);
 });
 
 describe('with the switch off', () => {
@@ -149,6 +152,23 @@ describe('POST /api/account/cv/upload', () => {
     expect(limitConsumerByUser).toHaveBeenCalledWith(expect.anything(), 'u1', 'cvUpload');
     expect(useAdminFirestore).not.toHaveBeenCalled();
     expect(updateConsumerProfile).not.toHaveBeenCalled();
+  });
+
+  it('refuses a user with 10 saved CVs before reading the file (openspec saved-cvs)', async () => {
+    countSavedCvs.mockResolvedValue(10);
+    const data = await docx();
+    const e = asEvent({ parts: [{ name: 'file', data }], length: '9000' });
+    expect(await reasonOf(upload(e))).toBe('409 cv-limit-reached');
+    expect(countSavedCvs).toHaveBeenCalledWith('u1');
+    expect(readMultipartFormData).not.toHaveBeenCalled();
+  });
+
+  it('reads the file for a user with 9 saved CVs', async () => {
+    countSavedCvs.mockResolvedValue(9);
+    const data = await docx();
+    await expect(
+      upload(asEvent({ parts: [{ name: 'file', data }], length: '9000' }))
+    ).resolves.toMatchObject({ proposedName: 'Elizabeth Ward' });
   });
 
   it('refuses an oversized body from its Content-Length before reading it', async () => {
@@ -215,7 +235,8 @@ describe('POST /api/account/cv/confirm', () => {
     expect(result.anonymisedText).toContain('[Candidate] ran month-end for the surgical ward');
     expect(result.anonymisedText).not.toContain(CV_PAGE_BREAK);
     expect(useAdminFirestore).not.toHaveBeenCalled();
-    expect(getConsumerAccount).not.toHaveBeenCalled();
+    // read only for a suggested name: this CV has no job-title line at the top
+    expect(getConsumerAccount).toHaveBeenCalledTimes(1);
     expect(updateConsumerProfile).not.toHaveBeenCalled();
   });
 
@@ -295,5 +316,42 @@ describe('POST /api/account/cv/confirm', () => {
   it('limits by IP before checking the user', async () => {
     await confirm(asEvent(confirmBody()));
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'cvConfirm');
+  });
+
+  it('suggests a name for saving from the CV’s job title, without reading the profile', async () => {
+    const text = ['Sam Fielding', 'Shift Manager', '', 'Experience', PAGED_TEXT].join('\n');
+    const result = (await confirm(
+      asEvent(confirmBody({ text, candidateName: 'Sam Fielding' }))
+    )) as { proposedTitle: string | null };
+    expect(result.proposedTitle).toBe('Shift Manager');
+    expect(getConsumerAccount).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the profile’s job title, reading the profile once', async () => {
+    getConsumerAccount.mockResolvedValue({
+      uid: 'u1',
+      payDataConsent: false,
+      jobTitle: 'Financial managers and directors'
+    });
+    const result = (await confirm(asEvent(confirmBody({ payDataConsent: false })))) as {
+      proposedTitle: string | null;
+    };
+    expect(result.proposedTitle).toBe('Financial managers and directors');
+    expect(getConsumerAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('suggests no name when neither the CV nor a profile gives one', async () => {
+    getConsumerAccount.mockResolvedValue(null);
+    const result = (await confirm(asEvent(confirmBody()))) as { proposedTitle: string | null };
+    expect(result.proposedTitle).toBeNull();
+  });
+
+  it('reads a missing account only once, for the pay-data choice and the name together', async () => {
+    getConsumerAccount.mockResolvedValue(null);
+    const result = (await confirm(asEvent(confirmBody({ payDataConsent: true })))) as {
+      proposedTitle: string | null;
+    };
+    expect(result.proposedTitle).toBeNull();
+    expect(getConsumerAccount).toHaveBeenCalledTimes(1);
   });
 });

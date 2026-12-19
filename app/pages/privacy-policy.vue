@@ -139,8 +139,9 @@
           <h2 class="text-xl font-bold text-slate-900 mb-4">
             {{ $t('privacy-policy.consumers.heading') }}
           </h2>
+          <!-- 5: saved CVs (openspec saved-cvs) -->
           <p
-            v-for="(paragraph, index) in ['1', '2', '3', '4']"
+            v-for="(paragraph, index) in ['1', '2', '3', '4', '5']"
             :key="paragraph"
             :class="{ 'mt-2': index > 0 }">
             {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}

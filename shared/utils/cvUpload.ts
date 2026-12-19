@@ -1,5 +1,6 @@
-// The CV upload's shared limits, shapes and pure helpers (openspec cv-upload), used by the
-// /account/cv page and the /api/account/cv routes alike.
+// The CV upload's shared limits, shapes and pure helpers (openspec cv-upload, saved-cvs), used by
+// the /account/cv and /account/cvs pages and the /api/account/cv routes alike.
+import type { AiDepth, CvReadData } from './cvRead';
 
 /** 4 MB: leaves room for the multipart wrapping under Vercel's 4.5 MB request body limit. */
 export const CV_MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -36,7 +37,7 @@ export type EmployerMode = (typeof EMPLOYER_MODES)[number];
 /** Placeholder → the employer name it stands for, e.g. `{ 'Employer 1': 'Fold Studio' }`. */
 export type EmployerMap = Record<string, string>;
 
-/** What `POST /api/account/cv/upload` returns. Nothing is saved. */
+/** What `POST /api/account/cv/upload` returns. Nothing is saved: the file is deleted at once. */
 export type CvUploadPreview = {
   /** Contact details removed; page breaks kept as `CV_PAGE_BREAK`. */
   strippedText: string;
@@ -61,12 +62,131 @@ export type CvConfirmRequest = {
   payDataConsent?: boolean;
 };
 
-/** What `POST /api/account/cv/confirm` returns, for the preview only: none of it is saved. */
+/**
+ * What `POST /api/account/cv/confirm` returns: the preview the user checks before saving. Confirm
+ * itself saves nothing; `POST /api/account/cv` anonymises the same request again and saves that.
+ */
 export type CvConfirmResponse = {
   anonymisedText: string;
   employerMode: EmployerMode;
   employerMap: EmployerMap;
+  /** A name for the saved CV, from its job title or the profile's, or null when there's none. */
+  proposedTitle?: string | null;
 };
+
+/** How many CVs one account can keep (Josh, 2026-12-19). */
+export const CV_MAX_SAVED = 10;
+/** The longest name a saved CV can have. */
+export const CV_SAVED_NAME_MAX = 60;
+/** The stored anonymised text, in UTF-8 bytes: well inside Firestore's 1 MiB document limit. */
+export const CV_MAX_SAVED_TEXT_BYTES = 500 * 1024;
+/** The whole saved CV document as JSON, leaving headroom for field names and framing. */
+export const CV_MAX_DOC_BYTES = 850 * 1024;
+
+/** A saved CV's AI read, kept with the CV it read. */
+export type SavedCvRead = { data: CvReadData; depth: AiDepth; readAt: string };
+
+/**
+ * A saved CV as the page sees it. The employer map stays on the server: the page already showed
+ * it in the preview, and the read result has the real names put back.
+ */
+export type SavedCv = {
+  id: string;
+  name: string;
+  anonymisedText: string;
+  wordCount: number;
+  employerMode: EmployerMode;
+  inUse: boolean;
+  read: SavedCvRead | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** What `POST /api/account/cv` takes: confirm's request, the name, and whether it's in use. */
+export type CvSaveRequest = CvConfirmRequest & { name: string; inUse?: boolean };
+
+/** What `GET /api/account/cv` returns. */
+export type SavedCvListResponse = { cvs: SavedCv[] };
+/** What `POST /api/account/cv` returns. */
+export type SavedCvSaveResponse = { cv: SavedCv };
+/** What `PATCH /api/account/cv/[id]` returns: the CV and the whole list after the change. */
+export type SavedCvUpdateResponse = { cv: SavedCv; cvs: SavedCv[] };
+/** What `DELETE /api/account/cv/[id]` returns: which CV is in use now, if any are left. */
+export type SavedCvDeleteResponse = { deleted: true; inUseId: string | null };
+
+/** What `PATCH /api/account/cv/[id]` takes: a new name, or making it the CV in use. */
+export type CvUpdateRequest = { name?: string; inUse?: true };
+
+// C0 and C1 control characters, including tabs and line breaks
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/;
+
+/**
+ * A saved CV's name: trimmed, inner runs of spaces collapsed, 1–60 characters, no control
+ * characters. Null when it isn't one.
+ */
+export const normalizeSavedCvName = (value: unknown): string | null => {
+  if (typeof value !== 'string' || CONTROL_CHARACTERS.test(value)) {
+    return null;
+  }
+  const name = value.trim().replace(/ {2,}/g, ' ');
+  const length = [...name].length;
+  return length >= 1 && length <= CV_SAVED_NAME_MAX ? name : null;
+};
+
+/** Cut to `CV_SAVED_NAME_MAX` characters at a word break where there is one. */
+const fitName = (value: string): string => {
+  const chars = [...value.trim().replace(/\s+/g, ' ')];
+  if (chars.length <= CV_SAVED_NAME_MAX) {
+    return chars.join('');
+  }
+  const cut = chars.slice(0, CV_SAVED_NAME_MAX).join('');
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut).trim();
+};
+
+const TITLE_LINES = 4;
+const TITLE_MAX_WORDS = 8;
+/** Lines near the top that are never a job title. */
+const NOT_A_TITLE =
+  /^(?:curriculum vitae|cv|r[eé]sum[eé]|personal (?:profile|statement|details)|profile|summary|professional summary|about(?: me)?|contact(?: details)?|objective|career objective|(?:work |professional )?experience|employment(?: history)?|career history|education|skills|key skills)\s*:?$/i;
+
+/**
+ * A suggested name for a saved CV: the first short line in the CV's top few that reads like a job
+ * title (skipping `[Candidate]`, headings, dates and leftovers of contact lines), else the
+ * profile's job title, else null. A suggestion only: the user can change it before saving.
+ */
+export const proposeCvTitle = (
+  anonymisedText: string,
+  fallbackTitle?: string | null
+): string | null => {
+  const lines = anonymisedText
+    .split(/\r?\n/)
+    .flatMap((line) => line.split(CV_PAGE_BREAK))
+    .map((line) => line.trim())
+    .filter((line) => line && line !== '[Candidate]')
+    .slice(0, TITLE_LINES);
+  const title = lines.find(
+    (line) =>
+      !NOT_A_TITLE.test(line) &&
+      // digits are dates or contact leftovers; these marks are contact lines, places or sentences
+      !/[\d|@:/.;,]|\[Candidate\]/.test(line) &&
+      /\p{L}{2}/u.test(line) &&
+      line.split(/\s+/).length <= TITLE_MAX_WORDS &&
+      [...line].length <= CV_SAVED_NAME_MAX
+  );
+  // through the same check as a saved name, so a suggestion never leaves Save disabled (a tab
+  // in the line, say, reads as a space but fails it)
+  const suggested = title ? normalizeSavedCvName(title.replace(/\s+/g, ' ')) : null;
+  if (suggested) {
+    return suggested;
+  }
+  const fallback = fallbackTitle?.trim();
+  return fallback ? normalizeSavedCvName(fitName(fallback)) : null;
+};
+
+/** Words in a CV's text, for the saved card's "N words". */
+export const countCvWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
 
 export const CV_ERROR_REASONS = [
   'ai-consent-required',
@@ -74,9 +194,12 @@ export const CV_ERROR_REASONS = [
   'ai-timeout',
   'ai-unavailable',
   'corrupt-file',
+  'cv-limit-reached',
+  'cv-not-found',
   'email-verification-required',
   'file-too-large',
   'free-read-already-used',
+  'invalid-cv-name',
   'no-extractable-text',
   'password-protected',
   'processing-timeout',

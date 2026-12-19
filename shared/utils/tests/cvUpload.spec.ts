@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countCvWords,
   CV_MAX_FILE_BYTES,
+  CV_SAVED_NAME_MAX,
   hasEnoughCvText,
   isCvErrorReason,
+  normalizeSavedCvName,
+  proposeCvTitle,
   restoreEmployerPlaceholders,
   validateCvFileClient
 } from '../cvUpload';
@@ -82,5 +86,90 @@ describe('hasEnoughCvText', () => {
   it('counts only non-whitespace characters against the 50-character minimum', () => {
     expect(hasEnoughCvText('a'.repeat(50))).toBe(true);
     expect(hasEnoughCvText(`${'a '.repeat(49)}\n\n`)).toBe(false);
+  });
+});
+
+describe('normalizeSavedCvName', () => {
+  it('trims and collapses inner runs of spaces', () => {
+    expect(normalizeSavedCvName('  Platform   engineering CV ')).toBe('Platform engineering CV');
+  });
+
+  it('accepts 1 to 60 characters, counting emoji as one each', () => {
+    expect(normalizeSavedCvName('A')).toBe('A');
+    expect(normalizeSavedCvName('x'.repeat(CV_SAVED_NAME_MAX))).toHaveLength(CV_SAVED_NAME_MAX);
+    expect(normalizeSavedCvName('🚀'.repeat(CV_SAVED_NAME_MAX))).toBe('🚀'.repeat(60));
+    expect(normalizeSavedCvName('x'.repeat(CV_SAVED_NAME_MAX + 1))).toBeNull();
+  });
+
+  it('refuses an empty name, a non-string and control characters', () => {
+    expect(normalizeSavedCvName('   ')).toBeNull();
+    expect(normalizeSavedCvName('')).toBeNull();
+    expect(normalizeSavedCvName(42)).toBeNull();
+    expect(normalizeSavedCvName(null)).toBeNull();
+    expect(normalizeSavedCvName('CV\nsecond line')).toBeNull();
+    expect(normalizeSavedCvName('CV\tname')).toBeNull();
+    expect(normalizeSavedCvName('CV\u0085')).toBeNull();
+  });
+});
+
+describe('proposeCvTitle', () => {
+  it('turns a tab in the title line into a space, so the suggestion passes the name check', () => {
+    const title = proposeCvTitle('[Candidate]\nSenior\tEngineer\nLeeds');
+    expect(title).toBe('Senior Engineer');
+    expect(normalizeSavedCvName(title)).toBe(title);
+  });
+
+  it('suggests nothing from a fallback the name check would refuse', () => {
+    expect(proposeCvTitle('[Candidate]', 'Analyst\u0001')).toBeNull();
+    expect(proposeCvTitle('[Candidate]', 'Data\tAnalyst')).toBe('Data Analyst');
+  });
+
+  it('takes the job title under [Candidate]', () => {
+    const text = '[Candidate]\nSenior Platform Engineer\n\nSUMMARY\nPlatform engineer with 9 years';
+    expect(proposeCvTitle(text)).toBe('Senior Platform Engineer');
+  });
+
+  it('skips headings, dates, contact leftovers and places', () => {
+    const text = [
+      'Curriculum Vitae',
+      '[Candidate]',
+      'Leeds, West Yorkshire',
+      'Profile:',
+      'Shift Manager'
+    ].join('\n');
+    expect(proposeCvTitle(text)).toBe('Shift Manager');
+    expect(proposeCvTitle('[Candidate]\n2020 - present\nwww | x\nNurse')).toBe('Nurse');
+  });
+
+  it('looks at the top four lines only, then falls back to the profile title', () => {
+    const text = 'SUMMARY\nEXPERIENCE\nEDUCATION\nSKILLS\nChef';
+    expect(proposeCvTitle(text)).toBeNull();
+    expect(proposeCvTitle(text, '  Chefs ')).toBe('Chefs');
+  });
+
+  it('skips a sentence or a line that is too long', () => {
+    const long = 'A very long line that goes on and on about many things';
+    expect(proposeCvTitle(`[Candidate]\n${long}`)).toBeNull();
+    expect(proposeCvTitle(`[Candidate]\n${'Engineer'.repeat(8)}`)).toBeNull();
+  });
+
+  it('cuts a long profile title at a word break, or hard when it has none', () => {
+    const fallback = 'Programmers and software development professionals not elsewhere classified';
+    const title = proposeCvTitle('', fallback) ?? '';
+    expect(title).toBe('Programmers and software development professionals not');
+    expect([...title].length).toBeLessThanOrEqual(CV_SAVED_NAME_MAX);
+    expect(proposeCvTitle('', 'x'.repeat(70))).toBe('x'.repeat(CV_SAVED_NAME_MAX));
+  });
+
+  it('returns null with no title and no fallback', () => {
+    expect(proposeCvTitle('[Candidate]\n\u000C\n', null)).toBeNull();
+    expect(proposeCvTitle('', '   ')).toBeNull();
+  });
+});
+
+describe('countCvWords', () => {
+  it('counts words across lines and page breaks', () => {
+    expect(countCvWords('[Candidate]\nShift Manager\u000C\n  Ran nights ')).toBe(5);
+    expect(countCvWords('   ')).toBe(0);
   });
 });

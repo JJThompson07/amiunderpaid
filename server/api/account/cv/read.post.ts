@@ -1,11 +1,10 @@
-// POST /api/account/cv/read (openspec cv-ai-reading): the AI read of a confirmed CV. It takes
-// confirm's request plus a depth, anonymises the text again on the server (never trusting the
-// page's copy), reads it with the depth's model, and returns the structured CV. Nothing from the
-// CV is saved; the only write is the free-read marker, made after the read succeeds.
+// POST /api/account/cv/read (openspec cv-ai-reading, saved-cvs): the AI read of a saved CV. It
+// takes the saved CV's id and a depth, reads the anonymised text and employer map the server saved
+// itself (never anything the page sends), reads it with the depth's model, and keeps the result
+// with the CV. The free-read marker and the result are written together, after the read succeeds.
 import { isAiDepth } from '../../../../shared/utils/cvRead';
 import type { CvReadResponse } from '../../../../shared/utils/cvRead';
 import {
-  claimFreeCvRead,
   defineConsumerHandler,
   getConsumerAccount,
   limitConsumerByIp,
@@ -13,10 +12,14 @@ import {
   requireConsumer,
   requireConsumerAccountsEnabled
 } from '../../../utils/consumer/account';
-import { anonymiseCvRequest, parseCvConfirmRequest } from '../../../utils/cv/anonymise';
 import { cvError } from '../../../utils/cv/errors';
 import { acquireCvReadLock, releaseCvReadLock } from '../../../utils/cv/readLock';
 import { readCvWithAi } from '../../../utils/cv/readWithAi';
+import {
+  claimFreeCvReadAndSaveResult,
+  getSavedCvForServer,
+  isValidSavedCvId
+} from '../../../utils/cv/saved';
 
 export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
   requireConsumerAccountsEnabled();
@@ -28,11 +31,10 @@ export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
   await limitConsumerByUser(event, uid, 'cvRead');
 
   const body: unknown = await readBody(event).catch(() => null);
-  const depth = (body as { depth?: unknown } | null)?.depth;
-  if (!isAiDepth(depth)) {
+  const { cvId, depth } = (body ?? {}) as { cvId?: unknown; depth?: unknown };
+  if (!isAiDepth(depth) || !isValidSavedCvId(cvId)) {
     throw createError({ statusCode: 400, statusMessage: 'Nothing to read.' });
   }
-  const request = parseCvConfirmRequest(body);
 
   const lock = await acquireCvReadLock(uid);
   try {
@@ -44,12 +46,13 @@ export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
     if (profile.freeCvReadUsedAt !== null) {
       throw cvError('free-read-already-used');
     }
-    const { anonymisedText, employerMap } = anonymiseCvRequest(request);
+    const { anonymisedText, employerMap } = await getSavedCvForServer(uid, cvId);
     const cv = await readCvWithAi({ anonymisedText, employerMap, depth });
-    if (!(await claimFreeCvRead(uid, depth))) {
+    const readAt = new Date().toISOString();
+    if (!(await claimFreeCvReadAndSaveResult(uid, cvId, { data: cv, depth, readAt }))) {
       throw cvError('free-read-already-used');
     }
-    return { cv, depth };
+    return { cvId, cv, depth, readAt };
   } finally {
     await releaseCvReadLock(uid, lock);
   }

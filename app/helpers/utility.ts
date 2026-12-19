@@ -125,3 +125,14 @@ export const buildConsumerSalaryRoute = ({
   }
   return { path: areaSlug ? `${base}/${areaSlug}` : base, query };
 };
+
+/**
+ * A stored ISO time as a short date in the page's locale (`18 Dec 2026`, `Dec 18, 2026`), for the
+ * saved CV lists (openspec saved-cvs). Empty for a missing or unreadable time.
+ */
+export const formatShortDate = (iso: string, locale: string): string => {
+  const date = new Date(iso);
+  return iso && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+    : '';
+};
