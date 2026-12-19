@@ -52,4 +52,4 @@
 ## 8. Final Verification Gate
 
 - [x] 8.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with 80% per-file threshold, `pnpm test:e2e`, `pnpm test:rules`) and confirm every check passes with zero errors or skipped assertions.
-- [ ] 8.2 Run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits, re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]`, then archive `saved-cvs` (`pnpm dlx @fission-ai/openspec archive saved-cvs --yes`), re-run `pnpm test:verify`, and open the PR.
+- [x] 8.2 Run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits, re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]`, then archive `saved-cvs` (`pnpm dlx @fission-ai/openspec archive saved-cvs --yes`), re-run `pnpm test:verify`, and open the PR.
