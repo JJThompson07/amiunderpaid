@@ -166,7 +166,7 @@
                 {{ $t('account.consumer.home.cv-title') }}
               </h2>
               <span
-                v-if="cvsLoaded && cvs.length"
+                v-if="cvsLoaded && cvs.length && !cvsError"
                 class="text-xs font-bold text-slate-400"
                 data-testid="cv-card-count">
                 {{ $t('account.consumer.home.cv-count', { count: cvs.length, max: CV_MAX_SAVED }) }}

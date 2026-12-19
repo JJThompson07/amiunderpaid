@@ -77,6 +77,7 @@ test.describe('desktop', () => {
     await signInTo(page, '/account');
     await expect(page.getByTestId('cv-card-error')).toBeVisible();
     await expect(page.locator('body')).toContainText(PROFILE.jobTitle);
+    await expect(page.getByTestId('cv-card-count')).toHaveCount(0);
     failing = false;
     await page.getByTestId('cv-card-retry').click();
     await expect(page.getByTestId('cv-card-item')).toHaveCount(3);
