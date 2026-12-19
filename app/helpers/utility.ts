@@ -108,12 +108,14 @@ export const buildConsumerSalaryRoute = ({
   country
 }: ConsumerSalaryRouteInput): ConsumerSalaryRoute | null => {
   const title = jobTitle?.trim();
-  if (!title) {
+  // a title of only punctuation slugs to '', which would give /salary//uk
+  const titleSlug = title ? slugify(title) : '';
+  if (!title || !titleSlug) {
     return null;
   }
   // a location of only punctuation slugs to '', which would leave a trailing slash
   const areaSlug = location ? slugify(location) : '';
-  const base = `/salary/${slugify(title)}/${country.toLowerCase()}`;
+  const base = `/salary/${titleSlug}/${country.toLowerCase()}`;
   const query: Record<string, string> = { q: title };
   if (socCode) {
     query.gov_id = socCode;

@@ -98,6 +98,7 @@ describe('utility', () => {
     it('returns null without a job title', () => {
       expect(buildConsumerSalaryRoute({ ...profile, jobTitle: null })).toBeNull();
       expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '   ' })).toBeNull();
+      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '!?' })).toBeNull();
     });
   });
 });
