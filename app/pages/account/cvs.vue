@@ -340,7 +340,19 @@ const detailProps = (cv: SavedCv): DetailProps => ({
   displayName: profile.value?.displayName ?? ''
 });
 
-const detailHandlers = (cv: SavedCv): Record<string, (...args: never[]) => unknown> => ({
+// one handler per SavedCvDetail event, so a misnamed event or a wrong argument fails typecheck
+type DetailHandlers = {
+  use: () => Promise<void>;
+  renameStart: () => void;
+  renameCancel: () => void;
+  renameSave: (name: string) => Promise<void>;
+  deleteStart: () => void;
+  deleteCancel: () => void;
+  deleteConfirm: () => Promise<void>;
+  read: (depth: AiDepth) => Promise<void>;
+};
+
+const detailHandlers = (cv: SavedCv): DetailHandlers => ({
   use: (): Promise<void> => use(cv),
   renameStart: (): void => {
     clearMessages();
