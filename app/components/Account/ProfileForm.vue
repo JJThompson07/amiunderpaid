@@ -1,7 +1,7 @@
 <template>
   <form class="space-y-5" novalidate data-testid="profile-form" @submit.prevent="save">
     <!-- the job title as typed, and the SOC group it's matched to (openspec profile-matched-role) -->
-    <div ref="titleRef" class="relative">
+    <div ref="titleRef" class="relative" @keydown.esc="suggestionsOpen = false">
       <label for="profile-job-title" class="block mb-1 ml-1 text-sm font-bold text-slate-800">
         {{ $t('account.profile.job-title.label') }}
       </label>
@@ -17,12 +17,11 @@
           autocomplete="off"
           :placeholder="$t('account.profile.job-title.placeholder')"
           :aria-expanded="showSuggestions"
-          aria-controls="profile-role-suggestions"
+          :aria-controls="showSuggestions ? 'profile-role-suggestions' : undefined"
           aria-describedby="profile-job-title-helper"
           class="w-full py-3 pr-4 text-sm border outline-none pl-11 rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
           data-testid="profile-job-title"
-          @input="onTitleInput"
-          @keydown.esc="suggestionsOpen = false" />
+          @input="onTitleInput" />
       </div>
       <p id="profile-job-title-helper" class="mt-1 ml-1 text-xs text-slate-400">
         {{ $t('account.profile.job-title.helper') }}
