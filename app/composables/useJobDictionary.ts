@@ -186,6 +186,20 @@ export const useJobDictionary = (): {
     }
   };
 
+  // async, so even a synchronous throw from the client lands in allSettled as one failed source
+  const searchTitleGroups = async (term: string): Promise<RoleGroupOption[]> => {
+    if (currentCountry.value !== 'UK') {
+      return [];
+    }
+    const { hits } = await (useNuxtApp().$algolia as SearchClient)
+      .initIndex('job_titles')
+      .search<JobTitleHit>(term, { filters: 'country:UK', hitsPerPage: 20 });
+    return hits.flatMap((hit) => {
+      const groupName = hit.group?.replace(/\s*\(.*\)$/, '').trim();
+      return hit.soc && groupName ? [{ id_code: hit.soc, group_name: groupName }] : [];
+    });
+  };
+
   /**
    * The closest groups for a typed title, for the "Change" list: exact synonym matches first, then
    * the groups behind matching job titles, then fuzzy group-name matches. Each source can fail on
@@ -203,17 +217,7 @@ export const useJobDictionary = (): {
       }).then(({ matches }) =>
         (matches ?? []).map((m) => ({ id_code: m.id_code, group_name: m.group_name }))
       ),
-      country === 'UK'
-        ? (useNuxtApp().$algolia as SearchClient)
-            .initIndex('job_titles')
-            .search<JobTitleHit>(term, { filters: 'country:UK', hitsPerPage: 20 })
-            .then(({ hits }) =>
-              hits.flatMap((hit) => {
-                const groupName = hit.group?.replace(/\s*\(.*\)$/, '').trim();
-                return hit.soc && groupName ? [{ id_code: hit.soc, group_name: groupName }] : [];
-              })
-            )
-        : Promise.resolve([]),
+      searchTitleGroups(term),
       searchGroups(term, ROLE_GROUP_LIST_MAX)
     ]);
     const seen = new Map<string, RoleGroupOption>();

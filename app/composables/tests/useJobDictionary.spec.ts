@@ -262,6 +262,21 @@ describe('useJobDictionary', () => {
       ]);
     });
 
+    it('treats a search client that throws at once as one failed source', async () => {
+      mockFetch.mockResolvedValueOnce({
+        matches: [{ id_code: '2134', group_name: 'Programmers' }]
+      });
+      mockInitIndex.mockImplementation((name: string) => {
+        if (name === 'job_titles') {
+          throw new Error('no client');
+        }
+        return { search: vi.fn().mockResolvedValue({ hits: [] }) };
+      });
+      await expect(useJobDictionary().suggestRoleGroups('dev')).resolves.toEqual([
+        { id_code: '2134', group_name: 'Programmers' }
+      ]);
+    });
+
     it('reads no job titles for the US, and tolerates a match-title answer with no matches', async () => {
       mockCurrentCountry.value = 'USA';
       mockFetch.mockResolvedValueOnce({});
