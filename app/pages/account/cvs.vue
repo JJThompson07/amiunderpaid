@@ -134,10 +134,12 @@
                 <ChevronRightIcon
                   class="hidden w-4 h-4 min-[900px]:inline text-slate-400 shrink-0" />
               </button>
-              <!-- mobile: the CV opens in place (CODE_STANDARDS §5 grid rows) -->
+              <!-- mobile: the CV opens in place (CODE_STANDARDS §5 grid rows); a closed one is inert, so
+                   its controls leave the Tab order and the accessibility tree -->
               <div
                 class="grid transition-all duration-300 ease-in-out min-[900px]:hidden"
                 :class="openId === cv.id ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+                :inert="openId !== cv.id"
                 data-testid="saved-cv-accordion">
                 <div class="min-w-0 overflow-hidden">
                   <div class="px-4 pb-4">

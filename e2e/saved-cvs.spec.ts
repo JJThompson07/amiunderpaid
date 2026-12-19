@@ -269,7 +269,12 @@ test.describe('mobile', () => {
     await expect(old.getByTestId('saved-cv-text')).toBeVisible();
 
     const product = page.locator('[data-cv-id="cv-c"]');
+    // a closed CV's controls can't be reached by keyboard
+    await expect(product.getByTestId('saved-cv-accordion')).toHaveAttribute('inert', '');
+    await product.getByTestId('saved-cv-use').focus();
+    await expect(product.getByTestId('saved-cv-use')).not.toBeFocused();
     await product.getByTestId('saved-cv-row').click();
+    await expect(product.getByTestId('saved-cv-accordion')).not.toHaveAttribute('inert');
     await expect(product.getByTestId('saved-cv-row')).toHaveAttribute('aria-expanded', 'true');
     await expect(product.getByTestId('saved-cv-accordion')).toHaveClass(/grid-rows-\[1fr\]/);
     await product.getByTestId('saved-cv-use').click();
