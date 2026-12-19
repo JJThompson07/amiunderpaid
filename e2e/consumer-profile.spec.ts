@@ -627,6 +627,18 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
       location: 'Warwick'
     });
     await expect(form.getByTestId('profile-role-list')).toHaveCount(0);
+
+    // Keep also answers a list that Save opened: it closes, and nothing saves until Save again
+    await title.fill('Head of Platform');
+    await title.press('Escape');
+    await form.getByTestId('profile-save').click();
+    await expect(form.getByTestId('profile-role-list')).toBeVisible();
+    await form.getByTestId('profile-match-keep').click();
+    await expect(form.getByTestId('profile-role-list')).toHaveCount(0);
+    expect(patches()).toHaveLength(2);
+    await form.getByTestId('profile-save').click();
+    await expect.poll(() => patches().length).toBe(3);
+    expect(patches()[2]).toMatchObject({ jobTitle: 'Head of Platform', socCode: '2134' });
   });
 });
 
