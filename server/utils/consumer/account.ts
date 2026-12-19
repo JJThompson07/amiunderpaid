@@ -13,6 +13,7 @@ import { useAdminFirestore } from '../firebase';
 import { API_ACCOUNTS_COLLECTION } from '../api/plans';
 import {
   isValidSocCode,
+  normalizeConsumerJobTitle,
   normalizeConsumerSalary,
   normalizeDisplayName,
   normalizeLocationInput
@@ -178,6 +179,16 @@ type StoredAccount = Omit<ConsumerAccountProfile, 'uid'>;
 
 const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+// Before profile-matched-role, `jobTitle` held the group name and there was no `matchedRole`.
+// Such a doc reads its stored name as both, with nothing rewritten (design 2: production had no
+// consumer accounts when this shipped, so this only covers local and test data).
+const readMatchedRole = (data: Partial<StoredAccount>): string | null => {
+  if (data.matchedRole !== undefined) {
+    return stringOrNull(data.matchedRole);
+  }
+  return stringOrNull(data.socCode) ? stringOrNull(data.jobTitle) : null;
+};
+
 // a 1a profile has none of the 1b fields: they read as empty
 const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => ({
   uid,
@@ -186,6 +197,7 @@ const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountPr
   salary: typeof data.salary === 'number' ? data.salary : null,
   jobTitle: stringOrNull(data.jobTitle),
   socCode: stringOrNull(data.socCode),
+  matchedRole: readMatchedRole(data),
   location: stringOrNull(data.location),
   locationGss: stringOrNull(data.locationGss),
   payDataConsent: data.payDataConsent === true,
@@ -200,6 +212,7 @@ const EMPTY_PROFILE_FIELDS = {
   salary: null,
   jobTitle: null,
   socCode: null,
+  matchedRole: null,
   location: null,
   locationGss: null,
   payDataConsent: false,
@@ -256,14 +269,22 @@ export const createConsumerAccount = async (
 };
 
 const UK_JOB_GROUPS_COLLECTION = 'uk_job_groups';
-const PROFILE_FIELDS = new Set(['displayName', 'salary', 'socCode', 'location', 'payDataConsent']);
+// never `matchedRole`: the server sets it from `uk_job_groups`
+const PROFILE_FIELDS = new Set([
+  'displayName',
+  'salary',
+  'jobTitle',
+  'socCode',
+  'location',
+  'payDataConsent'
+]);
 
 const invalid = (statusMessage: string, reason?: string): Error =>
   createError({ statusCode: 400, statusMessage, ...(reason ? { data: { reason } } : {}) });
 
 /**
- * Check a partial profile update and work out what to store: the SOC code's own title from
- * `uk_job_groups`, and the place's area name and GSS code (never the postcode typed). Throws a
+ * Check a partial profile update and work out what to store: the job title as typed (plain text,
+ * never a lookup key), the SOC code's own title from `uk_job_groups` as the matched role, and the place's area name and GSS code (never the postcode typed). Throws a
  * 400 before anything is written when any field is wrong.
  */
 const resolveProfileUpdate = async (
@@ -296,22 +317,30 @@ const resolveProfileUpdate = async (
     }
     changes.salary = salary;
   }
+  if ('jobTitle' in input) {
+    const jobTitle = input.jobTitle === null ? null : normalizeConsumerJobTitle(input.jobTitle);
+    if (input.jobTitle !== null && jobTitle === null) {
+      throw invalid('Enter your job title.', 'invalid-job-title');
+    }
+    changes.jobTitle = jobTitle;
+  }
   if ('socCode' in input) {
     if (input.socCode === null) {
+      // clears the match only: the typed title stays unless it's cleared too
       changes.socCode = null;
-      changes.jobTitle = null;
+      changes.matchedRole = null;
     } else {
       if (!isValidSocCode(input.socCode)) {
-        throw invalid('Choose a job title from the list.');
+        throw invalid('Choose a matched role.', 'invalid-soc-code');
       }
       const group = await db.collection(UK_JOB_GROUPS_COLLECTION).doc(input.socCode).get();
       const groupName = group.exists ? group.data()?.group_name : undefined;
-      const jobTitle = typeof groupName === 'string' ? groupName.trim() : '';
-      if (!jobTitle) {
-        throw invalid('Choose a job title from the list.');
+      const matchedRole = typeof groupName === 'string' ? groupName.trim() : '';
+      if (!matchedRole) {
+        throw invalid('Choose a matched role.', 'invalid-soc-code');
       }
       changes.socCode = input.socCode;
-      changes.jobTitle = jobTitle;
+      changes.matchedRole = matchedRole;
     }
   }
   if ('location' in input) {
@@ -341,7 +370,7 @@ const resolveProfileUpdate = async (
 };
 
 /**
- * Save a partial profile update (display name, salary, role, location, pay-data consent), or 404
+ * Save a partial profile update (display name, salary, job title, matched role, location, pay-data consent), or 404
  * when the user has no consumer profile, or 400 when any field is wrong (nothing is saved then).
  */
 export const updateConsumerProfile = async (

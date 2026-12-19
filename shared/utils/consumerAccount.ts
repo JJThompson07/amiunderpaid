@@ -7,6 +7,9 @@ export const CONSUMER_DISPLAY_NAME_MAX = 50;
 /** Annual GBP, the same ceiling as the API's benchmark input (server/utils/api/handlers/benchmark.ts). */
 export const CONSUMER_SALARY_MAX = 10_000_000;
 export const CONSUMER_LOCATION_MAX = 100;
+/** The free-text job title (profile-matched-role design 3): long enough for real UK titles. */
+export const CONSUMER_JOB_TITLE_MIN = 2;
+export const CONSUMER_JOB_TITLE_MAX = 100;
 /** A UK SOC 2020 unit group: the doc id in `uk_job_groups`. */
 export const SOC_CODE_PATTERN = /^\d{4}$/;
 
@@ -20,9 +23,14 @@ export type ConsumerAccountProfile = {
   country: ConsumerCountry;
   /** Annual GBP, or null until saved. */
   salary: number | null;
-  /** The SOC unit group's own title (`uk_job_groups.group_name`), set with `socCode`. */
+  /**
+   * The job title as the person wrote it (profile-matched-role). Only ever stored and shown as
+   * plain text: never a lookup key or doc id.
+   */
   jobTitle: string | null;
   socCode: string | null;
+  /** The SOC unit group's own title (`uk_job_groups.group_name`), set by the server with `socCode`. */
+  matchedRole: string | null;
   /** The resolved area's name (never a raw postcode), set with `locationGss`. */
   location: string | null;
   locationGss: string | null;
@@ -45,6 +53,7 @@ export type ConsumerAccountProfile = {
 export type ConsumerProfilePatch = {
   displayName?: string;
   salary?: number | null;
+  jobTitle?: string | null;
   socCode?: string | null;
   location?: string | null;
   payDataConsent?: boolean;
@@ -57,6 +66,8 @@ export type ConsumerProfilePatch = {
 export type ConsumerProfilePrefill = {
   title?: string;
   socCode?: string;
+  /** The group name for `socCode`, shown in the Matched role box before the first save. */
+  matchedRole?: string;
   location?: string;
   salary?: number;
 };
@@ -76,6 +87,24 @@ export const normalizeDisplayName = (value: unknown): string | null => {
   const name = value.trim().replace(/\s+/g, ' ');
   const length = [...name].length;
   return length >= CONSUMER_DISPLAY_NAME_MIN && length <= CONSUMER_DISPLAY_NAME_MAX ? name : null;
+};
+
+/**
+ * A free-text job title ready to store: trimmed, inner runs of spaces collapsed, 2 to 100
+ * characters with at least one letter or digit, casing and punctuation (`C# / .NET`) kept; null
+ * when it isn't one.
+ */
+export const normalizeConsumerJobTitle = (value: unknown): string | null => {
+  if (typeof value !== 'string' || CONTROL.test(value)) {
+    return null;
+  }
+  const title = value.trim().replace(/\s+/g, ' ');
+  const length = [...title].length;
+  return length >= CONSUMER_JOB_TITLE_MIN &&
+    length <= CONSUMER_JOB_TITLE_MAX &&
+    /[\p{L}\p{N}]/u.test(title)
+    ? title
+    : null;
 };
 
 const AUTH_PAGES = /^\/account\/(?:login|signup)(?:[/?#]|$)/;
@@ -116,9 +145,10 @@ export const normalizeLocationInput = (value: unknown): string | null => {
   return text.length > 0 && text.length <= CONSUMER_LOCATION_MAX ? text : null;
 };
 
-/** Salary, role and location all saved: what /account's onboarding card asks for. */
+/** Salary, job title, matched role and location all saved: what /account's onboarding asks for. */
 export const isConsumerProfileComplete = (profile: ConsumerAccountProfile | null): boolean =>
   typeof profile?.salary === 'number' &&
-  Boolean(profile.socCode) &&
   Boolean(profile.jobTitle) &&
+  Boolean(profile.socCode) &&
+  Boolean(profile.matchedRole) &&
   Boolean(profile.location);

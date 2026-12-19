@@ -2,10 +2,12 @@
 import {
   CONSUMER_DISPLAY_NAME_MAX,
   CONSUMER_DISPLAY_NAME_MIN,
+  CONSUMER_JOB_TITLE_MAX,
   CONSUMER_LOCATION_MAX,
   CONSUMER_SALARY_MAX,
   isConsumerProfileComplete,
   isValidSocCode,
+  normalizeConsumerJobTitle,
   normalizeConsumerSalary,
   normalizeDisplayName,
   normalizeLocationInput,
@@ -139,14 +141,53 @@ describe('normalizeLocationInput', () => {
   });
 });
 
+describe('normalizeConsumerJobTitle', () => {
+  it('trims and collapses inner spaces, keeping casing and punctuation', () => {
+    expect(normalizeConsumerJobTitle('  Senior   Platform\u00a0Engineer ')).toBe(
+      'Senior Platform Engineer'
+    );
+    expect(normalizeConsumerJobTitle('C# / .NET Developer (R&D)')).toBe(
+      'C# / .NET Developer (R&D)'
+    );
+    expect(normalizeConsumerJobTitle('工程师')).toBe('工程师');
+  });
+
+  it('counts code points, from 2 up to the cap', () => {
+    expect(normalizeConsumerJobTitle('QA')).toBe('QA');
+    expect(normalizeConsumerJobTitle('🚀1')).toBe('🚀1');
+    expect(normalizeConsumerJobTitle('a'.repeat(CONSUMER_JOB_TITLE_MAX))).toHaveLength(
+      CONSUMER_JOB_TITLE_MAX
+    );
+    expect(normalizeConsumerJobTitle('a'.repeat(CONSUMER_JOB_TITLE_MAX + 1))).toBeNull();
+  });
+
+  it.each([
+    '',
+    '  ',
+    'A',
+    ' A ',
+    '---',
+    '!?',
+    'Dev\nOps',
+    'Dev\tOps',
+    'Dev\u0085',
+    42,
+    null,
+    undefined
+  ])('refuses %j', (value) => {
+    expect(normalizeConsumerJobTitle(value)).toBeNull();
+  });
+});
+
 describe('isConsumerProfileComplete', () => {
   const complete: ConsumerAccountProfile = {
     uid: 'u1',
     displayName: 'Alex',
     country: 'uk',
     salary: 45_000,
-    jobTitle: 'Programmers and software development professionals',
+    jobTitle: 'Senior Platform Engineer',
     socCode: '2134',
+    matchedRole: 'Programmers and software development professionals',
     location: 'Warwick',
     locationGss: 'E07000222',
     payDataConsent: false,
@@ -161,7 +202,7 @@ describe('isConsumerProfileComplete', () => {
     expect(isConsumerProfileComplete(complete)).toBe(true);
   });
 
-  it.each(['salary', 'socCode', 'jobTitle', 'location'] as const)(
+  it.each(['salary', 'socCode', 'jobTitle', 'matchedRole', 'location'] as const)(
     'is false while %s is missing',
     (field) => {
       expect(isConsumerProfileComplete({ ...complete, [field]: null })).toBe(false);

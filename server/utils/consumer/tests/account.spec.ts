@@ -50,6 +50,7 @@ const EMPTY = {
   salary: null,
   jobTitle: null,
   socCode: null,
+  matchedRole: null,
   location: null,
   locationGss: null,
   payDataConsent: false,
@@ -319,13 +320,14 @@ describe('consumer_accounts', () => {
     expect((await getConsumerAccount('u1', { db }))?.displayName).toBeNull();
   });
 
-  it('reads a saved 1b profile as it was stored', async () => {
+  it('reads a saved profile as it was stored', async () => {
     const saved = {
       displayName: 'Alex',
       country: 'uk',
       salary: 45_000,
-      jobTitle: 'Programmers',
+      jobTitle: 'Senior Platform Engineer',
       socCode: '2134',
+      matchedRole: 'Programmers',
       location: 'Warwick',
       locationGss: 'E07000222',
       payDataConsent: true,
@@ -339,6 +341,34 @@ describe('consumer_accounts', () => {
       ...saved,
       freeCvReadUsedAt: null,
       freeCvReadDepth: null
+    });
+  });
+
+  it('reads a 1b profile with no matchedRole as its stored group name, writing nothing', async () => {
+    const legacy = {
+      displayName: 'Alex',
+      country: 'uk',
+      salary: 45_000,
+      jobTitle: 'Programmers',
+      socCode: '2134',
+      location: 'Warwick',
+      locationGss: 'E07000222',
+      createdAt: AT,
+      updatedAt: AT
+    };
+    const fake = multiDb({ consumer_accounts: { u1: legacy } });
+    await expect(getConsumerAccount('u1', { db: fake.db })).resolves.toMatchObject({
+      jobTitle: 'Programmers',
+      matchedRole: 'Programmers'
+    });
+    expect(fake.writes).toBe(0);
+  });
+
+  it('reads no matched role for a 1b profile with a title but no SOC code', async () => {
+    const { db } = fakeDb({ u1: { displayName: 'Alex', jobTitle: 'Programmers' } });
+    await expect(getConsumerAccount('u1', { db })).resolves.toMatchObject({
+      jobTitle: 'Programmers',
+      matchedRole: null
     });
   });
 
@@ -436,6 +466,7 @@ const multiDb = (
 const STORED = { displayName: 'Alex', country: 'uk', ...EMPTY, createdAt: AT, updatedAt: AT };
 const GROUPS = {
   '2134': { group_name: ' Programmers and software development professionals ' },
+  '2135': { group_name: 'IT business analysts' },
   '9999': { group_name: '' }
 };
 
@@ -445,26 +476,64 @@ describe('updateConsumerProfile', () => {
   const setup = (account: Record<string, unknown> = STORED): ReturnType<typeof multiDb> =>
     multiDb({ consumer_accounts: { u1: { ...account } }, uk_job_groups: GROUPS });
 
-  it('saves salary, the SOC group’s own title and the resolved area', async () => {
+  it('saves salary, the typed title, the SOC group’s own title as the matched role and the area', async () => {
     const fake = setup();
     const profile = await updateConsumerProfile(
       'u1',
-      { salary: 45_000.4, socCode: '2134', location: '  cv34 ' },
+      {
+        salary: 45_000.4,
+        jobTitle: '  Senior   Platform Engineer ',
+        socCode: '2134',
+        location: '  cv34 '
+      },
       { db: fake.db, now: LATER }
     );
     expect(profile).toMatchObject({
       salary: 45_000,
+      jobTitle: 'Senior Platform Engineer',
       socCode: '2134',
-      jobTitle: 'Programmers and software development professionals',
+      matchedRole: 'Programmers and software development professionals',
       location: 'Warwick',
       locationGss: 'E07000222',
       updatedAt: LATER_AT
     });
     expect(fake.store.consumer_accounts?.u1).toMatchObject({
       salary: 45_000,
+      jobTitle: 'Senior Platform Engineer',
+      matchedRole: 'Programmers and software development professionals',
       location: 'Warwick',
       updatedAt: LATER_AT
     });
+  });
+
+  it('changes the title alone, keeping the match', async () => {
+    const fake = setup({ ...STORED, jobTitle: 'Dev', socCode: '2134', matchedRole: 'Programmers' });
+    const profile = await updateConsumerProfile(
+      'u1',
+      { jobTitle: 'Lead Developer' },
+      { db: fake.db }
+    );
+    expect(profile).toMatchObject({
+      jobTitle: 'Lead Developer',
+      socCode: '2134',
+      matchedRole: 'Programmers'
+    });
+  });
+
+  it('changes the match alone, keeping the typed title', async () => {
+    const fake = setup({ ...STORED, jobTitle: 'Dev', socCode: '2134', matchedRole: 'Programmers' });
+    const profile = await updateConsumerProfile('u1', { socCode: '2135' }, { db: fake.db });
+    expect(profile).toMatchObject({
+      jobTitle: 'Dev',
+      socCode: '2135',
+      matchedRole: 'IT business analysts'
+    });
+  });
+
+  it('clears the match without wiping the typed title', async () => {
+    const fake = setup({ ...STORED, jobTitle: 'Dev', socCode: '2134', matchedRole: 'Programmers' });
+    const profile = await updateConsumerProfile('u1', { socCode: null }, { db: fake.db });
+    expect(profile).toMatchObject({ jobTitle: 'Dev', socCode: null, matchedRole: null });
   });
 
   it('saves a new display name', async () => {
@@ -481,20 +550,22 @@ describe('updateConsumerProfile', () => {
     const fake = setup({
       ...STORED,
       salary: 45_000,
+      jobTitle: 'Dev',
       socCode: '2134',
-      jobTitle: 'Programmers',
+      matchedRole: 'Programmers',
       location: 'Warwick',
       locationGss: 'E07000222'
     });
     const profile = await updateConsumerProfile(
       'u1',
-      { salary: null, socCode: null, location: null },
+      { salary: null, jobTitle: null, socCode: null, location: null },
       { db: fake.db }
     );
     expect(profile).toMatchObject({
       salary: null,
-      socCode: null,
       jobTitle: null,
+      socCode: null,
+      matchedRole: null,
       location: null,
       locationGss: null
     });
@@ -541,6 +612,12 @@ describe('updateConsumerProfile', () => {
     ['a malformed SOC code', { socCode: '21' }],
     ['an unknown SOC code', { socCode: '1234' }],
     ['a SOC group with no title', { socCode: '9999' }],
+    ['a one-letter job title', { jobTitle: 'A' }],
+    ['a punctuation-only job title', { jobTitle: '---' }],
+    ['a job title with a control character', { jobTitle: 'Dev\nOps' }],
+    ['a job title over 100 characters', { jobTitle: 'a'.repeat(101) }],
+    ['a job title that is not text', { jobTitle: 42 }],
+    ['a matched role from the client', { matchedRole: 'Chief executives' }],
     ['a place outside the UK', { location: 'Atlantis' }],
     ['an empty place', { location: '  ' }],
     ['a consent that is not a boolean', { payDataConsent: 'yes' }]
@@ -550,6 +627,17 @@ describe('updateConsumerProfile', () => {
       statusCode: 400
     });
     expect(fake.writes).toBe(0);
+  });
+
+  it.each([
+    ['a bad job title', { jobTitle: '!' }, 'invalid-job-title'],
+    ['a malformed SOC code', { socCode: '21' }, 'invalid-soc-code'],
+    ['an unknown SOC code', { socCode: '1234' }, 'invalid-soc-code']
+  ])('tags %s so the page can say so', async (_label, body, reason) => {
+    const fake = setup();
+    await expect(updateConsumerProfile('u1', body, { db: fake.db })).rejects.toMatchObject({
+      data: { reason }
+    });
   });
 
   it('tags an unknown place so the page can say so', async () => {
