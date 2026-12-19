@@ -629,6 +629,9 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     await expect(form.getByTestId('profile-role-list')).toHaveCount(0);
 
     // Keep also answers a list that Save opened: it closes, and nothing saves until Save again
+    // (wait for the last save to finish: the form is busy, and puts back the saved title, until then)
+    await expect(form.getByTestId('profile-save')).toBeEnabled();
+    await expect(title).toHaveValue('Principal Platform Engineer');
     await title.fill('Head of Platform');
     await title.press('Escape');
     await form.getByTestId('profile-save').click();
