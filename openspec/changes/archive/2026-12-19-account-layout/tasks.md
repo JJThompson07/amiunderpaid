@@ -63,8 +63,8 @@
 
 ## 8. Final Verification Gate
 
-- [ ] 8.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage`, `pnpm test:e2e`, `pnpm test:rules`) and confirm exit code `0` with ≥80% per-file coverage across all included files.
-- [ ] 8.2 Run `agy-pr-review -p -b main` (after checking `command -v agy-pr-review`), resolve any real findings as separate commits, and re-run `pnpm test:verify`.
+- [x] 8.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage`, `pnpm test:e2e`, `pnpm test:rules`) and confirm exit code `0` with ≥80% per-file coverage across all included files.
+- [x] 8.2 Run `agy-pr-review -p -b main` (after checking `command -v agy-pr-review`), resolve any real findings as separate commits, and re-run `pnpm test:verify`.
 
 ## Workflow follow-up
 
