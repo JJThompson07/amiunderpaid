@@ -273,11 +273,21 @@ const navClass = (id: SectionId): string => {
     : 'bg-primary-600 text-white shadow-md';
 };
 
-onMounted(async () => {
-  const hash = route.hash.slice(1);
-  if (['account', 'profile', 'privacy', 'danger'].includes(hash)) {
+const SECTION_IDS: readonly string[] = ['account', 'profile', 'privacy', 'danger'];
+// The menu links are plain #anchors, which the router doesn't track, so follow the browser's
+// own hashchange: it fires for a click and for Back and Forward alike
+const syncSection = (): void => {
+  const hash = window.location.hash.slice(1);
+  if (SECTION_IDS.includes(hash)) {
     activeSection.value = hash as SectionId;
   }
+};
+onBeforeUnmount(() => window.removeEventListener('hashchange', syncSection));
+
+onMounted(async () => {
+  syncSection();
+  window.addEventListener('hashchange', syncSection);
+  const hash = route.hash.slice(1);
   const hadProfile = profile.value !== null;
   try {
     name.value = (profile.value ?? (await loadProfile())).displayName ?? '';

@@ -487,6 +487,19 @@ test.describe('the account pages at desktop and mobile widths', () => {
     await expect(
       page.getByTestId('settings-nav').getByRole('link', { name: 'Privacy and data' })
     ).toHaveAttribute('aria-current', 'true');
+    // Back after picking another section moves the highlight back with the hash
+    const nav = page.getByTestId('settings-nav');
+    await nav.getByRole('link', { name: 'Profile' }).click();
+    await expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    await page.goBack();
+    await expect(page).toHaveURL(/#privacy$/);
+    await expect(nav.getByRole('link', { name: 'Privacy and data' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
   });
 
   test('the account tint stays on the account pages', async ({ page }) => {
