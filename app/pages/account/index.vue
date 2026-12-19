@@ -166,7 +166,7 @@
                 {{ $t('account.consumer.home.cv-title') }}
               </h2>
               <span
-                v-if="cvsLoaded && cvs.length && !cvsError"
+                v-if="cvsReady && cvs.length"
                 class="text-xs font-bold text-slate-400"
                 data-testid="cv-card-count">
                 {{ $t('account.consumer.home.cv-count', { count: cvs.length, max: CV_MAX_SAVED }) }}
@@ -230,12 +230,14 @@
               </li>
             </ul>
             <p
-              v-if="isAtLimit"
+              v-if="cvsReady && isAtLimit"
               class="mt-4 text-xs font-semibold text-amber-800"
               data-testid="cv-card-limit">
               {{ $t('account.consumer.home.cv-limit', { max: CV_MAX_SAVED }) }}
             </p>
-            <div class="flex flex-wrap gap-2 pt-5 mt-auto">
+            <!-- once the list is in: never an upload offered at the limit, nor stale buttons
+                 beside a failed load -->
+            <div v-if="cvsReady" class="flex flex-wrap gap-2 pt-5 mt-auto">
               <NuxtLink
                 v-if="cvs.length"
                 to="/account/cvs"
@@ -316,6 +318,7 @@ const user = useCurrentUser();
 const { errorMessage, loadProfile, profile, signOut } = useConsumerAccount();
 const { cvs, isAtLimit, loaded: cvsLoaded, loadCvs } = useSavedCvs();
 const cvsError = ref(false);
+const cvsReady = computed(() => cvsLoaded.value && !cvsError.value);
 // the CV in use first, then the newest, three at most
 const shownCvs = computed(() =>
   [...cvs.value].sort((a, b) => Number(b.inUse) - Number(a.inUse)).slice(0, 3)
