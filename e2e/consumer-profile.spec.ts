@@ -474,6 +474,21 @@ test.describe('the account pages at desktop and mobile widths', () => {
     expect(nav.y + nav.height).toBeLessThanOrEqual(first!.y);
   });
 
+  test('a fresh load of a settings section link scrolls to it once the profile loads', async ({
+    page
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockAll(page, { existing: COMPLETE });
+    await signIn(page);
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+    // a full load, so the Privacy card mounts only after the profile is fetched
+    await page.goto('/account/settings#privacy');
+    await expect(page.locator('#privacy')).toBeInViewport();
+    await expect(
+      page.getByTestId('settings-nav').getByRole('link', { name: 'Privacy and data' })
+    ).toHaveAttribute('aria-current', 'true');
+  });
+
   test('the account tint stays on the account pages', async ({ page }) => {
     await mockAll(page);
     await page.goto('/');
