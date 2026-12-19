@@ -111,7 +111,8 @@ export const buildConsumerSalaryRoute = ({
   if (!title) {
     return null;
   }
-  const area = location?.trim();
+  // a location of only punctuation slugs to '', which would leave a trailing slash
+  const areaSlug = location ? slugify(location) : '';
   const base = `/salary/${slugify(title)}/${country.toLowerCase()}`;
   const query: Record<string, string> = { q: title };
   if (socCode) {
@@ -120,5 +121,5 @@ export const buildConsumerSalaryRoute = ({
   if (salary && salary > 0) {
     query.compare = String(salary);
   }
-  return { path: area ? `${base}/${slugify(area)}` : base, query };
+  return { path: areaSlug ? `${base}/${areaSlug}` : base, query };
 };

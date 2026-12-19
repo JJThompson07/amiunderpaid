@@ -80,6 +80,9 @@ describe('utility', () => {
       expect(buildConsumerSalaryRoute({ ...profile, location: '  ' })?.path).toBe(
         '/salary/programmers-and-software-development-professionals/uk'
       );
+      expect(buildConsumerSalaryRoute({ ...profile, location: '!?' })?.path).toBe(
+        '/salary/programmers-and-software-development-professionals/uk'
+      );
       expect(buildConsumerSalaryRoute({ ...profile, location: null })?.path).toBe(
         '/salary/programmers-and-software-development-professionals/uk'
       );
