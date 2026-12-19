@@ -1,5 +1,5 @@
 <template>
-  <section class="max-w-2xl px-4 py-16 mx-auto space-y-6">
+  <AccountPageShell>
     <AmILoader v-if="loading" />
     <p
       v-else-if="error"
@@ -10,27 +10,30 @@
     <AccountVerifyEmail
       v-if="!loading && profile && user && !user.emailVerified && !verified"
       @verified="verified = true" />
-    <div
-      v-if="!loading && !error && profile"
-      class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
-      data-testid="cv-page">
-      <NuxtLink
-        to="/account"
-        class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
-        <ArrowLeftIcon class="w-4 h-4" />
-        {{ $t('account.consumer.settings.back') }}
-      </NuxtLink>
-      <h1 class="mt-3 text-2xl font-black text-slate-900">{{ $t('account.cv.title') }}</h1>
-      <p class="mt-1 mb-6 text-sm text-slate-500">{{ $t('account.cv.intro') }}</p>
-      <AccountCvUpload
-        :initial-pay-data-consent="profile.payDataConsent"
-        :email-verified="user?.emailVerified === true || verified"
-        :free-cv-read-used="profile.freeCvReadUsedAt !== null"
-        :display-name="profile.displayName ?? ''"
-        @pay-data-consent-saved="(value) => profile && (profile.payDataConsent = value)"
-        @free-cv-read-used="markFreeReadUsed" />
+    <div v-if="!loading && !error && profile" class="space-y-6" data-testid="cv-page">
+      <div>
+        <NuxtLink
+          to="/account"
+          class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
+          <ArrowLeftIcon class="w-4 h-4" />
+          {{ $t('account.consumer.settings.back') }}
+        </NuxtLink>
+        <h1 class="mt-3 text-2xl font-black md:text-3xl text-slate-900">
+          {{ $t('account.cv.title') }}
+        </h1>
+        <p class="mt-1 text-sm text-slate-500">{{ $t('account.cv.intro') }}</p>
+      </div>
+      <div class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200">
+        <AccountCvUpload
+          :initial-pay-data-consent="profile.payDataConsent"
+          :email-verified="user?.emailVerified === true || verified"
+          :free-cv-read-used="profile.freeCvReadUsedAt !== null"
+          :display-name="profile.displayName ?? ''"
+          @pay-data-consent-saved="(value) => profile && (profile.payDataConsent = value)"
+          @free-cv-read-used="markFreeReadUsed" />
+      </div>
     </div>
-  </section>
+  </AccountPageShell>
 </template>
 
 <script setup lang="ts">

@@ -48,7 +48,7 @@
     <LazyAmINavBar v-if="openMenu && isCompact" :is-mobile="true" @close="openMenu = false" />
 
     <!-- Main Content -->
-    <div class="flex-1">
+    <div class="flex flex-col flex-1">
       <slot />
     </div>
 
