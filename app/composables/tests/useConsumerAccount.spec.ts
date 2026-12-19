@@ -344,6 +344,14 @@ describe('useConsumerAccount', () => {
         't:account.profile.errors.location'
       ],
       [
+        { statusCode: 400, data: { data: { reason: 'invalid-job-title' } } },
+        't:account.profile.errors.job-title'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-soc-code' } } },
+        't:account.profile.errors.matched-role'
+      ],
+      [
         { statusCode: 400, data: { data: { reason: 'other' } } },
         't:account.consumer.errors.invalid'
       ],

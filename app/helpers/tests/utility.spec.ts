@@ -61,6 +61,7 @@ describe('utility', () => {
     const profile = {
       jobTitle: 'Programmers and software development professionals',
       socCode: '2134',
+      matchedRole: 'Programmers and software development professionals',
       location: 'Leeds',
       salary: 58000,
       country: 'UK'
@@ -96,10 +97,44 @@ describe('utility', () => {
       expect(buildConsumerSalaryRoute({ ...profile, salary: 0 })?.query.compare).toBeUndefined();
     });
 
-    it('returns null without a job title', () => {
-      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: null })).toBeNull();
-      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '   ' })).toBeNull();
-      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '!?' })).toBeNull();
+    it('uses the typed title, not the matched role, for the page and the search', () => {
+      expect(
+        buildConsumerSalaryRoute({ ...profile, jobTitle: 'Senior Platform Engineer' })
+      ).toEqual({
+        path: '/salary/senior-platform-engineer/uk/leeds',
+        query: { q: 'Senior Platform Engineer', gov_id: '2134', compare: '58000' }
+      });
+    });
+
+    it('falls back to the matched role when the typed title cannot be slugged', () => {
+      for (const jobTitle of [null, '   ', '!?', '工程师']) {
+        expect(buildConsumerSalaryRoute({ ...profile, jobTitle })).toEqual({
+          path: '/salary/programmers-and-software-development-professionals/uk/leeds',
+          query: {
+            q: 'Programmers and software development professionals',
+            gov_id: '2134',
+            compare: '58000'
+          }
+        });
+      }
+    });
+
+    it('returns null with neither a usable title nor a matched role', () => {
+      expect(
+        buildConsumerSalaryRoute({ ...profile, jobTitle: null, matchedRole: null })
+      ).toBeNull();
+      expect(
+        buildConsumerSalaryRoute({ ...profile, jobTitle: '!?', matchedRole: '工程' })
+      ).toBeNull();
+      expect(
+        buildConsumerSalaryRoute({
+          jobTitle: '   ',
+          socCode: '2134',
+          location: 'Leeds',
+          salary: 58000,
+          country: 'UK'
+        })
+      ).toBeNull();
     });
   });
 });

@@ -13,6 +13,14 @@ type MasterMatch = {
   group_name: string;
 };
 
+/** A SOC unit group someone can pick as their matched role (profile-matched-role). */
+export type RoleGroupOption = { id_code: string; group_name: string };
+
+type JobTitleHit = { soc?: string; group?: string };
+
+/** The profile's "Change" list shows at most this many closest groups. */
+export const ROLE_GROUP_LIST_MAX = 8;
+
 // 1. Define your excellent string literal types
 export type UseJobDictionaryType = 'exact' | 'ambiguous' | 'unmapped' | 'error';
 
@@ -46,6 +54,8 @@ export type JobDictionaryResult =
 
 export const useJobDictionary = (): {
   resolveJobId: (searchTerm: string) => Promise<JobDictionaryResult>;
+  searchJobGroups: (query: string) => Promise<RoleGroupOption[]>;
+  suggestRoleGroups: (searchTerm: string) => Promise<RoleGroupOption[]>;
 } => {
   const { currentCountry } = useRegion();
 
@@ -148,5 +158,74 @@ export const useJobDictionary = (): {
     }
   };
 
-  return { resolveJobId };
+  const groupsIndex = (): ReturnType<SearchClient['initIndex']> => {
+    const { $algolia } = useNuxtApp();
+    const indexName = currentCountry.value === 'USA' ? 'usa_job_groups' : 'uk_job_groups';
+    return ($algolia as SearchClient).initIndex(indexName);
+  };
+
+  const searchGroups = async (query: string, hitsPerPage: number): Promise<RoleGroupOption[]> => {
+    const { hits } = await groupsIndex().search<JobGroupHit>(query, {
+      removeWordsIfNoResults: 'allOptional',
+      hitsPerPage
+    });
+    // the groups index names the code gov_id, as resolveJobId reads it
+    return hits.map((hit) => ({ id_code: hit.gov_id, group_name: hit.group_name }));
+  };
+
+  /** Any SOC group by name, for the "Change" list's search box (the query Modal/Ambiguity runs). */
+  const searchJobGroups = async (query: string): Promise<RoleGroupOption[]> => {
+    const term = query.trim();
+    if (term.length < 2) {
+      return [];
+    }
+    try {
+      return await searchGroups(term, 10);
+    } catch {
+      return [];
+    }
+  };
+
+  /**
+   * The closest groups for a typed title, for the "Change" list: exact synonym matches first, then
+   * the groups behind matching job titles, then fuzzy group-name matches. Each source can fail on
+   * its own (a 429, or Algolia down) without emptying the list.
+   */
+  const suggestRoleGroups = async (searchTerm: string): Promise<RoleGroupOption[]> => {
+    const term = searchTerm.trim();
+    if (term.length < 2) {
+      return [];
+    }
+    const country = currentCountry.value;
+    const [exact, titles, groups] = await Promise.allSettled([
+      $fetch<{ matches: MasterMatch[] }>('/api/engine/match-title', {
+        query: { title: term.toLowerCase(), country }
+      }).then(({ matches }) =>
+        (matches ?? []).map((m) => ({ id_code: m.id_code, group_name: m.group_name }))
+      ),
+      country === 'UK'
+        ? (useNuxtApp().$algolia as SearchClient)
+            .initIndex('job_titles')
+            .search<JobTitleHit>(term, { filters: 'country:UK', hitsPerPage: 20 })
+            .then(({ hits }) =>
+              hits.flatMap((hit) => {
+                const groupName = hit.group?.replace(/\s*\(.*\)$/, '').trim();
+                return hit.soc && groupName ? [{ id_code: hit.soc, group_name: groupName }] : [];
+              })
+            )
+        : Promise.resolve([]),
+      searchGroups(term, ROLE_GROUP_LIST_MAX)
+    ]);
+    const seen = new Map<string, RoleGroupOption>();
+    for (const result of [exact, titles, groups]) {
+      for (const option of result.status === 'fulfilled' ? result.value : []) {
+        if (option.id_code && !seen.has(option.id_code)) {
+          seen.set(option.id_code, option);
+        }
+      }
+    }
+    return [...seen.values()].slice(0, ROLE_GROUP_LIST_MAX);
+  };
+
+  return { resolveJobId, searchJobGroups, suggestRoleGroups };
 };
