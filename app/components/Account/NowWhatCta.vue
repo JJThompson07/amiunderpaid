@@ -41,9 +41,12 @@ import { useCurrentUser } from 'vuefire';
 // "Now what?" on a UK result page (openspec consumer-profile). The page mounts it inside
 // <ClientOnly>. The search is carried to onboarding in memory, never in the URL, so the
 // visitor's salary stays out of links, history and analytics (CODE_STANDARDS §9.8).
+// `title` is what the visitor searched (kept as their job title); `matchedRole` is the SOC group
+// it resolved to, shown in the Matched role box (openspec profile-matched-role).
 const props = defineProps<{
   title: string;
   socCode?: string;
+  matchedRole?: string;
   location?: string;
   salary?: number;
 }>();
@@ -55,6 +58,7 @@ const carry = (): void => {
   setProfilePrefill({
     title: props.title,
     ...(props.socCode ? { socCode: props.socCode } : {}),
+    ...(props.socCode && props.matchedRole ? { matchedRole: props.matchedRole } : {}),
     ...(props.location ? { location: props.location } : {}),
     ...(props.salary && props.salary > 0 ? { salary: props.salary } : {})
   });

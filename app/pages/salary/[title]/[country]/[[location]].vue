@@ -183,8 +183,9 @@
         <ClientOnly>
           <AccountNowWhatCta
             v-if="showNowWhatCta"
-            :title="isGenericFallback ? displayTitle : matchedTitle || displayTitle"
+            :title="searchTitle || displayTitle"
             :soc-code="isGenericFallback ? undefined : matchedIdCode"
+            :matched-role="isGenericFallback ? undefined : matchedTitle || undefined"
             :location="location"
             :salary="userSalary" />
         </ClientOnly>
