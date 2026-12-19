@@ -86,9 +86,9 @@ describe('utility', () => {
     });
 
     it('drops gov_id and compare when there is no SOC code or salary', () => {
-      expect(
-        buildConsumerSalaryRoute({ ...profile, socCode: null, salary: null })?.query
-      ).toEqual({ q: 'Programmers and software development professionals' });
+      expect(buildConsumerSalaryRoute({ ...profile, socCode: null, salary: null })?.query).toEqual({
+        q: 'Programmers and software development professionals'
+      });
       expect(buildConsumerSalaryRoute({ ...profile, salary: 0 })?.query.compare).toBeUndefined();
     });
 
