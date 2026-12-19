@@ -142,7 +142,10 @@
         <p v-if="pendingSaveAfterPick" class="px-2 text-xs font-semibold text-primary-800">
           {{ $t('account.profile.matched-role.pick-prompt') }}
         </p>
-        <p v-if="listLoading" class="px-2 py-1 text-xs text-slate-500">
+        <p
+          v-if="listLoading || searchLoading"
+          class="px-2 py-1 text-xs text-slate-500"
+          data-testid="profile-role-loading">
           {{ $t('account.profile.matched-role.loading') }}
         </p>
         <ul v-else-if="listRows.length" class="space-y-1">
@@ -346,6 +349,8 @@ const listTitle = ref('');
 const listLoading = ref(false);
 const roleSearch = ref('');
 const searchResults = ref<RoleGroupOption[]>([]);
+// true from the keystroke until that text's results land, so "no results" never flashes first
+const searchLoading = ref(false);
 const searching = computed(() => roleSearch.value.trim().length >= 2);
 
 // the current match first, marked, then the rest without it
@@ -394,6 +399,7 @@ const openList = async (pendingSave: boolean, options?: RoleGroupOption[]): Prom
   suggestionsOpen.value = false;
   roleSearch.value = '';
   searchResults.value = [];
+  searchLoading.value = false;
   listTitle.value = normalizeConsumerJobTitle(title.value) ?? '';
   if (options) {
     listOptions.value = options;
@@ -417,11 +423,16 @@ const runRoleSearch = useDebounceFn(async (query: string) => {
   // a slower, older search mustn't replace a newer one
   if (query === roleSearch.value) {
     searchResults.value = results;
+    searchLoading.value = false;
   }
 }, 300);
 
 const onRoleSearch = (): void => {
-  void runRoleSearch(roleSearch.value);
+  searchResults.value = [];
+  searchLoading.value = roleSearch.value.trim().length >= 2;
+  if (searchLoading.value) {
+    void runRoleSearch(roleSearch.value);
+  }
 };
 
 /**
