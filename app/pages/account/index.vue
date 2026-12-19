@@ -157,16 +157,94 @@
           <div
             class="flex flex-col p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:col-span-2"
             data-testid="cv-card">
-            <h2 class="flex items-center gap-3 text-xl font-black text-slate-900">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="flex items-center gap-3 text-xl font-black text-slate-900">
+                <span
+                  class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">
+                  <FileTextIcon class="w-5 h-5" />
+                </span>
+                {{ $t('account.consumer.home.cv-title') }}
+              </h2>
               <span
-                class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">
-                <FileTextIcon class="w-5 h-5" />
+                v-if="cvsLoaded && cvs.length"
+                class="text-xs font-bold text-slate-400"
+                data-testid="cv-card-count">
+                {{ $t('account.consumer.home.cv-count', { count: cvs.length, max: CV_MAX_SAVED }) }}
               </span>
-              {{ $t('account.consumer.home.cv-title') }}
-            </h2>
-            <p class="mt-3 text-sm text-slate-500">{{ $t('account.consumer.home.cv-body') }}</p>
-            <div class="pt-5 mt-auto">
+            </div>
+            <!-- loaded on its own: a failure here never hides the profile (openspec saved-cvs) -->
+            <div v-if="cvsError" class="mt-3 space-y-2" data-testid="cv-card-error">
+              <p class="text-sm font-semibold text-red-600">
+                {{ $t('account.consumer.home.cv-load-error') }}
+              </p>
+              <button
+                type="button"
+                class="text-sm font-bold underline text-primary-700 hover:text-primary-800"
+                data-testid="cv-card-retry"
+                @click="loadSavedCvs">
+                {{ $t('account.consumer.home.cv-retry') }}
+              </button>
+            </div>
+            <AmILoader v-else-if="!cvsLoaded" />
+            <p v-else-if="!cvs.length" class="mt-3 text-sm text-slate-500">
+              {{ $t('account.consumer.home.cv-body') }}
+            </p>
+            <ul v-else class="mt-5 space-y-2" data-testid="cv-card-list">
+              <li v-for="cv in shownCvs" :key="cv.id">
+                <NuxtLink
+                  :to="{ path: '/account/cvs', query: { cv: cv.id } }"
+                  class="flex items-center gap-3 p-3 rounded-xl"
+                  :class="
+                    cv.inUse
+                      ? 'border-2 border-primary-500 bg-primary-50 hover:bg-primary-100'
+                      : 'border border-slate-200 hover:bg-slate-50'
+                  "
+                  data-testid="cv-card-item">
+                  <FileTextIcon
+                    class="w-5 h-5 shrink-0"
+                    :class="cv.inUse ? 'text-primary-700' : 'text-slate-400'" />
+                  <span class="flex-1 min-w-0">
+                    <span class="block text-sm font-bold truncate text-slate-900">
+                      {{ cv.name }}
+                    </span>
+                    <span class="block text-xs text-slate-500">
+                      {{
+                        $t('account.consumer.home.cv-saved-on', {
+                          date: formatShortDate(cv.createdAt, locale)
+                        })
+                      }}
+                    </span>
+                  </span>
+                  <span
+                    v-if="cv.inUse"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold text-white rounded-full bg-primary-600 shrink-0"
+                    data-testid="cv-card-in-use">
+                    <StarIcon class="w-3 h-3" />
+                    {{ $t('account.consumer.home.cv-in-use') }}
+                  </span>
+                  <ChevronRightIcon v-else class="w-4 h-4 text-slate-400 shrink-0" />
+                </NuxtLink>
+              </li>
+              <li v-if="cvs.length > shownCvs.length" class="text-xs font-bold text-slate-400">
+                {{ $t('account.consumer.home.cv-more', { count: cvs.length - shownCvs.length }) }}
+              </li>
+            </ul>
+            <p
+              v-if="isAtLimit"
+              class="mt-4 text-xs font-semibold text-amber-800"
+              data-testid="cv-card-limit">
+              {{ $t('account.consumer.home.cv-limit', { max: CV_MAX_SAVED }) }}
+            </p>
+            <div class="flex flex-wrap gap-2 pt-5 mt-auto">
               <NuxtLink
+                v-if="cvs.length"
+                to="/account/cvs"
+                class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 bg-primary-50 hover:bg-primary-100"
+                data-testid="cv-card-manage">
+                {{ $t('account.consumer.home.cv-manage') }}
+              </NuxtLink>
+              <NuxtLink
+                v-if="!isAtLimit"
                 to="/account/cv"
                 class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
                 data-testid="cv-card-link">
@@ -214,25 +292,34 @@
 import {
   BanknoteIcon,
   BriefcaseIcon,
+  ChevronRightIcon,
   FileTextIcon,
   LogOutIcon,
   MapPinIcon,
   PencilIcon,
   SettingsIcon,
   ShieldCheckIcon,
+  StarIcon,
   UploadIcon,
   UserIcon
 } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
 import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
-import { buildConsumerSalaryRoute } from '~/helpers/utility';
+import { buildConsumerSalaryRoute, formatShortDate } from '~/helpers/utility';
+import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.consumer.meta.account'), robots: 'noindex, nofollow' });
 
 const user = useCurrentUser();
 const { errorMessage, loadProfile, profile, signOut } = useConsumerAccount();
+const { cvs, isAtLimit, loaded: cvsLoaded, loadCvs } = useSavedCvs();
+const cvsError = ref(false);
+// the CV in use first, then the newest, three at most
+const shownCvs = computed(() =>
+  [...cvs.value].sort((a, b) => Number(b.inUse) - Number(a.inUse)).slice(0, 3)
+);
 const loading = ref(true);
 const error = ref('');
 // the banner hides once verified; the user object itself isn't reactive to reload()
@@ -244,7 +331,17 @@ const checkPayRoute = computed(() =>
   profile.value ? buildConsumerSalaryRoute({ ...profile.value, country: 'uk' }) : null
 );
 
+const loadSavedCvs = async (): Promise<void> => {
+  cvsError.value = false;
+  try {
+    await loadCvs(true);
+  } catch {
+    cvsError.value = true;
+  }
+};
+
 onMounted(async () => {
+  void loadSavedCvs();
   try {
     await loadProfile();
   } catch (caught) {

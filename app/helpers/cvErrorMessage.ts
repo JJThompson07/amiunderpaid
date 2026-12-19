@@ -1,0 +1,36 @@
+// The translated message for a failed CV call (openspec cv-upload, cv-ai-reading, saved-cvs),
+// shared by useCvUpload and useSavedCvs: the server's `reason` when it sent one, else the status.
+import { isCvErrorReason } from '~~/shared/utils/cvUpload';
+
+const HTTP_ERRORS: Record<number, string> = {
+  400: 'account.cv.errors.invalid',
+  401: 'account.consumer.errors.signed-out',
+  404: 'account.consumer.errors.not-found',
+  409: 'account.cv.errors.read-in-progress',
+  // Vercel answers an over-limit body itself, with no reason attached
+  413: 'account.cv.errors.file-too-large',
+  429: 'account.consumer.errors.rate-limited',
+  503: 'account.consumer.errors.unavailable'
+};
+
+const httpStatus = (error: unknown): number | undefined => {
+  const fetchError = error as { statusCode?: number; response?: { status?: number } } | null;
+  return fetchError?.response?.status ?? fetchError?.statusCode;
+};
+
+/** The reason an h3 error carries (createError({ data: { reason } })), or one thrown locally. */
+export const cvErrorReason = (error: unknown): string | undefined => {
+  const value = error as { reason?: unknown; data?: { data?: { reason?: unknown } } } | null;
+  const reason = value?.reason ?? value?.data?.data?.reason;
+  return typeof reason === 'string' ? reason : undefined;
+};
+
+/** The i18n key for any CV upload, confirm, save or read error. */
+export const cvErrorKey = (error: unknown): string => {
+  const reason = cvErrorReason(error);
+  if (isCvErrorReason(reason)) {
+    return `account.cv.errors.${reason}`;
+  }
+  const status = httpStatus(error);
+  return (status && HTTP_ERRORS[status]) || 'account.consumer.errors.unexpected';
+};

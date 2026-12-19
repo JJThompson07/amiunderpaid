@@ -48,6 +48,9 @@ vi.stubGlobal('useState', (key: string, init: () => unknown) => {
   }
   return states.get(key);
 });
+// useSavedCvs is auto-imported in the app; here only its clear-on-sign-out matters
+const clearSavedCvs = vi.fn();
+vi.stubGlobal('useSavedCvs', () => ({ clearSavedCvs }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -124,6 +127,7 @@ describe('useConsumerAccount', () => {
     expect(signOut).toHaveBeenCalledWith(auth);
     expect(account.profile.value).toBeNull();
     expect(account.profilePrefill.value).toBeNull();
+    expect(clearSavedCvs).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -169,6 +173,7 @@ describe('useConsumerAccount', () => {
       expect(signOut).toHaveBeenCalledWith(auth);
       expect(account.profile.value).toBeNull();
       expect(account.profilePrefill.value).toBeNull();
+      expect(clearSavedCvs).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
@@ -207,6 +212,7 @@ describe('useConsumerAccount', () => {
       account.profile.value = PROFILE as never;
       await expect(account.deleteAccount('secret12')).rejects.toEqual({ statusCode: 503 });
       expect(signOut).not.toHaveBeenCalled();
+      expect(clearSavedCvs).not.toHaveBeenCalled();
       expect(account.profile.value).toEqual(PROFILE);
     });
 

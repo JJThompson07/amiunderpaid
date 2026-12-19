@@ -88,7 +88,7 @@ service cloud.firestore {
     match /api_billing_emails/{id}                { allow read, write: if false; }
     // Am I Underpaid consumer accounts (openspec consumer-auth D1): server-only, read and written
     // through /api/account/** alone, the owner included, so later fields (credits, consent flags)
-    // can't be changed from the client; sub-collections (CV versions, later) too
+    // can't be changed from the client; sub-collections (saved_cvs, CV versions later) too
     match /consumer_accounts/{uid} {
       allow read, write: if false;
       match /{document=**} {

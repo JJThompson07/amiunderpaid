@@ -209,6 +209,10 @@ const mockAll = async (
     if (path === '/api/account/verify-email') {
       return json(route, { sent: false, alreadyVerified: true });
     }
+    // /account loads the saved CVs beside the profile (openspec saved-cvs): none here
+    if (path === '/api/account/cv' && method === 'GET') {
+      return json(route, { cvs: [] });
+    }
     if (method === 'POST') {
       const created = !profile;
       profile ??= emptyProfile((body as { displayName?: string } | null)?.displayName ?? null);

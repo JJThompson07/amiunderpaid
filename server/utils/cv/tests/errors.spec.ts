@@ -20,7 +20,10 @@ describe('cvError', () => {
     ['ai-timeout', 503],
     ['ai-output-invalid', 503],
     ['ai-consent-required', 400],
-    ['file-too-large', 413]
+    ['file-too-large', 413],
+    ['cv-limit-reached', 409],
+    ['cv-not-found', 404],
+    ['invalid-cv-name', 400]
   ] as const)('sends %s as HTTP %i with the reason for the page', (reason, status) => {
     const error = cvError(reason) as CvHttpError;
     expect(error.statusCode).toBe(status);

@@ -1,7 +1,6 @@
 // The AI CV read's shared shapes (openspec cv-ai-reading): the depths, the JSON schema the model
 // must answer in, its TypeScript types, and a runtime check of what comes back. Used by the
-// /account/cv page, the /api/account/cv/read route and the model harness alike.
-import type { CvConfirmRequest } from './cvUpload';
+// /account/cv and /account/cvs pages, the /api/account/cv/read route and the model harness alike.
 
 export const AI_DEPTHS = ['base', 'deeper', 'deepest'] as const;
 export type AiDepth = (typeof AI_DEPTHS)[number];
@@ -120,13 +119,13 @@ export type CvReadData = {
 };
 
 /**
- * What `POST /api/account/cv/read` takes: confirm's request, which the server anonymises again
- * itself, plus the depth. The page never sends anonymised text or an employer map.
+ * What `POST /api/account/cv/read` takes (openspec saved-cvs): which saved CV, and the depth. The
+ * server reads the text and employer map it saved itself; the page never sends either.
  */
-export type CvReadRequest = CvConfirmRequest & { depth: AiDepth };
+export type CvReadRequest = { cvId: string; depth: AiDepth };
 
-/** What `POST /api/account/cv/read` returns. Only the free-read marker is saved. */
-export type CvReadResponse = { cv: CvReadData; depth: AiDepth };
+/** What `POST /api/account/cv/read` returns. The result is saved with the CV it read. */
+export type CvReadResponse = { cvId: string; cv: CvReadData; depth: AiDepth; readAt: string };
 
 type Check = (value: unknown) => boolean;
 

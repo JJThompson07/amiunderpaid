@@ -96,6 +96,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     'consumerProfilePrefill',
     () => null
   );
+  // saved CVs go with the profile on sign-out or deletion (openspec saved-cvs)
+  const { clearSavedCvs } = useSavedCvs();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -183,6 +185,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     await firebaseSignOut(requireAuth());
     profile.value = null;
     profilePrefill.value = null;
+    clearSavedCvs();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -247,6 +250,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     await firebaseSignOut(firebaseAuth);
     profile.value = null;
     profilePrefill.value = null;
+    clearSavedCvs();
     return { authDeleted: result.authDeleted };
   };
 

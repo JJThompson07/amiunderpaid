@@ -37,6 +37,9 @@ vi.stubGlobal('computed', <T>(get: () => T) => ({
     return get();
   }
 }));
+// useSavedCvs is auto-imported in the app; here only its read hand-off matters
+const applyReadResult = vi.fn();
+vi.stubGlobal('useSavedCvs', () => ({ applyReadResult }));
 
 const { useCvUpload } = await import('../useCvUpload');
 
@@ -103,29 +106,18 @@ describe('confirmCv', () => {
 });
 
 describe('readCv', () => {
-  const request = {
-    text: 'text',
-    candidateName: null,
-    employerMode: 'remove_for_me' as const,
-    aiConsent: true,
-    depth: 'deeper' as const
-  };
-  const read = { cv: { summary: null }, depth: 'deeper' };
+  const request = { cvId: 'cv1', depth: 'deeper' as const };
+  const read = { cvId: 'cv1', cv: { summary: null }, depth: 'deeper', readAt: '2026-12-19' };
 
-  it('posts the request and depth with the ID token, and keeps the result as the draft', async () => {
+  it('posts the saved CV’s id and the depth, and keeps the result on that CV', async () => {
     fetchMock.mockResolvedValueOnce(read);
-    const cv = useCvUpload();
-    expect(cv.cvDraft.value).toBeNull();
-    await expect(cv.readCv(request)).resolves.toBe(read);
+    await expect(useCvUpload().readCv(request)).resolves.toBe(read);
     expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/read', {
       method: 'POST',
       body: request,
       headers: authed
     });
-    // another component sees the same draft, e.g. 3a's confirm form
-    expect(useCvUpload().cvDraft.value).toBe(read);
-    cv.clearCvDraft();
-    expect(cv.cvDraft.value).toBeNull();
+    expect(applyReadResult).toHaveBeenCalledWith(read);
   });
 
   it('reads with a fresh token after verifying, when the cached token still says unverified', async () => {
@@ -142,21 +134,10 @@ describe('readCv', () => {
     });
   });
 
-  it('hides the draft from a different or signed-out user in the same tab', async () => {
-    fetchMock.mockResolvedValueOnce(read);
-    const cv = useCvUpload();
-    await cv.readCv(request);
-    user.value = { ...fakeUser(), uid: 'u2' };
-    expect(cv.cvDraft.value).toBeNull();
-    user.value = null;
-    expect(cv.cvDraft.value).toBeNull();
-  });
-
-  it('keeps no draft when the read fails', async () => {
+  it('keeps nothing when the read fails', async () => {
     fetchMock.mockRejectedValueOnce({ statusCode: 503 });
-    const cv = useCvUpload();
-    await expect(cv.readCv(request)).rejects.toMatchObject({ statusCode: 503 });
-    expect(cv.cvDraft.value).toBeNull();
+    await expect(useCvUpload().readCv(request)).rejects.toMatchObject({ statusCode: 503 });
+    expect(applyReadResult).not.toHaveBeenCalled();
   });
 });
 
@@ -173,6 +154,9 @@ describe('errorMessage', () => {
     );
     expect(errorMessage({ data: { data: { reason: 'ai-unavailable' } } })).toBe(
       't:account.cv.errors.ai-unavailable'
+    );
+    expect(errorMessage({ data: { data: { reason: 'cv-limit-reached' } } })).toBe(
+      't:account.cv.errors.cv-limit-reached'
     );
   });
 

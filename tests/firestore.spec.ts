@@ -256,6 +256,12 @@ describe('Firestore Security Rules', () => {
           .collection('cv_versions')
           .doc('1')
           .set({ title: 'Nurse' });
+        await db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .collection('saved_cvs')
+          .doc('cv1')
+          .set({ name: 'Nurse CV', anonymisedText: '[Candidate]', inUse: true });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -272,6 +278,14 @@ describe('Firestore Security Rules', () => {
         await assertFails(account.delete());
         await assertFails(cv.get());
         await assertFails(cv.set({ title: 'Changed' }));
+        // saved CVs (openspec saved-cvs): server-only like the rest of the account
+        const saved = account.collection('saved_cvs').doc('cv1');
+        await assertFails(saved.get());
+        await assertFails(account.collection('saved_cvs').get());
+        await assertFails(saved.set({ name: 'Changed' }));
+        await assertFails(saved.update({ inUse: false }));
+        await assertFails(saved.delete());
+        await assertFails(account.collection('saved_cvs').doc('cv2').set({ name: 'New' }));
       }
     });
 

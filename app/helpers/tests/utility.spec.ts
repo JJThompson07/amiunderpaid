@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConsumerSalaryRoute,
+  formatShortDate,
   getDiff,
   getDiffPercentage,
   getPercentage,
@@ -100,5 +101,17 @@ describe('utility', () => {
       expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '   ' })).toBeNull();
       expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '!?' })).toBeNull();
     });
+  });
+});
+
+describe('formatShortDate', () => {
+  it('formats a stored time for the page locale', () => {
+    expect(formatShortDate('2026-12-18T10:00:00.000Z', 'en-GB')).toBe('18 Dec 2026');
+    expect(formatShortDate('2026-12-18T10:00:00.000Z', 'en-US')).toBe('Dec 18, 2026');
+  });
+
+  it('is empty for a missing or unreadable time', () => {
+    expect(formatShortDate('', 'en-GB')).toBe('');
+    expect(formatShortDate('not a date', 'en-GB')).toBe('');
   });
 });

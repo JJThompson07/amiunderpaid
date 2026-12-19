@@ -33,7 +33,6 @@ const {
   CONSUMER_IP_LIMITS,
   CONSUMER_USER_LIMITS,
   RECENT_AUTH_MAX_AGE_SECONDS,
-  claimFreeCvRead,
   createConsumerAccount,
   defineConsumerHandler,
   deleteConsumerAccount,
@@ -412,10 +411,14 @@ const multiDb = (
         }
       })
     }),
+    // removes the doc and every collection under it, e.g. `consumer_accounts/u1/saved_cvs`
     recursiveDelete: async (ref: { path: string }): Promise<void> => {
       state.deleted.push(ref.path);
       const [name, id] = ref.path.split('/') as [string, string];
       delete store[name]?.[id];
+      for (const key of Object.keys(store).filter((path) => path.startsWith(`${ref.path}/`))) {
+        Reflect.deleteProperty(store, key);
+      }
     }
   } as unknown as Firestore;
   return {
@@ -593,6 +596,18 @@ describe('deleteConsumerAccount', () => {
     expect(deleteUser).toHaveBeenCalledWith('u1');
   });
 
+  it('deletes saved CVs and their AI reads with the account (openspec saved-cvs)', async () => {
+    const fake = multiDb({
+      consumer_accounts: { u1: STORED, u2: STORED },
+      'consumer_accounts/u1/saved_cvs': { cv1: { name: 'A', read: { depth: 'base' } } },
+      'consumer_accounts/u2/saved_cvs': { cv9: { name: 'Not mine' } }
+    });
+    const { auth } = fakeAuth();
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    expect(fake.store['consumer_accounts/u1/saved_cvs']).toBeUndefined();
+    expect(fake.store['consumer_accounts/u2/saved_cvs']).toEqual({ cv9: { name: 'Not mine' } });
+  });
+
   it.each([
     ['a developer account', { api_accounts: { u1: { plan: 'free' } } }, undefined],
     ['an admin role in users', { users: { u1: { role: 'admin' } } }, undefined],
@@ -621,7 +636,10 @@ describe('deleteConsumerAccount', () => {
     ['auth', new Error('auth unavailable')]
   ])('deletes nothing when the %s check fails', async (collection, authError) => {
     const fake = multiDb(
-      { consumer_accounts: { u1: STORED } },
+      {
+        consumer_accounts: { u1: STORED },
+        'consumer_accounts/u1/saved_cvs': { cv1: { name: 'A' } }
+      },
       collection === 'auth' ? [] : [collection]
     );
     const { auth, deleteUser } = fakeAuth(undefined, authError);
@@ -629,6 +647,7 @@ describe('deleteConsumerAccount', () => {
     expect(fake.deleted).toEqual([]);
     expect(deleteUser).not.toHaveBeenCalled();
     expect(fake.store.consumer_accounts?.u1).toBeDefined();
+    expect(fake.store['consumer_accounts/u1/saved_cvs']).toEqual({ cv1: { name: 'A' } });
   });
 
   it('answers 404 and touches no login when there is no consumer profile', async () => {
@@ -665,25 +684,6 @@ describe('the free AI CV read', () => {
     expect(docs.u1).toMatchObject({ freeCvReadUsedAt: null, freeCvReadDepth: null });
   });
 
-  it('claims the free read once, with the depth and time', async () => {
-    const { db, docs } = fakeDb({ u1: { ...EMPTY, displayName: 'Sam' } });
-    await expect(claimFreeCvRead('u1', 'deepest', { db, now: NOW })).resolves.toBe(true);
-    expect(docs.u1).toMatchObject({
-      displayName: 'Sam',
-      freeCvReadUsedAt: AT,
-      freeCvReadDepth: 'deepest',
-      updatedAt: AT
-    });
-    await expect(claimFreeCvRead('u1', 'base', { db, now: NOW + 1000 })).resolves.toBe(false);
-    expect(docs.u1).toMatchObject({ freeCvReadUsedAt: AT, freeCvReadDepth: 'deepest' });
-  });
-
-  it('claims nothing when there is no profile', async () => {
-    const { db, docs } = fakeDb();
-    await expect(claimFreeCvRead('u1', 'base', { db, now: NOW })).resolves.toBe(false);
-    expect(docs).toEqual({});
-  });
-
   it('never lets PATCH /api/account set the free read', async () => {
     const { db } = fakeDb({ u1: { ...EMPTY } });
     await expect(
@@ -694,5 +694,15 @@ describe('the free AI CV read', () => {
   it('limits AI reads per IP and per user', () => {
     expect(CONSUMER_IP_LIMITS.cvRead).toBe(10);
     expect(CONSUMER_USER_LIMITS.cvRead).toEqual({ limit: 5, windowSeconds: 900 });
+  });
+
+  it('limits the saved-CV routes per IP, and saving per user too', () => {
+    expect(CONSUMER_IP_LIMITS).toMatchObject({
+      cvList: 60,
+      cvSave: 20,
+      cvUpdate: 30,
+      cvDelete: 20
+    });
+    expect(CONSUMER_USER_LIMITS.cvSave).toEqual({ limit: 20, windowSeconds: 900 });
   });
 });
