@@ -113,6 +113,17 @@ describe('normalizeSavedCvName', () => {
 });
 
 describe('proposeCvTitle', () => {
+  it('turns a tab in the title line into a space, so the suggestion passes the name check', () => {
+    const title = proposeCvTitle('[Candidate]\nSenior\tEngineer\nLeeds');
+    expect(title).toBe('Senior Engineer');
+    expect(normalizeSavedCvName(title)).toBe(title);
+  });
+
+  it('suggests nothing from a fallback the name check would refuse', () => {
+    expect(proposeCvTitle('[Candidate]', 'Analyst\u0001')).toBeNull();
+    expect(proposeCvTitle('[Candidate]', 'Data\tAnalyst')).toBe('Data Analyst');
+  });
+
   it('takes the job title under [Candidate]', () => {
     const text = '[Candidate]\nSenior Platform Engineer\n\nSUMMARY\nPlatform engineer with 9 years';
     expect(proposeCvTitle(text)).toBe('Senior Platform Engineer');

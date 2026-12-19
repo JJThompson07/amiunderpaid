@@ -175,11 +175,14 @@ export const proposeCvTitle = (
       line.split(/\s+/).length <= TITLE_MAX_WORDS &&
       [...line].length <= CV_SAVED_NAME_MAX
   );
-  if (title) {
-    return title;
+  // through the same check as a saved name, so a suggestion never leaves Save disabled (a tab
+  // in the line, say, reads as a space but fails it)
+  const suggested = title ? normalizeSavedCvName(title.replace(/\s+/g, ' ')) : null;
+  if (suggested) {
+    return suggested;
   }
   const fallback = fallbackTitle?.trim();
-  return fallback ? fitName(fallback) : null;
+  return fallback ? normalizeSavedCvName(fitName(fallback)) : null;
 };
 
 /** Words in a CV's text, for the saved card's "N words". */
