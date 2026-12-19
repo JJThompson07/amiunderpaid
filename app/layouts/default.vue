@@ -48,7 +48,9 @@
     <LazyAmINavBar v-if="openMenu && isCompact" :is-mobile="true" @close="openMenu = false" />
 
     <!-- Main Content -->
-    <div class="flex-1">
+    <!-- flex column so the account pages' tint can reach the footer; *:w-full keeps each page
+         root full width, as in block layout (a flex item with mx-auto shrinks to its content) -->
+    <div class="flex flex-col flex-1 *:w-full">
       <slot />
     </div>
 

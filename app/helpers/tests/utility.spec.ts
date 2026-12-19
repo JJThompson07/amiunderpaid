@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildConsumerSalaryRoute,
   getDiff,
   getDiffPercentage,
   getPercentage,
@@ -53,5 +54,51 @@ describe('utility', () => {
     expect(levenshteinDistance('', 'test')).toBe(4);
     expect(levenshteinDistance('test', '')).toBe(4);
     expect(levenshteinDistance('', '')).toBe(0);
+  });
+
+  describe('buildConsumerSalaryRoute', () => {
+    const profile = {
+      jobTitle: 'Programmers and software development professionals',
+      socCode: '2134',
+      location: 'Leeds',
+      salary: 58000,
+      country: 'UK'
+    };
+
+    it('builds the result path and query for a complete profile', () => {
+      expect(buildConsumerSalaryRoute(profile)).toEqual({
+        path: '/salary/programmers-and-software-development-professionals/uk/leeds',
+        query: {
+          q: 'Programmers and software development professionals',
+          gov_id: '2134',
+          compare: '58000'
+        }
+      });
+    });
+
+    it('leaves the location segment out without an area', () => {
+      expect(buildConsumerSalaryRoute({ ...profile, location: '  ' })?.path).toBe(
+        '/salary/programmers-and-software-development-professionals/uk'
+      );
+      expect(buildConsumerSalaryRoute({ ...profile, location: '!?' })?.path).toBe(
+        '/salary/programmers-and-software-development-professionals/uk'
+      );
+      expect(buildConsumerSalaryRoute({ ...profile, location: null })?.path).toBe(
+        '/salary/programmers-and-software-development-professionals/uk'
+      );
+    });
+
+    it('drops gov_id and compare when there is no SOC code or salary', () => {
+      expect(buildConsumerSalaryRoute({ ...profile, socCode: null, salary: null })?.query).toEqual({
+        q: 'Programmers and software development professionals'
+      });
+      expect(buildConsumerSalaryRoute({ ...profile, salary: 0 })?.query.compare).toBeUndefined();
+    });
+
+    it('returns null without a job title', () => {
+      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: null })).toBeNull();
+      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '   ' })).toBeNull();
+      expect(buildConsumerSalaryRoute({ ...profile, jobTitle: '!?' })).toBeNull();
+    });
   });
 });

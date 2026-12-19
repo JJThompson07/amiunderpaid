@@ -205,6 +205,24 @@ test('a BenchmarkMyRole login signs in and is asked for a display name', async (
   expect(mocks.calls).toContainEqual({ call: 'PATCH /api/account', body: { displayName: 'Sam' } });
 });
 
+test('an unverified login without a display name sees both prompts and no welcome yet', async ({
+  page
+}) => {
+  await mockAll(page, { verified: false, displayName: null });
+  await signIn(page);
+
+  await expect(page).toHaveURL(/\/account$/);
+  const verify = page.getByTestId('verify-email');
+  const prompt = page.getByTestId('display-name-prompt');
+  await expect(verify).toBeVisible();
+  await expect(prompt).toBeVisible();
+  // the greeting needs the name, so the welcome banner waits for it (openspec account-layout)
+  await expect(page.getByTestId('account-home')).toHaveCount(0);
+  const verifyBox = await verify.boundingBox();
+  const promptBox = await prompt.boundingBox();
+  expect(verifyBox!.y + verifyBox!.height).toBeLessThanOrEqual(promptBox!.y);
+});
+
 test('a signed-out visit to settings goes to the login and comes back after', async ({ page }) => {
   await mockAll(page, { verified: true });
   await page.goto('/account/settings');

@@ -1,106 +1,234 @@
 <template>
-  <section class="max-w-2xl px-4 py-16 mx-auto space-y-6">
-    <NuxtLink to="/account" class="text-sm font-bold text-primary-600 hover:text-primary-700">
+  <AccountPageShell>
+    <NuxtLink
+      to="/account"
+      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
+      <ArrowLeftIcon class="w-4 h-4" />
       {{ $t('account.consumer.settings.back') }}
     </NuxtLink>
-    <h1 class="text-2xl font-black text-slate-900">{{ $t('account.consumer.settings.title') }}</h1>
+    <h1 class="text-2xl font-black md:text-3xl text-slate-900">
+      {{ $t('account.consumer.settings.title') }}
+    </h1>
 
     <AccountVerifyEmail
       v-if="user && !user.emailVerified && !verified"
       @verified="verified = true" />
 
-    <div class="p-6 space-y-8 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200">
-      <div>
-        <h2 class="text-xs font-bold tracking-wider uppercase text-slate-500">
-          {{ $t('account.consumer.settings.email') }}
-        </h2>
-        <p class="mt-1 text-sm text-slate-900" data-testid="settings-email">{{ user?.email }}</p>
-        <p class="mt-1 text-xs text-slate-500">
-          {{
-            $t(
-              user?.emailVerified || verified
-                ? 'account.consumer.settings.verified'
-                : 'account.consumer.settings.not-verified'
-            )
-          }}
-        </p>
+    <!-- a sticky side menu beside the sections from 900px; a row of chips above them below -->
+    <div class="grid items-start gap-6 min-[900px]:grid-cols-4">
+      <nav
+        :aria-label="$t('account.consumer.settings.nav-label')"
+        class="flex gap-2 pb-1 overflow-x-auto text-sm font-bold min-[900px]:flex-col min-[900px]:sticky min-[900px]:top-24"
+        data-testid="settings-nav">
+        <a
+          v-for="item in navItems"
+          :key="item.id"
+          :href="`#${item.id}`"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl shrink-0"
+          :class="navClass(item.id)"
+          :aria-current="activeSection === item.id ? 'true' : undefined"
+          @click="activeSection = item.id">
+          <component :is="item.icon" class="w-4 h-4" />
+          {{ $t(`account.consumer.settings.nav.${item.label}`) }}
+        </a>
+      </nav>
+
+      <div class="space-y-6 min-[900px]:col-span-3">
+        <section
+          id="account"
+          class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200">
+          <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
+            <span
+              class="grid w-9 h-9 rounded-xl place-items-center bg-primary-100 text-primary-700">
+              <UserIcon class="w-5 h-5" />
+            </span>
+            {{ $t('account.consumer.settings.nav.account') }}
+          </h2>
+          <div class="grid gap-6 mt-5 md:grid-cols-2">
+            <div>
+              <h3 class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                {{ $t('account.consumer.settings.email') }}
+              </h3>
+              <p class="mt-1 text-sm text-slate-900" data-testid="settings-email">
+                {{ user?.email }}
+              </p>
+              <p
+                class="inline-flex items-center gap-1 mt-1 text-xs"
+                :class="
+                  user?.emailVerified || verified ? 'font-bold text-positive-700' : 'text-slate-500'
+                ">
+                <CheckIcon v-if="user?.emailVerified || verified" class="w-3.5 h-3.5" />
+                {{
+                  $t(
+                    user?.emailVerified || verified
+                      ? 'account.consumer.settings.verified'
+                      : 'account.consumer.settings.not-verified'
+                  )
+                }}
+              </p>
+            </div>
+
+            <form novalidate @submit.prevent="saveName">
+              <label class="block">
+                <span class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                  {{ $t('account.consumer.settings.display-name') }}
+                </span>
+                <span class="flex gap-2 mt-1">
+                  <input
+                    v-model="name"
+                    type="text"
+                    autocomplete="nickname"
+                    maxlength="60"
+                    data-testid="settings-display-name"
+                    class="flex-1 min-w-0 px-4 py-2.5 text-sm border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100" />
+                  <button
+                    type="submit"
+                    :disabled="busy"
+                    class="px-4 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50">
+                    {{ $t('account.consumer.settings.save') }}
+                  </button>
+                </span>
+                <span class="block mt-1 ml-1 text-xs text-slate-400">
+                  {{ $t('account.consumer.auth.display-name-note') }}
+                </span>
+              </label>
+            </form>
+
+            <div class="md:col-span-2">
+              <h3 class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                {{ $t('account.consumer.settings.password') }}
+              </h3>
+              <p
+                class="p-3 mt-2 text-xs font-semibold border rounded-xl text-amber-800 border-amber-200 bg-amber-50">
+                {{ $t('account.shared-password') }}
+              </p>
+              <div class="flex flex-wrap gap-2 mt-3">
+                <button
+                  type="button"
+                  :disabled="busy || !user?.email"
+                  data-testid="settings-reset"
+                  class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 bg-primary-50 hover:bg-primary-100 disabled:opacity-50"
+                  @click="reset">
+                  {{ $t('account.consumer.settings.send-reset') }}
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold rounded-lg text-slate-600 hover:bg-slate-100"
+                  data-testid="sign-out"
+                  @click="leave">
+                  <LogOutIcon class="w-4 h-4" />
+                  {{ $t('account.consumer.settings.sign-out') }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          v-if="profile"
+          id="profile"
+          class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200"
+          data-testid="settings-profile">
+          <h2 class="flex items-center gap-3 mb-5 text-lg font-black text-slate-900">
+            <span
+              class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">
+              <BriefcaseIcon class="w-5 h-5" />
+            </span>
+            {{ $t('account.profile.settings-title') }}
+          </h2>
+          <AccountProfileForm mode="settings" />
+        </section>
+
+        <section
+          v-if="profile"
+          id="privacy"
+          class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200"
+          data-testid="settings-privacy">
+          <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
+            <span
+              class="grid w-9 h-9 rounded-xl place-items-center bg-positive-100 text-positive-700">
+              <ShieldIcon class="w-5 h-5" />
+            </span>
+            {{ $t('account.consumer.settings.privacy.title') }}
+          </h2>
+          <div class="grid gap-4 mt-5 md:grid-cols-2">
+            <!-- the optional consent: its own card, unticked until chosen, saved on change -->
+            <label
+              class="flex items-start gap-3 p-4 border border-dashed cursor-pointer rounded-2xl border-slate-300 bg-slate-50"
+              data-testid="profile-consent">
+              <input
+                type="checkbox"
+                :checked="profile.payDataConsent"
+                :disabled="consentBusy"
+                class="w-4 h-4 mt-1 rounded accent-primary-600"
+                data-testid="profile-consent-input"
+                @change="toggleConsent" />
+              <span>
+                <span
+                  class="inline-block px-2 py-0.5 mb-1 text-3xs font-bold tracking-wider uppercase rounded-full text-slate-600 bg-slate-200">
+                  {{ $t('account.profile.pay-data-consent.optional') }}
+                </span>
+                <span class="block text-sm font-semibold text-slate-800">
+                  {{ $t('account.profile.pay-data-consent.label') }}
+                </span>
+                <span class="block mt-1 text-xs text-slate-500">
+                  {{ $t('account.profile.pay-data-consent.note') }}
+                </span>
+              </span>
+            </label>
+            <div class="p-4 border rounded-2xl border-slate-200">
+              <p class="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <ScrollTextIcon class="w-4 h-4 text-primary-600" />
+                {{ $t('account.consumer.settings.privacy.policy-title') }}
+              </p>
+              <p class="mt-1 text-xs text-slate-500">
+                {{ $t('account.consumer.settings.privacy.policy-body') }}
+              </p>
+              <NuxtLink
+                to="/privacy-policy"
+                class="inline-block mt-2 text-xs font-bold text-primary-600 hover:text-primary-700">
+                {{ $t('account.consumer.settings.privacy.policy-link') }}
+              </NuxtLink>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="danger"
+          class="p-6 border border-red-200 shadow-xl scroll-mt-24 md:p-8 rounded-3xl bg-linear-to-br from-red-50 to-white">
+          <h2 class="flex items-center gap-3 text-lg font-black text-red-700">
+            <span class="grid text-red-600 bg-red-100 w-9 h-9 rounded-xl place-items-center">
+              <Trash2Icon class="w-5 h-5" />
+            </span>
+            {{ $t('account.delete.title') }}
+          </h2>
+          <p class="mt-2 text-sm text-slate-600">{{ $t('account.delete.intro') }}</p>
+          <button
+            type="button"
+            class="px-4 py-2 mt-4 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700"
+            data-testid="delete-account-open"
+            @click="showDelete = true">
+            {{ $t('account.delete.open') }}
+          </button>
+        </section>
       </div>
-
-      <form novalidate @submit.prevent="saveName">
-        <label class="block">
-          <span class="text-xs font-bold tracking-wider uppercase text-slate-500">
-            {{ $t('account.consumer.settings.display-name') }}
-          </span>
-          <input
-            v-model="name"
-            type="text"
-            autocomplete="nickname"
-            maxlength="60"
-            data-testid="settings-display-name"
-            class="w-full px-4 py-3 mt-1 text-sm border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100" />
-          <span class="block mt-1 ml-1 text-xs text-slate-400">
-            {{ $t('account.consumer.auth.display-name-note') }}
-          </span>
-        </label>
-        <button
-          type="submit"
-          :disabled="busy"
-          class="px-4 py-2 mt-3 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50">
-          {{ $t('account.consumer.settings.save') }}
-        </button>
-      </form>
-
-      <div v-if="profile" data-testid="settings-profile">
-        <h2 class="mb-4 text-xs font-bold tracking-wider uppercase text-slate-500">
-          {{ $t('account.profile.settings-title') }}
-        </h2>
-        <AccountProfileForm mode="settings" />
-      </div>
-
-      <div>
-        <h2 class="text-xs font-bold tracking-wider uppercase text-slate-500">
-          {{ $t('account.consumer.settings.password') }}
-        </h2>
-        <p
-          class="p-3 mt-2 text-xs font-semibold border rounded-xl text-amber-800 border-amber-200 bg-amber-50">
-          {{ $t('account.shared-password') }}
-        </p>
-        <button
-          type="button"
-          :disabled="busy || !user?.email"
-          data-testid="settings-reset"
-          class="px-4 py-2 mt-3 text-sm font-bold rounded-lg text-primary-700 bg-primary-50 hover:bg-primary-100 disabled:opacity-50"
-          @click="reset">
-          {{ $t('account.consumer.settings.send-reset') }}
-        </button>
-      </div>
-
-      <button
-        type="button"
-        class="text-sm font-bold text-slate-600 hover:text-slate-900"
-        data-testid="sign-out"
-        @click="leave">
-        {{ $t('account.consumer.settings.sign-out') }}
-      </button>
-    </div>
-
-    <div class="p-6 bg-white border border-red-200 shadow-xl md:p-8 rounded-3xl">
-      <h2 class="text-lg font-black text-red-700">{{ $t('account.delete.title') }}</h2>
-      <p class="mt-1 text-sm text-slate-600">{{ $t('account.delete.intro') }}</p>
-      <button
-        type="button"
-        class="px-4 py-2 mt-4 text-sm font-bold text-red-700 rounded-lg bg-red-50 hover:bg-red-100"
-        data-testid="delete-account-open"
-        @click="showDelete = true">
-        {{ $t('account.delete.open') }}
-      </button>
     </div>
 
     <AccountDeleteAccountModal v-if="showDelete" @close="showDelete = false" @deleted="onDeleted" />
-  </section>
+  </AccountPageShell>
 </template>
 
 <script setup lang="ts">
+import {
+  ArrowLeftIcon,
+  BriefcaseIcon,
+  CheckIcon,
+  LogOutIcon,
+  ScrollTextIcon,
+  ShieldIcon,
+  Trash2Icon,
+  UserIcon
+} from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
@@ -108,17 +236,67 @@ const { t } = useI18n();
 useSeoMeta({ title: () => t('account.consumer.meta.settings'), robots: 'noindex, nofollow' });
 
 const user = useCurrentUser();
-const { errorMessage, loadProfile, profile, sendPasswordReset, signOut, updateDisplayName } =
-  useConsumerAccount();
+const {
+  errorMessage,
+  loadProfile,
+  profile,
+  sendPasswordReset,
+  signOut,
+  updateDisplayName,
+  updateProfile
+} = useConsumerAccount();
 const { showToast } = useSystemToast();
 const name = ref('');
 const busy = ref(false);
 const verified = ref(false);
 const showDelete = ref(false);
+const consentBusy = ref(false);
+
+type SectionId = 'account' | 'profile' | 'privacy' | 'danger';
+// Profile and Privacy show only once the profile has loaded, like their cards
+const navItems = computed(() =>
+  [
+    { id: 'account' as const, label: 'account', icon: UserIcon, needsProfile: false },
+    { id: 'profile' as const, label: 'profile', icon: BriefcaseIcon, needsProfile: true },
+    { id: 'privacy' as const, label: 'privacy', icon: ShieldIcon, needsProfile: true },
+    { id: 'danger' as const, label: 'delete', icon: Trash2Icon, needsProfile: false }
+  ].filter((item) => !item.needsProfile || profile.value !== null)
+);
+const route = useRoute();
+const activeSection = ref<SectionId>('account');
+const navClass = (id: SectionId): string => {
+  if (activeSection.value !== id) {
+    return id === 'danger' ? 'text-red-600 hover:bg-white' : 'text-slate-600 hover:bg-white';
+  }
+  return id === 'danger'
+    ? 'bg-red-600 text-white shadow-md'
+    : 'bg-primary-600 text-white shadow-md';
+};
+
+const SECTION_IDS: readonly string[] = ['account', 'profile', 'privacy', 'danger'];
+// The menu links are plain #anchors, which the router doesn't track, so follow the browser's
+// own hashchange: it fires for a click and for Back and Forward alike
+const syncSection = (): void => {
+  const hash = window.location.hash.slice(1);
+  if (SECTION_IDS.includes(hash)) {
+    activeSection.value = hash as SectionId;
+  }
+};
+onBeforeUnmount(() => window.removeEventListener('hashchange', syncSection));
 
 onMounted(async () => {
+  syncSection();
+  window.addEventListener('hashchange', syncSection);
+  const hash = route.hash.slice(1);
+  const hadProfile = profile.value !== null;
   try {
     name.value = (profile.value ?? (await loadProfile())).displayName ?? '';
+    // Profile and Privacy mount only once the profile loads, after the browser's own jump to
+    // the hash, so a fresh /account/settings#profile scrolls there itself
+    if (!hadProfile && (hash === 'profile' || hash === 'privacy')) {
+      await nextTick();
+      document.getElementById(hash)?.scrollIntoView();
+    }
   } catch (caught) {
     showToast(t('account.consumer.settings.title'), errorMessage(caught), 'error');
   }
@@ -158,6 +336,28 @@ const reset = (): Promise<void> =>
       'success'
     );
   });
+
+// the consent saves as soon as it changes; a failed save puts the tick back as it was
+const toggleConsent = async (event: Event): Promise<void> => {
+  const input = event.target as HTMLInputElement;
+  if (consentBusy.value || !profile.value) {
+    return;
+  }
+  consentBusy.value = true;
+  try {
+    await updateProfile({ payDataConsent: input.checked });
+    showToast(
+      t('account.consumer.settings.privacy.title'),
+      t('account.consumer.settings.privacy.saved'),
+      'success'
+    );
+  } catch (caught) {
+    input.checked = profile.value?.payDataConsent ?? false;
+    showToast(t('account.consumer.settings.privacy.title'), errorMessage(caught), 'error');
+  } finally {
+    consentBusy.value = false;
+  }
+};
 
 const onDeleted = async ({ authDeleted }: { authDeleted: boolean }): Promise<void> => {
   showDelete.value = false;

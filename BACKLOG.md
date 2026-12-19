@@ -6,6 +6,7 @@ Issues from the logged-in consumer section (user-login feature) live in their ow
 
 ## Open
 
+- **Account sign-out buttons don't catch a failed `signOut()`.** `leave()` in `app/pages/account/index.vue` and `app/pages/account/settings.vue` awaits `signOut()` with no `try/catch`, so a failure leaves the user on the page with no message, unlike `app/components/Account/HeaderLinks.vue`, which catches it and shows an error toast. Share one sign-out handler that does the same. _Pre-existing; Antigravity review of `account-layout`, 2026-12-19._
 - **`pnpm typecheck` doesn't check `scripts/`.** `nuxt typecheck` only reads the `.nuxt/tsconfig.*.json` projects (`app/`, `server/`, `shared/`), so the repo's strict options, `noUncheckedIndexedAccess` among them, never run on the scripts. The career map's four errors were found only by running `tsc` on it by hand. Add a `scripts` tsconfig project to `pnpm typecheck` and fix what it surfaces in the other scripts. _Pre-existing; Antigravity review of the career map test, run 2, 2026-12-18._
 - **CI's Java step is on `actions/setup-java@v3`** (`.github/workflows/ci.yml`), which runs on the deprecated `node16` runtime while the other core actions are on `@v4` or `@v5`. Move it to the current major. _Pre-existing; Antigravity review of the Java 25 CI change, 2026-12-17._
 - **`DEV.md` says `server/**` has a 0% coverage threshold**, but `vitest.config.ts` and `AGENTS.md` enforce 80% per file there. Drop or correct the note. _Pre-existing; Antigravity review of the Java 25 CI change, 2026-12-17._

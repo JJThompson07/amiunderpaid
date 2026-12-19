@@ -114,7 +114,16 @@
       "summary-title": "Your profile",
       "cv-title": "Your CV",
       "cv-body": "[JOSH_WORDING: Upload your CV in Word or PDF. We remove your personal details first, and you check the anonymised text.]",
-      "cv-link": "Upload your CV"
+      "cv-link": "Upload your CV",
+      "subtitle-complete": "[JOSH_WORDING: Your profile is set up. See how your pay compares below.]",
+      "subtitle-incomplete": "[JOSH_WORDING: Finish your profile to compare your pay.]",
+      "what-next": {
+        "title": "[JOSH_WORDING: What next]",
+        "check-pay": {
+          "title": "[JOSH_WORDING: Check your pay]",
+          "body": "[JOSH_WORDING: See how {amount} compares for {role} in {location}.]"
+        }
+      }
     },
     "settings": {
       "title": "Account settings",
@@ -128,7 +137,21 @@
       "password": "Password",
       "send-reset": "Email me a password reset link",
       "reset-sent": "We've sent a password reset link to your email.",
-      "sign-out": "Sign out"
+      "sign-out": "Sign out",
+      "nav-label": "Settings sections",
+      "nav": {
+        "account": "Account",
+        "profile": "Profile",
+        "privacy": "Privacy and data",
+        "delete": "Delete account"
+      },
+      "privacy": {
+        "title": "Privacy and data",
+        "saved": "[JOSH_WORDING: Your choice is saved.]",
+        "policy-title": "Privacy policy",
+        "policy-body": "[JOSH_WORDING: What we keep about you, why, and how to have it deleted.]",
+        "policy-link": "Read the privacy policy"
+      }
     },
     "errors": {
       "email-in-use": "That email already has a login. Log in with it instead.",

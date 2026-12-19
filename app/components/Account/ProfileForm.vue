@@ -20,40 +20,45 @@
       </p>
     </div>
 
-    <AmIInputAutocomplete
-      v-model="location"
-      :label="$t('account.profile.location.label')"
-      :helper="$t('account.profile.location.helper')"
-      :placeholder="$t('account.profile.location.placeholder')"
-      :icon="MapPin"
-      :options="locationOptions"
-      pre-filtered-options
-      data-testid="profile-location"
-      @update:model-value="fetchLocations" />
+    <!-- side by side in settings on desktop (openspec account-layout); stacked in onboarding -->
+    <div :class="mode === 'settings' ? 'grid gap-5 md:grid-cols-2' : 'space-y-5'">
+      <AmIInputAutocomplete
+        v-model="location"
+        :label="$t('account.profile.location.label')"
+        :helper="$t('account.profile.location.helper')"
+        :placeholder="$t('account.profile.location.placeholder')"
+        :icon="MapPin"
+        :options="locationOptions"
+        pre-filtered-options
+        data-testid="profile-location"
+        @update:model-value="fetchLocations" />
 
-    <div>
-      <AmIInputGeneric
-        v-model="salary"
-        type="number"
-        :step="10"
-        :label="$t('account.profile.salary.label')"
-        :placeholder="$t('account.profile.salary.placeholder')"
-        prefix="£"
-        :icon="Wallet"
-        :params="periodOptions"
-        param-value="year"
-        data-testid="profile-salary" />
-      <button
-        type="button"
-        class="flex items-center gap-1.5 mt-2 ml-1 text-xs font-medium text-slate-500 hover:text-primary-600"
-        @click="showConverter = true">
-        <CalculatorIcon class="w-3.5 h-3.5" />
-        {{ $t('account.profile.salary.converter') }}
-      </button>
+      <div>
+        <AmIInputGeneric
+          v-model="salary"
+          type="number"
+          :step="10"
+          :label="$t('account.profile.salary.label')"
+          :placeholder="$t('account.profile.salary.placeholder')"
+          prefix="£"
+          :icon="Wallet"
+          :params="periodOptions"
+          param-value="year"
+          data-testid="profile-salary" />
+        <button
+          type="button"
+          class="flex items-center gap-1.5 mt-2 ml-1 text-xs font-medium text-slate-500 hover:text-primary-600"
+          @click="showConverter = true">
+          <CalculatorIcon class="w-3.5 h-3.5" />
+          {{ $t('account.profile.salary.converter') }}
+        </button>
+      </div>
     </div>
 
-    <!-- the optional consent: its own card, unticked until chosen (user-login spec) -->
+    <!-- the optional consent: its own card, unticked until chosen (user-login spec). Settings
+         shows it in its Privacy and data card instead, saved on its own. -->
     <label
+      v-if="mode === 'onboarding'"
       class="flex items-start gap-3 p-4 border border-dashed cursor-pointer rounded-2xl border-slate-300 bg-slate-50"
       data-testid="profile-consent">
       <input
@@ -205,7 +210,7 @@ const submit = async (): Promise<void> => {
     salary: amount,
     socCode: socCode.value,
     location: location.value.trim(),
-    payDataConsent: payDataConsent.value
+    ...(props.mode === 'onboarding' ? { payDataConsent: payDataConsent.value } : {})
   });
   title.value = updated.jobTitle ?? title.value;
   socTitle.value = updated.jobTitle;
