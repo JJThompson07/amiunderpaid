@@ -34,7 +34,10 @@ export default defineConsumerHandler(async (event): Promise<CvConfirmResponse> =
   }
   let proposedTitle = proposeCvTitle(response.anonymisedText);
   if (!proposedTitle) {
-    profile ??= await getConsumerAccount(uid);
+    // undefined is "not read yet"; null is "read, and there's no account", so not read again
+    if (profile === undefined) {
+      profile = await getConsumerAccount(uid);
+    }
     proposedTitle = proposeCvTitle(response.anonymisedText, profile?.jobTitle);
   }
   return { ...response, proposedTitle };

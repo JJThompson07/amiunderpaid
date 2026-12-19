@@ -345,4 +345,13 @@ describe('POST /api/account/cv/confirm', () => {
     const result = (await confirm(asEvent(confirmBody()))) as { proposedTitle: string | null };
     expect(result.proposedTitle).toBeNull();
   });
+
+  it('reads a missing account only once, for the pay-data choice and the name together', async () => {
+    getConsumerAccount.mockResolvedValue(null);
+    const result = (await confirm(asEvent(confirmBody({ payDataConsent: true })))) as {
+      proposedTitle: string | null;
+    };
+    expect(result.proposedTitle).toBeNull();
+    expect(getConsumerAccount).toHaveBeenCalledTimes(1);
+  });
 });
