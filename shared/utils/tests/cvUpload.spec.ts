@@ -39,7 +39,11 @@ describe('isCvErrorReason', () => {
       'read-in-progress',
       'ai-unavailable',
       'ai-timeout',
-      'ai-output-invalid'
+      'ai-output-invalid',
+      // cv-confirm-form
+      'invalid-cv-profile',
+      'cv-profile-too-large',
+      'invalid-soc-code'
     ]) {
       expect(isCvErrorReason(reason)).toBe(true);
     }
