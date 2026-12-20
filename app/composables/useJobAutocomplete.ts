@@ -2,9 +2,18 @@
 import type { Ref } from 'vue';
 import type { SearchClient } from 'algoliasearch';
 import type { AutocompleteOption } from '~/components/AmI/Input/Autocomplete.vue';
+import type { RoleGroupOption } from '~/composables/useJobDictionary';
 import type { SalaryBenchmark } from '~/composables/useMarketData';
 
-type TitleResults = { options: AutocompleteOption[]; ids: Record<string, string> };
+type TitleResults = {
+  options: AutocompleteOption[];
+  ids: Record<string, string>;
+  /** The SOC groups behind the hits, for the profile's Matched role suggestions (UK only). */
+  roleGroups: RoleGroupOption[];
+};
+
+/** At most this many role groups are suggested under the profile's job title. */
+export const ROLE_GROUP_SUGGESTIONS_MAX = 8;
 
 // Define cache maps outside the composable so they persist for the lifetime of the SPA session.
 // A title entry keeps its label → id map too: labelToIdMap is per instance, so a hit cached by
@@ -15,6 +24,9 @@ const locationCache = new Map<string, AutocompleteOption[]>();
 type UseJobAutocompleteReturn = {
   fetching: Ref<boolean>;
   titleOptions: Ref<AutocompleteOption[]>;
+  roleGroupOptions: Ref<RoleGroupOption[]>;
+  /** The trimmed text roleGroupOptions were found for, so a caller can ignore a late answer. */
+  roleGroupTerm: Ref<string>;
   locationOptions: Ref<AutocompleteOption[]>;
   labelToIdMap: Ref<Record<string, string>>;
   fetchTitles: (val: string) => Promise<void>;
@@ -28,6 +40,8 @@ export const useJobAutocomplete = (
 ): UseJobAutocompleteReturn => {
   const fetching = ref(false);
   const titleOptions = ref<AutocompleteOption[]>([]);
+  const roleGroupOptions = ref<RoleGroupOption[]>([]);
+  const roleGroupTerm = ref('');
   const locationOptions = ref<AutocompleteOption[]>([]);
   const labelToIdMap = ref<Record<string, string>>({});
 
@@ -51,16 +65,29 @@ export const useJobAutocomplete = (
 
     const results = new Set<string>();
     const ids: Record<string, string> = {};
+    // one row per SOC group, in relevance order (profile-matched-role design 4)
+    const roleGroups = new Map<string, string>();
     hits.forEach((hit) => {
       const cleanGroup = hit.group ? hit.group.replace(/\s*\(.*\)$/, '') : '';
       const label = cleanGroup ? `${hit.title} (${cleanGroup})` : hit.title;
       if (hit.soc) {
         ids[label] = hit.soc;
       }
+      const groupName = cleanGroup.trim();
+      if (hit.soc && groupName && !roleGroups.has(hit.soc)) {
+        roleGroups.set(hit.soc, groupName);
+      }
       results.add(label);
     });
 
-    return { options: Array.from(results).map((label) => ({ value: label, label })), ids };
+    return {
+      options: Array.from(results).map((label) => ({ value: label, label })),
+      ids,
+      roleGroups: Array.from(roleGroups, ([code, name]) => ({
+        id_code: code,
+        group_name: name
+      })).slice(0, ROLE_GROUP_SUGGESTIONS_MAX)
+    };
   };
 
   const fetchUSATitles = async (searchTerm: string): Promise<TitleResults> => {
@@ -86,7 +113,12 @@ export const useJobAutocomplete = (
       results.add(hit.title);
     });
 
-    return { options: Array.from(results).map((title) => ({ value: title, label: title })), ids };
+    // the US profile has no matched role yet (UK only at launch)
+    return {
+      options: Array.from(results).map((title) => ({ value: title, label: title })),
+      ids,
+      roleGroups: []
+    };
   };
 
   const fetchUKLocations = async (searchTerm: string): Promise<AutocompleteOption[]> => {
@@ -123,6 +155,8 @@ export const useJobAutocomplete = (
 
     if (!val || val.length < 2) {
       titleOptions.value = [];
+      roleGroupOptions.value = [];
+      roleGroupTerm.value = '';
       return;
     }
 
@@ -138,6 +172,8 @@ export const useJobAutocomplete = (
     if (hit) {
       rememberIds(hit.ids);
       titleOptions.value = hit.options;
+      roleGroupOptions.value = hit.roleGroups;
+      roleGroupTerm.value = term;
       return;
     }
 
@@ -151,6 +187,8 @@ export const useJobAutocomplete = (
 
       rememberIds(results.ids);
       titleOptions.value = results.options;
+      roleGroupOptions.value = results.roleGroups;
+      roleGroupTerm.value = term;
       if (titleCache.size > 200) {
         titleCache.clear();
       }
@@ -216,6 +254,8 @@ export const useJobAutocomplete = (
   return {
     fetching,
     titleOptions,
+    roleGroupOptions,
+    roleGroupTerm,
     locationOptions,
     labelToIdMap,
     fetchTitles,

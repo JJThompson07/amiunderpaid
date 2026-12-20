@@ -327,17 +327,31 @@ describe('POST /api/account/cv/confirm', () => {
     expect(getConsumerAccount).not.toHaveBeenCalled();
   });
 
-  it('falls back to the profile’s job title, reading the profile once', async () => {
+  it('falls back to the typed job title over the matched role, reading the profile once', async () => {
     getConsumerAccount.mockResolvedValue({
       uid: 'u1',
       payDataConsent: false,
-      jobTitle: 'Financial managers and directors'
+      jobTitle: 'Finance Director',
+      matchedRole: 'Financial managers and directors'
+    });
+    const result = (await confirm(asEvent(confirmBody({ payDataConsent: false })))) as {
+      proposedTitle: string | null;
+    };
+    expect(result.proposedTitle).toBe('Finance Director');
+    expect(getConsumerAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the matched role when there is no typed job title', async () => {
+    getConsumerAccount.mockResolvedValue({
+      uid: 'u1',
+      payDataConsent: false,
+      jobTitle: null,
+      matchedRole: 'Financial managers and directors'
     });
     const result = (await confirm(asEvent(confirmBody({ payDataConsent: false })))) as {
       proposedTitle: string | null;
     };
     expect(result.proposedTitle).toBe('Financial managers and directors');
-    expect(getConsumerAccount).toHaveBeenCalledTimes(1);
   });
 
   it('suggests no name when neither the CV nor a profile gives one', async () => {

@@ -36,7 +36,9 @@ const errorReason = (error: unknown): string | undefined => {
 
 const REASON_ERRORS: Record<string, string> = {
   'recent-auth-required': 'account.consumer.errors.recent-auth',
-  'invalid-location': 'account.profile.errors.location'
+  'invalid-location': 'account.profile.errors.location',
+  'invalid-job-title': 'account.profile.errors.job-title',
+  'invalid-soc-code': 'account.profile.errors.matched-role'
 };
 
 const AUTH_ERRORS: Record<string, string> = {

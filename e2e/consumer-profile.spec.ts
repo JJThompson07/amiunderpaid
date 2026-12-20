@@ -10,6 +10,13 @@ import type { Page, Route } from '@playwright/test';
 const EMAIL = 'e2e-profile@example.com';
 const UID = 'e2e-profile-uid';
 const SOC_TITLE = 'Programmers and software development professionals';
+const TYPED_TITLE = 'Senior Platform Engineer';
+// what the mocked server's uk_job_groups lookup knows
+const GROUP_NAMES: Record<string, string> = {
+  '2134': SOC_TITLE,
+  '2135': 'IT business analysts, architects and systems designers',
+  '3131': 'IT operations technicians'
+};
 
 type Profile = {
   uid: string;
@@ -18,6 +25,7 @@ type Profile = {
   salary: number | null;
   jobTitle: string | null;
   socCode: string | null;
+  matchedRole: string | null;
   location: string | null;
   locationGss: string | null;
   payDataConsent: boolean;
@@ -59,6 +67,7 @@ const emptyProfile = (displayName: string | null): Profile => {
     salary: null,
     jobTitle: null,
     socCode: null,
+    matchedRole: null,
     location: null,
     locationGss: null,
     payDataConsent: false,
@@ -70,8 +79,9 @@ const emptyProfile = (displayName: string | null): Profile => {
 
 const COMPLETE: Partial<Profile> = {
   salary: 45000,
-  jobTitle: SOC_TITLE,
+  jobTitle: TYPED_TITLE,
   socCode: '2134',
+  matchedRole: SOC_TITLE,
   location: 'Warwick',
   locationGss: 'E07000222'
 };
@@ -226,7 +236,8 @@ const mockAll = async (
       profile = {
         ...profile,
         ...patch,
-        ...(patch.socCode === '2134' ? { jobTitle: SOC_TITLE } : {}),
+        // the title is kept as typed; the server names the matched role from the SOC code
+        ...(patch.socCode ? { matchedRole: GROUP_NAMES[patch.socCode] ?? null } : {}),
         ...(patch.location ? { location: 'Warwick', locationGss: 'E07000222' } : {}),
         ...(patch.payDataConsent !== undefined && patch.payDataConsent !== profile.payDataConsent
           ? { payDataConsentAt: new Date().toISOString() }
@@ -295,7 +306,11 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
 
   const onboarding = page.getByTestId('profile-onboarding');
   await expect(onboarding).toBeVisible();
+  // the searched title is kept as the job title; the resolved group is the matched role
+  await expect(onboarding.getByTestId('profile-job-title')).toHaveValue(/^software engineer$/i);
+  await expect(onboarding.getByTestId('profile-soc-match')).toContainText(SOC_TITLE);
   await expect(onboarding.getByTestId('profile-soc-match')).toContainText('SOC 2134');
+  await expect(onboarding.getByTestId('profile-match-confirm')).toHaveCount(0);
   await expect(onboarding.getByTestId('profile-salary').locator('input').first()).toHaveValue(
     '45000'
   );
@@ -306,6 +321,7 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
   await expect(page.getByTestId('profile-summary-salary')).toContainText('£45,000');
   const patch = mocks.calls.find(({ call }) => call === 'PATCH /api/account');
   expect(patch?.body).toEqual({
+    jobTitle: expect.stringMatching(/^software engineer$/i),
     salary: 45000,
     socCode: '2134',
     location: expect.stringMatching(/warwick/i),
@@ -359,7 +375,7 @@ test('settings edits the profile, and the optional consent saves on its own', as
   await expect(page.getByText('Profile saved.')).toBeVisible();
   expect(mocks.calls).toContainEqual({
     call: 'PATCH /api/account',
-    body: { salary: 52000, socCode: '2134', location: 'Warwick' }
+    body: { jobTitle: TYPED_TITLE, salary: 52000, socCode: '2134', location: 'Warwick' }
   });
 
   const consent = page.getByTestId('settings-privacy').getByTestId('profile-consent-input');
@@ -410,13 +426,345 @@ test('account home links "Check your pay" to the profile\'s own result, and noth
   await expect(whatNext.getByRole('link')).toHaveCount(1);
   const href = await whatNext.getByTestId('what-next-check-pay').getAttribute('href');
   const url = new URL(href ?? '', 'http://localhost');
-  expect(url.pathname).toBe(
-    '/salary/programmers-and-software-development-professionals/uk/warwick'
-  );
+  // the typed title names the page and searches the listings; gov_id decides the pay comparison
+  expect(url.pathname).toBe('/salary/senior-platform-engineer/uk/warwick');
   expect(Object.fromEntries(url.searchParams)).toEqual({
-    q: SOC_TITLE,
+    q: TYPED_TITLE,
     gov_id: '2134',
     compare: '45000'
+  });
+});
+
+// Algolia's job_titles and uk_job_groups answers for the matched-role tests (openspec
+// profile-matched-role). Registered after mockAll, so it answers before mockAll's abort.
+// a promise a test settles by hand, to hold a mocked response until the moment it needs
+const deferred = (): { promise: Promise<void>; resolve: () => void } => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((settle) => (resolve = settle));
+  return { promise, resolve };
+};
+
+const mockAlgolia = async (page: Page): Promise<void> => {
+  await page.route(/algolia\.net|algolianet\.com/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const page0 = { nbHits: 0, page: 0, nbPages: 1, hitsPerPage: 20, processingTimeMS: 1 };
+    if (/\/facets\//.test(path)) {
+      return route.fulfill({ json: { facetHits: [], exhaustiveFacetsCount: true } });
+    }
+    if (path.includes('/indexes/job_titles/')) {
+      return route.fulfill({
+        json: {
+          ...page0,
+          hits: [
+            {
+              objectID: 't1',
+              title: 'Platform Engineer',
+              group: `${SOC_TITLE} (2134)`,
+              soc: '2134'
+            },
+            {
+              objectID: 't2',
+              title: 'Site Reliability Engineer',
+              group: `${GROUP_NAMES['3131']} (3131)`,
+              soc: '3131'
+            }
+          ]
+        }
+      });
+    }
+    if (path.includes('/indexes/uk_job_groups/')) {
+      return route.fulfill({
+        json: {
+          ...page0,
+          hits: [{ objectID: 'g1', gov_id: '2135', group_name: GROUP_NAMES['2135'] }]
+        }
+      });
+    }
+    return route.abort();
+  });
+};
+
+const fillWhereAndPay = async (form: ReturnType<Page['getByTestId']>): Promise<void> => {
+  await form.getByTestId('profile-location').locator('input').first().fill('Warwick');
+  await form.getByTestId('profile-salary').locator('input').first().fill('45000');
+};
+
+test.describe('the job title is kept as typed, with a separate matched role', () => {
+  test('picking a suggested role group sets the match without overwriting the title', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page, { existing: {} });
+    await mockAlgolia(page);
+    await signIn(page);
+    const form = page.getByTestId('profile-onboarding');
+    await expect(form).toBeVisible();
+
+    const title = form.getByTestId('profile-job-title');
+    await title.fill(TYPED_TITLE);
+    const suggestions = form.getByTestId('profile-role-suggestions');
+    await expect(suggestions).toBeVisible();
+    await suggestions.getByTestId('profile-role-suggestion').filter({ hasText: SOC_TITLE }).click();
+    await expect(title).toHaveValue(TYPED_TITLE);
+    await expect(form.getByTestId('profile-soc-match')).toContainText(SOC_TITLE);
+    await expect(form.getByTestId('profile-soc-match')).toContainText('SOC 2134');
+
+    await fillWhereAndPay(form);
+    await form.getByTestId('profile-save').click();
+
+    const summary = page.getByTestId('profile-summary');
+    await expect(summary.getByTestId('profile-summary-job-title')).toHaveText(TYPED_TITLE);
+    await expect(summary.getByTestId('profile-summary-matched-role')).toContainText(SOC_TITLE);
+    await expect(summary.getByTestId('profile-summary-matched-role')).toContainText('SOC 2134');
+    expect(mocks.calls.find(({ call }) => call === 'PATCH /api/account')?.body).toMatchObject({
+      jobTitle: TYPED_TITLE,
+      socCode: '2134'
+    });
+  });
+
+  test('an ambiguous title opens the inline Change list, not a modal, and picking saves', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page, { existing: {} });
+    await mockAlgolia(page);
+    await page.route('**/api/engine/match-title**', (route) =>
+      route.fulfill({
+        json: {
+          matches: [
+            { id_code: '2134', group_name: SOC_TITLE },
+            { id_code: '2135', group_name: GROUP_NAMES['2135'] }
+          ]
+        }
+      })
+    );
+    await signIn(page);
+    const form = page.getByTestId('profile-onboarding');
+    await form.getByTestId('profile-job-title').fill('Platform Wrangler');
+    await form.getByTestId('profile-job-title').press('Escape');
+    await expect(form.getByTestId('profile-soc-empty')).toBeVisible();
+    await fillWhereAndPay(form);
+    await form.getByTestId('profile-save').click();
+
+    const list = form.getByTestId('profile-role-list');
+    await expect(list).toBeVisible();
+    await expect(list.getByTestId('profile-role-list-heading')).toContainText('Platform Wrangler');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(mocks.calls.some(({ call }) => call === 'PATCH /api/account')).toBe(false);
+    await list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] }).click();
+
+    const summary = page.getByTestId('profile-summary');
+    await expect(summary.getByTestId('profile-summary-job-title')).toHaveText('Platform Wrangler');
+    await expect(summary.getByTestId('profile-summary-matched-role')).toContainText('SOC 2135');
+    expect(mocks.calls.find(({ call }) => call === 'PATCH /api/account')?.body).toMatchObject({
+      jobTitle: 'Platform Wrangler',
+      socCode: '2135'
+    });
+  });
+
+  test('settings "Change" lists the closest groups and searches the rest, keeping the title', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page, { existing: COMPLETE });
+    await mockAlgolia(page);
+    await signIn(page, '/account/login?redirect=/account/settings');
+    const form = page.getByTestId('settings-profile');
+    await form.getByTestId('profile-change-role').click();
+
+    const list = form.getByTestId('profile-role-list');
+    await expect(list.getByTestId('profile-role-current')).toContainText(SOC_TITLE);
+    await expect(list.getByTestId('profile-role-option').first()).toContainText(
+      GROUP_NAMES['3131']
+    );
+    await list.getByTestId('profile-role-search').fill('analyst');
+    // Enter in the search box searches; it never saves the form behind the list
+    await list.getByTestId('profile-role-search').press('Enter');
+    await expect(list).toBeVisible();
+    await expect(list.getByTestId('profile-role-search')).toHaveValue('analyst');
+    expect(mocks.calls.some(({ call }) => call === 'PATCH /api/account')).toBe(false);
+    const found = list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] });
+    await found.click();
+    await expect(list).toHaveCount(0);
+    await expect(form.getByTestId('profile-soc-match')).toContainText('SOC 2135');
+    await expect(form.getByTestId('profile-job-title')).toHaveValue(TYPED_TITLE);
+
+    await form.getByTestId('profile-save').click();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
+    // one save only: the Enter in the search box above saved nothing
+    expect(mocks.calls.filter(({ call }) => call === 'PATCH /api/account')).toEqual([
+      {
+        call: 'PATCH /api/account',
+        body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', location: 'Warwick' }
+      }
+    ]);
+  });
+
+  test('editing the title asks whether the matched role still applies', async ({ page }) => {
+    const mocks = await mockAll(page, { existing: COMPLETE });
+    await mockAlgolia(page);
+    await signIn(page, '/account/login?redirect=/account/settings');
+    const form = page.getByTestId('settings-profile');
+    const title = form.getByTestId('profile-job-title');
+    const patches = (): unknown[] =>
+      mocks.calls.filter(({ call }) => call === 'PATCH /api/account').map(({ body }) => body);
+
+    await expect(form.getByTestId('profile-match-confirm')).toHaveCount(0);
+    await title.fill('Staff Platform Engineer');
+    await title.press('Escape');
+    await expect(form.getByTestId('profile-match-confirm')).toBeVisible();
+    await expect(form.getByTestId('profile-soc-match')).toContainText('SOC 2134');
+
+    // saving before answering asks, with the current match first
+    await form.getByTestId('profile-save').click();
+    const list = form.getByTestId('profile-role-list');
+    await expect(list.getByTestId('profile-role-current')).toContainText(SOC_TITLE);
+    expect(patches()).toHaveLength(0);
+    await list.getByTestId('profile-role-current').click();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
+    expect(patches()).toEqual([
+      {
+        jobTitle: 'Staff Platform Engineer',
+        salary: 45000,
+        socCode: '2134',
+        location: 'Warwick'
+      }
+    ]);
+
+    // Keep confirms it, and Save goes straight through
+    await title.fill('Principal Platform Engineer');
+    await title.press('Escape');
+    await form.getByTestId('profile-match-keep').click();
+    await expect(form.getByTestId('profile-match-confirm')).toHaveCount(0);
+    await form.getByTestId('profile-save').click();
+    await expect.poll(() => patches().length).toBe(2);
+    expect(patches()[1]).toEqual({
+      jobTitle: 'Principal Platform Engineer',
+      salary: 45000,
+      socCode: '2134',
+      location: 'Warwick'
+    });
+    await expect(form.getByTestId('profile-role-list')).toHaveCount(0);
+
+    // Keep also answers a list that Save opened: it closes, and nothing saves until Save again
+    // (wait for the last save to finish: the form is busy, and puts back the saved title, until then)
+    await expect(form.getByTestId('profile-save')).toBeEnabled();
+    await expect(title).toHaveValue('Principal Platform Engineer');
+    await title.fill('Head of Platform');
+    await title.press('Escape');
+    await form.getByTestId('profile-save').click();
+    await expect(form.getByTestId('profile-role-list')).toBeVisible();
+    await form.getByTestId('profile-match-keep').click();
+    await expect(form.getByTestId('profile-role-list')).toHaveCount(0);
+    expect(patches()).toHaveLength(2);
+    await form.getByTestId('profile-save').click();
+    await expect.poll(() => patches().length).toBe(3);
+    expect(patches()[2]).toMatchObject({ jobTitle: 'Head of Platform', socCode: '2134' });
+  });
+
+  test('a title search that answers after the text changed shows none of its groups', async ({
+    page
+  }) => {
+    await mockAll(page, { existing: {} });
+    await mockAlgolia(page);
+    const oldHeld = deferred();
+    const newHeld = deferred();
+    const oldSent = deferred();
+    const newSent = deferred();
+    const titleHits = (title: string, group: string, soc: string): object => ({
+      nbHits: 1,
+      page: 0,
+      nbPages: 1,
+      hitsPerPage: 100,
+      processingTimeMS: 1,
+      hits: [{ objectID: soc, title, group: `${group} (${soc})`, soc }]
+    });
+    await page.route('**/indexes/job_titles/**', async (route) => {
+      const body = route.request().postData() ?? '';
+      if (body.includes('Software Dev')) {
+        oldSent.resolve();
+        await oldHeld.promise;
+        return route.fulfill({ json: titleHits('Software Dev', 'Old software group', '1111') });
+      }
+      if (body.includes('Nurse Lead')) {
+        newSent.resolve();
+        await newHeld.promise;
+        return route.fulfill({ json: titleHits('Nurse Lead', 'Nursing professionals', '2231') });
+      }
+      return route.fallback();
+    });
+    await signIn(page);
+    const form = page.getByTestId('profile-onboarding');
+    const title = form.getByTestId('profile-job-title');
+    const suggestions = form.getByTestId('profile-role-suggestions');
+
+    await title.fill('Software Dev');
+    await oldSent.promise;
+    await title.fill('Nurse Lead');
+    const oldAnswered = page.waitForResponse(
+      (r) => r.url().includes('job_titles') && !!r.request().postData()?.includes('Software Dev')
+    );
+    oldHeld.resolve();
+    await oldAnswered;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await expect(suggestions).toHaveCount(0);
+
+    await newSent.promise;
+    newHeld.resolve();
+    await expect(suggestions).toContainText('Nursing professionals');
+    await expect(suggestions).not.toContainText('Old software group');
+  });
+
+  test('a Change list opened twice shows the newer options, not a late answer to the first', async ({
+    page
+  }) => {
+    await mockAll(page, { existing: {} });
+    await mockAlgolia(page);
+    const firstHeld = deferred();
+    let matchCalls = 0;
+    await page.route('**/api/engine/match-title**', async (route) => {
+      matchCalls += 1;
+      if (matchCalls === 1) {
+        // the lookup behind "Choose", still loading when Save opens the list again
+        await firstHeld.promise;
+        return route.fulfill({
+          json: { matches: [{ id_code: '1111', group_name: 'Late stale group' }] }
+        });
+      }
+      return route.fulfill({
+        json: {
+          matches: [
+            { id_code: '2134', group_name: SOC_TITLE },
+            { id_code: '2135', group_name: GROUP_NAMES['2135'] }
+          ]
+        }
+      });
+    });
+    await signIn(page);
+    const form = page.getByTestId('profile-onboarding');
+    const choose = form.getByTestId('profile-change-role');
+    await form.getByTestId('profile-job-title').fill('Platform Wrangler');
+    await form.getByTestId('profile-job-title').press('Escape');
+    await expect(choose).toHaveAttribute('aria-expanded', 'false');
+    await choose.click();
+    const list = form.getByTestId('profile-role-list');
+    await expect(list.getByTestId('profile-role-loading')).toBeVisible();
+    await expect(choose).toHaveAttribute('aria-expanded', 'true');
+    await expect(choose).toHaveAttribute('aria-controls', 'profile-role-list');
+
+    await fillWhereAndPay(form);
+    await form.getByTestId('profile-save').click();
+    await expect.poll(() => matchCalls).toBe(2);
+    await expect(list.getByTestId('profile-role-loading')).toHaveCount(0);
+    await expect(
+      list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] })
+    ).toBeVisible();
+
+    const firstAnswered = page.waitForResponse((r) => r.url().includes('/api/engine/match-title'));
+    firstHeld.resolve();
+    await firstAnswered;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await expect(list).not.toContainText('Late stale group');
+    await expect(
+      list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] })
+    ).toBeVisible();
   });
 });
 

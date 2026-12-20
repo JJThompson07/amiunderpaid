@@ -38,7 +38,11 @@ export default defineConsumerHandler(async (event): Promise<CvConfirmResponse> =
     if (profile === undefined) {
       profile = await getConsumerAccount(uid);
     }
-    proposedTitle = proposeCvTitle(response.anonymisedText, profile?.jobTitle);
+    // the title they typed reads better as a CV name than the group's ONS name (design 6)
+    proposedTitle = proposeCvTitle(
+      response.anonymisedText,
+      profile?.jobTitle ?? profile?.matchedRole
+    );
   }
   return { ...response, proposedTitle };
 });

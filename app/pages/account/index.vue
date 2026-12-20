@@ -100,13 +100,29 @@
                   <BriefcaseIcon class="w-5 h-5" />
                 </span>
                 <div class="min-w-0">
+                  <!-- the title as typed is the headline; the matched SOC group sits under it
+                       (openspec profile-matched-role) -->
                   <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
-                    {{ $t('account.profile.summary.role') }}
+                    {{ $t('account.profile.summary.job-title') }}
                   </dt>
-                  <dd class="mt-0.5 text-lg font-black text-slate-900">
-                    {{ profile.jobTitle }}
-                    <span class="block text-xs font-medium text-slate-400">
-                      SOC {{ profile.socCode }}
+                  <dd class="mt-0.5" data-testid="profile-summary-role">
+                    <span
+                      class="block text-lg font-black text-slate-900"
+                      data-testid="profile-summary-job-title">
+                      {{ profile.jobTitle }}
+                    </span>
+                    <span
+                      class="flex flex-wrap items-center gap-1.5 mt-2 text-sm text-slate-600"
+                      data-testid="profile-summary-matched-role">
+                      <span
+                        class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold rounded-full bg-primary-100 text-primary-800">
+                        <LinkIcon class="w-3 h-3" aria-hidden="true" />
+                        {{ $t('account.profile.summary.matched-role') }}
+                      </span>
+                      {{ profile.matchedRole }}
+                      <span class="text-xs text-slate-400">
+                        {{ $t('account.profile.summary.soc', { code: profile.socCode }) }}
+                      </span>
                     </span>
                   </dd>
                 </div>
@@ -296,6 +312,7 @@ import {
   BriefcaseIcon,
   ChevronRightIcon,
   FileTextIcon,
+  LinkIcon,
   LogOutIcon,
   MapPinIcon,
   PencilIcon,

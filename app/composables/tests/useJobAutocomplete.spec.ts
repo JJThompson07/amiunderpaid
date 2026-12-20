@@ -1,7 +1,7 @@
 import type { Ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useJobAutocomplete } from '../useJobAutocomplete';
+import { ROLE_GROUP_SUGGESTIONS_MAX, useJobAutocomplete } from '../useJobAutocomplete';
 
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn(),
@@ -238,6 +238,55 @@ describe('useJobAutocomplete', () => {
       { label: 'Nurse (Health)', value: 'Nurse (Health)' }
     ]);
     expect(second.labelToIdMap.value).toEqual({ 'Nurse (Health)': '2231' });
+    expect(second.roleGroupOptions.value).toEqual([{ id_code: '2231', group_name: 'Health' }]);
+    expect(second.roleGroupTerm.value).toBe('nurse-shared');
+  });
+
+  it('lists each SOC group behind the UK hits once, in order, skipping hits with no group', async () => {
+    mockSearch.mockResolvedValueOnce({
+      hits: [
+        { title: 'Platform Engineer', group: 'Programmers (2134)', soc: '2134' },
+        { title: 'DevOps Engineer', group: 'IT operations technicians (3131)', soc: '3131' },
+        { title: 'Software Engineer', group: 'Programmers (2134)', soc: '2134' },
+        { title: 'Engineer' },
+        { title: 'Orphan', soc: '9999' }
+      ]
+    });
+    const composable = useJobAutocomplete(mockRef('UK'), mockRef(''), mockRef(''));
+    await composable.fetchTitles('  engineer-groups ');
+    // the term the groups belong to, trimmed, so the profile can ignore a late answer
+    expect(composable.roleGroupTerm.value).toBe('engineer-groups');
+    expect(composable.roleGroupOptions.value).toEqual([
+      { id_code: '2134', group_name: 'Programmers' },
+      { id_code: '3131', group_name: 'IT operations technicians' }
+    ]);
+  });
+
+  it('caps the role groups', async () => {
+    const hits = Array.from({ length: 12 }, (_, i) => ({
+      title: `Role ${i}`,
+      group: `Group ${i} (${1000 + i})`,
+      soc: String(1000 + i)
+    }));
+    mockSearch.mockResolvedValueOnce({ hits });
+    const composable = useJobAutocomplete(mockRef('UK'), mockRef(''), mockRef(''));
+    await composable.fetchTitles('capped-groups');
+    expect(composable.roleGroupOptions.value).toHaveLength(ROLE_GROUP_SUGGESTIONS_MAX);
+    expect(composable.roleGroupOptions.value[0]).toEqual({
+      id_code: '1000',
+      group_name: 'Group 0'
+    });
+  });
+
+  it('suggests no role groups for the US, or for a search under 2 characters', async () => {
+    mockSearch.mockResolvedValueOnce({ hits: [{ title: 'Teacher', id_code: '456' }] });
+    const composable = useJobAutocomplete(mockRef('USA'), mockRef(''), mockRef(''));
+    await composable.fetchTitles('teacher-us');
+    expect(composable.roleGroupOptions.value).toEqual([]);
+    composable.roleGroupOptions.value = [{ id_code: '1', group_name: 'x' }];
+    await composable.fetchTitles('t');
+    expect(composable.roleGroupOptions.value).toEqual([]);
+    expect(composable.roleGroupTerm.value).toBe('');
   });
 
   it('starts the label map afresh once it holds more than 200 ids', async () => {

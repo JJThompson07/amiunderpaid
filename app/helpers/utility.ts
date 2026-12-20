@@ -91,6 +91,8 @@ export const levenshteinDistance = (a: string, b: string): number => {
 export type ConsumerSalaryRouteInput = {
   jobTitle: string | null;
   socCode: string | null;
+  /** The matched group's name: used only when the typed title has nothing a URL can carry. */
+  matchedRole?: string | null;
   location: string | null;
   salary: number | null;
   country: string;
@@ -100,19 +102,25 @@ export type ConsumerSalaryRoute = { path: string; query: Record<string, string> 
 
 // The salary result for a saved consumer profile, built the way BaseSearchForm builds a search:
 // gov_id skips the ambiguity check, compare shows the visitor's own pay (client-only, §2).
+// The typed title names the page and searches the job listings; gov_id alone decides the pay
+// comparison (profile-matched-role design 5).
 export const buildConsumerSalaryRoute = ({
   jobTitle,
   socCode,
+  matchedRole,
   location,
   salary,
   country
 }: ConsumerSalaryRouteInput): ConsumerSalaryRoute | null => {
-  const title = jobTitle?.trim();
-  // a title of only punctuation slugs to '', which would give /salary//uk
-  const titleSlug = title ? slugify(title) : '';
-  if (!title || !titleSlug) {
+  // a title of only punctuation or a non-Latin script slugs to '', which would give /salary//uk,
+  // so the matched group's name stands in for it, in the path and the search alike
+  const title = [jobTitle, matchedRole]
+    .map((candidate) => candidate?.trim() ?? '')
+    .find((candidate) => candidate && slugify(candidate));
+  if (!title) {
     return null;
   }
+  const titleSlug = slugify(title);
   // a location of only punctuation slugs to '', which would leave a trailing slash
   const areaSlug = location ? slugify(location) : '';
   const base = `/salary/${titleSlug}/${country.toLowerCase()}`;

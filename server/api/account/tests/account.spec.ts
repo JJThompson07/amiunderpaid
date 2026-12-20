@@ -52,6 +52,7 @@ const PROFILE = {
   salary: null,
   jobTitle: null,
   socCode: null,
+  matchedRole: null,
   location: null,
   locationGss: null,
   payDataConsent: false,

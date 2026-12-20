@@ -99,7 +99,12 @@ beforeEach(() => {
   statuses.length = 0;
   enabled = true;
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'a@b.test' });
-  getConsumerAccount.mockResolvedValue({ uid: 'u1', payDataConsent: false, jobTitle: null });
+  getConsumerAccount.mockResolvedValue({
+    uid: 'u1',
+    payDataConsent: false,
+    jobTitle: null,
+    matchedRole: null
+  });
   listSavedCvs.mockResolvedValue([SAVED]);
   saveSavedCv.mockResolvedValue(SAVED);
   updateSavedCv.mockResolvedValue({ cv: SAVED, cvs: [SAVED] });

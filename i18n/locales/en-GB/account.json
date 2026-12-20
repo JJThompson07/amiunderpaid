@@ -180,8 +180,27 @@
     "job-title": {
       "label": "Job title",
       "placeholder": "e.g. Software engineer",
-      "helper": "Pick the closest match from the list.",
-      "matched": "Matched to {title} (SOC {code})"
+      "helper": "Write it however you like. This is what we'll show.",
+      "suggest-header": "Match to a role group (your title stays as typed)"
+    },
+    "matched-role": {
+      "label": "Matched role",
+      "soc": "SOC {code}",
+      "helper": "Used to compare your pay. Your job title stays as you write it; we match it to an official role group to find the right pay data.",
+      "change": "Change",
+      "choose": "[JOSH_WORDING: Choose]",
+      "empty": "[JOSH_WORDING: We'll match your title when you save, or pick a role group now.]",
+      "confirm": "[JOSH_WORDING: You changed your job title. Is this still the right match?]",
+      "keep": "[JOSH_WORDING: Keep]",
+      "current": "[JOSH_WORDING: Current]",
+      "list-heading": "Closest role groups for \"{title}\"",
+      "list-heading-generic": "[JOSH_WORDING: Role groups]",
+      "pick-prompt": "[JOSH_WORDING: Pick the role group closest to your job to save.]",
+      "search-label": "[JOSH_WORDING: Search other role groups]",
+      "search-placeholder": "[JOSH_WORDING: e.g. nurse, accountant]",
+      "loading": "[JOSH_WORDING: Finding role groups…]",
+      "no-results": "[JOSH_WORDING: No role groups found. Try another word.]",
+      "close": "[JOSH_WORDING: Close]"
     },
     "location": {
       "label": "Where you work",
@@ -203,18 +222,21 @@
     "saving": "Saving...",
     "saved": "Profile saved.",
     "summary": {
-      "role": "Role",
       "location": "Area",
       "salary": "Salary",
       "per-year": "{amount} a year",
       "consent-on": "Your anonymised data can help others check their pay.",
       "consent-off": "You haven't chosen to add your anonymised data.",
-      "edit": "Edit in settings"
+      "edit": "Edit in settings",
+      "job-title": "Job title",
+      "matched-role": "Matched role",
+      "soc": "SOC {code}"
     },
     "errors": {
-      "job-title": "Choose your job title from the list.",
+      "job-title": "[JOSH_WORDING: Enter your job title, from 2 to 100 characters.]",
       "location": "Enter a UK town, city or postcode.",
-      "salary": "Enter your annual salary, up to £10,000,000."
+      "salary": "Enter your annual salary, up to £10,000,000.",
+      "matched-role": "[JOSH_WORDING: Choose the role group closest to your job.]"
     }
   },
   "delete": {
