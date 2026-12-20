@@ -77,13 +77,13 @@ const remove = (index: number): void => {
   emit('remove', index);
 };
 
-// leaving edit mode finishes every draft: the user has just reviewed the lot
-watch(
-  () => props.editing,
-  () => {
-    drafts.value = new Set();
-  }
-);
+/** Finishes every draft, e.g. once the parent has saved them. */
+const clearDrafts = (): void => {
+  drafts.value = new Set();
+};
 
-defineExpose({ add });
+// leaving edit mode finishes every draft: the user has just reviewed the lot
+watch(() => props.editing, clearDrafts);
+
+defineExpose({ add, clearDrafts });
 </script>

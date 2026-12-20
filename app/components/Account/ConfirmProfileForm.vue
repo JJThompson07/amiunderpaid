@@ -135,6 +135,7 @@
           :class="sectionClass"
           data-testid="cv-profile-experience">
           <AmIInputRepeatableList
+            :ref="track"
             :items="form.roles"
             :editing="editing"
             :max="CV_PROFILE_LIST_LIMITS.roles"
@@ -178,6 +179,7 @@
 
           <div class="p-5 mt-8 border rounded-2xl border-secondary-200 bg-secondary-50/50">
             <AmIInputRepeatableList
+              :ref="track"
               :items="form.careerBreaks"
               :editing="editing"
               :max="CV_PROFILE_LIST_LIMITS.careerBreaks"
@@ -257,6 +259,7 @@
         <!-- 3. skills -->
         <section id="cv-profile-skills" :class="sectionClass">
           <AmIInputPillBuilder
+            :ref="track"
             v-model="form.skills"
             :editing="editing"
             :max="CV_PROFILE_LIST_LIMITS.skills"
@@ -295,6 +298,7 @@
         <!-- 4. education -->
         <section id="cv-profile-education" :class="sectionClass">
           <AmIInputRepeatableList
+            :ref="track"
             :items="form.education"
             :editing="editing"
             :max="CV_PROFILE_LIST_LIMITS.education"
@@ -418,6 +422,7 @@
         <!-- 5. certifications and licences -->
         <section id="cv-profile-certifications" :class="sectionClass">
           <AmIInputPillBuilder
+            :ref="track"
             v-model="form.certifications"
             :editing="editing"
             :max="CV_PROFILE_LIST_LIMITS.certifications"
@@ -447,6 +452,7 @@
         <!-- 6. projects and volunteering -->
         <section id="cv-profile-projects" :class="sectionClass">
           <AmIInputRepeatableList
+            :ref="track"
             :items="form.projects"
             :editing="editing"
             :max="CV_PROFILE_LIST_LIMITS.projects"
@@ -565,6 +571,7 @@
         <!-- 7. languages -->
         <section id="cv-profile-languages" :class="sectionClass">
           <AmIInputPillBuilder
+            :ref="track"
             v-model="form.languages"
             :editing="editing"
             :max="CV_PROFILE_LIST_LIMITS.languages"
@@ -1015,6 +1022,24 @@ onMounted(() => {
   }
 });
 
+// ---- entries added in Read mode ----
+// The lists keep the entries added in Read mode open, and the pill sections an open "Add" box.
+// Saving or loading replaces every entry (blank ones dropped, so positions move), so both are
+// finished then, as leaving edit mode would. Not through `editing`: in Read mode it doesn't change.
+type Resettable = { clearDrafts?: () => void; closeAdder?: () => void };
+const resettable = new Set<Resettable>();
+const track = (component: unknown): void => {
+  if (component) {
+    resettable.add(component as Resettable);
+  }
+};
+const finishEntries = (): void => {
+  for (const component of resettable) {
+    component.clearDrafts?.();
+    component.closeAdder?.();
+  }
+};
+
 // ---- save ----
 const save = async (): Promise<void> => {
   saveError.value = '';
@@ -1039,6 +1064,7 @@ const save = async (): Promise<void> => {
       throw caught;
     });
     form.value = formFromProfile(version.profile);
+    finishEntries();
     versionNumber.value = version.version;
     editing.value = false;
     summaryOpen.value = false;
@@ -1059,6 +1085,7 @@ const save = async (): Promise<void> => {
 /** Swap the form's contents (loading another CV's read); the parent asks first. */
 const replaceProfile = (profile: ConfirmedCvProfile, match = false): void => {
   form.value = formFromProfile(profile);
+  finishEntries();
   if (match) {
     for (const role of form.value.roles) {
       void autoMatch(role.key);

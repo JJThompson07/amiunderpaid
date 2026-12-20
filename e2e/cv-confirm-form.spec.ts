@@ -128,9 +128,16 @@ test.describe('desktop', () => {
       'Finance Director'
     );
 
+    // back to Read mode, then a role added there and saved without pressing its Done
+    await page.getByTestId('cv-profile-edit-toggle').click();
+    await page.getByTestId('cv-profile-add-role').click();
+    await fillRole(roles(page).nth(1), 'Financial Controller', '2012', '2017');
     await page.getByTestId('cv-profile-save').click();
     await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1 · last 10 kept');
     await expect(page.getByText('Saved as version 1.')).toBeVisible();
+    // saving finished it: no entry is left open for editing, nor the skills adder
+    await expect(page.getByTestId('career-role-title-input')).toHaveCount(0);
+    await expect(page.getByTestId('cv-profile-skills-input')).toHaveCount(0);
     // saved, it reads again
     await expect(page.getByTestId('cv-profile-edit-toggle')).toHaveText(/Edit details/);
     const save = mocks.find(({ call }) => call === 'POST /api/account/cv/versions');
@@ -140,7 +147,10 @@ test.describe('desktop', () => {
       profile: {
         summary: 'Liz is a chartered accountant.',
         skills: ['Refinancing', 'Treasury', 'IFRS reporting'],
-        roles: [{ title: 'Finance Director', socCode: '1131', end: 'present' }]
+        roles: [
+          { title: 'Finance Director', socCode: '1131', end: 'present' },
+          { title: 'Financial Controller', socCode: '2421' }
+        ]
       }
     });
     expect(mocks.some(({ call }) => call === 'POST /api/account/cv/read')).toBe(false);

@@ -83,6 +83,14 @@ describe('AmI/Input/RepeatableList', () => {
     expect(state(wrapper)).toEqual(['a:false:false', 'b:false:false', 'new:false:false']);
   });
 
+  it('finishes every draft when the parent clears them, edit mode unchanged', async () => {
+    const wrapper = render();
+    await wrapper.get('[data-testid="add"]').trigger('click');
+    (wrapper.vm as unknown as { clearDrafts: () => void }).clearDrafts();
+    await wrapper.vm.$nextTick();
+    expect(state(wrapper)).toEqual(['a:false:false', 'b:false:false', 'new:false:false']);
+  });
+
   it('adds no draft in edit mode', async () => {
     const wrapper = render({ editing: true });
     await wrapper.get('[data-testid="add"]').trigger('click');

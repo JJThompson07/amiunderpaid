@@ -69,6 +69,19 @@ describe('AmI/Input/PillBuilder', () => {
     expect(wrapper.find('[data-testid="skills-form"]').exists()).toBe(false);
   });
 
+  it('closes an open adder when the parent asks, clearing its draft', async () => {
+    const wrapper = render();
+    await wrapper.get('[data-testid="skills-add"]').trigger('click');
+    await wrapper.get('[data-testid="skills-input"]').setValue('Half typed');
+    (wrapper.vm as unknown as { closeAdder: () => void }).closeAdder();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="skills-form"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="skills-add"]').trigger('click');
+    expect((wrapper.get('[data-testid="skills-input"]').element as HTMLInputElement).value).toBe(
+      ''
+    );
+  });
+
   it('ignores blanks and duplicates (case ignored) and cuts to the length limit', async () => {
     const wrapper = render({ editing: true, modelValue: [{ label: 'SQL', secondary: null }] });
     const input = wrapper.get('[data-testid="skills-input"]');

@@ -214,4 +214,7 @@ const closeAdder = (): void => {
   adderOpen.value = false;
   draft.value = '';
 };
+
+// the parent closes an open adder once it has saved, as leaving edit mode would
+defineExpose({ closeAdder });
 </script>
