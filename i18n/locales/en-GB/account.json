@@ -663,7 +663,7 @@
       "submit": "Confirm and save profile",
       "saving": "Saving…",
       "saved": "[JOSH_WORDING: Saved as version {version}.]",
-      "lock": "[JOSH_WORDING: Only you can see your career profile. Employer names stay private to your account; edit or clear any of them. Delete it any time, and it goes when your account does.]"
+      "lock": "[JOSH_WORDING: Only you can see your career profile. Employer names stay private to your account; edit or clear any of them. Your career profile stays until you delete your account.]"
     },
     "esco-credit": "This service uses the ESCO classification of the European Commission."
   }
