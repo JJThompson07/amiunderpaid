@@ -173,7 +173,7 @@
                 @remove="remove"
                 @finish="finish"
                 @fill="editing = true"
-                @match="autoMatch(item.key)" />
+                @match="trackMatch(item.key)" />
             </template>
           </AmIInputRepeatableList>
 
@@ -1021,7 +1021,7 @@ const autoMatch = async (key: number): Promise<void> => {
 onMounted(() => {
   if (props.matchOnOpen) {
     for (const role of form.value.roles) {
-      void autoMatch(role.key);
+      trackMatch(role.key);
     }
   }
 });
@@ -1044,18 +1044,27 @@ const finishEntries = (): void => {
   }
 };
 
+// Matches still looking up. Clicking Save blurs the title it follows, so a match can start a moment
+// before the save: the save waits for them, or the role would go without its group.
+const pendingMatches = new Set<Promise<void>>();
+const trackMatch = (key: number): void => {
+  const task = autoMatch(key).finally(() => pendingMatches.delete(task));
+  pendingMatches.add(task);
+};
+
 // ---- save ----
 const save = async (): Promise<void> => {
   saveError.value = '';
-  const profile = profileFromForm(form.value);
-  // the server checks it all again; this only catches a bad date before the round trip
-  if (!normalizeConfirmedCvProfile(profile)) {
-    saveError.value = t('account.cv.errors.invalid-cv-profile');
-    editing.value = true;
-    return;
-  }
   saving.value = true;
   try {
+    await Promise.all([...pendingMatches]);
+    const profile = profileFromForm(form.value);
+    // the server checks it all again; this only catches a bad date before the round trip
+    if (!normalizeConfirmedCvProfile(profile)) {
+      saveError.value = t('account.cv.errors.invalid-cv-profile');
+      editing.value = true;
+      return;
+    }
     const version = await saveVersion({
       source: props.source,
       sourceCvId: props.sourceCvId,
@@ -1092,7 +1101,7 @@ const replaceProfile = (profile: ConfirmedCvProfile, match = false): void => {
   finishEntries();
   if (match) {
     for (const role of form.value.roles) {
-      void autoMatch(role.key);
+      trackMatch(role.key);
     }
   }
 };

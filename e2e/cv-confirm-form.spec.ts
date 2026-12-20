@@ -209,6 +209,31 @@ test.describe('desktop', () => {
     await expect(role.getByTestId('role-group-picker')).toBeVisible();
   });
 
+  test('Save waits for a title lookup still running, and a closed card leaves the tab order', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page);
+    // a slow lookup, registered after mockAll so it answers first
+    await page.route(/\/api\/engine\/match-title/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.fulfill({ json: { matches: [FINANCE_DIRECTORS] } });
+    });
+    await signInTo(page, '/account/profile?mode=manual');
+    await page.getByTestId('cv-profile-add-role').click();
+    const role = roles(page).first();
+    await role.getByTestId('career-role-start-input').fill('2022-03');
+    await role.getByTestId('career-role-end-input').fill('present');
+    await role.getByTestId('career-role-title-input').fill('Finance Director');
+    // straight to Save: the click blurs the title, starting the lookup
+    await page.getByTestId('cv-profile-save').click();
+    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
+    const save = mocks.find(({ call }) => call === 'POST /api/account/cv/versions');
+    expect(save?.body).toMatchObject({ profile: { roles: [{ socCode: '1131' }] } });
+
+    await role.getByTestId('career-role-toggle').click();
+    await expect(role.locator('[id$="-body"]')).toHaveAttribute('inert', '');
+  });
+
   test('an empty role is kept, flagged, and can be filled in', async ({ page }) => {
     const data = {
       ...CV_READ_DATA,
