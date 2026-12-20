@@ -575,6 +575,11 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
       GROUP_NAMES['3131']
     );
     await list.getByTestId('profile-role-search').fill('analyst');
+    // Enter in the search box searches; it never saves the form behind the list
+    await list.getByTestId('profile-role-search').press('Enter');
+    await expect(list).toBeVisible();
+    await expect(list.getByTestId('profile-role-search')).toHaveValue('analyst');
+    expect(mocks.calls.some(({ call }) => call === 'PATCH /api/account')).toBe(false);
     const found = list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] });
     await found.click();
     await expect(list).toHaveCount(0);
@@ -583,10 +588,13 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
 
     await form.getByTestId('profile-save').click();
     await expect(page.getByText('Profile saved.')).toBeVisible();
-    expect(mocks.calls).toContainEqual({
-      call: 'PATCH /api/account',
-      body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', location: 'Warwick' }
-    });
+    // one save only: the Enter in the search box above saved nothing
+    expect(mocks.calls.filter(({ call }) => call === 'PATCH /api/account')).toEqual([
+      {
+        call: 'PATCH /api/account',
+        body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', location: 'Warwick' }
+      }
+    ]);
   });
 
   test('editing the title asks whether the matched role still applies', async ({ page }) => {

@@ -187,7 +187,8 @@
             :placeholder="$t('account.profile.matched-role.search-placeholder')"
             class="w-full px-3 py-2 text-sm border outline-none rounded-lg border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
             data-testid="profile-role-search"
-            @input="onRoleSearch" />
+            @input="onRoleSearch"
+            @keydown.enter.prevent />
         </label>
       </div>
     </div>
