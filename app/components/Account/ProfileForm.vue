@@ -321,17 +321,18 @@ const error = ref('');
 const showConverter = ref(false);
 
 const country = ref('UK');
-const { roleGroupOptions, locationOptions, fetchTitles, fetchLocations } = useJobAutocomplete(
-  country,
-  location,
-  title
-);
+const { roleGroupOptions, roleGroupTerm, locationOptions, fetchTitles, fetchLocations } =
+  useJobAutocomplete(country, location, title);
 
 const titleRef = ref<HTMLElement | null>(null);
 const suggestionsOpen = ref(false);
+// a search still in flight for older text can answer late: only groups found for this text show
 const showSuggestions = computed(
   () =>
-    suggestionsOpen.value && titleKey(title.value).length >= 2 && roleGroupOptions.value.length > 0
+    suggestionsOpen.value &&
+    titleKey(title.value).length >= 2 &&
+    roleGroupTerm.value === title.value.trim() &&
+    roleGroupOptions.value.length > 0
 );
 onClickOutside(titleRef, () => {
   suggestionsOpen.value = false;

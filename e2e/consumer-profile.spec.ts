@@ -643,6 +643,63 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     await expect.poll(() => patches().length).toBe(3);
     expect(patches()[2]).toMatchObject({ jobTitle: 'Head of Platform', socCode: '2134' });
   });
+
+  test('a title search that answers after the text changed shows none of its groups', async ({
+    page
+  }) => {
+    await mockAll(page, { existing: {} });
+    await mockAlgolia(page);
+    let releaseOld = (): void => {};
+    let releaseNew = (): void => {};
+    let oldAsked = (): void => {};
+    let newAsked = (): void => {};
+    const oldHeld = new Promise<void>((resolve) => (releaseOld = resolve));
+    const newHeld = new Promise<void>((resolve) => (releaseNew = resolve));
+    const oldSent = new Promise<void>((resolve) => (oldAsked = resolve));
+    const newSent = new Promise<void>((resolve) => (newAsked = resolve));
+    const titleHits = (title: string, group: string, soc: string): object => ({
+      nbHits: 1,
+      page: 0,
+      nbPages: 1,
+      hitsPerPage: 100,
+      processingTimeMS: 1,
+      hits: [{ objectID: soc, title, group: `${group} (${soc})`, soc }]
+    });
+    await page.route('**/indexes/job_titles/**', async (route) => {
+      const body = route.request().postData() ?? '';
+      if (body.includes('Software Dev')) {
+        oldAsked();
+        await oldHeld;
+        return route.fulfill({ json: titleHits('Software Dev', 'Old software group', '1111') });
+      }
+      if (body.includes('Nurse Lead')) {
+        newAsked();
+        await newHeld;
+        return route.fulfill({ json: titleHits('Nurse Lead', 'Nursing professionals', '2231') });
+      }
+      return route.fallback();
+    });
+    await signIn(page);
+    const form = page.getByTestId('profile-onboarding');
+    const title = form.getByTestId('profile-job-title');
+    const suggestions = form.getByTestId('profile-role-suggestions');
+
+    await title.fill('Software Dev');
+    await oldSent;
+    await title.fill('Nurse Lead');
+    const oldAnswered = page.waitForResponse(
+      (r) => r.url().includes('job_titles') && !!r.request().postData()?.includes('Software Dev')
+    );
+    releaseOld();
+    await oldAnswered;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await expect(suggestions).toHaveCount(0);
+
+    await newSent;
+    releaseNew();
+    await expect(suggestions).toContainText('Nursing professionals');
+    await expect(suggestions).not.toContainText('Old software group');
+  });
 });
 
 test.describe('the account pages at desktop and mobile widths', () => {

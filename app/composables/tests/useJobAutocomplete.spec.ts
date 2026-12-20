@@ -239,6 +239,7 @@ describe('useJobAutocomplete', () => {
     ]);
     expect(second.labelToIdMap.value).toEqual({ 'Nurse (Health)': '2231' });
     expect(second.roleGroupOptions.value).toEqual([{ id_code: '2231', group_name: 'Health' }]);
+    expect(second.roleGroupTerm.value).toBe('nurse-shared');
   });
 
   it('lists each SOC group behind the UK hits once, in order, skipping hits with no group', async () => {
@@ -252,7 +253,9 @@ describe('useJobAutocomplete', () => {
       ]
     });
     const composable = useJobAutocomplete(mockRef('UK'), mockRef(''), mockRef(''));
-    await composable.fetchTitles('engineer-groups');
+    await composable.fetchTitles('  engineer-groups ');
+    // the term the groups belong to, trimmed, so the profile can ignore a late answer
+    expect(composable.roleGroupTerm.value).toBe('engineer-groups');
     expect(composable.roleGroupOptions.value).toEqual([
       { id_code: '2134', group_name: 'Programmers' },
       { id_code: '3131', group_name: 'IT operations technicians' }
@@ -283,6 +286,7 @@ describe('useJobAutocomplete', () => {
     composable.roleGroupOptions.value = [{ id_code: '1', group_name: 'x' }];
     await composable.fetchTitles('t');
     expect(composable.roleGroupOptions.value).toEqual([]);
+    expect(composable.roleGroupTerm.value).toBe('');
   });
 
   it('starts the label map afresh once it holds more than 200 ids', async () => {

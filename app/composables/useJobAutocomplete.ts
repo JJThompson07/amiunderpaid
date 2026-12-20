@@ -25,6 +25,8 @@ type UseJobAutocompleteReturn = {
   fetching: Ref<boolean>;
   titleOptions: Ref<AutocompleteOption[]>;
   roleGroupOptions: Ref<RoleGroupOption[]>;
+  /** The trimmed text roleGroupOptions were found for, so a caller can ignore a late answer. */
+  roleGroupTerm: Ref<string>;
   locationOptions: Ref<AutocompleteOption[]>;
   labelToIdMap: Ref<Record<string, string>>;
   fetchTitles: (val: string) => Promise<void>;
@@ -39,6 +41,7 @@ export const useJobAutocomplete = (
   const fetching = ref(false);
   const titleOptions = ref<AutocompleteOption[]>([]);
   const roleGroupOptions = ref<RoleGroupOption[]>([]);
+  const roleGroupTerm = ref('');
   const locationOptions = ref<AutocompleteOption[]>([]);
   const labelToIdMap = ref<Record<string, string>>({});
 
@@ -153,6 +156,7 @@ export const useJobAutocomplete = (
     if (!val || val.length < 2) {
       titleOptions.value = [];
       roleGroupOptions.value = [];
+      roleGroupTerm.value = '';
       return;
     }
 
@@ -169,6 +173,7 @@ export const useJobAutocomplete = (
       rememberIds(hit.ids);
       titleOptions.value = hit.options;
       roleGroupOptions.value = hit.roleGroups;
+      roleGroupTerm.value = term;
       return;
     }
 
@@ -183,6 +188,7 @@ export const useJobAutocomplete = (
       rememberIds(results.ids);
       titleOptions.value = results.options;
       roleGroupOptions.value = results.roleGroups;
+      roleGroupTerm.value = term;
       if (titleCache.size > 200) {
         titleCache.clear();
       }
@@ -249,6 +255,7 @@ export const useJobAutocomplete = (
     fetching,
     titleOptions,
     roleGroupOptions,
+    roleGroupTerm,
     locationOptions,
     labelToIdMap,
     fetchTitles,
