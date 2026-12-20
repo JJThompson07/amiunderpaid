@@ -549,11 +549,11 @@
                     {{ $t(`account.cv-profile.projects.${item.kind}`) }}
                   </span>
                   <p class="text-sm font-black text-slate-900">{{ item.title }}</p>
-                  <span v-if="item.start" class="text-xs text-slate-500">
+                  <span v-if="item.start || item.end" class="text-xs text-slate-500">
                     {{
                       $t('account.cv-profile.projects.dates', {
-                        start: item.start,
-                        end: item.end || '?'
+                        start: shownDate(item.start),
+                        end: shownDate(item.end)
                       })
                     }}
                   </span>
@@ -899,6 +899,14 @@ const preview = computed(() =>
   })
 );
 
+// a date as the read view shows it: "present" translated, a missing one as "?"
+const shownDate = (value: string): string =>
+  !value.trim()
+    ? t('account.cv.result.unknown-date')
+    : value.trim().toLowerCase() === 'present'
+      ? t('account.cv.result.present')
+      : value;
+
 // the role tagged "Most recent", by the same rule the band picks the current line of work with
 const latestRoleIndex = computed(() => latestDatedRoleIndex(bandRoles(form.value)));
 
@@ -965,7 +973,10 @@ watch(
         skillsUnavailable.value = result.unavailable;
       }
     } catch {
-      skillsUnavailable.value = true;
+      // a late failure for an earlier SOC code mustn't cover the newer one's suggestions
+      if (soc === preview.value.currentSoc) {
+        skillsUnavailable.value = true;
+      }
     }
   },
   { immediate: true }

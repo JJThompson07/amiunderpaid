@@ -406,7 +406,7 @@
       "cv-limit-reached": "[JOSH_WORDING: You already have 10 saved CVs. Delete one before saving another.]",
       "cv-not-found": "That CV isn't in your account any more.",
       "invalid-cv-name": "Give your CV a name of up to 60 characters.",
-      "invalid-cv-profile": "[JOSH_WORDING: Some details aren't valid. Check the dates: a year or year and month, like 2022 or 2022-06, with an end no earlier than the start.]",
+      "invalid-cv-profile": "[JOSH_WORDING: Some details aren't valid. Every role, course and project needs a title, and dates need a year or a year and month, like 2022 or 2022-06, with an end no earlier than the start.]",
       "cv-profile-too-large": "[JOSH_WORDING: Your profile is too long to save. Shorten some sections and try again.]",
       "invalid-soc-code": "[JOSH_WORDING: One of the role groups isn't recognised. Choose it again.]"
     },
