@@ -177,4 +177,32 @@ describe('AmI/Input/PillBuilder', () => {
     await docker().trigger('click');
     expect(labels(wrapper)).toEqual([]);
   });
+
+  it('toggles off a suggestion longer than the limit, which was added cut short', async () => {
+    const wrapper = render({ editing: true, suggestions: ['Kubernetes administration'] });
+    const chip = (): ReturnType<VueWrapper['get']> =>
+      wrapper.get('[data-testid="skills-suggestion"]');
+    await chip().trigger('click');
+    expect(labels(wrapper)).toEqual(['Kubernetes']);
+    expect(chip().attributes('aria-pressed')).toBe('true');
+    await chip().trigger('click');
+    expect(labels(wrapper)).toEqual([]);
+  });
+
+  it('closing the adder puts the status back to the first option', async () => {
+    const wrapper = render({
+      secondaryOptions: [
+        { value: 'held', label: 'Held' },
+        { value: 'in_progress', label: 'In progress' }
+      ]
+    });
+    await wrapper.get('[data-testid="skills-add"]').trigger('click');
+    await wrapper.get('[data-testid="skills-secondary"]').setValue('in_progress');
+    (wrapper.vm as unknown as { closeAdder: () => void }).closeAdder();
+    await wrapper.vm.$nextTick();
+    await wrapper.get('[data-testid="skills-add"]').trigger('click');
+    expect(
+      (wrapper.get('[data-testid="skills-secondary"]').element as HTMLSelectElement).value
+    ).toBe('held');
+  });
 });

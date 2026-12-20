@@ -248,8 +248,8 @@
                   v-else
                   class="inline-flex items-center gap-2 px-3 py-1.5 mr-2 text-xs font-bold bg-white border rounded-full border-secondary-200 text-secondary-800"
                   data-testid="cv-profile-break">
-                  <ClockIcon class="w-3.5 h-3.5 text-secondary-600" />{{ item.start || '?' }} –
-                  {{ item.end || '?' }}
+                  <ClockIcon class="w-3.5 h-3.5 text-secondary-600" />{{ shownDate(item.start) }} –
+                  {{ shownDate(item.end) }}
                 </span>
               </template>
             </AmIInputRepeatableList>
@@ -1123,6 +1123,9 @@ const save = async (): Promise<void> => {
 const replaceProfile = (profile: ConfirmedCvProfile, match = false): void => {
   form.value = formFromProfile(profile);
   finishEntries();
+  // nothing from before the load stays on screen: an old error, or the summary box left open
+  saveError.value = '';
+  summaryOpen.value = false;
   if (match) {
     for (const role of form.value.roles) {
       trackMatch(role.key);

@@ -383,6 +383,44 @@ test.describe('desktop', () => {
     expect(mocks.versions[0]).toMatchObject({ version: 2, source: 'manual', sourceCvId: null });
   });
 
+  test('after saving a profile by hand, the CV in use is not offered again', async ({ page }) => {
+    await mockAll(page, {
+      cvs: [readCv('cv-1', 'Finance CV', 18, { inUse: true })],
+      titleMatches: TITLE_MATCHES
+    });
+    await signInTo(page, '/account/profile?mode=manual');
+    await page.getByTestId('cv-profile-add-role').click();
+    await fillRole(roles(page).first(), 'Finance Director', '2022-03', 'present');
+    await page.getByTestId('cv-profile-save').click();
+    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
+    await expect(page.getByTestId('cv-profile-switch')).toHaveCount(0);
+    await page.goto('/account/profile');
+    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
+    await expect(page.getByTestId('cv-profile-switch')).toHaveCount(0);
+    // asking for that CV still offers it
+    await page.goto('/account/profile?cv=cv-1');
+    await expect(page.getByTestId('cv-profile-switch')).toContainText('Finance CV');
+  });
+
+  test('a failed career profile load on /account offers a retry', async ({ page }) => {
+    const profile = profileWith([savedRole('Finance Director', '2018', 'present', '1131')]);
+    const mocks = await mockAll(page, { versions: [savedVersion(1, profile)] });
+    // every list fails until the retry is clicked; registered after mockAll so it answers first
+    let failing = true;
+    await page.route(/\/api\/account\/cv\/versions$/, (route) =>
+      failing
+        ? route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } })
+        : route.fulfill({ json: { versions: mocks.versions } })
+    );
+    await signInTo(page, '/account');
+    const card = page.getByTestId('career-profile-card');
+    await expect(card.getByTestId('career-profile-error')).toBeVisible();
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+    failing = false;
+    await card.getByTestId('career-profile-retry').click();
+    await expect(card.getByTestId('career-profile-band')).toContainText('Senior');
+  });
+
   test('skills data unavailable: a notice, free-text skills and saving still work', async ({
     page
   }) => {

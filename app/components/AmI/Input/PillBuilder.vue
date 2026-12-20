@@ -90,7 +90,7 @@
       <slot name="below-input" />
       <div
         v-if="suggestions.length"
-        class="p-4 border rounded-2xl border-primary-200 bg-gradient-to-br from-primary-50/70 to-white">
+        class="p-4 border rounded-2xl border-primary-200 bg-linear-to-br from-primary-50/70 to-white">
         <p class="text-xs font-bold text-slate-700">{{ suggestionsTitle }}</p>
         <div class="flex flex-wrap gap-2 mt-3">
           <button
@@ -161,7 +161,9 @@ const secondaryDraft = ref(firstOption());
 const showAdder = computed(() => props.editing || adderOpen.value);
 const canAdd = computed(() => props.modelValue.length < props.max);
 
-const keyOf = (label: string): string => label.trim().toLowerCase();
+// cut to the length limit as add() cuts, so a long suggestion matches the pill it became
+const keyOf = (label: string): string =>
+  [...label.trim()].slice(0, props.maxLength).join('').toLowerCase();
 const has = (label: string): boolean =>
   props.modelValue.some((item) => keyOf(item.label) === keyOf(label));
 
@@ -213,6 +215,7 @@ const toggleSuggestion = (label: string): void => {
 const closeAdder = (): void => {
   adderOpen.value = false;
   draft.value = '';
+  secondaryDraft.value = firstOption();
 };
 
 // the parent closes an open adder once it has saved, as leaving edit mode would

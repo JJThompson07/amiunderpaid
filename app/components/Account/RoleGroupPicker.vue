@@ -101,15 +101,27 @@ const rows = computed(() => {
   return [...current, ...suggested.value.filter((option) => option.id_code !== props.currentSoc)];
 });
 
-onMounted(async () => {
-  const title = props.title.trim();
-  if (title.length < 2) {
-    return;
+// the closest groups for the title as it is now: editing it while the list is open looks again,
+// and an answer for an older title is dropped
+const suggestFor = useDebounceFn(async (title: string): Promise<void> => {
+  const found = await suggestRoleGroups(title);
+  if (title === props.title.trim()) {
+    suggested.value = found;
+    suggestLoading.value = false;
   }
-  suggestLoading.value = true;
-  suggested.value = await suggestRoleGroups(title);
-  suggestLoading.value = false;
-});
+}, 300);
+
+watch(
+  () => props.title.trim(),
+  (title) => {
+    suggested.value = [];
+    suggestLoading.value = title.length >= 2;
+    if (suggestLoading.value) {
+      void suggestFor(title);
+    }
+  },
+  { immediate: true }
+);
 
 const runSearch = useDebounceFn(async (text: string) => {
   const found = await searchJobGroups(text);

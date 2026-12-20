@@ -179,7 +179,6 @@ describe('useConsumerAccount', () => {
       expect(account.profilePrefill.value).toBeNull();
       expect(clearSavedCvs).toHaveBeenCalled();
       expect(clearConfirmedProfile).toHaveBeenCalled();
-      expect(clearConfirmedProfile).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {

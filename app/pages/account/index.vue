@@ -288,12 +288,19 @@
               <h2 class="text-xl font-black text-slate-900">
                 {{ $t('account.consumer.home.career-title') }}
               </h2>
-              <p
-                v-if="versionsError"
-                class="mt-1 text-sm font-semibold text-red-600"
-                data-testid="career-profile-error">
-                {{ $t('account.consumer.home.career-load-error') }}
-              </p>
+              <div v-if="versionsError" class="mt-1 space-y-1" data-testid="career-profile-error">
+                <p class="text-sm font-semibold text-red-600">
+                  {{ $t('account.consumer.home.career-load-error') }}
+                </p>
+                <button
+                  type="button"
+                  class="text-sm font-bold underline text-primary-700 hover:text-primary-800"
+                  data-testid="career-profile-retry"
+                  @click="loadCareerProfile">
+                  {{ $t('account.consumer.home.cv-retry') }}
+                </button>
+              </div>
+              <AmILoader v-else-if="!versionsLoaded" />
               <template v-else-if="latestVersion">
                 <p class="mt-1 text-sm font-bold text-slate-800" data-testid="career-profile-band">
                   {{
@@ -436,6 +443,8 @@ const loadSavedCvs = async (): Promise<void> => {
 };
 
 const loadCareerProfile = async (): Promise<void> => {
+  versionsError.value = false;
+  versionsLoaded.value = false;
   try {
     await loadVersions(true);
   } catch {
