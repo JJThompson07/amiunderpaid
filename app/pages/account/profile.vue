@@ -122,7 +122,12 @@ const candidateCv = computed<SavedCv | null>(
 const offerCv = computed(() => {
   const latest = latestVersion.value;
   const cv = candidateCv.value;
-  if (!latest || !cv || cv.id === dismissedCvId.value || !offersCvLoad(latest, cv)) {
+  if (
+    !latest ||
+    !cv ||
+    cv.id === dismissedCvId.value ||
+    !offersCvLoad(latest, cv, cv.id === queryCvId.value)
+  ) {
     return null;
   }
   return cv;

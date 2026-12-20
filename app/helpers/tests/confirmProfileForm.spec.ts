@@ -176,6 +176,13 @@ describe('offersCvLoad', () => {
     expect(offersCvLoad(latest, cv('cv1', '2026-12-21T00:00:00.000Z'))).toBe(true);
   });
 
+  it('after a manual save, offers only a newer read unless the CV was asked for', () => {
+    const manual = { ...latest, source: 'manual', sourceCvId: null } as CvVersion;
+    expect(offersCvLoad(manual, cv('cv2', '2026-12-01T00:00:00.000Z'))).toBe(false);
+    expect(offersCvLoad(manual, cv('cv2', '2026-12-21T00:00:00.000Z'))).toBe(true);
+    expect(offersCvLoad(manual, cv('cv2', '2026-12-01T00:00:00.000Z'), true)).toBe(true);
+  });
+
   it('offers nothing without a read or a CV', () => {
     expect(offersCvLoad(latest, cv('cv2', null))).toBe(false);
     expect(offersCvLoad(latest, null)).toBe(false);

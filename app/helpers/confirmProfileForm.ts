@@ -225,13 +225,19 @@ export const isEmptyRole = (role: FormRole): boolean =>
 
 /**
  * Whether to offer loading a saved CV's AI read over the saved profile: it has a read, and the
- * profile didn't come from that read (another CV, or the read is newer than the profile).
+ * profile didn't come from that read (another CV, or the read is newer than the profile). A
+ * profile typed in by hand was chosen over the reads it could have loaded, so there only a read
+ * newer than the profile is offered, unless the user asked for this CV (`?cv=`).
  */
-export const offersCvLoad = (latest: CvVersion, cv: SavedCv | null): boolean => {
+export const offersCvLoad = (latest: CvVersion, cv: SavedCv | null, asked = false): boolean => {
   if (!cv?.read) {
     return false;
   }
-  return latest.sourceCvId !== cv.id || cv.read.readAt > latest.createdAt;
+  const newer = cv.read.readAt > latest.createdAt;
+  if (latest.source === 'manual' && !asked) {
+    return newer;
+  }
+  return latest.sourceCvId !== cv.id || newer;
 };
 
 /**
