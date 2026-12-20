@@ -73,7 +73,8 @@
     <div
       :id="`${idBase}-body`"
       class="grid transition-all duration-300 ease-in-out"
-      :class="open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'">
+      :class="open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+      :inert="!open">
       <div class="min-w-0 overflow-hidden">
         <div class="p-5 space-y-5">
           <div
