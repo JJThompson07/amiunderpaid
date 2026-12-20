@@ -36,8 +36,10 @@ const render = (props: Record<string, unknown> = {}): VueWrapper => {
   return wrapper;
 };
 
-const labels = (wrapper: VueWrapper): string[] =>
-  (wrapper.props('modelValue') as Item[]).map((item) => item.label);
+const modelOf = (wrapper: VueWrapper): Item[] =>
+  (wrapper.props() as Record<string, unknown>).modelValue as Item[];
+
+const labels = (wrapper: VueWrapper): string[] => modelOf(wrapper).map((item) => item.label);
 
 describe('AmI/Input/PillBuilder', () => {
   it('shows the pills read-only with an Add button and no adder', () => {
@@ -118,7 +120,7 @@ describe('AmI/Input/PillBuilder', () => {
     await wrapper.get('[data-testid="skills-input"]').setValue('CKA');
     await wrapper.get('[data-testid="skills-secondary"]').setValue('in_progress');
     await wrapper.get('[data-testid="skills-form"]').trigger('submit');
-    expect(wrapper.props('modelValue')).toEqual([{ label: 'CKA', secondary: 'in_progress' }]);
+    expect(modelOf(wrapper)).toEqual([{ label: 'CKA', secondary: 'in_progress' }]);
     expect(wrapper.get('[data-testid="skills-pill"]').text()).toContain('In progress');
     expect(
       (wrapper.get('[data-testid="skills-secondary"]').element as HTMLSelectElement).value
@@ -132,7 +134,7 @@ describe('AmI/Input/PillBuilder', () => {
     await wrapper.get('[data-testid="skills-form"]').trigger('submit');
     await wrapper.get('[data-testid="skills-input"]').setValue('French');
     await wrapper.get('[data-testid="skills-form"]').trigger('submit');
-    expect(wrapper.props('modelValue')).toEqual([
+    expect(modelOf(wrapper)).toEqual([
       { label: 'Welsh', secondary: 'Fluent' },
       { label: 'French', secondary: null }
     ]);

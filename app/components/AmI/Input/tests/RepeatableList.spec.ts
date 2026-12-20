@@ -10,13 +10,17 @@ vi.stubGlobal('watch', watch);
 const repeatableList = (await import('../RepeatableList.vue')).default;
 
 type SlotProps = {
-  item: string;
+  item: unknown;
   index: number;
   editable: boolean;
   draft: boolean;
   finish: () => void;
   remove: () => void;
 };
+
+// the generic component's props aren't typed through mount, so read them as a plain record
+const itemsOf = (wrapper: VueWrapper): string[] =>
+  (wrapper.props() as Record<string, unknown>).items as string[];
 
 const render = (props: Record<string, unknown> = {}): VueWrapper => {
   const wrapper: VueWrapper = mount(repeatableList, {
@@ -26,10 +30,10 @@ const render = (props: Record<string, unknown> = {}): VueWrapper => {
       testid: 'list',
       emptyText: 'Nothing yet',
       ...props,
-      onAdd: () => wrapper.setProps({ items: [...(wrapper.props('items') as string[]), 'new'] }),
+      onAdd: () => wrapper.setProps({ items: [...itemsOf(wrapper), 'new'] }),
       onRemove: (index: number) =>
         wrapper.setProps({
-          items: (wrapper.props('items') as string[]).filter((_, i) => i !== index)
+          items: itemsOf(wrapper).filter((_, i) => i !== index)
         })
     },
     slots: {
@@ -44,7 +48,7 @@ const render = (props: Record<string, unknown> = {}): VueWrapper => {
             'data-draft': String(slot.draft)
           },
           [
-            slot.item,
+            String(slot.item),
             h('button', { 'data-testid': 'finish', onClick: slot.finish }, 'Done'),
             h('button', { 'data-testid': 'remove', onClick: slot.remove }, 'Remove')
           ]
@@ -101,7 +105,7 @@ describe('AmI/Input/RepeatableList', () => {
     expect(wrapper.get('[data-testid="add"]').attributes('disabled')).toBeDefined();
     (wrapper.vm as unknown as { add: () => void }).add();
     await wrapper.vm.$nextTick();
-    expect(wrapper.props('items')).toEqual(['a', 'b', 'c']);
+    expect(itemsOf(wrapper)).toEqual(['a', 'b', 'c']);
   });
 
   it('finishes every draft when edit mode ends', async () => {

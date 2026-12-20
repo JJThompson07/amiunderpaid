@@ -355,8 +355,10 @@ const resolveProfileUpdate = async (
       changes.socCode = null;
       changes.matchedRole = null;
     } else {
-      const matchedRole = await resolveUkJobGroup(input.socCode, { db });
-      if (!matchedRole) {
+      const matchedRole = isValidSocCode(input.socCode)
+        ? await resolveUkJobGroup(input.socCode, { db })
+        : null;
+      if (!isValidSocCode(input.socCode) || !matchedRole) {
         throw invalid('Choose a matched role.', 'invalid-soc-code');
       }
       changes.socCode = input.socCode;
