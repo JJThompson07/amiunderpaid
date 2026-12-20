@@ -102,27 +102,47 @@ const validSoc = (soc: string | null): string | null =>
   soc !== null && SOC_CODE_PATTERN.test(soc) ? soc : null;
 
 /**
- * The current line of work: the SOC code of the dated role that ends latest (a later start breaks a
- * tie, then the earlier role on the form), else the account profile's.
+ * The latest of these dated roles: the one that ends latest, a later start breaking a tie, then the
+ * earlier role on the form.
+ */
+const latestOf = (dated: readonly (DatedRole | null)[]): DatedRole | null => {
+  let best: DatedRole | null = null;
+  for (const range of dated) {
+    if (
+      range !== null &&
+      (best === null ||
+        range.last > best.last ||
+        (range.last === best.last && range.first > best.first))
+    ) {
+      best = range;
+    }
+  }
+  return best;
+};
+
+/**
+ * The role the form tags "Most recent": the latest role with valid dates, by the same rule the
+ * current line of work uses, matched or not. -1 when no role has valid dates.
+ */
+export const latestDatedRoleIndex = (
+  roles: readonly ExperienceBandRoleInput[],
+  now: Date = new Date()
+): number => latestOf(roles.map((role, index) => datedRange(role, index, now)))?.index ?? -1;
+
+/**
+ * The current line of work: the SOC code of the latest dated role that has one (see latestOf),
+ * else the account profile's.
  */
 const currentSocOf = (
   roles: readonly ExperienceBandRoleInput[],
   dated: readonly (DatedRole | null)[],
   fallbackSocCode: string | null
 ): string | null => {
-  let best: DatedRole | null = null;
-  for (const range of dated) {
-    if (range === null || validSoc(roles[range.index]!.socCode) === null) {
-      continue;
-    }
-    if (
-      best === null ||
-      range.last > best.last ||
-      (range.last === best.last && range.first > best.first)
-    ) {
-      best = range;
-    }
-  }
+  const best = latestOf(
+    dated.map((range) =>
+      range !== null && validSoc(roles[range.index]!.socCode) !== null ? range : null
+    )
+  );
   return best ? roles[best.index]!.socCode : validSoc(fallbackSocCode);
 };
 

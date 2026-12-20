@@ -828,7 +828,7 @@ import {
 import {
   calculateExperienceBand,
   EXPERIENCE_BANDS,
-  parseYearMonth
+  latestDatedRoleIndex
 } from '~~/shared/utils/experienceBand';
 
 const props = defineProps({
@@ -899,20 +899,8 @@ const preview = computed(() =>
   })
 );
 
-// the role that ended last ("present" counts as now): the one tagged "Most recent"
-const latestRoleIndex = computed(() => {
-  const now = new Date();
-  let best = -1;
-  let bestEnd = -1;
-  form.value.roles.forEach((role, index) => {
-    const end = parseYearMonth(role.end || role.start, 'end', now);
-    if (end !== null && end > bestEnd) {
-      bestEnd = end;
-      best = index;
-    }
-  });
-  return best;
-});
+// the role tagged "Most recent", by the same rule the band picks the current line of work with
+const latestRoleIndex = computed(() => latestDatedRoleIndex(bandRoles(form.value)));
 
 const currentLineLabel = computed(() => {
   const soc = preview.value.currentSoc;

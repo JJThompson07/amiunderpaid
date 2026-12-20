@@ -3,6 +3,7 @@ import {
   calculateExperienceBand,
   type ExperienceBandResult,
   type ExperienceBandRoleInput,
+  latestDatedRoleIndex,
   parseYearMonth
 } from '../experienceBand';
 
@@ -246,5 +247,38 @@ describe('calculateExperienceBand', () => {
       overlapMonths: 0,
       roles: []
     });
+  });
+});
+
+describe('latestDatedRoleIndex', () => {
+  const now = new Date(Date.UTC(2026, 11, 20));
+  const role = (
+    start: string | null,
+    end: string | null,
+    socCode: string | null = null
+  ): ExperienceBandRoleInput => ({
+    start,
+    end,
+    partTime: false,
+    socCode
+  });
+
+  it('agrees with the current line of work when two roles both run to present', () => {
+    const roles = [role('2010-01', 'present', '3131'), role('2024-01', 'present', '2134')];
+    expect(latestDatedRoleIndex(roles, now)).toBe(1);
+    expect(
+      calculateExperienceBand({ roles, transferFactors: {}, fallbackSocCode: null }, now).currentSoc
+    ).toBe('2134');
+  });
+
+  it('skips roles with missing or backwards dates, matched or not', () => {
+    expect(
+      latestDatedRoleIndex([role('2019', '2020'), role('2023', null), role('2024', '2022')], now)
+    ).toBe(0);
+    expect(latestDatedRoleIndex([role(null, 'present')], now)).toBe(-1);
+  });
+
+  it('keeps the earlier role on a full tie', () => {
+    expect(latestDatedRoleIndex([role('2020', '2022'), role('2020', '2022')], now)).toBe(0);
   });
 });
