@@ -732,9 +732,12 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     const choose = form.getByTestId('profile-change-role');
     await form.getByTestId('profile-job-title').fill('Platform Wrangler');
     await form.getByTestId('profile-job-title').press('Escape');
+    await expect(choose).toHaveAttribute('aria-expanded', 'false');
     await choose.click();
     const list = form.getByTestId('profile-role-list');
     await expect(list.getByTestId('profile-role-loading')).toBeVisible();
+    await expect(choose).toHaveAttribute('aria-expanded', 'true');
+    await expect(choose).toHaveAttribute('aria-controls', 'profile-role-list');
 
     await fillWhereAndPay(form);
     await form.getByTestId('profile-save').click();

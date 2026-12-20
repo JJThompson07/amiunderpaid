@@ -71,6 +71,8 @@
         <button
           type="button"
           class="px-3 py-1.5 text-xs font-bold bg-white border rounded-lg text-primary-700 border-primary-200 hover:bg-primary-100"
+          :aria-expanded="roleListOpen"
+          :aria-controls="roleListOpen ? 'profile-role-list' : undefined"
           data-testid="profile-change-role"
           @click="openList(false)">
           {{ $t('account.profile.matched-role.change') }}
@@ -106,6 +108,8 @@
         <button
           type="button"
           class="px-3 py-1.5 text-xs font-bold bg-white border rounded-lg text-primary-700 border-primary-200 hover:bg-primary-100"
+          :aria-expanded="roleListOpen"
+          :aria-controls="roleListOpen ? 'profile-role-list' : undefined"
           data-testid="profile-change-role"
           @click="openList(false)">
           {{ $t('account.profile.matched-role.choose') }}
@@ -118,6 +122,7 @@
       <!-- the "Change" list: replaces the ambiguity modal here (BaseSearchForm keeps it) -->
       <div
         v-if="roleListOpen"
+        id="profile-role-list"
         class="p-3 mt-2 space-y-2 text-sm bg-white border rounded-2xl border-slate-200"
         data-testid="profile-role-list">
         <div class="flex items-start justify-between gap-3 px-2">
