@@ -37,6 +37,11 @@ test('the agreed notice, the explainer and both tickboxes', async ({ page }) => 
   await expect(page.getByTestId('cv-notice')).toContainText(
     'We remove your personal details before an AI reads your CV, and delete the file straight after.'
   );
+  // manual entry sits right beside the upload (openspec cv-confirm-form)
+  await expect(page.getByTestId('cv-manual-entry')).toHaveAttribute(
+    'href',
+    '/account/profile?mode=manual'
+  );
   await page.getByTestId('cv-how-it-works').click();
   await expect(page.getByTestId('cv-how-it-works-modal')).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
@@ -249,8 +254,14 @@ test('choose a depth, have the saved CV read, and see what was read', async ({ p
   // the display name stands in for [Candidate]
   await expect(result).toContainText('Liz is a chartered accountant.');
   await expect(result).not.toContainText('[Candidate]');
-  await expect(page.getByTestId('cv-read-check')).toBeVisible();
+  await expect(page.getByTestId('cv-read-check')).toContainText('when you confirm your profile');
+  await expect(page.getByTestId('cv-read-check')).not.toContainText('soon');
   await expect(page.getByTestId('cv-read-done')).toBeVisible();
+  // the read leads on to confirming it (openspec cv-confirm-form)
+  await expect(result.getByTestId('cv-confirm-profile')).toHaveAttribute(
+    'href',
+    '/account/profile?cv=new-1'
+  );
   // only the saved CV's id goes: the server reads the text it stored itself
   expect(calls.find(({ call }) => call === 'POST /api/account/cv/read')?.body).toEqual({
     cvId: 'new-1',
@@ -294,7 +305,11 @@ test('a failed read offers a retry, never naming the AI provider', async ({ page
   await page.getByTestId('cv-read-submit').click();
 
   await expect(page.getByTestId('cv-error')).toContainText("CV reading isn't available right now");
-  await expect(page.getByTestId('cv-read-manual-note')).toBeVisible();
+  await expect(page.getByTestId('cv-read-manual-note')).not.toContainText('soon');
+  await expect(page.getByTestId('cv-read-manual-link')).toHaveAttribute(
+    'href',
+    '/account/profile?mode=manual'
+  );
   await expect(page.getByTestId('cv-read-submit')).toContainText('Try again');
   await expect(page.locator('body')).not.toContainText(/Anthropic|Claude|Sonnet|Opus|Fable/);
 
@@ -339,6 +354,13 @@ test('the privacy policy explains saved CVs and names Anthropic for the AI read'
   await expect(consumers).toContainText('You can keep up to 10.');
   await expect(consumers).not.toContainText(/nothing from your CV is saved/i);
   await expect(consumers).toContainText('does not use it to train its models');
+  // the confirmed career profile (openspec cv-confirm-form)
+  await expect(consumers).toContainText('If you confirm your career profile');
+  await expect(consumers).toContainText('we keep your last 10');
+  await expect(consumers).toContainText(
+    'entering your profile yourself sends nothing to Anthropic'
+  );
+  await expect(consumers).toContainText('every saved version of your career profile');
   await expect(page.locator('body')).toContainText('Anthropic:');
   await expect(page.locator('body')).not.toContainText(/OpenAI|Gemini|Mistral/);
 });

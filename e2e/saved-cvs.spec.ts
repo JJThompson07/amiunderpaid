@@ -232,6 +232,11 @@ test.describe('desktop', () => {
 
     await page.goto('/account/cv');
     await expect(page.getByTestId('cv-limit')).toBeVisible();
+    // manual entry stays open at the limit (openspec cv-confirm-form)
+    await expect(page.getByTestId('cv-limit-manual-entry')).toHaveAttribute(
+      'href',
+      '/account/profile?mode=manual'
+    );
     await expect(page.getByTestId('cv-file-input')).toHaveCount(0);
     await page.getByTestId('cv-limit-link').click();
     await expect(page).toHaveURL(/\/account\/cvs$/);
