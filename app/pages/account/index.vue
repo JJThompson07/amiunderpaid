@@ -273,6 +273,77 @@
           </div>
         </div>
 
+        <!-- the career profile: loaded on its own, so a failure never hides the cards above
+             (openspec cv-confirm-form) -->
+        <section
+          v-if="complete"
+          class="flex flex-col gap-4 p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between"
+          data-testid="career-profile-card">
+          <div class="flex items-start gap-3">
+            <span
+              class="grid w-9 h-9 rounded-xl place-items-center bg-primary-100 text-primary-700 shrink-0">
+              <BadgeCheckIcon class="w-5 h-5" />
+            </span>
+            <div>
+              <h2 class="text-xl font-black text-slate-900">
+                {{ $t('account.consumer.home.career-title') }}
+              </h2>
+              <p
+                v-if="versionsError"
+                class="mt-1 text-sm font-semibold text-red-600"
+                data-testid="career-profile-error">
+                {{ $t('account.consumer.home.career-load-error') }}
+              </p>
+              <template v-else-if="latestVersion">
+                <p class="mt-1 text-sm font-bold text-slate-800" data-testid="career-profile-band">
+                  {{
+                    $t('account.consumer.home.career-band', {
+                      band: $t(`account.cv-profile.band.names.${latestVersion.experience.band}`),
+                      years: latestVersion.experience.effectiveYears.toFixed(1)
+                    })
+                  }}
+                </p>
+                <p class="mt-0.5 text-xs text-slate-500" data-testid="career-profile-version">
+                  {{
+                    $t('account.consumer.home.career-version', {
+                      version: latestVersion.version,
+                      date: formatShortDate(latestVersion.createdAt, locale)
+                    })
+                  }}
+                </p>
+              </template>
+              <p v-else-if="versionsLoaded" class="mt-1 text-sm text-slate-500">
+                {{ $t('account.consumer.home.career-empty') }}
+              </p>
+            </div>
+          </div>
+          <div v-if="versionsLoaded && !versionsError" class="flex flex-wrap gap-2">
+            <NuxtLink
+              v-if="latestVersion"
+              to="/account/profile"
+              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+              data-testid="career-profile-open">
+              {{ $t('account.consumer.home.career-open') }}
+              <ChevronRightIcon class="w-4 h-4" />
+            </NuxtLink>
+            <template v-else>
+              <NuxtLink
+                to="/account/cv"
+                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+                data-testid="career-profile-upload">
+                <UploadIcon class="w-4 h-4" />
+                {{ $t('account.consumer.home.career-start') }}
+              </NuxtLink>
+              <NuxtLink
+                to="/account/profile?mode=manual"
+                class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 bg-primary-50 hover:bg-primary-100"
+                data-testid="career-profile-manual">
+                {{ $t('account.consumer.home.career-manual') }}
+              </NuxtLink>
+            </template>
+          </div>
+        </section>
+
         <!-- one card only: Phase 3 cards join when those features ship (Josh, 2026-12-19) -->
         <section v-if="complete && checkPayRoute" data-testid="what-next">
           <h2 class="mb-3 text-sm font-bold tracking-wider uppercase text-slate-500">
@@ -308,6 +379,7 @@
 
 <script setup lang="ts">
 import {
+  BadgeCheckIcon,
   BanknoteIcon,
   BriefcaseIcon,
   ChevronRightIcon,
@@ -334,6 +406,9 @@ useSeoMeta({ title: () => t('account.consumer.meta.account'), robots: 'noindex, 
 const user = useCurrentUser();
 const { errorMessage, loadProfile, profile, signOut } = useConsumerAccount();
 const { cvs, isAtLimit, loaded: cvsLoaded, loadCvs } = useSavedCvs();
+const { latestVersion, loadVersions } = useConfirmedCvProfile();
+const versionsLoaded = ref(false);
+const versionsError = ref(false);
 const cvsError = ref(false);
 const cvsReady = computed(() => cvsLoaded.value && !cvsError.value);
 // the CV in use first, then the newest, three at most
@@ -360,8 +435,19 @@ const loadSavedCvs = async (): Promise<void> => {
   }
 };
 
+const loadCareerProfile = async (): Promise<void> => {
+  try {
+    await loadVersions(true);
+  } catch {
+    versionsError.value = true;
+  } finally {
+    versionsLoaded.value = true;
+  }
+};
+
 onMounted(async () => {
   void loadSavedCvs();
+  void loadCareerProfile();
   try {
     await loadProfile();
   } catch (caught) {

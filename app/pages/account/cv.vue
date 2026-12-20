@@ -41,6 +41,12 @@
           {{ $t('account.cv.limit.link') }}
           <ChevronRightIcon class="w-4 h-4" />
         </NuxtLink>
+        <NuxtLink
+          to="/account/profile?mode=manual"
+          class="inline-flex items-center px-4 py-2 mt-4 ml-2 text-sm font-bold rounded-lg text-amber-900 hover:bg-amber-100"
+          data-testid="cv-limit-manual-entry">
+          {{ $t('account.cv.manual-entry') }}
+        </NuxtLink>
       </div>
       <AccountCvUpload
         v-else

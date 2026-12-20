@@ -42,6 +42,12 @@
       </fieldset>
       <p v-if="failed" class="text-xs text-slate-600" data-testid="cv-read-manual-note">
         {{ $t('account.cv.read.manual-later') }}
+        <NuxtLink
+          to="/account/profile?mode=manual"
+          class="font-bold underline text-primary-700 hover:text-primary-800"
+          data-testid="cv-read-manual-link">
+          {{ $t('account.cv.read.manual-link') }}
+        </NuxtLink>
       </p>
       <AmIButton
         type="submit"
