@@ -80,5 +80,5 @@
 ## 7. Final Verification Gate
 
 - [x] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage`, `pnpm test:e2e`, `pnpm test:rules`) and confirm exit code `0` with ≥80% per-file coverage across all included files.
-- [ ] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, fix any real findings as separate commits, and re-run `pnpm test:verify` until `[APPROVE AND MERGE]` with no critical issues or improvements open.
-- [ ] 7.3 Archive `profile-matched-role` and sync `openspec/specs/consumer-profile/spec.md` (`pnpm dlx @fission-ai/openspec archive profile-matched-role --yes`), re-run `pnpm test:verify`, commit, push `feat/profile-matched-role`, and open the PR to `main` with the `AGENTS.md` §5 Verification table.
+- [x] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, fix any real findings as separate commits, and re-run `pnpm test:verify` until `[APPROVE AND MERGE]` with no critical issues or improvements open.
+- [x] 7.3 Archive `profile-matched-role` and sync `openspec/specs/consumer-profile/spec.md` (`pnpm dlx @fission-ai/openspec archive profile-matched-role --yes`), re-run `pnpm test:verify`, commit, push `feat/profile-matched-role`, and open the PR to `main` with the `AGENTS.md` §5 Verification table.
