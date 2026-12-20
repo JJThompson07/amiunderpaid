@@ -20,17 +20,17 @@
 
 ## 3. Server Persistence, Rate Limits, Error Mapping & Skills Resilience
 
-- [ ] 3.1 Update `server/utils/cv/errors.ts` with opaque client messages (`CODE_STANDARDS.md` §9.3–§9.4) for `'invalid-cv-profile'` (`400`), `'cv-profile-too-large'` (`400`), and `'invalid-soc-code'` (`400`), and extend `server/utils/cv/tests/errors.spec.ts` to assert status codes, reasons, and zero internal/provider leakage.
-- [ ] 3.2 Update `server/utils/consumer/account.ts`:
+- [x] 3.1 Update `server/utils/cv/errors.ts` with opaque client messages (`CODE_STANDARDS.md` §9.3–§9.4) for `'invalid-cv-profile'` (`400`), `'cv-profile-too-large'` (`400`), and `'invalid-soc-code'` (`400`), and extend `server/utils/cv/tests/errors.spec.ts` to assert status codes, reasons, and zero internal/provider leakage.
+- [x] 3.2 Update `server/utils/consumer/account.ts`:
   - Extract/export `resolveUkJobGroup(socCode, { db })` from `resolveProfileUpdate`'s existing `UK_JOB_GROUPS_COLLECTION` (`uk_job_groups`) lookup (keeping `resolveProfileUpdate` using it and all existing `account.spec.ts` assertions passing).
   - Add `cvVersionList`, `cvVersionSave`, `skillsSuggest`, and `cvTransferFactors` to `CONSUMER_IP_LIMITS` and `cvVersionSave` to `CONSUMER_USER_LIMITS`.
   - Add a unit test in `server/utils/consumer/tests/account.spec.ts` verifying `deleteConsumerAccount` deletes `consumer_accounts/{uid}/cv_versions/**` via `db.recursiveDelete` (and leaves `cv_versions` untouched if the pre-delete check fails).
-- [ ] 3.3 Create `server/utils/cv/versions.ts` implementing:
+- [x] 3.3 Create `server/utils/cv/versions.ts` implementing:
   - `CV_VERSIONS_COLLECTION = 'cv_versions'`, `listCvVersions(uid)` (ordered newest `version` first, max 10).
   - `saveCvVersion(uid, request, options)` keeping the Firestore transaction small:
     - **Before `db.runTransaction`:** verify `consumer_accounts/{uid}` exists (`404`) and read `profile.socCode`; verify `sourceCvId` belongs to `uid` when provided (`404 cv-not-found`, resolving `sourceCvName`); validate every unique non-null `role.socCode` via the reused `resolveUkJobGroup` helper from `server/utils/consumer/account.ts` (`400 invalid-soc-code`, deriving `matchedRole` from `group_name` and ignoring any client `matchedRole`); compute transfer factors for non-current SOCs via `getTransferFactorForSocs` (`server/utils/skills.ts`, never calling it for `roleSoc === currentSoc` which gets `1.0`) wrapped in `try/catch` (falling back to `MIN_TRANSFER` `0.1` + `skillsFallback: true` on Firestore failure, logging with `redactCredentials`); compute authoritative `experience = calculateExperienceBand(...)` (never trusting client band); enforce `CV_VERSION_MAX_DOC_BYTES` (`400 cv-profile-too-large`); and apply Josh's employer-names decision (`proposal.md` Open question 4).
     - **Inside `db.runTransaction` only:** read current `cv_versions` (`<= 10`), compute `nextVersion`, create `cv_versions/{nextVersion}`, and delete oldest versions beyond the last `10`.
-- [ ] 3.4 Create `server/utils/cv/tests/versions.spec.ts` testing: version numbering & 10-version pruning, `uk_job_groups` SOC verification via `resolveUkJobGroup` & rejection, zero `uk_job_groups` or `uk_soc_skills` reads occurring inside the `runTransaction` callback, server-authoritative `experience` calculation ignoring client band (`1.0` for current SOC, real `0.1`–`0.5` factor for non-current SOCs), `sourceCvId` ownership check, `200 KB` document size cap, `uk_soc_skills` missing-doc and Firestore-error fallback (`0.1` + `skillsFallback: true`), and empty-role preservation. Confirm ≥80% per-file coverage.
+- [x] 3.4 Create `server/utils/cv/tests/versions.spec.ts` testing: version numbering & 10-version pruning, `uk_job_groups` SOC verification via `resolveUkJobGroup` & rejection, zero `uk_job_groups` or `uk_soc_skills` reads occurring inside the `runTransaction` callback, server-authoritative `experience` calculation ignoring client band (`1.0` for current SOC, real `0.1`–`0.5` factor for non-current SOCs), `sourceCvId` ownership check, `200 KB` document size cap, `uk_soc_skills` missing-doc and Firestore-error fallback (`0.1` + `skillsFallback: true`), and empty-role preservation. Confirm ≥80% per-file coverage.
 
 ## 4. Server API Endpoints (`/api/account/**`, UK-only, Switch-Gated)
 

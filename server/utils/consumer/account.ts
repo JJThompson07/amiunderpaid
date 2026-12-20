@@ -41,7 +41,13 @@ export const CONSUMER_IP_LIMITS = {
   cvList: 60,
   cvSave: 20,
   cvUpdate: 30,
-  cvDelete: 20
+  cvDelete: 20,
+  // confirmed career profile (openspec cv-confirm-form); the live band preview asks for factors
+  // as the user edits, so it gets the same room as a read
+  cvVersionList: 60,
+  cvVersionSave: 20,
+  skillsSuggest: 60,
+  cvTransferFactors: 60
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
@@ -50,7 +56,9 @@ export const CONSUMER_USER_LIMITS = {
   // an AI read is billed; only the first is free until credits (5b) arrive
   cvRead: { limit: 5, windowSeconds: 15 * 60 },
   // saving anonymises the CV again on the server
-  cvSave: { limit: 20, windowSeconds: 15 * 60 }
+  cvSave: { limit: 20, windowSeconds: 15 * 60 },
+  // each save writes a version and may prune one: free, but not unlimited
+  cvVersionSave: { limit: 30, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -279,6 +287,23 @@ const PROFILE_FIELDS = new Set([
   'payDataConsent'
 ]);
 
+/**
+ * The UK SOC unit group's own title from `uk_job_groups`, or null when the code isn't a real
+ * group. The one place a matched role is looked up: the profile and the confirmed career profile
+ * (openspec cv-confirm-form) both use it, and neither trusts a group name the page sends.
+ */
+export const resolveUkJobGroup = async (
+  socCode: unknown,
+  { db = useAdminFirestore() }: { db?: Firestore } = {}
+): Promise<string | null> => {
+  if (!isValidSocCode(socCode)) {
+    return null;
+  }
+  const group = await db.collection(UK_JOB_GROUPS_COLLECTION).doc(socCode).get();
+  const groupName = group.exists ? group.data()?.group_name : undefined;
+  return typeof groupName === 'string' && groupName.trim() ? groupName.trim() : null;
+};
+
 const invalid = (statusMessage: string, reason?: string): Error =>
   createError({ statusCode: 400, statusMessage, ...(reason ? { data: { reason } } : {}) });
 
@@ -330,12 +355,7 @@ const resolveProfileUpdate = async (
       changes.socCode = null;
       changes.matchedRole = null;
     } else {
-      if (!isValidSocCode(input.socCode)) {
-        throw invalid('Choose a matched role.', 'invalid-soc-code');
-      }
-      const group = await db.collection(UK_JOB_GROUPS_COLLECTION).doc(input.socCode).get();
-      const groupName = group.exists ? group.data()?.group_name : undefined;
-      const matchedRole = typeof groupName === 'string' ? groupName.trim() : '';
+      const matchedRole = await resolveUkJobGroup(input.socCode, { db });
       if (!matchedRole) {
         throw invalid('Choose a matched role.', 'invalid-soc-code');
       }
