@@ -700,6 +700,59 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     await expect(suggestions).toContainText('Nursing professionals');
     await expect(suggestions).not.toContainText('Old software group');
   });
+
+  test('a Change list opened twice shows the newer options, not a late answer to the first', async ({
+    page
+  }) => {
+    await mockAll(page, { existing: {} });
+    await mockAlgolia(page);
+    let releaseFirst = (): void => {};
+    const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
+    let matchCalls = 0;
+    await page.route('**/api/engine/match-title**', async (route) => {
+      matchCalls += 1;
+      if (matchCalls === 1) {
+        // the lookup behind "Choose", still loading when Save opens the list again
+        await firstHeld;
+        return route.fulfill({
+          json: { matches: [{ id_code: '1111', group_name: 'Late stale group' }] }
+        });
+      }
+      return route.fulfill({
+        json: {
+          matches: [
+            { id_code: '2134', group_name: SOC_TITLE },
+            { id_code: '2135', group_name: GROUP_NAMES['2135'] }
+          ]
+        }
+      });
+    });
+    await signIn(page);
+    const form = page.getByTestId('profile-onboarding');
+    const choose = form.getByTestId('profile-change-role');
+    await form.getByTestId('profile-job-title').fill('Platform Wrangler');
+    await form.getByTestId('profile-job-title').press('Escape');
+    await choose.click();
+    const list = form.getByTestId('profile-role-list');
+    await expect(list.getByTestId('profile-role-loading')).toBeVisible();
+
+    await fillWhereAndPay(form);
+    await form.getByTestId('profile-save').click();
+    await expect.poll(() => matchCalls).toBe(2);
+    await expect(list.getByTestId('profile-role-loading')).toHaveCount(0);
+    await expect(
+      list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] })
+    ).toBeVisible();
+
+    const firstAnswered = page.waitForResponse((r) => r.url().includes('/api/engine/match-title'));
+    releaseFirst();
+    await firstAnswered;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await expect(list).not.toContainText('Late stale group');
+    await expect(
+      list.getByTestId('profile-role-option').filter({ hasText: GROUP_NAMES['2135'] })
+    ).toBeVisible();
+  });
 });
 
 test.describe('the account pages at desktop and mobile widths', () => {

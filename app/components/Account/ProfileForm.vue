@@ -347,6 +347,8 @@ const pendingSaveAfterPick = ref(false);
 const listOptions = ref<RoleGroupOption[]>([]);
 const listTitle = ref('');
 const listLoading = ref(false);
+// each opening of the list is numbered, so a late answer from an earlier one is dropped
+let listRequestId = 0;
 const roleSearch = ref('');
 const searchResults = ref<RoleGroupOption[]>([]);
 // true from the keystroke until that text's results land, so "no results" never flashes first
@@ -401,21 +403,32 @@ const openList = async (pendingSave: boolean, options?: RoleGroupOption[]): Prom
   searchResults.value = [];
   searchLoading.value = false;
   listTitle.value = normalizeConsumerJobTitle(title.value) ?? '';
+  const requestId = ++listRequestId;
   if (options) {
     listOptions.value = options;
+    listLoading.value = false;
     return;
   }
-  listLoading.value = true;
-  try {
-    listOptions.value = listTitle.value ? await suggestRoleGroups(listTitle.value) : [];
-  } finally {
+  if (!listTitle.value) {
+    listOptions.value = [];
     listLoading.value = false;
+    return;
   }
+  listOptions.value = [];
+  listLoading.value = true;
+  const results = await suggestRoleGroups(listTitle.value);
+  if (requestId !== listRequestId) {
+    return;
+  }
+  listOptions.value = results;
+  listLoading.value = false;
 };
 
 const closeList = (): void => {
+  listRequestId++;
   roleListOpen.value = false;
   pendingSaveAfterPick.value = false;
+  listLoading.value = false;
 };
 
 const runRoleSearch = useDebounceFn(async (query: string) => {
