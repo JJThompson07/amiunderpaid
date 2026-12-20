@@ -19,6 +19,9 @@ export type FormRole = {
   achievements: string[];
   socCode: string | null;
   matchedRole: string | null;
+  /** The title the role group was matched or kept for: the form asks again once the title moves
+   * away from it. Kept on the page only, never saved. */
+  matchedTitle: string | null;
 };
 export type FormBreak = { key: number; start: string; end: string };
 export type FormEducation = {
@@ -68,7 +71,8 @@ export const blankRole = (): FormRole => ({
   responsibilities: [],
   achievements: [],
   socCode: null,
-  matchedRole: null
+  matchedRole: null,
+  matchedTitle: null
 });
 
 export const blankBreak = (): FormBreak => ({ key: newKey(), start: '', end: '' });
@@ -104,7 +108,8 @@ export const formFromProfile = (profile: ConfirmedCvProfile): FormProfile => ({
     responsibilities: [...role.responsibilities],
     achievements: [...role.achievements],
     socCode: role.socCode,
-    matchedRole: role.matchedRole
+    matchedRole: role.matchedRole,
+    matchedTitle: role.socCode ? role.title : null
   })),
   careerBreaks: profile.careerBreaks.map((entry) => ({
     key: newKey(),
@@ -194,6 +199,14 @@ export const profileFromForm = (form: FormProfile): ConfirmedCvProfile => ({
     level: item.secondary?.trim() || null
   }))
 });
+
+const titleKey = (title: string): string => title.trim().toLowerCase();
+
+/** Whether a matched role's title has moved away from the one its group was matched for. */
+export const matchNeedsConfirm = (role: FormRole): boolean =>
+  role.socCode !== null &&
+  role.matchedTitle !== null &&
+  titleKey(role.title) !== titleKey(role.matchedTitle);
 
 /** The roles as the band calculation reads them. */
 export const bandRoles = (form: FormProfile): ExperienceBandRoleInput[] =>

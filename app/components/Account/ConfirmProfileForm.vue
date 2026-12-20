@@ -1009,7 +1009,12 @@ const autoMatch = async (key: number): Promise<void> => {
         ? result.options[0]!
         : null;
   if (option) {
-    form.value.roles[index] = { ...now, socCode: option.id_code, matchedRole: option.group_name };
+    form.value.roles[index] = {
+      ...now,
+      socCode: option.id_code,
+      matchedRole: option.group_name,
+      matchedTitle: title
+    };
   }
 };
 

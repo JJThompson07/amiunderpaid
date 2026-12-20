@@ -7,6 +7,7 @@ import {
   blankRole,
   formFromProfile,
   isEmptyRole,
+  matchNeedsConfirm,
   newKey,
   offersCvLoad,
   profileFromForm,
@@ -186,5 +187,18 @@ describe('withDisplayName', () => {
 
   it('leaves the profile alone without a display name', () => {
     expect(withDisplayName(PROFILE, '')).toBe(PROFILE);
+  });
+});
+
+describe('matchNeedsConfirm', () => {
+  it('asks once a matched title moves away, case and spaces ignored', () => {
+    const role = formFromProfile(PROFILE).roles[0]!;
+    expect(role.matchedTitle).toBe('Senior Platform Engineer');
+    expect(matchNeedsConfirm({ ...role, title: ' senior platform ENGINEER ' })).toBe(false);
+    expect(matchNeedsConfirm({ ...role, title: 'Head Chef' })).toBe(true);
+  });
+
+  it('never asks for an unmatched role', () => {
+    expect(matchNeedsConfirm({ ...blankRole(), title: 'Head Chef' })).toBe(false);
   });
 });

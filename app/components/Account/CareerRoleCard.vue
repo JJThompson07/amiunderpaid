@@ -248,6 +248,30 @@
                   }}
                 </button>
               </div>
+              <!-- the title moved away from the one this group was matched for: ask, as the
+                   profile form does, rather than keep a stale group quietly -->
+              <div
+                v-if="needsConfirm && !pickerOpen"
+                class="flex flex-wrap items-center justify-between gap-2 p-3 mt-3 text-xs font-semibold border rounded-xl border-warning-200 bg-warning-50 text-warning-800"
+                data-testid="career-role-confirm-match">
+                {{ $t('account.profile.matched-role.confirm') }}
+                <span class="flex gap-2">
+                  <button
+                    type="button"
+                    class="px-3 py-1 font-bold bg-white border rounded-lg border-warning-200 hover:bg-warning-100"
+                    data-testid="career-role-keep-match"
+                    @click="set('matchedTitle', role.title)">
+                    {{ $t('account.profile.matched-role.keep') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="px-3 py-1 font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+                    data-testid="career-role-change-match"
+                    @click="pickerOpen = true">
+                    {{ $t('account.profile.matched-role.change') }}
+                  </button>
+                </span>
+              </div>
               <AccountRoleGroupPicker
                 v-if="pickerOpen"
                 :id="`${idBase}-picker`"
@@ -343,7 +367,7 @@ import {
   X as XIcon
 } from 'lucide-vue-next';
 import type { RoleGroupOption } from '~/composables/useJobDictionary';
-import { type FormRole, isEmptyRole } from '~/helpers/confirmProfileForm';
+import { type FormRole, isEmptyRole, matchNeedsConfirm } from '~/helpers/confirmProfileForm';
 import { CV_PROFILE_LIST_LIMITS, CV_PROFILE_TEXT_LIMITS } from '~~/shared/utils/cvConfirm';
 import { parseYearMonth } from '~~/shared/utils/experienceBand';
 
@@ -394,6 +418,7 @@ const open = ref(true);
 const pickerOpen = ref(false);
 
 const empty = computed(() => isEmptyRole(props.role));
+const needsConfirm = computed(() => matchNeedsConfirm(props.role));
 const responsibilities = computed(() => props.role.responsibilities.filter((line) => line.trim()));
 const achievements = computed(() => props.role.achievements.filter((line) => line.trim()));
 
@@ -433,7 +458,12 @@ const removeLine = (field: LineField, index: number): void =>
   );
 
 const pick = (option: RoleGroupOption): void => {
-  emit('update', { ...props.role, socCode: option.id_code, matchedRole: option.group_name });
+  emit('update', {
+    ...props.role,
+    socCode: option.id_code,
+    matchedRole: option.group_name,
+    matchedTitle: props.role.title
+  });
   pickerOpen.value = false;
 };
 </script>

@@ -187,6 +187,28 @@ test.describe('desktop', () => {
     await expect(bandName(page)).toHaveText('Senior');
   });
 
+  test('retitling a matched role asks whether its group still fits', async ({ page }) => {
+    await mockAll(page, {
+      cvs: [readCv('cv-1', 'Finance CV', 18, { inUse: true })],
+      titleMatches: TITLE_MATCHES
+    });
+    await signInTo(page, '/account/profile?cv=cv-1');
+    await page.getByTestId('cv-profile-edit-toggle').click();
+    const role = roles(page).first();
+    await expect(role.getByTestId('career-role-match')).toContainText('SOC 1131');
+    await expect(role.getByTestId('career-role-confirm-match')).toHaveCount(0);
+
+    await role.getByTestId('career-role-title-input').fill('Chief Financial Officer');
+    await expect(role.getByTestId('career-role-confirm-match')).toBeVisible();
+    await role.getByTestId('career-role-keep-match').click();
+    await expect(role.getByTestId('career-role-confirm-match')).toHaveCount(0);
+    await expect(role.getByTestId('career-role-match')).toContainText('SOC 1131');
+
+    await role.getByTestId('career-role-title-input').fill('Head Chef');
+    await role.getByTestId('career-role-change-match').click();
+    await expect(role.getByTestId('role-group-picker')).toBeVisible();
+  });
+
   test('an empty role is kept, flagged, and can be filled in', async ({ page }) => {
     const data = {
       ...CV_READ_DATA,
