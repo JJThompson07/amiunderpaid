@@ -437,6 +437,13 @@ test('account home links "Check your pay" to the profile\'s own result, and noth
 
 // Algolia's job_titles and uk_job_groups answers for the matched-role tests (openspec
 // profile-matched-role). Registered after mockAll, so it answers before mockAll's abort.
+// a promise a test settles by hand, to hold a mocked response until the moment it needs
+const deferred = (): { promise: Promise<void>; resolve: () => void } => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((settle) => (resolve = settle));
+  return { promise, resolve };
+};
+
 const mockAlgolia = async (page: Page): Promise<void> => {
   await page.route(/algolia\.net|algolianet\.com/, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -649,14 +656,10 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
   }) => {
     await mockAll(page, { existing: {} });
     await mockAlgolia(page);
-    let releaseOld = (): void => {};
-    let releaseNew = (): void => {};
-    let oldAsked = (): void => {};
-    let newAsked = (): void => {};
-    const oldHeld = new Promise<void>((resolve) => (releaseOld = resolve));
-    const newHeld = new Promise<void>((resolve) => (releaseNew = resolve));
-    const oldSent = new Promise<void>((resolve) => (oldAsked = resolve));
-    const newSent = new Promise<void>((resolve) => (newAsked = resolve));
+    const oldHeld = deferred();
+    const newHeld = deferred();
+    const oldSent = deferred();
+    const newSent = deferred();
     const titleHits = (title: string, group: string, soc: string): object => ({
       nbHits: 1,
       page: 0,
@@ -668,13 +671,13 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     await page.route('**/indexes/job_titles/**', async (route) => {
       const body = route.request().postData() ?? '';
       if (body.includes('Software Dev')) {
-        oldAsked();
-        await oldHeld;
+        oldSent.resolve();
+        await oldHeld.promise;
         return route.fulfill({ json: titleHits('Software Dev', 'Old software group', '1111') });
       }
       if (body.includes('Nurse Lead')) {
-        newAsked();
-        await newHeld;
+        newSent.resolve();
+        await newHeld.promise;
         return route.fulfill({ json: titleHits('Nurse Lead', 'Nursing professionals', '2231') });
       }
       return route.fallback();
@@ -685,18 +688,18 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     const suggestions = form.getByTestId('profile-role-suggestions');
 
     await title.fill('Software Dev');
-    await oldSent;
+    await oldSent.promise;
     await title.fill('Nurse Lead');
     const oldAnswered = page.waitForResponse(
       (r) => r.url().includes('job_titles') && !!r.request().postData()?.includes('Software Dev')
     );
-    releaseOld();
+    oldHeld.resolve();
     await oldAnswered;
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     await expect(suggestions).toHaveCount(0);
 
-    await newSent;
-    releaseNew();
+    await newSent.promise;
+    newHeld.resolve();
     await expect(suggestions).toContainText('Nursing professionals');
     await expect(suggestions).not.toContainText('Old software group');
   });
@@ -706,14 +709,13 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
   }) => {
     await mockAll(page, { existing: {} });
     await mockAlgolia(page);
-    let releaseFirst = (): void => {};
-    const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
+    const firstHeld = deferred();
     let matchCalls = 0;
     await page.route('**/api/engine/match-title**', async (route) => {
       matchCalls += 1;
       if (matchCalls === 1) {
         // the lookup behind "Choose", still loading when Save opens the list again
-        await firstHeld;
+        await firstHeld.promise;
         return route.fulfill({
           json: { matches: [{ id_code: '1111', group_name: 'Late stale group' }] }
         });
@@ -748,7 +750,7 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     ).toBeVisible();
 
     const firstAnswered = page.waitForResponse((r) => r.url().includes('/api/engine/match-title'));
-    releaseFirst();
+    firstHeld.resolve();
     await firstAnswered;
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     await expect(list).not.toContainText('Late stale group');
