@@ -98,8 +98,10 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     'consumerProfilePrefill',
     () => null
   );
-  // saved CVs go with the profile on sign-out or deletion (openspec saved-cvs)
+  // saved CVs and confirmed career profile versions go with the profile on sign-out or deletion
+  // (openspec saved-cvs, cv-confirm-form)
   const { clearSavedCvs } = useSavedCvs();
+  const { clearConfirmedProfile } = useConfirmedCvProfile();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -188,6 +190,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     profile.value = null;
     profilePrefill.value = null;
     clearSavedCvs();
+    clearConfirmedProfile();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -253,6 +256,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     profile.value = null;
     profilePrefill.value = null;
     clearSavedCvs();
+    clearConfirmedProfile();
     return { authDeleted: result.authDeleted };
   };
 

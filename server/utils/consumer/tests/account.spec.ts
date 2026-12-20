@@ -42,6 +42,7 @@ const {
   requireConsumer,
   requireConsumerAccountsEnabled,
   requireRecentConsumer,
+  resolveUkJobGroup,
   updateConsumerProfile
 } = await import('../account');
 
@@ -655,6 +656,30 @@ describe('updateConsumerProfile', () => {
   });
 });
 
+describe('resolveUkJobGroup', () => {
+  it("gives the group's own title, trimmed", async () => {
+    const fake = multiDb({ uk_job_groups: GROUPS });
+    await expect(resolveUkJobGroup('2134', { db: fake.db })).resolves.toBe(
+      'Programmers and software development professionals'
+    );
+  });
+
+  it.each([
+    ['a code that is not four digits', '213'],
+    ['a code that is not a string', 2134],
+    ['a group with no name', '9999'],
+    ['a code with no group', '1111']
+  ])('gives null for %s', async (_label, code) => {
+    const fake = multiDb({ uk_job_groups: GROUPS });
+    await expect(resolveUkJobGroup(code, { db: fake.db })).resolves.toBeNull();
+  });
+
+  it('passes a read failure on', async () => {
+    const fake = multiDb({ uk_job_groups: GROUPS }, ['uk_job_groups']);
+    await expect(resolveUkJobGroup('2134', { db: fake.db })).rejects.toThrow('unavailable');
+  });
+});
+
 describe('deleteConsumerAccount', () => {
   const fakeAuth = (
     customClaims: Record<string, unknown> | undefined = undefined,
@@ -696,6 +721,19 @@ describe('deleteConsumerAccount', () => {
     expect(fake.store['consumer_accounts/u2/saved_cvs']).toEqual({ cv9: { name: 'Not mine' } });
   });
 
+  it('deletes confirmed career profile versions with the account (openspec cv-confirm-form)', async () => {
+    const fake = multiDb({
+      consumer_accounts: { u1: STORED, u2: STORED },
+      'consumer_accounts/u1/cv_versions': { '1': { version: 1 }, '2': { version: 2 } },
+      'consumer_accounts/u2/cv_versions': { '1': { version: 1 } }
+    });
+    const { auth } = fakeAuth();
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    expect(fake.deleted).toEqual(['consumer_accounts/u1']);
+    expect(fake.store['consumer_accounts/u1/cv_versions']).toBeUndefined();
+    expect(fake.store['consumer_accounts/u2/cv_versions']).toEqual({ '1': { version: 1 } });
+  });
+
   it.each([
     ['a developer account', { api_accounts: { u1: { plan: 'free' } } }, undefined],
     ['an admin role in users', { users: { u1: { role: 'admin' } } }, undefined],
@@ -726,7 +764,8 @@ describe('deleteConsumerAccount', () => {
     const fake = multiDb(
       {
         consumer_accounts: { u1: STORED },
-        'consumer_accounts/u1/saved_cvs': { cv1: { name: 'A' } }
+        'consumer_accounts/u1/saved_cvs': { cv1: { name: 'A' } },
+        'consumer_accounts/u1/cv_versions': { '1': { version: 1 } }
       },
       collection === 'auth' ? [] : [collection]
     );
@@ -736,6 +775,7 @@ describe('deleteConsumerAccount', () => {
     expect(deleteUser).not.toHaveBeenCalled();
     expect(fake.store.consumer_accounts?.u1).toBeDefined();
     expect(fake.store['consumer_accounts/u1/saved_cvs']).toEqual({ cv1: { name: 'A' } });
+    expect(fake.store['consumer_accounts/u1/cv_versions']).toEqual({ '1': { version: 1 } });
   });
 
   it('answers 404 and touches no login when there is no consumer profile', async () => {

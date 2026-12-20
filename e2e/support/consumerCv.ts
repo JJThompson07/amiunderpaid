@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { Document, Packer, Paragraph } from 'docx';
+import { calculateExperienceBand } from '../../shared/utils/experienceBand';
 
 // Shared mocks for the CV e2e specs (cv-upload.spec.ts, saved-cvs.spec.ts): a signed-in consumer,
 // with Firebase Auth's REST endpoints, Firestore, Algolia and every /api/account/** call mocked,
@@ -144,8 +145,49 @@ export const savedCv = (
   };
 };
 
+/** A saved career profile version, as `GET /api/account/cv/versions` lists it. */
+export type MockVersion = {
+  version: number;
+  source: 'cv_read' | 'manual';
+  sourceCvId: string | null;
+  sourceCvName: string | null;
+  profile: Record<string, unknown> & { roles: MockRole[] };
+  experience: ReturnType<typeof calculateExperienceBand>;
+  skillsFallback: boolean;
+  createdAt: string;
+};
+type MockRole = {
+  start: string | null;
+  end: string | null;
+  partTime: boolean;
+  socCode: string | null;
+  [key: string]: unknown;
+};
+
+/** A saved version for a test's starting state, its band worked out the way the server does. */
+export const savedVersion = (
+  version: number,
+  profile: MockVersion['profile'],
+  extra: Partial<MockVersion> = {},
+  factors: Record<string, number> = {}
+): MockVersion => ({
+  version,
+  source: 'manual',
+  sourceCvId: null,
+  sourceCvName: null,
+  profile,
+  experience: calculateExperienceBand({
+    roles: profile.roles,
+    transferFactors: factors,
+    fallbackSocCode: PROFILE.socCode
+  }),
+  skillsFallback: false,
+  createdAt: new Date(Date.UTC(2026, 11, 1, 10, version)).toISOString(),
+  ...extra
+});
+
 type Calls = { call: string; body: unknown }[];
-export type Mocked = Calls & { saved: MockSavedCv[] };
+export type Mocked = Calls & { saved: MockSavedCv[]; versions: MockVersion[] };
 type CvMocks = {
   upload?: (route: Route) => Promise<void>;
   read?: (route: Route) => Promise<void>;
@@ -155,7 +197,17 @@ type CvMocks = {
   verified?: boolean;
   /** Saved CVs to start with, newest first. */
   cvs?: MockSavedCv[];
+  /** Saved career profile versions to start with, newest first. */
+  versions?: MockVersion[];
+  /** Transfer factors into the current line of work, by SOC code; a missing one is 0.1. */
+  factors?: Record<string, number>;
+  /** The skills data can't be read: suggestions and factors answer unavailable. */
+  skillsUnavailable?: boolean;
+  /** What the title lookup (`/api/engine/match-title`) finds, by lower-case title. */
+  titleMatches?: Record<string, { id_code: string; group_name: string }[]>;
 };
+
+export const SKILL_SUGGESTIONS = ['Financial modelling', 'IFRS reporting', 'Cash flow forecasting'];
 
 const fail = (route: Route, status: number, reason: string): Promise<void> =>
   route.fulfill({
@@ -165,10 +217,23 @@ const fail = (route: Route, status: number, reason: string): Promise<void> =>
 
 export const mockAll = async (
   page: Page,
-  { upload, read, save, list, profile = {}, verified = true, cvs = [] }: CvMocks = {}
+  {
+    upload,
+    read,
+    save,
+    list,
+    profile = {},
+    verified = true,
+    cvs = [],
+    versions = [],
+    factors = {},
+    skillsUnavailable = false,
+    titleMatches = {}
+  }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
-    saved: cvs.map((cv) => ({ ...cv }))
+    saved: cvs.map((cv) => ({ ...cv })),
+    versions: versions.map((version) => ({ ...version }))
   });
   const store = calls.saved;
   let nextId = 1;
@@ -220,6 +285,11 @@ export const mockAll = async (
     })
   );
   await page.route('**/api/__session', (route) => route.fulfill({ status: 200, body: '' }));
+  // the role title lookup the career profile's auto-match runs first
+  await page.route(/\/api\/engine\/match-title/, (route) => {
+    const title = new URL(route.request().url()).searchParams.get('title') ?? '';
+    return route.fulfill({ json: { matches: titleMatches[title] ?? [] } });
+  });
 
   await page.route(/\/api\/account(\/|$)/, async (route) => {
     const request = route.request();
@@ -299,6 +369,58 @@ export const mockAll = async (
       }
       store.unshift(created);
       return route.fulfill({ status: 201, json: { cv: created } });
+    }
+    // the career profile (openspec cv-confirm-form), worked out the way the server does
+    if (path === '/api/account/cv/versions') {
+      if (method === 'GET') {
+        return route.fulfill({ json: { versions: calls.versions } });
+      }
+      const request = body as {
+        source: MockVersion['source'];
+        sourceCvId: string | null;
+        profile: MockVersion['profile'];
+      };
+      // the server refuses a source CV that's no longer saved
+      if (request.sourceCvId !== null && !store.some((cv) => cv.id === request.sourceCvId)) {
+        return fail(route, 404, 'cv-not-found');
+      }
+      const next = Math.max(0, ...calls.versions.map((item) => item.version)) + 1;
+      const created = savedVersion(
+        next,
+        request.profile,
+        {
+          source: request.source,
+          sourceCvId: request.sourceCvId,
+          sourceCvName: store.find((cv) => cv.id === request.sourceCvId)?.name ?? null,
+          skillsFallback: skillsUnavailable,
+          createdAt: new Date().toISOString()
+        },
+        skillsUnavailable ? {} : factors
+      );
+      calls.versions.unshift(created);
+      calls.versions.splice(10);
+      return route.fulfill({ status: 201, json: { version: created, versions: calls.versions } });
+    }
+    if (path === '/api/account/skills/suggest') {
+      const soc = new URL(request.url()).searchParams.get('soc');
+      return route.fulfill({
+        json: skillsUnavailable
+          ? { soc, skills: [], unavailable: true }
+          : {
+              soc,
+              skills: SKILL_SUGGESTIONS.map((label) => ({ label, importance: 'essential' })),
+              unavailable: false
+            }
+      });
+    }
+    if (path === '/api/account/cv/transfer-factors') {
+      const { otherSocs } = body as { currentSoc: string; otherSocs: string[] };
+      return route.fulfill({
+        json: {
+          factors: Object.fromEntries(otherSocs.map((soc) => [soc, factors[soc] ?? 0.1])),
+          unavailable: skillsUnavailable
+        }
+      });
     }
     const one = /^\/api\/account\/cv\/([^/]+)$/.exec(path);
     if (one) {

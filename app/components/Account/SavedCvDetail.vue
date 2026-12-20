@@ -125,7 +125,15 @@
       data-testid="saved-cv-text"
       >{{ cv.anonymisedText }}</pre>
 
-    <AccountCvReadResult v-if="cv.read" :cv="cv.read.data" :display-name="displayName" />
+    <template v-if="cv.read">
+      <AccountCvReadResult :cv="cv.read.data" :display-name="displayName" />
+      <NuxtLink
+        :to="{ path: '/account/profile', query: { cv: cv.id } }"
+        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+        data-testid="saved-cv-confirm-profile">
+        {{ $t('account.cv.list.confirm-profile') }}
+      </NuxtLink>
+    </template>
     <div v-else class="pt-4 border-t border-slate-200">
       <AccountCvReadPanel
         :free-read-used="freeReadUsed"

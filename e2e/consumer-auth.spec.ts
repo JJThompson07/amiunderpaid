@@ -137,6 +137,10 @@ const mockAll = async (
     if (path === '/api/account/cv' && method === 'GET') {
       return json(route, { cvs: [] });
     }
+    // and the career profile (openspec cv-confirm-form): none saved here
+    if (path === '/api/account/cv/versions' && method === 'GET') {
+      return json(route, { versions: [] });
+    }
     if (method === 'POST') {
       const created = !profile;
       profile ??= {

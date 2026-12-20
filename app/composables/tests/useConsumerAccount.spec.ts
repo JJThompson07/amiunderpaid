@@ -51,6 +51,9 @@ vi.stubGlobal('useState', (key: string, init: () => unknown) => {
 // useSavedCvs is auto-imported in the app; here only its clear-on-sign-out matters
 const clearSavedCvs = vi.fn();
 vi.stubGlobal('useSavedCvs', () => ({ clearSavedCvs }));
+// and useConfirmedCvProfile's (openspec cv-confirm-form)
+const clearConfirmedProfile = vi.fn();
+vi.stubGlobal('useConfirmedCvProfile', () => ({ clearConfirmedProfile }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -128,6 +131,7 @@ describe('useConsumerAccount', () => {
     expect(account.profile.value).toBeNull();
     expect(account.profilePrefill.value).toBeNull();
     expect(clearSavedCvs).toHaveBeenCalled();
+    expect(clearConfirmedProfile).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -174,6 +178,7 @@ describe('useConsumerAccount', () => {
       expect(account.profile.value).toBeNull();
       expect(account.profilePrefill.value).toBeNull();
       expect(clearSavedCvs).toHaveBeenCalled();
+      expect(clearConfirmedProfile).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
@@ -213,6 +218,7 @@ describe('useConsumerAccount', () => {
       await expect(account.deleteAccount('secret12')).rejects.toEqual({ statusCode: 503 });
       expect(signOut).not.toHaveBeenCalled();
       expect(clearSavedCvs).not.toHaveBeenCalled();
+      expect(clearConfirmedProfile).not.toHaveBeenCalled();
       expect(account.profile.value).toEqual(PROFILE);
     });
 

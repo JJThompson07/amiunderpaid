@@ -108,6 +108,12 @@
           data-testid="cv-upload-submit">
           {{ busy ? $t('account.cv.uploading') : $t('account.cv.upload') }}
         </AmIButton>
+        <NuxtLink
+          to="/account/profile?mode=manual"
+          class="block text-sm font-bold text-center text-primary-700 hover:text-primary-800"
+          data-testid="cv-manual-entry">
+          {{ $t('account.cv.manual-entry') }}
+        </NuxtLink>
       </form>
 
       <!-- 2. review: the name check and the employer choice, side by side (spec Step 1) -->
@@ -437,6 +443,12 @@
         class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
         data-testid="cv-extracted">
         <AccountCvReadResult :cv="savedCv.read.data" :display-name="displayName" />
+        <NuxtLink
+          :to="{ path: '/account/profile', query: { cv: savedCv.id } }"
+          class="inline-flex items-center gap-2 px-4 py-2 mt-5 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+          data-testid="cv-confirm-profile">
+          {{ $t('account.cv.confirm-profile') }}
+        </NuxtLink>
       </div>
 
       <button

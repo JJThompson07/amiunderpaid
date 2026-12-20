@@ -8,7 +8,7 @@ Defines the UK-only, switch-gated CV upload: content-checked Word and PDF files 
 
 ### Requirement: Feature switch and UK-only route gating for CV upload
 
-All CV pages (`/account/cv`, `/account/cvs`) and API endpoints (`/api/account/cv`, `/api/account/cv/**`) MUST remain behind the `consumerAccountsEnabled` feature switch (`server/middleware/consumer-account-gate.ts`, `app/middleware/consumer-enabled.ts`, and `requireConsumerAccountsEnabled()` called first in every handler), MUST be served only on the UK consumer host (`www.amiunderpaid.co.uk`, with `www.amiunderpaid.com/account/*` redirecting to `.co.uk` via existing `/account/*` edge rules), and MUST require a signed-in consumer (`app/middleware/consumer.ts` on pages; `requireConsumer(event)` + `limitConsumerByIp` + `defineConsumerHandler` on every API route).
+All CV pages (`/account/cv`, `/account/cvs`, `/account/profile`) and API endpoints (`/api/account/cv`, `/api/account/cv/**`) MUST remain behind `consumerAccountsEnabled` (`server/middleware/consumer-account-gate.ts`, `app/middleware/consumer-enabled.ts`, `requireConsumerAccountsEnabled()`), MUST serve only `www.amiunderpaid.co.uk` (with `.com/account/*` redirecting to `.co.uk`), and MUST require a signed-in consumer (`app/middleware/consumer.ts`; `requireConsumer`, `limitConsumerByIp`, `defineConsumerHandler`).
 
 #### Scenario: CV routes return 404 when the feature switch is off
 
@@ -29,6 +29,11 @@ All CV pages (`/account/cv`, `/account/cvs`) and API endpoints (`/api/account/cv
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a client calls any `/api/account/cv` or `/api/account/cv/**` endpoint without a valid Firebase Bearer ID token
 - **THEN** the server responds with HTTP 401 and an opaque error message
+
+#### Scenario: Upload page offers manual entry right beside the upload and never hides it
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer opens `/account/cv` (both when under the 10-CV limit and when at the 10-CV limit)
+- **THEN** `/account/cv` displays a clear `"Enter manually instead"` link to `/account/profile?mode=manual` right beside the upload flow, requiring no CV file and no AI consent
 
 ### Requirement: Word (.docx) and PDF upload with content-based validation, size and safety caps, and immediate deletion
 

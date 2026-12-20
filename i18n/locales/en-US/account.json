@@ -131,7 +131,15 @@
       "cv-more": "+{count} more",
       "cv-limit": "[JOSH_WORDING: You have {max} saved CVs. Delete one to upload another.]",
       "cv-load-error": "We couldn't load your CVs.",
-      "cv-retry": "Try again"
+      "cv-retry": "Try again",
+      "career-title": "Your career profile",
+      "career-empty": "[JOSH_WORDING: Confirm your roles, skills and qualifications to see your experience band.]",
+      "career-band": "[JOSH_WORDING: {band} · {years} years' experience]",
+      "career-version": "[JOSH_WORDING: Version {version} · saved {date}]",
+      "career-open": "View and edit",
+      "career-start": "Upload a CV",
+      "career-manual": "Enter manually",
+      "career-load-error": "[JOSH_WORDING: We couldn't load your career profile.]"
     },
     "settings": {
       "title": "Account settings",
@@ -244,7 +252,7 @@
     "intro": "Permanently delete your Am I Underpaid account and everything saved in it.",
     "open": "Delete my account",
     "modal-title": "Delete your account?",
-    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary, role, area and pay-data choice, and all your saved CVs with what the AI read from them. It cannot be undone.]",
+    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary, role, area and pay-data choice, all your saved CVs with what the AI read from them, and every saved version of your career profile. It cannot be undone.]",
     "shared-login": "[JOSH_WORDING: If you also use BenchmarkMyRole, your shared login and developer account stay. Only your Am I Underpaid account is deleted.]",
     "password": "Enter your password to confirm",
     "confirm": "Delete permanently",
@@ -343,18 +351,19 @@
       "submit": "Read my CV",
       "reading": "Reading your CV…",
       "retry": "Try again",
-      "manual-later": "[JOSH_WORDING: If this keeps failing, you'll soon be able to enter your details by hand instead.]",
+      "manual-later": "[JOSH_WORDING: If this keeps failing, you can enter your details by hand instead.]",
       "used": "[JOSH_WORDING: You've used your free CV read. Reading your CV again will be possible with credits, coming soon.]",
       "verify": "[JOSH_WORDING: Confirm your email address to have your CV read. Use the link we sent you, then press \"I've verified my email\" above.]",
       "panel-title": "Have an AI read it?",
       "panel-intro": "[JOSH_WORDING: We pull out your roles, skills and qualifications from this saved CV. Your first read is free.]",
       "not-now": "Not now",
       "skipped": "[JOSH_WORDING: No problem. You can have it read later from Your CVs.]",
-      "done": "[JOSH_WORDING: Done. What the AI read is saved with this CV.]"
+      "done": "[JOSH_WORDING: Done. What the AI read is saved with this CV.]",
+      "manual-link": "Enter your details by hand"
     },
     "result": {
       "title": "What we read from your CV",
-      "check": "[JOSH_WORDING: Check the job titles, employers and dates carefully. AI can make mistakes. You'll be able to correct anything soon.]",
+      "check": "[JOSH_WORDING: Check the job titles, employers and dates carefully. AI can make mistakes. You can correct anything when you confirm your profile.]",
       "summary": "Summary",
       "roles": "Experience",
       "none": "No roles found.",
@@ -396,7 +405,10 @@
       "invalid": "Check your choices and try again.",
       "cv-limit-reached": "[JOSH_WORDING: You already have 10 saved CVs. Delete one before saving another.]",
       "cv-not-found": "That CV isn't in your account any more.",
-      "invalid-cv-name": "Give your CV a name of up to 60 characters."
+      "invalid-cv-name": "Give your CV a name of up to 60 characters.",
+      "invalid-cv-profile": "[JOSH_WORDING: Some details aren't valid. Every role, course and project needs a title, and dates need a year or a year and month, like 2022 or 2022-06, with an end no earlier than the start.]",
+      "cv-profile-too-large": "[JOSH_WORDING: Your profile is too long to save. Shorten some sections and try again.]",
+      "invalid-soc-code": "[JOSH_WORDING: One of the role groups isn't recognised. Choose it again.]"
     },
     "steps": {
       "label": "Progress",
@@ -461,7 +473,198 @@
       "renamed": "CV renamed.",
       "deleted": "CV deleted.",
       "in-use-set": "Your results now use \"{name}\".",
-      "retry": "Try again"
-    }
+      "retry": "Try again",
+      "confirm-profile": "Confirm & edit profile from this CV"
+    },
+    "manual-entry": "Enter manually instead",
+    "confirm-profile": "Confirm & edit your profile"
+  },
+  "cv-profile": {
+    "meta": {
+      "title": "Your career profile | Am I Underpaid"
+    },
+    "prefilled": {
+      "eyebrow": "From \"{name}\"",
+      "title": "[JOSH_WORDING: Here's what we found. Is this right?]",
+      "intro": "[JOSH_WORDING: We read this from your CV. Check each section, fix anything that's wrong, then save it as your career profile.]"
+    },
+    "manual": {
+      "title": "[JOSH_WORDING: Enter your career details]",
+      "intro": "[JOSH_WORDING: Add your roles, skills and qualifications by hand. Nothing here goes to an AI.]"
+    },
+    "saved": {
+      "title": "Your career profile",
+      "intro": "[JOSH_WORDING: This is the career profile we use for your results. Edit anything and save a new version.]"
+    },
+    "edit-details": "Edit details",
+    "done-editing": "Done editing",
+    "editing-banner": "[JOSH_WORDING: You're editing. Change anything, then save your profile.]",
+    "sections-label": "Profile sections",
+    "sections": {
+      "summary": "Summary",
+      "experience": "Experience",
+      "skills": "Skills",
+      "education": "Education",
+      "certifications": "Certifications and licences",
+      "projects": "Projects and volunteering",
+      "languages": "Languages"
+    },
+    "manual-bar": "[JOSH_WORDING: Have a CV? Upload it and we'll fill this in for you.]",
+    "upload-instead": "Upload a CV",
+    "optional": "(optional)",
+    "add": "Add",
+    "done": "Done",
+    "remove": "Remove",
+    "to": "to",
+    "full": "[JOSH_WORDING: That's the most this section can hold.]",
+    "switch": {
+      "body": "[JOSH_WORDING: \"{name}\" has a newer AI read than your saved profile. Load it, or keep your edits?]",
+      "load": "Load from \"{name}\"",
+      "keep": "Keep my edits",
+      "loaded-title": "Career profile",
+      "loaded": "[JOSH_WORDING: Loaded from \"{name}\". Check it, then save to keep it.]"
+    },
+    "summary": {
+      "body": "[JOSH_WORDING: A line or two about you and your work.]",
+      "add": "Add a summary",
+      "placeholder": "[JOSH_WORDING: e.g. Platform engineer with eight years in cloud infrastructure.]",
+      "empty": "[JOSH_WORDING: No summary yet.]"
+    },
+    "experience": {
+      "body": "[JOSH_WORDING: Your roles, newest first. Dates set your experience band.]",
+      "add": "Add role",
+      "empty": "[JOSH_WORDING: No roles yet. Add your current or most recent role first.]"
+    },
+    "role": {
+      "new": "New role",
+      "most-recent": "Most recent",
+      "part-time": "Part-time",
+      "needs-details": "Needs details",
+      "employer-optional": "Employer not named",
+      "start-short": "?",
+      "end-short": "?",
+      "empty": "[JOSH_WORDING: This role has no responsibilities or achievements yet. We keep empty roles so your timeline stays complete, but adding a few lines helps your results.]",
+      "add-details": "Add details",
+      "unmatched": "[JOSH_WORDING: No role group matched. It counts at the lowest transfer rate until you choose one.]",
+      "responsibilities": "Responsibilities",
+      "achievements": "Achievements",
+      "achievements-hint": "[JOSH_WORDING: Include %, £ or time saved]",
+      "title": "Job title",
+      "title-placeholder": "e.g. Platform engineer",
+      "employer": "Employer",
+      "employer-placeholder": "[JOSH_WORDING: Kept private. Clear it if you'd rather not say.]",
+      "start": "Start",
+      "end": "End",
+      "end-placeholder": "[JOSH_WORDING: 2024-03 or present]",
+      "part-time-label": "Part-time",
+      "dates-help": "[JOSH_WORDING: Use a year or a year and month, like 2022 or 2022-06, and an end no earlier than the start.]",
+      "matched-group": "Matched role group",
+      "no-match": "[JOSH_WORDING: Not matched yet]",
+      "add-responsibilities": "Add",
+      "add-achievements": "Add",
+      "responsibilities-placeholder": "[JOSH_WORDING: e.g. Ran the on-call rota for the payments platform]",
+      "achievements-placeholder": "[JOSH_WORDING: e.g. Cut deploy times by 40%]",
+      "no-responsibilities": "[JOSH_WORDING: None yet.]",
+      "no-achievements": "[JOSH_WORDING: None yet.]",
+      "done": "Done"
+    },
+    "breaks": {
+      "title": "Career breaks",
+      "body": "[JOSH_WORDING: Time out for caring, study, travel or anything else. Breaks don't count against you.]",
+      "add": "Add break",
+      "empty": "[JOSH_WORDING: No career breaks.]",
+      "start": "From",
+      "end": "To"
+    },
+    "skills": {
+      "body": "[JOSH_WORDING: Add your own, or pick from the skills most asked for in your line of work.]",
+      "add": "Add skill",
+      "placeholder": "e.g. Kubernetes",
+      "empty": "[JOSH_WORDING: No skills yet.]",
+      "suggested": "[JOSH_WORDING: Suggested for SOC {soc}]",
+      "unavailable": "[JOSH_WORDING: Skill suggestions aren't available right now. You can still add your own.]"
+    },
+    "education": {
+      "body": "[JOSH_WORDING: Degrees, A levels, apprenticeships and other qualifications.]",
+      "add": "Add education",
+      "empty": "[JOSH_WORDING: No education yet.]",
+      "level": "Level",
+      "title": "Subject or course",
+      "institution": "Where",
+      "grade": "Grade",
+      "year": "Year",
+      "status": "Status",
+      "completed": "Completed",
+      "in-progress": "In progress"
+    },
+    "certifications": {
+      "body": "[JOSH_WORDING: Professional certifications, licences and memberships.]",
+      "add": "Add certification",
+      "placeholder": "e.g. CKA",
+      "empty": "[JOSH_WORDING: No certifications yet.]",
+      "status": "Status",
+      "statuses": {
+        "held": "Held",
+        "in_progress": "In progress",
+        "part_qualified": "Part-qualified"
+      }
+    },
+    "projects": {
+      "body": "[JOSH_WORDING: Side projects and volunteering that show what you can do.]",
+      "add": "Add project",
+      "empty": "[JOSH_WORDING: No projects yet.]",
+      "kind": "Type",
+      "project": "Project",
+      "volunteering": "Volunteering",
+      "title": "Title",
+      "description": "What you did",
+      "dates": "{start} – {end}"
+    },
+    "languages": {
+      "body": "[JOSH_WORDING: Languages you speak, with a level if you like.]",
+      "add": "Add language",
+      "placeholder": "e.g. Welsh",
+      "level": "Level (optional)",
+      "empty": "[JOSH_WORDING: No languages added.]"
+    },
+    "band": {
+      "title": "Experience band",
+      "years": "{years} yrs",
+      "names": {
+        "junior": "Junior",
+        "intermediate": "Intermediate",
+        "senior": "Senior",
+        "veteran": "Veteran"
+      },
+      "ranges": {
+        "junior": "<3 yrs",
+        "intermediate": "3–6",
+        "senior": "6–10",
+        "veteran": "10+"
+      },
+      "current-line": "Current line of work",
+      "no-current": "[JOSH_WORDING: Match a role to a role group to set this.]",
+      "how": "How we worked it out",
+      "no-dates": "[JOSH_WORDING: Add dates to count this]",
+      "role-years": "{years} yrs",
+      "current-field": "Current field × 1.0",
+      "transfer": "Transfer × {factor}",
+      "part-time": "Part-time × 0.5",
+      "role-effective": "{years} yrs",
+      "overlap": "[JOSH_WORDING: {count} months overlap between roles. We count them once.]",
+      "fallback": "[JOSH_WORDING: We couldn't check how your other roles relate to your current one, so they count at the lowest rate for now.]",
+      "preview-note": "[JOSH_WORDING: A preview. We work it out again when you save.]"
+    },
+    "save": {
+      "title": "Save profile",
+      "version": "[JOSH_WORDING: Version {version} · last {max} kept]",
+      "unsaved": "[JOSH_WORDING: Not saved yet]",
+      "body": "[JOSH_WORDING: Each save is a new version. We keep your last {max}.]",
+      "submit": "Confirm and save profile",
+      "saving": "Saving…",
+      "saved": "[JOSH_WORDING: Saved as version {version}.]",
+      "lock": "[JOSH_WORDING: Only you can see your career profile. Employer names stay private to your account; edit or clear any of them. Your career profile stays until you delete your account.]"
+    },
+    "esco-credit": "This service uses the ESCO classification of the European Commission."
   }
 }

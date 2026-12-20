@@ -23,7 +23,11 @@ describe('cvError', () => {
     ['file-too-large', 413],
     ['cv-limit-reached', 409],
     ['cv-not-found', 404],
-    ['invalid-cv-name', 400]
+    ['invalid-cv-name', 400],
+    // cv-confirm-form
+    ['invalid-cv-profile', 400],
+    ['cv-profile-too-large', 400],
+    ['invalid-soc-code', 400]
   ] as const)('sends %s as HTTP %i with the reason for the page', (reason, status) => {
     const error = cvError(reason) as CvHttpError;
     expect(error.statusCode).toBe(status);
@@ -35,6 +39,8 @@ describe('cvError', () => {
       const { statusMessage } = cvError(reason) as CvHttpError;
       expect(statusMessage).toBeTruthy();
       expect(statusMessage).not.toMatch(/anthropic|claude|sonnet|opus|fable/i);
+      // nor the collections behind the profile checks
+      expect(statusMessage).not.toMatch(/uk_job_groups|uk_soc_skills|esco|firestore/i);
     }
   });
 });

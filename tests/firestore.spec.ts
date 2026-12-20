@@ -278,6 +278,11 @@ describe('Firestore Security Rules', () => {
         await assertFails(account.delete());
         await assertFails(cv.get());
         await assertFails(cv.set({ title: 'Changed' }));
+        // confirmed career profile versions (openspec cv-confirm-form): server-only too
+        await assertFails(cv.update({ experience: { band: 'veteran' } }));
+        await assertFails(cv.delete());
+        await assertFails(account.collection('cv_versions').get());
+        await assertFails(account.collection('cv_versions').doc('2').set({ title: 'New' }));
         // saved CVs (openspec saved-cvs): server-only like the rest of the account
         const saved = account.collection('saved_cvs').doc('cv1');
         await assertFails(saved.get());
