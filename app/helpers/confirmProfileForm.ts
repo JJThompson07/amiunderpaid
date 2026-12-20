@@ -235,19 +235,15 @@ export const offersCvLoad = (latest: CvVersion, cv: SavedCv | null): boolean => 
 };
 
 /**
- * A profile pre-filled from an AI read, with the user's display name in place of `[Candidate]`
- * (the AI never sees either name), the way the read result shows it.
+ * An AI read with the user's display name in place of `[Candidate]` (the AI never sees either
+ * name), the way the read result shows it. Run it on the read before confirmedProfileFromCvRead,
+ * so a name longer than the placeholder is still cut to each field's limit.
  */
-export const withDisplayName = (
-  profile: ConfirmedCvProfile,
-  displayName: string
-): ConfirmedCvProfile => {
+export const withDisplayName = <T>(value: T, displayName: string): T => {
   if (!displayName) {
-    return profile;
+    return value;
   }
   // JSON-escaped so a quote or backslash in the name can't break the document
   const escaped = JSON.stringify(displayName).slice(1, -1);
-  return JSON.parse(
-    JSON.stringify(profile).replaceAll('[Candidate]', () => escaped)
-  ) as ConfirmedCvProfile;
+  return JSON.parse(JSON.stringify(value).replaceAll('[Candidate]', () => escaped)) as T;
 };

@@ -13,6 +13,11 @@ import {
   profileFromForm,
   withDisplayName
 } from '../confirmProfileForm';
+import {
+  confirmedProfileFromCvRead,
+  CV_PROFILE_TEXT_LIMITS,
+  normalizeConfirmedCvProfile
+} from '../../../shared/utils/cvConfirm';
 import type { ConfirmedCvProfile, CvVersion } from '../../../shared/utils/cvConfirm';
 import type { SavedCv } from '../../../shared/utils/cvUpload';
 
@@ -183,6 +188,16 @@ describe('withDisplayName', () => {
     expect(withDisplayName(profile, 'Sam "S" $&').summary).toBe(
       'Sam "S" $& runs "platforms" \\ things'
     );
+  });
+
+  it('swaps in a long name before the length cut, so the field stays within its limit', () => {
+    const line = `${'x'.repeat(CV_PROFILE_TEXT_LIMITS.line - 11)}[Candidate]`;
+    const read = { ...PROFILE, roles: [{ ...PROFILE.roles[0]!, responsibilities: [line] }] };
+    const profile = confirmedProfileFromCvRead(withDisplayName(read, 'A'.repeat(50)));
+    expect(profile.roles[0]!.responsibilities[0]!.length).toBeLessThanOrEqual(
+      CV_PROFILE_TEXT_LIMITS.line
+    );
+    expect(normalizeConfirmedCvProfile(profile)).not.toBeNull();
   });
 
   it('leaves the profile alone without a display name', () => {

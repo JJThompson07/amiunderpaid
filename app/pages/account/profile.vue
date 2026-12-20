@@ -129,7 +129,7 @@ const offerCv = computed(() => {
 });
 
 const fromRead = (cv: SavedCv): ConfirmedCvProfile =>
-  withDisplayName(confirmedProfileFromCvRead(cv.read!.data), profile.value?.displayName ?? '');
+  confirmedProfileFromCvRead(withDisplayName(cv.read!.data, profile.value?.displayName ?? ''));
 
 // a saved version whose CV has since been deleted is edited as a manual save: the server refuses
 // a source CV that's gone. Unknown when the CV list failed to load, so the source stays then.
