@@ -92,3 +92,8 @@ Confirmed profiles SHALL persist in server-only `consumer_accounts/{uid}/cv_vers
 
 - **WHEN** a user has confirmed version `1` from CV A, switches `inUse` to CV B (which has a stored AI read) on `/account/cvs`, and opens `/account/profile`
 - **THEN** `/account/profile` keeps version `1`'s data intact and displays a non-destructive banner offering to load CV B's read or keep current edits
+
+#### Scenario: A profile typed in by hand is not offered the in-use CV's older read
+
+- **WHEN** a user whose in-use CV already has an AI read saves a profile through manual entry (`source: 'manual'`) and opens `/account/profile`
+- **THEN** no banner is shown, because the manual save was a choice over that read; the banner returns once the in-use CV gets a read newer than the profile, or when the user opens `/account/profile?cv=<id>` for that CV (decided by Josh, 2026-12-20)
