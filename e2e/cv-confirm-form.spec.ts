@@ -234,6 +234,31 @@ test.describe('desktop', () => {
     await expect(role.locator('[id$="-body"]')).toHaveAttribute('inert', '');
   });
 
+  test('a title lookup that failed is tried again on the next blur', async ({ page }) => {
+    await mockAll(page);
+    // failing until the test says otherwise ($fetch retries a 5xx once by itself)
+    let failing = true;
+    let lookups = 0;
+    await page.route(/\/api\/engine\/match-title/, (route) => {
+      lookups++;
+      return failing
+        ? route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } })
+        : route.fulfill({ json: { matches: [FINANCE_DIRECTORS] } });
+    });
+    await signInTo(page, '/account/profile?mode=manual');
+    await page.getByTestId('cv-profile-add-role').click();
+    const role = roles(page).first();
+    await role.getByTestId('career-role-title-input').fill('Finance Director');
+    await role.getByTestId('career-role-title-input').blur();
+    // the lookup and $fetch's own retry have both failed before it's allowed to work
+    await expect.poll(() => lookups).toBe(2);
+    await expect(role.getByTestId('career-role-match')).not.toContainText('SOC');
+    failing = false;
+    await role.getByTestId('career-role-title-input').focus();
+    await role.getByTestId('career-role-title-input').blur();
+    await expect(role.getByTestId('career-role-match')).toContainText('SOC 1131');
+  });
+
   test('an empty role is kept, flagged, and can be filled in', async ({ page }) => {
     const data = {
       ...CV_READ_DATA,

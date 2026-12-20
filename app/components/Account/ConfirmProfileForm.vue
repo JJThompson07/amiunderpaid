@@ -993,7 +993,16 @@ const autoMatch = async (key: number): Promise<void> => {
   }
   const lookup = title.toLowerCase();
   if (!matches.has(lookup)) {
-    matches.set(lookup, resolveJobId(title));
+    // a failed lookup isn't kept, so the next blur tries again
+    matches.set(
+      lookup,
+      resolveJobId(title).then((result) => {
+        if (result.type === 'error') {
+          matches.delete(lookup);
+        }
+        return result;
+      })
+    );
   }
   const result = await matches.get(lookup)!;
   const index = form.value.roles.findIndex((item) => item.key === key);
