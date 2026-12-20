@@ -380,6 +380,10 @@ export const mockAll = async (
         sourceCvId: string | null;
         profile: MockVersion['profile'];
       };
+      // the server refuses a source CV that's no longer saved
+      if (request.sourceCvId !== null && !store.some((cv) => cv.id === request.sourceCvId)) {
+        return fail(route, 404, 'cv-not-found');
+      }
       const next = Math.max(0, ...calls.versions.map((item) => item.version)) + 1;
       const created = savedVersion(
         next,

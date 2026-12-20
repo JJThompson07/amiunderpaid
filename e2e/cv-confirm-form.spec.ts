@@ -258,6 +258,40 @@ test.describe('desktop', () => {
     await expect(page.getByText('Loaded from "New CV"')).toBeVisible();
   });
 
+  test('a profile whose CV was deleted still saves, as a manual edit', async ({ page }) => {
+    const profile = profileWith([savedRole('Finance Director', '2018', 'present', '1131')]);
+    const from = { source: 'cv_read' as const, sourceCvId: 'cv-gone', sourceCvName: 'Gone CV' };
+    const mocks = await mockAll(page, { versions: [savedVersion(1, profile, from)] });
+    await signInTo(page, '/account/profile');
+    await page.getByTestId('cv-profile-save').click();
+    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 2');
+    const saves = mocks.filter(({ call }) => call === 'POST /api/account/cv/versions');
+    expect(saves.map(({ body }) => (body as { sourceCvId: string | null }).sourceCvId)).toEqual([
+      null
+    ]);
+  });
+
+  test('with the CV list unavailable, a save refused for a deleted CV retries as manual', async ({
+    page
+  }) => {
+    const profile = profileWith([savedRole('Finance Director', '2018', 'present', '1131')]);
+    const from = { source: 'cv_read' as const, sourceCvId: 'cv-gone', sourceCvName: 'Gone CV' };
+    const mocks = await mockAll(page, {
+      versions: [savedVersion(1, profile, from)],
+      list: (route) => route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } })
+    });
+    await signInTo(page, '/account/profile');
+    await page.getByTestId('cv-profile-save').click();
+    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 2');
+    await expect(page.getByTestId('cv-profile-save-error')).toHaveCount(0);
+    const saves = mocks.filter(({ call }) => call === 'POST /api/account/cv/versions');
+    expect(saves.map(({ body }) => (body as { sourceCvId: string | null }).sourceCvId)).toEqual([
+      'cv-gone',
+      null
+    ]);
+    expect(mocks.versions[0]).toMatchObject({ version: 2, source: 'manual', sourceCvId: null });
+  });
+
   test('skills data unavailable: a notice, free-text skills and saving still work', async ({
     page
   }) => {

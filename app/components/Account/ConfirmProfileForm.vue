@@ -808,6 +808,7 @@ import {
   type FormRole,
   profileFromForm
 } from '~/helpers/confirmProfileForm';
+import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import {
   type ConfirmedCvProfile,
   CV_PROFILE_LIST_LIMITS,
@@ -1030,6 +1031,12 @@ const save = async (): Promise<void> => {
       source: props.source,
       sourceCvId: props.sourceCvId,
       profile
+    }).catch((caught: unknown) => {
+      // the source CV was deleted since this page opened: the edits are the user's own now
+      if (props.sourceCvId !== null && cvErrorReason(caught) === 'cv-not-found') {
+        return saveVersion({ source: 'manual', sourceCvId: null, profile });
+      }
+      throw caught;
     });
     form.value = formFromProfile(version.profile);
     versionNumber.value = version.version;

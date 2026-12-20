@@ -131,12 +131,20 @@ const offerCv = computed(() => {
 const fromRead = (cv: SavedCv): ConfirmedCvProfile =>
   withDisplayName(confirmedProfileFromCvRead(cv.read!.data), profile.value?.displayName ?? '');
 
-const decideStart = (): void => {
+// a saved version whose CV has since been deleted is edited as a manual save: the server refuses
+// a source CV that's gone. Unknown when the CV list failed to load, so the source stays then.
+const decideStart = (cvsLoaded: boolean): void => {
   const latest = latestVersion.value;
   const asked = cvs.value.find((cv) => cv.id === queryCvId.value && cv.read) ?? null;
   const base = { key: Date.now(), manual: false, match: false, eyebrow: '' };
   if (latest) {
-    source.value = { type: latest.source, cvId: latest.sourceCvId };
+    const sourceGone =
+      cvsLoaded &&
+      latest.sourceCvId !== null &&
+      !cvs.value.some((cv) => cv.id === latest.sourceCvId);
+    source.value = sourceGone
+      ? { type: 'manual', cvId: null }
+      : { type: latest.source, cvId: latest.sourceCvId };
     start.value = {
       ...base,
       profile: latest.profile,
@@ -198,8 +206,14 @@ onMounted(async () => {
       return;
     }
     // a CV list that fails to load only loses the offer to load from it
-    await Promise.all([loadVersions(true), loadCvs(true).catch(() => [])]);
-    decideStart();
+    const [, cvsLoaded] = await Promise.all([
+      loadVersions(true),
+      loadCvs(true).then(
+        () => true,
+        () => false
+      )
+    ]);
+    decideStart(cvsLoaded);
   } catch (caught) {
     error.value = errorMessage(caught);
   } finally {
