@@ -115,6 +115,15 @@ test.describe('desktop', () => {
       .getByTestId('cv-profile-skills-suggestion')
       .filter({ hasText: 'IFRS reporting' })
       .click();
+    // ESCO-derived suggestions and transfer factors credit ESCO (openspec skills-data-import)
+    await expect(skills.getByTestId('cv-profile-skills-esco-credit')).toHaveAttribute(
+      'href',
+      '/data-sources#esco'
+    );
+    await expect(page.getByTestId('cv-profile-band-esco-credit')).toHaveAttribute(
+      'href',
+      '/data-sources#esco'
+    );
     await expect(skills.getByTestId('cv-profile-skills-pill')).toHaveText([
       'Refinancing',
       'Treasury',

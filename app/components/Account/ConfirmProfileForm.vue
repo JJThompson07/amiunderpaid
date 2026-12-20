@@ -291,6 +291,14 @@
                 data-testid="cv-profile-skills-unavailable">
                 {{ $t('account.cv-profile.skills.unavailable') }}
               </p>
+              <!-- ESCO-derived suggestions credit ESCO (openspec skills-data-import) -->
+              <NuxtLink
+                v-else-if="skillSuggestions.length"
+                to="/data-sources#esco"
+                class="block text-xs underline text-slate-500 hover:text-primary-700"
+                data-testid="cv-profile-skills-esco-credit">
+                {{ $t('account.cv-profile.esco-credit') }}
+              </NuxtLink>
             </template>
           </AmIInputPillBuilder>
         </section>
@@ -719,6 +727,13 @@
               {{ $t('account.cv-profile.band.fallback') }}
             </p>
             <p class="text-slate-500">{{ $t('account.cv-profile.band.preview-note') }}</p>
+            <!-- the transfer factors come from ESCO career overlaps (openspec skills-data-import) -->
+            <NuxtLink
+              to="/data-sources#esco"
+              class="block underline text-slate-500 hover:text-primary-700"
+              data-testid="cv-profile-band-esco-credit">
+              {{ $t('account.cv-profile.esco-credit') }}
+            </NuxtLink>
           </div>
         </div>
 
