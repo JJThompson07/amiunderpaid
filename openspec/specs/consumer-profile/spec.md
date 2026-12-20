@@ -51,7 +51,7 @@ Wherever pay details are saved without a CV upload (`/account` onboarding and `/
 
 ### Requirement: Profile onboarding on /account and full editing on /account/settings
 
-When a signed-in consumer has completed their display name (added by `consumer-auth`) and has incomplete profile fields (`salary`, `jobTitle`, `socCode`, `matchedRole`, or `location` missing), `/account` MUST present a profile completion form including the optional pay-data consent tickbox; once complete, `/account` MUST display a summary of the saved profile beside the `"Your CVs"` card on desktop (showing the typed `jobTitle` as the headline with a `"Matched role"` tag, `matchedRole`, and `SOC <code>` beneath it), a link to `/account/settings`, and a "What next" section with one "Check your pay" card linking to their UK salary result (no Phase 3 cards). The `"Your CVs"` card on `/account` MUST display the `"N of 10"` count, list saved CVs (highlighting the `"In use"` CV and linking each row to `/account/cvs?cv=<id>`), and provide `"Manage CVs"` (`/account/cvs`) and `"Upload a CV"` (`/account/cv`, showing the 10-CV limit message when 10 are already saved). In both `/account` onboarding and `/account/settings`, typing in the free-text job title field MUST offer role-group suggestions that set the matched role without overwriting the typed title; a **"Matched role"** box MUST display the matched group name and SOC code with a **"Change"** button that opens an inline list of the closest role groups (with a search filter for other `uk_job_groups` groups); submitting without a matched role MUST resolve the title and open that same inline **"Change"** list automatically when the title is ambiguous or unmapped instead of opening a modal; editing the job title of a profile that already has a matched role MUST keep that match but ask whether it still applies (**Keep** or **Change**), and saving before they answer MUST open the inline list with the current match marked "Current" instead of saving; and a matched role (`socCode`) MUST be selected before saving. `/account/settings` MUST allow editing display name, salary, free-text job title, matched role, UK location, and optional pay-data consent, organised into Account, Profile, Privacy and data (holding the pay-data consent), and Delete account cards.
+Incomplete profiles on `/account` MUST complete salary, free-text `jobTitle`, server-verified `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Once complete, `/account` MUST show the profile summary beside `"Your CVs"`, a Career profile card/entry linking to `/account/profile` (and `/account/profile?mode=manual` when unconfirmed, loaded independently so fetch failures never hide profile or CVs), a link to `/account/settings`, and `"What next"` (`"Check your pay"` only). `/account/settings` MUST preserve full profile, display-name, privacy-consent, and account-deletion editing.
 
 #### Scenario: Incomplete consumer lands on /account
 
@@ -82,6 +82,11 @@ When a signed-in consumer has completed their display name (added by `consumer-a
 
 - **WHEN** a consumer updates their job title, salary, and location in the Profile card and toggles `"Add my anonymised data to help others check their pay."` in the Privacy and data card on `/account/settings`
 - **THEN** each change persists via `PATCH /api/account` and displays a translated confirmation message
+
+#### Scenario: Account home shows Career profile entry for confirmed and unconfirmed users
+
+- **WHEN** a signed-in consumer with a complete profile opens `/account`
+- **THEN** `/account` loads `GET /api/account/cv/versions` independently and shows a Career profile entry linking to `/account/profile` (displaying the saved experience band + version count when confirmed, or a prompt to upload a CV or enter manually via `/account/profile?mode=manual` when no version exists)
 
 ### Requirement: Post-hydration "Now what?" CTA on cached UK salary result pages
 
@@ -137,27 +142,22 @@ The amiunderpaid header (`default.vue`) SHALL lay out the logo, navigation and a
 
 ### Requirement: UK GDPR account deletion with conditional Auth retention
 
-A signed-in consumer SHALL be able to permanently delete their Am I Underpaid consumer account from `/account/settings` after confirming their password (client re-authentication and server `auth_time` verification within 300 seconds; the delete confirmation warning MUST explicitly mention saved CVs as well as profile data). `DELETE /api/account` MUST:
-
-- decide, before deleting anything, whether the Firebase Auth user must be kept, and fail without deleting anything if that check errors;
-- recursively delete `consumer_accounts/{uid}` and every nested sub-collection (including `saved_cvs` and all stored CV read results);
-- delete the Firebase Auth user **only** when no BenchmarkMyRole developer account (`api_accounts/{uid}`) and no admin role (`users/{uid}` `role === 'admin'` or Firebase Auth custom claim `admin === true`) is attached to that UID;
-- sign the user out of the consumer session on completion.
+A signed-in consumer SHALL be able to permanently delete their consumer account from `/account/settings` after password re-authentication (`auth_time` within 300s; warning naming profile data, saved CVs, and confirmed career profile versions). `DELETE /api/account` MUST check developer/admin status first, recursively delete `consumer_accounts/{uid}` (including `saved_cvs` and `cv_versions`), delete the Firebase Auth user only when no `api_accounts/{uid}` or admin role exists, and sign the user out.
 
 #### Scenario: Consumer-only user deletes account
 
-- **WHEN** a verified consumer with saved CVs and no `api_accounts/{uid}` document or admin role opens the delete modal, sees the warning naming saved CVs, re-authenticates with their password, and confirms account deletion
-- **THEN** `DELETE /api/account` recursively deletes `consumer_accounts/{uid}` and its `saved_cvs` sub-collection, deletes the Firebase Auth user, and signs the user out
+- **WHEN** a verified consumer with saved CVs and no `api_accounts/{uid}` document or admin role opens the delete modal, sees the warning naming saved CVs and confirmed career profile versions, re-authenticates with their password, and confirms account deletion
+- **THEN** `DELETE /api/account` recursively deletes `consumer_accounts/{uid}` and its sub-collections, deletes the Firebase Auth user, and signs the user out
 
 #### Scenario: User with a BenchmarkMyRole developer account deletes consumer account
 
 - **WHEN** a user who also has an `api_accounts/{uid}` document deletes their consumer account
-- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs`) and signs them out of Am I Underpaid, while preserving their Firebase Auth login and `api_accounts/{uid}` intact
+- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs` and `cv_versions`) and signs them out of Am I Underpaid, while preserving their Firebase Auth login and `api_accounts/{uid}` intact
 
 #### Scenario: Admin user deletes consumer account
 
 - **WHEN** a user with an admin custom claim (`admin: true`) or `users/{uid}` `role: 'admin'` deletes their consumer account
-- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs`) and signs them out, while preserving their Firebase Auth login and admin role intact
+- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs` and `cv_versions`) and signs them out, while preserving their Firebase Auth login and admin role intact
 
 #### Scenario: Stale authentication is rejected
 
@@ -167,11 +167,16 @@ A signed-in consumer SHALL be able to permanently delete their Am I Underpaid co
 #### Scenario: A failed keep-the-login check deletes nothing
 
 - **WHEN** reading `api_accounts/{uid}`, `users/{uid}` or the Auth user's custom claims fails during `DELETE /api/account`
-- **THEN** the server responds with an opaque HTTP 503, `consumer_accounts/{uid}` and its `saved_cvs` are untouched, and the request can be retried
+- **THEN** the server responds with an opaque HTTP 503, `consumer_accounts/{uid}` and its sub-collections are untouched, and the request can be retried
+
+#### Scenario: Deleting account removes cv_versions alongside saved_cvs and profile
+
+- **WHEN** a consumer with `saved_cvs` and `cv_versions` confirms account deletion
+- **THEN** `DELETE /api/account` recursively deletes `consumer_accounts/{uid}`, `saved_cvs`, and `cv_versions`
 
 ### Requirement: Responsive multi-section account layout with isolated tinted backdrop
 
-The consumer account pages (`/account`, `/account/settings`, `/account/cv`, `/account/cvs`) SHALL render inside a `max-w-6xl` container over a tinted page background isolated from other default-layout pages. From 900px wide, `/account` SHALL show profile and CV cards side by side (3/5 and 2/5), `/account/settings` SHALL show a sticky side menu beside cards with Area and Salary side by side, `/account/cv` SHALL show Confirm & save and Post-save AI read panels beside the CV card (2/3 and 1/3), and `/account/cvs` SHALL show the saved-CV list beside the sticky viewer (2/5 and 3/5); below 900px columns SHALL stack, the settings menu SHALL scroll horizontally as chips, and `/account/cvs` SHALL expand CVs inline as an accordion.
+Consumer account pages (`/account`, `/account/settings`, `/account/cv`, `/account/cvs`, `/account/profile`) SHALL render inside `AccountPageShell` (`max-w-6xl`, isolated tinted backdrop). From 900px wide, `/account` shows 3/5 + 2/5, `/account/settings` shows sticky side nav + cards, `/account/cv` shows 2/3 + 1/3, `/account/cvs` shows 2/5 + 3/5, and `/account/profile` shows 2/3 sections + 1/3 sticky Experience band and Save panels; below 900px columns stack.
 
 #### Scenario: Desktop width shows two-column account home and settings sidebar
 
@@ -187,3 +192,8 @@ The consumer account pages (`/account`, `/account/settings`, `/account/cv`, `/ac
 
 - **WHEN** a visitor opens `/`, `/about`, or `/account/login` using the default layout
 - **THEN** the page keeps the existing default background without inheriting the consumer account pages' tinted wrapper
+
+#### Scenario: Career profile page uses two-column desktop layout and stacks on mobile
+
+- **WHEN** a signed-in consumer views `/account/profile` at 1280px wide and then at 390px wide
+- **THEN** desktop places the career sections beside the sticky Experience band and Save profile sidebar, and mobile stacks them vertically inside `AccountPageShell`

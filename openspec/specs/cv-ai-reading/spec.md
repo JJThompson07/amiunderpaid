@@ -32,12 +32,12 @@ After saving a CV on `/account/cv` (or when viewing an unread saved CV on `/acco
 
 ### Requirement: Strict output validation, employer restoration and zero regex fallback
 
-Before returning, the server MUST verify `stop_reason === 'end_turn'` (rejecting `'refusal'`, `'max_tokens'`, or any other stop reason), parse the JSON text response, validate the full object structure against `CV_SCHEMA` (`summary`, `roles`, `careerBreaks`, `skills`, `education`, `certifications`, `projects`, `languages`), and restore real employer names via `restoreEmployerPlaceholders` using the server-built `employerMap`. On any runtime provider or output failure (HTTP 429 rate limit, 529 overloaded, 5xx, connection error, timeout, refusal, `max_tokens`, invalid JSON, or schema validation failure), the server MUST return an opaque HTTP 503 (`reason: 'ai-unavailable'`, `'ai-timeout'`, or `'ai-output-invalid'`) without naming Anthropic, MUST NOT fall back to regex parsing, MUST release the lock, and MUST NOT mark `freeCvReadUsedAt`.
+Before returning, the server MUST verify `stop_reason === 'end_turn'`, parse the JSON response, validate against `CV_SCHEMA`, and restore real employer names via `restoreEmployerPlaceholders`. On any runtime provider or output failure (429, 529, 5xx, timeout, refusal, `max_tokens`, malformed JSON, or schema mismatch), the server MUST return an opaque HTTP 503 without naming Anthropic, MUST NOT fall back to regex parsing, MUST release the lock, and MUST NOT mark `freeCvReadUsedAt`.
 
 #### Scenario: Provider rate limit, overload, 5xx, connection failure, or timeout returns opaque 503 without using the free read
 
 - **WHEN** Anthropic returns HTTP 429, HTTP 529 (overloaded), 5xx, fails to connect, or times out
-- **THEN** `POST /api/account/cv/read` responds with an opaque HTTP 503 (never naming Anthropic), `freeCvReadUsedAt` remains `null`, the lock is released, and the UI offers Retry (noting manual entry arrives in 3a)
+- **THEN** `POST /api/account/cv/read` responds with an opaque HTTP 503 (never naming Anthropic), `freeCvReadUsedAt` remains `null`, the lock is released, and the UI offers Retry alongside a direct link to `/account/profile?mode=manual`
 
 #### Scenario: Refusal, max_tokens truncation, or schema mismatch is rejected without using the free read
 
@@ -89,7 +89,7 @@ The AI CV reading endpoint (`POST /api/account/cv/read`) MUST remain behind the 
 
 ### Requirement: Persist AI read results on the saved CV and display status per CV
 
-Each saved CV document (`consumer_accounts/{uid}/saved_cvs/{cvId}`) SHALL persist `read: { data: CvReadData; depth: AiDepth; readAt: string } | null`. On any successful AI read, the server MUST check the Firestore document size cap (`CV_MAX_DOC_BYTES`) and atomically record both `freeCvReadUsedAt` / `freeCvReadDepth` on `consumer_accounts/{uid}` and `read` on `saved_cvs/{cvId}` inside one Firestore transaction. Deleting a saved CV MUST delete its stored `read` result without clearing `freeCvReadUsedAt`. Each saved CV on `/account/cvs` SHALL display `"AI read · <depth>"` (using the translated depth label, never raw working names) when `read !== null` or `"Not read"` when `read === null`, and SHALL render the stored `CvReadData` (displaying `profile.displayName` in place of `[Candidate]` and prompting the user to check titles, employers, and dates) whenever the CV is opened.
+`saved_cvs/{cvId}` SHALL persist `read: { data: CvReadData; depth: AiDepth; readAt: string } | null`. On a successful read, the server MUST check `CV_MAX_DOC_BYTES` and atomically set `freeCvReadUsedAt` / `freeCvReadDepth` on `consumer_accounts/{uid}` and `read` on `saved_cvs/{cvId}`. Deleting a saved CV MUST delete its `read` without clearing `freeCvReadUsedAt`. Saved CVs with `read !== null` SHALL display `"AI read · <depth>"`, render `CvReadData` (substituting `profile.displayName` for `[Candidate]`), and offer `"Confirm & edit your profile"` (`/account/profile?cv=<cvId>`).
 
 #### Scenario: Structured CV output is stored on the CV and reopens on /account/cvs
 
@@ -100,3 +100,8 @@ Each saved CV document (`consumer_accounts/{uid}/saved_cvs/{cvId}`) SHALL persis
 
 - **WHEN** a user deletes `cv1` (which has a stored AI read) via `DELETE /api/account/cv/cv1`
 - **THEN** `cv1` and its stored `read` result are removed from Firestore, while `consumer_accounts/{uid}.freeCvReadUsedAt` remains set
+
+#### Scenario: Completed AI read links straight to the confirm profile form
+
+- **WHEN** a saved CV has `read !== null` on `/account/cv` or `/account/cvs`
+- **THEN** the UI displays a `"Confirm & edit your profile"` action linking to `/account/profile?cv=<cvId>`
