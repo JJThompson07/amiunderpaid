@@ -823,7 +823,10 @@ describe('the CV score fields (openspec cv-score)', () => {
 
   it('never lets PATCH /api/account set the consent or the count', async () => {
     const { db } = fakeDb({ u1: { ...EMPTY } });
-    for (const body of [{ aiProfileConsentAt: AT }, { scoreUsage: { month: '2026-12', count: 0 } }]) {
+    for (const body of [
+      { aiProfileConsentAt: AT },
+      { scoreUsage: { month: '2026-12', count: 0 } }
+    ]) {
       await expect(updateConsumerProfile('u1', body, { db, now: NOW })).rejects.toMatchObject({
         statusCode: 400
       });

@@ -1,3 +1,4 @@
+// cspell:ignore platfrom
 // Confirmed career profile versions against an in-memory Firestore fake: paths, sub-collections and
 // transactions (reads first, writes applied at the end, all or nothing), recording every path the
 // transaction reads so a test can prove no lookup runs inside it.

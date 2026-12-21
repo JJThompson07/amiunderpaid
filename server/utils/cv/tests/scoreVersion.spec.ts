@@ -1,3 +1,4 @@
+// cspell:ignore platfrom
 // Scoring one version (openspec cv-score): the job's skills, the skill-match cache, the scoring
 // read and our rules, with every outside call swapped for a fake.
 import { describe, expect, it, vi } from 'vitest';

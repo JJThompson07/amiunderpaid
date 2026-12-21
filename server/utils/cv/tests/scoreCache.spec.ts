@@ -1,3 +1,4 @@
+// cspell:ignore Thamesford
 import { createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
