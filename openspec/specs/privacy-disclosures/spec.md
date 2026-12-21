@@ -28,7 +28,7 @@ The privacy policy MUST list:
 - the analytics cookies set only after Accept;
 - the consent cookie;
 - the browser storage the site uses after Accept;
-- every processor that receives data: Google Cloud/Firebase, Vercel, Google Analytics (only with consent), Algolia, Reed, Jooble, Stripe, Resend, Upstash, and—only while `consumerAccountsEnabled` is `true`—Anthropic (for AI CV reading, with `[JOSH_WORDING]` copy until approved).
+- every processor that receives data: Google Cloud/Firebase, Vercel, Google Analytics (only with consent), Algolia, Reed, Jooble, Stripe, Resend, Upstash, and—only while `consumerAccountsEnabled` is `true`—Anthropic (for AI CV reading and career-profile scoring reads without personal or employer names, with `[JOSH_WORDING]` copy until approved).
 
 #### Scenario: Declining is described accurately
 
@@ -38,7 +38,7 @@ The privacy policy MUST list:
 #### Scenario: Anthropic appears as a processor only while the consumer switch is on
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a visitor opens `/privacy-policy`
-- **THEN** Section 3 lists Anthropic among the processors
+- **THEN** Section 3 lists Anthropic among the processors for CV reading and career-profile scoring reads
 - **AND** when `consumerAccountsEnabled` is `false`, Section 3 does not list Anthropic
 
 ### Requirement: Short-form copy agrees with the policy
@@ -61,7 +61,7 @@ The privacy policy MUST list, in every supported locale, each choice the site re
 
 ### Requirement: Consumer accounts, deletion and optional pay-data consent disclosures
 
-While `consumerAccountsEnabled` is on, the privacy policy MUST include a consumer accounts section in every supported locale explaining stored profile data, optional pay-data consent, UK GDPR account deletion (removing profile data, saved CVs, and confirmed career profile versions), immediate CV file deletion + personal-details stripping + saved CVs + Anthropic processing, and confirmed/manual career profile versions (`cv_versions`, up to 10 structured versions, never storing CV files, sending nothing to Anthropic on manual entry, and matching Josh's confirmed employer-names decision without promising unbuilt stripping behaviour). New wording MUST use `[JOSH_WORDING]` placeholders until approved and stay hidden when the switch is off.
+While `consumerAccountsEnabled` is on, `/privacy-policy` MUST include consumer disclosures in every locale covering stored profile data, pay-data consent, account deletion (`saved_cvs`, `cv_versions`, and scores), CV stripping (`[Link]`) + Anthropic reading, and career profile versions (`cv_versions`, up to 10 versions, Base-depth scoring reads without personal or employer names on both uploaded and manual routes, plus stored scores/answers). Use `[JOSH_WORDING]` until approved.
 
 #### Scenario: Visitor reads consumer account and deletion disclosures
 
@@ -82,4 +82,4 @@ While `consumerAccountsEnabled` is on, the privacy policy MUST include a consume
 #### Scenario: Visitor reads confirmed career profile privacy disclosure while switch is on
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a visitor opens `/privacy-policy`
-- **THEN** Section 7 explains confirmed/manual career profile versions (`cv_versions`, up to 10 structured versions, never storing CV files, sending nothing to Anthropic for manual entry, and reflecting the confirmed employer-names rule without promising unbuilt stripping)
+- **THEN** Section 7 explains confirmed/manual career profile versions (`cv_versions`, up to 10 structured versions, never storing CV files), discloses that both uploaded and manual career profiles are sent without personal names or employer names to Anthropic for the Base-depth CV score read, and notes that resulting CV scores and answers are stored per version until deleted

@@ -8,7 +8,7 @@ Defines the UK-only, switch-gated CV upload: content-checked Word and PDF files 
 
 ### Requirement: Feature switch and UK-only route gating for CV upload
 
-All CV pages (`/account/cv`, `/account/cvs`, `/account/profile`) and API endpoints (`/api/account/cv`, `/api/account/cv/**`) MUST remain behind `consumerAccountsEnabled` (`server/middleware/consumer-account-gate.ts`, `app/middleware/consumer-enabled.ts`, `requireConsumerAccountsEnabled()`), MUST serve only `www.amiunderpaid.co.uk` (with `.com/account/*` redirecting to `.co.uk`), and MUST require a signed-in consumer (`app/middleware/consumer.ts`; `requireConsumer`, `limitConsumerByIp`, `defineConsumerHandler`).
+All CV pages (`/account/cv`, `/account/cvs`, `/account/profile`, `/account/score`) and API endpoints (`/api/account/cv`, `/api/account/cv/**`) MUST stay behind `consumerAccountsEnabled`, serve only `www.amiunderpaid.co.uk` (`.com/account/*` redirecting to `.co.uk`), and require a signed-in consumer (`requireConsumer`, `limitConsumerByIp`, `defineConsumerHandler`).
 
 #### Scenario: CV routes return 404 when the feature switch is off
 
@@ -33,7 +33,7 @@ All CV pages (`/account/cv`, `/account/cvs`, `/account/profile`) and API endpoin
 #### Scenario: Upload page offers manual entry right beside the upload and never hides it
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer opens `/account/cv` (both when under the 10-CV limit and when at the 10-CV limit)
-- **THEN** `/account/cv` displays a clear `"Enter manually instead"` link to `/account/profile?mode=manual` right beside the upload flow, requiring no CV file and no AI consent
+- **THEN** `/account/cv` displays a clear `"Enter manually instead"` link to `/account/profile?mode=manual` right beside the upload flow, requiring no CV file
 
 ### Requirement: Word (.docx) and PDF upload with content-based validation, size and safety caps, and immediate deletion
 
@@ -98,17 +98,9 @@ Personal-details stripping SHALL deterministically remove:
 - UK and international phone numbers;
 - full UK postcodes (e.g. **CV 1** `LS6 2AB`, **CV 2** `M14 5RT`, **CV 4** `B23 6QP`) and contact-line outward postcodes (e.g. **CV 3** `BS5`, **CV 5** `BN1`, **CV 8** `SE15`) without stripping technical standards such as `BS 7671` (**CV 3**);
 - street addresses (e.g. **CV 4** `12 Fernhill Road`);
-- whole URLs and links, including links with no `https://` protocol and bare personal domains on contact/header lines (e.g. **CV 2** `linkedin.com/in/priyashah-fake`, **CV 5** `github.com/tomfletcher-fake`, **CV 15** `arjunpatel-fake.dev`, **CV 18** `behance.net/elliemorgan-fake`) without stripping technology names such as `Node.js` (**CV 5**), `ASP.NET` or `Socket.io`.
+- whole URLs and links, including links with no `https://` protocol and bare personal domains on contact/header lines (e.g. **CV 2** `linkedin.com/in/priyashah-fake`, **CV 5** `github.com/tomfletcher-fake`, **CV 15** `arjunpatel-fake.dev`, **CV 18** `behance.net/elliemorgan-fake`), replacing every removed link with `[Link]` (never keeping the URL) without stripping technology names such as `Node.js` (**CV 5**), `ASP.NET` or `Socket.io`.
 
-From the top of the CV, the system SHALL propose the candidate's real name after removing:
-
-- anything after a gap of three or more spaces (e.g. **CV 11** `MEI LIN    CONTACT` → `MEI LIN`);
-- anything after a title separator with spaces around it (`-`, `—`, `–`, `|`, `•`, `·`), preserving hyphenated names such as `Anne-Marie` (e.g. **CV 5** `Tom Fletcher - Junior Web Developer` → `Tom Fletcher`; **CV 18** `Ellie Morgan — Graphic Designer` → `Ellie Morgan`);
-- trailing post-nominal credentials (e.g. **CV 7** `Daniel Hughes BSc PGCE QTS` → `Daniel Hughes`; **CV 8** `Grace Mensah RN` → `Grace Mensah`; **CV 10** `RICHARD ALLEN MCIOB` → `RICHARD ALLEN`; **CV 16** `Elizabeth Ward ACA` → `Elizabeth Ward`).
-
-When the first line left at the top of the CV, after a CV title such as `Curriculum Vitae`, is a section heading made only of heading words (e.g. `Professional Profile`, `Personal Statement`, `Career Summary`, `Contact Details`, `About Me`), the system SHALL propose no name. The review step then shows its no-name message, and the user can type their name if the CV holds one.
-
-The UI SHALL display the proposed name for user confirmation or correction (`"We found '<name>' at the top of your CV. We'll replace it with your display name"`). On confirmation, the server SHALL replace the full name first and then individual name parts as whole words only with the fixed token `[Candidate]` (never the user's display name), guarded by a common-word list so common words such as `Ward` (**CV 16**), `Mark` (**CV 19**), `Black` (**CV 10** `CSCS Black Card`), `Grace` (**CV 8**), `Turner` (**CV 14**), and `Parker` (**CV 9**) are never stripped out of ordinary phrases (e.g. `"surgical ward"` or `"CSCS Black Card"`).
+`proposeCvTitle` MUST ignore lines containing `[Link]` just like `[Candidate]` when suggesting a saved CV name, and name proposal/replacement with `[Candidate]` and the common-word guard MUST remain unchanged.
 
 #### Scenario: Post-nominals, spaced separators and sidebar headings are trimmed before name proposal
 
@@ -127,8 +119,8 @@ The UI SHALL display the proposed name for user confirmation or correction (`"We
 
 #### Scenario: Links without protocol are stripped while Node.js is preserved
 
-- **WHEN** **CV 2**, **CV 5**, **CV 15**, or **CV 18** is stripped
-- **THEN** `linkedin.com/in/priyashah-fake`, `github.com/tomfletcher-fake`, `arjunpatel-fake.dev`, and `behance.net/elliemorgan-fake` are removed, while `Node.js` in **CV 5** remains intact
+- **WHEN** **CV 2**, **CV 5**, **CV 15**, or **CV 18** is stripped, or a project line contains `https://github.com/jane/app`
+- **THEN** `linkedin.com/in/priyashah-fake`, `github.com/tomfletcher-fake`, `arjunpatel-fake.dev`, `behance.net/elliemorgan-fake`, and `https://github.com/jane/app` are replaced by `[Link]` (with the URL removed), while `Node.js` in **CV 5** remains intact
 
 #### Scenario: Technology names in body text are not treated as domains
 

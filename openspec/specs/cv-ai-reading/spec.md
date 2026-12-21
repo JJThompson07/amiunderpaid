@@ -70,7 +70,7 @@ The AI CV reading endpoint (`POST /api/account/cv/read`) MUST remain behind the 
 
 ### Requirement: Server-stored anonymised-text-only Anthropic call with structured CV schema
 
-`POST /api/account/cv/read` MUST NOT accept CV text or an employer map from the client: it MUST read `anonymisedText` and `employerMap` solely from the user's server-saved `consumer_accounts/{uid}/saved_cvs/{cvId}` document (which was anonymised on the server when saved, with `[Candidate]`, contact details stripped, and `Employer N` placeholders when chosen). The server MUST read `anthropicApiKey` solely from private `useRuntimeConfig()` (returning an opaque HTTP 500 if unset). Requests MUST pass `system: buildCvPrompt()` (with a monthly UTC `TODAY` string so the prompt remains current after December 2026, and with `cache_control` on the system text block only, never on the CV text), `max_tokens: 16_000`, `output_config: { effort: 'medium', format: { type: 'json_schema', schema: CV_SCHEMA } }`, and MUST NOT send a `temperature` parameter. Neither the API key, the request payload, nor CV text SHALL ever be logged.
+`POST /api/account/cv/read` MUST read `anonymisedText` and `employerMap` solely from `consumer_accounts/{uid}/saved_cvs/{cvId}` (never client-supplied text/maps), read `anthropicApiKey` solely from private `useRuntimeConfig()` (`500` if unset), and call Anthropic with `buildCvPrompt()`, `max_tokens: 16_000`, `output_config: { effort: 'medium', format: { type: 'json_schema', schema: CV_SCHEMA } }`, and no `temperature`. `buildCvPrompt()` MUST require verbatim copying of role and project lines (mistakes included) and `hasLink: boolean` detection from `[Link]` markers; pre-3b stored docs missing `hasLink` MUST default to `false` on read without logging secrets or CV text.
 
 #### Scenario: Client-supplied text or employer map in POST /api/account/cv/read is ignored
 
@@ -85,7 +85,12 @@ The AI CV reading endpoint (`POST /api/account/cv/read`) MUST remain behind the 
 #### Scenario: Saved anonymised text is sent with structured output schema and no temperature
 
 - **WHEN** `POST /api/account/cv/read` calls Anthropic for a valid request
-- **THEN** it passes `buildCvPrompt()` as the system prompt, the stored `anonymisedText` as the user message, `output_config` with `effort: 'medium'` and `format: { type: 'json_schema', schema: CV_SCHEMA }`, and omits `temperature`
+- **THEN** it passes `buildCvPrompt()` (requiring verbatim line copying with mistakes preserved and `hasLink` detection from `[Link]` markers) as the system prompt, the stored `anonymisedText` as the user message, `output_config` with `effort: 'medium'` and `format: { type: 'json_schema', schema: CV_SCHEMA }` (including `projects[].hasLink`), and omits `temperature`
+
+#### Scenario: Pre-3b stored AI read without project hasLink loads safely
+
+- **WHEN** `server/utils/cv/saved.ts` reads a pre-3b `saved_cvs/{cvId}` document whose `read.data.projects` entries omit `hasLink`
+- **THEN** it normalizes each project with `hasLink: false` and preserves the stored `read` result
 
 ### Requirement: Persist AI read results on the saved CV and display status per CV
 

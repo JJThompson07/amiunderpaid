@@ -51,7 +51,7 @@ Wherever pay details are saved without a CV upload (`/account` onboarding and `/
 
 ### Requirement: Profile onboarding on /account and full editing on /account/settings
 
-Incomplete profiles on `/account` MUST complete salary, free-text `jobTitle`, server-verified `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Once complete, `/account` MUST show the profile summary beside `"Your CVs"`, a Career profile card/entry linking to `/account/profile` (and `/account/profile?mode=manual` when unconfirmed, loaded independently so fetch failures never hide profile or CVs), a link to `/account/settings`, and `"What next"` (`"Check your pay"` only). `/account/settings` MUST preserve full profile, display-name, privacy-consent, and account-deletion editing.
+Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Complete profiles MUST show the summary beside `"Your CVs"`, a Career profile card linking to `/account/profile` (and `?mode=manual` when unconfirmed, plus the CV score or pending state linking to `/account/score`, loaded independently), `/account/settings`, and `"Check your pay"` under `"What next"`.
 
 #### Scenario: Incomplete consumer lands on /account
 
@@ -87,6 +87,11 @@ Incomplete profiles on `/account` MUST complete salary, free-text `jobTitle`, se
 
 - **WHEN** a signed-in consumer with a complete profile opens `/account`
 - **THEN** `/account` loads `GET /api/account/cv/versions` independently and shows a Career profile entry linking to `/account/profile` (displaying the saved experience band + version count when confirmed, or a prompt to upload a CV or enter manually via `/account/profile?mode=manual` when no version exists)
+
+#### Scenario: Account home shows CV score summary and link on Career profile card
+
+- **WHEN** a signed-in consumer with a confirmed and scored career profile opens `/account`
+- **THEN** the Career profile card displays their latest CV score out of 100 alongside their experience band and version, with links to `/account/score` (`"See CV score"`) and `/account/profile` (`"View and edit"`)
 
 ### Requirement: Post-hydration "Now what?" CTA on cached UK salary result pages
 

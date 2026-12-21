@@ -86,5 +86,5 @@
 ## 9. Final Verification Gate
 
 - [x] 9.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
-- [ ] 9.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
-- [ ] 9.3 Archive `cv-score` and sync `openspec/specs/` (`pnpm dlx @fission-ai/openspec archive cv-score --yes`), re-run `pnpm test:verify`, commit, push `feat/cv-score`, and open the PR with the `AGENTS.md` §5 Verification table.
+- [x] 9.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
+- [x] 9.3 Archive `cv-score` and sync `openspec/specs/` (`pnpm dlx @fission-ai/openspec archive cv-score --yes`), re-run `pnpm test:verify`, commit, push `feat/cv-score`, and open the PR with the `AGENTS.md` §5 Verification table.
