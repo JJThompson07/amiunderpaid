@@ -318,9 +318,11 @@ Optional tickbox, unticked by default:
 
 > Add my anonymised data to help others check their pay.
 
-Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Manual entry also shows the required AI tickbox from 3b, worded for a profile (agreed 21 Dec 2026):
+Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Manual entry also shows the required AI tickbox from 3b, worded for a profile (agreed 21 Dec 2026). Nothing a user submits is kept for the shared database unless it's ticked.
 
-> I agree to an AI reading my career profile, without my name or employers. Nothing a user submits is kept for the shared database unless it's ticked.
+Manual entry's required tickbox:
+
+> I agree to an AI reading my career profile, without my name or employers.
 
 The full privacy policy should still be checked by someone qualified.
 
