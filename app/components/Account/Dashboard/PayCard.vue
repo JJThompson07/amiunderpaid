@@ -80,7 +80,7 @@
           class="relative h-2.5 rounded-full bg-linear-to-r from-warning-200 via-primary-200 to-positive-100">
           <span
             aria-hidden="true"
-            class="absolute top-1/2 left-1/2 w-0.5 h-4 -translate-y-1/2 bg-slate-400" />
+            class="absolute top-1/2 left-1/2 w-0.5 h-4 -translate-x-1/2 -translate-y-1/2 bg-slate-400" />
           <span
             aria-hidden="true"
             class="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 border-2 border-white rounded-full shadow top-1/2 bg-primary-700"
@@ -127,7 +127,7 @@ import {
   TrendingUp as TrendingUpIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
-import type { ConsumerSalaryRoute } from '~/helpers/utility';
+import { type ConsumerSalaryRoute, formatPounds } from '~/helpers/utility';
 import { payBarPosition } from '~~/shared/utils/consumerPay';
 
 defineProps({
@@ -151,13 +151,6 @@ onMounted(load);
 
 const ready = computed(() => (pay.value?.status === 'ready' ? pay.value : null));
 const national = computed(() => ready.value?.basis === 'national');
-
-const formatPounds = (amount: number | null): string =>
-  new Intl.NumberFormat('en-GB', {
-    style: 'currency',
-    currency: 'GBP',
-    maximumFractionDigits: 0
-  }).format(amount ?? 0);
 
 const differenceIcon = computed(() =>
   !ready.value || ready.value.difference === 0
