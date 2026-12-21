@@ -1,7 +1,12 @@
 <template>
   <!-- One reason in an area (openspec cv-score): what cost points, or a tip that costs nothing, with
        the in-place answers it offers when the score shown is the latest version's. -->
-  <li class="p-3 bg-white border rounded-xl border-slate-200" data-testid="cv-score-reason">
+  <!-- the id is the dashboard's "Answer now" target (openspec dashboard); scroll-mt clears the
+       fixed header -->
+  <li
+    :id="`question-${reason.id}`"
+    class="p-3 bg-white border rounded-xl border-slate-200 scroll-mt-24"
+    data-testid="cv-score-reason">
     <div class="flex items-start justify-between gap-3">
       <p class="text-sm font-bold text-slate-800">{{ messages.text }}</p>
       <span

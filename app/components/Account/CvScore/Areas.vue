@@ -142,10 +142,12 @@ import type { PropType } from 'vue';
 import { areaReasons } from '~/helpers/cvScoreView';
 import type { CvScoreAnswerRequest, CvScoreAreaId, CvScoreResult } from '~~/shared/utils/cvScore';
 
-defineProps({
+const props = defineProps({
   score: { type: Object as PropType<CvScoreResult>, required: true },
   answerable: { type: Boolean, default: false },
-  busy: { type: Boolean, default: false }
+  busy: { type: Boolean, default: false },
+  /** A reason to open and scroll to: the dashboard's "Answer now" (openspec dashboard). */
+  focusQuestionId: { type: String as PropType<string | null>, default: null }
 });
 const emit = defineEmits<{ answer: [answer: CvScoreAnswerRequest] }>();
 
@@ -166,4 +168,23 @@ const toggle = (id: CvScoreAreaId): void => {
   }
   open.value = next;
 };
+
+// Open the question's area, then bring it into view once the area has opened. An id that isn't
+// on this score (answered since, or made up) is ignored.
+watch(
+  () => props.focusQuestionId,
+  async (id) => {
+    const area = id
+      ? props.score.areas.find((item) => item.reasons.some((reason) => reason.id === id))
+      : undefined;
+    if (!id || !area) {
+      return;
+    }
+    asTable.value = false;
+    open.value = new Set([...open.value, area.id]);
+    await nextTick();
+    document.getElementById(`question-${id}`)?.scrollIntoView({ block: 'center' });
+  },
+  { immediate: true }
+);
 </script>

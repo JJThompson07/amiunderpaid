@@ -115,15 +115,7 @@
       "cv-title": "Your CVs",
       "cv-body": "[JOSH_WORDING: Upload your CV in Word or PDF. We remove your personal details first, you check the anonymised text, then save it here.]",
       "cv-link": "Upload a CV",
-      "subtitle-complete": "[JOSH_WORDING: Your profile is set up. See how your pay compares below.]",
       "subtitle-incomplete": "[JOSH_WORDING: Finish your profile to compare your pay.]",
-      "what-next": {
-        "title": "[JOSH_WORDING: What next]",
-        "check-pay": {
-          "title": "[JOSH_WORDING: Check your pay]",
-          "body": "[JOSH_WORDING: See how {amount} compares for {role} in {location}.]"
-        }
-      },
       "cv-count": "{count} of {max}",
       "cv-manage": "Manage CVs",
       "cv-saved-on": "Saved {date}",
@@ -132,18 +124,125 @@
       "cv-limit": "[JOSH_WORDING: You have {max} saved CVs. Delete one to upload another.]",
       "cv-load-error": "We couldn't load your CVs.",
       "cv-retry": "Try again",
-      "career-title": "Your career profile",
-      "career-empty": "[JOSH_WORDING: Confirm your roles, skills and qualifications to see your experience band.]",
-      "career-band": "[JOSH_WORDING: {band} · {years} years' experience]",
-      "career-version": "[JOSH_WORDING: Version {version} · saved {date}]",
-      "career-open": "View and edit",
-      "career-start": "Upload a CV",
-      "career-manual": "Enter manually",
-      "career-load-error": "[JOSH_WORDING: We couldn't load your career profile.]",
-      "career-score": "[JOSH_WORDING: CV score {score} / 100]",
-      "career-score-pending": "[JOSH_WORDING: CV score: not scored yet]",
-      "career-score-consent": "[JOSH_WORDING: Get your free CV score]",
-      "career-score-link": "See CV score"
+      "banner": {
+        "badge": "Here's how we see you",
+        "job-band": "{job}, {band} band",
+        "band-only": "{band} band",
+        "empty": "Add your career to get your free CV score and see how we see you.",
+        "upload": "Upload a CV",
+        "manual": "Fill it in myself",
+        "loading": "[JOSH_WORDING: Loading your career profile]",
+        "metrics": {
+          "score": "CV score",
+          "out-of": "/100",
+          "years": "Effective years",
+          "skills": "Skills",
+          "none": "—"
+        }
+      },
+      "score-card": {
+        "title": "Your CV score",
+        "free-title": "Your free CV score",
+        "free-body": "Upload your CV or fill it in, and we'll score it out of 100 with the changes worth the most points.",
+        "delta-up": "+{points} since Version {version}",
+        "delta-down": "−{points} since Version {version}",
+        "delta-same": "[JOSH_WORDING: Same as Version {version}]",
+        "scored": "Version {version} · scored {date}",
+        "last-scored": "[JOSH_WORDING: Last scored: Version {version} · {date}]",
+        "best-fix": "Your best fix",
+        "best-fix-points": "+{points}",
+        "no-fixes": "[JOSH_WORDING: Nothing left that costs points. Your full score has tips.]",
+        "summary-note": "[JOSH_WORDING: Only the number of this older score is kept. Your full score has the details.]",
+        "link": "See your full score",
+        "status": {
+          "cap_reached": "[JOSH_WORDING: Version {version} isn't scored yet: you've used this month's free scored saves. They come back on {date}.]",
+          "ai_unavailable": "[JOSH_WORDING: We couldn't score Version {version} just now. It uses no scored save to try again.]",
+          "consent_required": "[JOSH_WORDING: Version {version} needs your go-ahead before we score it.]"
+        },
+        "retry-score": "[JOSH_WORDING: Try scoring again]",
+        "retry-score-failed": "[JOSH_WORDING: We still couldn't score it]",
+        "consent-link": "[JOSH_WORDING: Get your CV score]",
+        "load-error": "[JOSH_WORDING: We couldn't load your CV score.]",
+        "retry": "Try again"
+      },
+      "pay-card": {
+        "title": "Your pay",
+        "above": "{amount} above typical pay",
+        "below": "{amount} below typical pay",
+        "in-line": "[JOSH_WORDING: In line with typical pay]",
+        "context": "for {role} in {area}",
+        "context-national": "[JOSH_WORDING: for {role} across the UK]",
+        "national-badge": "[JOSH_WORDING: UK-wide figure]",
+        "national-note": "[JOSH_WORDING: There's no regional figure for {area}, so this uses the UK-wide one.]",
+        "typical": "Typical {amount}",
+        "source": "Official figures (ONS, {year}). Live job adverts are on the full results.",
+        "source-no-year": "[JOSH_WORDING: Official figures (ONS). Live job adverts are on the full results.]",
+        "link": "See your full pay check",
+        "missing-salary": "[JOSH_WORDING: Add your salary to see how it compares with official figures.]",
+        "missing-job-group": "[JOSH_WORDING: Pick your job group to see how your pay compares with official figures.]",
+        "complete-link": "[JOSH_WORDING: Update your profile]",
+        "load-error": "[JOSH_WORDING: We couldn't load your pay comparison.]",
+        "retry": "Try again"
+      },
+      "quick-questions": {
+        "title": "Quick questions",
+        "body": "Free, and no scored save used. Some answers give points back.",
+        "also": "Also waiting: {questions}",
+        "answer": "Answer now",
+        "ask": {
+          "completeness_missing_education": {
+            "prompt": "Your profile has no education. Does it apply to you?",
+            "hint": "If it doesn't, you get the points back.",
+            "label": "[JOSH_WORDING: does education apply to you?]"
+          },
+          "completeness_missing_projects": {
+            "prompt": "[JOSH_WORDING: Your profile has no projects. Do they apply to you?]",
+            "hint": "[JOSH_WORDING: If they don't, you get the points back.]",
+            "label": "[JOSH_WORDING: do projects apply to you?]"
+          },
+          "timeline_out_of_order": {
+            "prompt": "[JOSH_WORDING: Your roles aren't newest first. Sort them?]",
+            "hint": "[JOSH_WORDING: Sort them, or keep your order, and you get the points back.]",
+            "label": "Sort your roles newest first?"
+          },
+          "readability_spelling": {
+            "prompt": "[JOSH_WORDING: Is \"{text}\" a spelling mistake?]",
+            "hint": "[JOSH_WORDING: If it's correct, say so and you get the points back.]",
+            "label": "is \"{text}\" a spelling mistake?"
+          },
+          "readability_grammar": {
+            "prompt": "[JOSH_WORDING: Is \"{text}\" written the way you meant?]",
+            "hint": "[JOSH_WORDING: If it's correct, say so and you get the points back.]",
+            "label": "[JOSH_WORDING: is \"{text}\" written the way you meant?]"
+          }
+        }
+      },
+      "career": {
+        "label": "Career profile",
+        "strip": "Version {version} · {band} band",
+        "open": "Open career profile"
+      },
+      "next-move": {
+        "title": "Your next move",
+        "improve": {
+          "title": "Improve your CV score",
+          "body": "Make the changes worth the most points and save. Free: {count} scored save left this month. | Make the changes worth the most points and save. Free: {count} scored saves left this month.",
+          "body-none": "[JOSH_WORDING: Make the changes worth the most points. Your free scored saves come back on {date}.]"
+        },
+        "get-score": {
+          "title": "Get your free CV score",
+          "body": "Upload your CV or fill it in, and see how we see you."
+        },
+        "check-pay": {
+          "title": "Check your pay in full",
+          "body": "Live job adverts and pay across the UK for your role."
+        },
+        "jobs": {
+          "title": "Jobs that match you",
+          "body": "Jobs picked from your career profile and skills.",
+          "soon": "Coming soon"
+        }
+      }
     },
     "settings": {
       "title": "Account settings",

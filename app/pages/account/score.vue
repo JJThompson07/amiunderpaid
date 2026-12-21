@@ -253,6 +253,7 @@
           <AccountCvScoreAreas
             :score="view.score"
             :answerable="view.answerable"
+            :focus-question-id="view.answerable ? focusQuestion : null"
             :busy="answering"
             @answer="answer" />
         </div>
@@ -393,7 +394,11 @@ const {
   versions
 } = useConfirmedCvProfile();
 
+const route = useRoute();
 const loadError = ref(false);
+// `?question=<reason id>` from the dashboard's "Answer now" (openspec dashboard): read once the
+// versions are in, after hydration, so the area opens on the score it belongs to
+const focusQuestion = ref<string | null>(null);
 const answering = ref(false);
 const consent = ref(false);
 
@@ -493,5 +498,9 @@ const answer = async (request: CvScoreAnswerRequest): Promise<void> => {
   }
 };
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  const question = route.query.question;
+  focusQuestion.value = typeof question === 'string' && question ? question : null;
+});
 </script>

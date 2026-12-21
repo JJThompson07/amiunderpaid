@@ -13,47 +13,29 @@
         @verified="verified = true" />
       <AccountDisplayNamePrompt v-if="profile.displayName === null" />
       <template v-else>
-        <!-- welcome banner: the greeting needs the display name, so it waits for it -->
-        <div
-          class="relative flex flex-col gap-4 p-6 overflow-hidden text-white shadow-xl md:p-8 rounded-3xl bg-linear-to-br from-primary-600 via-primary-700 to-secondary-700 min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between"
-          data-testid="account-home">
-          <span
-            aria-hidden="true"
-            class="absolute w-56 h-56 rounded-full -right-10 -top-16 bg-white/10" />
-          <span
-            aria-hidden="true"
-            class="absolute w-40 h-40 rounded-full right-40 -bottom-20 bg-white/5" />
-          <div class="relative">
-            <h1 class="text-2xl font-black md:text-3xl">
-              {{ $t('account.consumer.home.greeting', { name: profile.displayName }) }}
-            </h1>
-            <p class="mt-1 text-sm text-primary-100">
-              {{
-                $t(
-                  complete
-                    ? 'account.consumer.home.subtitle-complete'
-                    : 'account.consumer.home.subtitle-incomplete'
-                )
-              }}
-            </p>
-          </div>
-          <div class="relative flex flex-wrap gap-2">
-            <NuxtLink
-              to="/account/settings"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white rounded-lg text-primary-700 hover:bg-primary-50">
-              <SettingsIcon class="w-4 h-4" />
-              {{ $t('account.consumer.home.settings') }}
-            </NuxtLink>
-            <button
-              type="button"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg hover:bg-white/10"
-              data-testid="sign-out"
-              @click="leave">
-              <LogOutIcon class="w-4 h-4" />
-              {{ $t('account.consumer.home.sign-out') }}
-            </button>
-          </div>
+        <AccountDashboardBanner
+          :name="profile.displayName"
+          :complete="complete"
+          :versions="versions"
+          :versions-loaded="versionsLoaded"
+          :versions-error="versionsError"
+          @sign-out="leave" />
+
+        <!-- CV score beside Your pay from 900px (openspec dashboard); each loads on its own -->
+        <div v-if="complete" class="grid gap-6 min-[900px]:grid-cols-2">
+          <AccountDashboardScoreCard
+            :versions="versions"
+            :score-meta="scoreMeta"
+            :versions-loaded="versionsLoaded"
+            :versions-error="versionsError"
+            @retry="loadCareerProfile" />
+          <AccountDashboardPayCard :check-pay-route="checkPayRoute" />
         </div>
+
+        <!-- its own row, and gone when nothing is waiting, so no gap is left -->
+        <AccountDashboardQuickQuestions
+          v-if="complete && quickQuestions.length"
+          :questions="quickQuestions" />
 
         <!-- profile (3/5) beside the CV card (2/5) from 900px; stacked below -->
         <div class="grid gap-6 min-[900px]:grid-cols-5">
@@ -92,82 +74,77 @@
                 {{ $t('account.profile.summary.edit') }}
               </NuxtLink>
             </div>
-            <dl class="mt-5 space-y-4 text-sm">
-              <div
-                class="flex items-start gap-3 p-4 border rounded-2xl border-primary-100 bg-linear-to-br from-primary-50 to-white">
-                <span
-                  class="grid w-10 h-10 text-white rounded-xl place-items-center bg-primary-600 shrink-0">
-                  <BriefcaseIcon class="w-5 h-5" />
-                </span>
-                <div class="min-w-0">
-                  <!-- the title as typed is the headline; the matched SOC group sits under it
-                       (openspec profile-matched-role) -->
-                  <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
-                    {{ $t('account.profile.summary.job-title') }}
-                  </dt>
-                  <dd class="mt-0.5" data-testid="profile-summary-role">
+            <dl class="grid gap-4 mt-5 text-sm sm:grid-cols-3">
+              <div class="sm:col-span-3">
+                <!-- the title as typed is the headline; the matched SOC group sits under it
+                     (openspec profile-matched-role) -->
+                <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                  {{ $t('account.profile.summary.job-title') }}
+                </dt>
+                <dd class="mt-0.5" data-testid="profile-summary-role">
+                  <span
+                    class="block font-black text-slate-900"
+                    data-testid="profile-summary-job-title">
+                    {{ profile.jobTitle }}
+                  </span>
+                  <span
+                    class="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-slate-600"
+                    data-testid="profile-summary-matched-role">
                     <span
-                      class="block text-lg font-black text-slate-900"
-                      data-testid="profile-summary-job-title">
-                      {{ profile.jobTitle }}
+                      class="inline-flex items-center gap-1 px-2 py-0.5 font-bold rounded-full bg-primary-100 text-primary-800">
+                      <LinkIcon class="w-3 h-3" aria-hidden="true" />
+                      {{ $t('account.profile.summary.matched-role') }}
                     </span>
-                    <span
-                      class="flex flex-wrap items-center gap-1.5 mt-2 text-sm text-slate-600"
-                      data-testid="profile-summary-matched-role">
-                      <span
-                        class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold rounded-full bg-primary-100 text-primary-800">
-                        <LinkIcon class="w-3 h-3" aria-hidden="true" />
-                        {{ $t('account.profile.summary.matched-role') }}
-                      </span>
-                      {{ profile.matchedRole }}
-                      <span class="text-xs text-slate-400">
-                        {{ $t('account.profile.summary.soc', { code: profile.socCode }) }}
-                      </span>
+                    {{ profile.matchedRole }}
+                    <span class="text-slate-400">
+                      {{ $t('account.profile.summary.soc', { code: profile.socCode }) }}
                     </span>
-                  </dd>
-                </div>
+                  </span>
+                </dd>
               </div>
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div class="flex items-start gap-3 p-4 border rounded-2xl border-slate-200">
-                  <MapPinIcon class="w-5 h-5 mt-0.5 text-primary-600 shrink-0" />
-                  <div>
-                    <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
-                      {{ $t('account.profile.summary.location') }}
-                    </dt>
-                    <dd class="mt-0.5 font-semibold text-slate-900">{{ profile.location }}</dd>
-                  </div>
-                </div>
-                <div class="flex items-start gap-3 p-4 border rounded-2xl border-slate-200">
-                  <BanknoteIcon class="w-5 h-5 mt-0.5 text-primary-600 shrink-0" />
-                  <div>
-                    <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
-                      {{ $t('account.profile.summary.salary') }}
-                    </dt>
-                    <dd
-                      class="mt-0.5 font-semibold text-slate-900"
-                      data-testid="profile-summary-salary">
-                      {{
-                        $t('account.profile.summary.per-year', {
-                          amount: formatPounds(profile.salary)
-                        })
-                      }}
-                    </dd>
-                  </div>
-                </div>
+              <div>
+                <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                  {{ $t('account.profile.summary.location') }}
+                </dt>
+                <dd class="mt-0.5 font-semibold text-slate-900">{{ profile.location }}</dd>
+              </div>
+              <div class="sm:col-span-2">
+                <dt class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                  {{ $t('account.profile.summary.salary') }}
+                </dt>
+                <dd
+                  class="mt-0.5 font-semibold text-slate-900"
+                  data-testid="profile-summary-salary">
+                  {{
+                    $t('account.profile.summary.per-year', {
+                      amount: formatPounds(profile.salary)
+                    })
+                  }}
+                </dd>
               </div>
             </dl>
-            <p class="flex items-center gap-2 mt-4 text-xs text-slate-500">
-              <ShieldCheckIcon
-                class="w-4 h-4 shrink-0"
-                :class="profile.payDataConsent ? 'text-positive-600' : 'text-slate-400'" />
-              {{
-                $t(
-                  profile.payDataConsent
-                    ? 'account.profile.summary.consent-on'
-                    : 'account.profile.summary.consent-off'
-                )
-              }}
-            </p>
+            <!-- the career profile, once there is one (openspec dashboard) -->
+            <div
+              v-if="versionsLoaded && !versionsError && latestVersion"
+              class="flex flex-wrap items-center justify-between gap-2 p-3 mt-4 border rounded-2xl border-slate-200"
+              data-testid="profile-career-strip">
+              <p class="text-sm text-slate-700">
+                <b class="text-slate-900">{{ $t('account.consumer.home.career.label') }}</b>
+                ·
+                <span data-testid="career-profile-version">{{
+                  $t('account.consumer.home.career.strip', {
+                    version: latestVersion.version,
+                    band: $t(`account.cv-profile.band.names.${latestVersion.experience.band}`)
+                  })
+                }}</span>
+              </p>
+              <NuxtLink
+                to="/account/profile"
+                class="text-sm font-bold text-primary-600 hover:text-primary-700"
+                data-testid="career-profile-open">
+                {{ $t('account.consumer.home.career.open') }}
+              </NuxtLink>
+            </div>
           </div>
 
           <div
@@ -273,131 +250,12 @@
           </div>
         </div>
 
-        <!-- the career profile: loaded on its own, so a failure never hides the cards above
-             (openspec cv-confirm-form) -->
-        <section
+        <AccountDashboardNextMove
           v-if="complete"
-          class="flex flex-col gap-4 p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between"
-          data-testid="career-profile-card">
-          <div class="flex items-start gap-3">
-            <span
-              class="grid w-9 h-9 rounded-xl place-items-center bg-primary-100 text-primary-700 shrink-0">
-              <BadgeCheckIcon class="w-5 h-5" />
-            </span>
-            <div>
-              <h2 class="text-xl font-black text-slate-900">
-                {{ $t('account.consumer.home.career-title') }}
-              </h2>
-              <div v-if="versionsError" class="mt-1 space-y-1" data-testid="career-profile-error">
-                <p class="text-sm font-semibold text-red-600">
-                  {{ $t('account.consumer.home.career-load-error') }}
-                </p>
-                <button
-                  type="button"
-                  class="text-sm font-bold underline text-primary-700 hover:text-primary-800"
-                  data-testid="career-profile-retry"
-                  @click="loadCareerProfile">
-                  {{ $t('account.consumer.home.cv-retry') }}
-                </button>
-              </div>
-              <AmILoader v-else-if="!versionsLoaded" />
-              <template v-else-if="latestVersion">
-                <p class="mt-1 text-sm font-bold text-slate-800" data-testid="career-profile-band">
-                  {{
-                    $t('account.consumer.home.career-band', {
-                      band: $t(`account.cv-profile.band.names.${latestVersion.experience.band}`),
-                      years: latestVersion.experience.effectiveYears.toFixed(1)
-                    })
-                  }}
-                </p>
-                <p class="mt-0.5 text-xs text-slate-500" data-testid="career-profile-version">
-                  {{
-                    $t('account.consumer.home.career-version', {
-                      version: latestVersion.version,
-                      date: formatShortDate(latestVersion.createdAt, locale)
-                    })
-                  }}
-                </p>
-                <!-- the CV score (openspec cv-score): the last number, or why there's none yet -->
-                <p
-                  class="mt-1 text-sm font-bold text-primary-700"
-                  data-testid="career-profile-score">
-                  {{
-                    lastScore
-                      ? $t('account.consumer.home.career-score', { score: lastScore.total })
-                      : latestVersion.scoreStatus === 'consent_required'
-                        ? $t('account.consumer.home.career-score-consent')
-                        : $t('account.consumer.home.career-score-pending')
-                  }}
-                </p>
-              </template>
-              <p v-else-if="versionsLoaded" class="mt-1 text-sm text-slate-500">
-                {{ $t('account.consumer.home.career-empty') }}
-              </p>
-            </div>
-          </div>
-          <div v-if="versionsLoaded && !versionsError" class="flex flex-wrap gap-2">
-            <template v-if="latestVersion">
-              <NuxtLink
-                to="/account/score"
-                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
-                data-testid="career-profile-score-link">
-                {{ $t('account.consumer.home.career-score-link') }}
-                <ChevronRightIcon class="w-4 h-4" />
-              </NuxtLink>
-              <NuxtLink
-                to="/account/profile"
-                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white border rounded-lg text-primary-700 border-primary-200 hover:bg-primary-50"
-                data-testid="career-profile-open">
-                {{ $t('account.consumer.home.career-open') }}
-              </NuxtLink>
-            </template>
-            <template v-else>
-              <NuxtLink
-                to="/account/cv"
-                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
-                data-testid="career-profile-upload">
-                <UploadIcon class="w-4 h-4" />
-                {{ $t('account.consumer.home.career-start') }}
-              </NuxtLink>
-              <NuxtLink
-                to="/account/profile?mode=manual"
-                class="px-4 py-2 text-sm font-bold rounded-lg text-primary-700 bg-primary-50 hover:bg-primary-100"
-                data-testid="career-profile-manual">
-                {{ $t('account.consumer.home.career-manual') }}
-              </NuxtLink>
-            </template>
-          </div>
-        </section>
-
-        <!-- one card only: Phase 3 cards join when those features ship (Josh, 2026-12-19) -->
-        <section v-if="complete && checkPayRoute" data-testid="what-next">
-          <h2 class="mb-3 text-sm font-bold tracking-wider uppercase text-slate-500">
-            {{ $t('account.consumer.home.what-next.title') }}
-          </h2>
-          <div class="grid gap-4 md:grid-cols-3">
-            <NuxtLink
-              :to="checkPayRoute"
-              class="block p-5 border shadow-sm rounded-2xl border-primary-200 bg-primary-50 hover:bg-primary-100"
-              data-testid="what-next-check-pay">
-              <span class="grid w-9 h-9 text-white rounded-xl place-items-center bg-primary-600">
-                <BanknoteIcon class="w-5 h-5" />
-              </span>
-              <span class="block mt-3 font-black text-slate-900">
-                {{ $t('account.consumer.home.what-next.check-pay.title') }}
-              </span>
-              <span class="block mt-1 text-sm text-slate-600">
-                {{
-                  $t('account.consumer.home.what-next.check-pay.body', {
-                    amount: formatPounds(profile.salary),
-                    role: profile.jobTitle,
-                    location: profile.location
-                  })
-                }}
-              </span>
-            </NuxtLink>
-          </div>
-        </section>
+          :versions="versions"
+          :score-meta="scoreMeta"
+          :versions-ready="versionsLoaded && !versionsError"
+          :check-pay-route="checkPayRoute" />
       </template>
     </template>
   </AccountPageShell>
@@ -405,17 +263,10 @@
 
 <script setup lang="ts">
 import {
-  BadgeCheckIcon,
-  BanknoteIcon,
-  BriefcaseIcon,
   ChevronRightIcon,
   FileTextIcon,
   LinkIcon,
-  LogOutIcon,
-  MapPinIcon,
   PencilIcon,
-  SettingsIcon,
-  ShieldCheckIcon,
   StarIcon,
   UploadIcon,
   UserIcon
@@ -423,6 +274,7 @@ import {
 import { useCurrentUser } from 'vuefire';
 import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
 import { buildConsumerSalaryRoute, formatShortDate } from '~/helpers/utility';
+import { quickQuestionsOf } from '~~/shared/utils/cvScore';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
@@ -432,9 +284,12 @@ useSeoMeta({ title: () => t('account.consumer.meta.account'), robots: 'noindex, 
 const user = useCurrentUser();
 const { errorMessage, loadProfile, profile, signOut } = useConsumerAccount();
 const { cvs, isAtLimit, loaded: cvsLoaded, loadCvs } = useSavedCvs();
-const { latestVersion, loadVersions, versions } = useConfirmedCvProfile();
-// the newest version with a score: the latest, or the one before it while the latest waits
-const lastScore = computed(() => versions.value.find((version) => version.score)?.score ?? null);
+const { latestVersion, loadVersions, scoreMeta, versions } = useConfirmedCvProfile();
+// only the latest version's own score takes answers: an older one shown while the latest waits
+// is view-only (openspec dashboard)
+const quickQuestions = computed(() =>
+  latestVersion.value?.scoreStatus === 'scored' ? quickQuestionsOf(latestVersion.value.score) : []
+);
 const versionsLoaded = ref(false);
 const versionsError = ref(false);
 const cvsError = ref(false);

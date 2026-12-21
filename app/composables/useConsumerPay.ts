@@ -44,9 +44,11 @@ export const useConsumerPay = (): ConsumerPayApi => {
       const idToken = await freshIdToken(user.value);
       // no query: the server reads the salary, job group and area from the account
       const url: string = '/api/account/pay';
-      const data = (await $fetch(url, {
+      // an unknown result: comparing Nitro's typed routes with the response type overflows
+      const result: unknown = await $fetch(url, {
         headers: { Authorization: `Bearer ${idToken}` }
-      })) as ConsumerPayResponse;
+      });
+      const data = result as ConsumerPayResponse;
       state.value = { uid, data };
       return data;
     } finally {

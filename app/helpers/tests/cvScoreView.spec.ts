@@ -1,3 +1,4 @@
+// cspell:ignore finanse
 import { describe, expect, it } from 'vitest';
 import type { CvScoreMeta, CvVersion } from '../../../shared/utils/cvConfirm';
 import type { CvScoreReason, CvScoreResult, CvScoreSummary } from '../../../shared/utils/cvScore';
