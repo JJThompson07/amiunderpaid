@@ -285,7 +285,7 @@ Juniors are judged more on what they've studied and built (education and project
 
 **Results screen (3b).** "Here's how we see you" (e.g. "Data analyst, Intermediate band, strongest in SQL and reporting"), then the score, a bar per area, the reasons and the tips. The band-based nudge to a tool is added with the tools.
 
-**Scores over time.** Each saved version keeps the score it got, labelled with the version of the scoring rules. When the rules change, a note says "We've updated how we score" and the latest version is scored again for free, outside the monthly cap. Versions saved before 3b are scored when first opened.
+**Scores over time.** Only the latest version keeps the full breakdown (areas, reasons, tips and the scoring read). When a newer version is scored, the older one keeps just its score number, labelled with the version of the scoring rules, and the rest is deleted. To see an older version in detail, the user loads it and saves it again, which makes it the latest and uses one of the monthly scored saves. Versions saved before 3b show "Not scored" and are never scored on their own (decided 21 Dec 2026). When the rules change, a note says "We've updated how we score" and the latest version is scored again for free, outside the monthly cap.
 
 **Done when:** a user confirms their CV data and sees a score with clear reasons and tips.
 
