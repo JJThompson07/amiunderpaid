@@ -498,14 +498,24 @@ const answer = async (request: CvScoreAnswerRequest): Promise<void> => {
   }
 };
 
+const questionReady = ref(false);
 const readQuestion = (): void => {
   const question = route.query.question;
   focusQuestion.value = typeof question === 'string' && question ? question : null;
 };
+// back and forward between questions on this page open the new one too; set up here, not after
+// an await, so it stops when the page unmounts
+watch(
+  () => route.query.question,
+  () => {
+    if (questionReady.value) {
+      readQuestion();
+    }
+  }
+);
 onMounted(async () => {
   await load();
+  questionReady.value = true;
   readQuestion();
-  // back and forward between questions on this page open the new one too
-  watch(() => route.query.question, readQuestion);
 });
 </script>
