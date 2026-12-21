@@ -541,6 +541,11 @@ const commitScore = async (
     if (!account.exists || !target) {
       return 'missing';
     }
+    // another request scored it first (two instances, with the lock degraded to memory): keep its
+    // score and count nothing more
+    if (target.stored!.version.scoreStatus === 'scored') {
+      return 'scored';
+    }
     const month = cvScoreUsageMonth(now);
     const used = usedThisMonth(accountStateOf(account.data()), now);
     if (used >= CV_SCORE_MONTHLY_CAP) {
@@ -574,6 +579,22 @@ const commitScore = async (
       }
     }
     return 'scored';
+  });
+
+/** Mark a version's read as failed, unless another request has scored it meanwhile. */
+const markUnavailable = async (
+  db: Firestore,
+  uid: string,
+  number: number,
+  now: Date
+): Promise<void> =>
+  db.runTransaction(async (transaction: Transaction) => {
+    const ref = versionsRef(db, uid).doc(String(number));
+    const snapshot = await transaction.get(ref);
+    const stored = snapshot.exists ? toStoredVersion(snapshot.data()) : null;
+    if (stored && stored.version.scoreStatus !== 'scored') {
+      transaction.update(ref, unscoredFields('ai_unavailable', now));
+    }
   });
 
 /**
@@ -618,10 +639,7 @@ const scoreAndCommit = async (
     );
   } catch (error) {
     logScoringFailure(error);
-    await versionsRef(db, uid)
-      .doc(String(number))
-      .update(unscoredFields('ai_unavailable', now))
-      .catch(() => undefined);
+    await markUnavailable(db, uid, number, now).catch(() => undefined);
     return { error };
   }
   return { outcome: await commitScore(db, uid, number, result, now) };

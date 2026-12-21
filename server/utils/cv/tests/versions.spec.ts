@@ -991,6 +991,43 @@ describe('scoreCvVersion', () => {
     expect(docs.get(ACCOUNT)!.scoreUsage).toEqual({ month: '2026-12', count: 1 });
   });
 
+  describe('when another instance scores it first (lock degraded to memory)', () => {
+    const scoredElsewhere = (docs: Docs): void => {
+      docs.set(versionPath(1), {
+        ...docs.get(versionPath(1)),
+        score: { total: 77, rulesVersion: 1, scoredAt: new Date(NOW).toISOString() },
+        scoreStatus: 'scored'
+      });
+      docs.set(ACCOUNT, { ...docs.get(ACCOUNT), scoreUsage: { month: '2026-12', count: 20 } });
+    };
+
+    it('keeps the other score and counts nothing more', async () => {
+      const { db, docs } = fakeDb(unscored({ scoreUsage: { month: '2026-12', count: 19 } }));
+      scoreProfile.mockImplementation(async (args) => {
+        scoredElsewhere(docs);
+        return scored()(args);
+      });
+      const { version } = await scoreCvVersion('u1', 1, {}, { db, now: NOW });
+      expect(version.scoreStatus).toBe('scored');
+      expect((docs.get(versionPath(1))!.score as { total: number }).total).toBe(77);
+      expect(docs.get(ACCOUNT)!.scoreUsage).toEqual({ month: '2026-12', count: 20 });
+    });
+
+    it('never marks it unavailable when this read fails', async () => {
+      const { db, docs } = fakeDb(unscored());
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      scoreProfile.mockImplementation(async () => {
+        scoredElsewhere(docs);
+        throw new Error('down');
+      });
+      await expect(scoreCvVersion('u1', 1, {}, { db, now: NOW })).rejects.toMatchObject({
+        statusCode: 503
+      });
+      expect(docs.get(versionPath(1))!.scoreStatus).toBe('scored');
+      errors.mockRestore();
+    });
+  });
+
   it('answers 409 for any version but the latest, and 404 with no account', async () => {
     const { db } = fakeDb(unscored());
     await expect(scoreCvVersion('u1', 2, {}, { db, now: NOW })).rejects.toMatchObject({
