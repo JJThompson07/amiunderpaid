@@ -29,7 +29,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    3. 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._
 3. **Phase 3: Confirm form and free CV score**
    1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors)
-   2. 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle and the `[Link]` marker in stripping
+   2. 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included)
 4. **Phase 4: Dashboard**
    1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder
    2. 4b: History, metrics, timeline preview, salary update nudges
@@ -229,7 +229,7 @@ The user can also skip the upload and fill in the form from scratch.
 
 **The scoring read.** Every profile, uploaded or typed in, is read once more by the AI before it's scored, the same way for both routes:
 
-- It says which of the job's skills each of the user's skills means (by meaning, not exact words: "Excel" is ESCO's "use spreadsheets software"), whether a skill not on the job's list is still related to the job, which skills are shown in a role or project line rather than only listed, and which achievement lines show a clear outcome without a number.
+- It says which of the job's skills each of the user's skills means (by meaning, not exact words: "Excel" is ESCO's "use spreadsheets software"), whether a skill not on the job's list is still related to the job, which skills are shown in a role or project line rather than only listed, which achievement lines show a clear outcome without a number, and which lines have spelling or grammar mistakes (with the suggested fix).
 - It's sent the profile's role and project lines, skills, summary and job titles, never employer names or the user's name, on both routes, whatever was chosen at upload (decided 21 Dec 2026: the score doesn't need them).
 - It runs at Base depth, free, when a profile is saved. Answers are cached per skill and job group, so an unchanged skill always maps the same way and doesn't call the AI again.
 - **Cap:** 20 scored saves per calendar month per user. Past the cap the profile still saves and keeps its last score, with a note saying when re-scoring comes back. No credits are involved.
@@ -277,7 +277,7 @@ Juniors are judged more on what they've studied and built (education and project
 - Roles not listed newest first lose 3 of the 15 points (decided 21 Dec 2026). The tip says out-of-order experience lowers the score and offers "Sort newest first" or "Keep my order".
 - Overlapping roles never cost points and never count as out of order (e.g. freelancing alongside a full-time job). Two full-time roles overlapping by more than 3 months get a tip: check the dates, or mark one part-time.
 
-**Readability.** Scored on what we store, the same for both routes (the file is deleted and manual entry never had a layout): words per line and per sentence, summary length, plain wording (a word list of filler and jargon), and consistent person and tense across lines. Bullets and prose score equally if clear. Length is judged by total words, and only clearly excessive length loses points; layout and page count aren't scored.
+**Readability.** Scored on what we store, the same for both routes (the file is deleted and manual entry never had a layout): words per line and per sentence, summary length, plain wording (a word list of filler and jargon), and consistent person and tense across lines. Bullets and prose score equally if clear. Spelling and grammar mistakes cost 1 point each, up to 4 (decided 21 Dec 2026): the scoring read flags them, each one is pointed out with its suggested fix, UK and US spellings both count as right, and names of tools, products, places and qualifications are never flagged. For this to work the same on both routes, the CV read (2b) must copy role and project lines exactly as written, mistakes included, rather than tidying them; 3b changes the read prompt to say so. Length is judged by total words, and only clearly excessive length loses points; layout and page count aren't scored.
 
 **Project links.** A project the read saw a link for (the `[Link]` marker), or one the user marks "This has a link on my CV" in the form, gets no link tip. Others get "add a link on your CV so employers can see it". A tip only, never points; the URL is never stored.
 
