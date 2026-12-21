@@ -422,6 +422,27 @@ The home screen after login: where they stand, what they've done and what to do 
 - **Nudges:** "Update your salary" yearly or after a job change
 - **Matched jobs placeholder:** space for a future "Show me jobs that match" opt-in (see Related: matched jobs); nothing behind it in this build
 
+### 4a decisions (Josh, 21 Dec 2026)
+
+These replace the list above where they differ. The approved mock-up is `docs/user-login-feature/private/mockups/dashboard.html` (gitignored).
+
+**Order on the page,** top to bottom; on a phone everything stacks in this order:
+
+1. **Greeting and "Here's how we see you":** "Hi, Sam", then the job group and band from the latest career profile (only the band when no role has a job group, as on the score page), and three numbers: CV score, effective years and skills count. Account settings and Sign out stay here. Before a career profile exists, the banner asks them to upload a CV or fill one in instead.
+2. **CV score and Your pay,** side by side:
+   - **CV score card:** the ring, the change since the previous scored version (e.g. "+6 since Version 2"; left out when there's no earlier score), the single fix worth the most points, and "See your full score". The full breakdown stays on `/account/score`. Before a career profile exists, this card is a prompt to upload a CV or fill one in.
+   - **Your pay:** their salary against official figures for their matched job group and area: how far above or below typical pay, and a bar from the lower to the upper quarter with typical pay marked. Official figures only, no live job adverts, worked out on the server from the salary, job group and area already saved on the account (the salary never goes in a URL). A link to the full pay check, which keeps live adverts.
+3. **Quick questions,** on its own full-width row: how many are waiting, the first one, and "Answer now", which opens the score page at that question. Answering stays free and uses no scored save. The row is not shown at all when nothing is waiting.
+4. **Your profile and Your CVs,** as today but more compact.
+5. **Your next move:** only what works today, "Improve your CV score" (or "Get your free CV score" before there's a score) and "Check your pay in full". The tool cards (Define Your Path, Climb the Ladder, Make Your Case) join as each tool ships, ordered by band. One "Jobs that match you" card marked "Coming soon": no tickbox, nothing stored.
+
+**Not in 4a:**
+
+- **Credits:** nothing until 5a (no balance, no buy button).
+- **Moved to 4b:** history, metrics over time, the timeline preview and salary nudges.
+
+"No coming soon cards" was a preference, not a rule: one coming-soon card is fine when it saves a layout change later.
+
 ### My Next Move cards
 
 Each option shows its title, a one-line description and its credit cost.
