@@ -498,9 +498,14 @@ const answer = async (request: CvScoreAnswerRequest): Promise<void> => {
   }
 };
 
-onMounted(async () => {
-  await load();
+const readQuestion = (): void => {
   const question = route.query.question;
   focusQuestion.value = typeof question === 'string' && question ? question : null;
+};
+onMounted(async () => {
+  await load();
+  readQuestion();
+  // back and forward between questions on this page open the new one too
+  watch(() => route.query.question, readQuestion);
 });
 </script>
