@@ -27,7 +27,7 @@
           <LoaderCircleIcon class="w-4 h-4 animate-spin" aria-hidden="true" />
           {{ $t('account.consumer.home.banner.loading') }}
         </p>
-        <div v-else-if="latestVersion" data-testid="account-home-summary">
+        <div v-else-if="!versionsError && latestVersion" data-testid="account-home-summary">
           <span
             class="inline-flex items-center gap-1.5 px-2.5 py-1 mt-3 text-xs font-bold rounded-full bg-white/15">
             <SparklesIcon class="w-3.5 h-3.5" aria-hidden="true" />
@@ -81,7 +81,7 @@
       </div>
     </div>
     <dl
-      v-if="complete && versionsLoaded && latestVersion"
+      v-if="complete && versionsLoaded && !versionsError && latestVersion"
       class="relative grid grid-cols-3 gap-2 mt-6 md:max-w-xl"
       data-testid="account-home-metrics">
       <div class="p-3 rounded-2xl bg-white/10">
