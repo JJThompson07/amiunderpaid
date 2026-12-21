@@ -34,7 +34,7 @@
 
         <!-- its own row, and gone when nothing is waiting, so no gap is left -->
         <AccountDashboardQuickQuestions
-          v-if="complete && quickQuestions.length"
+          v-if="complete && versionsLoaded && !versionsError && quickQuestions.length"
           :questions="quickQuestions" />
 
         <!-- profile (3/5) beside the CV card (2/5) from 900px; stacked below -->
