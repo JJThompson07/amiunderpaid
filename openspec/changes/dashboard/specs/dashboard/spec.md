@@ -1,0 +1,115 @@
+<!-- cspell:ignore unscored -->
+
+## Purpose
+
+Defines the Phase 4a UK-only consumer dashboard on `/account` (`app/pages/account/index.vue`), the server-computed official-figures pay summary endpoint (`GET /api/account/pay`), quick-questions extraction and deep-linking to `/account/score`, and the coming-soon matched-jobs placeholder.
+
+## ADDED Requirements
+
+### Requirement: 4a dashboard layout, feature switch, and UK-only gating on `/account`
+
+When `consumerAccountsEnabled` is `true` and the signed-in UK consumer (`country: 'uk'`) has a verified or unverified account with a saved `displayName` and a complete profile (`salary`, `jobTitle`, `socCode`, `matchedRole`, `location`), `/account` MUST render the Phase 4a dashboard inside `AccountPageShell` in strict top-to-bottom order (stacking in the same order below `900px`):
+
+1. **Greeting and `"Here's how we see you"` banner** (`"Hi, {name}"`, Account settings, Sign out): when a career profile (`latestVersion`) exists, shows the `"Here's how we see you"` badge, the matched job group and experience band (band only when no role has a matched job group), and three headline metrics (`CV score`, `Effective years` to 1 decimal place, and `Skills` count). Before a career profile exists, shows a prompt with `"Upload a CV"` (`/account/cv`) and `"Fill it in myself"` (`/account/profile?mode=manual`). While versions are loading, shows a loading indicator rather than flashing the no-career-profile prompt.
+2. **CV score and Your pay** side by side (`min-[900px]:grid-cols-2`).
+3. **Quick questions** on its own full-width row, omitted completely when no open quick questions exist or when the latest version is unscored.
+4. **Your profile and Your CVs** side by side (`min-[900px]:grid-cols-5`, 3/5 and 2/5).
+5. **Your next move** (`min-[900px]:grid-cols-3`).
+
+When `consumerAccountsEnabled` is `false`, `/account` and `GET /api/account/pay` MUST respond with HTTP 404. The 4a dashboard MUST NOT render any credits balance, buy button, tool cards (Define Your Path, Climb the Ladder, Make Your Case), score/salary history timelines, career timeline preview, or salary update nudges. All visible strings MUST come from i18n (`en-GB` and `en-US`), with unapproved copy marked `[JOSH_WORDING: ...]`.
+
+#### Scenario: Signed-in consumer with a career profile sees the full 4a dashboard
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile and a scored career profile opens `/account`
+- **THEN** `/account` renders the `"Here's how we see you"` banner (with job group, band, CV score, effective years, and skills count), CV score and Your pay side by side, Quick questions (if open), compact Your profile and Your CVs side by side, and Your next move (`Improve your CV score`, `Check your pay in full`, and `Jobs that match you`), with zero credits UI or 4b sections
+
+#### Scenario: Signed-in consumer without a career profile sees upload and manual entry prompts
+
+- **WHEN** a signed-in UK consumer with a complete profile and zero saved career profile versions opens `/account`
+- **THEN** both the banner and the CV score card prompt them with `"Upload a CV"` (`/account/cv`) and `"Fill it in myself"` (`/account/profile?mode=manual`), the Quick questions row is hidden, `"Your profile"` omits the career-profile strip, and `"Your next move"` offers `"Get your free CV score"` alongside `"Check your pay in full"` and `"Jobs that match you"`
+
+#### Scenario: Mobile viewport stacks every dashboard row in exact 4a order
+
+- **WHEN** a signed-in consumer views `/account` at `390px` wide
+- **THEN** every section stacks vertically in exact order: Banner → CV score → Your pay → Quick questions (when present) → Your profile → Your CVs → Your next move
+
+### Requirement: Dashboard CV score card states and background auto-scoring
+
+The CV score card on `/account` MUST load `GET /api/account/cv/versions` independently of the profile, saved CVs, and pay summary (triggering background `autoScore` when `autoScoreDue` is true without blocking render), and MUST render every state clearly:
+
+- **Loading:** shows an inline loader inside the card while versions are fetched.
+- **Load failure:** shows an error notice and `"Try again"` retry button without affecting other cards.
+- **Latest version scored in full (`scoreStatus === 'scored'`):** displays the score ring, the delta since the previous scored version (e.g. `"+6 since Version 2"`, omitted when no earlier scored version exists), the version number and scored date, `"Your best fix"` (worth the most `pointsLost`, or a no-fixes message when empty), and `"See your full score"` linking to `/account/score`.
+- **Latest version unscored (`cap_reached`, `ai_unavailable`, `consent_required`):** displays a clear state notice for that status (including `"Try scoring again"` when `ai_unavailable` and a consent CTA to `/account/score` when `consent_required`), displays the last available score ring and date if an earlier version was scored (with `"Your best fix"` when an earlier full breakdown exists, or a brief note when only an older number-only `CvScoreSummary` exists), and links to `/account/score`.
+
+#### Scenario: Scored career profile shows score ring, delta from earlier version, and best fix
+
+- **WHEN** the latest version (Version 3) is scored `48` and Version 2 was scored `42`
+- **THEN** the CV score card renders the score ring (`48`), `"+6 since Version 2"`, `"Version 3 · scored ..."`, the single highest-point fix from `topFixes`, and `"See your full score"` linking to `/account/score`
+
+#### Scenario: Latest version unscored with only an older number-only score
+
+- **WHEN** Version 2 is `ai_unavailable` (or `cap_reached` / `consent_required`) and Version 1 holds only a summary score `{ total: 60, rulesVersion: 1, scoredAt }`
+- **THEN** the banner and CV score card show `60` from Version 1, the CV score card shows the unscored notice for Version 2 without inventing a best fix, and Quick questions remains hidden
+
+#### Scenario: Versions load failure leaves Your profile, Your pay, and Your CVs working
+
+- **WHEN** `GET /api/account/cv/versions` returns HTTP 503 while opening `/account`
+- **THEN** the CV score card renders an inline error with `"Try again"`, while the banner greeting, `"Your pay"`, `"Your profile"`, `"Your CVs"`, and `"Your next move"` continue to display normally, and clicking `"Try again"` recovers the card
+
+### Requirement: Official-figures Your pay card and authenticated `GET /api/account/pay` endpoint
+
+The system SHALL provide `GET /api/account/pay` (`requireConsumerAccountsEnabled()`, per-IP rate limiting, Firebase ID-token verification via `requireConsumer`) which reads `salary`, `socCode`, `matchedRole`, `location`, and `locationGss` exclusively from `consumer_accounts/{uid}` (never from URL parameters or query strings). It is a deliberate, accepted exception to `requireSiteRequest` (`CODE_STANDARDS.md` §9.9): it is authenticated and rate-limited, serves official figures only, and a user who changes their saved job group or area to read other figures is an accepted trade-off. When salary and SOC code are present, `GET /api/account/pay` MUST call `computeBenchmark` with `country: 'UK'` and `includeLive: false` (zero live job-board / Reed calls) and return the user's `salary`, `typicalPay` (`p50`), `lowerQuarter` (`p25`), `upperQuarter` (`p75`), `difference` (`salary - typicalPay`), `jobGroupName`, `areaName`, `accountLocation`, `basis`, and `dataYear`.
+
+- When regional occupation pay is available (`basis !== 'national'`), `Your pay` displays the regional figures, the resolved UK region name (e.g. `"Yorkshire and The Humber"`), the difference above or below typical pay, the lower-quarter to upper-quarter range bar with typical pay marked, ONS attribution (`"Official figures (ONS, {year}). Live job adverts are on the full results."`), and `"See your full pay check"` linking via `buildConsumerSalaryRoute`.
+- When `account.location` is absent or has no regional figure (`basis === 'national'`, such as Northern Ireland), `GET /api/account/pay` MUST fall back to national UK occupation baselines (`microNational`), and `Your pay` MUST label the comparison clearly as a national UK figure.
+- When `salary` or `socCode` is missing on the stored account, `GET /api/account/pay` returns `{ status: 'missing_salary' }` or `{ status: 'missing_job_group' }` and the card prompts the user to update `/account/settings#profile`.
+- When official pay baselines are unavailable or the engine fails, `GET /api/account/pay` MUST return an opaque HTTP `503` without caching, and `Your pay` MUST display an error and `"Try again"` button without affecting the rest of the page.
+- Responses MUST carry `Cache-Control: private, no-store` and client state MUST be keyed per `uid` and cleared on sign-out, account deletion, and profile updates so one user's pay figures can never leak to another.
+
+#### Scenario: Regional official pay comparison renders with ONS attribution and no live job-board call
+
+- **WHEN** a signed-in UK consumer with `salary: 58000`, `socCode: '2134'`, and `location: 'Leeds'` opens `/account`
+- **THEN** `GET /api/account/pay` authenticates the Bearer token, calls `computeBenchmark` with `includeLive: false`, returns Yorkshire and The Humber regional figures (`typicalPay`, `lowerQuarter`, `upperQuarter`, `difference`, `dataYear`), and the card displays `£58,000`, how far above or below typical pay it sits, the range bar, ONS attribution, and `"See your full pay check"`
+
+#### Scenario: Northern Ireland or missing area falls back to labelled national UK figures
+
+- **WHEN** a signed-in UK consumer's stored location is `"Belfast"` (no ASHE Table 15 regional figure) or `null`
+- **THEN** `GET /api/account/pay` returns `basis: 'national'` with UK national occupation percentiles, and `"Your pay"` labels the comparison as a UK national figure
+
+#### Scenario: Pay endpoint failure shows retry on Your pay without breaking the dashboard
+
+- **WHEN** `GET /api/account/pay` returns HTTP 503
+- **THEN** `"Your pay"` renders an inline error with `"Try again"`, the banner, CV score, profile, saved CVs, and next-move cards remain intact, and clicking `"Try again"` re-fetches `GET /api/account/pay`
+
+#### Scenario: Unauthenticated pay request is rejected and salary never appears in pay API URL
+
+- **WHEN** a caller invokes `GET /api/account/pay` without a valid Firebase Bearer token
+- **THEN** the server responds with HTTP 401 and an opaque error message, and normal dashboard requests to `/api/account/pay` contain no salary or location query parameters
+
+### Requirement: Pure Quick questions row and deep-link to `/account/score`
+
+A pure deterministic helper in `shared/utils/cvScore.ts` (`quickQuestionsOf`) SHALL extract open in-place answerable questions (`missing_section`, `role_order`, `spelling_flag` — excluding `pick_job_group`) from a full `CvScoreResult`, ordered highest `pointsLost` first then area order. `/account` MUST display the **Quick questions** row only when `latestVersion.scoreStatus === 'scored'` and `quickQuestionsOf(latestVersion.score)` is non-empty, showing the count, the free/no-scored-save note, the first open question, a summary of any additional open questions, and an `"Answer now"` link targeting `/account/score?question=<reasonId>`.
+
+#### Scenario: Quick questions row shows open in-place answers and links to the first question
+
+- **WHEN** the latest scored version has open `missing_section`, `spelling_flag`, and `role_order` reasons (plus a `pick_job_group` tip)
+- **THEN** `quickQuestionsOf` returns only the 3 in-place answerable questions (`pick_job_group` excluded), ordered by `pointsLost` descending, the Quick questions row renders count `3` with the first question highlighted, and clicking `"Answer now"` navigates to `/account/score?question=<firstId>`
+
+#### Scenario: Quick questions row is hidden when none wait or when latest version is unscored
+
+- **WHEN** the latest scored version has zero open in-place questions OR the latest version is `cap_reached`, `ai_unavailable`, or `consent_required`
+- **THEN** the Quick questions row is not rendered at all, leaving no blank gap between Score/Pay and Profile/CVs
+
+### Requirement: Your next move live actions and Jobs that match you coming-soon card
+
+Under `"Your next move"`, `/account` MUST display only live 4a actions plus one coming-soon card:
+
+1. **CV score action:** `"Improve your CV score"` linking to `/account/profile` with remaining monthly scored saves (`CV_SCORE_MONTHLY_CAP - used`) when scored or a previous score exists (or `"Get your free CV score"` linking to `/account/score` when `consent_required`, or `/account/cv` before a career profile exists).
+2. **`"Check your pay in full"`** linking via `buildConsumerSalaryRoute` to the full UK salary results page (which keeps live job adverts).
+3. **`"Jobs that match you"`** static card marked `"Coming soon"`, with no opt-in checkbox and storing nothing in Firestore.
+
+#### Scenario: Coming-soon matched-jobs card renders cleanly without opt-in state
+
+- **WHEN** a signed-in consumer with a complete profile opens `/account`
+- **THEN** `"Your next move"` renders `"Improve your CV score"` (or `"Get your free CV score"`), `"Check your pay in full"`, and `"Jobs that match you"` with a `"Coming soon"` badge, no checkbox, and no profile/API write
