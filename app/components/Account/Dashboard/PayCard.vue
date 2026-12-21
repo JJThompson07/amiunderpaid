@@ -107,7 +107,7 @@
     </template>
 
     <NuxtLink
-      v-if="checkPayRoute && pay?.status === 'ready'"
+      v-if="!failed && checkPayRoute && pay?.status === 'ready'"
       :to="checkPayRoute"
       class="inline-flex items-center gap-1 pt-4 mt-auto text-sm font-bold text-primary-600 hover:text-primary-700"
       data-testid="pay-card-link">
