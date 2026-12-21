@@ -153,7 +153,7 @@ const NOT_A_TITLE =
 
 /**
  * A suggested name for a saved CV: the first short line in the CV's top few that reads like a job
- * title (skipping `[Candidate]`, headings, dates and leftovers of contact lines), else the
+ * title (skipping `[Candidate]`, `[Link]`, headings, dates and leftovers of contact lines), else the
  * profile's job title, else null. A suggestion only: the user can change it before saving.
  */
 export const proposeCvTitle = (
@@ -164,13 +164,13 @@ export const proposeCvTitle = (
     .split(/\r?\n/)
     .flatMap((line) => line.split(CV_PAGE_BREAK))
     .map((line) => line.trim())
-    .filter((line) => line && line !== '[Candidate]')
+    .filter((line) => line && line !== '[Candidate]' && line !== '[Link]')
     .slice(0, TITLE_LINES);
   const title = lines.find(
     (line) =>
       !NOT_A_TITLE.test(line) &&
       // digits are dates or contact leftovers; these marks are contact lines, places or sentences
-      !/[\d|@:/.;,]|\[Candidate\]/.test(line) &&
+      !/[\d|@:/.;,]|\[Candidate\]|\[Link\]/.test(line) &&
       /\p{L}{2}/u.test(line) &&
       line.split(/\s+/).length <= TITLE_MAX_WORDS &&
       [...line].length <= CV_SAVED_NAME_MAX

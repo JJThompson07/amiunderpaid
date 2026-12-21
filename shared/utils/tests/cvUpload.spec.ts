@@ -145,6 +145,12 @@ describe('proposeCvTitle', () => {
     expect(proposeCvTitle('[Candidate]\n2020 - present\nwww | x\nNurse')).toBe('Nurse');
   });
 
+  it('skips lines holding a removed link (openspec cv-score)', () => {
+    expect(proposeCvTitle('[Candidate]\n[Link]\nPortfolio [Link]\nData Analyst')).toBe(
+      'Data Analyst'
+    );
+  });
+
   it('looks at the top four lines only, then falls back to the profile title', () => {
     const text = 'SUMMARY\nEXPERIENCE\nEDUCATION\nSKILLS\nChef';
     expect(proposeCvTitle(text)).toBeNull();

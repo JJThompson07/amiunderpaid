@@ -232,6 +232,19 @@ describe('normalizeConfirmedCvProfile', () => {
     expect(result.projects[0]).toMatchObject({ description: 'Line one\nLine two', end: 'present' });
   });
 
+  it('takes a project with no hasLink, saved before 3b, as having no link', () => {
+    expect(valid(profile()).projects[0]!.hasLink).toBe(false);
+    const linked = valid(
+      profile({ projects: [{ kind: 'project', title: 'App', description: null, hasLink: true }] })
+    );
+    expect(linked.projects[0]!.hasLink).toBe(true);
+    expect(
+      normalizeConfirmedCvProfile(
+        profile({ projects: [{ kind: 'project', title: 'App', hasLink: 'yes' }] })
+      )
+    ).toBeNull();
+  });
+
   it('rethrows anything that is not a validation failure', () => {
     const exploding = {
       get roles(): never {
@@ -252,7 +265,8 @@ describe('parseCvVersionSaveRequest', () => {
       version: 99
     });
     expect(result).not.toBeNull();
-    expect(Object.keys(result!)).toEqual(['source', 'sourceCvId', 'profile']);
+    expect(Object.keys(result!)).toEqual(['source', 'sourceCvId', 'profile', 'aiConsent']);
+    expect(result!.aiConsent).toBe(false);
     expect(result!.profile.roles[0]!.matchedRole).toBeNull();
   });
 
@@ -263,6 +277,12 @@ describe('parseCvVersionSaveRequest', () => {
     });
   });
 
+  it('reads the career-profile AI consent (openspec cv-score)', () => {
+    expect(
+      parseCvVersionSaveRequest({ source: 'manual', profile: profile(), aiConsent: true })
+    ).toMatchObject({ aiConsent: true });
+  });
+
   it.each([
     ['not an object', 'x'],
     ['an unknown source', { source: 'upload', sourceCvId: null, profile: profile() }],
@@ -270,7 +290,8 @@ describe('parseCvVersionSaveRequest', () => {
     ['a CV-read save naming no CV', { source: 'cv_read', sourceCvId: null, profile: profile() }],
     ['a CV id with a slash', { source: 'cv_read', sourceCvId: 'a/b', profile: profile() }],
     ['a CV id that is not a string', { source: 'cv_read', sourceCvId: 7, profile: profile() }],
-    ['an invalid profile', { source: 'manual', sourceCvId: null, profile: { roles: 'x' } }]
+    ['an invalid profile', { source: 'manual', sourceCvId: null, profile: { roles: 'x' } }],
+    ['consent that is not a boolean', { source: 'manual', profile: profile(), aiConsent: 'yes' }]
   ])('rejects %s', (_label, value) => {
     expect(parseCvVersionSaveRequest(value)).toBeNull();
   });
@@ -407,9 +428,10 @@ describe('confirmedProfileFromCvRead', () => {
             title: 'Blog',
             description: long.repeat(3),
             start: 'bad',
-            end: '2021'
+            end: '2021',
+            hasLink: true
           },
-          { kind: 'project', title: '', description: null, start: null, end: null }
+          { kind: 'project', title: '', description: null, start: null, end: null, hasLink: false }
         ],
         languages: [
           { language: 'German', level: '  ' },
@@ -446,7 +468,12 @@ describe('confirmedProfileFromCvRead', () => {
     ]);
     expect(result.certifications).toEqual([{ name: 'First aid', status: 'held' }]);
     expect(result.projects).toHaveLength(1);
-    expect(result.projects[0]).toMatchObject({ kind: 'project', start: null, end: '2021' });
+    expect(result.projects[0]).toMatchObject({
+      kind: 'project',
+      start: null,
+      end: '2021',
+      hasLink: true
+    });
     expect(result.languages).toEqual([{ language: 'German', level: null }]);
     expect(normalizeConfirmedCvProfile(result)).not.toBeNull();
   });

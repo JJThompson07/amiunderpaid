@@ -54,7 +54,8 @@ describe('stripContactDetails on the test pack', () => {
     expect(stripContactDetails(cv(14)).split('\n')[1]).toBe('People & Culture | Reading');
     expect(stripContactDetails(cv(9)).split('\n')[1]).toBe('Doncaster');
     expect(stripContactDetails(cv(17)).split('\n')[1]).toBe('Milton Keynes');
-    expect(stripContactDetails(cv(2)).split('\n')[1]).toBe('Manchester');
+    // the LinkedIn link leaves its marker, never the URL (openspec cv-score)
+    expect(stripContactDetails(cv(2)).split('\n')[1]).toBe('Manchester · [Link]');
   });
 
   it('removes the street address (CV 4) but not a business named like a street (CV 5)', () => {
@@ -72,7 +73,8 @@ describe('stripContactDetails on the test pack', () => {
     ]) {
       expect(all).not.toContain(link);
     }
-    expect(stripContactDetails(cv(18)).split('\n')[1]).toBe('Bath');
+    expect(stripContactDetails(cv(18)).split('\n')[1]).toBe('Bath · [Link]');
+    expect(all.match(/\[Link\]/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
   it('keeps technical names and standards that look like contact details', () => {
@@ -93,11 +95,18 @@ describe('stripContactDetails on other input', () => {
     expect(stripContactDetails(text)).toBe(text);
   });
 
-  it('removes URLs anywhere, and bare domains only in the contact block', () => {
+  it('replaces URLs anywhere, and bare domains only in the contact block, with [Link]', () => {
     expect(stripContactDetails('Portfolio: https://jane.example/work and www.jane.dev')).toBe(
-      'Portfolio: · and'
+      'Portfolio: [Link] and [Link]'
     );
-    expect(stripContactDetails('jane@mail.test | janedoe.design')).toBe('');
+    expect(stripContactDetails('jane@mail.test | janedoe.design')).toBe('[Link]');
+    expect(stripContactDetails('janedoe.design | jane@mail.test')).toBe('[Link]');
+    expect(stripContactDetails('Stock app (https://github.com/jane/app)')).toBe(
+      'Stock app ([Link])'
+    );
+    expect(stripContactDetails('Sam Jones\nlinkedin.com/in/sam-jones\nLeeds LS6')).toBe(
+      'Sam Jones\n[Link]\nLeeds'
+    );
     expect(stripContactDetails('Built janedoe.design for a client')).toBe(
       'Built janedoe.design for a client'
     );

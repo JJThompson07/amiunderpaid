@@ -8,7 +8,7 @@
  * with the rest of the account (`deleteConsumerAccount`'s `recursiveDelete`).
  */
 import type { CollectionReference, DocumentReference, Firestore } from 'firebase-admin/firestore';
-import { isAiDepth, parseCvReadData } from '../../../shared/utils/cvRead';
+import { isAiDepth, parseStoredCvReadData } from '../../../shared/utils/cvRead';
 import {
   countCvWords,
   CV_MAX_DOC_BYTES,
@@ -86,7 +86,7 @@ export const assertSavedCvFitsFirestoreLimit = (doc: StoredSavedCv): void => {
 
 const readOrNull = (value: unknown): SavedCvRead | null => {
   const read = value as Partial<SavedCvRead> | null | undefined;
-  const data = parseCvReadData(read?.data);
+  const data = parseStoredCvReadData(read?.data);
   return data && isAiDepth(read?.depth) && typeof read?.readAt === 'string'
     ? { data, depth: read.depth, readAt: read.readAt }
     : null;

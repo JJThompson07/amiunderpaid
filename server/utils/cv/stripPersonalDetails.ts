@@ -41,6 +41,10 @@ const UK_POSTCODE_AREAS = new Set(
 /** Lines this close to a line with an email, phone, link or full postcode form its contact block. */
 const CONTACT_BLOCK_REACH = 2;
 const REMOVED = '\u0000';
+/** A removed link: unlike other removed details it leaves a marker, so the read can see it. */
+const REMOVED_LINK = '\u0001';
+/** What a removed link leaves in the text: never the URL (openspec cv-score, project links). */
+export const LINK_TOKEN = '[Link]';
 const SEPARATOR = String.raw`[\s|•·,/–—-]`;
 const AROUND_REMOVED = new RegExp(
   `${SEPARATOR}*${REMOVED}(?:${SEPARATOR}*${REMOVED})*${SEPARATOR}*`,
@@ -48,37 +52,46 @@ const AROUND_REMOVED = new RegExp(
 );
 
 const removeAll = (line: string, pattern: RegExp): string => line.replace(pattern, REMOVED);
+const removeLinks = (line: string, pattern: RegExp): string => line.replace(pattern, REMOVED_LINK);
 
 const removeOutwardPostcodes = (line: string): string =>
   line.replace(OUTWARD_POSTCODE, (match, area: string) =>
     UK_POSTCODE_AREAS.has(area) ? REMOVED : match
   );
 
-/** Drop the removed spots and the separators left around them; join what's left with ` · `. */
+/**
+ * Drop the removed spots and the separators left around them; join what's left with ` · `. A
+ * removed link stays as `[Link]` where it was.
+ */
 const tidyLine = (line: string): string => {
   if (!line.includes(REMOVED)) {
-    return line;
+    return line.replaceAll(REMOVED_LINK, LINK_TOKEN);
   }
   const collapsed = line.replace(AROUND_REMOVED, REMOVED);
   return collapsed
     .replace(new RegExp(`^${REMOVED}|${REMOVED}$`, 'g'), '')
     .replaceAll(REMOVED, ' · ')
+    .replaceAll(REMOVED_LINK, LINK_TOKEN)
     .trim();
 };
 
 /**
  * Remove emails, phone numbers, postcodes, street addresses and links. Emails, phones, full
  * postcodes and URLs go wherever they are; outward postcodes, bare domains and street addresses
- * only from the contact block, where they can't be confused with ordinary CV text.
+ * only from the contact block, where they can't be confused with ordinary CV text. Every removed
+ * link leaves `[Link]`.
  */
 export const stripContactDetails = (text: string): string => {
   const lines = text.split('\n');
   const firstPass = lines.map((line) =>
-    [PROTOCOL_URL, WWW_URL, PROFILE_URL, EMAIL, PHONE, FULL_POSTCODE].reduce(removeAll, line)
+    [EMAIL, PHONE, FULL_POSTCODE].reduce(
+      removeAll,
+      [PROTOCOL_URL, WWW_URL, PROFILE_URL].reduce(removeLinks, line)
+    )
   );
   const inBlock = new Set<number>();
   firstPass.forEach((line, index) => {
-    if (line.includes(REMOVED)) {
+    if (line.includes(REMOVED) || line.includes(REMOVED_LINK)) {
       for (let near = index - CONTACT_BLOCK_REACH; near <= index + CONTACT_BLOCK_REACH; near++) {
         inBlock.add(near);
       }
@@ -87,7 +100,7 @@ export const stripContactDetails = (text: string): string => {
   return firstPass
     .map((line, index) =>
       inBlock.has(index)
-        ? removeOutwardPostcodes(removeAll(removeAll(line, STREET), BARE_DOMAIN))
+        ? removeOutwardPostcodes(removeLinks(removeAll(line, STREET), BARE_DOMAIN))
         : line
     )
     .map(tidyLine)

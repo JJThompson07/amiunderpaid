@@ -240,6 +240,15 @@ describe('reading saved CVs', () => {
     await expect(listSavedCvs('u1', { db })).resolves.toMatchObject([{ read }]);
   });
 
+  it('reads a pre-3b stored read whose projects have no hasLink as having no link', async () => {
+    const project = { kind: 'project', title: 'App', description: null, start: null, end: null };
+    const read = { data: { ...READ_DATA, projects: [project] }, depth: 'base', readAt: at(3) };
+    const { db } = fakeDb(withCvs({ a: storedCv('A', 0, { read }) }));
+    await expect(listSavedCvs('u1', { db })).resolves.toMatchObject([
+      { read: { data: { projects: [{ ...project, hasLink: false }] }, depth: 'base' } }
+    ]);
+  });
+
   it('gives the server one CV with its employer map, or a 404', async () => {
     const { db } = fakeDb(withCvs({ a: storedCv('A', 0) }));
     await expect(getSavedCvForServer('u1', 'a', { db })).resolves.toMatchObject({

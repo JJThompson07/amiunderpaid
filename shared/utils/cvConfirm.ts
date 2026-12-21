@@ -11,6 +11,13 @@ import type {
   CvReadProject,
   CvReadRole
 } from './cvRead';
+import type {
+  CvChecklistSkill,
+  CvScoreAnswers,
+  CvScoreResult,
+  CvScoreStatus,
+  CvScoreSummary
+} from './cvScore';
 import type { ExperienceBandResult } from './experienceBand';
 import { SOC_CODE_PATTERN } from './consumerAccount';
 
@@ -78,6 +85,17 @@ export type CvVersion = {
   /** The skills data couldn't be read, so other roles counted at the lowest factor. */
   skillsFallback: boolean;
   createdAt: string;
+  /**
+   * The CV score (openspec cv-score): the full breakdown on the latest scored version, only the
+   * number on an older one, null while unscored (and on versions saved before 3b).
+   */
+  score: CvScoreResult | CvScoreSummary | null;
+  /** Why the version has no score; null on versions saved before 3b that aren't the latest. */
+  scoreStatus: CvScoreStatus | null;
+  /** `YYYY-MM` (UTC) the monthly cap stopped this version being scored. */
+  scoreCapMonth: string | null;
+  /** The user's in-place answers, carried to the next version they save. */
+  answers: CvScoreAnswers;
 };
 
 /** What `POST /api/account/cv/versions` takes. Any band or matched role sent with it is ignored. */
@@ -85,12 +103,34 @@ export type CvVersionSaveRequest = {
   source: CvVersionSource;
   sourceCvId: string | null;
   profile: ConfirmedCvProfile;
+  /**
+   * "I agree to an AI reading my career profile, without my name or employers." A manual profile
+   * needs it once, before the first save (openspec cv-score).
+   */
+  aiConsent?: boolean;
+};
+
+/** Scoring state that comes back with every list or save (openspec cv-score). */
+export type CvScoreMeta = {
+  /** Scored saves this UTC month, the cap, and when the count starts again. */
+  scoreUsage: { used: number; limit: number; resetsAt: string };
+  /** The job's skills to tick before the latest score is shown; empty once answered. */
+  checklistCandidates: CvChecklistSkill[];
+  /** The latest version was scored again under new rules on this request. */
+  rulesUpdated: boolean;
+  /** The page should score the latest version in the background (cap reset or AI back). */
+  autoScoreDue: boolean;
+  /** The user has agreed to the AI reading their career profile. */
+  aiConsentGiven: boolean;
 };
 
 /** What `GET /api/account/cv/versions` returns, newest first. */
-export type CvVersionListResponse = { versions: CvVersion[] };
-/** What `POST /api/account/cv/versions` returns: the new version and the list after it. */
-export type CvVersionSaveResponse = { version: CvVersion; versions: CvVersion[] };
+export type CvVersionListResponse = { versions: CvVersion[] } & CvScoreMeta;
+/**
+ * What `POST /api/account/cv/versions` and the score endpoints return: the version saved or
+ * scored, and the list after it.
+ */
+export type CvVersionSaveResponse = { version: CvVersion; versions: CvVersion[] } & CvScoreMeta;
 
 export type SocSkillSuggestion = { label: string; importance: 'essential' | 'desirable' };
 /** What `GET /api/account/skills/suggest` returns. `unavailable` means the skills data couldn't be read. */
@@ -256,11 +296,16 @@ const strictCertification = (value: unknown): CvReadCertification => {
 
 const strictProject = (value: unknown): CvReadProject => {
   const item = record(value);
+  // missing on versions saved before 3b: no link
+  if (item.hasLink !== undefined && typeof item.hasLink !== 'boolean') {
+    fail();
+  }
   return {
     kind: oneOf(item.kind, PROJECT_KINDS),
     title: required(item.title, T.projectTitle),
     description: optional(item.description, T.description, true),
-    ...range(item, true)
+    ...range(item, true),
+    hasLink: item.hasLink === true
   };
 };
 
@@ -316,7 +361,7 @@ const CV_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * The body of `POST /api/account/cv/versions`, or null when it isn't valid. Only `source`,
- * `sourceCvId` and `profile` are read: a band or matched role sent with it is dropped.
+ * `sourceCvId`, `profile` and `aiConsent` are read: a band or matched role sent with it is dropped.
  */
 export const parseCvVersionSaveRequest = (value: unknown): CvVersionSaveRequest | null => {
   if (!isRecord(value)) {
@@ -334,8 +379,11 @@ export const parseCvVersionSaveRequest = (value: unknown): CvVersionSaveRequest 
   if ((source === 'manual') !== (sourceCvId === null)) {
     return null;
   }
+  if (value.aiConsent !== undefined && typeof value.aiConsent !== 'boolean') {
+    return null;
+  }
   const profile = normalizeConfirmedCvProfile(value.profile);
-  return profile ? { source, sourceCvId, profile } : null;
+  return profile ? { source, sourceCvId, profile, aiConsent: value.aiConsent === true } : null;
 };
 
 /** A version document's size as Firestore stores it, near enough: its JSON in UTF-8 bytes. */
@@ -428,7 +476,8 @@ export const confirmedProfileFromCvRead = (read: CvReadData): ConfirmedCvProfile
       kind: PROJECT_KINDS.includes(entry.kind) ? entry.kind : 'project',
       title: fit(entry.title, T.projectTitle),
       description: fitOptional(entry.description, T.description, true),
-      ...fitRange(entry.start, entry.end, true)
+      ...fitRange(entry.start, entry.end, true),
+      hasLink: entry.hasLink === true
     }))
     .filter((entry) => entry.title)
     .slice(0, L.projects),
