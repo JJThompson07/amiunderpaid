@@ -139,7 +139,11 @@
       "career-open": "View and edit",
       "career-start": "Upload a CV",
       "career-manual": "Enter manually",
-      "career-load-error": "[JOSH_WORDING: We couldn't load your career profile.]"
+      "career-load-error": "[JOSH_WORDING: We couldn't load your career profile.]",
+      "career-score": "[JOSH_WORDING: CV score {score} / 100]",
+      "career-score-pending": "[JOSH_WORDING: CV score: not scored yet]",
+      "career-score-consent": "[JOSH_WORDING: Get your free CV score]",
+      "career-score-link": "See CV score"
     },
     "settings": {
       "title": "Account settings",
@@ -408,7 +412,11 @@
       "invalid-cv-name": "Give your CV a name of up to 60 characters.",
       "invalid-cv-profile": "[JOSH_WORDING: Some details aren't valid. Every role, course and project needs a title, and dates need a year or a year and month, like 2022 or 2022-06, with an end no earlier than the start.]",
       "cv-profile-too-large": "[JOSH_WORDING: Your profile is too long to save. Shorten some sections and try again.]",
-      "invalid-soc-code": "[JOSH_WORDING: One of the role groups isn't recognised. Choose it again.]"
+      "invalid-soc-code": "[JOSH_WORDING: One of the role groups isn't recognised. Choose it again.]",
+      "invalid-score-answer": "[JOSH_WORDING: That answer doesn't fit your score any more. Refresh the page and try again.]",
+      "score-cap-reached": "[JOSH_WORDING: You've used this month's scored saves. Scoring comes back at the start of next month.]",
+      "score-in-progress": "[JOSH_WORDING: Your profile is already being scored. Wait a moment, then refresh the page.]",
+      "score-not-available": "[JOSH_WORDING: This score can't be changed. Refresh the page to see your latest score.]"
     },
     "steps": {
       "label": "Progress",
@@ -490,7 +498,8 @@
     },
     "manual": {
       "title": "[JOSH_WORDING: Enter your career details]",
-      "intro": "[JOSH_WORDING: Add your roles, skills and qualifications by hand. Nothing here goes to an AI.]"
+      "intro": "[JOSH_WORDING: Add your roles, skills and qualifications by hand. When you save, an AI reads your profile, without your name or employers, so we can score it.]",
+      "consent": "I agree to an AI reading my career profile, without my name or employers."
     },
     "saved": {
       "title": "Your career profile",
@@ -618,7 +627,9 @@
       "volunteering": "Volunteering",
       "title": "Title",
       "description": "What you did",
-      "dates": "{start} – {end}"
+      "dates": "{start} – {end}",
+      "has-link": "This has a link on my CV",
+      "link-badge": "Link on CV"
     },
     "languages": {
       "body": "[JOSH_WORDING: Languages you speak, with a level if you like.]",
@@ -663,8 +674,241 @@
       "submit": "Confirm and save profile",
       "saving": "Saving…",
       "saved": "[JOSH_WORDING: Saved as version {version}.]",
-      "lock": "[JOSH_WORDING: Only you can see your career profile. Employer names stay private to your account; edit or clear any of them. Your career profile stays until you delete your account.]"
+      "lock": "[JOSH_WORDING: Only you can see your career profile. Employer names stay private to your account; edit or clear any of them. When you save, an AI reads your profile without your name or employers, and our own rules score it. Your career profile stays until you delete your account.]",
+      "scoring": "Saving and scoring…"
     },
     "esco-credit": "This service uses the ESCO classification of the European Commission."
+  },
+  "cv-score": {
+    "meta": {
+      "title": "Your CV score | Am I Underpaid"
+    },
+    "back": "Back to your account",
+    "loading": "Loading your score…",
+    "load-error": "[JOSH_WORDING: We couldn't load your CV score.]",
+    "retry": "Try again",
+    "empty": {
+      "title": "[JOSH_WORDING: No CV score yet]",
+      "body": "[JOSH_WORDING: Save your career profile and we'll score it, free.]",
+      "cta": "Set up your career profile"
+    },
+    "hero": {
+      "eyebrow": "[JOSH_WORDING: Here's how we see you]",
+      "title": "{job}, {band} band",
+      "title-no-job": "{band} band",
+      "strongest": "[JOSH_WORDING: Strongest in {skills}.]",
+      "experience": "[JOSH_WORDING: {years} years of relevant experience across 1 role.] | [JOSH_WORDING: {years} years of relevant experience across {count} roles.]",
+      "meta-scored": "Version {version} · scored {date} · scoring rules v{rules}",
+      "meta-last-scored": "Last scored: Version {version} · {date} · scoring rules v{rules}",
+      "meta-not-scored": "Version {version} · saved {date} · not scored yet",
+      "out-of": "out of 100",
+      "ring-title": "{score} out of 100",
+      "fix-points": "[JOSH_WORDING: Three changes could add up to {points} points.]",
+      "no-fixes": "[JOSH_WORDING: Nothing to fix. A very strong profile.]"
+    },
+    "cap": {
+      "title": "[JOSH_WORDING: Saved as Version {version}. You've used this month's {max} scored saves.]",
+      "body": "[JOSH_WORDING: This is your last score, from Version {scored}. Scoring comes back on {date}, and your latest version is scored then.]",
+      "body-none": "[JOSH_WORDING: Scoring comes back on {date}, and your latest version is scored then.]"
+    },
+    "down": {
+      "title": "[JOSH_WORDING: Saved as Version {version}, but we couldn't score it just now.]",
+      "body": "[JOSH_WORDING: This is your last score, from Version {scored}. Nothing was lost.]",
+      "body-none": "[JOSH_WORDING: Nothing was lost. Try again in a few minutes.]",
+      "retry": "Try scoring again",
+      "retrying": "Scoring…"
+    },
+    "rules": {
+      "title": "[JOSH_WORDING: We've updated how we score.]",
+      "body": "[JOSH_WORDING: We've scored your latest version again with the new rules, free. Older versions keep the score they got at the time.]"
+    },
+    "pending": {
+      "title": "[JOSH_WORDING: Scoring your profile…]",
+      "body": "[JOSH_WORDING: This takes a few seconds. You can leave this page; your score is kept.]"
+    },
+    "consent": {
+      "title": "[JOSH_WORDING: Get your free CV score]",
+      "body": "[JOSH_WORDING: Your career profile was saved before we started scoring. Agree below and we'll score your latest version.]",
+      "submit": "Score my profile",
+      "submitting": "Scoring…"
+    },
+    "checklist": {
+      "title": "[JOSH_WORDING: Before we score: do you have any of these?]",
+      "body": "[JOSH_WORDING: People in this job usually have these skills, and they're not on your profile yet. Tick the ones you have and we'll add them. Leaving one unticked never costs points.]",
+      "half": "[JOSH_WORDING: Ticked skills count half until you show where you used them in a role or project.]",
+      "add": "[JOSH_WORDING: Add ticked skills and see my score]",
+      "none": "[JOSH_WORDING: None of these, see my score]",
+      "esco-link": "About this data"
+    },
+    "fixes": {
+      "title": "[JOSH_WORDING: Your three best fixes]",
+      "body": "[JOSH_WORDING: The changes worth the most points, biggest first.]",
+      "points": "+{points}",
+      "better-rating": "Better rating",
+      "empty": "[JOSH_WORDING: Nothing to fix. Every area has full marks.]"
+    },
+    "areas": {
+      "title": "[JOSH_WORDING: How your score adds up]",
+      "body": "[JOSH_WORDING: Points are weighted for the {band} band. Open an area to see every reason and tip.]",
+      "show-table": "Show as a table",
+      "show-bars": "Show as bars",
+      "area": "Area",
+      "points": "Points",
+      "max": "Out of",
+      "total": "Total",
+      "score": "{score} / {max}",
+      "score-title": "{area}: {score} of {max} points",
+      "general-rating": "General rating",
+      "available": "+{points} available",
+      "tip-only": "Tip only",
+      "full-marks": "[JOSH_WORDING: Full marks. Nothing to change here.]",
+      "names": {
+        "achievements": "Achievements",
+        "completeness": "Completeness",
+        "skills": "Skills",
+        "timeline": "Timeline",
+        "readability": "Readability"
+      }
+    },
+    "where": {
+      "summary": "your summary",
+      "role": "a role",
+      "project": "a project"
+    },
+    "reasons": {
+      "achievements_no_roles": {
+        "text": "[JOSH_WORDING: There are no roles on your profile yet.]",
+        "tip": "[JOSH_WORDING: Add your roles, with a result or two in each.]"
+      },
+      "achievements_role_no_results": {
+        "text": "[JOSH_WORDING: {role} has no results, only duties.]",
+        "tip": "[JOSH_WORDING: Add a result, ideally with a number: \"cut report time from 2 days to 3 hours\".]"
+      },
+      "achievements_role_no_numbers": {
+        "text": "[JOSH_WORDING: {role} has results, but none with a number.]",
+        "tip": "[JOSH_WORDING: Say by how much, if you know: \"cut duplicate records by 40%\".]"
+      },
+      "completeness_missing_summary": {
+        "text": "[JOSH_WORDING: There's no summary.]",
+        "tip": "[JOSH_WORDING: Add a line or two about you and your work.]"
+      },
+      "completeness_missing_role_lines": {
+        "text": "[JOSH_WORDING: Some roles have no responsibilities or achievements.]",
+        "tip": "[JOSH_WORDING: Add a line or two to each role about what you did.]"
+      },
+      "completeness_missing_skills": {
+        "text": "[JOSH_WORDING: There are no skills on your profile.]",
+        "tip": "[JOSH_WORDING: Add the skills you use in your work.]"
+      },
+      "completeness_missing_education": {
+        "text": "[JOSH_WORDING: There's no education section.]",
+        "tip": "[JOSH_WORDING: Add your education, or tell us it doesn't apply. Employers usually expect it at this level.]"
+      },
+      "completeness_missing_projects": {
+        "text": "[JOSH_WORDING: There are no projects or volunteering.]",
+        "tip": "[JOSH_WORDING: Add a project, or tell us it doesn't apply. Employers like to see them early in a career.]"
+      },
+      "skills_listed_only": {
+        "text": "[JOSH_WORDING: {skills} is listed but not shown in a role or project.] | [JOSH_WORDING: {skills} are listed but not shown in a role or project.]",
+        "tip": "[JOSH_WORDING: Mention where you used them in a role or project line, and they count in full.]"
+      },
+      "skills_below_expectations": {
+        "text": "[JOSH_WORDING: Your skills are below what's usual for this job.]",
+        "tip": "[JOSH_WORDING: Missing core skills: {skills}. You don't lose points for these; adding them, if you have them, adds points.]",
+        "tip-general": "[JOSH_WORDING: Add more of the skills you use at work, and show them in your roles.]"
+      },
+      "skills_missing_core": {
+        "text": "[JOSH_WORDING: A few core skills for this job aren't on your profile.]",
+        "tip": "[JOSH_WORDING: Missing core skills: {skills}. You don't lose points for these; adding them, if you have them, adds points.]"
+      },
+      "skills_pick_job_group": {
+        "text": "[JOSH_WORDING: Your job isn't matched to a job group.]",
+        "tip": "[JOSH_WORDING: Pick your job group in your profile to get a full skills rating and the skills checklist.]"
+      },
+      "timeline_gap": {
+        "text": "[JOSH_WORDING: There's a gap of {months} months, from {from} to {to}.]",
+        "tip": "[JOSH_WORDING: Add a career break, or the role that fills it. Breaks never cost points.]"
+      },
+      "timeline_gap_to_today": {
+        "text": "[JOSH_WORDING: Nothing is listed since {from}.]",
+        "tip": "[JOSH_WORDING: Add your current role, or a career break if you're between jobs.]"
+      },
+      "timeline_missing_dates": {
+        "text": "[JOSH_WORDING: {role} has no dates.]",
+        "tip": "[JOSH_WORDING: Add a start and an end, even just the year.]"
+      },
+      "timeline_out_of_order": {
+        "text": "[JOSH_WORDING: Your roles aren't listed newest first.]",
+        "tip": "[JOSH_WORDING: Out-of-order experience lowers your score, because employers read the top role first.]"
+      },
+      "timeline_fulltime_overlap": {
+        "text": "[JOSH_WORDING: {roleA} overlaps {roleB}, and both are full-time.]",
+        "tip": "[JOSH_WORDING: If that's right, it costs nothing. If one was part-time, mark it so.]"
+      },
+      "readability_spelling": {
+        "text": "[JOSH_WORDING: Possible spelling mistake in {where}: \"{text}\".]",
+        "tip": "[JOSH_WORDING: Change it to \"{suggestion}\". If it's right (jargon or an acronym we didn't know), tell us and you won't lose the point.]"
+      },
+      "readability_grammar": {
+        "text": "[JOSH_WORDING: Possible grammar mistake in {where}: \"{text}\".]",
+        "tip": "[JOSH_WORDING: Try \"{suggestion}\". If it's right as it is, tell us and you won't lose the point.]"
+      },
+      "readability_long_sentences": {
+        "text": "[JOSH_WORDING: 1 line is over {words} words.] | [JOSH_WORDING: {count} lines are over {words} words.]",
+        "tip": "[JOSH_WORDING: Split long lines into two. Short lines are easier to scan.]"
+      },
+      "readability_long_summary": {
+        "text": "[JOSH_WORDING: Your summary is {words} words long.]",
+        "tip": "[JOSH_WORDING: Keep it under {limit} words. A short summary gets read.]"
+      },
+      "readability_filler_words": {
+        "text": "[JOSH_WORDING: Your profile uses phrases like {words}.]",
+        "tip": "[JOSH_WORDING: Swap them for what you did. Show it rather than say it.]"
+      },
+      "readability_mixed_person": {
+        "text": "[JOSH_WORDING: Some role lines use \"I\" or \"my\" and some don't.]",
+        "tip": "[JOSH_WORDING: Pick one and keep it the same.]"
+      },
+      "readability_mixed_tense": {
+        "text": "[JOSH_WORDING: Your role lines switch between \"managed\" and \"managing\" styles.]",
+        "tip": "[JOSH_WORDING: Pick one style and keep it the same.]"
+      },
+      "readability_too_long": {
+        "text": "[JOSH_WORDING: Your profile is {words} words long.]",
+        "tip": "[JOSH_WORDING: Aim for under {limit}. Cut older roles down to a line or two.]"
+      },
+      "readability_project_link": {
+        "text": "[JOSH_WORDING: Project \"{project}\" has no link.]",
+        "tip": "[JOSH_WORDING: Add a link on your CV so employers can see it. This is a tip only.]"
+      }
+    },
+    "answers": {
+      "question": "Does this apply to you?",
+      "add-education": "Yes, add education",
+      "add-projects": "Yes, add a project",
+      "not-relevant": "No, not relevant",
+      "sort": "Sort newest first",
+      "keep-order": "Keep my order",
+      "correct": "This is correct",
+      "pick-group": "Pick your job group",
+      "error": "[JOSH_WORDING: We couldn't save that. Please try again.]"
+    },
+    "history": {
+      "title": "[JOSH_WORDING: Your scores over time]",
+      "version": "Version {version}",
+      "rules": "{date} · rules v{rules}",
+      "before-scoring": "{date} · saved before scoring",
+      "not-scored": "Not scored",
+      "not-scored-yet": "Not scored yet",
+      "scored-on": "Scored {date}"
+    },
+    "improve": {
+      "title": "[JOSH_WORDING: Improve your score]",
+      "body": "[JOSH_WORDING: Make changes to your career profile and save. Each save is scored again (up to {max} a month).]",
+      "edit": "Edit career profile",
+      "usage": "[JOSH_WORDING: {used} of {max} scored saves used this month.]",
+      "usage-full": "[JOSH_WORDING: {max} of {max} scored saves used this month. Back on {date}.]"
+    },
+    "privacy": "[JOSH_WORDING: An AI read your career profile without your name or employers. Our own rules worked out the score; the AI never scores you.]"
   }
 }

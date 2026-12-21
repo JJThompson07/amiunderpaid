@@ -51,11 +51,11 @@
 
 ## 6. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6)
 
-- [ ] 6.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep:
+- [x] 6.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep:
   - Reword `account.cv-profile.manual.intro` (removing `"Nothing here goes to an AI."`, marked `[JOSH_WORDING: ...]`), add the exact required manual AI consent label (`"I agree to an AI reading my career profile, without my name or employers."`), update `account.cv-profile.save.lock` if needed to reflect scoring, and add `account.cv-profile.projects.has-link` (`"This has a link on my CV"`).
   - Add `account.cv-score.*` keys for `/account/score` (checklist, `"Here's how we see you"`, score ring, `"Your three best fixes"`, area names + `"Show as a table"` / `"Show as bars"`, every `CvScoreReasonCode` reason & tip, answer-in-place controls `"Does this apply to you?"` / `"No, not relevant"`, `"Sort newest first"` / `"Keep my order"`, `"This is correct"`, number-only `"Your scores over time"` + `"Not scored"` for older pre-3b versions, monthly cap text + `"1 <NextMonth>"`, AI-down banner + `"Try scoring again"`, rules-updated banner, pre-3b consent card on latest unscored version, ESCO credit `"This service uses the ESCO classification of the European Commission."`, and `[JOSH_WORDING: ...]` markers on every new unapproved string) and `/account` career card score keys (`account.consumer.home.career-score`, etc.).
-- [ ] 6.2 Update `i18n/locales/en-GB/privacy-policy.json` and `i18n/locales/en-US/privacy-policy.json` (`processors.list.anthropic.desc` and `consumers.body.6`, marked `[JOSH_WORDING: ...]`, accurately disclosing Base-depth scoring reads without personal or employer names on both uploaded and manual profiles, plus stored scores/answers) and verify `app/pages/privacy-policy.vue` hides everything when `consumerAccountsEnabled` is `false`.
-- [ ] 6.3 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys between `en-GB` and `en-US`.
+- [x] 6.2 Update `i18n/locales/en-GB/privacy-policy.json` and `i18n/locales/en-US/privacy-policy.json` (`processors.list.anthropic.desc` and `consumers.body.6`, marked `[JOSH_WORDING: ...]`, accurately disclosing Base-depth scoring reads without personal or employer names on both uploaded and manual profiles, plus stored scores/answers) and verify `app/pages/privacy-policy.vue` hides everything when `consumerAccountsEnabled` is `false`.
+- [x] 6.3 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys between `en-GB` and `en-US`.
 
 ## 7. Client Composables & UI (`CODE_STANDARDS.md` §3, §4, §5, §8)
 
