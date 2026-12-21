@@ -968,6 +968,19 @@ describe('scoreCvVersion', () => {
     expect(scoreProfile).not.toHaveBeenCalled();
   });
 
+  it('reads the version under the lock, so a request that waited never pays twice', async () => {
+    const { db, docs } = fakeDb(unscored());
+    // the first request scores the version while the second waits on the lock
+    acquireCvScoreLock.mockImplementationOnce(async () => {
+      docs.set(versionPath(1), { ...docs.get(versionPath(1)), scoreStatus: 'scored' });
+      docs.set(ACCOUNT, { ...docs.get(ACCOUNT), scoreUsage: { month: '2026-12', count: 1 } });
+      return LOCK;
+    });
+    await scoreCvVersion('u1', 1, {}, { db, now: NOW });
+    expect(scoreProfile).not.toHaveBeenCalled();
+    expect(docs.get(ACCOUNT)!.scoreUsage).toEqual({ month: '2026-12', count: 1 });
+  });
+
   it('answers 409 for any version but the latest, and 404 with no account', async () => {
     const { db } = fakeDb(unscored());
     await expect(scoreCvVersion('u1', 2, {}, { db, now: NOW })).rejects.toMatchObject({

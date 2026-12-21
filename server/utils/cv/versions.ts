@@ -774,25 +774,27 @@ export const scoreCvVersion = async (
   { db = useAdminFirestore(), now = Date.now(), scoring = {}, ...lock }: ScoreOptions = {}
 ): Promise<CvVersionSaveResponse> => {
   const at = new Date(now);
-  const [account, snapshot] = await Promise.all([
-    accountRef(db, uid).get(),
-    versionsRef(db, uid).get()
-  ]);
-  if (!account.exists) {
-    throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
-  }
-  const state = accountStateOf(account.data());
-  const latest = latestOf(entriesOf(snapshot.docs));
-  if (!latest || latest.number !== number) {
-    throw cvError('score-not-available');
-  }
-  if (latest.stored!.version.scoreStatus === 'scored') {
-    return withVersion(await responseOf(db, uid, at), number);
-  }
-  if (!state.aiProfileConsentAt && !aiConsent) {
-    throw cvError('ai-consent-required');
-  }
+  // everything is read under the lock: a second request that waited on the first then sees the
+  // version already scored and the save already counted, so it never pays for a second read
   return withScoreLock(uid, lock, async () => {
+    const [account, snapshot] = await Promise.all([
+      accountRef(db, uid).get(),
+      versionsRef(db, uid).get()
+    ]);
+    if (!account.exists) {
+      throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
+    }
+    const state = accountStateOf(account.data());
+    const latest = latestOf(entriesOf(snapshot.docs));
+    if (!latest || latest.number !== number) {
+      throw cvError('score-not-available');
+    }
+    if (latest.stored!.version.scoreStatus === 'scored') {
+      return withVersion(await responseOf(db, uid, at), number);
+    }
+    if (!state.aiProfileConsentAt && !aiConsent) {
+      throw cvError('ai-consent-required');
+    }
     if (!state.aiProfileConsentAt) {
       await accountRef(db, uid).update({ aiProfileConsentAt: at.toISOString() });
     }
