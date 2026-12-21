@@ -44,6 +44,10 @@ const fakeDb = (
           if (failWrite) {
             throw new Error('denied');
           }
+          // a batch that writes one document twice is refused whole
+          if (new Set(writes.map(([path]) => path)).size !== writes.length) {
+            throw new Error('duplicate write');
+          }
           writes.forEach(([path, data]) => docs.set(path, data));
         }
       };
@@ -97,6 +101,22 @@ describe('writeSkillMatches', () => {
     for (const secret of ['excel', 'wizardry', 'thamesford', 'wrangler', 'title:']) {
       expect(text).not.toContain(secret);
     }
+  });
+
+  it('writes a skill once when another differs only in spacing', async () => {
+    const { db, docs } = fakeDb();
+    await writeSkillMatches(
+      [
+        { skill: 'Power BI', matchedSkillId: 'esco-pbi', relatedToJob: true },
+        { skill: 'Power  BI', matchedSkillId: null, relatedToJob: false },
+        { skill: 'SQL', matchedSkillId: 'esco-sql', relatedToJob: true }
+      ],
+      'soc:2425',
+      { db }
+    );
+    expect(warn).not.toHaveBeenCalled();
+    expect(docs.size).toBe(2);
+    expect(docs.get(path('soc:2425', 'power bi'))).toMatchObject({ matchedSkillId: 'esco-pbi' });
   });
 
   it('does nothing for no matches and logs a failed write without throwing', async () => {

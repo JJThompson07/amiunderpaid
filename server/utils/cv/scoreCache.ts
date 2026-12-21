@@ -127,8 +127,14 @@ export const writeSkillMatches = async (
   const collection = db.collection(CV_SKILL_MATCH_CACHE_COLLECTION);
   const batch = db.batch();
   const updatedAt = new Date(now).toISOString();
+  // skills that differ only in spacing share an id: write it once, as the first one read it
+  const written = new Set<string>();
   for (const { skill, matchedSkillId, relatedToJob } of matches) {
     const id = skillMatchCacheId(version, jobScope, skill);
+    if (written.has(id)) {
+      continue;
+    }
+    written.add(id);
     remember(id, { matchedSkillId, relatedToJob });
     batch.set(collection.doc(id), {
       escoVersion: version,
