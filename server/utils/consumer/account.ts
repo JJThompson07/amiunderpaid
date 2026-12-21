@@ -50,7 +50,9 @@ export const CONSUMER_IP_LIMITS = {
   cvTransferFactors: 60,
   // CV score (openspec cv-score): a scoring read is billed; answers are free recounts
   cvScore: 10,
-  cvScoreAnswer: 60
+  cvScoreAnswer: 60,
+  // the dashboard's pay card (openspec dashboard): official figures for the saved profile
+  payRead: 60
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
