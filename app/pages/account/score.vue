@@ -415,7 +415,10 @@ const history = computed(() => scoreHistory(versions.value));
 const usage = computed(() => scoreMeta.value?.scoreUsage ?? { used: 0, limit: 20, resetsAt: '' });
 
 const shortDate = (iso: string): string => formatShortDate(iso, locale.value);
-const resetDate = computed(() => shortDate(usage.value.resetsAt));
+// scoring comes back at midnight UTC on the 1st: shown as that day wherever the visitor is
+const resetDate = computed(() =>
+  formatShortDate(usage.value.resetsAt, locale.value, { timeZone: 'UTC' })
+);
 
 const heroMeta = computed(() => {
   const { latest, shown, score } = view.value;
