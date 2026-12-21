@@ -11,6 +11,7 @@ import {
   cvScoreUsageMonth,
   emptyCvScoreAnswers,
   fullCvScore,
+  parseCvScoreAnswerRequest,
   rolesByRecency,
   rolesOutOfOrder,
   skillsRatio,
@@ -825,5 +826,50 @@ describe('calculateCvScore', () => {
     });
     expect(score().scoredAt).toBe(NOW.toISOString());
     expect(calculateCvScore(input()).scoredAt).toMatch(/Z$/);
+  });
+});
+
+describe('parseCvScoreAnswerRequest', () => {
+  it('reads each answer the page can send', () => {
+    expect(
+      parseCvScoreAnswerRequest({ action: 'complete_checklist', addedSkills: ['a1', 'a1', 'b_2'] })
+    ).toEqual({ action: 'complete_checklist', addedSkills: ['a1', 'b_2'] });
+    expect(parseCvScoreAnswerRequest({ action: 'complete_checklist', addedSkills: [] })).toEqual({
+      action: 'complete_checklist',
+      addedSkills: []
+    });
+    expect(parseCvScoreAnswerRequest({ action: 'not_relevant', section: 'projects' })).toEqual({
+      action: 'not_relevant',
+      section: 'projects'
+    });
+    expect(parseCvScoreAnswerRequest({ action: 'sort_newest_first' })).toEqual({
+      action: 'sort_newest_first'
+    });
+    expect(parseCvScoreAnswerRequest({ action: 'keep_role_order', extra: 1 })).toEqual({
+      action: 'keep_role_order'
+    });
+    expect(parseCvScoreAnswerRequest({ action: 'accept_word', word: '  ETLing ' })).toEqual({
+      action: 'accept_word',
+      word: 'etling'
+    });
+  });
+
+  it.each([
+    ['not an object', 'x'],
+    ['a list', []],
+    ['null', null],
+    ['an unknown action', { action: 'delete' }],
+    ['skills that are not a list', { action: 'complete_checklist', addedSkills: 'a' }],
+    ['a skill id with a slash', { action: 'complete_checklist', addedSkills: ['a/b'] }],
+    [
+      'too many skills',
+      { action: 'complete_checklist', addedSkills: Array.from({ length: 13 }, (_, i) => `s${i}`) }
+    ],
+    ['an unknown section', { action: 'not_relevant', section: 'skills' }],
+    ['an empty word', { action: 'accept_word', word: '  ' }],
+    ['a word that is not text', { action: 'accept_word', word: 3 }],
+    ['a word that is too long', { action: 'accept_word', word: 'x'.repeat(121) }]
+  ])('rejects %s', (_label, value) => {
+    expect(parseCvScoreAnswerRequest(value)).toBeNull();
   });
 });

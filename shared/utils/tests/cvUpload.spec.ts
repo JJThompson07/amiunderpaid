@@ -33,6 +33,8 @@ describe('validateCvFileClient', () => {
 describe('isCvErrorReason', () => {
   it('knows the reasons the server sends and nothing else', () => {
     expect(isCvErrorReason('too-many-pages')).toBe(true);
+    expect(isCvErrorReason('score-cap-reached')).toBe(true);
+    expect(isCvErrorReason('score-in-progress')).toBe(true);
     for (const reason of [
       'email-verification-required',
       'free-read-already-used',

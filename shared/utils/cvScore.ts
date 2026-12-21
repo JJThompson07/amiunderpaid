@@ -349,13 +349,17 @@ const scoreCompleteness = (input: CvScoreInput, max: number): CvScoreArea => {
     id: 'completeness',
     maxScore: max,
     score: max - lost,
-    reasons: missing.map((item, position) => ({
-      id: `completeness:${item.key}`,
-      code: item.code,
-      pointsLost: shares[position]!,
-      params: item.section ? { section: item.section } : {},
-      ...(item.section ? { action: 'missing_section' as const } : {})
-    }))
+    reasons: missing.map((item, position): CvScoreReason => {
+      const reason: CvScoreReason = {
+        id: `completeness:${item.key}`,
+        code: item.code,
+        pointsLost: shares[position]!,
+        params: {}
+      };
+      return item.section
+        ? { ...reason, params: { section: item.section }, action: 'missing_section' }
+        : reason;
+    })
   };
 };
 
@@ -860,4 +864,49 @@ export const calculateCvScore = (input: CvScoreInput, now: Date = new Date()): C
     topFixes: topFixesOf(areas),
     areas
   };
+};
+
+// ---- In-place answers (PATCH /api/account/cv/versions/[version]/score) ----
+
+/** Most skills one checklist answer can add. */
+export const CV_CHECKLIST_MAX = 12;
+
+export type CvScoreAnswerRequest =
+  | { action: 'complete_checklist'; addedSkills: string[] }
+  | { action: 'not_relevant'; section: CvNotRelevantSection }
+  | { action: 'sort_newest_first' }
+  | { action: 'keep_role_order' }
+  | { action: 'accept_word'; word: string };
+
+const SKILL_ID = /^[A-Za-z0-9._-]{1,128}$/;
+
+/** The body of an in-place answer, or null when it isn't one we take. */
+export const parseCvScoreAnswerRequest = (value: unknown): CvScoreAnswerRequest | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const body = value as Record<string, unknown>;
+  switch (body.action) {
+    case 'complete_checklist': {
+      const { addedSkills } = body;
+      return Array.isArray(addedSkills) &&
+        addedSkills.length <= CV_CHECKLIST_MAX &&
+        addedSkills.every((id) => typeof id === 'string' && SKILL_ID.test(id))
+        ? { action: 'complete_checklist', addedSkills: [...new Set(addedSkills as string[])] }
+        : null;
+    }
+    case 'not_relevant':
+      return (CV_NOT_RELEVANT_SECTIONS as readonly unknown[]).includes(body.section)
+        ? { action: 'not_relevant', section: body.section as CvNotRelevantSection }
+        : null;
+    case 'sort_newest_first':
+    case 'keep_role_order':
+      return { action: body.action };
+    case 'accept_word': {
+      const word = typeof body.word === 'string' ? normalizeScoreText(body.word) : '';
+      return word && [...word].length <= 120 ? { action: 'accept_word', word } : null;
+    }
+    default:
+      return null;
+  }
 };

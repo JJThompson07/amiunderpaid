@@ -45,6 +45,13 @@ export type ConsumerAccountProfile = {
   freeCvReadUsedAt: string | null;
   /** The depth chosen for the free read, set with `freeCvReadUsedAt`. */
   freeCvReadDepth: AiDepth | null;
+  /**
+   * When the user agreed to an AI reading their career profile for the CV score (openspec
+   * cv-score), or null. Set only by the server; `PATCH /api/account` can't change it.
+   */
+  aiProfileConsentAt: string | null;
+  /** Scored saves this UTC month (`YYYY-MM`), counted by the server only. */
+  scoreUsage: { month: string; count: number } | null;
   createdAt: string;
   updatedAt: string;
 };

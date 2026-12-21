@@ -57,7 +57,9 @@ const EMPTY = {
   payDataConsent: false,
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
-  freeCvReadDepth: null
+  freeCvReadDepth: null,
+  aiProfileConsentAt: null,
+  scoreUsage: null
 };
 const NOW = Date.UTC(2026, 11, 13, 10);
 const AT = new Date(NOW).toISOString();
@@ -341,7 +343,9 @@ describe('consumer_accounts', () => {
       uid: 'u1',
       ...saved,
       freeCvReadUsedAt: null,
-      freeCvReadDepth: null
+      freeCvReadDepth: null,
+      aiProfileConsentAt: null,
+      scoreUsage: null
     });
   });
 
@@ -786,6 +790,50 @@ describe('deleteConsumerAccount', () => {
     });
     expect(auth.getUser).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('the CV score fields (openspec cv-score)', () => {
+  it('reads the career-profile consent and the monthly count', async () => {
+    const { db } = fakeDb({
+      u1: { aiProfileConsentAt: AT, scoreUsage: { month: '2026-12', count: 4 } }
+    });
+    await expect(getConsumerAccount('u1', { db })).resolves.toMatchObject({
+      aiProfileConsentAt: AT,
+      scoreUsage: { month: '2026-12', count: 4 }
+    });
+  });
+
+  it.each([
+    ['not an object', 'x'],
+    ['a bad month', { month: 'Dec', count: 1 }],
+    ['a count that is not whole', { month: '2026-12', count: 1.5 }],
+    ['null', null]
+  ])('reads a damaged monthly count (%s) as none', async (_label, scoreUsage) => {
+    const { db } = fakeDb({ u1: { scoreUsage } });
+    await expect(getConsumerAccount('u1', { db })).resolves.toMatchObject({ scoreUsage: null });
+  });
+
+  it('never reads a count below zero', async () => {
+    const { db } = fakeDb({ u1: { scoreUsage: { month: '2026-12', count: -3 } } });
+    await expect(getConsumerAccount('u1', { db })).resolves.toMatchObject({
+      scoreUsage: { month: '2026-12', count: 0 }
+    });
+  });
+
+  it('never lets PATCH /api/account set the consent or the count', async () => {
+    const { db } = fakeDb({ u1: { ...EMPTY } });
+    for (const body of [{ aiProfileConsentAt: AT }, { scoreUsage: { month: '2026-12', count: 0 } }]) {
+      await expect(updateConsumerProfile('u1', body, { db, now: NOW })).rejects.toMatchObject({
+        statusCode: 400
+      });
+    }
+  });
+
+  it('limits scoring per IP and per user, with answers allowed more often', () => {
+    expect(CONSUMER_IP_LIMITS).toMatchObject({ cvScore: 10, cvScoreAnswer: 60 });
+    expect(CONSUMER_USER_LIMITS.cvScore).toEqual({ limit: 10, windowSeconds: 900 });
+    expect(CONSUMER_USER_LIMITS.cvScoreAnswer).toEqual({ limit: 60, windowSeconds: 900 });
   });
 });
 

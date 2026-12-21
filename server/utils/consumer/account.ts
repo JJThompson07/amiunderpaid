@@ -47,7 +47,10 @@ export const CONSUMER_IP_LIMITS = {
   cvVersionList: 60,
   cvVersionSave: 20,
   skillsSuggest: 60,
-  cvTransferFactors: 60
+  cvTransferFactors: 60,
+  // CV score (openspec cv-score): a scoring read is billed; answers are free recounts
+  cvScore: 10,
+  cvScoreAnswer: 60
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
@@ -58,7 +61,12 @@ export const CONSUMER_USER_LIMITS = {
   // saving anonymises the CV again on the server
   cvSave: { limit: 20, windowSeconds: 15 * 60 },
   // each save writes a version and may prune one: free, but not unlimited
-  cvVersionSave: { limit: 30, windowSeconds: 15 * 60 }
+  cvVersionSave: { limit: 30, windowSeconds: 15 * 60 },
+  // "Try scoring again" and automatic scoring: each may be a billed read (the monthly cap of 20
+  // scored saves is counted separately, in the scoring transaction)
+  cvScore: { limit: 10, windowSeconds: 15 * 60 },
+  // in-place answers recount with our rules only
+  cvScoreAnswer: { limit: 60, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -187,6 +195,17 @@ type StoredAccount = Omit<ConsumerAccountProfile, 'uid'>;
 
 const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+/** The CV score's monthly count (openspec cv-score), or null when unset or damaged. */
+export const scoreUsageOrNull = (value: unknown): { month: string; count: number } | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { month, count } = value as Record<string, unknown>;
+  return typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) && Number.isInteger(count)
+    ? { month, count: Math.max(0, count as number) }
+    : null;
+};
+
 // Before profile-matched-role, `jobTitle` held the group name and there was no `matchedRole`.
 // Such a doc reads its stored name as both, with nothing rewritten (design 2: production had no
 // consumer accounts when this shipped, so this only covers local and test data).
@@ -212,6 +231,8 @@ const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountPr
   payDataConsentAt: stringOrNull(data.payDataConsentAt),
   freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
   freeCvReadDepth: isAiDepth(data.freeCvReadDepth) ? data.freeCvReadDepth : null,
+  aiProfileConsentAt: stringOrNull(data.aiProfileConsentAt),
+  scoreUsage: scoreUsageOrNull(data.scoreUsage),
   createdAt: data.createdAt ?? '',
   updatedAt: data.updatedAt ?? ''
 });
@@ -226,7 +247,9 @@ const EMPTY_PROFILE_FIELDS = {
   payDataConsent: false,
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
-  freeCvReadDepth: null
+  freeCvReadDepth: null,
+  aiProfileConsentAt: null,
+  scoreUsage: null
 } as const;
 
 type Store = { db?: Firestore };
