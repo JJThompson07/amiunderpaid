@@ -230,10 +230,10 @@ The user can also skip the upload and fill in the form from scratch.
 **The scoring read.** Every profile, uploaded or typed in, is read once more by the AI before it's scored, the same way for both routes:
 
 - It says which of the job's skills each of the user's skills means (by meaning, not exact words: "Excel" is ESCO's "use spreadsheets software"), whether a skill not on the job's list is still related to the job, which skills are shown in a role or project line rather than only listed, and which achievement lines show a clear outcome without a number.
-- It's sent the profile's role and project lines, skills, summary and job titles, never employer names or the user's name (a saved profile keeps real employer names privately, so they're left out here on both routes).
+- It's sent the profile's role and project lines, skills, summary and job titles, never employer names or the user's name, on both routes, whatever was chosen at upload (decided 21 Dec 2026: the score doesn't need them).
 - It runs at Base depth, free, when a profile is saved. Answers are cached per skill and job group, so an unchanged skill always maps the same way and doesn't call the AI again.
 - **Cap:** 20 scored saves per calendar month per user. Past the cap the profile still saves and keeps its last score, with a note saying when re-scoring comes back. No credits are involved.
-- If the AI provider is unavailable, the profile saves, the score waits, and the user can retry; there's no rules-only fallback score.
+- If the AI provider is unavailable, the profile saves straight away and keeps its last score, with a "Try scoring again" button; there's no partial rules-only score (decided 21 Dec 2026).
 
 **Skills checklist (before the score).** When the job has a skills list, the user sees the job's usual skills that aren't on their profile yet and ticks the ones they have. A ticked skill is added to their profile as a listed skill. An unticked one never costs points.
 
@@ -274,7 +274,7 @@ Juniors are judged more on what they've studied and built (education and project
 
 - An unexplained gap over 6 months loses points, including a gap running up to today. Adding a career break (dates only, no reason) clears it, and the tip says so.
 - A role with no dates loses points as a missing date, with a tip pointing at it; no gaps are guessed around it.
-- Roles not listed newest first lose a few points (about 3 of the 15; the exact figure is set in the proposal). The tip says out-of-order experience lowers the score and offers "Sort newest first" or "Keep my order".
+- Roles not listed newest first lose 3 of the 15 points (decided 21 Dec 2026). The tip says out-of-order experience lowers the score and offers "Sort newest first" or "Keep my order".
 - Overlapping roles never cost points and never count as out of order (e.g. freelancing alongside a full-time job). Two full-time roles overlapping by more than 3 months get a tip: check the dates, or mark one part-time.
 
 **Readability.** Scored on what we store, the same for both routes (the file is deleted and manual entry never had a layout): words per line and per sentence, summary length, plain wording (a word list of filler and jargon), and consistent person and tense across lines. Bullets and prose score equally if clear. Length is judged by total words, and only clearly excessive length loses points; layout and page count aren't scored.
@@ -318,7 +318,9 @@ Optional tickbox, unticked by default:
 
 > Add my anonymised data to help others check their pay.
 
-Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Manual entry also shows the required AI tickbox from 3b, worded for a profile rather than a CV file (wording to be agreed with Josh). Nothing a user submits is kept for the shared database unless it's ticked.
+Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Manual entry also shows the required AI tickbox from 3b, worded for a profile (agreed 21 Dec 2026):
+
+> I agree to an AI reading my career profile, without my name or employers. Nothing a user submits is kept for the shared database unless it's ticked.
 
 The full privacy policy should still be checked by someone qualified.
 
