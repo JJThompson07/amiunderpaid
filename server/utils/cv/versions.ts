@@ -378,13 +378,22 @@ const scoringStateOf = (stored: StoredVersion | null): ScoringState | null => {
   };
 };
 
-/** The fields a recount writes back. */
-const stateFields = (state: ScoringState, score: CvScoreResult): Record<string, unknown> => ({
+/**
+ * The fields a recount writes back. An answer that changed the profile or the read (the checklist,
+ * "Sort newest first") clears the hash: it described what the read was sent, and a later save
+ * matching that must get a new read, not this changed one.
+ */
+const stateFields = (
+  state: ScoringState,
+  score: CvScoreResult,
+  before: ScoringState = state
+): Record<string, unknown> => ({
   profile: state.profile,
   experience: state.experience,
   scoringRead: state.read,
   answers: state.answers,
-  score
+  score,
+  ...(state.profile !== before.profile || state.read !== before.read ? { scoringHash: null } : {})
 });
 
 /**
@@ -833,7 +842,7 @@ export const answerCvScore = async (
       throw cvError('score-not-available');
     }
     const next = applyScoreAnswer(state, answer, at);
-    transaction.update(latest.ref, stateFields(next, recountScore(next, at)));
+    transaction.update(latest.ref, stateFields(next, recountScore(next, at), state));
   });
   return withVersion(await responseOf(db, uid, at), number);
 };

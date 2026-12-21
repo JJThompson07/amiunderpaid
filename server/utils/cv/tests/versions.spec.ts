@@ -1118,6 +1118,22 @@ describe('answerCvScore', () => {
     });
   });
 
+  it('forgets what the read was sent once an answer changes the profile', async () => {
+    const { db, docs } = await scoredDb();
+    const hash = docs.get(versionPath(1))!.scoringHash;
+    expect(hash).toEqual(expect.any(String));
+    await answerCvScore('u1', 1, { action: 'accept_word', word: 'platfrom' }, { db, now: NOW });
+    expect(docs.get(versionPath(1))!.scoringHash).toBe(hash);
+    await answerCvScore('u1', 1, { action: 'sort_newest_first' }, { db, now: NOW });
+    expect(docs.get(versionPath(1))!.scoringHash).toBeNull();
+    // so saving the original order again gets a fresh read, never the sorted one
+    await saveCvVersion('u1', request({ profile: profile(twoRoles) }), { db, now: NOW });
+    expect(scoreProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ previous: null }),
+      expect.anything()
+    );
+  });
+
   it('keeps the order and marks a section not relevant', async () => {
     const { db } = await scoredDb();
     await answerCvScore('u1', 1, { action: 'keep_role_order' }, { db, now: NOW });
