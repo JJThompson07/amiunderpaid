@@ -166,7 +166,9 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
       return;
     }
     autoScored.value = [...autoScored.value, key];
-    scoreVersion(latest.version).catch(() => undefined);
+    // a failure changed the version on the server (AI unavailable, or the cap again): show that.
+    // The version is in autoScored now, so the reload starts no second background score.
+    scoreVersion(latest.version).catch(() => loadVersions(true).catch(() => undefined));
   };
 
   const answerScore = async (version: number, answer: CvScoreAnswerRequest): Promise<CvVersion> => {

@@ -208,13 +208,28 @@ describe('the CV score (openspec cv-score)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('ignores a background score that fails', async () => {
+  it('reloads the list once after a background score fails, scoring nothing again', async () => {
+    const down = { ...version(1), scoreStatus: 'ai_unavailable' } as CvVersion;
     fetchMock
       .mockResolvedValueOnce({ versions: [version(1)], ...META, autoScoreDue: true })
-      .mockRejectedValueOnce(new Error('down'));
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce({ versions: [down], ...META, autoScoreDue: true });
     const profile = useConfirmedCvProfile();
     await profile.loadVersions();
-    await vi.waitFor(() => expect(profile.scoring.value).toBe(false));
+    await vi.waitFor(() => expect(profile.versions.value).toEqual([down]));
+    expect(profile.scoring.value).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the list when that reload fails too', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ versions: [version(1)], ...META, autoScoreDue: true })
+      .mockRejectedValueOnce(new Error('down'))
+      .mockRejectedValueOnce(new Error('offline'));
+    const profile = useConfirmedCvProfile();
+    await profile.loadVersions();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(profile.loading.value).toBe(false));
     expect(profile.versions.value).toEqual([version(1)]);
   });
 
