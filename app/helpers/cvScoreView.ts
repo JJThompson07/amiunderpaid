@@ -4,6 +4,7 @@
 import type { CvScoreMeta, CvVersion } from '~~/shared/utils/cvConfirm';
 import { fullCvScore } from '~~/shared/utils/cvScore';
 import type {
+  CvQuickQuestion,
   CvScoreArea,
   CvScoreAreaId,
   CvScoreReason,
@@ -154,3 +155,49 @@ export const scoreHistory = (versions: readonly CvVersion[]): HistoryRow[] =>
 /** The score ring's arc: the share of the circle left unfilled, as a dash offset. */
 export const ringOffset = (total: number, circumference: number): number =>
   Number((circumference * (1 - Math.min(100, Math.max(0, total)) / 100)).toFixed(1));
+
+// ---- The dashboard (openspec dashboard) ----
+
+export type DashboardScore = {
+  /** The newest version with a score: the latest, or the last scored when it is unscored. */
+  version: CvVersion;
+  total: number;
+  /** Its full breakdown, or null when only the number was kept. */
+  full: CvScoreResult | null;
+};
+
+/** The score the dashboard shows, or null before anything is scored. */
+export const dashboardScore = (versions: readonly CvVersion[]): DashboardScore | null => {
+  const version = versions.find((item) => item.score);
+  return version?.score
+    ? { version, total: version.score.total, full: fullCvScore(version.score) }
+    : null;
+};
+
+/** "+6 since Version 2": the shown score against the next earlier scored version. */
+export const scoreDelta = (
+  versions: readonly CvVersion[]
+): { delta: number; previousVersion: number } | null => {
+  const index = versions.findIndex((item) => item.score);
+  const current = versions[index]?.score;
+  const previous = index < 0 ? undefined : versions.slice(index + 1).find((item) => item.score);
+  return current && previous?.score
+    ? { delta: current.total - previous.score.total, previousVersion: previous.version }
+    : null;
+};
+
+const QUICK = 'account.consumer.home.quick-questions.ask';
+
+/** A quick question's words: the question, what answering gives, and a short form for a list. */
+export const quickQuestionPrompt = (
+  question: CvQuickQuestion,
+  t: Translate
+): { prompt: string; hint: string; label: string } => {
+  const { code, params } = question.reason;
+  const named = { text: String(params.text ?? '') };
+  return {
+    prompt: t(`${QUICK}.${code}.prompt`, named),
+    hint: t(`${QUICK}.${code}.hint`, named),
+    label: t(`${QUICK}.${code}.label`, named)
+  };
+};
