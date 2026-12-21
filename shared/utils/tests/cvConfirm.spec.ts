@@ -344,7 +344,14 @@ describe('confirmedProfileFromCvRead', () => {
         ],
         certifications: [{ name: 'NMC PIN', status: 'held' }],
         projects: [
-          { kind: 'volunteering', title: 'Food bank', description: null, start: '2020', end: null }
+          {
+            kind: 'volunteering',
+            title: 'Food bank',
+            description: null,
+            start: '2020',
+            end: null,
+            hasLink: false
+          }
         ],
         languages: [{ language: 'Polish', level: null }]
       })

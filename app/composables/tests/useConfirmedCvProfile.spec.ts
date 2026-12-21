@@ -118,6 +118,101 @@ describe('saveVersion', () => {
   });
 });
 
+const META = {
+  scoreUsage: { used: 2, limit: 20, resetsAt: '2027-01-01T00:00:00.000Z' },
+  checklistCandidates: [],
+  rulesUpdated: false,
+  autoScoreDue: false,
+  aiConsentGiven: true
+};
+
+describe('the CV score (openspec cv-score)', () => {
+  it('keeps the score state that comes with the list', async () => {
+    fetchMock.mockResolvedValueOnce({ versions: [version(1)], ...META });
+    const profile = useConfirmedCvProfile();
+    expect(profile.scoreMeta.value).toBeNull();
+    await profile.loadVersions();
+    expect(profile.scoreMeta.value).toEqual(META);
+    user.value = fakeUser('u2');
+    expect(profile.scoreMeta.value).toBeNull();
+  });
+
+  it('scores a version, passing consent, and takes the new state', async () => {
+    const profile = useConfirmedCvProfile();
+    const meta = { ...META, scoreUsage: { ...META.scoreUsage, used: 3 } };
+    fetchMock.mockResolvedValueOnce({ version: version(2), versions: [version(2)], ...meta });
+    await expect(profile.scoreVersion(2, { aiConsent: true })).resolves.toEqual(version(2));
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/versions/2/score', {
+      method: 'POST',
+      body: { aiConsent: true },
+      headers: authed
+    });
+    expect(profile.scoreMeta.value?.scoreUsage.used).toBe(3);
+    expect(profile.scoring.value).toBe(false);
+  });
+
+  it('clears scoring after a failure', async () => {
+    const profile = useConfirmedCvProfile();
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('x'), { statusCode: 503 }));
+    await expect(profile.scoreVersion(1)).rejects.toMatchObject({ statusCode: 503 });
+    expect(profile.scoring.value).toBe(false);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ body: {} });
+  });
+
+  it('sends an answer as a PATCH', async () => {
+    const profile = useConfirmedCvProfile();
+    fetchMock.mockResolvedValueOnce({ version: version(1), versions: [version(1)], ...META });
+    await profile.answerScore(1, { action: 'keep_role_order' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/versions/1/score', {
+      method: 'PATCH',
+      body: { action: 'keep_role_order' },
+      headers: authed
+    });
+    expect(profile.versions.value).toEqual([version(1)]);
+  });
+
+  it('scores a due version in the background once, without waiting for it', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    fetchMock
+      .mockResolvedValueOnce({ versions: [version(4)], ...META, autoScoreDue: true })
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const profile = useConfirmedCvProfile();
+    await expect(profile.loadVersions()).resolves.toEqual([version(4)]);
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/account/cv/versions/4/score', {
+      method: 'POST',
+      body: {},
+      headers: authed
+    });
+    await vi.waitFor(() => expect(profile.scoring.value).toBe(true));
+    finish({ version: version(4), versions: [version(4)], ...META });
+    await vi.waitFor(() => expect(profile.scoring.value).toBe(false));
+
+    fetchMock.mockResolvedValueOnce({ versions: [version(4)], ...META, autoScoreDue: true });
+    await profile.loadVersions(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores a background score that fails', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ versions: [version(1)], ...META, autoScoreDue: true })
+      .mockRejectedValueOnce(new Error('down'));
+    const profile = useConfirmedCvProfile();
+    await profile.loadVersions();
+    await vi.waitFor(() => expect(profile.scoring.value).toBe(false));
+    expect(profile.versions.value).toEqual([version(1)]);
+  });
+
+  it('starts no background score with no versions, or while one is running', async () => {
+    fetchMock.mockResolvedValueOnce({ versions: [], ...META, autoScoreDue: true });
+    const profile = useConfirmedCvProfile();
+    await profile.loadVersions();
+    profile.scoring.value = true;
+    fetchMock.mockResolvedValueOnce({ versions: [version(1)], ...META, autoScoreDue: true });
+    await profile.loadVersions(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('fetchSkillSuggestions', () => {
   it('asks once per SOC and keeps the answer', async () => {
     const answer = {

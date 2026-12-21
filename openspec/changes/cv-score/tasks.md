@@ -59,19 +59,19 @@
 
 ## 7. Client Composables & UI (`CODE_STANDARDS.md` §3, §4, §5, §8)
 
-- [ ] 7.1 Update `app/helpers/confirmProfileForm.ts`, `app/components/Account/ConfirmProfileForm.vue`, and `app/pages/account/profile.vue`:
+- [x] 7.1 Update `app/helpers/confirmProfileForm.ts`, `app/components/Account/ConfirmProfileForm.vue`, and `app/pages/account/profile.vue`:
   - Add `hasLink` (`"This has a link on my CV"`) checkbox per project in Edit/draft mode and `"Link on CV"` indicator in Read mode (`app/helpers/tests/confirmProfileForm.spec.ts` updated).
   - Render the required AI consent checkbox (`"I agree to an AI reading my career profile, without my name or employers."`) when `manual` mode is active and `aiProfileConsentAt === null` (disabling save or surfacing `ai-consent-required` cleanly).
   - Navigate to `/account/score` after saving on `/account/profile` (or keep `/account/profile` accessible via `"Edit career profile"`).
-- [ ] 7.2 Update `app/composables/useConfirmedCvProfile.ts` (and `app/composables/useConsumerAccount.ts` if needed) to store `scoreUsage`, `checklistCandidates`, `rulesUpdated`, and expose `scoreVersion(version, payload)` (`POST .../score`) and `answerScore(version, payload)` (`PATCH .../score`). Update `app/composables/tests/useConfirmedCvProfile.spec.ts` (`>= 80%` coverage). Also store `autoScoreDue` and, when true, fire `POST .../score` once in the background without blocking the page.
-- [ ] 7.3 Create `/account/score` (`app/pages/account/score.vue`, `definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, inside `AccountPageShell`) and supporting `app/components/Account/` components (using Tailwind utilities, CSS Grid `grid-rows-[0fr]` / `grid-rows-[1fr]` animations per `CODE_STANDARDS.md` §5, `lucide-vue-next` icons, and zero tool nudges) matching `docs/user-login-feature/private/mockups/cv-score.html`:
+- [x] 7.2 Update `app/composables/useConfirmedCvProfile.ts` (and `app/composables/useConsumerAccount.ts` if needed) to store `scoreUsage`, `checklistCandidates`, `rulesUpdated`, and expose `scoreVersion(version, payload)` (`POST .../score`) and `answerScore(version, payload)` (`PATCH .../score`). Update `app/composables/tests/useConfirmedCvProfile.spec.ts` (`>= 80%` coverage). Also store `autoScoreDue` and, when true, fire `POST .../score` once in the background without blocking the page.
+- [x] 7.3 Create `/account/score` (`app/pages/account/score.vue`, `definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, inside `AccountPageShell`) and supporting `app/components/Account/` components (using Tailwind utilities, CSS Grid `grid-rows-[0fr]` / `grid-rows-[1fr]` animations per `CODE_STANDARDS.md` §5, `lucide-vue-next` icons, and zero tool nudges) matching `docs/user-login-feature/private/mockups/cv-score.html`:
   - Pre-3b consent card (only when the latest version has `score === null && aiProfileConsentAt === null`).
   - **1. Skills checklist** (shown above the results while `latestVersion.score?.checklistCompleted === false`, with ESCO attribution linking to `/data-sources#esco`, `"Add ticked skills and see my score"`, `"None of these, see my score"`).
   - **Hero:** `"Here's how we see you"` (job, band, strongest skills), version + rules meta, and SVG score ring out of `100`.
   - **Banners:** monthly cap reached (`cap_reached`), AI down + `"Try scoring again"` (`ai_unavailable`), and rules updated (`rulesUpdated`).
   - **Main & Sidebar:** `"Your three best fixes"`, expandable area bars + `"Show as a table"` toggle (with `"General rating"` badge and `"Pick your job group"` link when `currentSoc === null` / `< 5` core skills), in-place answer actions (`"No, not relevant"`, `"Sort newest first"` / `"Keep my order"`, `"This is correct"`), number-only `"Your scores over time"` (with `"Not scored"` for older pre-3b versions), `"N of 20 scored saves used this month"`, `"Edit career profile"` (`/account/profile`), and privacy reassurance box.
   - Update `app/pages/account/index.vue` (`career-profile-card`) to load `loadVersions()` (firing the background `POST .../score` when `autoScoreDue`, never blocking the card) and show the latest CV score (or pending/unscored state) with a `"See CV score"` link to `/account/score` (keeping `"Check your pay"` alone inside `what-next`).
-- [ ] 7.4 Run `pnpm typecheck` and `pnpm lint` and confirm zero errors or warnings.
+- [x] 7.4 Run `pnpm typecheck` and `pnpm lint` and confirm zero errors or warnings.
 
 ## 8. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 

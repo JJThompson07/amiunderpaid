@@ -50,7 +50,14 @@ const PROFILE: ConfirmedCvProfile = {
   ],
   certifications: [{ name: 'CKA', status: 'in_progress' }],
   projects: [
-    { kind: 'volunteering', title: 'Code club', description: null, start: '2020', end: null }
+    {
+      kind: 'volunteering',
+      title: 'Code club',
+      description: null,
+      start: '2020',
+      end: null,
+      hasLink: true
+    }
   ],
   languages: [{ language: 'Welsh', level: null }]
 };
@@ -124,7 +131,9 @@ describe('formFromProfile and profileFromForm', () => {
     expect(result.roles).toHaveLength(1);
     expect(result.careerBreaks).toEqual([{ start: null, end: '2021' }]);
     expect(result.education).toHaveLength(1);
-    expect(result.projects).toHaveLength(1);
+    expect(result.projects).toEqual([
+      { kind: 'project', title: '', description: 'A blog', start: null, end: null, hasLink: false }
+    ]);
   });
 });
 

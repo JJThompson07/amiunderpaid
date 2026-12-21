@@ -546,6 +546,14 @@
                     :placeholder="$t('account.cv-profile.role.end-placeholder')"
                     :class="smallInputClass" />
                 </div>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    v-model="item.hasLink"
+                    type="checkbox"
+                    class="w-4 h-4 rounded accent-primary-600"
+                    data-testid="cv-profile-project-has-link" />
+                  {{ $t('account.cv-profile.projects.has-link') }}
+                </label>
               </div>
               <div
                 v-else
@@ -564,6 +572,12 @@
                         end: shownDate(item.end)
                       })
                     }}
+                  </span>
+                  <span
+                    v-if="item.hasLink"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-white text-slate-600 border border-slate-200"
+                    data-testid="cv-profile-project-link-badge">
+                    <LinkIcon class="w-3 h-3" />{{ $t('account.cv-profile.projects.link-badge') }}
                   </span>
                 </div>
                 <p
@@ -762,6 +776,17 @@
             <p class="text-xs leading-relaxed text-slate-600">
               {{ $t('account.cv-profile.save.body', { max: CV_VERSION_MAX_KEEP }) }}
             </p>
+            <label
+              v-if="askConsent"
+              class="flex items-start gap-2 p-3 mt-4 text-xs font-semibold leading-relaxed border rounded-xl border-slate-200 text-slate-700"
+              data-testid="cv-profile-ai-consent-label">
+              <input
+                v-model="aiConsent"
+                type="checkbox"
+                class="w-4 h-4 mt-0.5 rounded accent-primary-600 shrink-0"
+                data-testid="cv-profile-ai-consent" />
+              {{ $t('account.cv-profile.manual.consent') }}
+            </label>
             <p
               v-if="saveError"
               role="alert"
@@ -777,7 +802,9 @@
               @click="save">
               <CheckIcon class="w-4 h-4" />
               {{
-                saving ? $t('account.cv-profile.save.saving') : $t('account.cv-profile.save.submit')
+                saving
+                  ? $t('account.cv-profile.save.scoring')
+                  : $t('account.cv-profile.save.submit')
               }}
             </button>
             <p
@@ -809,6 +836,7 @@ import {
   Globe as GlobeIcon,
   GraduationCap as GraduationCapIcon,
   Info as InfoIcon,
+  Link as LinkIcon,
   Lock as LockIcon,
   Pencil as PencilIcon,
   Plus as PlusIcon,
@@ -858,6 +886,8 @@ const props = defineProps({
   fallbackSocCode: { type: String as PropType<string | null>, default: null },
   fallbackGroup: { type: String as PropType<string | null>, default: null },
   latestVersion: { type: Number as PropType<number | null>, default: null },
+  /** The user hasn't agreed to an AI reading their career profile yet (openspec cv-score). */
+  needsConsent: { type: Boolean, default: false },
   eyebrow: { type: String, default: '' },
   heading: { type: String, required: true },
   intro: { type: String, required: true }
@@ -895,6 +925,12 @@ const summaryOpen = ref(false);
 const versionNumber = ref(props.latestVersion);
 const saving = ref(false);
 const saveError = ref('');
+// a manual save asks once for the AI consent the score needs; an uploaded CV's read already had it
+const aiConsent = ref(false);
+const consentRefused = ref(false);
+const askConsent = computed(
+  () => props.needsConsent && (props.source === 'manual' || consentRefused.value)
+);
 
 const certificationOptions = computed(() =>
   (['held', 'in_progress', 'part_qualified'] as const).map((value) => ({
@@ -1089,14 +1125,20 @@ const save = async (): Promise<void> => {
       editing.value = true;
       return;
     }
+    if (askConsent.value && !aiConsent.value) {
+      saveError.value = t('account.cv.errors.ai-consent-required');
+      return;
+    }
+    const consent = askConsent.value ? { aiConsent: true } : {};
     const version = await saveVersion({
       source: props.source,
       sourceCvId: props.sourceCvId,
-      profile
+      profile,
+      ...consent
     }).catch((caught: unknown) => {
       // the source CV was deleted since this page opened: the edits are the user's own now
       if (props.sourceCvId !== null && cvErrorReason(caught) === 'cv-not-found') {
-        return saveVersion({ source: 'manual', sourceCvId: null, profile });
+        return saveVersion({ source: 'manual', sourceCvId: null, profile, ...consent });
       }
       throw caught;
     });
@@ -1112,6 +1154,8 @@ const save = async (): Promise<void> => {
     );
     emit('saved', version);
   } catch (caught) {
+    // a save that turned manual (its CV was deleted) asks for consent here, rather than fail again
+    consentRefused.value ||= cvErrorReason(caught) === 'ai-consent-required';
     saveError.value = errorMessage(caught);
     showToast(t('account.cv-profile.save.title'), saveError.value, 'error');
   } finally {
