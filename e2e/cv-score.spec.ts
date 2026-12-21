@@ -275,7 +275,7 @@ test.describe('states', () => {
   }) => {
     const mocks = await mockAll(page, {
       versions: [savedVersion(2, PROFILE, unscored('ai_unavailable')), scored(1)],
-      score: { mode: 'down', recover: true }
+      score: { mode: 'down', recover: true, scoreDelayMs: 1500 }
     });
     await signInTo(page, '/account/score');
     await expect(page.getByTestId('cv-score-banner-down')).toContainText(
@@ -284,6 +284,9 @@ test.describe('states', () => {
     const timeline = await openArea(page, 'timeline');
     await expect(timeline.getByTestId('cv-score-sort')).toHaveCount(0);
     await page.getByTestId('cv-score-retry').click();
+    // the banner stays while it scores, the button saying so
+    await expect(page.getByTestId('cv-score-retry')).toHaveText('Scoring…');
+    await expect(page.getByTestId('cv-score-retry')).toBeDisabled();
     await expect(page.getByTestId('cv-score-banner-down')).toHaveCount(0);
     await expect(page.getByTestId('cv-score-meta')).toContainText('Version 2 · scored');
     expect(scoreCalls(mocks)).toEqual(['POST /api/account/cv/versions/2/score']);

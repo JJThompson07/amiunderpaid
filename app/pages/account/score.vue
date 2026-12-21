@@ -149,7 +149,7 @@
         </div>
       </div>
       <div
-        v-else-if="view.banner === 'down' && !scoring"
+        v-else-if="view.banner === 'down' && (view.score || !scoring)"
         class="flex flex-wrap items-center justify-between gap-3 p-4 border rounded-2xl border-secondary-200 bg-secondary-50"
         data-testid="cv-score-banner-down">
         <div class="flex items-start gap-3">
@@ -173,7 +173,7 @@
           :disabled="scoring"
           data-testid="cv-score-retry"
           @click="scoreLatest(false)">
-          {{ $t('account.cv-score.down.retry') }}
+          {{ scoring ? $t('account.cv-score.down.retrying') : $t('account.cv-score.down.retry') }}
         </button>
       </div>
       <div
