@@ -367,6 +367,15 @@ test('the privacy policy explains saved CVs and names Anthropic for the AI read'
   await expect(consumers).toContainText('the AI never scores you');
   await expect(consumers).toContainText('only the number for older versions');
   await expect(page.locator('body')).toContainText('reads your career profile');
+  // a CV read sends employer names only when they were kept; the score never does
+  await expect(page.locator('body')).toContainText(
+    'which includes employer names only if you chose to keep them'
+  );
+  await expect(page.locator('body')).not.toContainText('never your file, name, employers');
+  await expect(consumers).toContainText('we record that you agreed and when');
+  await expect(consumers).toContainText(
+    'your job title as you typed it and the official occupation group we match it to'
+  );
   await expect(consumers).toContainText('every saved version of your career profile');
   await expect(page.locator('body')).toContainText('Anthropic:');
   await expect(page.locator('body')).not.toContainText(/OpenAI|Gemini|Mistral/);
