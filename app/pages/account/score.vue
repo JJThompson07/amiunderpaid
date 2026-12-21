@@ -298,9 +298,13 @@
                 <span
                   v-else
                   class="text-xs font-bold"
-                  :class="row.state === 'before-scoring' ? 'text-slate-500' : 'text-warning-800'">
+                  :class="
+                    row.state === 'before-scoring' || row.state === 'not-scored'
+                      ? 'text-slate-500'
+                      : 'text-warning-800'
+                  ">
                   {{
-                    row.state === 'before-scoring'
+                    row.state === 'before-scoring' || row.state === 'not-scored'
                       ? $t('account.cv-score.history.not-scored')
                       : row.state === 'next-month'
                         ? $t('account.cv-score.history.scored-on', { date: resetDate })

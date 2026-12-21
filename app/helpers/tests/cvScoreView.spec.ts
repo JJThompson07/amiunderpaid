@@ -207,7 +207,8 @@ describe('scoreHistory', () => {
     ]);
     expect(rows.map((row) => [row.version, row.total, row.state, row.current])).toEqual([
       [4, null, 'next-month', false],
-      [3, null, 'not-scored-yet', false],
+      // only the latest version is ever scored, so an older one makes no promise
+      [3, null, 'not-scored', false],
       [2, 71, 'scored', false],
       [1, null, 'before-scoring', false]
     ]);
@@ -215,6 +216,15 @@ describe('scoreHistory', () => {
     expect(scoreHistory([version(1, { score: result(), scoreStatus: 'scored' })])[0]!.current).toBe(
       true
     );
+  });
+
+  it('says when the latest will be scored, and never promises it for an older one', () => {
+    const states = (latest: CvVersion['scoreStatus'], older: CvVersion['scoreStatus']): string[] =>
+      scoreHistory([version(2, { scoreStatus: latest }), version(1, { scoreStatus: older })]).map(
+        (row) => row.state
+      );
+    expect(states('ai_unavailable', 'cap_reached')).toEqual(['not-scored-yet', 'not-scored']);
+    expect(states('cap_reached', 'ai_unavailable')).toEqual(['next-month', 'not-scored']);
   });
 });
 

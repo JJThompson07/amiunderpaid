@@ -127,7 +127,7 @@ export type HistoryRow = {
   total: number | null;
   rulesVersion: number | null;
   /** Why there's no number: saved before scoring, waiting for next month, or not scored yet. */
-  state: 'scored' | 'before-scoring' | 'next-month' | 'not-scored-yet';
+  state: 'scored' | 'before-scoring' | 'next-month' | 'not-scored-yet' | 'not-scored';
   current: boolean;
 };
 
@@ -142,9 +142,12 @@ export const scoreHistory = (versions: readonly CvVersion[]): HistoryRow[] =>
       ? 'scored'
       : version.scoreStatus === null
         ? 'before-scoring'
-        : version.scoreStatus === 'cap_reached'
-          ? 'next-month'
-          : 'not-scored-yet',
+        : index > 0
+          ? // only the latest version is ever scored: an older one stays unscored
+            'not-scored'
+          : version.scoreStatus === 'cap_reached'
+            ? 'next-month'
+            : 'not-scored-yet',
     current: index === 0 && !!version.score
   }));
 
