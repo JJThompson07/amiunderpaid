@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { ConfirmedCvProfile } from '../../../shared/utils/cvConfirm';
-import { CV_PROFILE_LIST_LIMITS } from '../../../shared/utils/cvConfirm';
+import { CV_PROFILE_LIST_LIMITS, CV_PROFILE_TEXT_LIMITS } from '../../../shared/utils/cvConfirm';
 import { calculateCvScore, CV_CHECKLIST_MAX, rolesByRecency } from '../../../shared/utils/cvScore';
 import type {
   CvChecklistSkill,
@@ -113,7 +113,8 @@ const checklistOf = (
       group: 'desirable' as const
     }))
   ]
-    .filter((skill) => !matched.has(skill.id))
+    // a label too long for a profile skill would make the saved version unreadable once ticked
+    .filter((skill) => !matched.has(skill.id) && skill.label.length <= CV_PROFILE_TEXT_LIMITS.skill)
     .slice(0, CV_CHECKLIST_MAX);
 
 const hashOf = (value: unknown): string =>

@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type ConfirmedCvProfile,
   type ConfirmedRole,
-  CV_PROFILE_LIST_LIMITS
+  CV_PROFILE_LIST_LIMITS,
+  CV_PROFILE_TEXT_LIMITS,
+  normalizeConfirmedCvProfile
 } from '../../../../shared/utils/cvConfirm';
 import { emptyCvScoreAnswers } from '../../../../shared/utils/cvScore';
 import type { CvScoringReadData } from '../../../../shared/utils/cvScoreRead';
@@ -43,6 +45,9 @@ const {
 } = await import('../scoreVersion');
 
 const NOW = new Date(Date.UTC(2026, 11, 20, 9));
+// the longest skill label in ESCO v1.2.1 (87 characters)
+const LONGEST_ESCO =
+  'encourage social service users to preserve their independence in their daily activities';
 
 const role = (overrides: Partial<ConfirmedRole> = {}): ConfirmedRole => ({
   title: 'Platform Engineer',
@@ -163,6 +168,23 @@ describe('scoringJobTitle', () => {
 });
 
 describe('scoreProfile', () => {
+  it('never offers a skill too long to keep on a profile', async () => {
+    const tooLong = 'x'.repeat(CV_PROFILE_TEXT_LIMITS.skill + 1);
+    const result = await scoreProfile(
+      args(),
+      deps(
+        context({
+          desirableSkills: new Map([
+            ['aws', 'AWS'],
+            ['long', LONGEST_ESCO],
+            ['huge', tooLong]
+          ])
+        })
+      )
+    );
+    expect(result.basis.checklist.map((skill) => skill.id)).toEqual(['tf', 'go', 'aws', 'long']);
+  });
+
   it('sends the job skills, saves new mappings and builds the checklist from what is missing', async () => {
     const fakes = deps();
     const result = await scoreProfile(args(), fakes);
@@ -316,6 +338,17 @@ describe('applyScoreAnswer', () => {
     expect(next.experience.roles.map((item) => item.countedMonths)).toEqual([48, 36]);
     expect(next.read.unquantifiedOutcomes[0]!.roleIndex).toBe(1);
     expect(next.read.spellingGrammarFlags.map((flag) => flag.itemIndex)).toEqual([1, 0]);
+  });
+
+  it('keeps a ticked 87-character ESCO skill readable as a profile skill', () => {
+    const next = applyScoreAnswer(
+      state({
+        basis: { ...state().basis, checklist: [{ id: 'long', label: LONGEST_ESCO, group: 'core' }] }
+      }),
+      { action: 'complete_checklist', addedSkills: ['long'] },
+      NOW
+    );
+    expect(normalizeConfirmedCvProfile(next.profile)?.skills).toContain(LONGEST_ESCO);
   });
 
   it('adds ticked skills it does not already have, as listed only', () => {

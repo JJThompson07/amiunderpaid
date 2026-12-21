@@ -44,7 +44,8 @@ export const CV_PROFILE_TEXT_LIMITS = {
   title: 120,
   employer: 120,
   line: 500,
-  skill: 80,
+  // every ESCO v1.2.1 skill label fits (the longest is 87), so a ticked checklist skill does
+  skill: 100,
   educationField: 150,
   grade: 60,
   certification: 150,
