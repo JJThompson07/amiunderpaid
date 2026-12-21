@@ -4,14 +4,19 @@
 // vectors never run here: the import did the matching offline.
 import { SOC_CODE_PATTERN } from '../../shared/utils/consumerAccount';
 import {
+  CLOSE_OVERLAP,
   ESCO_VERSION,
   MAX_TRANSFER,
   MIN_TRANSFER,
+  overlap,
+  skillWeightMap,
   transferFactorBetween,
   UK_SOC_SKILLS_COLLECTION,
-  ukSocSkillsDocId
+  ukSocSkillsDocId,
+  USABLE_CORE_SKILLS
 } from '../../shared/utils/skills';
 import type { SocSkillsDoc } from '../../shared/utils/skills';
+import { singleFlight } from './singleFlight';
 import { useAdminFirestore } from './firebase';
 
 export const SKILLS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -86,4 +91,148 @@ export const getTransferFactorForSocs = async (
     return MIN_TRANSFER;
   }
   return transferFactorBetween(from.skills, to.skills);
+};
+
+// ---- The CV score's view of a job's skills (openspec cv-score, design §2) ----
+
+/** Only for an empty catalogue (an unseeded emulator): a typical job's core skill count. */
+export const DEFAULT_MEDIAN_CORE_SKILLS = 10;
+
+type CatalogUnit = {
+  soc: string;
+  /** Highest weight first, as stored. */
+  essential: Map<string, string>;
+  desirable: Map<string, string>;
+  weights: Map<string, number>;
+};
+type Catalog = { units: Map<string, CatalogUnit>; medianCoreSkillCount: number };
+
+let catalogCache: { version: string; value: Catalog; expiresAt: number } | null = null;
+
+/** Test hook. */
+export const clearScoringCatalogCache = (): void => {
+  catalogCache = null;
+};
+
+const medianOf = (values: number[]): number => {
+  if (values.length === 0) {
+    return DEFAULT_MEDIAN_CORE_SKILLS;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[middle]!
+    : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
+};
+
+/**
+ * Every unit group's skills for one ESCO version, kept compact in memory for 6 hours: about 400
+ * docs read once per instance. A Firestore failure throws and isn't cached, so a score is never
+ * worked out against a list that failed to load.
+ */
+const loadCatalog = async (version: string, now: number): Promise<Catalog> => {
+  if (catalogCache && catalogCache.version === version && catalogCache.expiresAt > now) {
+    return catalogCache.value;
+  }
+  // scores arriving together on a cold instance share one read of the whole catalog
+  return singleFlight(`uk-soc-catalog:${version}`, () => readCatalog(version, now));
+};
+
+const readCatalog = async (version: string, now: number): Promise<Catalog> => {
+  const snapshot = await useAdminFirestore()
+    .collection(UK_SOC_SKILLS_COLLECTION)
+    .where('escoVersion', '==', version)
+    .get();
+  const units = new Map<string, CatalogUnit>();
+  for (const doc of snapshot.docs) {
+    const data = doc.data() as SocSkillsDoc;
+    if (!SOC_CODE_PATTERN.test(String(data.soc)) || !Array.isArray(data.skills)) {
+      continue;
+    }
+    const essential = new Map<string, string>();
+    const desirable = new Map<string, string>();
+    for (const skill of data.skills) {
+      // core skills are the essential ones, never the career map's coreSkillCount (design §2)
+      (skill.importance === 'essential' ? essential : desirable).set(skill.skillId, skill.label);
+    }
+    units.set(data.soc, {
+      soc: data.soc,
+      essential,
+      desirable,
+      weights: skillWeightMap(data.skills)
+    });
+  }
+  const usable = [...units.values()]
+    .map((unit) => unit.essential.size)
+    .filter((count) => count >= USABLE_CORE_SKILLS);
+  const value = { units, medianCoreSkillCount: medianOf(usable) };
+  catalogCache = { version, value, expiresAt: now + SKILLS_CACHE_TTL_MS };
+  return value;
+};
+
+export type UkSocScoringContext = {
+  /** The unit has at least 5 essential skills: a checklist and a job-specific rating. */
+  hasUsableList: boolean;
+  /** The unit's essential skill count (0 with no unit). */
+  coreSkillCount: number;
+  /** The median essential count across usable units: the general rating's target. */
+  medianCoreSkillCount: number;
+  /** Skill id to label, highest weight first. */
+  essentialSkills: Map<string, string>;
+  desirableSkills: Map<string, string>;
+  /** Skills of closely related units (overlap 0.3 or more) the unit doesn't list itself. */
+  neighbourSkills: Map<string, string>;
+};
+
+/**
+ * A job's skills as the CV score counts them: its essential (core) and desirable skills, the
+ * skills of its close neighbours, and the median core count the general rating uses when the job
+ * has no usable list or no job group is chosen.
+ */
+export const getUkSocScoringContext = async (
+  soc: string | null,
+  { version = ESCO_VERSION, now = Date.now() }: SkillsOptions & { now?: number } = {}
+): Promise<UkSocScoringContext> => {
+  const catalog = await loadCatalog(version, now);
+  const unit = soc ? catalog.units.get(soc) : undefined;
+  if (!unit) {
+    return {
+      hasUsableList: false,
+      coreSkillCount: 0,
+      medianCoreSkillCount: catalog.medianCoreSkillCount,
+      essentialSkills: new Map(),
+      desirableSkills: new Map(),
+      neighbourSkills: new Map()
+    };
+  }
+  const neighbourWeights = new Map<string, number>();
+  const neighbourLabels = new Map<string, string>();
+  for (const other of catalog.units.values()) {
+    if (other.soc === unit.soc || overlap(unit.weights, other.weights) < CLOSE_OVERLAP) {
+      continue;
+    }
+    for (const [id, label] of [...other.essential, ...other.desirable]) {
+      if (unit.weights.has(id)) {
+        continue;
+      }
+      const weight = other.weights.get(id) ?? 0;
+      if (weight > (neighbourWeights.get(id) ?? -1)) {
+        neighbourWeights.set(id, weight);
+        neighbourLabels.set(id, label);
+      }
+    }
+  }
+  const neighbourSkills = new Map(
+    [...neighbourWeights]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([id]) => [id, neighbourLabels.get(id)!])
+  );
+  return {
+    hasUsableList: unit.essential.size >= USABLE_CORE_SKILLS,
+    coreSkillCount: unit.essential.size,
+    medianCoreSkillCount: catalog.medianCoreSkillCount,
+    essentialSkills: new Map(unit.essential),
+    desirableSkills: new Map(unit.desirable),
+    neighbourSkills
+  };
 };

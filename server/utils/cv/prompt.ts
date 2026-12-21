@@ -27,7 +27,7 @@ export const buildCvPrompt = (
 General
 - Record only what the CV says or clearly implies. Never invent details.
 - "[Candidate]" stands for the person's name. "Employer 1", "Employer 2" and so on stand for employer names: copy them exactly as written.
-- Contact details have been removed. Never output a town, address, email, phone number or link.
+- Contact details have been removed. Never output a town, address, email, phone number or link. A removed link shows as "[Link]".
 - Today is ${today}.
 
 Roles
@@ -39,6 +39,7 @@ Roles
 - Dates written in prose count ("driving for X since 2014").
 - partTime is true only when the CV says the work was part-time, a Saturday job, or evenings and weekends.
 - responsibilities and achievements are short lines in the CV's words. Achievements are results, ideally with numbers.
+- Copy every responsibility and achievement line exactly as written, spelling and grammar mistakes included. Never tidy, correct or reword a line.
 
 Dates
 - Use YYYY-MM when the month is known and YYYY when only the year is. Seasons: Spring 03, Summer 06, Autumn 09, Winter 12. "'19" means 2019.
@@ -48,6 +49,8 @@ Dates
 Other sections
 - Career breaks go in careerBreaks, never in roles. Record only the dates, never the reason.
 - Volunteering goes in projects with kind "volunteering". Personal or side projects go in projects with kind "project".
+- A project's description is copied exactly as written, spelling and grammar mistakes included, like role lines.
+- hasLink is true when "[Link]" appears in a project entry or right next to it, otherwise false.
 - Degrees, school qualifications, college courses and bootcamps go in education. A course still being studied has status "in_progress".
 - Professional qualifications, licences, memberships, registrations and tickets go in certifications. status is "held" only if the CV shows it is held; "in_progress" when it is being studied or expected; "part_qualified" when only some exams are passed.
 - skills: every skill the CV shows, both listed skills and skills evident in the role descriptions (for example training staff, stock control, mentoring). One short skill per entry: split "Python (pandas)" into "Python" and "pandas".

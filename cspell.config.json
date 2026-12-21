@@ -152,6 +152,11 @@
     "startyear",
     "prorations",
     "redeliveries",
-    "uncollectible"
+    "uncollectible",
+    "cooldown",
+    "fulltime",
+    "nolist",
+    "rescore",
+    "unscored"
   ]
 }

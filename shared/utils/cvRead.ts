@@ -70,7 +70,11 @@ export const CV_SCHEMA: Schema = object({
       title: string,
       description: nullableString,
       start: DATE,
-      end: DATE
+      end: DATE,
+      hasLink: {
+        type: 'boolean',
+        description: 'true when the CV shows [Link] in or right next to this entry, else false'
+      }
     })
   },
   languages: { type: 'array', items: object({ language: string, level: nullableString }) }
@@ -104,6 +108,8 @@ export type CvReadProject = {
   description: string | null;
   start: string | null;
   end: string | null;
+  /** The CV showed a link (`[Link]`) for it (openspec cv-score); the URL is never kept. */
+  hasLink: boolean;
 };
 export type CvReadLanguage = { language: string; level: string | null };
 
@@ -187,7 +193,8 @@ const isCvReadData = shape({
       title: isString,
       description: isNullableString,
       start: isNullableString,
-      end: isNullableString
+      end: isNullableString,
+      hasLink: isBoolean
     })
   ),
   languages: arrayOf(shape({ language: isString, level: isNullableString }))
@@ -199,3 +206,29 @@ const isCvReadData = shape({
  */
 export const parseCvReadData = (value: unknown): CvReadData | null =>
   isCvReadData(value) ? (value as CvReadData) : null;
+
+/**
+ * A read already stored on a saved CV, checked like `parseCvReadData`. Reads saved before 3b have
+ * no `hasLink` on their projects, so a missing one is taken as `false`; a fresh answer from the
+ * model still has to carry it (openspec cv-score).
+ */
+export const parseStoredCvReadData = (value: unknown): CvReadData | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const { projects } = value as { projects?: unknown };
+  if (!Array.isArray(projects)) {
+    return parseCvReadData(value);
+  }
+  return parseCvReadData({
+    ...value,
+    projects: projects.map((project: unknown) =>
+      typeof project === 'object' &&
+      project !== null &&
+      !Array.isArray(project) &&
+      !Object.hasOwn(project, 'hasLink')
+        ? { ...project, hasLink: false }
+        : project
+    )
+  });
+};

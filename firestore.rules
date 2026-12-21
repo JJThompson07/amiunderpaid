@@ -95,6 +95,9 @@ service cloud.firestore {
         allow read, write: if false;
       }
     }
+    // CV score skill-match cache (openspec cv-score): sha256 ids and mappings only, no user text;
+    // written and read by the server scoring read alone
+    match /cv_skill_match_cache/{id}              { allow read, write: if false; }
     // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
     match /adzuna_categories/{id}                 { allow read, write: if false; }
     match /adzuna_industry_trends/{id}            { allow read, write: if false; }

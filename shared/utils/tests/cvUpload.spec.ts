@@ -33,6 +33,8 @@ describe('validateCvFileClient', () => {
 describe('isCvErrorReason', () => {
   it('knows the reasons the server sends and nothing else', () => {
     expect(isCvErrorReason('too-many-pages')).toBe(true);
+    expect(isCvErrorReason('score-cap-reached')).toBe(true);
+    expect(isCvErrorReason('score-in-progress')).toBe(true);
     for (const reason of [
       'email-verification-required',
       'free-read-already-used',
@@ -143,6 +145,12 @@ describe('proposeCvTitle', () => {
     ].join('\n');
     expect(proposeCvTitle(text)).toBe('Shift Manager');
     expect(proposeCvTitle('[Candidate]\n2020 - present\nwww | x\nNurse')).toBe('Nurse');
+  });
+
+  it('skips lines holding a removed link (openspec cv-score)', () => {
+    expect(proposeCvTitle('[Candidate]\n[Link]\nPortfolio [Link]\nData Analyst')).toBe(
+      'Data Analyst'
+    );
   });
 
   it('looks at the top four lines only, then falls back to the profile title', () => {

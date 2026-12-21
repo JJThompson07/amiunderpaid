@@ -1,9 +1,9 @@
-// The career profile version routes (openspec cv-confirm-form) with the real switch check and
-// request parsing, and the store faked.
+// The career profile version routes (openspec cv-confirm-form, cv-score) with the real switch check
+// and request parsing, and the store faked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
-type FakeEvent = { body?: unknown };
+type FakeEvent = { body?: unknown; version?: string };
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
 
 let enabled: unknown = true;
@@ -15,6 +15,9 @@ vi.stubGlobal('readBody', async (e: FakeEvent) => {
   }
   return e.body;
 });
+vi.stubGlobal('getRouterParam', (e: FakeEvent, name: string) =>
+  name === 'version' ? e.version : undefined
+);
 vi.stubGlobal('setResponseStatus', (_e: unknown, status: number) => {
   statuses.push(status);
 });
@@ -37,13 +40,22 @@ vi.mock('../../../../../utils/consumer/account', async (importOriginal) => ({
 vi.mock('../../../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
 const listCvVersions = vi.fn();
 const saveCvVersion = vi.fn();
-vi.mock('../../../../../utils/cv/versions', () => ({ listCvVersions, saveCvVersion }));
+const scoreCvVersion = vi.fn();
+const answerCvScore = vi.fn();
+vi.mock('../../../../../utils/cv/versions', () => ({
+  answerCvScore,
+  listCvVersions,
+  saveCvVersion,
+  scoreCvVersion
+}));
 
 type Handler = (event: H3Event) => Promise<unknown>;
 const load = async (path: string): Promise<Handler> =>
   ((await import(path)) as { default: Handler }).default;
 const list = await load('../index.get');
 const save = await load('../index.post');
+const score = await load('../[version]/score.post');
+const answer = await load('../[version]/score.patch');
 
 const PROFILE = {
   summary: null,
@@ -74,14 +86,20 @@ beforeEach(() => {
   statuses.length = 0;
   enabled = true;
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'a@b.test' });
-  listCvVersions.mockResolvedValue([VERSION]);
+  limitConsumerByIp.mockResolvedValue(undefined);
+  limitConsumerByUser.mockResolvedValue(undefined);
+  listCvVersions.mockResolvedValue({ versions: [VERSION], autoScoreDue: false });
   saveCvVersion.mockResolvedValue({ version: VERSION, versions: [VERSION] });
+  scoreCvVersion.mockResolvedValue({ version: VERSION, versions: [VERSION] });
+  answerCvScore.mockResolvedValue({ version: VERSION, versions: [VERSION] });
 });
 
 describe('the switch and sign-in', () => {
   it.each([
     ['GET', list],
-    ['POST', save]
+    ['POST', save],
+    ['POST score', score],
+    ['PATCH score', answer]
   ] as const)(
     '%s answers 404 with the switch off before checking anything',
     async (_m, handler) => {
@@ -94,18 +112,24 @@ describe('the switch and sign-in', () => {
 
   it.each([
     ['GET', list],
-    ['POST', save]
+    ['POST', save],
+    ['POST score', score],
+    ['PATCH score', answer]
   ] as const)('%s answers 401 signed out and touches nothing', async (_m, handler) => {
     requireConsumer.mockRejectedValue(Object.assign(new Error('Sign in'), { statusCode: 401 }));
-    await expect(handler(asEvent({ body: {} }))).rejects.toMatchObject({ statusCode: 401 });
+    await expect(handler(asEvent({ body: {}, version: '1' }))).rejects.toMatchObject({
+      statusCode: 401
+    });
     expect(listCvVersions).not.toHaveBeenCalled();
     expect(saveCvVersion).not.toHaveBeenCalled();
+    expect(scoreCvVersion).not.toHaveBeenCalled();
+    expect(answerCvScore).not.toHaveBeenCalled();
   });
 });
 
 describe('GET /api/account/cv/versions', () => {
   it("lists the user's versions behind the IP limit", async () => {
-    await expect(list(asEvent({}))).resolves.toEqual({ versions: [VERSION] });
+    await expect(list(asEvent({}))).resolves.toEqual({ versions: [VERSION], autoScoreDue: false });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'cvVersionList');
     expect(listCvVersions).toHaveBeenCalledWith('u1');
   });
@@ -127,7 +151,8 @@ describe('POST /api/account/cv/versions', () => {
     expect(request).toEqual({
       source: 'manual',
       sourceCvId: null,
-      profile: { ...PROFILE, roles: [{ ...PROFILE.roles[0], matchedRole: null }] }
+      profile: { ...PROFILE, roles: [{ ...PROFILE.roles[0], matchedRole: null }] },
+      aiConsent: false
     });
   });
 
@@ -153,5 +178,71 @@ describe('POST /api/account/cv/versions', () => {
       statusCode: 429
     });
     expect(saveCvVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/account/cv/versions/[version]/score', () => {
+  it('scores the version behind both limits, passing consent on', async () => {
+    await expect(score(asEvent({ version: '3', body: { aiConsent: true } }))).resolves.toEqual({
+      version: VERSION,
+      versions: [VERSION]
+    });
+    expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'cvScore');
+    expect(limitConsumerByUser).toHaveBeenCalledWith(expect.anything(), 'u1', 'cvScore');
+    expect(scoreCvVersion).toHaveBeenCalledWith('u1', 3, { aiConsent: true });
+  });
+
+  it.each([
+    ['no body', null],
+    ['an unreadable body', new Error('bad json')],
+    ['a body with no consent', {}]
+  ])('reads %s as no consent', async (_label, body) => {
+    await score(asEvent({ version: '1', body }));
+    expect(scoreCvVersion).toHaveBeenCalledWith('u1', 1, { aiConsent: false });
+  });
+
+  it('answers 400 for consent that is not true or false', async () => {
+    await expect(
+      score(asEvent({ version: '1', body: { aiConsent: 'yes' } }))
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-score-answer' } });
+    expect(scoreCvVersion).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 for a version that is not a number', async () => {
+    await expect(score(asEvent({ version: 'abc' }))).rejects.toMatchObject({ statusCode: 409 });
+    expect(scoreCvVersion).not.toHaveBeenCalled();
+  });
+
+  it('stops at the per-user limit before scoring', async () => {
+    limitConsumerByUser.mockRejectedValue(Object.assign(new Error('Slow'), { statusCode: 429 }));
+    await expect(score(asEvent({ version: '1' }))).rejects.toMatchObject({ statusCode: 429 });
+    expect(scoreCvVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /api/account/cv/versions/[version]/score', () => {
+  it('applies a checked answer behind both limits', async () => {
+    await answer(asEvent({ version: '2', body: { action: 'accept_word', word: 'ETL' } }));
+    expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'cvScoreAnswer');
+    expect(limitConsumerByUser).toHaveBeenCalledWith(expect.anything(), 'u1', 'cvScoreAnswer');
+    expect(answerCvScore).toHaveBeenCalledWith('u1', 2, { action: 'accept_word', word: 'etl' });
+  });
+
+  it.each([
+    ['no body', null],
+    ['an unreadable body', new Error('bad json')],
+    ['an unknown action', { action: 'delete' }]
+  ])('answers 400 for %s', async (_label, body) => {
+    await expect(answer(asEvent({ version: '1', body }))).rejects.toMatchObject({
+      statusCode: 400,
+      data: { reason: 'invalid-score-answer' }
+    });
+    expect(answerCvScore).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 for a version that is not a number', async () => {
+    await expect(
+      answer(asEvent({ version: '0', body: { action: 'keep_role_order' } }))
+    ).rejects.toMatchObject({ statusCode: 409 });
   });
 });

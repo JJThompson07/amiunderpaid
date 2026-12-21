@@ -29,7 +29,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    3. 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._
 3. **Phase 3: Confirm form and free CV score**
    1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors)
-   2. 3b: CV score engine and results screen with reasons and tips (needs 2c)
+   2. 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included)
 4. **Phase 4: Dashboard**
    1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder
    2. 4b: History, metrics, timeline preview, salary update nudges
@@ -155,7 +155,7 @@ From the first screen, users choose between uploading a CV and entering their de
 - **Enter manually** (a clear link right beside the upload, never hidden): opens the same confirm form, empty. It has the same sections: experience (add multiple roles with achievements), skills pills, education, certifications, profile summary, projects or volunteering, and languages.
 - **Equal treatment.** A manual profile gets the same CV score, experience band, routing and access to all three tools as an uploaded one. No feature requires a CV file.
 - **Switch any time.** A manual user can upload a CV later to pre-fill or update their profile, and an upload user can edit everything by hand.
-- **No AI step for manual entry.** Nothing is sent to the AI provider, so the AI consent tickbox only appears on the upload route. The optional pay-data tickbox appears on both routes.
+- **Manual entry is read by the AI like a CV (decided 20 Dec 2026, reversing 3a).** The confirm form only guides the format; the profile is still read for the CV score the same way as an uploaded CV (see the scoring read under Phase 3). So the AI consent tickbox appears on both routes, and so does the optional pay-data tickbox. Profiles saved before this change are asked for consent the first time they're scored.
 
 ### Free CV overview
 
@@ -163,13 +163,14 @@ Every user gets one free, broad overview after their profile is built, whether b
 
 1. **"Here's how we see you."** A short summary, e.g. "Data analyst, Intermediate band, strongest in SQL and reporting." They confirm it or correct it in the form.
 2. **CV score** out of 100, with a few top tips.
-3. **A nudge to the right tool** based on their band: Junior users are pointed to Define Your Path ("see where your skills could take you"), Intermediate users to Climb the Ladder, and Senior and Veteran users to Make Your Case.
+3. **A nudge to the right tool** (added with the tools, not in 3b) based on their band: Junior users are pointed to Define Your Path ("see where your skills could take you"), Intermediate users to Climb the Ladder, and Senior and Veteran users to Make Your Case.
 
 ### CV versions
 
 - Users can keep revising their profile, and each confirmed version is saved so they can compare scores over time.
 - Store structured data only, never files: a few KB per version in Firestore, as numbered versions under the user's consumer profile (never the `users` collection, Platform decision 3). Keep the last 10.
 - Manual edits are free. Only an AI re-read of a new CV file costs 1 credit (at Base depth).
+- Each version keeps the CV score it got, labelled with the version of the scoring rules that made it (see Scores over time under Phase 3).
 
 ### Lessons from the first real CV test (CV 20, 3 Dec 2026)
 
@@ -192,7 +193,7 @@ A dry run on Josh's own CV against the six test adverts surfaced these rules. Th
 **CV score tips**
 
 - Older roles without numbers and roles with no description are the most common gaps: tips should point at the specific role.
-- Project names without links should prompt "add a link so employers can see it".
+- Project names without links should prompt "add a link so employers can see it". Links themselves are always stripped; stripping leaves a `[Link]` marker so the read can record that a project had one (see Phase 3).
 
 We strip personal details with rules, then an AI API reads the anonymised CV into structured data. We keep only that data and delete the file.
 
@@ -222,26 +223,69 @@ We show "Here's what we found. Is this right?" and the user corrects a structure
 
 The user can also skip the upload and fill in the form from scratch.
 
-**Free CV score.** A score out of 100, worked out by our rules from the confirmed CV data. The AI only reads; it never scores.
+**Free CV score.** A score out of 100, worked out by our rules from the confirmed profile. The AI only reads; it never scores. Decided with Josh on 20 Dec 2026; this replaces the earlier draft of these rules.
 
 **Golden rule:** points come off only for things that would genuinely hurt the user with an employer. A style choice (bullets or prose, layout, wording preferences) earns a tip at most, never a penalty.
 
-| Area         | Points | What it measures                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Achievements | 30     | How many roles show quantified wins (numbers, %, £) and clear outcomes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Skills       | 20     | Cohesion with the job type, not a checklist. Each relevant skill is weighted: core skill for their role (SOC list) = 1.0; other relevant skill (desirable for the role or used in neighbouring roles) = 0.75; unrelated = 0. Weighted total equal to the role's number of core skills = meets expectations (about 65%); about 1.5 times that = full marks. Missing core skills never lose points; they get a tip. Evidence: a skill shown in a role or project counts in full (× 1.0); one only listed counts half (× 0.5), matching Climb the Ladder's base evidence weights (without its 1.2 recency bonus). Example: 6 core skills; user has 4 core shown in roles (4 × 1.0 = 4), plus 6 relevant others, 4 shown in roles (4 × 0.75 = 3) and 2 only listed (2 × 0.75 × 0.5 = 0.75), = 7.75, about 85% |
-| Completeness | 20     | The sections expected for their experience band. A missing section prompts a question; "not relevant" = no penalty                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Timeline     | 15     | Unexplained gaps over 6 months, overlapping dates, order                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Readability  | 15     | Easy to read: sentences not overly long, paragraphs short enough to skim, plain wording, consistent formatting. Bullets and prose score equally if clear                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+**The scoring read.** Every profile, uploaded or typed in, is read once more by the AI before it's scored, the same way for both routes:
 
-**Experience band adjustments**
+- It says which of the job's skills each of the user's skills means (by meaning, not exact words: "Excel" is ESCO's "use spreadsheets software"), whether a skill not on the job's list is still related to the job, which skills are shown in a role or project line rather than only listed, which achievement lines show a clear outcome without a number, and which lines have spelling or grammar mistakes (with the suggested fix).
+- It's sent the profile's role and project lines, skills, summary and job titles, never employer names or the user's name, on both routes, whatever was chosen at upload (decided 21 Dec 2026: the score doesn't need them).
+- It runs at Base depth, free, when a profile is saved. Answers are cached per skill and job group, so an unchanged skill always maps the same way and doesn't call the AI again.
+- **Cap:** 20 scored saves per calendar month per user. Past the cap the profile still saves and keeps its last score, with a note saying when re-scoring comes back. No credits are involved.
+- If the AI provider is unavailable, the profile saves straight away and keeps its last score, with a "Try scoring again" button; there's no partial rules-only score (decided 21 Dec 2026).
 
-- **Junior (under 3):** projects, volunteering and education count more; achievements count less
-- **Intermediate and Senior (3 to under 10):** weights as above
-- **Veteran (10+):** achievements count more; education is not scored
-- Length: about one page is fine for Junior, up to two for everyone else; only clearly excessive length loses points
+**Skills checklist (before the score).** When the job has a skills list, the user sees the job's usual skills that aren't on their profile yet and ticks the ones they have. A ticked skill is added to their profile as a listed skill. An unticked one never costs points.
 
-Every point lost comes with a plain reason and a tip to fix it.
+**Areas and weights by experience band** (points out of 100):
+
+| Area         | Junior | Intermediate and Senior | Veteran |
+| ------------ | ------ | ----------------------- | ------- |
+| Achievements | 20     | 30                      | 35      |
+| Completeness | 30     | 20                      | 15      |
+| Skills       | 20     | 20                      | 20      |
+| Timeline     | 15     | 15                      | 15      |
+| Readability  | 15     | 15                      | 15      |
+
+Juniors are judged more on what they've studied and built (education and projects count through Completeness), veterans more on results.
+
+**Achievements.** Roles that show results: numbers, %, £ (found by our rules), or a clear outcome without a number such as "cut waiting times" (flagged by the scoring read). The latest 3 roles carry most of the points; older roles count a little, so an old role without numbers barely matters but still gets a tip. A result with a number scores in full, a clear outcome without one a bit less. A result written among the responsibilities still counts. Tips point at the specific role.
+
+**Skills.** Cohesion with the job, not a checklist, and it only ever adds points:
+
+- Each skill is weighted: core skill for the job (ESCO marks it essential for the role's SOC unit) = 1.0; related skill (the unit's desirable skills, skills from close neighbouring roles at overlap 0.3 or more, or a skill the scoring read judges related though it isn't on the list) = 0.75; unrelated = 0, which adds nothing and takes nothing away.
+- Evidence: a skill shown in a role or project counts in full (× 1.0); one only listed, including a ticked checklist skill, counts half (× 0.5), with a tip to show where it was used.
+- A weighted total equal to the job's number of core skills = meets expectations (about 65%); about 1.5 times that = full marks. Missing core skills never lose points; they get a tip.
+- Example: 6 core skills; user has 4 core shown in roles (4 × 1.0 = 4), plus 6 related others, 4 shown in roles (4 × 0.75 = 3) and 2 only listed (2 × 0.75 × 0.5 = 0.75), = 7.75, about 85%.
+- **No usable skills list** (about 50 of the 412 SOC units) or **no matched job group:** the scoring read spots which skills relate to the job (the job title stands in when there's no group), and they're scored against a typical job's number of core skills (the median across units with lists). There's no checklist, and the result says the skills rating is a general one for now. An unmatched job also gets a tip to pick its job group, which brings back the full list and the checklist.
+- The essential × 2 / recency formula under the core engine is for job matching only.
+- Skill lists that grow from what users claim (a skill joins a job's list once 100 or more people in that job claim it, after review, with privacy wording) are a later change of their own, not 3b.
+
+**Completeness.** The sections an employer expects for the band:
+
+- Everyone: a profile summary, at least one role with a line about it, and skills.
+- Junior: also education, and a project or volunteering.
+- Intermediate and Senior: also education.
+- Veteran: education not expected.
+- Certifications and languages are never required.
+- A missing section asks "Does this apply to you?"; "No, not relevant" loses nothing and is saved with the profile.
+
+**Timeline.**
+
+- An unexplained gap over 6 months loses points, including a gap running up to today. Adding a career break (dates only, no reason) clears it, and the tip says so.
+- A role with no dates loses points as a missing date, with a tip pointing at it; no gaps are guessed around it.
+- Roles not listed newest first lose 3 of the 15 points (decided 21 Dec 2026). The tip says out-of-order experience lowers the score and offers "Sort newest first" or "Keep my order".
+- Overlapping roles never cost points and never count as out of order (e.g. freelancing alongside a full-time job). Two full-time roles overlapping by more than 3 months get a tip: check the dates, or mark one part-time.
+
+**Readability.** Scored on what we store, the same for both routes (the file is deleted and manual entry never had a layout): words per line and per sentence, summary length, plain wording (a word list of filler and jargon), and consistent person and tense across lines. Bullets and prose score equally if clear. Spelling and grammar mistakes cost 1 point each, up to 4 (decided 21 Dec 2026): the scoring read flags them, each one is pointed out with its suggested fix, UK and US spellings both count as right, and names of tools, products, places and qualifications are never flagged. A flag isn't final: the user can answer "This is correct" on any flagged word or line (industry jargon, an acronym, a name the read didn't know), which gives the point back straight away and is saved with the profile so it isn't flagged again; only genuine mistakes cost points (decided 21 Dec 2026). Answering is our rules recounting, not a new read, so it doesn't use a scored save. For this to work the same on both routes, the CV read (2b) must copy role and project lines exactly as written, mistakes included, rather than tidying them; 3b changes the read prompt to say so. Length is judged by total words, and only clearly excessive length loses points; layout and page count aren't scored.
+
+**Project links.** A project the read saw a link for (the `[Link]` marker), or one the user marks "This has a link on my CV" in the form, gets no link tip. Others get "add a link on your CV so employers can see it". A tip only, never points; the URL is never stored.
+
+**Every point lost** comes with a plain reason and a tip to fix it. The top three tips are the ones worth the most points.
+
+**Results screen (3b).** "Here's how we see you" (e.g. "Data analyst, Intermediate band, strongest in SQL and reporting"), then the score, a bar per area, the reasons and the tips. The band-based nudge to a tool is added with the tools.
+
+**Scores over time.** Only the latest version keeps the full breakdown (areas, reasons, tips and the scoring read). When a newer version is scored, the older one keeps just its score number, labelled with the version of the scoring rules, and the rest is deleted. To see an older version in detail, the user loads it and saves it again, which makes it the latest and uses one of the monthly scored saves. Versions saved before 3b show "Not scored" and are never scored on their own (decided 21 Dec 2026). When the rules change, a note says "We've updated how we score" and the latest version is scored again for free, outside the monthly cap.
 
 **Done when:** a user confirms their CV data and sees a score with clear reasons and tips.
 
@@ -251,7 +295,7 @@ The CV interpreter and job match rater are the heart of the logged-in platform. 
 
 ### Step 1: Strip personal details (before any AI call)
 
-- Regex removes emails, phone numbers, postcodes, addresses and links
+- Regex removes emails, phone numbers, postcodes, addresses and links. A removed link leaves a `[Link]` marker (never the URL), so the read can record that a project had a link; the URL is never stored or sent
 - Users choose a display name (username) at sign-up, and the site never asks for their real name. The real name is found in the CV itself: the top-of-CV name line, plus a check on upload ("We found 'Joshua Thompson' at the top of your CV. We'll replace it with your display name") that the user can correct. Before proposing the name, 2a takes off anything after a title separator with spaces around it (`-`, `—`, `|`, so a hyphenated name like Anne-Marie stays whole) and anything after a gap of three or more spaces (raw text from a two-column layout can put a sidebar heading on the name line, e.g. `MEI LIN    CONTACT`), and any post-nominal credentials (e.g. BSc, PGCE, QTS, ACA, MCIOB, RN), so `Daniel Hughes BSc PGCE QTS` proposes "Daniel Hughes" and `Tom Fletcher - Junior Web Developer` proposes "Tom Fletcher": otherwise replacing the name's parts would also wipe those qualifications and job titles from the CV (test pack CVs 5, 7, 8, 10, 11, 16 and 18). That name, and its parts, are then replaced wherever they appear, before the AI step and in everything stored: the AI always sees a fixed token, `[Candidate]`, never the display name (in case a user picked their real name as it), and the results show the display name back. Matching is whole words only, full name first, then its parts, with a guard so a part that's also a common word (Ward, Mark, Black) isn't replaced in "surgical ward" or "CSCS Black Card". Users can add their real name later, only if they want it on PDFs or exports.
 - **Employer names: the user chooses.** On upload, alongside the name check, the user picks one of three:
   - **Keep them:** employer names go to the AI as written (the notice says so).
@@ -274,7 +318,11 @@ Optional tickbox, unticked by default:
 
 > Add my anonymised data to help others check their pay.
 
-Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Nothing a user submits is kept for the shared database unless it's ticked.
+Design rules for the optional tickbox: unticked by default, visually separate from the required one, labelled "Optional", and changeable later in account settings. The same optional tickbox also appears wherever pay details are first saved without a CV upload: the profile in 1b and the manual entry form in 3a. Manual entry also shows the required AI tickbox from 3b, worded for a profile (agreed 21 Dec 2026). Nothing a user submits is kept for the shared database unless it's ticked.
+
+Manual entry's required tickbox:
+
+> I agree to an AI reading my career profile, without my name or employers.
 
 The full privacy policy should still be checked by someone qualified.
 
@@ -288,7 +336,7 @@ The full privacy policy should still be checked by someone qualified.
 
 ### Step 3: Our scoring rules
 
-**Skills match**
+**Skills match** (job matching in Climb the Ladder; the free CV score uses its own skills rule, see Phase 3)
 
 - The role's skills come from ESCO for its SOC code (imported in 2c), marked essential or desirable (ESCO's essential and optional skills)
 - Essential skills count double; desirable count once
@@ -335,7 +383,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 - **Prices.** Base costs what Phase 5 lists. Deeper and Deepest cost more, in whole credits, set from the model test's measured costs and approved by Josh on 16 Dec 2026 (see Phase 5).
 - **The free first CV read** is free at any depth, once per user.
 - **Consistency holds at every depth:** a fixed prompt and a fixed output schema. The rerun bar for each depth (decided 16 Dec 2026): requirement verdicts the same on at least 95% of reruns, and names, employers and dates never changing between reruns. The models tested can't be forced to repeat themselves exactly (no temperature setting), so 2b's confirm step is where any change is caught. Harness result on 22 CVs: Sonnet and Fable 97.7% of verdicts the same, Opus 95.8%. Counting a role's title, employer and dates (qualification wording and skills may vary), only Fable kept them fixed on all 22 CVs: Sonnet once gave CV 20's Nov 2024 end date as Oct 2024, and Opus worded CV 16's summarised "earlier roles" title two ways. Josh decided on 17 Dec 2026 to keep the bar strict and keep all three models: the report shows the ❌, and 2b's confirm step and queried points are where a slipped date is caught.
-- Manual entry sends nothing to the AI, so it has no depth choice.
+- The scoring read (Phase 3) always runs at Base depth, for every profile, and has no depth choice: it only matches skills and spots outcomes, and it's free.
 
 ### Needs Josh's input
 
@@ -408,16 +456,16 @@ One credit system covers all three tools. No lifetime plan for now. Credits are 
 
 Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI step, at prices set after the model test (see AI depth).
 
-| What                                                                              | Credits (Base depth)                                                                         |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Free CV overview: first AI read (upload), "we see you as" summary, first CV score | First AI read free, once, at any depth; manual entry and score updates are always free       |
-| AI re-read of an updated CV                                                       | 1                                                                                            |
-| Manual edits and saved CV versions                                                | Free                                                                                         |
-| Define Your Path                                                                  | 1                                                                                            |
-| Climb the Ladder: match against a job title                                       | 1                                                                                            |
-| Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                            |
-| Make Your Case                                                                    | 10                                                                                           |
-| First-job-hunt offer (Junior band, once per user)                                 | Free, once, at any depth: their first Climb the Ladder job advert match (normally 3 credits) |
+| What                                                                              | Credits (Base depth)                                                                                                                |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Free CV overview: first AI read (upload), "we see you as" summary, first CV score | First AI read free, once, at any depth; manual entry and score updates are always free (up to 20 scored saves a month, see Phase 3) |
+| AI re-read of an updated CV                                                       | 1                                                                                                                                   |
+| Manual edits and saved CV versions                                                | Free                                                                                                                                |
+| Define Your Path                                                                  | 1                                                                                                                                   |
+| Climb the Ladder: match against a job title                                       | 1                                                                                                                                   |
+| Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                                                                   |
+| Make Your Case                                                                    | 10                                                                                                                                  |
+| First-job-hunt offer (Junior band, once per user)                                 | Free, once, at any depth: their first Climb the Ladder job advert match (normally 3 credits)                                        |
 
 **Deeper and Deepest prices** (decided 16 Dec 2026):
 

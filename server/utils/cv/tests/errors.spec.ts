@@ -27,7 +27,12 @@ describe('cvError', () => {
     // cv-confirm-form
     ['invalid-cv-profile', 400],
     ['cv-profile-too-large', 400],
-    ['invalid-soc-code', 400]
+    ['invalid-soc-code', 400],
+    // cv-score
+    ['score-in-progress', 409],
+    ['score-not-available', 409],
+    ['score-cap-reached', 429],
+    ['invalid-score-answer', 400]
   ] as const)('sends %s as HTTP %i with the reason for the page', (reason, status) => {
     const error = cvError(reason) as CvHttpError;
     expect(error.statusCode).toBe(status);
@@ -40,7 +45,9 @@ describe('cvError', () => {
       expect(statusMessage).toBeTruthy();
       expect(statusMessage).not.toMatch(/anthropic|claude|sonnet|opus|fable/i);
       // nor the collections behind the profile checks
-      expect(statusMessage).not.toMatch(/uk_job_groups|uk_soc_skills|esco|firestore/i);
+      expect(statusMessage).not.toMatch(
+        /uk_job_groups|uk_soc_skills|cv_skill_match_cache|esco|firestore|redis/i
+      );
     }
   });
 });

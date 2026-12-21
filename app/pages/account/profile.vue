@@ -27,6 +27,7 @@
         :fallback-soc-code="profile?.socCode ?? null"
         :fallback-group="profile?.matchedRole ?? null"
         :latest-version="latestVersion?.version ?? null"
+        :needs-consent="!(scoreMeta?.aiConsentGiven ?? false)"
         :eyebrow="start.eyebrow"
         :heading="start.heading"
         :intro="start.intro"
@@ -91,7 +92,7 @@ const route = useRoute();
 const { showToast } = useSystemToast();
 const { errorMessage, loadProfile, profile } = useConsumerAccount();
 const { cvs, loadCvs } = useSavedCvs();
-const { latestVersion, loadVersions } = useConfirmedCvProfile();
+const { latestVersion, loadVersions, scoreMeta } = useConfirmedCvProfile();
 
 type Start = {
   key: number;
@@ -199,8 +200,10 @@ const loadFromCv = (): void => {
   );
 };
 
-const onSaved = (version: CvVersion): void => {
+// every save is scored (or says why not): the score page shows the result
+const onSaved = async (version: CvVersion): Promise<void> => {
   source.value = { type: version.source, cvId: version.sourceCvId };
+  await navigateTo('/account/score');
 };
 
 onMounted(async () => {

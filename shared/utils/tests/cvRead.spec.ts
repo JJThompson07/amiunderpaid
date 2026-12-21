@@ -1,6 +1,6 @@
 // cspell:ignore CIPD
 import { describe, expect, it } from 'vitest';
-import { AI_DEPTHS, CV_SCHEMA, isAiDepth, parseCvReadData } from '../cvRead';
+import { AI_DEPTHS, CV_SCHEMA, isAiDepth, parseCvReadData, parseStoredCvReadData } from '../cvRead';
 import type { CvReadData } from '../cvRead';
 
 const valid = (): CvReadData => ({
@@ -44,7 +44,8 @@ const valid = (): CvReadData => ({
       title: 'Food bank',
       description: null,
       start: '2019',
-      end: '2020'
+      end: '2020',
+      hasLink: true
     }
   ],
   languages: [{ language: 'Welsh', level: null }]
@@ -160,8 +161,38 @@ describe('parseCvReadData', () => {
     ],
     ['an unknown project kind', (data): unknown => (first(data, 'projects').kind = 'hobby')],
     ['a project title that is null', (data): unknown => (first(data, 'projects').title = null)],
+    ['a project with no hasLink', (data): unknown => delete first(data, 'projects').hasLink],
+    ['hasLink as a string', (data): unknown => (first(data, 'projects').hasLink = 'yes')],
     ['a language level that is a number', (data): unknown => (first(data, 'languages').level = 5)]
   ])('rejects %s', (_label, edit) => {
     expect(parseCvReadData(edited(edit))).toBeNull();
+  });
+});
+
+describe('parseStoredCvReadData', () => {
+  it('takes a project with no hasLink, saved before 3b, as having no link', () => {
+    const stored = edited((data) => delete first(data, 'projects').hasLink);
+    expect(parseStoredCvReadData(stored)).toEqual({
+      ...valid(),
+      projects: [{ ...valid().projects[0], hasLink: false }]
+    });
+  });
+
+  it('keeps a stored hasLink and checks the rest as strictly as a fresh read', () => {
+    expect(parseStoredCvReadData(valid())).toEqual(valid());
+    expect(
+      parseStoredCvReadData(edited((data) => (first(data, 'projects').kind = 'x')))
+    ).toBeNull();
+    expect(
+      parseStoredCvReadData(edited((data) => (first(data, 'projects').hasLink = 'yes')))
+    ).toBeNull();
+    expect(parseStoredCvReadData(edited((data) => (data.projects = ['Food bank'])))).toBeNull();
+    expect(parseStoredCvReadData(edited((data) => delete data.projects))).toBeNull();
+  });
+
+  it('rejects anything that is not an object', () => {
+    expect(parseStoredCvReadData(null)).toBeNull();
+    expect(parseStoredCvReadData([])).toBeNull();
+    expect(parseStoredCvReadData('{}')).toBeNull();
   });
 });

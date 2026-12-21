@@ -40,6 +40,8 @@ export type FormProject = {
   description: string;
   start: string;
   end: string;
+  /** The CV shows a link for it (openspec cv-score): the AI can't see links, so the user says. */
+  hasLink: boolean;
 };
 
 export type FormProfile = {
@@ -93,7 +95,8 @@ export const blankProject = (): FormProject => ({
   title: '',
   description: '',
   start: '',
-  end: ''
+  end: '',
+  hasLink: false
 });
 
 export const formFromProfile = (profile: ConfirmedCvProfile): FormProfile => ({
@@ -136,7 +139,8 @@ export const formFromProfile = (profile: ConfirmedCvProfile): FormProfile => ({
     title: entry.title,
     description: text(entry.description),
     start: text(entry.start),
-    end: text(entry.end)
+    end: text(entry.end),
+    hasLink: entry.hasLink
   })),
   languages: profile.languages.map((entry) => ({ label: entry.language, secondary: entry.level }))
 });
@@ -192,7 +196,8 @@ export const profileFromForm = (form: FormProfile): ConfirmedCvProfile => ({
       title: entry.title.trim(),
       description: orNull(entry.description),
       start: orNull(entry.start.toLowerCase()),
-      end: orNull(entry.end.toLowerCase())
+      end: orNull(entry.end.toLowerCase()),
+      hasLink: entry.hasLink
     })),
   languages: form.languages.map((item) => ({
     language: item.label,

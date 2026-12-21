@@ -294,6 +294,30 @@ describe('Firestore Security Rules', () => {
       }
     });
 
+    it('denies everyone every operation on the CV score skill-match cache', async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection('cv_skill_match_cache')
+          .doc('abc')
+          .set({ escoVersion: 'v1.2.1', matchedSkillId: null, relatedToJob: true });
+      });
+      const contexts = [
+        testEnv.unauthenticatedContext(),
+        testEnv.authenticatedContext('alice', { email_verified: true }),
+        testEnv.authenticatedContext('bob'),
+        testEnv.authenticatedContext('admin', { admin: true })
+      ];
+      for (const ctx of contexts) {
+        const cache = ctx.firestore().collection('cv_skill_match_cache');
+        await assertFails(cache.doc('abc').get());
+        await assertFails(cache.get());
+        await assertFails(cache.doc('new').set({ matchedSkillId: 'x' }));
+        await assertFails(cache.doc('abc').update({ relatedToJob: false }));
+        await assertFails(cache.doc('abc').delete());
+      }
+    });
+
     it("denies a developer their own bonus calls and the admin's adjustment log", async () => {
       await testEnv.withSecurityRulesDisabled(async (context) => {
         const db = context.firestore();

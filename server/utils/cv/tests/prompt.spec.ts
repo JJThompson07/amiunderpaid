@@ -46,6 +46,15 @@ describe('buildCvPrompt', () => {
     expect(buildCvPrompt()).toContain(`- Today is ${formatPromptToday()}.`);
   });
 
+  it('asks for lines copied as written and a link flag on projects (openspec cv-score)', () => {
+    const prompt = buildCvPrompt('March 2027');
+    expect(prompt).toContain(
+      'Copy every responsibility and achievement line exactly as written, spelling and grammar mistakes included.'
+    );
+    expect(prompt).toContain("A project's description is copied exactly as written");
+    expect(prompt).toContain('hasLink is true when "[Link]" appears in a project entry');
+  });
+
   it('is the prompt the model harness tested', () => {
     expect(buildCvPrompt(TODAY)).toBe(CV_PROMPT);
     expect(CV_PROMPT).toContain('- Today is December 2026.');

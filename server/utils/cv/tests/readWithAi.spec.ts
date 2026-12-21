@@ -48,7 +48,16 @@ const CV: CvReadData = {
   skills: ['Scheduling'],
   education: [],
   certifications: [],
-  projects: [],
+  projects: [
+    {
+      kind: 'project',
+      title: 'Rota app',
+      description: 'Built a rota planner [Link]',
+      start: null,
+      end: null,
+      hasLink: true
+    }
+  ],
   languages: []
 };
 const input = {
@@ -134,6 +143,7 @@ describe('readCvWithAi: the answer', () => {
     expect(cv.roles[0]!.employer).toBe('Thamesford Manufacturing Ltd');
     expect(cv.summary).toBe('Led shifts at Thamesford Manufacturing Ltd.');
     expect(cv.roles[0]!.responsibilities).toEqual(['Ran Thamesford Manufacturing Ltd night shift']);
+    expect(cv.projects[0]!.hasLink).toBe(true);
   });
 
   it.each([
@@ -142,7 +152,11 @@ describe('readCvWithAi: the answer', () => {
     ['no stop reason', answer(JSON.stringify(CV), null as never)],
     ['no text block', { stop_reason: 'end_turn', content: [] }],
     ['text that is not JSON', answer('Here is the CV: {')],
-    ['JSON missing a section', answer(JSON.stringify({ ...CV, skills: undefined }))]
+    ['JSON missing a section', answer(JSON.stringify({ ...CV, skills: undefined }))],
+    [
+      'a project with no hasLink',
+      answer(JSON.stringify({ ...CV, projects: [{ ...CV.projects[0], hasLink: undefined }] }))
+    ]
   ])('rejects %s as ai-output-invalid, with no guess at the CV', async (_label, response) => {
     mockCreate.mockResolvedValueOnce(response);
     await expect(readCvWithAi(input)).rejects.toMatchObject({

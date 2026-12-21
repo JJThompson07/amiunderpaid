@@ -1,0 +1,156 @@
+// What the CV score page (openspec cv-score) shows, worked out from the versions and the score
+// state the list returns: which score to show, which banner, whether the checklist comes first,
+// the text of each reason, the three best fixes and the history. Pure, so the page stays markup.
+import type { CvScoreMeta, CvVersion } from '~~/shared/utils/cvConfirm';
+import { fullCvScore } from '~~/shared/utils/cvScore';
+import type {
+  CvScoreArea,
+  CvScoreAreaId,
+  CvScoreReason,
+  CvScoreResult
+} from '~~/shared/utils/cvScore';
+
+/** vue-i18n's `t`, with named values and an optional plural count. */
+export type Translate = (
+  key: string,
+  named?: Record<string, string | number>,
+  plural?: number
+) => string;
+
+const REASONS = 'account.cv-score.reasons';
+
+export type ScorePageBanner = 'cap' | 'down' | 'rules' | null;
+
+export type ScorePageView = {
+  latest: CvVersion | null;
+  /** The version whose full breakdown is shown: the latest, else the last one scored in full. */
+  shown: CvVersion | null;
+  score: CvScoreResult | null;
+  banner: ScorePageBanner;
+  /** The latest version waits for the user's consent (saved before 3b). */
+  needsConsent: boolean;
+  /** The checklist comes before the results. */
+  showChecklist: boolean;
+  /** In-place answers apply: the shown score is the latest version's. */
+  answerable: boolean;
+};
+
+/** Which score, banner and step the page shows. */
+export const scorePageView = (
+  versions: readonly CvVersion[],
+  meta: CvScoreMeta | null
+): ScorePageView => {
+  const latest = versions[0] ?? null;
+  const shown = versions.find((version) => fullCvScore(version.score)) ?? null;
+  const score = fullCvScore(shown?.score);
+  const answerable = !!latest && shown === latest && latest.scoreStatus === 'scored';
+  const status = latest?.scoreStatus ?? null;
+  const banner: ScorePageBanner =
+    status === 'cap_reached'
+      ? 'cap'
+      : status === 'ai_unavailable'
+        ? 'down'
+        : meta?.rulesUpdated && answerable
+          ? 'rules'
+          : null;
+  return {
+    latest,
+    shown,
+    score,
+    banner,
+    needsConsent: status === 'consent_required',
+    showChecklist:
+      answerable && score?.checklistCompleted === false && !!meta?.checklistCandidates.length,
+    answerable
+  };
+};
+
+/** The job the profile is scored as: the current line of work's matched group, if it has one. */
+export const scoredJob = (version: CvVersion): string | null => {
+  const soc = version.experience.currentSoc;
+  return (
+    version.profile.roles.find((role) => soc && role.socCode === soc && role.matchedRole)
+      ?.matchedRole ?? null
+  );
+};
+
+/** A reason's text and tip, from its code and the facts it carries. */
+export const reasonMessages = (
+  reason: CvScoreReason,
+  t: Translate
+): { text: string; tip: string } => {
+  const params = { ...reason.params };
+  const base = `${REASONS}.${reason.code}`;
+  switch (reason.code) {
+    case 'readability_spelling':
+    case 'readability_grammar':
+      params.where = String(params.item || '') || t(`account.cv-score.where.${params.where}`);
+      break;
+    case 'skills_below_expectations':
+      if (!params.skills) {
+        return { text: t(`${base}.text`, params), tip: t(`${base}.tip-general`, params) };
+      }
+      break;
+    case 'skills_listed_only':
+    case 'readability_long_sentences':
+      return {
+        text: t(`${base}.text`, params, Number(params.count)),
+        tip: t(`${base}.tip`, params)
+      };
+  }
+  return { text: t(`${base}.text`, params), tip: t(`${base}.tip`, params) };
+};
+
+export type ScoreFix = { reason: CvScoreReason; area: CvScoreAreaId };
+
+/** "Your three best fixes", in the order the score ranked them. */
+export const bestFixes = (score: CvScoreResult): ScoreFix[] => {
+  const byId = new Map(
+    score.areas.flatMap((area) =>
+      area.reasons.map((reason) => [reason.id, { reason, area: area.id }])
+    )
+  );
+  return score.topFixes.flatMap((id) => byId.get(id) ?? []);
+};
+
+/** Points the best fixes could add. */
+export const fixPoints = (fixes: readonly ScoreFix[]): number =>
+  fixes.reduce((total, fix) => total + fix.reason.pointsLost, 0);
+
+/** An area's reasons, points first, then the tips that cost nothing. */
+export const areaReasons = (area: CvScoreArea): CvScoreReason[] =>
+  [...area.reasons].sort((a, b) => b.pointsLost - a.pointsLost);
+
+export type HistoryRow = {
+  version: number;
+  createdAt: string;
+  total: number | null;
+  rulesVersion: number | null;
+  /** Why there's no number: saved before scoring, waiting for next month, or not scored yet. */
+  state: 'scored' | 'before-scoring' | 'next-month' | 'not-scored-yet' | 'not-scored';
+  current: boolean;
+};
+
+/** "Your scores over time": the number only, newest first. */
+export const scoreHistory = (versions: readonly CvVersion[]): HistoryRow[] =>
+  versions.map((version, index) => ({
+    version: version.version,
+    createdAt: version.createdAt,
+    total: version.score?.total ?? null,
+    rulesVersion: version.score?.rulesVersion ?? null,
+    state: version.score
+      ? 'scored'
+      : version.scoreStatus === null
+        ? 'before-scoring'
+        : index > 0
+          ? // only the latest version is ever scored: an older one stays unscored
+            'not-scored'
+          : version.scoreStatus === 'cap_reached'
+            ? 'next-month'
+            : 'not-scored-yet',
+    current: index === 0 && !!version.score
+  }));
+
+/** The score ring's arc: the share of the circle left unfilled, as a dash offset. */
+export const ringOffset = (total: number, circumference: number): number =>
+  Number((circumference * (1 - Math.min(100, Math.max(0, total)) / 100)).toFixed(1));

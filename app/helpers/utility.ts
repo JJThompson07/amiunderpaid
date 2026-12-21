@@ -136,11 +136,22 @@ export const buildConsumerSalaryRoute = ({
 
 /**
  * A stored ISO time as a short date in the page's locale (`18 Dec 2026`, `Dec 18, 2026`), for the
- * saved CV lists (openspec saved-cvs). Empty for a missing or unreadable time.
+ * saved CV lists (openspec saved-cvs). Empty for a missing or unreadable time. Pass `timeZone: 'UTC'`
+ * for a date that is a UTC boundary, like the CV score's monthly reset, so it never shows the day
+ * before west of UTC.
  */
-export const formatShortDate = (iso: string, locale: string): string => {
+export const formatShortDate = (
+  iso: string,
+  locale: string,
+  { timeZone }: { timeZone?: string } = {}
+): string => {
   const date = new Date(iso);
   return iso && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+    ? date.toLocaleDateString(locale, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        ...(timeZone ? { timeZone } : {})
+      })
     : '';
 };

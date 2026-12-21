@@ -318,6 +318,18 @@
                     })
                   }}
                 </p>
+                <!-- the CV score (openspec cv-score): the last number, or why there's none yet -->
+                <p
+                  class="mt-1 text-sm font-bold text-primary-700"
+                  data-testid="career-profile-score">
+                  {{
+                    lastScore
+                      ? $t('account.consumer.home.career-score', { score: lastScore.total })
+                      : latestVersion.scoreStatus === 'consent_required'
+                        ? $t('account.consumer.home.career-score-consent')
+                        : $t('account.consumer.home.career-score-pending')
+                  }}
+                </p>
               </template>
               <p v-else-if="versionsLoaded" class="mt-1 text-sm text-slate-500">
                 {{ $t('account.consumer.home.career-empty') }}
@@ -325,14 +337,21 @@
             </div>
           </div>
           <div v-if="versionsLoaded && !versionsError" class="flex flex-wrap gap-2">
-            <NuxtLink
-              v-if="latestVersion"
-              to="/account/profile"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
-              data-testid="career-profile-open">
-              {{ $t('account.consumer.home.career-open') }}
-              <ChevronRightIcon class="w-4 h-4" />
-            </NuxtLink>
+            <template v-if="latestVersion">
+              <NuxtLink
+                to="/account/score"
+                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+                data-testid="career-profile-score-link">
+                {{ $t('account.consumer.home.career-score-link') }}
+                <ChevronRightIcon class="w-4 h-4" />
+              </NuxtLink>
+              <NuxtLink
+                to="/account/profile"
+                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white border rounded-lg text-primary-700 border-primary-200 hover:bg-primary-50"
+                data-testid="career-profile-open">
+                {{ $t('account.consumer.home.career-open') }}
+              </NuxtLink>
+            </template>
             <template v-else>
               <NuxtLink
                 to="/account/cv"
@@ -413,7 +432,9 @@ useSeoMeta({ title: () => t('account.consumer.meta.account'), robots: 'noindex, 
 const user = useCurrentUser();
 const { errorMessage, loadProfile, profile, signOut } = useConsumerAccount();
 const { cvs, isAtLimit, loaded: cvsLoaded, loadCvs } = useSavedCvs();
-const { latestVersion, loadVersions } = useConfirmedCvProfile();
+const { latestVersion, loadVersions, versions } = useConfirmedCvProfile();
+// the newest version with a score: the latest, or the one before it while the latest waits
+const lastScore = computed(() => versions.value.find((version) => version.score)?.score ?? null);
 const versionsLoaded = ref(false);
 const versionsError = ref(false);
 const cvsError = ref(false);

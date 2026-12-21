@@ -2,6 +2,8 @@ import { expect } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { Document, Packer, Paragraph } from 'docx';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
+import { createScoreServer, unscored } from './cvScoreMock';
+import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
 
 // Shared mocks for the CV e2e specs (cv-upload.spec.ts, saved-cvs.spec.ts): a signed-in consumer,
 // with Firebase Auth's REST endpoints, Firestore, Algolia and every /api/account/** call mocked,
@@ -53,6 +55,8 @@ export const PROFILE = {
   payDataConsentAt: null as string | null,
   freeCvReadUsedAt: null as string | null,
   freeCvReadDepth: null as string | null,
+  aiProfileConsentAt: null as string | null,
+  scoreUsage: null as { month: string; count: number } | null,
   createdAt: '2026-12-15T10:00:00.000Z',
   updatedAt: '2026-12-15T10:00:00.000Z'
 };
@@ -61,7 +65,8 @@ export const PROFILE = {
 export const STRIPPED = [
   'Elizabeth Ward ACA',
   'Finance Director',
-  'Reading',
+  // a link the server removed (openspec cv-score): the AI sees only that there was one
+  'Reading · [Link]',
   '',
   'Experience',
   'Finance Director - Thamesford Manufacturing Ltd (turnover £45m) - 2018 to present',
@@ -77,7 +82,7 @@ export const PREVIEW = {
 };
 
 export const ANONYMISED =
-  '[Candidate] ACA\nFinance Director - Employer 1 (turnover £45m)\n\nFinancial Controller - Employer 1';
+  '[Candidate] ACA\nReading · [Link]\nFinance Director - Employer 1 (turnover £45m)\n\nFinancial Controller - Employer 1';
 
 export const cvFile = async (): Promise<{ name: string; mimeType: string; buffer: Buffer }> => ({
   name: 'elizabeth-ward-cv.docx',
@@ -146,7 +151,7 @@ export const savedCv = (
 };
 
 /** A saved career profile version, as `GET /api/account/cv/versions` lists it. */
-export type MockVersion = {
+export type MockVersion = MockScoreFields & {
   version: number;
   source: 'cv_read' | 'manual';
   sourceCvId: string | null;
@@ -183,6 +188,7 @@ export const savedVersion = (
   }),
   skillsFallback: false,
   createdAt: new Date(Date.UTC(2026, 11, 1, 10, version)).toISOString(),
+  ...unscored(),
   ...extra
 });
 
@@ -205,6 +211,8 @@ type CvMocks = {
   skillsUnavailable?: boolean;
   /** What the title lookup (`/api/engine/match-title`) finds, by lower-case title. */
   titleMatches?: Record<string, { id_code: string; group_name: string }[]>;
+  /** The CV score server's state and behaviour (openspec cv-score). */
+  score?: ScoreMockOptions;
 };
 
 export const SKILL_SUGGESTIONS = ['Financial modelling', 'IFRS reporting', 'Cash flow forecasting'];
@@ -228,13 +236,15 @@ export const mockAll = async (
     versions = [],
     factors = {},
     skillsUnavailable = false,
-    titleMatches = {}
+    titleMatches = {},
+    score = {}
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
     saved: cvs.map((cv) => ({ ...cv })),
-    versions: versions.map((version) => ({ ...version }))
+    versions: versions.map((version) => structuredClone(version))
   });
+  const scorer = createScoreServer(calls.versions as never, score);
   const store = calls.saved;
   let nextId = 1;
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
@@ -371,15 +381,30 @@ export const mockAll = async (
       return route.fulfill({ status: 201, json: { cv: created } });
     }
     // the career profile (openspec cv-confirm-form), worked out the way the server does
+    const scorePath = /^\/api\/account\/cv\/versions\/(\d+)\/score$/.exec(path);
+    if (scorePath) {
+      return scorer.handle(route, method, Number(scorePath[1]), body);
+    }
     if (path === '/api/account/cv/versions') {
       if (method === 'GET') {
-        return route.fulfill({ json: { versions: calls.versions } });
+        // a latest version saved before scoring asks for consent, as the server shows it
+        const consent = scorer.meta().aiConsentGiven;
+        const listed = calls.versions.map((version, index) =>
+          index === 0 && version.scoreStatus === null
+            ? { ...version, scoreStatus: consent ? 'ai_unavailable' : 'consent_required' }
+            : version
+        );
+        return route.fulfill({ json: { versions: listed, ...scorer.meta() } });
       }
       const request = body as {
         source: MockVersion['source'];
         sourceCvId: string | null;
         profile: MockVersion['profile'];
+        aiConsent?: boolean;
       };
+      if (!scorer.readyToSave(request)) {
+        return fail(route, 400, 'ai-consent-required');
+      }
       // the server refuses a source CV that's no longer saved
       if (request.sourceCvId !== null && !store.some((cv) => cv.id === request.sourceCvId)) {
         return fail(route, 404, 'cv-not-found');
@@ -393,13 +418,19 @@ export const mockAll = async (
           sourceCvId: request.sourceCvId,
           sourceCvName: store.find((cv) => cv.id === request.sourceCvId)?.name ?? null,
           skillsFallback: skillsUnavailable,
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
+          // the user's answers carry on to the next version
+          answers: structuredClone(calls.versions[0]?.answers ?? unscored().answers)
         },
         skillsUnavailable ? {} : factors
       );
       calls.versions.unshift(created);
       calls.versions.splice(10);
-      return route.fulfill({ status: 201, json: { version: created, versions: calls.versions } });
+      scorer.scoreNew(created as never);
+      return route.fulfill({
+        status: 201,
+        json: { version: created, versions: calls.versions, ...scorer.meta() }
+      });
     }
     if (path === '/api/account/skills/suggest') {
       const soc = new URL(request.url()).searchParams.get('soc');
@@ -482,6 +513,12 @@ export const reachPreview = async (page: Page): Promise<void> => {
   await page.getByTestId('cv-employer-remove_for_me').check();
   await page.getByTestId('cv-confirm').click();
   await expect(page.getByTestId('cv-anonymised-text')).toBeVisible();
+};
+
+/** Save the career profile and land on the CV score, where every save goes (openspec cv-score). */
+export const saveProfile = async (page: Page): Promise<void> => {
+  await page.getByTestId('cv-profile-save').click();
+  await expect(page).toHaveURL(/\/account\/score$/);
 };
 
 /** On to the saved step, keeping the suggested name. */

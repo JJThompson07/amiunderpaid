@@ -194,6 +194,8 @@ describe('isConsumerProfileComplete', () => {
     payDataConsentAt: null,
     freeCvReadUsedAt: null,
     freeCvReadDepth: null,
+    aiProfileConsentAt: null,
+    scoreUsage: null,
     createdAt: '2026-12-14T10:00:00.000Z',
     updatedAt: '2026-12-14T10:00:00.000Z'
   };

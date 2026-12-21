@@ -145,6 +145,22 @@ describe('formatShortDate', () => {
     expect(formatShortDate('2026-12-18T10:00:00.000Z', 'en-US')).toBe('Dec 18, 2026');
   });
 
+  it('keeps a UTC boundary on its own day west of UTC', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const reset = '2027-01-01T00:00:00.000Z';
+      expect(formatShortDate(reset, 'en-GB')).toBe('31 Dec 2026');
+      expect(formatShortDate(reset, 'en-GB', { timeZone: 'UTC' })).toBe('1 Jan 2027');
+    } finally {
+      if (tz === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = tz;
+      }
+    }
+  });
+
   it('is empty for a missing or unreadable time', () => {
     expect(formatShortDate('', 'en-GB')).toBe('');
     expect(formatShortDate('not a date', 'en-GB')).toBe('');

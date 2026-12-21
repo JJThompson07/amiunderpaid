@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CV_PAGE_BREAK, restoreEmployerPlaceholders } from '../../../../shared/utils/cvUpload';
 import { applyEmployerChoice, detectEmployers } from '../employers';
+import { stripContactDetails } from '../stripPersonalDetails';
 
 const PACK = readFileSync(
   join(process.cwd(), 'docs/user-login-feature/cv-model-test-pack.md'),
@@ -72,6 +73,16 @@ describe('detectEmployers on the test pack', () => {
   it('misses prose-only roles, as the option warns (CVs 9 and 17)', () => {
     expect(detectEmployers(cv(9)).employers).toEqual([]);
     expect(detectEmployers(cv(17)).employers).toEqual([]);
+  });
+
+  it('never takes a removed link marker as an employer (openspec cv-score)', () => {
+    for (const number of [2, 5, 15, 18]) {
+      const stripped = stripContactDetails(cv(number));
+      expect(stripped).toContain('[Link]');
+      expect(detectEmployers(stripped).employers).not.toContain('[Link]');
+      expect(detectEmployers(stripped).employers).toEqual(detectEmployers(cv(number)).employers);
+    }
+    expect(detectEmployers('Developer\n[Link] | Jan 2020 - Present').employers).toEqual([]);
   });
 
   it('never takes self-employment, a career break or education as an employer', () => {

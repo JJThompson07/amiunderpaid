@@ -83,6 +83,8 @@ test('upload, correct the name, remove employers for me, see the anonymised text
   const preview = page.getByTestId('cv-preview');
   await expect(preview.getByTestId('cv-anonymised-text')).toContainText('[Candidate] ACA');
   await expect(preview.getByTestId('cv-anonymised-text')).toContainText('Employer 1');
+  // removed links stay marked, so the AI knows a project had one
+  await expect(preview.getByTestId('cv-anonymised-text')).toContainText('Reading · [Link]');
   await expect(preview.getByTestId('cv-placeholders')).toContainText(
     'Employer 1: Thamesford Manufacturing Ltd'
   );
@@ -357,9 +359,14 @@ test('the privacy policy explains saved CVs and names Anthropic for the AI read'
   // the confirmed career profile (openspec cv-confirm-form)
   await expect(consumers).toContainText('If you confirm your career profile');
   await expect(consumers).toContainText('we keep your last 10');
+  await expect(consumers).not.toContainText('sends nothing to Anthropic');
+  // the CV score (openspec cv-score): what the scoring read sends, and what we keep
   await expect(consumers).toContainText(
-    'entering your profile yourself sends nothing to Anthropic'
+    'we send your profile to Anthropic without your name or employer names'
   );
+  await expect(consumers).toContainText('the AI never scores you');
+  await expect(consumers).toContainText('only the number for older versions');
+  await expect(page.locator('body')).toContainText('reads your career profile');
   await expect(consumers).toContainText('every saved version of your career profile');
   await expect(page.locator('body')).toContainText('Anthropic:');
   await expect(page.locator('body')).not.toContainText(/OpenAI|Gemini|Mistral/);
