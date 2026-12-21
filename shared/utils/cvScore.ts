@@ -685,7 +685,8 @@ const mixed = (a: number, b: number): boolean => {
   return all >= MIXED_MIN_LINES && Math.min(a, b) / all >= MIXED_MINORITY_SHARE;
 };
 
-const FIRST_PERSON = /\bI\b|\b(?:my|me)\b/i;
+// "I" only as a capital, so "i.e." and "Phase i" are not first person
+const FIRST_PERSON = /\bI\b|\b(?:[Mm]y|[Mm]e|MY|ME)\b/;
 const PAST_TENSE = /^[a-z]{3,}ed$/;
 const ING_FORM = /^[a-z]{3,}ing$/;
 

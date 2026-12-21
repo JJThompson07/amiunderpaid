@@ -749,6 +749,24 @@ describe('Readability', () => {
     expect(reason(result, 'readability_mixed_tense')!.pointsLost).toBe(1);
   });
 
+  it('never reads "i.e." or "Phase i" as first person', () => {
+    const result = score({
+      profile: profile({
+        roles: [
+          role({
+            responsibilities: [
+              'Ran tests, i.e. regression',
+              'Led Phase i rollout',
+              'Managed the rota',
+              'Led audits'
+            ]
+          })
+        ]
+      })
+    });
+    expect(reason(result, 'readability_mixed_person')).toBeUndefined();
+  });
+
   it('gives a link tip, never points, for a project without a link', () => {
     const result = score({
       profile: profile({
