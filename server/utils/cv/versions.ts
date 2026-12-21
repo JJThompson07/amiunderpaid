@@ -22,6 +22,7 @@ import type {
   CollectionReference,
   DocumentReference,
   Firestore,
+  QuerySnapshot,
   Transaction
 } from 'firebase-admin/firestore';
 import {
@@ -418,11 +419,13 @@ const responseOf = async (
   db: Firestore,
   uid: string,
   now: Date,
-  rulesUpdated = false
+  rulesUpdated = false,
+  // the versions already read, when nothing has written them since
+  versionsRead?: QuerySnapshot
 ): Promise<CvVersionListResponse> => {
   const [account, snapshot] = await Promise.all([
     accountRef(db, uid).get(),
-    versionsRef(db, uid).get()
+    versionsRead ?? versionsRef(db, uid).get()
   ]);
   const state = accountStateOf(account.data());
   const entries = entriesOf(snapshot.docs);
@@ -445,7 +448,7 @@ export const listCvVersions = async (
     full !== null && full.rulesVersion < CV_SCORE_RULES_VERSION
       ? await rescoreForRules(db, uid, at)
       : false;
-  return responseOf(db, uid, at, rulesUpdated);
+  return responseOf(db, uid, at, rulesUpdated, rulesUpdated ? undefined : snapshot);
 };
 
 /**

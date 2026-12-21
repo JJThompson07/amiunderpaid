@@ -50,8 +50,9 @@ type Docs = Map<string, Data>;
 
 const fakeDb = (
   docs: Docs = new Map()
-): { db: Firestore; docs: Docs; transactionReads: string[] } => {
+): { db: Firestore; docs: Docs; transactionReads: string[]; collectionReads: string[] } => {
   const transactionReads: string[] = [];
+  const collectionReads: string[] = [];
   const docRef = (path: string): Data => ({
     id: path.split('/').at(-1),
     path,
@@ -78,7 +79,10 @@ const fakeDb = (
     path,
     isCollection: true,
     doc: (id: string) => docRef(`${path}/${id}`),
-    get: async () => ({ docs: childrenOf(path).map(snapshotOf) })
+    get: async () => {
+      collectionReads.push(path);
+      return { docs: childrenOf(path).map(snapshotOf) };
+    }
   });
   const db = {
     collection: (name: string) => collectionRef(name),
@@ -118,7 +122,7 @@ const fakeDb = (
       return result;
     }
   } as unknown as Firestore;
-  return { db, docs, transactionReads };
+  return { db, docs, transactionReads, collectionReads };
 };
 
 const NOW = Date.UTC(2026, 11, 20, 9);
@@ -553,6 +557,12 @@ describe('listCvVersions', () => {
     const { versions } = await listCvVersions('u1', { db });
     expect(versions.map((item) => item.version)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
     expect(versions[0]!.profile.roles[0]!.matchedRole).toBe(GROUPS['2134']);
+  });
+
+  it('reads the versions once when the rules have not changed', async () => {
+    const { db, collectionReads } = fakeDb(withAccount([[versionPath(1), storedVersion(1)]]));
+    await listCvVersions('u1', { db });
+    expect(collectionReads).toEqual([`${ACCOUNT}/${CV_VERSIONS_COLLECTION}`]);
   });
 
   it('reads back defaults for damaged optional fields', async () => {
