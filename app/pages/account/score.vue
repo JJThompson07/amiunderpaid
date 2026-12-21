@@ -124,9 +124,9 @@
         </div>
       </section>
 
-      <!-- state banners -->
+      <!-- state banners; a cap from last month is being scored in the background, so it hides -->
       <div
-        v-if="view.banner === 'cap'"
+        v-if="view.banner === 'cap' && !scoring"
         class="flex items-start gap-3 p-4 border rounded-2xl border-warning-200 bg-warning-50"
         data-testid="cv-score-banner-cap">
         <ClockIcon class="w-5 h-5 mt-0.5 text-warning-700 shrink-0" />

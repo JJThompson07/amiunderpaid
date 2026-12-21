@@ -302,8 +302,9 @@ test.describe('states', () => {
         score: { autoScoreDue: true, scoreDelayMs: 1500 }
       });
       await signInTo(page, '/account/score');
-      // the page shows before the score comes back
+      // the page shows before the score comes back, with no "used this month's" banner
       await expect(page.getByTestId('cv-score-hero')).toBeVisible();
+      await expect(page.getByTestId('cv-score-banner-cap')).toHaveCount(0);
       await expect(page.getByTestId('cv-score-meta')).toContainText('Last scored: Version 1');
       await expect(page.getByTestId('cv-score-meta')).toContainText('Version 2 · scored', {
         timeout: 10_000
