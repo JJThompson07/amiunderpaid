@@ -107,7 +107,8 @@
         <!-- CSS Grid 0fr -> 1fr: opens to the exact content height (CODE_STANDARDS §5) -->
         <div
           class="grid transition-all duration-300 ease-in-out"
-          :class="open.has(area.id) ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'">
+          :class="open.has(area.id) ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
+          :inert="!open.has(area.id)">
           <div class="overflow-hidden">
             <ul class="px-4 pb-4 space-y-2">
               <AccountCvScoreReason

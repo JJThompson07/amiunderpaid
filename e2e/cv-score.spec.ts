@@ -203,7 +203,10 @@ test.describe('answers in place', () => {
     await mockAll(page, { versions: [scored(1)] });
     await signInTo(page, '/account/score');
     const before = await total(page);
+    // closed, its answers are out of the tab order
+    await expect(area(page, 'completeness').locator('[inert]')).toHaveCount(1);
     const completeness = await openArea(page, 'completeness');
+    await expect(completeness.locator('[inert]')).toHaveCount(0);
     await expect(completeness).toContainText('Does this apply to you?');
     await completeness.getByTestId('cv-score-not-relevant').click();
     await expect.poll(() => total(page)).toBeGreaterThan(before);
