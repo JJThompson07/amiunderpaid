@@ -79,7 +79,7 @@ const fakeDb = (
     path,
     isCollection: true,
     doc: (id: string) => docRef(`${path}/${id}`),
-    get: async () => {
+    get: async (): Promise<{ docs: Data[] }> => {
       collectionReads.push(path);
       return { docs: childrenOf(path).map(snapshotOf) };
     }
