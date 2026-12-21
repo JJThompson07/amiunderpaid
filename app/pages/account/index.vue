@@ -273,7 +273,7 @@ import {
 } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
 import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
-import { buildConsumerSalaryRoute, formatShortDate } from '~/helpers/utility';
+import { buildConsumerSalaryRoute, formatPounds, formatShortDate } from '~/helpers/utility';
 import { quickQuestionsOf } from '~~/shared/utils/cvScore';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 
@@ -341,13 +341,6 @@ onMounted(async () => {
     loading.value = false;
   }
 });
-
-const formatPounds = (amount: number | null): string =>
-  new Intl.NumberFormat('en-GB', {
-    style: 'currency',
-    currency: 'GBP',
-    maximumFractionDigits: 0
-  }).format(amount ?? 0);
 
 const leave = async (): Promise<void> => {
   await signOut();
