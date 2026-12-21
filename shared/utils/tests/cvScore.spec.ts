@@ -12,6 +12,7 @@ import {
   emptyCvScoreAnswers,
   fullCvScore,
   parseCvScoreAnswerRequest,
+  quickQuestionsOf,
   rolesByRecency,
   rolesOutOfOrder,
   skillsRatio,
@@ -844,6 +845,76 @@ describe('calculateCvScore', () => {
     });
     expect(score().scoredAt).toBe(NOW.toISOString());
     expect(calculateCvScore(input()).scoredAt).toMatch(/Z$/);
+  });
+});
+
+describe('quickQuestionsOf', () => {
+  const reason = (
+    id: string,
+    pointsLost: number,
+    action?: CvScoreReason['action']
+  ): CvScoreReason => ({
+    id,
+    code: 'readability_spelling',
+    pointsLost,
+    params: {},
+    ...(action ? { action } : {})
+  });
+  const withAreas = (areas: CvScoreArea[]): CvScoreResult => ({
+    total: 50,
+    rulesVersion: 1,
+    scoredAt: '2026-12-01T00:00:00.000Z',
+    band: 'senior',
+    strongestSkills: [],
+    skillsRatingMode: 'soc_list',
+    checklistCompleted: true,
+    topFixes: [],
+    areas
+  });
+  const area = (id: CvScoreArea['id'], reasons: CvScoreReason[]): CvScoreArea => ({
+    id,
+    maxScore: 20,
+    score: 10,
+    reasons
+  });
+
+  it('has none without a full score', () => {
+    expect(quickQuestionsOf(null)).toEqual([]);
+    expect(quickQuestionsOf(undefined)).toEqual([]);
+    expect(
+      quickQuestionsOf({ total: 60, rulesVersion: 1, scoredAt: '2026-12-01T00:00:00.000Z' })
+    ).toEqual([]);
+    expect(quickQuestionsOf(withAreas([area('timeline', [reason('timeline:gap:0', 3)])]))).toEqual(
+      []
+    );
+  });
+
+  it('keeps only in-place answers, most points first and area order breaking a tie', () => {
+    const spelling = reason('readability:spelling:0', 1, 'spelling_flag');
+    const education = reason('completeness:education', 4, 'missing_section');
+    const order = reason('timeline:order', 3, 'role_order');
+    const projects = reason('completeness:projects', 0, 'missing_section');
+    const questions = quickQuestionsOf(
+      withAreas([
+        area('completeness', [projects, education, reason('completeness:summary', 5)]),
+        area('skills', [reason('skills:job-group', 0, 'pick_job_group')]),
+        area('timeline', [order]),
+        area('readability', [spelling, reason('readability:spelling:1', 1, 'spelling_flag')])
+      ])
+    );
+    expect(questions.map((question) => question.id)).toEqual([
+      'completeness:education',
+      'timeline:order',
+      'readability:spelling:0',
+      'readability:spelling:1',
+      'completeness:projects'
+    ]);
+    expect(questions[0]).toEqual({
+      id: 'completeness:education',
+      area: 'completeness',
+      reason: education,
+      action: 'missing_section'
+    });
   });
 });
 

@@ -213,6 +213,23 @@ type CvMocks = {
   titleMatches?: Record<string, { id_code: string; group_name: string }[]>;
   /** The CV score server's state and behaviour (openspec cv-score). */
   score?: ScoreMockOptions;
+  /** `GET /api/account/pay` (openspec dashboard); by default official figures for PROFILE. */
+  pay?: (route: Route) => Promise<void>;
+};
+
+/** The dashboard pay card's answer for PROFILE: Reading, in the South East. */
+export const PAY_READY = {
+  status: 'ready',
+  salary: PROFILE.salary,
+  typicalPay: 61200,
+  lowerQuarter: 47900,
+  upperQuarter: 80100,
+  difference: PROFILE.salary - 61200,
+  jobGroupName: PROFILE.matchedRole,
+  areaName: 'South East',
+  accountLocation: PROFILE.location,
+  basis: 'regional',
+  dataYear: 2025
 };
 
 export const SKILL_SUGGESTIONS = ['Financial modelling', 'IFRS reporting', 'Cash flow forecasting'];
@@ -237,7 +254,8 @@ export const mockAll = async (
     factors = {},
     skillsUnavailable = false,
     titleMatches = {},
-    score = {}
+    score = {},
+    pay
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
@@ -479,6 +497,9 @@ export const mockAll = async (
           json: { deleted: true, inUseId: store.find((cv) => cv.inUse)?.id ?? null }
         });
       }
+    }
+    if (path === '/api/account/pay') {
+      return pay ? pay(route) : route.fulfill({ json: PAY_READY });
     }
     if (method === 'POST' || method === 'GET') {
       return route.fulfill({ json: { profile: { ...PROFILE, ...profile }, created: false } });

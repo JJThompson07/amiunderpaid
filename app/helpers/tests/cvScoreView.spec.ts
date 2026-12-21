@@ -1,12 +1,16 @@
+// cspell:ignore finanse
 import { describe, expect, it } from 'vitest';
 import type { CvScoreMeta, CvVersion } from '../../../shared/utils/cvConfirm';
-import type { CvScoreReason, CvScoreResult } from '../../../shared/utils/cvScore';
+import type { CvScoreReason, CvScoreResult, CvScoreSummary } from '../../../shared/utils/cvScore';
 import {
   areaReasons,
   bestFixes,
+  dashboardScore,
   fixPoints,
+  quickQuestionPrompt,
   reasonMessages,
   ringOffset,
+  scoreDelta,
   scoredJob,
   scoreHistory,
   scorePageView,
@@ -233,5 +237,75 @@ describe('ringOffset', () => {
     expect(ringOffset(79, 100)).toBe(21);
     expect(ringOffset(120, 100)).toBe(0);
     expect(ringOffset(-5, 100)).toBe(100);
+  });
+});
+
+describe('dashboardScore and scoreDelta', () => {
+  const summary = (total: number): CvScoreSummary => ({
+    total,
+    rulesVersion: 1,
+    scoredAt: '2026-12-01T00:00:00.000Z'
+  });
+
+  it('has nothing before any version is scored', () => {
+    expect(dashboardScore([])).toBeNull();
+    expect(dashboardScore([version(1)])).toBeNull();
+    expect(scoreDelta([])).toBeNull();
+    expect(scoreDelta([version(1)])).toBeNull();
+  });
+
+  it('shows the latest full score and its change since the previous scored version', () => {
+    const versions = [
+      version(3, { score: result({ total: 48 }), scoreStatus: 'scored' }),
+      version(2, { score: summary(42) }),
+      version(1, { score: summary(30) })
+    ];
+    expect(dashboardScore(versions)).toMatchObject({ total: 48, version: { version: 3 } });
+    expect(dashboardScore(versions)?.full?.total).toBe(48);
+    expect(scoreDelta(versions)).toEqual({ delta: 6, previousVersion: 2 });
+  });
+
+  it('skips unscored versions on both sides', () => {
+    const versions = [
+      version(4, { scoreStatus: 'ai_unavailable' }),
+      version(3, { score: summary(50) }),
+      version(2),
+      version(1, { score: summary(55) })
+    ];
+    expect(dashboardScore(versions)).toMatchObject({ total: 50, full: null });
+    expect(scoreDelta(versions)).toEqual({ delta: -5, previousVersion: 1 });
+  });
+
+  it('has no change with only one scored version', () => {
+    expect(scoreDelta([version(2, { score: result() }), version(1)])).toBeNull();
+  });
+});
+
+describe('quickQuestionPrompt', () => {
+  it('words a question from its code, carrying a flagged word', () => {
+    const question = {
+      id: 'readability:flag:0',
+      area: 'readability' as const,
+      action: 'spelling_flag' as const,
+      reason: reason({ code: 'readability_spelling', params: { text: 'finanse' } })
+    };
+    const ask = 'account.consumer.home.quick-questions.ask.readability_spelling';
+    expect(quickQuestionPrompt(question, t)).toEqual({
+      prompt: `${ask}.prompt{"text":"finanse"}`,
+      hint: `${ask}.hint{"text":"finanse"}`,
+      label: `${ask}.label{"text":"finanse"}`
+    });
+  });
+
+  it('passes an empty text for a question with none', () => {
+    const question = {
+      id: 'timeline:order',
+      area: 'timeline' as const,
+      action: 'role_order' as const,
+      reason: reason()
+    };
+    expect(quickQuestionPrompt(question, t).label).toBe(
+      'account.consumer.home.quick-questions.ask.timeline_out_of_order.label{"text":""}'
+    );
   });
 });

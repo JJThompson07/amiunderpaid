@@ -134,6 +134,14 @@ export const buildConsumerSalaryRoute = ({
   return { path: areaSlug ? `${base}/${areaSlug}` : base, query };
 };
 
+/** Whole pounds, e.g. `£58,000`: the account pages are UK only. A missing amount shows as £0. */
+export const formatPounds = (amount: number | null): string =>
+  new Intl.NumberFormat('en-GB', {
+    style: 'currency',
+    currency: 'GBP',
+    maximumFractionDigits: 0
+  }).format(amount ?? 0);
+
 /**
  * A stored ISO time as a short date in the page's locale (`18 Dec 2026`, `Dec 18, 2026`), for the
  * saved CV lists (openspec saved-cvs). Empty for a missing or unreadable time. Pass `timeZone: 'UTC'`

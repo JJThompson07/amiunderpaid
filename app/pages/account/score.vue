@@ -253,6 +253,7 @@
           <AccountCvScoreAreas
             :score="view.score"
             :answerable="view.answerable"
+            :focus-question-id="view.answerable ? focusQuestion : null"
             :busy="answering"
             @answer="answer" />
         </div>
@@ -393,7 +394,11 @@ const {
   versions
 } = useConfirmedCvProfile();
 
+const route = useRoute();
 const loadError = ref(false);
+// `?question=<reason id>` from the dashboard's "Answer now" (openspec dashboard): read once the
+// versions are in, after hydration, so the area opens on the score it belongs to
+const focusQuestion = ref<string | null>(null);
 const answering = ref(false);
 const consent = ref(false);
 
@@ -493,5 +498,24 @@ const answer = async (request: CvScoreAnswerRequest): Promise<void> => {
   }
 };
 
-onMounted(load);
+const questionReady = ref(false);
+const readQuestion = (): void => {
+  const question = route.query.question;
+  focusQuestion.value = typeof question === 'string' && question ? question : null;
+};
+// back and forward between questions on this page open the new one too; set up here, not after
+// an await, so it stops when the page unmounts
+watch(
+  () => route.query.question,
+  () => {
+    if (questionReady.value) {
+      readQuestion();
+    }
+  }
+);
+onMounted(async () => {
+  await load();
+  questionReady.value = true;
+  readQuestion();
+});
 </script>

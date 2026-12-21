@@ -54,6 +54,9 @@ vi.stubGlobal('useSavedCvs', () => ({ clearSavedCvs }));
 // and useConfirmedCvProfile's (openspec cv-confirm-form)
 const clearConfirmedProfile = vi.fn();
 vi.stubGlobal('useConfirmedCvProfile', () => ({ clearConfirmedProfile }));
+// and the dashboard's pay figures (openspec dashboard)
+const clearPay = vi.fn();
+vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -132,6 +135,7 @@ describe('useConsumerAccount', () => {
     expect(account.profilePrefill.value).toBeNull();
     expect(clearSavedCvs).toHaveBeenCalled();
     expect(clearConfirmedProfile).toHaveBeenCalled();
+    expect(clearPay).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -159,6 +163,7 @@ describe('useConsumerAccount', () => {
       ...authed
     });
     expect(account.profile.value).toEqual(PROFILE);
+    expect(clearPay).toHaveBeenCalledOnce();
   });
 
   describe('deleteAccount', () => {
@@ -179,6 +184,7 @@ describe('useConsumerAccount', () => {
       expect(account.profilePrefill.value).toBeNull();
       expect(clearSavedCvs).toHaveBeenCalled();
       expect(clearConfirmedProfile).toHaveBeenCalled();
+      expect(clearPay).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
@@ -219,6 +225,7 @@ describe('useConsumerAccount', () => {
       expect(signOut).not.toHaveBeenCalled();
       expect(clearSavedCvs).not.toHaveBeenCalled();
       expect(clearConfirmedProfile).not.toHaveBeenCalled();
+      expect(clearPay).not.toHaveBeenCalled();
       expect(account.profile.value).toEqual(PROFILE);
     });
 

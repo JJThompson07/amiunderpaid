@@ -840,6 +840,47 @@ export const topFixesOf = (areas: readonly CvScoreArea[]): string[] =>
     .slice(0, TOP_FIXES)
     .map(({ reason }) => reason.id);
 
+/** The actions answered in place on `/account/score`; `pick_job_group` goes to settings instead. */
+export const QUICK_QUESTION_ACTIONS = ['missing_section', 'role_order', 'spelling_flag'] as const;
+export type CvQuickQuestionAction = (typeof QUICK_QUESTION_ACTIONS)[number];
+
+export type CvQuickQuestion = {
+  id: string;
+  area: CvScoreAreaId;
+  reason: CvScoreReason;
+  action: CvQuickQuestionAction;
+};
+
+const isQuickAction = (action: CvScoreAction | undefined): action is CvQuickQuestionAction =>
+  (QUICK_QUESTION_ACTIONS as readonly string[]).includes(action ?? '');
+
+/**
+ * The dashboard's "Quick questions" (openspec dashboard): the open in-place answers of a full
+ * score, most points first, area order breaking a tie. An answer removes its reason on recount,
+ * so whatever is still here is still waiting. A number-only summary has none.
+ */
+export const quickQuestionsOf = (
+  score: CvScoreResult | CvScoreSummary | null | undefined
+): CvQuickQuestion[] => {
+  const full = fullCvScore(score);
+  if (!full) {
+    return [];
+  }
+  return full.areas
+    .flatMap((area) =>
+      area.reasons.flatMap((reason) =>
+        isQuickAction(reason.action)
+          ? [{ id: reason.id, area: area.id, reason, action: reason.action }]
+          : []
+      )
+    )
+    .map((question, order) => ({ question, order }))
+    .sort(
+      (a, b) => b.question.reason.pointsLost - a.question.reason.pointsLost || a.order - b.order
+    )
+    .map(({ question }) => question);
+};
+
 /**
  * The CV score for a confirmed profile and its scoring read: five areas weighted by band, each
  * with whole points whose lost points are all explained by its reasons.

@@ -102,6 +102,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   // (openspec saved-cvs, cv-confirm-form)
   const { clearSavedCvs } = useSavedCvs();
   const { clearConfirmedProfile } = useConfirmedCvProfile();
+  // the dashboard's pay figures go too, and on any profile change (openspec dashboard)
+  const { clearPay } = useConsumerPay();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -191,6 +193,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     profilePrefill.value = null;
     clearSavedCvs();
     clearConfirmedProfile();
+    clearPay();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -227,6 +230,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       profile: ConsumerAccountProfile;
     };
     profile.value = result.profile;
+    // the salary, job group or area may have changed: the pay card asks again
+    clearPay();
     return result.profile;
   };
 
@@ -257,6 +262,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     profilePrefill.value = null;
     clearSavedCvs();
     clearConfirmedProfile();
+    clearPay();
     return { authDeleted: result.authDeleted };
   };
 

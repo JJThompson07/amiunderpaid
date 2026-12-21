@@ -227,6 +227,24 @@ const mockAll = async (
     if (path === '/api/account/cv/versions' && method === 'GET') {
       return json(route, { versions: [] });
     }
+    // and the dashboard's pay card (openspec dashboard): official figures for the saved profile
+    if (path === '/api/account/pay') {
+      return profile?.salary
+        ? json(route, {
+            status: 'ready',
+            salary: profile.salary,
+            typicalPay: 52000,
+            lowerQuarter: 41600,
+            upperQuarter: 65000,
+            difference: profile.salary - 52000,
+            jobGroupName: SOC_TITLE,
+            areaName: 'West Midlands',
+            accountLocation: profile.location,
+            basis: 'regional',
+            dataYear: 2026
+          })
+        : json(route, { status: 'missing_salary' });
+    }
     if (method === 'POST') {
       const created = !profile;
       profile ??= emptyProfile((body as { displayName?: string } | null)?.displayName ?? null);
@@ -419,15 +437,18 @@ test('a consent change that fails to save is put back', async ({ page }) => {
   await expect(consent).toBeEnabled();
 });
 
-test('account home links "Check your pay" to the profile\'s own result, and nothing else', async ({
+test('account home links "Check your pay in full" to the profile\'s own result', async ({
   page
 }) => {
   await mockAll(page, { existing: COMPLETE });
   await signIn(page);
   await expect(page).toHaveURL(/\/account$/);
 
+  // the CV score step and the pay check; "Jobs that match you" is a card, not a link
   const whatNext = page.getByTestId('what-next');
-  await expect(whatNext.getByRole('link')).toHaveCount(1);
+  await expect(whatNext.getByRole('link')).toHaveCount(2);
+  await expect(whatNext.getByTestId('what-next-cv')).toHaveAttribute('href', '/account/cv');
+  await expect(whatNext.getByTestId('what-next-jobs')).toContainText('Coming soon');
   const href = await whatNext.getByTestId('what-next-check-pay').getAttribute('href');
   const url = new URL(href ?? '', 'http://localhost');
   // the typed title names the page and searches the listings; gov_id decides the pay comparison
@@ -780,13 +801,18 @@ test.describe('the account pages at desktop and mobile widths', () => {
     return found!;
   };
 
-  test('desktop puts profile beside the CV card, and the settings menu beside the sections', async ({
+  test('desktop puts score beside pay and profile beside the CV card, and the settings menu beside the sections', async ({
     page
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockAll(page, { existing: COMPLETE });
     await signIn(page);
     await expect(page.getByTestId('profile-summary')).toBeVisible();
+    await expect(page.getByTestId('pay-card-salary')).toBeVisible();
+    const score = await box(page, 'cv-score-card');
+    const pay = await box(page, 'pay-card');
+    expect(score.x + score.width).toBeLessThanOrEqual(pay.x);
+    expect(Math.abs(score.y - pay.y)).toBeLessThan(2);
     const profile = await box(page, 'profile-summary');
     const cv = await box(page, 'cv-card');
     expect(profile.x + profile.width).toBeLessThanOrEqual(cv.x);
@@ -809,11 +835,16 @@ test.describe('the account pages at desktop and mobile widths', () => {
     await mockAll(page, { existing: COMPLETE });
     await signIn(page);
     await expect(page.getByTestId('profile-summary')).toBeVisible();
+    await expect(page.getByTestId('pay-card-salary')).toBeVisible();
     const banner = await box(page, 'account-home');
+    const score = await box(page, 'cv-score-card');
+    const pay = await box(page, 'pay-card');
     const profile = await box(page, 'profile-summary');
     const cv = await box(page, 'cv-card');
     const whatNext = await box(page, 'what-next');
-    expect(banner.y + banner.height).toBeLessThanOrEqual(profile.y);
+    expect(banner.y + banner.height).toBeLessThanOrEqual(score.y);
+    expect(score.y + score.height).toBeLessThanOrEqual(pay.y);
+    expect(pay.y + pay.height).toBeLessThanOrEqual(profile.y);
     expect(profile.y + profile.height).toBeLessThanOrEqual(cv.y);
     expect(cv.y + cv.height).toBeLessThanOrEqual(whatNext.y);
 

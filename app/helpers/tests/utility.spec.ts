@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConsumerSalaryRoute,
+  formatPounds,
   formatShortDate,
   getDiff,
   getDiffPercentage,
@@ -136,6 +137,14 @@ describe('utility', () => {
         })
       ).toBeNull();
     });
+  });
+});
+
+describe('formatPounds', () => {
+  it('shows whole pounds, and nothing as £0', () => {
+    expect(formatPounds(58000)).toBe('£58,000');
+    expect(formatPounds(4400.6)).toBe('£4,401');
+    expect(formatPounds(null)).toBe('£0');
   });
 });
 
