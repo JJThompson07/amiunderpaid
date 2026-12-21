@@ -81,10 +81,10 @@
   - Results screen (`"Here's how we see you"` without any tool nudge, score ring, `"Your three best fixes"`, area bars + table toggle, number-only `"Your scores over time"` with older pre-3b `"Not scored"`, `N of 20` counter, `/account` career card score link).
   - Every answer-in-place action (`"No, not relevant"`, `"Sort newest first"`, `"Keep my order"`, `"This is correct"` restoring points immediately without consuming a monthly save).
   - Every state: `nolist` (`"General rating"` + `"Pick your job group"` tip, no checklist), `cap` (20/20 reached, previous score kept, comeback date shown), `down` (AI unavailable, previous score kept + `"Try scoring again"` succeeds), background auto-scoring on cap reset (earlier-month `cap_reached`) and AI recovery (`ai_unavailable`) when opening `/account/score` and `/account` (page renders before the mocked score call resolves), the last score shown view-only (no checklist or answer buttons) in the `cap` and `down` states, `rules` (`"We've updated how we score."` banner, latest version updated, older versions keep old rules version), and pre-3b consent prompt on latest unscored version only.
-- [ ] 8.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR tests pass.
+- [x] 8.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR tests pass.
 
 ## 9. Final Verification Gate
 
-- [ ] 9.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 9.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
 - [ ] 9.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
 - [ ] 9.3 Archive `cv-score` and sync `openspec/specs/` (`pnpm dlx @fission-ai/openspec archive cv-score --yes`), re-run `pnpm test:verify`, commit, push `feat/cv-score`, and open the PR with the `AGENTS.md` §5 Verification table.
