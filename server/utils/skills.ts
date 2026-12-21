@@ -16,6 +16,7 @@ import {
   USABLE_CORE_SKILLS
 } from '../../shared/utils/skills';
 import type { SocSkillsDoc } from '../../shared/utils/skills';
+import { singleFlight } from './singleFlight';
 import { useAdminFirestore } from './firebase';
 
 export const SKILLS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -133,6 +134,11 @@ const loadCatalog = async (version: string, now: number): Promise<Catalog> => {
   if (catalogCache && catalogCache.version === version && catalogCache.expiresAt > now) {
     return catalogCache.value;
   }
+  // scores arriving together on a cold instance share one read of the whole catalog
+  return singleFlight(`uk-soc-catalog:${version}`, () => readCatalog(version, now));
+};
+
+const readCatalog = async (version: string, now: number): Promise<Catalog> => {
   const snapshot = await useAdminFirestore()
     .collection(UK_SOC_SKILLS_COLLECTION)
     .where('escoVersion', '==', version)

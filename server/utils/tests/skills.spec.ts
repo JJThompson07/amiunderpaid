@@ -242,6 +242,16 @@ describe('getUkSocScoringContext', () => {
     );
   });
 
+  it('shares one read between scores that arrive together on a cold instance', async () => {
+    const contexts = await Promise.all([
+      getUkSocScoringContext('2425'),
+      getUkSocScoringContext('9999'),
+      getUkSocScoringContext('2425')
+    ]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(contexts.map((context) => context.coreSkillCount)).toEqual([7, 9, 7]);
+  });
+
   it('takes the middle of an even count and a fallback for an empty catalogue', async () => {
     delete docs['uk_soc_skills/uk-9999-esco-v1.2.1'];
     // 7 and 6
