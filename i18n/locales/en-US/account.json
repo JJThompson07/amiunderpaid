@@ -193,12 +193,12 @@
           "completeness_missing_education": {
             "prompt": "Your profile has no education. Does it apply to you?",
             "hint": "If it doesn't, you get the points back.",
-            "label": "[JOSH_WORDING: does education apply to you?]"
+            "label": "[JOSH_WORDING: Does education apply to you?]"
           },
           "completeness_missing_projects": {
             "prompt": "[JOSH_WORDING: Your profile has no projects. Do they apply to you?]",
             "hint": "[JOSH_WORDING: If they don't, you get the points back.]",
-            "label": "[JOSH_WORDING: do projects apply to you?]"
+            "label": "[JOSH_WORDING: Do projects apply to you?]"
           },
           "timeline_out_of_order": {
             "prompt": "[JOSH_WORDING: Your roles aren't newest first. Sort them?]",
@@ -208,12 +208,12 @@
           "readability_spelling": {
             "prompt": "[JOSH_WORDING: Is \"{text}\" a spelling mistake?]",
             "hint": "[JOSH_WORDING: If it's correct, say so and you get the points back.]",
-            "label": "is \"{text}\" a spelling mistake?"
+            "label": "Is \"{text}\" a spelling mistake?"
           },
           "readability_grammar": {
             "prompt": "[JOSH_WORDING: Is \"{text}\" written the way you meant?]",
             "hint": "[JOSH_WORDING: If it's correct, say so and you get the points back.]",
-            "label": "[JOSH_WORDING: is \"{text}\" written the way you meant?]"
+            "label": "[JOSH_WORDING: Is \"{text}\" written the way you meant?]"
           }
         }
       },

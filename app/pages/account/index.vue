@@ -43,7 +43,7 @@
             v-if="!complete"
             class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:col-span-3"
             data-testid="profile-onboarding">
-            <h2 class="flex items-center gap-3 text-xl font-black text-slate-900">
+            <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
               <span
                 class="grid w-9 h-9 rounded-xl place-items-center bg-primary-100 text-primary-700">
                 <UserIcon class="w-5 h-5" />
@@ -60,7 +60,7 @@
             class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:col-span-3"
             data-testid="profile-summary">
             <div class="flex items-start justify-between gap-4">
-              <h2 class="flex items-center gap-3 text-xl font-black text-slate-900">
+              <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
                 <span
                   class="grid w-9 h-9 rounded-xl place-items-center bg-primary-100 text-primary-700">
                   <UserIcon class="w-5 h-5" />
@@ -128,7 +128,7 @@
               v-if="versionsLoaded && !versionsError && latestVersion"
               class="flex flex-wrap items-center justify-between gap-2 p-3 mt-4 border rounded-2xl border-slate-200"
               data-testid="profile-career-strip">
-              <p class="text-sm text-slate-700">
+              <p class="text-sm text-slate-700" data-testid="career-profile-band">
                 <b class="text-slate-900">{{ $t('account.consumer.home.career.label') }}</b>
                 ·
                 <span data-testid="career-profile-version">{{
@@ -151,7 +151,7 @@
             class="flex flex-col p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200 min-[900px]:col-span-2"
             data-testid="cv-card">
             <div class="flex items-center justify-between gap-3">
-              <h2 class="flex items-center gap-3 text-xl font-black text-slate-900">
+              <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
                 <span
                   class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">
                   <FileTextIcon class="w-5 h-5" />

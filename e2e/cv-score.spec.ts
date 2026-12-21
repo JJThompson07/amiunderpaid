@@ -129,11 +129,12 @@ test.describe('results', () => {
         '3 of 20 scored saves used this month'
       );
 
-      // the account card shows the score and links here
+      // the dashboard's score card shows the score and links here
       await page.goto('/account');
-      const card = page.getByTestId('career-profile-card');
-      await expect(card.getByTestId('career-profile-score')).toContainText('/ 100');
-      await card.getByTestId('career-profile-score-link').click();
+      const card = page.getByTestId('cv-score-card');
+      await expect(card.getByTestId('cv-score-card-total')).toBeVisible();
+      await expect(page.getByTestId('account-home-metrics')).toContainText('/100');
+      await card.getByTestId('cv-score-card-link').click();
       await expect(page).toHaveURL(/\/account\/score$/);
     });
   }
@@ -316,14 +317,13 @@ test.describe('states', () => {
     });
   }
 
-  test('the account card scores a due version in the background too', async ({ page }) => {
+  test('the dashboard scores a due version in the background too', async ({ page }) => {
     const mocks = await mockAll(page, {
       versions: [savedVersion(2, PROFILE, unscored('ai_unavailable')), scored(1)],
       score: { autoScoreDue: true, scoreDelayMs: 1500 }
     });
     await signInTo(page, '/account');
-    const card = page.getByTestId('career-profile-card');
-    await expect(card.getByTestId('career-profile-version')).toContainText('Version 2');
+    await expect(page.getByTestId('career-profile-version')).toContainText('Version 2');
     await expect.poll(() => scoreCalls(mocks)).toEqual(['POST /api/account/cv/versions/2/score']);
   });
 

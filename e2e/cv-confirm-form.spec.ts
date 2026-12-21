@@ -417,12 +417,13 @@ test.describe('desktop', () => {
         : route.fulfill({ json: { versions: mocks.versions } })
     );
     await signInTo(page, '/account');
-    const card = page.getByTestId('career-profile-card');
-    await expect(card.getByTestId('career-profile-error')).toBeVisible();
+    const card = page.getByTestId('cv-score-card');
+    await expect(card.getByTestId('cv-score-card-error')).toBeVisible();
     await expect(page.getByTestId('profile-summary')).toBeVisible();
+    await expect(page.getByTestId('pay-card-salary')).toBeVisible();
     failing = false;
-    await card.getByTestId('career-profile-retry').click();
-    await expect(card.getByTestId('career-profile-band')).toContainText('Senior');
+    await card.getByTestId('cv-score-card-retry').click();
+    await expect(page.getByTestId('career-profile-band')).toContainText('Senior');
   });
 
   test('skills data unavailable: a notice, free-text skills and saving still work', async ({
@@ -481,10 +482,9 @@ test.describe('manual entry', () => {
       expect(mocks.some(({ call }) => call.includes('/cv/read'))).toBe(false);
 
       await page.goto('/account');
-      const card = page.getByTestId('career-profile-card');
-      await expect(card.getByTestId('career-profile-band')).toContainText('Intermediate');
-      await expect(card.getByTestId('career-profile-version')).toContainText('Version 1');
-      await expect(card.getByTestId('career-profile-score')).toContainText(/CV score \d+ \/ 100/);
+      await expect(page.getByTestId('career-profile-band')).toContainText('Intermediate');
+      await expect(page.getByTestId('career-profile-version')).toContainText('Version 1');
+      await expect(page.getByTestId('cv-score-card-total')).toHaveText(/^\s*\d+\s*$/);
       await expect(page.getByTestId('what-next')).toBeVisible();
     });
   }
