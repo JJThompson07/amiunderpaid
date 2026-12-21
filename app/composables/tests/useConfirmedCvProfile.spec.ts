@@ -159,6 +159,22 @@ describe('the CV score (openspec cv-score)', () => {
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ body: {} });
   });
 
+  it('never lets a list sent before a score overwrite it', async () => {
+    const profile = useConfirmedCvProfile();
+    let listArrives: (value: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (listArrives = resolve)));
+    const listing = profile.loadVersions(true);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const scored = { ...version(1), scoreStatus: 'scored' } as CvVersion;
+    fetchMock.mockResolvedValueOnce({ version: scored, versions: [scored], ...META });
+    await profile.scoreVersion(1);
+    listArrives({ versions: [version(1)], ...META, autoScoreDue: true });
+    await expect(listing).resolves.toEqual([scored]);
+    expect(profile.versions.value).toEqual([scored]);
+    // and its stale autoScoreDue starts no background score
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('sends an answer as a PATCH', async () => {
     const profile = useConfirmedCvProfile();
     fetchMock.mockResolvedValueOnce({ version: version(1), versions: [version(1)], ...META });

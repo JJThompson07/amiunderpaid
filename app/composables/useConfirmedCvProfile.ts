@@ -63,6 +63,8 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
   // versions already scored in the background this session, so a due score fires once
   const autoScored = useState<string[]>('consumer-cv-auto-scored', () => []);
   const scoring = useState<boolean>('consumer-cv-scoring', () => false);
+  // counts stored changes (save, score, answer), so a list sent before one never overwrites it
+  const changes = useState<number>('consumer-cv-changes', () => 0);
   const loading = ref(false);
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
@@ -106,7 +108,12 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
     }
     loading.value = true;
     try {
+      const sentAfter = changes.value;
       const { uid, result } = await call<CvVersionListResponse>('/api/account/cv/versions');
+      if (changes.value !== sentAfter) {
+        // a save, score or answer came back while this list was on its way: it's newer
+        return versions.value;
+      }
       store(uid, result);
       autoScore(uid, result);
       return result.versions;
@@ -122,6 +129,13 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
     state.value = { uid, items, meta: 'scoreUsage' in meta ? (meta as CvScoreMeta) : null };
   };
 
+  // a save, score or answer: always newer than any list still on its way
+  const storeChange = (uid: string, result: CvVersionSaveResponse): CvVersion => {
+    changes.value += 1;
+    store(uid, result);
+    return result.version;
+  };
+
   const scoreUrl = (version: number): string => `/api/account/cv/versions/${version}/score`;
 
   const scoreVersion = async (
@@ -134,8 +148,7 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
         method: 'POST',
         body: payload
       });
-      store(uid, result);
-      return result.version;
+      return storeChange(uid, result);
     } finally {
       scoring.value = false;
     }
@@ -161,8 +174,7 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
       method: 'PATCH',
       body: answer
     });
-    store(uid, result);
-    return result.version;
+    return storeChange(uid, result);
   };
 
   const saveVersion = async (request: CvVersionSaveRequest): Promise<CvVersion> => {
@@ -170,8 +182,7 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
       method: 'POST',
       body: request
     });
-    store(uid, result);
-    return result.version;
+    return storeChange(uid, result);
   };
 
   const fetchSkillSuggestions = async (soc: string): Promise<SkillsSuggestResponse> => {
