@@ -75,8 +75,8 @@
 
 ## 8. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 8.1 Update `e2e/support/consumerCv.ts` and existing specs (`e2e/cv-upload.spec.ts`, `e2e/cv-confirm-form.spec.ts`, `e2e/consumer-auth.spec.ts`, `e2e/consumer-profile.spec.ts`) to support `hasLink`, `[Link]` stripping, manual AI consent checkbox, updated privacy policy wording, and mocked `/api/account/cv/versions/[version]/score` routes (keeping cookie banner Declined and GA/GTM aborted).
-- [ ] 8.2 Create `e2e/cv-score.spec.ts` (running on both `chromium` and `firefox` projects, at desktop `1280×900` and mobile `390×844`, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
+- [x] 8.1 Update `e2e/support/consumerCv.ts` and existing specs (`e2e/cv-upload.spec.ts`, `e2e/cv-confirm-form.spec.ts`, `e2e/consumer-auth.spec.ts`, `e2e/consumer-profile.spec.ts`) to support `hasLink`, `[Link]` stripping, manual AI consent checkbox, updated privacy policy wording, and mocked `/api/account/cv/versions/[version]/score` routes (keeping cookie banner Declined and GA/GTM aborted).
+- [x] 8.2 Create `e2e/cv-score.spec.ts` (running on both `chromium` and `firefox` projects, at desktop `1280×900` and mobile `390×844`, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
   - Skills checklist flow (ESCO credit link `/data-sources#esco`, semantic-matched skills excluded from checklist, ticking skills calls `PATCH` without a second AI call and renders scored results; `"None of these"` completes checklist without penalty).
   - Results screen (`"Here's how we see you"` without any tool nudge, score ring, `"Your three best fixes"`, area bars + table toggle, number-only `"Your scores over time"` with older pre-3b `"Not scored"`, `N of 20` counter, `/account` career card score link).
   - Every answer-in-place action (`"No, not relevant"`, `"Sort newest first"`, `"Keep my order"`, `"This is correct"` restoring points immediately without consuming a monthly save).

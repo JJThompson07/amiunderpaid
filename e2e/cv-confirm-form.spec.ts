@@ -1,11 +1,19 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { CV_READ_DATA, mockAll, savedCv, savedVersion, signInTo } from './support/consumerCv';
+import {
+  CV_READ_DATA,
+  mockAll,
+  savedCv,
+  savedVersion,
+  saveProfile,
+  signInTo
+} from './support/consumerCv';
 import type { MockSavedCv, MockVersion } from './support/consumerCv';
 
 // The career profile (openspec cv-confirm-form, task 8.2): /account/profile pre-filled from a
 // CV's AI read in Read mode, editing, per-role role groups and the live experience band, ESCO
-// skill suggestions, saving numbered versions (the last 10 kept), manual entry with no AI step,
+// skill suggestions, saving numbered versions (the last 10 kept, each save going on to the CV
+// score), manual entry with no AI read of a CV,
 // the non-destructive CV switch banner, and the skills-unavailable fallback. Every Firebase,
 // analytics, Algolia and /api/account/** call is mocked (e2e/support/consumerCv.ts); the mocked
 // versions endpoint works the band out with the same calculation the server runs.
@@ -141,13 +149,13 @@ test.describe('desktop', () => {
     await page.getByTestId('cv-profile-edit-toggle').click();
     await page.getByTestId('cv-profile-add-role').click();
     await fillRole(roles(page).nth(1), 'Financial Controller', '2012', '2017');
-    await page.getByTestId('cv-profile-save').click();
-    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1 · last 10 kept');
+    await saveProfile(page);
     await expect(page.getByText('Saved as version 1.')).toBeVisible();
-    // saving finished it: no entry is left open for editing, nor the skills adder
+    // back on the profile, the saved version reads, with no entry left open for editing
+    await page.goto('/account/profile');
+    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1 · last 10 kept');
     await expect(page.getByTestId('career-role-title-input')).toHaveCount(0);
     await expect(page.getByTestId('cv-profile-skills-input')).toHaveCount(0);
-    // saved, it reads again
     await expect(page.getByTestId('cv-profile-edit-toggle')).toHaveText(/Edit details/);
     const save = mocks.find(({ call }) => call === 'POST /api/account/cv/versions');
     expect(save?.body).toMatchObject({
@@ -234,13 +242,14 @@ test.describe('desktop', () => {
     await role.getByTestId('career-role-end-input').fill('present');
     await role.getByTestId('career-role-title-input').fill('Finance Director');
     // straight to Save: the click blurs the title, starting the lookup
-    await page.getByTestId('cv-profile-save').click();
-    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
+    await saveProfile(page);
     const save = mocks.find(({ call }) => call === 'POST /api/account/cv/versions');
     expect(save?.body).toMatchObject({ profile: { roles: [{ socCode: '1131' }] } });
 
-    await role.getByTestId('career-role-toggle').click();
-    await expect(role.locator('[id$="-body"]')).toHaveAttribute('inert', '');
+    await page.goto('/account/profile');
+    const saved = roles(page).first();
+    await saved.getByTestId('career-role-toggle').click();
+    await expect(saved.locator('[id$="-body"]')).toHaveAttribute('inert', '');
   });
 
   test('a title lookup that failed is tried again on the next blur', async ({ page }) => {
@@ -314,8 +323,8 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('cv-profile-version')).toContainText('Version 10 · last 10 kept');
     await page.getByTestId('cv-profile-edit-toggle').click();
     await page.getByTestId('cv-profile-summary-input').fill('A new summary.');
-    await page.getByTestId('cv-profile-save').click();
-
+    await saveProfile(page);
+    await page.goto('/account/profile');
     await expect(page.getByTestId('cv-profile-version')).toContainText('Version 11 · last 10 kept');
     expect(mocks.versions.map((version) => version.version)).toEqual([
       11, 10, 9, 8, 7, 6, 5, 4, 3, 2
@@ -354,8 +363,7 @@ test.describe('desktop', () => {
     const from = { source: 'cv_read' as const, sourceCvId: 'cv-gone', sourceCvName: 'Gone CV' };
     const mocks = await mockAll(page, { versions: [savedVersion(1, profile, from)] });
     await signInTo(page, '/account/profile');
-    await page.getByTestId('cv-profile-save').click();
-    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 2');
+    await saveProfile(page);
     const saves = mocks.filter(({ call }) => call === 'POST /api/account/cv/versions');
     expect(saves.map(({ body }) => (body as { sourceCvId: string | null }).sourceCvId)).toEqual([
       null
@@ -372,9 +380,7 @@ test.describe('desktop', () => {
       list: (route) => route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } })
     });
     await signInTo(page, '/account/profile');
-    await page.getByTestId('cv-profile-save').click();
-    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 2');
-    await expect(page.getByTestId('cv-profile-save-error')).toHaveCount(0);
+    await saveProfile(page);
     const saves = mocks.filter(({ call }) => call === 'POST /api/account/cv/versions');
     expect(saves.map(({ body }) => (body as { sourceCvId: string | null }).sourceCvId)).toEqual([
       'cv-gone',
@@ -391,9 +397,7 @@ test.describe('desktop', () => {
     await signInTo(page, '/account/profile?mode=manual');
     await page.getByTestId('cv-profile-add-role').click();
     await fillRole(roles(page).first(), 'Finance Director', '2022-03', 'present');
-    await page.getByTestId('cv-profile-save').click();
-    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
-    await expect(page.getByTestId('cv-profile-switch')).toHaveCount(0);
+    await saveProfile(page);
     await page.goto('/account/profile');
     await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
     await expect(page.getByTestId('cv-profile-switch')).toHaveCount(0);
@@ -437,8 +441,7 @@ test.describe('desktop', () => {
     await expect(skills.getByTestId('cv-profile-skills-suggestion')).toHaveCount(0);
     await skills.getByTestId('cv-profile-skills-input').fill('Treasury');
     await skills.getByTestId('cv-profile-skills-submit').click();
-    await page.getByTestId('cv-profile-save').click();
-    await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1');
+    await saveProfile(page);
     expect(mocks.versions[0]?.skillsFallback).toBe(true);
   });
 });
@@ -450,7 +453,7 @@ test.describe('manual entry', () => {
   ]) {
     test(`from /account/cv with no AI step, at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      const mocks = await mockAll(page, { titleMatches: TITLE_MATCHES });
+      const mocks = await mockAll(page, { titleMatches: TITLE_MATCHES, score: { consent: false } });
       await signInTo(page, '/account/cv');
       await page.getByTestId('cv-manual-entry').click();
       await expect(page).toHaveURL(/\/account\/profile\?mode=manual$/);
@@ -463,19 +466,25 @@ test.describe('manual entry', () => {
       await page.getByTestId('cv-profile-add-role').click();
       await fillRole(roles(page).first(), 'Finance Director', '2022-03', 'present');
       await expect(roles(page).first().getByTestId('career-role-match')).toContainText('SOC 1131');
-      await page.getByTestId('cv-profile-save').click();
-      await expect(page.getByTestId('cv-profile-version')).toContainText(
-        'Version 1 · last 10 kept'
+      // the score's AI read needs the user's agreement, asked once, before the first save
+      await expect(page.getByTestId('cv-profile-ai-consent-label')).toContainText(
+        'I agree to an AI reading my career profile, without my name or employers.'
       );
+      await page.getByTestId('cv-profile-save').click();
+      await expect(page.getByTestId('cv-profile-save-error')).toContainText('Tick the box');
+      expect(mocks.some(({ call }) => call === 'POST /api/account/cv/versions')).toBe(false);
+      await page.getByTestId('cv-profile-ai-consent').check();
+      await saveProfile(page);
 
       const save = mocks.find(({ call }) => call === 'POST /api/account/cv/versions');
-      expect(save?.body).toMatchObject({ source: 'manual', sourceCvId: null });
+      expect(save?.body).toMatchObject({ source: 'manual', sourceCvId: null, aiConsent: true });
       expect(mocks.some(({ call }) => call.includes('/cv/read'))).toBe(false);
 
       await page.goto('/account');
       const card = page.getByTestId('career-profile-card');
       await expect(card.getByTestId('career-profile-band')).toContainText('Intermediate');
       await expect(card.getByTestId('career-profile-version')).toContainText('Version 1');
+      await expect(card.getByTestId('career-profile-score')).toContainText(/CV score \d+ \/ 100/);
       await expect(page.getByTestId('what-next')).toBeVisible();
     });
   }
@@ -494,7 +503,8 @@ test.describe('mobile', () => {
     await expect(bandName(page)).toHaveText('Senior');
     await page.getByTestId('cv-profile-edit-toggle').click();
     await roles(page).first().getByTestId('career-role-title-input').fill('Group Finance Director');
-    await page.getByTestId('cv-profile-save').click();
+    await saveProfile(page);
+    await page.goto('/account/profile');
     await expect(page.getByTestId('cv-profile-version')).toContainText('Version 1 · last 10 kept');
     await expect(roles(page).first().getByTestId('career-role-title')).toHaveText(
       'Group Finance Director'

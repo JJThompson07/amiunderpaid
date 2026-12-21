@@ -1,0 +1,363 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { mockAll, savedVersion, signInTo } from './support/consumerCv';
+import type { MockVersion } from './support/consumerCv';
+import { scoredFields, summaryFields, unscored } from './support/cvScoreMock';
+import type { MockFlag } from './support/cvScoreMock';
+
+// The CV score (openspec cv-score, task 8.2): /account/score after a save, the skills checklist,
+// the results, every in-place answer, and every state (no skills list, monthly cap, AI down,
+// background scoring, rules updated, consent on a version saved before scoring). Every Firebase,
+// analytics and /api/account/** call is mocked (e2e/support/consumerCv.ts); the mocked score
+// server (e2e/support/cvScoreMock.ts) runs the real rules over a fixed read, never an AI.
+
+const role = (
+  title: string,
+  start: string,
+  end: string,
+  lines: string[],
+  achievements: string[] = []
+): MockVersion['profile']['roles'][number] => ({
+  title,
+  employer: null,
+  start,
+  end,
+  partTime: false,
+  responsibilities: lines,
+  achievements,
+  socCode: '1131',
+  matchedRole: 'Financial managers and directors'
+});
+
+// older role first (out of order), no education, a misspelt word and a project with no link
+const PROFILE: MockVersion['profile'] = {
+  summary: 'Finance leader.',
+  roles: [
+    role(
+      'Financial Controller',
+      '2019-01',
+      '2021-06',
+      ['Ran month-end close'],
+      ['Cut close time by 40%']
+    ),
+    role('Finance Director', '2021-07', 'present', [
+      'Led budgeting and refinancing',
+      'Ran the finanse team'
+    ])
+  ],
+  careerBreaks: [],
+  skills: ['Budgeting', 'Refinancing', 'Financial modelling', 'Excel'],
+  education: [],
+  certifications: [],
+  projects: [
+    {
+      kind: 'project',
+      title: 'Cash model',
+      description: 'A cash flow model',
+      start: null,
+      end: null,
+      hasLink: false
+    }
+  ],
+  languages: []
+};
+
+const FLAG: MockFlag = {
+  location: 'role_responsibility',
+  itemIndex: 1,
+  lineIndex: 1,
+  flaggedText: 'finanse',
+  suggestion: 'finance',
+  kind: 'spelling'
+};
+
+const scored = (n: number, extra = {}): MockVersion =>
+  savedVersion(n, PROFILE, { ...scoredFields(), ...extra });
+
+const total = async (page: Page): Promise<number> =>
+  Number(await page.getByTestId('cv-score-total').textContent());
+
+const area = (page: Page, id: string): Locator => page.getByTestId(`cv-score-area-${id}`);
+const openArea = async (page: Page, id: string): Promise<Locator> => {
+  const found = area(page, id);
+  await found.getByRole('button').first().click();
+  return found;
+};
+
+const scoreCalls = (mocks: { call: string }[]): string[] =>
+  mocks.map(({ call }) => call).filter((call) => call.includes('/score'));
+
+test.describe('results', () => {
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 }
+  ]) {
+    test(`show how we see you, the score and how it adds up, at ${viewport.width}px`, async ({
+      page
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockAll(page, {
+        versions: [scored(2), savedVersion(1, PROFILE)],
+        score: { flags: [FLAG], used: 3 }
+      });
+      await signInTo(page, '/account/score');
+
+      const hero = page.getByTestId('cv-score-hero');
+      await expect(hero).toContainText("Here's how we see you");
+      await expect(page.getByTestId('cv-score-title')).toHaveText(
+        'Financial managers and directors, Senior band'
+      );
+      await expect(page.getByTestId('cv-score-meta')).toContainText('Version 2 · scored');
+      await expect(page.getByTestId('cv-score-ring')).toBeVisible();
+      expect(await total(page)).toBeGreaterThan(0);
+      // no nudge to a paid tool
+      await expect(page.getByTestId('account-page-shell')).not.toContainText(
+        /upgrade|buy|premium/i
+      );
+
+      await expect(page.getByTestId('cv-score-fix')).toHaveCount(3);
+      await expect(page.getByTestId('cv-score-areas')).toContainText('Achievements');
+      await page.getByTestId('cv-score-toggle-table').click();
+      await expect(page.getByTestId('cv-score-table')).toContainText('Total');
+      await page.getByTestId('cv-score-toggle-table').click();
+      await expect(area(page, 'readability')).toBeVisible();
+
+      const history = page.getByTestId('cv-score-history-row');
+      await expect(history.first()).toContainText('Version 2');
+      await expect(history.nth(1)).toContainText('Not scored');
+      await expect(page.getByTestId('cv-score-usage')).toContainText(
+        '3 of 20 scored saves used this month'
+      );
+
+      // the account card shows the score and links here
+      await page.goto('/account');
+      const card = page.getByTestId('career-profile-card');
+      await expect(card.getByTestId('career-profile-score')).toContainText('/ 100');
+      await card.getByTestId('career-profile-score-link').click();
+      await expect(page).toHaveURL(/\/account\/score$/);
+    });
+  }
+
+  test('a tip names a project with no link, and costs nothing', async ({ page }) => {
+    await mockAll(page, { versions: [scored(1)] });
+    await signInTo(page, '/account/score');
+    const readability = await openArea(page, 'readability');
+    const tip = readability.getByTestId('cv-score-reason').filter({ hasText: 'Cash model' });
+    await expect(tip).toContainText('Tip only');
+  });
+});
+
+test.describe('the skills checklist', () => {
+  test('comes first, and ticked skills are added with no new AI read', async ({ page }) => {
+    const mocks = await mockAll(page, {
+      versions: [scored(1, scoredFields({ checklistCompleted: false }))]
+    });
+    await signInTo(page, '/account/score');
+    const checklist = page.getByTestId('cv-score-checklist');
+    await expect(checklist).toBeVisible();
+    await expect(page.getByTestId('cv-score-results')).toHaveCount(0);
+    // a skill the profile already has (by meaning) is never offered
+    await expect(checklist).not.toContainText('Financial modelling');
+    await expect(checklist.getByRole('link', { name: 'About this data' })).toHaveAttribute(
+      'href',
+      '/data-sources#esco'
+    );
+    await expect(checklist).toContainText('ESCO classification of the European Commission');
+
+    await checklist.getByText('IFRS reporting').click();
+    await page.getByTestId('cv-score-checklist-add').click();
+    await expect(page.getByTestId('cv-score-results')).toBeVisible();
+    expect(scoreCalls(mocks)).toEqual(['PATCH /api/account/cv/versions/1/score']);
+    expect(mocks.at(-1)?.body).toEqual({
+      action: 'complete_checklist',
+      addedSkills: ['esco-ifrs']
+    });
+    expect(mocks.versions[0]?.profile.skills).toContain('IFRS reporting');
+  });
+
+  test('"None of these" goes straight to the score, losing nothing', async ({ page }) => {
+    const mocks = await mockAll(page, {
+      versions: [scored(1, scoredFields({ checklistCompleted: false }))]
+    });
+    await signInTo(page, '/account/score');
+    await page.getByTestId('cv-score-checklist-none').click();
+    await expect(page.getByTestId('cv-score-results')).toBeVisible();
+    expect(mocks.at(-1)?.body).toEqual({ action: 'complete_checklist', addedSkills: [] });
+  });
+});
+
+test.describe('answers in place', () => {
+  test('"This is correct" gives the point back, using no scored save', async ({ page }) => {
+    const mocks = await mockAll(page, { versions: [scored(1)], score: { flags: [FLAG] } });
+    await signInTo(page, '/account/score');
+    const before = await total(page);
+    const readability = await openArea(page, 'readability');
+    await expect(readability).toContainText('"finanse"');
+    await readability.getByTestId('cv-score-accept-word').click();
+    await expect.poll(() => total(page)).toBe(before + 1);
+    await expect(page.getByTestId('cv-score-usage')).toContainText('0 of 20');
+    expect(scoreCalls(mocks)).toEqual(['PATCH /api/account/cv/versions/1/score']);
+  });
+
+  test('"No, not relevant" clears a missing section', async ({ page }) => {
+    await mockAll(page, { versions: [scored(1)] });
+    await signInTo(page, '/account/score');
+    const before = await total(page);
+    const completeness = await openArea(page, 'completeness');
+    await expect(completeness).toContainText('Does this apply to you?');
+    await completeness.getByTestId('cv-score-not-relevant').click();
+    await expect.poll(() => total(page)).toBeGreaterThan(before);
+  });
+
+  for (const [label, testid] of [
+    ['"Sort newest first"', 'cv-score-sort'],
+    ['"Keep my order"', 'cv-score-keep-order']
+  ] as const) {
+    test(`${label} clears the order reason`, async ({ page }) => {
+      const mocks = await mockAll(page, { versions: [scored(1)] });
+      await signInTo(page, '/account/score');
+      const before = await total(page);
+      const timeline = await openArea(page, 'timeline');
+      await timeline.getByTestId(testid).click();
+      await expect.poll(() => total(page)).toBe(before + 3);
+      await expect(timeline.getByTestId('cv-score-sort')).toHaveCount(0);
+      if (testid === 'cv-score-sort') {
+        expect(mocks.versions[0]?.profile.roles.map((item) => item.title)).toEqual([
+          'Finance Director',
+          'Financial Controller'
+        ]);
+      }
+    });
+  }
+});
+
+test.describe('states', () => {
+  test('no skills list: a general rating and a tip to pick the job group, no checklist', async ({
+    page
+  }) => {
+    await mockAll(page, {
+      versions: [scored(1, scoredFields({ checklistCompleted: false }))],
+      score: { noList: true, noJobGroup: true }
+    });
+    await signInTo(page, '/account/score');
+    await expect(page.getByTestId('cv-score-checklist')).toHaveCount(0);
+    await expect(page.getByTestId('cv-score-general-rating')).toHaveText('General rating');
+    const skills = await openArea(page, 'skills');
+    await expect(skills.getByTestId('cv-score-pick-group')).toHaveAttribute(
+      'href',
+      '/account/settings'
+    );
+  });
+
+  test('monthly cap: the last score stays, view-only, with the date scoring comes back', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page, {
+      versions: [savedVersion(2, PROFILE, unscored('cap_reached')), scored(1)],
+      score: { used: 20 }
+    });
+    await signInTo(page, '/account/score');
+    const banner = page.getByTestId('cv-score-banner-cap');
+    await expect(banner).toContainText(
+      "Saved as Version 2. You've used this month's 20 scored saves."
+    );
+    await expect(banner).toContainText('This is your last score, from Version 1.');
+    await expect(page.getByTestId('cv-score-meta')).toContainText('Last scored: Version 1');
+    await expect(page.getByTestId('cv-score-usage')).toContainText('20 of 20');
+    await expect(page.getByTestId('cv-score-history-row').first()).toContainText('Scored');
+    const completeness = await openArea(page, 'completeness');
+    await expect(completeness.getByTestId('cv-score-not-relevant')).toHaveCount(0);
+    expect(scoreCalls(mocks)).toEqual([]);
+  });
+
+  test('AI down: the last score stays, and "Try scoring again" scores the new one', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page, {
+      versions: [savedVersion(2, PROFILE, unscored('ai_unavailable')), scored(1)],
+      score: { mode: 'down', recover: true }
+    });
+    await signInTo(page, '/account/score');
+    await expect(page.getByTestId('cv-score-banner-down')).toContainText(
+      "Saved as Version 2, but we couldn't score it just now."
+    );
+    const timeline = await openArea(page, 'timeline');
+    await expect(timeline.getByTestId('cv-score-sort')).toHaveCount(0);
+    await page.getByTestId('cv-score-retry').click();
+    await expect(page.getByTestId('cv-score-banner-down')).toHaveCount(0);
+    await expect(page.getByTestId('cv-score-meta')).toContainText('Version 2 · scored');
+    expect(scoreCalls(mocks)).toEqual(['POST /api/account/cv/versions/2/score']);
+  });
+
+  for (const [label, latest] of [
+    ['an AI outage', unscored('ai_unavailable')],
+    ['a cap last month', { ...unscored('cap_reached'), scoreCapMonth: '2026-11' }]
+  ] as const) {
+    test(`after ${label}, the latest version is scored in the background`, async ({ page }) => {
+      const mocks = await mockAll(page, {
+        versions: [savedVersion(2, PROFILE, latest), scored(1)],
+        score: { autoScoreDue: true, scoreDelayMs: 1500 }
+      });
+      await signInTo(page, '/account/score');
+      // the page shows before the score comes back
+      await expect(page.getByTestId('cv-score-hero')).toBeVisible();
+      await expect(page.getByTestId('cv-score-meta')).toContainText('Last scored: Version 1');
+      await expect(page.getByTestId('cv-score-meta')).toContainText('Version 2 · scored', {
+        timeout: 10_000
+      });
+      expect(scoreCalls(mocks)).toEqual(['POST /api/account/cv/versions/2/score']);
+    });
+  }
+
+  test('the account card scores a due version in the background too', async ({ page }) => {
+    const mocks = await mockAll(page, {
+      versions: [savedVersion(2, PROFILE, unscored('ai_unavailable')), scored(1)],
+      score: { autoScoreDue: true, scoreDelayMs: 1500 }
+    });
+    await signInTo(page, '/account');
+    const card = page.getByTestId('career-profile-card');
+    await expect(card.getByTestId('career-profile-version')).toContainText('Version 2');
+    await expect.poll(() => scoreCalls(mocks)).toEqual(['POST /api/account/cv/versions/2/score']);
+  });
+
+  test('rules updated: the latest is scored again free, older versions keep theirs', async ({
+    page
+  }) => {
+    await mockAll(page, {
+      versions: [scored(2), savedVersion(1, PROFILE, summaryFields(60, 0))],
+      score: { rulesUpdated: true, used: 1 }
+    });
+    await signInTo(page, '/account/score');
+    await expect(page.getByTestId('cv-score-banner-rules')).toContainText(
+      "We've updated how we score."
+    );
+    const history = page.getByTestId('cv-score-history-row');
+    await expect(history.first()).toContainText('rules v1');
+    await expect(history.nth(1)).toContainText('rules v0');
+    await expect(history.nth(1)).toContainText('60');
+    await expect(page.getByTestId('cv-score-usage')).toContainText('1 of 20');
+  });
+
+  test('a version saved before scoring asks for consent, on the latest only', async ({ page }) => {
+    const mocks = await mockAll(page, {
+      versions: [savedVersion(2, PROFILE), savedVersion(1, PROFILE)],
+      score: { consent: false }
+    });
+    await signInTo(page, '/account/score');
+    const card = page.getByTestId('cv-score-consent');
+    await expect(card).toBeVisible();
+    await expect(page.getByTestId('cv-score-consent-submit')).toBeDisabled();
+    await page.getByTestId('cv-score-consent-box').check();
+    await page.getByTestId('cv-score-consent-submit').click();
+    // a first score with skills to tick starts at the checklist
+    await expect(page.getByTestId('cv-score-checklist')).toBeVisible();
+    await expect(card).toHaveCount(0);
+    expect(mocks.find(({ call }) => call.endsWith('/2/score'))?.body).toEqual({ aiConsent: true });
+    await page.getByTestId('cv-score-checklist-none').click();
+    // the older version saved before scoring is never scored on its own
+    await expect(page.getByTestId('cv-score-history-row').nth(1)).toContainText('Not scored');
+    expect(scoreCalls(mocks).filter((call) => call.startsWith('POST'))).toEqual([
+      'POST /api/account/cv/versions/2/score'
+    ]);
+  });
+});
