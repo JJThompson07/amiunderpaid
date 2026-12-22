@@ -18,21 +18,21 @@ These settle how the feature fits the live site. They override anything below th
 
 ## Build order
 
-Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted.
+Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted. ✅ marks a sub-phase that is merged to `main`.
 
-1. **Phase 1: Login and accounts**
-   1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing
-   2. 1b: Privacy policy updated for consumer accounts; profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
-2. **Phase 2: CV upload and reading**
-   1. 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice
-   2. 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_
-   3. 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._
-3. **Phase 3: Confirm form and free CV score**
-   1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors)
-   2. 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included)
-4. **Phase 4: Dashboard**
-   1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder
-   2. 4b: History, metrics, timeline preview, salary update nudges
+1. ✅ **Phase 1: Login and accounts**
+   1. ✅ 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing _Done: PR #206, 13 Dec 2026._
+   2. ✅ 1b: Privacy policy updated for consumer accounts; profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion _Done: PR #209, 15 Dec 2026._
+2. ✅ **Phase 2: CV upload and reading**
+   1. ✅ 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice _Done: PR #210, 16 Dec 2026 (fixes in #213)._
+   2. ✅ 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_ _Done: PR #214, 17 Dec 2026._
+   3. ✅ 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._ _Done: PR #217, 18 Dec 2026._
+3. ✅ **Phase 3: Confirm form and free CV score**
+   1. ✅ 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors) _Done: PR #223, 20 Dec 2026._
+   2. ✅ 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included) _Done: PR #224, 21 Dec 2026._
+4. ✅ **Phase 4: Dashboard**
+   1. ✅ 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder _Done: PR #226, 21 Dec 2026 (the credits balance moves to 5a)._
+   2. ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
 5. **Phase 5: Credits and reports framework**
    1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, first-job-hunt offer, 10 free sign-up credits. _Blocked by: Josh opening the Stripe account_
    2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5)
@@ -133,7 +133,7 @@ Josh decided **2c imports ESCO joined by job title, matched by meaning at 0.85**
 6. They buy credits and use a tool in My Next Move.
 7. They're prompted to update their salary every year or when they change jobs.
 
-## Phase 1: Login and accounts
+## Phase 1: Login and accounts ✅
 
 A fresh login page and account system, rebuilt from scratch.
 
@@ -145,7 +145,7 @@ A fresh login page and account system, rebuilt from scratch.
 
 **Done when:** a user can go from a salary result to a logged-in account with their salary, title and location saved.
 
-## Phase 2: CV upload and parsing
+## Phase 2: CV upload and parsing ✅
 
 ### Two ways to build a profile: upload or enter manually
 
@@ -207,7 +207,7 @@ We strip personal details with rules, then an AI API reads the anonymised CV int
 
 **Done when:** a typical CV comes back as structured roles, dates, skills and education, with the file deleted.
 
-## Phase 3: Confirm form and free CV score
+## Phase 3: Confirm form and free CV score ✅
 
 We show "Here's what we found. Is this right?" and the user corrects a structured form before scoring. This handles messy two-column layouts and keeps our data clean.
 
@@ -392,7 +392,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 
 Regex rules strip personal details before any AI call. There is no regex fallback for reading a CV: if the AI provider is unavailable, the read returns an opaque 503 (CODE_STANDARDS §9.4), charges no credits, and offers a retry or manual entry.
 
-## Phase 4: Dashboard
+## Phase 4: Dashboard ✅
 
 ### Design reference: career profile mockup
 
