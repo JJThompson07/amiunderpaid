@@ -104,6 +104,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearConfirmedProfile } = useConfirmedCvProfile();
   // the dashboard's pay figures go too, and on any profile change (openspec dashboard)
   const { clearPay } = useConsumerPay();
+  const { clearSalaryHistory } = useSalaryHistory();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -194,6 +195,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearSavedCvs();
     clearConfirmedProfile();
     clearPay();
+    clearSalaryHistory();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -232,6 +234,10 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     profile.value = result.profile;
     // the salary, job group or area may have changed: the pay card asks again
     clearPay();
+    // a changed salary adds a history entry on the server: read it again when next needed
+    if (patch.salary !== undefined) {
+      clearSalaryHistory();
+    }
     return result.profile;
   };
 
@@ -263,6 +269,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearSavedCvs();
     clearConfirmedProfile();
     clearPay();
+    clearSalaryHistory();
     return { authDeleted: result.authDeleted };
   };
 

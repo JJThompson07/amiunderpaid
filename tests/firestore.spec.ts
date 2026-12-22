@@ -262,6 +262,12 @@ describe('Firestore Security Rules', () => {
           .collection('saved_cvs')
           .doc('cv1')
           .set({ name: 'Nurse CV', anonymisedText: '[Candidate]', inUse: true });
+        await db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .collection('salary_history')
+          .doc('h1')
+          .set({ amount: 54000, date: '2025-03-01T00:00:00.000Z', source: 'backfill' });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -291,6 +297,14 @@ describe('Firestore Security Rules', () => {
         await assertFails(saved.update({ inUse: false }));
         await assertFails(saved.delete());
         await assertFails(account.collection('saved_cvs').doc('cv2').set({ name: 'New' }));
+        // salary history (openspec dashboard-history): server-only like the rest of the account
+        const salary = account.collection('salary_history').doc('h1');
+        await assertFails(salary.get());
+        await assertFails(account.collection('salary_history').get());
+        await assertFails(salary.set({ amount: 1 }));
+        await assertFails(salary.update({ amount: 1 }));
+        await assertFails(salary.delete());
+        await assertFails(account.collection('salary_history').doc('h2').set({ amount: 99000 }));
       }
     });
 

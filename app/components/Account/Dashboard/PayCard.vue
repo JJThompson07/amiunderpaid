@@ -148,6 +148,13 @@ const load = async (): Promise<void> => {
 };
 // always fresh on the dashboard: the profile may have changed since it was last loaded
 onMounted(load);
+// a salary saved from the nudge clears the summary on this page: ask again
+// (openspec dashboard-history)
+watch(pay, (value, previous) => {
+  if (value === null && previous) {
+    void load();
+  }
+});
 
 const ready = computed(() => (pay.value?.status === 'ready' ? pay.value : null));
 const national = computed(() => ready.value?.basis === 'national');

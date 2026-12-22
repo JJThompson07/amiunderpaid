@@ -22,6 +22,7 @@ import { isAiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
+import { readSalaryState, storedSalaryOf, writeSalaryEntries } from './salaryHistoryStore';
 
 // never `users` (admin roles) or `api_accounts` (developers): Platform decision 3
 export const CONSUMER_ACCOUNTS_COLLECTION = 'consumer_accounts';
@@ -52,7 +53,11 @@ export const CONSUMER_IP_LIMITS = {
   cvScore: 10,
   cvScoreAnswer: 60,
   // the dashboard's pay card (openspec dashboard): official figures for the saved profile
-  payRead: 60
+  payRead: 60,
+  // salary history and the "Update your salary" nudge (openspec dashboard-history)
+  salaryHistoryRead: 60,
+  salaryHistoryWrite: 20,
+  salaryNudgeDismiss: 20
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
@@ -219,7 +224,7 @@ const readMatchedRole = (data: Partial<StoredAccount>): string | null => {
 };
 
 // a 1a profile has none of the 1b fields: they read as empty
-const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => ({
+export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => ({
   uid,
   displayName: stringOrNull(data.displayName),
   country: 'uk',
@@ -433,8 +438,37 @@ export const updateConsumerProfile = async (
   const stored = snapshot.data() as StoredAccount;
   const updatedAt = new Date(now).toISOString();
   const changes = await resolveProfileUpdate(body, toProfile(uid, stored), db, updatedAt);
-  await ref.update({ ...changes, updatedAt });
-  return toProfile(uid, { ...stored, ...changes, updatedAt });
+  const salary = changes.salary;
+  if (typeof salary !== 'number') {
+    // no salary, or a cleared one: past entries stay, nothing is added
+    await ref.update({ ...changes, updatedAt });
+    return toProfile(uid, { ...stored, ...changes, updatedAt });
+  }
+  // a salary saved at onboarding or changed in settings becomes a dated history entry
+  // (openspec dashboard-history), in the same transaction as the profile write
+  const saved = await db.runTransaction(async (transaction) => {
+    const state = await readSalaryState(transaction, ref);
+    if (!state.exists) {
+      throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
+    }
+    const current = storedSalaryOf(state.account);
+    const { accountFields } = writeSalaryEntries(transaction, ref, state, {
+      at: updatedAt,
+      now: new Date(now),
+      ...(salary === current
+        ? {}
+        : { entry: { amount: salary, source: current === null ? 'onboarding' : 'settings' } })
+    });
+    const write = {
+      ...changes,
+      updatedAt,
+      ...accountFields,
+      ...(salary === current ? {} : { salaryNudgeDismissed: null })
+    };
+    transaction.update(ref, write);
+    return { ...(state.account as Partial<StoredAccount>), ...changes, updatedAt };
+  });
+  return toProfile(uid, saved);
 };
 
 /**

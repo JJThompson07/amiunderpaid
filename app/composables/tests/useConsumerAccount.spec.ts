@@ -57,6 +57,8 @@ vi.stubGlobal('useConfirmedCvProfile', () => ({ clearConfirmedProfile }));
 // and the dashboard's pay figures (openspec dashboard)
 const clearPay = vi.fn();
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
+const clearSalaryHistory = vi.fn();
+vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -136,6 +138,7 @@ describe('useConsumerAccount', () => {
     expect(clearSavedCvs).toHaveBeenCalled();
     expect(clearConfirmedProfile).toHaveBeenCalled();
     expect(clearPay).toHaveBeenCalled();
+    expect(clearSalaryHistory).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -164,6 +167,13 @@ describe('useConsumerAccount', () => {
     });
     expect(account.profile.value).toEqual(PROFILE);
     expect(clearPay).toHaveBeenCalledOnce();
+    expect(clearSalaryHistory).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the salary history when the salary is not part of the update', async () => {
+    await useConsumerAccount().updateProfile({ location: 'CV34' });
+    expect(clearPay).toHaveBeenCalledOnce();
+    expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
   describe('deleteAccount', () => {
@@ -185,6 +195,7 @@ describe('useConsumerAccount', () => {
       expect(clearSavedCvs).toHaveBeenCalled();
       expect(clearConfirmedProfile).toHaveBeenCalled();
       expect(clearPay).toHaveBeenCalled();
+      expect(clearSalaryHistory).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {

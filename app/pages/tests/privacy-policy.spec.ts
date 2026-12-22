@@ -50,6 +50,10 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
       'privacy-policy.consumers.body.6'
     );
+    // dated salary history and the reminder (dashboard-history)
+    expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
+      'privacy-policy.consumers.body.7'
+    );
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts'
     );

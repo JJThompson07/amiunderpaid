@@ -443,6 +443,32 @@ These replace the list above where they differ. The approved mock-up is `docs/us
 
 "No coming soon cards" was a preference, not a rule: one coming-soon card is fine when it saves a layout change later.
 
+### 4b decisions (Josh, 21 Dec 2026)
+
+These replace the 4b items in the list above where they differ. 4a's dashboard stays as it is; 4b adds to it. The mock-ups are `docs/user-login-feature/private/mockups/dashboard-4b.html` (the dashboard) and `progress.html` (the new page), both gitignored.
+
+**Where it goes (revised 22 Dec 2026, to keep the dashboard short):** the dashboard gets only two things. The salary nudge is a slim strip under the banner, shown only when due. After Your next move comes one small **Your progress** card: the two charts in miniature and a "View your progress" button. Everything else lives on a new page, **`/account/progress`**: the two charts, then the career timeline, then the history list. On a phone everything stacks in that order.
+
+1. **Salary history (new data).** Every time the salary is saved (onboarding, settings, or the nudge), the account keeps a dated entry. It's personal data, so the privacy policy gets a line about it, and it's deleted with the account like everything else. People who saved a salary before 4b get one first entry with their current salary, dated when their account was created (the nearest date we hold; there's no "profile completed" date).
+2. **Salary nudge.** "Update your salary" shows when either:
+   - the salary was last saved 12 or more months ago, or
+   - the latest career profile has a different current role than the one they had when they last saved a salary (a new job).
+
+   From the strip they can type a new salary and save, or press "It hasn't changed", which adds a dated entry with the same figure so the yearly clock restarts. A dismiss (×) hides it until the next trigger; the dismissal is kept on the account so it holds on every device. Saving a new salary refreshes Your pay.
+
+3. **Progress page: two small charts.**
+   - **CV score over time:** one point per scored version, by version number, using each version's stored score (older versions keep only the number, which is all a chart needs). A rules change is marked where it happened, since scores either side aren't strictly comparable.
+   - **Salary over time:** one point per salary entry, by date.
+
+   Each chart needs two points to draw; with one, a short note says it fills in as they update.
+
+4. **Progress page: career timeline.** From the latest career profile: each role (title, employer when kept, dates) on a vertical line, newest first, with career breaks shown in place. A role the latest score flagged (e.g. no results, missing dates) gets a short tip beside it, like the career profile mock-up. "Open career profile" to edit. Before a career profile exists, a prompt to upload a CV or fill it in.
+5. **Progress page: history of what they've saved, now.** One list, newest first: each career profile version (with its CV score, or why it has none), each salary update, and each saved CV. Each entry opens where it lives (the score page, settings, the CV). Reports, paths and matches join this same list as each tool ships (5c onwards); 4b doesn't build anything for them yet.
+
+6. **Your progress card on the dashboard (revised 22 Dec 2026).** Small versions of the two charts side by side (stacked on a phone), each with its title ("CV score", "Salary") and the change since the first beside it ("+12 since Version 1", "+£4,000 since Mar 2025"), each point labelled with its figure and with its version or date underneath. No axis scale, rules-change marker or notes: those stay on the progress page. A chart with fewer than two points is left out; with neither, a line says progress builds as they update. The button always opens `/account/progress`.
+
+**Not in 4b:** credits (5a), reports in history (5c onwards), tool cards (6 to 8), the matched-jobs opt-in.
+
 ### My Next Move cards
 
 Each option shows its title, a one-line description and its credit cost.
@@ -606,6 +632,15 @@ For promotion where they are, or a move somewhere new.
 - Links to Make Your Case once they've stepped up
 
 **Done when:** a user picks a target role and gets a clear strengths and gaps report.
+
+### Idea: interview practice (Josh, 22 Dec 2026), to plan with Phase 8
+
+When a user says they're applying for the job, they describe the interview process (stages, format), and can spend extra credits on practice interview questions based on typical interviews for that type of role, plus anything known about the employer and its interview style. Not planned yet; settle these when Phase 8 is planned (probably its own sub-phase after 8e):
+
+- **Where employer and interview-style information comes from:** the job advert, the user's own notes and typical interviews for the role are safe. Review sites (e.g. Glassdoor) raise the same terms-of-use question as Reed. The AI must not invent employer specifics, and the questions say what they're based on.
+- **Privacy:** interview notes and practice answers are new personal data, and they go to the AI provider. That needs a privacy policy line, and they're deleted with the account.
+- **Credits:** the cost per set of questions and any regeneration allowance (with 5b).
+- **Scope:** whether practising answers with feedback is included.
 
 ## Related: matched jobs
 

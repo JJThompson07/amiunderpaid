@@ -1,6 +1,15 @@
 import { expect } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { Document, Packer, Paragraph } from 'docx';
+import {
+  currentRoleTitleOf,
+  dismissalFor,
+  evaluateSalaryNudge,
+  type SalaryHistoryEntry,
+  type SalaryNudgeDismissal,
+  sortSalaryEntries
+} from '../../shared/utils/salaryHistory';
+import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
 import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
@@ -192,8 +201,34 @@ export const savedVersion = (
   ...extra
 });
 
+/** A salary entry for a test's starting state (openspec dashboard-history). */
+export const salaryEntry = (
+  id: string,
+  amount: number,
+  date: string,
+  source: SalaryHistoryEntry['source'] = 'settings',
+  roleTitle: string | null = null
+): SalaryHistoryEntry => ({ id, amount, date, source, roleTitle });
+
+/** An ISO time `months` calendar months before now, at noon UTC. */
+export const monthsAgo = (months: number, day = 1): string => {
+  const now = new Date();
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, day, 12)
+  ).toISOString();
+};
+
+type SalaryState = {
+  entries: SalaryHistoryEntry[];
+  dismissal: SalaryNudgeDismissal | null;
+  salary: number | null;
+};
 type Calls = { call: string; body: unknown }[];
-export type Mocked = Calls & { saved: MockSavedCv[]; versions: MockVersion[] };
+export type Mocked = Calls & {
+  saved: MockSavedCv[];
+  versions: MockVersion[];
+  salary: SalaryState;
+};
 type CvMocks = {
   upload?: (route: Route) => Promise<void>;
   read?: (route: Route) => Promise<void>;
@@ -215,6 +250,11 @@ type CvMocks = {
   score?: ScoreMockOptions;
   /** `GET /api/account/pay` (openspec dashboard); by default official figures for PROFILE. */
   pay?: (route: Route) => Promise<void>;
+  /** Salary entries to start with, any order (openspec dashboard-history); none by default. */
+  salaryEntries?: SalaryHistoryEntry[];
+  salaryDismissal?: SalaryNudgeDismissal | null;
+  /** `GET /api/account/salary-history`, to delay or fail it; by default the stored history. */
+  salaryHistory?: (route: Route) => Promise<void>;
 };
 
 /** The dashboard pay card's answer for PROFILE: Reading, in the South East. */
@@ -255,13 +295,30 @@ export const mockAll = async (
     skillsUnavailable = false,
     titleMatches = {},
     score = {},
-    pay
+    pay,
+    salaryEntries = [],
+    salaryDismissal = null,
+    salaryHistory
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
     saved: cvs.map((cv) => ({ ...cv })),
-    versions: versions.map((version) => structuredClone(version))
+    versions: versions.map((version) => structuredClone(version)),
+    salary: {
+      entries: sortSalaryEntries(salaryEntries.map((item) => ({ ...item }))),
+      dismissal: salaryDismissal,
+      salary: profile.salary === undefined ? PROFILE.salary : profile.salary
+    } as SalaryState
   });
+  // the profile as the server holds it now: a salary saved from the nudge changes it
+  const currentProfile = (): typeof PROFILE => ({
+    ...PROFILE,
+    ...profile,
+    salary: calls.salary.salary as number
+  });
+  const latestProfile = (): ConfirmedCvProfile | null =>
+    (calls.versions[0]?.profile as unknown as ConfirmedCvProfile | undefined) ?? null;
+  let nextSalaryId = 1;
   const scorer = createScoreServer(calls.versions as never, score);
   const store = calls.saved;
   let nextId = 1;
@@ -499,10 +556,60 @@ export const mockAll = async (
       }
     }
     if (path === '/api/account/pay') {
-      return pay ? pay(route) : route.fulfill({ json: PAY_READY });
+      if (pay) {
+        return pay(route);
+      }
+      const salary = calls.salary.salary ?? 0;
+      return route.fulfill({
+        json: { ...PAY_READY, salary, difference: salary - PAY_READY.typicalPay }
+      });
+    }
+    // salary history and the nudge (openspec dashboard-history), with the server's own rules
+    if (path === '/api/account/salary-history') {
+      if (method === 'GET') {
+        return salaryHistory
+          ? salaryHistory(route)
+          : route.fulfill({
+              json: { entries: calls.salary.entries, dismissal: calls.salary.dismissal }
+            });
+      }
+      const write = body as { action: 'save' | 'unchanged'; salary?: number };
+      const amount = write.action === 'save' ? (write.salary ?? null) : calls.salary.salary;
+      if (amount === null) {
+        return fail(route, 400, 'no-salary');
+      }
+      calls.salary.entries = sortSalaryEntries([
+        {
+          id: `nudge-${nextSalaryId++}`,
+          amount,
+          date: new Date().toISOString(),
+          source: amount === calls.salary.salary ? 'unchanged' : 'nudge',
+          roleTitle: currentRoleTitleOf(latestProfile())
+        },
+        ...calls.salary.entries
+      ]);
+      calls.salary.salary = amount;
+      calls.salary.dismissal = null;
+      return route.fulfill({
+        status: 201,
+        json: { profile: currentProfile(), entries: calls.salary.entries, dismissal: null }
+      });
+    }
+    if (path === '/api/account/salary-nudge/dismiss') {
+      const now = new Date();
+      const nudge = evaluateSalaryNudge({
+        latestEntry: calls.salary.entries[0] ?? null,
+        latestProfile: latestProfile(),
+        now,
+        dismissal: calls.salary.dismissal
+      });
+      if (nudge.due) {
+        calls.salary.dismissal = dismissalFor(nudge, now.toISOString());
+      }
+      return route.fulfill({ json: { dismissal: calls.salary.dismissal } });
     }
     if (method === 'POST' || method === 'GET') {
-      return route.fulfill({ json: { profile: { ...PROFILE, ...profile }, created: false } });
+      return route.fulfill({ json: { profile: currentProfile(), created: false } });
     }
     return route.fulfill({ status: 404, json: { statusMessage: 'Not found.' } });
   });
