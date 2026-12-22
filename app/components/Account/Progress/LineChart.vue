@@ -80,7 +80,7 @@ const render = (): void => {
         ? {
             trigger: 'axis',
             formatter: (items: { dataIndex: number }[]): string => {
-              const point = props.points[items[0]?.dataIndex ?? 0];
+              const point = items[0] ? props.points[items[0].dataIndex] : undefined;
               return point ? `${point.label}: <b>${point.valueLabel}</b>` : '';
             }
           }
