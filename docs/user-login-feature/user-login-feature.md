@@ -445,9 +445,9 @@ These replace the list above where they differ. The approved mock-up is `docs/us
 
 ### 4b decisions (Josh, 21 Dec 2026)
 
-These replace the 4b items in the list above where they differ. 4a's dashboard stays as it is; 4b adds to it. The mock-up is `docs/user-login-feature/private/mockups/dashboard-4b.html` (gitignored).
+These replace the 4b items in the list above where they differ. 4a's dashboard stays as it is; 4b adds to it. The mock-ups are `docs/user-login-feature/private/mockups/dashboard-4b.html` (the dashboard) and `progress.html` (the new page), both gitignored.
 
-**Where it goes:** the salary nudge is a slim strip under the banner, shown only when due. Everything else comes after Your next move: Your progress (two charts), then the career timeline and history side by side. On a phone everything stacks in that order.
+**Where it goes (revised 22 Dec 2026, to keep the dashboard short):** the dashboard gets only two things. The salary nudge is a slim strip under the banner, shown only when due. After Your next move comes one small **Your progress** card: the change in CV score since the first scored version, the change in salary since the first entry, and a "View your progress" button. Everything else lives on a new page, **`/account/progress`**: the two charts, then the career timeline, then the history list. On a phone everything stacks in that order.
 
 1. **Salary history (new data).** Every time the salary is saved (onboarding, settings, or the nudge), the account keeps a dated entry. It's personal data, so the privacy policy gets a line about it, and it's deleted with the account like everything else. People who saved a salary before 4b get one first entry with their current salary, dated when their account was created (the nearest date we hold; there's no "profile completed" date).
 2. **Salary nudge.** "Update your salary" shows when either:
@@ -456,14 +456,16 @@ These replace the 4b items in the list above where they differ. 4a's dashboard s
 
    From the strip they can type a new salary and save, or press "It hasn't changed", which adds a dated entry with the same figure so the yearly clock restarts. A dismiss (×) hides it until the next trigger; the dismissal is kept on the account so it holds on every device. Saving a new salary refreshes Your pay.
 
-3. **Your progress: two small charts.**
+3. **Progress page: two small charts.**
    - **CV score over time:** one point per scored version, by version number, using each version's stored score (older versions keep only the number, which is all a chart needs). A rules change is marked where it happened, since scores either side aren't strictly comparable.
    - **Salary over time:** one point per salary entry, by date.
 
    Each chart needs two points to draw; with one, a short note says it fills in as they update.
 
-4. **Career timeline.** From the latest career profile: each role (title, employer when kept, dates) on a vertical line, newest first, with career breaks shown in place. A role the latest score flagged (e.g. no results, missing dates) gets a short tip beside it, like the career profile mock-up. "Open career profile" to edit. Before a career profile exists, a prompt to upload a CV or fill it in.
-5. **History: what they've saved, now.** One list, newest first: each career profile version (with its CV score, or why it has none), each salary update, and each saved CV. Each entry opens where it lives (the score page, settings, the CV). Reports, paths and matches join this same list as each tool ships (5c onwards); 4b doesn't build anything for them yet.
+4. **Progress page: career timeline.** From the latest career profile: each role (title, employer when kept, dates) on a vertical line, newest first, with career breaks shown in place. A role the latest score flagged (e.g. no results, missing dates) gets a short tip beside it, like the career profile mock-up. "Open career profile" to edit. Before a career profile exists, a prompt to upload a CV or fill it in.
+5. **Progress page: history of what they've saved, now.** One list, newest first: each career profile version (with its CV score, or why it has none), each salary update, and each saved CV. Each entry opens where it lives (the score page, settings, the CV). Reports, paths and matches join this same list as each tool ships (5c onwards); 4b doesn't build anything for them yet.
+
+6. **Your progress card on the dashboard.** With two or more scored versions or salary entries it shows the changes ("+12 since Version 1", "+£4,000 since Mar 2025"); with fewer, a line saying progress builds as they update. The button always opens `/account/progress`.
 
 **Not in 4b:** credits (5a), reports in history (5c onwards), tool cards (6 to 8), the matched-jobs opt-in.
 
