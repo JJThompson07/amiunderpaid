@@ -574,8 +574,8 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 
 A later addition: users earn credits for referring friends, through a personal referral link. Not in 5a. To settle when it's planned:
 
-- **Who gets what** (decided, Josh, 22 Dec 2026): the person who shared the link gets **5 credits** when a friend signs up through it and verifies their email, and **10 more** when that friend makes their first purchase. First purchase only, so at most 15 credits per friend. The friend gets the usual 10 welcome credits, nothing extra.
-- **Refunds:** if the friend's first purchase is refunded, decide whether the 10 credits come back off the referrer's balance (they may already be spent).
+- **Who gets what** (decided, Josh, 22 Dec 2026): the person who shared the link gets **5 credits** when a friend signs up through it and verifies their email, and **10 more** when that friend makes their first purchase. First purchase only, so at most 15 credits per friend. The friend gets the usual 10 welcome credits, plus a bonus on their own first purchase: **5 extra credits** with the £5 bundle (35 in all) or **10 extra** with the £10 bundle (110 in all).
+- **Refunds:** if the friend's first purchase is refunded, decide whether the referrer's 10 credits come back off their balance (they may already be spent). The friend's own bonus goes with the refunded bundle, since a refund needs the bundle unspent.
 - **Abuse:** no self-referrals, and once per email using the same keyed-hash record as the welcome credits, so deleting and re-joining can't farm credits. A cap on referrals per user per month.
 - **Privacy:** who referred whom is new stored data: a privacy policy line, and it's deleted with either account.
 - **The link:** result pages are cached and blind to the query string (Platform decision 4), so the referral code is read after hydration or only on `/account/signup`.
