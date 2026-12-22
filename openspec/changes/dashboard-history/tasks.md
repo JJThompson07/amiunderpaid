@@ -85,10 +85,10 @@
   - **Dashboard `"Your progress"` card:** both states (2+ points showing miniature CV score & Salary charts with deltas and `"View your progress"` link; `< 2` points omitting chart(s) and showing `"builds as you update"` message), plus clicking `"View your progress"` to reach `/account/progress`.
   - **`/account/progress` page:** both charts with several points (rules-change marker + note on CV score; `"It hasn't changed"` note on Salary), both charts with 1 point (note instead of chart), isolated chart error + retry, `"Your career"` timeline with roles newest-first + career break + role score tip + `"Open career profile"`, `"History"` list with versions/salaries/CVs + links + `"Show older"` pagination, `"No career profile yet"` state, mobile `390px` vertical stack order, and signed-out redirect to `/account/login?redirect=/account/progress`.
 - [x] 6.3 Verify switch-off (`consumerAccountsEnabled: false`) and signed-out behaviour match the other account pages across server middleware (`server/middleware/tests/consumer-account-gate.spec.ts`), API route unit tests (`server/api/account/salary-history/tests/salaryHistory.spec.ts`), and `privacy-policy` tests/assertions (`consumerAccountsEnabled: false` hides the new consumer privacy disclosure).
-- [ ] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR specs pass.
+- [x] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR specs pass.
 
 ## 7. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
-- [ ] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage on all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage on all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
 - [ ] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
 - [ ] 7.3 Archive `dashboard-history` and sync specs (`pnpm dlx @fission-ai/openspec archive dashboard-history --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/dashboard-history`, and open one PR into `main` (including the 4 `docs/dashboard-history-decisions` commits) with the `AGENTS.md` §5 Verification section.
