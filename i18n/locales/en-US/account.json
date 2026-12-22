@@ -242,6 +242,32 @@
           "body": "Jobs picked from your career profile and skills.",
           "soon": "Coming soon"
         }
+      },
+      "salary-nudge": {
+        "question": "Is {amount} still your salary?",
+        "reason-role": "Your career profile has a new role, {role}. Update your salary to keep your pay check right.",
+        "reason-year": "You last updated it over a year ago. Keeping it current keeps your pay check right.",
+        "label": "[JOSH_WORDING: Your annual salary]",
+        "save": "Save",
+        "unchanged": "It hasn't changed",
+        "dismiss": "Dismiss",
+        "saving": "[JOSH_WORDING: Saving…]",
+        "invalid": "[JOSH_WORDING: Enter a valid annual salary.]",
+        "failed": "[JOSH_WORDING: That didn't save. Please try again.]",
+        "dismiss-failed": "[JOSH_WORDING: That didn't work. Please try again.]"
+      },
+      "progress-card": {
+        "title": "Your progress",
+        "link": "View your progress",
+        "score": "CV score",
+        "salary": "Salary",
+        "score-change": "{change} since Version {version}",
+        "salary-change": "{change} since {date}",
+        "empty": "Your progress builds as you save your career profile and update your salary.",
+        "load-error": "[JOSH_WORDING: Your progress couldn't load.]",
+        "retry": "[JOSH_WORDING: Try again]",
+        "score-chart-label": "[JOSH_WORDING: CV score by career profile version]",
+        "salary-chart-label": "[JOSH_WORDING: Salary by date]"
       }
     },
     "settings": {
@@ -282,6 +308,63 @@
       "unavailable": "Something went wrong on our side. Please try again shortly.",
       "unexpected": "Something went wrong. Please try again.",
       "recent-auth": "For your security, enter your password again to continue."
+    },
+    "progress": {
+      "meta-title": "Your progress",
+      "back": "Back to your dashboard",
+      "title": "Your progress",
+      "intro": "How your CV score and salary have changed, your career at a glance, and everything you've saved.",
+      "load-error": "[JOSH_WORDING: This couldn't load.]",
+      "retry": "[JOSH_WORDING: Try again]",
+      "score": {
+        "title": "CV score",
+        "change": "{change} since Version {version}",
+        "version": "Version {version}",
+        "rules-marker": "Rules v{version}",
+        "rules-note": "Scores before and after a rules change aren't strictly comparable.",
+        "empty": "[JOSH_WORDING: Your CV score shows here over time, once you've saved a career profile.]",
+        "one-point": "[JOSH_WORDING: Your CV score shows here over time. It fills in as you save new versions.]",
+        "chart-label": "[JOSH_WORDING: CV score by career profile version]"
+      },
+      "salary": {
+        "title": "Salary",
+        "change": "{change} since {date}",
+        "unchanged-note": "{date}: \"It hasn't changed\".",
+        "empty": "[JOSH_WORDING: Your salary shows here over time, once you've saved one.]",
+        "one-point": "[JOSH_WORDING: Your salary shows here over time. It fills in as you update it.]",
+        "chart-label": "[JOSH_WORDING: Salary by date]"
+      },
+      "career": {
+        "title": "Your career",
+        "now": "now",
+        "dates": "{start} – {end}",
+        "undated": "[JOSH_WORDING: Dates not given]",
+        "years": "{years} years",
+        "months": "[JOSH_WORDING: {months} month | {months} months]",
+        "break": "Career break · {dates}",
+        "open": "Open career profile",
+        "empty": "Add your career to see your roles here.",
+        "upload": "Upload a CV",
+        "manual": "Fill it in myself",
+        "tips": {
+          "achievements_role_no_results": "Add a result with a number to show your impact here.",
+          "achievements_role_no_numbers": "[JOSH_WORDING: Add a number to a result to show your impact here.]",
+          "timeline_missing_dates": "[JOSH_WORDING: Add the dates for this role.]"
+        }
+      },
+      "history": {
+        "title": "History",
+        "version-scored": "Career profile Version {version} · CV score {score}",
+        "version-unscored": "[JOSH_WORDING: Career profile Version {version} · Not scored]",
+        "salary-updated": "Salary updated to {amount}",
+        "salary-confirmed": "Salary confirmed: {amount}",
+        "salary-recorded": "[JOSH_WORDING: Salary recorded: {amount}]",
+        "cv": "Saved CV \"{name}\"",
+        "show-older": "Show older",
+        "future": "Reports, paths and job matches will appear here as each tool arrives.",
+        "empty": "[JOSH_WORDING: Nothing saved yet.]",
+        "partial-error": "[JOSH_WORDING: Some of your history couldn't load.]"
+      }
     }
   },
   "profile": {
@@ -355,7 +438,7 @@
     "intro": "Permanently delete your Am I Underpaid account and everything saved in it.",
     "open": "Delete my account",
     "modal-title": "Delete your account?",
-    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary, role, area and pay-data choice, all your saved CVs with what the AI read from them, and every saved version of your career profile. It cannot be undone.]",
+    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary and its history, role, area and pay-data choice, all your saved CVs with what the AI read from them, and every saved version of your career profile. It cannot be undone.]",
     "shared-login": "[JOSH_WORDING: If you also use BenchmarkMyRole, your shared login and developer account stay. Only your Am I Underpaid account is deleted.]",
     "password": "Enter your password to confirm",
     "confirm": "Delete permanently",
