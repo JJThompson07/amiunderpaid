@@ -462,6 +462,15 @@ test.describe('the progress page', () => {
     );
   });
 
+  test('History says why a version has no score', async ({ page }) => {
+    // saved while scoring was down: the mocked server lists it as unavailable
+    await mockAll(page, { versions: [savedVersion(1, DIRECTOR)] });
+    await signInTo(page, '/account/progress');
+    await expect(page.getByTestId('progress-history-item').first()).toContainText(
+      'Career profile Version 1 · Not scored: scoring was unavailable'
+    );
+  });
+
   test('with no career profile yet, offers the upload and the form', async ({ page }) => {
     await mockAll(page, { salaryEntries: [salaryEntry('s1', 95000, monthsAgo(1), 'onboarding')] });
     await signInTo(page, '/account/progress');

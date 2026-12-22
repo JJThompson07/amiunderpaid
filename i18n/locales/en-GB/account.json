@@ -1080,7 +1080,6 @@
     "history": {
       "title": "History",
       "version-scored": "Career profile Version {version} · CV score {score}",
-      "version-unscored": "[JOSH_WORDING: Career profile Version {version} · Not scored]",
       "salary-updated": "Salary updated to {amount}",
       "salary-confirmed": "Salary confirmed: {amount}",
       "salary-recorded": "[JOSH_WORDING: Salary recorded: {amount}]",
@@ -1088,7 +1087,13 @@
       "show-older": "Show older",
       "future": "Reports, paths and job matches will appear here as each tool arrives.",
       "empty": "[JOSH_WORDING: Nothing saved yet.]",
-      "partial-error": "[JOSH_WORDING: Some of your history couldn't load.]"
+      "partial-error": "[JOSH_WORDING: Some of your history couldn't load.]",
+      "version-unscored": {
+        "none": "[JOSH_WORDING: Career profile Version {version} · Not scored]",
+        "cap_reached": "[JOSH_WORDING: Career profile Version {version} · Not scored: monthly free scores used]",
+        "ai_unavailable": "[JOSH_WORDING: Career profile Version {version} · Not scored: scoring was unavailable]",
+        "consent_required": "[JOSH_WORDING: Career profile Version {version} · Not scored: waiting for your go-ahead]"
+      }
     }
   }
 }

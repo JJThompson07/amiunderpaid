@@ -83,6 +83,7 @@ import {
   type HistoryItem
 } from '~~/shared/utils/progressView';
 import type { RouteLocationRaw } from 'vue-router';
+import type { CvScoreStatus } from '~~/shared/utils/cvScore';
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
 import type { PropType } from 'vue';
 import type { SalaryHistoryEntry } from '~~/shared/utils/salaryHistory';
@@ -117,11 +118,17 @@ const items = computed(() =>
 const visible = ref(HISTORY_PAGE_SIZE);
 const shown = computed(() => items.value.slice(0, visible.value));
 
+const unscoredReason = (status: CvScoreStatus | null): string =>
+  status === null || status === 'scored' ? 'none' : status;
+
 const textOf = (item: HistoryItem): string => {
   if (item.kind === 'version') {
     return item.scoreStatus === 'scored' && item.total !== null
       ? t('account.progress.history.version-scored', { version: item.version, score: item.total })
-      : t('account.progress.history.version-unscored', { version: item.version });
+      : // the reason it has no score (openspec dashboard-history); none before scoring existed
+        t(`account.progress.history.version-unscored.${unscoredReason(item.scoreStatus)}`, {
+          version: item.version
+        });
   }
   if (item.kind === 'cv') {
     return t('account.progress.history.cv', { name: item.name });
