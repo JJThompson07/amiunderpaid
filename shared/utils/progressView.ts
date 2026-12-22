@@ -45,6 +45,21 @@ export const compactPounds = (amount: number): string =>
     ? `£${(amount / 1000).toLocaleString('en-GB')}k`
     : `£${amount.toLocaleString('en-GB')}`;
 
+/** "+12", "−£1,500" or "0": a change since the first point, signed, formatted by `format`. */
+export const formatSignedChange = (change: number, format: (value: number) => string): string =>
+  change > 0 ? `+${format(change)}` : change < 0 ? `−${format(-change)}` : format(0);
+
+/** One point as the progress line chart draws it. */
+export type ProgressChartPoint = {
+  /** Under the point: "Version 2", "Mar 2025". */
+  label: string;
+  value: number;
+  /** Above the point: "42", "£54k". */
+  valueLabel: string;
+};
+/** A dashed line at the point where the scoring rules changed. */
+export type ProgressChartMarker = { index: number; label: string };
+
 export type ScoreChartPoint = {
   version: number;
   total: number;

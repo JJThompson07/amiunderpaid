@@ -21,6 +21,9 @@
           :versions-error="versionsError"
           @sign-out="leave" />
 
+        <!-- "Is £… still your salary?" when it's due (openspec dashboard-history) -->
+        <AccountDashboardSalaryNudge v-if="nudge.due" :key="nudgeKey" :nudge="nudge" />
+
         <!-- CV score beside Your pay from 900px (openspec dashboard); each loads on its own -->
         <div v-if="complete" class="grid gap-6 min-[900px]:grid-cols-2">
           <AccountDashboardScoreCard
@@ -256,6 +259,16 @@
           :score-meta="scoreMeta"
           :versions-ready="versionsLoaded && !versionsError"
           :check-pay-route="checkPayRoute" />
+
+        <!-- the two charts in miniature; the full ones are on /account/progress -->
+        <AccountDashboardProgressCard
+          v-if="complete"
+          :versions="versions"
+          :versions-loaded="versionsLoaded"
+          :versions-error="versionsError"
+          :history-loaded="historyLoaded"
+          :history-error="historyError"
+          @retry="retryProgress" />
       </template>
     </template>
   </AccountPageShell>
@@ -276,6 +289,7 @@ import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
 import { buildConsumerSalaryRoute, formatPounds, formatShortDate } from '~/helpers/utility';
 import { quickQuestionsOf } from '~~/shared/utils/cvScore';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
+import { evaluateSalaryNudge } from '~~/shared/utils/salaryHistory';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
@@ -292,6 +306,9 @@ const quickQuestions = computed(() =>
 );
 const versionsLoaded = ref(false);
 const versionsError = ref(false);
+const { dismissal, entries: salaryEntries, loadHistory } = useSalaryHistory();
+const historyLoaded = ref(false);
+const historyError = ref(false);
 const cvsError = ref(false);
 const cvsReady = computed(() => cvsLoaded.value && !cvsError.value);
 // the CV in use first, then the newest, three at most
@@ -330,9 +347,49 @@ const loadCareerProfile = async (): Promise<void> => {
   }
 };
 
+// loaded on its own: a failure only touches the progress card and hides the nudge
+const loadSalaryHistory = async (): Promise<void> => {
+  historyError.value = false;
+  historyLoaded.value = false;
+  try {
+    await loadHistory(true);
+  } catch {
+    historyError.value = true;
+  } finally {
+    historyLoaded.value = true;
+  }
+};
+
+const retryProgress = (): void => {
+  if (historyError.value) {
+    void loadSalaryHistory();
+  }
+  if (versionsError.value) {
+    void loadCareerProfile();
+  }
+};
+
+// Waits for the salary history and for the career profile to load or fail, so it never shows
+// and then vanishes. Without the career profile only the yearly reason can apply.
+const nudge = computed(() =>
+  complete.value && historyLoaded.value && !historyError.value && versionsLoaded.value
+    ? evaluateSalaryNudge({
+        latestEntry: salaryEntries.value[0] ?? null,
+        latestProfile: versionsError.value ? null : (latestVersion.value?.profile ?? null),
+        now: new Date(),
+        dismissal: dismissal.value
+      })
+    : ({ due: false } as const)
+);
+// a fresh strip (its typed figure reset) for each new reason
+const nudgeKey = computed(() =>
+  nudge.value.due ? `${nudge.value.reason}:${nudge.value.lastEntryDate}` : ''
+);
+
 onMounted(async () => {
   void loadSavedCvs();
   void loadCareerProfile();
+  void loadSalaryHistory();
   try {
     await loadProfile();
   } catch (caught) {

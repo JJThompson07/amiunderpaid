@@ -11,6 +11,7 @@ import {
   buildProgressHistory,
   compactPounds,
   cvScoreChartPoints,
+  formatSignedChange,
   monthYearLabel,
   profileMonthLabel,
   salaryChangeSinceFirst,
@@ -311,5 +312,14 @@ describe('buildProgressHistory', () => {
       savedCvs: []
     });
     expect(items.map((item) => item.id)).toEqual(['salary:a', 'salary:b']);
+  });
+});
+
+describe('formatSignedChange', () => {
+  it('signs a rise and a fall and leaves no change unsigned', () => {
+    const pounds = (value: number): string => `£${value.toLocaleString('en-GB')}`;
+    expect(formatSignedChange(12, String)).toBe('+12');
+    expect(formatSignedChange(-1500, pounds)).toBe('−£1,500');
+    expect(formatSignedChange(0, pounds)).toBe('£0');
   });
 });
