@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { H3Event } from 'h3';
+import { type ConfirmedRole, emptyConfirmedProfile } from '../../../../shared/utils/cvConfirm';
 
 const { mockVerifyIdToken, mockCheckRateLimit } = vi.hoisted(() => ({
   mockVerifyIdToken: vi.fn(),
@@ -62,6 +63,17 @@ const EMPTY = {
   scoreUsage: null
 };
 const NOW = Date.UTC(2026, 11, 13, 10);
+const ROLE: ConfirmedRole = {
+  title: 'Engineer',
+  employer: null,
+  start: null,
+  end: null,
+  partTime: false,
+  responsibilities: [],
+  achievements: [],
+  socCode: null,
+  matchedRole: null
+};
 const AT = new Date(NOW).toISOString();
 
 // a one-collection Firestore fake
@@ -422,30 +434,84 @@ describe('consumer_accounts', () => {
   });
 });
 
-// a Firestore fake over several collections, with recursiveDelete and failing reads on demand
+// a Firestore fake over several collections (nested ones keyed by path, e.g.
+// `consumer_accounts/u1/salary_history`), with transactions, recursiveDelete and failing reads
 type Store = Record<string, Record<string, Record<string, unknown>>>;
 const multiDb = (
   store: Store,
   failing: string[] = []
 ): { db: Firestore; store: Store; deleted: string[]; writes: number } => {
-  const state = { deleted: [] as string[], writes: 0 };
-  const db = {
-    collection: (name: string) => ({
-      doc: (id: string): object => ({
-        path: `${name}/${id}`,
-        get: async (): Promise<object> => {
-          if (failing.includes(name)) {
-            throw new Error(`${name} unavailable`);
-          }
-          const data = store[name]?.[id];
-          return { exists: data !== undefined, data: (): unknown => data };
-        },
-        update: async (data: Record<string, unknown>): Promise<void> => {
-          state.writes += 1;
-          store[name] = { ...store[name], [id]: { ...store[name]?.[id], ...data } };
+  const state = { deleted: [] as string[], writes: 0, ids: 0 };
+  type DocRef = {
+    id: string;
+    path: string;
+    get: () => Promise<object>;
+    update: (data: Record<string, unknown>) => Promise<void>;
+    collection: (name: string) => CollRef;
+  };
+  type CollRef = { doc: (id?: string) => DocRef; get: () => Promise<object> };
+  const collection = (name: string): CollRef => {
+    const docRef = (id: string): DocRef => ({
+      id,
+      path: `${name}/${id}`,
+      get: async (): Promise<object> => {
+        if (failing.includes(name)) {
+          throw new Error(`${name} unavailable`);
         }
+        const data = store[name]?.[id];
+        return { exists: data !== undefined, data: (): unknown => data };
+      },
+      update: async (data: Record<string, unknown>): Promise<void> => {
+        state.writes += 1;
+        store[name] = { ...store[name], [id]: { ...store[name]?.[id], ...data } };
+      },
+      collection: (sub: string): CollRef => collection(`${name}/${id}/${sub}`)
+    });
+    return {
+      doc: (id?: string): DocRef => docRef(id ?? `auto${(state.ids += 1)}`),
+      get: async (): Promise<object> => ({
+        docs: Object.entries(store[name] ?? {}).map(([id, data]) => ({
+          id,
+          ref: docRef(id),
+          data: (): unknown => data
+        }))
       })
-    }),
+    };
+  };
+  const db = {
+    collection,
+    // reads go straight through; writes apply in order once the callback returns
+    runTransaction: async <T>(fn: (transaction: object) => Promise<T>): Promise<T> => {
+      const writes: (() => void)[] = [];
+      const put = (ref: DocRef, data: Record<string, unknown> | undefined): void => {
+        const [name, id] = [ref.path.slice(0, ref.path.lastIndexOf('/')), ref.id];
+        const docs = { ...store[name] };
+        if (data === undefined) {
+          Reflect.deleteProperty(docs, id);
+        } else {
+          docs[id] = data;
+        }
+        store[name] = docs;
+        state.writes += 1;
+      };
+      const read = (ref: DocRef): Record<string, unknown> | undefined =>
+        store[ref.path.slice(0, ref.path.lastIndexOf('/'))]?.[ref.id];
+      const result = await fn({
+        get: (ref: DocRef | CollRef) => ref.get(),
+        create: (ref: DocRef, data: Record<string, unknown>) =>
+          writes.push(() => {
+            if (read(ref) !== undefined) {
+              throw new Error('already exists');
+            }
+            put(ref, data);
+          }),
+        update: (ref: DocRef, data: Record<string, unknown>) =>
+          writes.push(() => put(ref, { ...read(ref), ...data })),
+        delete: (ref: DocRef) => writes.push(() => put(ref, undefined))
+      });
+      writes.forEach((write) => write());
+      return result;
+    },
     // removes the doc and every collection under it, e.g. `consumer_accounts/u1/saved_cvs`
     recursiveDelete: async (ref: { path: string }): Promise<void> => {
       state.deleted.push(ref.path);
@@ -508,6 +574,109 @@ describe('updateConsumerProfile', () => {
       matchedRole: 'Programmers and software development professionals',
       location: 'Warwick',
       updatedAt: LATER_AT
+    });
+  });
+
+  describe('salary history (openspec dashboard-history)', () => {
+    const HISTORY = 'consumer_accounts/u1/salary_history';
+    const VERSIONS = 'consumer_accounts/u1/cv_versions';
+    const leadProfile = {
+      ...emptyConfirmedProfile(),
+      roles: [{ ...ROLE, title: 'Lead Platform Engineer', start: '2026-11', end: 'present' }]
+    };
+
+    it('records the first salary as an onboarding entry with no role and no backfill', async () => {
+      const fake = setup();
+      await updateConsumerProfile('u1', { salary: 54000 }, { db: fake.db, now: LATER });
+      expect(Object.values(fake.store[HISTORY] ?? {})).toEqual([
+        { amount: 54000, date: LATER_AT, source: 'onboarding', roleTitle: null }
+      ]);
+      expect(fake.store.consumer_accounts?.u1).toMatchObject({
+        salary: 54000,
+        salaryHistoryBackfilledAt: LATER_AT,
+        salaryNudgeDismissed: null
+      });
+    });
+
+    it('backfills an older salary before a settings change, with the career profile role', async () => {
+      const fake = multiDb({
+        consumer_accounts: {
+          u1: { ...STORED, salary: 54000, salaryNudgeDismissed: { reason: 'year' } }
+        },
+        [VERSIONS]: { '1': { version: 1, profile: leadProfile } }
+      });
+      await updateConsumerProfile('u1', { salary: 58000 }, { db: fake.db, now: LATER });
+      const entries = fake.store[HISTORY] ?? {};
+      expect(entries.backfill).toEqual({
+        amount: 54000,
+        date: AT,
+        source: 'backfill',
+        roleTitle: 'Lead Platform Engineer'
+      });
+      expect(Object.values(entries)).toContainEqual({
+        amount: 58000,
+        date: LATER_AT,
+        source: 'settings',
+        roleTitle: 'Lead Platform Engineer'
+      });
+      expect(fake.store.consumer_accounts?.u1).toMatchObject({
+        salary: 58000,
+        salaryHistoryBackfilledAt: LATER_AT,
+        salaryNudgeDismissed: null
+      });
+    });
+
+    it('adds nothing, and keeps a dismissal, when the same salary is saved again', async () => {
+      const dismissal = { reason: 'year' };
+      const fake = multiDb({
+        consumer_accounts: {
+          u1: {
+            ...STORED,
+            salary: 54000,
+            salaryHistoryBackfilledAt: AT,
+            salaryNudgeDismissed: dismissal
+          }
+        },
+        [HISTORY]: { h1: { amount: 54000, date: AT, source: 'onboarding', roleTitle: null } }
+      });
+      await updateConsumerProfile(
+        'u1',
+        { salary: 54000, location: 'cv34' },
+        { db: fake.db, now: LATER }
+      );
+      expect(Object.keys(fake.store[HISTORY] ?? {})).toEqual(['h1']);
+      expect(fake.store.consumer_accounts?.u1).toMatchObject({
+        location: 'Warwick',
+        salaryNudgeDismissed: dismissal
+      });
+    });
+
+    it('keeps past entries and adds none when the salary is cleared or not sent', async () => {
+      const history = { h1: { amount: 54000, date: AT, source: 'onboarding', roleTitle: null } };
+      const fake = multiDb({
+        consumer_accounts: { u1: { ...STORED, salary: 54000 } },
+        uk_job_groups: GROUPS,
+        [HISTORY]: { ...history }
+      });
+      await updateConsumerProfile('u1', { location: 'cv34' }, { db: fake.db, now: LATER });
+      await updateConsumerProfile('u1', { salary: null }, { db: fake.db, now: LATER });
+      expect(fake.store[HISTORY]).toEqual(history);
+      expect(fake.store.consumer_accounts?.u1?.salary).toBeNull();
+    });
+
+    it('answers 404 when the account goes before the salary is written', async () => {
+      const fake = setup();
+      const { db } = fake;
+      const original = db.runTransaction.bind(db);
+      (db as unknown as { runTransaction: unknown }).runTransaction = (
+        fn: never
+      ): Promise<unknown> => {
+        Reflect.deleteProperty(fake.store.consumer_accounts!, 'u1');
+        return original(fn);
+      };
+      await expect(
+        updateConsumerProfile('u1', { salary: 54000 }, { db, now: LATER })
+      ).rejects.toMatchObject({ statusCode: 404 });
     });
   });
 
@@ -738,6 +907,19 @@ describe('deleteConsumerAccount', () => {
     expect(fake.store['consumer_accounts/u2/cv_versions']).toEqual({ '1': { version: 1 } });
   });
 
+  it('deletes salary history with the account (openspec dashboard-history)', async () => {
+    const fake = multiDb({
+      consumer_accounts: { u1: STORED, u2: STORED },
+      'consumer_accounts/u1/salary_history': { backfill: { amount: 54000 }, h2: { amount: 58000 } },
+      'consumer_accounts/u2/salary_history': { h9: { amount: 1 } }
+    });
+    const { auth } = fakeAuth();
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    expect(fake.store.consumer_accounts?.u1).toBeUndefined();
+    expect(fake.store['consumer_accounts/u1/salary_history']).toBeUndefined();
+    expect(fake.store['consumer_accounts/u2/salary_history']).toEqual({ h9: { amount: 1 } });
+  });
+
   it.each([
     ['a developer account', { api_accounts: { u1: { plan: 'free' } } }, undefined],
     ['an admin role in users', { users: { u1: { role: 'admin' } } }, undefined],
@@ -769,7 +951,8 @@ describe('deleteConsumerAccount', () => {
       {
         consumer_accounts: { u1: STORED },
         'consumer_accounts/u1/saved_cvs': { cv1: { name: 'A' } },
-        'consumer_accounts/u1/cv_versions': { '1': { version: 1 } }
+        'consumer_accounts/u1/cv_versions': { '1': { version: 1 } },
+        'consumer_accounts/u1/salary_history': { h1: { amount: 1 } }
       },
       collection === 'auth' ? [] : [collection]
     );
@@ -780,6 +963,7 @@ describe('deleteConsumerAccount', () => {
     expect(fake.store.consumer_accounts?.u1).toBeDefined();
     expect(fake.store['consumer_accounts/u1/saved_cvs']).toEqual({ cv1: { name: 'A' } });
     expect(fake.store['consumer_accounts/u1/cv_versions']).toEqual({ '1': { version: 1 } });
+    expect(fake.store['consumer_accounts/u1/salary_history']).toEqual({ h1: { amount: 1 } });
   });
 
   it('answers 404 and touches no login when there is no consumer profile', async () => {

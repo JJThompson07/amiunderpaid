@@ -24,7 +24,7 @@
 
 ## 2. Server Salary History, Backfill, Deletion, Firestore Rules & Endpoints (`CODE_STANDARDS.md` §7, §8, §9.3–§9.4)
 
-- [ ] 2.1 Update `server/utils/consumer/account.ts`:
+- [x] 2.1 Update `server/utils/consumer/account.ts`:
   - Add `salaryHistoryRead: 60`, `salaryHistoryWrite: 20`, and `salaryNudgeDismiss: 20` to `CONSUMER_IP_LIMITS`.
   - Update `updateConsumerProfile(uid, body, options)`:
     - When `salary` is in `input` and non-null, read latest `cv_versions` doc before/in the transaction to resolve `currentRoleTitleOf(latestVersion.profile)` (`null` when there is no career profile current role; never the account's `jobTitle`), and run the update inside `db.runTransaction`:
@@ -33,17 +33,17 @@
       - When `salary` is unchanged in `settings` (`stored.salary !== null && salary === stored.salary`), do NOT add a duplicate `salary_history` entry.
       - When `salary: null` is sent, clear `consumer_accounts/{uid}.salary` without deleting existing `salary_history` or writing a `null` entry.
   - Verify `deleteConsumerAccount(uid)` removes `consumer_accounts/{uid}/salary_history` via `db.recursiveDelete(ref)` (and update `server/utils/consumer/tests/account.spec.ts` to test `salary_history` deletion, cross-user isolation, failure safety, and onboarding/settings salary history writes); verify `>= 80%` coverage on all 4 metrics.
-- [ ] 2.2 Create `server/utils/consumer/salaryHistory.ts` providing:
+- [x] 2.2 Create `server/utils/consumer/salaryHistory.ts` providing:
   - `getSalaryHistory(uid, options)`: inside `db.runTransaction`, verifies account exists (`404` if missing), runs idempotent lazy backfill (`salary_history/backfill` with `transaction.create` + `salaryHistoryBackfilledAt` flag) if `!account.salaryHistoryBackfilledAt && account.salary > 0` and `salary_history` is empty, and returns `{ entries, dismissal }` (`entries` sorted newest first).
   - `recordSalaryFromNudge(uid, request, options)`: inside `db.runTransaction`, verifies account (`404` if missing), runs lazy backfill first if pre-4b account has not yet backfilled, validates `'unchanged'` has a positive saved salary (`400` otherwise), resolves `roleTitle` from latest `cv_versions` (`currentRoleTitleOf`, `null` when none; never `account.jobTitle`), updates `salary` (when `'save'`), clears `salaryNudgeDismissed: null`, writes the new entry (`'nudge'` when changed, `'unchanged'` when confirming or identical), prunes beyond `100`, and returns `{ profile, entries, dismissal: null }`.
   - `dismissSalaryNudge(uid, options)`: loads account, runs lazy backfill if needed, loads latest `cv_versions` profile, evaluates `evaluateSalaryNudge` server-side, and when `due` persists `salaryNudgeDismissed` on `consumer_accounts/{uid}` (returning `{ dismissal }`).
   - Create `server/utils/consumer/tests/salaryHistory.spec.ts` covering lazy backfill (once only, concurrent-safe deterministic `'backfill'` doc + flag, zero backfill when `salary === null`), nudge save/unchanged/validation, pruning past `100`, and server-computed dismissal; verify `>= 80%` coverage on all 4 metrics.
-- [ ] 2.3 Create authenticated, switch-gated, rate-limited endpoints (`Cache-Control: private, no-store`, opaque errors):
+- [x] 2.3 Create authenticated, switch-gated, rate-limited endpoints (`Cache-Control: private, no-store`, opaque errors):
   - `server/api/account/salary-history/index.get.ts`: `requireConsumerAccountsEnabled()`, `limitConsumerByIp(event, 'salaryHistoryRead')`, `requireConsumer(event)`, `Cache-Control: private, no-store`, returns `getSalaryHistory(uid)`.
   - `server/api/account/salary-history/index.post.ts`: `requireConsumerAccountsEnabled()`, `limitConsumerByIp(event, 'salaryHistoryWrite')`, `requireConsumer(event)`, parses body via `parseSalaryHistoryWriteRequest` (`400` on invalid), sets status `201` + `Cache-Control: private, no-store`, returns `recordSalaryFromNudge(uid, request)`.
   - `server/api/account/salary-nudge/dismiss.post.ts`: `requireConsumerAccountsEnabled()`, `limitConsumerByIp(event, 'salaryNudgeDismiss')`, `requireConsumer(event)`, sets `Cache-Control: private, no-store`, returns `dismissSalaryNudge(uid)`.
   - Create `server/api/account/salary-history/tests/salaryHistory.spec.ts` verifying `404` when `consumerAccountsEnabled === false`, `401` when unauthenticated, `429` over rate limit, `400` on bad body, `Cache-Control: private, no-store`, `200`/`201` success, and opaque `503` on unexpected store failure; verify `>= 80%` coverage on all 4 metrics.
-- [ ] 2.4 Update `tests/firestore.spec.ts` to test that `consumer_accounts/{uid}/salary_history/{entryId}` denies reads, creates, updates, and deletes for the owner (`alice`), other users (`bob`), admins, and unauthenticated clients; update `server/middleware/tests/consumer-account-gate.spec.ts` to include `/account/progress` and `/%61ccount/progress`; run `pnpm test:rules`.
+- [x] 2.4 Update `tests/firestore.spec.ts` to test that `consumer_accounts/{uid}/salary_history/{entryId}` denies reads, creates, updates, and deletes for the owner (`alice`), other users (`bob`), admins, and unauthenticated clients; update `server/middleware/tests/consumer-account-gate.spec.ts` to include `/account/progress` and `/%61ccount/progress`; run `pnpm test:rules`.
 
 ## 3. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6, `openspec/specs/privacy-disclosures`)
 

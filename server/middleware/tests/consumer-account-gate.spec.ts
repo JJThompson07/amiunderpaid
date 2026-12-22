@@ -18,12 +18,17 @@ describe('consumer account gate', () => {
     enabled = false;
   });
 
-  it.each(['/account', '/account/', '/account/login', '/%61ccount/login', '/account//settings'])(
-    'answers 404 for %s while the switch is off',
-    (path) => {
-      expect(() => run(path)).toThrow(expect.objectContaining({ statusCode: 404 }));
-    }
-  );
+  it.each([
+    '/account',
+    '/account/',
+    '/account/login',
+    '/%61ccount/login',
+    '/account//settings',
+    '/account/progress',
+    '/%61ccount/progress'
+  ])('answers 404 for %s while the switch is off', (path) => {
+    expect(() => run(path)).toThrow(expect.objectContaining({ statusCode: 404 }));
+  });
 
   it('refuses a malformed escape in an account path with a 400', () => {
     expect(() => run('/account/%ZZ')).toThrow(expect.objectContaining({ statusCode: 400 }));
