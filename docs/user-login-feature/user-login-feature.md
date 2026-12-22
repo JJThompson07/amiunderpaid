@@ -568,7 +568,7 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 - **The webhook adds the credits.** The Checkout success page only shows "Adding your credits…" until the webhook has written them; credits are never added from the browser. Each Stripe event and each Checkout session is recorded once, so a redelivered event can't add credits twice.
 - **Refunds from the admin page.** The admin Refund button refunds the payment in Stripe and removes the credits together. A refund made directly in the Stripe dashboard is picked up by the webhook too, so the ledger never misses one.
 - **The per-email record uses a keyed hash.** Emails are easy to guess, so a plain hash could be reversed by trying addresses. The record's id is an HMAC of the lower-cased email with a server secret in private `runtimeConfig` (like API keys, CODE_STANDARDS §9.7), and it holds only the two flags and their dates.
-- **Behind a switch.** Buying is behind its own switch (`creditsCheckoutEnabled`, off by default, like the API's checkout switch), so 5a can merge before the live Stripe prices exist. With it off, the credits page shows the balance and history but no Buy buttons.
+- **No switch of its own** (Josh, 22 Dec 2026): nothing in the accounts feature goes live until every phase is in, so 5a ships complete behind the existing `consumerAccountsEnabled` switch, with no separate buying switch.
 
 ## My Next Move: shared rules
 
