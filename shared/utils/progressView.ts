@@ -1,0 +1,262 @@
+import type { CvScoreReason, CvScoreStatus } from './cvScore';
+import type { SalaryHistoryEntry, SalaryHistorySource } from './salaryHistory';
+import type { CvVersion } from './cvConfirm';
+import type { SavedCv } from './cvUpload';
+import { fullCvScore } from './cvScore';
+import { parseYearMonth } from './experienceBand';
+
+/**
+ * What `/account/progress` and the dashboard's progress card show (openspec dashboard-history):
+ * chart points, the career timeline and the history list, worked out from data the pages already
+ * load. Pure; the components only translate and draw.
+ */
+
+/** History items shown at first, and added per "Show older". */
+export const HISTORY_PAGE_SIZE = 5;
+
+/** Reasons that point at one role and become a tip beside it on the timeline. */
+const ROLE_TIP_CODES = new Set([
+  'achievements_role_no_results',
+  'achievements_role_no_numbers',
+  'timeline_missing_dates'
+]);
+
+const MONTH_YEAR = new Intl.DateTimeFormat('en-GB', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC'
+});
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC'
+});
+
+/** "Mar 2025" for an ISO date (UTC), or '' when it can't be read. */
+export const monthYearLabel = (iso: string): string => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : MONTH_YEAR.format(date);
+};
+
+/** "£54k" for whole thousands, otherwise "£54,500". */
+export const compactPounds = (amount: number): string =>
+  amount % 1000 === 0
+    ? `£${(amount / 1000).toLocaleString('en-GB')}k`
+    : `£${amount.toLocaleString('en-GB')}`;
+
+export type ScoreChartPoint = {
+  version: number;
+  total: number;
+  rulesVersion: number;
+  /** The rules changed since the point before, so the two aren't strictly comparable. */
+  rulesChanged: boolean;
+};
+
+/** Each scored version, oldest first, with where the scoring rules changed. */
+export const cvScoreChartPoints = (versions: CvVersion[]): ScoreChartPoint[] => {
+  const scored = versions
+    .filter((version) => version.score !== null)
+    .sort((a, b) => a.version - b.version);
+  return scored.map((version, index) => ({
+    version: version.version,
+    total: version.score!.total,
+    rulesVersion: version.score!.rulesVersion,
+    rulesChanged:
+      index > 0 && scored[index - 1]!.score!.rulesVersion !== version.score!.rulesVersion
+  }));
+};
+
+/** The change from the first point to the last, or null with fewer than two points. */
+export const scoreChangeSinceFirst = (
+  points: ScoreChartPoint[]
+): { change: number; fromVersion: number } | null =>
+  points.length < 2
+    ? null
+    : { change: points.at(-1)!.total - points[0]!.total, fromVersion: points[0]!.version };
+
+export type SalaryChartPoint = {
+  id: string;
+  amount: number;
+  date: string;
+  source: SalaryHistorySource;
+  /** "£54k" above the point. */
+  valueLabel: string;
+  /** "Mar 2025" under it, or "14 Dec 2026" when another entry shares the month. */
+  dateLabel: string;
+};
+
+/** Each salary entry, oldest first, labelled for the chart. */
+export const salaryChartPoints = (entries: SalaryHistoryEntry[]): SalaryChartPoint[] => {
+  const sorted = [...entries].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
+  );
+  const perMonth = new Map<string, number>();
+  for (const entry of sorted) {
+    const month = monthYearLabel(entry.date);
+    perMonth.set(month, (perMonth.get(month) ?? 0) + 1);
+  }
+  return sorted.map((entry) => {
+    const month = monthYearLabel(entry.date);
+    return {
+      id: entry.id,
+      amount: entry.amount,
+      date: entry.date,
+      source: entry.source,
+      valueLabel: compactPounds(entry.amount),
+      dateLabel: perMonth.get(month)! > 1 ? DAY_MONTH_YEAR.format(new Date(entry.date)) : month
+    };
+  });
+};
+
+/** The change from the first entry to the last, or null with fewer than two. */
+export const salaryChangeSinceFirst = (
+  points: SalaryChartPoint[]
+): { change: number; fromDate: string } | null =>
+  points.length < 2
+    ? null
+    : { change: points.at(-1)!.amount - points[0]!.amount, fromDate: points[0]!.dateLabel };
+
+/** The date labels of "It hasn't changed" confirmations, for the note under the chart. */
+export const unchangedConfirmations = (points: SalaryChartPoint[]): string[] =>
+  points.filter((point) => point.source === 'unchanged').map((point) => point.dateLabel);
+
+export type TimelineRole = {
+  kind: 'role';
+  roleIndex: number;
+  title: string;
+  employer: string | null;
+  start: string | null;
+  /** null when the role has no end date; `current` says when it's ongoing. */
+  end: string | null;
+  current: boolean;
+  /** Whole months covered, when both ends can be read. */
+  months: number | null;
+  /** The latest score's reasons about this role, most points first. */
+  tips: CvScoreReason[];
+};
+export type TimelineBreak = { kind: 'break'; start: string | null; end: string | null };
+export type TimelineItem = TimelineRole | TimelineBreak;
+
+/** "Nov 2026" for `2026-11`, "2026" for `2026`, or the text as written. */
+export const profileMonthLabel = (value: string | null): string | null => {
+  if (value === null) {
+    return null;
+  }
+  const full = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  return full
+    ? MONTH_YEAR.format(new Date(Date.UTC(Number(full[1]), Number(full[2]) - 1, 1)))
+    : value;
+};
+
+/**
+ * The latest career profile's roles and breaks, newest first (latest end, then latest start;
+ * undated last, roles before breaks on a tie), with each role's tips from the latest full score.
+ */
+export const buildCareerTimeline = (
+  version: CvVersion | null,
+  now: Date = new Date()
+): TimelineItem[] => {
+  if (!version) {
+    return [];
+  }
+  const score = version.scoreStatus === 'scored' ? fullCvScore(version.score) : null;
+  const tipsFor = (roleIndex: number): CvScoreReason[] =>
+    (score?.areas ?? [])
+      .flatMap((area) => area.reasons)
+      .filter((reason) => ROLE_TIP_CODES.has(reason.code) && reason.params.roleIndex === roleIndex)
+      .sort((a, b) => b.pointsLost - a.pointsLost);
+
+  type Sortable = { item: TimelineItem; last: number | null; first: number | null; rank: number };
+  const rows: Sortable[] = [
+    ...version.profile.roles.map((role, roleIndex): Sortable => {
+      const first = parseYearMonth(role.start, 'start', now);
+      const last = parseYearMonth(role.end, 'end', now);
+      const current = role.end?.trim().toLowerCase() === 'present';
+      return {
+        item: {
+          kind: 'role',
+          roleIndex,
+          title: role.title,
+          employer: role.employer,
+          start: role.start,
+          end: current ? null : role.end,
+          current,
+          months: first !== null && last !== null && last >= first ? last - first + 1 : null,
+          tips: tipsFor(roleIndex)
+        },
+        last,
+        first,
+        rank: 0
+      };
+    }),
+    ...version.profile.careerBreaks.map((gap): Sortable => ({
+      item: { kind: 'break', start: gap.start, end: gap.end },
+      last: parseYearMonth(gap.end, 'end', now),
+      first: parseYearMonth(gap.start, 'start', now),
+      rank: 1
+    }))
+  ];
+  const key = (row: Sortable): number => row.last ?? row.first ?? -Infinity;
+  return rows
+    .sort(
+      (a, b) =>
+        key(b) - key(a) || (b.first ?? -Infinity) - (a.first ?? -Infinity) || a.rank - b.rank
+    )
+    .map((row) => row.item);
+};
+
+export type HistoryItem =
+  | {
+      kind: 'version';
+      id: string;
+      date: string;
+      version: number;
+      total: number | null;
+      scoreStatus: CvScoreStatus | null;
+    }
+  | { kind: 'salary'; id: string; date: string; amount: number; source: SalaryHistorySource }
+  | { kind: 'cv'; id: string; date: string; cvId: string; name: string };
+
+const KIND_ORDER: Record<HistoryItem['kind'], number> = { version: 0, salary: 1, cv: 2 };
+
+/** Career profile versions, salary entries and saved CVs in one list, newest first. */
+export const buildProgressHistory = ({
+  versions,
+  salaryEntries,
+  savedCvs
+}: {
+  versions: CvVersion[];
+  salaryEntries: SalaryHistoryEntry[];
+  savedCvs: SavedCv[];
+}): HistoryItem[] => {
+  const items: HistoryItem[] = [
+    ...versions.map((version): HistoryItem => ({
+      kind: 'version',
+      id: `version:${version.version}`,
+      date: version.createdAt,
+      version: version.version,
+      total: version.score?.total ?? null,
+      scoreStatus: version.scoreStatus
+    })),
+    ...salaryEntries.map((entry): HistoryItem => ({
+      kind: 'salary',
+      id: `salary:${entry.id}`,
+      date: entry.date,
+      amount: entry.amount,
+      source: entry.source
+    })),
+    ...savedCvs.map((cv): HistoryItem => ({
+      kind: 'cv',
+      id: `cv:${cv.id}`,
+      date: cv.createdAt,
+      cvId: cv.id,
+      name: cv.name
+    }))
+  ];
+  const time = (item: HistoryItem): number => Date.parse(item.date) || 0;
+  return items.sort(
+    (a, b) =>
+      time(b) - time(a) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id.localeCompare(b.id)
+  );
+};

@@ -6,15 +6,15 @@
 
 ## 1. Shared Pure Utilities & Unit Tests (`CODE_STANDARDS.md` §8)
 
-- [ ] 1.1 Extend `shared/utils/consumerAccount.ts` with `SalaryHistorySource` (`'onboarding' | 'settings' | 'nudge' | 'unchanged' | 'backfill'`), `SalaryHistoryEntry`, `SalaryNudgeDismissal`, and `SalaryHistoryResponse` types (or re-export from `shared/utils/salaryHistory.ts`), plus `salaryNudgeDismissed?: SalaryNudgeDismissal | null` and `salaryHistoryBackfilledAt?: string | null` if exposed cleanly on account types (keeping client responses free of sensitive internal state).
-- [ ] 1.2 Create `shared/utils/salaryHistory.ts` with:
+- [x] 1.1 Extend `shared/utils/consumerAccount.ts` with `SalaryHistorySource` (`'onboarding' | 'settings' | 'nudge' | 'unchanged' | 'backfill'`), `SalaryHistoryEntry`, `SalaryNudgeDismissal`, and `SalaryHistoryResponse` types (or re-export from `shared/utils/salaryHistory.ts`), plus `salaryNudgeDismissed?: SalaryNudgeDismissal | null` and `salaryHistoryBackfilledAt?: string | null` if exposed cleanly on account types (keeping client responses free of sensitive internal state).
+- [x] 1.2 Create `shared/utils/salaryHistory.ts` with:
   - Constants: `SALARY_HISTORY_MAX_KEEP = 100`, `SALARY_NUDGE_MONTHS = 12`.
   - Pure `currentRoleTitleOf(profile, now)`: scans `profile.roles` for roles with `end === 'present'` (lowercase), preferring `!partTime`, then latest `start` (`parseYearMonth`), then earliest index; returns `null` when no role has `end === 'present'`.
   - Pure `monthsElapsedUtc(fromIso, now)` (UTC calendar month difference with end-of-month clamping for leap days).
   - Pure `evaluateSalaryNudge({ latestEntry, latestProfile, now, dismissal })` returning `{ due: false }` or `{ due: true, reason: 'role' | 'year', currentSalary, newRoleTitle, yearCycle, lastEntryDate }` (prioritising `'role'` when both apply, and suppressing only while `dismissal` matches `lastEntryDate`, normalised `currentRole`, and `yearCycle`).
   - Pure `parseSalaryHistoryWriteRequest(body)` validating `{ action: 'save', salary }` (via `normalizeConsumerSalary`) or `{ action: 'unchanged' }`.
   - Create `shared/utils/tests/salaryHistory.spec.ts` testing `currentRoleTitleOf` (`'present'`, multiple `'present'` roles with part-time tie-break, past-only roles returning `null`), `monthsElapsedUtc` (11 months 29 days vs 12 months, leap day `2024-02-29` -> `2025-02-28`), `evaluateSalaryNudge` (new role, 12+ months, role priority over year, an entry with `roleTitle: null` never triggering `'role'` (first career profile after onboarding sets the baseline silently), per-trigger dismissal suppression and re-triggering on a new role or new 12-month cycle), and `parseSalaryHistoryWriteRequest`; verify `>= 80%` coverage on all 4 metrics.
-- [ ] 1.3 Create `shared/utils/progressView.ts` with pure, deterministic view-model builders:
+- [x] 1.3 Create `shared/utils/progressView.ts` with pure, deterministic view-model builders:
   - `HISTORY_PAGE_SIZE = 5`.
   - `cvScoreChartPoints(versions)`: filters to `version.score !== null`, sorts ascending by `version`, returns `{ version, total, rulesVersion, scoredAt, rulesChangedFromPrevious }` plus `scoreChangeSinceFirst`.
   - `salaryChartPoints(entries)`: sorts ascending by `date`, formats compact pound point labels (`£54k` for whole thousands, `£54,500` otherwise) and `en-GB` x-axis date labels (`Mar 2025`, disambiguating with day `14 Dec 2026` if multiple entries fall in the same `YYYY-MM`), plus `salaryChangeSinceFirst` and `'unchanged'` confirmation notes.
