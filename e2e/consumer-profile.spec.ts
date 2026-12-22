@@ -205,6 +205,8 @@ const mockAll = async (
   );
 
   let profile: Profile | null = existing ? { ...emptyProfile('Alex'), ...existing } : null;
+  // salary history (openspec dashboard-history): a saved salary adds an entry, as the server does
+  const salaryEntries: { id: string; amount: number; date: string; source: string }[] = [];
   const json = (route: Route, body: unknown, status = 200): Promise<void> =>
     route.fulfill({ status, json: body });
   await page.route(/\/api\/account(\/|$)/, async (route) => {
@@ -245,6 +247,10 @@ const mockAll = async (
           })
         : json(route, { status: 'missing_salary' });
     }
+    // salary history and the nudge (openspec dashboard-history): never due here
+    if (path === '/api/account/salary-history' && method === 'GET') {
+      return json(route, { entries: salaryEntries, dismissal: null });
+    }
     if (method === 'POST') {
       const created = !profile;
       profile ??= emptyProfile((body as { displayName?: string } | null)?.displayName ?? null);
@@ -255,6 +261,14 @@ const mockAll = async (
     }
     if (method === 'PATCH' && profile) {
       const patch = body as Partial<Profile>;
+      if (typeof patch.salary === 'number' && patch.salary !== profile.salary) {
+        salaryEntries.unshift({
+          id: `e2e-${salaryEntries.length + 1}`,
+          amount: patch.salary,
+          date: new Date().toISOString(),
+          source: profile.salary === null ? 'onboarding' : 'settings'
+        });
+      }
       profile = {
         ...profile,
         ...patch,
@@ -842,11 +856,14 @@ test.describe('the account pages at desktop and mobile widths', () => {
     const profile = await box(page, 'profile-summary');
     const cv = await box(page, 'cv-card');
     const whatNext = await box(page, 'what-next');
+    const progress = await box(page, 'progress-card');
     expect(banner.y + banner.height).toBeLessThanOrEqual(score.y);
     expect(score.y + score.height).toBeLessThanOrEqual(pay.y);
     expect(pay.y + pay.height).toBeLessThanOrEqual(profile.y);
     expect(profile.y + profile.height).toBeLessThanOrEqual(cv.y);
     expect(cv.y + cv.height).toBeLessThanOrEqual(whatNext.y);
+    // Your progress after Your next move (openspec dashboard-history)
+    expect(whatNext.y + whatNext.height).toBeLessThanOrEqual(progress.y);
 
     await page.goto('/account/settings');
     await expect(page.getByTestId('settings-profile')).toBeVisible();

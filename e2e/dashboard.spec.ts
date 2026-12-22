@@ -182,10 +182,19 @@ test.describe('with a career profile', () => {
       await expect(jobs).toContainText('Coming soon');
       await expect(jobs.locator('input, button, a')).toHaveCount(0);
 
-      // not in 4a: credits, history, timeline, nudges
-      await expect(page.getByTestId('account-page-shell')).not.toContainText(
-        /credit|buy|timeline|update your salary/i
+      // 6. Your progress (openspec dashboard-history): one small card after next move, opening
+      // the progress page; the timeline and history live there, and no nudge without a salary
+      // history. Still not here: credits or tool cards.
+      const progress = page.getByTestId('progress-card');
+      await expect(progress).toBeVisible();
+      await expect(progress.getByTestId('progress-card-link')).toHaveAttribute(
+        'href',
+        '/account/progress'
       );
+      await expect(page.getByTestId('salary-nudge')).toHaveCount(0);
+      await expect(page.getByTestId('progress-career')).toHaveCount(0);
+      await expect(page.getByTestId('progress-history')).toHaveCount(0);
+      await expect(page.getByTestId('account-page-shell')).not.toContainText(/credit|buy/i);
 
       // the order: side by side on desktop, stacked in the same order on a phone
       const rows = ['account-home', 'cv-score-card', 'pay-card', 'quick-questions'];
@@ -206,6 +215,8 @@ test.describe('with a career profile', () => {
       expect(home!.y + home!.height).toBeLessThanOrEqual(score!.y);
       expect(quick!.y + quick!.height).toBeLessThanOrEqual(profile!.y);
       expect(cvs!.y + cvs!.height).toBeLessThanOrEqual(whatNext!.y);
+      const progressBox = await box(page, 'progress-card');
+      expect(whatNext!.y + whatNext!.height).toBeLessThanOrEqual(progressBox.y);
     });
   }
 

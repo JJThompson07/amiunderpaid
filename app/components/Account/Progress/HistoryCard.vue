@@ -1,6 +1,6 @@
 <template>
   <section
-    class="flex flex-col p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
+    class="flex flex-col min-w-0 p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
     data-testid="progress-history">
     <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
       <span class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">

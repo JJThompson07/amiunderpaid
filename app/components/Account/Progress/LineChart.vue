@@ -85,18 +85,31 @@ const render = (): void => {
             }
           }
         : { show: false },
+      // points sit at 0, 1, 2… on a numeric axis labelled with their own labels, so a marker
+      // can sit half way between two of them (a category axis snaps it to a point)
       xAxis: {
-        type: 'category',
-        data: props.points.map((point) => point.label),
+        type: 'value',
+        min: -0.5,
+        max: props.points.length - 0.5,
+        interval: 1,
+        splitLine: { show: false },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: SLATE_500, fontSize: 11, interval: 0, hideOverlap: true }
+        axisLabel: {
+          color: SLATE_500,
+          fontSize: 11,
+          hideOverlap: true,
+          customValues: props.points.map((_, index) => index),
+          formatter: (value: number): string => props.points[value]?.label ?? ''
+        }
       },
       yAxis: full
         ? {
             type: 'value',
             // round ticks chosen by ECharts; the grid's top margin leaves room for the labels
             scale: true,
+            // keep the lowest and highest points off the edges
+            boundaryGap: ['12%', '12%'],
             splitNumber: 3,
             axisLine: { show: false },
             axisTick: { show: false },
@@ -107,7 +120,7 @@ const render = (): void => {
       series: [
         {
           type: 'line',
-          data: values,
+          data: values.map((value, index) => [index, value]),
           symbol: 'circle',
           symbolSize: full ? 10 : 8,
           lineStyle: { width: 3, color: line },
@@ -128,12 +141,13 @@ const render = (): void => {
                   silent: true,
                   lineStyle: { type: 'dashed', color: cssColor('--color-warning-500', '#d38e1f') },
                   label: {
-                    position: 'insideEndTop',
+                    position: 'end',
                     color: cssColor('--color-warning-800', '#793f1a'),
                     fontSize: 11
                   },
+                  // between the version before the change and the first after it
                   data: props.markers.map((marker) => ({
-                    xAxis: marker.index,
+                    xAxis: marker.index - 0.5,
                     label: { formatter: marker.label }
                   }))
                 }

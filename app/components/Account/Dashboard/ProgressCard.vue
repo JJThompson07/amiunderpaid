@@ -26,7 +26,7 @@
         data-testid="progress-card-charts">
         <div
           v-if="scoreChart"
-          class="p-4 rounded-2xl bg-slate-50"
+          class="min-w-0 p-4 rounded-2xl bg-slate-50"
           data-testid="progress-card-score">
           <div class="flex items-baseline justify-between gap-2">
             <p class="text-sm font-bold text-slate-700">
@@ -47,7 +47,7 @@
         </div>
         <div
           v-if="salaryChart"
-          class="p-4 rounded-2xl bg-slate-50"
+          class="min-w-0 p-4 rounded-2xl bg-slate-50"
           data-testid="progress-card-salary">
           <div class="flex items-baseline justify-between gap-2">
             <p class="text-sm font-bold text-slate-700">

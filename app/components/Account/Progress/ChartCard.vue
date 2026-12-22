@@ -1,6 +1,6 @@
 <template>
   <section
-    class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
+    class="min-w-0 p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
     :data-testid="testId">
     <div class="flex items-start justify-between gap-2">
       <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
