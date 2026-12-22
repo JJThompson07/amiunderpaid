@@ -34,7 +34,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    1. ✅ 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder _Done: PR #226, 21 Dec 2026 (the credits balance moves to 5a)._
    2. ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
 5. **Phase 5: Credits and reports framework**
-   1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, first-job-hunt offer, 10 free sign-up credits. _Blocked by: Josh opening the Stripe account_
+   1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _The Stripe account is open (22 Dec 2026)._
    2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5)
    3. 5c: Shared report framework: stored reports, PDF export, share image, history entries (used by Phases 6 to 8)
 6. **Phase 6: Define Your Path**
@@ -541,6 +541,30 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 
 **Done when:** a user can buy a bundle, see the balance update, and spend credits in any tool.
 
+### 5a decisions (Josh, 22 Dec 2026)
+
+5a is buying credits and seeing them. Spending them is 5b.
+
+- **Stripe:** the Am I Underpaid Stripe account is open (Josh, 22 Dec 2026). 5a uses its own keys, webhook route and signing secret, all in private `runtimeConfig`, never the Benchmark My Role ones.
+- **VAT:** not registered. £5 and £10 are the whole price, with no VAT line on receipts. If that changes, VAT gets its own change.
+- **Refunds:** at checkout the buyer ticks "I want my credits now, and I understand I can't cancel once I start using them." A bundle with none of its credits spent can be refunded within 14 days of purchase; a refund removes that bundle's credits.
+- **Expiry:** credits never expire.
+- **Free credits:** 10 credits once, when the email is verified. Accounts that exist before 5a ships get them the first time they open the dashboard after it ships (if verified). Once per email, ever: deleting and re-joining with the same email gets none. To know that after deletion we keep a record per email under a one-way hash (never the address itself), noting that the free credits were given and whether the free CV read was used; the privacy policy says so.
+- **The free CV read is once per email too** (Josh, 22 Dec 2026): the same record stops a re-joined account getting a second free AI read. They can still enter their profile by hand and get the free CV score. The first-job-hunt offer will use the same record in Phase 8.
+- **Where:** a credits pill in the site header when signed in (as the design reference shows), opening a new `/account/credits` page: the balance, the two bundles with Buy buttons, and a list of every purchase, free grant, spend and refund, newest first.
+- **First-job-hunt offer:** moves to Phase 8, with the Climb the Ladder match it pays for. 5a only keeps the rule in the price list above.
+- **Deleting an account with credits left:** the delete screen warns "You have 64 credits. Deleting your account removes them, and they can't be refunded." Then they're gone. Stripe keeps its own payment records.
+- **Receipts:** our own branded email through Resend (like the verify and reset emails): what they bought, the price, their new balance and the refund line. Stripe's automatic receipt stays off.
+- **Admin:** look up an account by email, see its balance and history, grant goodwill credits with a reason, and refund an unspent bundle. Every change is in the history with who made it.
+
+**Build details (Claude's recommendations, 22 Dec 2026; Josh to confirm):**
+
+- **One ledger, balance from it.** Every purchase, grant, spend and refund is an entry in a ledger under the account; the balance is kept beside it and only ever changed in the same transaction as the entry, so the two can't drift.
+- **The webhook adds the credits.** The Checkout success page only shows "Adding your credits…" until the webhook has written them; credits are never added from the browser. Each Stripe event and each Checkout session is recorded once, so a redelivered event can't add credits twice.
+- **Refunds from the admin page.** The admin Refund button refunds the payment in Stripe and removes the credits together. A refund made directly in the Stripe dashboard is picked up by the webhook too, so the ledger never misses one.
+- **The per-email record uses a keyed hash.** Emails are easy to guess, so a plain hash could be reversed by trying addresses. The record's id is an HMAC of the lower-cased email with a server secret in private `runtimeConfig` (like API keys, CODE_STANDARDS §9.7), and it holds only the two flags and their dates.
+- **Behind a switch.** Buying is behind its own switch (`creditsCheckoutEnabled`, off by default, like the API's checkout switch), so 5a can merge before the live Stripe prices exist. With it off, the credits page shows the balance and history but no Buy buttons.
+
 ## My Next Move: shared rules
 
 All three tools run the same way: numbers are calculated, advice is picked by rules from a hand-written library, and AI only polishes the wording. Each produces an on-screen report, a PDF and a shareable version.
@@ -666,6 +690,6 @@ What users submit builds our own salary and career database, and it's anonymised
 - [x] Decided 16 Dec 2026: credit prices for Deeper and Deepest (see Phase 5)
 - [x] Decided 16 Dec 2026: the rerun bar (see AI depth)
 - [ ] Bands for trainees: whether a trainee or apprentice role caps the band when the years say more (test pack CV 3: an apprentice electrician with Intermediate years)
-- [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b, 2b and 5a) how the 10 sign-up credits, the free first CV read and the Junior first-job-hunt offer stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
+- [x] Decided 22 Dec 2026 (5a): delete and re-join. A record per email, under a one-way hash, kept after deletion, notes the 10 sign-up credits and the free first CV read, so neither repeats; the Junior first-job-hunt offer uses it in Phase 8 (see 5a decisions)
 
 Decided: no lifetime plan; one credit system across all three tools at £5 for 30 and £10 for 100, with set credit costs per tool (see Phase 5); negotiation and the other tools use credits rather than their own models; CV score is free; CVs accepted as Word or PDF. Decided 11 Dec 2026: the seven Platform decisions at the top (user data collected now and kept out of the API; own Stripe account; one login with separate data; cached result page; this spec supersedes the negotiation doc; AI depth with a default in settings and a choice each time, the first CV read free once at any depth; UK only at launch, with a `country` field on the profile for US later).
