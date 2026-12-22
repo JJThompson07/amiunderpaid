@@ -39,9 +39,9 @@ export const monthYearLabel = (iso: string): string => {
   return Number.isNaN(date.getTime()) ? '' : MONTH_YEAR.format(date);
 };
 
-/** "£54k" for whole thousands, otherwise "£54,500". */
+/** "£54k" for whole thousands, otherwise "£54,500" (and "£0", never "£0k"). */
 export const compactPounds = (amount: number): string =>
-  amount % 1000 === 0
+  amount !== 0 && amount % 1000 === 0
     ? `£${(amount / 1000).toLocaleString('en-GB')}k`
     : `£${amount.toLocaleString('en-GB')}`;
 

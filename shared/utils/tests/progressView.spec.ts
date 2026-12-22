@@ -99,6 +99,7 @@ describe('labels', () => {
   it('shortens whole thousands only', () => {
     expect(compactPounds(54000)).toBe('£54k');
     expect(compactPounds(54500)).toBe('£54,500');
+    expect(compactPounds(0)).toBe('£0');
     expect(compactPounds(1250000)).toBe('£1,250k');
   });
 
