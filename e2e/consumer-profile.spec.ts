@@ -363,6 +363,11 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
     location: expect.stringMatching(/warwick/i),
     payDataConsent: false
   });
+  // the onboarding salary is the first history entry, read again without a reload
+  // (openspec dashboard-history)
+  await expect
+    .poll(() => mocks.calls.filter(({ call }) => call === 'GET /api/account/salary-history').length)
+    .toBe(2);
   // after the result page itself, the salary never appears in a URL
   const afterResults = mocks.urls.slice(mocks.urls.findIndex((url) => url.includes('/signup')));
   expect(afterResults.length).toBeGreaterThan(0);

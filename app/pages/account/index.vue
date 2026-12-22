@@ -306,7 +306,12 @@ const quickQuestions = computed(() =>
 );
 const versionsLoaded = ref(false);
 const versionsError = ref(false);
-const { dismissal, entries: salaryEntries, loadHistory } = useSalaryHistory();
+const {
+  dismissal,
+  entries: salaryEntries,
+  loaded: historyStateLoaded,
+  loadHistory
+} = useSalaryHistory();
 const historyLoaded = ref(false);
 const historyError = ref(false);
 const cvsError = ref(false);
@@ -359,6 +364,14 @@ const loadSalaryHistory = async (): Promise<void> => {
     historyLoaded.value = true;
   }
 };
+
+// a salary saved on this page (onboarding) clears the stored history: read it again, or the
+// progress card and nudge would work from nothing until a reload
+watch(historyStateLoaded, (isLoaded, wasLoaded) => {
+  if (wasLoaded && !isLoaded && user.value) {
+    void loadSalaryHistory();
+  }
+});
 
 const retryProgress = (): void => {
   if (historyError.value) {
