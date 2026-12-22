@@ -570,6 +570,18 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 - **The per-email record uses a keyed hash.** Emails are easy to guess, so a plain hash could be reversed by trying addresses. The record's id is an HMAC of the lower-cased email with a server secret in private `runtimeConfig` (like API keys, CODE_STANDARDS §9.7), and it holds only the two flags and their dates.
 - **No switch of its own** (Josh, 22 Dec 2026): nothing in the accounts feature goes live until every phase is in, so 5a ships complete behind the existing `consumerAccountsEnabled` switch, with no separate buying switch.
 
+### Idea: referral credits (Josh, 22 Dec 2026), to plan later
+
+A later addition: users earn credits for referring friends, through a personal referral link. Not in 5a. To settle when it's planned:
+
+- **Who gets what:** credits for the referrer, the new user, or both, and how many.
+- **When it pays out:** when the new user verifies their email (cheapest to abuse), or only after their first purchase (safer).
+- **Abuse:** no self-referrals, and once per email using the same keyed-hash record as the welcome credits, so deleting and re-joining can't farm credits. A cap on referrals per user per month.
+- **Privacy:** who referred whom is new stored data: a privacy policy line, and it's deleted with either account.
+- **The link:** result pages are cached and blind to the query string (Platform decision 4), so the referral code is read after hydration or only on `/account/signup`.
+
+5a's ledger is built so a new kind of credit grant (such as a referral) can be added later without changing the entries already stored.
+
 ## My Next Move: shared rules
 
 All three tools run the same way: numbers are calculated, advice is picked by rules from a hand-written library, and AI only polishes the wording. Each produces an on-screen report, a PDF and a shareable version.
