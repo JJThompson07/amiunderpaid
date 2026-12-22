@@ -633,6 +633,15 @@ For promotion where they are, or a move somewhere new.
 
 **Done when:** a user picks a target role and gets a clear strengths and gaps report.
 
+### Idea: interview practice (Josh, 22 Dec 2026), to plan with Phase 8
+
+When a user says they're applying for the job, they describe the interview process (stages, format), and can spend extra credits on practice interview questions based on typical interviews for that type of role, plus anything known about the employer and its interview style. Not planned yet; settle these when Phase 8 is planned (probably its own sub-phase after 8e):
+
+- **Where employer and interview-style information comes from:** the job advert, the user's own notes and typical interviews for the role are safe. Review sites (e.g. Glassdoor) raise the same terms-of-use question as Reed. The AI must not invent employer specifics, and the questions say what they're based on.
+- **Privacy:** interview notes and practice answers are new personal data, and they go to the AI provider. That needs a privacy policy line, and they're deleted with the account.
+- **Credits:** the cost per set of questions and any regeneration allowance (with 5b).
+- **Scope:** whether practising answers with feedback is included.
+
 ## Related: matched jobs
 
 Matched jobs and employer login are a separate feature, built later. See [recruiter-login-feature](https://claude.ai/artifact/1MXexgawzXBywTknNzNn3n) (if the link can't be opened from the repo, ask Josh to export it and add it to `docs/`). Employers will be their own account type with their own data, under the same one-login rule (Platform decision 3). The only part in this build is space on the dashboard for a future "Show me jobs that match" opt-in.
