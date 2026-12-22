@@ -511,18 +511,20 @@ Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI
 | Define Your Path                                                                  | 1                                                                                                                                   |
 | Climb the Ladder: match against a job title                                       | 1                                                                                                                                   |
 | Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                                                                   |
+| Climb the Ladder: interview prep (one set of practice questions)                  | 3                                                                                                                                   |
 | Make Your Case                                                                    | 10                                                                                                                                  |
 | First-job-hunt offer (Junior band, once per user)                                 | Free, once, at any depth: their first Climb the Ladder job advert match (normally 3 credits)                                        |
 
 **Deeper and Deepest prices** (decided 16 Dec 2026):
 
-| What                         | Base | Deeper | Deepest |
-| ---------------------------- | ---- | ------ | ------- |
-| AI re-read of an updated CV  | 1    | 2      | 3       |
-| Define Your Path             | 1    | 2      | 3       |
-| Climb the Ladder: job title  | 1    | 2      | 3       |
-| Climb the Ladder: job advert | 3    | 4      | 5       |
-| Make Your Case               | 10   | 12     | 15      |
+| What                             | Base | Deeper | Deepest |
+| -------------------------------- | ---- | ------ | ------- |
+| AI re-read of an updated CV      | 1    | 2      | 3       |
+| Define Your Path                 | 1    | 2      | 3       |
+| Climb the Ladder: job title      | 1    | 2      | 3       |
+| Climb the Ladder: job advert     | 3    | 4      | 5       |
+| Climb the Ladder: interview prep | 3    | 4      | 5       |
+| Make Your Case                   | 10   | 12     | 15      |
 
 Make Your Case isn't measured yet: check its real cost at Deepest once reports exist. Measured costs at Deepest (Fable 5.2, standard prices): about 4p per CV read and 4.5p per job advert match, well inside the 10p a credit earns on the £10 bundle.
 
@@ -666,7 +668,7 @@ When a user says they're applying for the job, they describe the interview proce
 
 - **Where employer and interview-style information comes from:** the job advert, the user's own notes and typical interviews for the role are safe. Review sites (e.g. Glassdoor) raise the same terms-of-use question as Reed. The AI must not invent employer specifics, and the questions say what they're based on.
 - **Privacy:** interview notes and practice answers are new personal data, and they go to the AI provider. That needs a privacy policy line, and they're deleted with the account.
-- **Credits:** the cost per set of questions and any regeneration allowance (with 5b).
+- **Credits:** 3 / 4 / 5 credits a set of questions at Base / Deeper / Deepest (Josh, 22 Dec 2026, the same as a job advert match; in the Phase 5 price list). Still open: any regeneration allowance (with 5b).
 - **Scope:** whether practising answers with feedback is included.
 
 ## Related: matched jobs
