@@ -91,7 +91,8 @@ beforeEach(() => {
   constructEvent.mockReturnValue(purchaseEvent());
   applyCreditPurchase.mockResolvedValue({
     outcome: 'applied',
-    purchase: { balanceAfter: 110, createdAt: PAID_AT }
+    purchase: { balanceAfter: 110, createdAt: PAID_AT },
+    displayName: 'Sam'
   });
   applyCreditRefund.mockResolvedValue({ outcome: 'applied', balance: 10, depleted: false });
   refundsList.mockResolvedValue({
@@ -158,7 +159,8 @@ describe('POST /api/stripe/consumer-webhook: purchases', () => {
           credits: 100,
           pricePence: 1000,
           paidAt: Date.parse(PAID_AT),
-          balanceAfter: 110
+          balanceAfter: 110,
+          displayName: 'Sam'
         },
         'sam@example.com'
       );

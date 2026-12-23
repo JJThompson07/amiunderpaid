@@ -93,7 +93,8 @@ const handlePurchase = async (
         credits: bundle.credits,
         pricePence: bundle.pricePence,
         paidAt: Date.parse(result.purchase.createdAt),
-        balanceAfter: result.purchase.balanceAfter
+        balanceAfter: result.purchase.balanceAfter,
+        displayName: result.displayName
       },
       session.customer_email ?? session.customer_details?.email ?? null
     );

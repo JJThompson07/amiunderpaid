@@ -17,7 +17,8 @@ const RECEIPT = {
   credits: 100,
   pricePence: 1000,
   paidAt: PAID_AT,
-  balanceAfter: 110
+  balanceAfter: 110,
+  displayName: 'Sam'
 };
 
 const fakeDb = (
@@ -43,14 +44,19 @@ const fakeDb = (
 describe('renderCreditReceipt', () => {
   it('lists the bundle, price, date and balance, with no VAT line, and the refund date', () => {
     const message = renderCreditReceipt(RECEIPT);
-    expect(message.subject).toBe('Your Am I Underpaid receipt: 100 credits');
+    expect(message.subject).toBe('Your receipt: 100 credits');
+    expect(message.text).toMatch(
+      /^Hi Sam,\n\nThanks for your purchase\. Your credits are ready to use\./
+    );
     expect(message.replyTo).toBe(CREDIT_RECEIPT_REPLY_TO);
     expect(message.text).toContain('Bought: 100 credits');
     expect(message.text).toContain('Paid: £10.00');
-    expect(message.text).toContain('Date: 23 December 2026');
+    expect(message.text).toContain('Date: 23 Dec 2026');
     expect(message.text).toContain('Your balance: 110 credits');
     // 14 days after the purchase
-    expect(message.text).toContain('until 6 January 2027 by replying to this email');
+    expect(message.text).toContain(
+      "Credits never expire. If you don't use any of these credits, you can ask for a refund until 6 Jan 2027 by replying to this email."
+    );
     expect(message.text).toContain(
       'See your credits: https://www.amiunderpaid.co.uk/account/credits'
     );
@@ -58,6 +64,13 @@ describe('renderCreditReceipt', () => {
     expect(message.html).toContain('amiunderpaid-logo.png');
     expect(message.html).toContain('£10.00');
     expect(message.html).not.toMatch(/VAT/i);
+  });
+
+  it('greets without a name when the account has none, and escapes one in the HTML', () => {
+    expect(renderCreditReceipt({ ...RECEIPT, displayName: null }).text).toMatch(/^Hi,\n/);
+    expect(renderCreditReceipt({ ...RECEIPT, displayName: '<b>Sam</b>' }).html).toContain(
+      'Hi &lt;b&gt;Sam&lt;/b&gt;,'
+    );
   });
 
   it('prices the smaller bundle in pounds and pence', () => {

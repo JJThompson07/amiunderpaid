@@ -6,8 +6,8 @@
  * idempotency key covers two deliveries arriving together.
  *
  * The copy is English here, like every server email (api-billing-emails D5): the i18n locale files
- * are the client app's and aren't loaded in Nitro handlers.
- * [JOSH_WORDING: the subject, heading, paragraphs and row labels below are new copy for approval]
+ * are the client app's and aren't loaded in Nitro handlers. It's the approved mock-up's
+ * (`credits.html`, 22 Dec 2026).
  */
 import type { Firestore } from 'firebase-admin/firestore';
 import { AUTH_FROM } from '../authEmails';
@@ -29,6 +29,8 @@ export type CreditReceipt = {
   /** When the purchase was applied, in ms. */
   paidAt: number;
   balanceAfter: number;
+  /** The account's display name, for the greeting. */
+  displayName: string | null;
 };
 
 export type CreditReceiptDeps = {
@@ -42,11 +44,11 @@ export type CreditReceiptResult = 'sent' | 'already-sent' | 'no-sender' | 'no-re
 
 const formatPence = (pence: number): string => `£${(pence / 100).toFixed(2)}`;
 
-/** A UTC date in en-GB, e.g. "23 December 2026". */
+/** A UTC date in en-GB, e.g. "23 Dec 2026". */
 const formatDate = (ms: number): string =>
   new Date(ms).toLocaleDateString('en-GB', {
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
     timeZone: 'UTC'
   });
@@ -57,10 +59,10 @@ export const renderCreditReceipt = (receipt: CreditReceipt): EmailMessage => {
   const credits = `${receipt.credits} credits`;
   const paid = formatPence(receipt.pricePence);
   const refundBy = formatDate(receipt.paidAt + REFUND_WINDOW_DAYS * DAY_MS);
-  const heading = 'Thanks for your purchase';
+  const heading = receipt.displayName ? `Hi ${receipt.displayName},` : 'Hi,';
   const paragraphs = [
-    `We've added ${credits} to your Am I Underpaid account.`,
-    `If you don't use any of them, you can have a full refund until ${refundBy} by replying to this email.`
+    'Thanks for your purchase. Your credits are ready to use.',
+    `Credits never expire. If you don't use any of these credits, you can ask for a refund until ${refundBy} by replying to this email.`
   ];
   // no VAT line: Am I Underpaid isn't VAT registered (5a decisions)
   const rows: DataBoxItem[] = [
@@ -71,7 +73,7 @@ export const renderCreditReceipt = (receipt: CreditReceipt): EmailMessage => {
   ];
   const cta = { label: 'See your credits', url: `${CREDIT_RECEIPT_SITE_URL}/account/credits` };
   return {
-    subject: `Your Am I Underpaid receipt: ${credits}`,
+    subject: `Your receipt: ${credits}`,
     html: renderBrandedEmail({
       brand: 'amiunderpaid',
       siteUrl: CREDIT_RECEIPT_SITE_URL,

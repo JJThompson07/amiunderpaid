@@ -58,7 +58,7 @@ export const balanceOf = (account: StoredAccount | undefined): number => {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
 };
 
-const dateOrNull = (value: unknown): string | null =>
+const textOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value.length > 0 ? value : null;
 
 const entriesOf = (snapshot: QuerySnapshot): CreditLedgerEntry[] =>
@@ -119,11 +119,11 @@ export const ensureWelcomeCredits = async (
     }
     const data = accountSnap.data() as StoredAccount;
     if (
-      dateOrNull(data.welcomeCreditsGrantedAt) ||
+      textOrNull(data.welcomeCreditsGrantedAt) ||
       welcomeSnap.exists ||
       claimOf(claimSnap.data()).welcomeCreditsGranted
     ) {
-      if (!dateOrNull(data.welcomeCreditsCheckedAt)) {
+      if (!textOrNull(data.welcomeCreditsCheckedAt)) {
         transaction.update(account, { welcomeCreditsCheckedAt: at });
       }
       return false;
@@ -183,8 +183,8 @@ export const getConsumerCredits = async (
   const due =
     emailVerified &&
     email !== null &&
-    !dateOrNull(data.welcomeCreditsGrantedAt) &&
-    !dateOrNull(data.welcomeCreditsCheckedAt);
+    !textOrNull(data.welcomeCreditsGrantedAt) &&
+    !textOrNull(data.welcomeCreditsCheckedAt);
   const granted = due ? await ensureWelcomeCredits(uid, email, { db, now }) : false;
   const [after, ledger] = await Promise.all([
     granted ? account.get() : Promise.resolve(before),
@@ -219,6 +219,8 @@ export type PurchaseResult = {
   outcome: 'applied' | 'duplicate' | 'no-account';
   /** The purchase as stored, for the receipt; null when there's none. */
   purchase: { balanceAfter: number; createdAt: string } | null;
+  /** The account's display name, for the receipt's greeting. */
+  displayName: string | null;
 };
 
 const purchaseOf = (snapshot: DocumentSnapshot): PurchaseResult['purchase'] => {
@@ -250,17 +252,18 @@ export const applyCreditPurchase = async (
       transaction.get(account),
       transaction.get(purchaseRef)
     ]);
+    const displayName = textOrNull((accountSnap.data() as StoredAccount | undefined)?.displayName);
     if (seenSnap.exists) {
-      return { outcome: 'duplicate', purchase: purchaseOf(purchaseSnap) };
+      return { outcome: 'duplicate', purchase: purchaseOf(purchaseSnap), displayName };
     }
     if (!accountSnap.exists) {
       // paid, then deleted the account before the webhook arrived: support refunds it
       transaction.create(seenRef, seen({ ignored: true, reason: 'no-account' }));
-      return { outcome: 'no-account', purchase: null };
+      return { outcome: 'no-account', purchase: null, displayName: null };
     }
     if (purchaseSnap.exists) {
       transaction.create(seenRef, seen({ ignored: true, reason: 'session-already-applied' }));
-      return { outcome: 'duplicate', purchase: purchaseOf(purchaseSnap) };
+      return { outcome: 'duplicate', purchase: purchaseOf(purchaseSnap), displayName };
     }
     const balanceAfter = balanceOf(accountSnap.data() as StoredAccount) + input.bundle.credits;
     transaction.create(
@@ -286,7 +289,7 @@ export const applyCreditPurchase = async (
       updatedAt: at
     });
     transaction.create(seenRef, seen({ uid: input.uid }));
-    return { outcome: 'applied', purchase: { balanceAfter, createdAt: at } };
+    return { outcome: 'applied', purchase: { balanceAfter, createdAt: at }, displayName };
   });
 };
 
@@ -530,7 +533,7 @@ export const lookupAdminConsumerCreditsByEmail = async (
   return {
     uid: user.uid,
     email: user.email ?? null,
-    displayName: dateOrNull((snapshot.data() as StoredAccount).displayName),
+    displayName: textOrNull((snapshot.data() as StoredAccount).displayName),
     balance,
     gauge: computeCreditGauge(balance, entries),
     entries: entries.map((entry) => ({

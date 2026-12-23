@@ -330,12 +330,14 @@ describe('applyCreditPurchase', () => {
   };
 
   it('adds the bundle, its ledger entry and the event record together', async () => {
-    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 10 }]]));
+    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 10, displayName: 'Sam' }]]));
     await expect(applyCreditPurchase(input, { db: fake.db, now: NOW })).resolves.toEqual({
       outcome: 'applied',
-      purchase: { balanceAfter: 110, createdAt: AT }
+      purchase: { balanceAfter: 110, createdAt: AT },
+      displayName: 'Sam'
     });
     expect(fake.docs.get(ACCOUNT)).toEqual({
+      displayName: 'Sam',
       creditsBalance: 110,
       creditsGaugeFull: 110,
       creditsLastTopUpAt: AT,
@@ -366,13 +368,21 @@ describe('applyCreditPurchase', () => {
     await applyCreditPurchase({ ...input, bundle: BUNDLE_30 }, { db: fake.db, now: NOW });
     await expect(
       applyCreditPurchase({ ...input, bundle: BUNDLE_30 }, { db: fake.db, now: NOW + 1 })
-    ).resolves.toEqual({ outcome: 'duplicate', purchase: { balanceAfter: 30, createdAt: AT } });
+    ).resolves.toEqual({
+      outcome: 'duplicate',
+      purchase: { balanceAfter: 30, createdAt: AT },
+      displayName: null
+    });
     await expect(
       applyCreditPurchase(
         { ...input, eventId: 'evt_2', eventType: 'checkout.session.async_payment_succeeded' },
         { db: fake.db, now: NOW + 2 }
       )
-    ).resolves.toEqual({ outcome: 'duplicate', purchase: { balanceAfter: 30, createdAt: AT } });
+    ).resolves.toEqual({
+      outcome: 'duplicate',
+      purchase: { balanceAfter: 30, createdAt: AT },
+      displayName: null
+    });
     expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 30 });
     expect(fake.docs.get('consumer_stripe_events/evt_2')).toMatchObject({
       ignored: true,
@@ -384,7 +394,8 @@ describe('applyCreditPurchase', () => {
     const fake = fakeDb();
     await expect(applyCreditPurchase(input, { db: fake.db, now: NOW })).resolves.toEqual({
       outcome: 'no-account',
-      purchase: null
+      purchase: null,
+      displayName: null
     });
     expect(fake.docs.has(`${LEDGER}/purchase_cs_test_b`)).toBe(false);
     expect(fake.docs.get('consumer_stripe_events/evt_1')).toMatchObject({ reason: 'no-account' });
