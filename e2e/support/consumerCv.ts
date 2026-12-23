@@ -540,8 +540,10 @@ export const mockAll = async (
       if (consentAccepted !== true) {
         return fail(route, 400, 'consent-required');
       }
-      const back = returnTo === undefined ? null : safeConsumerReturnPath(returnTo);
-      if (returnTo !== undefined && !back) {
+      // like the server: null or '' means no return page
+      const hasReturn = returnTo !== undefined && returnTo !== null && returnTo !== '';
+      const back = hasReturn ? safeConsumerReturnPath(returnTo) : null;
+      if (hasReturn && !back) {
         return fail(route, 400, 'invalid-return-path');
       }
       pendingBundle = bundleId;
