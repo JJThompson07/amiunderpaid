@@ -31,7 +31,7 @@ export const useCvUpload = (): CvUploadApi => {
   const { t } = useI18n();
   const { applyReadResult } = useSavedCvs();
   const { profile } = useConsumerAccount();
-  const { loadCredits } = useConsumerCredits();
+  const { loadCredits, setBalance } = useConsumerCredits();
   // the header pill, the panel and History follow the balance (spend-credits); a failed refresh
   // leaves the old figure, and the server checks the balance itself anyway
   const refreshCredits = (): void => {
@@ -88,6 +88,8 @@ export const useCvUpload = (): CvUploadApi => {
       profile.value.defaultAiDepth = request.depth;
     }
     if (read.creditsBalance !== undefined) {
+      // the pill and the panel show the new balance at once; the reload brings History
+      setBalance(read.creditsBalance);
       refreshCredits();
     }
     return read;

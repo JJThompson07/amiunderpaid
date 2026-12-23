@@ -31,6 +31,11 @@ export type ConsumerCreditsApi = {
   checkoutFulfilled: ComputedRef<{ credits: number } | null>;
   loaded: ComputedRef<boolean>;
   loading: Ref<boolean>;
+  /**
+   * Shows a balance the server just returned (a paid read's `creditsBalance`, spend-credits)
+   * until the next load brings the gauge and history with it. Ignored when nothing is loaded.
+   */
+  setBalance: (value: number) => void;
   /** `true` is short for `{ force: true }`. */
   loadCredits: (options?: boolean | LoadCreditsOptions) => Promise<ConsumerCreditsResponse>;
   /**
@@ -167,6 +172,12 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     state.value = null;
   };
 
+  const setBalance = (value: number): void => {
+    if (loaded.value && state.value) {
+      state.value = { ...state.value, data: { ...state.value.data, balance: value } };
+    }
+  };
+
   const errorMessage = (error: unknown): string => t(creditsErrorKey(error));
 
   return {
@@ -176,6 +187,7 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     checkoutFulfilled,
     loaded,
     loading,
+    setBalance,
     loadCredits,
     startCheckout,
     clearCredits,

@@ -43,7 +43,8 @@ vi.stubGlobal('useSavedCvs', () => ({ applyReadResult }));
 const profile: { value: { defaultAiDepth: string | null } | null } = { value: null };
 vi.stubGlobal('useConsumerAccount', () => ({ profile }));
 const loadCredits = vi.fn();
-vi.stubGlobal('useConsumerCredits', () => ({ loadCredits }));
+const setBalance = vi.fn();
+vi.stubGlobal('useConsumerCredits', () => ({ loadCredits, setBalance }));
 
 const { useCvUpload } = await import('../useCvUpload');
 
@@ -152,8 +153,10 @@ describe('readCv', () => {
     fetchMock.mockResolvedValueOnce(read);
     await useCvUpload().readCv(request);
     expect(loadCredits).not.toHaveBeenCalled();
+    expect(setBalance).not.toHaveBeenCalled();
     fetchMock.mockResolvedValueOnce({ ...read, creditsBalance: 10 });
     await useCvUpload().readCv(request);
+    expect(setBalance).toHaveBeenCalledWith(10);
     expect(loadCredits).toHaveBeenCalledWith(true);
   });
 

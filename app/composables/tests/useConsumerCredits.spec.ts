@@ -194,6 +194,17 @@ describe('useConsumerCredits', () => {
     expect(credits.loaded.value).toBe(false);
   });
 
+  it('shows a balance the server just returned, and ignores one before anything loaded', async () => {
+    const credits = useConsumerCredits();
+    credits.setBalance(3);
+    expect(credits.balance.value).toBeNull();
+    fetchMock.mockResolvedValue(CREDITS);
+    await credits.loadCredits();
+    credits.setBalance(3);
+    expect(credits.balance.value).toBe(3);
+    expect(credits.entries.value).toEqual(CREDITS.entries);
+  });
+
   it('translates errors by reason, then by status', () => {
     const credits = useConsumerCredits();
     const reason = (value: string): object => ({ data: { data: { reason: value } } });
