@@ -24,6 +24,14 @@ Verified current state on `docs/feature-progress-marks` (post-`dashboard-history
   - Desktop header (`default.vue`) renders `<AccountHeaderLinks />` in the top-right slot; compact/mobile header (`AmI/NavBar.vue`) renders `<AccountHeaderLinks mobile />` inside the menu drawer so items never overlap (`consumer-profile` spec).
   - `AmI/NavBar.vue` defines `adminGroup` links for admin pages; `server/api/admin/tests/handlers-verify-admin.spec.ts` asserts every handler under `server/api/admin/` calls `await verifyAdmin(event)` first.
 
+### Pre-flight 0.2 results (Claude, 23 Dec 2026, Amiunderpaid sandbox `acct_1UibzhDsN9N5fcln`, restricted test key)
+
+- The restricted key (Checkout Sessions, Prices, Products, Charges and Refunds: Write) belongs to the same sandbox the Stripe CLI listens to, and can `prices.list`, create a `mode: 'payment'` Checkout Session with `metadata` + `payment_intent_data.metadata`, `refunds.create({ payment_intent })` with refund `metadata` (`adminUid` survives), and `refunds.list({ charge })`.
+- A new session has `payment_intent: null`; the payment ID is a plain string on the completed session in the webhook, so the purchase entry takes it from there.
+- **Adaptive Pricing is on by default** (`adaptive_pricing: { enabled: true }`): Stripe may charge overseas buyers in their own currency, which would break the webhook's `gbp` / bundle-price check. Every session MUST pass `adaptive_pricing: { enabled: false }` (verified: the session then stays `gbp` at the bundle price).
+- A charge inherits its PaymentIntent's metadata (`product: 'ami_credits'`, `uid`), so `charge.refunded` can identify a credits purchase. Neither a retrieved charge nor the `charge.refunded` payload carries a `refunds` list (confirming §4's `refunds.list`).
+- **Events arrive on the account's default API version (`2026-11-18.endive`), not the pinned `2026-03-25.dahlia`.** `stripe listen` uses the account default. On `endive` the fields the webhook reads are present with the same shapes: session `id`, `payment_status`, `amount_total`, `currency`, `metadata`, `payment_intent` (string); charge `id`, `refunded`, `amount_refunded`, `metadata`, `payment_intent`. The webhook reads only these fields, defensively (unknown shape → support alert, event recorded as ignored), and the live endpoint is registered with API version `2026-03-25.dahlia` (rollout checklist).
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -142,6 +150,7 @@ Verified current state on `docs/feature-progress-marks` (post-`dashboard-history
     - `line_items: [{ price: priceId, quantity: 1 }]`
     - `customer_email: email`
     - `client_reference_id: uid`
+    - `adaptive_pricing: { enabled: false }` (pre-flight 0.2: on by default, it can charge in another currency)
     - `metadata: { product: 'ami_credits', uid, bundleId: bundle.id, credits: String(bundle.credits), consentAccepted: 'true' }`
     - `payment_intent_data: { metadata: { product: 'ami_credits', uid, bundleId: bundle.id, credits: String(bundle.credits) } }`
     - `success_url: ${origin}/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}`
