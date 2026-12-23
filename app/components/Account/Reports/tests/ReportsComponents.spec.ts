@@ -261,10 +261,20 @@ describe('ShareModal', () => {
     await testId(wrapper, 'report-share-link-switch').setValue(true);
     await flushPromises();
     expect(testId(wrapper, 'report-share-error').text()).toBe('Too many');
+    // nothing was saved: the switch goes back, and the old link isn't called off
+    expect((testId(wrapper, 'report-share-link-switch').element as HTMLInputElement).checked).toBe(
+      false
+    );
+    expect(testId(wrapper, 'report-share-link-off').text()).toBe(
+      'account.reports.share.link-never-on'
+    );
     const plain = mountShare({ update: vi.fn(async () => Promise.reject(new Error(''))) });
     await testId(plain, 'report-share-show-name').setValue(true);
     await flushPromises();
     expect(testId(plain, 'report-share-error').text()).toBe('account.reports.share.update-error');
+    expect((testId(plain, 'report-share-show-name').element as HTMLInputElement).checked).toBe(
+      false
+    );
   });
 
   it('shares or downloads the image, and says when it could not be made', async () => {
@@ -295,6 +305,13 @@ describe('ShareModal', () => {
     await select.setValue('1');
     await flushPromises();
     expect(update).toHaveBeenCalledWith({ sharedVersion: 1 });
+    const failing = mountShare({
+      detail: PAID,
+      update: vi.fn(async () => Promise.reject(new Error('Too many')))
+    });
+    await testId(failing, 'report-share-version').setValue('1');
+    await flushPromises();
+    expect((testId(failing, 'report-share-version').element as HTMLSelectElement).value).toBe('3');
     const missing = mountShare({ detail: { ...PAID, sharing: { ...PAID.sharing, version: 9 } } });
     expect(testId(missing, 'report-share-image').exists()).toBe(false);
     const noScore = mountShare({ detail: { ...PAID, versions: [] } });

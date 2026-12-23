@@ -32,7 +32,7 @@
           :value="selectedVersion ?? ''"
           :disabled="busy"
           data-testid="report-share-version"
-          @change="pickVersion(($event.target as HTMLSelectElement).value)">
+          @change="pickVersion($event.target as HTMLSelectElement)">
           <option v-for="entry in versions" :key="entry" :value="entry">
             {{ $t('account.reports.share.version-option', { version: entry }) }}
           </option>
@@ -67,7 +67,7 @@
             :checked="sharing.showName"
             :disabled="busy || !displayName"
             data-testid="report-share-show-name"
-            @change="toggle('showName', ($event.target as HTMLInputElement).checked)" />
+            @change="toggle('showName', $event.target as HTMLInputElement)" />
           <span>
             <b>{{ $t('account.reports.share.show-name') }}</b>
             <span v-if="displayName" class="text-slate-500">
@@ -112,7 +112,7 @@
             :disabled="busy"
             :aria-label="$t('account.reports.share.link-switch')"
             data-testid="report-share-link-switch"
-            @change="toggle('publicEnabled', ($event.target as HTMLInputElement).checked)" />
+            @change="toggle('publicEnabled', $event.target as HTMLInputElement)" />
         </label>
         <div v-if="link" class="flex items-center min-w-0 gap-2 mt-3">
           <code
@@ -210,29 +210,45 @@ const link = computed(() =>
     : null
 );
 
-const run = async (patch: ReportSharingPatch): Promise<void> => {
+/** Saves a change; resolves false when it failed, with the reason shown. */
+const run = async (patch: ReportSharingPatch): Promise<boolean> => {
   busy.value = true;
   error.value = null;
   try {
     await props.update(patch);
+    return true;
   } catch (caught) {
     error.value =
       caught instanceof Error && caught.message
         ? caught.message
         : t('account.reports.share.update-error');
+    return false;
   } finally {
     busy.value = false;
   }
 };
 
-const toggle = (key: 'showName' | 'publicEnabled', value: boolean): Promise<void> => {
+// The inputs only follow the saved sharing, so a failed save puts them back to it: otherwise
+// the switch would stay flipped with nothing saved.
+const toggle = async (
+  key: 'showName' | 'publicEnabled',
+  input: HTMLInputElement
+): Promise<void> => {
+  const value = input.checked;
+  if (!(await run({ [key]: value }))) {
+    input.checked = key === 'showName' ? sharing.value.showName : sharing.value.enabled;
+    return;
+  }
   if (key === 'publicEnabled' && value) {
     wasOn.value = true;
   }
-  return run({ [key]: value });
 };
 
-const pickVersion = (value: string): Promise<void> => run({ sharedVersion: Number(value) });
+const pickVersion = async (select: HTMLSelectElement): Promise<void> => {
+  if (!(await run({ sharedVersion: Number(select.value) }))) {
+    select.value = String(selectedVersion.value ?? '');
+  }
+};
 
 const shareImage = async (useSheet: boolean): Promise<void> => {
   imageBusy.value = true;
