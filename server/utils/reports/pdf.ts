@@ -263,8 +263,12 @@ const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage):
   let top = drawBand(draw, layout, page.pageLabel);
   draw.text(page.preparedFor, MARGIN, top, { size: 9, color: C.muted });
   draw.text(page.headline, MARGIN, top + 16, { size: 20, bold: true, color: C.ink });
-  draw.text(page.subtitle, MARGIN, top + 42, { size: 10, color: C.muted });
-  top += 70;
+  // a long job title wraps (it can be 100 characters): two lines at most, the rest moves down
+  const subtitle = draw.wrap(page.subtitle, 10, CONTENT).slice(0, 2);
+  subtitle.forEach((line, index) =>
+    draw.text(line, MARGIN, top + 42 + index * 13, { size: 10, color: C.muted })
+  );
+  top += 70 + (subtitle.length - 1) * 13;
 
   // gauge on the left, the three "at a glance" tiles on the right
   const gaugeCx = MARGIN + 120;

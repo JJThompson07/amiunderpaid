@@ -54,6 +54,17 @@ describe('renderReportPdf (openspec report-framework)', () => {
     expect((await PDFDocument.load(withPast)).getPageCount()).toBe(2);
   });
 
+  it('wraps a long job title in the subtitle onto a second line', async () => {
+    const short = await renderReportPdf(fixtureDetail(), OPTIONS, serverTranslate);
+    const long = await renderReportPdf(
+      { ...fixtureDetail(), jobTitle: 'Senior '.repeat(14) + 'Analyst' } as ReportDetailResponse,
+      { ...OPTIONS, includePast: true },
+      serverTranslate
+    );
+    expect(long.length).toBeGreaterThan(short.length);
+    expect((await PDFDocument.load(long)).getPageCount()).toBe(2);
+  });
+
   it('fits a score with no change, no name and nothing scored', async () => {
     const score = fixtureScore();
     const empty = {
