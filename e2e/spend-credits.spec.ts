@@ -127,6 +127,45 @@ test.describe('a paid CV read', () => {
     expect(mocked.credits.some(({ kind }) => kind === 'spend')).toBe(false);
   });
 
+  test('a read refused as short after a failed one drops the failure note', async ({ page }) => {
+    let attempts = 0;
+    await mockAll(page, {
+      cvs: CVS(),
+      profile: FREE_USED,
+      credits: { entries: [WELCOME_ENTRY] },
+      read: (route) => {
+        attempts++;
+        return route.fulfill(
+          attempts === 1
+            ? {
+                status: 503,
+                json: {
+                  statusCode: 503,
+                  statusMessage: 'CV reading is temporarily unavailable.',
+                  data: { reason: 'ai-unavailable' }
+                }
+              }
+            : {
+                status: 402,
+                json: {
+                  statusCode: 402,
+                  statusMessage: 'Not enough credits.',
+                  data: { reason: 'insufficient-credits' }
+                }
+              }
+        );
+      }
+    });
+    await signInTo(page, '/account/cvs?cv=cv-new');
+    const detail = viewer(page);
+    await detail.getByTestId('cv-depth-base').check();
+    await detail.getByTestId('cv-read-submit').click();
+    await expect(detail.getByTestId('cv-read-failed-paid')).toBeVisible();
+    await detail.getByTestId('cv-read-submit').click();
+    await expect(detail.getByTestId('cv-read-failed-paid')).toHaveCount(0);
+    await expect(detail.getByTestId('cv-read-submit')).toHaveText('Read with AI · 1 credit');
+  });
+
   test('the first read stays free, with no prices, and can set the default', async ({ page }) => {
     const mocked = await mockAll(page, { cvs: CVS(), credits: { entries: [WELCOME_ENTRY] } });
     await signInTo(page, '/account/cvs?cv=cv-new');

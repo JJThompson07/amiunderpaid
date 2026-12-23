@@ -313,10 +313,11 @@ const read = (cv: SavedCv, depth: AiDepth, makeDefault: boolean): Promise<void> 
     } catch (caught) {
       const reason = cvErrorReason(caught);
       // used in another tab meanwhile: the panel turns into a paid read rather than a retry
+      // a refusal isn't a failed read: drop an earlier one's "Try again"
+      readFailedId.value =
+        reason === 'free-read-already-used' || reason === 'insufficient-credits' ? null : cv.id;
       if (reason === 'free-read-already-used') {
         usedHere.value = true;
-      } else if (reason !== 'insufficient-credits') {
-        readFailedId.value = cv.id;
       }
       throw caught;
     }

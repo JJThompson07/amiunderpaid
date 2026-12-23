@@ -706,10 +706,10 @@ const readWithAi = async (depth: AiDepth, makeDefault: boolean): Promise<void> =
     error.value = errorMessage(caught);
     const reason = cvErrorReason(caught);
     // used in another tab meanwhile: the panel turns into a paid read rather than a retry
+    // a refusal isn't a failed read: drop an earlier one's "Try again"
+    readFailed.value = reason !== 'free-read-already-used' && reason !== 'insufficient-credits';
     if (reason === 'free-read-already-used') {
       usedHere.value = true;
-    } else if (reason !== 'insufficient-credits') {
-      readFailed.value = true;
     }
   } finally {
     busy.value = false;
