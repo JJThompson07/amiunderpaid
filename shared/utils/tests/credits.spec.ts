@@ -487,6 +487,7 @@ describe('safeConsumerReturnPath', () => {
       '/account/signup',
       '/account/../salary',
       '/account/cvs\nx',
+      '/account/settings#ai-depth',
       '',
       `/account/${'a'.repeat(200)}`,
       42,

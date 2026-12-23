@@ -306,13 +306,14 @@ export const safeConsumerReturnPath = (value: unknown): string | null => {
     value.length === 0 ||
     value.length > RETURN_PATH_MAX_LENGTH ||
     // eslint-disable-next-line no-control-regex
-    /[\u0000-\u001f\u007f\\]/.test(value) ||
+    // a '#' would swallow the toppedUp the credits page adds on the way back
+    /[\u0000-\u001f\u007f\\#]/.test(value) ||
     !/^\/account(?:\/|\?|$)/.test(value) ||
     value.includes('//')
   ) {
     return null;
   }
-  const path = value.split(/[?#]/)[0]!.replace(/\/+$/, '');
+  const path = value.split('?')[0]!.replace(/\/+$/, '');
   if (RETURN_PATH_REFUSED.includes(path) || path.includes('..')) {
     return null;
   }
