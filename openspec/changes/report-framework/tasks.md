@@ -43,7 +43,7 @@
   - Unit-test `pdfName` save/clear/validation, `reportStyle` default (`'bold'`) / update (`'light'`/`'bold'`) / validation (`400`), and `deleteConsumerAccount` removing reports and `public_report_links` (`>= 80%` coverage on all 4 metrics).
 - [x] 2.4 Verify `pdfName` never reaches Anthropic (`server/utils/cv/scoreReadWithAi.ts` and `readWithAi.ts`):
   - Confirm `scoringPayload` and `readCvWithAi` never read or transmit `pdfName`, and add an explicit assertion in `server/utils/cv/tests/scoreReadWithAi.spec.ts`.
-- [ ] 2.5 Create `server/utils/reports/store.ts` and `server/utils/reports/tests/store.spec.ts` (using `fakeDb` with snapshot-on-read cloning matching `server/utils/consumer/tests/credits.spec.ts`):
+- [x] 2.5 Create `server/utils/reports/store.ts` and `server/utils/reports/tests/store.spec.ts` (using `fakeDb` with snapshot-on-read cloning matching `server/utils/consumer/tests/credits.spec.ts`):
   - Implement:
     - `syncCvScoreReport(uid, cvVersionNumber, { db, now })` (creates/updates `reports/cv_score` pointer without copying CV/score data, clears `cvScoreReportDeletedAt`);
     - `listConsumerReports(uid, { db, now })` (runs one-time lazy backfill for pre-5c scored accounts gated by `cvScoreReportBackfilledAt` and `cvScoreReportDeletedAt`, resolves current `cv_score` + paid report summaries newest first);
@@ -56,7 +56,7 @@
 - [ ] 2.6 Create `server/utils/reports/pdf.ts` and `server/utils/reports/tests/pdf.spec.ts`:
   - Implement `renderReportPdf` with `REPORT_PDF_RENDERERS` registry supporting both `style: 'bold' | 'light'`, drawing from `reportPdfLayout` (task 1.1) and matching the approved preview in `reports.html` screen 5: 2-page A4 (`pdf-lib`, `StandardFonts.Helvetica` / `HelveticaBold`, solid fills only), Page 1 summary (header band, gauge with verdict and change, at-a-glance tiles, row of five small area tiles, best three fixes) and Page 2 `"Where you earned and lost points"` with the five area cards (icon, strength label, score, split bar, `✓` highlights and `−n` reasons; Bold solid area colours with white text, Light white bordered cards), vector half-circle gauge (`arcCubicPath`), segmented area split bars, vector Lucide area icons & checkmarks, `toPdfWinAnsiText` normaliser, `"Prepared for {pdfName || displayName}"`, best three fixes, and optional past-scores section (`includePast`).
   - Unit-test `%PDF-` magic header, 2-page output in both `'bold'` and `'light'` styles, `reportPdfLayout` listing the same sections as the preview, `pdfName` vs `displayName` fallback, `includePast` inclusion/omission, and non-WinAnsi character sanitisation (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.7 Update `server/utils/cv/versions.ts` and `server/utils/cv/tests/versions.spec.ts`:
+- [x] 2.7 Update `server/utils/cv/versions.ts` and `server/utils/cv/tests/versions.spec.ts`:
   - Silently recount `highlights` on latest `scoreStatus === 'scored'` `rulesVersion: 1` versions lacking `highlights` when `ScoringState` is present (zero AI call, zero cap, `rulesUpdated: false`).
   - Call `syncCvScoreReport` when `saveCvVersion`, `scoreCvVersion`, or `answerCvScore` commits a scored version.
   - Unit-test silent `highlights` backfill and `reports/cv_score` pointer sync (`>= 80%` coverage on all 4 metrics).

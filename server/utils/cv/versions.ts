@@ -82,6 +82,7 @@ import { SAVED_CVS_COLLECTION } from './saved';
 import { acquireCvScoreLock, releaseCvScoreLock } from './scoreLock';
 import { applyScoreAnswer, recountScore, scoreProfile } from './scoreVersion';
 import type { ScoringDeps, ScoringState } from './scoreVersion';
+import { syncCvScoreReportQuietly } from '../reports/cvScoreReport';
 
 export const CV_VERSIONS_COLLECTION = 'cv_versions';
 
@@ -397,17 +398,33 @@ const stateFields = (
   ...(state.profile !== before.profile || state.read !== before.read ? { scoringHash: null } : {})
 });
 
+/** A score counted before 5c: its areas don't say what earned points (openspec report-framework). */
+const lacksHighlights = (score: CvScoreResult): boolean =>
+  score.areas.some((area) => area.highlights === undefined);
+
 /**
- * Score the latest version again under new rules, from its stored read: free, outside the monthly
- * cap, no AI. Older versions keep their number and rules version. True when it did.
+ * Count the latest version again from its stored read: free, outside the monthly cap, no AI.
+ * `rules` after a rules update (older versions keep their number and rules version); `highlights`
+ * for a pre-5c score, which only gains its ✓ lines (same rules, so no "updated" banner). True when
+ * it did.
  */
-const rescoreForRules = async (db: Firestore, uid: string, now: Date): Promise<boolean> =>
+const recountLatest = async (
+  db: Firestore,
+  uid: string,
+  now: Date,
+  why: 'rules' | 'highlights'
+): Promise<boolean> =>
   db.runTransaction(async (transaction) => {
     const entries = entriesOf((await transaction.get(versionsRef(db, uid))).docs);
     const latest = latestOf(entries);
     const state = scoringStateOf(latest?.stored ?? null);
     const full = fullCvScore(latest?.stored?.version.score);
-    if (!latest || !state || !full || full.rulesVersion >= CV_SCORE_RULES_VERSION) {
+    const due =
+      full &&
+      (why === 'rules'
+        ? full.rulesVersion < CV_SCORE_RULES_VERSION
+        : full.rulesVersion === CV_SCORE_RULES_VERSION && lacksHighlights(full));
+    if (!latest || !state || !due) {
       return false;
     }
     transaction.update(latest.ref, { score: recountScore(state, now) });
@@ -446,9 +463,33 @@ export const listCvVersions = async (
   const full = fullCvScore(latest?.stored?.version.score);
   const rulesUpdated =
     full !== null && full.rulesVersion < CV_SCORE_RULES_VERSION
-      ? await rescoreForRules(db, uid, at)
+      ? await recountLatest(db, uid, at, 'rules')
       : false;
-  return responseOf(db, uid, at, rulesUpdated, rulesUpdated ? undefined : snapshot);
+  const highlighted =
+    !rulesUpdated &&
+    full !== null &&
+    lacksHighlights(full) &&
+    scoringStateOf(latest!.stored) !== null &&
+    (await recountLatest(db, uid, at, 'highlights'));
+  return responseOf(db, uid, at, rulesUpdated, rulesUpdated || highlighted ? undefined : snapshot);
+};
+
+/**
+ * The latest full score and its version, read only (no recount, no write): what a signed-out
+ * public report link shows (openspec report-framework). Null when no version holds one.
+ */
+export const readLatestCvScore = async (
+  uid: string,
+  { db = useAdminFirestore() }: Store = {}
+): Promise<{ version: number; score: CvScoreResult } | null> => {
+  const entries = entriesOf((await versionsRef(db, uid).get()).docs);
+  for (const entry of entries) {
+    const full = fullCvScore(entry.stored?.version.score);
+    if (full) {
+      return { version: entry.number, score: full };
+    }
+  }
+  return null;
 };
 
 /**
@@ -785,7 +826,10 @@ export const saveCvVersion = async (
       return { number: next, atCap };
     });
     if (!saved.atCap) {
-      await scoreAndCommit(db, uid, saved.number, at, scoring);
+      const result = await scoreAndCommit(db, uid, saved.number, at, scoring);
+      if ('outcome' in result && result.outcome === 'scored') {
+        await syncCvScoreReportQuietly(db, uid, saved.number, at);
+      }
     }
     return withVersion(await responseOf(db, uid, at), saved.number);
   });
@@ -839,6 +883,9 @@ export const scoreCvVersion = async (
     if (result.outcome === 'cap_reached') {
       throw cvError('score-cap-reached');
     }
+    if (result.outcome === 'scored') {
+      await syncCvScoreReportQuietly(db, uid, number, at);
+    }
     return withVersion(await responseOf(db, uid, at), number);
   });
 };
@@ -865,5 +912,6 @@ export const answerCvScore = async (
     const next = applyScoreAnswer(state, answer, at);
     transaction.update(latest.ref, stateFields(next, recountScore(next, at), state));
   });
+  await syncCvScoreReportQuietly(db, uid, number, at);
   return withVersion(await responseOf(db, uid, at), number);
 };
