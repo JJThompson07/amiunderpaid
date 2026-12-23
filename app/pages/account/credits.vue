@@ -127,6 +127,8 @@ const sessionId = computed(() => {
 });
 let timer: ReturnType<typeof setTimeout> | null = null;
 let attempts = 0;
+// cleared on leaving: an ask still in flight then schedules no more
+let active = true;
 
 const stopPolling = (): void => {
   if (timer) {
@@ -142,6 +144,9 @@ const poll = async (): Promise<void> => {
     await loadCredits({ sessionId: sessionId.value! });
   } catch {
     // a failed ask counts as an attempt; the notice offers another go once they run out
+  }
+  if (!active) {
+    return;
   }
   if (checkoutFulfilled.value) {
     addedCredits.value = checkoutFulfilled.value.credits;
@@ -174,5 +179,8 @@ onMounted(() => {
   void load();
 });
 
-onBeforeUnmount(stopPolling);
+onBeforeUnmount(() => {
+  active = false;
+  stopPolling();
+});
 </script>

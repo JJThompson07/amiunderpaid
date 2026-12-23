@@ -152,6 +152,38 @@ test.describe('the credits page', () => {
     await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
   });
 
+  test('stops asking once the page is left, even mid-request', async ({ page }) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let polls = 0;
+    await mockAll(page, {
+      credits: {
+        fulfilAfter: 100,
+        read: async (route) => {
+          if (new URL(route.request().url()).searchParams.has('sessionId')) {
+            polls += 1;
+            await held;
+          }
+          return false;
+        }
+      }
+    });
+    await signInTo(page, '/account/credits');
+    await page.getByTestId('credits-consent').check();
+    await page.getByTestId('credits-buy-bundle_30').click();
+    await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
+
+    await page.getByTestId('credits-back').click();
+    await expect(page).toHaveURL(/\/account$/);
+    const afterLeaving = polls;
+    release();
+    // well past the next 1.5s poll
+    await page.waitForTimeout(4000);
+    expect(polls).toBe(afterLeaving);
+  });
+
   test('notes a cancelled checkout', async ({ page }) => {
     await mockAll(page);
     await signInTo(page, '/account/credits?checkout=cancelled');
