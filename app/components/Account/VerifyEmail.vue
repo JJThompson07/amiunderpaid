@@ -31,6 +31,7 @@ const emit = defineEmits<{ (e: 'verified'): void }>();
 
 const { t } = useI18n();
 const { errorMessage, refreshVerification, resendVerification, user } = useConsumerAccount();
+const { loadCredits } = useConsumerCredits();
 const busy = ref(false);
 const notice = ref('');
 
@@ -49,6 +50,9 @@ const run = async (action: () => Promise<void>): Promise<void> => {
 const check = (): Promise<void> =>
   run(async () => {
     if (await refreshVerification()) {
+      // a verified email earns the welcome credits (openspec credits): ask now, on whichever page
+      // this banner is, so the header pill shows them. No pill rather than an error if it fails.
+      loadCredits(true).catch(() => undefined);
       emit('verified');
     } else {
       notice.value = t('account.consumer.verify.not-yet');

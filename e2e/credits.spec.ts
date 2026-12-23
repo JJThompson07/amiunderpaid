@@ -284,6 +284,19 @@ test.describe('around the account', () => {
     await expect(page).toHaveURL(/\/account\/credits$/);
   });
 
+  test('verifying on the saved CVs page shows the welcome credits in the pill', async ({
+    page
+  }) => {
+    const mocks = await mockAll(page, { verified: false });
+    await signInTo(page, '/account/cvs');
+    await expect(page.getByTestId('header-credits-balance')).toHaveText('0');
+
+    mocks.verified = true;
+    await page.getByRole('button', { name: "I've verified my email" }).click();
+    await expect(page.getByTestId('verify-email')).toHaveCount(0);
+    await expect(page.getByTestId('header-credits-balance')).toHaveText('10');
+  });
+
   test('deleting the account warns about remaining credits', async ({ page }) => {
     await mockAll(page);
     await signInTo(page, '/account/settings');

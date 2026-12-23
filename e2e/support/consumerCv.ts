@@ -237,6 +237,8 @@ export type Mocked = Calls & {
   versions: MockVersion[];
   salary: SalaryState;
   credits: CreditLedgerEntry[];
+  /** Whether the email is verified; set it mid-test to verify, as the inbox link would. */
+  verified: boolean;
 };
 
 /** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
@@ -367,13 +369,22 @@ export const mockAll = async (
       dismissal: salaryDismissal,
       salary: profile.salary === undefined ? PROFILE.salary : profile.salary
     } as SalaryState,
-    credits: (credits.entries ?? (verified ? [WELCOME_ENTRY] : [])).map((entry) => ({ ...entry }))
+    credits: (credits.entries ?? (verified ? [WELCOME_ENTRY] : [])).map((entry) => ({ ...entry })),
+    verified
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
   // webhook" only after `fulfilAfter` polls, as the real one lands a moment after the return
   let pendingBundle: string | null = null;
   let polls = 0;
   const creditsResponse = (sessionId: string | null): Record<string, unknown> => {
+    // the server grants the welcome credits on the first read after the email is verified
+    if (
+      calls.verified &&
+      !credits.entries &&
+      !calls.credits.some(({ kind }) => kind === 'welcome')
+    ) {
+      calls.credits.push({ ...WELCOME_ENTRY });
+    }
     if (sessionId && pendingBundle) {
       polls += 1;
       if (polls > (credits.fulfilAfter ?? 1)) {
@@ -429,7 +440,7 @@ export const mockAll = async (
     route.abort()
   );
   const session = {
-    idToken: idToken(verified),
+    idToken: idToken(calls.verified),
     email: EMAIL,
     refreshToken: 'refresh-token',
     expiresIn: '3600',
@@ -447,7 +458,7 @@ export const mockAll = async (
           {
             localId: UID,
             email: EMAIL,
-            emailVerified: verified,
+            emailVerified: calls.verified,
             providerUserInfo: [{ providerId: 'password', email: EMAIL, federatedId: EMAIL }],
             createdAt: String(Date.now()),
             lastLoginAt: String(Date.now())
@@ -459,8 +470,8 @@ export const mockAll = async (
   await page.route(/securetoken\.googleapis\.com/, (route) =>
     route.fulfill({
       json: {
-        access_token: idToken(verified),
-        id_token: idToken(verified),
+        access_token: idToken(calls.verified),
+        id_token: idToken(calls.verified),
         expires_in: '3600',
         token_type: 'Bearer',
         refresh_token: 'refresh-token',
