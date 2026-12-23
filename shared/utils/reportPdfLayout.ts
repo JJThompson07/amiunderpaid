@@ -91,6 +91,9 @@ export type ReportPdfOptions = {
 };
 
 /** The two pages of a CV score report's PDF, in the chosen style. */
+/** The most past scores page 1 has room for. */
+export const REPORT_PDF_PAST_MAX = 8;
+
 export const reportPdfLayout = (
   detail: CvScoreReportDetail,
   options: ReportPdfOptions,
@@ -183,7 +186,8 @@ export const reportPdfLayout = (
       options.includePast && detail.pastScores.length > 1
         ? {
             title: t(`${R}.pdf.past-title`),
-            points: detail.pastScores.map((entry) => ({
+            // the newest eight: as many bars as fit across the page, in the preview and the PDF
+            points: detail.pastScores.slice(-REPORT_PDF_PAST_MAX).map((entry) => ({
               label: options.formatDate(entry.scoredAt),
               total: entry.total
             }))

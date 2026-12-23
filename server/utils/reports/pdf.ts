@@ -365,7 +365,7 @@ const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage):
     top += 14;
     draw.text(page.past.title, MARGIN, top, { size: 12, bold: true, color: C.ink });
     top += 22;
-    const points = page.past.points.slice(-8);
+    const points = page.past.points;
     const barWidth = Math.min(56, (CONTENT - 8 * (points.length - 1)) / points.length);
     points.forEach((point, index) => {
       const x = MARGIN + index * (barWidth + 8);

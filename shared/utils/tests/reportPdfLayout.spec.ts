@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureDetail, fixtureScore } from './fixtures/cvScoreReport';
 import type { ReportPdfOptions } from '../reportPdfLayout';
-import { reportPdfLayout } from '../reportPdfLayout';
+import { REPORT_PDF_PAST_MAX, reportPdfLayout } from '../reportPdfLayout';
 import type { Translate } from '../cvScoreMessages';
 
 // A `t` that shows the key and its values, so tests read what each line is made of.
@@ -109,6 +109,19 @@ describe('reportPdfLayout (openspec report-framework)', () => {
         t
       ).pages[0].past
     ).toBeNull();
+  });
+
+  it('keeps only the newest eight past scores, the most the page has room for', () => {
+    const detail = fixtureDetail();
+    const pastScores = Array.from({ length: 10 }, (_, index) => ({
+      version: index + 1,
+      total: 40 + index,
+      scoredAt: `2026-0${(index % 9) + 1}-01T10:00:00.000Z`
+    }));
+    const past = reportPdfLayout({ ...detail, pastScores }, { ...OPTIONS, includePast: true }, t)
+      .pages[0].past;
+    expect(past?.points).toHaveLength(REPORT_PDF_PAST_MAX);
+    expect(past?.points.map((point) => point.total)).toEqual([42, 43, 44, 45, 46, 47, 48, 49]);
   });
 
   it('gives each card its highlights and only the reasons that lost points, biggest first', () => {
