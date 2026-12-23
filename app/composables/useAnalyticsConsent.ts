@@ -16,6 +16,16 @@ type UseAnalyticsConsentReturn = {
   trackNavigation: (router: AppRouter) => void;
 };
 
+/**
+ * The path as analytics sees it: a public report link's id is a secret that opens the report, and
+ * a report's own id says which report someone read, so both become a placeholder
+ * (openspec report-framework).
+ */
+export const analyticsPath = (path: string): string =>
+  path
+    .replace(/^\/r\/[^/]+/, '/r/[id]')
+    .replace(/^\/account\/reports\/[^/]+/, '/account/reports/[id]');
+
 const isLocalhost = (): boolean =>
   window.location.hostname.includes('localhost') || window.location.hostname === '127.0.0.1';
 
@@ -43,7 +53,7 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
   // Every hit reports this as its page, so it's the path alone: GA would otherwise use the full
   // URL, and a query can carry the visitor's salary (`?compare=`, audit C2 review)
   const setPage = (path: string): void => {
-    gtag('set', { page_location: `${window.location.origin}${path}` });
+    gtag('set', { page_location: `${window.location.origin}${analyticsPath(path)}` });
   };
 
   const start = (): void => {
@@ -86,7 +96,7 @@ export const useAnalyticsConsent = (): UseAnalyticsConsentReturn => {
     router.afterEach((to) => {
       if (!silent(to.path)) {
         // the path only: a query can carry the visitor's salary (`?compare=`)
-        gtag('event', 'page_nav', { page: to.path, page_title: document.title });
+        gtag('event', 'page_nav', { page: analyticsPath(to.path), page_title: document.title });
       }
     });
   };

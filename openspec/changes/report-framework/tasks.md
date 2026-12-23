@@ -76,10 +76,10 @@
 - [ ] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (mock-up copy from `reports.html` unmarked except `[JOSH_WORDING: ...]` where marked; any new wording marked `[JOSH_WORDING: ...]`):
   - Add `account.reports.*` (list page, disabled Phase 6–8 filters, Bold / Light switch & legends, dashboard report view, verdicts, at-a-glance cards, strength labels `Strong`/`Good`/`Room to grow`, `✓` highlight templates `account.cv-score.highlights.*`, live PDF preview modal & Bold/Light style descriptions, Share modal, public link page & `"This report isn't shared any more"`, sign-up prompt `[JOSH_WORDING: ...]`, paid versions comparison view, Delete modal).
   - Add `account.consumer.settings.pdf-name.*` (`"Name on your PDFs"` label, helper note, saved confirmation, validation error), `account.consumer.home.reports-card.*` (dashboard card), `account.progress.history.report` (Progress History item), and `account.cv-score.view-report` (`/account/score` link).
-- [ ] 3.2 Update `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json`:
+- [x] 3.2 Update `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json`:
   - Add `privacy-policy.consumers.body.9` (rendered behind `v-if="consumerAccountsEnabled"`, marked `[JOSH_WORDING: ...]`) disclosing stored reports, the remembered Bold/Light report style preference, optional `"Name on your PDFs"` (PDF-only, never sent to AI), and public links (headline results only, anyone with the link can open until turned off or deleted).
-- [ ] 3.3 Run `pnpm lint:i18n` and verify zero mismatched keys across `en-GB` and `en-US`, and confirm no `[JOSH_WORDING]` renders when `consumerAccountsEnabled` is `false`.
-- [ ] 3.4 Update `app/composables/useAnalyticsConsent.ts` and `app/composables/tests/useAnalyticsConsent.spec.ts`:
+- [x] 3.3 Run `pnpm lint:i18n` and verify zero mismatched keys across `en-GB` and `en-US`, and confirm no `[JOSH_WORDING]` renders when `consumerAccountsEnabled` is `false`.
+- [x] 3.4 Update `app/composables/useAnalyticsConsent.ts` and `app/composables/tests/useAnalyticsConsent.spec.ts`:
   - Add `analyticsPath(path)` redacting `/r/*` -> `/r/[id]` and `/account/reports/*` -> `/account/reports/[id]` before calling `gtag('set', { page_location })` and `gtag('event', 'page_nav', ...)`.
   - Unit-test that `/r/k7Qx2mVb9TzL4pWn` and `/account/reports/cv_score` never transmit link IDs, salaries, or scores, and nothing fires before `analytics_consent === 'granted'` (`>= 80%` coverage on all 4 metrics).
 
