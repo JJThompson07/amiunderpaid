@@ -58,7 +58,10 @@ export const CONSUMER_IP_LIMITS = {
   // salary history and the "Update your salary" nudge (openspec dashboard-history)
   salaryHistoryRead: 60,
   salaryHistoryWrite: 20,
-  salaryNudgeDismiss: 20
+  salaryNudgeDismiss: 20,
+  // credits (openspec credits): the balance is read on most signed-in pages (the header pill)
+  creditsRead: 60,
+  creditsCheckout: 10
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
@@ -74,7 +77,9 @@ export const CONSUMER_USER_LIMITS = {
   // scored saves is counted separately, in the scoring transaction)
   cvScore: { limit: 10, windowSeconds: 15 * 60 },
   // in-place answers recount with our rules only
-  cvScoreAnswer: { limit: 60, windowSeconds: 15 * 60 }
+  cvScoreAnswer: { limit: 60, windowSeconds: 15 * 60 },
+  // each starts a Checkout Session (openspec credits)
+  creditsCheckout: { limit: 10, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */

@@ -45,7 +45,7 @@
 
 ## 4. Server API Routes & Middleware Gate (`CODE_STANDARDS.md` §7, §9.3–§9.4)
 
-- [ ] 4.1 Add consumer IP/user rate limits (`creditsRead`, `creditsCheckout`) to `server/utils/consumer/account.ts` and create:
+- [x] 4.1 Add consumer IP/user rate limits (`creditsRead`, `creditsCheckout`) to `server/utils/consumer/account.ts` and create:
   - `server/api/account/credits/index.get.ts`: `defineConsumerHandler`, `requireConsumerAccountsEnabled()`, `limitConsumerByIp`, `requireConsumer`, `Cache-Control: private, no-store`, returns `getConsumerCredits(...)`.
   - `server/api/account/credits/checkout.post.ts`: `defineConsumerHandler`, `requireConsumerAccountsEnabled()`, `limitConsumerByIp`, `requireConsumer`, `limitConsumerByUser`, requires `emailVerified === true` (`403`), requires `consentAccepted === true` (`400`, `reason: 'consent-required'`), resolves server-defined bundle (`400` on invalid), calls Am I Underpaid Stripe Checkout (with `adaptive_pricing: { enabled: false }`, tested; `500` missing config, `503` Stripe error, never naming Stripe), returns `{ url }`.
   - Add `server/api/account/credits/tests/credits.spec.ts` covering 404 switch-off, 401/403 auth & email verification, 400 missing consent / bad bundle, 429 rate limits, 500/503 opaque errors, and `>= 80%` coverage on all 4 metrics.
