@@ -15,6 +15,13 @@
         {{ $t('account.delete.modal-title') }}
       </h2>
       <p class="text-sm text-slate-600">{{ $t('account.delete.warning') }}</p>
+      <!-- remaining credits go with the account and can't be refunded (openspec credits) -->
+      <p
+        v-if="balance"
+        class="p-3 text-sm font-bold border rounded-xl text-red-700 border-red-200 bg-red-50"
+        data-testid="delete-account-credits">
+        {{ $t('account.delete.credits-warning', { count: balance }, balance) }}
+      </p>
       <p
         class="p-3 text-xs font-semibold border rounded-xl text-amber-800 border-amber-200 bg-amber-50">
         {{ $t('account.delete.shared-login') }}
@@ -67,6 +74,8 @@ const emit = defineEmits<{
 }>();
 
 const { deleteAccount, errorMessage } = useConsumerAccount();
+// loaded by the settings page; nothing shows until it is, or with no credits
+const { balance } = useConsumerCredits();
 const password = ref('');
 const busy = ref(false);
 const error = ref('');

@@ -8,9 +8,7 @@
       {{ error }}
     </p>
     <template v-else-if="profile">
-      <AccountVerifyEmail
-        v-if="user && !user.emailVerified && !verified"
-        @verified="verified = true" />
+      <AccountVerifyEmail v-if="user && !user.emailVerified && !verified" @verified="onVerified" />
       <AccountDisplayNamePrompt v-if="profile.displayName === null" />
       <template v-else>
         <AccountDashboardBanner
@@ -411,6 +409,21 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+// Asking the server grants the welcome credits once the email is verified, accounts from before
+// credits included (openspec credits); the header pill shows the new balance. A failure here only
+// means no pill, so it's not shown as an error.
+const { loadCredits } = useConsumerCredits();
+const refreshCredits = (): void => {
+  loadCredits(true).catch(() => undefined);
+};
+
+const onVerified = (): void => {
+  verified.value = true;
+  refreshCredits();
+};
+
+onMounted(refreshCredits);
 
 const leave = async (): Promise<void> => {
   await signOut();

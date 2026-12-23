@@ -12,7 +12,7 @@
 
     <AccountVerifyEmail
       v-if="user && !user.emailVerified && !verified"
-      @verified="verified = true" />
+      @verified="onVerified" />
 
     <!-- a sticky side menu beside the sections from 900px; a row of chips above them below -->
     <div class="grid items-start gap-6 min-[900px]:grid-cols-4">
@@ -284,7 +284,18 @@ const syncSection = (): void => {
 };
 onBeforeUnmount(() => window.removeEventListener('hashchange', syncSection));
 
+// the delete modal warns about remaining credits (openspec credits): read the balance fresh, as it
+// may have changed in another tab. A failure only leaves the warning out.
+const { loadCredits } = useConsumerCredits();
+
+// verifying here grants the welcome credits, as it does on the dashboard
+const onVerified = (): void => {
+  verified.value = true;
+  loadCredits(true).catch(() => undefined);
+};
+
 onMounted(async () => {
+  loadCredits(true).catch(() => undefined);
   syncSection();
   window.addEventListener('hashchange', syncSection);
   const hash = route.hash.slice(1);

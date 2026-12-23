@@ -5,6 +5,19 @@
       :class="mobile ? 'flex flex-col w-full gap-3' : 'flex items-center gap-3'"
       data-testid="consumer-header-links">
       <template v-if="user">
+        <NuxtLink
+          v-if="balance !== null"
+          to="/account/credits"
+          :class="[pillClass, { 'ring-2 ring-warning-500': gauge?.isLow }]"
+          :aria-label="$t('account.credits.pill.aria', { count: balance })"
+          data-testid="header-credits"
+          @click="close">
+          <CoinsIcon class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span data-testid="header-credits-balance">{{ balance }}</span>
+          <span :class="mobile ? '' : 'hidden sm:inline'">{{
+            $t('account.credits.pill.label')
+          }}</span>
+        </NuxtLink>
         <NuxtLink to="/account" :class="linkClass" data-testid="header-my-account" @click="close">
           {{ $t('navbar.my-account') }}
         </NuxtLink>
@@ -29,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { CoinsIcon } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
 
 // The consumer Log in / Sign up / My account links (openspec consumer-profile, design D3): after
@@ -46,6 +60,25 @@ const enabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
 
 const show = computed(
   () => enabled && locale.value !== 'en-US' && !isAdmin.value && !isRoleLoading.value
+);
+
+// the credits pill (openspec credits): the balance once loaded, for the signed-in user only. The
+// first load may grant the welcome credits, so it's always the server's figure.
+const { balance, gauge, loadCredits } = useConsumerCredits();
+watch(
+  [show, (): string | undefined => user.value?.uid],
+  ([visible, uid]): void => {
+    if (visible && uid) {
+      // no pill rather than an error: the credits page shows what went wrong
+      loadCredits().catch(() => undefined);
+    }
+  },
+  { immediate: true }
+);
+const pillClass = computed(() =>
+  props.mobile
+    ? 'shadow-md w-full p-4 rounded-lg bg-warning-100 text-warning-800 font-bold flex items-center justify-center gap-2'
+    : 'flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold rounded-full bg-warning-100 text-warning-800 hover:bg-warning-200 whitespace-nowrap'
 );
 
 const linkClass = computed(() =>
