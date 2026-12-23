@@ -1086,15 +1086,15 @@
   "depths": {
     "base": {
       "label": "Base",
-      "description": "[JOSH_WORDING: Depth 1 description]"
+      "description": "A careful read that suits most CVs and jobs."
     },
     "deeper": {
       "label": "Deeper",
-      "description": "[JOSH_WORDING: Depth 2 description]"
+      "description": "A stronger AI that picks up more from long or unusual CVs."
     },
     "deepest": {
       "label": "Deepest",
-      "description": "[JOSH_WORDING: Depth 3 description]"
+      "description": "Our strongest AI, for when it really matters."
     }
   },
   "credits": {
@@ -1124,8 +1124,8 @@
       "aria": "[JOSH_WORDING: {balance} of {full} credits]",
       "notes": {
         "full": "Full since your last top-up on {date}.",
-        "welcome": "[JOSH_WORDING: Your welcome credits, ready to use.]",
-        "remaining": "[JOSH_WORDING: {balance} of {full} left since your last top-up on {date}.]",
+        "welcome": "Your {count} free welcome credits.",
+        "remaining": "{balance} of the {full} from your last top-up left.",
         "empty": "[JOSH_WORDING: You don't have any credits yet.]"
       },
       "low": "Running low",

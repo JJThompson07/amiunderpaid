@@ -1,0 +1,91 @@
+<template>
+  <!-- Every change to the balance, newest first (openspec credits, design §6). Kinds this page
+       doesn't know yet (a later spend or referral) still show, by amount. -->
+  <section
+    class="p-6 bg-white border shadow-xl rounded-3xl border-slate-200"
+    data-testid="credits-history">
+    <h2 class="text-lg font-black">{{ $t('account.credits.history.title') }}</h2>
+    <p
+      v-if="!entries.length"
+      class="mt-4 text-sm text-slate-500"
+      data-testid="credits-history-empty">
+      {{ $t('account.credits.history.empty') }}
+    </p>
+    <ul v-else class="mt-4 divide-y divide-slate-100">
+      <li
+        v-for="entry in entries"
+        :key="entry.id"
+        class="flex items-center gap-3 py-3 min-w-0"
+        data-testid="credits-history-entry">
+        <span
+          :class="['grid w-9 h-9 shrink-0 rounded-xl place-items-center', styleOf(entry).tile]"
+          aria-hidden="true">
+          <component :is="styleOf(entry).icon" class="w-4 h-4" />
+        </span>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-bold">{{ titleOf(entry) }}</p>
+          <p class="text-xs text-slate-500">{{ detailOf(entry) }}</p>
+        </div>
+        <b
+          :class="['text-sm shrink-0', entry.amount > 0 ? 'text-positive-700' : 'text-slate-600']"
+          data-testid="credits-history-amount">
+          {{ entry.amount > 0 ? `+${entry.amount}` : `−${Math.abs(entry.amount)}` }}
+        </b>
+      </li>
+    </ul>
+  </section>
+</template>
+
+<script setup lang="ts">
+import type { Component } from 'vue';
+import { CoinsIcon, CreditCardIcon, GiftIcon, RotateCcwIcon } from 'lucide-vue-next';
+import type { CreditHistoryEntry } from '~~/shared/utils/credits';
+import { formatPounds, formatShortDate } from '~/helpers/utility';
+
+defineProps<{ entries: CreditHistoryEntry[] }>();
+const { t } = useI18n();
+
+// en-GB, as every date on the credits page (UK only)
+const day = (iso: string): string => formatShortDate(iso, 'en-GB');
+const price = (pence: number | null): string => formatPounds((pence ?? 0) / 100);
+
+const styleOf = (entry: CreditHistoryEntry): { icon: Component; tile: string } => {
+  switch (entry.kind) {
+    case 'purchase':
+      return { icon: CreditCardIcon, tile: 'bg-primary-100 text-primary-700' };
+    case 'refund':
+      return { icon: RotateCcwIcon, tile: 'bg-slate-100 text-slate-600' };
+    case 'welcome':
+    case 'goodwill':
+      return { icon: GiftIcon, tile: 'bg-warning-100 text-warning-800' };
+    default:
+      return { icon: CoinsIcon, tile: 'bg-slate-100 text-slate-600' };
+  }
+};
+
+const titleOf = (entry: CreditHistoryEntry): string => {
+  const count = Math.abs(entry.amount);
+  switch (entry.kind) {
+    case 'purchase':
+      return t('account.credits.history.purchase', { count, price: price(entry.pricePence) });
+    case 'refund':
+      return t('account.credits.history.refund', { count, price: price(entry.pricePence) });
+    case 'welcome':
+      return t('account.credits.history.welcome');
+    case 'goodwill':
+      return t('account.credits.history.goodwill');
+    default:
+      return t('account.credits.history.other');
+  }
+};
+
+const detailOf = (entry: CreditHistoryEntry): string => {
+  const parts = [day(entry.createdAt)];
+  if (entry.kind === 'purchase' && entry.refundedAt) {
+    parts.push(t('account.credits.history.refunded'));
+  } else if (entry.refundableUntil) {
+    parts.push(t('account.credits.history.refundable', { date: day(entry.refundableUntil) }));
+  }
+  return parts.join(' · ');
+};
+</script>
