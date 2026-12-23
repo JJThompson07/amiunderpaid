@@ -244,9 +244,12 @@ export const getCurrentCreditsBalance = async (
     email !== null &&
     !textOrNull(data.welcomeCreditsGrantedAt) &&
     !textOrNull(data.welcomeCreditsCheckedAt);
-  if (!due || !(await ensureWelcomeCredits(uid, email, { db, now }))) {
+  if (!due) {
     return balanceOf(data);
   }
+  // read again whether this call granted them or a visit at the same moment did: either way the
+  // first read is out of date
+  await ensureWelcomeCredits(uid, email, { db, now });
   return balanceOf((await account.get()).data() as StoredAccount);
 };
 

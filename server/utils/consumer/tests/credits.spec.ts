@@ -970,6 +970,19 @@ describe('getCurrentCreditsBalance', () => {
     expect(fake.docs.get(`${LEDGER}/welcome`)).toMatchObject({ amount: 10 });
   });
 
+  it('gives the granted balance when a visit at the same moment granted the welcome credits', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]), (path) => {
+      // the header pill's credits load lands its grant just after this call's first read
+      if (path === ACCOUNT && !fake.docs.has(`${LEDGER}/welcome`)) {
+        fake.docs.set(`${LEDGER}/welcome`, welcomeDoc());
+        fake.docs.set(ACCOUNT, { creditsBalance: 10, welcomeCreditsGrantedAt: AT });
+      }
+    });
+    await expect(
+      getCurrentCreditsBalance('u1', { email: EMAIL, emailVerified: true, db: fake.db, now: NOW })
+    ).resolves.toBe(10);
+  });
+
   it('grants nothing to an unverified user or an email that already had them', async () => {
     const unverified = fakeDb(new Map([[ACCOUNT, { creditsBalance: 1 }]]));
     await expect(
