@@ -11,14 +11,8 @@ import type {
   CvScoreResult
 } from '~~/shared/utils/cvScore';
 
-/** vue-i18n's `t`, with named values and an optional plural count. */
-export type Translate = (
-  key: string,
-  named?: Record<string, string | number>,
-  plural?: number
-) => string;
-
-const REASONS = 'account.cv-score.reasons';
+export { reasonMessages } from '~~/shared/utils/cvScoreMessages';
+export type { Translate } from '~~/shared/utils/cvScoreMessages';
 
 export type ScorePageBanner = 'cap' | 'down' | 'rules' | null;
 
@@ -73,33 +67,6 @@ export const scoredJob = (version: CvVersion): string | null => {
     version.profile.roles.find((role) => soc && role.socCode === soc && role.matchedRole)
       ?.matchedRole ?? null
   );
-};
-
-/** A reason's text and tip, from its code and the facts it carries. */
-export const reasonMessages = (
-  reason: CvScoreReason,
-  t: Translate
-): { text: string; tip: string } => {
-  const params = { ...reason.params };
-  const base = `${REASONS}.${reason.code}`;
-  switch (reason.code) {
-    case 'readability_spelling':
-    case 'readability_grammar':
-      params.where = String(params.item || '') || t(`account.cv-score.where.${params.where}`);
-      break;
-    case 'skills_below_expectations':
-      if (!params.skills) {
-        return { text: t(`${base}.text`, params), tip: t(`${base}.tip-general`, params) };
-      }
-      break;
-    case 'skills_listed_only':
-    case 'readability_long_sentences':
-      return {
-        text: t(`${base}.text`, params, Number(params.count)),
-        tip: t(`${base}.tip`, params)
-      };
-  }
-  return { text: t(`${base}.text`, params), tip: t(`${base}.tip`, params) };
 };
 
 export type ScoreFix = { reason: CvScoreReason; area: CvScoreAreaId };

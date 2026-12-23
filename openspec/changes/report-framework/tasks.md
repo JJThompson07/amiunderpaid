@@ -6,7 +6,7 @@
 
 ## 1. Shared Pure Utilities, Types & Unit Tests (`CODE_STANDARDS.md` §8)
 
-- [ ] 1.1 Create `shared/utils/reports.ts` and `shared/utils/tests/reports.spec.ts`:
+- [x] 1.1 Create `shared/utils/reports.ts` and `shared/utils/tests/reports.spec.ts`:
   - Define `REPORT_TOOL_IDS` (`'cv_score' | 'define_your_path' | 'climb_job_title' | 'climb_job_advert' | 'climb_interview_prep' | 'make_your_case'`), `REPORT_STYLES = ['bold', 'light'] as const`, `DEFAULT_REPORT_STYLE = 'bold'`, `isReportStyle(value)`, `ConsumerReport`, `ReportVersion`, `ReportSharing`, `ReportListItem`, `ReportDetailResponse`, `ReportHeadline`, `PublicReportView`, and `PUBLIC_REPORT_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/`.
   - Define `REPORT_AREA_STYLES` (icon name, light tint `[bg, fg]`, and bold 3-stop gradient `[from, via, to]` for the 5 CV score areas, reusable by future report areas) and pure helpers:
     - `areaStrength(score, maxScore)` returning `'strong'` (`>= 0.85`), `'good'` (`>= 0.7`), or `'grow'` (`< 0.7` or `maxScore <= 0`);
@@ -14,7 +14,7 @@
     - `cvScoreVerdict(total)` and `cvScoreAtAGlance(score)` (strongest area, area with most to gain, best three fixes gain and projected score);
     - `toPublicReportView(input)` projecting **only** `{ toolId, scoredAt, who: { showName, displayName: showName ? displayName : null }, total, areas: [{ id, score, maxScore }] }` and stripping reasons, tips, CV details, job title, band, salary, and `pdfName`;
     - `defaultReportSharing()` (`{ enabled: false, publicId: null, showName: false, enabledAt: null, version: null }`);
-    - `reportPdfLayout(report, context, style)`: the one pure layout model (pages, sections, order, solid colours, text) that both `renderReportPdf` and the `PdfModal` preview draw from, so the preview always matches the file.
+    - `reportPdfLayout(report, context, style)`: the one pure layout model (pages, sections, order, solid colours, text) that both `renderReportPdf` and the `PdfModal` preview draw from, so the preview always matches the file. (Built in its own file, `shared/utils/reportPdfLayout.ts`, with `shared/utils/cvScoreMessages.ts` holding the reason and highlight wording it shares with the score page; tested in `shared/utils/tests/reportPdfLayout.spec.ts`.)
   - Unit-test all helpers in `shared/utils/tests/reports.spec.ts` (including split-bar maths, strength label boundaries, `showName` off by default, and `toPublicReportView` exclusion guarantees), confirming `>= 80%` coverage on all 4 metrics.
 - [x] 1.2 Extend `shared/utils/cvScore.ts` and `shared/utils/tests/cvScore.spec.ts`:
   - Add `CvScoreHighlightCode` and `CvScoreHighlight` (`{ id: string; code: CvScoreHighlightCode; params: Record<string, string | number> }`) and optional `highlights?: CvScoreHighlight[]` on `CvScoreArea`.
@@ -53,16 +53,16 @@
     - `resolvePublicReport(publicId, { db })` (validates `PUBLIC_REPORT_ID_PATTERN`, reads `public_report_links/{publicId}` -> `reports/{reportId}` -> the latest full-scored `cv_versions` entry (the link always shows the current score) or `versions/{sharing.version ?? favouriteVersion}` -> `displayName` ONLY when `showName === true`, returns `toPublicReportView(...)` or `null`);
     - `createPaidReport`, `addReportVersion`, and `setFavouriteVersion` (capping at `1 + maxRegenerations = 3` versions, tested with fixtures).
   - Unit-test every branch and concurrency/idempotency case (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.6 Create `server/utils/reports/pdf.ts` and `server/utils/reports/tests/pdf.spec.ts`:
+- [x] 2.6 Create `server/utils/reports/pdf.ts` and `server/utils/reports/tests/pdf.spec.ts`:
   - Implement `renderReportPdf` with `REPORT_PDF_RENDERERS` registry supporting both `style: 'bold' | 'light'`, drawing from `reportPdfLayout` (task 1.1) and matching the approved preview in `reports.html` screen 5: 2-page A4 (`pdf-lib`, `StandardFonts.Helvetica` / `HelveticaBold`, solid fills only), Page 1 summary (header band, gauge with verdict and change, at-a-glance tiles, row of five small area tiles, best three fixes) and Page 2 `"Where you earned and lost points"` with the five area cards (icon, strength label, score, split bar, `✓` highlights and `−n` reasons; Bold solid area colours with white text, Light white bordered cards), vector half-circle gauge (`arcCubicPath`), segmented area split bars, vector Lucide area icons & checkmarks, `toPdfWinAnsiText` normaliser, `"Prepared for {pdfName || displayName}"`, best three fixes, and optional past-scores section (`includePast`).
   - Unit-test `%PDF-` magic header, 2-page output in both `'bold'` and `'light'` styles, `reportPdfLayout` listing the same sections as the preview, `pdfName` vs `displayName` fallback, `includePast` inclusion/omission, and non-WinAnsi character sanitisation (`>= 80%` coverage on all 4 metrics).
 - [x] 2.7 Update `server/utils/cv/versions.ts` and `server/utils/cv/tests/versions.spec.ts`:
   - Silently recount `highlights` on latest `scoreStatus === 'scored'` `rulesVersion: 1` versions lacking `highlights` when `ScoringState` is present (zero AI call, zero cap, `rulesUpdated: false`).
   - Call `syncCvScoreReport` when `saveCvVersion`, `scoreCvVersion`, or `answerCvScore` commits a scored version.
   - Unit-test silent `highlights` backfill and `reports/cv_score` pointer sync (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.8 Update `server/middleware/consumer-account-gate.ts` and `server/middleware/tests/consumerAccountGate.spec.ts`:
+- [x] 2.8 Update `server/middleware/consumer-account-gate.ts` and `server/middleware/tests/consumerAccountGate.spec.ts`:
   - Gate `/r` and `/r/**` (via `routedPathname`) behind `consumerAccountsEnabled` (`404` when off) alongside `/account/**`; unit-test encoded and unencoded `/r/%...` paths (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.9 Create report API endpoints and endpoint unit tests (`CODE_STANDARDS.md` §7, §9.3–§9.4):
+- [x] 2.9 Create report API endpoints and endpoint unit tests (`CODE_STANDARDS.md` §7, §9.3–§9.4):
   - `server/api/account/reports/index.get.ts` (`GET /api/account/reports`)
   - `server/api/account/reports/[id].get.ts` (`GET /api/account/reports/[id]`)
   - `server/api/account/reports/[id].patch.ts` (`PATCH /api/account/reports/[id]`)

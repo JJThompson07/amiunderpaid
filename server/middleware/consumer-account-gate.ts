@@ -1,8 +1,9 @@
 // cspell:ignore ccount
 import { routedPathname } from '../utils/routedPath';
 
+// the account pages, and reports' public links (openspec report-framework)
 const isAccountPath = (path: string): boolean =>
-  path === '/account' || path.startsWith('/account/');
+  path === '/account' || path.startsWith('/account/') || path === '/r' || path.startsWith('/r/');
 
 /**
  * A real 404 for the consumer pages while their switch is off (openspec consumer-auth D8).

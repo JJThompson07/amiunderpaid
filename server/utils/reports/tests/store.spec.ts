@@ -104,10 +104,10 @@ const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs } => {
     batch: () => {
       const writes: (() => void)[] = [];
       return {
-        create: (ref: Data, data: Data) =>
+        create: (ref: Data, data: Data): number =>
           writes.push(() => put(ref.path as string, 'create', data)),
-        delete: (ref: Data) => writes.push(() => put(ref.path as string, 'delete')),
-        commit: async () => writes.forEach((write) => write())
+        delete: (ref: Data): number => writes.push(() => put(ref.path as string, 'delete')),
+        commit: async (): Promise<void> => writes.forEach((write) => write())
       };
     },
     recursiveDelete: async (ref: Data) => {
@@ -434,7 +434,7 @@ describe('updateConsumerReportSharing', () => {
 
   it('starts a paid report’s link on the favourite, and shares any version they pick', async () => {
     const { db, docs } = fakeDb(new Map([account(), ...paidReport()]));
-    const options = { db, now: NOW, mintId: () => 'paidLinkId0000000000' };
+    const options = { db, now: NOW, mintId: (): string => 'paidLinkId0000000000' };
     expect(
       await updateConsumerReportSharing('u1', 'p1', { publicEnabled: true }, options)
     ).toMatchObject({
@@ -703,7 +703,7 @@ describe('deletePublicLinksOf', () => {
       ...db,
       collection: (name: string) => {
         const ref = db.collection(name) as unknown as Data;
-        return { ...ref, where: () => ({ get: async () => ({ docs: [] }) }) };
+        return { ...ref, where: (): Data => ({ get: async (): Promise<Data> => ({ docs: [] }) }) };
       }
     } as unknown as Firestore;
     await expect(deletePublicLinksOf(withWhere, 'u1')).resolves.toBe(0);

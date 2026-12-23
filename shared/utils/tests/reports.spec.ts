@@ -15,8 +15,8 @@ import {
   reportMatchesFilter,
   scoreChange,
   splitBarSegments,
-  toPublicReportView,
-  topFixReasons
+  topFixReasons,
+  toPublicReportView
 } from '../reports';
 import { CV_SCORE_AREAS } from '../cvScore';
 import type { CvScoreArea, CvScoreResult } from '../cvScore';

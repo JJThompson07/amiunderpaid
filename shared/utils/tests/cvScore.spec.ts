@@ -21,6 +21,7 @@ import {
 } from '../cvScore';
 import type {
   CvScoreArea,
+  CvScoreHighlight,
   CvScoreInput,
   CvScoreReason,
   CvScoreResult,
@@ -966,7 +967,7 @@ describe('parseCvScoreAnswerRequest', () => {
 describe('highlights (openspec report-framework)', () => {
   const highlights = (result: CvScoreResult, id: CvScoreArea['id']): string[] =>
     (area(result, id).highlights ?? []).map((item) => item.code);
-  const highlight = (result: CvScoreResult, code: string) =>
+  const highlight = (result: CvScoreResult, code: string): CvScoreHighlight | undefined =>
     result.areas.flatMap((item) => item.highlights ?? []).find((item) => item.code === code);
 
   it('says what earned points in every area of a strong profile', () => {
@@ -1007,7 +1008,9 @@ describe('highlights (openspec report-framework)', () => {
           role({ title: 'Junior', start: '2019-06', end: '2022-02' })
         ]
       }),
-      read: readOf({ unquantifiedOutcomes: [{ roleIndex: 0, text: 'Improved quality' }] })
+      read: readOf({
+        unquantifiedOutcomes: [{ roleIndex: 0, source: 'achievement', lineIndex: 0 }]
+      })
     });
     expect(highlights(result, 'achievements')).toEqual([
       'achievements_quantified_roles',
@@ -1074,7 +1077,8 @@ describe('highlights (openspec report-framework)', () => {
             flaggedText: 'Managment',
             suggestion: 'Management',
             location: 'summary',
-            itemIndex: 0
+            itemIndex: 0,
+            lineIndex: null
           }
         ]
       })

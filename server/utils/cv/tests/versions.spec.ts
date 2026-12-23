@@ -267,6 +267,10 @@ beforeEach(() => {
   scoreProfile.mockImplementation(scored());
 });
 
+/** A stored area as a pre-5c score had it: no ✓ lines. */
+const withoutHighlights = (area: Data): Data =>
+  Object.fromEntries(Object.entries(area).filter(([key]) => key !== 'highlights'));
+
 describe('saveCvVersion', () => {
   it('saves version 1 with the server-worked band and matched roles, ignoring the page', async () => {
     realLookups();
@@ -901,7 +905,7 @@ describe('listCvVersions scoring state', () => {
     const score = stored.score as { areas: Data[] };
     docs.set(versionPath(1), {
       ...stored,
-      score: { ...score, areas: score.areas.map(({ highlights: _drop, ...area }) => area) }
+      score: { ...score, areas: score.areas.map(withoutHighlights) }
     });
     const response = await listCvVersions('u1', { db, now: NOW });
     expect(response.rulesUpdated).toBe(false);
@@ -917,7 +921,7 @@ describe('listCvVersions scoring state', () => {
     await saveCvVersion('u1', request(), { db, now: NOW });
     const stored = docs.get(versionPath(1))!;
     const score = stored.score as { areas: Data[] };
-    const bare = { ...score, areas: score.areas.map(({ highlights: _drop, ...area }) => area) };
+    const bare = { ...score, areas: score.areas.map(withoutHighlights) };
     docs.set(versionPath(1), { ...stored, scoringRead: null, score: bare });
     const response = await listCvVersions('u1', { db, now: NOW });
     const areas = (response.versions[0]!.score as { areas: { highlights?: unknown[] }[] }).areas;

@@ -266,6 +266,15 @@
         "retry": "[JOSH_WORDING: Try again]",
         "score-chart-label": "[JOSH_WORDING: CV score by career profile version]",
         "salary-chart-label": "[JOSH_WORDING: Salary by date]"
+      },
+      "reports-card": {
+        "title": "Your reports",
+        "newest": "[JOSH_WORDING: Newest]",
+        "all": "All reports",
+        "empty": "[JOSH_WORDING: Your free CV score becomes your first report once it's scored.]",
+        "load-error": "[JOSH_WORDING: Your reports couldn't load.]",
+        "shared": "Shared",
+        "private": "Private"
       }
     },
     "settings": {
@@ -304,6 +313,16 @@
         "footer": "Prices differ by tool: see {link}.",
         "footer-link": "what credits are for",
         "saved": "[JOSH_WORDING: Your default depth is saved.]"
+      },
+      "pdf-name": {
+        "title": "Name on your PDFs",
+        "label": "Name on your PDFs (optional)",
+        "help": "[JOSH_WORDING: Printed on PDFs you download, instead of your display name. Never on share images or public links, and never sent to the AI.]",
+        "placeholder": "[JOSH_WORDING: For example, Sam Taylor]",
+        "save": "Save",
+        "saved": "[JOSH_WORDING: The name on your PDFs is saved.]",
+        "cleared": "[JOSH_WORDING: Your PDFs will use your display name.]",
+        "invalid": "[JOSH_WORDING: Enter 2 to 80 characters, with at least one letter or number.]"
       }
     },
     "errors": {
@@ -1040,7 +1059,27 @@
       "usage": "[JOSH_WORDING: {used} of {max} scored saves used this month.]",
       "usage-full": "[JOSH_WORDING: {max} of {max} scored saves used this month. Back on {date}.]"
     },
-    "privacy": "[JOSH_WORDING: An AI read your career profile without your name or employers. Our own rules worked out the score; the AI never scores you.]"
+    "privacy": "[JOSH_WORDING: An AI read your career profile without your name or employers. Our own rules worked out the score; the AI never scores you.]",
+    "highlights": {
+      "achievements_quantified_roles": "[JOSH_WORDING: Results with numbers in {count} of your {total} roles | Results with numbers in {count} of your {total} roles]",
+      "achievements_latest_role_result": "[JOSH_WORDING: Your current role, {role}, leads with a result]",
+      "achievements_outcomes_named": "[JOSH_WORDING: A clear outcome in {count} role, even without a number | Clear outcomes in {count} roles, even without a number]",
+      "completeness_all_present": "[JOSH_WORDING: Everything we expect for your level is there]",
+      "completeness_some_present": "[JOSH_WORDING: {count} of the {total} sections we expect are there]",
+      "skills_matched": "[JOSH_WORDING: {count} skill that people in your job usually list | {count} skills that people in your job usually list]",
+      "skills_related": "[JOSH_WORDING: {count} skill related to your job | {count} skills related to your job]",
+      "skills_shown": "[JOSH_WORDING: {skills} shown in your roles, not just listed]",
+      "timeline_newest_first": "[JOSH_WORDING: Roles in order, newest first]",
+      "timeline_all_dated": "[JOSH_WORDING: Every role has its dates]",
+      "timeline_no_gaps": "[JOSH_WORDING: No unexplained gaps over {months} months]",
+      "readability_no_mistakes": "[JOSH_WORDING: No spelling or grammar mistakes found]",
+      "readability_clear_sentences": "[JOSH_WORDING: Clear, short sentences]",
+      "readability_plain_words": "[JOSH_WORDING: Plain words, no filler]",
+      "readability_consistent": "[JOSH_WORDING: Written the same way throughout]",
+      "fallback-full": "[JOSH_WORDING: Full marks in {area}]",
+      "fallback-earned": "[JOSH_WORDING: {score} of {max} points earned]"
+    },
+    "view-report": "[JOSH_WORDING: View as a report, download the PDF or share it]"
   },
   "progress": {
     "meta-title": "Your progress",
@@ -1101,7 +1140,9 @@
         "cap_reached": "[JOSH_WORDING: Career profile Version {version} · Not scored: monthly free scores used]",
         "ai_unavailable": "[JOSH_WORDING: Career profile Version {version} · Not scored: scoring was unavailable]",
         "consent_required": "[JOSH_WORDING: Career profile Version {version} · Not scored: waiting for your go-ahead]"
-      }
+      },
+      "report": "[JOSH_WORDING: {tool} report]",
+      "report-scored": "[JOSH_WORDING: {tool} report · {total} out of 100]"
     }
   },
   "depths": {
@@ -1198,6 +1239,214 @@
       "too-many": "[JOSH_WORDING: Too many tries. Please wait a moment and try again.]",
       "unavailable": "[JOSH_WORDING: Payments are unavailable right now. Please try again shortly.]",
       "generic": "[JOSH_WORDING: Something went wrong. Please try again.]"
+    }
+  },
+  "reports": {
+    "meta": {
+      "title": "Your reports",
+      "report-title": "Your report",
+      "public-title": "A shared report"
+    },
+    "brand": "Am I Underpaid?",
+    "back": "Back to your account",
+    "back-to-list": "Back to your reports",
+    "loading": "[JOSH_WORDING: Loading your reports]",
+    "load-error": "[JOSH_WORDING: Your reports couldn't load. Try again in a moment.]",
+    "retry": "[JOSH_WORDING: Try again]",
+    "list": {
+      "title": "Your reports",
+      "intro": "Everything you've had made for you, newest first. Open one to download it, share it or see its versions.",
+      "filters-label": "[JOSH_WORDING: Show reports from]",
+      "soon": "[JOSH_WORDING: Coming soon]",
+      "empty": "[JOSH_WORDING: No reports yet. Your free CV score becomes your first report once your career profile is scored.]",
+      "empty-link": "[JOSH_WORDING: Get your CV score]",
+      "filter-empty": "[JOSH_WORDING: No reports from this tool yet.]",
+      "also-in": "Reports also show in {link}, and your newest is on your dashboard.",
+      "also-in-link": "Your progress",
+      "row-title": "{tool} · {total} out of 100",
+      "row-title-no-score": "{tool}",
+      "free": "Free",
+      "paid": "{versions} versions · {depth} · {credits} credits",
+      "shared": "Shared",
+      "private": "Private"
+    },
+    "filters": {
+      "all": "All",
+      "cv_score": "CV score",
+      "define_your_path": "Define Your Path",
+      "climb_the_ladder": "Climb the Ladder",
+      "make_your_case": "Make Your Case"
+    },
+    "tools": {
+      "cv_score": "CV score",
+      "define_your_path": "Define Your Path",
+      "climb_job_title": "Climb the Ladder",
+      "climb_job_advert": "Climb the Ladder",
+      "climb_interview_prep": "Climb the Ladder",
+      "make_your_case": "Make Your Case"
+    },
+    "cv": {
+      "page-title": "Your CV scored {total} out of 100",
+      "page-subtitle": "{job} · {band} · scored {date}",
+      "page-subtitle-band": "{band} · scored {date}",
+      "headline": "CV scored {total} out of 100",
+      "subtitle": "{job} · {band}",
+      "subtitle-band": "{band}",
+      "include-past": "Include my past scores",
+      "include-past-note": "Adds how your score has changed over time, here and on the PDF.",
+      "past-point": "{month} · {total}",
+      "fix-link": "Fix these on your CV score page",
+      "delete": "Delete this report",
+      "areas-title": "[JOSH_WORDING: Your areas]"
+    },
+    "style": {
+      "label": "[JOSH_WORDING: Card style]",
+      "bold": "Bold",
+      "light": "Light",
+      "save-error": "[JOSH_WORDING: Your style couldn't be saved, so it may reset next time.]"
+    },
+    "legend": {
+      "bold-earned": "Solid: points earned",
+      "bold-missed": "Faded: points missed (each block is one reason)",
+      "light-earned": "Points earned",
+      "light-missed": "Points missed (each block is one reason)"
+    },
+    "gauge": {
+      "out-of": "out of 100",
+      "label": "[JOSH_WORDING: CV score {total} out of 100]"
+    },
+    "verdict": {
+      "strong": "[JOSH_WORDING: Strong, with little left to fix]",
+      "good": "Good, with clear room to grow",
+      "fair": "[JOSH_WORDING: A fair start, with plenty to gain]",
+      "grow": "[JOSH_WORDING: Plenty of room to grow]"
+    },
+    "change": {
+      "up": "Up {points} from your last score ({previous}, {date})",
+      "down": "[JOSH_WORDING: Down {points} from your last score ({previous}, {date})]",
+      "same": "[JOSH_WORDING: Same as your last score ({previous}, {date})]"
+    },
+    "glance": {
+      "title": "At a glance",
+      "strongest": "Strongest",
+      "strongest-value": "{area} · {score} of {max}",
+      "most-to-gain": "Most to gain",
+      "most-to-gain-value": "{area} · {missed} missed",
+      "most-to-gain-points": "{missed} points missed",
+      "fixes": "Best three fixes",
+      "fixes-value": "+{gain} points, would make it {projected}",
+      "fixes-gain": "+{gain} points",
+      "fixes-projected": "would make it {projected}",
+      "fixes-none": "[JOSH_WORDING: Nothing left to fix]",
+      "score-of": "{score} of {max}"
+    },
+    "strength": {
+      "strong": "Strong",
+      "good": "Good",
+      "grow": "Room to grow"
+    },
+    "area": {
+      "score": "{score}/{max}",
+      "score-label": "[JOSH_WORDING: {area}: {score} of {max} points, {strength}]",
+      "earned": "[JOSH_WORDING: Earned]",
+      "lost": "−{points}",
+      "nothing-lost": "[JOSH_WORDING: Nothing lost here.]",
+      "bar-label": "[JOSH_WORDING: {score} points earned, {missed} missed]"
+    },
+    "actions": {
+      "download": "Download PDF",
+      "share": "Share",
+      "close": "[JOSH_WORDING: Close]"
+    },
+    "pdf": {
+      "title": "Download your report as a PDF",
+      "preview-label": "[JOSH_WORDING: Preview of your PDF]",
+      "page-tab": "Page {page}",
+      "page-label": "CV score report · Page {page} of 2",
+      "prepared-for": "Prepared for {name} · {date}",
+      "prepared-on": "[JOSH_WORDING: Prepared {date}]",
+      "areas-title": "Your areas at a glance",
+      "fixes-title": "Your three best fixes",
+      "fix-line": "{text} (+{points})",
+      "past-title": "[JOSH_WORDING: Your past scores]",
+      "footer-summary": "amiunderpaid.co.uk · What earned and lost each point is on page 2",
+      "cards-title": "Where you earned and lost points",
+      "footer-cards-bold": "amiunderpaid.co.uk · Solid: points earned · Faded: points missed, one block per reason",
+      "footer-cards-light": "amiunderpaid.co.uk · Teal: points earned · Amber: points missed, one block per reason",
+      "style-legend": "Style",
+      "bold-description": "Coloured cards, like the report on screen, in solid colours. Best for reading on a screen.",
+      "light-description": "White pages with coloured details. Uses less ink if you print it.",
+      "starts-on": "It starts on the style you're viewing.",
+      "name-note": "Your PDFs carry the name you set in {link}.",
+      "name-note-link": "settings",
+      "download": "Download PDF",
+      "downloading": "[JOSH_WORDING: Making your PDF]",
+      "error": "[JOSH_WORDING: Your PDF couldn't be made. Try again in a moment.]",
+      "rate-limited": "[JOSH_WORDING: You've made a lot of PDFs just now. Try again in a few minutes.]",
+      "filename": "cv-score-report"
+    },
+    "share": {
+      "title": "Share your CV score",
+      "image-anonymous": "A CV scored",
+      "image-named": "{name}'s CV scored",
+      "image-out-of": "/ 100",
+      "image-footer": "Get your free CV score at amiunderpaid.co.uk",
+      "image-alt": "[JOSH_WORDING: Share image: {headline} {total} out of 100]",
+      "show-name": "Show my name",
+      "show-name-detail": "({name})",
+      "share-image": "Share image",
+      "download-image": "Download image",
+      "image-error": "[JOSH_WORDING: The image couldn't be made. Try again.]",
+      "image-filename": "cv-score",
+      "link-title": "Public link",
+      "link-body": "Anyone with the link can see your score and the bar for each area. Never your tips, your CV or your pay.",
+      "link-off": "Off. The old link now says the report isn't shared. Turning it on again makes a new link.",
+      "link-never-on": "[JOSH_WORDING: Off. Turn it on to get a link you can send anyone.]",
+      "link-switch": "[JOSH_WORDING: Public link on]",
+      "copy": "Copy",
+      "copied": "[JOSH_WORDING: Copied]",
+      "version-label": "[JOSH_WORDING: Version to share]",
+      "version-option": "[JOSH_WORDING: Version {version}]",
+      "update-error": "[JOSH_WORDING: That didn't save. Try again.]"
+    },
+    "public": {
+      "anonymous": "A CV",
+      "named": "[JOSH_WORDING: {name}'s CV]",
+      "scored": "scored {total} out of 100",
+      "scored-on": "Scored {date}",
+      "gone-title": "[JOSH_WORDING: This report isn't shared any more]",
+      "gone-body": "[JOSH_WORDING: The person who shared it has turned the link off, or the report no longer exists.]",
+      "loading": "[JOSH_WORDING: Loading the report]",
+      "cta-title": "[JOSH_WORDING: Want your CV reviewed?]",
+      "cta-body": "[JOSH_WORDING: New users get a free CV score, with the fixes worth the most points, and a free AI read of their CV.]",
+      "cta-button": "[JOSH_WORDING: Get my free CV score]",
+      "cta-login-prompt": "Already have an account?",
+      "cta-login": "Log in"
+    },
+    "versions": {
+      "paid-summary": "{credits} credits at {depth} · {left} free regenerations left",
+      "compare": "Compare",
+      "with": "with",
+      "version-option": "Version {version} ({depth})",
+      "version": "Version {version}",
+      "version-meta": "{depth} · {date}",
+      "make-favourite": "Make favourite",
+      "favourite": "Favourite",
+      "favourite-note": "Used by the list, the PDF and the share link unless they pick another version there.",
+      "regenerate": "[JOSH_WORDING: Regenerate ({left} left)]",
+      "regenerate-none": "Regenerate (none left)",
+      "headline": "[JOSH_WORDING: Score {total}]",
+      "pdf-soon": "[JOSH_WORDING: PDFs for this tool come with the tool itself.]"
+    },
+    "delete": {
+      "title": "Delete this report?",
+      "body": "Every version goes, and its public link stops working. You can't undo this.",
+      "cv-score-note": "[JOSH_WORDING: Your career profile and its scores stay. A new score makes the report again.]",
+      "credits": "The credits it cost don't come back.",
+      "keep": "Keep it",
+      "confirm": "Delete report",
+      "deleting": "[JOSH_WORDING: Deleting]",
+      "error": "[JOSH_WORDING: The report couldn't be deleted. Try again.]"
     }
   }
 }
