@@ -106,9 +106,7 @@
                   <b class="block mt-1 text-[10px] truncate">{{ tile.name }}</b>
                   <b class="block text-sm"
                     >{{ tile.score
-                    }}<span
-class="text-[9px]"
-:class="bold ? 'text-white/60' : 'text-slate-400'"
+                    }}<span :class="['text-[9px]', bold ? 'text-white/60' : 'text-slate-400']"
                       >/{{ tile.maxScore }}</span
                     ></b
                   >
@@ -178,9 +176,7 @@ class="text-[9px]"
                     </span>
                     <b class="text-base"
                       >{{ card.score
-                      }}<span
-class="text-[10px]"
-:class="bold ? 'text-white/60' : 'text-slate-400'"
+                      }}<span :class="['text-[10px]', bold ? 'text-white/60' : 'text-slate-400']"
                         >/{{ card.maxScore }}</span
                       ></b
                     >

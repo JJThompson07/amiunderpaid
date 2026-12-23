@@ -25,6 +25,8 @@ import {
 import type { AiDepth } from '../../shared/utils/cvRead';
 import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
+import { createReportsServer } from './reportsMock';
+import type { ReportMockOptions, ReportsState } from './reportsMock';
 
 // Shared mocks for the CV e2e specs (cv-upload.spec.ts, saved-cvs.spec.ts): a signed-in consumer,
 // with Firebase Auth's REST endpoints, Firestore, Algolia and every /api/account/** call mocked,
@@ -77,6 +79,8 @@ export const PROFILE = {
   freeCvReadUsedAt: null as string | null,
   freeCvReadDepth: null as string | null,
   defaultAiDepth: null as string | null,
+  pdfName: null as string | null,
+  reportStyle: 'bold' as 'bold' | 'light',
   aiProfileConsentAt: null as string | null,
   scoreUsage: null as { month: string; count: number } | null,
   createdAt: '2026-12-15T10:00:00.000Z',
@@ -244,8 +248,15 @@ export type Mocked = Calls & {
   credits: CreditLedgerEntry[];
   /** Whether the email is verified; set it mid-test to verify, as the inbox link would. */
   verified: boolean;
-  /** The account fields a read or a settings change writes (spend-credits). */
-  account: { freeCvReadUsedAt: string | null; defaultAiDepth: string | null };
+  /** The account fields a read or a settings change writes (spend-credits, report-framework). */
+  account: {
+    freeCvReadUsedAt: string | null;
+    defaultAiDepth: string | null;
+    pdfName: string | null;
+    reportStyle: 'bold' | 'light';
+  };
+  /** The reports server's state (openspec report-framework). */
+  reports: ReportsState;
 };
 
 /** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
@@ -333,6 +344,8 @@ type CvMocks = {
   salaryHistory?: (route: Route) => Promise<void>;
   /** The credits server's state and behaviour (openspec credits). */
   credits?: CreditMocks;
+  /** The reports server's fixtures and behaviour (openspec report-framework). */
+  reports?: ReportMockOptions;
 };
 
 /** The dashboard pay card's answer for PROFILE: Reading, in the South East. */
@@ -377,7 +390,8 @@ export const mockAll = async (
     salaryEntries = [],
     salaryDismissal = null,
     salaryHistory,
-    credits = {}
+    credits = {},
+    reports = {}
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
@@ -392,8 +406,11 @@ export const mockAll = async (
     verified,
     account: {
       freeCvReadUsedAt: profile.freeCvReadUsedAt ?? null,
-      defaultAiDepth: profile.defaultAiDepth ?? null
-    }
+      defaultAiDepth: profile.defaultAiDepth ?? null,
+      pdfName: profile.pdfName ?? null,
+      reportStyle: profile.reportStyle ?? 'bold'
+    },
+    reports: undefined as unknown as ReportsState
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
   // webhook" only after `fulfilAfter` polls, as the real one lands a moment after the return
@@ -455,6 +472,17 @@ export const mockAll = async (
     (calls.versions[0]?.profile as unknown as ConfirmedCvProfile | undefined) ?? null;
   let nextSalaryId = 1;
   const scorer = createScoreServer(calls.versions as never, score);
+  // the reports server reads the same versions, so a new score shows on the report and its link
+  const reportsServer = createReportsServer(
+    calls.versions as never,
+    () => ({
+      displayName: currentProfile().displayName,
+      pdfName: calls.account.pdfName,
+      jobTitle: currentProfile().jobTitle
+    }),
+    reports
+  );
+  calls.reports = reportsServer.state;
   const store = calls.saved;
   let nextId = 1;
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
@@ -511,6 +539,9 @@ export const mockAll = async (
     return route.fulfill({ json: { matches: titleMatches[title] ?? [] } });
   });
 
+  // a public report link (openspec report-framework): no sign-in
+  await page.route(/\/api\/reports\/public\//, (route) => reportsServer.handlePublic(route));
+
   await page.route(/\/api\/account(\/|$)/, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -520,6 +551,11 @@ export const mockAll = async (
     calls.push({ call: `${method} ${path}`, body });
     if (!request.headers().authorization?.startsWith('Bearer ')) {
       return route.fulfill({ status: 401, json: { statusMessage: 'Sign in to continue.' } });
+    }
+    if (path.startsWith('/api/account/reports')) {
+      if (await reportsServer.handle(route, path, method, body)) {
+        return;
+      }
     }
     if (path === '/api/account/credits') {
       if (credits.read && (await credits.read(route)) !== false) {
@@ -815,11 +851,33 @@ export const mockAll = async (
     if (method === 'POST' || method === 'GET') {
       return route.fulfill({ json: { profile: currentProfile(), created: false } });
     }
-    // settings' AI depth (spend-credits); other fields keep their own mocks
-    const patch = (body ?? {}) as { defaultAiDepth?: string | null };
-    if (method === 'PATCH' && path === '/api/account' && 'defaultAiDepth' in patch) {
-      calls.account.defaultAiDepth = patch.defaultAiDepth ?? null;
+    // settings' AI depth (spend-credits), the PDF name and the report style (report-framework);
+    // other fields keep their own mocks
+    const patch = (body ?? {}) as {
+      defaultAiDepth?: string | null;
+      pdfName?: string | null;
+      reportStyle?: 'bold' | 'light';
+    };
+    if (
+      method === 'PATCH' &&
+      path === '/api/account' &&
+      ('defaultAiDepth' in patch || 'pdfName' in patch || 'reportStyle' in patch)
+    ) {
+      if ('defaultAiDepth' in patch) {
+        calls.account.defaultAiDepth = patch.defaultAiDepth ?? null;
+      }
+      if ('pdfName' in patch) {
+        calls.account.pdfName = patch.pdfName ?? null;
+      }
+      if (patch.reportStyle) {
+        calls.account.reportStyle = patch.reportStyle;
+      }
       return route.fulfill({ json: { profile: currentProfile() } });
+    }
+    // deleting the account deletes its public links too
+    if (method === 'DELETE' && path === '/api/account') {
+      reportsServer.forgetAll();
+      return route.fulfill({ json: { deleted: true, authDeleted: true } });
     }
     return route.fulfill({ status: 404, json: { statusMessage: 'Not found.' } });
   });

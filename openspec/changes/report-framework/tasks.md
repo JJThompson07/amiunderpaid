@@ -122,9 +122,9 @@
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 6.1 Extend `e2e/support/consumerCv.ts`:
+- [x] 6.1 Extend `e2e/support/consumerCv.ts`:
   - Add mocked report store (`reports`, `publicLinks`, paid-report fixture support), `GET/PATCH/DELETE /api/account/reports*`, `GET /api/account/reports/[id]/pdf` (accepting `?style=bold|light` and returning real 2-page `%PDF-` bytes reflecting `style`, `pdfName || displayName`, and `includePast`), `GET /api/reports/public/[id]` (enforcing `404` when off/deleted/unknown and strict headline-only JSON), `pdfName` and `reportStyle` support in `PATCH /api/account`, and `DELETE /api/account` deleting public links.
-- [ ] 6.2 Create `e2e/reports.spec.ts` (Chromium & Firefox, desktop `1280×900` & mobile `390×844` checking zero horizontal overflow, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
+- [x] 6.2 Create `e2e/reports.spec.ts` (Chromium & Firefox, desktop `1280×900` & mobile `390×844` checking zero horizontal overflow, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
   - Screen 1 (`/account/reports`: newest first, filter chips, disabled Phase 6–8 chips, Shared/Private badges);
   - Screen 2 (`/account/reports/cv_score`: default Bold gradient area cards & Solid/Faded legend, switching to Light white cards & Points earned/missed legend and persisting across reload, gauge, verdict, delta, At a glance, `"Include my past scores"` toggle, 5 area cards with split bars, `✓` & `−n` lines);
   - Screen 5 (`"Download PDF"` opening the live two-page preview (Page 1 / Page 2 tabs) starting on the viewed style, switching Bold ↔ Light live inside preview, page 2 showing the five area cards, `"Name on your PDFs"` in `/account/settings` reflected on preview & downloaded PDF, and `waitForEvent('download')` returning a real `%PDF-` file in both styles);
@@ -135,6 +135,7 @@
   - The PDF rate limit returning an opaque `429` with a message, not a broken download;
   - Screen 7 (Delete modal warning & deletion removing the report and killing `/r/[id]`);
   - Dashboard `"Your reports"` card, `/account/progress` History entry, `/account/score` report link, and `consumerAccountsEnabled: false` returning `404` on `/account/reports*` and `/r/*`.
+  - Done 2026-12-23 in `e2e/reports.spec.ts` (12 tests, Chromium and Firefox) over `e2e/support/reportsMock.ts`. The `consumerAccountsEnabled: false` 404s are covered by unit tests instead (`server/middleware/tests/consumer-account-gate.spec.ts` for `/account/reports*` and `/r/*`, `server/api/reports/tests/public.spec.ts` for the public endpoint): e2e runs one build with the switch on (`nuxt.config.ts`), so it can't reach the off state.
 - [ ] 6.3 Update `e2e/dashboard.spec.ts`, `e2e/dashboard-history.spec.ts`, and `e2e/consumer-profile.spec.ts` if any strict section-order/count assertions need to include `"Your reports"` or `"Name on your PDFs"`.
 - [ ] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
 

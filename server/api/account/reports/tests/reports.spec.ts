@@ -145,6 +145,11 @@ describe('PATCH /api/account/reports/[id]', () => {
     });
   });
 
+  it('passes an empty id to the store when the route has none', async () => {
+    await patch(asEvent(fakeEvent({}, { body: { showName: false } })));
+    expect(updateConsumerReportSharing).toHaveBeenCalledWith('u1', '', { showName: false });
+  });
+
   it.each([[{ publicEnabled: 'yes' }], [{}], [null], [new Error('bad json')]])(
     'refuses %j with an opaque 400',
     async (body) => {
@@ -162,6 +167,10 @@ describe('DELETE /api/account/reports/[id]', () => {
     await expect(remove(asEvent(fakeEvent({ id: 'r1' })))).resolves.toEqual({ deleted: true });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'reportDelete');
     expect(deleteConsumerReport).toHaveBeenCalledWith('u1', 'r1');
+  });
+  it('passes an empty id to the store when the route has none', async () => {
+    await remove(asEvent(fakeEvent()));
+    expect(deleteConsumerReport).toHaveBeenCalledWith('u1', '');
   });
 });
 

@@ -44,7 +44,9 @@ describe('reportView', () => {
       reasons: [],
       highlights: [{ id: 'h', code: 'timeline_all_dated', params: {} }]
     } as unknown as CvScoreArea;
-    expect(highlightMessages(area, t)).toEqual(['account.cv-score.highlights.timeline_all_dated{}']);
+    expect(highlightMessages(area, t)).toEqual([
+      'account.cv-score.highlights.timeline_all_dated{}'
+    ]);
   });
 
   it('formats dates in UK time', () => {
@@ -87,7 +89,9 @@ describe('reportView', () => {
     const create = vi.fn(() => 'blob:report');
     const revoke = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
     triggerBlobDownload(new Blob(['x']), 'cv-score-report.pdf');
     expect(click).toHaveBeenCalledTimes(1);
     expect(document.querySelector('a[download]')).toBeNull();
