@@ -31,7 +31,11 @@ type Data = Record<string, unknown>;
 type Docs = Map<string, Data>;
 type Write = { op: 'create' | 'set' | 'update'; path: string; data: Data; merge?: boolean };
 
-const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs; commits: number } => {
+const fakeDb = (
+  docs: Docs = new Map(),
+  // runs after a plain (non-transaction) document read, to land a write between two reads
+  afterGet: (path: string) => void = () => undefined
+): { db: Firestore; docs: Docs; commits: number } => {
   const state = { auto: 0, commits: 0 };
   const idOf = (path: string): string => path.split('/').at(-1)!;
   // a snapshot is the document as it was when read, as Firestore's is
@@ -52,7 +56,11 @@ const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs; commits: n
   const docRef = (path: string): object => ({
     id: idOf(path),
     path,
-    get: async () => snapshotOf(path),
+    get: async (): Promise<object> => {
+      const snapshot = snapshotOf(path);
+      afterGet(path);
+      return snapshot;
+    },
     collection: (name: string) => collectionRef(`${path}/${name}`)
   });
   const collectionRef = (path: string): object => ({
@@ -89,7 +97,10 @@ const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs; commits: n
         );
         if (!conflicted) {
           writes.forEach(apply);
-          state.commits += 1;
+          // a read-only transaction writes nothing, so it isn't counted
+          if (writes.length) {
+            state.commits += 1;
+          }
           return result;
         }
         if (attempt >= 4) {
@@ -188,7 +199,7 @@ describe('welcome credits', () => {
       welcomeCreditsGrantedAt: AT
     });
 
-    // a later visit takes the fast path: no transaction, nothing added
+    // a later visit takes the fast path: nothing written, nothing added
     const commits = fake.commits;
     const again = await getConsumerCredits('u1', {
       db: fake.db,
@@ -240,6 +251,49 @@ describe('welcome credits', () => {
       expect(view.balance).toBe(10);
       expect(view.gauge).toMatchObject({ balance: 10, full: 10, note: 'welcome', isLow: false });
     }
+  });
+
+  it('returns a balance and history from the same moment when a purchase lands mid-read', async () => {
+    const welcome = {
+      kind: 'welcome',
+      amount: 10,
+      balanceAfter: 10,
+      createdAt: AT,
+      actorType: 'system'
+    };
+    const docs: Docs = new Map<string, Data>([
+      [ACCOUNT, { creditsBalance: 10, welcomeCreditsGrantedAt: AT }],
+      [`${LEDGER}/welcome`, welcome]
+    ]);
+    let landed = false;
+    // the webhook commits right after the first account read
+    const fake = fakeDb(docs, (path) => {
+      if (path === ACCOUNT && !landed) {
+        landed = true;
+        docs.set(ACCOUNT, { creditsBalance: 110, welcomeCreditsGrantedAt: AT });
+        docs.set(`${LEDGER}/purchase_cs_test_x`, {
+          ...welcome,
+          kind: 'purchase',
+          amount: 100,
+          balanceAfter: 110,
+          createdAt: new Date(NOW).toISOString(),
+          actorType: 'stripe',
+          bundleId: 'bundle_100',
+          pricePence: 1000,
+          remainingCredits: 100
+        });
+      }
+    });
+    const view = await getConsumerCredits('u1', {
+      db: fake.db,
+      email: EMAIL,
+      emailVerified: true,
+      checkoutSessionId: 'cs_test_x',
+      now: NOW
+    });
+    expect(view.checkoutFulfilled).toEqual({ credits: 100 });
+    expect(view.balance).toBe(110);
+    expect(view.gauge).toMatchObject({ balance: 110, full: 110, isLow: false });
   });
 
   it('never grants again to an email that had them on a deleted account, but marks it checked', async () => {

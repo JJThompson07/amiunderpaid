@@ -188,12 +188,14 @@ export const getConsumerCredits = async (
   if (due) {
     await ensureWelcomeCredits(uid, email, { db, now });
   }
-  // read again whenever a grant was due: a visit that lost the race to a concurrent one granted
-  // nothing itself, but its first read is from before the other's grant
-  const [after, ledger] = await Promise.all([
-    due ? account.get() : Promise.resolve(before),
-    ledgerOf(account).get()
-  ]);
+  // The balance and history are read together, in one read-only transaction, so both come from
+  // the same moment: a purchase the webhook commits between two plain reads would otherwise give
+  // the old balance beside the new entry, and the page's return from checkout would stop there.
+  // It also covers a visit that lost the welcome race: its first read predates the other's grant.
+  const [after, ledger] = await db.runTransaction(
+    (transaction) => Promise.all([transaction.get(account), transaction.get(ledgerOf(account))]),
+    { readOnly: true }
+  );
   const balance = balanceOf(after.data() as StoredAccount);
   const entries = entriesOf(ledger);
   const purchase =
