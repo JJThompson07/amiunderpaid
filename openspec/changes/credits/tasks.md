@@ -83,14 +83,14 @@
 
 ## 7. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 7.1 Update `e2e/support/consumerCv.ts` (`mockAll` mocking `GET /api/account/credits`, `POST /api/account/credits/checkout`, and `welcomeCreditsGranted` / `freeCvReadUsed`), `e2e/consumer-profile.spec.ts` (delete modal credits warning + zero-credits omission + header pill), and `e2e/dashboard.spec.ts` (preserving 4a dashboard-body exclusions while allowing the header pill).
-- [ ] 7.2 Create `e2e/credits.spec.ts` (running on both `chromium` and `firefox`, desktop `1280×900` and mobile `390×844`, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
+- [x] 7.1 Update `e2e/support/consumerCv.ts` (`mockAll` mocking `GET /api/account/credits`, `POST /api/account/credits/checkout`, and `welcomeCreditsGranted` / `freeCvReadUsed`), `e2e/consumer-profile.spec.ts` (delete modal credits warning + zero-credits omission + header pill), and `e2e/dashboard.spec.ts` (preserving 4a dashboard-body exclusions while allowing the header pill).
+- [x] 7.2 Create `e2e/credits.spec.ts` (running on both `chromium` and `firefox`, desktop `1280×900` and mobile `390×844`, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
   - Header pill visibility (signed-in UK consumer vs signed-out, admin, `en-US`, and `consumerAccountsEnabled: false`).
   - `/account/credits` states matching `credits.html`: `"Just joined"` (`10` welcome credits, white gauge, no Running low), `"Has bought credits"` (`110`, refundable date in history), `"Back from Stripe"` (`"Payment received. Adding your credits…"` while polling -> `"100 credits added. We've emailed your receipt."`), and `"Running low"` (`6/110` amber gauge + `"Running low"` + `"Top up"`).
   - Consent tickbox gating Buy buttons (`disabled` until ticked) and checkout redirect trigger.
   - `"What credits are for"` `Base` / `Deeper` / `Deepest` tabs switching all prices (including interview prep `3/4/5`) and `"Coming soon"` badges.
   - Mobile `390px` vertical stack order and signed-out redirect (`/account/login?redirect=/account/credits`) + switch-off `404` behaviour.
-- [ ] 7.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
+- [x] 7.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
 
 ## 8. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 

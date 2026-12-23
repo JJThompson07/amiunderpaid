@@ -1,0 +1,236 @@
+import { expect, test } from '@playwright/test';
+import {
+  CHECKOUT_SESSION_ID,
+  ledgerEntry,
+  mockAll,
+  signInTo,
+  WELCOME_ENTRY
+} from './support/consumerCv';
+
+// 5a (openspec credits, task 7): the header pill, /account/credits and the delete warning. Every
+// Firebase, analytics and /api/account/** call is mocked (e2e/support/consumerCv.ts), the credits
+// with the shared gauge and history rules; checkout never reaches Stripe, it "returns" straight
+// to the page. The cookie banner is declined and GA/GTM aborted there.
+
+const DESKTOP = { width: 1280, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+test.use({ viewport: DESKTOP });
+
+// bought 100 on top of the welcome 10, then spent down to 6 by a later tool
+const RUNNING_LOW = [
+  WELCOME_ENTRY,
+  ledgerEntry('purchase_cs_old', 'purchase', 100, 110, '2026-12-16T10:00:00.000Z', {
+    bundleId: 'bundle_100',
+    pricePence: 1000,
+    remainingCredits: 0
+  }),
+  ledgerEntry('spend_1', 'spend', -104, 6, '2026-12-17T10:00:00.000Z')
+];
+
+test.describe('the credits page', () => {
+  for (const viewport of [DESKTOP, PHONE]) {
+    test(`shows a new user's welcome credits, the bundles and costs at ${viewport.width}px`, async ({
+      page
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockAll(page);
+      await signInTo(page, '/account/credits');
+
+      const gauge = page.getByTestId('credits-gauge');
+      await expect(gauge.getByTestId('credits-balance')).toHaveText('10');
+      await expect(gauge.getByTestId('credits-gauge-note')).toHaveText(
+        'Your 10 free welcome credits.'
+      );
+      // an untouched welcome grant isn't "running low"
+      await expect(page.getByTestId('credits-low')).toHaveCount(0);
+
+      await expect(page.getByTestId('credits-bundle-bundle_100')).toContainText(
+        '40% less per credit'
+      );
+      // Buy waits for the tickbox
+      await expect(page.getByTestId('credits-buy-bundle_30')).toBeDisabled();
+      await page.getByTestId('credits-consent').check();
+      await expect(page.getByTestId('credits-buy-bundle_30')).toBeEnabled();
+
+      // every price changes with the depth; only the CV re-read is live in 5a
+      const costs = page.getByTestId('credits-tool-cost');
+      await expect(costs).toHaveText([
+        '1 credit',
+        '1 credit',
+        '1 credit',
+        '3 credits',
+        '3 credits',
+        '10 credits'
+      ]);
+      await page.getByTestId('credits-depth-deeper').click();
+      await expect(costs).toHaveText([
+        '2 credits',
+        '2 credits',
+        '2 credits',
+        '4 credits',
+        '4 credits',
+        '12 credits'
+      ]);
+      await page.getByTestId('credits-depth-deepest').click();
+      await expect(costs).toHaveText([
+        '3 credits',
+        '3 credits',
+        '3 credits',
+        '5 credits',
+        '5 credits',
+        '15 credits'
+      ]);
+      await expect(page.getByTestId('credits-tool-climb_interview_prep')).toContainText('interview prep');
+      await expect(page.getByTestId('credits-tool-cv_reread')).not.toContainText('Coming soon');
+      await expect(page.getByTestId('credits-tools').getByText('Coming soon')).toHaveCount(5);
+      await expect(page.getByTestId('credits-depth-note')).toHaveText(
+        'Our strongest AI, for when it really matters.'
+      );
+
+      await expect(page.getByTestId('credits-history-entry')).toHaveText([/Welcome credits/]);
+
+      // the gauge sits beside the bundles on a wide screen and above them on a phone
+      const gaugeBox = (await gauge.boundingBox())!;
+      const buyBox = (await page.getByTestId('credits-buy').boundingBox())!;
+      if (viewport.width >= 900) {
+        expect(buyBox.x).toBeGreaterThan(gaugeBox.x + gaugeBox.width - 1);
+      } else {
+        expect(buyBox.y).toBeGreaterThan(gaugeBox.y + gaugeBox.height - 1);
+        // nothing runs off the side
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          viewport.width
+        );
+      }
+    });
+  }
+
+  test('buys a bundle and waits for the credits to arrive', async ({ page }) => {
+    const calls = await mockAll(page, { credits: { fulfilAfter: 2 } });
+    await signInTo(page, '/account/credits');
+
+    await page.getByTestId('credits-consent').check();
+    await page.getByTestId('credits-buy-bundle_100').click();
+
+    await expect(page).toHaveURL(
+      new RegExp(`/account/credits\\?checkout=success&session_id=${CHECKOUT_SESSION_ID}$`)
+    );
+    await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
+    await expect(page.getByTestId('credits-checkout-added')).toHaveText(
+      "100 credits added. We've emailed your receipt."
+    );
+    await expect(page.getByTestId('credits-balance')).toHaveText('110');
+    await expect(page.getByTestId('credits-gauge-note')).toContainText(
+      'Full since your last top-up'
+    );
+    await expect(page.getByTestId('credits-history-entry').first()).toContainText(
+      'Bought 100 credits · £10'
+    );
+    await expect(page.getByTestId('credits-history-entry').first()).toContainText(
+      'Refundable until'
+    );
+    await expect(page.getByTestId('header-credits-balance')).toHaveText('110');
+
+    const checkout = calls.find(({ call }) => call === 'POST /api/account/credits/checkout');
+    expect(checkout?.body).toEqual({ bundleId: 'bundle_100', consentAccepted: true });
+  });
+
+  test('says so when the credits take longer than usual, and checks again', async ({ page }) => {
+    await page.clock.install();
+    await mockAll(page, { credits: { fulfilAfter: 100 } });
+    await signInTo(page, '/account/credits');
+    await page.getByTestId('credits-consent').check();
+    await page.getByTestId('credits-buy-bundle_30').click();
+    await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
+
+    // 15 asks, 1.5s apart
+    await page.clock.runFor(15 * 1500);
+    await expect(page.getByTestId('credits-checkout-slow')).toBeVisible();
+    await page.getByTestId('credits-checkout-check-again').click();
+    await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
+  });
+
+  test('notes a cancelled checkout', async ({ page }) => {
+    await mockAll(page);
+    await signInTo(page, '/account/credits?checkout=cancelled');
+    await expect(page.getByTestId('credits-checkout-cancelled')).toBeVisible();
+    await expect(page.getByTestId('credits-balance')).toHaveText('10');
+  });
+
+  test('warns when running low, on the page and the header pill', async ({ page }) => {
+    await mockAll(page, { credits: { entries: RUNNING_LOW } });
+    await signInTo(page, '/account/credits');
+
+    await expect(page.getByTestId('credits-balance')).toHaveText('6');
+    await expect(page.getByTestId('credits-gauge-note')).toHaveText(
+      '6 of the 110 from your last top-up left.'
+    );
+    await expect(page.getByTestId('credits-low')).toContainText('Running low');
+    await expect(page.getByTestId('header-credits')).toHaveClass(/ring-2/);
+    // spent credits can't be refunded
+    await expect(page.getByTestId('credits-history-entry').nth(1)).not.toContainText(
+      'Refundable until'
+    );
+  });
+
+  test('asks for verification before buying', async ({ page }) => {
+    await mockAll(page, { verified: false });
+    await signInTo(page, '/account/credits');
+    await expect(page.getByTestId('credits-balance')).toHaveText('0');
+    await expect(page.getByTestId('credits-verify')).toBeVisible();
+    await expect(page.getByTestId('credits-consent')).toBeDisabled();
+    await expect(page.getByTestId('credits-buy-bundle_30')).toBeDisabled();
+  });
+
+  test('offers another go when the balance fails to load', async ({ page }) => {
+    let fail = true;
+    await mockAll(page, {
+      credits: {
+        read: async (route) =>
+          fail ? route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } }) : false
+      }
+    });
+    await signInTo(page, '/account/credits');
+    await expect(page.getByTestId('credits-load-error')).toBeVisible();
+    fail = false;
+    await page.getByTestId('credits-load-error').getByRole('button').click();
+    await expect(page.getByTestId('credits-balance')).toBeVisible();
+  });
+});
+
+test.describe('around the account', () => {
+  test('a signed-out visitor is sent to log in, and sees no pill', async ({ page }) => {
+    await mockAll(page);
+    await page.goto('/account/credits');
+    await expect(page).toHaveURL(/\/account\/login\?redirect=(\/|%2F)account(\/|%2F)credits$/);
+    await expect(page.getByTestId('header-log-in')).toBeVisible();
+    await expect(page.getByTestId('header-credits')).toHaveCount(0);
+  });
+
+  test('the header pill shows the balance and opens the credits page', async ({ page }) => {
+    await mockAll(page);
+    await signInTo(page, '/account');
+    const pill = page.getByTestId('header-credits');
+    await expect(pill.getByTestId('header-credits-balance')).toHaveText('10');
+    await expect(pill).not.toHaveClass(/ring-2/);
+    await pill.click();
+    await expect(page).toHaveURL(/\/account\/credits$/);
+  });
+
+  test('deleting the account warns about remaining credits', async ({ page }) => {
+    await mockAll(page);
+    await signInTo(page, '/account/settings');
+    await page.getByTestId('delete-account-open').click();
+    await expect(page.getByTestId('delete-account-credits')).toHaveText(
+      "You have 10 credits. Deleting your account removes them, and they can't be refunded."
+    );
+  });
+
+  test('says nothing about credits when there are none', async ({ page }) => {
+    await mockAll(page, { credits: { entries: [] } });
+    await signInTo(page, '/account/settings');
+    await page.getByTestId('delete-account-open').click();
+    await expect(page.getByTestId('delete-account-modal')).toBeVisible();
+    await expect(page.getByTestId('delete-account-credits')).toHaveCount(0);
+  });
+});
