@@ -25,6 +25,7 @@ import type {
   SavedCvRead
 } from '../../../shared/utils/cvUpload';
 import { CONSUMER_ACCOUNTS_COLLECTION } from '../consumer/account';
+import { balanceOf, creditSpendRefs, writeCreditSpend } from '../consumer/credits';
 import { claimOf, emailClaimRef } from '../consumer/emailClaim';
 import { useAdminFirestore } from '../firebase';
 import { cvError } from './errors';
@@ -319,12 +320,17 @@ export const deleteSavedCv = async (
  * After a successful AI read: mark the account's free read used and keep the result on the CV, in
  * one transaction, so the free read is never spent without the result being saved. False when
  * there's no account or the free read was already used; a 404 when the CV was deleted meanwhile.
+ * With `makeDefault`, the read's depth becomes the account's default in the same write.
  */
 export const claimFreeCvReadAndSaveResult = async (
   uid: string,
   cvId: string,
   read: SavedCvRead,
-  { db = useAdminFirestore(), email }: Store & { email?: string | null } = {}
+  {
+    db = useAdminFirestore(),
+    email,
+    makeDefault = false
+  }: Store & { email?: string | null; makeDefault?: boolean } = {}
 ): Promise<boolean> => {
   const account = accountRef(db, uid);
   const cvRef = savedCvsRef(db, uid).doc(cvId);
@@ -351,6 +357,7 @@ export const claimFreeCvReadAndSaveResult = async (
     transaction.update(account, {
       freeCvReadUsedAt: read.readAt,
       freeCvReadDepth: read.depth,
+      ...(makeDefault ? { defaultAiDepth: read.depth } : {}),
       updatedAt: read.readAt
     });
     transaction.update(cvRef, { read, updatedAt: read.readAt });
@@ -362,5 +369,66 @@ export const claimFreeCvReadAndSaveResult = async (
       );
     }
     return true;
+  });
+};
+
+/**
+ * After a successful paid AI read (spend-credits design §2): spend the credits and keep the result
+ * on the CV in one transaction, every read first, so credits are never taken without the read
+ * being saved, or the reverse. The balance is checked again here: when it can no longer cover the
+ * cost (a refund while the AI ran), nothing is saved or taken and it's a 402. `spendId` is made
+ * once before the transaction, so a retried transaction finds its own spend and adds nothing.
+ * Returns the balance after the spend.
+ */
+export const spendCreditsAndSaveCvRead = async (
+  uid: string,
+  cvId: string,
+  read: SavedCvRead,
+  {
+    cost,
+    spendId,
+    makeDefault = false,
+    db = useAdminFirestore()
+  }: Store & { cost: number; spendId: string; makeDefault?: boolean }
+): Promise<number> => {
+  const refs = creditSpendRefs(db, uid, spendId);
+  const cvRef = savedCvsRef(db, uid).doc(cvId);
+  return db.runTransaction(async (transaction) => {
+    const [account, ledger, cvSnapshot, spendSnapshot] = await Promise.all([
+      transaction.get(refs.account),
+      transaction.get(refs.ledger),
+      transaction.get(cvRef),
+      transaction.get(refs.spend)
+    ]);
+    if (!account.exists) {
+      throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
+    }
+    if (spendSnapshot.exists) {
+      return balanceOf(account.data());
+    }
+    if (!cvSnapshot.exists) {
+      throw cvError('cv-not-found');
+    }
+    const stored = toStored(cvSnapshot.data() as Partial<StoredSavedCv>);
+    assertSavedCvFitsFirestoreLimit({ ...stored, read, updatedAt: read.readAt });
+    const balanceAfter = writeCreditSpend(
+      transaction,
+      refs,
+      { account, ledger },
+      {
+        toolId: 'cv_reread',
+        depth: read.depth,
+        cost,
+        targetId: cvId,
+        targetName: stored.name,
+        at: read.readAt
+      },
+      makeDefault ? { defaultAiDepth: read.depth } : {}
+    );
+    if (balanceAfter === null) {
+      throw cvError('insufficient-credits');
+    }
+    transaction.update(cvRef, { read, updatedAt: read.readAt });
+    return balanceAfter;
   });
 };

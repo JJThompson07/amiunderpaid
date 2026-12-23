@@ -6,39 +6,40 @@
 
 ## 1. Shared Pure Utilities, Types & Unit Tests (`CODE_STANDARDS.md` §8)
 
-- [ ] 1.1 Extend `shared/utils/credits.ts`:
+- [x] 1.1 Extend `shared/utils/credits.ts`:
   - Add `'spend'` to `KNOWN_CREDIT_KINDS` and `'user'` to `CreditActorType`.
   - Add `CreditSpendAllocation` (`{ sourceId: string; kind: 'free' | 'purchase'; amount: number }`) and extend `CreditLedgerEntry` + `parseLedgerEntry` with `toolId: CreditToolId | null`, `depth: AiDepth | null`, `targetId: string | null`, `targetName: string | null`, and `allocations: CreditSpendAllocation[] | null`; expose `toolId`, `depth`, and `targetName` on `CreditHistoryEntry` and `toCreditHistoryEntry`.
   - Add `creditCostFor(toolId, depth)` and `regenerationCostFor(toolId, paidDepth, requestedDepth)` (returning `0` at same/weaker depth and positive upgrade difference at stronger depth, meeting the Phase 6–8 regeneration spec).
   - Add `planCreditSpend(balance, entries, cost)` returning `null` if `balance < cost` or invalid cost, otherwise `{ balanceAfter, allocations, bundleUpdates }` drawing free credits (`Math.max(0, balance - sum(active bundle remainingCredits))`) first and then active unrefunded purchases in oldest-first order (`createdAt`, `id`).
   - Add `safeConsumerReturnPath(value)` accepting only site-relative `/account/...` paths (no full URLs, no `//`, no `\`, no control chars, max 200 chars, rejecting `/account/login`, `/account/signup`, and `/account/credits`).
   - Update `shared/utils/tests/credits.spec.ts` covering `creditCostFor`, `regenerationCostFor`, `planCreditSpend` (welcome + goodwill free-first, oldest-bundle order across multiple bundles, `remainingCredits` drop making a bundle non-refundable via `isPurchaseRefundable`), `'spend'` entry parsing, and `safeConsumerReturnPath`; confirm `>= 80%` coverage on all 4 metrics.
-- [ ] 1.2 Extend `shared/utils/consumerAccount.ts` and `shared/utils/cvUpload.ts` / `shared/utils/cvRead.ts`:
+- [x] 1.2 Extend `shared/utils/consumerAccount.ts` and `shared/utils/cvUpload.ts` / `shared/utils/cvRead.ts`:
   - Add `defaultAiDepth: AiDepth | null` to `ConsumerAccountProfile` and `ConsumerProfilePatch` in `shared/utils/consumerAccount.ts`.
   - Add `'insufficient-credits'` and `'invalid-ai-depth'` (if needed for profile patch) to `CV_ERROR_REASONS` in `shared/utils/cvUpload.ts` (and `'insufficient-credits'` / `makeDefault?: boolean` / `creditsBalance?: number` / `defaultAiDepth?: AiDepth` on `CvReadRequest` / `CvReadResponse` in `shared/utils/cvRead.ts`).
   - Update `shared/utils/tests/consumerAccount.spec.ts` and `shared/utils/tests/cvUpload.spec.ts` / `shared/utils/tests/cvRead.spec.ts`; confirm `>= 80%` coverage on all 4 metrics.
 
 ## 2. Server Spending, Default Depth, Endpoints & Unit Tests (`CODE_STANDARDS.md` §7–§9)
 
-- [ ] 2.1 Update `server/utils/consumer/account.ts`:
+- [x] 2.1 Update `server/utils/consumer/account.ts`:
   - Support `defaultAiDepth` (`null` or `isAiDepth`) in `toProfile`, `EMPTY_PROFILE_FIELDS`, `PROFILE_FIELDS`, and `resolveProfileUpdate` (returning HTTP `400` `reason: 'invalid-ai-depth'` on invalid input).
   - Update `server/utils/consumer/tests/account.spec.ts` (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.2 Update `server/utils/consumer/credits.ts` and `server/utils/cv/saved.ts` + `server/utils/cv/errors.ts`:
+- [x] 2.2 Update `server/utils/consumer/credits.ts` and `server/utils/cv/saved.ts` + `server/utils/cv/errors.ts`:
   - Add `'insufficient-credits': [402, 'Not enough credits.']` in `server/utils/cv/errors.ts` (opaque message, `CODE_STANDARDS.md` §9.3–§9.4) and update `server/utils/cv/tests/errors.spec.ts`.
   - Support optional `makeDefault` in `claimFreeCvReadAndSaveResult` (`server/utils/cv/saved.ts`) so ticking `"Make this my default"` on the free first read persists `defaultAiDepth` atomically.
   - Add `getCurrentCreditsBalance(uid, { email, emailVerified, db })` (granting due welcome credits first via `ensureWelcomeCredits`, the same fast path as `getConsumerCredits`; unit-test a verified account whose welcome is due passing a 2-credit check) and `spendCreditsAndSaveCvRead({ uid, cvId, read, cost, makeDefault, spendId, db })` in `server/utils/consumer/credits.ts` using all-reads-before-writes transactions (reading `account`, `ledger`, `cvRef`, `spendRef`), verifying `assertSavedCvFitsFirestoreLimit`, re-running `planCreditSpend`, writing the `'spend'` ledger entry (`spendId` generated once before `db.runTransaction` for contention idempotency), updating consumed bundles' `remainingCredits`, saving `saved_cvs/{cvId}.read`, deducting `creditsBalance`, and saving `defaultAiDepth` when `makeDefault` is true.
   - Update `server/utils/consumer/tests/credits.spec.ts` (preserving `fakeDb`'s snapshot-at-read-time behaviour) and `server/utils/cv/tests/saved.spec.ts` covering: free-first order across welcome + goodwill + multiple bundles, `refundConsumerPurchase` refusing after any spend (`not-refundable`), `spendCreditsAndSaveCvRead` failing with `402 insufficient-credits` without touching `cvRef.read` or `creditsBalance`, transaction contention retry idempotency, and `makeDefault` on both free and paid reads (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.3 Update `server/api/account/cv/read.post.ts`:
+  - _Built as: `writeCreditSpend` / `creditSpendRefs` / `newCreditSpendId` in `server/utils/consumer/credits.ts` (the ledger writes), called by `spendCreditsAndSaveCvRead` in `server/utils/cv/saved.ts` beside `claimFreeCvReadAndSaveResult` (the CV helpers it needs live there). The credits test fake now refuses a commit when anything the transaction read has changed, as Firestore does, so two spends at once are tested for real._
+- [x] 2.3 Update `server/api/account/cv/read.post.ts`:
   - Parse optional `makeDefault` (`undefined` or `boolean`, `400` otherwise).
   - Inside `acquireCvReadLock(uid)` (`cv-read-lock:<uid>`): determine `isFreeRead = profile.freeCvReadUsedAt === null` (already overlaid with `consumer_email_claims` via `getConsumerAccount(uid, { email })`).
   - For paid reads (`!isFreeRead`): compute `cost = creditCostFor('cv_reread', depth)` server-side (never trusting any client price), verify `await getCurrentCreditsBalance(uid) >= cost` BEFORE calling `readCvWithAi` (`402 insufficient-credits`), call `readCvWithAi`, and commit `spendCreditsAndSaveCvRead` on success (charging nothing if `readCvWithAi` throws `503` or if balance dropped meanwhile).
   - For free reads (`isFreeRead`): keep free at any depth via `claimFreeCvReadAndSaveResult`, throwing `free-read-already-used` if claimed concurrently by another account with the same email (never silently charging).
   - Update `server/api/account/cv/tests/read.spec.ts` covering: free read at any depth, paid read (unread CV and already-read CV), `402 insufficient-credits` before AI and in saving transaction, failed AI call taking zero credits, concurrent `409 read-in-progress` never double-spending, `makeDefault` persistence, and `>= 80%` coverage on all 4 metrics.
-- [ ] 2.4 Update `server/api/account/credits/checkout.post.ts`:
+- [x] 2.4 Update `server/api/account/credits/checkout.post.ts`:
   - Validate optional `returnTo` using `safeConsumerReturnPath` (rejecting non-null/non-empty invalid values with HTTP `400`, `reason: 'invalid-return-path'`) and forward valid `returnTo` via `success_url` and `cancel_url`.
   - Update `server/api/account/credits/tests/credits.spec.ts` covering valid `/account/cvs?cv=...` `returnTo` forwarding and `400` rejection for full URLs / `//` / non-`/account/` / `/account/credits` paths (`>= 80%` coverage on all 4 metrics).
 
-- [ ] 2.5 Add `| Not enough credits for a paid step | \`402\` |`to the status-code table in`CODE_STANDARDS.md`§9.4 (a convention this change introduces, per CLAUDE.md "Keep CODE_STANDARDS.md honest"), and mirror it in`openspec/config.yaml`'s `context:` block if that table is restated there.
+- [x] 2.5 Add `| Not enough credits for a paid step | \`402\` |`to the status-code table in`CODE_STANDARDS.md`§9.4 (a convention this change introduces, per CLAUDE.md "Keep CODE_STANDARDS.md honest"), and mirror it in`openspec/config.yaml`'s `context:` block if that table is restated there.
 
 ## 3. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6, `openspec/specs/privacy-disclosures`)
 

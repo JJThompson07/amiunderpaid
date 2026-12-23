@@ -128,10 +128,20 @@ export type CvReadData = {
  * What `POST /api/account/cv/read` takes (openspec saved-cvs): which saved CV, and the depth. The
  * server reads the text and employer map it saved itself; the page never sends either.
  */
-export type CvReadRequest = { cvId: string; depth: AiDepth };
+/** `makeDefault`: the "Make this my default" tickbox, saved with the read when it works. */
+export type CvReadRequest = { cvId: string; depth: AiDepth; makeDefault?: boolean };
 
-/** What `POST /api/account/cv/read` returns. The result is saved with the CV it read. */
-export type CvReadResponse = { cvId: string; cv: CvReadData; depth: AiDepth; readAt: string };
+/**
+ * What `POST /api/account/cv/read` returns. The result is saved with the CV it read. A paid read
+ * also returns the balance after it (spend-credits); the free read leaves it out.
+ */
+export type CvReadResponse = {
+  cvId: string;
+  cv: CvReadData;
+  depth: AiDepth;
+  readAt: string;
+  creditsBalance?: number;
+};
 
 type Check = (value: unknown) => boolean;
 

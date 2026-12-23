@@ -131,6 +131,37 @@ describe('POST /api/account/credits/checkout', () => {
     });
   });
 
+  it('brings the user back to the account page they topped up from', async () => {
+    await checkout(asEvent(body({ returnTo: '/account/cvs?cv=cv1&depth=deepest' })));
+    const back = '&returnTo=%2Faccount%2Fcvs%3Fcv%3Dcv1%26depth%3Ddeepest';
+    expect(sessionsCreate.mock.calls[0]![0]).toMatchObject({
+      success_url: `https://www.amiunderpaid.co.uk/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}${back}`,
+      cancel_url: `https://www.amiunderpaid.co.uk/account/credits?checkout=cancelled${back}`
+    });
+  });
+
+  it.each([[null], ['']])('treats a return path of %j as none', async (returnTo) => {
+    await checkout(asEvent(body({ returnTo })));
+    expect(sessionsCreate.mock.calls[0]![0].cancel_url).toBe(
+      'https://www.amiunderpaid.co.uk/account/credits?checkout=cancelled'
+    );
+  });
+
+  it.each([
+    ['https://evil.test'],
+    ['//evil.test'],
+    ['/salary/nurse/uk'],
+    ['/account/credits'],
+    ['/account/login'],
+    [42]
+  ])('answers 400 for the return path %j, before Stripe', async (returnTo) => {
+    await expect(checkout(asEvent(body({ returnTo })))).rejects.toMatchObject({
+      statusCode: 400,
+      data: { reason: 'invalid-return-path' }
+    });
+    expect(getConsumerStripe).not.toHaveBeenCalled();
+  });
+
   it('ignores a price or credit count sent in the body', async () => {
     await checkout(asEvent(body({ bundleId: 'bundle_30', credits: 9999, pricePence: 1 })));
     expect(pricesList).toHaveBeenCalledWith(

@@ -63,6 +63,7 @@ const EMPTY = {
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
   freeCvReadDepth: null,
+  defaultAiDepth: null,
   aiProfileConsentAt: null,
   scoreUsage: null
 };
@@ -351,6 +352,7 @@ describe('consumer_accounts', () => {
       locationGss: 'E07000222',
       payDataConsent: true,
       payDataConsentAt: AT,
+      defaultAiDepth: 'deepest',
       createdAt: AT,
       updatedAt: AT
     };
@@ -786,6 +788,21 @@ describe('updateConsumerProfile', () => {
       { db: fake.db, now: LATER }
     );
     expect(off).toMatchObject({ payDataConsent: false, payDataConsentAt: LATER_AT });
+  });
+
+  it('saves a default AI depth and clears it back to "Ask me each time"', async () => {
+    const fake = setup();
+    const set = await updateConsumerProfile('u1', { defaultAiDepth: 'deeper' }, { db: fake.db });
+    expect(set.defaultAiDepth).toBe('deeper');
+    const cleared = await updateConsumerProfile('u1', { defaultAiDepth: null }, { db: fake.db });
+    expect(cleared.defaultAiDepth).toBeNull();
+  });
+
+  it.each([['deepish'], [2], [true]])('refuses %j as a default AI depth', async (value) => {
+    const fake = setup();
+    await expect(
+      updateConsumerProfile('u1', { defaultAiDepth: value }, { db: fake.db })
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-ai-depth' } });
   });
 
   it('leaves consent untouched when an unticked box is saved for the first time', async () => {

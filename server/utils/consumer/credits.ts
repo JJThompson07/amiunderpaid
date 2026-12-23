@@ -3,7 +3,8 @@
  * `consumer_accounts/{uid}` and its append-only `credit_ledger`. Every balance change is written in
  * the same transaction as its ledger entry, with every read first, so the two can't drift. Ids are
  * deterministic where a retry could repeat a write: `welcome`, `purchase_{sessionId}`,
- * `refund_{refundId}`, and handled Stripe events in `consumer_stripe_events/{eventId}`.
+ * `refund_{refundId}`, and handled Stripe events in `consumer_stripe_events/{eventId}`. A spend's
+ * id is made once per request, before its transaction, so a retried transaction can't spend twice.
  */
 import type Stripe from 'stripe';
 import type { Auth } from 'firebase-admin/auth';
@@ -24,6 +25,7 @@ import {
   CONSUMER_CREDITS_PRODUCT,
   isPurchaseRefundable,
   parseLedgerEntry,
+  planCreditSpend,
   refundableUntilOf,
   sortLedgerEntries,
   toCreditHistoryEntry,
@@ -33,8 +35,10 @@ import type {
   ConsumerCreditsResponse,
   CreditBundle,
   CreditGauge,
-  CreditLedgerEntry
+  CreditLedgerEntry,
+  CreditToolId
 } from '../../../shared/utils/credits';
+import type { AiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 
 export const CREDIT_LEDGER_COLLECTION = 'credit_ledger';
@@ -87,6 +91,11 @@ const entryData = (fields: NewEntry): Omit<CreditLedgerEntry, 'id'> => ({
   remainingCredits: null,
   refundedAt: null,
   refundedPurchaseId: null,
+  toolId: null,
+  depth: null,
+  targetId: null,
+  targetName: null,
+  allocations: null,
   ...fields
 });
 
@@ -208,6 +217,111 @@ export const getConsumerCredits = async (
     entries: entries.map((entry) => toCreditHistoryEntry(entry, balance, now)),
     checkoutFulfilled: purchase ? { credits: purchase.amount } : null
   };
+};
+
+/**
+ * The balance a paid AI step is checked against before the AI is called (spend-credits design
+ * §2). Like the credits page, it grants the welcome credits first when they're due, so a verified
+ * user whose 10 haven't been added yet isn't told they have too few.
+ */
+export const getCurrentCreditsBalance = async (
+  uid: string,
+  {
+    email,
+    emailVerified,
+    db = useAdminFirestore(),
+    now = Date.now()
+  }: Store & { email: string | null; emailVerified: boolean }
+): Promise<number> => {
+  const account = accountRef(db, uid);
+  const before = await account.get();
+  if (!before.exists) {
+    throw notFound();
+  }
+  const data = before.data() as StoredAccount;
+  const due =
+    emailVerified &&
+    email !== null &&
+    !textOrNull(data.welcomeCreditsGrantedAt) &&
+    !textOrNull(data.welcomeCreditsCheckedAt);
+  if (!due || !(await ensureWelcomeCredits(uid, email, { db, now }))) {
+    return balanceOf(data);
+  }
+  return balanceOf((await account.get()).data() as StoredAccount);
+};
+
+// --- spending -----------------------------------------------------------------------------------
+
+/** The documents a spend reads, so its caller can read them in its own transaction, first. */
+export const creditSpendRefs = (
+  db: Firestore,
+  uid: string,
+  spendId: string
+): { account: DocumentReference; ledger: CollectionReference; spend: DocumentReference } => {
+  const account = accountRef(db, uid);
+  const ledger = ledgerOf(account);
+  return { account, ledger, spend: ledger.doc(spendId) };
+};
+
+/** A new spend's id, made once before its transaction. */
+export const newCreditSpendId = (db: Firestore, uid: string): string =>
+  ledgerOf(accountRef(db, uid)).doc().id;
+
+export type CreditSpend = {
+  toolId: CreditToolId;
+  depth: AiDepth;
+  cost: number;
+  /** What it was spent on (a saved CV's id) and its name then. */
+  targetId: string;
+  targetName: string;
+  at: string;
+};
+
+/**
+ * Write a spend inside the caller's transaction, after all its reads (spend-credits design §2):
+ * the `spend` entry, each bundle it draws from (free credits first, then the oldest bundle), and
+ * the balance, with any other account `changes` in the same update. Returns the balance after it,
+ * or null when the balance can't cover it, having written nothing.
+ */
+export const writeCreditSpend = (
+  transaction: Transaction,
+  refs: { account: DocumentReference; ledger: CollectionReference; spend: DocumentReference },
+  snapshots: { account: DocumentSnapshot; ledger: QuerySnapshot },
+  spend: CreditSpend,
+  changes: Record<string, unknown> = {}
+): number | null => {
+  const plan = planCreditSpend(
+    balanceOf(snapshots.account.data() as StoredAccount | undefined),
+    entriesOf(snapshots.ledger),
+    spend.cost
+  );
+  if (!plan) {
+    return null;
+  }
+  transaction.create(
+    refs.spend,
+    entryData({
+      kind: 'spend',
+      amount: -spend.cost,
+      balanceAfter: plan.balanceAfter,
+      createdAt: spend.at,
+      actorType: 'user',
+      toolId: spend.toolId,
+      depth: spend.depth,
+      targetId: spend.targetId,
+      targetName: spend.targetName,
+      allocations: plan.allocations
+    })
+  );
+  for (const bundle of plan.bundleUpdates) {
+    transaction.update(refs.ledger.doc(bundle.id), { remainingCredits: bundle.remainingCredits });
+  }
+  transaction.update(refs.account, {
+    ...changes,
+    creditsBalance: plan.balanceAfter,
+    updatedAt: spend.at
+  });
+  return plan.balanceAfter;
 };
 
 // --- purchases ----------------------------------------------------------------------------------

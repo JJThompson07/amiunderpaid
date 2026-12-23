@@ -52,10 +52,18 @@ vi.mock('../../../../utils/consumer/account', async (importOriginal) => ({
 vi.mock('../../../../utils/firebase', () => ({ useAdminFirestore }));
 const getSavedCvForServer = vi.fn();
 const claimFreeCvReadAndSaveResult = vi.fn();
+const spendCreditsAndSaveCvRead = vi.fn();
 vi.mock('../../../../utils/cv/saved', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   claimFreeCvReadAndSaveResult,
-  getSavedCvForServer
+  getSavedCvForServer,
+  spendCreditsAndSaveCvRead
+}));
+const getCurrentCreditsBalance = vi.fn();
+const newCreditSpendId = vi.fn();
+vi.mock('../../../../utils/consumer/credits', () => ({
+  getCurrentCreditsBalance,
+  newCreditSpendId
 }));
 // no Redis: the lock uses this instance's memory
 vi.mock('../../../../utils/api/redis', () => ({ getRedis: (): null => null }));
@@ -129,6 +137,9 @@ beforeEach(() => {
   getConsumerAccount.mockResolvedValue({ uid: 'u1', freeCvReadUsedAt: null });
   getSavedCvForServer.mockResolvedValue(SAVED);
   claimFreeCvReadAndSaveResult.mockResolvedValue(true);
+  getCurrentCreditsBalance.mockResolvedValue(12);
+  newCreditSpendId.mockReturnValue('spend_1');
+  spendCreditsAndSaveCvRead.mockResolvedValue(10);
   mockCreate.mockResolvedValue(answer());
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -181,6 +192,7 @@ describe('POST /api/account/cv/read: the request', () => {
     ['no CV id', body({ cvId: undefined })],
     ['an empty CV id', body({ cvId: '' })],
     ['a path for a CV id', body({ cvId: '../other' })],
+    ['a default that is not true or false', body({ makeDefault: 'yes' })],
     ['confirm’s old request instead of a CV id', { body: { text: SAVED_TEXT, depth: 'base' } }]
   ])('refuses %s with a 400', async (_label, event) => {
     expect(await outcome(read(asEvent(event)))).toBe('400');
@@ -203,14 +215,78 @@ describe('POST /api/account/cv/read: the request', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('refuses a second read once the free read is used', async () => {
-    getConsumerAccount.mockResolvedValueOnce({ uid: 'u1', freeCvReadUsedAt: '2026-12-17' });
-    expect(await outcome(read(asEvent(body())))).toBe('403 free-read-already-used');
-    expect(mockCreate).not.toHaveBeenCalled();
-    expect(getSavedCvForServer).not.toHaveBeenCalled();
-    expect(claimFreeCvReadAndSaveResult).not.toHaveBeenCalled();
+  it('never charges the free read, at any depth', async () => {
+    await read(asEvent(body({ depth: 'deepest' })));
+    expect(getCurrentCreditsBalance).not.toHaveBeenCalled();
+    expect(spendCreditsAndSaveCvRead).not.toHaveBeenCalled();
     // checked with the email, so a free read used on a deleted account counts (openspec credits)
     expect(getConsumerAccount).toHaveBeenCalledWith('u1', { email: 'a@b.test' });
+  });
+});
+
+describe('POST /api/account/cv/read: paid reads (spend-credits)', () => {
+  beforeEach(() => {
+    getConsumerAccount.mockResolvedValue({ uid: 'u1', freeCvReadUsedAt: '2026-12-17' });
+  });
+
+  it('charges by depth, after the read, and returns the balance', async () => {
+    const response = (await read(asEvent(body({ depth: 'deeper' })))) as Record<string, unknown>;
+    expect(getCurrentCreditsBalance).toHaveBeenCalledWith('u1', {
+      email: 'a@b.test',
+      emailVerified: true
+    });
+    expect(spendCreditsAndSaveCvRead).toHaveBeenCalledWith(
+      'u1',
+      'cv1',
+      { data: expect.any(Object), depth: 'deeper', readAt: response.readAt },
+      { cost: 2, spendId: 'spend_1', makeDefault: false }
+    );
+    expect(mockCreate.mock.invocationCallOrder[0]).toBeLessThan(
+      spendCreditsAndSaveCvRead.mock.invocationCallOrder[0]!
+    );
+    expect(response).toMatchObject({ cvId: 'cv1', depth: 'deeper', creditsBalance: 10 });
+    expect(claimFreeCvReadAndSaveResult).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['base', 1],
+    ['deepest', 3]
+  ])('prices %s at %i, whatever the page says', async (depth, cost) => {
+    await read(asEvent(body({ depth, cost: 0, price: 0 })));
+    expect(spendCreditsAndSaveCvRead.mock.calls[0]![3]).toMatchObject({ cost });
+  });
+
+  it('refuses a read the balance cannot cover before calling the AI', async () => {
+    getCurrentCreditsBalance.mockResolvedValueOnce(1);
+    expect(await outcome(read(asEvent(body({ depth: 'deepest' }))))).toBe(
+      '402 insufficient-credits'
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(getSavedCvForServer).not.toHaveBeenCalled();
+    expect(spendCreditsAndSaveCvRead).not.toHaveBeenCalled();
+  });
+
+  it('passes on the 402 when the balance fell short while the AI ran', async () => {
+    spendCreditsAndSaveCvRead.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { statusCode: 402, data: { reason: 'insufficient-credits' } })
+    );
+    expect(await outcome(read(asEvent(body())))).toBe('402 insufficient-credits');
+  });
+
+  it('takes nothing when the AI read fails', async () => {
+    mockCreate.mockRejectedValueOnce(new Error('network down'));
+    expect(await outcome(read(asEvent(body())))).toMatch(/^503/);
+    expect(spendCreditsAndSaveCvRead).not.toHaveBeenCalled();
+  });
+
+  it('saves the default with the spend when ticked', async () => {
+    await read(asEvent(body({ depth: 'deeper', makeDefault: true })));
+    expect(spendCreditsAndSaveCvRead.mock.calls[0]![3]).toMatchObject({ makeDefault: true });
+  });
+
+  it('frees the lock after a paid read, so the next one can start', async () => {
+    await read(asEvent(body()));
+    expect(await outcome(read(asEvent(body())))).toBe('ok');
   });
 });
 
@@ -252,11 +328,19 @@ describe('POST /api/account/cv/read: what reaches the AI', () => {
         depth: 'deepest',
         readAt: response.readAt
       },
-      { email: 'a@b.test' }
+      { email: 'a@b.test', makeDefault: false }
     );
     expect(mockCreate.mock.invocationCallOrder[0]).toBeLessThan(
       claimFreeCvReadAndSaveResult.mock.invocationCallOrder[0]!
     );
+  });
+
+  it('saves the default with the free read when ticked', async () => {
+    await read(asEvent(body({ makeDefault: true })));
+    expect(claimFreeCvReadAndSaveResult.mock.calls[0]![3]).toEqual({
+      email: 'a@b.test',
+      makeDefault: true
+    });
   });
 
   it('refuses the result when another read claimed the free read first', async () => {
@@ -287,9 +371,10 @@ describe('POST /api/account/cv/read: the lock and failures', () => {
     expect(mockCreate).toHaveBeenCalledOnce();
     finish(answer());
     expect(await outcome(first)).toBe('ok');
-    // the lock is free again: the next read reaches the free-read check
+    // the lock is free again: the next read reaches the balance check
     getConsumerAccount.mockResolvedValueOnce({ uid: 'u1', freeCvReadUsedAt: '2026-12-17' });
-    expect(await outcome(read(asEvent(body())))).toBe('403 free-read-already-used');
+    getCurrentCreditsBalance.mockResolvedValueOnce(0);
+    expect(await outcome(read(asEvent(body())))).toBe('402 insufficient-credits');
   });
 
   it.each<[string, () => unknown, string]>([

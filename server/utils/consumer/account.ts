@@ -244,6 +244,7 @@ export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAc
   payDataConsentAt: stringOrNull(data.payDataConsentAt),
   freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
   freeCvReadDepth: isAiDepth(data.freeCvReadDepth) ? data.freeCvReadDepth : null,
+  defaultAiDepth: isAiDepth(data.defaultAiDepth) ? data.defaultAiDepth : null,
   aiProfileConsentAt: stringOrNull(data.aiProfileConsentAt),
   scoreUsage: scoreUsageOrNull(data.scoreUsage),
   createdAt: data.createdAt ?? '',
@@ -261,6 +262,7 @@ const EMPTY_PROFILE_FIELDS = {
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
   freeCvReadDepth: null,
+  defaultAiDepth: null,
   aiProfileConsentAt: null,
   scoreUsage: null
 } as const;
@@ -348,7 +350,8 @@ const PROFILE_FIELDS = new Set([
   'jobTitle',
   'socCode',
   'location',
-  'payDataConsent'
+  'payDataConsent',
+  'defaultAiDepth'
 ]);
 
 /**
@@ -452,11 +455,18 @@ const resolveProfileUpdate = async (
       changes.payDataConsentAt = at;
     }
   }
+  if ('defaultAiDepth' in input) {
+    // null is "Ask me each time" (spend-credits)
+    if (input.defaultAiDepth !== null && !isAiDepth(input.defaultAiDepth)) {
+      throw invalid('Choose an AI depth.', 'invalid-ai-depth');
+    }
+    changes.defaultAiDepth = input.defaultAiDepth;
+  }
   return changes;
 };
 
 /**
- * Save a partial profile update (display name, salary, job title, matched role, location, pay-data consent), or 404
+ * Save a partial profile update (display name, salary, job title, matched role, location, pay-data consent, default AI depth), or 404
  * when the user has no consumer profile, or 400 when any field is wrong (nothing is saved then).
  */
 export const updateConsumerProfile = async (

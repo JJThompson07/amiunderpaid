@@ -12,6 +12,7 @@ const MESSAGES: Record<CvErrorReason, [status: number, message: string]> = {
   'email-verification-required': [403, 'Please verify your email address first.'],
   'file-too-large': [413, 'File is too large.'],
   'free-read-already-used': [403, 'Your free CV read has been used.'],
+  'insufficient-credits': [402, 'Not enough credits.'],
   'invalid-cv-name': [400, 'Enter a name for your CV.'],
   'invalid-cv-profile': [400, 'Some profile details are not valid.'],
   'invalid-score-answer': [400, 'That answer is not valid.'],

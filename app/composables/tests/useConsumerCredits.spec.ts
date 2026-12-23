@@ -60,7 +60,10 @@ const ENTRY = {
   bundleId: 'bundle_100' as const,
   pricePence: 1000,
   refundableUntil: '2027-01-05T10:00:00.000Z',
-  refundedAt: null
+  refundedAt: null,
+  toolId: null,
+  depth: null,
+  targetName: null
 };
 const CREDITS: ConsumerCreditsResponse = {
   balance: 110,
