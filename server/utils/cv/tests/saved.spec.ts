@@ -16,6 +16,7 @@ vi.stubGlobal(
     Object.assign(new Error(input.statusMessage), input)
 );
 vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as never }));
+vi.stubGlobal('useRuntimeConfig', () => ({ consumerEmailHashSecret: 'test-secret' }));
 
 const {
   SAVED_CVS_COLLECTION,
@@ -81,6 +82,11 @@ const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs } => {
         },
         update: (target: Data, data: Data) => {
           writes.push(() => docs.set(ref(target), { ...docs.get(ref(target)), ...data }));
+        },
+        set: (target: Data, data: Data, options?: { merge?: boolean }) => {
+          writes.push(() =>
+            docs.set(ref(target), options?.merge ? { ...docs.get(ref(target)), ...data } : data)
+          );
         },
         delete: (target: Data) => {
           writes.push(() => docs.delete(ref(target)));
@@ -477,6 +483,34 @@ describe('claimFreeCvReadAndSaveResult', () => {
     await expect(claimFreeCvReadAndSaveResult('u1', 'a', read, { db: none.db })).resolves.toBe(
       false
     );
+  });
+
+  // openspec credits: the free read is once per email, across a deleted and re-joined account
+  it('records the free read against the email in the same transaction', async () => {
+    const { hashConsumerEmail } = await import('../../consumer/emailClaim');
+    const claimPath = `consumer_email_claims/${hashConsumerEmail('sam@example.com')}`;
+    const { db, docs } = fakeDb(withCvs({ a: storedCv('A', 0) }));
+    docs.set(claimPath, { welcomeCreditsGranted: true });
+    await expect(
+      claimFreeCvReadAndSaveResult('u1', 'a', read, { db, email: 'Sam@Example.com' })
+    ).resolves.toBe(true);
+    expect(docs.get(claimPath)).toEqual({
+      welcomeCreditsGranted: true,
+      freeCvReadUsed: true,
+      freeCvReadUsedAt: at(2)
+    });
+  });
+
+  it('claims nothing when the email already used its free read on a deleted account', async () => {
+    const { hashConsumerEmail } = await import('../../consumer/emailClaim');
+    const claimPath = `consumer_email_claims/${hashConsumerEmail('sam@example.com')}`;
+    const { db, docs } = fakeDb(withCvs({ a: storedCv('A', 0) }));
+    docs.set(claimPath, { freeCvReadUsed: true, freeCvReadUsedAt: at(-60) });
+    await expect(
+      claimFreeCvReadAndSaveResult('u1', 'a', read, { db, email: 'sam@example.com' })
+    ).resolves.toBe(false);
+    expect(docs.get(ACCOUNT)).toEqual({ freeCvReadUsedAt: null });
+    expect(docs.get(cvPath('a'))).toMatchObject({ read: null });
   });
 
   it('answers 404 and spends nothing when the CV was deleted during the read', async () => {

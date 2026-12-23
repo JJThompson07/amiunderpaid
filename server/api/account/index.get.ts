@@ -11,8 +11,9 @@ import {
 export default defineConsumerHandler(async (event) => {
   requireConsumerAccountsEnabled();
   await limitConsumerByIp(event, 'read');
-  const { uid } = await requireConsumer(event);
-  const profile = await getConsumerAccount(uid);
+  const { uid, email } = await requireConsumer(event);
+  // with the email, a free CV read used on a deleted account shows as used (openspec credits)
+  const profile = await getConsumerAccount(uid, { email });
   if (!profile) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }

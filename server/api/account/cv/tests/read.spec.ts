@@ -209,6 +209,8 @@ describe('POST /api/account/cv/read: the request', () => {
     expect(mockCreate).not.toHaveBeenCalled();
     expect(getSavedCvForServer).not.toHaveBeenCalled();
     expect(claimFreeCvReadAndSaveResult).not.toHaveBeenCalled();
+    // checked with the email, so a free read used on a deleted account counts (openspec credits)
+    expect(getConsumerAccount).toHaveBeenCalledWith('u1', { email: 'a@b.test' });
   });
 });
 
@@ -242,11 +244,16 @@ describe('POST /api/account/cv/read: what reaches the AI', () => {
   it('saves the result with the CV and the free read together, only after the read', async () => {
     const response = (await read(asEvent(body({ depth: 'deepest' })))) as { readAt: string };
     expect(mockCreate.mock.calls[0]![0]).toMatchObject({ model: 'claude-fable-5-2' });
-    expect(claimFreeCvReadAndSaveResult).toHaveBeenCalledWith('u1', 'cv1', {
-      data: { ...CV, roles: [{ ...CV.roles[0], employer: 'Thamesford Manufacturing Ltd' }] },
-      depth: 'deepest',
-      readAt: response.readAt
-    });
+    expect(claimFreeCvReadAndSaveResult).toHaveBeenCalledWith(
+      'u1',
+      'cv1',
+      {
+        data: { ...CV, roles: [{ ...CV.roles[0], employer: 'Thamesford Manufacturing Ltd' }] },
+        depth: 'deepest',
+        readAt: response.readAt
+      },
+      { email: 'a@b.test' }
+    );
     expect(mockCreate.mock.invocationCallOrder[0]).toBeLessThan(
       claimFreeCvReadAndSaveResult.mock.invocationCallOrder[0]!
     );

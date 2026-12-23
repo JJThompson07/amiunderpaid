@@ -25,6 +25,7 @@ import type {
   SavedCvRead
 } from '../../../shared/utils/cvUpload';
 import { CONSUMER_ACCOUNTS_COLLECTION } from '../consumer/account';
+import { claimOf, emailClaimRef } from '../consumer/emailClaim';
 import { useAdminFirestore } from '../firebase';
 import { cvError } from './errors';
 
@@ -323,16 +324,23 @@ export const claimFreeCvReadAndSaveResult = async (
   uid: string,
   cvId: string,
   read: SavedCvRead,
-  { db = useAdminFirestore() }: Store = {}
+  { db = useAdminFirestore(), email }: Store & { email?: string | null } = {}
 ): Promise<boolean> => {
   const account = accountRef(db, uid);
   const cvRef = savedCvsRef(db, uid).doc(cvId);
+  // the once-per-email record (openspec credits): checked and set in the same transaction
+  const claimRef = email ? emailClaimRef(db, email) : null;
   return db.runTransaction(async (transaction) => {
-    const [accountSnapshot, cvSnapshot] = await Promise.all([
+    const [accountSnapshot, cvSnapshot, claimSnapshot] = await Promise.all([
       transaction.get(account),
-      transaction.get(cvRef)
+      transaction.get(cvRef),
+      claimRef ? transaction.get(claimRef) : Promise.resolve(null)
     ]);
-    if (!accountSnapshot.exists || typeof accountSnapshot.data()?.freeCvReadUsedAt === 'string') {
+    if (
+      !accountSnapshot.exists ||
+      typeof accountSnapshot.data()?.freeCvReadUsedAt === 'string' ||
+      claimOf(claimSnapshot?.data()).freeCvReadUsed
+    ) {
       return false;
     }
     if (!cvSnapshot.exists) {
@@ -346,6 +354,13 @@ export const claimFreeCvReadAndSaveResult = async (
       updatedAt: read.readAt
     });
     transaction.update(cvRef, { read, updatedAt: read.readAt });
+    if (claimRef) {
+      transaction.set(
+        claimRef,
+        { freeCvReadUsed: true, freeCvReadUsedAt: read.readAt },
+        { merge: true }
+      );
+    }
     return true;
   });
 };
