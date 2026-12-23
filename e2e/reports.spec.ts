@@ -171,6 +171,29 @@ test.describe('the CV score report', () => {
     });
   }
 
+  test('labels only some of many past scores, so the labels never overlap', async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    const older = Array.from({ length: 9 }, (_, index) =>
+      savedVersion(9 - index, PROFILE, summaryFields(40 + (9 - index)))
+    );
+    await mockAll(page, { versions: [savedVersion(10, PROFILE, scoredFields()), ...older] });
+    await openReport(page);
+    await page.getByTestId('report-include-past').check();
+    const labels = page.getByTestId('report-past-label');
+    await expect(labels).toHaveCount(4);
+    const boxes = await labels.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect()).map(({ left, right }) => ({ left, right }))
+    );
+    const frame = (await page.getByTestId('report-past').locator('svg').boundingBox())!;
+    boxes.forEach((box, index) => {
+      expect(box.left).toBeGreaterThanOrEqual(frame.x);
+      expect(box.right).toBeLessThanOrEqual(frame.x + frame.width);
+      if (index > 0) {
+        expect(box.left).toBeGreaterThan(boxes[index - 1]!.right);
+      }
+    });
+  });
+
   test('links from the score page, the dashboard and Your progress', async ({ page }) => {
     await mockAll(page, { versions: VERSIONS() });
     await signInTo(page, '/account/score');

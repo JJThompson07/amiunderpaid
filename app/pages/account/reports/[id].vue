@@ -140,13 +140,15 @@
                   r="4" />
               </g>
               <g font-size="10" fill="#64748b" text-anchor="middle">
-                <text
-                  v-for="(point, index) in pastPoints"
-                  :key="index"
-                  :x="Math.min(280, Math.max(20, point.x))"
-                  :y="point.y > 40 ? point.y - 8 : point.y + 16">
-                  {{ point.label }}
-                </text>
+                <template v-for="(point, index) in pastPoints" :key="index">
+                  <text
+                    v-if="point.showLabel"
+                    :x="point.x"
+                    :y="point.y > 40 ? point.y - 8 : point.y + 16"
+                    data-testid="report-past-label">
+                    {{ point.label }}
+                  </text>
+                </template>
               </g>
             </svg>
           </div>
@@ -358,12 +360,17 @@ const change = computed(() => {
   });
 });
 
+// Points sit inside 35..265 so the end labels stay in the frame. A label is about 45 units wide,
+// so past five points only the first, the last and every few between are labelled; the chart's
+// aria-label still reads every score.
 const pastPoints = computed(() => {
   const scores = cv.value?.pastScores ?? [];
-  const step = scores.length > 1 ? 260 / (scores.length - 1) : 0;
+  const step = scores.length > 1 ? 230 / (scores.length - 1) : 0;
+  const stride = scores.length > 5 ? Math.ceil(scores.length / 4) : 1;
   return scores.map((entry, index) => ({
-    x: 20 + index * step,
+    x: 35 + index * step,
     y: 70 - (entry.total / 100) * 60,
+    showLabel: index === 0 || index === scores.length - 1 || index % stride === 0,
     label: t('account.reports.cv.past-point', {
       month: reportMonth(entry.scoredAt),
       total: entry.total
