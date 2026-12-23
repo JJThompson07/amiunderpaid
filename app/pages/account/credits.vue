@@ -92,7 +92,7 @@ useSeoMeta({ title: () => t('account.credits.meta.title'), robots: 'noindex, nof
 
 const user = useCurrentUser();
 const route = useRoute();
-const { checkoutFulfilled, entries, gauge, loadCredits } = useConsumerCredits();
+const { entries, gauge, loadCredits } = useConsumerCredits();
 
 // the user object isn't reactive to reload(), so a verification here is tracked separately
 const verifiedHere = ref(false);
@@ -140,16 +140,19 @@ const stopPolling = (): void => {
 const poll = async (): Promise<void> => {
   timer = null;
   attempts += 1;
+  // this ask's own answer, never the stored one: after a failed ask that would still hold an
+  // earlier checkout's result
+  let fulfilled: { credits: number } | null = null;
   try {
-    await loadCredits({ sessionId: sessionId.value! });
+    fulfilled = (await loadCredits({ sessionId: sessionId.value! })).checkoutFulfilled;
   } catch {
     // a failed ask counts as an attempt; the notice offers another go once they run out
   }
   if (!active) {
     return;
   }
-  if (checkoutFulfilled.value) {
-    addedCredits.value = checkoutFulfilled.value.credits;
+  if (fulfilled) {
+    addedCredits.value = fulfilled.credits;
     checkout.value = 'added';
   } else if (attempts >= POLL_ATTEMPTS) {
     checkout.value = 'slow';
@@ -163,6 +166,8 @@ const poll = async (): Promise<void> => {
 const startPolling = (): void => {
   stopPolling();
   attempts = 0;
+  // a load error from the last round of asks goes while this one runs
+  loadError.value = false;
   checkout.value = 'adding';
   void poll();
 };

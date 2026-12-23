@@ -184,6 +184,39 @@ test.describe('the credits page', () => {
     expect(polls).toBe(afterLeaving);
   });
 
+  test('clears the load error when checking again after every ask failed', async ({ page }) => {
+    await page.clock.install();
+    let failing = true;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await mockAll(page, {
+      credits: {
+        fulfilAfter: 100,
+        read: async (route) => {
+          if (failing) {
+            return route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } });
+          }
+          // the new round's first ask waits, so the page is checked while it's in flight
+          await held;
+          return false;
+        }
+      }
+    });
+    // straight back from checkout, with every read failing (the header pill's too)
+    await signInTo(page, `/account/credits?checkout=success&session_id=${CHECKOUT_SESSION_ID}`);
+    await page.clock.runFor(15 * 1500);
+    await expect(page.getByTestId('credits-checkout-slow')).toBeVisible();
+    await expect(page.getByTestId('credits-load-error')).toBeVisible();
+
+    failing = false;
+    await page.getByTestId('credits-checkout-check-again').click();
+    await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
+    await expect(page.getByTestId('credits-load-error')).toHaveCount(0);
+    release();
+  });
+
   test('notes a cancelled checkout', async ({ page }) => {
     await mockAll(page);
     await signInTo(page, '/account/credits?checkout=cancelled');
