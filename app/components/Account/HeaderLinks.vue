@@ -68,7 +68,7 @@ const { balance, gauge, loadCredits } = useConsumerCredits();
 watch(
   [show, (): string | undefined => user.value?.uid],
   ([visible, uid]): void => {
-    if (visible && uid) {
+    if (import.meta.client && visible && uid) {
       // no pill rather than an error: the credits page shows what went wrong
       loadCredits().catch(() => undefined);
     }
