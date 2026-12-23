@@ -200,6 +200,7 @@ export const CV_ERROR_REASONS = [
   'email-verification-required',
   'file-too-large',
   'free-read-already-used',
+  'insufficient-credits',
   'invalid-cv-name',
   'invalid-cv-profile',
   'invalid-score-answer',

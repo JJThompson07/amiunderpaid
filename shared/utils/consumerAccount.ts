@@ -46,6 +46,11 @@ export type ConsumerAccountProfile = {
   /** The depth chosen for the free read, set with `freeCvReadUsedAt`. */
   freeCvReadDepth: AiDepth | null;
   /**
+   * The depth picked for the user on every AI step (spend-credits), or null for "Ask me each
+   * time". Set from settings or the read panel's "Make this my default" checkbox.
+   */
+  defaultAiDepth: AiDepth | null;
+  /**
    * When the user agreed to an AI reading their career profile for the CV score (openspec
    * cv-score), or null. Set only by the server; `PATCH /api/account` can't change it.
    */
@@ -64,6 +69,7 @@ export type ConsumerProfilePatch = {
   socCode?: string | null;
   location?: string | null;
   payDataConsent?: boolean;
+  defaultAiDepth?: AiDepth | null;
 };
 
 /**

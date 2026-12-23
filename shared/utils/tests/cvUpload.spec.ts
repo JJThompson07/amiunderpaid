@@ -38,6 +38,8 @@ describe('isCvErrorReason', () => {
     for (const reason of [
       'email-verification-required',
       'free-read-already-used',
+      // spend-credits
+      'insufficient-credits',
       'read-in-progress',
       'ai-unavailable',
       'ai-timeout',

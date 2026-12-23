@@ -5,6 +5,7 @@ import { isCvErrorReason } from '~~/shared/utils/cvUpload';
 const HTTP_ERRORS: Record<number, string> = {
   400: 'account.cv.errors.invalid',
   401: 'account.consumer.errors.signed-out',
+  402: 'account.cv.errors.insufficient-credits',
   404: 'account.consumer.errors.not-found',
   409: 'account.cv.errors.read-in-progress',
   // Vercel answers an over-limit body itself, with no reason attached

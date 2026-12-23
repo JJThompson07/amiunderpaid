@@ -1,6 +1,7 @@
 // Credits on the server against an in-memory Firestore fake: transactions read first and commit
-// all or nothing, a create over an existing doc fails the commit, and a failed commit retries the
-// callback (as Firestore does on contention), so concurrent grants can be tested for real.
+// all or nothing, a create over an existing doc or a change to anything the transaction read
+// fails the commit, and a failed commit retries the callback (as Firestore does on contention),
+// so concurrent grants and spends can be tested for real.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -18,13 +19,17 @@ const {
   applyCreditPurchase,
   applyCreditRefund,
   balanceOf,
+  creditSpendRefs,
   ensureWelcomeCredits,
   getConsumerCredits,
+  getCurrentCreditsBalance,
   isStripeEventProcessed,
   grantGoodwillCredits,
   lookupAdminConsumerCreditsByEmail,
+  newCreditSpendId,
   recordIgnoredStripeEvent,
-  refundConsumerPurchase
+  refundConsumerPurchase,
+  writeCreditSpend
 } = await import('../credits');
 const { hashConsumerEmail } = await import('../emailClaim');
 
@@ -76,10 +81,21 @@ const fakeDb = (
       for (let attempt = 0; ; attempt += 1) {
         const writes: Write[] = [];
         const target = (ref: { path: string }): string => ref.path;
+        // what each read saw, so a commit after someone else changed it can be refused
+        const seen = new Map<string, () => string>();
+        const stateOf =
+          (path: string, isCollection = false) =>
+          (): string =>
+            JSON.stringify(
+              isCollection ? childrenOf(path).map((key) => [key, docs.get(key)]) : docs.get(path)
+            );
         const result = await fn({
           get: async (ref: { path: string; isCollection?: boolean }) => {
             // yields, so two transactions started together both read before either commits
             await Promise.resolve();
+            const read = stateOf(target(ref), ref.isCollection);
+            const before = read();
+            seen.set(target(ref), () => (read() === before ? '' : 'changed'));
             return ref.isCollection
               ? { docs: childrenOf(target(ref)).map(snapshotOf) }
               : snapshotOf(target(ref));
@@ -91,11 +107,13 @@ const fakeDb = (
           update: (ref: { path: string }, data: Data) =>
             writes.push({ op: 'update', path: target(ref), data })
         });
-        const conflicted = writes.some(
-          (write) =>
-            (write.op === 'create' && docs.has(write.path)) ||
-            (write.op === 'update' && !docs.has(write.path))
-        );
+        const conflicted =
+          (writes.length > 0 && [...seen.values()].some((changed) => changed() !== '')) ||
+          writes.some(
+            (write) =>
+              (write.op === 'create' && docs.has(write.path)) ||
+              (write.op === 'update' && !docs.has(write.path))
+          );
         if (!conflicted) {
           writes.forEach(apply);
           // a read-only transaction writes nothing, so it isn't counted
@@ -932,5 +950,174 @@ describe('refundConsumerPurchase', () => {
         now: NOW
       })
     ).resolves.toEqual({ balance: 110 });
+  });
+});
+
+describe('getCurrentCreditsBalance', () => {
+  it('reads the stored balance without a transaction once the welcome check is done', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 7, welcomeCreditsCheckedAt: AT }]]));
+    await expect(
+      getCurrentCreditsBalance('u1', { email: EMAIL, emailVerified: true, db: fake.db })
+    ).resolves.toBe(7);
+    expect(fake.commits).toBe(0);
+  });
+
+  it('adds due welcome credits first, so a new verified user can pay for a read', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]));
+    await expect(
+      getCurrentCreditsBalance('u1', { email: EMAIL, emailVerified: true, db: fake.db, now: NOW })
+    ).resolves.toBe(10);
+    expect(fake.docs.get(`${LEDGER}/welcome`)).toMatchObject({ amount: 10 });
+  });
+
+  it('gives the granted balance when a visit at the same moment granted the welcome credits', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]), (path) => {
+      // the header pill's credits load lands its grant just after this call's first read
+      if (path === ACCOUNT && !fake.docs.has(`${LEDGER}/welcome`)) {
+        fake.docs.set(`${LEDGER}/welcome`, welcomeDoc());
+        fake.docs.set(ACCOUNT, { creditsBalance: 10, welcomeCreditsGrantedAt: AT });
+      }
+    });
+    await expect(
+      getCurrentCreditsBalance('u1', { email: EMAIL, emailVerified: true, db: fake.db, now: NOW })
+    ).resolves.toBe(10);
+  });
+
+  it('grants nothing to an unverified user or an email that already had them', async () => {
+    const unverified = fakeDb(new Map([[ACCOUNT, { creditsBalance: 1 }]]));
+    await expect(
+      getCurrentCreditsBalance('u1', { email: EMAIL, emailVerified: false, db: unverified.db })
+    ).resolves.toBe(1);
+    const claimed = fakeDb(
+      new Map([
+        [ACCOUNT, { creditsBalance: 1 }],
+        [CLAIM, { welcomeCreditsGranted: true }]
+      ])
+    );
+    await expect(
+      getCurrentCreditsBalance('u1', { email: EMAIL, emailVerified: true, db: claimed.db })
+    ).resolves.toBe(1);
+  });
+
+  it('answers 404 with no account', async () => {
+    await expect(
+      getCurrentCreditsBalance('u1', { email: null, emailVerified: false, db: fakeDb().db })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('writeCreditSpend', () => {
+  const spend = (
+    cost: number,
+    spendId = 'spend_1'
+  ): { spendId: string; input: Parameters<typeof writeCreditSpend>[3] } => ({
+    spendId,
+    input: {
+      toolId: 'cv_reread' as const,
+      depth: 'deeper' as const,
+      cost,
+      targetId: 'cv1',
+      targetName: 'Sam Taylor CV',
+      at: AT
+    }
+  });
+  // what a caller does: read everything, then write the spend
+  const run = (
+    fake: ReturnType<typeof fakeDb>,
+    cost: number,
+    spendId = 'spend_1'
+  ): Promise<number | null> =>
+    fake.db.runTransaction(async (transaction) => {
+      const refs = creditSpendRefs(fake.db, 'u1', spendId);
+      const [account, ledger] = await Promise.all([
+        transaction.get(refs.account),
+        transaction.get(refs.ledger)
+      ]);
+      return writeCreditSpend(transaction, refs, { account, ledger }, spend(cost, spendId).input, {
+        defaultAiDepth: 'deeper'
+      });
+    });
+  const seeded = (balance: number, docs: [string, Data][]): ReturnType<typeof fakeDb> =>
+    fakeDb(new Map([[ACCOUNT, { creditsBalance: balance }], ...docs]));
+
+  it('spends welcome and goodwill credits first, so the bought bundle stays refundable', async () => {
+    const fake = seeded(115, [
+      [`${LEDGER}/welcome`, welcomeDoc()],
+      [`${LEDGER}/goodwill_1`, { ...welcomeDoc(), kind: 'goodwill', amount: 5 }],
+      [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()]
+    ]);
+    await expect(run(fake, 2)).resolves.toBe(113);
+    expect(fake.docs.get(`${LEDGER}/spend_1`)).toEqual({
+      kind: 'spend',
+      amount: -2,
+      balanceAfter: 113,
+      createdAt: AT,
+      actorType: 'user',
+      actorUid: null,
+      reason: null,
+      bundleId: null,
+      pricePence: null,
+      stripeCheckoutSessionId: null,
+      stripePaymentIntentId: null,
+      stripeRefundId: null,
+      refundableUntil: null,
+      remainingCredits: null,
+      refundedAt: null,
+      refundedPurchaseId: null,
+      toolId: 'cv_reread',
+      depth: 'deeper',
+      targetId: 'cv1',
+      targetName: 'Sam Taylor CV',
+      allocations: [{ sourceId: 'free', kind: 'free', amount: 2 }]
+    });
+    expect(fake.docs.get(`${LEDGER}/purchase_cs_test_a`)?.remainingCredits).toBe(100);
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({
+      creditsBalance: 113,
+      defaultAiDepth: 'deeper',
+      updatedAt: AT
+    });
+  });
+
+  it('then draws on the oldest bundle, after which support can no longer refund it', async () => {
+    const fake = seeded(101, [
+      [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()],
+      [`${LEDGER}/goodwill_1`, { ...welcomeDoc(), kind: 'goodwill', amount: 1 }]
+    ]);
+    await expect(run(fake, 3)).resolves.toBe(98);
+    expect(fake.docs.get(`${LEDGER}/purchase_cs_test_a`)?.remainingCredits).toBe(98);
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: { refunds: { create: vi.fn() } } as never,
+        alert: vi.fn(),
+        db: fake.db,
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'not-refundable' } });
+  });
+
+  it('writes nothing when the balance cannot cover it', async () => {
+    const fake = seeded(1, [[`${LEDGER}/welcome`, welcomeDoc()]]);
+    await expect(run(fake, 3)).resolves.toBeNull();
+    expect(fake.docs.has(`${LEDGER}/spend_1`)).toBe(false);
+    expect(fake.docs.get(ACCOUNT)?.creditsBalance).toBe(1);
+    expect(fake.commits).toBe(0);
+  });
+
+  it('never spends the same credits twice when two spends run together', async () => {
+    const fake = seeded(3, [
+      [`${LEDGER}/goodwill_1`, { ...welcomeDoc(), kind: 'goodwill', amount: 3 }]
+    ]);
+    // both read a balance of 3; the second's commit is refused because the first changed what it
+    // read, and its retry sees 1 left, too little for 2
+    const results = await Promise.all([run(fake, 2, 'spend_a'), run(fake, 2, 'spend_b')]);
+    expect(results.sort()).toEqual([1, null]);
+    expect(fake.docs.get(ACCOUNT)?.creditsBalance).toBe(1);
+    expect([...fake.docs.keys()].filter((key) => key.includes('/spend_'))).toHaveLength(1);
+  });
+
+  it('makes a new spend id each time', () => {
+    const fake = fakeDb();
+    expect(newCreditSpendId(fake.db, 'u1')).not.toBe(newCreditSpendId(fake.db, 'u1'));
   });
 });

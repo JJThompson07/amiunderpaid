@@ -21,6 +21,7 @@ describe('cvErrorKey', () => {
   it('falls back to the status, then to a general message', () => {
     expect(cvErrorKey({ response: { status: 413 } })).toBe('account.cv.errors.file-too-large');
     expect(cvErrorKey({ statusCode: 404 })).toBe('account.consumer.errors.not-found');
+    expect(cvErrorKey({ statusCode: 402 })).toBe('account.cv.errors.insufficient-credits');
     expect(cvErrorKey({ data: { data: { reason: 'unknown' } }, statusCode: 400 })).toBe(
       'account.cv.errors.invalid'
     );

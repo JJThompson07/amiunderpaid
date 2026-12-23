@@ -5,7 +5,9 @@
     class="p-6 bg-white border shadow-xl rounded-3xl border-slate-200"
     data-testid="credits-tools">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-black">{{ $t('account.credits.tools.title') }}</h2>
+      <h2 id="tools" class="text-lg font-black scroll-mt-28">
+        {{ $t('account.credits.tools.title') }}
+      </h2>
       <div
         role="tablist"
         :aria-label="$t('account.credits.tools.tabs-label')"

@@ -15,6 +15,7 @@ describe('cvError', () => {
   it.each([
     ['email-verification-required', 403],
     ['free-read-already-used', 403],
+    ['insufficient-credits', 402],
     ['read-in-progress', 409],
     ['ai-unavailable', 503],
     ['ai-timeout', 503],

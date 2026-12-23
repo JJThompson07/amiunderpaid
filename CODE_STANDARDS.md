@@ -145,6 +145,7 @@ Use `503 Service Unavailable` (not `500`) when the failure is caused by a downst
 | Missing or misconfigured server credentials           | `500`               |
 | Invalid client input                                  | `400`               |
 | Unauthenticated request                               | `401`               |
+| Not enough credits for a paid step                    | `402`               |
 | Authorised but forbidden resource                     | `403`               |
 
 ### 9.5 Dev-Only Features

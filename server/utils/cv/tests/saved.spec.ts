@@ -30,6 +30,7 @@ const {
   parseCvUpdateRequest,
   requireSavedCvId,
   saveSavedCv,
+  spendCreditsAndSaveCvRead,
   updateSavedCv
 } = await import('../saved');
 
@@ -529,6 +530,113 @@ describe('claimFreeCvReadAndSaveResult', () => {
       data: { reason: 'text-too-long' }
     });
     expect(docs.get(ACCOUNT)).toEqual({ freeCvReadUsedAt: null });
+  });
+});
+
+describe('claimFreeCvReadAndSaveResult with "Make this my default"', () => {
+  it('saves the depth as the default in the same write', async () => {
+    const { db, docs } = fakeDb(withCvs({ a: storedCv('A', 0) }));
+    const read = { data: READ_DATA, depth: 'deepest' as const, readAt: at(2) };
+    await expect(
+      claimFreeCvReadAndSaveResult('u1', 'a', read, { db, makeDefault: true })
+    ).resolves.toBe(true);
+    expect(docs.get(ACCOUNT)).toMatchObject({
+      defaultAiDepth: 'deepest',
+      freeCvReadDepth: 'deepest'
+    });
+  });
+});
+
+describe('spendCreditsAndSaveCvRead', () => {
+  const LEDGER = `${ACCOUNT}/credit_ledger`;
+  const read = { data: READ_DATA, depth: 'deeper' as const, readAt: at(2) };
+  const withCredits = (balance: number, extra: Data = {}): Docs => {
+    const docs = withCvs(
+      { a: storedCv('Sam Taylor CV', 0, { read: { ...read, depth: 'base', readAt: at(-60) } }) },
+      { freeCvReadUsedAt: at(-60), creditsBalance: balance, ...extra }
+    );
+    docs.set(`${LEDGER}/welcome`, {
+      kind: 'welcome',
+      amount: 10,
+      balanceAfter: 10,
+      createdAt: at(-120),
+      actorType: 'system'
+    });
+    return docs;
+  };
+
+  it('spends the credits and saves the read together, from free credits first', async () => {
+    const { db, docs } = fakeDb(withCredits(12));
+    await expect(
+      spendCreditsAndSaveCvRead('u1', 'a', read, { db, cost: 2, spendId: 'spend_1' })
+    ).resolves.toBe(10);
+    expect(docs.get(cvPath('a'))).toMatchObject({ read, updatedAt: at(2) });
+    expect(docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 10, updatedAt: at(2) });
+    expect(docs.get(ACCOUNT)).not.toHaveProperty('defaultAiDepth');
+    expect(docs.get(`${LEDGER}/spend_1`)).toMatchObject({
+      kind: 'spend',
+      amount: -2,
+      balanceAfter: 10,
+      actorType: 'user',
+      toolId: 'cv_reread',
+      depth: 'deeper',
+      targetId: 'a',
+      targetName: 'Sam Taylor CV',
+      allocations: [{ sourceId: 'free', kind: 'free', amount: 2 }]
+    });
+  });
+
+  it('saves the depth as the default when asked', async () => {
+    const { db, docs } = fakeDb(withCredits(12));
+    await spendCreditsAndSaveCvRead('u1', 'a', read, {
+      db,
+      cost: 2,
+      spendId: 'spend_1',
+      makeDefault: true
+    });
+    expect(docs.get(ACCOUNT)).toMatchObject({ defaultAiDepth: 'deeper', creditsBalance: 10 });
+  });
+
+  it('saves nothing and takes nothing when the balance fell short during the read', async () => {
+    const { db, docs } = fakeDb(withCredits(1));
+    await expect(
+      spendCreditsAndSaveCvRead('u1', 'a', read, { db, cost: 2, spendId: 'spend_1' })
+    ).rejects.toMatchObject({ statusCode: 402, data: { reason: 'insufficient-credits' } });
+    expect(docs.get(cvPath('a'))?.read).toMatchObject({ depth: 'base' });
+    expect(docs.get(ACCOUNT)?.creditsBalance).toBe(1);
+    expect(docs.has(`${LEDGER}/spend_1`)).toBe(false);
+  });
+
+  it('adds nothing when its spend is already there (a retried transaction)', async () => {
+    const docs = withCredits(10);
+    docs.set(`${LEDGER}/spend_1`, { kind: 'spend', amount: -2 });
+    const { db } = fakeDb(docs);
+    await expect(
+      spendCreditsAndSaveCvRead('u1', 'a', read, { db, cost: 2, spendId: 'spend_1' })
+    ).resolves.toBe(10);
+    expect(docs.get(ACCOUNT)?.creditsBalance).toBe(10);
+  });
+
+  it('answers 404 and takes nothing when the CV or the account is gone', async () => {
+    const noCv = fakeDb(withCredits(12));
+    noCv.docs.delete(cvPath('a'));
+    await expect(
+      spendCreditsAndSaveCvRead('u1', 'a', read, { db: noCv.db, cost: 2, spendId: 's' })
+    ).rejects.toMatchObject({ statusCode: 404, data: { reason: 'cv-not-found' } });
+    expect(noCv.docs.get(ACCOUNT)?.creditsBalance).toBe(12);
+    const noAccount = fakeDb(new Map());
+    await expect(
+      spendCreditsAndSaveCvRead('u1', 'a', read, { db: noAccount.db, cost: 2, spendId: 's' })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('refuses a result too big to save, taking nothing', async () => {
+    const big = { ...read, data: { ...READ_DATA, summary: 'y'.repeat(CV_MAX_DOC_BYTES) } };
+    const { db, docs } = fakeDb(withCredits(12));
+    await expect(
+      spendCreditsAndSaveCvRead('u1', 'a', big, { db, cost: 2, spendId: 's' })
+    ).rejects.toMatchObject({ data: { reason: 'text-too-long' } });
+    expect(docs.get(ACCOUNT)?.creditsBalance).toBe(12);
   });
 });
 

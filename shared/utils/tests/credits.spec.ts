@@ -3,9 +3,13 @@ import {
   computeCreditGauge,
   CREDIT_BUNDLES,
   creditBundleById,
+  creditCostFor,
   isPurchaseRefundable,
   parseLedgerEntry,
+  planCreditSpend,
   refundableUntilOf,
+  regenerationCostFor,
+  safeConsumerReturnPath,
   sortLedgerEntries,
   toCreditHistoryEntry,
   TOOL_CREDIT_COSTS
@@ -30,6 +34,11 @@ const entry = (over: Partial<CreditLedgerEntry> & { id: string }): CreditLedgerE
   remainingCredits: null,
   refundedAt: null,
   refundedPurchaseId: null,
+  toolId: null,
+  depth: null,
+  targetId: null,
+  targetName: null,
+  allocations: null,
   ...over
 });
 
@@ -109,7 +118,52 @@ describe('parseLedgerEntry', () => {
         createdAt: '2027-02-02T00:00:00.000Z',
         actorType: 'user'
       })
-    ).toMatchObject({ kind: 'spend', amount: -3, actorType: 'system' });
+    ).toMatchObject({ kind: 'spend', amount: -3, actorType: 'user' });
+  });
+
+  it('reads a spend with what it paid for and where the credits came from', () => {
+    expect(
+      parseLedgerEntry('spend_1', {
+        kind: 'spend',
+        amount: -2,
+        balanceAfter: 10,
+        createdAt: '2026-12-23T10:00:00.000Z',
+        actorType: 'user',
+        toolId: 'cv_reread',
+        depth: 'deeper',
+        targetId: 'cv1',
+        targetName: 'Sam Taylor CV, June 2026',
+        allocations: [
+          { sourceId: 'free', kind: 'free', amount: 1 },
+          { sourceId: 'purchase_cs_1', kind: 'purchase', amount: 1 },
+          { sourceId: 'x', kind: 'other', amount: 1 },
+          null
+        ]
+      })
+    ).toMatchObject({
+      toolId: 'cv_reread',
+      depth: 'deeper',
+      targetId: 'cv1',
+      targetName: 'Sam Taylor CV, June 2026',
+      allocations: [
+        { sourceId: 'free', kind: 'free', amount: 1 },
+        { sourceId: 'purchase_cs_1', kind: 'purchase', amount: 1 }
+      ]
+    });
+  });
+
+  it('treats an unknown tool, depth or allocation list as none', () => {
+    expect(
+      parseLedgerEntry('spend_2', {
+        kind: 'spend',
+        amount: -2,
+        balanceAfter: 10,
+        createdAt: '2026-12-23T10:00:00.000Z',
+        toolId: 'mystery',
+        depth: 'deepish',
+        allocations: 'free'
+      })
+    ).toMatchObject({ toolId: null, depth: null, allocations: null });
   });
 
   it('drops a damaged entry rather than guessing', () => {
@@ -205,7 +259,10 @@ describe('refunds', () => {
       bundleId: 'bundle_100',
       pricePence: 1000,
       refundableUntil: '2027-01-05T12:00:00.000Z',
-      refundedAt: null
+      refundedAt: null,
+      toolId: null,
+      depth: null,
+      targetName: null
     });
     expect(toCreditHistoryEntry(purchase(), 50, now).refundableUntil).toBeNull();
   });
@@ -290,5 +347,153 @@ describe('computeCreditGauge', () => {
 
   it('never shows a full mark below the balance', () => {
     expect(computeCreditGauge(20, [welcome]).full).toBe(20);
+  });
+});
+
+describe('creditCostFor and regenerationCostFor', () => {
+  it('prices a CV read 1, 2 and 3 by depth', () => {
+    expect(creditCostFor('cv_reread', 'base')).toBe(1);
+    expect(creditCostFor('cv_reread', 'deeper')).toBe(2);
+    expect(creditCostFor('cv_reread', 'deepest')).toBe(3);
+    expect(creditCostFor('make_your_case', 'deepest')).toBe(15);
+  });
+
+  it('refuses a tool it does not know', () => {
+    expect(() => creditCostFor('mystery' as 'cv_reread', 'base')).toThrow();
+  });
+
+  it('charges nothing at the same or a weaker depth and the difference at a stronger one', () => {
+    expect(regenerationCostFor('climb_job_advert', 'base', 'base')).toBe(0);
+    expect(regenerationCostFor('climb_job_advert', 'base', 'deepest')).toBe(2);
+    expect(regenerationCostFor('climb_job_advert', 'deepest', 'deeper')).toBe(0);
+    expect(regenerationCostFor('climb_job_advert', 'deepest', 'base')).toBe(0);
+    expect(regenerationCostFor('make_your_case', 'deeper', 'deepest')).toBe(3);
+  });
+});
+
+describe('planCreditSpend', () => {
+  const bundle = (
+    id: string,
+    createdAt: string,
+    amount: number,
+    remainingCredits = amount
+  ): CreditLedgerEntry =>
+    entry({
+      id,
+      kind: 'purchase',
+      amount,
+      balanceAfter: amount,
+      createdAt,
+      bundleId: amount === 30 ? 'bundle_30' : 'bundle_100',
+      refundableUntil: refundableUntilOf(createdAt),
+      remainingCredits
+    });
+  const goodwill = entry({ id: 'g1', kind: 'goodwill', amount: 5 });
+
+  it('takes welcome and goodwill credits before a bought bundle, which stays refundable', () => {
+    const b = bundle('purchase_a', '2026-12-20T00:00:00.000Z', 30);
+    const plan = planCreditSpend(45, [welcome, goodwill, b], 2);
+    expect(plan).toEqual({
+      balanceAfter: 43,
+      allocations: [{ sourceId: 'free', kind: 'free', amount: 2 }],
+      bundleUpdates: []
+    });
+    expect(
+      isPurchaseRefundable(b, plan!.balanceAfter, Date.parse('2026-12-23T00:00:00.000Z'))
+    ).toBe(true);
+  });
+
+  it('then takes from the oldest bundle, which stops being refundable, and leaves newer ones', () => {
+    const older = bundle('purchase_old', '2026-12-18T00:00:00.000Z', 30);
+    const newer = bundle('purchase_new', '2026-12-20T00:00:00.000Z', 100);
+    const plan = planCreditSpend(132, [newer, older], 10);
+    expect(plan).toEqual({
+      balanceAfter: 122,
+      allocations: [
+        { sourceId: 'free', kind: 'free', amount: 2 },
+        { sourceId: 'purchase_old', kind: 'purchase', amount: 8 }
+      ],
+      bundleUpdates: [{ id: 'purchase_old', remainingCredits: 22 }]
+    });
+    const now = Date.parse('2026-12-23T00:00:00.000Z');
+    expect(isPurchaseRefundable({ ...older, remainingCredits: 22 }, 122, now)).toBe(false);
+    expect(isPurchaseRefundable(newer, 122, now)).toBe(true);
+  });
+
+  it('runs across bundles when the oldest has too little left', () => {
+    const older = bundle('purchase_old', '2026-12-18T00:00:00.000Z', 30, 1);
+    const newer = bundle('purchase_new', '2026-12-20T00:00:00.000Z', 100);
+    expect(planCreditSpend(101, [older, newer], 3)).toEqual({
+      balanceAfter: 98,
+      allocations: [
+        { sourceId: 'purchase_old', kind: 'purchase', amount: 1 },
+        { sourceId: 'purchase_new', kind: 'purchase', amount: 2 }
+      ],
+      bundleUpdates: [
+        { id: 'purchase_old', remainingCredits: 0 },
+        { id: 'purchase_new', remainingCredits: 98 }
+      ]
+    });
+  });
+
+  it('orders bundles bought in the same instant by id, and skips refunded or used-up ones', () => {
+    const at = '2026-12-20T00:00:00.000Z';
+    const refunded = { ...bundle('purchase_0', at, 30), refundedAt: '2026-12-21T00:00:00.000Z' };
+    const empty = bundle('purchase_1', at, 30, 0);
+    const b = bundle('purchase_b', at, 30);
+    const a = bundle('purchase_a', at, 30);
+    expect(planCreditSpend(60, [refunded, empty, b, a], 1)?.allocations).toEqual([
+      { sourceId: 'purchase_a', kind: 'purchase', amount: 1 }
+    ]);
+  });
+
+  it('refuses a spend the balance cannot cover or a cost that is not a positive whole number', () => {
+    expect(planCreditSpend(1, [welcome], 3)).toBeNull();
+    expect(planCreditSpend(10, [welcome], 0)).toBeNull();
+    expect(planCreditSpend(10, [welcome], -1)).toBeNull();
+    expect(planCreditSpend(10, [welcome], 1.5)).toBeNull();
+  });
+
+  it('never takes more than the balance when a refund left it below the bundles', () => {
+    const b = bundle('purchase_a', '2026-12-20T00:00:00.000Z', 30);
+    expect(planCreditSpend(5, [b], 2)).toEqual({
+      balanceAfter: 3,
+      allocations: [{ sourceId: 'purchase_a', kind: 'purchase', amount: 2 }],
+      bundleUpdates: [{ id: 'purchase_a', remainingCredits: 28 }]
+    });
+  });
+});
+
+describe('safeConsumerReturnPath', () => {
+  it('accepts our own account pages, with their query', () => {
+    expect(safeConsumerReturnPath('/account')).toBe('/account');
+    expect(safeConsumerReturnPath('/account/cvs?cv=cv1&depth=deepest')).toBe(
+      '/account/cvs?cv=cv1&depth=deepest'
+    );
+    expect(safeConsumerReturnPath('/account?tab=x')).toBe('/account?tab=x');
+  });
+
+  it('refuses anything that could leave the site or loop back', () => {
+    for (const value of [
+      'https://evil.test',
+      '//evil.test',
+      '/\\evil.test',
+      '/account//evil.test',
+      '/accounts',
+      '/salary/nurse/uk',
+      '/account/credits',
+      '/account/credits/?x=1',
+      '/account/login?redirect=/x',
+      '/account/signup',
+      '/account/../salary',
+      '/account/cvs\nx',
+      '/account/settings#ai-depth',
+      '',
+      `/account/${'a'.repeat(200)}`,
+      42,
+      null
+    ]) {
+      expect(safeConsumerReturnPath(value)).toBeNull();
+    }
   });
 });

@@ -210,9 +210,10 @@ test.describe('desktop', () => {
       cvId: 'cv-b',
       depth: 'base'
     });
-    // the free read is used: another CV offers none
+    // the free read is used: another CV offers a paid read (spend-credits)
     await page.getByTestId('saved-cv-row').first().click();
-    await expect(detail.getByTestId('cv-read-used')).toBeVisible();
+    await expect(detail.getByTestId('cv-depth-cost-deeper')).toHaveText('2 credits');
+    await expect(detail.getByTestId('cv-read-free')).toHaveCount(0);
   });
 
   test('at 10 saved CVs, no upload is offered anywhere', async ({ page }) => {

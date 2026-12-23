@@ -31,10 +31,22 @@ export type ConsumerCreditsApi = {
   checkoutFulfilled: ComputedRef<{ credits: number } | null>;
   loaded: ComputedRef<boolean>;
   loading: Ref<boolean>;
+  /**
+   * Shows a balance the server just returned (a paid read's `creditsBalance`, spend-credits)
+   * until the next load brings the gauge and history with it. Ignored when nothing is loaded.
+   */
+  setBalance: (value: number) => void;
   /** `true` is short for `{ force: true }`. */
   loadCredits: (options?: boolean | LoadCreditsOptions) => Promise<ConsumerCreditsResponse>;
-  /** Starts a checkout and leaves for it. */
-  startCheckout: (bundleId: CreditBundleId, consentAccepted: boolean) => Promise<void>;
+  /**
+   * Starts a checkout and leaves for it. `returnTo`: the `/account/…` page to come back to once
+   * the credits are in (spend-credits); the server checks it.
+   */
+  startCheckout: (
+    bundleId: CreditBundleId,
+    consentAccepted: boolean,
+    returnTo?: string | null
+  ) => Promise<void>;
   clearCredits: () => void;
   errorMessage: (error: unknown) => string;
 };
@@ -142,7 +154,8 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
 
   const startCheckout = async (
     bundleId: CreditBundleId,
-    consentAccepted: boolean
+    consentAccepted: boolean,
+    returnTo: string | null = null
   ): Promise<void> => {
     const current = await signedInUser();
     const idToken = await freshIdToken(current);
@@ -150,13 +163,19 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     const result: unknown = await $fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${idToken}` },
-      body: { bundleId, consentAccepted }
+      body: { bundleId, consentAccepted, ...(returnTo ? { returnTo } : {}) }
     });
     await navigateTo((result as { url: string }).url, { external: true });
   };
 
   const clearCredits = (): void => {
     state.value = null;
+  };
+
+  const setBalance = (value: number): void => {
+    if (loaded.value && state.value) {
+      state.value = { ...state.value, data: { ...state.value.data, balance: value } };
+    }
   };
 
   const errorMessage = (error: unknown): string => t(creditsErrorKey(error));
@@ -168,6 +187,7 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     checkoutFulfilled,
     loaded,
     loading,
+    setBalance,
     loadCredits,
     startCheckout,
     clearCredits,

@@ -60,7 +60,10 @@ const ENTRY = {
   bundleId: 'bundle_100' as const,
   pricePence: 1000,
   refundableUntil: '2027-01-05T10:00:00.000Z',
-  refundedAt: null
+  refundedAt: null,
+  toolId: null,
+  depth: null,
+  targetName: null
 };
 const CREDITS: ConsumerCreditsResponse = {
   balance: 110,
@@ -173,12 +176,33 @@ describe('useConsumerCredits', () => {
     expect(navigateTo).toHaveBeenCalledWith('https://checkout.example/cs_1', { external: true });
   });
 
+  it('sends the page to come back to, when there is one', async () => {
+    fetchMock.mockResolvedValueOnce({ url: 'https://checkout.example/cs_1' });
+    await useConsumerCredits().startCheckout('bundle_30', true, '/account/cvs?cv=cv1');
+    expect(fetchMock.mock.calls[0]![1].body).toEqual({
+      bundleId: 'bundle_30',
+      consentAccepted: true,
+      returnTo: '/account/cvs?cv=cv1'
+    });
+  });
+
   it('clears the balance', async () => {
     fetchMock.mockResolvedValue(CREDITS);
     const credits = useConsumerCredits();
     await credits.loadCredits();
     credits.clearCredits();
     expect(credits.loaded.value).toBe(false);
+  });
+
+  it('shows a balance the server just returned, and ignores one before anything loaded', async () => {
+    const credits = useConsumerCredits();
+    credits.setBalance(3);
+    expect(credits.balance.value).toBeNull();
+    fetchMock.mockResolvedValue(CREDITS);
+    await credits.loadCredits();
+    credits.setBalance(3);
+    expect(credits.balance.value).toBe(3);
+    expect(credits.entries.value).toEqual(CREDITS.entries);
   });
 
   it('translates errors by reason, then by status', () => {

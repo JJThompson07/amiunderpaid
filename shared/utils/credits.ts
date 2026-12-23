@@ -1,4 +1,4 @@
-import type { AiDepth } from './cvRead';
+import { type AiDepth, isAiDepth } from './cvRead';
 
 /**
  * Am I Underpaid credits (openspec credits, Phase 5a). Pure: shared by the server (which keeps
@@ -80,11 +80,39 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
   { id: 'make_your_case', costs: { base: 10, deeper: 12, deepest: 15 }, comingSoon: true }
 ];
 
-/** The kinds 5a writes. Readers accept any other kind (a later referral or spend) as it is. */
-export const KNOWN_CREDIT_KINDS = ['welcome', 'purchase', 'goodwill', 'refund'] as const;
+/** What a tool costs at a depth (openspec spend-credits). The server never takes a price from a request. */
+export const creditCostFor = (toolId: CreditToolId, depth: AiDepth): number => {
+  const tool = TOOL_CREDIT_COSTS.find((entry) => entry.id === toolId);
+  if (!tool) {
+    throw new Error('Unknown credit tool.');
+  }
+  return tool.costs[depth];
+};
+
+/**
+ * What regenerating a paid report costs (5b decisions, for Phases 6–8): nothing at the depth
+ * already paid for or a weaker one, and only the difference at a stronger one.
+ */
+export const regenerationCostFor = (
+  toolId: CreditToolId,
+  paidDepth: AiDepth,
+  requestedDepth: AiDepth
+): number => Math.max(0, creditCostFor(toolId, requestedDepth) - creditCostFor(toolId, paidDepth));
+
+/** The kinds written today. Readers accept any other kind (a later referral) as it is. */
+export const KNOWN_CREDIT_KINDS = ['welcome', 'purchase', 'goodwill', 'refund', 'spend'] as const;
 export type KnownCreditKind = (typeof KNOWN_CREDIT_KINDS)[number];
 
-export type CreditActorType = 'system' | 'stripe' | 'admin';
+/** 'user': the signed-in user spent the credits themselves. */
+export type CreditActorType = 'system' | 'stripe' | 'admin' | 'user';
+
+/** Where a spend's credits came from: the free pool (welcome, goodwill) or one bought bundle. */
+export type CreditSpendAllocation = {
+  /** 'free', or the purchase entry's id. */
+  sourceId: string;
+  kind: 'free' | 'purchase';
+  amount: number;
+};
 
 /** One stored ledger entry, as the server reads it. */
 export type CreditLedgerEntry = {
@@ -112,6 +140,13 @@ export type CreditLedgerEntry = {
   refundedAt: string | null;
   /** Refunds only: the purchase entry this refund removed. */
   refundedPurchaseId: string | null;
+  /** Spends only: what was paid for. */
+  toolId: CreditToolId | null;
+  depth: AiDepth | null;
+  /** Spends only: the saved CV (or, later, report) it was spent on, and its name then. */
+  targetId: string | null;
+  targetName: string | null;
+  allocations: CreditSpendAllocation[] | null;
 };
 
 const isInt = (value: unknown): value is number =>
@@ -119,6 +154,28 @@ const isInt = (value: unknown): value is number =>
 const stringOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value.length > 0 ? value : null;
 const intOrNull = (value: unknown): number | null => (isInt(value) ? value : null);
+const toolIdOrNull = (value: unknown): CreditToolId | null =>
+  CREDIT_TOOL_IDS.find((id) => id === value) ?? null;
+
+const parseAllocations = (value: unknown): CreditSpendAllocation[] | null => {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  return value.flatMap((item): CreditSpendAllocation[] => {
+    const raw = item as Record<string, unknown> | null;
+    if (
+      !raw ||
+      typeof raw.sourceId !== 'string' ||
+      (raw.kind !== 'free' && raw.kind !== 'purchase') ||
+      !isInt(raw.amount)
+    ) {
+      return [];
+    }
+    return [{ sourceId: raw.sourceId, kind: raw.kind, amount: raw.amount }];
+  });
+};
+
+const ACTOR_TYPES: readonly CreditActorType[] = ['system', 'stripe', 'admin', 'user'];
 
 /** A stored entry, or null when it's damaged (it's then left out rather than guessed at). */
 export const parseLedgerEntry = (id: string, data: unknown): CreditLedgerEntry | null => {
@@ -136,8 +193,7 @@ export const parseLedgerEntry = (id: string, data: unknown): CreditLedgerEntry |
   ) {
     return null;
   }
-  const actorType: CreditActorType =
-    raw.actorType === 'admin' || raw.actorType === 'stripe' ? raw.actorType : 'system';
+  const actorType: CreditActorType = ACTOR_TYPES.find((type) => type === raw.actorType) ?? 'system';
   const bundle = creditBundleById(raw.bundleId);
   return {
     id,
@@ -156,7 +212,12 @@ export const parseLedgerEntry = (id: string, data: unknown): CreditLedgerEntry |
     refundableUntil: stringOrNull(raw.refundableUntil),
     remainingCredits: intOrNull(raw.remainingCredits),
     refundedAt: stringOrNull(raw.refundedAt),
-    refundedPurchaseId: stringOrNull(raw.refundedPurchaseId)
+    refundedPurchaseId: stringOrNull(raw.refundedPurchaseId),
+    toolId: toolIdOrNull(raw.toolId),
+    depth: isAiDepth(raw.depth) ? raw.depth : null,
+    targetId: stringOrNull(raw.targetId),
+    targetName: stringOrNull(raw.targetName),
+    allocations: parseAllocations(raw.allocations)
   };
 };
 
@@ -185,6 +246,79 @@ export const isPurchaseRefundable = (
   balance >= entry.amount &&
   entry.refundableUntil !== null &&
   nowMs <= Date.parse(entry.refundableUntil);
+
+export type CreditSpendPlan = {
+  balanceAfter: number;
+  allocations: CreditSpendAllocation[];
+  /** The bought bundles the spend draws from, with what each has left after it. */
+  bundleUpdates: { id: string; remainingCredits: number }[];
+};
+
+/**
+ * How a spend is paid for (5b decisions): free credits first (welcome, goodwill, any later
+ * grant), then the oldest bought bundle, so a bundle stays refundable until a spend reaches it.
+ * The free pool is whatever the balance holds beyond the unspent bundles. Null when the balance
+ * is too low or the cost isn't a positive whole number.
+ */
+export const planCreditSpend = (
+  balance: number,
+  entries: readonly CreditLedgerEntry[],
+  cost: number
+): CreditSpendPlan | null => {
+  if (!Number.isInteger(cost) || cost <= 0 || balance < cost) {
+    return null;
+  }
+  const bundles = entries
+    .filter(
+      (entry) =>
+        entry.kind === 'purchase' && entry.refundedAt === null && (entry.remainingCredits ?? 0) > 0
+    )
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const bundleTotal = bundles.reduce((sum, entry) => sum + (entry.remainingCredits ?? 0), 0);
+  const fromFree = Math.min(cost, Math.max(0, balance - bundleTotal));
+  const allocations: CreditSpendAllocation[] =
+    fromFree > 0 ? [{ sourceId: 'free', kind: 'free', amount: fromFree }] : [];
+  const bundleUpdates: CreditSpendPlan['bundleUpdates'] = [];
+  let left = cost - fromFree;
+  for (const bundle of bundles) {
+    if (left === 0) {
+      break;
+    }
+    const remaining = bundle.remainingCredits ?? 0;
+    const take = Math.min(left, remaining);
+    allocations.push({ sourceId: bundle.id, kind: 'purchase', amount: take });
+    bundleUpdates.push({ id: bundle.id, remainingCredits: remaining - take });
+    left -= take;
+  }
+  return { balanceAfter: balance - cost, allocations, bundleUpdates };
+};
+
+const RETURN_PATH_MAX_LENGTH = 200;
+const RETURN_PATH_REFUSED = ['/account/login', '/account/signup', '/account/credits'];
+
+/**
+ * Where checkout sends the user back to (5b decisions): only one of our own `/account/…` pages,
+ * never a full URL or another site, and never the credits page itself or a sign-in page.
+ */
+export const safeConsumerReturnPath = (value: unknown): string | null => {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > RETURN_PATH_MAX_LENGTH ||
+    // a '#' would swallow the toppedUp the credits page adds on the way back
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f\\#]/.test(value) ||
+    !/^\/account(?:\/|\?|$)/.test(value) ||
+    value.includes('//')
+  ) {
+    return null;
+  }
+  const path = value.split('?')[0]!.replace(/\/+$/, '');
+  if (RETURN_PATH_REFUSED.includes(path) || path.includes('..')) {
+    return null;
+  }
+  return value;
+};
 
 export type CreditGaugeNote = 'welcome' | 'full' | 'remaining' | 'empty';
 
@@ -249,6 +383,10 @@ export type CreditHistoryEntry = {
   /** Set only while the purchase can still be refunded. */
   refundableUntil: string | null;
   refundedAt: string | null;
+  /** Spends only: what was paid for, at what depth, and the CV's name at the time. */
+  toolId: CreditToolId | null;
+  depth: AiDepth | null;
+  targetName: string | null;
 };
 
 export const toCreditHistoryEntry = (
@@ -263,7 +401,10 @@ export const toCreditHistoryEntry = (
   bundleId: entry.bundleId,
   pricePence: entry.pricePence,
   refundableUntil: isPurchaseRefundable(entry, balance, nowMs) ? entry.refundableUntil : null,
-  refundedAt: entry.refundedAt
+  refundedAt: entry.refundedAt,
+  toolId: entry.toolId,
+  depth: entry.depth,
+  targetName: entry.targetName
 });
 
 /** `GET /api/account/credits`. */

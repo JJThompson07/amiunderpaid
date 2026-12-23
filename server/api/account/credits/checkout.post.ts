@@ -1,7 +1,13 @@
 // POST /api/account/credits/checkout (openspec credits, design §3): starts a hosted Checkout for
 // one of the two bundles. The bundle, its price and its credits come from `CREDIT_BUNDLES` only,
 // never the request. Credits are added by the webhook alone, once the payment has gone through.
-import { CONSUMER_CREDITS_PRODUCT, creditBundleById } from '../../../../shared/utils/credits';
+// An optional `returnTo` (openspec spend-credits) brings the user back to the page they topped up
+// from: only one of our own `/account/…` paths, checked here, never a full URL.
+import {
+  CONSUMER_CREDITS_PRODUCT,
+  creditBundleById,
+  safeConsumerReturnPath
+} from '../../../../shared/utils/credits';
 import { redactCredentials } from '../../../../shared/utils/sanitize';
 import {
   defineConsumerHandler,
@@ -57,6 +63,15 @@ export default defineConsumerHandler(async (event): Promise<{ url: string }> => 
       data: { reason: 'invalid-bundle' }
     });
   }
+  const hasReturn = body.returnTo !== undefined && body.returnTo !== null && body.returnTo !== '';
+  const returnTo = hasReturn ? safeConsumerReturnPath(body.returnTo) : null;
+  if (hasReturn && !returnTo) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'That page is not available.',
+      data: { reason: 'invalid-return-path' }
+    });
+  }
   if (!(await getConsumerAccount(uid))) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }
@@ -83,6 +98,7 @@ export default defineConsumerHandler(async (event): Promise<{ url: string }> => 
 
   // an uncached POST, so the request's own origin is the site it was called from
   const origin = getRequestURL(event).origin;
+  const back = returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : '';
   const metadata = {
     product: CONSUMER_CREDITS_PRODUCT,
     uid,
@@ -99,8 +115,8 @@ export default defineConsumerHandler(async (event): Promise<{ url: string }> => 
       adaptive_pricing: { enabled: false },
       metadata: { ...metadata, consentAccepted: 'true' },
       payment_intent_data: { metadata },
-      success_url: `${origin}/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/account/credits?checkout=cancelled`
+      success_url: `${origin}/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}${back}`,
+      cancel_url: `${origin}/account/credits?checkout=cancelled${back}`
     });
     if (!session.url) {
       throw new Error(`Checkout session ${session.id} has no url`);

@@ -418,13 +418,20 @@
           </p>
           <template v-else>
             <p class="mt-1 mb-4 text-sm text-slate-600">
-              {{ $t('account.cv.read.panel-intro') }}
+              {{
+                freeReadUsed
+                  ? $t('account.cv.read.panel-intro-paid')
+                  : $t('account.cv.read.panel-intro')
+              }}
             </p>
             <AccountCvReadPanel
               :free-read-used="freeReadUsed"
               :email-verified="emailVerified"
               :busy="busy"
               :failed="readFailed"
+              :credits-balance="creditsBalance"
+              :default-depth="profile?.defaultAiDepth ?? null"
+              :return-to="`/account/cvs?cv=${savedCv.id}`"
               @read="readWithAi" />
             <button
               type="button"
@@ -518,7 +525,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  /** The one free AI read is already used: re-reads come with credits (5b). */
+  /** The one free AI read is already used: every read now costs credits (spend-credits). */
   freeCvReadUsed: {
     type: Boolean,
     default: false
@@ -549,6 +556,12 @@ type Step = (typeof STEPS)[number]['step'];
 
 const { confirmCv, errorMessage, readCv, uploadCv } = useCvUpload();
 const { count, cvs, inUseCv, isAtLimit, saveCv } = useSavedCvs();
+const { profile } = useConsumerAccount();
+const { balance: creditsBalance, loadCredits } = useConsumerCredits();
+// the read step prices paid reads from the balance; the server checks it again anyway
+onMounted(() => {
+  loadCredits().catch(() => undefined);
+});
 
 const step = ref<Step>('upload');
 const stepIndex = computed(() => STEPS.findIndex((item) => item.step === step.value));
@@ -675,24 +688,28 @@ const save = async (): Promise<void> => {
   }
 };
 
-const readWithAi = async (depth: AiDepth): Promise<void> => {
-  if (busy.value || !savedId.value || freeReadUsed.value) {
+const readWithAi = async (depth: AiDepth, makeDefault: boolean): Promise<void> => {
+  if (busy.value || !savedId.value) {
     return;
   }
   busy.value = true;
   error.value = '';
+  const wasFree = !freeReadUsed.value;
   try {
-    await readCv({ cvId: savedId.value, depth });
+    await readCv({ cvId: savedId.value, depth, ...(makeDefault ? { makeDefault } : {}) });
     usedHere.value = true;
     readFailed.value = false;
-    emit('freeCvReadUsed');
+    if (wasFree) {
+      emit('freeCvReadUsed');
+    }
   } catch (caught) {
     error.value = errorMessage(caught);
-    // used in another tab meanwhile: show the used notice rather than a retry
-    if (cvErrorReason(caught) === 'free-read-already-used') {
+    const reason = cvErrorReason(caught);
+    // used in another tab meanwhile: the panel turns into a paid read rather than a retry
+    // a refusal isn't a failed read: drop an earlier one's "Try again"
+    readFailed.value = reason !== 'free-read-already-used' && reason !== 'insufficient-credits';
+    if (reason === 'free-read-already-used') {
       usedHere.value = true;
-    } else {
-      readFailed.value = true;
     }
   } finally {
     busy.value = false;

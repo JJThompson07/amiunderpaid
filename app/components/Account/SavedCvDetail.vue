@@ -134,21 +134,34 @@
         {{ $t('account.cv.list.confirm-profile') }}
       </NuxtLink>
     </template>
-    <div v-else class="pt-4 border-t border-slate-200">
+    <div class="pt-4 border-t border-slate-200 min-w-0">
+      <template v-if="cv.read">
+        <h3 class="text-base font-black text-slate-900" data-testid="saved-cv-reread-title">
+          {{ $t('account.cv.read.panel-title-reread') }}
+        </h3>
+        <p class="mt-1 mb-4 text-sm text-slate-600">
+          {{ $t('account.cv.read.panel-intro-paid') }}
+        </p>
+      </template>
       <AccountCvReadPanel
         :free-read-used="freeReadUsed"
         :email-verified="emailVerified"
         :busy="busy"
         :failed="readFailed"
-        @read="(depth) => emit('read', depth)" />
+        :credits-balance="creditsBalance"
+        :default-depth="defaultDepth"
+        :initial-depth="initialDepth"
+        :return-to="`/account/cvs?cv=${cv.id}`"
+        :topped-up="toppedUp"
+        @read="(depth, makeDefault) => emit('read', depth, makeDefault)" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 // One saved CV on /account/cvs (openspec saved-cvs): make it the CV in use, rename it in place,
-// delete it after an inline confirmation, and its text with its AI read, or the read itself when
-// it has none. Shown in the desktop viewer and in the mobile accordion; the page holds the state,
+// delete it after an inline confirmation, and its text with its AI read, then the read panel: the
+// first read or, for a CV already read, reading it again with credits (spend-credits). Shown in the desktop viewer and in the mobile accordion; the page holds the state,
 // so both stay in step across a resize.
 import type { PropType } from 'vue';
 import { Pencil as PencilIcon, Star as StarIcon, Trash2 as TrashIcon } from 'lucide-vue-next';
@@ -204,6 +217,23 @@ const props = defineProps({
   displayName: {
     type: String,
     default: ''
+  },
+  creditsBalance: {
+    type: Number as PropType<number | null>,
+    default: null
+  },
+  defaultDepth: {
+    type: String as PropType<AiDepth | null>,
+    default: null
+  },
+  /** Back from a top-up for this CV: the depth that was picked, and the credits added. */
+  initialDepth: {
+    type: String as PropType<AiDepth | null>,
+    default: null
+  },
+  toppedUp: {
+    type: Number as PropType<number | null>,
+    default: null
   }
 });
 const emit = defineEmits<{
@@ -211,7 +241,7 @@ const emit = defineEmits<{
     e: 'use' | 'renameStart' | 'renameCancel' | 'deleteStart' | 'deleteConfirm' | 'deleteCancel'
   ): void;
   (e: 'renameSave', name: string): void;
-  (e: 'read', depth: AiDepth): void;
+  (e: 'read', depth: AiDepth, makeDefault: boolean): void;
 }>();
 
 const draft = ref(props.cv.name);

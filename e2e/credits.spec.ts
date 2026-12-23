@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   CHECKOUT_SESSION_ID,
   ledgerEntry,
@@ -16,6 +17,18 @@ const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 test.use({ viewport: DESKTOP });
+
+// The checkout return asks 15 times, 1.5s apart, each ask waiting on a real (mocked) request
+// before it sets the next timer. One 22.5s jump of the fake clock can end before a slow CI
+// machine has answered them all (seen on PR #229), so move it on an ask at a time until the
+// page says the credits are taking longer than usual.
+const untilSlow = async (page: Page): Promise<void> => {
+  const slow = page.getByTestId('credits-checkout-slow');
+  await expect(async () => {
+    await page.clock.runFor(1500);
+    await expect(slow).toBeVisible({ timeout: 250 });
+  }).toPass({ timeout: 30_000 });
+};
 
 // bought 100 on top of the welcome 10, then spent down to 6 by a later tool
 const RUNNING_LOW = [
@@ -146,8 +159,7 @@ test.describe('the credits page', () => {
     await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
 
     // 15 asks, 1.5s apart
-    await page.clock.runFor(15 * 1500);
-    await expect(page.getByTestId('credits-checkout-slow')).toBeVisible();
+    await untilSlow(page);
     await page.getByTestId('credits-checkout-check-again').click();
     await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
   });
@@ -206,8 +218,7 @@ test.describe('the credits page', () => {
     });
     // straight back from checkout, with every read failing (the header pill's too)
     await signInTo(page, `/account/credits?checkout=success&session_id=${CHECKOUT_SESSION_ID}`);
-    await page.clock.runFor(15 * 1500);
-    await expect(page.getByTestId('credits-checkout-slow')).toBeVisible();
+    await untilSlow(page);
     await expect(page.getByTestId('credits-load-error')).toBeVisible();
 
     failing = false;

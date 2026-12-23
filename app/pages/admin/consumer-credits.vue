@@ -217,6 +217,10 @@ const describe = (entry: AdminEntry): string => {
       return 'Welcome credits';
     case 'goodwill':
       return `Goodwill: ${entry.reason ?? ''}`;
+    case 'spend': {
+      const what = entry.toolId === 'cv_reread' ? 'CV read' : (entry.toolId ?? 'Spend');
+      return [what, entry.depth, entry.targetName].filter(Boolean).join(' · ');
+    }
     default:
       return entry.kind;
   }
@@ -228,6 +232,9 @@ const actor = (entry: AdminEntry): string => {
   }
   if (entry.actorType === 'admin') {
     return entry.actorLabel ?? 'Admin';
+  }
+  if (entry.actorType === 'user') {
+    return 'User';
   }
   return 'System';
 };

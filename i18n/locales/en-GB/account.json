@@ -286,7 +286,8 @@
         "account": "Account",
         "profile": "Profile",
         "privacy": "Privacy and data",
-        "delete": "Delete account"
+        "delete": "Delete account",
+        "ai-depth": "AI depth"
       },
       "privacy": {
         "title": "Privacy and data",
@@ -294,6 +295,15 @@
         "policy-title": "Privacy policy",
         "policy-body": "[JOSH_WORDING: What we keep about you, why, and how to have it deleted.]",
         "policy-link": "Read the privacy policy"
+      },
+      "ai-depth": {
+        "title": "AI depth",
+        "intro": "The depth we pick for you on every AI step. You can still change it each time, and you always see the price first.",
+        "ask-label": "Ask me each time",
+        "ask-description": "Nothing picked for you",
+        "footer": "Prices differ by tool: see {link}.",
+        "footer-link": "what credits are for",
+        "saved": "[JOSH_WORDING: Your default depth is saved.]"
       }
     },
     "errors": {
@@ -466,14 +476,24 @@
       "reading": "Reading your CV…",
       "retry": "Try again",
       "manual-later": "[JOSH_WORDING: If this keeps failing, you can enter your details by hand instead.]",
-      "used": "[JOSH_WORDING: You've used your free CV read. Reading your CV again will be possible with credits, coming soon.]",
       "verify": "[JOSH_WORDING: Confirm your email address to have your CV read. Use the link we sent you, then press \"I've verified my email\" above.]",
       "panel-title": "Have an AI read it?",
       "panel-intro": "[JOSH_WORDING: We pull out your roles, skills and qualifications from this saved CV. Your first read is free.]",
       "not-now": "Not now",
       "skipped": "[JOSH_WORDING: No problem. You can have it read later from Your CVs.]",
       "done": "[JOSH_WORDING: Done. What the AI read is saved with this CV.]",
-      "manual-link": "Enter your details by hand"
+      "manual-link": "Enter your details by hand",
+      "panel-title-reread": "Read it again with AI?",
+      "panel-intro-paid": "We pull out your roles, skills and qualifications. A read costs credits, by depth. If it doesn't work, nothing is taken.",
+      "cost": "{count} credit | {count} credits",
+      "submit-paid": "Read with AI · {count} credit | Read with AI · {count} credits",
+      "balance": "You have {count} credit | You have {count} credits",
+      "need-more": "You need {need} credit, you have {have}. | You need {need} credits, you have {have}.",
+      "top-up": "Top up",
+      "topped-up": "{count} credits added. You can read your CV now.",
+      "failed-paid": "We couldn't read your CV just now. No credits were taken.",
+      "your-default": "Your default",
+      "make-default": "Make this my default"
     },
     "result": {
       "title": "What we read from your CV",
@@ -526,7 +546,8 @@
       "invalid-score-answer": "[JOSH_WORDING: That answer doesn't fit your score any more. Refresh the page and try again.]",
       "score-cap-reached": "[JOSH_WORDING: You've used this month's scored saves. Scoring comes back at the start of next month.]",
       "score-in-progress": "[JOSH_WORDING: Your profile is already being scored. Wait a moment, then refresh the page.]",
-      "score-not-available": "[JOSH_WORDING: This score can't be changed. Refresh the page to see your latest score.]"
+      "score-not-available": "[JOSH_WORDING: This score can't be changed. Refresh the page to see your latest score.]",
+      "insufficient-credits": "[JOSH_WORDING: You don't have enough credits for that depth. Top up to continue.]"
     },
     "steps": {
       "label": "Progress",
@@ -1166,7 +1187,9 @@
       "other": "[JOSH_WORDING: Credits]",
       "refundable": "Refundable until {date} if unused",
       "refunded": "Refunded",
-      "empty": "[JOSH_WORDING: Nothing here yet.]"
+      "empty": "[JOSH_WORDING: Nothing here yet.]",
+      "spend": "CV read · {depth}",
+      "spend-other": "[JOSH_WORDING: {tool} · {depth}]"
     },
     "errors": {
       "consent-required": "[JOSH_WORDING: Tick the box to continue.]",

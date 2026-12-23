@@ -873,7 +873,8 @@ test.describe('the account pages at desktop and mobile widths', () => {
     await page.goto('/account/settings');
     await expect(page.getByTestId('settings-profile')).toBeVisible();
     const chips = page.getByTestId('settings-nav').getByRole('link');
-    await expect(chips).toHaveCount(4);
+    // Account, Profile, Privacy, AI depth (spend-credits) and Delete
+    await expect(chips).toHaveCount(5);
     const tops = await chips.evaluateAll((links) =>
       links.map((link) => Math.round(link.getBoundingClientRect().top))
     );
