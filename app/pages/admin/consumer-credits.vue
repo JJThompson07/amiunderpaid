@@ -238,11 +238,25 @@ const load = async (address: string): Promise<void> => {
   });
 };
 
+// After a grant or refund that worked: a failed reload says so, not that the change failed
+const reloadAfter = async (done: string): Promise<string> => {
+  try {
+    await load(account.value?.email ?? email.value.trim());
+    return '';
+  } catch {
+    return `${done}, but the account didn't reload. Look it up again to see it.`;
+  }
+};
+
 const lookup = async (): Promise<void> => {
   looking.value = true;
   lookupError.value = '';
   confirming.value = null;
   refundError.value = '';
+  // the goodwill form starts empty for each account
+  goodwillAmount.value = null;
+  goodwillReason.value = '';
+  grantError.value = '';
   try {
     await load(email.value.trim());
   } catch (error) {
@@ -267,14 +281,15 @@ const grant = async (): Promise<void> => {
         body: { amount: goodwillAmount.value, reason: goodwillReason.value }
       }
     );
-    goodwillAmount.value = null;
-    goodwillReason.value = '';
-    await load(account.value.email ?? email.value.trim());
   } catch (error) {
     grantError.value = messageOf(error, 'Grant failed.');
-  } finally {
     granting.value = false;
+    return;
   }
+  goodwillAmount.value = null;
+  goodwillReason.value = '';
+  grantError.value = await reloadAfter('Credits added');
+  granting.value = false;
 };
 
 const refund = async (entryId: string): Promise<void> => {
@@ -291,12 +306,13 @@ const refund = async (entryId: string): Promise<void> => {
         body: { entryId }
       }
     );
-    confirming.value = null;
-    await load(account.value.email ?? email.value.trim());
   } catch (error) {
     refundError.value = messageOf(error, 'Refund failed.');
-  } finally {
     refunding.value = false;
+    return;
   }
+  confirming.value = null;
+  refundError.value = await reloadAfter('Refunded');
+  refunding.value = false;
 };
 </script>
