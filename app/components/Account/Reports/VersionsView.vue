@@ -3,7 +3,7 @@
        regenerations, all kept. Compare any two; the favourite is what the list, the PDF and the
        share link use unless they pick another there. The tool's own report fills each card from
        Phase 6 on; 5c gives every tool this frame. -->
-  <div class="@container" data-testid="report-versions">
+  <div data-testid="report-versions">
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-sm font-bold text-slate-600">{{
         $t('account.reports.versions.compare')
@@ -27,7 +27,7 @@
       </select>
     </div>
 
-    <div class="grid gap-4 mt-4 @2xl:grid-cols-2">
+    <div class="grid gap-4 mt-4 md:grid-cols-2">
       <article
         v-for="entry in compared"
         :key="entry.version"

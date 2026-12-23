@@ -58,7 +58,12 @@ const DEVELOPER_AUTH_ROUTE_RULES = {
 // The consumer account pages (openspec consumer-auth D6) depend on the signed-in user too, and are
 // never cached
 const CONSUMER_AUTH_ROUTE_RULES = {
-  '/account/**': { ssr: false }
+  '/account/**': { ssr: false },
+  // a public report link (openspec report-framework): never cached, never indexed; the report
+  // itself loads in the browser
+  '/r/**': {
+    headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }
+  }
 };
 
 export default defineNuxtConfig({

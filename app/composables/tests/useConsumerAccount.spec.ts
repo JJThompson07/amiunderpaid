@@ -185,6 +185,12 @@ describe('useConsumerAccount', () => {
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
+  it('keeps the pay figures when only the report style or PDF name changes', async () => {
+    await useConsumerAccount().updateProfile({ reportStyle: 'light', pdfName: 'Sam Taylor' });
+    expect(clearPay).not.toHaveBeenCalled();
+    expect(clearSalaryHistory).not.toHaveBeenCalled();
+  });
+
   describe('deleteAccount', () => {
     it('re-enters the password, deletes, signs out and forgets everything', async () => {
       fetchMock.mockResolvedValueOnce({ deleted: true, authDeleted: true });

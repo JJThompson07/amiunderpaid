@@ -3,7 +3,7 @@
        public link. The image says "A CV scored" unless "Show my name" is ticked, and then only
        the display name, never the PDF name. -->
   <div
-    class="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto bg-slate-900/60 backdrop-blur-sm @container"
+    class="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto bg-slate-900/60 backdrop-blur-sm"
     role="dialog"
     aria-modal="true"
     aria-labelledby="report-share-title"
@@ -75,7 +75,7 @@
             </span>
           </span>
         </label>
-        <div class="grid gap-2 mt-4 @sm:grid-cols-2">
+        <div class="grid gap-2 mt-4 sm:grid-cols-2">
           <button
             type="button"
             class="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60"

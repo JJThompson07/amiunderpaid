@@ -1,7 +1,7 @@
 <template>
   <!-- "At a glance" (openspec report-framework): the strongest area, the one with most to gain,
        and what the three best fixes are worth. -->
-  <div class="grid gap-3 @md:grid-cols-3" data-testid="report-glance">
+  <div class="grid gap-3 sm:grid-cols-3" data-testid="report-glance">
     <div v-if="glance.strongest" class="min-w-0 p-3 rounded-2xl bg-positive-50">
       <p class="text-xs font-bold text-positive-700">
         {{ $t('account.reports.glance.strongest') }}

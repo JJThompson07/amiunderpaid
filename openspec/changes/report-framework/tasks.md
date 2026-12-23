@@ -73,7 +73,7 @@
 
 ## 3. Internationalisation, Privacy Disclosures & Analytics (`CODE_STANDARDS.md` §6, §9.8)
 
-- [ ] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (mock-up copy from `reports.html` unmarked except `[JOSH_WORDING: ...]` where marked; any new wording marked `[JOSH_WORDING: ...]`):
+- [x] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (mock-up copy from `reports.html` unmarked except `[JOSH_WORDING: ...]` where marked; any new wording marked `[JOSH_WORDING: ...]`):
   - Add `account.reports.*` (list page, disabled Phase 6–8 filters, Bold / Light switch & legends, dashboard report view, verdicts, at-a-glance cards, strength labels `Strong`/`Good`/`Room to grow`, `✓` highlight templates `account.cv-score.highlights.*`, live PDF preview modal & Bold/Light style descriptions, Share modal, public link page & `"This report isn't shared any more"`, sign-up prompt `[JOSH_WORDING: ...]`, paid versions comparison view, Delete modal).
   - Add `account.consumer.settings.pdf-name.*` (`"Name on your PDFs"` label, helper note, saved confirmation, validation error), `account.consumer.home.reports-card.*` (dashboard card), `account.progress.history.report` (Progress History item), and `account.cv-score.view-report` (`/account/score` link).
 - [x] 3.2 Update `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json`:
@@ -108,16 +108,17 @@
 
 ## 5. Pages, Dashboard/Progress Integration & Packaging Pre-Flight (`CODE_STANDARDS.md` §2, §5, §10)
 
-- [ ] 5.1 Create `app/pages/account/reports/index.vue` (`/account/reports`, `country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, `noindex`, inside `AccountPageShell`) with tool filter pills (unbuilt Phase 6–8 tools disabled), newest-first list, `"Shared"`/`"Private"` tags, and mobile stacking.
-- [ ] 5.2 Create `app/pages/account/reports/[id].vue` (`/account/reports/[id]`, `country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, `noindex`, inside `AccountPageShell`) rendering the CV score dashboard (Bold / Light switch synced with `profile.reportStyle` via `PATCH /api/account`, gauge, verdict, delta, At a glance, `"Include my past scores"` trend chart, 5 `AreaCard`s, `"Download PDF"` opening `PdfModal`, `"Share"`, `"Fix these on your CV score page"`, `"Delete this report"`) and rendering `VersionsView` for multi-version paid reports.
-- [ ] 5.3 Create `app/pages/r/[id].vue` (`/r/[id]`, `country: 'uk'`, `middleware: ['consumer-enabled']`, `useSeoMeta` `noindex, nofollow` with score-free title, SSR `Cache-Control: no-store` & `X-Robots-Tag: noindex, nofollow`, client-side fetch to `GET /api/reports/public/[id]`):
+- [x] 5.1 Create `app/pages/account/reports/index.vue` (`/account/reports`, `country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, `noindex`, inside `AccountPageShell`) with tool filter pills (unbuilt Phase 6–8 tools disabled), newest-first list, `"Shared"`/`"Private"` tags, and mobile stacking.
+- [x] 5.2 Create `app/pages/account/reports/[id].vue` (`/account/reports/[id]`, `country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, `noindex`, inside `AccountPageShell`) rendering the CV score dashboard (Bold / Light switch synced with `profile.reportStyle` via `PATCH /api/account`, gauge, verdict, delta, At a glance, `"Include my past scores"` trend chart, 5 `AreaCard`s, `"Download PDF"` opening `PdfModal`, `"Share"`, `"Fix these on your CV score page"`, `"Delete this report"`) and rendering `VersionsView` for multi-version paid reports.
+- [x] 5.3 Create `app/pages/r/[id].vue` (`/r/[id]`, `country: 'uk'`, `middleware: ['consumer-enabled']`, `useSeoMeta` `noindex, nofollow` with score-free title, SSR `Cache-Control: no-store` & `X-Robots-Tag: noindex, nofollow`, client-side fetch to `GET /api/reports/public/[id]`):
   - Show headline gauge, date, optional `displayName` (`showName: true` only), `PublicAreas`, and `[JOSH_WORDING: ...]` sign-up prompt; show `"This report isn't shared any more"` + sign-up prompt on `404`.
-- [ ] 5.4 Integrate reports across Settings, Dashboard, Progress, and CV score:
+- [x] 5.4 Integrate reports across Settings, Dashboard, Progress, and CV score:
   - `app/pages/account/settings.vue`: add optional `"Name on your PDFs"` form in `#account` saving via `PATCH /api/account` (`null` when cleared).
   - `app/components/Account/Dashboard/ReportsCard.vue` + `app/pages/account/index.vue`: add `"Your reports"` card after `"Your progress"` loading `GET /api/account/reports` independently, showing newest report link + `"All reports"` link.
   - `app/pages/account/progress.vue` + `app/components/Account/Progress/HistoryCard.vue`: load reports independently and pass into `buildProgressHistory` so reports appear in History and link to `/account/reports/[id]`.
   - `app/pages/account/score.vue`: add `"View as report"` link to `/account/reports/cv_score` when scored.
-- [ ] 5.5 **Pre-flight packaging check (`CODE_STANDARDS.md` §10):** Run `NITRO_PRESET=vercel pnpm build` and verify `.vercel/output/functions/__fallback.func/node_modules/pdf-lib` is present in the traced output and that `/r/[id]` builds without bundling secrets or server-only modules into client chunks.
+- [x] 5.5 **Pre-flight packaging check (`CODE_STANDARDS.md` §10):** Run `NITRO_PRESET=vercel pnpm build` and verify `.vercel/output/functions/__fallback.func/node_modules/pdf-lib` is present in the traced output and that `/r/[id]` builds without bundling secrets or server-only modules into client chunks.
+  - Done 2026-12-23: `NITRO_PRESET=vercel pnpm build` exited 0; `__fallback.func/node_modules/` holds `pdf-lib` (with `tslib`) and `@pdf-lib/standard-fonts`; no client chunk references server modules or secrets; `.vercel/output/config.json` carries the `/r/(.*)` `private, no-store` and `noindex, nofollow` headers.
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 

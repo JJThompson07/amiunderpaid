@@ -62,11 +62,12 @@
 
 <script setup lang="ts">
 import { Trash2 as TrashIcon } from 'lucide-vue-next';
+import type { PropType } from 'vue';
 
 defineProps({
   isPaid: { type: Boolean, default: false },
   deleting: { type: Boolean, default: false },
-  error: { type: String, default: null }
+  error: { type: String as PropType<string | null>, default: null }
 });
 defineEmits<{ cancel: []; confirm: [] }>();
 </script>

@@ -3,7 +3,7 @@
        both pages, drawn from the same layout model as the file so they always match, and the
        style choice, starting on the style being viewed. -->
   <div
-    class="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto bg-slate-900/60 backdrop-blur-sm @container"
+    class="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto bg-slate-900/60 backdrop-blur-sm"
     role="dialog"
     aria-modal="true"
     aria-labelledby="report-pdf-title"
