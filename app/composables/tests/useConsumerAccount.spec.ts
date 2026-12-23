@@ -213,7 +213,6 @@ describe('useConsumerAccount', () => {
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();
-      expect(clearReports).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
