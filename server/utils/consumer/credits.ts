@@ -185,9 +185,13 @@ export const getConsumerCredits = async (
     email !== null &&
     !textOrNull(data.welcomeCreditsGrantedAt) &&
     !textOrNull(data.welcomeCreditsCheckedAt);
-  const granted = due ? await ensureWelcomeCredits(uid, email, { db, now }) : false;
+  if (due) {
+    await ensureWelcomeCredits(uid, email, { db, now });
+  }
+  // read again whenever a grant was due: a visit that lost the race to a concurrent one granted
+  // nothing itself, but its first read is from before the other's grant
   const [after, ledger] = await Promise.all([
-    granted ? account.get() : Promise.resolve(before),
+    due ? account.get() : Promise.resolve(before),
     ledgerOf(account).get()
   ]);
   const balance = balanceOf(after.data() as StoredAccount);

@@ -34,11 +34,12 @@ type Write = { op: 'create' | 'set' | 'update'; path: string; data: Data; merge?
 const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs; commits: number } => {
   const state = { auto: 0, commits: 0 };
   const idOf = (path: string): string => path.split('/').at(-1)!;
-  const snapshotOf = (path: string): object => ({
-    id: idOf(path),
-    exists: docs.has(path),
-    data: (): Data | undefined => docs.get(path)
-  });
+  // a snapshot is the document as it was when read, as Firestore's is
+  const snapshotOf = (path: string): object => {
+    const value = docs.get(path);
+    const copy = value === undefined ? undefined : structuredClone(value);
+    return { id: idOf(path), exists: value !== undefined, data: (): Data | undefined => copy };
+  };
   const childrenOf = (path: string): string[] =>
     [...docs.keys()].filter(
       (key) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/')
@@ -228,6 +229,17 @@ describe('welcome credits', () => {
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 10 });
+  });
+
+  it('gives both of two first visits the granted balance, not the one read before it', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]));
+    const visit = (): ReturnType<typeof getConsumerCredits> =>
+      getConsumerCredits('u1', { db: fake.db, email: EMAIL, emailVerified: true, now: NOW });
+    const views = await Promise.all([visit(), visit()]);
+    for (const view of views) {
+      expect(view.balance).toBe(10);
+      expect(view.gauge).toMatchObject({ balance: 10, full: 10, note: 'welcome', isLow: false });
+    }
   });
 
   it('never grants again to an email that had them on a deleted account, but marks it checked', async () => {
