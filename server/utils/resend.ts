@@ -4,7 +4,13 @@
  */
 import { Resend } from 'resend';
 
-export type EmailMessage = { subject: string; html: string; text: string };
+export type EmailMessage = {
+  subject: string;
+  html: string;
+  text: string;
+  /** Where replies go, when not the sender (the credit receipt sends replies to support). */
+  replyTo?: string;
+};
 
 /** Sends one email; Resend dedupes on `idempotencyKey` for 24 hours. */
 export type SendEmail = (
