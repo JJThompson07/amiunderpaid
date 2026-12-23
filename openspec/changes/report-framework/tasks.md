@@ -85,15 +85,15 @@
 
 ## 4. Client Helpers, Composables & Reusable Report Components (`CODE_STANDARDS.md` §3–§5, §8)
 
-- [ ] 4.1 Create `app/helpers/shareImage.ts` and `app/helpers/tests/shareImage.spec.ts`:
+- [x] 4.1 Create `app/helpers/shareImage.ts` and `app/helpers/tests/shareImage.spec.ts`:
   - Implement `buildShareImageModel(report, showName, displayName)` (1200×630 model; `"A CV scored"` when `!showName`, `"{displayName}'s CV scored"` when `showName`; never `pdfName`), `renderShareImageBlob(model)` using Canvas 2D primitives (`1200 × 630` PNG), and `shareOrDownloadImage(blob, filename, title)` (uses `navigator.share({ files })` when `navigator.canShare?.({ files })` is true, ignores `AbortError`, falls back to `<a download>`).
   - Unit-test `buildShareImageModel` and `shareOrDownloadImage` branches (`>= 80%` coverage on all 4 metrics).
-- [ ] 4.2 Create `app/helpers/reportView.ts` and `app/helpers/tests/reportView.spec.ts`:
+- [x] 4.2 Create `app/helpers/reportView.ts` and `app/helpers/tests/reportView.spec.ts`:
   - Implement `highlightMessages(area, t)` (translating stored `CvScoreHighlight`s, plus conservative fallback `"Full marks in {area}"` / `"{score} of {maxScore} points earned"` when `area.highlights` is absent on an older score), `triggerBlobDownload`, and report formatting helpers (`>= 80%` coverage on all 4 metrics).
-- [ ] 4.3 Create `app/composables/useConsumerReports.ts` and `app/composables/tests/useConsumerReports.spec.ts`, and wire `clearReports()` into `app/composables/useConsumerAccount.ts` (`signOut` & `deleteAccount`):
+- [x] 4.3 Create `app/composables/useConsumerReports.ts` and `app/composables/tests/useConsumerReports.spec.ts`, and wire `clearReports()` into `app/composables/useConsumerAccount.ts` (`signOut` & `deleteAccount`):
   - Provide `useState`-backed `reports`, `loaded`, `loading`, `loadReports`, `loadReport`, `updateSharing`, `setFavouriteVersion`, `deleteReport`, `downloadPdf`, `clearReports`, `errorMessage`, keyed per `uid`.
   - Unit-test all actions, uid isolation, and error handling (`>= 80%` coverage on all 4 metrics).
-- [ ] 4.4 Create reusable report building-block components under `app/components/Account/Reports/` (all grid items with `min-w-0`):
+- [x] 4.4 Create reusable report building-block components under `app/components/Account/Reports/` (all grid items with `min-w-0`):
   - `Gauge.vue` (half-circle SVG gauge with light & `onDark` variants)
   - `SplitBar.vue` (segmented earned/missed bar)
   - `AreaIcon.vue` (per-area icon + colour tint pill)

@@ -1,0 +1,384 @@
+// The report building blocks (openspec report-framework): the area card in both styles, the PDF
+// panel's preview and style choice, the share panel and the versions view.
+import { computed, ref } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
+import { fixtureDetail, fixtureScore } from '~~/shared/utils/tests/fixtures/cvScoreReport';
+import type { PaidReportDetail } from '~~/shared/utils/reports';
+
+vi.stubGlobal('ref', ref);
+vi.stubGlobal('computed', computed);
+const translate = (key: string, params?: Record<string, unknown>, plural?: number): string =>
+  `${key}${params ? JSON.stringify(params) : ''}${plural === undefined ? '' : `#${plural}`}`;
+vi.stubGlobal('useI18n', () => ({ t: translate }));
+const renderShareImageBlob = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
+const shareOrDownloadImage = vi.fn(async () => 'shared');
+vi.mock('~/helpers/shareImage', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  renderShareImageBlob,
+  shareOrDownloadImage
+}));
+const triggerBlobDownload = vi.fn();
+vi.mock('~/helpers/reportView', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  triggerBlobDownload
+}));
+
+const { default: areaCard } = await import('../AreaCard.vue');
+const { default: areaIcon } = await import('../AreaIcon.vue');
+const { default: splitBar } = await import('../SplitBar.vue');
+const { default: gauge } = await import('../Gauge.vue');
+const { default: atAGlance } = await import('../AtAGlanceCard.vue');
+const { default: publicAreas } = await import('../PublicAreas.vue');
+const { default: pdfModal } = await import('../PdfModal.vue');
+const { default: shareModal } = await import('../ShareModal.vue');
+const { default: deleteModal } = await import('../DeleteModal.vue');
+const { default: versionsView } = await import('../VersionsView.vue');
+
+const global = {
+  mocks: { $t: translate },
+  components: {
+    AccountReportsAreaIcon: areaIcon,
+    AccountReportsSplitBar: splitBar,
+    AccountReportsGauge: gauge,
+    NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
+    'i18n-t': {
+      props: ['keypath'],
+      template: '<span :data-keypath="keypath"><slot name="link" /></span>'
+    }
+  }
+};
+
+const testId = (wrapper: VueWrapper, id: string): DOMWrapper<Element> =>
+  wrapper.find(`[data-testid="${id}"]`);
+const all = (wrapper: VueWrapper, id: string): DOMWrapper<Element>[] =>
+  wrapper.findAll(`[data-testid="${id}"]`);
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('AreaCard', () => {
+  const achievements = (): ReturnType<typeof fixtureScore>['areas'][number] =>
+    fixtureScore().areas.find((area) => area.id === 'achievements')!;
+
+  it('draws Bold as a coloured card with ✓ lines before the −n lines, biggest loss first', () => {
+    const area = achievements();
+    const wrapper = mount(areaCard, { props: { area, reportStyle: 'bold' }, global });
+    const card = testId(wrapper, 'report-area-card');
+    expect(card.attributes('style')).toContain('linear-gradient');
+    expect(card.attributes('data-style')).toBe('bold');
+    expect(all(wrapper, 'report-area-hit')).toHaveLength(area.highlights!.length);
+    const misses = all(wrapper, 'report-area-miss').map((item) => item.text());
+    const lost = area.reasons
+      .filter((reason) => reason.pointsLost > 0)
+      .map((reason) => reason.pointsLost)
+      .sort((a, b) => b - a);
+    expect(misses).toHaveLength(lost.length);
+    expect(misses[0]).toContain(`account.reports.area.lost{"points":${lost[0]}}`);
+    expect(testId(wrapper, 'report-area-score').text()).toBe(`${area.score}/${area.maxScore}`);
+    expect(wrapper.find('[data-kind="earned"]').classes()).toContain('bg-white');
+  });
+
+  it('draws Light as a white card with a teal and amber bar', () => {
+    const wrapper = mount(areaCard, {
+      props: { area: achievements(), reportStyle: 'light' },
+      global
+    });
+    expect(testId(wrapper, 'report-area-card').attributes('style')).toBeUndefined();
+    expect(wrapper.find('[data-kind="earned"]').classes()).toContain('bg-primary-500');
+    expect(wrapper.find('[data-kind="missed"]').classes()).toContain('bg-warning-200');
+    expect(testId(wrapper, 'report-area-strength').classes().join(' ')).toMatch(
+      /bg-(warning|primary|positive)-100/
+    );
+  });
+
+  it('falls back to a points line for a score from before ✓ lines, and says when nothing was lost', () => {
+    const area = { ...achievements(), score: 30, maxScore: 30, reasons: [], highlights: undefined };
+    const wrapper = mount(areaCard, { props: { area }, global });
+    expect(all(wrapper, 'report-area-hit')[0]!.text()).toContain('highlights.fallback-full');
+    const empty = mount(areaCard, {
+      props: { area: { ...area, score: 0, highlights: [] }, reportStyle: 'light' },
+      global
+    });
+    expect(empty.text()).toContain('account.reports.area.nothing-lost');
+  });
+});
+
+describe('Gauge, glance and public areas', () => {
+  it('labels the gauge with the score and clamps the arc', () => {
+    const wrapper = mount(gauge, { props: { total: 120, onDark: true }, global });
+    expect(testId(wrapper, 'report-gauge').attributes('aria-label')).toBe(
+      'account.reports.gauge.label{"total":120}'
+    );
+    expect(wrapper.findAll('path')[1]!.attributes('stroke-dashoffset')).toBe('0');
+  });
+
+  it('shows the strongest area, the most to gain and what the fixes are worth', () => {
+    const wrapper = mount(atAGlance, { props: { score: fixtureScore() }, global });
+    expect(wrapper.text()).toContain('account.reports.glance.strongest');
+    expect(wrapper.text()).toContain('account.reports.glance.most-to-gain');
+    expect(testId(wrapper, 'report-glance-fixes').text()).toContain('fixes-gain');
+    const perfect = fixtureScore();
+    const none = mount(atAGlance, {
+      props: {
+        score: {
+          ...perfect,
+          topFixes: [],
+          areas: perfect.areas.map((area) => ({ ...area, reasons: [] }))
+        }
+      },
+      global
+    });
+    expect(testId(none, 'report-glance-fixes').text()).toContain('fixes-none');
+  });
+
+  it('lists public areas with one missed block, never a reason', () => {
+    const areas = [
+      { id: 'skills', score: 17, maxScore: 20 },
+      { id: 'timeline', score: 15, maxScore: 15 }
+    ];
+    const wrapper = mount(publicAreas, { props: { areas }, global });
+    const bars = wrapper.findAll('[data-testid="report-split-bar"]');
+    expect(bars[0]!.findAll('[data-kind="missed"]')).toHaveLength(1);
+    expect(bars[1]!.findAll('[data-kind="missed"]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('reasons');
+  });
+});
+
+describe('PdfModal', () => {
+  const mountPdf = (props: Record<string, unknown> = {}): VueWrapper =>
+    mount(pdfModal, { props: { detail: fixtureDetail(), name: 'Sam Taylor', ...props }, global });
+
+  it('starts on the style being viewed and previews page 1 with the name', () => {
+    const wrapper = mountPdf({ initialStyle: 'light' });
+    expect(testId(wrapper, 'report-pdf-preview').attributes('data-style')).toBe('light');
+    expect((testId(wrapper, 'report-pdf-style-light').element as HTMLInputElement).checked).toBe(
+      true
+    );
+    expect(testId(wrapper, 'report-pdf-prepared').text()).toContain('"name":"Sam Taylor"');
+    expect(testId(wrapper, 'report-pdf-page-1').exists()).toBe(true);
+    expect(testId(wrapper, 'report-pdf-past').exists()).toBe(false);
+  });
+
+  it('previews page 2’s five cards, the past scores and no name', async () => {
+    const wrapper = mountPdf({ includePast: true, name: null });
+    expect(testId(wrapper, 'report-pdf-past').exists()).toBe(true);
+    expect(testId(wrapper, 'report-pdf-prepared').text()).toContain('prepared-on');
+    await testId(wrapper, 'report-pdf-tab-2').trigger('click');
+    expect(all(wrapper, 'report-pdf-card')).toHaveLength(5);
+    expect(all(wrapper, 'report-pdf-card')[0]!.attributes('style')).toContain('background');
+  });
+
+  it('downloads in the style picked, shows an error and closes', async () => {
+    const wrapper = mountPdf({ error: 'Too many' });
+    await testId(wrapper, 'report-pdf-style-light').setValue(true);
+    expect(testId(wrapper, 'report-pdf-preview').attributes('data-style')).toBe('light');
+    await testId(wrapper, 'report-pdf-tab-2').trigger('click');
+    expect(all(wrapper, 'report-pdf-card')[0]!.attributes('style')).toBeUndefined();
+    await testId(wrapper, 'report-pdf-download').trigger('click');
+    expect(wrapper.emitted('download')).toEqual([['light']]);
+    expect(testId(wrapper, 'report-pdf-error').text()).toBe('Too many');
+    await testId(wrapper, 'report-pdf-close').trigger('click');
+    expect(wrapper.emitted('close')).toHaveLength(1);
+    const busy = mountPdf({ downloading: true });
+    expect(testId(busy, 'report-pdf-download').attributes('disabled')).toBeDefined();
+  });
+});
+
+describe('ShareModal', () => {
+  const sharing = {
+    enabled: false,
+    publicId: null,
+    showName: false,
+    enabledAt: null,
+    version: null
+  };
+  const mountShare = (props: Record<string, unknown> = {}): VueWrapper =>
+    mount(shareModal, {
+      props: {
+        detail: { ...fixtureDetail(), sharing },
+        displayName: 'Sam',
+        origin: 'https://www.amiunderpaid.co.uk',
+        update: vi.fn(async () => undefined),
+        ...props
+      },
+      global
+    });
+
+  it('is anonymous by default and the link starts off', () => {
+    const wrapper = mountShare();
+    expect(testId(wrapper, 'report-share-who').text()).toBe(
+      'account.reports.share.image-anonymous'
+    );
+    expect(testId(wrapper, 'report-share-link').exists()).toBe(false);
+    expect(testId(wrapper, 'report-share-link-off').text()).toBe(
+      'account.reports.share.link-never-on'
+    );
+    expect(testId(wrapper, 'report-share-version').exists()).toBe(false);
+  });
+
+  it('shows the display name when ticked, and the live link with Copy', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const wrapper = mountShare({
+      detail: {
+        ...fixtureDetail(),
+        sharing: {
+          ...sharing,
+          enabled: true,
+          publicId: 'k7Qx2mVb9TzL4pWn',
+          showName: true,
+          enabledAt: 'x'
+        }
+      }
+    });
+    expect(testId(wrapper, 'report-share-who').text()).toContain('"name":"Sam"');
+    expect(testId(wrapper, 'report-share-link').text()).toBe(
+      'www.amiunderpaid.co.uk/r/k7Qx2mVb9TzL4pWn'
+    );
+    await testId(wrapper, 'report-share-copy').trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('https://www.amiunderpaid.co.uk/r/k7Qx2mVb9TzL4pWn');
+    expect(testId(wrapper, 'report-share-copy').text()).toContain('copied');
+  });
+
+  it('sends each change and shows the off message once the link was on', async () => {
+    const update = vi.fn(async () => undefined);
+    const wrapper = mountShare({ update });
+    await testId(wrapper, 'report-share-show-name').setValue(true);
+    await testId(wrapper, 'report-share-link-switch').setValue(true);
+    await flushPromises();
+    expect(update.mock.calls).toEqual([[{ showName: true }], [{ publicEnabled: true }]]);
+    expect(testId(wrapper, 'report-share-link-off').text()).toBe('account.reports.share.link-off');
+  });
+
+  it('shows the server’s message, or a general one, when a change fails', async () => {
+    const wrapper = mountShare({
+      update: vi.fn(async () => Promise.reject(new Error('Too many')))
+    });
+    await testId(wrapper, 'report-share-link-switch').setValue(true);
+    await flushPromises();
+    expect(testId(wrapper, 'report-share-error').text()).toBe('Too many');
+    const plain = mountShare({ update: vi.fn(async () => Promise.reject(new Error(''))) });
+    await testId(plain, 'report-share-show-name').setValue(true);
+    await flushPromises();
+    expect(testId(plain, 'report-share-error').text()).toBe('account.reports.share.update-error');
+  });
+
+  it('shares or downloads the image, and says when it could not be made', async () => {
+    const wrapper = mountShare();
+    await testId(wrapper, 'report-share-image-share').trigger('click');
+    await flushPromises();
+    expect(shareOrDownloadImage).toHaveBeenCalledTimes(1);
+    await testId(wrapper, 'report-share-image-download').trigger('click');
+    await flushPromises();
+    expect(triggerBlobDownload).toHaveBeenCalledWith(
+      expect.any(Blob),
+      'account.reports.share.image-filename.png'
+    );
+    renderShareImageBlob.mockRejectedValueOnce(new Error('no canvas'));
+    await testId(wrapper, 'report-share-image-download').trigger('click');
+    await flushPromises();
+    expect(testId(wrapper, 'report-share-error').text()).toBe('account.reports.share.image-error');
+    await testId(wrapper, 'report-share-close').trigger('click');
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it('lets a paid report pick the version it shares, starting on the favourite', async () => {
+    const update = vi.fn(async () => undefined);
+    const wrapper = mountShare({ detail: PAID, update });
+    const select = testId(wrapper, 'report-share-version');
+    expect((select.element as HTMLSelectElement).value).toBe('3');
+    expect(testId(wrapper, 'report-share-image').exists()).toBe(true);
+    await select.setValue('1');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith({ sharedVersion: 1 });
+    const missing = mountShare({ detail: { ...PAID, sharing: { ...PAID.sharing, version: 9 } } });
+    expect(testId(missing, 'report-share-image').exists()).toBe(false);
+    const noScore = mountShare({ detail: { ...PAID, versions: [] } });
+    expect(testId(noScore, 'report-share-image').exists()).toBe(false);
+  });
+});
+
+const version = (
+  n: number,
+  depth: 'deeper' | 'deepest' | null
+): PaidReportDetail['versions'][number] =>
+  ({
+    version: n,
+    depth,
+    creditsSpent: 4,
+    tone: null,
+    headline: { total: 60 + n, areas: [] },
+    payload: {},
+    createdAt: `2026-12-2${n}T10:00:00.000Z`
+  }) as PaidReportDetail['versions'][number];
+
+const PAID = {
+  kind: 'paid',
+  report: {
+    id: 'r1',
+    toolId: 'define_your_path',
+    title: 'Data analyst to product analyst',
+    isPaid: true,
+    paidCredits: 4,
+    paidDepth: 'deeper',
+    versionCount: 3,
+    favouriteVersion: 3,
+    total: 63,
+    shared: false,
+    createdAt: '2026-12-20T10:00:00.000Z',
+    updatedAt: '2026-12-22T10:00:00.000Z'
+  },
+  sharing: { enabled: false, publicId: null, showName: false, enabledAt: null, version: null },
+  versions: [version(1, 'deeper'), version(2, null), version(3, 'deepest')],
+  regenerationsLeft: 0
+} as PaidReportDetail;
+
+describe('VersionsView', () => {
+  it('compares the first version with the favourite and marks the favourite', async () => {
+    const wrapper = mount(versionsView, { props: { detail: PAID }, global });
+    const cards = all(wrapper, 'report-version-card');
+    expect(cards.map((card) => card.attributes('data-version'))).toEqual(['1', '3']);
+    expect(cards[1]!.find('[data-testid="report-version-favourite"]').exists()).toBe(true);
+    expect(testId(wrapper, 'report-versions-regenerate').text()).toBe(
+      'account.reports.versions.regenerate-none'
+    );
+    await cards[0]!.find('[data-testid="report-version-make-favourite"]').trigger('click');
+    expect(wrapper.emitted('favourite')).toEqual([[1]]);
+    await testId(wrapper, 'report-versions-share').trigger('click');
+    expect(wrapper.emitted('share')).toHaveLength(1);
+  });
+
+  it('shows one card when both sides pick the same version, and the regenerations left', async () => {
+    const wrapper = mount(versionsView, {
+      props: {
+        detail: { ...PAID, regenerationsLeft: 2, report: { ...PAID.report, favouriteVersion: 1 } }
+      },
+      global
+    });
+    expect(
+      all(wrapper, 'report-version-card').map((card) => card.attributes('data-version'))
+    ).toEqual(['3', '1']);
+    await testId(wrapper, 'report-versions-left').setValue(1);
+    expect(all(wrapper, 'report-version-card')).toHaveLength(1);
+    expect(testId(wrapper, 'report-versions-regenerate').text()).toContain('"left":2');
+  });
+});
+
+describe('DeleteModal', () => {
+  it('warns that a paid report’s credits don’t come back, and confirms or keeps', async () => {
+    const wrapper = mount(deleteModal, { props: { isPaid: true, error: 'Failed' }, global });
+    expect(testId(wrapper, 'report-delete-credits').exists()).toBe(true);
+    expect(testId(wrapper, 'report-delete-error').text()).toBe('Failed');
+    await testId(wrapper, 'report-delete-confirm').trigger('click');
+    await testId(wrapper, 'report-delete-keep').trigger('click');
+    expect(wrapper.emitted('confirm')).toHaveLength(1);
+    expect(wrapper.emitted('cancel')).toHaveLength(1);
+    const free = mount(deleteModal, { props: { deleting: true }, global });
+    expect(testId(free, 'report-delete-cv-note').exists()).toBe(true);
+    expect(testId(free, 'report-delete-confirm').attributes('disabled')).toBeDefined();
+  });
+});

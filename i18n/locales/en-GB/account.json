@@ -1447,6 +1447,14 @@
       "confirm": "Delete report",
       "deleting": "[JOSH_WORDING: Deleting]",
       "error": "[JOSH_WORDING: The report couldn't be deleted. Try again.]"
+    },
+    "errors": {
+      "generic": "[JOSH_WORDING: Something went wrong. Try again in a moment.]",
+      "not-found": "[JOSH_WORDING: This report doesn't exist any more.]",
+      "too-many": "[JOSH_WORDING: You've done that a lot just now. Try again in a few minutes.]",
+      "unavailable": "[JOSH_WORDING: Reports aren't available right now. Try again in a moment.]",
+      "invalid-version": "[JOSH_WORDING: That version isn't available.]",
+      "pdf-not-available": "[JOSH_WORDING: This report has no PDF yet.]"
     }
   }
 }

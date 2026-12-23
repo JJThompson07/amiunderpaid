@@ -107,6 +107,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
   const { clearCredits, loadCredits } = useConsumerCredits();
+  // and the reports (openspec report-framework)
+  const { clearReports } = useConsumerReports();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -202,6 +204,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearPay();
     clearSalaryHistory();
     clearCredits();
+    clearReports();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -277,6 +280,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearPay();
     clearSalaryHistory();
     clearCredits();
+    clearReports();
     return { authDeleted: result.authDeleted };
   };
 
