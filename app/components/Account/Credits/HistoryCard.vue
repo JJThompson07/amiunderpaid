@@ -1,6 +1,6 @@
 <template>
-  <!-- Every change to the balance, newest first (openspec credits, design §6). Kinds this page
-       doesn't know yet (a later spend or referral) still show, by amount. -->
+  <!-- Every change to the balance, newest first (openspec credits, design §6; spends from
+       spend-credits). Kinds this page doesn't know yet (a later referral) still show, by amount. -->
   <section
     class="p-6 bg-white border shadow-xl rounded-3xl border-slate-200"
     data-testid="credits-history">
@@ -24,7 +24,7 @@
         </span>
         <div class="flex-1 min-w-0">
           <p class="text-sm font-bold">{{ titleOf(entry) }}</p>
-          <p class="text-xs text-slate-500">{{ detailOf(entry) }}</p>
+          <p class="text-xs truncate text-slate-500">{{ detailOf(entry) }}</p>
         </div>
         <b
           :class="['text-sm shrink-0', entry.amount > 0 ? 'text-positive-700' : 'text-slate-600']"
@@ -38,7 +38,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue';
-import { CoinsIcon, CreditCardIcon, GiftIcon, RotateCcwIcon } from 'lucide-vue-next';
+import { CoinsIcon, CreditCardIcon, GiftIcon, RotateCcwIcon, SparklesIcon } from 'lucide-vue-next';
 import type { CreditHistoryEntry } from '~~/shared/utils/credits';
 import { formatPounds, formatShortDate } from '~/helpers/utility';
 
@@ -58,9 +58,24 @@ const styleOf = (entry: CreditHistoryEntry): { icon: Component; tile: string } =
     case 'welcome':
     case 'goodwill':
       return { icon: GiftIcon, tile: 'bg-warning-100 text-warning-800' };
+    case 'spend':
+      return { icon: SparklesIcon, tile: 'bg-secondary-100 text-secondary-700' };
     default:
       return { icon: CoinsIcon, tile: 'bg-slate-100 text-slate-600' };
   }
+};
+
+const spendTitle = (entry: CreditHistoryEntry): string => {
+  const depth = entry.depth ? t(`account.depths.${entry.depth}.label`) : '';
+  if (entry.toolId === 'cv_reread') {
+    return t('account.credits.history.spend', { depth });
+  }
+  return entry.toolId
+    ? t('account.credits.history.spend-other', {
+        tool: t(`account.credits.tools.names.${entry.toolId}`),
+        depth
+      })
+    : t('account.credits.history.other');
 };
 
 const titleOf = (entry: CreditHistoryEntry): string => {
@@ -74,6 +89,8 @@ const titleOf = (entry: CreditHistoryEntry): string => {
       return t('account.credits.history.welcome');
     case 'goodwill':
       return t('account.credits.history.goodwill');
+    case 'spend':
+      return spendTitle(entry);
     default:
       return t('account.credits.history.other');
   }
@@ -81,7 +98,9 @@ const titleOf = (entry: CreditHistoryEntry): string => {
 
 const detailOf = (entry: CreditHistoryEntry): string => {
   const parts = [day(entry.createdAt)];
-  if (entry.kind === 'purchase' && entry.refundedAt) {
+  if (entry.kind === 'spend' && entry.targetName) {
+    parts.push(entry.targetName);
+  } else if (entry.kind === 'purchase' && entry.refundedAt) {
     parts.push(t('account.credits.history.refunded'));
   } else if (entry.refundableUntil) {
     parts.push(t('account.credits.history.refundable', { date: day(entry.refundableUntil) }));

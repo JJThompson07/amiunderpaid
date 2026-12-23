@@ -40,6 +40,10 @@ vi.stubGlobal('computed', <T>(get: () => T) => ({
 // useSavedCvs is auto-imported in the app; here only its read hand-off matters
 const applyReadResult = vi.fn();
 vi.stubGlobal('useSavedCvs', () => ({ applyReadResult }));
+const profile: { value: { defaultAiDepth: string | null } | null } = { value: null };
+vi.stubGlobal('useConsumerAccount', () => ({ profile }));
+const loadCredits = vi.fn();
+vi.stubGlobal('useConsumerCredits', () => ({ loadCredits }));
 
 const { useCvUpload } = await import('../useCvUpload');
 
@@ -56,6 +60,8 @@ beforeEach(() => {
   user.value = fakeUser();
   authInstance = auth;
   fetchMock.mockResolvedValue({ ok: true });
+  profile.value = { defaultAiDepth: null };
+  loadCredits.mockResolvedValue({});
 });
 
 describe('uploadCv', () => {
@@ -138,6 +144,36 @@ describe('readCv', () => {
     fetchMock.mockRejectedValueOnce({ statusCode: 503 });
     await expect(useCvUpload().readCv(request)).rejects.toMatchObject({ statusCode: 503 });
     expect(applyReadResult).not.toHaveBeenCalled();
+    expect(loadCredits).not.toHaveBeenCalled();
+  });
+
+  // spend-credits
+  it('leaves the credits alone after the free read, and refreshes them after a paid one', async () => {
+    fetchMock.mockResolvedValueOnce(read);
+    await useCvUpload().readCv(request);
+    expect(loadCredits).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce({ ...read, creditsBalance: 10 });
+    await useCvUpload().readCv(request);
+    expect(loadCredits).toHaveBeenCalledWith(true);
+  });
+
+  it('refreshes the credits when the read was refused as short, and survives a failed refresh', async () => {
+    loadCredits.mockRejectedValueOnce(new Error('offline'));
+    fetchMock.mockRejectedValueOnce({ data: { data: { reason: 'insufficient-credits' } } });
+    await expect(useCvUpload().readCv(request)).rejects.toBeDefined();
+    expect(loadCredits).toHaveBeenCalledWith(true);
+  });
+
+  it('makes the depth the default when ticked, and only then', async () => {
+    fetchMock.mockResolvedValueOnce(read);
+    await useCvUpload().readCv(request);
+    expect(profile.value?.defaultAiDepth).toBeNull();
+    fetchMock.mockResolvedValueOnce(read);
+    await useCvUpload().readCv({ ...request, makeDefault: true });
+    expect(profile.value?.defaultAiDepth).toBe('deeper');
+    profile.value = null;
+    fetchMock.mockResolvedValueOnce(read);
+    await expect(useCvUpload().readCv({ ...request, makeDefault: true })).resolves.toBe(read);
   });
 });
 

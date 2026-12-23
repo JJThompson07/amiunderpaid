@@ -194,6 +194,62 @@
         </section>
 
         <section
+          v-if="profile"
+          id="ai-depth"
+          class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200"
+          data-testid="settings-ai-depth">
+          <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
+            <span
+              class="grid w-9 h-9 rounded-xl place-items-center bg-primary-100 text-primary-700">
+              <SparklesIcon class="w-5 h-5" />
+            </span>
+            {{ $t('account.consumer.settings.ai-depth.title') }}
+          </h2>
+          <p class="mt-1 text-sm text-slate-500">
+            {{ $t('account.consumer.settings.ai-depth.intro') }}
+          </p>
+          <!-- saved as soon as one is picked; "Ask me each time" clears the default -->
+          <div class="grid gap-2 mt-4 text-sm md:grid-cols-2 xl:grid-cols-4">
+            <label
+              v-for="option in depthOptions"
+              :key="option.value ?? 'ask'"
+              class="flex items-start gap-2 p-3 border cursor-pointer rounded-xl"
+              :class="
+                depthChoice === option.value
+                  ? 'border-primary-500 bg-primary-50'
+                  : 'border-slate-200'
+              ">
+              <input
+                v-model="depthChoice"
+                type="radio"
+                name="default-ai-depth"
+                :value="option.value"
+                :disabled="depthBusy"
+                class="mt-0.5 accent-primary-600"
+                :data-testid="`settings-ai-depth-${option.value ?? 'ask'}`"
+                @change="saveDefaultDepth(option.value)" />
+              <span class="min-w-0">
+                <b class="block">{{ option.label }}</b>
+                <span class="text-xs text-slate-500">{{ option.description }}</span>
+              </span>
+            </label>
+          </div>
+          <i18n-t
+            keypath="account.consumer.settings.ai-depth.footer"
+            tag="p"
+            class="mt-3 text-xs text-slate-500">
+            <template #link>
+              <NuxtLink
+                to="/account/credits#tools"
+                class="font-bold underline text-primary-700 hover:text-primary-800"
+                data-testid="settings-ai-depth-tools">
+                {{ $t('account.consumer.settings.ai-depth.footer-link') }}
+              </NuxtLink>
+            </template>
+          </i18n-t>
+        </section>
+
+        <section
           id="danger"
           class="p-6 border border-red-200 shadow-xl scroll-mt-24 md:p-8 rounded-3xl bg-linear-to-br from-red-50 to-white">
           <h2 class="flex items-center gap-3 text-lg font-black text-red-700">
@@ -226,9 +282,12 @@ import {
   LogOutIcon,
   ScrollTextIcon,
   ShieldIcon,
+  SparklesIcon,
   Trash2Icon,
   UserIcon
 } from 'lucide-vue-next';
+import { AI_DEPTHS } from '~~/shared/utils/cvRead';
+import type { AiDepth } from '~~/shared/utils/cvRead';
 import { useCurrentUser } from 'vuefire';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
@@ -251,14 +310,25 @@ const busy = ref(false);
 const verified = ref(false);
 const showDelete = ref(false);
 const consentBusy = ref(false);
+const depthBusy = ref(false);
+// the radios' own value, so a failed save can put the old choice back
+const depthChoice = ref<AiDepth | null>(null);
+watch(
+  () => profile.value?.defaultAiDepth ?? null,
+  (value) => {
+    depthChoice.value = value;
+  },
+  { immediate: true }
+);
 
-type SectionId = 'account' | 'profile' | 'privacy' | 'danger';
+type SectionId = 'account' | 'profile' | 'privacy' | 'ai-depth' | 'danger';
 // Profile and Privacy show only once the profile has loaded, like their cards
 const navItems = computed(() =>
   [
     { id: 'account' as const, label: 'account', icon: UserIcon, needsProfile: false },
     { id: 'profile' as const, label: 'profile', icon: BriefcaseIcon, needsProfile: true },
     { id: 'privacy' as const, label: 'privacy', icon: ShieldIcon, needsProfile: true },
+    { id: 'ai-depth' as const, label: 'ai-depth', icon: SparklesIcon, needsProfile: true },
     { id: 'danger' as const, label: 'delete', icon: Trash2Icon, needsProfile: false }
   ].filter((item) => !item.needsProfile || profile.value !== null)
 );
@@ -273,7 +343,7 @@ const navClass = (id: SectionId): string => {
     : 'bg-primary-600 text-white shadow-md';
 };
 
-const SECTION_IDS: readonly string[] = ['account', 'profile', 'privacy', 'danger'];
+const SECTION_IDS: readonly string[] = ['account', 'profile', 'privacy', 'ai-depth', 'danger'];
 // The menu links are plain #anchors, which the router doesn't track, so follow the browser's
 // own hashchange: it fires for a click and for Back and Forward alike
 const syncSection = (): void => {
@@ -361,6 +431,41 @@ const toggleConsent = async (event: Event): Promise<void> => {
     showToast(t('account.consumer.settings.privacy.title'), errorMessage(caught), 'error');
   } finally {
     consentBusy.value = false;
+  }
+};
+
+// the default AI depth (spend-credits): "Ask me each time" first, then the three depths
+const depthOptions = computed(() => [
+  {
+    value: null,
+    label: t('account.consumer.settings.ai-depth.ask-label'),
+    description: t('account.consumer.settings.ai-depth.ask-description')
+  },
+  ...AI_DEPTHS.map((depth) => ({
+    value: depth,
+    label: t(`account.depths.${depth}.label`),
+    description: t(`account.depths.${depth}.description`)
+  }))
+]);
+
+// saved as soon as it changes; a failed save puts the old choice back
+const saveDefaultDepth = async (value: AiDepth | null): Promise<void> => {
+  if (depthBusy.value || !profile.value) {
+    return;
+  }
+  depthBusy.value = true;
+  try {
+    await updateProfile({ defaultAiDepth: value });
+    showToast(
+      t('account.consumer.settings.ai-depth.title'),
+      t('account.consumer.settings.ai-depth.saved'),
+      'success'
+    );
+  } catch (caught) {
+    depthChoice.value = profile.value?.defaultAiDepth ?? null;
+    showToast(t('account.consumer.settings.ai-depth.title'), errorMessage(caught), 'error');
+  } finally {
+    depthBusy.value = false;
   }
 };
 

@@ -73,7 +73,10 @@
       <!-- the gauge beside the bundles from 900px, stacked below it -->
       <div class="grid gap-6 min-[900px]:grid-cols-3">
         <AccountCreditsFuelGaugeCard :gauge="gauge" />
-        <AccountCreditsBuyBundlesCard class="min-[900px]:col-span-2" :can-buy="emailVerified" />
+        <AccountCreditsBuyBundlesCard
+          class="min-[900px]:col-span-2"
+          :can-buy="emailVerified"
+          :return-to="returnTo" />
       </div>
       <AccountCreditsWhatCreditsAreForCard />
       <AccountCreditsHistoryCard :entries="entries" />
@@ -84,8 +87,11 @@
 <script setup lang="ts">
 import { ArrowLeftIcon, CheckIcon, LoaderIcon } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
+import { safeConsumerReturnPath } from '~~/shared/utils/credits';
 
-// The credits page (openspec credits, design §3, §6). UK only, like every account page.
+// The credits page (openspec credits, design §3, §6). UK only, like every account page. With
+// `?returnTo=` (spend-credits), a purchase sends the user back to the page they topped up from
+// once the credits are in; only one of our own `/account/…` paths is ever followed.
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.credits.meta.title'), robots: 'noindex, nofollow' });
@@ -121,6 +127,7 @@ const POLL_ATTEMPTS = 15;
 type CheckoutState = 'adding' | 'added' | 'slow' | 'cancelled' | null;
 const checkout = ref<CheckoutState>(null);
 const addedCredits = ref(0);
+const returnTo = computed(() => safeConsumerReturnPath(route.query.returnTo));
 const sessionId = computed(() => {
   const value = route.query.session_id;
   return typeof value === 'string' && /^cs_[A-Za-z0-9_]+$/.test(value) ? value : null;
@@ -151,7 +158,12 @@ const poll = async (): Promise<void> => {
   if (!active) {
     return;
   }
-  if (fulfilled) {
+  if (fulfilled && returnTo.value) {
+    const back = returnTo.value;
+    await navigateTo(`${back}${back.includes('?') ? '&' : '?'}toppedUp=${fulfilled.credits}`, {
+      replace: true
+    });
+  } else if (fulfilled) {
     addedCredits.value = fulfilled.credits;
     checkout.value = 'added';
   } else if (attempts >= POLL_ATTEMPTS) {

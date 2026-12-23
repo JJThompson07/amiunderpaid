@@ -33,8 +33,15 @@ export type ConsumerCreditsApi = {
   loading: Ref<boolean>;
   /** `true` is short for `{ force: true }`. */
   loadCredits: (options?: boolean | LoadCreditsOptions) => Promise<ConsumerCreditsResponse>;
-  /** Starts a checkout and leaves for it. */
-  startCheckout: (bundleId: CreditBundleId, consentAccepted: boolean) => Promise<void>;
+  /**
+   * Starts a checkout and leaves for it. `returnTo`: the `/account/…` page to come back to once
+   * the credits are in (spend-credits); the server checks it.
+   */
+  startCheckout: (
+    bundleId: CreditBundleId,
+    consentAccepted: boolean,
+    returnTo?: string | null
+  ) => Promise<void>;
   clearCredits: () => void;
   errorMessage: (error: unknown) => string;
 };
@@ -142,7 +149,8 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
 
   const startCheckout = async (
     bundleId: CreditBundleId,
-    consentAccepted: boolean
+    consentAccepted: boolean,
+    returnTo: string | null = null
   ): Promise<void> => {
     const current = await signedInUser();
     const idToken = await freshIdToken(current);
@@ -150,7 +158,7 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     const result: unknown = await $fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${idToken}` },
-      body: { bundleId, consentAccepted }
+      body: { bundleId, consentAccepted, ...(returnTo ? { returnTo } : {}) }
     });
     await navigateTo((result as { url: string }).url, { external: true });
   };

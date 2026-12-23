@@ -43,40 +43,40 @@
 
 ## 3. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6, `openspec/specs/privacy-disclosures`)
 
-- [ ] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (verbatim `spending.html` wording unmarked; any new copy marked `[JOSH_WORDING: ...]`):
+- [x] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (verbatim `spending.html` wording unmarked; any new copy marked `[JOSH_WORDING: ...]`):
   - Replace pre-5b `account.cv.read.used` `"coming soon"` wording with paid CV read strings (`panel-title-reread`: `"Read it again with AI?"`, `panel-intro-paid`: `"We pull out your roles, skills and qualifications. A read costs credits, by depth. If it doesn't work, nothing is taken."`, `your-default`: `"Your default"`, `make-default`: `"Make this my default"`, `submit-paid`: `"Read with AI · {cost} credit | Read with AI · {cost} credits"`, `have-balance`: `"You have {count} credit | You have {count} credits"`, `need-more`: `"You need {need} credit, you have {have}. | You need {need} credits, you have {have}."`, `top-up`: `"Top up"`, `topped-up`: `"{count} credits added. You can read your CV now."`, `failed-no-charge`: `"We couldn't read your CV just now. No credits were taken."`, plus `[JOSH_WORDING: ...]` loading/balance-unavailable messages).
   - Add `account.cv.errors.insufficient-credits` (`[JOSH_WORDING: You don't have enough credits for that depth. Top up to continue.]`).
   - Add `account.consumer.settings.nav.ai-depth` (`"AI depth"`) and `account.consumer.settings.ai-depth.*` (`title`: `"AI depth"`, `intro`: `"The depth we pick for you on every AI step. You can still change it each time, and you always see the price first."`, `ask-label`: `"Ask me each time"`, `ask-description`: `"Nothing picked for you"`, `footer`: `"Prices differ by tool: see {link}."`, `footer-link`: `"what credits are for"`, plus `[JOSH_WORDING: ...]` saved toast).
   - Add `account.credits.history.spend` (`"CV read · {depth}"`) and `account.credits.history.spend-other` (`[JOSH_WORDING: "{tool} · {depth}"]`).
-- [ ] 3.2 Update `i18n/locales/en-GB/privacy-policy.json` and `i18n/locales/en-US/privacy-policy.json` (`consumers.body.8`, marked `[JOSH_WORDING: ...]`, gated behind `consumerAccountsEnabled` in `app/pages/privacy-policy.vue`) to disclose credit spends in `credit_ledger` (what was paid for, depth, saved CV/item, date) and stored `defaultAiDepth` (deleted with the account).
-- [ ] 3.3 Run `pnpm lint:i18n` and verify zero missing or mismatched keys between `en-GB` and `en-US`, and confirm no `[JOSH_WORDING]` leaks when `consumerAccountsEnabled` is `false`.
+- [x] 3.2 Update `i18n/locales/en-GB/privacy-policy.json` and `i18n/locales/en-US/privacy-policy.json` (`consumers.body.8`, marked `[JOSH_WORDING: ...]`, gated behind `consumerAccountsEnabled` in `app/pages/privacy-policy.vue`) to disclose credit spends in `credit_ledger` (what was paid for, depth, saved CV/item, date) and stored `defaultAiDepth` (deleted with the account).
+- [x] 3.3 Run `pnpm lint:i18n` and verify zero missing or mismatched keys between `en-GB` and `en-US`, and confirm no `[JOSH_WORDING]` leaks when `consumerAccountsEnabled` is `false`.
 
 ## 4. Client Composables, Helpers & Components (`CODE_STANDARDS.md` §3–§5, §8)
 
-- [ ] 4.1 Update `app/helpers/cvErrorMessage.ts` (`402` status mapping) and `app/composables/useCvUpload.ts` (`readCv` updating `profile.defaultAiDepth` when `makeDefault` succeeds and calling `useConsumerCredits().loadCredits(true)` when a paid read completes or fails with `insufficient-credits`); update `app/composables/tests/useCvUpload.spec.ts` (`>= 80%` coverage on all 4 metrics).
-- [ ] 4.2 Update `app/composables/useConsumerCredits.ts` so `startCheckout(bundleId, consentAccepted, returnTo?)` accepts and sends optional `returnTo`, and update `app/composables/tests/useConsumerCredits.spec.ts` (`>= 80%` coverage on all 4 metrics).
-- [ ] 4.3 Update `app/components/Account/CvReadPanel.vue` (matching `spending.html` with `min-w-0` responsive layout):
+- [x] 4.1 Update `app/helpers/cvErrorMessage.ts` (`402` status mapping) and `app/composables/useCvUpload.ts` (`readCv` updating `profile.defaultAiDepth` when `makeDefault` succeeds and calling `useConsumerCredits().loadCredits(true)` when a paid read completes or fails with `insufficient-credits`); update `app/composables/tests/useCvUpload.spec.ts` (`>= 80%` coverage on all 4 metrics).
+- [x] 4.2 Update `app/composables/useConsumerCredits.ts` so `startCheckout(bundleId, consentAccepted, returnTo?)` accepts and sends optional `returnTo`, and update `app/composables/tests/useConsumerCredits.spec.ts` (`>= 80%` coverage on all 4 metrics).
+- [x] 4.3 Update `app/components/Account/CvReadPanel.vue` (matching `spending.html` with `min-w-0` responsive layout):
   - Show prices (`1 credit` / `2 credits` / `3 credits`) per depth only when `freeReadUsed` is true.
   - Pre-select `defaultDepth` when set and show `"Your default"` tag beside it; show `"Make this my default"` checkbox whenever a depth is picked that differs from `defaultDepth`.
   - Allow selecting unaffordable depths to inspect their price while disabling submit and showing `"You need X credits, you have Y."` + `"Top up"` linking to `/account/credits?returnTo=...#buy`, the return path carrying the picked depth (`&depth=deepest`) so it is still picked on return (ahead of the default).
   - Show `"Read with AI · N credits"` + `"You have M credits"` on paid reads, `"Read my CV"` on free reads, `toppedUp` banner (`"100 credits added. You can read your CV now."`), and failed-read banner (`"We couldn't read your CV just now. No credits were taken."` + `"Try again"`).
   - Create `app/components/Account/tests/CvReadPanel.spec.ts` using `@vue/test-utils` (`CODE_STANDARDS.md` §8) testing free vs paid mode, default depth pre-selection & tickbox visibility, unaffordable depth disabling & Top up link, failed state, and `toppedUp` notice.
-- [ ] 4.4 Update `app/components/Account/CvUpload.vue` and `app/components/Account/SavedCvDetail.vue`:
+- [x] 4.4 Update `app/components/Account/CvUpload.vue` and `app/components/Account/SavedCvDetail.vue`:
   - Pass `creditsBalance`, `defaultDepth`, `alreadyRead`, `toppedUp`, and `returnTo` (`/account/cvs?cv={id}`) to `AccountCvReadPanel`.
   - In `SavedCvDetail.vue`, render `AccountCvReadPanel` below `AccountCvReadResult` when `cv.read !== null` as well as when `cv.read === null`, so already-read CVs can be re-read with credits.
-- [ ] 4.5 Update `app/components/Account/Credits/HistoryCard.vue` (render `'spend'` entries with `SparklesIcon`, `"CV read · {depth}"`, date + truncated `targetName`, `"−N"`) and `app/components/Account/Credits/WhatCreditsAreForCard.vue` (add `#tools` anchor with `scroll-mt-28` for settings link).
+- [x] 4.5 Update `app/components/Account/Credits/HistoryCard.vue` (render `'spend'` entries with `SparklesIcon`, `"CV read · {depth}"`, date + truncated `targetName`, `"−N"`) and `app/components/Account/Credits/WhatCreditsAreForCard.vue` (add `#tools` anchor with `scroll-mt-28` for settings link).
 
 ## 5. Pages, Settings & Analytics Verification (`CODE_STANDARDS.md` §2, §5, §6, §9.8)
 
-- [ ] 5.1 Update `app/pages/account/cv.vue` and `app/pages/account/cvs.vue`:
+- [x] 5.1 Update `app/pages/account/cv.vue` and `app/pages/account/cvs.vue`:
   - Load `useConsumerCredits().loadCredits()` on mount (so balance is ready for paid reads) and pass `creditsBalance`, `defaultDepth: profile?.defaultAiDepth ?? null`, `toppedUp` (from positive integer `route.query.toppedUp` on `/account/cvs`), the returned depth (valid `route.query.depth`), and `makeDefault` through `readCv`.
   - On `/account/cvs`, once `toppedUp` / `depth` are read, remove them from the address with `router.replace` (keeping `cv`), so a refresh doesn't show the banner again.
-- [ ] 5.2 Update `app/pages/account/credits.vue` and `app/components/Account/Credits/BuyBundlesCard.vue`:
+- [x] 5.2 Update `app/pages/account/credits.vue` and `app/components/Account/Credits/BuyBundlesCard.vue`:
   - Read `safeConsumerReturnPath(route.query.returnTo)`, pass it to `startCheckout`, and once webhook polling confirms `checkoutFulfilled`, navigate back to `returnTo` with `toppedUp={credits}` merged into the query string.
-- [ ] 5.3 Update `app/pages/account/settings.vue`:
+- [x] 5.3 Update `app/pages/account/settings.vue`:
   - Add `"AI depth"` nav link (`ai-depth`) and section (`Ask me each time` / `Base` / `Deeper` / `Deepest`), saving immediately via `updateProfile({ defaultAiDepth })`, reverting selection on failure, and linking `"what credits are for"` to `/account/credits#tools`.
-- [ ] 5.4 Update `app/pages/admin/consumer-credits.vue` so `'spend'` ledger entries display `"CV read · {depth} · {targetName}"` and `actorType === 'user'` displays `"User"`.
-- [ ] 5.5 Verify analytics compliance (`CODE_STANDARDS.md` §9.8): confirm no tracking executes before consent and no analytics hit or `page_location` carries salary, payment amounts, `returnTo`, `toppedUp`, or `session_id` query parameters.
+- [x] 5.4 Update `app/pages/admin/consumer-credits.vue` so `'spend'` ledger entries display `"CV read · {depth} · {targetName}"` and `actorType === 'user'` displays `"User"`.
+- [x] 5.5 Verify analytics compliance (`CODE_STANDARDS.md` §9.8): confirm no tracking executes before consent and no analytics hit or `page_location` carries salary, payment amounts, `returnTo`, `toppedUp`, or `session_id` query parameters.
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 

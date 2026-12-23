@@ -87,7 +87,10 @@ import { bundleSavingPercent, CREDIT_BUNDLES } from '~~/shared/utils/credits';
 import type { CreditBundleId } from '~~/shared/utils/credits';
 import { formatPounds } from '~/helpers/utility';
 
-defineProps<{ canBuy: boolean }>();
+// `returnTo`: the page to come back to after paying (spend-credits), checked again by the server
+const props = withDefaults(defineProps<{ canBuy: boolean; returnTo?: string | null }>(), {
+  returnTo: null
+});
 
 const { errorMessage, startCheckout } = useConsumerCredits();
 const consent = ref(false);
@@ -102,7 +105,7 @@ const buy = async (bundleId: CreditBundleId): Promise<void> => {
   busy.value = bundleId;
   try {
     // leaves for the hosted checkout; the page is gone once it resolves
-    await startCheckout(bundleId, consent.value);
+    await startCheckout(bundleId, consent.value, props.returnTo);
   } catch (caught) {
     error.value = errorMessage(caught);
     busy.value = null;

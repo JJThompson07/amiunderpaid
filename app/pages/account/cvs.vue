@@ -179,22 +179,26 @@ import {
 } from 'lucide-vue-next';
 import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import { formatShortDate } from '~/helpers/utility';
+import { isAiDepth } from '~~/shared/utils/cvRead';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { CV_MAX_SAVED, normalizeSavedCvName } from '~~/shared/utils/cvUpload';
 import type { SavedCv } from '~~/shared/utils/cvUpload';
 
 // /account/cvs (openspec saved-cvs): the user's saved CVs, UK only, behind the consumer switch. A
 // list beside a sticky viewer from 900px; below that, each CV opens in place. `?cv=<id>` opens one
-// straight away (the links on /account).
+// straight away (the links on /account). Back from a top-up (spend-credits), `&toppedUp=<credits>`
+// and `&depth=` say so on that CV's read panel, then leave the address.
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.cv.list.meta.title'), robots: 'noindex, nofollow' });
 const route = useRoute();
+const router = useRouter();
 
 const { errorMessage: accountError, loadProfile, profile, user } = useConsumerAccount();
 const { cvs, deleteCv, errorMessage, inUseCv, isAtLimit, loadCvs, renameCv, setInUseCv } =
   useSavedCvs();
 const { readCv } = useCvUpload();
+const { balance: creditsBalance, loadCredits } = useConsumerCredits();
 
 const loading = ref(true);
 const loadError = ref('');
@@ -208,6 +212,8 @@ const renamingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
 const readFailedId = ref<string | null>(null);
 const usedHere = ref(false);
+// back from a top-up: which CV, the credits added and the depth that was picked
+const returned = ref<{ cvId: string; toppedUp: number | null; depth: AiDepth | null } | null>(null);
 
 const selectedCv = computed(() => cvs.value.find((cv) => cv.id === selectedId.value) ?? null);
 const freeReadUsed = computed(() => usedHere.value || !!profile.value?.freeCvReadUsedAt);
@@ -294,20 +300,22 @@ const deleteConfirm = (cv: SavedCv): Promise<void> =>
     notice.value = t('account.cv.list.deleted');
   });
 
-const read = (cv: SavedCv, depth: AiDepth): Promise<void> =>
+const read = (cv: SavedCv, depth: AiDepth, makeDefault: boolean): Promise<void> =>
   run(async () => {
+    returned.value = null;
     try {
-      await readCv({ cvId: cv.id, depth });
-      usedHere.value = true;
+      await readCv({ cvId: cv.id, depth, ...(makeDefault ? { makeDefault } : {}) });
       readFailedId.value = null;
-      if (profile.value) {
+      if (!freeReadUsed.value && profile.value) {
         profile.value.freeCvReadUsedAt = new Date().toISOString();
       }
+      usedHere.value = true;
     } catch (caught) {
-      // used in another tab meanwhile: show the used notice rather than a retry
-      if (cvErrorReason(caught) === 'free-read-already-used') {
+      const reason = cvErrorReason(caught);
+      // used in another tab meanwhile: the panel turns into a paid read rather than a retry
+      if (reason === 'free-read-already-used') {
         usedHere.value = true;
-      } else {
+      } else if (reason !== 'insufficient-credits') {
         readFailedId.value = cv.id;
       }
       throw caught;
@@ -325,6 +333,10 @@ type DetailProps = {
   emailVerified: boolean;
   readFailed: boolean;
   displayName: string;
+  creditsBalance: number | null;
+  defaultDepth: AiDepth | null;
+  initialDepth: AiDepth | null;
+  toppedUp: number | null;
 };
 
 const detailProps = (cv: SavedCv): DetailProps => ({
@@ -337,7 +349,11 @@ const detailProps = (cv: SavedCv): DetailProps => ({
   freeReadUsed: freeReadUsed.value,
   emailVerified: emailVerified.value,
   readFailed: readFailedId.value === cv.id,
-  displayName: profile.value?.displayName ?? ''
+  displayName: profile.value?.displayName ?? '',
+  creditsBalance: creditsBalance.value,
+  defaultDepth: profile.value?.defaultAiDepth ?? null,
+  initialDepth: returned.value?.cvId === cv.id ? returned.value.depth : null,
+  toppedUp: returned.value?.cvId === cv.id ? returned.value.toppedUp : null
 });
 
 // one handler per SavedCvDetail event, so a misnamed event or a wrong argument fails typecheck
@@ -349,7 +365,7 @@ type DetailHandlers = {
   deleteStart: () => void;
   deleteCancel: () => void;
   deleteConfirm: () => Promise<void>;
-  read: (depth: AiDepth) => Promise<void>;
+  read: (depth: AiDepth, makeDefault: boolean) => Promise<void>;
 };
 
 const detailHandlers = (cv: SavedCv): DetailHandlers => ({
@@ -372,10 +388,29 @@ const detailHandlers = (cv: SavedCv): DetailHandlers => ({
     deletingId.value = null;
   },
   deleteConfirm: (): Promise<void> => deleteConfirm(cv),
-  read: (depth: AiDepth): Promise<void> => read(cv, depth)
+  read: (depth: AiDepth, makeDefault: boolean): Promise<void> => read(cv, depth, makeDefault)
 });
 
+/** Read `toppedUp` and `depth` once, then take them out of the address so a refresh says nothing. */
+const takeReturn = (cvId: string | null): void => {
+  const { toppedUp, depth, ...rest } = route.query;
+  if (toppedUp === undefined && depth === undefined) {
+    return;
+  }
+  const credits = typeof toppedUp === 'string' && /^\d{1,6}$/.test(toppedUp) ? Number(toppedUp) : 0;
+  if (cvId) {
+    returned.value = {
+      cvId,
+      toppedUp: credits > 0 ? credits : null,
+      depth: isAiDepth(depth) ? depth : null
+    };
+  }
+  router.replace({ query: rest }).catch(() => undefined);
+};
+
 onMounted(async () => {
+  // paid reads are priced from the balance; the server checks it again anyway
+  loadCredits().catch(() => undefined);
   try {
     const [loaded] = await Promise.all([loadProfile(), loadCvs(true)]);
     if (loaded.displayName === null) {
@@ -387,6 +422,7 @@ onMounted(async () => {
     selectedId.value = askedCv?.id ?? inUseCv.value?.id ?? cvs.value[0]?.id ?? null;
     // a CV asked for by link opens in place on mobile too
     openId.value = askedCv?.id ?? null;
+    takeReturn(askedCv?.id ?? null);
   } catch (caught) {
     loadError.value = accountError(caught);
   } finally {

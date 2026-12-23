@@ -176,6 +176,16 @@ describe('useConsumerCredits', () => {
     expect(navigateTo).toHaveBeenCalledWith('https://checkout.example/cs_1', { external: true });
   });
 
+  it('sends the page to come back to, when there is one', async () => {
+    fetchMock.mockResolvedValueOnce({ url: 'https://checkout.example/cs_1' });
+    await useConsumerCredits().startCheckout('bundle_30', true, '/account/cvs?cv=cv1');
+    expect(fetchMock.mock.calls[0]![1].body).toEqual({
+      bundleId: 'bundle_30',
+      consentAccepted: true,
+      returnTo: '/account/cvs?cv=cv1'
+    });
+  });
+
   it('clears the balance', async () => {
     fetchMock.mockResolvedValue(CREDITS);
     const credits = useConsumerCredits();

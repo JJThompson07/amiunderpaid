@@ -4,7 +4,7 @@
 // useSavedCvs), and a read's result is kept with the CV it read. Reactive user state comes from
 // useCurrentUser() (CODE_STANDARDS §3); useFirebaseAuth() is only used to wait for it.
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
-import { cvErrorKey } from '~/helpers/cvErrorMessage';
+import { cvErrorKey, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import type { CvReadRequest, CvReadResponse } from '~~/shared/utils/cvRead';
 import { validateCvFileClient } from '~~/shared/utils/cvUpload';
@@ -17,7 +17,10 @@ import type {
 export type CvUploadApi = {
   uploadCv: (file: File) => Promise<CvUploadPreview>;
   confirmCv: (request: CvConfirmRequest) => Promise<CvConfirmResponse>;
-  /** The AI read of a saved CV. Its result is kept on that CV in useSavedCvs too. */
+  /**
+   * The AI read of a saved CV. Its result is kept on that CV in useSavedCvs too; a paid read
+   * refreshes the credits, and "Make this my default" updates the profile's default depth.
+   */
   readCv: (request: CvReadRequest) => Promise<CvReadResponse>;
   errorMessage: (error: unknown) => string;
 };
@@ -27,6 +30,13 @@ export const useCvUpload = (): CvUploadApi => {
   const user = useCurrentUser();
   const { t } = useI18n();
   const { applyReadResult } = useSavedCvs();
+  const { profile } = useConsumerAccount();
+  const { loadCredits } = useConsumerCredits();
+  // the header pill, the panel and History follow the balance (spend-credits); a failed refresh
+  // leaves the old figure, and the server checks the balance itself anyway
+  const refreshCredits = (): void => {
+    loadCredits(true).catch(() => undefined);
+  };
 
   const token = async (): Promise<string> => {
     await auth?.authStateReady();
@@ -59,12 +69,27 @@ export const useCvUpload = (): CvUploadApi => {
     });
 
   const readCv = async (request: CvReadRequest): Promise<CvReadResponse> => {
-    const read = await $fetch<CvReadResponse>('/api/account/cv/read', {
-      method: 'POST',
-      body: request,
-      headers: { Authorization: `Bearer ${await token()}` }
-    });
+    let read: CvReadResponse;
+    try {
+      read = await $fetch<CvReadResponse>('/api/account/cv/read', {
+        method: 'POST',
+        body: request,
+        headers: { Authorization: `Bearer ${await token()}` }
+      });
+    } catch (error) {
+      // short of credits: show the real balance so the panel offers Top up
+      if (cvErrorReason(error) === 'insufficient-credits') {
+        refreshCredits();
+      }
+      throw error;
+    }
     applyReadResult(read);
+    if (request.makeDefault && profile.value) {
+      profile.value.defaultAiDepth = request.depth;
+    }
+    if (read.creditsBalance !== undefined) {
+      refreshCredits();
+    }
     return read;
   };
 
