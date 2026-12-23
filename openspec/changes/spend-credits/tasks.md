@@ -91,10 +91,10 @@
   - Not-enough credits & Top up round-trip: selecting Deepest with `1` credit disables button and shows `"You need 3 credits, you have 1."` + `"Top up"`, completing mocked checkout returns to `/account/cvs?cv=...&toppedUp=100` showing `"100 credits added. You can read your CV now."` ready to press Read.
   - Failed paid read (`503`): shows `"We couldn't read your CV just now. No credits were taken."`, button becomes `"Try again"`, balance & history unchanged.
   - Switch-off (`consumerAccountsEnabled: false`) & signed-out behaviour remain gated across `/account/cv`, `/account/cvs`, `/account/credits`, and `/account/settings`.
-- [ ] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
+- [x] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
 
 ## 7. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
-- [ ] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
 - [ ] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` + re-review until `[APPROVE AND MERGE]` with zero critical issues or improvements open.
 - [ ] 7.3 Archive `spend-credits` and sync specs (`pnpm dlx @fission-ai/openspec archive spend-credits --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/spend-credits`, and open one PR into `main` (carrying the `docs/5b-decisions` commit) with the `AGENTS.md` §5 Verification section.
