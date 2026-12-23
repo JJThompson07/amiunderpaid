@@ -67,12 +67,12 @@ The privacy policy MUST list, in every supported locale, each choice the site re
 
 ### Requirement: Consumer accounts, deletion and optional pay-data consent disclosures
 
-While `consumerAccountsEnabled` is on, `/privacy-policy` MUST include consumer disclosures in every locale covering stored profile data, dated salary history entries (amount, date, source such as onboarding/settings/nudge/confirmation/backfill, and current role at the time, plus nudge dismissal state), pay-data consent, account deletion (`salary_history`, `saved_cvs`, `cv_versions`, `credit_ledger`, and scores), CV stripping (`[Link]`) + Anthropic reading, career profile versions (`cv_versions`, up to 10 versions, Base-depth scoring reads without personal or employer names on both uploaded and manual routes, plus stored scores/answers), and the credits system (credit balance, `credit_ledger` entries with Stripe payment/refund references, Resend receipt emails, non-refundable deletion of remaining credits with Stripe retaining payment records, and the keyed-HMAC once-per-email record `consumer_email_claims` retained after account deletion without storing the email address). Use `[JOSH_WORDING: ...]` until approved.
+While `consumerAccountsEnabled` is on, `/privacy-policy` MUST include consumer disclosures in every locale covering stored profile data (including any saved default AI depth), dated salary history entries (amount, date, source such as onboarding/settings/nudge/confirmation/backfill, and current role at the time, plus nudge dismissal state), pay-data consent, account deletion (`salary_history`, `saved_cvs`, `cv_versions`, `credit_ledger`, `defaultAiDepth`, and scores), CV stripping (`[Link]`) + Anthropic reading, career profile versions (`cv_versions`, up to 10 versions, Base-depth scoring reads without personal or employer names on both uploaded and manual routes, plus stored scores/answers), and the credits system (credit balance, `credit_ledger` entries including welcome credits, bundle purchases with Stripe payment/refund references, spends with what was paid for, depth, saved CV/item, and date, refunds, and goodwill grants, Resend receipt emails, non-refundable deletion of remaining credits with Stripe retaining payment records, and the keyed-HMAC once-per-email record `consumer_email_claims` retained after account deletion without storing the email address). Use `[JOSH_WORDING: ...]` until approved.
 
 #### Scenario: Visitor reads consumer account and deletion disclosures
 
 - **WHEN** a visitor opens `/privacy-policy` with `consumerAccountsEnabled` `true`
-- **THEN** the consumer accounts section explains stored profile data, dated salary history entries (including pre-existing account backfill and salary reminder dismissals), optional pay-data consent for future anonymised benchmarks, credit purchases/ledger/receipts, the keyed-HMAC once-per-email record kept after deletion, and account deletion permanently removing profile data, salary history, saved CVs, confirmed career profile versions, and remaining credits
+- **THEN** the consumer accounts section explains stored profile data (including default AI depth), dated salary history entries (including pre-existing account backfill and salary reminder dismissals), optional pay-data consent for future anonymised benchmarks, credit purchases/spends/ledger/receipts, the keyed-HMAC once-per-email record kept after deletion, and account deletion permanently removing profile data, salary history, saved CVs, confirmed career profile versions, and remaining credits
 
 #### Scenario: Visitor reads CV upload privacy disclosure while switch is on
 
@@ -83,7 +83,7 @@ While `consumerAccountsEnabled` is on, `/privacy-policy` MUST include consumer d
 #### Scenario: Switch off hides the consumer passages
 
 - **WHEN** `consumerAccountsEnabled` is `false` and a visitor opens `/privacy-policy`
-- **THEN** no consumer account, salary history, credits, once-per-email hash record, saved CV, CV reading, confirmed career profile, or Anthropic processor entry or `[JOSH_WORDING]` placeholder renders
+- **THEN** no consumer account, salary history, credits, default AI depth, once-per-email hash record, saved CV, CV reading, confirmed career profile, or Anthropic processor entry or `[JOSH_WORDING]` placeholder renders
 
 #### Scenario: Visitor reads confirmed career profile privacy disclosure while switch is on
 

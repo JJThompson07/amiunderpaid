@@ -8,7 +8,7 @@ Defines the UK consumer profile fields, SOC role and UK geography normalisation,
 
 ### Requirement: Consumer profile fields with SOC and UK location normalisation
 
-A signed-in UK consumer SHALL be able to store and update their profile in `consumer_accounts/{uid}` (added by `consumer-auth`) with `country` fixed to `'uk'` at launch, annual GBP `salary` (positive finite amount up to 10,000,000), their free-text `jobTitle` (trimmed, inner whitespace runs collapsed, 2–100 characters, containing at least one letter or digit, free of control characters, and never used as a lookup key or document ID), a server-verified UK SOC 2020 `socCode` and `matchedRole` (resolved from `uk_job_groups/{socCode}.group_name` and never accepted directly from the client), and a UK `location` and `locationGss` (resolved via the server's UK geography lookup without storing raw postcodes or street addresses). All profile updates MUST validate the caller's Firebase ID token, reject invalid inputs (including invalid `jobTitle`, malformed/unrecognised `socCode`, or unrecognised `location`) with HTTP 400, enforce per-IP rate limits, and remain gated by `consumerAccountsEnabled` (added by `consumer-auth`). Reading a legacy document that has `socCode` and `jobTitle` without a stored `matchedRole` field MUST fall back to `jobTitle` for `matchedRole` on read without modifying Firestore.
+A signed-in UK consumer SHALL be able to store and update their profile in `consumer_accounts/{uid}` (added by `consumer-auth`) with `country` fixed to `'uk'` at launch, annual GBP `salary` (positive finite amount up to 10,000,000), their free-text `jobTitle` (trimmed, inner whitespace runs collapsed, 2–100 characters, containing at least one letter or digit, free of control characters, and never used as a lookup key or document ID), a server-verified UK SOC 2020 `socCode` and `matchedRole` (resolved from `uk_job_groups/{socCode}.group_name` and never accepted directly from the client), a UK `location` and `locationGss` (resolved via the server's UK geography lookup without storing raw postcodes or street addresses), and an optional `defaultAiDepth` (`'base' | 'deeper' | 'deepest' | null`, defaulting to `null` until chosen). All profile updates MUST validate the caller's Firebase ID token, reject invalid inputs (including invalid `jobTitle`, malformed/unrecognised `socCode`, unrecognised `location`, or invalid `defaultAiDepth`) with HTTP 400, enforce per-IP rate limits, and remain gated by `consumerAccountsEnabled` (added by `consumer-auth`). Reading a legacy document that has `socCode` and `jobTitle` without a stored `matchedRole` field MUST fall back to `jobTitle` for `matchedRole` on read without modifying Firestore.
 
 #### Scenario: Consumer completes profile with SOC role, UK location and annual salary
 
@@ -17,7 +17,7 @@ A signed-in UK consumer SHALL be able to store and update their profile in `cons
 
 #### Scenario: Invalid salary, SOC code or unrecognised location is rejected
 
-- **WHEN** a signed-in consumer submits an empty, single-character, over-100-character, punctuation-only, or control-character `jobTitle`, a non-positive salary, a salary exceeding 10,000,000, an unrecognised SOC code, an unknown field such as `matchedRole`, or a non-UK/unrecognised location (`Atlantis`)
+- **WHEN** a signed-in consumer submits an empty, single-character, over-100-character, punctuation-only, or control-character `jobTitle`, a non-positive salary, a salary exceeding 10,000,000, an unrecognised SOC code, an unknown field such as `matchedRole`, an invalid `defaultAiDepth` (`"max"`), or a non-UK/unrecognised location (`Atlantis`)
 - **THEN** `PATCH /api/account` responds with HTTP 400 and does not modify `consumer_accounts/{uid}`
 
 #### Scenario: Country cannot be switched away from UK at launch
@@ -29,6 +29,11 @@ A signed-in UK consumer SHALL be able to store and update their profile in `cons
 
 - **WHEN** `GET /api/account` reads a stored document with `socCode: '2134'`, `jobTitle: 'Programmers and software development professionals'`, and no `matchedRole` field
 - **THEN** the returned profile exposes `jobTitle: 'Programmers and software development professionals'` and `matchedRole: 'Programmers and software development professionals'` without writing to Firestore
+
+#### Scenario: Consumer updates or clears defaultAiDepth via PATCH /api/account
+
+- **WHEN** a signed-in consumer sends `{ defaultAiDepth: 'deeper' }` and later sends `{ defaultAiDepth: null }` via `PATCH /api/account`
+- **THEN** `consumer_accounts/{uid}.defaultAiDepth` updates to `'deeper'` and then back to `null` (`"Ask me each time"`)
 
 ### Requirement: Optional pay-data consent tickbox
 
@@ -51,7 +56,7 @@ Wherever pay details are saved without a CV upload (`/account` onboarding and `/
 
 ### Requirement: Profile onboarding on /account and full editing on /account/settings
 
-Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Complete profiles MUST render the dashboard on `/account` (greeting and `"Here's how we see you"` banner, conditional salary update nudge strip, CV score beside `"Your pay"`, `"Quick questions"` when open, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, and the compact `"Your progress"` card linking to `/account/progress`) without any Phase 5+ credits UI or tool cards. Saving salary at onboarding or changing salary in `/account/settings` MUST append a dated entry to `salary_history`.
+Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Complete profiles MUST render the dashboard on `/account` (greeting and `"Here's how we see you"` banner, conditional salary update nudge strip, CV score beside `"Your pay"`, `"Quick questions"` when open, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, and the compact `"Your progress"` card linking to `/account/progress`) without any Phase 5+ credits UI or tool cards. Saving salary at onboarding or changing salary in `/account/settings` MUST append a dated entry to `salary_history`. `/account/settings` MUST also include an `"AI depth"` section allowing the consumer to select `"Ask me each time"` (`null`), `Base`, `Deeper`, or `Deepest` (saving immediately via `PATCH /api/account`, reverting on failure, and linking to `/account/credits` for prices).
 
 #### Scenario: Incomplete consumer lands on /account
 
@@ -82,6 +87,11 @@ Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`m
 
 - **WHEN** a consumer updates their job title, salary, and location in the Profile card and toggles `"Add my anonymised data to help others check their pay."` in the Privacy and data card on `/account/settings`
 - **THEN** each change persists via `PATCH /api/account`, a changed salary records a `'settings'` `salary_history` entry, and a translated confirmation message displays
+
+#### Scenario: Consumer sets and clears default AI depth in settings
+
+- **WHEN** a consumer selects `Deeper` and later selects `"Ask me each time"` in the `"AI depth"` card on `/account/settings`
+- **THEN** each change saves immediately via `PATCH /api/account` (`{ defaultAiDepth: 'deeper' }`, then `{ defaultAiDepth: null }`), shows confirmation, and links to `/account/credits` for prices
 
 #### Scenario: Account home shows Career profile entry for confirmed and unconfirmed users
 
