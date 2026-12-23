@@ -136,11 +136,11 @@
   - Screen 7 (Delete modal warning & deletion removing the report and killing `/r/[id]`);
   - Dashboard `"Your reports"` card, `/account/progress` History entry, `/account/score` report link, and `consumerAccountsEnabled: false` returning `404` on `/account/reports*` and `/r/*`.
   - Done 2026-12-23 in `e2e/reports.spec.ts` (12 tests, Chromium and Firefox) over `e2e/support/reportsMock.ts`. The `consumerAccountsEnabled: false` 404s are covered by unit tests instead (`server/middleware/tests/consumer-account-gate.spec.ts` for `/account/reports*` and `/r/*`, `server/api/reports/tests/public.spec.ts` for the public endpoint): e2e runs one build with the switch on (`nuxt.config.ts`), so it can't reach the off state.
-- [ ] 6.3 Update `e2e/dashboard.spec.ts`, `e2e/dashboard-history.spec.ts`, and `e2e/consumer-profile.spec.ts` if any strict section-order/count assertions need to include `"Your reports"` or `"Name on your PDFs"`.
-- [ ] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
+- [x] 6.3 Update `e2e/dashboard.spec.ts`, `e2e/dashboard-history.spec.ts`, and `e2e/consumer-profile.spec.ts` if any strict section-order/count assertions need to include `"Your reports"` or `"Name on your PDFs"`.
+- [x] 6.4 Run `pnpm test:e2e` and confirm all Chromium, Firefox, consent, and SSR specs pass.
 
 ## 7. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
-- [ ] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
 - [ ] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` + re-review until `[APPROVE AND MERGE]` with zero critical issues or improvements open.
 - [ ] 7.3 Archive `report-framework` (`pnpm dlx @fission-ai/openspec archive report-framework --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/report-framework`, and open one PR into `main` (carrying the four `docs/5c-decisions` commits) with the `AGENTS.md` §5 Verification section.
