@@ -81,7 +81,9 @@ test.describe('the credits page', () => {
         '5 credits',
         '15 credits'
       ]);
-      await expect(page.getByTestId('credits-tool-climb_interview_prep')).toContainText('interview prep');
+      await expect(page.getByTestId('credits-tool-climb_interview_prep')).toContainText(
+        'interview prep'
+      );
       await expect(page.getByTestId('credits-tool-cv_reread')).not.toContainText('Coming soon');
       await expect(page.getByTestId('credits-tools').getByText('Coming soon')).toHaveCount(5);
       await expect(page.getByTestId('credits-depth-note')).toHaveText(

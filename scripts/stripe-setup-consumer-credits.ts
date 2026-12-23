@@ -18,7 +18,7 @@ import * as dotenv from 'dotenv';
 import { pathToFileURL } from 'node:url';
 import Stripe from 'stripe';
 import { CONSUMER_CREDITS_PRODUCT, CREDIT_BUNDLES } from '../shared/utils/credits';
-import { STRIPE_API_VERSION } from '../server/utils/consumer/stripe';
+import { STRIPE_API_VERSION } from '../server/utils/api/billing';
 
 type Log = (line: string) => void;
 

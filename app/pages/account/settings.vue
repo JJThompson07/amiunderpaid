@@ -10,9 +10,7 @@
       {{ $t('account.consumer.settings.title') }}
     </h1>
 
-    <AccountVerifyEmail
-      v-if="user && !user.emailVerified && !verified"
-      @verified="onVerified" />
+    <AccountVerifyEmail v-if="user && !user.emailVerified && !verified" @verified="onVerified" />
 
     <!-- a sticky side menu beside the sections from 900px; a row of chips above them below -->
     <div class="grid items-start gap-6 min-[900px]:grid-cols-4">

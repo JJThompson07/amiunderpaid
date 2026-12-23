@@ -9,8 +9,6 @@ import { STRIPE_API_VERSION } from '../api/billing';
  * imports only (CODE_STANDARDS §8).
  */
 
-export { STRIPE_API_VERSION };
-
 let client: Stripe | null = null;
 
 export const getConsumerStripe = (): Stripe => {
