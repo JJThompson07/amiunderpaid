@@ -24,7 +24,7 @@ import {
 export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
   requireConsumerAccountsEnabled();
   await limitConsumerByIp(event, 'cvRead');
-  const { uid, emailVerified } = await requireConsumer(event);
+  const { uid, emailVerified, email } = await requireConsumer(event);
   if (!emailVerified) {
     throw cvError('email-verification-required');
   }
@@ -39,7 +39,9 @@ export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
   const lock = await acquireCvReadLock(uid);
   try {
     // checked inside the lock, so a read that waited behind another sees that one's marker
-    const profile = await getConsumerAccount(uid);
+    // with the email, a free read used on a deleted account counts (openspec credits): refused
+    // here, before any AI call
+    const profile = await getConsumerAccount(uid, { email });
     if (!profile) {
       throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
     }
@@ -49,7 +51,7 @@ export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
     const { anonymisedText, employerMap } = await getSavedCvForServer(uid, cvId);
     const cv = await readCvWithAi({ anonymisedText, employerMap, depth });
     const readAt = new Date().toISOString();
-    if (!(await claimFreeCvReadAndSaveResult(uid, cvId, { data: cv, depth, readAt }))) {
+    if (!(await claimFreeCvReadAndSaveResult(uid, cvId, { data: cv, depth, readAt }, { email }))) {
       throw cvError('free-read-already-used');
     }
     return { cvId, cv, depth, readAt };

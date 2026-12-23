@@ -284,7 +284,12 @@ const syncSection = (): void => {
 };
 onBeforeUnmount(() => window.removeEventListener('hashchange', syncSection));
 
+// the delete modal warns about remaining credits (openspec credits): read the balance fresh, as it
+// may have changed in another tab. A failure only leaves the warning out.
+const { loadCredits } = useConsumerCredits();
+
 onMounted(async () => {
+  loadCredits(true).catch(() => undefined);
   syncSection();
   window.addEventListener('hashchange', syncSection);
   const hash = route.hash.slice(1);

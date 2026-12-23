@@ -13,7 +13,7 @@ import { normalizeDisplayName } from '../../../shared/utils/consumerAccount';
 export default defineConsumerHandler(async (event) => {
   requireConsumerAccountsEnabled();
   await limitConsumerByIp(event, 'create');
-  const { uid } = await requireConsumer(event);
+  const { uid, email } = await requireConsumer(event);
   const body = ((await readBody(event).catch(() => null)) ?? {}) as { displayName?: unknown };
   let displayName: string | null = null;
   if (body.displayName !== undefined && body.displayName !== null) {
@@ -22,7 +22,7 @@ export default defineConsumerHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: 'Enter a display name.' });
     }
   }
-  const { profile, created } = await createConsumerAccount(uid, { displayName });
+  const { profile, created } = await createConsumerAccount(uid, { displayName, email });
   setResponseStatus(event, created ? 201 : 200);
   return { profile, created };
 });

@@ -32,10 +32,10 @@
             :data-testid="`cv-depth-${option}`" />
           <span>
             <span class="block text-sm font-semibold text-slate-800">
-              {{ $t(`account.cv.read.depths.${option}.label`) }}
+              {{ $t(`account.depths.${option}.label`) }}
             </span>
             <span class="block mt-1 text-xs text-slate-500">
-              {{ $t(`account.cv.read.depths.${option}.description`) }}
+              {{ $t(`account.depths.${option}.description`) }}
             </span>
           </span>
         </label>

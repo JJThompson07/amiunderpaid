@@ -11,6 +11,14 @@ import {
 } from '../../shared/utils/salaryHistory';
 import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
+import {
+  computeCreditGauge,
+  creditBundleById,
+  type CreditLedgerEntry,
+  refundableUntilOf,
+  sortLedgerEntries,
+  toCreditHistoryEntry
+} from '../../shared/utils/credits';
 import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
 
@@ -228,6 +236,55 @@ export type Mocked = Calls & {
   saved: MockSavedCv[];
   versions: MockVersion[];
   salary: SalaryState;
+  credits: CreditLedgerEntry[];
+  /** Whether the email is verified; set it mid-test to verify, as the inbox link would. */
+  verified: boolean;
+};
+
+/** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
+export const ledgerEntry = (
+  id: string,
+  kind: string,
+  amount: number,
+  balanceAfter: number,
+  createdAt: string,
+  extra: Partial<CreditLedgerEntry> = {}
+): CreditLedgerEntry => ({
+  id,
+  kind,
+  amount,
+  balanceAfter,
+  createdAt,
+  actorType: kind === 'purchase' || kind === 'refund' ? 'stripe' : 'system',
+  actorUid: null,
+  reason: null,
+  bundleId: null,
+  pricePence: null,
+  stripeCheckoutSessionId: null,
+  stripePaymentIntentId: null,
+  stripeRefundId: null,
+  refundableUntil: kind === 'purchase' ? refundableUntilOf(createdAt) : null,
+  remainingCredits: kind === 'purchase' ? amount : null,
+  refundedAt: null,
+  refundedPurchaseId: null,
+  ...extra
+});
+
+/** The welcome grant every verified account has by default. */
+export const WELCOME_ENTRY = ledgerEntry('welcome', 'welcome', 10, 10, '2026-12-15T10:00:00.000Z');
+
+/** The session id the mocked checkout "returns" with. */
+export const CHECKOUT_SESSION_ID = 'cs_test_e2e';
+
+type CreditMocks = {
+  /** The ledger to start with, any order; by default the welcome grant (none when unverified). */
+  entries?: CreditLedgerEntry[];
+  /** How many polls with the session id before the webhook has "added" the purchase. */
+  fulfilAfter?: number;
+  /** `POST /api/account/credits/checkout`, to fail it; by default it returns to the page. */
+  checkout?: (route: Route) => Promise<void>;
+  /** `GET /api/account/credits`, to delay or fail it; resolve `false` for the default answer. */
+  read?: (route: Route) => Promise<unknown>;
 };
 type CvMocks = {
   upload?: (route: Route) => Promise<void>;
@@ -255,6 +312,8 @@ type CvMocks = {
   salaryDismissal?: SalaryNudgeDismissal | null;
   /** `GET /api/account/salary-history`, to delay or fail it; by default the stored history. */
   salaryHistory?: (route: Route) => Promise<void>;
+  /** The credits server's state and behaviour (openspec credits). */
+  credits?: CreditMocks;
 };
 
 /** The dashboard pay card's answer for PROFILE: Reading, in the South East. */
@@ -298,7 +357,8 @@ export const mockAll = async (
     pay,
     salaryEntries = [],
     salaryDismissal = null,
-    salaryHistory
+    salaryHistory,
+    credits = {}
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
@@ -308,8 +368,58 @@ export const mockAll = async (
       entries: sortSalaryEntries(salaryEntries.map((item) => ({ ...item }))),
       dismissal: salaryDismissal,
       salary: profile.salary === undefined ? PROFILE.salary : profile.salary
-    } as SalaryState
+    } as SalaryState,
+    credits: (credits.entries ?? (verified ? [WELCOME_ENTRY] : [])).map((entry) => ({ ...entry })),
+    verified
   });
+  // the credits server (openspec credits): the purchase a checkout starts is "added by the
+  // webhook" only after `fulfilAfter` polls, as the real one lands a moment after the return
+  let pendingBundle: string | null = null;
+  let polls = 0;
+  const creditsResponse = (sessionId: string | null): Record<string, unknown> => {
+    // the server grants the welcome credits on the first read after the email is verified
+    if (
+      calls.verified &&
+      !credits.entries &&
+      !calls.credits.some(({ kind }) => kind === 'welcome')
+    ) {
+      calls.credits.push({ ...WELCOME_ENTRY });
+    }
+    if (sessionId && pendingBundle) {
+      polls += 1;
+      if (polls > (credits.fulfilAfter ?? 1)) {
+        const bundle = creditBundleById(pendingBundle)!;
+        const balance = calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
+        calls.credits.push(
+          ledgerEntry(
+            `purchase_${sessionId}`,
+            'purchase',
+            bundle.credits,
+            balance + bundle.credits,
+            new Date().toISOString(),
+            {
+              bundleId: bundle.id,
+              pricePence: bundle.pricePence,
+              stripeCheckoutSessionId: sessionId
+            }
+          )
+        );
+        pendingBundle = null;
+      }
+    }
+    const balance = calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
+    const added = sessionId
+      ? calls.credits.find((entry) => entry.stripeCheckoutSessionId === sessionId)
+      : undefined;
+    return {
+      balance,
+      gauge: computeCreditGauge(balance, calls.credits),
+      entries: sortLedgerEntries(calls.credits).map((entry) =>
+        toCreditHistoryEntry(entry, balance, Date.now())
+      ),
+      checkoutFulfilled: added ? { credits: added.amount } : null
+    };
+  };
   // the profile as the server holds it now: a salary saved from the nudge changes it
   const currentProfile = (): typeof PROFILE => ({
     ...PROFILE,
@@ -330,7 +440,7 @@ export const mockAll = async (
     route.abort()
   );
   const session = {
-    idToken: idToken(verified),
+    idToken: idToken(calls.verified),
     email: EMAIL,
     refreshToken: 'refresh-token',
     expiresIn: '3600',
@@ -348,7 +458,7 @@ export const mockAll = async (
           {
             localId: UID,
             email: EMAIL,
-            emailVerified: verified,
+            emailVerified: calls.verified,
             providerUserInfo: [{ providerId: 'password', email: EMAIL, federatedId: EMAIL }],
             createdAt: String(Date.now()),
             lastLoginAt: String(Date.now())
@@ -360,8 +470,8 @@ export const mockAll = async (
   await page.route(/securetoken\.googleapis\.com/, (route) =>
     route.fulfill({
       json: {
-        access_token: idToken(verified),
-        id_token: idToken(verified),
+        access_token: idToken(calls.verified),
+        id_token: idToken(calls.verified),
         expires_in: '3600',
         token_type: 'Bearer',
         refresh_token: 'refresh-token',
@@ -385,6 +495,31 @@ export const mockAll = async (
     calls.push({ call: `${method} ${path}`, body });
     if (!request.headers().authorization?.startsWith('Bearer ')) {
       return route.fulfill({ status: 401, json: { statusMessage: 'Sign in to continue.' } });
+    }
+    if (path === '/api/account/credits') {
+      if (credits.read && (await credits.read(route)) !== false) {
+        return;
+      }
+      const sessionId = new URL(request.url()).searchParams.get('sessionId');
+      return route.fulfill({ json: creditsResponse(sessionId) });
+    }
+    if (path === '/api/account/credits/checkout') {
+      if (credits.checkout) {
+        return credits.checkout(route);
+      }
+      const { bundleId, consentAccepted } = body as { bundleId: string; consentAccepted: boolean };
+      if (consentAccepted !== true) {
+        return fail(route, 400, 'consent-required');
+      }
+      pendingBundle = bundleId;
+      polls = 0;
+      // stands in for Stripe's hosted page sending the visitor straight back
+      const origin = new URL(request.url()).origin;
+      return route.fulfill({
+        json: {
+          url: `${origin}/account/credits?checkout=success&session_id=${CHECKOUT_SESSION_ID}`
+        }
+      });
     }
     if (isUpload) {
       if (store.length >= 10) {

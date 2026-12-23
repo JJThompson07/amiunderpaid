@@ -98,6 +98,12 @@ service cloud.firestore {
     // CV score skill-match cache (openspec cv-score): sha256 ids and mappings only, no user text;
     // written and read by the server scoring read alone
     match /cv_skill_match_cache/{id}              { allow read, write: if false; }
+    // Am I Underpaid credits (openspec credits). The ledger sits under consumer_accounts/{uid}
+    // above. These three are server-only too: the once-per-email record (keyed-HMAC ids, two flags,
+    // kept after account deletion), handled Stripe events, and sent receipts.
+    match /consumer_email_claims/{id}             { allow read, write: if false; }
+    match /consumer_stripe_events/{id}            { allow read, write: if false; }
+    match /consumer_credit_receipts/{id}          { allow read, write: if false; }
     // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
     match /adzuna_categories/{id}                 { allow read, write: if false; }
     match /adzuna_industry_trends/{id}            { allow read, write: if false; }

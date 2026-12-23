@@ -248,6 +248,11 @@ export default defineNuxtConfig({
 
     stripeSecretKey: process.env.STRIPE_SECRET_KEY,
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+    // Am I Underpaid credits (openspec credits): its own Stripe account and webhook, never the
+    // two keys above (Platform decision 2), and the keyed hash for the once-per-email record
+    consumerStripeSecretKey: process.env.CONSUMER_STRIPE_SECRET_KEY,
+    consumerStripeWebhookSecret: process.env.CONSUMER_STRIPE_WEBHOOK_SECRET,
+    consumerEmailHashSecret: process.env.CONSUMER_EMAIL_HASH_SECRET,
     resendApiKey: offInEmulators(process.env.RESEND_API_KEY),
     searchTokenSecret: process.env.SEARCH_TOKEN_SECRET,
     // Named CRON_SECRET (not a custom name) to match Vercel's own reserved

@@ -25,7 +25,10 @@ describe('consumer account gate', () => {
     '/%61ccount/login',
     '/account//settings',
     '/account/progress',
-    '/%61ccount/progress'
+    '/%61ccount/progress',
+    // the credits page (openspec credits)
+    '/account/credits',
+    '/%61ccount/credits'
   ])('answers 404 for %s while the switch is off', (path) => {
     expect(() => run(path)).toThrow(expect.objectContaining({ statusCode: 404 }));
   });

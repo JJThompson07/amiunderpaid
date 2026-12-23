@@ -18,23 +18,23 @@ These settle how the feature fits the live site. They override anything below th
 
 ## Build order
 
-Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted.
+Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted. ✅ marks a sub-phase that is merged to `main`.
 
-1. **Phase 1: Login and accounts**
-   1. 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing
-   2. 1b: Privacy policy updated for consumer accounts; profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion
-2. **Phase 2: CV upload and reading**
-   1. 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice
-   2. 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_
-   3. 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._
-3. **Phase 3: Confirm form and free CV score**
-   1. 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors)
-   2. 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included)
-4. **Phase 4: Dashboard**
-   1. 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder
-   2. 4b: History, metrics, timeline preview, salary update nudges
+1. ✅ **Phase 1: Login and accounts**
+   1. ✅ 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing _Done: PR #206, 13 Dec 2026._
+   2. ✅ 1b: Privacy policy updated for consumer accounts; profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion _Done: PR #209, 15 Dec 2026._
+2. ✅ **Phase 2: CV upload and reading**
+   1. ✅ 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice _Done: PR #210, 16 Dec 2026 (fixes in #213)._
+   2. ✅ 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_ _Done: PR #214, 17 Dec 2026._
+   3. ✅ 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._ _Done: PR #217, 18 Dec 2026._
+3. ✅ **Phase 3: Confirm form and free CV score**
+   1. ✅ 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors) _Done: PR #223, 20 Dec 2026._
+   2. ✅ 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included) _Done: PR #224, 21 Dec 2026._
+4. ✅ **Phase 4: Dashboard**
+   1. ✅ 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder _Done: PR #226, 21 Dec 2026 (the credits balance moves to 5a)._
+   2. ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
 5. **Phase 5: Credits and reports framework**
-   1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, first-job-hunt offer, 10 free sign-up credits. _Blocked by: Josh opening the Stripe account_
+   1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _The Stripe account is open (22 Dec 2026)._
    2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5)
    3. 5c: Shared report framework: stored reports, PDF export, share image, history entries (used by Phases 6 to 8)
 6. **Phase 6: Define Your Path**
@@ -133,7 +133,7 @@ Josh decided **2c imports ESCO joined by job title, matched by meaning at 0.85**
 6. They buy credits and use a tool in My Next Move.
 7. They're prompted to update their salary every year or when they change jobs.
 
-## Phase 1: Login and accounts
+## Phase 1: Login and accounts ✅
 
 A fresh login page and account system, rebuilt from scratch.
 
@@ -145,7 +145,7 @@ A fresh login page and account system, rebuilt from scratch.
 
 **Done when:** a user can go from a salary result to a logged-in account with their salary, title and location saved.
 
-## Phase 2: CV upload and parsing
+## Phase 2: CV upload and parsing ✅
 
 ### Two ways to build a profile: upload or enter manually
 
@@ -207,7 +207,7 @@ We strip personal details with rules, then an AI API reads the anonymised CV int
 
 **Done when:** a typical CV comes back as structured roles, dates, skills and education, with the file deleted.
 
-## Phase 3: Confirm form and free CV score
+## Phase 3: Confirm form and free CV score ✅
 
 We show "Here's what we found. Is this right?" and the user corrects a structured form before scoring. This handles messy two-column layouts and keeps our data clean.
 
@@ -392,7 +392,7 @@ Users choose how strong a model reads or writes for them. Depth changes only how
 
 Regex rules strip personal details before any AI call. There is no regex fallback for reading a CV: if the AI provider is unavailable, the read returns an opaque 503 (CODE_STANDARDS §9.4), charges no credits, and offers a retry or manual entry.
 
-## Phase 4: Dashboard
+## Phase 4: Dashboard ✅
 
 ### Design reference: career profile mockup
 
@@ -511,18 +511,20 @@ Costs below are for the **Base** depth. Deeper and Deepest cost more on every AI
 | Define Your Path                                                                  | 1                                                                                                                                   |
 | Climb the Ladder: match against a job title                                       | 1                                                                                                                                   |
 | Climb the Ladder: match against a pasted job advert (AI read)                     | 3                                                                                                                                   |
+| Climb the Ladder: interview prep (one set of practice questions)                  | 3                                                                                                                                   |
 | Make Your Case                                                                    | 10                                                                                                                                  |
 | First-job-hunt offer (Junior band, once per user)                                 | Free, once, at any depth: their first Climb the Ladder job advert match (normally 3 credits)                                        |
 
 **Deeper and Deepest prices** (decided 16 Dec 2026):
 
-| What                         | Base | Deeper | Deepest |
-| ---------------------------- | ---- | ------ | ------- |
-| AI re-read of an updated CV  | 1    | 2      | 3       |
-| Define Your Path             | 1    | 2      | 3       |
-| Climb the Ladder: job title  | 1    | 2      | 3       |
-| Climb the Ladder: job advert | 3    | 4      | 5       |
-| Make Your Case               | 10   | 12     | 15      |
+| What                             | Base | Deeper | Deepest |
+| -------------------------------- | ---- | ------ | ------- |
+| AI re-read of an updated CV      | 1    | 2      | 3       |
+| Define Your Path                 | 1    | 2      | 3       |
+| Climb the Ladder: job title      | 1    | 2      | 3       |
+| Climb the Ladder: job advert     | 3    | 4      | 5       |
+| Climb the Ladder: interview prep | 3    | 4      | 5       |
+| Make Your Case                   | 10   | 12     | 15      |
 
 Make Your Case isn't measured yet: check its real cost at Deepest once reports exist. Measured costs at Deepest (Fable 5.2, standard prices): about 4p per CV read and 4.5p per job advert match, well inside the 10p a credit earns on the £10 bundle.
 
@@ -540,6 +542,47 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 - Bundles keep Stripe's fixed fee per transaction (roughly 1.5% + 20p for UK cards, check current rates) to a small share
 
 **Done when:** a user can buy a bundle, see the balance update, and spend credits in any tool.
+
+### 5a decisions (Josh, 22 Dec 2026)
+
+5a is buying credits and seeing them. Spending them is 5b.
+
+- **Stripe:** the Am I Underpaid Stripe account is open (Josh, 22 Dec 2026). 5a uses its own keys, webhook route and signing secret, all in private `runtimeConfig`, never the Benchmark My Role ones.
+- **VAT:** not registered. £5 and £10 are the whole price, with no VAT line on receipts. If that changes, VAT gets its own change.
+- **Refunds:** at checkout the buyer ticks "I'd like my credits added now, and I understand I can't cancel once I've used any of them." (wording agreed 22 Dec 2026) A bundle with none of its credits spent can be refunded within 14 days of purchase; a refund removes that bundle's credits.
+- **Expiry:** credits never expire.
+- **Free credits:** 10 credits once, when the email is verified. Accounts that exist before 5a ships get them the first time they open the dashboard after it ships (if verified). Once per email, ever: deleting and re-joining with the same email gets none. To know that after deletion we keep a record per email under a one-way hash (never the address itself), noting that the free credits were given and whether the free CV read was used; the privacy policy says so.
+- **The free CV read is once per email too** (Josh, 22 Dec 2026): the same record stops a re-joined account getting a second free AI read. They can still enter their profile by hand and get the free CV score. The first-job-hunt offer will use the same record in Phase 8.
+- **Where:** a credits pill in the site header when signed in (as the design reference shows), opening a new `/account/credits` page: the balance as a fuel gauge, the two bundles with Buy buttons, and a list of every purchase, free grant, spend and refund, newest first.
+- **Balance gauge** (Josh, 22 Dec 2026): a half-circle gauge. Full is the balance right after the last top-up (or the 10 welcome credits) and it empties as credits are spent. At 10 credits or fewer it turns amber and shows "Running low" with a Top up button.
+- **What credits are for** (Josh, 22 Dec 2026): the price list has Base / Deeper / Deepest tabs that switch every price to that depth (the prices above), with one line saying what the depth is. It only changes the list; the depth is still chosen each time a tool is used (5b). The depth names and lines share wording with the CV read's depth choice (2b's placeholders), so they're settled once for both.
+- **Bundle saving** (Josh, 22 Dec 2026): the 100-credit bundle shows how much less each credit costs than in the 30-credit bundle (10p against about 16.7p: "40% less per credit"), worked out from the two prices rather than typed in.
+- **First-job-hunt offer:** moves to Phase 8, with the Climb the Ladder match it pays for. 5a only keeps the rule in the price list above.
+- **Deleting an account with credits left:** the delete screen warns "You have 64 credits. Deleting your account removes them, and they can't be refunded." Then they're gone. Stripe keeps its own payment records.
+- **Receipts:** our own branded email through Resend (like the verify and reset emails): what they bought, the price, their new balance and the refund line. Stripe's automatic receipt stays off.
+- **Admin:** look up an account by email, see its balance and history, grant goodwill credits with a reason, and refund an unspent bundle. Every change is in the history with who made it.
+
+**Build details (Claude's recommendations, 22 Dec 2026; Josh to confirm):**
+
+- **One ledger, balance from it.** Every purchase, grant, spend and refund is an entry in a ledger under the account; the balance is kept beside it and only ever changed in the same transaction as the entry, so the two can't drift.
+- **The webhook adds the credits.** The Checkout success page only shows "Adding your credits…" until the webhook has written them; credits are never added from the browser. Each Stripe event and each Checkout session is recorded once, so a redelivered event can't add credits twice.
+- **Refunds from the admin page.** The admin Refund button refunds the payment in Stripe and removes the credits together. A refund made directly in the Stripe dashboard is picked up by the webhook too, so the ledger never misses one.
+- **The per-email record uses a keyed hash.** Emails are easy to guess, so a plain hash could be reversed by trying addresses. The record's id is an HMAC of the lower-cased email with a server secret in private `runtimeConfig` (like API keys, CODE_STANDARDS §9.7), and it holds only the two flags and their dates.
+- **Live Stripe setup, before the accounts switch goes on** (rollout checklist, not part of the 5a PR): add the live `CONSUMER_STRIPE_SECRET_KEY`, `CONSUMER_STRIPE_WEBHOOK_SECRET` and `CONSUMER_EMAIL_HASH_SECRET` to Vercel production; register the live webhook at `https://www.amiunderpaid.co.uk/api/stripe/consumer-webhook` with API version `2026-03-25.dahlia` (the code's pinned version; the account default differs) (events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`); confirm Stripe's automatic receipts are off; create the live prices with `scripts/stripe-setup-consumer-credits.ts --execute --live`.
+- **A new user isn't "running low"** (Josh, 22 Dec 2026): an untouched 10-of-10 welcome grant shows a full white gauge; amber and Top up appear only once credits have been spent or a top-up has run down to 10 or fewer.
+- **No switch of its own** (Josh, 22 Dec 2026): nothing in the accounts feature goes live until every phase is in, so 5a ships complete behind the existing `consumerAccountsEnabled` switch, with no separate buying switch.
+
+### Idea: referral credits (Josh, 22 Dec 2026), to plan later
+
+A later addition: users earn credits for referring friends, through a personal referral link. Not in 5a. To settle when it's planned:
+
+- **Who gets what** (decided, Josh, 22 Dec 2026): the person who shared the link gets **5 credits** when a friend signs up through it and verifies their email, and **10 more** when that friend makes their first purchase. First purchase only, so at most 15 credits per friend. The friend gets the usual 10 welcome credits, plus a bonus on their own first purchase: **5 extra credits** with the £5 bundle (35 in all) or **10 extra** with the £10 bundle (110 in all).
+- **Refunds:** if the friend's first purchase is refunded, decide whether the referrer's 10 credits come back off their balance (they may already be spent). The friend's own bonus goes with the refunded bundle, since a refund needs the bundle unspent.
+- **Abuse:** no self-referrals, and once per email using the same keyed-hash record as the welcome credits, so deleting and re-joining can't farm credits. A cap on referrals per user per month.
+- **Privacy:** who referred whom is new stored data: a privacy policy line, and it's deleted with either account.
+- **The link:** result pages are cached and blind to the query string (Platform decision 4), so the referral code is read after hydration or only on `/account/signup`.
+
+5a's ledger is built so a new kind of credit grant (such as a referral) can be added later without changing the entries already stored.
 
 ## My Next Move: shared rules
 
@@ -639,7 +682,7 @@ When a user says they're applying for the job, they describe the interview proce
 
 - **Where employer and interview-style information comes from:** the job advert, the user's own notes and typical interviews for the role are safe. Review sites (e.g. Glassdoor) raise the same terms-of-use question as Reed. The AI must not invent employer specifics, and the questions say what they're based on.
 - **Privacy:** interview notes and practice answers are new personal data, and they go to the AI provider. That needs a privacy policy line, and they're deleted with the account.
-- **Credits:** the cost per set of questions and any regeneration allowance (with 5b).
+- **Credits:** 3 / 4 / 5 credits a set of questions at Base / Deeper / Deepest (Josh, 22 Dec 2026, the same as a job advert match; in the Phase 5 price list). Still open: any regeneration allowance (with 5b).
 - **Scope:** whether practising answers with feedback is included.
 
 ## Related: matched jobs
@@ -666,6 +709,6 @@ What users submit builds our own salary and career database, and it's anonymised
 - [x] Decided 16 Dec 2026: credit prices for Deeper and Deepest (see Phase 5)
 - [x] Decided 16 Dec 2026: the rerun bar (see AI depth)
 - [ ] Bands for trainees: whether a trainee or apprentice role caps the band when the years say more (test pack CV 3: an apprentice electrician with Intermediate years)
-- [ ] Delete and re-join: account deletion removes all consumer data, so decide (in 1b, 2b and 5a) how the 10 sign-up credits, the free first CV read and the Junior first-job-hunt offer stay once per verified email without keeping personal data, e.g. a salted hash of the email kept after deletion
+- [x] Decided 22 Dec 2026 (5a): delete and re-join. A record per email, under a one-way hash, kept after deletion, notes the 10 sign-up credits and the free first CV read, so neither repeats; the Junior first-job-hunt offer uses it in Phase 8 (see 5a decisions)
 
 Decided: no lifetime plan; one credit system across all three tools at £5 for 30 and £10 for 100, with set credit costs per tool (see Phase 5); negotiation and the other tools use credits rather than their own models; CV score is free; CVs accepted as Word or PDF. Decided 11 Dec 2026: the seven Platform decisions at the top (user data collected now and kept out of the API; own Stripe account; one login with separate data; cached result page; this spec supersedes the negotiation doc; AI depth with a default in settings and a choice each time, the first CV read free once at any depth; UK only at launch, with a `country` field on the profile for US later).

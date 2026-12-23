@@ -44,4 +44,14 @@ describe('resendSender', () => {
     });
     await expect(send(message, 'k2')).rejects.toThrow('validation_error domain not verified');
   });
+
+  it('passes a reply-to address through to Resend', async () => {
+    const send = resendSender('re_123')!;
+    mockEmailsSend.mockResolvedValueOnce({ data: { id: 'e2' }, error: null });
+    await send({ ...message, replyTo: 'support@amiunderpaid.com' }, 'k3');
+    expect(mockEmailsSend).toHaveBeenCalledWith(
+      { ...message, replyTo: 'support@amiunderpaid.com' },
+      { idempotencyKey: 'k3' }
+    );
+  });
 });

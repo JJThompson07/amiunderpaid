@@ -18,7 +18,10 @@ vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as 
 let enabled: unknown = true;
 let authHeader: string | undefined;
 const headers: Record<string, unknown> = {};
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+vi.stubGlobal('useRuntimeConfig', () => ({
+  consumerEmailHashSecret: 'test-secret',
+  public: { consumerAccountsEnabled: enabled }
+}));
 vi.stubGlobal('getRequestHeader', () => authHeader);
 vi.stubGlobal('setResponseHeader', (_e: unknown, name: string, value: unknown) => {
   headers[name] = value;
@@ -46,6 +49,7 @@ const {
   resolveUkJobGroup,
   updateConsumerProfile
 } = await import('../account');
+const { hashConsumerEmail } = await import('../emailClaim');
 
 const event = {} as H3Event;
 const EMPTY = {
@@ -447,6 +451,8 @@ const multiDb = (
     path: string;
     get: () => Promise<object>;
     update: (data: Record<string, unknown>) => Promise<void>;
+    set: (data: Record<string, unknown>, options?: { merge?: boolean }) => Promise<void>;
+    create: (data: Record<string, unknown>) => Promise<void>;
     collection: (name: string) => CollRef;
   };
   type CollRef = { doc: (id?: string) => DocRef; get: () => Promise<object> };
@@ -464,6 +470,21 @@ const multiDb = (
       update: async (data: Record<string, unknown>): Promise<void> => {
         state.writes += 1;
         store[name] = { ...store[name], [id]: { ...store[name]?.[id], ...data } };
+      },
+      set: async (data, options): Promise<void> => {
+        if (failing.includes(name)) {
+          throw new Error(`${name} unavailable`);
+        }
+        state.writes += 1;
+        const base = options?.merge ? store[name]?.[id] : undefined;
+        store[name] = { ...store[name], [id]: { ...base, ...data } };
+      },
+      create: async (data): Promise<void> => {
+        if (store[name]?.[id] !== undefined) {
+          throw Object.assign(new Error('already exists'), { code: 6 });
+        }
+        state.writes += 1;
+        store[name] = { ...store[name], [id]: data };
       },
       collection: (sub: string): CollRef => collection(`${name}/${id}/${sub}`)
     });
@@ -1067,5 +1088,116 @@ describe('the free AI CV read', () => {
       cvDelete: 20
     });
     expect(CONSUMER_USER_LIMITS.cvSave).toEqual({ limit: 20, windowSeconds: 900 });
+  });
+});
+
+// openspec credits: the once-per-email record outlives the account
+describe('the once-per-email record', () => {
+  const CLAIM_ID = hashConsumerEmail('Sam@Example.com', 'test-secret');
+  const fakeAuth = (email: string | null = 'sam@example.com'): Auth =>
+    ({
+      getUser: vi.fn(async () => ({ uid: 'u1', email: email ?? undefined })),
+      deleteUser: vi.fn(async () => undefined)
+    }) as unknown as Auth;
+
+  it('shows a free read used on a deleted account as used, without writing', async () => {
+    const fake = multiDb({
+      consumer_accounts: { u1: STORED },
+      consumer_email_claims: {
+        [CLAIM_ID]: { freeCvReadUsed: true, freeCvReadUsedAt: '2026-12-01T00:00:00.000Z' }
+      }
+    });
+    await expect(
+      getConsumerAccount('u1', { db: fake.db, email: ' sam@example.com ' })
+    ).resolves.toMatchObject({ freeCvReadUsedAt: '2026-12-01T00:00:00.000Z' });
+    expect(fake.writes).toBe(0);
+    // without the email, or for another email, the account's own field stands
+    await expect(getConsumerAccount('u1', { db: fake.db })).resolves.toMatchObject({
+      freeCvReadUsedAt: null
+    });
+    await expect(
+      getConsumerAccount('u1', { db: fake.db, email: 'other@example.com' })
+    ).resolves.toMatchObject({ freeCvReadUsedAt: null });
+  });
+
+  it("keeps the account's own date, and falls back to createdAt when the record has none", async () => {
+    const used = { ...STORED, freeCvReadUsedAt: '2026-12-10T00:00:00.000Z' };
+    const fake = multiDb({
+      consumer_accounts: { u1: used, u2: STORED },
+      consumer_email_claims: { [CLAIM_ID]: { freeCvReadUsed: true } }
+    });
+    await expect(
+      getConsumerAccount('u1', { db: fake.db, email: 'sam@example.com' })
+    ).resolves.toMatchObject({ freeCvReadUsedAt: '2026-12-10T00:00:00.000Z' });
+    await expect(
+      getConsumerAccount('u2', { db: fake.db, email: 'sam@example.com' })
+    ).resolves.toMatchObject({ freeCvReadUsedAt: AT });
+  });
+
+  it('starts a re-joined account with its free read already used', async () => {
+    const fake = multiDb({
+      consumer_email_claims: {
+        [CLAIM_ID]: { freeCvReadUsed: true, freeCvReadUsedAt: '2026-12-01T00:00:00.000Z' }
+      }
+    });
+    const { profile } = await createConsumerAccount('u1', {
+      db: fake.db,
+      email: 'sam@example.com',
+      now: NOW
+    });
+    expect(profile.freeCvReadUsedAt).toBe('2026-12-01T00:00:00.000Z');
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({
+      freeCvReadUsedAt: '2026-12-01T00:00:00.000Z'
+    });
+    const fresh = multiDb({});
+    const created = await createConsumerAccount('u2', {
+      db: fresh.db,
+      email: 'new@example.com',
+      now: NOW
+    });
+    expect(created.profile.freeCvReadUsedAt).toBeNull();
+  });
+
+  it('writes the record from the account before deleting it, and keeps it afterwards', async () => {
+    const fake = multiDb({
+      consumer_accounts: {
+        u1: {
+          ...STORED,
+          freeCvReadUsedAt: '2026-12-02T00:00:00.000Z',
+          welcomeCreditsGrantedAt: '2026-12-03T00:00:00.000Z'
+        }
+      },
+      'consumer_accounts/u1/credit_ledger': { welcome: { kind: 'welcome', amount: 10 } }
+    });
+    await deleteConsumerAccount('u1', { db: fake.db, auth: fakeAuth('Sam@Example.com') });
+    expect(fake.store['consumer_accounts/u1/credit_ledger']).toBeUndefined();
+    expect(fake.store.consumer_email_claims?.[CLAIM_ID]).toEqual({
+      freeCvReadUsed: true,
+      freeCvReadUsedAt: '2026-12-02T00:00:00.000Z',
+      welcomeCreditsGranted: true,
+      welcomeCreditsGrantedAt: '2026-12-03T00:00:00.000Z'
+    });
+  });
+
+  it('writes nothing for an account that used neither, or a login with no email', async () => {
+    const unused = multiDb({ consumer_accounts: { u1: STORED } });
+    await deleteConsumerAccount('u1', { db: unused.db, auth: fakeAuth() });
+    expect(unused.store.consumer_email_claims).toBeUndefined();
+    const noEmail = multiDb({
+      consumer_accounts: { u1: { ...STORED, freeCvReadUsedAt: AT } }
+    });
+    await deleteConsumerAccount('u1', { db: noEmail.db, auth: fakeAuth(null) });
+    expect(noEmail.store.consumer_email_claims).toBeUndefined();
+  });
+
+  it('deletes nothing when the record cannot be written', async () => {
+    const fake = multiDb({ consumer_accounts: { u1: { ...STORED, freeCvReadUsedAt: AT } } }, [
+      'consumer_email_claims'
+    ]);
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth: fakeAuth() })).rejects.toThrow(
+      'unavailable'
+    );
+    expect(fake.deleted).toEqual([]);
+    expect(fake.store.consumer_accounts?.u1).toBeDefined();
   });
 });

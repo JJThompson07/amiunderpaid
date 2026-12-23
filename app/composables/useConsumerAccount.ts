@@ -105,6 +105,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   // the dashboard's pay figures go too, and on any profile change (openspec dashboard)
   const { clearPay } = useConsumerPay();
   const { clearSalaryHistory } = useSalaryHistory();
+  // and the credit balance (openspec credits)
+  const { clearCredits, loadCredits } = useConsumerCredits();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -155,6 +157,9 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       ...(displayName ? { body: { displayName } } : {})
     })) as { profile: ConsumerAccountProfile };
     profile.value = result.profile;
+    // The header pill's first load can arrive before the account exists (a new sign-up) and
+    // 404; ask again now that it does, wherever the redirect goes. Already loaded: no request.
+    loadCredits().catch(() => undefined);
     return result.profile;
   };
 
@@ -196,6 +201,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearConfirmedProfile();
     clearPay();
     clearSalaryHistory();
+    clearCredits();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -270,6 +276,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearConfirmedProfile();
     clearPay();
     clearSalaryHistory();
+    clearCredits();
     return { authDeleted: result.authDeleted };
   };
 

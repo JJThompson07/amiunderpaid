@@ -268,6 +268,12 @@ describe('Firestore Security Rules', () => {
           .collection('salary_history')
           .doc('h1')
           .set({ amount: 54000, date: '2025-03-01T00:00:00.000Z', source: 'backfill' });
+        await db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .collection('credit_ledger')
+          .doc('welcome')
+          .set({ kind: 'welcome', amount: 10, balanceAfter: 10 });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -305,6 +311,43 @@ describe('Firestore Security Rules', () => {
         await assertFails(salary.update({ amount: 1 }));
         await assertFails(salary.delete());
         await assertFails(account.collection('salary_history').doc('h2').set({ amount: 99000 }));
+        // credit ledger (openspec credits): nobody adds or edits credits from a client
+        const ledger = account.collection('credit_ledger');
+        await assertFails(ledger.doc('welcome').get());
+        await assertFails(ledger.get());
+        await assertFails(ledger.doc('welcome').update({ amount: 1000 }));
+        await assertFails(ledger.doc('welcome').delete());
+        await assertFails(ledger.doc('e1').set({ kind: 'goodwill', amount: 1000 }));
+        await assertFails(account.update({ creditsBalance: 1000 }));
+      }
+    });
+
+    it('denies everyone every operation on the credits support collections', async () => {
+      const collections = [
+        'consumer_email_claims',
+        'consumer_stripe_events',
+        'consumer_credit_receipts'
+      ];
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        for (const name of collections) {
+          await context.firestore().collection(name).doc('d1').set({ at: '2026-12-23' });
+        }
+      });
+      const contexts = [
+        testEnv.unauthenticatedContext(),
+        testEnv.authenticatedContext('alice', { email_verified: true }),
+        testEnv.authenticatedContext('bob'),
+        testEnv.authenticatedContext('admin', { admin: true })
+      ];
+      for (const ctx of contexts) {
+        for (const name of collections) {
+          const collection = ctx.firestore().collection(name);
+          await assertFails(collection.doc('d1').get());
+          await assertFails(collection.get());
+          await assertFails(collection.doc('d2').set({ welcomeCreditsGranted: false }));
+          await assertFails(collection.doc('d1').update({ at: 'changed' }));
+          await assertFails(collection.doc('d1').delete());
+        }
       }
     });
 

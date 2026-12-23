@@ -93,7 +93,10 @@ describe('POST /api/account', () => {
     const event = fakeEvent({ displayName: '  Alex  ' });
     await expect(post(asEvent(event))).resolves.toEqual({ profile: PROFILE, created: true });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'create');
-    expect(createConsumerAccount).toHaveBeenCalledWith('u1', { displayName: 'Alex' });
+    expect(createConsumerAccount).toHaveBeenCalledWith('u1', {
+      displayName: 'Alex',
+      email: 'a@b.test'
+    });
     expect(event.status).toBe(201);
   });
 
@@ -103,7 +106,10 @@ describe('POST /api/account', () => {
       createConsumerAccount.mockResolvedValueOnce({ profile: PROFILE, created: false });
       const event = fakeEvent(body);
       await post(asEvent(event));
-      expect(createConsumerAccount).toHaveBeenCalledWith('u1', { displayName: null });
+      expect(createConsumerAccount).toHaveBeenCalledWith('u1', {
+        displayName: null,
+        email: 'a@b.test'
+      });
       expect(event.status).toBe(200);
     }
   );
@@ -125,6 +131,8 @@ describe('GET /api/account', () => {
   it('returns the profile', async () => {
     getConsumerAccount.mockResolvedValueOnce(PROFILE);
     await expect(get(asEvent(fakeEvent()))).resolves.toEqual({ profile: PROFILE });
+    // the email lets a free read used on a deleted account show as used (openspec credits)
+    expect(getConsumerAccount).toHaveBeenCalledWith('u1', { email: 'a@b.test' });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'read');
   });
 

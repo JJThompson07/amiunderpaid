@@ -140,7 +140,8 @@ const adminGroup = computed<NavLink>(() => ({
     { to: '/admin/user-suggestions', label: t('navbar.user-suggestions') },
     { to: '/admin/search-logs', label: t('navbar.search-logs') },
     { to: '/admin/sessions', label: t('navbar.sessions') },
-    { to: '/admin/api-accounts', label: t('navbar.api-accounts') }
+    { to: '/admin/api-accounts', label: t('navbar.api-accounts') },
+    { to: '/admin/consumer-credits', label: t('navbar.consumer-credits') }
   ]
 }));
 

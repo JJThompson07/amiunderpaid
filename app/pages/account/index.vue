@@ -412,6 +412,14 @@ onMounted(async () => {
   }
 });
 
+// Asking the server grants the welcome credits to a verified email, accounts from before credits
+// included (openspec credits; verifying here asks too, from AccountVerifyEmail); the header pill
+// shows the new balance. A failure here only means no pill, so it's not shown as an error.
+const { loadCredits } = useConsumerCredits();
+onMounted(() => {
+  loadCredits(true).catch(() => undefined);
+});
+
 const leave = async (): Promise<void> => {
   await signOut();
   await navigateTo('/account/login');

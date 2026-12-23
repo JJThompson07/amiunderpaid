@@ -23,6 +23,7 @@ import { redactCredentials } from '../../../shared/utils/sanitize';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
 import { readSalaryState, storedSalaryOf, writeSalaryEntries } from './salaryHistoryStore';
+import { claimFromAccount, emailClaimRef, getEmailClaim } from './emailClaim';
 
 // never `users` (admin roles) or `api_accounts` (developers): Platform decision 3
 export const CONSUMER_ACCOUNTS_COLLECTION = 'consumer_accounts';
@@ -57,7 +58,10 @@ export const CONSUMER_IP_LIMITS = {
   // salary history and the "Update your salary" nudge (openspec dashboard-history)
   salaryHistoryRead: 60,
   salaryHistoryWrite: 20,
-  salaryNudgeDismiss: 20
+  salaryNudgeDismiss: 20,
+  // credits (openspec credits): the balance is read on most signed-in pages (the header pill)
+  creditsRead: 60,
+  creditsCheckout: 10
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
@@ -73,7 +77,9 @@ export const CONSUMER_USER_LIMITS = {
   // scored saves is counted separately, in the scoring transaction)
   cvScore: { limit: 10, windowSeconds: 15 * 60 },
   // in-place answers recount with our rules only
-  cvScoreAnswer: { limit: 60, windowSeconds: 15 * 60 }
+  cvScoreAnswer: { limit: 60, windowSeconds: 15 * 60 },
+  // each starts a Checkout Session (openspec credits)
+  creditsCheckout: { limit: 10, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -261,13 +267,37 @@ const EMPTY_PROFILE_FIELDS = {
 
 type Store = { db?: Firestore };
 
-/** The user's consumer profile, or null when they have none yet. */
+/**
+ * Mark the free CV read used when this email used it on an account it has since deleted (openspec
+ * credits, design §5): the record survives deletion, the account doesn't. Read only, nothing is
+ * written.
+ */
+const withEmailClaim = async (
+  profile: ConsumerAccountProfile,
+  email: string | null | undefined,
+  db: Firestore
+): Promise<ConsumerAccountProfile> => {
+  if (!email || profile.freeCvReadUsedAt !== null) {
+    return profile;
+  }
+  const claim = await getEmailClaim(email, { db });
+  return claim.freeCvReadUsed
+    ? { ...profile, freeCvReadUsedAt: claim.freeCvReadUsedAt ?? profile.createdAt }
+    : profile;
+};
+
+/**
+ * The user's consumer profile, or null when they have none yet. With `email`, a free CV read this
+ * email already used on a deleted account counts as used.
+ */
 export const getConsumerAccount = async (
   uid: string,
-  { db = useAdminFirestore() }: Store = {}
+  { db = useAdminFirestore(), email }: Store & { email?: string | null } = {}
 ): Promise<ConsumerAccountProfile | null> => {
   const snapshot = await db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid).get();
-  return snapshot.exists ? toProfile(uid, snapshot.data() as StoredAccount) : null;
+  return snapshot.exists
+    ? withEmailClaim(toProfile(uid, snapshot.data() as StoredAccount), email, db)
+    : null;
 };
 
 // Firestore's gRPC status for a create() over an existing document
@@ -282,14 +312,18 @@ export const createConsumerAccount = async (
   {
     displayName = null,
     db = useAdminFirestore(),
-    now = Date.now()
-  }: Store & { displayName?: string | null; now?: number } = {}
+    now = Date.now(),
+    email
+  }: Store & { displayName?: string | null; now?: number; email?: string | null } = {}
 ): Promise<{ profile: ConsumerAccountProfile; created: boolean }> => {
   const at = new Date(now).toISOString();
+  // an email that used its free read on a deleted account starts with it used (openspec credits)
+  const claim = email ? await getEmailClaim(email, { db }) : null;
   const fresh: StoredAccount = {
     displayName,
     country: 'uk',
     ...EMPTY_PROFILE_FIELDS,
+    ...(claim?.freeCvReadUsed ? { freeCvReadUsedAt: claim.freeCvReadUsedAt ?? at } : {}),
     createdAt: at,
     updatedAt: at
   };
@@ -300,7 +334,7 @@ export const createConsumerAccount = async (
     if ((error as { code?: unknown } | null)?.code !== ALREADY_EXISTS) {
       throw error;
     }
-    const existing = await getConsumerAccount(uid, { db });
+    const existing = await getConsumerAccount(uid, { db, email });
     // it existed a moment ago; only a concurrent deletion could empty it
     return { profile: existing ?? toProfile(uid, fresh), created: false };
   }
@@ -483,7 +517,8 @@ export const deleteConsumerAccount = async (
   { db = useAdminFirestore(), auth = getAuth() }: Store & { auth?: Auth } = {}
 ): Promise<{ deleted: true; authDeleted: boolean }> => {
   const ref = db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid);
-  if (!(await ref.get()).exists) {
+  const account = await ref.get();
+  if (!account.exists) {
     // a developer or admin with no consumer profile can never reach the login deletion below
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }
@@ -494,6 +529,13 @@ export const deleteConsumerAccount = async (
   ]);
   const keepLogin =
     developer.exists || user.data()?.role === 'admin' || login.customClaims?.admin === true;
+  // The once-per-email record outlives the account (openspec credits). Written from the account
+  // itself before anything is deleted, so an account from before 5a that used its free read is
+  // covered too, and a failed write leaves the account in place for a retry.
+  const claim = claimFromAccount(account.data() ?? {});
+  if (login.email && Object.keys(claim).length > 0) {
+    await emailClaimRef(db, login.email).set(claim, { merge: true });
+  }
   await db.recursiveDelete(ref);
   if (keepLogin) {
     return { deleted: true, authDeleted: false };

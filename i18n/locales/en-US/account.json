@@ -380,6 +380,7 @@
     "open": "Delete my account",
     "modal-title": "Delete your account?",
     "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary and its history, role, area and pay-data choice, all your saved CVs with what the AI read from them, and every saved version of your career profile. It cannot be undone.]",
+    "credits-warning": "[JOSH_WORDING: You have {count} credit. Deleting your account removes it, and it can't be refunded.] | You have {count} credits. Deleting your account removes them, and they can't be refunded.",
     "shared-login": "[JOSH_WORDING: If you also use BenchmarkMyRole, your shared login and developer account stay. Only your Am I Underpaid account is deleted.]",
     "password": "Enter your password to confirm",
     "confirm": "Delete permanently",
@@ -461,20 +462,6 @@
     "read": {
       "title": "[JOSH_WORDING: How deeply should we read your CV?]",
       "free": "[JOSH_WORDING: Your first read is free, whichever you choose.]",
-      "depths": {
-        "base": {
-          "label": "[JOSH_WORDING: Depth 1 label]",
-          "description": "[JOSH_WORDING: Depth 1 description]"
-        },
-        "deeper": {
-          "label": "[JOSH_WORDING: Depth 2 label]",
-          "description": "[JOSH_WORDING: Depth 2 description]"
-        },
-        "deepest": {
-          "label": "[JOSH_WORDING: Depth 3 label]",
-          "description": "[JOSH_WORDING: Depth 3 description]"
-        }
-      },
       "submit": "Read my CV",
       "reading": "Reading your CV…",
       "retry": "Try again",
@@ -1094,6 +1081,100 @@
         "ai_unavailable": "[JOSH_WORDING: Career profile Version {version} · Not scored: scoring was unavailable]",
         "consent_required": "[JOSH_WORDING: Career profile Version {version} · Not scored: waiting for your go-ahead]"
       }
+    }
+  },
+  "depths": {
+    "base": {
+      "label": "Base",
+      "description": "A careful read that suits most CVs and jobs."
+    },
+    "deeper": {
+      "label": "Deeper",
+      "description": "A stronger AI that picks up more from long or unusual CVs."
+    },
+    "deepest": {
+      "label": "Deepest",
+      "description": "Our strongest AI, for when it really matters."
+    }
+  },
+  "credits": {
+    "pill": {
+      "label": "credits",
+      "aria": "[JOSH_WORDING: Your credits: {count}]"
+    },
+    "meta": {
+      "title": "[JOSH_WORDING: Your credits | Am I Underpaid]"
+    },
+    "back": "Back to your dashboard",
+    "title": "Your credits",
+    "subtitle": "Credits pay for the tools in Your next move. They never expire.",
+    "loading": "[JOSH_WORDING: Loading your credits…]",
+    "load-failed": "[JOSH_WORDING: We couldn't load your credits. Please try again.]",
+    "retry": "[JOSH_WORDING: Try again]",
+    "checkout": {
+      "adding": "Payment received. Adding your credits…",
+      "added": "{count} credits added. We've emailed your receipt.",
+      "slow": "[JOSH_WORDING: Your payment went through. Your credits are taking a little longer than usual to arrive.]",
+      "check-again": "[JOSH_WORDING: Check again]",
+      "cancelled": "[JOSH_WORDING: Checkout cancelled. You haven't been charged.]"
+    },
+    "gauge": {
+      "title": "Your balance",
+      "unit": "credits",
+      "aria": "[JOSH_WORDING: {balance} of {full} credits]",
+      "notes": {
+        "full": "Full since your last top-up on {date}.",
+        "welcome": "Your {count} free welcome credits.",
+        "remaining": "{balance} of the {full} from your last top-up left.",
+        "empty": "[JOSH_WORDING: You don't have any credits yet.]"
+      },
+      "low": "Running low",
+      "top-up": "Top up"
+    },
+    "buy": {
+      "title": "Buy credits",
+      "bundle": "{count} credits",
+      "buy-for": "Buy for {price}",
+      "best-value": "Best value",
+      "saving": "{percent}% less per credit",
+      "consent": "I'd like my credits added now, and I understand I can't cancel once I've used any of them.",
+      "terms": "You pay securely with Stripe. If you haven't used any credits from a purchase, you can ask for a refund within 14 days. Prices include everything: there's nothing added at checkout.",
+      "opening": "[JOSH_WORDING: Opening checkout…]",
+      "verify": "[JOSH_WORDING: Verify your email to buy credits.]"
+    },
+    "tools": {
+      "title": "What credits are for",
+      "tabs-label": "[JOSH_WORDING: Depth]",
+      "cost": "{count} credit | {count} credits",
+      "coming-soon": "Coming soon",
+      "footer": "You choose the depth each time, and see the price before you spend. Your CV score, manual edits and saved CVs are always free.",
+      "names": {
+        "cv_reread": "Read an updated CV with AI",
+        "define_your_path": "Define Your Path",
+        "climb_job_title": "Climb the Ladder: a job title",
+        "climb_job_advert": "Climb the Ladder: a job advert",
+        "climb_interview_prep": "Climb the Ladder: interview prep",
+        "make_your_case": "Make Your Case"
+      }
+    },
+    "history": {
+      "title": "History",
+      "purchase": "Bought {count} credits · {price}",
+      "refund": "Refunded {count} credits · {price} back",
+      "welcome": "Welcome credits",
+      "goodwill": "[JOSH_WORDING: Credits from us]",
+      "other": "[JOSH_WORDING: Credits]",
+      "refundable": "Refundable until {date} if unused",
+      "refunded": "Refunded",
+      "empty": "[JOSH_WORDING: Nothing here yet.]"
+    },
+    "errors": {
+      "consent-required": "[JOSH_WORDING: Tick the box to continue.]",
+      "email-verification-required": "[JOSH_WORDING: Verify your email to buy credits.]",
+      "invalid-bundle": "[JOSH_WORDING: Choose a bundle.]",
+      "too-many": "[JOSH_WORDING: Too many tries. Please wait a moment and try again.]",
+      "unavailable": "[JOSH_WORDING: Payments are unavailable right now. Please try again shortly.]",
+      "generic": "[JOSH_WORDING: Something went wrong. Please try again.]"
     }
   }
 }

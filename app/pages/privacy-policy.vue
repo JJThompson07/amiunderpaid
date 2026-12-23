@@ -93,7 +93,14 @@
           <ul class="list-disc pl-5 mt-2 space-y-1">
             <li v-for="processor in PROCESSORS" :key="processor">
               <strong>{{ $t(`privacy-policy.processors.list.${processor}.name`) }}</strong>
-              {{ $t(`privacy-policy.processors.list.${processor}.desc`) }}
+              <!-- Stripe also takes payments for credits, which exist only behind the switch -->
+              {{
+                $t(
+                  processor === 'stripe' && consumerAccountsEnabled
+                    ? 'privacy-policy.processors.list.stripe.desc-accounts'
+                    : `privacy-policy.processors.list.${processor}.desc`
+                )
+              }}
             </li>
           </ul>
         </section>
@@ -141,7 +148,7 @@
           </h2>
           <!-- 5: saved CVs (openspec saved-cvs); 6: career profile versions (cv-confirm-form) -->
           <p
-            v-for="(paragraph, index) in ['1', '2', '3', '4', '5', '6', '7']"
+            v-for="(paragraph, index) in ['1', '2', '3', '4', '5', '6', '7', '8']"
             :key="paragraph"
             :class="{ 'mt-2': index > 0 }">
             {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}
