@@ -94,6 +94,6 @@
 
 ## 8. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
-- [ ] 8.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
-- [ ] 8.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` + re-review until `[APPROVE AND MERGE]` with zero critical issues or improvements open.
-- [ ] 8.3 Archive `credits` and sync its specs (`AGENTS.md` §3 Phase 4) in this PR, re-run `pnpm test:verify`, then commit per `AGENTS.md` §4, push `feat/credits`, and open one PR into `main` (carrying the nine `docs/feature-progress-marks` commits) with the `AGENTS.md` §5 Verification section.
+- [x] 8.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 8.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` + re-review until `[APPROVE AND MERGE]` with zero critical issues or improvements open.
+- [x] 8.3 Archive `credits` and sync its specs (`AGENTS.md` §3 Phase 4) in this PR, re-run `pnpm test:verify`, then commit per `AGENTS.md` §4, push `feat/credits`, and open one PR into `main` (carrying the nine `docs/feature-progress-marks` commits) with the `AGENTS.md` §5 Verification section.

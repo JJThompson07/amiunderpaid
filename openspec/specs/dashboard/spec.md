@@ -18,12 +18,17 @@ When `consumerAccountsEnabled` is `true` and the signed-in UK consumer (`country
 6. **Your next move** (`min-[900px]:grid-cols-3`).
 7. **Your progress card:** a compact card after `"Your next move"` showing `"View your progress"` linking to `/account/progress` and miniature ECharts line charts (`CV score` and `Salary`) side by side (`min-[900px]:grid-cols-2`, stacked below `900px`). Each miniature chart displays its title (`"CV score"` or `"Salary"`), change since the first plotted point beside it, and point labels with their figure and version or `en-GB` date underneath — without y-axis scales, rules-change markers, or notes. Any chart with fewer than `2` points is omitted; if neither has `2` points, a single line explains that progress builds as they update.
 
-When `consumerAccountsEnabled` is `false`, `/account`, `/account/progress`, `GET /api/account/pay`, `GET/POST /api/account/salary-history`, and `POST /api/account/salary-nudge/dismiss` MUST respond with HTTP 404. `/account` MUST NOT render any credits balance, buy button, tool cards (Define Your Path, Climb the Ladder, Make Your Case), full career timeline, or full history list. All visible strings MUST come from i18n (`en-GB` and `en-US`), with unapproved copy marked `[JOSH_WORDING: ...]`.
+When `consumerAccountsEnabled` is `true`, opening `/account` with a verified email MUST also ensure the consumer's `10` one-time welcome credits have been checked/granted (including for pre-5a accounts) so the site header's credits pill reflects the current balance. When `consumerAccountsEnabled` is `false`, `/account`, `/account/progress`, `/account/credits`, `GET /api/account/pay`, `GET/POST /api/account/salary-history`, `POST /api/account/salary-nudge/dismiss`, and `/api/account/credits*` MUST respond with HTTP 404. The `/account` dashboard body (`AccountPageShell`) MUST NOT render any buy-credits section, tool cards (`Define Your Path`, `Climb the Ladder`, `Make Your Case`), full career timeline, or full history list. All visible strings MUST come from i18n (`en-GB` and `en-US`), with unapproved copy marked `[JOSH_WORDING: ...]`.
 
 #### Scenario: Signed-in consumer with a career profile sees the full 4a dashboard
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile and a scored career profile opens `/account`
-- **THEN** `/account` renders the `"Here's how we see you"` banner (with job group, band, CV score, effective years, and skills count), the conditional salary nudge strip if due, CV score and Your pay side by side, Quick questions (if open), compact Your profile and Your CVs side by side, Your next move (`Improve your CV score`, `Check your pay in full`, and `Jobs that match you`), and `"Your progress"`, with zero credits UI, tool cards, career timeline, or full history list
+- **THEN** `/account` renders the `"Here's how we see you"` banner (with job group, band, CV score, effective years, and skills count), the conditional salary nudge strip if due, CV score and Your pay side by side, Quick questions (if open), compact Your profile and Your CVs side by side, Your next move (`Improve your CV score`, `Check your pay in full`, and `Jobs that match you`), and `"Your progress"`, with the credits pill in the site header and zero buy-credits UI, tool cards, career timeline, or full history list inside `AccountPageShell`
+
+#### Scenario: Pre-5a verified consumer receives welcome credits on dashboard visit
+
+- **WHEN** a verified consumer whose account existed before 5a opens `/account`
+- **THEN** the `10` welcome credits are granted once via `GET /api/account/credits` and the site header pill displays `10` credits linking to `/account/credits`
 
 #### Scenario: Signed-in consumer without a career profile sees upload and manual entry prompts
 
@@ -40,7 +45,7 @@ When `consumerAccountsEnabled` is `false`, `/account`, `/account/progress`, `GET
 #### Scenario: Signed-in consumer with a career profile and due nudge sees the 4b dashboard additions
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile, 3 scored career profile versions, 3 salary entries, and a due salary nudge opens `/account`
-- **THEN** `/account` renders the Banner, the slim `"Is £... still your salary?"` nudge strip directly under it, Score | Pay, Quick questions (if open), Profile | CVs, Your next move, and the `"Your progress"` card with both miniature charts and `"View your progress"` linking to `/account/progress`, with zero credits UI, tool cards, career timeline, or history list
+- **THEN** `/account` renders the Banner, the slim `"Is £... still your salary?"` nudge strip directly under it, Score | Pay, Quick questions (if open), Profile | CVs, Your next move, and the `"Your progress"` card with both miniature charts and `"View your progress"` linking to `/account/progress`, with zero buy-credits UI, tool cards, career timeline, or history list inside `AccountPageShell`
 
 #### Scenario: Your progress card omits charts with under two points
 
