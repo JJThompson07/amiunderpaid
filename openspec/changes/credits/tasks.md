@@ -60,20 +60,20 @@
 
 ## 5. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6, `openspec/specs/privacy-disclosures`)
 
-- [ ] 5.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (verbatim mock-up copy unmarked; new copy marked `[JOSH_WORDING: ...]`):
+- [x] 5.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (verbatim mock-up copy unmarked; new copy marked `[JOSH_WORDING: ...]`):
   - Unify shared depth labels and one-line descriptions under `account.depths.{base,deeper,deepest}.{label,description}` (all 6 marked `[JOSH_WORDING: ...]`, shared by `CvReadPanel.vue`, `cvs.vue`, and `/account/credits`).
   - Add `account.credits.*` strings (header pill, `/account/credits` title/subtitle, Stripe return banners, fuel gauge notes & `"Running low"` / `"Top up"`, bundle cards & `"Best value"` / `"{percent}% less per credit"`, exact consent tickbox & Stripe/refund/no-VAT line, `"What credits are for"` tools & `"Coming soon"` tags, ledger history rows with `en-GB` dates, empty/verify/error/cancelled states).
   - Add `account.delete.credits-warning` (`"You have {count} credits. Deleting your account removes them, and they can't be refunded."`, plus singular `[JOSH_WORDING: ...]`).
-- [ ] 5.2 Update `i18n/locales/{en-GB,en-US}/navbar.json` with `"consumer-credits": "Consumer Credits"`.
-- [ ] 5.3 Update `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json` (marked `[JOSH_WORDING: ...]`, rendered ONLY when `consumerAccountsEnabled === true`): update Section 3 Stripe processor description via `stripe.desc-accounts` and add Section 7 paragraph `'8'` disclosing the credit balance/ledger, Resend receipts, loss of credits on account deletion, and retention of the keyed-HMAC once-per-email record (`consumer_email_claims`) after deletion.
-- [ ] 5.4 Run `pnpm lint:i18n` and verify zero missing or extra keys between `en-GB` and `en-US`.
+- [x] 5.2 Update `i18n/locales/{en-GB,en-US}/navbar.json` with `"consumer-credits": "Consumer Credits"`.
+- [x] 5.3 Update `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json` (marked `[JOSH_WORDING: ...]`, rendered ONLY when `consumerAccountsEnabled === true`): update Section 3 Stripe processor description via `stripe.desc-accounts` and add Section 7 paragraph `'8'` disclosing the credit balance/ledger, Resend receipts, loss of credits on account deletion, and retention of the keyed-HMAC once-per-email record (`consumer_email_claims`) after deletion.
+- [x] 5.4 Run `pnpm lint:i18n` and verify zero missing or extra keys between `en-GB` and `en-US`.
 
 ## 6. Client Composable, Components & Pages (`CODE_STANDARDS.md` §3–§5, §8, §9.8)
 
 - [ ] 6.1 Create `app/composables/useConsumerCredits.ts` using `useState('consumer-credits', () => null)` keyed per `user.value?.uid` (`useCurrentUser()` per `CODE_STANDARDS.md` §3), exposing `balance`, `gauge`, `entries`, `loaded`, `loading`, `checkoutFulfilled`, `loadCredits(options?)`, `startCheckout(bundleId, consentAccepted)`, `clearCredits()`, and `errorMessage(error)` (mapping `consent-required` / `email-verification-required` / `400` / `403` / `429` / `503`). Create `app/composables/tests/useConsumerCredits.spec.ts` (`>= 80%` coverage on all 4 metrics).
 - [ ] 6.2 Update `app/composables/useConsumerAccount.ts` so `signOut()` and `deleteAccount()` call `clearCredits()`, and update `app/composables/tests/useConsumerAccount.spec.ts` (`>= 80%` coverage).
 - [ ] 6.3 Update `app/components/Account/HeaderLinks.vue` (inside `<ClientOnly>`, UK-only `locale !== 'en-US'`, non-admin, `consumerAccountsEnabled === true`) to load credits when signed in and render the credits pill linking to `/account/credits` (with `ring-2 ring-warning-500` when `gauge.isLow`; hidden when signed out or disabled).
-- [ ] 6.4 Update `app/components/Account/CvReadPanel.vue` and `app/pages/account/cvs.vue` to read the shared `account.depths.*` i18n keys.
+- [x] 6.4 Update `app/components/Account/CvReadPanel.vue` and `app/pages/account/cvs.vue` to read the shared `account.depths.*` i18n keys.
 - [ ] 6.5 Update `app/pages/account/index.vue` and `app/components/Account/VerifyEmail.vue` / `app/pages/account/settings.vue` so:
   - Verified `/account` dashboard visits and `@verified` transitions trigger `loadCredits(true)` (granting pre-5a / newly-verified welcome credits once).
   - `/account/settings` loads credits so `app/components/Account/DeleteAccountModal.vue` displays `account.delete.credits-warning` whenever `balance > 0`.

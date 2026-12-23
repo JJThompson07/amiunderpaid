@@ -218,7 +218,7 @@ const savedOn = (cv: SavedCv): string =>
 const readStatus = (cv: SavedCv): string =>
   cv.read
     ? t('account.cv.list.read-status', {
-        depth: t(`account.cv.read.depths.${cv.read.depth}.label`)
+        depth: t(`account.depths.${cv.read.depth}.label`)
       })
     : t('account.cv.list.not-read');
 
