@@ -178,6 +178,8 @@ test.describe('the default depth', () => {
     await signInTo(page, '/account/settings#ai-depth');
     const section = page.getByTestId('settings-ai-depth');
     await expect(section).toContainText('The depth we pick for you on every AI step.');
+    // a link straight to the section scrolls there, though it mounts after the profile loads
+    await expect(section).toBeInViewport();
     await expect(section.getByTestId('settings-ai-depth-ask')).toBeChecked();
     await section.getByTestId('settings-ai-depth-deepest').check();
     await expect.poll(() => mocked.account.defaultAiDepth).toBe('deepest');

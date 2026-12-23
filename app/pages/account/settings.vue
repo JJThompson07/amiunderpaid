@@ -366,9 +366,9 @@ onMounted(async () => {
   const hadProfile = profile.value !== null;
   try {
     name.value = (profile.value ?? (await loadProfile())).displayName ?? '';
-    // Profile and Privacy mount only once the profile loads, after the browser's own jump to
-    // the hash, so a fresh /account/settings#profile scrolls there itself
-    if (!hadProfile && (hash === 'profile' || hash === 'privacy')) {
+    // Profile, Privacy and AI depth mount only once the profile loads, after the browser's own
+    // jump to the hash, so a fresh /account/settings#profile scrolls there itself
+    if (!hadProfile && (hash === 'profile' || hash === 'privacy' || hash === 'ai-depth')) {
       await nextTick();
       document.getElementById(hash)?.scrollIntoView();
     }
