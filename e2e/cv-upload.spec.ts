@@ -244,8 +244,9 @@ test('choose a depth, have the saved CV read, and see what was read', async ({ p
   await reachSaved(page);
 
   const depths = page.getByTestId('cv-depths');
-  // the working names are never shown as the labels
-  await expect(depths).not.toContainText(/\b(Base|Deeper|Deepest)\b/);
+  // the approved depth names and their one-line descriptions (credits, 22 Dec 2026)
+  await expect(depths).toContainText('Deeper');
+  await expect(depths).toContainText('A stronger AI that picks up more from long or unusual CVs.');
   await expect(page.getByTestId('cv-read-submit')).toBeDisabled();
   await page.getByTestId('cv-depth-deeper').check();
   await page.getByTestId('cv-read-submit').click();
@@ -270,11 +271,12 @@ test('choose a depth, have the saved CV read, and see what was read', async ({ p
     depth: 'deeper'
   });
 
-  // a second CV shows the free read as used
+  // a second CV is a paid read now the free one is used (spend-credits)
   await page.getByTestId('cv-start-over').click();
   await reachSaved(page);
-  await expect(page.getByTestId('cv-read-used')).toBeVisible();
-  await expect(page.getByTestId('cv-depths')).toHaveCount(0);
+  await expect(page.getByTestId('cv-read-free')).toHaveCount(0);
+  await expect(page.getByTestId('cv-depth-cost-base')).toHaveText('1 credit');
+  await expect(page.getByTestId('cv-read-balance')).toHaveText('You have 10 credits');
 });
 
 test('a failed read offers a retry, never naming the AI provider', async ({ page }) => {
@@ -319,14 +321,17 @@ test('a failed read offers a retry, never naming the AI provider', async ({ page
   await expect(page.getByTestId('cv-error')).toContainText('already being read');
 });
 
-test('with the free read used, no further read is offered', async ({ page }) => {
+test('with the free read used, a read is priced by depth (spend-credits)', async ({ page }) => {
   const calls = await mockAll(page, {
     profile: { freeCvReadUsedAt: '2026-12-17T10:00:00.000Z', freeCvReadDepth: 'base' }
   });
   await signInTo(page, '/account/cv');
   await reachSaved(page);
-  await expect(page.getByTestId('cv-read-used')).toContainText("You've used your free CV read.");
-  await expect(page.getByTestId('cv-read-submit')).toHaveCount(0);
+  await expect(page.getByTestId('cv-read-panel')).toContainText('A read costs credits, by depth.');
+  await expect(page.getByTestId('cv-depth-cost-deeper')).toHaveText('2 credits');
+  await expect(page.getByTestId('cv-read-submit')).toBeDisabled();
+  await page.getByTestId('cv-depth-deeper').check();
+  await expect(page.getByTestId('cv-read-submit')).toHaveText('Read with AI · 2 credits');
   expect(calls.some(({ call }) => call.endsWith('/cv/read'))).toBe(false);
 });
 

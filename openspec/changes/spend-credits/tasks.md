@@ -80,11 +80,11 @@
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 6.1 Update `e2e/support/consumerCv.ts` (`mockAll`'s credits/read server):
+- [x] 6.1 Update `e2e/support/consumerCv.ts` (`mockAll`'s credits/read server):
   - Extend `POST /api/account/cv/read` mock to use `freeCvReadUsedAt` + `creditCostFor` + `planCreditSpend` (free-first, oldest-bundle), persist `defaultAiDepth` when `makeDefault: true`, fail with `402 insufficient-credits` when short, and charge nothing on mocked `503` failure.
   - Extend `POST /api/account/credits/checkout` mock to validate & forward `returnTo` into `success_url` / `cancel_url`, and extend `PATCH /api/account` mock to persist `defaultAiDepth`.
-- [ ] 6.2 Update `e2e/cv-upload.spec.ts` and `e2e/saved-cvs.spec.ts` where pre-5b tests asserted `cv-read-used`, verifying instead that a second/already-read CV transitions to paid CV read mode (`1/2/3` prices and balance).
-- [ ] 6.3 Create `e2e/spend-credits.spec.ts` (running on both `chromium` and `firefox`, desktop `1280×900` and mobile `390×844` checking no horizontal overflow, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
+- [x] 6.2 Update `e2e/cv-upload.spec.ts` and `e2e/saved-cvs.spec.ts` where pre-5b tests asserted `cv-read-used`, verifying instead that a second/already-read CV transitions to paid CV read mode (`1/2/3` prices and balance).
+- [x] 6.3 Create `e2e/spend-credits.spec.ts` (running on both `chromium` and `firefox`, desktop `1280×900` and mobile `390×844` checking no horizontal overflow, mocked endpoints only, cookie banner Declined, GA/GTM aborted) covering:
   - Free first read (`no prices`, `"Read my CV"`, `"Make this my default"` checkbox once picked).
   - Paid read on both a never-read second CV and an already-read CV (`"Read it again with AI?"`, `1/2/3` prices, `"Read with AI · 2 credits"` + `"You have 12 credits"`, header pill updating after spend, and `"CV read · Deeper"` + `−2` in `/account/credits` History with free-first keeping the £5 bundle refundable).
   - Default depth flow: `"Make this my default"` sets `defaultAiDepth`, next panel pre-selects it with `"Your default"` and hides tickbox until changed; `/account/settings` `"AI depth"` card switches to Deepest and back to `"Ask me each time"`.

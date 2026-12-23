@@ -14,11 +14,15 @@ import { calculateExperienceBand } from '../../shared/utils/experienceBand';
 import {
   computeCreditGauge,
   creditBundleById,
+  creditCostFor,
   type CreditLedgerEntry,
+  planCreditSpend,
   refundableUntilOf,
+  safeConsumerReturnPath,
   sortLedgerEntries,
   toCreditHistoryEntry
 } from '../../shared/utils/credits';
+import type { AiDepth } from '../../shared/utils/cvRead';
 import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
 
@@ -72,6 +76,7 @@ export const PROFILE = {
   payDataConsentAt: null as string | null,
   freeCvReadUsedAt: null as string | null,
   freeCvReadDepth: null as string | null,
+  defaultAiDepth: null as string | null,
   aiProfileConsentAt: null as string | null,
   scoreUsage: null as { month: string; count: number } | null,
   createdAt: '2026-12-15T10:00:00.000Z',
@@ -239,6 +244,8 @@ export type Mocked = Calls & {
   credits: CreditLedgerEntry[];
   /** Whether the email is verified; set it mid-test to verify, as the inbox link would. */
   verified: boolean;
+  /** The account fields a read or a settings change writes (spend-credits). */
+  account: { freeCvReadUsedAt: string | null; defaultAiDepth: string | null };
 };
 
 /** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
@@ -267,6 +274,11 @@ export const ledgerEntry = (
   remainingCredits: kind === 'purchase' ? amount : null,
   refundedAt: null,
   refundedPurchaseId: null,
+  toolId: null,
+  depth: null,
+  targetId: null,
+  targetName: null,
+  allocations: null,
   ...extra
 });
 
@@ -281,13 +293,20 @@ type CreditMocks = {
   entries?: CreditLedgerEntry[];
   /** How many polls with the session id before the webhook has "added" the purchase. */
   fulfilAfter?: number;
-  /** `POST /api/account/credits/checkout`, to fail it; by default it returns to the page. */
+  /**
+   * `POST /api/account/credits/checkout`, to fail it; by default it returns to the page, with a
+   * `returnTo` the server would accept (spend-credits).
+   */
   checkout?: (route: Route) => Promise<void>;
   /** `GET /api/account/credits`, to delay or fail it; resolve `false` for the default answer. */
   read?: (route: Route) => Promise<unknown>;
 };
 type CvMocks = {
   upload?: (route: Route) => Promise<void>;
+  /**
+   * `POST /api/account/cv/read`, to fail or delay it. By default it reads like the server: the
+   * free read once, then paid by depth from free credits first, refused with a 402 when short.
+   */
   read?: (route: Route) => Promise<void>;
   save?: (route: Route) => Promise<void>;
   list?: (route: Route) => Promise<void>;
@@ -370,7 +389,11 @@ export const mockAll = async (
       salary: profile.salary === undefined ? PROFILE.salary : profile.salary
     } as SalaryState,
     credits: (credits.entries ?? (verified ? [WELCOME_ENTRY] : [])).map((entry) => ({ ...entry })),
-    verified
+    verified,
+    account: {
+      freeCvReadUsedAt: profile.freeCvReadUsedAt ?? null,
+      defaultAiDepth: profile.defaultAiDepth ?? null
+    }
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
   // webhook" only after `fulfilAfter` polls, as the real one lands a moment after the return
@@ -424,8 +447,10 @@ export const mockAll = async (
   const currentProfile = (): typeof PROFILE => ({
     ...PROFILE,
     ...profile,
+    ...calls.account,
     salary: calls.salary.salary as number
   });
+  const creditsBalance = (): number => calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
   const latestProfile = (): ConfirmedCvProfile | null =>
     (calls.versions[0]?.profile as unknown as ConfirmedCvProfile | undefined) ?? null;
   let nextSalaryId = 1;
@@ -507,17 +532,26 @@ export const mockAll = async (
       if (credits.checkout) {
         return credits.checkout(route);
       }
-      const { bundleId, consentAccepted } = body as { bundleId: string; consentAccepted: boolean };
+      const { bundleId, consentAccepted, returnTo } = body as {
+        bundleId: string;
+        consentAccepted: boolean;
+        returnTo?: unknown;
+      };
       if (consentAccepted !== true) {
         return fail(route, 400, 'consent-required');
+      }
+      const back = returnTo === undefined ? null : safeConsumerReturnPath(returnTo);
+      if (returnTo !== undefined && !back) {
+        return fail(route, 400, 'invalid-return-path');
       }
       pendingBundle = bundleId;
       polls = 0;
       // stands in for Stripe's hosted page sending the visitor straight back
       const origin = new URL(request.url()).origin;
+      const tail = back ? `&returnTo=${encodeURIComponent(back)}` : '';
       return route.fulfill({
         json: {
-          url: `${origin}/account/credits?checkout=success&session_id=${CHECKOUT_SESSION_ID}`
+          url: `${origin}/account/credits?checkout=success&session_id=${CHECKOUT_SESSION_ID}${tail}`
         }
       });
     }
@@ -552,13 +586,46 @@ export const mockAll = async (
       if (read) {
         return read(route);
       }
-      const { cvId, depth } = body as { cvId: string; depth: string };
+      const { cvId, depth, makeDefault } = body as {
+        cvId: string;
+        depth: AiDepth;
+        makeDefault?: boolean;
+      };
       const readAt = new Date().toISOString();
       const target = store.find((cv) => cv.id === cvId);
+      // after the free read, priced and spent the way the server does (spend-credits)
+      let paid: { creditsBalance: number } | null = null;
+      if (calls.account.freeCvReadUsedAt) {
+        const cost = creditCostFor('cv_reread', depth);
+        const plan = planCreditSpend(creditsBalance(), calls.credits, cost);
+        if (!plan) {
+          return fail(route, 402, 'insufficient-credits');
+        }
+        for (const update of plan.bundleUpdates) {
+          const bundle = calls.credits.find((entry) => entry.id === update.id)!;
+          bundle.remainingCredits = update.remainingCredits;
+        }
+        calls.credits.push(
+          ledgerEntry(`spend-${calls.credits.length}`, 'spend', -cost, plan.balanceAfter, readAt, {
+            actorType: 'user',
+            toolId: 'cv_reread',
+            depth,
+            targetId: cvId,
+            targetName: target?.name ?? null,
+            allocations: plan.allocations
+          })
+        );
+        paid = { creditsBalance: plan.balanceAfter };
+      } else {
+        calls.account.freeCvReadUsedAt = readAt;
+      }
+      if (makeDefault) {
+        calls.account.defaultAiDepth = depth;
+      }
       if (target) {
         target.read = { data: CV_READ_DATA, depth, readAt };
       }
-      return route.fulfill({ json: { cvId, cv: CV_READ_DATA, depth, readAt } });
+      return route.fulfill({ json: { cvId, cv: CV_READ_DATA, depth, readAt, ...paid } });
     }
     if (path === '/api/account/cv') {
       if (method === 'GET') {
@@ -745,6 +812,12 @@ export const mockAll = async (
     }
     if (method === 'POST' || method === 'GET') {
       return route.fulfill({ json: { profile: currentProfile(), created: false } });
+    }
+    // settings' AI depth (spend-credits); other fields keep their own mocks
+    const patch = (body ?? {}) as { defaultAiDepth?: string | null };
+    if (method === 'PATCH' && path === '/api/account' && 'defaultAiDepth' in patch) {
+      calls.account.defaultAiDepth = patch.defaultAiDepth ?? null;
+      return route.fulfill({ json: { profile: currentProfile() } });
     }
     return route.fulfill({ status: 404, json: { statusMessage: 'Not found.' } });
   });
