@@ -35,8 +35,8 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    2. ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
 5. **Phase 5: Credits and reports framework**
    1. ✅ 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _Done: PR #228, 23 Dec 2026 (live Stripe setup left for the end, before the switch goes on)._
-   2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5; see 5b decisions)
-   3. 5c: Shared report framework: stored reports, PDF export, share image, history entries (used by Phases 6 to 8)
+   2. ✅ 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5; see 5b decisions) _Done: PR #229, 23 Dec 2026._
+   3. 5c: Shared report framework: stored reports, PDF export, share image and public link, versions, history entries (used by Phases 6 to 8). The free CV score is its first report (see 5c decisions)
 6. **Phase 6: Define Your Path**
    1. 6a: Career graph: SOC roles linked by shared skills (needs 2c)
    2. 6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
@@ -591,6 +591,29 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 - **The server works out the price.** The page sends only the depth; the server checks the price from the shared price list and refuses with an opaque error if the balance is short, before any AI call, and again in the saving transaction.
 - **Coming back from checkout.** The Top up link carries where to return to (only an `/account/…` path on our own site, checked on the server, never a full URL), and the credits page sends them back there once the credits are in.
 - **The default depth** is one field on the account, empty until they choose.
+
+### 5c decisions (Josh, 23 Dec 2026)
+
+5c is the report framework every tool in Phases 6–8 uses: storing a report, its versions, a PDF, a share image, a public link, and where reports are listed. It ships with one real report so it's proven on real data before Phase 6 relies on it: the free **CV score**.
+
+- **The CV score is the first report.** It's free, has no versions and no regenerations (it isn't paid). By default the report shows the score of their current career profile; they can choose to include their past scores (the score over time) as well.
+- **PDF: a ready file.** "Download PDF" gives a finished, branded PDF file straight away, built on our server, the same on phone and laptop. Each report type has its own designed layout.
+- **Real name on PDFs, optional.** Settings gets an optional "Name on your PDFs" field. Filled in, their PDFs carry it (say, to hand a report to a manager); otherwise the display name. It's never on a share image or a public link, and never goes to the AI.
+- **Sharing: an image and a public link.** "Share" gives a picture to post or send (using the phone's share sheet where there is one), and they can turn on a public link to a cut-down page anyone with the link can open.
+  - **No name by default:** shared images and pages say "A CV scored 78/100" unless they tick "Show my name" when sharing, which shows their display name (never the real name).
+  - **What the public page shows:** headline results only, never personal details or pay figures. For the CV score: the total, a bar per area and the date; no tips, no CV details, no job title. Later reports follow the same rule.
+  - **It sells the site:** the public page carries a sign-up prompt, along the lines of "Want your CV reviewed? New users get a free CV score" [JOSH_WORDING], linking to sign-up.
+  - **It lasts until they turn it off,** delete the report or delete their account.
+- **Your reports page.** A new `/account/reports` lists every report, newest first, filterable by tool; each opens its full view with PDF, share and versions. Reports also join Your progress's history list and the dashboard, linking there.
+- **Versions: pick a favourite.** A paid report's versions (the first plus up to 2 regenerations) are all kept. They can compare any two side by side and mark one as their favourite, which the list, the PDF and the share link use by default; any other version can still be opened, downloaded or shared.
+- **Deleting a report:** allowed, after a warning that the credits it cost don't come back. All its versions, its PDF and its public link go with it. Everything is deleted with the account too.
+
+**Build details (Claude's recommendations, 23 Dec 2026; Josh to confirm):**
+
+- **Stored reports** live in their own collection under the consumer account, each with its tool, versions, the favourite and the sharing settings; the CV score report points at the career profile version it scores rather than copying it.
+- **Public links** use a long random id that can't be guessed or counted, and the page is `noindex` and not cached per visitor's sign-in. Turning a link off makes the old address a "this report isn't shared" page; turning it back on makes a new address.
+- **PDFs and share images are made when asked for,** from the stored report, not kept as files, so deleting a report leaves nothing behind.
+- **Privacy:** the privacy policy covers stored reports, public links (what they show, that anyone with the link can open them) and the optional name on PDFs.
 
 ### Idea: referral credits (Josh, 22 Dec 2026), to plan later
 
