@@ -47,7 +47,7 @@ export type ConsumerAccountProfile = {
   freeCvReadDepth: AiDepth | null;
   /**
    * The depth picked for the user on every AI step (spend-credits), or null for "Ask me each
-   * time". Set from settings or the read panel's "Make this my default" tickbox.
+   * time". Set from settings or the read panel's "Make this my default" checkbox.
    */
   defaultAiDepth: AiDepth | null;
   /**

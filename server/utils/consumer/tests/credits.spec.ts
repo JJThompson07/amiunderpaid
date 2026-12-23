@@ -994,7 +994,10 @@ describe('getCurrentCreditsBalance', () => {
 });
 
 describe('writeCreditSpend', () => {
-  const spend = (cost: number, spendId = 'spend_1') => ({
+  const spend = (
+    cost: number,
+    spendId = 'spend_1'
+  ): { spendId: string; input: Parameters<typeof writeCreditSpend>[3] } => ({
     spendId,
     input: {
       toolId: 'cv_reread' as const,
@@ -1006,7 +1009,11 @@ describe('writeCreditSpend', () => {
     }
   });
   // what a caller does: read everything, then write the spend
-  const run = (fake: ReturnType<typeof fakeDb>, cost: number, spendId = 'spend_1') =>
+  const run = (
+    fake: ReturnType<typeof fakeDb>,
+    cost: number,
+    spendId = 'spend_1'
+  ): Promise<number | null> =>
     fake.db.runTransaction(async (transaction) => {
       const refs = creditSpendRefs(fake.db, 'u1', spendId);
       const [account, ledger] = await Promise.all([

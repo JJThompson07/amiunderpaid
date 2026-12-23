@@ -128,7 +128,7 @@ export type CvReadData = {
  * What `POST /api/account/cv/read` takes (openspec saved-cvs): which saved CV, and the depth. The
  * server reads the text and employer map it saved itself; the page never sends either.
  */
-/** `makeDefault`: the "Make this my default" tickbox, saved with the read when it works. */
+/** `makeDefault`: the "Make this my default" checkbox, saved with the read when it works. */
 export type CvReadRequest = { cvId: string; depth: AiDepth; makeDefault?: boolean };
 
 /**

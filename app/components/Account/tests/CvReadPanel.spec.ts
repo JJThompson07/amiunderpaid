@@ -1,9 +1,9 @@
 // The CV read panel's choices (openspec spend-credits): free or paid, the default depth, the
-// tickbox, the price on the button and the not-enough state with Top up.
+// checkbox, the price on the button and the not-enough state with Top up.
 import { computed, ref, watch } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import type { VueWrapper } from '@vue/test-utils';
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
 
 // Nuxt auto-imports the component relies on
 vi.stubGlobal('ref', ref);
@@ -15,7 +15,7 @@ const translate = (key: string, params?: Record<string, unknown>, plural?: numbe
   `${key}${params ? JSON.stringify(params) : ''}${plural === undefined ? '' : `#${plural}`}`;
 vi.stubGlobal('useI18n', () => ({ t: translate }));
 
-const { default: CvReadPanel } = await import('../CvReadPanel.vue');
+const { default: cvReadPanel } = await import('../CvReadPanel.vue');
 
 type Props = Partial<{
   freeReadUsed: boolean;
@@ -30,7 +30,7 @@ type Props = Partial<{
 }>;
 
 const mountPanel = (props: Props = {}): VueWrapper =>
-  mount(CvReadPanel, {
+  mount(cvReadPanel, {
     props: { emailVerified: true, ...props },
     global: {
       mocks: { $t: translate },
@@ -47,7 +47,8 @@ const mountPanel = (props: Props = {}): VueWrapper =>
     }
   });
 
-const testId = (wrapper: VueWrapper, id: string) => wrapper.find(`[data-testid="${id}"]`);
+const testId = (wrapper: VueWrapper, id: string): DOMWrapper<Element> =>
+  wrapper.find(`[data-testid="${id}"]`);
 const pick = async (wrapper: VueWrapper, depth: string): Promise<void> => {
   await testId(wrapper, `cv-depth-${depth}`).setValue(true);
 };
@@ -90,7 +91,7 @@ describe('CvReadPanel', () => {
     expect(wrapper.emitted('read')).toEqual([['deeper', false]]);
   });
 
-  it('picks the default with its tag, and offers the tickbox only for another depth', async () => {
+  it('picks the default with its tag, and offers the checkbox only for another depth', async () => {
     const wrapper = mountPanel({ freeReadUsed: true, creditsBalance: 12, defaultDepth: 'deeper' });
     expect((testId(wrapper, 'cv-depth-deeper').element as HTMLInputElement).checked).toBe(true);
     expect(testId(wrapper, 'cv-depth-default-deeper').exists()).toBe(true);
@@ -99,7 +100,7 @@ describe('CvReadPanel', () => {
     await testId(wrapper, 'cv-read-make-default').find('input').setValue(true);
     await wrapper.find('form').trigger('submit');
     expect(wrapper.emitted('read')).toEqual([['base', true]]);
-    // back to the default: the tickbox goes, and unticks
+    // back to the default: the checkbox goes, and unticks
     await pick(wrapper, 'deeper');
     expect(testId(wrapper, 'cv-read-make-default').exists()).toBe(false);
     await wrapper.find('form').trigger('submit');

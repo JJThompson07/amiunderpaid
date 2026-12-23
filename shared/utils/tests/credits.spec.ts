@@ -372,7 +372,12 @@ describe('creditCostFor and regenerationCostFor', () => {
 });
 
 describe('planCreditSpend', () => {
-  const bundle = (id: string, createdAt: string, amount: number, remainingCredits = amount) =>
+  const bundle = (
+    id: string,
+    createdAt: string,
+    amount: number,
+    remainingCredits = amount
+  ): CreditLedgerEntry =>
     entry({
       id,
       kind: 'purchase',
