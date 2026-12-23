@@ -300,6 +300,15 @@ export const applyCreditPurchase = async (
 };
 
 /**
+ * Whether a Stripe event was already handled (applied or ignored), so a redelivery can stop before
+ * any Stripe call. The transactions still check it themselves; this only saves the work.
+ */
+export const isStripeEventProcessed = async (
+  eventId: string,
+  { db = useAdminFirestore() }: Pick<Store, 'db'> = {}
+): Promise<boolean> => (await stripeEventRef(db, eventId).get()).exists;
+
+/**
  * Record a Stripe event the webhook won't act on (wrong amount, a partial refund), so it's
  * acknowledged and there's a trace of it. Support is alerted separately.
  */

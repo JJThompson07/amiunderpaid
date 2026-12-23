@@ -23,9 +23,11 @@ vi.mock('../../../utils/consumer/stripe', () => ({ getConsumerStripe }));
 const applyCreditPurchase = vi.fn();
 const applyCreditRefund = vi.fn();
 const recordIgnoredStripeEvent = vi.fn();
+const isStripeEventProcessed = vi.fn();
 vi.mock('../../../utils/consumer/credits', () => ({
   applyCreditPurchase,
   applyCreditRefund,
+  isStripeEventProcessed,
   recordIgnoredStripeEvent
 }));
 const sendCreditReceiptEmail = vi.fn();
@@ -95,6 +97,7 @@ beforeEach(() => {
     displayName: 'Sam'
   });
   applyCreditRefund.mockResolvedValue({ outcome: 'applied', balance: 10, depleted: false });
+  isStripeEventProcessed.mockResolvedValue(false);
   refundsList.mockResolvedValue({
     data: [
       { id: 're_failed', status: 'failed', metadata: {} },
@@ -243,6 +246,16 @@ describe('POST /api/stripe/consumer-webhook: purchases', () => {
 });
 
 describe('POST /api/stripe/consumer-webhook: refunds', () => {
+  it('stops at a redelivery already handled, before asking Stripe', async () => {
+    constructEvent.mockReturnValueOnce(refundEvent());
+    isStripeEventProcessed.mockResolvedValueOnce(true);
+    await expect(run()).resolves.toEqual({ received: true });
+    expect(isStripeEventProcessed).toHaveBeenCalledWith('evt_r');
+    expect(refundsList).not.toHaveBeenCalled();
+    expect(applyCreditRefund).not.toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+  });
+
   it('fetches the refund, never reading charge.refunds, and takes the credits back', async () => {
     constructEvent.mockReturnValueOnce(refundEvent());
     await expect(run()).resolves.toEqual({ received: true });

@@ -20,6 +20,7 @@ const {
   balanceOf,
   ensureWelcomeCredits,
   getConsumerCredits,
+  isStripeEventProcessed,
   grantGoodwillCredits,
   lookupAdminConsumerCreditsByEmail,
   recordIgnoredStripeEvent,
@@ -164,6 +165,14 @@ describe('balanceOf', () => {
     expect(balanceOf({ creditsBalance: -3 })).toBe(0);
     expect(balanceOf({ creditsBalance: 2.5 })).toBe(0);
     expect(balanceOf({ creditsBalance: 42 })).toBe(42);
+  });
+});
+
+describe('isStripeEventProcessed', () => {
+  it('is true only for an event already recorded, applied or ignored', async () => {
+    const fake = fakeDb(new Map([['consumer_stripe_events/evt_seen', { ignored: true }]]));
+    await expect(isStripeEventProcessed('evt_seen', { db: fake.db })).resolves.toBe(true);
+    await expect(isStripeEventProcessed('evt_new', { db: fake.db })).resolves.toBe(false);
   });
 });
 

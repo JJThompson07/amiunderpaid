@@ -12,6 +12,7 @@ import { sendCreditReceiptEmail } from '../../utils/consumer/creditReceiptEmail'
 import {
   applyCreditPurchase,
   applyCreditRefund,
+  isStripeEventProcessed,
   recordIgnoredStripeEvent
 } from '../../utils/consumer/credits';
 import { getConsumerStripe } from '../../utils/consumer/stripe';
@@ -111,6 +112,10 @@ const handleRefund = async (
   const charge = stripeEvent.data.object;
   const metadata = charge.metadata ?? {};
   if (metadata.product !== CONSUMER_CREDITS_PRODUCT) {
+    return RECEIVED;
+  }
+  // a redelivery of a refund already handled (or ignored) stops here, before asking Stripe
+  if (await isStripeEventProcessed(stripeEvent.id)) {
     return RECEIVED;
   }
   const uid = typeof metadata.uid === 'string' && metadata.uid ? metadata.uid : null;
