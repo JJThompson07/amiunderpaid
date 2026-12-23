@@ -394,6 +394,14 @@ describe('useConsumerAccount', () => {
         't:account.profile.errors.matched-role'
       ],
       [
+        { statusCode: 400, data: { data: { reason: 'invalid-pdf-name' } } },
+        't:account.consumer.settings.pdf-name.invalid'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-report-style' } } },
+        't:account.reports.errors.invalid-style'
+      ],
+      [
         { statusCode: 400, data: { data: { reason: 'other' } } },
         't:account.consumer.errors.invalid'
       ],

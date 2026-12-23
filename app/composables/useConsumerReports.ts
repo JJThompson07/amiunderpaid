@@ -48,7 +48,8 @@ export type ConsumerReportsApi = {
 const REASON_KEYS: Record<string, string> = {
   'no-versions': 'account.reports.errors.invalid-version',
   'invalid-version': 'account.reports.errors.invalid-version',
-  'pdf-not-available': 'account.reports.errors.pdf-not-available'
+  'pdf-not-available': 'account.reports.errors.pdf-not-available',
+  'invalid-report-style': 'account.reports.errors.invalid-style'
 };
 
 const STATUS_KEYS: Record<number, string> = {

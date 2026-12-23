@@ -38,7 +38,10 @@ const REASON_ERRORS: Record<string, string> = {
   'recent-auth-required': 'account.consumer.errors.recent-auth',
   'invalid-location': 'account.profile.errors.location',
   'invalid-job-title': 'account.profile.errors.job-title',
-  'invalid-soc-code': 'account.profile.errors.matched-role'
+  'invalid-soc-code': 'account.profile.errors.matched-role',
+  // report settings (openspec report-framework)
+  'invalid-pdf-name': 'account.consumer.settings.pdf-name.invalid',
+  'invalid-report-style': 'account.reports.errors.invalid-style'
 };
 
 const AUTH_ERRORS: Record<string, string> = {

@@ -197,9 +197,12 @@ describe('useConsumerReports', () => {
       })
     });
     await useConsumerReports().downloadPdf('cv_score', { style: 'light', includePast: true });
-    expect(httpFetch).toHaveBeenCalledWith('/api/account/reports/cv_score/pdf?style=light&includePast=1', {
-      headers: AUTH
-    });
+    expect(httpFetch).toHaveBeenCalledWith(
+      '/api/account/reports/cv_score/pdf?style=light&includePast=1',
+      {
+        headers: AUTH
+      }
+    );
     expect(triggerBlobDownload).toHaveBeenCalledWith(blob, 'cv-score-report-2026-12-23.pdf');
   });
 
@@ -248,6 +251,10 @@ describe('reportsErrorKey', () => {
   it.each([
     [{ data: { data: { reason: 'invalid-version' } } }, 'account.reports.errors.invalid-version'],
     [{ data: { data: { reason: 'no-versions' } } }, 'account.reports.errors.invalid-version'],
+    [
+      { data: { data: { reason: 'invalid-report-style' } } },
+      'account.reports.errors.invalid-style'
+    ],
     [{ data: { data: { reason: 'other' } }, statusCode: 404 }, 'account.reports.errors.not-found'],
     [{ response: { status: 401 } }, 'account.consumer.errors.signed-out'],
     [{ statusCode: 503 }, 'account.reports.errors.unavailable'],

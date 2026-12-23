@@ -1454,7 +1454,8 @@
       "too-many": "[JOSH_WORDING: You've done that a lot just now. Try again in a few minutes.]",
       "unavailable": "[JOSH_WORDING: Reports aren't available right now. Try again in a moment.]",
       "invalid-version": "[JOSH_WORDING: That version isn't available.]",
-      "pdf-not-available": "[JOSH_WORDING: This report has no PDF yet.]"
+      "pdf-not-available": "[JOSH_WORDING: This report has no PDF yet.]",
+      "invalid-style": "[JOSH_WORDING: Pick Bold or Light.]"
     }
   }
 }
