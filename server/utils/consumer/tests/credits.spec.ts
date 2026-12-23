@@ -1,0 +1,822 @@
+// Credits on the server against an in-memory Firestore fake: transactions read first and commit
+// all or nothing, a create over an existing doc fails the commit, and a failed commit retries the
+// callback (as Firestore does on contention), so concurrent grants can be tested for real.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Auth } from 'firebase-admin/auth';
+import type { Firestore } from 'firebase-admin/firestore';
+import { CREDIT_BUNDLES } from '../../../../shared/utils/credits';
+
+vi.stubGlobal('useRuntimeConfig', () => ({ consumerEmailHashSecret: 'test-secret' }));
+vi.stubGlobal(
+  'createError',
+  (input: { statusCode: number; statusMessage: string; data?: unknown }) =>
+    Object.assign(new Error(input.statusMessage), input)
+);
+vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as never }));
+
+const {
+  applyCreditPurchase,
+  applyCreditRefund,
+  balanceOf,
+  ensureWelcomeCredits,
+  getConsumerCredits,
+  grantGoodwillCredits,
+  lookupAdminConsumerCreditsByEmail,
+  refundConsumerPurchase
+} = await import('../credits');
+const { hashConsumerEmail } = await import('../emailClaim');
+
+type Data = Record<string, unknown>;
+type Docs = Map<string, Data>;
+type Write = { op: 'create' | 'set' | 'update'; path: string; data: Data; merge?: boolean };
+
+const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs; commits: number } => {
+  const state = { auto: 0, commits: 0 };
+  const idOf = (path: string): string => path.split('/').at(-1)!;
+  const snapshotOf = (path: string): object => ({
+    id: idOf(path),
+    exists: docs.has(path),
+    data: (): Data | undefined => docs.get(path)
+  });
+  const childrenOf = (path: string): string[] =>
+    [...docs.keys()].filter(
+      (key) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/')
+    );
+  const apply = (write: Write): void => {
+    const base =
+      write.op === 'create' || (write.op === 'set' && !write.merge) ? {} : docs.get(write.path);
+    docs.set(write.path, { ...base, ...write.data });
+  };
+  const docRef = (path: string): object => ({
+    id: idOf(path),
+    path,
+    get: async () => snapshotOf(path),
+    collection: (name: string) => collectionRef(`${path}/${name}`)
+  });
+  const collectionRef = (path: string): object => ({
+    path,
+    isCollection: true,
+    doc: (id?: string) => docRef(`${path}/${id ?? `auto${(state.auto += 1)}`}`),
+    get: async () => ({ docs: childrenOf(path).map(snapshotOf) })
+  });
+  const db = {
+    collection: (name: string) => collectionRef(name),
+    runTransaction: async <T>(fn: (transaction: object) => Promise<T>): Promise<T> => {
+      for (let attempt = 0; ; attempt += 1) {
+        const writes: Write[] = [];
+        const target = (ref: { path: string }): string => ref.path;
+        const result = await fn({
+          get: async (ref: { path: string; isCollection?: boolean }) => {
+            // yields, so two transactions started together both read before either commits
+            await Promise.resolve();
+            return ref.isCollection
+              ? { docs: childrenOf(target(ref)).map(snapshotOf) }
+              : snapshotOf(target(ref));
+          },
+          create: (ref: { path: string }, data: Data) =>
+            writes.push({ op: 'create', path: target(ref), data }),
+          set: (ref: { path: string }, data: Data, options?: { merge?: boolean }) =>
+            writes.push({ op: 'set', path: target(ref), data, merge: options?.merge }),
+          update: (ref: { path: string }, data: Data) =>
+            writes.push({ op: 'update', path: target(ref), data })
+        });
+        const conflicted = writes.some(
+          (write) =>
+            (write.op === 'create' && docs.has(write.path)) ||
+            (write.op === 'update' && !docs.has(write.path))
+        );
+        if (!conflicted) {
+          writes.forEach(apply);
+          state.commits += 1;
+          return result;
+        }
+        if (attempt >= 4) {
+          throw new Error('transaction failed');
+        }
+      }
+    }
+  } as unknown as Firestore;
+  return {
+    db,
+    docs,
+    get commits(): number {
+      return state.commits;
+    }
+  };
+};
+
+const NOW = Date.UTC(2026, 11, 23, 10);
+const AT = new Date(NOW).toISOString();
+const DAY = 24 * 60 * 60 * 1000;
+const ACCOUNT = 'consumer_accounts/u1';
+const LEDGER = `${ACCOUNT}/credit_ledger`;
+const EMAIL = 'sam@example.com';
+const CLAIM = `consumer_email_claims/${hashConsumerEmail(EMAIL, 'test-secret')}`;
+const [BUNDLE_30, BUNDLE_100] = CREDIT_BUNDLES as [
+  (typeof CREDIT_BUNDLES)[number],
+  (typeof CREDIT_BUNDLES)[number]
+];
+
+const purchaseDoc = (overrides: Data = {}): Data => ({
+  kind: 'purchase',
+  amount: 100,
+  balanceAfter: 110,
+  createdAt: new Date(NOW - DAY).toISOString(),
+  actorType: 'stripe',
+  bundleId: 'bundle_100',
+  pricePence: 1000,
+  stripeCheckoutSessionId: 'cs_test_a',
+  stripePaymentIntentId: 'pi_a',
+  refundableUntil: new Date(NOW + 13 * DAY).toISOString(),
+  remainingCredits: 100,
+  refundedAt: null,
+  ...overrides
+});
+
+const welcomeDoc = (createdAt = new Date(NOW - 2 * DAY).toISOString()): Data => ({
+  kind: 'welcome',
+  amount: 10,
+  balanceAfter: 10,
+  createdAt,
+  actorType: 'system'
+});
+
+const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+afterEach(() => errors.mockClear());
+
+describe('balanceOf', () => {
+  it('reads a pre-5a or damaged balance as 0', () => {
+    expect(balanceOf(undefined)).toBe(0);
+    expect(balanceOf({})).toBe(0);
+    expect(balanceOf({ creditsBalance: -3 })).toBe(0);
+    expect(balanceOf({ creditsBalance: 2.5 })).toBe(0);
+    expect(balanceOf({ creditsBalance: 42 })).toBe(42);
+  });
+});
+
+describe('welcome credits', () => {
+  it('grants 10 once to a verified email, with the ledger entry and the email record', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { displayName: 'Sam' }]]));
+    const view = await getConsumerCredits('u1', {
+      db: fake.db,
+      email: EMAIL,
+      emailVerified: true,
+      now: NOW
+    });
+    expect(view.balance).toBe(10);
+    expect(view.gauge).toMatchObject({ full: 10, note: 'welcome', isLow: false });
+    expect(view.entries).toEqual([expect.objectContaining({ id: 'welcome', amount: 10 })]);
+    expect(view.checkoutFulfilled).toBeNull();
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({
+      creditsBalance: 10,
+      creditsGaugeFull: 10,
+      creditsLastTopUpAt: AT,
+      welcomeCreditsGrantedAt: AT,
+      welcomeCreditsCheckedAt: AT
+    });
+    expect(fake.docs.get(`${LEDGER}/welcome`)).toMatchObject({
+      kind: 'welcome',
+      amount: 10,
+      balanceAfter: 10,
+      actorType: 'system',
+      actorUid: null
+    });
+    expect(fake.docs.get(CLAIM)).toEqual({
+      welcomeCreditsGranted: true,
+      welcomeCreditsGrantedAt: AT
+    });
+
+    // a later visit takes the fast path: no transaction, nothing added
+    const commits = fake.commits;
+    const again = await getConsumerCredits('u1', {
+      db: fake.db,
+      email: EMAIL,
+      emailVerified: true,
+      now: NOW + DAY
+    });
+    expect(again.balance).toBe(10);
+    expect(fake.commits).toBe(commits);
+  });
+
+  it('grants nothing to an unverified email or a login with no email', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]));
+    for (const [email, emailVerified] of [
+      [EMAIL, false],
+      [null, true]
+    ] as const) {
+      const view = await getConsumerCredits('u1', { db: fake.db, email, emailVerified, now: NOW });
+      expect(view.balance).toBe(0);
+      expect(view.gauge).toMatchObject({ full: 0, note: 'empty', isLow: true });
+    }
+    expect(fake.commits).toBe(0);
+    expect(fake.docs.has(CLAIM)).toBe(false);
+  });
+
+  it('gives a pre-5a account its welcome credits on top of nothing, once', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { displayName: 'Sam', createdAt: '2026-12-01' }]]));
+    await expect(ensureWelcomeCredits('u1', EMAIL, { db: fake.db, now: NOW })).resolves.toBe(true);
+    await expect(ensureWelcomeCredits('u1', EMAIL, { db: fake.db, now: NOW })).resolves.toBe(false);
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 10 });
+  });
+
+  it('grants once when two first visits arrive together', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]));
+    const results = await Promise.all([
+      ensureWelcomeCredits('u1', EMAIL, { db: fake.db, now: NOW }),
+      ensureWelcomeCredits('u1', EMAIL, { db: fake.db, now: NOW })
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 10 });
+  });
+
+  it('never grants again to an email that had them on a deleted account, but marks it checked', async () => {
+    const fake = fakeDb(
+      new Map([
+        [ACCOUNT, {}],
+        [CLAIM, { welcomeCreditsGranted: true, welcomeCreditsGrantedAt: '2026-12-01' }]
+      ])
+    );
+    const view = await getConsumerCredits('u1', {
+      db: fake.db,
+      email: 'Sam@Example.com',
+      emailVerified: true,
+      now: NOW
+    });
+    expect(view.balance).toBe(0);
+    expect(fake.docs.has(`${LEDGER}/welcome`)).toBe(false);
+    expect(fake.docs.get(ACCOUNT)).toEqual({ welcomeCreditsCheckedAt: AT });
+    // checked once: the next visit opens no transaction
+    const commits = fake.commits;
+    await getConsumerCredits('u1', { db: fake.db, email: EMAIL, emailVerified: true, now: NOW });
+    expect(fake.commits).toBe(commits);
+  });
+
+  it('marks nothing twice when the account already holds its welcome entry', async () => {
+    const fake = fakeDb(
+      new Map([
+        [ACCOUNT, { welcomeCreditsCheckedAt: '2026-12-01' }],
+        [`${LEDGER}/welcome`, welcomeDoc()]
+      ])
+    );
+    await expect(ensureWelcomeCredits('u1', EMAIL, { db: fake.db, now: NOW })).resolves.toBe(false);
+    expect(fake.docs.get(ACCOUNT)).toEqual({ welcomeCreditsCheckedAt: '2026-12-01' });
+    const granted = fakeDb(new Map([[ACCOUNT, { welcomeCreditsGrantedAt: '2026-12-01' }]]));
+    await expect(ensureWelcomeCredits('u1', EMAIL, { db: granted.db, now: NOW })).resolves.toBe(
+      false
+    );
+    expect(granted.docs.get(ACCOUNT)).toMatchObject({ welcomeCreditsCheckedAt: AT });
+  });
+
+  it('answers false with no account, and 404 from the view', async () => {
+    const fake = fakeDb();
+    await expect(ensureWelcomeCredits('u1', EMAIL, { db: fake.db, now: NOW })).resolves.toBe(false);
+    await expect(
+      getConsumerCredits('u1', { db: fake.db, email: EMAIL, emailVerified: true, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('getConsumerCredits after a checkout', () => {
+  const seeded = (): ReturnType<typeof fakeDb> =>
+    fakeDb(
+      new Map([
+        [ACCOUNT, { creditsBalance: 110, welcomeCreditsGrantedAt: '2026-12-21' }],
+        [`${LEDGER}/welcome`, welcomeDoc()],
+        [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()],
+        [`${LEDGER}/broken`, { kind: 'purchase' }]
+      ])
+    );
+
+  it('reports the purchase once the webhook has written it, newest first, without Stripe ids', async () => {
+    const view = await getConsumerCredits('u1', {
+      db: seeded().db,
+      email: EMAIL,
+      emailVerified: true,
+      checkoutSessionId: 'cs_test_a',
+      now: NOW
+    });
+    expect(view.checkoutFulfilled).toEqual({ credits: 100 });
+    expect(view.entries.map((entry) => entry.id)).toEqual(['purchase_cs_test_a', 'welcome']);
+    expect(view.entries[0]).toMatchObject({ refundableUntil: purchaseDoc().refundableUntil });
+    // the entry id holds the user's own session id (it's in their return URL); nothing else does
+    expect(JSON.stringify(view)).not.toMatch(/pi_a|stripe/i);
+    expect(view.gauge).toMatchObject({ full: 110, note: 'full' });
+  });
+
+  it.each([['cs_test_other'], ['not-a-session'], [42]])(
+    'reports nothing yet for %s',
+    async (checkoutSessionId) => {
+      const view = await getConsumerCredits('u1', {
+        db: seeded().db,
+        email: EMAIL,
+        emailVerified: true,
+        checkoutSessionId,
+        now: NOW
+      });
+      expect(view.checkoutFulfilled).toBeNull();
+    }
+  );
+});
+
+describe('applyCreditPurchase', () => {
+  const input = {
+    eventId: 'evt_1',
+    eventType: 'checkout.session.completed',
+    uid: 'u1',
+    sessionId: 'cs_test_b',
+    paymentIntentId: 'pi_b',
+    bundle: BUNDLE_100
+  };
+
+  it('adds the bundle, its ledger entry and the event record together', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 10 }]]));
+    await expect(applyCreditPurchase(input, { db: fake.db, now: NOW })).resolves.toEqual({
+      outcome: 'applied',
+      purchase: { balanceAfter: 110, createdAt: AT }
+    });
+    expect(fake.docs.get(ACCOUNT)).toEqual({
+      creditsBalance: 110,
+      creditsGaugeFull: 110,
+      creditsLastTopUpAt: AT,
+      updatedAt: AT
+    });
+    expect(fake.docs.get(`${LEDGER}/purchase_cs_test_b`)).toMatchObject({
+      kind: 'purchase',
+      amount: 100,
+      balanceAfter: 110,
+      actorType: 'stripe',
+      bundleId: 'bundle_100',
+      pricePence: 1000,
+      stripeCheckoutSessionId: 'cs_test_b',
+      stripePaymentIntentId: 'pi_b',
+      refundableUntil: new Date(NOW + 14 * DAY).toISOString(),
+      remainingCredits: 100,
+      refundedAt: null
+    });
+    expect(fake.docs.get('consumer_stripe_events/evt_1')).toMatchObject({
+      type: 'checkout.session.completed',
+      sessionId: 'cs_test_b',
+      uid: 'u1'
+    });
+  });
+
+  it('adds nothing for a redelivered event or a second event for the same session', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 0 }]]));
+    await applyCreditPurchase({ ...input, bundle: BUNDLE_30 }, { db: fake.db, now: NOW });
+    await expect(
+      applyCreditPurchase({ ...input, bundle: BUNDLE_30 }, { db: fake.db, now: NOW + 1 })
+    ).resolves.toEqual({ outcome: 'duplicate', purchase: { balanceAfter: 30, createdAt: AT } });
+    await expect(
+      applyCreditPurchase(
+        { ...input, eventId: 'evt_2', eventType: 'checkout.session.async_payment_succeeded' },
+        { db: fake.db, now: NOW + 2 }
+      )
+    ).resolves.toEqual({ outcome: 'duplicate', purchase: { balanceAfter: 30, createdAt: AT } });
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 30 });
+    expect(fake.docs.get('consumer_stripe_events/evt_2')).toMatchObject({
+      ignored: true,
+      reason: 'session-already-applied'
+    });
+  });
+
+  it('records the event and adds nothing when the account is gone', async () => {
+    const fake = fakeDb();
+    await expect(applyCreditPurchase(input, { db: fake.db, now: NOW })).resolves.toEqual({
+      outcome: 'no-account',
+      purchase: null
+    });
+    expect(fake.docs.has(`${LEDGER}/purchase_cs_test_b`)).toBe(false);
+    expect(fake.docs.get('consumer_stripe_events/evt_1')).toMatchObject({ reason: 'no-account' });
+  });
+});
+
+describe('applyCreditRefund', () => {
+  const seeded = (balance = 110): ReturnType<typeof fakeDb> =>
+    fakeDb(
+      new Map([
+        [ACCOUNT, { creditsBalance: balance, creditsGaugeFull: 110 }],
+        [`${LEDGER}/welcome`, welcomeDoc()],
+        [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()]
+      ])
+    );
+  const input = {
+    eventId: 'evt_r1',
+    uid: 'u1',
+    paymentIntentId: 'pi_a',
+    refundId: 're_1',
+    adminUid: null
+  };
+
+  it('takes the bundle back, marks the purchase and moves the full mark back', async () => {
+    const fake = seeded();
+    await expect(applyCreditRefund(input, { db: fake.db, now: NOW })).resolves.toEqual({
+      outcome: 'applied',
+      balance: 10,
+      depleted: false
+    });
+    expect(fake.docs.get(ACCOUNT)).toEqual({
+      creditsBalance: 10,
+      creditsGaugeFull: 10,
+      updatedAt: AT
+    });
+    expect(fake.docs.get(`${LEDGER}/purchase_cs_test_a`)).toMatchObject({
+      refundedAt: AT,
+      remainingCredits: 0,
+      stripeRefundId: 're_1',
+      refundEntryId: 'refund_re_1'
+    });
+    expect(fake.docs.get(`${LEDGER}/refund_re_1`)).toMatchObject({
+      kind: 'refund',
+      amount: -100,
+      balanceAfter: 10,
+      actorType: 'stripe',
+      actorUid: null,
+      refundedPurchaseId: 'purchase_cs_test_a'
+    });
+    expect(fake.docs.get('consumer_stripe_events/evt_r1')).toMatchObject({ uid: 'u1' });
+  });
+
+  it('is idempotent across the webhook and the admin refund', async () => {
+    const fake = seeded();
+    await applyCreditRefund(
+      { ...input, eventId: null, adminUid: 'admin1' },
+      { db: fake.db, now: NOW }
+    );
+    expect(fake.docs.get(`${LEDGER}/refund_re_1`)).toMatchObject({
+      actorType: 'admin',
+      actorUid: 'admin1'
+    });
+    await expect(applyCreditRefund(input, { db: fake.db, now: NOW })).resolves.toEqual({
+      outcome: 'already-refunded',
+      balance: 10,
+      depleted: false
+    });
+    await expect(applyCreditRefund(input, { db: fake.db, now: NOW })).resolves.toEqual({
+      outcome: 'duplicate',
+      balance: null,
+      depleted: false
+    });
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 10 });
+  });
+
+  it('stops the balance at 0 and says so when some of the bundle was spent', async () => {
+    const fake = seeded(40);
+    await expect(applyCreditRefund(input, { db: fake.db, now: NOW })).resolves.toEqual({
+      outcome: 'applied',
+      balance: 0,
+      depleted: true
+    });
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 0 });
+  });
+
+  it('records a refund for a payment it has no purchase for, changing nothing', async () => {
+    const fake = seeded();
+    await expect(
+      applyCreditRefund({ ...input, paymentIntentId: 'pi_unknown' }, { db: fake.db, now: NOW })
+    ).resolves.toEqual({ outcome: 'no-purchase', balance: null, depleted: false });
+    expect(fake.docs.get('consumer_stripe_events/evt_r1')).toMatchObject({ reason: 'no-purchase' });
+    const gone = fakeDb();
+    await expect(
+      applyCreditRefund({ ...input, eventId: null }, { db: gone.db, now: NOW })
+    ).resolves.toMatchObject({ outcome: 'no-purchase' });
+    expect(gone.docs.size).toBe(0);
+  });
+});
+
+describe('grantGoodwillCredits', () => {
+  it('adds credits with the admin and the reason', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 6 }]]));
+    await expect(
+      grantGoodwillCredits('u1', { amount: 5, reason: '  Support goodwill ' }, 'admin1', {
+        db: fake.db,
+        now: NOW
+      })
+    ).resolves.toEqual({ balance: 11, entryId: 'auto1' });
+    expect(fake.docs.get(`${LEDGER}/auto1`)).toMatchObject({
+      kind: 'goodwill',
+      amount: 5,
+      balanceAfter: 11,
+      actorType: 'admin',
+      actorUid: 'admin1',
+      reason: 'Support goodwill'
+    });
+    expect(fake.docs.get(ACCOUNT)).toMatchObject({
+      creditsBalance: 11,
+      creditsGaugeFull: 11,
+      creditsLastTopUpAt: AT
+    });
+  });
+
+  it.each([
+    [{ amount: 0, reason: 'x' }, 'invalid-amount'],
+    [{ amount: 1.5, reason: 'x' }, 'invalid-amount'],
+    [{ amount: 10_001, reason: 'x' }, 'invalid-amount'],
+    [{ amount: '5', reason: 'x' }, 'invalid-amount'],
+    [{ amount: 5, reason: '   ' }, 'invalid-reason'],
+    [{ amount: 5, reason: 'x'.repeat(201) }, 'invalid-reason'],
+    [{ amount: 5 }, 'invalid-reason'],
+    [null, 'invalid-amount']
+  ])('refuses %j with a 400', async (body, reason) => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]));
+    await expect(grantGoodwillCredits('u1', body, 'admin1', { db: fake.db })).rejects.toMatchObject(
+      { statusCode: 400, data: { reason } }
+    );
+    expect(fake.commits).toBe(0);
+  });
+
+  it('answers 404 for an account that is gone', async () => {
+    await expect(
+      grantGoodwillCredits('u1', { amount: 5, reason: 'x' }, 'admin1', { db: fakeDb().db })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('lookupAdminConsumerCreditsByEmail', () => {
+  const fakeAuth = (found = true): Auth =>
+    ({
+      getUserByEmail: vi.fn(async (email: string) => {
+        if (!found) {
+          throw Object.assign(new Error('none'), { code: 'auth/user-not-found' });
+        }
+        return { uid: 'u1', email };
+      }),
+      getUsers: vi.fn(async () => ({
+        users: [{ uid: 'admin1', email: 'admin@example.com' }, { uid: 'admin2' }]
+      }))
+    }) as unknown as Auth;
+
+  it('finds the account with its entries, which can be refunded, and admin labels', async () => {
+    const fake = fakeDb(
+      new Map([
+        [ACCOUNT, { creditsBalance: 115, displayName: 'Sam' }],
+        [`${LEDGER}/welcome`, welcomeDoc()],
+        [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()],
+        [
+          `${LEDGER}/g1`,
+          {
+            kind: 'goodwill',
+            amount: 5,
+            balanceAfter: 115,
+            createdAt: AT,
+            actorType: 'admin',
+            actorUid: 'admin1',
+            reason: 'Support goodwill'
+          }
+        ],
+        [
+          `${LEDGER}/g2`,
+          {
+            kind: 'goodwill',
+            amount: 0,
+            balanceAfter: 115,
+            createdAt: new Date(NOW - 3 * DAY).toISOString(),
+            actorType: 'admin',
+            actorUid: 'admin2'
+          }
+        ]
+      ])
+    );
+    const auth = fakeAuth();
+    const result = await lookupAdminConsumerCreditsByEmail(' sam@example.com ', {
+      db: fake.db,
+      auth,
+      now: NOW
+    });
+    expect(result).toMatchObject({
+      uid: 'u1',
+      email: 'sam@example.com',
+      displayName: 'Sam',
+      balance: 115
+    });
+    expect(result.entries.map((entry) => [entry.id, entry.refundable, entry.actorLabel])).toEqual([
+      ['g1', false, 'admin@example.com'],
+      ['purchase_cs_test_a', true, null],
+      ['welcome', false, null],
+      ['g2', false, null]
+    ]);
+    expect(auth.getUsers).toHaveBeenCalledWith([{ uid: 'admin1' }, { uid: 'admin2' }]);
+  });
+
+  it('skips the admin lookup when no entry has an admin', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, {}]]));
+    const auth = fakeAuth();
+    const result = await lookupAdminConsumerCreditsByEmail(EMAIL, { db: fake.db, auth, now: NOW });
+    expect(result).toMatchObject({ balance: 0, displayName: null, entries: [] });
+    expect(auth.getUsers).not.toHaveBeenCalled();
+  });
+
+  it.each([[''], ['not-an-email'], [42], [`${'a'.repeat(250)}@x.co`]])(
+    'refuses %j with a 400',
+    async (email) => {
+      await expect(
+        lookupAdminConsumerCreditsByEmail(email, { db: fakeDb().db, auth: fakeAuth() })
+      ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-email' } });
+    }
+  );
+
+  it('answers 404 with no login or no consumer account, and passes other failures on', async () => {
+    await expect(
+      lookupAdminConsumerCreditsByEmail(EMAIL, { db: fakeDb().db, auth: fakeAuth(false) })
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      lookupAdminConsumerCreditsByEmail(EMAIL, { db: fakeDb().db, auth: fakeAuth() })
+    ).rejects.toMatchObject({ statusCode: 404 });
+    const broken = {
+      getUserByEmail: async () => {
+        throw new Error('auth unavailable');
+      }
+    } as unknown as Auth;
+    await expect(
+      lookupAdminConsumerCreditsByEmail(EMAIL, { db: fakeDb().db, auth: broken })
+    ).rejects.toThrow('auth unavailable');
+  });
+});
+
+describe('refundConsumerPurchase', () => {
+  const seeded = (purchase: Data = {}, balance = 110): ReturnType<typeof fakeDb> =>
+    fakeDb(
+      new Map([
+        [ACCOUNT, { creditsBalance: balance }],
+        [`${LEDGER}/welcome`, welcomeDoc()],
+        [`${LEDGER}/purchase_cs_test_a`, purchaseDoc(purchase)]
+      ])
+    );
+  const stripeWith = (
+    create: () => Promise<{ id: string }> = async () => ({ id: 're_9' })
+  ): { refunds: { create: ReturnType<typeof vi.fn> } } => ({ refunds: { create: vi.fn(create) } });
+
+  it('refunds through Stripe with an idempotency key, then takes the credits back', async () => {
+    const fake = seeded();
+    const stripe = stripeWith();
+    const alert = vi.fn();
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: stripe as never,
+        alert,
+        db: fake.db,
+        now: NOW
+      })
+    ).resolves.toEqual({ balance: 10 });
+    expect(stripe.refunds.create).toHaveBeenCalledWith(
+      {
+        payment_intent: 'pi_a',
+        metadata: {
+          product: 'ami_credits',
+          uid: 'u1',
+          entryId: 'purchase_cs_test_a',
+          adminUid: 'admin1'
+        }
+      },
+      { idempotencyKey: 'consumer-refund-u1-purchase_cs_test_a' }
+    );
+    expect(fake.docs.get(`${LEDGER}/refund_re_9`)).toMatchObject({
+      actorType: 'admin',
+      actorUid: 'admin1'
+    });
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['spent', {}, 60, 409, 'not-refundable'],
+    ['partly spent', { remainingCredits: 40 }, 110, 409, 'not-refundable'],
+    [
+      'older than 14 days',
+      { refundableUntil: new Date(NOW - 1).toISOString() },
+      110,
+      409,
+      'not-refundable'
+    ],
+    ['without a payment', { stripePaymentIntentId: null }, 110, 409, 'not-refundable'],
+    ['already refunded', { refundedAt: AT }, 110, 409, 'already-refunded']
+  ])(
+    'refuses a purchase %s, with no refund and no change',
+    async (_label, purchase, balance, statusCode, reason) => {
+      const fake = seeded(purchase, balance);
+      const stripe = stripeWith();
+      await expect(
+        refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+          adminUid: 'admin1',
+          stripe: stripe as never,
+          alert: vi.fn(),
+          db: fake.db,
+          now: NOW
+        })
+      ).rejects.toMatchObject({ statusCode, data: { reason } });
+      expect(stripe.refunds.create).not.toHaveBeenCalled();
+      expect(fake.commits).toBe(0);
+    }
+  );
+
+  it.each([
+    ['a bad id', 'welcome', 400],
+    ['a missing purchase', 'purchase_cs_test_none', 404],
+    ['an entry that is not a purchase', 'purchase_cs_test_g', 404]
+  ])('refuses %s', async (_label, entryId, statusCode) => {
+    const fake = seeded();
+    fake.docs.set(`${LEDGER}/purchase_cs_test_g`, { ...welcomeDoc(), kind: 'goodwill' });
+    await expect(
+      refundConsumerPurchase('u1', entryId, {
+        adminUid: 'admin1',
+        stripe: stripeWith() as never,
+        alert: vi.fn(),
+        db: fake.db,
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode });
+  });
+
+  it('answers 404 for an account that is gone', async () => {
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: stripeWith() as never,
+        alert: vi.fn(),
+        db: fakeDb().db,
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('answers an opaque 503 when Stripe fails, changing nothing', async () => {
+    const fake = seeded();
+    const failure = await refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+      adminUid: 'admin1',
+      stripe: stripeWith(async () => {
+        throw new Error('Stripe down: sk_test_secret?api_key=abc');
+      }) as never,
+      alert: vi.fn(),
+      db: fake.db,
+      now: NOW
+    }).catch((error: { statusCode: number; statusMessage: string }) => error);
+    expect(failure).toMatchObject({ statusCode: 503 });
+    expect((failure as { statusMessage: string }).statusMessage).not.toMatch(/stripe/i);
+    expect(fake.commits).toBe(0);
+    expect(String(errors.mock.calls)).not.toContain('api_key=abc');
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: stripeWith(async () => {
+          throw 'plain';
+        }) as never,
+        alert: vi.fn(),
+        db: fake.db,
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('alerts support and answers 503 when the ledger fails after Stripe refunded', async () => {
+    const fake = seeded();
+    const db = {
+      ...(fake.db as unknown as Record<string, unknown>),
+      runTransaction: async () => {
+        throw new Error('firestore unavailable');
+      }
+    } as unknown as Firestore;
+    const alert = vi.fn(async () => undefined);
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: stripeWith() as never,
+        alert,
+        db,
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode: 503 });
+    expect(alert).toHaveBeenCalledWith(
+      'Consumer refund made but credits not removed',
+      expect.stringContaining('re_9')
+    );
+    const plain = {
+      ...(fake.db as unknown as Record<string, unknown>),
+      runTransaction: async () => {
+        throw 'plain';
+      }
+    } as unknown as Firestore;
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: stripeWith() as never,
+        alert,
+        db: plain,
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('keeps the balance it read when the refund was already applied by the webhook', async () => {
+    const fake = seeded();
+    // the webhook got there between the check and the ledger write
+    fake.docs.set(`${LEDGER}/refund_re_9`, { kind: 'refund' });
+    await expect(
+      refundConsumerPurchase('u1', 'purchase_cs_test_a', {
+        adminUid: 'admin1',
+        stripe: stripeWith() as never,
+        alert: vi.fn(),
+        db: fake.db,
+        now: NOW
+      })
+    ).resolves.toEqual({ balance: 110 });
+  });
+});

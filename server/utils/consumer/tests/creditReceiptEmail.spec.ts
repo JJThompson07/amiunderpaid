@@ -26,7 +26,7 @@ const fakeDb = (
   const paths: string[] = [];
   const db = {
     collection: (name: string) => ({
-      doc: (id: string) => {
+      doc: (id: string): object => {
         paths.push(`${name}/${id}`);
         return {
           get: async (): Promise<object> => ({ exists: id in markers }),
