@@ -206,7 +206,7 @@ export const useConsumerReports = (): ConsumerReportsApi => {
     const { token } = await signedIn();
     const query = new URLSearchParams({ style: options.style });
     if (options.includePast) {
-      query.set('past', '1');
+      query.set('includePast', '1');
     }
     const response = await fetch(`/api/account/reports${encode(id)}/pdf?${query}`, {
       headers: { Authorization: `Bearer ${token}` }

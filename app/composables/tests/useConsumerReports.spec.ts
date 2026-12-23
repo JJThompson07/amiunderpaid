@@ -197,7 +197,7 @@ describe('useConsumerReports', () => {
       })
     });
     await useConsumerReports().downloadPdf('cv_score', { style: 'light', includePast: true });
-    expect(httpFetch).toHaveBeenCalledWith('/api/account/reports/cv_score/pdf?style=light&past=1', {
+    expect(httpFetch).toHaveBeenCalledWith('/api/account/reports/cv_score/pdf?style=light&includePast=1', {
       headers: AUTH
     });
     expect(triggerBlobDownload).toHaveBeenCalledWith(blob, 'cv-score-report-2026-12-23.pdf');

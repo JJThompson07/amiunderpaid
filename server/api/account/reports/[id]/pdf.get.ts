@@ -1,4 +1,4 @@
-// GET /api/account/reports/[id]/pdf?style=bold|light&past=1 (openspec report-framework, design 3):
+// GET /api/account/reports/[id]/pdf?style=bold|light&includePast=1 (openspec report-framework, design 3):
 // the report as a two-page A4 PDF, made on request and never stored. The style defaults to the
 // one saved on the account; the name is the PDF name, else the display name.
 import {
@@ -43,7 +43,7 @@ export default defineConsumerHandler(async (event): Promise<Uint8Array> => {
     detail,
     {
       style: isReportStyle(query.style) ? query.style : (account?.reportStyle ?? 'bold'),
-      includePast: query.past === '1' || query.past === 'true',
+      includePast: query.includePast === '1' || query.includePast === 'true',
       name: account?.pdfName ?? account?.displayName ?? null,
       date: formatDate(now.toISOString()),
       formatDate

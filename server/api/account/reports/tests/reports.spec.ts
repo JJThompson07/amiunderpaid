@@ -197,7 +197,7 @@ describe('GET /api/account/reports/[id]/pdf', () => {
 
   it('uses the style asked for, the past scores and the PDF name over the display name', async () => {
     getConsumerAccount.mockResolvedValue({ displayName: 'Sam', pdfName: 'Sam Taylor' });
-    await pdf(asEvent(fakeEvent({ id: 'cv_score' }, { query: { style: 'bold', past: '1' } })));
+    await pdf(asEvent(fakeEvent({ id: 'cv_score' }, { query: { style: 'bold', includePast: '1' } })));
     const options = renderReportPdf.mock.calls[0]![1];
     expect(options).toMatchObject({ style: 'bold', includePast: true, name: 'Sam Taylor' });
     expect(options.formatDate('2026-06-12T10:00:00.000Z')).toBe('12 Jun 2026');
@@ -205,7 +205,7 @@ describe('GET /api/account/reports/[id]/pdf', () => {
 
   it('falls back to Bold and no name when there is no account', async () => {
     getConsumerAccount.mockResolvedValue(null);
-    await pdf(asEvent(fakeEvent({ id: 'cv_score' }, { query: { past: 'true' } })));
+    await pdf(asEvent(fakeEvent({ id: 'cv_score' }, { query: { includePast: 'true' } })));
     expect(renderReportPdf.mock.calls[0]![1]).toMatchObject({
       style: 'bold',
       includePast: true,

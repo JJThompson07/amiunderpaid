@@ -243,7 +243,7 @@ export const createReportsServer = (
           'Content-Disposition': `attachment; filename="cv-score-report-${new Date().toISOString().slice(0, 10)}.pdf"`,
           'Cache-Control': 'private, no-store'
         },
-        body: await pdf(style, query.get('past') === '1')
+        body: await pdf(style, query.get('includePast') === '1')
       });
       return true;
     }
