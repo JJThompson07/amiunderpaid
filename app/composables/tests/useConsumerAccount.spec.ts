@@ -59,6 +59,8 @@ const clearPay = vi.fn();
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
 const clearSalaryHistory = vi.fn();
 vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
+const clearCredits = vi.fn();
+vi.stubGlobal('useConsumerCredits', () => ({ clearCredits }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -139,6 +141,7 @@ describe('useConsumerAccount', () => {
     expect(clearConfirmedProfile).toHaveBeenCalled();
     expect(clearPay).toHaveBeenCalled();
     expect(clearSalaryHistory).toHaveBeenCalled();
+    expect(clearCredits).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -196,6 +199,7 @@ describe('useConsumerAccount', () => {
       expect(clearConfirmedProfile).toHaveBeenCalled();
       expect(clearPay).toHaveBeenCalled();
       expect(clearSalaryHistory).toHaveBeenCalled();
+      expect(clearCredits).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
