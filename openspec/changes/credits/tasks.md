@@ -24,8 +24,8 @@
 ## 2. Configuration, Security Rules & Rules Tests (`CODE_STANDARDS.md` §7, §9.1–§9.2)
 
 - [x] 2.1 Register `consumerStripeSecretKey`, `consumerStripeWebhookSecret`, and `consumerEmailHashSecret` in private `runtimeConfig` inside `nuxt.config.ts` (never under `public`, never reading `process.env` directly inside handlers).
-- [ ] 2.2 Update `firestore.rules` with explicit `allow read, write: if false;` rules for `consumer_email_claims/{id}`, `consumer_stripe_events/{id}`, and `consumer_credit_receipts/{id}` (alongside `consumer_accounts/{uid}/{document=**}` covering `credit_ledger`).
-- [ ] 2.3 Update `tests/firestore.spec.ts` to assert reads and writes are denied (for owner, other user, admin, and unauthenticated clients) on `consumer_accounts/alice/credit_ledger/e1`, `consumer_email_claims/claim1`, `consumer_stripe_events/evt1`, and `consumer_credit_receipts/cs1`; run `pnpm test:rules`.
+- [x] 2.2 Update `firestore.rules` with explicit `allow read, write: if false;` rules for `consumer_email_claims/{id}`, `consumer_stripe_events/{id}`, and `consumer_credit_receipts/{id}` (alongside `consumer_accounts/{uid}/{document=**}` covering `credit_ledger`).
+- [x] 2.3 Update `tests/firestore.spec.ts` to assert reads and writes are denied (for owner, other user, admin, and unauthenticated clients) on `consumer_accounts/alice/credit_ledger/e1`, `consumer_email_claims/claim1`, `consumer_stripe_events/evt1`, and `consumer_credit_receipts/cs1`; run `pnpm test:rules`.
 
 ## 3. Server Utilities, Ledger Transactions, Receipts & Once-Per-Email Enforcement (`CODE_STANDARDS.md` §7–§9)
 
