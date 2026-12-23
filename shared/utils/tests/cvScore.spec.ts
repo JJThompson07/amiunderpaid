@@ -962,3 +962,130 @@ describe('parseCvScoreAnswerRequest', () => {
     expect(parseCvScoreAnswerRequest(value)).toBeNull();
   });
 });
+
+describe('highlights (openspec report-framework)', () => {
+  const highlights = (result: CvScoreResult, id: CvScoreArea['id']): string[] =>
+    (area(result, id).highlights ?? []).map((item) => item.code);
+  const highlight = (result: CvScoreResult, code: string) =>
+    result.areas.flatMap((item) => item.highlights ?? []).find((item) => item.code === code);
+
+  it('says what earned points in every area of a strong profile', () => {
+    const result = score();
+    expect(highlights(result, 'achievements')).toEqual([
+      'achievements_quantified_roles',
+      'achievements_latest_role_result'
+    ]);
+    expect(highlight(result, 'achievements_quantified_roles')!.params).toEqual({
+      count: 2,
+      total: 2
+    });
+    expect(highlight(result, 'achievements_latest_role_result')!.params).toEqual({
+      role: 'Data Analyst'
+    });
+    expect(highlights(result, 'completeness')).toEqual(['completeness_all_present']);
+    expect(highlights(result, 'skills')).toEqual(['skills_matched', 'skills_shown']);
+    expect(highlight(result, 'skills_matched')!.params).toEqual({ count: 2, target: 2 });
+    expect(highlight(result, 'skills_shown')!.params).toEqual({ skills: 'SQL, Excel', count: 2 });
+    expect(highlights(result, 'timeline')).toEqual([
+      'timeline_newest_first',
+      'timeline_all_dated',
+      'timeline_no_gaps'
+    ]);
+    expect(highlights(result, 'readability')).toEqual([
+      'readability_no_mistakes',
+      'readability_clear_sentences',
+      'readability_plain_words',
+      'readability_consistent'
+    ]);
+  });
+
+  it('counts named outcomes and leaves out the latest-role line when it has no number', () => {
+    const result = score({
+      profile: profile({
+        roles: [
+          role({ responsibilities: ['Ran the team'], achievements: ['Improved quality'] }),
+          role({ title: 'Junior', start: '2019-06', end: '2022-02' })
+        ]
+      }),
+      read: readOf({ unquantifiedOutcomes: [{ roleIndex: 0, text: 'Improved quality' }] })
+    });
+    expect(highlights(result, 'achievements')).toEqual([
+      'achievements_quantified_roles',
+      'achievements_outcomes_named'
+    ]);
+    expect(highlight(result, 'achievements_outcomes_named')!.params).toEqual({ count: 1 });
+  });
+
+  it('has nothing to praise with no roles, and counts present sections when some are missing', () => {
+    const result = score({ profile: profile({ roles: [], summary: null, education: [] }) });
+    expect(highlights(result, 'achievements')).toEqual([]);
+    expect(highlight(result, 'completeness_some_present')!.params).toEqual({
+      count: 1,
+      total: 4
+    });
+    expect(highlights(result, 'timeline')).toEqual([]);
+    const empty = score({
+      profile: profile({ roles: [], summary: null, education: [], skills: [] }),
+      read: readOf({ skills: [] })
+    });
+    expect(highlights(empty, 'completeness')).toEqual([]);
+    expect(highlights(empty, 'skills')).toEqual([]);
+    expect(highlights(empty, 'readability')).toEqual([]);
+  });
+
+  it('rates skills as related in general mode, and leaves out shown skills when none are', () => {
+    const result = score({
+      basis: basisOf({ mode: 'general', groups: {} }),
+      read: readOf({ skills: [skill('SQL', null, false)] })
+    });
+    expect(highlights(result, 'skills')).toEqual(['skills_related']);
+    expect(highlight(result, 'skills_related')!.params).toEqual({ count: 1 });
+  });
+
+  it('drops the timeline lines that a lost point contradicts', () => {
+    const result = score({
+      profile: profile({
+        roles: [
+          role({ title: 'Old', start: '2015-01', end: '2016-01' }),
+          role({ title: 'New', start: '2022-03', end: 'present' }),
+          role({ title: 'Undated', start: null, end: null })
+        ]
+      })
+    });
+    expect(highlights(result, 'timeline')).toEqual([]);
+  });
+
+  it('drops the readability lines a reason contradicts, tips included', () => {
+    const long = Array.from({ length: 35 }, () => 'word').join(' ');
+    const result = score({
+      profile: profile({
+        summary: `${long}. I am a hard-working team player.`,
+        roles: [
+          role({
+            responsibilities: ['I built dashboards for 40 managers', 'I ran 3 reviews'],
+            achievements: ['Cut report time by 30%', 'Grew sales 10%']
+          })
+        ]
+      }),
+      read: readOf({
+        spellingGrammarFlags: [
+          {
+            kind: 'spelling',
+            flaggedText: 'Managment',
+            suggestion: 'Management',
+            location: 'summary',
+            itemIndex: 0
+          }
+        ]
+      })
+    });
+    expect(highlights(result, 'readability')).toEqual([]);
+  });
+
+  it('keeps the counts out of the comparison with anyone else', () => {
+    const params = score().areas.flatMap((item) =>
+      (item.highlights ?? []).flatMap((entry) => Object.keys(entry.params))
+    );
+    expect(params.every((key) => !/average|median|others|percentile/i.test(key))).toBe(true);
+  });
+});

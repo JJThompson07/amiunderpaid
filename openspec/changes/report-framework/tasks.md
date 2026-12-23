@@ -16,17 +16,17 @@
     - `defaultReportSharing()` (`{ enabled: false, publicId: null, showName: false, enabledAt: null, version: null }`);
     - `reportPdfLayout(report, context, style)`: the one pure layout model (pages, sections, order, solid colours, text) that both `renderReportPdf` and the `PdfModal` preview draw from, so the preview always matches the file.
   - Unit-test all helpers in `shared/utils/tests/reports.spec.ts` (including split-bar maths, strength label boundaries, `showName` off by default, and `toPublicReportView` exclusion guarantees), confirming `>= 80%` coverage on all 4 metrics.
-- [ ] 1.2 Extend `shared/utils/cvScore.ts` and `shared/utils/tests/cvScore.spec.ts`:
+- [x] 1.2 Extend `shared/utils/cvScore.ts` and `shared/utils/tests/cvScore.spec.ts`:
   - Add `CvScoreHighlightCode` and `CvScoreHighlight` (`{ id: string; code: CvScoreHighlightCode; params: Record<string, string | number> }`) and optional `highlights?: CvScoreHighlight[]` on `CvScoreArea`.
   - Compute deterministic `highlights` inside `calculateCvScore` for all 5 areas (quantified/current role achievements, present completeness sections, matched & role-shown skills, newest-first/dated/gap-free timeline, clean readability) with zero hardcoded English and zero user comparisons (Platform decision 1), keeping `CV_SCORE_RULES_VERSION = 1`.
   - Update `shared/utils/tests/cvScore.spec.ts` covering `highlights` across all 5 areas and edge cases (`>= 80%` coverage on all 4 metrics).
-- [ ] 1.3 Extend `shared/utils/consumerAccount.ts` and `shared/utils/tests/consumerAccount.spec.ts`:
+- [x] 1.3 Extend `shared/utils/consumerAccount.ts` and `shared/utils/tests/consumerAccount.spec.ts`:
   - Add `pdfName: string | null` and `reportStyle: ReportStyle` (`'bold' | 'light'`, default `'bold'`) to `ConsumerAccountProfile` and `ConsumerProfilePatch`, plus `CONSUMER_PDF_NAME_MIN = 2`, `CONSUMER_PDF_NAME_MAX = 80`, and `normalizePdfName(value)`.
   - Unit-test `normalizePdfName` (valid, trimmed, collapsed-whitespace, too-short, too-long, punctuation-only, control-character inputs) and `isReportStyle` (`>= 80%` coverage on all 4 metrics).
-- [ ] 1.4 Extend `shared/utils/progressView.ts` and `shared/utils/tests/progressView.spec.ts`:
+- [x] 1.4 Extend `shared/utils/progressView.ts` and `shared/utils/tests/progressView.spec.ts`:
   - Add `{ kind: 'report'; id: string; date: string; reportId: string; toolId: ReportToolId; title: string; total: number | null; isPaid: boolean }` to `HistoryItem` and accept optional `reports: ReportListItem[] = []` in `buildProgressHistory`.
   - Unit-test newest-first ordering and tie-breaking alongside versions, salary entries, and saved CVs (`>= 80%` coverage on all 4 metrics).
-- [ ] 1.5 Update `shared/utils/hostRouting.ts` and `shared/utils/tests/hostRouting.spec.ts`:
+- [x] 1.5 Update `shared/utils/hostRouting.ts` and `shared/utils/tests/hostRouting.spec.ts`:
   - Add `{ host: hosts.us, src: '^/r(/.*)?$', location: `${uk}/r$1` }` to `buildRules` so `/r` and `/r/**` serve on `www.amiunderpaid.co.uk` and redirect from `.com` (and `.bmr`) to `www.amiunderpaid.co.uk`, preserving query strings and ignoring `/recruiter` and `/robots.txt`.
   - Unit-test `/r/<id>` routing across `uk`, `us`, `bmr`, `api`, and non-matching `/r*` paths (`>= 80%` coverage on all 4 metrics).
 

@@ -20,6 +20,7 @@ import {
   unchangedConfirmations
 } from '../progressView';
 import type { SalaryHistoryEntry } from '../salaryHistory';
+import type { ReportListItem } from '../reports';
 import type { SavedCv } from '../cvUpload';
 
 const NOW = new Date('2026-12-22T10:00:00.000Z');
@@ -313,6 +314,45 @@ describe('buildProgressHistory', () => {
       savedCvs: []
     });
     expect(items.map((item) => item.id)).toEqual(['salary:a', 'salary:b']);
+  });
+  it('lists reports on the day they were made, after the rest on a tie', () => {
+    const date = '2026-12-14T00:00:00.000Z';
+    const report = (id: string, createdAt: string): ReportListItem => ({
+      id,
+      toolId: 'cv_score',
+      title: '',
+      isPaid: false,
+      paidCredits: 0,
+      paidDepth: null,
+      versionCount: 1,
+      favouriteVersion: 1,
+      total: 77,
+      shared: false,
+      createdAt,
+      updatedAt: '2026-12-23T00:00:00.000Z'
+    });
+    const items = buildProgressHistory({
+      versions: [version(2, { createdAt: date })],
+      salaryEntries: [],
+      savedCvs: [cv('cv1', date)],
+      reports: [report('cv_score', date), report('paid1', '2026-12-20T00:00:00.000Z')]
+    });
+    expect(items.map((item) => item.id)).toEqual([
+      'report:paid1',
+      'version:2',
+      'cv:cv1',
+      'report:cv_score'
+    ]);
+    expect(items[3]).toEqual({
+      kind: 'report',
+      id: 'report:cv_score',
+      date,
+      reportId: 'cv_score',
+      toolId: 'cv_score',
+      title: '',
+      total: 77,
+      isPaid: false
+    });
   });
 });
 

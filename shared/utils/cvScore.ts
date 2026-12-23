@@ -83,11 +83,40 @@ export type CvScoreReason = {
   action?: CvScoreAction;
 };
 
+/** What earned points in an area (openspec report-framework): the report's ✓ lines. */
+export const CV_SCORE_HIGHLIGHT_CODES = [
+  'achievements_quantified_roles',
+  'achievements_latest_role_result',
+  'achievements_outcomes_named',
+  'completeness_all_present',
+  'completeness_some_present',
+  'skills_matched',
+  'skills_related',
+  'skills_shown',
+  'timeline_newest_first',
+  'timeline_all_dated',
+  'timeline_no_gaps',
+  'readability_no_mistakes',
+  'readability_clear_sentences',
+  'readability_plain_words',
+  'readability_consistent'
+] as const;
+export type CvScoreHighlightCode = (typeof CV_SCORE_HIGHLIGHT_CODES)[number];
+
+export type CvScoreHighlight = {
+  /** Stable within one score, e.g. `skills:matched`. */
+  id: string;
+  code: CvScoreHighlightCode;
+  params: Record<string, string | number>;
+};
+
 export type CvScoreArea = {
   id: CvScoreAreaId;
   maxScore: number;
   score: number;
   reasons: CvScoreReason[];
+  /** Missing on a score counted before 5c; recounted from the stored read when it can be. */
+  highlights?: CvScoreHighlight[];
 };
 
 export type CvSkillsRatingMode = 'soc_list' | 'general';
@@ -259,7 +288,8 @@ const scoreAchievements = (input: CvScoreInput, max: number, now: Date): CvScore
       score: 0,
       reasons: [
         { id: 'achievements:none', code: 'achievements_no_roles', pointsLost: max, params: {} }
-      ]
+      ],
+      highlights: []
     };
   }
   const flagged = new Set(read.unquantifiedOutcomes.map((outcome) => outcome.roleIndex));
@@ -282,10 +312,35 @@ const scoreAchievements = (input: CvScoreInput, max: number, now: Date): CvScore
     max - score,
     lacking.map((part) => part.weight * (1 - part.credit))
   );
+  const quantified = parts.filter((part) => part.credit === 1).length;
+  const named = parts.filter((part) => part.credit === UNQUANTIFIED_CREDIT).length;
+  const highlights: CvScoreHighlight[] = [];
+  if (quantified > 0) {
+    highlights.push({
+      id: 'achievements:quantified',
+      code: 'achievements_quantified_roles',
+      params: { count: quantified, total: parts.length }
+    });
+  }
+  if (parts[0]!.credit === 1) {
+    highlights.push({
+      id: 'achievements:latest',
+      code: 'achievements_latest_role_result',
+      params: { role: profile.roles[parts[0]!.roleIndex]!.title }
+    });
+  }
+  if (named > 0) {
+    highlights.push({
+      id: 'achievements:named',
+      code: 'achievements_outcomes_named',
+      params: { count: named }
+    });
+  }
   return {
     id: 'achievements',
     maxScore: max,
     score,
+    highlights,
     reasons: lacking.map((part, position) => ({
       id: `achievements:role:${part.roleIndex}`,
       code: part.credit === 0 ? 'achievements_role_no_results' : 'achievements_role_no_numbers',
@@ -345,10 +400,24 @@ const scoreCompleteness = (input: CvScoreInput, max: number): CvScoreArea => {
     missing.map(() => 1)
   );
   const lost = shares.reduce((acc, share) => acc + share, 0);
+  const present = expected.length - missing.length;
+  const highlights: CvScoreHighlight[] =
+    missing.length === 0
+      ? [{ id: 'completeness:all', code: 'completeness_all_present', params: {} }]
+      : present > 0
+        ? [
+            {
+              id: 'completeness:some',
+              code: 'completeness_some_present',
+              params: { count: present, total: expected.length }
+            }
+          ]
+        : [];
   return {
     id: 'completeness',
     maxScore: max,
     score: max - lost,
+    highlights,
     reasons: missing.map((item, position): CvScoreReason => {
       const reason: CvScoreReason = {
         id: `completeness:${item.key}`,
@@ -484,7 +553,28 @@ const scoreSkills = (
     )
     .slice(0, STRONGEST_SKILLS)
     .map((item) => item.skill);
-  return { area: { id: 'skills', maxScore: max, score, reasons }, strongest };
+  const counted = skills.filter((item) => item.base > 0);
+  const shown = counted.filter((item) => item.shown).map((item) => item.skill);
+  const highlights: CvScoreHighlight[] = [];
+  if (counted.length > 0) {
+    highlights.push(
+      basis.mode === 'soc_list'
+        ? {
+            id: 'skills:matched',
+            code: 'skills_matched',
+            params: { count: counted.length, target: basis.targetCoreCount }
+          }
+        : { id: 'skills:related', code: 'skills_related', params: { count: counted.length } }
+    );
+  }
+  if (shown.length > 0) {
+    highlights.push({
+      id: 'skills:shown',
+      code: 'skills_shown',
+      params: { skills: listJoin(shown.slice(0, MISSING_CORE_TIP_SKILLS)), count: shown.length }
+    });
+  }
+  return { area: { id: 'skills', maxScore: max, score, reasons, highlights }, strongest };
 };
 
 // ---- Timeline ----
@@ -619,7 +709,23 @@ const scoreTimeline = (input: CvScoreInput, max: number, now: Date): CvScoreArea
       }
     });
   });
-  return { id: 'timeline', maxScore: max, score: max - lost, reasons };
+  const highlights: CvScoreHighlight[] = [];
+  const hasCode = (code: CvScoreReasonCode): boolean =>
+    candidates.some((item) => item.reason.code === code);
+  if (profile.roles.length > 1 && !hasCode('timeline_out_of_order')) {
+    highlights.push({ id: 'timeline:order', code: 'timeline_newest_first', params: {} });
+  }
+  if (profile.roles.length > 0 && !hasCode('timeline_missing_dates')) {
+    highlights.push({ id: 'timeline:dated', code: 'timeline_all_dated', params: {} });
+  }
+  if (Number.isFinite(firstRole) && !hasCode('timeline_gap') && !hasCode('timeline_gap_to_today')) {
+    highlights.push({
+      id: 'timeline:gaps',
+      code: 'timeline_no_gaps',
+      params: { months: GAP_MONTHS }
+    });
+  }
+  return { id: 'timeline', maxScore: max, score: max - lost, reasons, highlights };
 };
 
 // ---- Readability ----
@@ -823,7 +929,36 @@ const scoreReadability = (input: CvScoreInput, max: number): CvScoreArea => {
     max,
     reasons.reduce((acc, reason) => acc + reason.pointsLost, 0)
   );
-  return { id: 'readability', maxScore: max, score: max - lost, reasons };
+  const highlights: CvScoreHighlight[] = [];
+  if (texts.length > 0) {
+    const has = (code: CvScoreReasonCode): boolean =>
+      reasons.some((reason) => reason.code === code);
+    if (!has('readability_spelling') && !has('readability_grammar')) {
+      highlights.push({ id: 'readability:mistakes', code: 'readability_no_mistakes', params: {} });
+    }
+    if (!has('readability_long_sentences') && !has('readability_long_summary')) {
+      highlights.push({
+        id: 'readability:clear',
+        code: 'readability_clear_sentences',
+        params: {}
+      });
+    }
+    if (!has('readability_filler_words')) {
+      highlights.push({ id: 'readability:plain', code: 'readability_plain_words', params: {} });
+    }
+    if (
+      roleLines.length > 0 &&
+      !has('readability_mixed_person') &&
+      !has('readability_mixed_tense')
+    ) {
+      highlights.push({
+        id: 'readability:consistent',
+        code: 'readability_consistent',
+        params: {}
+      });
+    }
+  }
+  return { id: 'readability', maxScore: max, score: max - lost, reasons, highlights };
 };
 
 // ---- The score ----

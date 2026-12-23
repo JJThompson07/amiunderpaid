@@ -4,6 +4,7 @@ import {
   CONSUMER_DISPLAY_NAME_MIN,
   CONSUMER_JOB_TITLE_MAX,
   CONSUMER_LOCATION_MAX,
+  CONSUMER_PDF_NAME_MAX,
   CONSUMER_SALARY_MAX,
   isConsumerProfileComplete,
   isValidSocCode,
@@ -11,6 +12,7 @@ import {
   normalizeConsumerSalary,
   normalizeDisplayName,
   normalizeLocationInput,
+  normalizePdfName,
   safeAccountRedirect
 } from '../consumerAccount';
 import type { ConsumerAccountProfile } from '../consumerAccount';
@@ -141,6 +143,28 @@ describe('normalizeLocationInput', () => {
   });
 });
 
+describe('normalizePdfName', () => {
+  it('trims and collapses inner spaces, keeping casing and punctuation', () => {
+    expect(normalizePdfName('  Sam   O\u2019Neill-Taylor ')).toBe('Sam O\u2019Neill-Taylor');
+    expect(normalizePdfName('Zoë Ng')).toBe('Zoë Ng');
+  });
+
+  it('allows 2 to 80 characters with a letter or digit', () => {
+    expect(normalizePdfName('A')).toBeNull();
+    expect(normalizePdfName('Al')).toBe('Al');
+    expect(normalizePdfName('a'.repeat(CONSUMER_PDF_NAME_MAX))).toHaveLength(CONSUMER_PDF_NAME_MAX);
+    expect(normalizePdfName('a'.repeat(CONSUMER_PDF_NAME_MAX + 1))).toBeNull();
+    expect(normalizePdfName('-- ..')).toBeNull();
+  });
+
+  it('refuses control characters and anything that is not text', () => {
+    expect(normalizePdfName('Sam\u0000Taylor')).toBeNull();
+    expect(normalizePdfName('Sam\nTaylor')).toBeNull();
+    expect(normalizePdfName(42)).toBeNull();
+    expect(normalizePdfName(null)).toBeNull();
+  });
+});
+
 describe('normalizeConsumerJobTitle', () => {
   it('trims and collapses inner spaces, keeping casing and punctuation', () => {
     expect(normalizeConsumerJobTitle('  Senior   Platform\u00a0Engineer ')).toBe(
@@ -195,6 +219,8 @@ describe('isConsumerProfileComplete', () => {
     freeCvReadUsedAt: null,
     freeCvReadDepth: null,
     defaultAiDepth: null,
+    pdfName: null,
+    reportStyle: 'bold',
     aiProfileConsentAt: null,
     scoreUsage: null,
     createdAt: '2026-12-14T10:00:00.000Z',

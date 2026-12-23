@@ -1,6 +1,7 @@
 import type { CvScoreReason, CvScoreStatus } from './cvScore';
 import type { SalaryHistoryEntry, SalaryHistorySource } from './salaryHistory';
 import type { CvVersion } from './cvConfirm';
+import type { ReportListItem, ReportToolId } from './reports';
 import type { SavedCv } from './cvUpload';
 import { fullCvScore } from './cvScore';
 import { parseYearMonth } from './experienceBand';
@@ -231,19 +232,39 @@ export type HistoryItem =
       scoreStatus: CvScoreStatus | null;
     }
   | { kind: 'salary'; id: string; date: string; amount: number; source: SalaryHistorySource }
-  | { kind: 'cv'; id: string; date: string; cvId: string; name: string };
+  | { kind: 'cv'; id: string; date: string; cvId: string; name: string }
+  | {
+      kind: 'report';
+      id: string;
+      date: string;
+      reportId: string;
+      toolId: ReportToolId;
+      title: string;
+      total: number | null;
+      isPaid: boolean;
+    };
 
-const KIND_ORDER: Record<HistoryItem['kind'], number> = { version: 0, salary: 1, cv: 2 };
+const KIND_ORDER: Record<HistoryItem['kind'], number> = {
+  version: 0,
+  salary: 1,
+  cv: 2,
+  report: 3
+};
 
-/** Career profile versions, salary entries and saved CVs in one list, newest first. */
+/**
+ * Career profile versions, salary entries, saved CVs and reports (openspec report-framework) in
+ * one list, newest first. A report is listed on the day it was made.
+ */
 export const buildProgressHistory = ({
   versions,
   salaryEntries,
-  savedCvs
+  savedCvs,
+  reports = []
 }: {
   versions: CvVersion[];
   salaryEntries: SalaryHistoryEntry[];
   savedCvs: SavedCv[];
+  reports?: ReportListItem[];
 }): HistoryItem[] => {
   const items: HistoryItem[] = [
     ...versions.map((version): HistoryItem => ({
@@ -267,6 +288,16 @@ export const buildProgressHistory = ({
       date: cv.createdAt,
       cvId: cv.id,
       name: cv.name
+    })),
+    ...reports.map((report): HistoryItem => ({
+      kind: 'report',
+      id: `report:${report.id}`,
+      date: report.createdAt,
+      reportId: report.id,
+      toolId: report.toolId,
+      title: report.title,
+      total: report.total,
+      isPaid: report.isPaid
     }))
   ];
   const time = (item: HistoryItem): number => Date.parse(item.date) || 0;
