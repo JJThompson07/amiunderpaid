@@ -305,8 +305,8 @@ export const safeConsumerReturnPath = (value: unknown): string | null => {
     typeof value !== 'string' ||
     value.length === 0 ||
     value.length > RETURN_PATH_MAX_LENGTH ||
-    // eslint-disable-next-line no-control-regex
     // a '#' would swallow the toppedUp the credits page adds on the way back
+    // eslint-disable-next-line no-control-regex
     /[\u0000-\u001f\u007f\\#]/.test(value) ||
     !/^\/account(?:\/|\?|$)/.test(value) ||
     value.includes('//')
