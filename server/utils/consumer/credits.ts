@@ -290,6 +290,21 @@ export const applyCreditPurchase = async (
   });
 };
 
+/**
+ * Record a Stripe event the webhook won't act on (wrong amount, a partial refund), so it's
+ * acknowledged and there's a trace of it. Support is alerted separately.
+ */
+export const recordIgnoredStripeEvent = async (
+  eventId: string,
+  fields: { type: string; reason: string },
+  { db = useAdminFirestore(), now = Date.now() }: Store = {}
+): Promise<void> => {
+  await stripeEventRef(db, eventId).set(
+    { ...fields, ignored: true, processedAt: new Date(now).toISOString() },
+    { merge: true }
+  );
+};
+
 // --- refunds ------------------------------------------------------------------------------------
 
 export type RefundInput = {

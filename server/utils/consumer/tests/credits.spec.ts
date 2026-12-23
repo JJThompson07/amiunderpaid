@@ -22,6 +22,7 @@ const {
   getConsumerCredits,
   grantGoodwillCredits,
   lookupAdminConsumerCreditsByEmail,
+  recordIgnoredStripeEvent,
   refundConsumerPurchase
 } = await import('../credits');
 const { hashConsumerEmail } = await import('../emailClaim');
@@ -387,6 +388,33 @@ describe('applyCreditPurchase', () => {
     });
     expect(fake.docs.has(`${LEDGER}/purchase_cs_test_b`)).toBe(false);
     expect(fake.docs.get('consumer_stripe_events/evt_1')).toMatchObject({ reason: 'no-account' });
+  });
+});
+
+describe('recordIgnoredStripeEvent', () => {
+  it('records the event as ignored, with why', async () => {
+    const docs: Docs = new Map();
+    const db = {
+      collection: (name: string): object => ({
+        doc: (id: string): object => ({
+          set: async (data: Data, options: { merge?: boolean }): Promise<void> => {
+            expect(options).toEqual({ merge: true });
+            docs.set(`${name}/${id}`, data);
+          }
+        })
+      })
+    } as unknown as Firestore;
+    await recordIgnoredStripeEvent(
+      'evt_x',
+      { type: 'charge.refunded', reason: 'partial-refund' },
+      { db, now: NOW }
+    );
+    expect(docs.get('consumer_stripe_events/evt_x')).toEqual({
+      type: 'charge.refunded',
+      reason: 'partial-refund',
+      ignored: true,
+      processedAt: AT
+    });
   });
 });
 
