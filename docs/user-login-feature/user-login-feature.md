@@ -34,8 +34,8 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
    1. ✅ 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder _Done: PR #226, 21 Dec 2026 (the credits balance moves to 5a)._
    2. ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
 5. **Phase 5: Credits and reports framework**
-   1. 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _The Stripe account is open (22 Dec 2026)._
-   2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5)
+   1. ✅ 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _Done: PR #228, 23 Dec 2026 (live Stripe setup left for the end, before the switch goes on)._
+   2. 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5; see 5b decisions)
    3. 5c: Shared report framework: stored reports, PDF export, share image, history entries (used by Phases 6 to 8)
 6. **Phase 6: Define Your Path**
    1. 6a: Career graph: SOC roles linked by shared skills (needs 2c)
@@ -572,6 +572,26 @@ Make Your Case (formerly Negotiation Strategy) covers any big conversation: a pa
 - **A new user isn't "running low"** (Josh, 22 Dec 2026): an untouched 10-of-10 welcome grant shows a full white gauge; amber and Top up appear only once credits have been spent or a top-up has run down to 10 or fewer.
 - **No switch of its own** (Josh, 22 Dec 2026): nothing in the accounts feature goes live until every phase is in, so 5a ships complete behind the existing `consumerAccountsEnabled` switch, with no separate buying switch.
 
+### 5b decisions (Josh, 23 Dec 2026)
+
+5b is spending credits. The first paid AI step is the CV read; the tools in Phases 6–8 spend the same way when they're built.
+
+- **What costs:** every AI read of a CV after the free one, at 1 / 2 / 3 credits for Base / Deeper / Deepest. That covers a CV that's never been read and reading an already-read CV again (say, at a stronger depth). The free first read stays free, once per email, at any depth.
+- **Free credits go first.** A spend comes out of free credits (welcome and goodwill) before bought ones, so a bundle stays refundable for as long as possible. Once the free ones are used, the oldest bought bundle goes next.
+- **Charged only when it works.** The credits come off in the same moment the finished read is saved. A failed read (the AI provider down, a CV that can't be read) takes nothing and offers a retry. Two reads started at once can't spend the same credits.
+- **Price on the button.** The Read button shows the cost ("Read with AI · 2 credits") with the balance beside it. One press spends: no extra "are you sure?" step.
+- **Not enough credits:** the button is greyed out with "You need 2 credits, you have 1" and a Top up link to the credits page. After buying, checkout brings them back to the CV they were reading, ready to press Read. Depths they can afford stay available.
+- **Choosing a depth:** no depth is picked for them until they have a default. When they choose one, a "Make this my default" tickbox sits just before the Read button; ticked, that depth comes pre-picked on every AI step from then on, and they can still change it each time. Settings gets an "AI depth" section showing the default, where they can change it or set it back to "Ask me each time".
+- **Spends in History:** each spend is a line in the credits page History with what it was for and the depth (for example "CV read · Deeper · −2").
+- **Regenerations (for Phases 6–8):** every paid report includes 2 free regenerations, so 3 versions in total: Define Your Path, each Climb the Ladder match, each interview prep set and Make Your Case. A CV read isn't a report and has none. A regeneration at the same or a weaker depth is free; at a stronger depth it costs only the difference (a Base job advert match regenerated at Deepest costs 5 − 3 = 2 credits).
+
+**Build details (Claude's recommendations, 23 Dec 2026; Josh to confirm):**
+
+- **Spends use the one ledger.** A spend is a ledger entry (`spend`) written in the same transaction as the balance change and the saved read, like every 5a entry, with what it paid for (the saved CV's id and the depth). Free credits are what's left of the balance after every unspent bought bundle's remaining credits; a spend takes from that first, then lowers the oldest bundle's `remainingCredits`, so a bundle with any credits spent stops being refundable (5a's rule).
+- **The server works out the price.** The page sends only the depth; the server checks the price from the shared price list and refuses with an opaque error if the balance is short, before any AI call, and again in the saving transaction.
+- **Coming back from checkout.** The Top up link carries where to return to (only an `/account/…` path on our own site, checked on the server, never a full URL), and the credits page sends them back there once the credits are in.
+- **The default depth** is one field on the account, empty until they choose.
+
 ### Idea: referral credits (Josh, 22 Dec 2026), to plan later
 
 A later addition: users earn credits for referring friends, through a personal referral link. Not in 5a. To settle when it's planned:
@@ -659,7 +679,7 @@ Not every combination needs its own script: each block has variants where the as
 
 ### Regenerate and compare
 
-- Each report's credit cost covers the report plus up to **2 regenerations**, so 3 versions in total.
+- Each report's credit cost covers the report plus up to **2 regenerations**, so 3 versions in total. A regeneration at a stronger depth costs the difference (5b decisions).
 - Users can view the versions side by side and keep their favourite.
 - Tone choice: the first report uses the recommended tone, chosen by the rules from their situation. When regenerating, users can pick Softer or Bolder. Tone changes the wording, how firmly they push and where they open within the calculated range: Bolder opens near the top, Softer nearer the middle. The range and walk-away point never change.
 
@@ -682,7 +702,7 @@ When a user says they're applying for the job, they describe the interview proce
 
 - **Where employer and interview-style information comes from:** the job advert, the user's own notes and typical interviews for the role are safe. Review sites (e.g. Glassdoor) raise the same terms-of-use question as Reed. The AI must not invent employer specifics, and the questions say what they're based on.
 - **Privacy:** interview notes and practice answers are new personal data, and they go to the AI provider. That needs a privacy policy line, and they're deleted with the account.
-- **Credits:** 3 / 4 / 5 credits a set of questions at Base / Deeper / Deepest (Josh, 22 Dec 2026, the same as a job advert match; in the Phase 5 price list). Still open: any regeneration allowance (with 5b).
+- **Credits:** 3 / 4 / 5 credits a set of questions at Base / Deeper / Deepest (Josh, 22 Dec 2026, the same as a job advert match; in the Phase 5 price list). Includes 2 free regenerations like every report (5b decisions, 23 Dec 2026).
 - **Scope:** whether practising answers with feedback is included.
 
 ## Related: matched jobs
@@ -705,7 +725,7 @@ What users submit builds our own salary and career database, and it's anonymised
 - [x] Decided: experience bands for routing (Junior under 3, Intermediate 3 to under 6, Senior 6 to under 10, Veteran 10 or more), see My Next Move
 - [x] Decided 18 Dec 2026: licence checks for skills data (see Skills data licences under Before 2c)
 - [ ] First affiliate partners
-- [ ] AI depth: the labels users see for the three depths, and whether a report's two free regenerations keep its depth or can switch (and what a switch costs)
+- [x] Decided: AI depth labels Base / Deeper / Deepest (5a mock-up, 22 Dec 2026); a regeneration can switch depth, free at the same or a weaker depth and the difference at a stronger one (5b decisions, 23 Dec 2026)
 - [x] Decided 16 Dec 2026: credit prices for Deeper and Deepest (see Phase 5)
 - [x] Decided 16 Dec 2026: the rerun bar (see AI depth)
 - [ ] Bands for trainees: whether a trainee or apprentice role caps the band when the years say more (test pack CV 3: an apprentice electrician with Intermediate years)
