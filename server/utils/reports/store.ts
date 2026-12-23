@@ -396,6 +396,11 @@ export const updateConsumerReportSharing = async (
     if (patch.showName !== undefined) {
       sharing.showName = patch.showName;
     }
+    // a paid report's version is kept even while the link is off, so the share panel can pick
+    // the version first and turn the link on after
+    if (patch.sharedVersion !== undefined) {
+      sharing.version = patch.sharedVersion;
+    }
     if (patch.publicEnabled === true && !sharing.enabled) {
       if (sharing.publicId) {
         transaction.delete(linkRef(db, sharing.publicId));
@@ -406,7 +411,7 @@ export const updateConsumerReportSharing = async (
       sharing.enabled = true;
       sharing.publicId = publicId;
       sharing.enabledAt = at;
-      sharing.version = report.isPaid ? (patch.sharedVersion ?? favouriteVersion) : null;
+      sharing.version = report.isPaid ? (sharing.version ?? favouriteVersion) : null;
     } else if (patch.publicEnabled === false && sharing.publicId) {
       transaction.delete(linkRef(db, sharing.publicId));
       sharing.enabled = false;
@@ -415,9 +420,6 @@ export const updateConsumerReportSharing = async (
       sharing.version = null;
     } else if (patch.publicEnabled === false) {
       sharing.enabled = false;
-    }
-    if (patch.sharedVersion !== undefined && sharing.enabled) {
-      sharing.version = patch.sharedVersion;
     }
     transaction.update(ref, { sharing, favouriteVersion, updatedAt: at });
     return { ...sharing, favouriteVersion };

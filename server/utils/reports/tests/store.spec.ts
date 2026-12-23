@@ -450,6 +450,29 @@ describe('updateConsumerReportSharing', () => {
     });
   });
 
+  it('keeps a version picked while the link is off, and shares it once the link is on', async () => {
+    const { db, docs } = fakeDb(new Map([account(), ...paidReport()]));
+    const options = { db, now: NOW, mintId: (): string => 'paidLinkId0000000000' };
+    // the share panel's order: pick the version, then turn the link on
+    expect(
+      await updateConsumerReportSharing('u1', 'p1', { sharedVersion: 1 }, options)
+    ).toMatchObject({ enabled: false, version: 1 });
+    expect(
+      await updateConsumerReportSharing('u1', 'p1', { publicEnabled: true }, options)
+    ).toMatchObject({ enabled: true, publicId: 'paidLinkId0000000000', version: 1 });
+    // both in one change
+    await updateConsumerReportSharing('u1', 'p1', { publicEnabled: false }, options);
+    expect(docs.get(`${ACCOUNT}/reports/p1`)!.sharing).toMatchObject({ version: null });
+    expect(
+      await updateConsumerReportSharing(
+        'u1',
+        'p1',
+        { publicEnabled: true, sharedVersion: 3 },
+        options
+      )
+    ).toMatchObject({ enabled: true, version: 3 });
+  });
+
   it('refuses versions a report does not have, and 404s on a missing report', async () => {
     const { db } = fakeDb(new Map([account(), cvReport(), ...paidReport()]));
     await expect(

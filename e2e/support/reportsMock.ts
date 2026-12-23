@@ -288,28 +288,9 @@ export const createReportsServer = (
       await route.fulfill({ json: { deleted: true } });
       return true;
     }
-    // PATCH: sharing and the favourite, by the server's rules
+    // PATCH: sharing and the favourite, in the order the server applies them
+    // (updateConsumerReportSharing in server/utils/reports/store.ts)
     const patch = (body ?? {}) as ReportSharingPatch;
-    const next = { ...found.sharing };
-    if (patch.publicEnabled === true && !next.enabled) {
-      if (next.publicId) {
-        state.links.delete(next.publicId);
-      }
-      next.enabled = true;
-      next.publicId = mint();
-      next.enabledAt = new Date().toISOString();
-      state.links.set(next.publicId, id);
-    }
-    if (patch.publicEnabled === false && next.enabled) {
-      if (next.publicId) {
-        state.links.delete(next.publicId);
-      }
-      next.enabled = false;
-      next.publicId = null;
-    }
-    if (patch.showName !== undefined) {
-      next.showName = patch.showName;
-    }
     const versionsOf = found.paid?.versions.map((entry) => entry.version) ?? [];
     for (const key of ['favouriteVersion', 'sharedVersion'] as const) {
       const wanted = patch[key];
@@ -328,10 +309,31 @@ export const createReportsServer = (
       found.paid.item.favouriteVersion = patch.favouriteVersion;
       found.paid.item.total = found.paid.versions[patch.favouriteVersion - 1]!.headline.total;
     }
+    const next = { ...found.sharing };
+    if (patch.showName !== undefined) {
+      next.showName = patch.showName;
+    }
+    // kept while the link is off too, so the version can be picked first
     if (patch.sharedVersion !== undefined) {
       next.version = patch.sharedVersion;
-    } else if (found.paid && next.version === null) {
-      next.version = found.paid.item.favouriteVersion;
+    }
+    if (patch.publicEnabled === true && !next.enabled) {
+      if (next.publicId) {
+        state.links.delete(next.publicId);
+      }
+      next.enabled = true;
+      next.publicId = mint();
+      next.enabledAt = new Date().toISOString();
+      next.version = found.paid ? (next.version ?? found.paid.item.favouriteVersion) : null;
+      state.links.set(next.publicId, id);
+    } else if (patch.publicEnabled === false && next.publicId) {
+      state.links.delete(next.publicId);
+      next.enabled = false;
+      next.publicId = null;
+      next.enabledAt = null;
+      next.version = null;
+    } else if (patch.publicEnabled === false) {
+      next.enabled = false;
     }
     found.set(next);
     await route.fulfill({
