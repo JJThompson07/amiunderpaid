@@ -47,6 +47,7 @@ const {
   requireConsumerAccountsEnabled,
   requireRecentConsumer,
   resolveUkJobGroup,
+  toProfile,
   updateConsumerProfile
 } = await import('../account');
 const { hashConsumerEmail } = await import('../emailClaim');
@@ -64,6 +65,8 @@ const EMPTY = {
   freeCvReadUsedAt: null,
   freeCvReadDepth: null,
   defaultAiDepth: null,
+  pdfName: null,
+  reportStyle: 'bold',
   aiProfileConsentAt: null,
   scoreUsage: null
 };
@@ -353,6 +356,8 @@ describe('consumer_accounts', () => {
       payDataConsent: true,
       payDataConsentAt: AT,
       defaultAiDepth: 'deepest',
+      pdfName: 'Alex Morgan',
+      reportStyle: 'light',
       createdAt: AT,
       updatedAt: AT
     };
@@ -457,7 +462,11 @@ const multiDb = (
     create: (data: Record<string, unknown>) => Promise<void>;
     collection: (name: string) => CollRef;
   };
-  type CollRef = { doc: (id?: string) => DocRef; get: () => Promise<object> };
+  type CollRef = {
+    doc: (id?: string) => DocRef;
+    get: () => Promise<object>;
+    where: (field: string, op: '==', value: unknown) => { get: () => Promise<object> };
+  };
   const collection = (name: string): CollRef => {
     const docRef = (id: string): DocRef => ({
       id,
@@ -490,14 +499,26 @@ const multiDb = (
       },
       collection: (sub: string): CollRef => collection(`${name}/${id}/${sub}`)
     });
+    const docsOf = (keep: (data: Record<string, unknown>) => boolean): object => ({
+      docs: Object.entries(store[name] ?? {})
+        .filter(([, data]) => keep(data))
+        .map(([id, data]) => ({ id, ref: docRef(id), data: (): unknown => data }))
+    });
     return {
       doc: (id?: string): DocRef => docRef(id ?? `auto${(state.ids += 1)}`),
-      get: async (): Promise<object> => ({
-        docs: Object.entries(store[name] ?? {}).map(([id, data]) => ({
-          id,
-          ref: docRef(id),
-          data: (): unknown => data
-        }))
+      get: async (): Promise<object> => {
+        if (failing.includes(name)) {
+          throw new Error(`${name} unavailable`);
+        }
+        return docsOf(() => true);
+      },
+      where: (field, _op, value) => ({
+        get: async (): Promise<object> => {
+          if (failing.includes(name)) {
+            throw new Error(`${name} unavailable`);
+          }
+          return docsOf((data) => data[field] === value);
+        }
       })
     };
   };
@@ -534,6 +555,23 @@ const multiDb = (
       });
       writes.forEach((write) => write());
       return result;
+    },
+    batch: () => {
+      const deletes: DocRef[] = [];
+      return {
+        delete: (ref: DocRef): void => {
+          deletes.push(ref);
+        },
+        commit: async (): Promise<void> => {
+          for (const ref of deletes) {
+            const name = ref.path.slice(0, ref.path.lastIndexOf('/'));
+            const docs = { ...store[name] };
+            Reflect.deleteProperty(docs, ref.id);
+            store[name] = docs;
+            state.writes += 1;
+          }
+        }
+      };
     },
     // removes the doc and every collection under it, e.g. `consumer_accounts/u1/saved_cvs`
     recursiveDelete: async (ref: { path: string }): Promise<void> => {
@@ -859,6 +897,42 @@ describe('updateConsumerProfile', () => {
     ).rejects.toMatchObject({ data: { reason: 'invalid-location' } });
   });
 
+  it('saves and clears the name on PDFs (openspec report-framework)', async () => {
+    const fake = setup();
+    const saved = await updateConsumerProfile(
+      'u1',
+      { pdfName: '  Sam   Taylor ' },
+      { db: fake.db, now: LATER }
+    );
+    expect(saved.pdfName).toBe('Sam Taylor');
+    expect(fake.store.consumer_accounts?.u1?.pdfName).toBe('Sam Taylor');
+    for (const cleared of [null, '   ']) {
+      const profile = await updateConsumerProfile('u1', { pdfName: cleared }, { db: fake.db });
+      expect(profile.pdfName).toBeNull();
+    }
+    await expect(
+      updateConsumerProfile('u1', { pdfName: 'x' }, { db: fake.db })
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-pdf-name' } });
+    await expect(
+      updateConsumerProfile('u1', { pdfName: 42 }, { db: fake.db })
+    ).rejects.toMatchObject({ data: { reason: 'invalid-pdf-name' } });
+  });
+
+  it('saves the report style, Bold to start (openspec report-framework)', async () => {
+    const fake = setup();
+    expect(toProfile('u1', {}).reportStyle).toBe('bold');
+    expect(toProfile('u1', { reportStyle: 'sepia' as 'bold' }).reportStyle).toBe('bold');
+    const light = await updateConsumerProfile('u1', { reportStyle: 'light' }, { db: fake.db });
+    expect(light.reportStyle).toBe('light');
+    const bold = await updateConsumerProfile('u1', { reportStyle: 'bold' }, { db: fake.db });
+    expect(bold.reportStyle).toBe('bold');
+    for (const reportStyle of ['sepia', null]) {
+      await expect(
+        updateConsumerProfile('u1', { reportStyle }, { db: fake.db })
+      ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-report-style' } });
+    }
+  });
+
   it('answers 404 when the user has no consumer profile', async () => {
     const fake = multiDb({});
     await expect(
@@ -956,6 +1030,43 @@ describe('deleteConsumerAccount', () => {
     expect(fake.store.consumer_accounts?.u1).toBeUndefined();
     expect(fake.store['consumer_accounts/u1/salary_history']).toBeUndefined();
     expect(fake.store['consumer_accounts/u2/salary_history']).toEqual({ h9: { amount: 1 } });
+  });
+
+  it('deletes reports, their versions and public links with the account (openspec report-framework)', async () => {
+    const fake = multiDb({
+      consumer_accounts: { u1: STORED, u2: STORED },
+      'consumer_accounts/u1/reports': {
+        cv_score: { toolId: 'cv_score', sharing: { publicId: 'linkFromReport000' } },
+        p1: { toolId: 'make_your_case', sharing: { publicId: null } }
+      },
+      'consumer_accounts/u1/reports/p1/versions': { '1': { version: 1 } },
+      public_report_links: {
+        linkFromReport000: { uid: 'u1', reportId: 'cv_score' },
+        orphanLinkOfU1000: { uid: 'u1', reportId: 'gone' },
+        linkOfU2000000000: { uid: 'u2', reportId: 'cv_score' }
+      }
+    });
+    const { auth } = fakeAuth();
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    expect(fake.store['consumer_accounts/u1/reports']).toBeUndefined();
+    expect(fake.store['consumer_accounts/u1/reports/p1/versions']).toBeUndefined();
+    expect(fake.store.public_report_links).toEqual({
+      linkOfU2000000000: { uid: 'u2', reportId: 'cv_score' }
+    });
+  });
+
+  it('keeps the account when the public links cannot be deleted', async () => {
+    const fake = multiDb(
+      {
+        consumer_accounts: { u1: STORED },
+        public_report_links: { l1: { uid: 'u1', reportId: 'cv_score' } }
+      },
+      ['public_report_links']
+    );
+    const { auth, deleteUser } = fakeAuth();
+    await expect(deleteConsumerAccount('u1', { db: fake.db, auth })).rejects.toThrow('unavailable');
+    expect(fake.store.consumer_accounts?.u1).toBeDefined();
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 
   it.each([

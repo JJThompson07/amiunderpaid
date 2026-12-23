@@ -104,6 +104,9 @@ service cloud.firestore {
     match /consumer_email_claims/{id}             { allow read, write: if false; }
     match /consumer_stripe_events/{id}            { allow read, write: if false; }
     match /consumer_credit_receipts/{id}          { allow read, write: if false; }
+    // Public report links (openspec report-framework): id -> owner and report, read by the server
+    // for a signed-out /r/[id]. Reports themselves sit under consumer_accounts/{uid} above.
+    match /public_report_links/{id}               { allow read, write: if false; }
     // Retired Adzuna collections, kept unreadable until scripts/purge-adzuna-data.ts empties them
     match /adzuna_categories/{id}                 { allow read, write: if false; }
     match /adzuna_industry_trends/{id}            { allow read, write: if false; }

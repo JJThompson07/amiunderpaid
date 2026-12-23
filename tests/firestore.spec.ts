@@ -274,6 +274,13 @@ describe('Firestore Security Rules', () => {
           .collection('credit_ledger')
           .doc('welcome')
           .set({ kind: 'welcome', amount: 10, balanceAfter: 10 });
+        const report = db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .collection('reports')
+          .doc('cv_score');
+        await report.set({ toolId: 'cv_score', cvVersionNumber: 1 });
+        await report.collection('versions').doc('1').set({ version: 1 });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -319,6 +326,15 @@ describe('Firestore Security Rules', () => {
         await assertFails(ledger.doc('welcome').delete());
         await assertFails(ledger.doc('e1').set({ kind: 'goodwill', amount: 1000 }));
         await assertFails(account.update({ creditsBalance: 1000 }));
+        // reports (openspec report-framework): server-only, versions too
+        const report = account.collection('reports').doc('cv_score');
+        await assertFails(report.get());
+        await assertFails(account.collection('reports').get());
+        await assertFails(report.update({ 'sharing.enabled': true }));
+        await assertFails(report.delete());
+        await assertFails(account.collection('reports').doc('r2').set({ toolId: 'cv_score' }));
+        await assertFails(report.collection('versions').doc('1').get());
+        await assertFails(report.collection('versions').doc('2').set({ version: 2 }));
       }
     });
 
@@ -326,7 +342,8 @@ describe('Firestore Security Rules', () => {
       const collections = [
         'consumer_email_claims',
         'consumer_stripe_events',
-        'consumer_credit_receipts'
+        'consumer_credit_receipts',
+        'public_report_links'
       ];
       await testEnv.withSecurityRulesDisabled(async (context) => {
         for (const name of collections) {

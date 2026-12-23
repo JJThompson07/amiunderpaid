@@ -167,6 +167,12 @@ describe('the scoring payload', () => {
     ]);
   });
 
+  it('never sends the name on PDFs, even if a caller passes the whole account (openspec report-framework)', () => {
+    const withAccount = { ...input, pdfName: 'Elizabeth Ward-Pemberton', reportStyle: 'light' };
+    const sent = JSON.stringify(scoringPayload(withAccount));
+    expect(sent).not.toMatch(/Elizabeth|Pemberton|pdfName|reportStyle/);
+  });
+
   it('keeps a profile with no summary, descriptions or employers as it is', () => {
     const clean = anonymiseScoringText(
       { ...PROFILE, roles: [{ ...PROFILE.roles[0]!, employer: null }] },

@@ -32,16 +32,16 @@
 
 ## 2. Firestore Rules, Server Stores, PDF Export, API Routes & Unit Tests (`CODE_STANDARDS.md` §7–§9)
 
-- [ ] 2.1 Update `firestore.rules` and `tests/firestore.spec.ts`:
+- [x] 2.1 Update `firestore.rules` and `tests/firestore.spec.ts`:
   - Add `match /public_report_links/{id} { allow read, write: if false; }` (`consumer_accounts/{uid}/reports/{id}` and its `versions` sub-collection are already covered by `match /consumer_accounts/{uid} { match /{document=**} { allow read, write: if false; } }`).
   - Add tests in `tests/firestore.spec.ts` verifying authenticated, owner, and unauthenticated clients are denied read/write access on `public_report_links/{id}` and `consumer_accounts/{uid}/reports/{id}`.
-- [ ] 2.2 Move `pdf-lib` (`^1.17.1`) from `devDependencies` to `dependencies` in `package.json` (run `pnpm install --lockfile-only` or verify lockfile clean).
-- [ ] 2.3 Update `server/utils/consumer/account.ts` and `server/utils/consumer/tests/account.spec.ts`:
+- [x] 2.2 Move `pdf-lib` (`^1.17.1`) from `devDependencies` to `dependencies` in `package.json` (run `pnpm install --lockfile-only` or verify lockfile clean).
+- [x] 2.3 Update `server/utils/consumer/account.ts` and `server/utils/consumer/tests/account.spec.ts`:
   - Support `pdfName` (`null` clears; invalid string throws `400` `invalid-pdf-name`) and `reportStyle` (default `'bold'` in `EMPTY_PROFILE_FIELDS` and `toProfile`; `PROFILE_FIELDS` accepts `'bold' | 'light'`, throwing `400` `invalid-report-style` otherwise) in `resolveProfileUpdate`.
   - Add `publicReportRead: 60` and `reportPdf: 20` to `CONSUMER_IP_LIMITS`, and `reportPdf: { limit: 30, windowSeconds: 15 * 60 }` to `CONSUMER_USER_LIMITS`.
   - Update `deleteConsumerAccount` to query `public_report_links` where `uid == uid` (and collect any `publicId`s on `reports/*`) and delete them before `db.recursiveDelete(ref)`.
   - Unit-test `pdfName` save/clear/validation, `reportStyle` default (`'bold'`) / update (`'light'`/`'bold'`) / validation (`400`), and `deleteConsumerAccount` removing reports and `public_report_links` (`>= 80%` coverage on all 4 metrics).
-- [ ] 2.4 Verify `pdfName` never reaches Anthropic (`server/utils/cv/scoreReadWithAi.ts` and `readWithAi.ts`):
+- [x] 2.4 Verify `pdfName` never reaches Anthropic (`server/utils/cv/scoreReadWithAi.ts` and `readWithAi.ts`):
   - Confirm `scoringPayload` and `readCvWithAi` never read or transmit `pdfName`, and add an explicit assertion in `server/utils/cv/tests/scoreReadWithAi.spec.ts`.
 - [ ] 2.5 Create `server/utils/reports/store.ts` and `server/utils/reports/tests/store.spec.ts` (using `fakeDb` with snapshot-on-read cloning matching `server/utils/consumer/tests/credits.spec.ts`):
   - Implement:

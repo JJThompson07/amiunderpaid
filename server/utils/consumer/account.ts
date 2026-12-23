@@ -16,8 +16,11 @@ import {
   normalizeConsumerJobTitle,
   normalizeConsumerSalary,
   normalizeDisplayName,
-  normalizeLocationInput
+  normalizeLocationInput,
+  normalizePdfName
 } from '../../../shared/utils/consumerAccount';
+import { DEFAULT_REPORT_STYLE, isReportStyle } from '../../../shared/utils/reports';
+import { deletePublicLinksOf } from '../reports/links';
 import { isAiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
@@ -61,7 +64,13 @@ export const CONSUMER_IP_LIMITS = {
   salaryNudgeDismiss: 20,
   // credits (openspec credits): the balance is read on most signed-in pages (the header pill)
   creditsRead: 60,
-  creditsCheckout: 10
+  creditsCheckout: 10,
+  // reports (openspec report-framework); a public link is read signed out
+  reportList: 60,
+  reportUpdate: 30,
+  reportDelete: 20,
+  reportPdf: 20,
+  publicReportRead: 60
 } as const;
 
 /** Per-user limits, on top of the per-IP ones: parsing a CV is the costliest consumer request. */
@@ -79,7 +88,9 @@ export const CONSUMER_USER_LIMITS = {
   // in-place answers recount with our rules only
   cvScoreAnswer: { limit: 60, windowSeconds: 15 * 60 },
   // each starts a Checkout Session (openspec credits)
-  creditsCheckout: { limit: 10, windowSeconds: 15 * 60 }
+  creditsCheckout: { limit: 10, windowSeconds: 15 * 60 },
+  // each builds a PDF on the server (openspec report-framework)
+  reportPdf: { limit: 30, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */
@@ -245,6 +256,8 @@ export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAc
   freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
   freeCvReadDepth: isAiDepth(data.freeCvReadDepth) ? data.freeCvReadDepth : null,
   defaultAiDepth: isAiDepth(data.defaultAiDepth) ? data.defaultAiDepth : null,
+  pdfName: stringOrNull(data.pdfName),
+  reportStyle: isReportStyle(data.reportStyle) ? data.reportStyle : DEFAULT_REPORT_STYLE,
   aiProfileConsentAt: stringOrNull(data.aiProfileConsentAt),
   scoreUsage: scoreUsageOrNull(data.scoreUsage),
   createdAt: data.createdAt ?? '',
@@ -263,6 +276,8 @@ const EMPTY_PROFILE_FIELDS = {
   freeCvReadUsedAt: null,
   freeCvReadDepth: null,
   defaultAiDepth: null,
+  pdfName: null,
+  reportStyle: DEFAULT_REPORT_STYLE,
   aiProfileConsentAt: null,
   scoreUsage: null
 } as const;
@@ -351,7 +366,10 @@ const PROFILE_FIELDS = new Set([
   'socCode',
   'location',
   'payDataConsent',
-  'defaultAiDepth'
+  'defaultAiDepth',
+  // openspec report-framework
+  'pdfName',
+  'reportStyle'
 ]);
 
 /**
@@ -462,6 +480,22 @@ const resolveProfileUpdate = async (
     }
     changes.defaultAiDepth = input.defaultAiDepth;
   }
+  if ('pdfName' in input) {
+    // null (or a blank box) clears it: PDFs then use the display name
+    const blank =
+      input.pdfName === null || (typeof input.pdfName === 'string' && !input.pdfName.trim());
+    const pdfName = blank ? null : normalizePdfName(input.pdfName);
+    if (!blank && pdfName === null) {
+      throw invalid('Enter the name for your PDFs.', 'invalid-pdf-name');
+    }
+    changes.pdfName = pdfName;
+  }
+  if ('reportStyle' in input) {
+    if (!isReportStyle(input.reportStyle)) {
+      throw invalid('Choose a report style.', 'invalid-report-style');
+    }
+    changes.reportStyle = input.reportStyle;
+  }
   return changes;
 };
 
@@ -546,6 +580,8 @@ export const deleteConsumerAccount = async (
   if (login.email && Object.keys(claim).length > 0) {
     await emailClaimRef(db, login.email).set(claim, { merge: true });
   }
+  // public report links live outside the account, so they go first (openspec report-framework)
+  await deletePublicLinksOf(db, uid);
   await db.recursiveDelete(ref);
   if (keepLogin) {
     return { deleted: true, authDeleted: false };
