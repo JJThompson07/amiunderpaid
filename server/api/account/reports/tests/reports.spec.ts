@@ -203,6 +203,7 @@ describe('GET /api/account/reports/[id]/pdf', () => {
     const options = renderReportPdf.mock.calls[0]![1];
     expect(options).toMatchObject({ style: 'bold', includePast: true, name: 'Sam Taylor' });
     expect(options.formatDate('2026-06-12T10:00:00.000Z')).toBe('12 Jun 2026');
+    expect(options.formatDate('')).toBe('');
   });
 
   it('falls back to Bold and no name when there is no account', async () => {

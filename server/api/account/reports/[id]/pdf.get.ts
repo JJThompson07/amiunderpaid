@@ -21,7 +21,11 @@ const DATE = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London'
 });
 
-const formatDate = (iso: string): string => DATE.format(new Date(iso));
+// a damaged doc's date comes back as '', and Intl throws on an invalid date
+const formatDate = (iso: string): string => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : DATE.format(date);
+};
 
 export default defineConsumerHandler(async (event): Promise<Uint8Array> => {
   requireConsumerAccountsEnabled();

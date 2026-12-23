@@ -52,6 +52,9 @@ describe('reportView', () => {
   it('formats dates in UK time', () => {
     expect(reportDate('2026-12-23T10:00:00.000Z')).toBe('23 Dec 2026');
     expect(reportMonth('2026-06-30T23:30:00.000Z')).toBe('Jul');
+    // a damaged doc's missing date
+    expect(reportDate('')).toBe('');
+    expect(reportMonth('not a date')).toBe('');
   });
 
   it('titles a row with its score, or the tool alone', () => {

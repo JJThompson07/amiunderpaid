@@ -17,11 +17,17 @@ const DATE = new Intl.DateTimeFormat('en-GB', {
 });
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'Europe/London' });
 
-/** "23 Dec 2026". */
-export const reportDate = (iso: string): string => DATE.format(new Date(iso));
+// a damaged report doc's date comes back as '', and Intl throws on an invalid date
+const formatSafe = (formatter: Intl.DateTimeFormat, iso: string): string => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : formatter.format(date);
+};
 
-/** "Dec", for the past-scores chart. */
-export const reportMonth = (iso: string): string => MONTH.format(new Date(iso));
+/** "23 Dec 2026", or '' when the date is missing or damaged. */
+export const reportDate = (iso: string): string => formatSafe(DATE, iso);
+
+/** "Dec", for the past-scores chart; '' when the date is missing or damaged. */
+export const reportMonth = (iso: string): string => formatSafe(MONTH, iso);
 
 /** A list row's title: the tool and, when it has one, its score. */
 export const reportRowTitle = (report: ReportListItem, t: Translate): string => {
