@@ -268,7 +268,7 @@ const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage):
   subtitle.forEach((line, index) =>
     draw.text(line, MARGIN, top + 42 + index * 13, { size: 10, color: C.muted })
   );
-  top += 70 + (subtitle.length - 1) * 13;
+  top += 70 + Math.max(0, subtitle.length - 1) * 13;
 
   // gauge on the left, the three "at a glance" tiles on the right
   const gaugeCx = MARGIN + 120;
