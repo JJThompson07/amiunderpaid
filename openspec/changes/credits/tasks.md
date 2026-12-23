@@ -51,12 +51,12 @@
   - Add `server/api/account/credits/tests/credits.spec.ts` covering 404 switch-off, 401/403 auth & email verification, 400 missing consent / bad bundle, 429 rate limits, 500/503 opaque errors, and `>= 80%` coverage on all 4 metrics.
 - [x] 4.2 Create `server/api/stripe/consumer-webhook.post.ts` (isolated from `/api/stripe/webhook`): verifies signature over `readRawBody` (`500` missing secret, `400` invalid/missing signature), handles `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `charge.refunded` for `ami_credits` (fetching the refund with `refunds.list({ charge })`, `503` if that call fails, with a test that the handler never reads `charge.refunds`), sends Resend receipt (`503` on send failure so Stripe retries without re-crediting), and acknowledges unrelated events; add `server/api/stripe/tests/consumer-webhook.spec.ts` (`>= 80%` coverage on all 4 metrics).
 - [x] 4.3 Update `server/api/account/cv/read.post.ts`, `server/api/account/index.get.ts`, and `server/api/account/index.post.ts` to pass `email` to `isFreeCvReadClaimed` / `claimFreeCvReadAndSaveResult` / `getConsumerAccount` / `createConsumerAccount` (refusing Anthropic calls with `403` `free-read-already-used` for claimed emails); update `server/api/account/cv/tests/read.spec.ts` and `server/api/account/tests/account.spec.ts` (`>= 80%` coverage on all 4 metrics).
-- [ ] 4.4 Create admin endpoints under `server/api/admin/consumer-credits/`:
+- [x] 4.4 Create admin endpoints under `server/api/admin/consumer-credits/`:
   - `server/api/admin/consumer-credits/index.get.ts` (`await verifyAdmin(event);` first, `Cache-Control: no-store`)
   - `server/api/admin/consumer-credits/[uid]/goodwill.post.ts` (`await verifyAdmin(event);` first)
   - `server/api/admin/consumer-credits/[uid]/refund.post.ts` (`await verifyAdmin(event);` first)
   - Add `server/api/admin/consumer-credits/tests/consumer-credits.spec.ts` (`>= 80%` coverage on all 4 metrics) and verify `server/api/admin/tests/handlers-verify-admin.spec.ts` passes across all three new handlers.
-- [ ] 4.5 Update `server/middleware/tests/consumer-account-gate.spec.ts` to test `/account/credits` and `/%61ccount/credits` return `404` when `consumerAccountsEnabled` is `false`.
+- [x] 4.5 Update `server/middleware/tests/consumer-account-gate.spec.ts` to test `/account/credits` and `/%61ccount/credits` return `404` when `consumerAccountsEnabled` is `false`.
 
 ## 5. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6, `openspec/specs/privacy-disclosures`)
 
