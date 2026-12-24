@@ -38,11 +38,8 @@
         <div class="flex items-center justify-between gap-3">
           <p class="font-black">
             {{ $t('account.reports.versions.version', { version: entry.version }) }}
-            <span class="text-xs font-bold text-slate-500">{{
-              $t('account.reports.versions.version-meta', {
-                depth: depthLabel(entry),
-                date: reportDate(entry.createdAt)
-              })
+            <span class="text-xs font-bold text-slate-500" data-testid="report-version-meta">{{
+              metaLabel(entry)
             }}</span>
           </p>
           <span
@@ -125,11 +122,18 @@ const compared = computed(() =>
 );
 
 const isFavourite = (entry: ReportVersion): boolean => entry.version === favourite.value;
-const depthLabel = (entry: ReportVersion): string =>
-  entry.depth ? t(`account.depths.${entry.depth}.label`) : '';
-const optionLabel = (entry: ReportVersion): string =>
-  t('account.reports.versions.version-option', {
-    version: entry.version,
-    depth: depthLabel(entry)
-  });
+// a version with no depth recorded leaves the depth out, rather than showing "Version 2 ()"
+const depthLabel = (entry: ReportVersion): string | null =>
+  entry.depth ? t(`account.depths.${entry.depth}.label`) : null;
+const optionLabel = (entry: ReportVersion): string => {
+  const depth = depthLabel(entry);
+  return depth
+    ? t('account.reports.versions.version-option', { version: entry.version, depth })
+    : t('account.reports.versions.version', { version: entry.version });
+};
+const metaLabel = (entry: ReportVersion): string => {
+  const depth = depthLabel(entry);
+  const date = reportDate(entry.createdAt);
+  return depth ? t('account.reports.versions.version-meta', { depth, date }) : date;
+};
 </script>

@@ -383,6 +383,20 @@ describe('VersionsView', () => {
     expect(all(wrapper, 'report-version-card')).toHaveLength(1);
     expect(testId(wrapper, 'report-versions-regenerate').text()).toContain('"left":2');
   });
+
+  it('leaves the depth out of a version that has none recorded', () => {
+    const versions = PAID.versions.map((entry) =>
+      entry.version === 1 ? { ...entry, depth: null } : entry
+    );
+    const wrapper = mount(versionsView, { props: { detail: { ...PAID, versions } }, global });
+    const options = testId(wrapper, 'report-versions-left').findAll('option');
+    expect(options[0]!.text()).toBe('account.reports.versions.version{"version":1}');
+    expect(options[1]!.text()).toBe('account.reports.versions.version{"version":2}');
+    expect(options[2]!.text()).toContain('account.reports.versions.version-option');
+    const metas = all(wrapper, 'report-version-meta').map((meta) => meta.text());
+    expect(metas[0]).not.toContain('version-meta');
+    expect(metas[1]).toContain('account.reports.versions.version-meta');
+  });
 });
 
 describe('DeleteModal', () => {
