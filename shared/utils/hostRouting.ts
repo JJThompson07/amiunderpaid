@@ -185,7 +185,9 @@ const buildRules = (hosts: HostSet): Rule[] => {
     // the explorer shows UK data only, so it lives on the UK domain
     { host: hosts.us, src: '^/explorer/?$', location: `${uk}/explorer` },
     // consumer accounts are UK-only at launch (openspec consumer-auth, Platform decision 7)
-    { host: hosts.us, src: '^/account(/.*)?$', location: `${uk}/account$1` }
+    { host: hosts.us, src: '^/account(/.*)?$', location: `${uk}/account$1` },
+    // so are reports' public links (openspec report-framework)
+    { host: hosts.us, src: '^/r(/.*)?$', location: `${uk}/r$1` }
   ];
 };
 

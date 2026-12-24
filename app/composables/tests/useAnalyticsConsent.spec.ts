@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAnalyticsConsent } from '../useAnalyticsConsent';
+import { analyticsPath, useAnalyticsConsent } from '../useAnalyticsConsent';
 
 // codebase audit C2 (2026-12-03): nothing reaches Google Analytics before Accept
 const consent = ref<string | null>(null);
@@ -187,6 +187,47 @@ describe('trackNavigation', () => {
     expect(gaDisabled()).toBe(true);
     navigate(hooks, path);
     expect(gaDisabled()).toBe(true);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+});
+
+describe('report paths (openspec report-framework)', () => {
+  it.each([
+    ['/r/k7Qx2mVb9TzL4pWn', '/r/[id]'],
+    ['/r/k7Qx2mVb9TzL4pWn/', '/r/[id]/'],
+    ['/account/reports/cv_score', '/account/reports/[id]'],
+    ['/account/reports', '/account/reports'],
+    ['/recruiter', '/recruiter'],
+    ['/salary/nurse/uk', '/salary/nurse/uk']
+  ])('reports %s as %s', (path, expected) => {
+    expect(analyticsPath(path)).toBe(expected);
+  });
+
+  it('never sends a public link id or a report id, as the page or its location', () => {
+    consent.value = 'granted';
+    setHost('www.amiunderpaid.co.uk', '/r/k7Qx2mVb9TzL4pWn');
+    const hooks = fakeRouter('/r/k7Qx2mVb9TzL4pWn');
+    const analytics = useAnalyticsConsent();
+    analytics.start();
+    analytics.trackNavigation(hooks.router);
+    navigate(hooks, '/account/reports/cv_score');
+    const sent = JSON.stringify(gtag.mock.calls);
+    expect(sent).not.toContain('k7Qx2mVb9TzL4pWn');
+    expect(sent).not.toContain('cv_score');
+    expect(gtag).toHaveBeenCalledWith('set', {
+      page_location: 'https://www.amiunderpaid.co.uk/r/[id]'
+    });
+    expect(gtag).toHaveBeenCalledWith(
+      'event',
+      'page_nav',
+      expect.objectContaining({ page: '/account/reports/[id]' })
+    );
+  });
+
+  it('sends nothing for a report page before consent', () => {
+    const hooks = fakeRouter('/');
+    useAnalyticsConsent().trackNavigation(hooks.router);
+    navigate(hooks, '/r/k7Qx2mVb9TzL4pWn');
     expect(gtag).not.toHaveBeenCalled();
   });
 });

@@ -8,7 +8,7 @@ Defines the UK consumer profile fields, SOC role and UK geography normalisation,
 
 ### Requirement: Consumer profile fields with SOC and UK location normalisation
 
-A signed-in UK consumer SHALL be able to store and update their profile in `consumer_accounts/{uid}` (added by `consumer-auth`) with `country` fixed to `'uk'` at launch, annual GBP `salary` (positive finite amount up to 10,000,000), their free-text `jobTitle` (trimmed, inner whitespace runs collapsed, 2–100 characters, containing at least one letter or digit, free of control characters, and never used as a lookup key or document ID), a server-verified UK SOC 2020 `socCode` and `matchedRole` (resolved from `uk_job_groups/{socCode}.group_name` and never accepted directly from the client), a UK `location` and `locationGss` (resolved via the server's UK geography lookup without storing raw postcodes or street addresses), and an optional `defaultAiDepth` (`'base' | 'deeper' | 'deepest' | null`, defaulting to `null` until chosen). All profile updates MUST validate the caller's Firebase ID token, reject invalid inputs (including invalid `jobTitle`, malformed/unrecognised `socCode`, unrecognised `location`, or invalid `defaultAiDepth`) with HTTP 400, enforce per-IP rate limits, and remain gated by `consumerAccountsEnabled` (added by `consumer-auth`). Reading a legacy document that has `socCode` and `jobTitle` without a stored `matchedRole` field MUST fall back to `jobTitle` for `matchedRole` on read without modifying Firestore.
+A signed-in UK consumer SHALL be able to store and update their profile in `consumer_accounts/{uid}` (added by `consumer-auth`) with `country` fixed to `'uk'` at launch, annual GBP `salary` (positive finite amount up to 10,000,000), their free-text `jobTitle` (trimmed, inner whitespace runs collapsed, 2–100 characters, containing at least one letter or digit, free of control characters, and never used as a lookup key or document ID), a server-verified UK SOC 2020 `socCode` and `matchedRole` (resolved from `uk_job_groups/{socCode}.group_name` and never accepted directly from the client), a UK `location` and `locationGss` (resolved via the server's UK geography lookup without storing raw postcodes or street addresses), an optional `defaultAiDepth` (`'base' | 'deeper' | 'deepest' | null`, defaulting to `null` until chosen), an optional `pdfName` (`"Name on your PDFs"`, trimmed, inner whitespace runs collapsed, `2–80` characters containing at least one letter or digit, free of control characters, or `null` to clear), and a `reportStyle` (`'bold' | 'light'`, defaulting to `'bold'` on creation and when missing from legacy docs). All profile updates MUST validate the caller's Firebase ID token, reject invalid inputs (including invalid `jobTitle`, malformed/unrecognised `socCode`, unrecognised `location`, invalid `defaultAiDepth`, invalid `pdfName`, or invalid `reportStyle`) with HTTP 400, enforce per-IP rate limits, and remain gated by `consumerAccountsEnabled` (added by `consumer-auth`). Reading a legacy document that has `socCode` and `jobTitle` without a stored `matchedRole` field MUST fall back to `jobTitle` for `matchedRole` on read without modifying Firestore. `pdfName` MUST NEVER be sent to Anthropic or exposed on share images or public report links.
 
 #### Scenario: Consumer completes profile with SOC role, UK location and annual salary
 
@@ -17,7 +17,7 @@ A signed-in UK consumer SHALL be able to store and update their profile in `cons
 
 #### Scenario: Invalid salary, SOC code or unrecognised location is rejected
 
-- **WHEN** a signed-in consumer submits an empty, single-character, over-100-character, punctuation-only, or control-character `jobTitle`, a non-positive salary, a salary exceeding 10,000,000, an unrecognised SOC code, an unknown field such as `matchedRole`, an invalid `defaultAiDepth` (`"max"`), or a non-UK/unrecognised location (`Atlantis`)
+- **WHEN** a signed-in consumer submits an empty, single-character, over-100-character, punctuation-only, or control-character `jobTitle`, a non-positive salary, a salary exceeding 10,000,000, an unrecognised SOC code, an unknown field such as `matchedRole`, an invalid `defaultAiDepth` (`"max"`), an invalid `pdfName`, an invalid `reportStyle` (`"dark"`), or a non-UK/unrecognised location (`Atlantis`)
 - **THEN** `PATCH /api/account` responds with HTTP 400 and does not modify `consumer_accounts/{uid}`
 
 #### Scenario: Country cannot be switched away from UK at launch
@@ -34,6 +34,18 @@ A signed-in UK consumer SHALL be able to store and update their profile in `cons
 
 - **WHEN** a signed-in consumer sends `{ defaultAiDepth: 'deeper' }` and later sends `{ defaultAiDepth: null }` via `PATCH /api/account`
 - **THEN** `consumer_accounts/{uid}.defaultAiDepth` updates to `'deeper'` and then back to `null` (`"Ask me each time"`)
+
+#### Scenario: Consumer sets and clears pdfName via PATCH /api/account
+
+- **WHEN** a signed-in consumer submits `{ pdfName: "  Sam   Taylor  " }` and later `{ pdfName: null }` via `PATCH /api/account`
+- **THEN** `consumer_accounts/{uid}.pdfName` updates to `"Sam Taylor"` and then back to `null`, while invalid strings (single character, over 80 characters, punctuation-only, or control characters) are rejected with HTTP 400
+
+#### Scenario: Report style defaults to bold and persists bold or light via PATCH /api/account
+
+- **WHEN** `GET /api/account` reads a new or legacy profile without a stored `reportStyle` field
+- **THEN** the returned profile has `reportStyle: 'bold'`
+- **AND WHEN** the consumer submits `{ reportStyle: 'light' }` and later `{ reportStyle: 'bold' }` via `PATCH /api/account`
+- **THEN** `consumer_accounts/{uid}.reportStyle` persists `'light'` and then `'bold'`, while invalid values (`'dark'`, `null`, `123`) are rejected with HTTP 400
 
 ### Requirement: Optional pay-data consent tickbox
 
@@ -56,7 +68,7 @@ Wherever pay details are saved without a CV upload (`/account` onboarding and `/
 
 ### Requirement: Profile onboarding on /account and full editing on /account/settings
 
-Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Complete profiles MUST render the dashboard on `/account` (greeting and `"Here's how we see you"` banner, conditional salary update nudge strip, CV score beside `"Your pay"`, `"Quick questions"` when open, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, and the compact `"Your progress"` card linking to `/account/progress`) without any Phase 5+ credits UI or tool cards. Saving salary at onboarding or changing salary in `/account/settings` MUST append a dated entry to `salary_history`. `/account/settings` MUST also include an `"AI depth"` section allowing the consumer to select `"Ask me each time"` (`null`), `Base`, `Deeper`, or `Deepest` (saving immediately via `PATCH /api/account`, reverting on failure, and linking to `/account/credits` for prices).
+Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `location`, and optional `payDataConsent`. Complete profiles MUST render the dashboard on `/account` (greeting and `"Here's how we see you"` banner, conditional salary update nudge strip, CV score beside `"Your pay"`, `"Quick questions"` when open, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, compact `"Your progress"` card linking to `/account/progress`, and compact `"Your reports"` card linking to `/account/reports`) without any Phase 5a/6–8 buy-credits UI or tool cards. Saving salary at onboarding or changing salary in `/account/settings` MUST append a dated entry to `salary_history`. `/account/settings` MUST include an optional `"Name on your PDFs"` input in the Account card (saving via `PATCH /api/account` with a note that it is used on downloaded PDFs only, never shared publicly or sent to AI) and an `"AI depth"` section allowing the consumer to select `"Ask me each time"` (`null`), `Base`, `Deeper`, or `Deepest` (saving immediately via `PATCH /api/account`, reverting on failure, and linking to `/account/credits` for prices).
 
 #### Scenario: Incomplete consumer lands on /account
 
@@ -81,7 +93,7 @@ Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`m
 #### Scenario: Completed consumer sees two-column dashboard and Check your pay link
 
 - **WHEN** a signed-in consumer with a complete profile (`jobTitle`, `matchedRole`, `socCode`, `location`, `salary`) and saved CVs opens `/account`
-- **THEN** `/account` shows the welcome banner, conditional salary nudge when due, CV score beside `"Your pay"`, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, and `"Your progress"` linking to `/account/progress`
+- **THEN** `/account` shows the welcome banner, conditional salary nudge when due, CV score beside `"Your pay"`, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, `"Your progress"` linking to `/account/progress`, and `"Your reports"` linking to `/account/reports`
 
 #### Scenario: Consumer edits saved profile in settings
 
@@ -92,6 +104,11 @@ Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`m
 
 - **WHEN** a consumer selects `Deeper` and later selects `"Ask me each time"` in the `"AI depth"` card on `/account/settings`
 - **THEN** each change saves immediately via `PATCH /api/account` (`{ defaultAiDepth: 'deeper' }`, then `{ defaultAiDepth: null }`), shows confirmation, and links to `/account/credits` for prices
+
+#### Scenario: Consumer sets Name on your PDFs in settings
+
+- **WHEN** a consumer enters `"Sam Taylor"` in `"Name on your PDFs"` on `/account/settings` and saves
+- **THEN** `PATCH /api/account` saves `pdfName: "Sam Taylor"` and displays confirmation without changing `displayName`
 
 #### Scenario: Account home shows Career profile entry for confirmed and unconfirmed users
 
@@ -157,7 +174,7 @@ The amiunderpaid header (`default.vue`) SHALL lay out the logo, navigation and a
 
 ### Requirement: UK GDPR account deletion with conditional Auth retention
 
-A signed-in consumer SHALL be able to permanently delete their consumer account from `/account/settings` after password re-authentication (`auth_time` within 300s; warning naming profile data, salary history, saved CVs, and confirmed career profile versions, plus an explicit remaining-credits warning `"You have {count} credits. Deleting your account removes them, and they can't be refunded."` whenever `creditsBalance > 0`). `DELETE /api/account` MUST check developer/admin status first, recursively delete `consumer_accounts/{uid}` (including `saved_cvs`, `cv_versions`, `salary_history`, and `credit_ledger`), preserve `consumer_email_claims/{emailHmac}` so one-time per-email offers do not repeat, delete the Firebase Auth user only when no `api_accounts/{uid}` or admin role exists, and sign the user out (clearing all client `useState` stores including salary history and credits).
+A signed-in consumer SHALL be able to permanently delete their consumer account from `/account/settings` after password re-authentication (`auth_time` within 300s; warning naming profile data, salary history, saved CVs, confirmed career profile versions, and saved reports/public links, plus an explicit remaining-credits warning `"You have {count} credits. Deleting your account removes them, and they can't be refunded."` whenever `creditsBalance > 0`). `DELETE /api/account` MUST check developer/admin status first, delete every `public_report_links` document belonging to `uid`, recursively delete `consumer_accounts/{uid}` (including `saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`, `reports`, and `reports/*/versions`), preserve `consumer_email_claims/{emailHmac}` so one-time per-email offers do not repeat, delete the Firebase Auth user only when no `api_accounts/{uid}` or admin role exists, and sign the user out (clearing all client `useState` stores including salary history, credits, and reports).
 
 #### Scenario: Consumer with remaining credits sees the non-refundable credits warning on delete
 
@@ -169,17 +186,17 @@ A signed-in consumer SHALL be able to permanently delete their consumer account 
 #### Scenario: Consumer-only user deletes account
 
 - **WHEN** a verified consumer with saved CVs, credits, and no `api_accounts/{uid}` document or admin role opens the delete modal, re-authenticates with their password, and confirms account deletion
-- **THEN** `DELETE /api/account` recursively deletes `consumer_accounts/{uid}` and its sub-collections (`saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`), retains `consumer_email_claims/{emailHmac}`, deletes the Firebase Auth user, and signs the user out
+- **THEN** `DELETE /api/account` recursively deletes `consumer_accounts/{uid}` and its sub-collections (`saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`, `reports`), retains `consumer_email_claims/{emailHmac}`, deletes the Firebase Auth user, and signs the user out
 
 #### Scenario: User with a BenchmarkMyRole developer account deletes consumer account
 
 - **WHEN** a user who also has an `api_accounts/{uid}` document deletes their consumer account
-- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs`, `cv_versions`, `salary_history`, and `credit_ledger`), retains `consumer_email_claims/{emailHmac}`, and signs them out of Am I Underpaid, while preserving their Firebase Auth login and `api_accounts/{uid}` intact
+- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`, `reports`), retains `consumer_email_claims/{emailHmac}`, and signs them out of Am I Underpaid, while preserving their Firebase Auth login and `api_accounts/{uid}` intact
 
 #### Scenario: Admin user deletes consumer account
 
 - **WHEN** a user with an admin custom claim (`admin: true`) or `users/{uid}` `role: 'admin'` deletes their consumer account
-- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs`, `cv_versions`, `salary_history`, and `credit_ledger`) and signs them out, while preserving their Firebase Auth login and admin role intact
+- **THEN** `DELETE /api/account` removes `consumer_accounts/{uid}` and all sub-collections (including `saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`, `reports`) and signs them out, while preserving their Firebase Auth login and admin role intact
 
 #### Scenario: Stale authentication is rejected
 
@@ -189,7 +206,7 @@ A signed-in consumer SHALL be able to permanently delete their consumer account 
 #### Scenario: A failed keep-the-login check deletes nothing
 
 - **WHEN** reading `api_accounts/{uid}`, `users/{uid}` or the Auth user's custom claims fails during `DELETE /api/account`
-- **THEN** the server responds with an opaque HTTP 503, `consumer_accounts/{uid}` and its sub-collections (`saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`) are untouched, and the request can be retried
+- **THEN** the server responds with an opaque HTTP 503, `consumer_accounts/{uid}` and its sub-collections (`saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`, `reports`) are untouched, and the request can be retried
 
 #### Scenario: Deleting account removes cv_versions alongside saved_cvs and profile
 
@@ -206,9 +223,14 @@ A signed-in consumer SHALL be able to permanently delete their consumer account 
 - **WHEN** a consumer with `saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`, and a `consumer_email_claims/{emailHmac}` record confirms account deletion
 - **THEN** `DELETE /api/account` recursively deletes `consumer_accounts/{uid}`, `saved_cvs`, `cv_versions`, `salary_history`, and `credit_ledger`, while keeping `consumer_email_claims/{emailHmac}`
 
+#### Scenario: Deleting account removes reports, report versions, and public report links
+
+- **WHEN** a consumer with saved reports and an active public link `/r/<id>` confirms account deletion
+- **THEN** `DELETE /api/account` deletes `public_report_links/<id>` alongside `consumer_accounts/{uid}` (`reports`, `versions`, `saved_cvs`, `cv_versions`, `salary_history`, `credit_ledger`) while keeping `consumer_email_claims/{emailHmac}`, and `/r/<id>` immediately returns opaque `404`
+
 ### Requirement: Responsive multi-section account layout with isolated tinted backdrop
 
-Consumer account pages (`/account`, `/account/progress`, `/account/credits`, `/account/settings`, `/account/cv`, `/account/cvs`, `/account/profile`, `/account/score`) SHALL render inside `AccountPageShell` (`max-w-6xl`, isolated tinted backdrop). From `900px` wide, `/account` shows Banner, optional salary nudge strip, Score | Pay (`grid-cols-2`), Quick questions (full width when present), Profile | CVs (`3/5 + 2/5`), Your next move (`grid-cols-3`), and Your progress (charts `grid-cols-2`); `/account/progress` shows CV score | Salary (`grid-cols-2`) and Your career | History (`grid-cols-2`); `/account/credits` shows Balance gauge | Buy credits (`1/3 + 2/3` via `grid-cols-3`), What credits are for, and History; `/account/settings` shows sticky side nav + cards; `/account/cv` shows `2/3 + 1/3`; `/account/cvs` shows `2/5 + 3/5`; and `/account/profile` shows `2/3` sections + `1/3` sticky Experience band and Save panels; below `900px` columns stack.
+Consumer account pages (`/account`, `/account/progress`, `/account/credits`, `/account/reports`, `/account/reports/[id]`, `/account/settings`, `/account/cv`, `/account/cvs`, `/account/profile`, `/account/score`) SHALL render inside `AccountPageShell` (`max-w-6xl`, isolated tinted backdrop). From `900px` wide, `/account` shows Banner, optional salary nudge strip, Score | Pay (`grid-cols-2`), Quick questions (full width when present), Profile | CVs (`3/5 + 2/5`), Your next move (`grid-cols-3`), Your progress (charts `grid-cols-2`), and Your reports; `/account/progress` shows CV score | Salary (`grid-cols-2`) and Your career | History (`grid-cols-2`); `/account/credits` shows Balance gauge | Buy credits (`1/3 + 2/3` via `grid-cols-3`), What credits are for, and History; `/account/settings` shows sticky side nav + cards; `/account/cv` shows `2/3 + 1/3`; `/account/cvs` shows `2/5 + 3/5`; `/account/profile` shows `2/3` sections + `1/3` sticky Experience band and Save panels; and `/account/reports` / `/account/reports/[id]` use `min-w-0` grid cards; below `900px` columns stack.
 
 #### Scenario: Desktop width shows two-column account home and settings sidebar
 
@@ -218,7 +240,7 @@ Consumer account pages (`/account`, `/account/progress`, `/account/credits`, `/a
 #### Scenario: Mobile width stacks cards and shows scrollable settings chips
 
 - **WHEN** a signed-in consumer views `/account`, `/account/progress`, `/account/credits`, or `/account/settings` at `390px` wide
-- **THEN** `/account` stacks welcome banner, salary nudge (when due), CV score, Your pay, Quick questions (when present), Your profile, Your CVs, Your next move, and Your progress vertically in order, `/account/progress` stacks CV score chart, Salary chart, Your career, and History vertically in order, `/account/credits` stacks Balance gauge, Buy credits, What credits are for, and History vertically in order, and `/account/settings` renders the section navigation as a horizontal row of chips above the stacked cards
+- **THEN** `/account` stacks welcome banner, salary nudge (when due), CV score, Your pay, Quick questions (when present), Your profile, Your CVs, Your next move, Your progress, and Your reports vertically in order, `/account/progress` stacks CV score chart, Salary chart, Your career, and History vertically in order, `/account/credits` stacks Balance gauge, Buy credits, What credits are for, and History vertically in order, and `/account/settings` renders the section navigation as a horizontal row of chips above the stacked cards
 
 #### Scenario: Tinted account background does not leak onto other default-layout pages
 
@@ -229,3 +251,8 @@ Consumer account pages (`/account`, `/account/progress`, `/account/credits`, `/a
 
 - **WHEN** a signed-in consumer views `/account/profile` at `1280px` wide and then at `390px` wide
 - **THEN** desktop places the career sections beside the sticky Experience band and Save profile sidebar, and mobile stacks them vertically inside `AccountPageShell`
+
+#### Scenario: Report pages render inside AccountPageShell on desktop and stack cleanly on mobile
+
+- **WHEN** a signed-in consumer views `/account/reports` and `/account/reports/cv_score` at `1280px` and `390px` wide
+- **THEN** desktop renders multi-column report dashboard cards and mobile stacks every card vertically inside `AccountPageShell` without horizontal overflow

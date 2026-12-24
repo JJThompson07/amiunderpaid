@@ -84,7 +84,7 @@ Checklist candidates MUST be the job's essential/desirable ESCO skills (`>= 5` e
 
 ### Requirement: Pure deterministic band-weighted CV scoring rules (`shared/utils/cvScore.ts`)
 
-`calculateCvScore` MUST deterministically score a confirmed profile out of `100` by `ExperienceBand` (`Junior` `20/30/20/15/15`, `Intermediate`/`Senior` `30/20/20/15/15`, `Veteran` `35/15/20/15/15` for Achievements/Completeness/Skills/Timeline/Readability), attach a reason and tip to every point lost, rank `"Your three best fixes"` by `pointsLost` descending, and compute `strongestSkills` for `"Here's how we see you"`.
+`calculateCvScore` MUST deterministically score a confirmed profile out of `100` by `ExperienceBand` (`Junior` `20/30/20/15/15`, `Intermediate`/`Senior` `30/20/20/15/15`, `Veteran` `35/15/20/15/15` for Achievements/Completeness/Skills/Timeline/Readability), attach a reason and tip to every point lost, attach deterministic `highlights` (`✓` earned-point items with i18n `code` and `params`, zero hardcoded English, zero comparison against other users' scores) to each `CvScoreArea`, rank `"Your three best fixes"` by `pointsLost` descending, and compute `strongestSkills` for `"Here's how we see you"`.
 
 #### Scenario: Achievements weight latest roles highest and recognise quantified and unquantified outcomes
 
@@ -116,9 +116,14 @@ Checklist candidates MUST be the job's essential/desirable ESCO skills (`>= 5` e
 - **WHEN** `calculateCvScore` evaluates stored text with line/sentence lengths, summary length, filler/jargon list, person/tense consistency, excessive total length, `1` point per genuine spelling/grammar mistake up to `4` (excluding `answers.acceptedWords`, UK/US both valid, tools/places/qualifications unflagged), and a project without `hasLink: true`
 - **THEN** clear prose (split by sentence) and bullets score equally, accepted words restore points immediately, and the project without a link receives a `Tip only` (`pointsLost: 0`) link prompt
 
+#### Scenario: Each scored area includes deterministic highlights alongside reasons
+
+- **WHEN** `calculateCvScore` scores a profile with quantified results in `2` of `4` roles (including the latest role), required sections present, `9` matched skills (`2` shown in roles), newest-first dated roles with no unexplained gaps, and clean readability
+- **THEN** each `CvScoreArea` contains `highlights` describing what earned points (such as quantified role count, matched/shown skills, and chronological dates) alongside any `reasons` for lost points, with no comparisons to other users
+
 ### Requirement: Results screen, in-place answers, older-version trimming, pre-3b consent on latest only, and free rules-update re-scoring
 
-`/account/score` SHALL match `cv-score.html` (no tool nudge), support zero-AI in-place answers (`PATCH .../score`), trim older scored versions in the score transaction to `{ total, rulesVersion, scoredAt }` with `scoringRead` removed, show `"Not scored"` on older pre-3b versions (never auto-scored; consent card on latest unscored only), and auto-re-score only the latest version free outside the cap when `CV_SCORE_RULES_VERSION` bumps.
+`/account/score` SHALL match `cv-score.html` (no tool nudge), link to the CV score report (`/account/reports/cv_score`) once scored, support zero-AI in-place answers (`PATCH .../score`), trim older scored versions in the score transaction to `{ total, rulesVersion, scoredAt }` with `scoringRead` removed, show `"Not scored"` on older pre-3b versions (never auto-scored; consent card on latest unscored only), and auto-re-score only the latest version free outside the cap when `CV_SCORE_RULES_VERSION` bumps. When a latest `rulesVersion: 1` full `CvScoreResult` lacks `highlights` and has stored `ScoringState`, `versions.ts` MUST silently recount it (`recountScore`) without bumping `CV_SCORE_RULES_VERSION`, setting `rulesUpdated: true`, calling Anthropic, or consuming monthly cap.
 
 #### Scenario: User answers "No, not relevant", "Sort newest first", and "This is correct" in place
 
@@ -140,6 +145,11 @@ Checklist candidates MUST be the job's essential/desirable ESCO skills (`>= 5` e
 - **WHEN** `CV_SCORE_RULES_VERSION` is `2` and a user whose latest Version 3 has `rulesVersion: 1` (at `scoreUsage.count === 20`) opens `/account/score`
 - **THEN** Version 3 is re-scored automatically at `rulesVersion: 2` without incrementing `scoreUsage.count`, Versions 1 and 2 remain untouched at their trimmed score/rules version, and `/account/score` displays the `"We've updated how we score."` banner
 
+#### Scenario: Pre-5c latest scored version silently gains highlights without rulesUpdated banner
+
+- **WHEN** a user whose latest `cv_version` was scored at `rulesVersion: 1` before 5c (no `highlights` stored, `scoringRead` and `scoringBasis` present) opens `/account/score` or `/account/reports/cv_score`
+- **THEN** the server recounts `highlights` deterministically with zero Anthropic call and zero `scoreUsage` increment, keeping `rulesVersion: 1` and `rulesUpdated: false`
+
 ### Requirement: Deep-link to an open in-place question on `/account/score`
 
 `/account/score` SHALL accept an optional `?question=<reasonId>` query parameter. When the latest version is scored (`answerable === true`), the skills checklist is not blocking results, and `<reasonId>` matches an open reason in `score.areas`, `/account/score` MUST expand the containing area accordion after hydration and version load, remove `inert` from that area's reason list, and scroll the matching question into view cleanly below the fixed header (`scroll-mt-24`). Unknown, already-answered, or non-answerable `?question=` values MUST be ignored safely without throwing or breaking the page.
@@ -153,3 +163,12 @@ Checklist candidates MUST be the job's essential/desirable ESCO skills (`>= 5` e
 
 - **WHEN** a user opens `/account/score?question=unknown:id` or reloads after answering the question
 - **THEN** `/account/score` renders normally with all areas collapsed by default and no error
+
+### Requirement: Scoring or recounting syncs the CV score report pointer
+
+Whenever `saveCvVersion`, `scoreCvVersion`, or `answerCvScore` stores a scored `cv_version`, the server MUST create or update `consumer_accounts/{uid}/reports/cv_score` to point `cvVersionNumber` at that version and clear any prior `cvScoreReportDeletedAt` marker.
+
+#### Scenario: Scoring a new career profile version updates the CV score report pointer
+
+- **WHEN** a user saves and scores Career Profile Version 4
+- **THEN** `consumer_accounts/{uid}/reports/cv_score.cvVersionNumber` updates to `4` without copying the CV profile or score breakdown

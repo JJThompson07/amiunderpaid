@@ -54,6 +54,10 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
       'privacy-policy.consumers.body.7'
     );
+    // reports, the report style, the name on PDFs and public links (report-framework)
+    expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
+      'privacy-policy.consumers.body.9'
+    );
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts'
     );

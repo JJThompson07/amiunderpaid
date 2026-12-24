@@ -38,7 +38,10 @@ const REASON_ERRORS: Record<string, string> = {
   'recent-auth-required': 'account.consumer.errors.recent-auth',
   'invalid-location': 'account.profile.errors.location',
   'invalid-job-title': 'account.profile.errors.job-title',
-  'invalid-soc-code': 'account.profile.errors.matched-role'
+  'invalid-soc-code': 'account.profile.errors.matched-role',
+  // report settings (openspec report-framework)
+  'invalid-pdf-name': 'account.consumer.settings.pdf-name.invalid',
+  'invalid-report-style': 'account.reports.errors.invalid-style'
 };
 
 const AUTH_ERRORS: Record<string, string> = {
@@ -88,6 +91,8 @@ export type ConsumerAccountApi = {
   sendPasswordReset: (email: string) => Promise<void>;
 };
 
+const REPORT_ONLY_FIELDS = new Set(['reportStyle', 'pdfName']);
+
 export const useConsumerAccount = (): ConsumerAccountApi => {
   const auth = useFirebaseAuth();
   const user = useCurrentUser();
@@ -107,6 +112,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
   const { clearCredits, loadCredits } = useConsumerCredits();
+  // and the reports (openspec report-framework)
+  const { clearReports } = useConsumerReports();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -202,6 +209,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearPay();
     clearSalaryHistory();
     clearCredits();
+    clearReports();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -238,8 +246,11 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       profile: ConsumerAccountProfile;
     };
     profile.value = result.profile;
-    // the salary, job group or area may have changed: the pay card asks again
-    clearPay();
+    // the salary, job group or area may have changed: the pay card asks again. The report style
+    // and the PDF name (openspec report-framework) don't touch pay.
+    if (Object.keys(patch).some((key) => !REPORT_ONLY_FIELDS.has(key))) {
+      clearPay();
+    }
     // a changed salary adds a history entry on the server: read it again when next needed
     if (patch.salary !== undefined) {
       clearSalaryHistory();
@@ -277,6 +288,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearPay();
     clearSalaryHistory();
     clearCredits();
+    clearReports();
     return { authDeleted: result.authDeleted };
   };
 

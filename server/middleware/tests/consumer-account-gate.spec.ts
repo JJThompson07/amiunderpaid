@@ -28,21 +28,35 @@ describe('consumer account gate', () => {
     '/%61ccount/progress',
     // the credits page (openspec credits)
     '/account/credits',
-    '/%61ccount/credits'
+    '/%61ccount/credits',
+    // reports and their public links (openspec report-framework)
+    '/account/reports',
+    '/account/reports/cv_score',
+    '/r',
+    '/r/k7Qx2mVb9TzL4pWn',
+    '/%72/k7Qx2mVb9TzL4pWn',
+    '/r//k7Qx2mVb9TzL4pWn'
   ])('answers 404 for %s while the switch is off', (path) => {
     expect(() => run(path)).toThrow(expect.objectContaining({ statusCode: 404 }));
   });
 
   it('refuses a malformed escape in an account path with a 400', () => {
     expect(() => run('/account/%ZZ')).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(() => run('/r/%ZZ')).toThrow(expect.objectContaining({ statusCode: 400 }));
   });
 
-  it.each(['/accountant', '/salary/nurse/uk', '/salary/100%', '/auth/action', '/'])(
-    'leaves %s alone',
-    (path) => {
-      expect(() => run(path)).not.toThrow();
-    }
-  );
+  it.each([
+    '/accountant',
+    '/robots.txt',
+    '/recruiter',
+    '/rss',
+    '/salary/nurse/uk',
+    '/salary/100%',
+    '/auth/action',
+    '/'
+  ])('leaves %s alone', (path) => {
+    expect(() => run(path)).not.toThrow();
+  });
 
   it.each([undefined, 'true'])('treats %s as off (only the boolean true is on)', (value) => {
     enabled = value;

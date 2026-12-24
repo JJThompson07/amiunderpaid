@@ -79,6 +79,18 @@
         </div>
       </div>
 
+      <!-- the score as a report to download or share (openspec report-framework) -->
+      <NuxtLink
+        v-if="view.score && !view.showChecklist"
+        to="/account/reports/cv_score"
+        class="flex items-center justify-between gap-3 p-4 text-sm font-bold bg-white border shadow-sm rounded-2xl border-slate-200 text-primary-700 hover:border-primary-300"
+        data-testid="cv-score-view-report">
+        <span class="flex items-center gap-2">
+          <FileChartColumnIcon class="w-4 h-4 shrink-0" />{{ $t('account.cv-score.view-report') }}
+        </span>
+        <ChevronRightIcon class="w-4 h-4 shrink-0" />
+      </NuxtLink>
+
       <!-- a version saved before scoring: agree, then it's scored -->
       <section
         v-if="view.needsConsent"
@@ -358,7 +370,9 @@
 // background score is fired by the composable).
 import {
   ArrowLeft as ArrowLeftIcon,
+  ChevronRight as ChevronRightIcon,
   Clock as ClockIcon,
+  FileChartColumn as FileChartColumnIcon,
   Info as InfoIcon,
   Lock as LockIcon,
   Pencil as PencilIcon,

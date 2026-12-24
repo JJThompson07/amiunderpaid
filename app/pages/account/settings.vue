@@ -94,6 +94,48 @@
               </label>
             </form>
 
+            <!-- the name on downloaded PDFs (openspec report-framework): optional, PDFs only -->
+            <form
+              v-if="profile"
+              class="md:col-span-2"
+              novalidate
+              data-testid="settings-pdf-name-form"
+              @submit.prevent="savePdfName">
+              <label class="block">
+                <span class="text-xs font-bold tracking-wider uppercase text-slate-500">
+                  {{ $t('account.consumer.settings.pdf-name.label') }}
+                </span>
+                <span class="flex gap-2 mt-1">
+                  <input
+                    v-model="pdfName"
+                    type="text"
+                    autocomplete="name"
+                    :maxlength="CONSUMER_PDF_NAME_MAX"
+                    :placeholder="$t('account.consumer.settings.pdf-name.placeholder')"
+                    :aria-invalid="pdfNameInvalid"
+                    data-testid="settings-pdf-name"
+                    class="flex-1 min-w-0 px-4 py-2.5 text-sm border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100" />
+                  <button
+                    type="submit"
+                    :disabled="busy"
+                    data-testid="settings-pdf-name-save"
+                    class="px-4 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50">
+                    {{ $t('account.consumer.settings.pdf-name.save') }}
+                  </button>
+                </span>
+                <span
+                  v-if="pdfNameInvalid"
+                  class="block mt-1 ml-1 text-xs font-semibold text-red-600"
+                  role="alert"
+                  data-testid="settings-pdf-name-error">
+                  {{ $t('account.consumer.settings.pdf-name.invalid') }}
+                </span>
+                <span class="block mt-1 ml-1 text-xs text-slate-400">
+                  {{ $t('account.consumer.settings.pdf-name.help') }}
+                </span>
+              </label>
+            </form>
+
             <div class="md:col-span-2">
               <h3 class="text-xs font-bold tracking-wider uppercase text-slate-500">
                 {{ $t('account.consumer.settings.password') }}
@@ -287,6 +329,7 @@ import {
   UserIcon
 } from 'lucide-vue-next';
 import { AI_DEPTHS } from '~~/shared/utils/cvRead';
+import { CONSUMER_PDF_NAME_MAX, normalizePdfName } from '~~/shared/utils/consumerAccount';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { useCurrentUser } from 'vuefire';
 
@@ -306,6 +349,8 @@ const {
 } = useConsumerAccount();
 const { showToast } = useSystemToast();
 const name = ref('');
+const pdfName = ref('');
+const pdfNameInvalid = ref(false);
 const busy = ref(false);
 const verified = ref(false);
 const showDelete = ref(false);
@@ -365,7 +410,9 @@ onMounted(async () => {
   const hash = route.hash.slice(1);
   const hadProfile = profile.value !== null;
   try {
-    name.value = (profile.value ?? (await loadProfile())).displayName ?? '';
+    const loaded = profile.value ?? (await loadProfile());
+    name.value = loaded.displayName ?? '';
+    pdfName.value = loaded.pdfName ?? '';
     // Profile, Privacy and AI depth mount only once the profile loads, after the browser's own
     // jump to the hash, so a fresh /account/settings#profile scrolls there itself
     if (!hadProfile && (hash === 'profile' || hash === 'privacy' || hash === 'ai-depth')) {
@@ -390,6 +437,28 @@ const run = async (action: () => Promise<void>): Promise<void> => {
   } finally {
     busy.value = false;
   }
+};
+
+// blank clears it, and PDFs go back to the display name
+const savePdfName = (): Promise<void> => {
+  const typed = pdfName.value.trim();
+  const value = typed ? normalizePdfName(typed) : null;
+  pdfNameInvalid.value = !!typed && value === null;
+  if (pdfNameInvalid.value) {
+    return Promise.resolve();
+  }
+  return run(async () => {
+    pdfName.value = (await updateProfile({ pdfName: value })).pdfName ?? '';
+    showToast(
+      t('account.consumer.settings.title'),
+      t(
+        value
+          ? 'account.consumer.settings.pdf-name.saved'
+          : 'account.consumer.settings.pdf-name.cleared'
+      ),
+      'success'
+    );
+  });
 };
 
 const saveName = (): Promise<void> =>

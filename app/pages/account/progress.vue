@@ -37,8 +37,9 @@
         :versions="versionsError ? [] : versions"
         :salary-entries="historyError ? [] : salaryEntries"
         :saved-cvs="cvsError ? [] : cvs"
-        :loaded="versionsLoaded && historyLoaded && cvsLoaded"
-        :failed="versionsError || historyError || cvsError"
+        :reports="reportsError ? [] : reports"
+        :loaded="versionsLoaded && historyLoaded && cvsLoaded && reportsLoaded"
+        :failed="versionsError || historyError || cvsError || reportsError"
         @retry="retryHistory" />
     </div>
   </AccountPageShell>
@@ -57,6 +58,8 @@ useSeoMeta({ title: () => t('account.progress.meta-title'), robots: 'noindex, no
 const { latestVersion, loadVersions, versions } = useConfirmedCvProfile();
 const { entries: salaryEntries, loadHistory } = useSalaryHistory();
 const { cvs, loadCvs } = useSavedCvs();
+// reports join History (openspec report-framework)
+const { reports, loadReports } = useConsumerReports();
 
 const versionsLoaded = ref(false);
 const versionsError = ref(false);
@@ -64,6 +67,8 @@ const historyLoaded = ref(false);
 const historyError = ref(false);
 const cvsLoaded = ref(false);
 const cvsError = ref(false);
+const reportsLoaded = ref(false);
+const reportsError = ref(false);
 
 const settle = async (
   load: () => Promise<unknown>,
@@ -86,6 +91,8 @@ const loadCareerProfile = (): Promise<void> =>
 const loadSalaryHistory = (): Promise<void> =>
   settle(() => loadHistory(true), historyLoaded, historyError);
 const loadSavedCvs = (): Promise<void> => settle(() => loadCvs(true), cvsLoaded, cvsError);
+const loadReportList = (): Promise<void> =>
+  settle(() => loadReports(true), reportsLoaded, reportsError);
 
 const retryHistory = (): void => {
   if (versionsError.value) {
@@ -97,11 +104,15 @@ const retryHistory = (): void => {
   if (cvsError.value) {
     void loadSavedCvs();
   }
+  if (reportsError.value) {
+    void loadReportList();
+  }
 };
 
 onMounted(() => {
   void loadCareerProfile();
   void loadSalaryHistory();
   void loadSavedCvs();
+  void loadReportList();
 });
 </script>

@@ -1,12 +1,16 @@
 // The consumer account's shared shape and input rules (openspec consumer-auth), used by the
 // /account pages and the /api/account routes alike.
 import type { AiDepth } from './cvRead';
+import type { ReportStyle } from './reports';
 
 export const CONSUMER_DISPLAY_NAME_MIN = 2;
 export const CONSUMER_DISPLAY_NAME_MAX = 50;
 /** Annual GBP, the same ceiling as the API's benchmark input (server/utils/api/handlers/benchmark.ts). */
 export const CONSUMER_SALARY_MAX = 10_000_000;
 export const CONSUMER_LOCATION_MAX = 100;
+/** "Name on your PDFs" (openspec report-framework): a full name is longer than a display name. */
+export const CONSUMER_PDF_NAME_MIN = 2;
+export const CONSUMER_PDF_NAME_MAX = 80;
 /** The free-text job title (profile-matched-role design 3): long enough for real UK titles. */
 export const CONSUMER_JOB_TITLE_MIN = 2;
 export const CONSUMER_JOB_TITLE_MAX = 100;
@@ -51,6 +55,13 @@ export type ConsumerAccountProfile = {
    */
   defaultAiDepth: AiDepth | null;
   /**
+   * "Name on your PDFs" (openspec report-framework), or null to use the display name. Printed on
+   * downloaded PDFs only: never on a share image or public link, and never sent to the AI.
+   */
+  pdfName: string | null;
+  /** Bold or Light report cards, remembered from the report's switch; Bold to start. */
+  reportStyle: ReportStyle;
+  /**
    * When the user agreed to an AI reading their career profile for the CV score (openspec
    * cv-score), or null. Set only by the server; `PATCH /api/account` can't change it.
    */
@@ -70,6 +81,8 @@ export type ConsumerProfilePatch = {
   location?: string | null;
   payDataConsent?: boolean;
   defaultAiDepth?: AiDepth | null;
+  pdfName?: string | null;
+  reportStyle?: ReportStyle;
 };
 
 /**
@@ -100,6 +113,23 @@ export const normalizeDisplayName = (value: unknown): string | null => {
   const name = value.trim().replace(/\s+/g, ' ');
   const length = [...name].length;
   return length >= CONSUMER_DISPLAY_NAME_MIN && length <= CONSUMER_DISPLAY_NAME_MAX ? name : null;
+};
+
+/**
+ * A "Name on your PDFs" ready to store: trimmed, inner runs of spaces collapsed, 2 to 80
+ * characters with at least one letter or digit; null when it isn't one.
+ */
+export const normalizePdfName = (value: unknown): string | null => {
+  if (typeof value !== 'string' || CONTROL.test(value)) {
+    return null;
+  }
+  const name = value.trim().replace(/\s+/g, ' ');
+  const length = [...name].length;
+  return length >= CONSUMER_PDF_NAME_MIN &&
+    length <= CONSUMER_PDF_NAME_MAX &&
+    /[\p{L}\p{N}]/u.test(name)
+    ? name
+    : null;
 };
 
 /**

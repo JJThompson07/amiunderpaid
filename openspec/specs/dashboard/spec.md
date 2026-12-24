@@ -17,13 +17,14 @@ When `consumerAccountsEnabled` is `true` and the signed-in UK consumer (`country
 5. **Your profile and Your CVs** side by side (`min-[900px]:grid-cols-5`, 3/5 and 2/5).
 6. **Your next move** (`min-[900px]:grid-cols-3`).
 7. **Your progress card:** a compact card after `"Your next move"` showing `"View your progress"` linking to `/account/progress` and miniature ECharts line charts (`CV score` and `Salary`) side by side (`min-[900px]:grid-cols-2`, stacked below `900px`). Each miniature chart displays its title (`"CV score"` or `"Salary"`), change since the first plotted point beside it, and point labels with their figure and version or `en-GB` date underneath — without y-axis scales, rules-change markers, or notes. Any chart with fewer than `2` points is omitted; if neither has `2` points, a single line explains that progress builds as they update.
+8. **Your reports card:** a compact card after `"Your progress"` loading `GET /api/account/reports` independently, showing the newest report (tool badge, title/score, date, Shared/Private pill, direct link to `/account/reports/[id]`) or an empty prompt, and `"All reports"` linking to `/account/reports`.
 
-When `consumerAccountsEnabled` is `true`, opening `/account` with a verified email MUST also ensure the consumer's `10` one-time welcome credits have been checked/granted (including for pre-5a accounts) so the site header's credits pill reflects the current balance. When `consumerAccountsEnabled` is `false`, `/account`, `/account/progress`, `/account/credits`, `GET /api/account/pay`, `GET/POST /api/account/salary-history`, `POST /api/account/salary-nudge/dismiss`, and `/api/account/credits*` MUST respond with HTTP 404. The `/account` dashboard body (`AccountPageShell`) MUST NOT render any buy-credits section, tool cards (`Define Your Path`, `Climb the Ladder`, `Make Your Case`), full career timeline, or full history list. All visible strings MUST come from i18n (`en-GB` and `en-US`), with unapproved copy marked `[JOSH_WORDING: ...]`.
+When `consumerAccountsEnabled` is `true`, opening `/account` with a verified email MUST also ensure the consumer's `10` one-time welcome credits have been checked/granted (including for pre-5a accounts) so the site header's credits pill reflects the current balance. When `consumerAccountsEnabled` is `false`, `/account`, `/account/progress`, `/account/credits`, `/account/reports*`, `/r/*`, `GET /api/account/pay`, `GET/POST /api/account/salary-history`, `POST /api/account/salary-nudge/dismiss`, `/api/account/credits*`, `/api/account/reports*`, and `/api/reports/public/*` MUST respond with HTTP 404. The `/account` dashboard body (`AccountPageShell`) MUST NOT render any buy-credits section, Phase 6–8 tool cards (`Define Your Path`, `Climb the Ladder`, `Make Your Case`), full career timeline, or full history list. All visible strings MUST come from i18n (`en-GB` and `en-US`), with unapproved copy marked `[JOSH_WORDING: ...]`.
 
 #### Scenario: Signed-in consumer with a career profile sees the full 4a dashboard
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile and a scored career profile opens `/account`
-- **THEN** `/account` renders the `"Here's how we see you"` banner (with job group, band, CV score, effective years, and skills count), the conditional salary nudge strip if due, CV score and Your pay side by side, Quick questions (if open), compact Your profile and Your CVs side by side, Your next move (`Improve your CV score`, `Check your pay in full`, and `Jobs that match you`), and `"Your progress"`, with the credits pill in the site header and zero buy-credits UI, tool cards, career timeline, or full history list inside `AccountPageShell`
+- **THEN** `/account` renders the `"Here's how we see you"` banner (with job group, band, CV score, effective years, and skills count), the conditional salary nudge strip if due, CV score and Your pay side by side, Quick questions (if open), compact Your profile and Your CVs side by side, Your next move (`Improve your CV score`, `Check your pay in full`, and `Jobs that match you`), `"Your progress"`, and `"Your reports"`, with the credits pill in the site header and zero buy-credits UI, tool cards, career timeline, or full history list inside `AccountPageShell`
 
 #### Scenario: Pre-5a verified consumer receives welcome credits on dashboard visit
 
@@ -33,7 +34,7 @@ When `consumerAccountsEnabled` is `true`, opening `/account` with a verified ema
 #### Scenario: Signed-in consumer without a career profile sees upload and manual entry prompts
 
 - **WHEN** a signed-in UK consumer with a complete profile and zero saved career profile versions opens `/account`
-- **THEN** both the banner and the CV score card prompt them with `"Upload a CV"` (`/account/cv`) and `"Fill it in myself"` (`/account/profile?mode=manual`), the Quick questions row is hidden, `"Your profile"` omits the career-profile strip, `"Your next move"` offers `"Get your free CV score"` alongside `"Check your pay in full"` and `"Jobs that match you"`, and `"Your progress"` renders after `"Your next move"`
+- **THEN** both the banner and the CV score card prompt them with `"Upload a CV"` (`/account/cv`) and `"Fill it in myself"` (`/account/profile?mode=manual`), the Quick questions row is hidden, `"Your profile"` omits the career-profile strip, `"Your next move"` offers `"Get your free CV score"` alongside `"Check your pay in full"` and `"Jobs that match you"`, `"Your progress"` renders after `"Your next move"`, and `"Your reports"` renders after `"Your progress"`
 
 #### Scenario: The nudge waits for both salary history and the career profile
 
@@ -45,7 +46,7 @@ When `consumerAccountsEnabled` is `true`, opening `/account` with a verified ema
 #### Scenario: Signed-in consumer with a career profile and due nudge sees the 4b dashboard additions
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile, 3 scored career profile versions, 3 salary entries, and a due salary nudge opens `/account`
-- **THEN** `/account` renders the Banner, the slim `"Is £... still your salary?"` nudge strip directly under it, Score | Pay, Quick questions (if open), Profile | CVs, Your next move, and the `"Your progress"` card with both miniature charts and `"View your progress"` linking to `/account/progress`, with zero buy-credits UI, tool cards, career timeline, or history list inside `AccountPageShell`
+- **THEN** `/account` renders the Banner, the slim `"Is £... still your salary?"` nudge strip directly under it, Score | Pay, Quick questions (if open), Profile | CVs, Your next move, `"Your progress"` with both miniature charts and `"View your progress"` linking to `/account/progress`, and `"Your reports"` linking to `/account/reports`, with zero buy-credits UI, tool cards, career timeline, or history list inside `AccountPageShell`
 
 #### Scenario: Your progress card omits charts with under two points
 
@@ -57,7 +58,12 @@ When `consumerAccountsEnabled` is `true`, opening `/account` with a verified ema
 #### Scenario: Mobile viewport stacks every dashboard row in exact 4a order
 
 - **WHEN** a signed-in consumer views `/account` at `390px` wide
-- **THEN** every section stacks vertically in exact order: Banner → Salary nudge (when due) → CV score → Your pay → Quick questions (when present) → Your profile → Your CVs → Your next move → Your progress
+- **THEN** every section stacks vertically in exact order: Banner → Salary nudge (when due) → CV score → Your pay → Quick questions (when present) → Your profile → Your CVs → Your next move → Your progress → Your reports
+
+#### Scenario: Dashboard shows Your reports card after Your progress with newest report link
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile and a CV score report opens `/account`
+- **THEN** `/account` renders `"Your reports"` after `"Your progress"` showing the newest report (tool, score/title, date, Shared/Private pill, direct link to `/account/reports/cv_score`) and `"All reports"` linking to `/account/reports`, while loading independently so a reports failure does not break other cards
 
 ### Requirement: Dashboard CV score card states and background auto-scoring
 

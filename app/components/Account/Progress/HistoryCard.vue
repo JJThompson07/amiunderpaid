@@ -74,6 +74,7 @@ import {
   Banknote as BanknoteIcon,
   ChevronRight as ChevronRightIcon,
   Clock as ClockIcon,
+  FileChartColumn as FileChartColumnIcon,
   FileText as FileTextIcon,
   Trophy as TrophyIcon
 } from 'lucide-vue-next';
@@ -85,6 +86,7 @@ import {
 import type { RouteLocationRaw } from 'vue-router';
 import type { CvScoreStatus } from '~~/shared/utils/cvScore';
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
+import type { ReportListItem } from '~~/shared/utils/reports';
 import type { PropType } from 'vue';
 import type { SalaryHistoryEntry } from '~~/shared/utils/salaryHistory';
 import type { SavedCv } from '~~/shared/utils/cvUpload';
@@ -94,6 +96,8 @@ const props = defineProps({
   versions: { type: Array as PropType<CvVersion[]>, required: true },
   salaryEntries: { type: Array as PropType<SalaryHistoryEntry[]>, required: true },
   savedCvs: { type: Array as PropType<SavedCv[]>, required: true },
+  // reports (openspec report-framework)
+  reports: { type: Array as PropType<ReportListItem[]>, default: () => [] },
   loaded: { type: Boolean, required: true },
   failed: { type: Boolean, required: true }
 });
@@ -101,18 +105,25 @@ const emit = defineEmits<{ retry: [] }>();
 
 const { t } = useI18n();
 
-const ICON = { version: TrophyIcon, salary: BanknoteIcon, cv: FileTextIcon } as const;
+const ICON = {
+  version: TrophyIcon,
+  salary: BanknoteIcon,
+  cv: FileTextIcon,
+  report: FileChartColumnIcon
+} as const;
 const ICON_CLASS: Record<HistoryItem['kind'], string> = {
   version: 'bg-primary-50 text-primary-700',
   salary: 'bg-warning-50 text-warning-800',
-  cv: 'bg-secondary-50 text-secondary-700'
+  cv: 'bg-secondary-50 text-secondary-700',
+  report: 'bg-positive-50 text-positive-700'
 };
 
 const items = computed(() =>
   buildProgressHistory({
     versions: props.versions,
     salaryEntries: props.salaryEntries,
-    savedCvs: props.savedCvs
+    savedCvs: props.savedCvs,
+    reports: props.reports
   })
 );
 const visible = ref(HISTORY_PAGE_SIZE);
@@ -133,6 +144,12 @@ const textOf = (item: HistoryItem): string => {
   if (item.kind === 'cv') {
     return t('account.progress.history.cv', { name: item.name });
   }
+  if (item.kind === 'report') {
+    const tool = t(`account.reports.tools.${item.toolId}`);
+    return item.total === null
+      ? t('account.progress.history.report', { tool })
+      : t('account.progress.history.report-scored', { tool, total: item.total });
+  }
   const amount = formatPounds(item.amount);
   if (item.source === 'unchanged') {
     return t('account.progress.history.salary-confirmed', { amount });
@@ -142,10 +159,16 @@ const textOf = (item: HistoryItem): string => {
     : t('account.progress.history.salary-recorded', { amount });
 };
 
-const linkOf = (item: HistoryItem): RouteLocationRaw =>
-  item.kind === 'version'
-    ? '/account/score'
-    : item.kind === 'salary'
-      ? '/account/settings#profile'
-      : { path: '/account/cvs', query: { cv: item.cvId } };
+const linkOf = (item: HistoryItem): RouteLocationRaw => {
+  switch (item.kind) {
+    case 'version':
+      return '/account/score';
+    case 'salary':
+      return '/account/settings#profile';
+    case 'report':
+      return `/account/reports/${encodeURIComponent(item.reportId)}`;
+    default:
+      return { path: '/account/cvs', query: { cv: item.cvId } };
+  }
+};
 </script>

@@ -44,6 +44,9 @@ importers:
       nuxt-vuefire:
         specifier: ^1.1.2
         version: 1.1.2(@firebase/app-types@0.9.5)(firebase-admin@13.10.0(@firebase/app-compat@0.5.16)(@firebase/app@0.16.0))(firebase@12.17.0)(magicast@0.5.4)(vuefire@3.2.3(consola@3.4.2)(firebase@12.17.0)(vue@3.5.40(typescript@5.9.3)))
+      pdf-lib:
+        specifier: ^1.17.1
+        version: 1.17.1
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
@@ -132,9 +135,6 @@ importers:
       happy-dom:
         specifier: ^20.11.1
         version: 20.11.1
-      pdf-lib:
-        specifier: ^1.17.1
-        version: 1.17.1
       prettier:
         specifier: ^3.9.6
         version: 3.9.6

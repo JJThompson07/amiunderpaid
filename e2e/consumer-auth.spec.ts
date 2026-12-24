@@ -257,7 +257,11 @@ test('settings saves the display name, sends a reset email and signs out', async
   const name = page.getByTestId('settings-display-name');
   await expect(name).toHaveValue('Alex');
   await name.fill('Jo');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // the display name's own Save: the PDF name below has one too (report-framework)
+  await page
+    .locator('form', { has: name })
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
   await expect(page.getByText('Display name saved.')).toBeVisible();
   expect(mocks.calls).toContainEqual({ call: 'PATCH /api/account', body: { displayName: 'Jo' } });
 

@@ -62,6 +62,8 @@ vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 const clearCredits = vi.fn();
 const loadCredits = vi.fn(() => Promise.resolve());
 vi.stubGlobal('useConsumerCredits', () => ({ clearCredits, loadCredits }));
+const clearReports = vi.fn();
+vi.stubGlobal('useConsumerReports', () => ({ clearReports }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -145,6 +147,7 @@ describe('useConsumerAccount', () => {
     expect(clearPay).toHaveBeenCalled();
     expect(clearSalaryHistory).toHaveBeenCalled();
     expect(clearCredits).toHaveBeenCalled();
+    expect(clearReports).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -182,6 +185,12 @@ describe('useConsumerAccount', () => {
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
+  it('keeps the pay figures when only the report style or PDF name changes', async () => {
+    await useConsumerAccount().updateProfile({ reportStyle: 'light', pdfName: 'Sam Taylor' });
+    expect(clearPay).not.toHaveBeenCalled();
+    expect(clearSalaryHistory).not.toHaveBeenCalled();
+  });
+
   describe('deleteAccount', () => {
     it('re-enters the password, deletes, signs out and forgets everything', async () => {
       fetchMock.mockResolvedValueOnce({ deleted: true, authDeleted: true });
@@ -203,6 +212,7 @@ describe('useConsumerAccount', () => {
       expect(clearPay).toHaveBeenCalled();
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
+      expect(clearReports).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
@@ -381,6 +391,14 @@ describe('useConsumerAccount', () => {
       [
         { statusCode: 400, data: { data: { reason: 'invalid-soc-code' } } },
         't:account.profile.errors.matched-role'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-pdf-name' } } },
+        't:account.consumer.settings.pdf-name.invalid'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-report-style' } } },
+        't:account.reports.errors.invalid-style'
       ],
       [
         { statusCode: 400, data: { data: { reason: 'other' } } },

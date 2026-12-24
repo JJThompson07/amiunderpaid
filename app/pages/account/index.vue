@@ -269,6 +269,13 @@
           :history-loaded="historyLoaded"
           :history-error="historyError"
           @retry="retryProgress" />
+        <!-- reports (openspec report-framework) -->
+        <AccountDashboardReportsCard
+          v-if="complete"
+          :reports="reports"
+          :loaded="reportsLoaded"
+          :failed="reportsFailed"
+          @retry="loadReportList" />
       </template>
     </template>
   </AccountPageShell>
@@ -399,8 +406,24 @@ const nudgeKey = computed(() =>
   nudge.value.due ? `${nudge.value.reason}:${nudge.value.lastEntryDate}` : ''
 );
 
+const { reports, loadReports } = useConsumerReports();
+const reportsLoaded = ref(false);
+const reportsFailed = ref(false);
+const loadReportList = async (): Promise<void> => {
+  reportsFailed.value = false;
+  reportsLoaded.value = false;
+  try {
+    await loadReports(true);
+  } catch {
+    reportsFailed.value = true;
+  } finally {
+    reportsLoaded.value = true;
+  }
+};
+
 onMounted(async () => {
   void loadSavedCvs();
+  void loadReportList();
   void loadCareerProfile();
   void loadSalaryHistory();
   try {

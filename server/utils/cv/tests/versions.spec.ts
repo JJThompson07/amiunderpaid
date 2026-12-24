@@ -40,6 +40,7 @@ const {
   answerCvScore,
   CV_VERSIONS_COLLECTION,
   listCvVersions,
+  readLatestCvScore,
   saveCvVersion,
   scoreCvVersion,
   transferFactorsFor
@@ -266,6 +267,10 @@ beforeEach(() => {
   scoreProfile.mockImplementation(scored());
 });
 
+/** A stored area as a pre-5c score had it: no ✓ lines. */
+const withoutHighlights = (area: Data): Data =>
+  Object.fromEntries(Object.entries(area).filter(([key]) => key !== 'highlights'));
+
 describe('saveCvVersion', () => {
   it('saves version 1 with the server-worked band and matched roles, ignoring the page', async () => {
     realLookups();
@@ -347,12 +352,15 @@ describe('saveCvVersion', () => {
       request({ source: 'cv_read', sourceCvId: 'cv1', profile: profile(SAMPLE_ROLES) }),
       { db, now: NOW }
     );
-    // the save's transaction, then the scoring transaction: no lookups in either
+    // the save's transaction, then the scoring transaction: no lookups in either; then the CV
+    // score report's pointer (openspec report-framework)
     expect(transactionReads).toEqual([
       ACCOUNT,
       `${ACCOUNT}/${CV_VERSIONS_COLLECTION}`,
       ACCOUNT,
-      `${ACCOUNT}/${CV_VERSIONS_COLLECTION}`
+      `${ACCOUNT}/${CV_VERSIONS_COLLECTION}`,
+      ACCOUNT,
+      `${ACCOUNT}/reports/cv_score`
     ]);
     expect(resolveUkJobGroup).toHaveBeenCalledTimes(3);
     expect(getTransferFactorForSocs).toHaveBeenCalledTimes(2);
@@ -889,6 +897,37 @@ describe('listCvVersions scoring state', () => {
     expect(scoreProfile).toHaveBeenCalledTimes(1);
   });
 
+  it('adds the ✓ lines to a pre-5c score quietly: same rules, no banner, no AI (openspec report-framework)', async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    const stored = docs.get(versionPath(1))!;
+    const score = stored.score as { areas: Data[] };
+    docs.set(versionPath(1), {
+      ...stored,
+      score: { ...score, areas: score.areas.map(withoutHighlights) }
+    });
+    const response = await listCvVersions('u1', { db, now: NOW });
+    expect(response.rulesUpdated).toBe(false);
+    const areas = (response.versions[0]!.score as { areas: { highlights?: unknown[] }[] }).areas;
+    expect(areas.every((area) => Array.isArray(area.highlights))).toBe(true);
+    expect(response.scoreUsage.used).toBe(1);
+    expect(scoreProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a pre-5c score without ✓ lines when its read is missing', async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    const stored = docs.get(versionPath(1))!;
+    const score = stored.score as { areas: Data[] };
+    const bare = { ...score, areas: score.areas.map(withoutHighlights) };
+    docs.set(versionPath(1), { ...stored, scoringRead: null, score: bare });
+    const response = await listCvVersions('u1', { db, now: NOW });
+    const areas = (response.versions[0]!.score as { areas: { highlights?: unknown[] }[] }).areas;
+    expect(areas.every((area) => area.highlights === undefined)).toBe(true);
+  });
+
   it('leaves an old-rules score alone when its read is missing', async () => {
     realLookups();
     const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
@@ -1108,6 +1147,70 @@ describe('scoreCvVersion', () => {
       statusCode: 409
     });
     expect(scoreProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe('the CV score report (openspec report-framework)', () => {
+  const reportPath = `${ACCOUNT}/reports/cv_score`;
+  const at = (minutesAgo: number): string => new Date(NOW - minutesAgo * 60_000).toISOString();
+
+  it('points the report at each newly scored version, and brings a deleted one back', async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    expect(docs.get(reportPath)).toMatchObject({
+      toolId: 'cv_score',
+      cvVersionNumber: 1,
+      isPaid: false,
+      maxRegenerations: 0,
+      sharing: { enabled: false, publicId: null, showName: false }
+    });
+    expect(docs.get(reportPath)).not.toHaveProperty('profile');
+    expect(docs.get(reportPath)).not.toHaveProperty('areas');
+    docs.delete(reportPath);
+    docs.set(ACCOUNT, { ...docs.get(ACCOUNT)!, cvScoreReportDeletedAt: at(1) });
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    expect(docs.get(reportPath)).toMatchObject({ cvVersionNumber: 2 });
+    expect(docs.get(ACCOUNT)!.cvScoreReportDeletedAt).toBeNull();
+  });
+
+  it('keeps the report on its version when a save is not scored', async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    scoreProfile.mockRejectedValueOnce(new Error('ai down'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    expect(docs.get(reportPath)).toMatchObject({ cvVersionNumber: 1 });
+  });
+
+  it('still saves the score when the pointer cannot be written, and says why in the log', async () => {
+    realLookups();
+    const { db } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const run = db.runTransaction.bind(db);
+    let calls = 0;
+    vi.spyOn(db, 'runTransaction').mockImplementation(((fn: never) => {
+      calls += 1;
+      return calls === 3 ? Promise.reject(new Error('busy')) : run(fn);
+    }) as never);
+    const { version } = await saveCvVersion('u1', request(), { db, now: NOW });
+    expect(version.scoreStatus).toBe('scored');
+    expect(logged).toHaveBeenCalledWith('CV score report sync failed:', 'busy');
+  });
+
+  it('reads the latest full score without writing anything', async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await expect(readLatestCvScore('u1', { db })).resolves.toBeNull();
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    scoreProfile.mockRejectedValueOnce(new Error('ai down'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    const before = JSON.stringify([...docs.entries()]);
+    const latest = await readLatestCvScore('u1', { db });
+    expect(latest).toMatchObject({ version: 1, score: { rulesVersion: 1 } });
+    expect(JSON.stringify([...docs.entries()])).toBe(before);
   });
 });
 
