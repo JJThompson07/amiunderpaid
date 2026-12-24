@@ -393,9 +393,9 @@ describe('VersionsView', () => {
     expect(options[0]!.text()).toBe('account.reports.versions.version{"version":1}');
     expect(options[1]!.text()).toBe('account.reports.versions.version{"version":2}');
     expect(options[2]!.text()).toContain('account.reports.versions.version-option');
-    const metas = all(wrapper, 'report-version-meta').map((meta) => meta.text());
-    expect(metas[0]).not.toContain('version-meta');
-    expect(metas[1]).toContain('account.reports.versions.version-meta');
+    const metaLines = all(wrapper, 'report-version-meta').map((meta) => meta.text());
+    expect(metaLines[0]).not.toContain('version-meta');
+    expect(metaLines[1]).toContain('account.reports.versions.version-meta');
   });
 });
 
