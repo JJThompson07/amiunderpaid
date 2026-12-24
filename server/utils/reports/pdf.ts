@@ -261,7 +261,18 @@ const GLANCE_TONES = {
 const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage): void => {
   const bold = layout.style === 'bold';
   let top = drawBand(draw, layout, page.pageLabel);
-  draw.text(page.preparedFor, MARGIN, top, { size: 9, color: C.muted });
+  // the PDF name can be 80 characters: the line wraps at its spaces (three lines at most, which
+  // an 80-character name never passes, so the date stays), and a line with no space shrinks to fit
+  const prepared = draw.wrap(page.preparedFor, 9, CONTENT).slice(0, 3);
+  prepared.forEach((line, index) => {
+    const width = draw.fonts.regular.widthOfTextAtSize(
+      toPdfWinAnsiText(line, draw.fonts.regular),
+      9
+    );
+    const size = width > CONTENT ? (9 * CONTENT) / width : 9;
+    draw.text(line, MARGIN, top + index * 12, { size, color: C.muted });
+  });
+  top += Math.max(0, prepared.length - 1) * 12;
   draw.text(page.headline, MARGIN, top + 16, { size: 20, bold: true, color: C.ink });
   // a long job title wraps (it can be 100 characters): two lines at most, the rest moves down
   const subtitle = draw.wrap(page.subtitle, 10, CONTENT).slice(0, 2);
