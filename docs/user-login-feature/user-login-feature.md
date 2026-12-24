@@ -653,7 +653,7 @@ Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and pl
   - **Take-home** a month.
   - **Rent share:** average rent where you live ÷ your take-home, and what's left after rent.
   - **House price vs pay:** average house price where you live ÷ your salary.
-  - **Pay vs prices:** whether your last rise beat inflation (CPIH), from the two latest salaries in Your progress → History. With one salary, it asks for the previous one.
+  - **Pay vs prices:** whether your last rise beat inflation (CPIH), from the two latest salaries in Your progress → History. With one salary, it asks for the previous one. If the salary hasn't changed (e.g. "my salary hasn't changed" at the yearly reminder), it says how long since the last rise and how much prices have gone up since, instead of a 0% rise (Josh, 24 Dec 2026).
   - **How each figure is judged:** set against typical pay for your job where you work (ONS), and against a recognised yardstick: the 30% rent guide, lenders' usual 4.5× salary, and inflation. One plain summary line built from rules. No invented overall score or label.
 - **9b: job adverts and salary pages.**
   - Signed in with a salary, every advert on the public `/jobs` results shows the same figures in the same order, so cards can be compared at a glance (Josh, 24 Dec 2026: different figures on different cards was confusing):
