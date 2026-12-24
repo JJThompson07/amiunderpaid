@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CvScoreArea } from '~~/shared/utils/cvScore';
 import {
   highlightMessages,
+  PAST_CHART_LEFT,
+  PAST_CHART_WIDTH,
+  PAST_LABEL_GAP,
+  pastChartPoints,
   publicHeadline,
   reportDate,
   reportMonth,
@@ -101,5 +105,46 @@ describe('reportView', () => {
     expect(revoke).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(revoke).toHaveBeenCalledWith('blob:report');
+  });
+});
+
+describe('pastChartPoints', () => {
+  const scores = (count: number): { total: number; scoredAt: string }[] =>
+    Array.from({ length: count }, (_, index) => ({
+      total: 40 + index,
+      scoredAt: `2026-0${(index % 9) + 1}-01T10:00:00.000Z`
+    }));
+  const label = (key: string, values?: Record<string, unknown>): string =>
+    `${key}:${values?.month} ${values?.total}`;
+
+  it('spreads the points across the frame, higher scores higher', () => {
+    const points = pastChartPoints(scores(3), label);
+    expect(points.map((point) => point.x)).toEqual([
+      PAST_CHART_LEFT,
+      PAST_CHART_LEFT + PAST_CHART_WIDTH / 2,
+      PAST_CHART_LEFT + PAST_CHART_WIDTH
+    ]);
+    expect(points[2]!.y).toBeLessThan(points[0]!.y);
+    expect(points[0]!.label).toBe('account.reports.cv.past-point:Jan 40');
+  });
+
+  it.each([2, 3, 4, 5, 6, 7, 8, 9, 10])(
+    'labels the first and last of %i scores and keeps every label a label apart',
+    (count) => {
+      const points = pastChartPoints(scores(count), label);
+      expect(points[0]!.showLabel).toBe(true);
+      expect(points.at(-1)!.showLabel).toBe(true);
+      const xs = points.filter((point) => point.showLabel).map((point) => point.x);
+      xs.slice(1).forEach((x, index) =>
+        expect(x - xs[index]!).toBeGreaterThanOrEqual(PAST_LABEL_GAP)
+      );
+    }
+  );
+
+  it('labels the only score, and has none to draw without scores', () => {
+    expect(pastChartPoints(scores(1), label)).toMatchObject([
+      { x: PAST_CHART_LEFT, showLabel: true }
+    ]);
+    expect(pastChartPoints([], label)).toEqual([]);
   });
 });

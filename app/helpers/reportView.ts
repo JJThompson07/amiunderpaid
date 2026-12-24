@@ -66,3 +66,45 @@ export const triggerBlobDownload = (blob: Blob, filename: string): void => {
   // after the click has been handled, so the download keeps its file
   setTimeout(() => URL.revokeObjectURL(url), 0);
 };
+
+/** The past-scores chart's frame: points sit inside 35..265 of a 300-wide viewBox. */
+export const PAST_CHART_LEFT = 35;
+export const PAST_CHART_WIDTH = 230;
+/** A label ("Dec · 77" at font-size 10) is about 45 units wide; labelled points keep this apart. */
+export const PAST_LABEL_GAP = 50;
+
+export type PastChartPoint = { x: number; y: number; showLabel: boolean; label: string };
+
+/**
+ * The points of the report's past-scores chart. The first and the last are always labelled; one
+ * between is labelled only when it sits a label's width from the last labelled point and from
+ * the last point, so labels never overlap however many scores there are. The chart's aria-label
+ * still reads every score.
+ */
+export const pastChartPoints = (
+  scores: readonly { total: number; scoredAt: string }[],
+  t: Translate
+): PastChartPoint[] => {
+  const last = scores.length - 1;
+  const step = last > 0 ? PAST_CHART_WIDTH / last : 0;
+  let labelledAt = -Infinity;
+  return scores.map((entry, index) => {
+    const x = PAST_CHART_LEFT + index * step;
+    const showLabel =
+      index === 0 ||
+      index === last ||
+      (x - labelledAt >= PAST_LABEL_GAP && (last - index) * step >= PAST_LABEL_GAP);
+    if (showLabel) {
+      labelledAt = x;
+    }
+    return {
+      x,
+      y: 70 - (entry.total / 100) * 60,
+      showLabel,
+      label: t('account.reports.cv.past-point', {
+        month: reportMonth(entry.scoredAt),
+        total: entry.total
+      })
+    };
+  });
+};

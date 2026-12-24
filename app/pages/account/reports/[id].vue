@@ -299,7 +299,7 @@ import type {
   ReportSharingPatch,
   ReportStyle
 } from '~~/shared/utils/reports';
-import { reportDate, reportMonth } from '~/helpers/reportView';
+import { pastChartPoints, reportDate } from '~/helpers/reportView';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
@@ -360,23 +360,7 @@ const change = computed(() => {
   });
 });
 
-// Points sit inside 35..265 so the end labels stay in the frame. A label is about 45 units wide,
-// so past five points only the first, the last and every few between are labelled; the chart's
-// aria-label still reads every score.
-const pastPoints = computed(() => {
-  const scores = cv.value?.pastScores ?? [];
-  const step = scores.length > 1 ? 230 / (scores.length - 1) : 0;
-  const stride = scores.length > 5 ? Math.ceil(scores.length / 4) : 1;
-  return scores.map((entry, index) => ({
-    x: 35 + index * step,
-    y: 70 - (entry.total / 100) * 60,
-    showLabel: index === 0 || index === scores.length - 1 || index % stride === 0,
-    label: t('account.reports.cv.past-point', {
-      month: reportMonth(entry.scoredAt),
-      total: entry.total
-    })
-  }));
-});
+const pastPoints = computed(() => pastChartPoints(cv.value?.pastScores ?? [], t));
 const pastLabel = computed(() => pastPoints.value.map((point) => point.label).join(', '));
 
 const load = async (): Promise<void> => {

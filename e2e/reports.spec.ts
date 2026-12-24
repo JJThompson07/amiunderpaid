@@ -180,7 +180,8 @@ test.describe('the CV score report', () => {
     await openReport(page);
     await page.getByTestId('report-include-past').check();
     const labels = page.getByTestId('report-past-label');
-    await expect(labels).toHaveCount(4);
+    // the 1st, 3rd, 5th, 7th and 10th (pastChartPoints keeps labels a label's width apart)
+    await expect(labels).toHaveCount(5);
     const boxes = await labels.evaluateAll((nodes) =>
       nodes.map((node) => node.getBoundingClientRect()).map(({ left, right }) => ({ left, right }))
     );
