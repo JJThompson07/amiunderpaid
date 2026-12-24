@@ -90,10 +90,10 @@ export type ReportPdfOptions = {
   formatDate: (iso: string) => string;
 };
 
-/** The two pages of a CV score report's PDF, in the chosen style. */
 /** The most past scores page 1 has room for. */
 export const REPORT_PDF_PAST_MAX = 8;
 
+/** The two pages of a CV score report's PDF, in the chosen style. */
 export const reportPdfLayout = (
   detail: CvScoreReportDetail,
   options: ReportPdfOptions,
