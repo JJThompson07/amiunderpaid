@@ -275,7 +275,11 @@ describe('listConsumerReports', () => {
         account(),
         cvReport({ sharing: { enabled: true, publicId: 'k7Qx2mVb9TzL4pWn' } }),
         ...paidReport(),
-        ...paidReport('p0', { createdAt: '2026-11-01T00:00:00.000Z', favouriteVersion: 9 })
+        ...paidReport('p0', {
+          createdAt: '2026-11-01T00:00:00.000Z',
+          updatedAt: '2026-11-02T00:00:00.000Z',
+          favouriteVersion: 9
+        })
       ])
     );
     const items = await listConsumerReports('u1', { db, now: NOW });
@@ -289,6 +293,20 @@ describe('listConsumerReports', () => {
     const scoredAt = score(82).scoredAt;
     expect(docs.get(REPORT)!.updatedAt).toBe(scoredAt);
     expect(items.find((item) => item.id === 'cv_score')!.updatedAt).toBe(scoredAt);
+  });
+
+  it('lists by when the content last changed, not when the report was made', async () => {
+    // the CV score report was made first, but re-scored after the paid one was made
+    withLatest(82, 3);
+    const { db } = fakeDb(
+      new Map([
+        account(),
+        cvReport({ updatedAt: '2026-12-24T00:00:00.000Z' }),
+        ...paidReport('p1', { createdAt: '2026-12-10T00:00:00.000Z' })
+      ])
+    );
+    const items = await listConsumerReports('u1', { db, now: NOW });
+    expect(items.map((item) => item.id)).toEqual(['cv_score', 'p1']);
   });
 
   it('skips a damaged report', async () => {
@@ -452,6 +470,14 @@ describe('updateConsumerReportSharing', () => {
       favouriteVersion: 1,
       sharing: { version: 3 }
     });
+  });
+
+  it('leaves the date the list shows alone: sharing and the favourite are not new content', async () => {
+    const { db, docs } = fakeDb(new Map([account(), ...paidReport()]));
+    const options = { db, now: NOW, mintId: (): string => 'paidLinkId0000000000' };
+    await updateConsumerReportSharing('u1', 'p1', { publicEnabled: true }, options);
+    await setFavouriteVersion('u1', 'p1', 1, options);
+    expect(docs.get(`${ACCOUNT}/reports/p1`)!.updatedAt).toBe('2026-12-22T00:00:00.000Z');
   });
 
   it('keeps a version picked while the link is off, and shares it once the link is on', async () => {

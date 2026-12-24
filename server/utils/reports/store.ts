@@ -258,9 +258,12 @@ export const listConsumerReports = async (
     })
   );
   // a CV score report with nothing scored to show isn't listed
-  return items
-    .filter((item) => item.id !== CV_SCORE_REPORT_ID || item.total !== null)
-    .sort((a, b) => time(b.createdAt) - time(a.createdAt) || a.id.localeCompare(b.id));
+  return (
+    items
+      .filter((item) => item.id !== CV_SCORE_REPORT_ID || item.total !== null)
+      // newest first by the date each row shows: when its content last changed
+      .sort((a, b) => time(b.updatedAt) - time(a.updatedAt) || a.id.localeCompare(b.id))
+  );
 };
 
 /**
@@ -427,7 +430,8 @@ export const updateConsumerReportSharing = async (
     } else if (patch.publicEnabled === false) {
       sharing.enabled = false;
     }
-    transaction.update(ref, { sharing, favouriteVersion, updatedAt: at });
+    // sharing and the favourite aren't new content: the date the list shows and sorts by stays
+    transaction.update(ref, { sharing, favouriteVersion });
     return { ...sharing, favouriteVersion };
   });
 };

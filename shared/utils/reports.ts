@@ -134,6 +134,10 @@ export type ReportListItem = {
   total: number | null;
   shared: boolean;
   createdAt: string;
+  /**
+   * When the content last changed (made, a new version, a new score): the date the list shows
+   * and sorts by. Sharing and the favourite don't move it.
+   */
   updatedAt: string;
 };
 
