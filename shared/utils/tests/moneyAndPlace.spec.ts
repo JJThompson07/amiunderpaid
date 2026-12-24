@@ -240,7 +240,7 @@ describe('computeMoneyAndPlace', () => {
     expect(result.summary.rent).toBeNull();
   });
 
-  it('gives no typical rent share when take-home on typical pay is nothing', () => {
+  it('ignores a typical pay of nothing', () => {
     const result = ready(
       computeMoneyAndPlace(inputs({ typicalPay: { annualPay: 0, national: true } }))
     );
@@ -633,5 +633,130 @@ describe('buildMoneyAndPlaceSummary', () => {
     expect(buildMoneyAndPlaceSummary({ ...only, housePrice: house(4) }).tone).toBe('positive');
     expect(buildMoneyAndPlaceSummary({ ...only, housePrice: house(6) }).tone).toBe('neutral');
     expect(buildMoneyAndPlaceSummary({ ...only, housePrice: null }).tone).toBe('neutral');
+  });
+});
+
+describe('robustness', () => {
+  it("matches the mock-up's hand-worked rise: £55,000 → £58,000 while prices rose 3.4%", () => {
+    // 58,000 ÷ 55,000 = 1.05455 (+5.5%); ÷ 1.034 = 1.01987 (+2.0% real);
+    // 58,000 ÷ 1.034 = £56,093, so £56,100 in March 2025 money
+    const cpih = [
+      { month: '2025-03', index: 100 },
+      { month: '2026-03', index: 103.4 }
+    ];
+    expect(
+      computePayVsPrices(
+        [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
+        cpih,
+        cpih[1]!
+      )
+    ).toMatchObject({
+      nominalChangePct: 5.5,
+      cpihChangePct: 3.4,
+      realChangePct: 2,
+      latestInPreviousMoney: 56100,
+      verdict: 'beat'
+    });
+  });
+
+  it('reads a tiny fall that rounds to 0.0% as kept pace, never -0', () => {
+    const cpih = [
+      { month: '2025-03', index: 100 },
+      { month: '2026-03', index: 100.04 }
+    ];
+    const result = computePayVsPrices(
+      [entry(50000, '2025-03-01T00:00:00.000Z'), entry(50001, '2026-03-01T00:00:00.000Z')],
+      cpih,
+      cpih[1]!
+    );
+    expect(result).toMatchObject({ realChangePct: 0, verdict: 'in_line' });
+    expect(Object.is((result as { realChangePct: number }).realChangePct, -0)).toBe(false);
+  });
+
+  it('judges rent against the guide as shown: 30.04% shows as 30% and is within it', () => {
+    const result = ready(
+      computeMoneyAndPlace(inputs({ rent: { average: 1006.34, month: '2026-10' } }))
+    );
+    // 1006.34 ÷ 3350 = 0.30040
+    expect(result.rent?.share).toBe(0.3);
+    expect(result.rent?.withinGuide).toBe(true);
+    const over = ready(computeMoneyAndPlace(inputs({ rent: { average: 1020, month: '2026-10' } })));
+    // 1020 ÷ 3350 = 0.3045, shown as 30%... rounds to 30 too, so within
+    expect(over.rent?.withinGuide).toBe(true);
+    const clearlyOver = ready(
+      computeMoneyAndPlace(inputs({ rent: { average: 1030, month: '2026-10' } }))
+    );
+    // 1030 ÷ 3350 = 0.3075, shown as 31%
+    expect(clearlyOver.rent?.withinGuide).toBe(false);
+  });
+
+  it('judges house prices against 4.5× as shown: 4.54× shows as 4.5× and is within it', () => {
+    const within = ready(
+      computeMoneyAndPlace(inputs({ housePrice: { average: 263320, month: '2026-09' } }))
+    );
+    // 263,320 ÷ 58,000 = 4.54
+    expect(within.housePrice).toMatchObject({ ratio: 4.5, withinGuide: true });
+    const above = ready(
+      computeMoneyAndPlace(inputs({ housePrice: { average: 266800, month: '2026-09' } }))
+    );
+    // 266,800 ÷ 58,000 = 4.6
+    expect(above.housePrice).toMatchObject({ ratio: 4.6, withinGuide: false });
+  });
+
+  it('drops damaged stored figures instead of dividing by zero', () => {
+    const result = ready(
+      computeMoneyAndPlace(
+        inputs({
+          typicalPay: { annualPay: Number.NaN, national: false },
+          rent: { average: 0, month: '2026-10' },
+          housePrice: { average: -5, month: '2026-09' }
+        })
+      )
+    );
+    expect(result.typicalPay).toBeNull();
+    expect(result.rent).toBeNull();
+    expect(result.housePrice).toBeNull();
+  });
+
+  it('skips damaged CPIH points and salary entries', () => {
+    const cpih = [
+      { month: '2025-03', index: 0 },
+      { month: '2025-04', index: 100 },
+      { month: 'bad', index: 101 },
+      { month: '2026-03', index: 103 }
+    ];
+    expect(
+      computePayVsPrices(
+        [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
+        cpih,
+        cpih[3]!
+      )
+    ).toEqual({ status: 'too_old', seriesStart: '2025-04' });
+    expect(
+      computePayVsPrices(
+        [
+          entry(0, '2025-03-01T00:00:00.000Z'),
+          entry(58000, 'not a date'),
+          entry(58000, '2026-03-01T00:00:00.000Z')
+        ],
+        cpih,
+        cpih[3]!
+      )
+    ).toEqual({ status: 'needs_previous' });
+    expect(
+      computePayVsPrices(
+        [entry(55000, '2025-04-01T00:00:00.000Z'), entry(58000, '2026-12-01T00:00:00.000Z')],
+        cpih,
+        { month: '2026-11', index: Number.POSITIVE_INFINITY }
+      )
+    ).toEqual({ status: 'unavailable' });
+  });
+
+  it('gives no rent share when a 100% pension leaves no take-home', () => {
+    const result = ready(
+      computeMoneyAndPlace(inputs({ profile: { ...sam, studentLoan: null, pensionPct: 100 } }))
+    );
+    expect(result.takeHome.monthly).toBe(0);
+    expect(result.rent).toBeNull();
   });
 });

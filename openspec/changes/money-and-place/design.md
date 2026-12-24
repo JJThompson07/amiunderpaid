@@ -150,7 +150,7 @@ Recognised yardsticks (constant exports):
 - `MORTGAGE_SALARY_MULTIPLE = 4.5` (lenders' usual `4.5×` annual salary)
 - CPIH inflation (`realChangePct > 0` / `=== 0` / `< 0`)
 
-No overall score or grade/label is computed or shown. The summary banner (`buildMoneyAndPlaceSummary`) joins deterministic clauses strictly from the figures and yardsticks:
+No overall score or grade/label is computed or shown. Each guide is judged on the figure as shown (rent share rounded to a whole %, house price ratio to 1 decimal place), so "30%" is never called over the 30% guide and "4.5×" never over lenders' 4.5×; shares and "left after rent" use take-home rounded to the pound so the figures on screen add up. Damaged stored figures (a zero or non-finite rent, house price, typical pay, CPIH index or salary entry, or a malformed month) drop out as "no figure" rather than dividing by zero. The summary line is returned as structured parts and worded by the client through i18n (CODE_STANDARDS §6), not as server-built English. The summary banner (`buildMoneyAndPlaceSummary`) joins deterministic clauses strictly from the figures and yardsticks:
 
 1. **Pay clause** (when `typicalPay !== null`; `areaPhrase = workBasis === 'national' ? 'across the UK' : 'in ' + workRegionName`):
    - `salary > typicalPay` → `"paid above typical for your job {areaPhrase}"` (`payOk = true`)
