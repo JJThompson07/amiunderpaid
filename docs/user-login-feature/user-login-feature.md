@@ -656,12 +656,14 @@ Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and pl
   - **Pay vs prices:** whether your last rise beat inflation (CPIH), from the two latest salaries in Your progress → History. With one salary, it asks for the previous one.
   - **How each figure is judged:** set against typical pay for your job where you work (ONS), and against a recognised yardstick: the 30% rent guide, lenders' usual 4.5× salary, and inflation. One plain summary line built from rules. No invented overall score or label.
 - **9b: job adverts and salary pages.**
-  - Signed in with a salary, each advert on the public `/jobs` results shows:
-    - the pay rise in money (top of the range, as the % chip does today);
-    - the take-home difference a month;
-    - typical pay for that job in the advert's region;
-    - if the advert's region is neither where you live nor where you work, what moving would mean: the rent difference and what's left after rent.
-  - An advert we can't place in a region (e.g. "Remote") or with no salary just leaves those lines out.
+  - Signed in with a salary, every advert on the public `/jobs` results shows the same figures in the same order, so cards can be compared at a glance (Josh, 24 Dec 2026: different figures on different cards was confusing):
+    - **main figure:** the take-home difference a month, in a green band for more money or red for less, with the salary range beside it;
+    - **Pay:** the difference a year, top of the range against your salary (as the % chip does today);
+    - **After rent:** the difference a month left after rent. Under it: "No move: same rent" when the advert is where you live or work, or "If you moved to the North West" when it's neither, counting the rent difference;
+    - **Against typical pay:** the top of the range against typical pay for that job in the advert's region, with the typical figure under it.
+  - A figure we can't work out keeps its row and shows "–" with the reason (e.g. "Remote: can't place it in a region"). An advert with no salary gets no comparison and sorts last.
+  - No extra charts, tags or badges on the cards.
+  - Above the results, a summary: how many adverts pay more than you, the biggest pay rise, and the advert with the most money left after rent. Filters: Pays more, No move, Worth a move. Sort: most money left after rent, biggest pay rise, newest.
   - A "Jobs for you" link in the account opens a search for your job title in your work or home region.
   - Public salary pages (`/salary/...`) use your saved salary, take-home settings and home region automatically ("Using your saved salary"). A figure typed there is for that visit only.
 - **9c: "Where your job goes furthest".** A ranked table of regions for your job: typical pay, take-home, average rent and what's left after rent, set against what you have now, with a Jobs link for each region. A region where ONS publishes no figure for the job shows "No figure".
@@ -681,47 +683,6 @@ Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and pl
 ## My Next Move: shared rules
 
 All three tools run the same way: numbers are calculated, advice is picked by rules from a hand-written library, and AI only polishes the wording. Each produces an on-screen report, a PDF and a shareable version.
-
-## Phase 9: Your money and place
-
-The website and the Benchmark My Role API already hold the official data (ONS regional pay by job, private rents, house prices, CPIH inflation, the take-home calculation). Phase 9 puts it to work for a signed-in user: what their pay is worth where they live, what a job advert would really mean for them, and where their job goes furthest. UK only, behind the accounts switch.
-
-Built after Phase 5 and before Phase 6 (Josh, 24 Dec 2026; why: see the note in the phase list above).
-
-### Phase 9 decisions (Josh, 24 Dec 2026)
-
-Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and place"), 6 screens, checked on desktop and phone.
-
-- **Two places, both regions.** "Where you work" (used for the pay check, as now) and an optional "Where you live" (used for living costs), with an "I live where I work" tick box. Both are picked from the 12 UK regions and nations: no towns. An existing account's saved town becomes its region automatically (the town already resolves to one, e.g. Reading → South East), so the pay check doesn't change. With no home region, living costs use the work region and say so.
-- **Take-home settings saved on the account.** Optional student loan plan and pension (% and how it's paid) in settings, editable from the card too. Used everywhere: the dashboard, job adverts, salary pages. Left empty, take-home assumes none and says so.
-- **9a: "How far your pay goes".** A dashboard card (after Your pay) with a summary line and four figures, linking to a new page with the full picture:
-  - **Take-home** a month.
-  - **Rent share:** average rent where you live ÷ your take-home, and what's left after rent.
-  - **House price vs pay:** average house price where you live ÷ your salary.
-  - **Pay vs prices:** whether your last rise beat inflation (CPIH), from the two latest salaries in Your progress → History. With one salary, it asks for the previous one.
-  - **How each figure is judged:** set against typical pay for your job where you work (ONS), and against a recognised yardstick: the 30% rent guide, lenders' usual 4.5× salary, and inflation. One plain summary line built from rules. No invented overall score or label.
-- **9b: job adverts and salary pages.**
-  - Signed in with a salary, each advert on the public `/jobs` results shows:
-    - the pay rise in money (top of the range, as the % chip does today);
-    - the take-home difference a month;
-    - typical pay for that job in the advert's region;
-    - if the advert's region is neither where you live nor where you work, what moving would mean: the rent difference and what's left after rent.
-  - An advert we can't place in a region (e.g. "Remote") or with no salary just leaves those lines out.
-  - A "Jobs for you" link in the account opens a search for your job title in your work or home region.
-  - Public salary pages (`/salary/...`) use your saved salary, take-home settings and home region automatically ("Using your saved salary"). A figure typed there is for that visit only.
-- **9c: "Where your job goes furthest".** A ranked table of regions for your job: typical pay, take-home, average rent and what's left after rent, set against what you have now, with a Jobs link for each region. A region where ONS publishes no figure for the job shows "No figure".
-- **Placement:** the card on the dashboard, a new account page for the full picture and the ranking, and Jobs for you linking out to `/jobs`.
-- **One style:** the new page and card use the account's one style. Bold or Light stays a choice for reports and PDFs only, not account pages.
-- **Releases:** three proposals, 9a, then 9b, then 9c, each a small PR to `main` behind the accounts switch, then Phase 6.
-
-**Checked while planning (24 Dec 2026), for the proposals:**
-
-- The stored CPIH series is only the last 25 months (`CPIH_SERIES_MONTHS` in `server/utils/economicsSync.ts`), so pay vs prices for older salaries needs a longer series. ONS publishes it back to 1988.
-- Rents (PIPR) and house prices (UK HPI) already fall back to region level in `server/utils/economics.ts`. A pre-flight should confirm all 12 regions have both.
-- Adverts carry only a place name (`locationName`), so the region comes from `resolveUkLocation`, and an advert it can't resolve gets no regional lines.
-- Salary pages are ISR-cached and blind to the user and the query, so everything personal renders after hydration (CODE_STANDARDS §2).
-- Reed adverts stay on the website: their comparisons are worked out there and never reach the API (§9.9).
-- The home region, student loan and pension are new personal data: a privacy policy line, cleared on account deletion, and stripped from anything shared.
 
 ## Phase 6: Define Your Path
 
