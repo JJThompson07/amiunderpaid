@@ -429,6 +429,7 @@ export const updateConsumerReportSharing = async (
       sharing.version = null;
     } else if (patch.publicEnabled === false) {
       sharing.enabled = false;
+      sharing.version = null;
     }
     // sharing and the favourite aren't new content: the date the list shows and sorts by stays
     transaction.update(ref, { sharing, favouriteVersion });

@@ -503,6 +503,18 @@ describe('updateConsumerReportSharing', () => {
     ).toMatchObject({ enabled: true, version: 3 });
   });
 
+  it('switching off a link that has no id clears the version, as switching off one with an id does', async () => {
+    const { db } = fakeDb(new Map([account(), ...paidReport()]));
+    expect(
+      await updateConsumerReportSharing(
+        'u1',
+        'p1',
+        { publicEnabled: false, sharedVersion: 2 },
+        { db, now: NOW }
+      )
+    ).toMatchObject({ enabled: false, publicId: null, version: null });
+  });
+
   it('refuses versions a report does not have, and 404s on a missing report', async () => {
     const { db } = fakeDb(new Map([account(), cvReport(), ...paidReport()]));
     await expect(

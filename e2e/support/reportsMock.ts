@@ -334,6 +334,7 @@ export const createReportsServer = (
       next.version = null;
     } else if (patch.publicEnabled === false) {
       next.enabled = false;
+      next.version = null;
     }
     found.set(next);
     await route.fulfill({
