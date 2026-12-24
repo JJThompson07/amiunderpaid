@@ -2,6 +2,9 @@
 // worth where they live. Pure, no I/O: the server gathers the stored figures and calls
 // `computeMoneyAndPlace`; the card and page turn the structured result into words through i18n,
 // so nothing here is user-facing text.
+//
+// Every figure is exact (Josh, 24 Dec 2026): nothing is rounded here, and every comparison uses
+// the exact values. Rounding happens only for display, through `displayPct` and `displayPounds`.
 import { calculateTakeHome } from './takeHomePay';
 import type { PensionMethod, StudentLoanPlan, TakeHome, TaxRegion } from './takeHomePay';
 import type { ConsumerAccountProfile } from './consumerAccount';
@@ -72,7 +75,7 @@ export type TakeHomeSummary = {
 export type RentSummary = {
   average: number;
   month: string;
-  /** Rent ÷ take-home, to 3 decimal places. */
+  /** Rent ÷ take-home, as a fraction (0.44 is 44%). */
   share: number;
   withinGuide: boolean;
   leftAfterRent: number;
@@ -82,10 +85,10 @@ export type RentSummary = {
 export type HousePriceSummary = {
   average: number;
   month: string;
-  /** House price ÷ salary, to 1 decimal place. */
+  /** House price ÷ salary. */
   ratio: number;
   withinGuide: boolean;
-  /** About what lenders would go to on the salary alone (4.5×), to the nearest £1,000. */
+  /** What lenders would go to on the salary alone (4.5×). */
   lenderMax: number;
   atTypicalRatio: number | null;
 };
@@ -130,7 +133,8 @@ export type SummaryTone = 'positive' | 'warning' | 'neutral';
 /** The one-line summary as parts; the client words it. No overall score or label. */
 export type MoneyAndPlaceSummary = {
   pay: { comparison: 'above' | 'in_line' | 'below'; national: boolean; workRegion: string } | null;
-  rent: { pct: number; withinGuide: boolean } | null;
+  /** `share` is rent ÷ take-home as a fraction. */
+  rent: { share: number; withinGuide: boolean } | null;
   /** `and` when pay and rent point the same way, `though` when they differ. */
   connector: 'and' | 'though' | null;
   trailing:
@@ -157,11 +161,26 @@ export type MoneyAndPlaceReady = {
 export type MoneyAndPlaceResponse =
   MoneyAndPlaceReady | { status: 'missing_place' } | { status: 'missing_salary' };
 
-// `+ 0` turns a rounded -0 into 0, so -0.04% reads as 0.0%, never "-0.0%"
-const round = (value: number, places: number): number => {
-  const factor = 10 ** places;
+/** A number rounded for display only, to `decimals` places (a house price ratio: 6.7). Never -0. */
+export const displayNumber = (value: number, decimals = 0): number => {
+  const factor = 10 ** decimals;
   return Math.round(value * factor) / factor + 0;
 };
+
+/**
+ * A fraction as a percentage, rounded for display only: `0.4418` → 44 (44.2 with one decimal).
+ * Never -0, so a tiny fall never reads as "-0.0%".
+ */
+export const displayPct = (fraction: number, decimals = 0): number =>
+  displayNumber(fraction * 100, decimals);
+
+/** Pounds rounded for display only, to the nearest `step` (1, 100, 1,000). Never -0. */
+export const displayPounds = (value: number, step = 1): number =>
+  Math.round(value / step) * step + 0;
+
+// Floating-point noise, not rounding: 1.1 / 1.1 can come out a hair off 1, which mustn't read
+// as beating or falling behind inflation
+const EPSILON = 1e-9;
 
 const isPositive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -177,7 +196,6 @@ const validEntry = (entry: SalaryHistoryEntry): boolean =>
   isPositive(entry.amount) &&
   typeof entry.date === 'string' &&
   YEAR_MONTH.test(entry.date.slice(0, 7));
-const round1 = (value: number): number => round(value, 1);
 
 /** The work region, and where living costs come from. Null with no work region. */
 export const placeContextOf = (profile: MoneyAndPlaceProfile): PlaceContext | null => {
@@ -204,13 +222,10 @@ export const taxRegionForGss = (regionGss: string | null | undefined): TaxRegion
 
 const yearMonth = (iso: string): string => iso.slice(0, 7);
 
-const changePct = (ratio: number): number => round1((ratio - 1) * 100);
+const changePct = (ratio: number): number => (ratio - 1) * 100;
 
 const verdictOf = (realChangePct: number): InflationVerdict =>
-  realChangePct > 0 ? 'beat' : realChangePct < 0 ? 'behind' : 'in_line';
-
-const inPreviousMoney = (amount: number): number =>
-  amount >= 1000 ? Math.round(amount / 100) * 100 : Math.round(amount);
+  realChangePct > EPSILON ? 'beat' : realChangePct < -EPSILON ? 'behind' : 'in_line';
 
 /**
  * Whether the last change in pay beat inflation (CPIH), from the two newest salary entries.
@@ -307,7 +322,7 @@ export const computePayVsPrices = (
     nominalChangePct: changePct(pay),
     cpihChangePct: changePct(prices),
     realChangePct,
-    latestInPreviousMoney: inPreviousMoney(latest.amount / prices),
+    latestInPreviousMoney: latest.amount / prices,
     verdict: verdictOf(realChangePct)
   };
 };
@@ -341,9 +356,7 @@ export const buildMoneyAndPlaceSummary = ({
       }
     : null;
   const payOk = pay ? pay.comparison !== 'below' : null;
-  const rentPart = rent
-    ? { pct: Math.round(rent.share * 100), withinGuide: rent.withinGuide }
-    : null;
+  const rentPart = rent ? { share: rent.share, withinGuide: rent.withinGuide } : null;
   const rentOk = rentPart ? rentPart.withinGuide : null;
   const connector = pay && rentPart ? (payOk === rentOk ? 'and' : 'though') : null;
 
@@ -402,10 +415,8 @@ export const computeMoneyAndPlace = (inputs: MoneyAndPlaceInputs): MoneyAndPlace
       pensionMethod
     });
   const own = takeHomeAt(salary);
-  const monthly = Math.round(own.netMonthly);
-  const atTypicalMonthly = typicalPay
-    ? Math.round(takeHomeAt(typicalPay.annualPay).netMonthly)
-    : null;
+  const monthly = own.netMonthly;
+  const atTypicalMonthly = typicalPay ? takeHomeAt(typicalPay.annualPay).netMonthly : null;
   const takeHome: TakeHomeSummary = {
     monthly,
     taxRegion,
@@ -413,41 +424,35 @@ export const computeMoneyAndPlace = (inputs: MoneyAndPlaceInputs): MoneyAndPlace
     pensionPct,
     pensionMethod,
     assumedNone: !profile.studentLoan && pensionPct === 0,
-    pensionReliefClaimable: Math.round(own.pensionReliefClaimable),
+    pensionReliefClaimable: own.pensionReliefClaimable,
     atTypicalMonthly
   };
 
-  // Shares and "left after rent" use take-home to the pound, as shown, so the figures on screen
-  // add up (£3,350 − £1,480 = £1,870). Each guide is judged on the figure as shown, so "30%" is
-  // never called over the 30% guide, nor "4.5×" over lenders' 4.5×.
-  const rentShare = rentIn && monthly > 0 ? round(rentIn.average / monthly, 3) : null;
   const rent: RentSummary | null =
-    rentIn && rentShare !== null
+    rentIn && monthly > 0
       ? {
           average: rentIn.average,
           month: rentIn.month,
-          share: rentShare,
-          withinGuide: Math.round(rentShare * 100) <= Math.round(RENT_GUIDE_SHARE * 100),
-          leftAfterRent: Math.round(monthly - rentIn.average),
+          share: rentIn.average / monthly,
+          withinGuide: rentIn.average / monthly <= RENT_GUIDE_SHARE,
+          leftAfterRent: monthly - rentIn.average,
           atTypicalShare:
-            atTypicalMonthly && atTypicalMonthly > 0
-              ? round(rentIn.average / atTypicalMonthly, 3)
+            atTypicalMonthly !== null && atTypicalMonthly > 0
+              ? rentIn.average / atTypicalMonthly
               : null
         }
       : null;
 
-  const houseRatio = houseIn ? round1(houseIn.average / salary) : null;
-  const housePrice: HousePriceSummary | null =
-    houseIn && houseRatio !== null
-      ? {
-          average: houseIn.average,
-          month: houseIn.month,
-          ratio: houseRatio,
-          withinGuide: houseRatio <= MORTGAGE_SALARY_MULTIPLE,
-          lenderMax: Math.round((salary * MORTGAGE_SALARY_MULTIPLE) / 1000) * 1000,
-          atTypicalRatio: typicalPay ? round1(houseIn.average / typicalPay.annualPay) : null
-        }
-      : null;
+  const housePrice: HousePriceSummary | null = houseIn
+    ? {
+        average: houseIn.average,
+        month: houseIn.month,
+        ratio: houseIn.average / salary,
+        withinGuide: houseIn.average / salary <= MORTGAGE_SALARY_MULTIPLE,
+        lenderMax: salary * MORTGAGE_SALARY_MULTIPLE,
+        atTypicalRatio: typicalPay ? houseIn.average / typicalPay.annualPay : null
+      }
+    : null;
 
   const payVsPrices = computePayVsPrices(entries, cpih.series, cpih.latest);
   return {

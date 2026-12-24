@@ -75,7 +75,7 @@ Add a browser-safe `UK_REGIONS` constant (ordered consistently with ONS/GB_REGIO
     - When `liveWhereYouWork === false` and `homeLocationGss === null` (e.g. legacy account or optional `"Where you live"` left unselected): living costs fall back to the work region and say so (`"Using where you work: {workRegion} (no home region set)"`).
 - **Take-home settings (new fields, all optional):**
   - `studentLoan: StudentLoanPlan | null` — `'plan1' | 'plan2' | 'plan4' | 'plan5' | 'postgraduate' | null` (defaults to `null`).
-  - `pensionPct: number | null` — finite number `0 <= n <= 100` rounded to 2 decimal places, or `null` (defaults to `null`).
+  - `pensionPct: number | null` — finite number `0 <= n <= 100` stored exactly as entered, or `null` (defaults to `null`).
   - `pensionMethod: PensionMethod | null` — `'salary_sacrifice' | 'net_pay' | 'relief_at_source' | null` (defaults to `null`; treated as `'salary_sacrifice'` when `pensionPct > 0` and unset).
 
 #### Validation in `PATCH /api/account` (`server/utils/consumer/account.ts`)
@@ -85,7 +85,7 @@ Add a browser-safe `UK_REGIONS` constant (ordered consistently with ONS/GB_REGIO
 - `liveWhereYouWork`: boolean (`400` otherwise). When `true`, clears `homeLocation: null, homeLocationGss: null` (and rejects a payload that sends both `liveWhereYouWork: true` and a non-null `homeRegionGss`).
 - `homeRegionGss`: accepts `null` (clears `homeLocation` and `homeLocationGss`) or a valid 12-region GSS code, setting `{ homeLocation: region.name, homeLocationGss: region.gss }`, and sets `liveWhereYouWork: false` unless explicitly incompatible (`liveWhereYouWork: true` in same payload -> `400`).
 - `studentLoan`: accepts `null`, `'none'` (normalised to `null`), or a valid `StudentLoanPlan` (`400` otherwise, `reason: 'invalid-student-loan'`).
-- `pensionPct`: accepts `null`, `''` (normalised to `null`), or a finite number in `[0, 100]` rounded to 2 d.p. (`400` for negative, `> 100`, `NaN`, non-number strings, `reason: 'invalid-pension-pct'`).
+- `pensionPct`: accepts `null`, `''` (normalised to `null`), or a finite number in `[0, 100]` stored exactly (`400` for negative, `> 100`, `NaN`, non-number strings, `reason: 'invalid-pension-pct'`).
 - `pensionMethod`: accepts `null` or one of `PENSION_METHODS` (`400` otherwise, `reason: 'invalid-pension-method'`).
 
 #### Existing accounts: town → region on read + persist on next save (no migration script)
@@ -150,7 +150,7 @@ Recognised yardsticks (constant exports):
 - `MORTGAGE_SALARY_MULTIPLE = 4.5` (lenders' usual `4.5×` annual salary)
 - CPIH inflation (`realChangePct > 0` / `=== 0` / `< 0`)
 
-No overall score or grade/label is computed or shown. Each guide is judged on the figure as shown (rent share rounded to a whole %, house price ratio to 1 decimal place), so "30%" is never called over the 30% guide and "4.5×" never over lenders' 4.5×; shares and "left after rent" use take-home rounded to the pound so the figures on screen add up. Damaged stored figures (a zero or non-finite rent, house price, typical pay, CPIH index or salary entry, or a malformed month) drop out as "no figure" rather than dividing by zero. The summary line is returned as structured parts and worded by the client through i18n (CODE_STANDARDS §6), not as server-built English. The summary banner (`buildMoneyAndPlaceSummary`) joins deterministic clauses strictly from the figures and yardsticks:
+No overall score or grade/label is computed or shown. **Exact values, rounding for display only (Josh, 24 Dec 2026):** nothing is rounded when stored or calculated. Take-home, rent share, left after rent, the house price ratio, the lender figure, the pay and price changes and previous-period money are all returned exact, and every guide and verdict compares exact values (only floating-point noise below 1e-9 counts as equal for inflation). The card and page round for display through `displayPct`, `displayNumber` and `displayPounds` in `shared/utils/moneyAndPlace.ts`, which never show -0. A saved pension % is stored exactly as entered. Damaged stored figures (a zero or non-finite rent, house price, typical pay, CPIH index or salary entry, or a malformed month) drop out as "no figure" rather than dividing by zero. The summary line is returned as structured parts and worded by the client through i18n (CODE_STANDARDS §6), not as server-built English. The summary banner (`buildMoneyAndPlaceSummary`) joins deterministic clauses strictly from the figures and yardsticks:
 
 1. **Pay clause** (when `typicalPay !== null`; `areaPhrase = workBasis === 'national' ? 'across the UK' : 'in ' + workRegionName`):
    - `salary > typicalPay` → `"paid above typical for your job {areaPhrase}"` (`payOk = true`)

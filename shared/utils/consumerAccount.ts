@@ -229,8 +229,8 @@ export const normalizeStudentLoan = (value: unknown): StudentLoanPlan | null | u
 };
 
 /**
- * A pension % ready to store: null for none (`null` or `''`), a finite 0 to 100 rounded to 2
- * decimal places, or undefined when invalid.
+ * A pension % ready to store: null for none (`null` or `''`), a finite 0 to 100 stored exactly as
+ * entered (rounding is for display only), or undefined when invalid.
  */
 export const normalizePensionPct = (value: unknown): number | null | undefined => {
   if (value === null || value === '') {
@@ -239,7 +239,7 @@ export const normalizePensionPct = (value: unknown): number | null | undefined =
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
     return undefined;
   }
-  return Math.round(value * 100) / 100;
+  return value;
 };
 
 /** A pension method ready to store: null when unset, undefined when invalid. */

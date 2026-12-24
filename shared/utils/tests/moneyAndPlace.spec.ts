@@ -3,6 +3,9 @@ import {
   buildMoneyAndPlaceSummary,
   computeMoneyAndPlace,
   computePayVsPrices,
+  displayNumber,
+  displayPct,
+  displayPounds,
   MORTGAGE_SALARY_MULTIPLE,
   placeContextOf,
   RENT_GUIDE_SHARE,
@@ -114,45 +117,49 @@ describe('computeMoneyAndPlace', () => {
     ).toEqual({ status: 'missing_place' });
   });
 
-  it("works out Sam's figures as in the mock-up", () => {
+  it("works out Sam's figures exactly, and they show as in the mock-up", () => {
     const result = ready(computeMoneyAndPlace(inputs()));
+    const settings = {
+      taxRegion: 'rUK' as const,
+      studentLoans: ['plan2' as const],
+      pensionPct: 5,
+      pensionMethod: 'salary_sacrifice' as const
+    };
+    const own = calculateTakeHome({ gross: 58000, ...settings }).netMonthly;
+    const typical = calculateTakeHome({ gross: 64000, ...settings }).netMonthly;
     expect(result.place.placeMode).toBe('both');
-    expect(result.takeHome).toMatchObject({
-      monthly: 3350,
+    expect(result.takeHome).toEqual({
+      monthly: own,
       taxRegion: 'rUK',
       studentLoan: 'plan2',
       pensionPct: 5,
       pensionMethod: 'salary_sacrifice',
       assumedNone: false,
-      pensionReliefClaimable: 0
+      pensionReliefClaimable: 0,
+      atTypicalMonthly: typical
     });
-    expect(result.takeHome.atTypicalMonthly).toBe(
-      Math.round(
-        calculateTakeHome({
-          gross: 64000,
-          taxRegion: 'rUK',
-          studentLoans: ['plan2'],
-          pensionPct: 5,
-          pensionMethod: 'salary_sacrifice'
-        }).netMonthly
-      )
-    );
     expect(result.rent).toEqual({
       average: 1480,
       month: '2026-10',
-      share: 0.442,
+      share: 1480 / own,
       withinGuide: false,
-      leftAfterRent: 1870,
-      atTypicalShare: expect.any(Number)
+      leftAfterRent: own - 1480,
+      atTypicalShare: 1480 / typical
     });
     expect(result.housePrice).toEqual({
       average: 388000,
       month: '2026-09',
-      ratio: 6.7,
+      ratio: 388000 / 58000,
       withinGuide: false,
       lenderMax: 261000,
-      atTypicalRatio: 6.1
+      atTypicalRatio: 388000 / 64000
     });
+    // what the card shows
+    expect(displayPounds(result.takeHome.monthly)).toBe(3350);
+    expect(displayPct(result.rent!.share)).toBe(44);
+    expect(displayPounds(result.rent!.leftAfterRent)).toBe(1870);
+    expect(displayNumber(result.housePrice!.ratio, 1)).toBe(6.7);
+    expect(displayNumber(result.housePrice!.atTypicalRatio!, 1)).toBe(6.1);
     expect(result.payVsPrices.status).toBe('ready');
     expect(result.summary.tone).toBe('warning');
   });
@@ -167,7 +174,7 @@ describe('computeMoneyAndPlace', () => {
     expect(result.takeHome.pensionPct).toBe(0);
     expect(result.takeHome.pensionMethod).toBe('salary_sacrifice');
     expect(result.takeHome.monthly).toBe(
-      Math.round(calculateTakeHome({ gross: 58000, taxRegion: 'rUK' }).netMonthly)
+      calculateTakeHome({ gross: 58000, taxRegion: 'rUK' }).netMonthly
     );
   });
 
@@ -182,12 +189,24 @@ describe('computeMoneyAndPlace', () => {
         pensionPct: 5,
         pensionMethod
       });
-      expect(result.takeHome.monthly).toBe(Math.round(expected.netMonthly));
-      expect(result.takeHome.pensionReliefClaimable).toBe(
-        Math.round(expected.pensionReliefClaimable)
-      );
+      expect(result.takeHome.monthly).toBe(expected.netMonthly);
+      expect(result.takeHome.pensionReliefClaimable).toBe(expected.pensionReliefClaimable);
     }
   );
+
+  it('uses a saved pension % exactly, with no rounding', () => {
+    const result = ready(computeMoneyAndPlace(inputs({ profile: { ...sam, pensionPct: 7.456 } })));
+    expect(result.takeHome.pensionPct).toBe(7.456);
+    expect(result.takeHome.monthly).toBe(
+      calculateTakeHome({
+        gross: 58000,
+        taxRegion: 'rUK',
+        studentLoans: ['plan2'],
+        pensionPct: 7.456,
+        pensionMethod: 'salary_sacrifice'
+      }).netMonthly
+    );
+  });
 
   it('applies Scottish bands when they live in Scotland, whatever their work region', () => {
     const scotsHome = ready(
@@ -296,10 +315,10 @@ describe('computePayVsPrices', () => {
       cpihStartMonth: '2025-03',
       cpihEndMonth: '2026-03',
       endMonthLag: false,
-      nominalChangePct: 5.5,
-      cpihChangePct: Math.round((prices - 1) * 1000) / 10,
-      realChangePct: Math.round((58000 / 55000 / prices - 1) * 1000) / 10,
-      latestInPreviousMoney: Math.round(58000 / prices / 100) * 100,
+      nominalChangePct: (58000 / 55000 - 1) * 100,
+      cpihChangePct: (prices - 1) * 100,
+      realChangePct: (58000 / 55000 / prices - 1) * 100,
+      latestInPreviousMoney: 58000 / prices,
       verdict: 'beat'
     });
   });
@@ -324,7 +343,7 @@ describe('computePayVsPrices', () => {
     expect(kept).toMatchObject({ status: 'ready', realChangePct: 0, verdict: 'in_line' });
   });
 
-  it('keeps small salaries to the pound in previous money', () => {
+  it('keeps previous money exact, rounding only for display', () => {
     const flat = [
       { month: '2025-03', index: 100 },
       { month: '2026-03', index: 110 }
@@ -334,7 +353,10 @@ describe('computePayVsPrices', () => {
       flat,
       flat[1]!
     );
-    expect(result).toMatchObject({ latestInPreviousMoney: 818 });
+    const exact = (result as { latestInPreviousMoney: number }).latestInPreviousMoney;
+    expect(exact).toBeCloseTo(900 / 1.1, 10);
+    expect(displayPounds(exact)).toBe(818);
+    expect(displayPounds(58000 / 1.034, 100)).toBe(56100);
   });
 
   it('explains two salaries in the same month', () => {
@@ -431,8 +453,8 @@ describe('computePayVsPrices', () => {
         amount: 58000,
         sinceMonth: '2025-03',
         cpihEndMonth: '2026-11',
-        cpihChangePct: Math.round((prices - 1) * 1000) / 10,
-        realChangePct: Math.round((1 / prices - 1) * 1000) / 10,
+        cpihChangePct: (prices - 1) * 100,
+        realChangePct: (1 / prices - 1) * 100,
         verdict: 'behind'
       });
     });
@@ -532,7 +554,7 @@ describe('buildMoneyAndPlaceSummary', () => {
   it("builds the mock-up's line: below typical, and rent over the guide, beat inflation", () => {
     expect(buildMoneyAndPlaceSummary(base)).toEqual({
       pay: { comparison: 'below', national: false, workRegion: 'London' },
-      rent: { pct: 44, withinGuide: false },
+      rent: { share: 0.44, withinGuide: false },
       connector: 'and',
       trailing: { kind: 'inflation', verdict: 'beat' },
       tone: 'warning'
@@ -638,28 +660,31 @@ describe('buildMoneyAndPlaceSummary', () => {
 
 describe('robustness', () => {
   it("matches the mock-up's hand-worked rise: £55,000 → £58,000 while prices rose 3.4%", () => {
-    // 58,000 ÷ 55,000 = 1.05455 (+5.5%); ÷ 1.034 = 1.01987 (+2.0% real);
-    // 58,000 ÷ 1.034 = £56,093, so £56,100 in March 2025 money
+    // 58,000 ÷ 55,000 = 1.054545 (+5.45%, shown 5.5%); ÷ 1.034 = 58,000 ÷ 56,870 = 1.0198699 (+1.99%, shown 2.0%);
+    // 58,000 ÷ 1.034 = £56,092.84, shown as £56,100 in March 2025 money
     const cpih = [
       { month: '2025-03', index: 100 },
       { month: '2026-03', index: 103.4 }
     ];
-    expect(
-      computePayVsPrices(
-        [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
-        cpih,
-        cpih[1]!
-      )
-    ).toMatchObject({
-      nominalChangePct: 5.5,
-      cpihChangePct: 3.4,
-      realChangePct: 2,
-      latestInPreviousMoney: 56100,
-      verdict: 'beat'
-    });
+    const result = computePayVsPrices(
+      [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
+      cpih,
+      cpih[1]!
+    );
+    if (result.status !== 'ready') {
+      throw new Error('expected ready');
+    }
+    expect(result.nominalChangePct).toBeCloseTo(5.454545, 5);
+    expect(result.cpihChangePct).toBeCloseTo(3.4, 10);
+    expect(result.realChangePct).toBeCloseTo(1.986988, 5);
+    expect(result.latestInPreviousMoney).toBeCloseTo(56092.843, 2);
+    expect(result.verdict).toBe('beat');
+    expect(displayNumber(result.nominalChangePct, 1)).toBe(5.5);
+    expect(displayNumber(result.realChangePct, 1)).toBe(2);
+    expect(displayPounds(result.latestInPreviousMoney, 100)).toBe(56100);
   });
 
-  it('reads a tiny fall that rounds to 0.0% as kept pace, never -0', () => {
+  it('judges a tiny fall as behind on the exact figure, and shows it as 0.0%, never -0.0%', () => {
     const cpih = [
       { month: '2025-03', index: 100 },
       { month: '2026-03', index: 100.04 }
@@ -669,38 +694,54 @@ describe('robustness', () => {
       cpih,
       cpih[1]!
     );
-    expect(result).toMatchObject({ realChangePct: 0, verdict: 'in_line' });
-    expect(Object.is((result as { realChangePct: number }).realChangePct, -0)).toBe(false);
+    const real = (result as { realChangePct: number }).realChangePct;
+    expect(real).toBeLessThan(0);
+    expect(result).toMatchObject({ verdict: 'behind' });
+    expect(Object.is(displayNumber(real, 1), -0)).toBe(false);
+    expect(displayNumber(real, 1)).toBe(0);
   });
 
-  it('judges rent against the guide as shown: 30.04% shows as 30% and is within it', () => {
-    const result = ready(
-      computeMoneyAndPlace(inputs({ rent: { average: 1006.34, month: '2026-10' } }))
-    );
-    // 1006.34 ÷ 3350 = 0.30040
-    expect(result.rent?.share).toBe(0.3);
-    expect(result.rent?.withinGuide).toBe(true);
-    const over = ready(computeMoneyAndPlace(inputs({ rent: { average: 1020, month: '2026-10' } })));
-    // 1020 ÷ 3350 = 0.3045, shown as 30%... rounds to 30 too, so within
-    expect(over.rent?.withinGuide).toBe(true);
-    const clearlyOver = ready(
-      computeMoneyAndPlace(inputs({ rent: { average: 1030, month: '2026-10' } }))
-    );
-    // 1030 ÷ 3350 = 0.3075, shown as 31%
-    expect(clearlyOver.rent?.withinGuide).toBe(false);
+  it('reads equal pay and price rises as kept pace despite floating-point noise', () => {
+    const cpih = [
+      { month: '2025-03', index: 100 },
+      { month: '2026-03', index: 110.00000000000001 }
+    ];
+    expect(
+      computePayVsPrices(
+        [entry(50000, '2025-03-01T00:00:00.000Z'), entry(55000, '2026-03-01T00:00:00.000Z')],
+        cpih,
+        cpih[1]!
+      )
+    ).toMatchObject({ verdict: 'in_line' });
   });
 
-  it('judges house prices against 4.5× as shown: 4.54× shows as 4.5× and is within it', () => {
-    const within = ready(
-      computeMoneyAndPlace(inputs({ housePrice: { average: 263320, month: '2026-09' } }))
+  it('judges rent and house prices against the guides on the exact figures', () => {
+    const own = ready(computeMoneyAndPlace(inputs())).takeHome.monthly;
+    const atGuide = ready(
+      computeMoneyAndPlace(inputs({ rent: { average: own * 0.3, month: '2026-10' } }))
     );
-    // 263,320 ÷ 58,000 = 4.54
-    expect(within.housePrice).toMatchObject({ ratio: 4.5, withinGuide: true });
-    const above = ready(
-      computeMoneyAndPlace(inputs({ housePrice: { average: 266800, month: '2026-09' } }))
+    expect(atGuide.rent?.withinGuide).toBe(true);
+    const justOver = ready(
+      computeMoneyAndPlace(inputs({ rent: { average: own * 0.3 + 1, month: '2026-10' } }))
     );
-    // 266,800 ÷ 58,000 = 4.6
-    expect(above.housePrice).toMatchObject({ ratio: 4.6, withinGuide: false });
+    expect(justOver.rent?.withinGuide).toBe(false);
+    expect(
+      ready(computeMoneyAndPlace(inputs({ housePrice: { average: 261000, month: '2026-09' } })))
+        .housePrice?.withinGuide
+    ).toBe(true);
+    expect(
+      ready(computeMoneyAndPlace(inputs({ housePrice: { average: 261001, month: '2026-09' } })))
+        .housePrice?.withinGuide
+    ).toBe(false);
+  });
+
+  it('rounds for display only, to the step asked for', () => {
+    expect(displayPct(0.44179)).toBe(44);
+    expect(displayPct(0.44179, 1)).toBe(44.2);
+    expect(displayPounds(3350.42)).toBe(3350);
+    expect(displayPounds(261049, 1000)).toBe(261000);
+    expect(Object.is(displayPounds(-0.2), -0)).toBe(false);
+    expect(Object.is(displayPct(-0.000001, 1), -0)).toBe(false);
   });
 
   it('drops damaged stored figures instead of dividing by zero', () => {

@@ -271,11 +271,11 @@ describe('normalizeStudentLoan', () => {
 });
 
 describe('normalizePensionPct', () => {
-  it('keeps 0 to 100, rounded to 2 decimal places', () => {
+  it('keeps 0 to 100 exactly as entered, never rounded', () => {
     expect(normalizePensionPct(0)).toBe(0);
     expect(normalizePensionPct(100)).toBe(100);
     expect(normalizePensionPct(5)).toBe(5);
-    expect(normalizePensionPct(7.456)).toBe(7.46);
+    expect(normalizePensionPct(7.456)).toBe(7.456);
   });
 
   it('reads null or an empty string as no pension', () => {
