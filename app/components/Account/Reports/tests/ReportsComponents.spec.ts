@@ -1,6 +1,6 @@
 // The report building blocks (openspec report-framework): the area card in both styles, the PDF
 // panel's preview and style choice, the share panel and the versions view.
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
@@ -9,6 +9,7 @@ import type { PaidReportDetail } from '~~/shared/utils/reports';
 
 vi.stubGlobal('ref', ref);
 vi.stubGlobal('computed', computed);
+vi.stubGlobal('onBeforeUnmount', onBeforeUnmount);
 const translate = (key: string, params?: Record<string, unknown>, plural?: number): string =>
   `${key}${params ? JSON.stringify(params) : ''}${plural === undefined ? '' : `#${plural}`}`;
 vi.stubGlobal('useI18n', () => ({ t: translate }));
@@ -242,6 +243,20 @@ describe('ShareModal', () => {
     await flushPromises();
     expect(writeText).toHaveBeenCalledWith('https://www.amiunderpaid.co.uk/r/k7Qx2mVb9TzL4pWn');
     expect(testId(wrapper, 'report-share-copy').text()).toContain('copied');
+    // a second copy a second later still shows "copied" for two seconds from then
+    vi.useFakeTimers();
+    try {
+      await testId(wrapper, 'report-share-copy').trigger('click');
+      await vi.advanceTimersByTimeAsync(1000);
+      await testId(wrapper, 'report-share-copy').trigger('click');
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(testId(wrapper, 'report-share-copy').text()).toContain('copied');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(testId(wrapper, 'report-share-copy').text()).not.toContain('copied');
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sends each change and shows the off message once the link was on', async () => {

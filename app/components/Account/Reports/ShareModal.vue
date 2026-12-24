@@ -268,6 +268,9 @@ const shareImage = async (useSheet: boolean): Promise<void> => {
   }
 };
 
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(copiedTimer));
+
 const copy = async (): Promise<void> => {
   if (!link.value) {
     return;
@@ -275,7 +278,9 @@ const copy = async (): Promise<void> => {
   try {
     await navigator.clipboard.writeText(link.value);
     copied.value = true;
-    setTimeout(() => (copied.value = false), 2000);
+    // a second copy restarts the two seconds rather than an older timer cutting them short
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied.value = false), 2000);
   } catch {
     error.value = t('account.reports.share.update-error');
   }
