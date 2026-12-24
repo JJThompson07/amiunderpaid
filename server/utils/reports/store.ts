@@ -328,7 +328,11 @@ const cvScoreDetail = async (
         transaction.get(accountRef(db, uid))
       ]);
       if (fresh.exists) {
-        transaction.update(ref, { cvVersionNumber: current.version });
+        // the date moves to the score's, as the list's catch-up and the sync after scoring set it
+        transaction.update(ref, {
+          cvVersionNumber: current.version,
+          updatedAt: score.scoredAt || at
+        });
       } else {
         transaction.create(ref, newCvScoreReport(current.version, at));
       }

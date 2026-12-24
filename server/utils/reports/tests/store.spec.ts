@@ -350,9 +350,15 @@ describe('getConsumerReport', () => {
     expect(docs.get(REPORT)).toMatchObject({ cvVersionNumber: 5 });
     expect(docs.get(ACCOUNT)!.cvScoreReportDeletedAt).toBeNull();
     // and points an existing one that fell behind at the score
-    listCvVersions.mockResolvedValue({ versions: [version(6, score(81))] });
+    listCvVersions.mockResolvedValue({
+      versions: [version(6, score(81, '2026-12-24T09:00:00.000Z'))]
+    });
     await getConsumerReport('u1', 'cv_score', { db, now: NOW });
-    expect(docs.get(REPORT)!.cvVersionNumber).toBe(6);
+    expect(docs.get(REPORT)).toMatchObject({
+      cvVersionNumber: 6,
+      // its date moves to the new score's, as the list's catch-up does
+      updatedAt: '2026-12-24T09:00:00.000Z'
+    });
   });
 
   it('404s with nothing scored, no account, a bad id or someone else’s report', async () => {
