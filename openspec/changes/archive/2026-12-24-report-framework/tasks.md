@@ -142,5 +142,5 @@
 ## 7. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
 - [x] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
-- [ ] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` + re-review until `[APPROVE AND MERGE]` with zero critical issues or improvements open.
-- [ ] 7.3 Archive `report-framework` (`pnpm dlx @fission-ai/openspec archive report-framework --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/report-framework`, and open one PR into `main` (carrying the four `docs/5c-decisions` commits) with the `AGENTS.md` §5 Verification section.
+- [x] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` + re-review until `[APPROVE AND MERGE]` with zero critical issues or improvements open.
+- [x] 7.3 Archive `report-framework` (`pnpm dlx @fission-ai/openspec archive report-framework --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/report-framework`, and open one PR into `main` (carrying the four `docs/5c-decisions` commits) with the `AGENTS.md` §5 Verification section.
