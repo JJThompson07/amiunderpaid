@@ -122,6 +122,19 @@ describe('renderReportPdf (openspec report-framework)', () => {
 });
 
 describe('toPdfWinAnsiText', () => {
+  it('draws a strength label or name the font cannot draw, and a very wide name', async () => {
+    const translate: typeof serverTranslate = (key, values) =>
+      key.includes('.strength.')
+        ? `${serverTranslate(key, values)} 🎉`
+        : serverTranslate(key, values);
+    const bytes = await renderReportPdf(
+      fixtureDetail(),
+      { ...OPTIONS, name: 'W'.repeat(80) },
+      translate
+    );
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+  });
+
   it('straightens typography and drops what Helvetica cannot draw', async () => {
     const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
     expect(toPdfWinAnsiText('Sam O’Neill – “lead” … −5 ✓', font)).toBe(

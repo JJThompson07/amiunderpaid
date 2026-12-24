@@ -457,7 +457,11 @@ const drawCard = (
   }
   draw.icon(card.icon, x + 15, top + 15, 14, bold ? C.white : hex(card.tint[1]));
   draw.text(card.name, x + 42, top + 10, { size: 10, bold: true, color: text });
-  const pillWidth = draw.fonts.bold.widthOfTextAtSize(card.strengthLabel, 7) + 10;
+  // measured as drawn: draw.text drops what Helvetica can't draw, and measuring the raw label
+  // would throw on such a character
+  const pillWidth =
+    draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(card.strengthLabel, draw.fonts.bold), 7) +
+    10;
   const tone = STRENGTH_TONES[card.strength];
   draw.box(x + 42, top + 24, pillWidth, 11, {
     color: bold ? C.white : tone.bg,
