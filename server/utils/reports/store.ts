@@ -233,8 +233,14 @@ export const listConsumerReports = async (
       reports.push(cvReport);
     }
   } else if (cvReport && latest && cvReport.cvVersionNumber !== latest.version) {
-    await reportRef(db, uid, CV_SCORE_REPORT_ID).update({ cvVersionNumber: latest.version });
+    // the date moves with it, to when that score was made, as the sync after scoring would set
+    const updatedAt = latest.score.scoredAt || at;
+    await reportRef(db, uid, CV_SCORE_REPORT_ID).update({
+      cvVersionNumber: latest.version,
+      updatedAt
+    });
     cvReport.cvVersionNumber = latest.version;
+    cvReport.updatedAt = updatedAt;
   }
   const items = await Promise.all(
     reports.map(async (report): Promise<ReportListItem> => {

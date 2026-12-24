@@ -285,6 +285,10 @@ describe('listConsumerReports', () => {
       ['p0', null, false]
     ]);
     expect(docs.get(REPORT)!.cvVersionNumber).toBe(4);
+    // the list row's date moves to the score's
+    const scoredAt = score(82).scoredAt;
+    expect(docs.get(REPORT)!.updatedAt).toBe(scoredAt);
+    expect(items.find((item) => item.id === 'cv_score')!.updatedAt).toBe(scoredAt);
   });
 
   it('skips a damaged report', async () => {
