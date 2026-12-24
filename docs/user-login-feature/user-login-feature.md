@@ -764,6 +764,7 @@ Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and pl
   - Public salary pages (`/salary/...`) use your saved salary, take-home settings and home region automatically ("Using your saved salary"). A figure typed there is for that visit only.
 - **9c: "Where your job goes furthest".** A ranked table of regions for your job: typical pay, take-home, average rent and what's left after rent, set against what you have now, with a Jobs link for each region. A region where ONS publishes no figure for the job shows "No figure".
 - **Placement:** the card on the dashboard, a new account page for the full picture and the ranking, and Jobs for you linking out to `/jobs`.
+- **One style:** the new page and card use the account's one style. Bold or Light stays a choice for reports and PDFs only, not account pages.
 - **Releases:** three proposals, 9a, then 9b, then 9c, each a small PR to `main` behind the accounts switch.
 
 **Checked while planning (24 Dec 2026), for the proposals:**
