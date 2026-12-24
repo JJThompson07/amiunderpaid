@@ -1019,6 +1019,13 @@ describe('highlights (openspec report-framework)', () => {
     expect(highlight(result, 'achievements_outcomes_named')!.params).toEqual({ count: 1 });
   });
 
+  it('gives a profile with one role its own line rather than "1 of your 1 roles"', () => {
+    const result = score({ profile: profile({ roles: [role()] }) });
+    expect(highlights(result, 'achievements')).toContain('achievements_quantified_only_role');
+    expect(highlights(result, 'achievements')).not.toContain('achievements_quantified_roles');
+    expect(highlight(result, 'achievements_quantified_only_role')!.params).toEqual({});
+  });
+
   it('has nothing to praise with no roles, and counts present sections when some are missing', () => {
     const result = score({ profile: profile({ roles: [], summary: null, education: [] }) });
     expect(highlights(result, 'achievements')).toEqual([]);

@@ -86,6 +86,7 @@ export type CvScoreReason = {
 /** What earned points in an area (openspec report-framework): the report's ✓ lines. */
 export const CV_SCORE_HIGHLIGHT_CODES = [
   'achievements_quantified_roles',
+  'achievements_quantified_only_role',
   'achievements_latest_role_result',
   'achievements_outcomes_named',
   'completeness_all_present',
@@ -316,11 +317,16 @@ const scoreAchievements = (input: CvScoreInput, max: number, now: Date): CvScore
   const named = parts.filter((part) => part.credit === UNQUANTIFIED_CREDIT).length;
   const highlights: CvScoreHighlight[] = [];
   if (quantified > 0) {
-    highlights.push({
-      id: 'achievements:quantified',
-      code: 'achievements_quantified_roles',
-      params: { count: quantified, total: parts.length }
-    });
+    // "1 of your 1 roles" reads badly: a profile with one role gets its own line
+    highlights.push(
+      parts.length === 1
+        ? { id: 'achievements:quantified', code: 'achievements_quantified_only_role', params: {} }
+        : {
+            id: 'achievements:quantified',
+            code: 'achievements_quantified_roles',
+            params: { count: quantified, total: parts.length }
+          }
+    );
   }
   if (parts[0]!.credit === 1) {
     highlights.push({

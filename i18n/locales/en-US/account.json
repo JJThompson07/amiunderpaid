@@ -1062,6 +1062,7 @@
     "privacy": "[JOSH_WORDING: An AI read your career profile without your name or employers. Our own rules worked out the score; the AI never scores you.]",
     "highlights": {
       "achievements_quantified_roles": "[JOSH_WORDING: Results with numbers in {count} of your {total} roles | Results with numbers in {count} of your {total} roles]",
+      "achievements_quantified_only_role": "[JOSH_WORDING: Your role has results with numbers]",
       "achievements_latest_role_result": "[JOSH_WORDING: Your current role, {role}, leads with a result]",
       "achievements_outcomes_named": "[JOSH_WORDING: A clear outcome in {count} role, even without a number | Clear outcomes in {count} roles, even without a number]",
       "completeness_all_present": "[JOSH_WORDING: Everything we expect for your level is there]",
