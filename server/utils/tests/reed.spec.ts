@@ -41,6 +41,22 @@ describe('Reed Utility', () => {
       ]);
     });
 
+    it('keeps the posting date as an ISO date, and drops one that does not parse', () => {
+      const mapped = mapReedJobs(
+        {
+          totalResults: 2,
+          results: [
+            buildReedJob({ jobId: 3, date: '21/12/2026' }),
+            buildReedJob({ jobId: 4, date: 'not a date' })
+          ]
+        },
+        'full-time',
+        'permanent'
+      );
+      expect(mapped[0]?.posted_at).toBe('2026-12-21');
+      expect(mapped[1]).not.toHaveProperty('posted_at');
+    });
+
     it('handles an empty results array safely', () => {
       expect(mapReedJobs({ totalResults: 0, results: [] }, 'full-time', 'permanent')).toEqual([]);
     });

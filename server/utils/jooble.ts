@@ -2,6 +2,7 @@ import { buildTieredJobResponse } from './jobTiering';
 import { calculateTitleRelevanceScore, extractSearchAnchorPhrase } from './searchRelevance';
 import { listingCategory } from '~~/shared/utils/industries';
 import type { JobListing, JobSearchResponse } from '~~/shared/utils/market-data';
+import { postedAtField } from '~~/shared/utils/postedAt';
 
 export type JoobleJobResponse = {
   totalCount: number;
@@ -207,7 +208,8 @@ export const processJoobleData = (
       contract_time: jobType,
       contract_type: contractType,
       redirect_url: job.link,
-      provider: 'jooble' as const
+      provider: 'jooble' as const,
+      ...postedAtField(job.updated)
     };
   });
 

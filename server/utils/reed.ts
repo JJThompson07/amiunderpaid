@@ -3,6 +3,7 @@ import { buildTieredJobResponse } from './jobTiering';
 import { extractSearchAnchorPhrase } from './searchRelevance';
 import { listingCategory } from '~~/shared/utils/industries';
 import type { JobListing, JobSearchResponse } from '~~/shared/utils/market-data';
+import { postedAtField } from '~~/shared/utils/postedAt';
 
 export type ReedJobResponse = {
   results: {
@@ -15,6 +16,8 @@ export type ReedJobResponse = {
     currency: string;
     jobDescription: string;
     jobUrl: string;
+    /** The posting date, `DD/MM/YYYY`. */
+    date?: string;
   }[];
   totalResults: number;
 };
@@ -216,5 +219,6 @@ export const mapReedJobs = (
     contract_time: jobType,
     contract_type: contractType,
     redirect_url: job.jobUrl,
-    provider: 'reed' as const
+    provider: 'reed' as const,
+    ...postedAtField(job.date)
   }));

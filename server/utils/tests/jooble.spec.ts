@@ -135,6 +135,7 @@ describe('Jooble Provider', () => {
 
       expect(result.provider).toBe('jooble');
       expect(result.results).toHaveLength(1);
+      expect(result.results[0]?.posted_at).toBe('2023-01-01');
       expect(result.similarResults).toEqual([]);
       expect(result.count).toBe(1);
 
