@@ -125,6 +125,7 @@ describe('parseJobComparisonRequest', () => {
     ],
     ['an item not an object', { country: 'UK', title: 'x', items: [5] }],
     ['an item with an object id', { country: 'UK', title: 'x', items: [{ id: {} }] }],
+    ['an item with an empty id', { country: 'UK', title: 'x', items: [{ id: '  ' }] }],
     ['a negative salary', { country: 'UK', title: 'x', items: [{ id: 1, salaryMin: -1 }] }],
     ['no title and no code', { country: 'UK', title: '  ', items: [] }]
   ])('refuses %s with a 400', (_name, body) => {

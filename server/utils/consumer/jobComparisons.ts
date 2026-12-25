@@ -117,7 +117,10 @@ export const parseJobComparisonRequest = (body: unknown): JobComparisonRequest =
     const id =
       typeof item.id === 'number' && Number.isFinite(item.id)
         ? String(item.id)
-        : boundedString(item.id, MAX_ID_LENGTH);
+        : boundedString(item.id, MAX_ID_LENGTH).trim();
+    if (!id) {
+      throw badRequest();
+    }
     return {
       id,
       locationName: boundedString(item.locationName ?? '', MAX_LOCATION_LENGTH),
