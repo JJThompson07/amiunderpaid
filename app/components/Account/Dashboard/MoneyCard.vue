@@ -142,9 +142,11 @@ const load = async (): Promise<void> => {
 };
 // always fresh on the dashboard: the profile or salary may have changed since it was last loaded
 onMounted(load);
-// a salary saved from the nudge clears it on this page: ask again
+// a salary saved from the nudge clears it on this page: ask again. Signing out clears it too,
+// before the card goes: no reload then, or it would flash its error on the way out
+const user = useCurrentUser();
 watch(data, (value, previous) => {
-  if (value === null && previous) {
+  if (value === null && previous && user.value) {
     void load();
   }
 });

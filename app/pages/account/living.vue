@@ -268,10 +268,15 @@ onMounted(() => {
 });
 // saving take-home settings or an earlier salary clears it: read it again. The cleared page shows
 // the loader, which unmounts the take-home form before its `saved` reaches us, so close it here:
-// only a save that worked clears the figures (a failed one leaves the form open with its error)
+// only a save that worked clears the figures (a failed one leaves the form open with its error).
+// Signing out clears it too: no reload then.
+const user = useCurrentUser();
 watch(data, (value, previous) => {
-  if (value === null && previous) {
-    editing.value = false;
+  if (value !== null || !previous) {
+    return;
+  }
+  editing.value = false;
+  if (user.value) {
     void load();
   }
 });
