@@ -237,9 +237,7 @@ const isSalaryProvided = computed<boolean>(() => {
 });
 
 const figures = computed(() =>
-  props.comparison && isSalaryProvided.value
-    ? advertCardFigures(props.comparison, t)
-    : null
+  props.comparison && isSalaryProvided.value ? advertCardFigures(props.comparison, t) : null
 );
 
 const salaryMaxComparison = computed<number>(() => {
