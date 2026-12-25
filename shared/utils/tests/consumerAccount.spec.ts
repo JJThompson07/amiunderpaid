@@ -3,7 +3,6 @@ import {
   CONSUMER_DISPLAY_NAME_MAX,
   CONSUMER_DISPLAY_NAME_MIN,
   CONSUMER_JOB_TITLE_MAX,
-  CONSUMER_LOCATION_MAX,
   CONSUMER_PDF_NAME_MAX,
   CONSUMER_SALARY_MAX,
   isConsumerProfileComplete,
@@ -11,7 +10,6 @@ import {
   normalizeConsumerJobTitle,
   normalizeConsumerSalary,
   normalizeDisplayName,
-  normalizeLocationInput,
   normalizePdfName,
   normalizePensionMethod,
   normalizePensionPct,
@@ -127,23 +125,6 @@ describe('isValidSocCode', () => {
 
   it.each(['213', '21345', ' 2134', 'abcd', '', 2134, null])('refuses %j', (code) => {
     expect(isValidSocCode(code)).toBe(false);
-  });
-});
-
-describe('normalizeLocationInput', () => {
-  it('trims and collapses spaces', () => {
-    expect(normalizeLocationInput('  CV34   4AB ')).toBe('CV34 4AB');
-    expect(normalizeLocationInput('Warwick')).toBe('Warwick');
-  });
-
-  it('holds at most 100 characters', () => {
-    expect(CONSUMER_LOCATION_MAX).toBe(100);
-    expect(normalizeLocationInput('a'.repeat(100))).toBe('a'.repeat(100));
-    expect(normalizeLocationInput('a'.repeat(101))).toBeNull();
-  });
-
-  it.each(['', '   ', 'War\u0000wick', 42, null])('refuses %j', (value) => {
-    expect(normalizeLocationInput(value)).toBeNull();
   });
 });
 

@@ -9,7 +9,6 @@ export const CONSUMER_DISPLAY_NAME_MIN = 2;
 export const CONSUMER_DISPLAY_NAME_MAX = 50;
 /** Annual GBP, the same ceiling as the API's benchmark input (server/utils/api/handlers/benchmark.ts). */
 export const CONSUMER_SALARY_MAX = 10_000_000;
-export const CONSUMER_LOCATION_MAX = 100;
 /** "Name on your PDFs" (openspec report-framework): a full name is longer than a display name. */
 export const CONSUMER_PDF_NAME_MIN = 2;
 export const CONSUMER_PDF_NAME_MAX = 80;
@@ -202,15 +201,6 @@ export const normalizeConsumerSalary = (value: unknown): number | null => {
 
 export const isValidSocCode = (value: unknown): value is string =>
   typeof value === 'string' && SOC_CODE_PATTERN.test(value);
-
-/** A typed place or postcode, trimmed, ready for the server's UK lookup; null when it isn't one. */
-export const normalizeLocationInput = (value: unknown): string | null => {
-  if (typeof value !== 'string' || CONTROL.test(value)) {
-    return null;
-  }
-  const text = value.trim().replace(/\s+/g, ' ');
-  return text.length > 0 && text.length <= CONSUMER_LOCATION_MAX ? text : null;
-};
 
 export const STUDENT_LOAN_PLANS: readonly StudentLoanPlan[] = [
   'plan1',
