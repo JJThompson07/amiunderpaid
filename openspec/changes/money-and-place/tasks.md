@@ -23,7 +23,7 @@
 
 ## 2. Server Profile, Economics Sync, Salary History & Money-and-Place Endpoint (`CODE_STANDARDS.md` §7, §9.3–§9.4)
 
-- [ ] 2.1 Update `server/utils/consumer/account.ts`:
+- [x] 2.1 Update `server/utils/consumer/account.ts`:
   - Add `moneyAndPlaceRead: 60` to `CONSUMER_IP_LIMITS`.
   - Implement `resolveStoredWorkRegion(location, locationGss)` using `ukRegionByGss` and `resolveUkLocation` (SERVER-ONLY) so `toProfile` converts any legacy town, postcode-derived district, county, or Northern Ireland town (`'Reading'`, `'Warwick'`, `'Warwickshire'`, `'Belfast'`, `'United Kingdom'`) to its region (or `null` for UK-wide) on read without writing Firestore.
   - Read/default `homeLocation` (`null`), `homeLocationGss` (`null`), `liveWhereYouWork` (`false`), `studentLoan` (`null`), `pensionPct` (`null`), `pensionMethod` (`null`) in `toProfile` and `EMPTY_PROFILE_FIELDS`.

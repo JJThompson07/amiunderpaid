@@ -46,6 +46,7 @@ const {
   requireConsumer,
   requireConsumerAccountsEnabled,
   requireRecentConsumer,
+  resolveStoredWorkRegion,
   resolveUkJobGroup,
   toProfile,
   updateConsumerProfile
@@ -60,6 +61,12 @@ const EMPTY = {
   matchedRole: null,
   location: null,
   locationGss: null,
+  homeLocation: null,
+  homeLocationGss: null,
+  liveWhereYouWork: false,
+  studentLoan: null,
+  pensionPct: null,
+  pensionMethod: null,
   payDataConsent: false,
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
@@ -351,8 +358,14 @@ describe('consumer_accounts', () => {
       jobTitle: 'Senior Platform Engineer',
       socCode: '2134',
       matchedRole: 'Programmers',
-      location: 'Warwick',
-      locationGss: 'E07000222',
+      location: 'London',
+      locationGss: 'E12000007',
+      homeLocation: 'South East',
+      homeLocationGss: 'E12000008',
+      liveWhereYouWork: false,
+      studentLoan: 'plan2',
+      pensionPct: 5,
+      pensionMethod: 'net_pay',
       payDataConsent: true,
       payDataConsentAt: AT,
       defaultAiDepth: 'deepest',
@@ -387,7 +400,9 @@ describe('consumer_accounts', () => {
     const fake = multiDb({ consumer_accounts: { u1: legacy } });
     await expect(getConsumerAccount('u1', { db: fake.db })).resolves.toMatchObject({
       jobTitle: 'Programmers',
-      matchedRole: 'Programmers'
+      matchedRole: 'Programmers',
+      location: 'West Midlands',
+      locationGss: 'E12000005'
     });
     expect(fake.writes).toBe(0);
   });
@@ -616,7 +631,7 @@ describe('updateConsumerProfile', () => {
         salary: 45_000.4,
         jobTitle: '  Senior   Platform Engineer ',
         socCode: '2134',
-        location: '  cv34 '
+        workRegionGss: 'E12000005'
       },
       { db: fake.db, now: LATER }
     );
@@ -625,15 +640,15 @@ describe('updateConsumerProfile', () => {
       jobTitle: 'Senior Platform Engineer',
       socCode: '2134',
       matchedRole: 'Programmers and software development professionals',
-      location: 'Warwick',
-      locationGss: 'E07000222',
+      location: 'West Midlands',
+      locationGss: 'E12000005',
       updatedAt: LATER_AT
     });
     expect(fake.store.consumer_accounts?.u1).toMatchObject({
       salary: 45_000,
       jobTitle: 'Senior Platform Engineer',
       matchedRole: 'Programmers and software development professionals',
-      location: 'Warwick',
+      location: 'West Midlands',
       updatedAt: LATER_AT
     });
   });
@@ -702,12 +717,12 @@ describe('updateConsumerProfile', () => {
       });
       await updateConsumerProfile(
         'u1',
-        { salary: 54000, location: 'cv34' },
+        { salary: 54000, location: 'West Midlands' },
         { db: fake.db, now: LATER }
       );
       expect(Object.keys(fake.store[HISTORY] ?? {})).toEqual(['h1']);
       expect(fake.store.consumer_accounts?.u1).toMatchObject({
-        location: 'Warwick',
+        location: 'West Midlands',
         salaryNudgeDismissed: dismissal
       });
     });
@@ -719,7 +734,7 @@ describe('updateConsumerProfile', () => {
         uk_job_groups: GROUPS,
         [HISTORY]: { ...history }
       });
-      await updateConsumerProfile('u1', { location: 'cv34' }, { db: fake.db, now: LATER });
+      await updateConsumerProfile('u1', { location: 'E12000005' }, { db: fake.db, now: LATER });
       await updateConsumerProfile('u1', { salary: null }, { db: fake.db, now: LATER });
       expect(fake.store[HISTORY]).toEqual(history);
       expect(fake.store.consumer_accounts?.u1?.salary).toBeNull();
@@ -870,6 +885,25 @@ describe('updateConsumerProfile', () => {
     ['a matched role from the client', { matchedRole: 'Chief executives' }],
     ['a place outside the UK', { location: 'Atlantis' }],
     ['an empty place', { location: '  ' }],
+    ['a town', { location: 'Warwick' }],
+    ['a postcode', { location: 'CV34 4AB' }],
+    ['a county', { location: 'Warwickshire' }],
+    ["ASHE's short region name", { location: 'East' }],
+    ['a district code as the work region', { workRegionGss: 'E07000222' }],
+    ['a region name as the work region code', { workRegionGss: 'London' }],
+    ['a work region that is not text', { workRegionGss: 12 }],
+    ['two work regions that disagree', { location: 'London', workRegionGss: 'E12000008' }],
+    ['a home region that is a district', { homeRegionGss: 'E07000222' }],
+    [
+      'a home region alongside "I live where I work"',
+      { liveWhereYouWork: true, homeRegionGss: 'E12000008' }
+    ],
+    ['"I live where I work" that is not a boolean', { liveWhereYouWork: 'yes' }],
+    ['an unknown student loan plan', { studentLoan: 'plan9' }],
+    ['a negative pension', { pensionPct: -1 }],
+    ['a pension over 100%', { pensionPct: 120 }],
+    ['a pension as text', { pensionPct: '5' }],
+    ['an unknown pension method', { pensionMethod: 'cash' }],
     ['a consent that is not a boolean', { payDataConsent: 'yes' }]
   ])('answers 400 for %s and saves nothing', async (_label, body) => {
     const fake = setup();
@@ -1327,5 +1361,177 @@ describe('the once-per-email record', () => {
     );
     expect(fake.deleted).toEqual([]);
     expect(fake.store.consumer_accounts?.u1).toBeDefined();
+  });
+});
+
+describe('places and take-home settings (openspec money-and-place)', () => {
+  const setup = (account: Record<string, unknown> = {}): ReturnType<typeof multiDb> =>
+    multiDb({ consumer_accounts: { u1: { ...STORED, ...account } } });
+
+  it.each([
+    ['a town', 'Reading', 'E06000038', 'South East', 'E12000008'],
+    ['a district', 'Warwick', 'E07000222', 'West Midlands', 'E12000005'],
+    ['a county name with no code', 'Warwickshire', null, 'West Midlands', 'E12000005'],
+    ['a Northern Ireland town', 'Belfast', 'N09000003', 'Northern Ireland', 'N92000002'],
+    ['a region already', 'East of England', 'E12000006', 'East of England', 'E12000006']
+  ])('reads %s saved before 9a as its region', (_label, location, gss, name, regionGss) => {
+    expect(resolveStoredWorkRegion(location, gss)).toEqual({ name, gss: regionGss });
+    expect(toProfile('u1', { location, locationGss: gss } as never)).toMatchObject({
+      location: name,
+      locationGss: regionGss
+    });
+  });
+
+  it('reads a UK-wide or missing place as none', () => {
+    expect(resolveStoredWorkRegion('United Kingdom', 'K02000001')).toEqual({
+      name: null,
+      gss: null
+    });
+    expect(resolveStoredWorkRegion(null, null)).toEqual({ name: null, gss: null });
+    expect(resolveStoredWorkRegion(42, {})).toEqual({ name: null, gss: null });
+  });
+
+  it('converts an older town on read without writing anything', async () => {
+    const fake = setup({ location: 'Reading', locationGss: 'E06000038' });
+    await expect(getConsumerAccount('u1', { db: fake.db })).resolves.toMatchObject({
+      location: 'South East',
+      locationGss: 'E12000008'
+    });
+    expect(fake.writes).toBe(0);
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({ location: 'Reading' });
+  });
+
+  it('saves the converted region with the next change', async () => {
+    const fake = setup({ location: 'Reading', locationGss: 'E06000038' });
+    await updateConsumerProfile('u1', { pensionPct: 5 }, { db: fake.db });
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({
+      location: 'South East',
+      locationGss: 'E12000008',
+      pensionPct: 5
+    });
+  });
+
+  it("doesn't rewrite a place that is already a region", async () => {
+    const fake = setup({ location: 'London', locationGss: 'E12000007' });
+    await updateConsumerProfile('u1', { pensionPct: 5 }, { db: fake.db });
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({ location: 'London' });
+  });
+
+  it('ignores a stored home region that is not one of the 12, or one kept beside "I live where I work"', () => {
+    expect(
+      toProfile('u1', { homeLocation: 'Reading', homeLocationGss: 'E06000038' } as never)
+    ).toMatchObject({ homeLocation: null, homeLocationGss: null });
+    expect(
+      toProfile('u1', {
+        homeLocation: 'South East',
+        homeLocationGss: 'E12000008',
+        liveWhereYouWork: true
+      } as never)
+    ).toMatchObject({ homeLocation: null, homeLocationGss: null, liveWhereYouWork: true });
+  });
+
+  it('reads damaged take-home settings as none', () => {
+    expect(
+      toProfile('u1', { studentLoan: 'plan9', pensionPct: 500, pensionMethod: 'cash' } as never)
+    ).toMatchObject({ studentLoan: null, pensionPct: null, pensionMethod: null });
+  });
+
+  it('saves work and home regions and take-home settings', async () => {
+    const fake = setup();
+    const profile = await updateConsumerProfile(
+      'u1',
+      {
+        workRegionGss: 'E12000007',
+        liveWhereYouWork: false,
+        homeRegionGss: 'E12000008',
+        studentLoan: 'plan2',
+        pensionPct: 5,
+        pensionMethod: 'salary_sacrifice'
+      },
+      { db: fake.db }
+    );
+    const expected = {
+      location: 'London',
+      locationGss: 'E12000007',
+      homeLocation: 'South East',
+      homeLocationGss: 'E12000008',
+      liveWhereYouWork: false,
+      studentLoan: 'plan2',
+      pensionPct: 5,
+      pensionMethod: 'salary_sacrifice'
+    };
+    expect(profile).toMatchObject(expected);
+    expect(fake.store.consumer_accounts?.u1).toMatchObject(expected);
+  });
+
+  it('takes the work region by name, any case, through the older key', async () => {
+    const fake = setup();
+    const profile = await updateConsumerProfile('u1', { location: 'north west' }, { db: fake.db });
+    expect(profile).toMatchObject({ location: 'North West', locationGss: 'E12000002' });
+  });
+
+  it('accepts the same region sent under both keys, and clears it with null', async () => {
+    const fake = setup();
+    const both = await updateConsumerProfile(
+      'u1',
+      { location: 'Scotland', workRegionGss: 'S92000003' },
+      { db: fake.db }
+    );
+    expect(both.locationGss).toBe('S92000003');
+    const cleared = await updateConsumerProfile('u1', { workRegionGss: null }, { db: fake.db });
+    expect(cleared).toMatchObject({ location: null, locationGss: null });
+  });
+
+  it('clears the home region when "I live where I work" is ticked', async () => {
+    const fake = setup({ homeLocation: 'South East', homeLocationGss: 'E12000008' });
+    const profile = await updateConsumerProfile('u1', { liveWhereYouWork: true }, { db: fake.db });
+    expect(profile).toMatchObject({
+      liveWhereYouWork: true,
+      homeLocation: null,
+      homeLocationGss: null
+    });
+  });
+
+  it('unticks "I live where I work" when a home region is chosen', async () => {
+    const fake = setup({ liveWhereYouWork: true });
+    const profile = await updateConsumerProfile(
+      'u1',
+      { homeRegionGss: 'E12000008' },
+      { db: fake.db }
+    );
+    expect(profile).toMatchObject({ liveWhereYouWork: false, homeLocation: 'South East' });
+    const cleared = await updateConsumerProfile('u1', { homeRegionGss: null }, { db: fake.db });
+    expect(cleared).toMatchObject({ homeLocation: null, homeLocationGss: null });
+    const unticked = await updateConsumerProfile(
+      'u1',
+      { liveWhereYouWork: false },
+      { db: fake.db }
+    );
+    expect(unticked.liveWhereYouWork).toBe(false);
+  });
+
+  it('clears take-home settings with "none", an empty pension and null', async () => {
+    const fake = setup({ studentLoan: 'plan2', pensionPct: 5, pensionMethod: 'net_pay' });
+    const profile = await updateConsumerProfile(
+      'u1',
+      { studentLoan: 'none', pensionPct: '', pensionMethod: null },
+      { db: fake.db }
+    );
+    expect(profile).toMatchObject({ studentLoan: null, pensionPct: null, pensionMethod: null });
+  });
+
+  it.each([
+    ['a town', { location: 'Warwick' }, 'invalid-location'],
+    ['a home district', { homeRegionGss: 'E07000222' }, 'invalid-home-location'],
+    ['a bad loan plan', { studentLoan: 'plan9' }, 'invalid-student-loan'],
+    ['a bad pension', { pensionPct: 101 }, 'invalid-pension-pct'],
+    ['a bad pension method', { pensionMethod: 'cash' }, 'invalid-pension-method']
+  ])('tags %s so the page can say so', async (_label, body, reason) => {
+    const fake = setup();
+    await expect(updateConsumerProfile('u1', body, { db: fake.db })).rejects.toMatchObject({
+      statusCode: 400,
+      data: { reason }
+    });
+    expect(fake.writes).toBe(0);
   });
 });

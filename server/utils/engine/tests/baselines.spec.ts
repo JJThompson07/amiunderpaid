@@ -330,6 +330,18 @@ describe('engine baselines', () => {
         });
       });
 
+      it('gives a town saved before 9a the same figures as its region (openspec money-and-place)', async () => {
+        rows = [national(), t15({ geo_code: 'E12000008', salary: 64000, avg_salary: 70000 })];
+        const fromTown = await getMicroBaselines('UK', '2134', 'Reading');
+        clearBaselineCache();
+        const fromRegion = await getMicroBaselines('UK', '2134', 'South East');
+        expect(fromTown).toEqual(fromRegion);
+        expect(fromRegion).toMatchObject({
+          microRegional: { p50: 64000 },
+          regionalBasis: 'regional'
+        });
+      });
+
       it('1. keeps published regional percentiles as they are', async () => {
         rows = [
           national(),

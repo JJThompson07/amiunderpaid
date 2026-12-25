@@ -16,9 +16,13 @@ import {
   normalizeConsumerJobTitle,
   normalizeConsumerSalary,
   normalizeDisplayName,
-  normalizeLocationInput,
-  normalizePdfName
+  normalizePdfName,
+  normalizePensionMethod,
+  normalizePensionPct,
+  normalizeStudentLoan
 } from '../../../shared/utils/consumerAccount';
+import { ukRegionByGss, ukRegionByName } from '../../../shared/utils/gbRegions';
+import type { GbRegion } from '../../../shared/utils/gbRegions';
 import { DEFAULT_REPORT_STYLE, isReportStyle } from '../../../shared/utils/reports';
 import { deletePublicLinksOf } from '../reports/links';
 import { isAiDepth } from '../../../shared/utils/cvRead';
@@ -58,6 +62,8 @@ export const CONSUMER_IP_LIMITS = {
   cvScoreAnswer: 60,
   // the dashboard's pay card (openspec dashboard): official figures for the saved profile
   payRead: 60,
+  // "How far your pay goes" (openspec money-and-place): official figures for the saved profile
+  moneyAndPlaceRead: 60,
   // salary history and the "Update your salary" nudge (openspec dashboard-history)
   salaryHistoryRead: 60,
   salaryHistoryWrite: 20,
@@ -240,6 +246,25 @@ const readMatchedRole = (data: Partial<StoredAccount>): string | null => {
   return stringOrNull(data.socCode) ? stringOrNull(data.jobTitle) : null;
 };
 
+/**
+ * The stored work place as one of the 12 UK regions (openspec money-and-place, design 2). Before
+ * 9a it could be a town, district, county or postcode area: that reads as its region, with
+ * nothing rewritten until the next save. A place spanning several regions ("United Kingdom")
+ * reads as none.
+ */
+export const resolveStoredWorkRegion = (
+  location: unknown,
+  locationGss: unknown
+): { name: string | null; gss: string | null } => {
+  const region =
+    ukRegionByGss(stringOrNull(locationGss)) ??
+    ukRegionByGss(resolveUkLocation(stringOrNull(location))?.regionGss ?? null);
+  return region ? { name: region.name, gss: region.gss } : { name: null, gss: null };
+};
+
+const readHomeRegion = (data: Partial<StoredAccount>): GbRegion | null =>
+  data.liveWhereYouWork === true ? null : ukRegionByGss(stringOrNull(data.homeLocationGss));
+
 // a 1a profile has none of the 1b fields: they read as empty
 export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => ({
   uid,
@@ -249,8 +274,16 @@ export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAc
   jobTitle: stringOrNull(data.jobTitle),
   socCode: stringOrNull(data.socCode),
   matchedRole: readMatchedRole(data),
-  location: stringOrNull(data.location),
-  locationGss: stringOrNull(data.locationGss),
+  ...((work) => ({ location: work.name, locationGss: work.gss }))(
+    resolveStoredWorkRegion(data.location, data.locationGss)
+  ),
+  ...((home) => ({ homeLocation: home?.name ?? null, homeLocationGss: home?.gss ?? null }))(
+    readHomeRegion(data)
+  ),
+  liveWhereYouWork: data.liveWhereYouWork === true,
+  studentLoan: normalizeStudentLoan(data.studentLoan) ?? null,
+  pensionPct: normalizePensionPct(data.pensionPct) ?? null,
+  pensionMethod: normalizePensionMethod(data.pensionMethod) ?? null,
   payDataConsent: data.payDataConsent === true,
   payDataConsentAt: stringOrNull(data.payDataConsentAt),
   freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
@@ -271,6 +304,12 @@ const EMPTY_PROFILE_FIELDS = {
   matchedRole: null,
   location: null,
   locationGss: null,
+  homeLocation: null,
+  homeLocationGss: null,
+  liveWhereYouWork: false,
+  studentLoan: null,
+  pensionPct: null,
+  pensionMethod: null,
   payDataConsent: false,
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
@@ -365,6 +404,13 @@ const PROFILE_FIELDS = new Set([
   'jobTitle',
   'socCode',
   'location',
+  // openspec money-and-place
+  'workRegionGss',
+  'homeRegionGss',
+  'liveWhereYouWork',
+  'studentLoan',
+  'pensionPct',
+  'pensionMethod',
   'payDataConsent',
   'defaultAiDepth',
   // openspec report-framework
@@ -450,18 +496,80 @@ const resolveProfileUpdate = async (
       changes.matchedRole = matchedRole;
     }
   }
-  if ('location' in input) {
-    if (input.location === null) {
-      changes.location = null;
-      changes.locationGss = null;
-    } else {
-      const place = resolveUkLocation(normalizeLocationInput(input.location));
-      if (!place) {
-        throw invalid('Enter a UK town, city or postcode.', 'invalid-location');
-      }
-      changes.location = place.name;
-      changes.locationGss = place.gss;
+  // "Where you work" is one of the 12 regions, by code or (the older `location` key) by name or
+  // code; a town, county or postcode is refused (openspec money-and-place)
+  const workRegion = (key: 'location' | 'workRegionGss'): GbRegion | null | undefined => {
+    if (!(key in input)) {
+      return undefined;
     }
+    const value = input[key];
+    if (value === null) {
+      return null;
+    }
+    const region =
+      typeof value === 'string'
+        ? (ukRegionByGss(value) ?? (key === 'location' ? ukRegionByName(value) : null))
+        : null;
+    if (!region) {
+      throw invalid('Choose where you work.', 'invalid-location');
+    }
+    return region;
+  };
+  const byName = workRegion('location');
+  const byCode = workRegion('workRegionGss');
+  if (byName !== undefined && byCode !== undefined && byName?.gss !== byCode?.gss) {
+    throw invalid('Choose where you work.', 'invalid-location');
+  }
+  const work = byCode !== undefined ? byCode : byName;
+  if (work !== undefined) {
+    changes.location = work?.name ?? null;
+    changes.locationGss = work?.gss ?? null;
+  }
+  if ('liveWhereYouWork' in input && typeof input.liveWhereYouWork !== 'boolean') {
+    throw invalid('Nothing to update.');
+  }
+  if ('homeRegionGss' in input) {
+    const home =
+      input.homeRegionGss === null ? null : ukRegionByGss(stringOrNull(input.homeRegionGss));
+    if (input.homeRegionGss !== null && !home) {
+      throw invalid('Choose where you live.', 'invalid-home-location');
+    }
+    if (home && input.liveWhereYouWork === true) {
+      throw invalid('Choose where you live.', 'invalid-home-location');
+    }
+    changes.homeLocation = home?.name ?? null;
+    changes.homeLocationGss = home?.gss ?? null;
+    if (home) {
+      changes.liveWhereYouWork = false;
+    }
+  }
+  if (typeof input.liveWhereYouWork === 'boolean') {
+    changes.liveWhereYouWork = input.liveWhereYouWork;
+    if (input.liveWhereYouWork) {
+      changes.homeLocation = null;
+      changes.homeLocationGss = null;
+    }
+  }
+  if ('studentLoan' in input) {
+    const plan = normalizeStudentLoan(input.studentLoan);
+    if (plan === undefined) {
+      throw invalid('Choose a student loan plan.', 'invalid-student-loan');
+    }
+    changes.studentLoan = plan;
+  }
+  if ('pensionPct' in input) {
+    const pct = normalizePensionPct(input.pensionPct);
+    if (pct === undefined) {
+      throw invalid('Enter a pension between 0 and 100%.', 'invalid-pension-pct');
+    }
+    changes.pensionPct = pct;
+  }
+  if ('pensionMethod' in input) {
+    const method = normalizePensionMethod(input.pensionMethod);
+    if (method === undefined) {
+      throw invalid('Choose how your pension is paid.', 'invalid-pension-method');
+    }
+    changes.pensionMethod = method;
   }
   if ('payDataConsent' in input) {
     if (typeof input.payDataConsent !== 'boolean') {
@@ -515,7 +623,16 @@ export const updateConsumerProfile = async (
   }
   const stored = snapshot.data() as StoredAccount;
   const updatedAt = new Date(now).toISOString();
-  const changes = await resolveProfileUpdate(body, toProfile(uid, stored), db, updatedAt);
+  const existing = toProfile(uid, stored);
+  const changes = await resolveProfileUpdate(body, existing, db, updatedAt);
+  // an older account's town is saved as its region with the next change (openspec money-and-place)
+  if (
+    !('location' in changes) &&
+    (stored.location !== existing.location || stored.locationGss !== existing.locationGss)
+  ) {
+    changes.location = existing.location;
+    changes.locationGss = existing.locationGss;
+  }
   const salary = changes.salary;
   if (typeof salary !== 'number') {
     // no salary, or a cleared one: past entries stay, nothing is added
