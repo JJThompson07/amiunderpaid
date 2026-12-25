@@ -1631,7 +1631,8 @@
       "no-rise": {
         "value": "[JOSH_WORDING: buying power]",
         "behind": "[JOSH_WORDING: No rise since {month}. Prices have gone up {pct}% since then, so your pay buys {less}% less.]",
-        "in-line": "[JOSH_WORDING: No rise since {month}, and prices haven't risen since.]"
+        "in-line": "[JOSH_WORDING: No rise since {month}, and prices haven't risen since.]",
+        "fell": "[JOSH_WORDING: No rise since {month}, and prices have fallen {pct}% since then.]"
       },
       "needs-previous": "[JOSH_WORDING: Add the salary you had before this one to see whether your pay kept up with prices.]",
       "previous-salary": "[JOSH_WORDING: Previous salary]",

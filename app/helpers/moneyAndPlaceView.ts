@@ -68,6 +68,10 @@ export const formatRatio = (value: number, locale: string): string =>
     displayNumber(value, 1)
   );
 
+/** A pension percentage as they entered it, up to 3 decimals: `5` → `5`, `7.456` → `7.456`. */
+export const formatPensionPct = (value: number, locale: string): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(displayNumber(value, 3));
+
 const KEY = 'account.money.summary';
 
 /**

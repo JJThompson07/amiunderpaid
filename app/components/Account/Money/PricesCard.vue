@@ -46,17 +46,7 @@
         </span>
       </p>
       <div class="p-3 mt-3 text-sm rounded-xl bg-slate-50" data-testid="living-prices-no-rise">
-        {{
-          pay.verdict === 'behind'
-            ? $t('account.living.prices.no-rise.behind', {
-                month: formatYearMonth(pay.sinceMonth, locale, 'long'),
-                pct: formatPctOne(pay.cpihChangePct, locale),
-                less: formatPctOne(Math.abs(pay.realChangePct), locale)
-              })
-            : $t('account.living.prices.no-rise.in-line', {
-                month: formatYearMonth(pay.sinceMonth, locale, 'long')
-              })
-        }}
+        {{ noRiseText }}
       </div>
     </template>
 
@@ -165,6 +155,25 @@ const realLabel = (verdict: InflationVerdict): string =>
   t(
     `account.living.prices.${verdict === 'beat' ? 'real-rise' : verdict === 'behind' ? 'real-fall' : 'real-same'}`
   );
+
+// an unchanged salary: prices rose (buys less), fell, or stayed put since it started
+const noRiseText = computed(() => {
+  if (props.pay.status !== 'no_rise') {
+    return '';
+  }
+  const month = formatYearMonth(props.pay.sinceMonth, locale.value, 'long');
+  if (props.pay.verdict === 'behind') {
+    return t('account.living.prices.no-rise.behind', {
+      month,
+      pct: formatPctOne(props.pay.cpihChangePct, locale.value),
+      less: formatPctOne(Math.abs(props.pay.realChangePct), locale.value)
+    });
+  }
+  const prices = pricesChange(props.pay.cpihChangePct, locale.value);
+  return prices.fell
+    ? t('account.living.prices.no-rise.fell', { month, pct: prices.pct })
+    : t('account.living.prices.no-rise.in-line', { month });
+});
 
 const note = computed(() => {
   switch (props.pay.status) {

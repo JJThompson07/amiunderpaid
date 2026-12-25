@@ -190,6 +190,30 @@ test('prices that fell between the two salaries read as a fall', async ({ page }
   await expect(detail).not.toContainText('-0.3');
 });
 
+test('no rise while prices fell says they fell', async ({ page }) => {
+  const same = salaryEntry('s0', PROFILE.salary, '2025-03-10T12:00:00.000Z');
+  // CPIH 139.0 in March 2025, 138.5 in November 2026 (the latest): a fall of 0.4%
+  const series = MONEY_FIGURES.cpih.series.map((point) =>
+    point.month === '2025-03' ? { ...point, index: 139 } : point
+  );
+  await mockAll(page, {
+    salaryEntries: [NEWEST, same],
+    moneyAndPlace: (route) =>
+      route.fulfill({
+        json: computeMoneyAndPlace({
+          ...MONEY_FIGURES,
+          cpih: { series, latest: series[series.length - 1]! },
+          profile: PROFILE,
+          entries: [NEWEST, same]
+        })
+      })
+  });
+  await signInTo(page, '/account/living');
+  await expect(page.getByTestId('living-prices-no-rise')).toContainText(
+    'No rise since March 2025, and prices have fallen 0.4% since then.'
+  );
+});
+
 test('Edit on the take-home card saves a student loan and pension', async ({ page }) => {
   const mocks = await mockAll(page, { salaryEntries: [NEWEST] });
   await signInTo(page, '/account/living');
@@ -220,20 +244,22 @@ test('Edit on the take-home card saves a student loan and pension', async ({ pag
 test('after a reload, Edit starts from the saved loan and pension', async ({ page }) => {
   const mocks = await mockAll(page, {
     salaryEntries: [NEWEST],
-    profile: { studentLoan: 'plan2', pensionPct: 7.5, pensionMethod: 'net_pay' }
+    profile: { studentLoan: 'plan2', pensionPct: 7.456, pensionMethod: 'net_pay' }
   });
   await signInTo(page, '/account/living');
   // a fresh load: nothing in this tab has read the profile yet
   await page.reload();
+  // the pension as entered, never rounded to 7.5
+  await expect(page.getByTestId('living-take-home-detail')).toContainText('a 7.456% pension');
   await page.getByTestId('living-take-home-edit').click();
   await expect(page.getByTestId('take-home-student-loan')).toHaveValue('plan2');
-  await expect(page.getByTestId('take-home-pension-pct')).toHaveValue('7.5');
+  await expect(page.getByTestId('take-home-pension-pct')).toHaveValue('7.456');
   await expect(page.getByTestId('take-home-pension-method')).toHaveValue('net_pay');
   await page.getByTestId('take-home-save').click();
   await expect(page.getByTestId('take-home-form')).toHaveCount(0);
   expect(mocks.account).toMatchObject({
     studentLoan: 'plan2',
-    pensionPct: 7.5,
+    pensionPct: 7.456,
     pensionMethod: 'net_pay'
   });
 });

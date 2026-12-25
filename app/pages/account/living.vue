@@ -238,6 +238,7 @@ import { displayPounds, MORTGAGE_SALARY_MULTIPLE } from '~~/shared/utils/moneyAn
 import { CURRENT_TAX_YEAR } from '~~/shared/utils/takeHomePay';
 import {
   formatMoney,
+  formatPensionPct,
   formatRatio,
   formatShare,
   formatYearMonth
@@ -319,7 +320,7 @@ const takeHomeDetail = computed(() => {
   const pension = takeHome.pensionPct > 0;
   const params = {
     loan,
-    pct: formatRatio(takeHome.pensionPct, locale.value).replace(/\.0$/, ''),
+    pct: formatPensionPct(takeHome.pensionPct, locale.value),
     method: t(`account.living.take-home.methods.${takeHome.pensionMethod}`)
   };
   if (loan && pension) {

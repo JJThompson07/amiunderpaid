@@ -3,6 +3,7 @@ import type { MoneyAndPlaceSummary } from '../../../shared/utils/moneyAndPlace';
 import {
   formatMoney,
   formatPctOne,
+  formatPensionPct,
   formatRatio,
   formatShare,
   formatSignedPct,
@@ -48,6 +49,13 @@ describe('formatting for display only', () => {
     expect(formatSignedPct(-1.24, 'en-GB')).toBe('-1.2%');
     expect(formatSignedPct(-0.0002, 'en-GB')).toBe('0.0%');
     expect(formatPctOne(3.4000001, 'en-GB')).toBe('3.4');
+  });
+
+  it('shows a pension percentage as entered, up to 3 decimals', () => {
+    expect(formatPensionPct(5, 'en-GB')).toBe('5');
+    expect(formatPensionPct(7.456, 'en-GB')).toBe('7.456');
+    expect(formatPensionPct(7.5, 'en-GB')).toBe('7.5');
+    expect(formatPensionPct(2.00049, 'en-GB')).toBe('2');
   });
 
   it('says whether prices rose or fell by the figure shown', () => {
