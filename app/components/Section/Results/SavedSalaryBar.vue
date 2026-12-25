@@ -1,0 +1,95 @@
+<template>
+  <!-- Signed in (openspec jobs-and-salary-pages, living.html screen 5): the page uses the saved
+       salary. Rendered inside <ClientOnly> by the page; a figure typed here lasts the visit only. -->
+  <div
+    v-if="loading"
+    class="h-24 bg-white shadow-sm rounded-2xl animate-pulse md:h-16"
+    data-testid="saved-salary-loading" />
+  <section v-else class="flex flex-col gap-2" data-testid="saved-salary">
+    <div class="p-4 bg-white shadow-sm rounded-2xl md:flex md:items-center md:gap-4">
+      <div class="flex items-start flex-1 min-w-0 gap-3">
+        <span
+          class="grid text-white w-9 h-9 shrink-0 rounded-xl place-items-center bg-primary-600">
+          <UserIcon class="w-4 h-4" />
+        </span>
+        <div class="min-w-0">
+          <p class="text-sm font-black" data-testid="saved-salary-heading">
+            {{
+              overrideSalary
+                ? $t('sections.saved-salary.trying', { salary: formatPounds(overrideSalary) })
+                : $t('sections.saved-salary.using', { salary: formatPounds(savedSalary) })
+            }}
+          </p>
+          <p class="text-xs text-slate-500">{{ detail }}</p>
+          <button
+            v-if="overrideSalary"
+            type="button"
+            class="mt-1 text-xs font-bold text-primary-600 hover:text-primary-700"
+            data-testid="saved-salary-reset"
+            @click="reset">
+            {{ $t('sections.saved-salary.reset', { salary: formatPounds(savedSalary) }) }}
+          </button>
+        </div>
+      </div>
+      <form
+        class="flex items-center justify-between gap-3 pt-3 mt-3 text-sm font-bold border-t shrink-0 border-slate-100 md:p-0 md:m-0 md:border-0"
+        @submit.prevent="submit">
+        <label :for="inputId">{{ $t('sections.saved-salary.try') }}</label>
+        <input
+          :id="inputId"
+          v-model="typed"
+          inputmode="numeric"
+          :placeholder="$t('sections.saved-salary.placeholder')"
+          class="w-32 p-2 text-base border rounded-lg border-slate-300"
+          data-testid="saved-salary-input"
+          @blur="submit" />
+      </form>
+    </div>
+    <p class="text-xs text-slate-400">{{ $t('sections.saved-salary.visit-only') }}</p>
+  </section>
+</template>
+
+<script setup lang="ts">
+import type { PropType } from 'vue';
+import { User as UserIcon } from 'lucide-vue-next';
+import { formatPounds } from '~/helpers/utility';
+import { parseTypedSalary } from '~/helpers/jobComparisonView';
+
+const props = defineProps({
+  loading: { type: Boolean, default: false },
+  savedSalary: { type: Number, default: 0 },
+  overrideSalary: { type: Number as PropType<number | null>, default: null },
+  /** The page's area, e.g. "Manchester"; empty without one. */
+  location: { type: String, default: '' },
+  /** Where they live, when it isn't the page's region. */
+  homeRegion: { type: String as PropType<string | null>, default: null }
+});
+
+const emit = defineEmits<{ try: [salary: number]; reset: [] }>();
+
+const { t } = useI18n();
+const inputId = useId();
+const typed = ref('');
+
+const detail = computed(() => {
+  if (props.location && props.homeRegion) {
+    return t('sections.saved-salary.detail-home', {
+      area: props.location,
+      home: props.homeRegion
+    });
+  }
+  return t('sections.saved-salary.detail');
+});
+
+const submit = (): void => {
+  const value = parseTypedSalary(typed.value);
+  if (value !== null) {
+    emit('try', value);
+  }
+};
+
+const reset = (): void => {
+  typed.value = '';
+  emit('reset');
+};
+</script>

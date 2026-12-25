@@ -112,3 +112,21 @@ export const advertCardFigures = (comparison: AdvertComparison, t: Translate): C
     ]
   };
 };
+
+/** The most a typed salary may be, as the comparison endpoint allows. */
+const MAX_TYPED_SALARY = 10_000_000;
+
+/**
+ * A salary typed with "Try another figure": `£65,000`, `65000` and `65k` all mean £65,000.
+ * Null for anything that isn't a positive figure up to £10m.
+ */
+export const parseTypedSalary = (input: string): number | null => {
+  const text = input.replace(/[£,\s]/g, '').toLowerCase();
+  if (!text) {
+    return null;
+  }
+  const value = text.endsWith('k') ? Number(text.slice(0, -1)) * 1000 : Number(text);
+  return Number.isFinite(value) && value > 0 && value <= MAX_TYPED_SALARY
+    ? Math.round(value)
+    : null;
+};

@@ -28,6 +28,13 @@
           data-testid="living-costs-house-price-yours">
           {{ $t('living-costs.house-price.yours', { ratio: formatRatio(userRatio) }) }}
         </span>
+        <!-- signed in: their own region's figure alongside (openspec jobs-and-salary-pages) -->
+        <span
+          v-if="typeof homeRatio === 'number' && homeName"
+          class="text-xs font-bold text-slate-500"
+          data-testid="living-costs-house-price-home">
+          {{ $t('living-costs.house-price.home', { ratio: formatRatio(homeRatio), area: homeName }) }}
+        </span>
       </ClientOnly>
     </template>
     <span v-else class="text-sm text-slate-500">{{ $t('living-costs.no-data') }}</span>
@@ -43,6 +50,9 @@ const props = defineProps<{
   economics: EngineEconomics;
   userRatio: number | null;
   note: string | null;
+  /** Their own region's figure and its name, signed in, when it isn't this page's region. */
+  homeRatio?: number | null;
+  homeName?: string | null;
 }>();
 
 const housePrice = computed(() => props.economics.housePrice);

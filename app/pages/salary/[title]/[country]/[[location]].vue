@@ -31,6 +31,19 @@
     <div
       v-show="!pending && (hasGovernmentData || hasJobsData)"
       class="relative flex flex-col gap-6 lg:gap-8 px-4 xl:px-0 mt-2 w-full">
+      <!-- 0. Signed in: the saved salary, after hydration only (openspec jobs-and-salary-pages) -->
+      <ClientOnly>
+        <SectionResultsSavedSalaryBar
+          v-if="country === 'UK' && savedProfileState !== 'off'"
+          :loading="savedProfileState === 'loading'"
+          :saved-salary="savedProfile?.salary ?? 0"
+          :override-salary="overrideSalary"
+          :location="location"
+          :home-region="homeRegion"
+          @try="tryAnotherFigure"
+          @reset="useSavedSalary" />
+      </ClientOnly>
+
       <!-- 1. KPI Summary Row -->
       <SectionResultsKpiSummary
         :user-salary="userSalary"
@@ -124,7 +137,8 @@
         v-if="country === 'UK' && location && economics"
         :economics="economics"
         :location="location"
-        :user-salary="userSalary" />
+        :user-salary="userSalary"
+        :saved-profile="savedProfile" />
 
       <!-- 5. Job Listings (With AmICarousel Restored!) -->
       <div v-if="jobListings.length" class="w-full flex flex-col gap-3 min-w-0">
@@ -151,13 +165,15 @@
               :listing="listing"
               :user-salary="userSalary"
               :market-average="marketAverage"
-              :currency-symbol="currencySymbol" />
+              :currency-symbol="currencySymbol"
+              :comparison="comparedJobs.comparisonFor(listing)" />
             <SectionJoobleJobListing
               v-else
               :listing="listing"
               :user-salary="userSalary"
               :market-average="marketAverage"
-              :currency-symbol="currencySymbol" />
+              :currency-symbol="currencySymbol"
+              :comparison="comparedJobs.comparisonFor(listing)" />
           </div>
         </AmICarousel>
 
@@ -272,8 +288,27 @@ const {
   jobsCount,
   dataProvider,
   handleAmbiguitySelect,
-  isUnderpaidMarket
+  isUnderpaidMarket,
+  savedProfile,
+  savedProfileState,
+  overrideSalary,
+  tryAnotherFigure,
+  useSavedSalary
 } = await useLocationEngine();
+
+// Signed in (openspec jobs-and-salary-pages): their own region beside the page's, and the job
+// cards compared with them, after hydration only. Everyone else sees the page as before.
+const homeRegion = computed<string | null>(() => {
+  const living = savedProfile.value?.place.living;
+  return living && living.gss !== economics.value?.regionGss ? living.name : null;
+});
+const comparedJobs = useJobComparisons({
+  country: () => country.value,
+  title: () => searchTitle.value || displayTitle.value,
+  soc: () => (isGenericFallback.value ? undefined : (matchedIdCode.value ?? undefined)),
+  exact: () => jobListings.value,
+  overrideSalary: () => overrideSalary.value
+});
 
 // UK consumer accounts only (Platform decision 7), from the route's country, never the host
 const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;

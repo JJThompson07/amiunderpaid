@@ -13,6 +13,38 @@ vi.mock('firebase/firestore', () => ({
 }));
 vi.mock('firebase/auth', () => ({ getAuth: vi.fn() }));
 
+// ---- the saved profile (openspec jobs-and-salary-pages) ----
+const authUser: { value: { uid: string } | null } = { value: null };
+const authReady = vi.fn(async () => undefined);
+vi.mock('vuefire', () => ({
+  useCurrentUser: (): typeof authUser => authUser,
+  useFirebaseAuth: (): { authStateReady: typeof authReady } => ({ authStateReady: authReady })
+}));
+const loadMoneyAndPlace = vi.fn();
+vi.stubGlobal('useMoneyAndPlace', () => ({ loadMoneyAndPlace }));
+let accountsEnabled = true;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { consumerAccountsEnabled: accountsEnabled }
+}));
+const mountedCallbacks: (() => void)[] = [];
+vi.stubGlobal('onMounted', (cb: () => void) => {
+  mountedCallbacks.push(cb);
+});
+const mount = async (): Promise<void> => {
+  mountedCallbacks.forEach((cb) => cb());
+  // the load awaits sign-in, then the reading
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+const SAVED = {
+  status: 'ready',
+  salary: 58000,
+  place: {
+    work: { gss: 'E12000007', name: 'London' },
+    living: { gss: 'E12000008', name: 'South East' },
+    placeMode: 'both'
+  }
+};
+
 const mockRoute: { query: Record<string, string>; params: Record<string, string> } = {
   query: {},
   params: {}
@@ -187,6 +219,10 @@ describe('useLocationEngine', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     watchCallbacks.length = 0;
+    mountedCallbacks.length = 0;
+    authUser.value = null;
+    accountsEnabled = true;
+    loadMoneyAndPlace.mockResolvedValue(SAVED);
     mockRoute.query = {};
     mockRoute.params = { title: 'software-engineer', country: 'uk' };
     engineFails.value = false;
@@ -807,6 +843,18 @@ describe('useLocationEngine', () => {
       );
     });
 
+    it('never writes the salary to the URL while signed in', async () => {
+      authUser.value = { uid: 'u1' };
+      await useLocationEngine();
+      await mount();
+      mockNavigateTo.mockClear();
+      watchCallbacks.forEach((cb) => cb(50000));
+      expect(mockNavigateTo).not.toHaveBeenCalledWith(
+        { query: expect.objectContaining({ compare: expect.anything() }) },
+        expect.anything()
+      );
+    });
+
     it('clears the compare query when the salary goes back to zero', async () => {
       await useLocationEngine();
       watchCallbacks.forEach((cb) => cb(0));
@@ -844,6 +892,81 @@ describe('useLocationEngine', () => {
         expect.objectContaining({ path: '/salary/software-engineer/national' }),
         { replace: true }
       );
+    });
+  });
+
+  describe('saved profile', () => {
+    it('applies the saved salary after mount, not in the server render', async () => {
+      authUser.value = { uid: 'u1' };
+      mockRoute.query = { compare: '40000' };
+      const engine = await useLocationEngine();
+      expect(engine.userSalary.value).toBe(40000);
+      expect(engine.savedProfileState.value).toBe('off');
+      await mount();
+      expect(authReady).toHaveBeenCalled();
+      expect(engine.savedProfileState.value).toBe('ready');
+      expect(engine.savedProfile.value).toEqual(SAVED);
+      expect(engine.userSalary.value).toBe(58000);
+    });
+
+    it('keeps ?compare for anyone signed out', async () => {
+      mockRoute.query = { compare: '40000' };
+      const engine = await useLocationEngine();
+      await mount();
+      expect(engine.savedProfileState.value).toBe('off');
+      expect(engine.userSalary.value).toBe(40000);
+      expect(loadMoneyAndPlace).not.toHaveBeenCalled();
+    });
+
+    it('stays off with the switch off or on a US page', async () => {
+      authUser.value = { uid: 'u1' };
+      accountsEnabled = false;
+      await useLocationEngine();
+      await mount();
+      mountedCallbacks.length = 0;
+      accountsEnabled = true;
+      mockRoute.params = { title: 'software-engineer', country: 'usa' };
+      const usa = await useLocationEngine();
+      await mount();
+      expect(usa.savedProfileState.value).toBe('off');
+      expect(loadMoneyAndPlace).not.toHaveBeenCalled();
+    });
+
+    it('stays off without a saved salary, or when the reading fails', async () => {
+      authUser.value = { uid: 'u1' };
+      loadMoneyAndPlace.mockResolvedValueOnce({ status: 'missing_salary' });
+      const missing = await useLocationEngine();
+      await mount();
+      expect(missing.savedProfileState.value).toBe('off');
+      mountedCallbacks.length = 0;
+      loadMoneyAndPlace.mockRejectedValueOnce(new Error('503'));
+      const failed = await useLocationEngine();
+      await mount();
+      expect(failed.savedProfileState.value).toBe('off');
+      expect(failed.userSalary.value).toBe(0);
+    });
+
+    it('tries another figure for the visit and goes back to the saved one', async () => {
+      authUser.value = { uid: 'u1' };
+      const engine = await useLocationEngine();
+      engine.tryAnotherFigure(70000);
+      expect(engine.overrideSalary.value).toBeNull(); // nothing to override before it loads
+      await mount();
+      engine.tryAnotherFigure(70000);
+      expect(engine.overrideSalary.value).toBe(70000);
+      expect(engine.userSalary.value).toBe(70000);
+      engine.tryAnotherFigure(-5);
+      expect(engine.userSalary.value).toBe(70000);
+      engine.useSavedSalary();
+      expect(engine.overrideSalary.value).toBeNull();
+      expect(engine.userSalary.value).toBe(58000);
+    });
+
+    it('resets nothing when there is no saved profile', async () => {
+      mockRoute.query = { compare: '40000' };
+      const engine = await useLocationEngine();
+      engine.useSavedSalary();
+      expect(engine.userSalary.value).toBe(40000);
     });
   });
 });

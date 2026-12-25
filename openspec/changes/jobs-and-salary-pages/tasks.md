@@ -66,7 +66,9 @@
 
 ## 5. Salary Pages (`/salary/...`) Saved-Profile Hydration & Shared Cards
 
-- [ ] **5.1 Add atomic post-hydration saved-profile loading and `"Try another figure"` on `/salary/...`**
+- [x] **5.1 Add atomic post-hydration saved-profile loading and `"Try another figure"` on `/salary/...`**
+  - _The saved profile is 9a's `GET /api/account/money-and-place` reading (salary, take-home settings, places, and their own region's rent and house price) through `useMoneyAndPlace`, so no second profile call and no account creation on a salary page. A salary saved without a work place (an incomplete profile: onboarding asks for both) is not applied; the page then works from `?compare` as signed out._
+  - _The bar is `app/components/Section/Results/SavedSalaryBar.vue`; its typed-figure parsing is `parseTypedSalary` in `app/helpers/jobComparisonView.ts` (unit-tested). Changing take-home settings on the page while signed in lasts the visit, like a typed figure._
   - Update `app/composables/useLocationEngine.ts`:
     - When `consumerAccountsEnabled && country === 'UK'`, wait for `authStateReady()` on client mount, load saved account profile (`salary`, `studentLoan`, `pensionPct`, `pensionMethod`, `workRegionGss`, `homeRegionGss`) and apply all values in a single state update without triggering `navigateTo({ query: { compare } })`.
     - Add `overrideSalary` (visit-only state for `"Try another figure"` + `"Use your saved ..."` reset; never persisted and never written to URL).

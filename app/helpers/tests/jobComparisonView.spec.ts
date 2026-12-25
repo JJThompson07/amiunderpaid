@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdvertComparison } from '../../../shared/utils/jobComparison';
-import { advertCardFigures, formatSignedPounds } from '../jobComparisonView';
+import { advertCardFigures, formatSignedPounds, parseTypedSalary } from '../jobComparisonView';
 
 // the key and its params, so each test can see exactly what was asked for
 const t = (key: string, params?: Record<string, unknown>): string =>
@@ -137,5 +137,21 @@ describe('advertCardFigures', () => {
       t
     );
     expect(figures.rows[2]!.note).toBe('card.role.compare.reason.no_figure');
+  });
+});
+
+describe('parseTypedSalary', () => {
+  it.each([
+    ['65000', 65000],
+    ['£65,000', 65000],
+    [' 65k ', 65000],
+    ['52.5K', 52500],
+    ['41000.4', 41000]
+  ])('reads %j as %d', (input, expected) => {
+    expect(parseTypedSalary(input)).toBe(expected);
+  });
+
+  it.each(['', '£', 'abc', '0', '-5000', '20000000', 'k'])('refuses %j', (input) => {
+    expect(parseTypedSalary(input)).toBeNull();
   });
 });

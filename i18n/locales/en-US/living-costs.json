@@ -40,14 +40,16 @@
     "share": "{pct} of take-home",
     "average": "Average rent: {amount}/month",
     "yours": "{pct} of your take-home",
-    "dataset": "ONS Price Index of Private Rents"
+    "dataset": "ONS Price Index of Private Rents",
+    "home": "[JOSH_WORDING: {pct} where you live ({area})]"
   },
   "house-price": {
     "title": "House price to earnings",
     "ratio": "{ratio}× annual pay",
     "average": "Average house price: {amount}",
     "yours": "{ratio}× your salary",
-    "dataset": "HM Land Registry UK House Price Index"
+    "dataset": "HM Land Registry UK House Price Index",
+    "home": "[JOSH_WORDING: {ratio} where you live ({area})]"
   },
   "inflation": {
     "title": "Inflation vs pay growth",

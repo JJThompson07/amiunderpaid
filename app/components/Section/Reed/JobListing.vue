@@ -11,11 +11,13 @@
     :market-average="marketAverage"
     :currency-symbol="currencySymbol"
     :url="sanitizeUrl(listing.redirect_url)"
+    :comparison="comparison"
     data-provider="reed" />
 </template>
 
 <script setup lang="ts">
 import type { PropType } from 'vue';
+import type { AdvertComparison } from '~~/shared/utils/jobComparison';
 import type { JobListing } from '~~/shared/utils/market-data';
 import { sanitizeUrl } from '~~/shared/utils/sanitize';
 
@@ -35,6 +37,11 @@ defineProps({
   currencySymbol: {
     type: String,
     required: true
+  },
+  /** Signed in (openspec jobs-and-salary-pages): the advert compared with the user. */
+  comparison: {
+    type: Object as PropType<AdvertComparison | null>,
+    default: null
   }
 });
 </script>

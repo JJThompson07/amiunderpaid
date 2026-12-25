@@ -1,5 +1,7 @@
 import type { ComputedRef, Ref } from 'vue';
+import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { getRawDiffPercentage } from '~/helpers/utility';
+import type { MoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
 import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
@@ -23,7 +25,20 @@ export type AmbiguityMatch = {
   group?: string;
 };
 
+/** `off`: signed out, switched off, US, or nothing saved; the page works from `?compare`. */
+export type SavedProfileState = 'off' | 'loading' | 'ready';
+
 export type UseLocationEngineReturn = {
+  /**
+   * The signed-in user's saved salary, take-home settings, places and their own rent and house
+   * price (9a's reading), applied after hydration (openspec jobs-and-salary-pages). Null otherwise.
+   */
+  savedProfile: Ref<MoneyAndPlaceReady | null>;
+  savedProfileState: Ref<SavedProfileState>;
+  /** A figure typed with "Try another figure": this visit only, never saved or put in the URL. */
+  overrideSalary: Ref<number | null>;
+  tryAnotherFigure: (salary: number) => void;
+  useSavedSalary: () => void;
   pending: Ref<boolean>;
   marketLoading: ReturnType<typeof useJobs>['loading'];
   resolving: ReturnType<typeof useMarketData>['resolving'];
@@ -121,6 +136,15 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const compare = Number(route.query.compare);
   const userSalary = ref<number>(Number.isFinite(compare) && compare > 0 ? compare : 0);
   const searchTitle = ref<string>((route.query.q as string) || displayTitle.value);
+
+  // The saved profile (openspec jobs-and-salary-pages, design 5). Loaded after mount only: the
+  // page is ISR-cached, so nothing personal may reach the server render (CODE_STANDARDS §2).
+  const savedProfile = ref<MoneyAndPlaceReady | null>(null);
+  const savedProfileState = ref<SavedProfileState>('off');
+  const overrideSalary = ref<number | null>(null);
+  const auth = useFirebaseAuth();
+  const user = useCurrentUser();
+  const { loadMoneyAndPlace } = useMoneyAndPlace();
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
   // 3. Import Data Composables
@@ -407,7 +431,55 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     }
   });
 
+  const loadSavedProfile = async (): Promise<void> => {
+    if (useRuntimeConfig().public.consumerAccountsEnabled !== true || country.value !== 'UK') {
+      return;
+    }
+    savedProfileState.value = 'loading';
+    try {
+      await auth?.authStateReady();
+      if (!user.value) {
+        savedProfileState.value = 'off';
+        return;
+      }
+      const data = await loadMoneyAndPlace();
+      if (data.status !== 'ready') {
+        savedProfileState.value = 'off';
+        return;
+      }
+      // one update: the state first, so the URL watcher below sees it and leaves ?compare alone
+      savedProfile.value = data;
+      savedProfileState.value = 'ready';
+      userSalary.value = overrideSalary.value ?? data.salary;
+    } catch {
+      // the page carries on as it does signed out
+      savedProfileState.value = 'off';
+    }
+  };
+  onMounted(() => {
+    void loadSavedProfile();
+  });
+
+  const tryAnotherFigure = (salary: number): void => {
+    if (savedProfileState.value !== 'ready' || !Number.isFinite(salary) || salary <= 0) {
+      return;
+    }
+    overrideSalary.value = salary;
+    userSalary.value = salary;
+  };
+
+  const useSavedSalary = (): void => {
+    overrideSalary.value = null;
+    if (savedProfile.value) {
+      userSalary.value = savedProfile.value.salary;
+    }
+  };
+
   watch(userSalary, (newSalary) => {
+    // signed in, the salary is theirs (or a figure for this visit): it never goes in the URL
+    if (savedProfileState.value !== 'off') {
+      return;
+    }
     if (newSalary > 0) {
       navigateTo({ query: { ...route.query, compare: newSalary.toString() } }, { replace: true });
     } else {
@@ -418,6 +490,11 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
 
   // Return everything the template needs
   return {
+    savedProfile,
+    savedProfileState,
+    overrideSalary,
+    tryAnotherFigure,
+    useSavedSalary,
     // State
     pending,
     marketLoading: market.loading,

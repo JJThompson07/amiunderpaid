@@ -142,5 +142,15 @@
       "empty": "[JOSH_WORDING: No adverts match this filter.]",
       "show-all": "[JOSH_WORDING: Show all adverts]"
     }
+  },
+  "saved-salary": {
+    "using": "[JOSH_WORDING: Using your saved salary: {salary}]",
+    "trying": "[JOSH_WORDING: Trying {salary} for this visit]",
+    "reset": "[JOSH_WORDING: Use your saved salary ({salary})]",
+    "detail": "[JOSH_WORDING: With your student loan and pension, for take-home.]",
+    "detail-home": "[JOSH_WORDING: With your student loan and pension, for take-home. Living costs below are for {area}, with yours ({home}) alongside.]",
+    "try": "[JOSH_WORDING: Try another figure]",
+    "placeholder": "£",
+    "visit-only": "[JOSH_WORDING: A figure typed here is for this visit only; it doesn't change your profile.]"
   }
 }
