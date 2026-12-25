@@ -218,6 +218,21 @@
         <AccountMoneyPricesCard :pay="ready.payVsPrices" :latest-month="latestMonth" />
       </div>
 
+      <!-- 9b: adverts for the saved job where they work, compared on /jobs after sign-in -->
+      <section
+        v-if="jobsRoute"
+        class="flex flex-wrap items-center gap-3 p-4 bg-white border rounded-2xl border-slate-200"
+        data-testid="living-jobs">
+        <NuxtLink
+          :to="jobsRoute"
+          class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+          data-testid="living-jobs-link">
+          <BriefcaseIcon class="w-4 h-4" />
+          {{ $t('account.living.jobs') }}
+        </NuxtLink>
+        <p class="min-w-0 text-sm text-slate-500">{{ $t('account.living.jobs-hint') }}</p>
+      </section>
+
       <p class="text-xs text-slate-400" data-testid="living-sources">
         {{ $t('account.living.sources') }}
       </p>
@@ -232,6 +247,7 @@
 import {
   ArrowLeft as ArrowLeftIcon,
   Banknote as BanknoteIcon,
+  Briefcase as BriefcaseIcon,
   Home as HomeIcon,
   MapPin as MapPinIcon
 } from 'lucide-vue-next';
@@ -244,7 +260,7 @@ import {
   formatShare,
   formatYearMonth
 } from '~/helpers/moneyAndPlaceView';
-import { formatPounds } from '~/helpers/utility';
+import { buildConsumerJobsRoute, formatPounds } from '~/helpers/utility';
 
 definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
@@ -255,6 +271,10 @@ const { entries, loadHistory } = useSalaryHistory();
 const { loadProfile, profile } = useConsumerAccount();
 const failed = ref(false);
 const editing = ref(false);
+// the saved job title in the work region; none without both
+const jobsRoute = computed(() =>
+  profile.value ? buildConsumerJobsRoute({ ...profile.value, country: 'uk' }) : null
+);
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 
 const load = async (): Promise<void> => {

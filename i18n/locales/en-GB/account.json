@@ -1550,7 +1550,8 @@
       "no-salary-link": "Add your salary",
       "link": "See the full picture",
       "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
-      "retry": "Try again"
+      "retry": "Try again",
+      "jobs": "[JOSH_WORDING: Jobs for you]"
     }
   },
   "living": {
@@ -1654,6 +1655,8 @@
     },
     "sources": "Sources: ONS ASHE, ONS Price Index of Private Rents, HM Land Registry UK HPI, ONS CPIH. Averages for the whole region, not your street.",
     "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
-    "retry": "Try again"
+    "retry": "Try again",
+    "jobs": "[JOSH_WORDING: Jobs for you]",
+    "jobs-hint": "[JOSH_WORDING: Adverts for your job where you work, each compared with your pay and rent]"
   }
 }

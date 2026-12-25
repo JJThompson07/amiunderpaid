@@ -103,14 +103,26 @@
       </dl>
     </template>
 
-    <NuxtLink
+    <div
       v-if="!failed && data?.status === 'ready'"
-      to="/account/living"
-      class="inline-flex items-center gap-1 mt-auto text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="money-card-link">
-      {{ $t('account.money.card.link') }}
-      <ChevronRightIcon class="w-4 h-4" />
-    </NuxtLink>
+      class="flex flex-wrap items-center mt-auto gap-x-5 gap-y-2">
+      <NuxtLink
+        to="/account/living"
+        class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
+        data-testid="money-card-link">
+        {{ $t('account.money.card.link') }}
+        <ChevronRightIcon class="w-4 h-4" />
+      </NuxtLink>
+      <!-- 9b: adverts for the saved job where they work -->
+      <NuxtLink
+        v-if="jobsRoute"
+        :to="jobsRoute"
+        class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
+        data-testid="money-card-jobs">
+        {{ $t('account.money.card.jobs') }}
+        <ChevronRightIcon class="w-4 h-4" />
+      </NuxtLink>
+    </div>
   </section>
 </template>
 
@@ -127,9 +139,15 @@ import {
   formatSignedPct,
   formatYearMonth
 } from '~/helpers/moneyAndPlaceView';
+import { buildConsumerJobsRoute } from '~/helpers/utility';
 
 const { t, locale } = useI18n();
 const { moneyAndPlace: data, loadMoneyAndPlace } = useMoneyAndPlace();
+// the dashboard has loaded the profile; the link needs a saved job title and work region
+const { profile } = useConsumerAccount();
+const jobsRoute = computed(() =>
+  profile.value ? buildConsumerJobsRoute({ ...profile.value, country: 'uk' }) : null
+);
 const failed = ref(false);
 
 const load = async (): Promise<void> => {

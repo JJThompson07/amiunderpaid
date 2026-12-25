@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildConsumerJobsRoute,
   buildConsumerSalaryRoute,
   formatPounds,
   formatShortDate,
@@ -73,8 +74,7 @@ describe('utility', () => {
         path: '/salary/programmers-and-software-development-professionals/uk/leeds',
         query: {
           q: 'Programmers and software development professionals',
-          gov_id: '2134',
-          compare: '58000'
+          gov_id: '2134'
         }
       });
     });
@@ -91,11 +91,14 @@ describe('utility', () => {
       );
     });
 
-    it('drops gov_id and compare when there is no SOC code or salary', () => {
-      expect(buildConsumerSalaryRoute({ ...profile, socCode: null, salary: null })?.query).toEqual({
+    it('drops gov_id without a SOC code', () => {
+      expect(buildConsumerSalaryRoute({ ...profile, socCode: null })?.query).toEqual({
         q: 'Programmers and software development professionals'
       });
-      expect(buildConsumerSalaryRoute({ ...profile, salary: 0 })?.query.compare).toBeUndefined();
+    });
+
+    it('never puts the saved salary in the link', () => {
+      expect(buildConsumerSalaryRoute(profile)?.query).not.toHaveProperty('compare');
     });
 
     it('uses the typed title, not the matched role, for the page and the search', () => {
@@ -103,7 +106,7 @@ describe('utility', () => {
         buildConsumerSalaryRoute({ ...profile, jobTitle: 'Senior Platform Engineer' })
       ).toEqual({
         path: '/salary/senior-platform-engineer/uk/leeds',
-        query: { q: 'Senior Platform Engineer', gov_id: '2134', compare: '58000' }
+        query: { q: 'Senior Platform Engineer', gov_id: '2134' }
       });
     });
 
@@ -113,8 +116,7 @@ describe('utility', () => {
           path: '/salary/programmers-and-software-development-professionals/uk/leeds',
           query: {
             q: 'Programmers and software development professionals',
-            gov_id: '2134',
-            compare: '58000'
+            gov_id: '2134'
           }
         });
       }
@@ -132,10 +134,56 @@ describe('utility', () => {
           jobTitle: '   ',
           socCode: '2134',
           location: 'Leeds',
-          salary: 58000,
           country: 'UK'
         })
       ).toBeNull();
+    });
+  });
+
+  describe('buildConsumerJobsRoute', () => {
+    const profile = {
+      jobTitle: 'Senior Platform Engineer',
+      matchedRole: 'Programmers and software development professionals',
+      location: 'London',
+      country: 'UK'
+    };
+
+    it('searches the typed title in the region where they work', () => {
+      expect(buildConsumerJobsRoute(profile)).toBe('/jobs/senior-platform-engineer/uk/london');
+    });
+
+    it('slugs every region name an account can save', () => {
+      expect(buildConsumerJobsRoute({ ...profile, location: 'East of England' })).toBe(
+        '/jobs/senior-platform-engineer/uk/east-of-england'
+      );
+      expect(buildConsumerJobsRoute({ ...profile, location: 'Yorkshire and The Humber' })).toBe(
+        '/jobs/senior-platform-engineer/uk/yorkshire-and-the-humber'
+      );
+      expect(buildConsumerJobsRoute({ ...profile, location: 'Northern Ireland' })).toBe(
+        '/jobs/senior-platform-engineer/uk/northern-ireland'
+      );
+      expect(buildConsumerJobsRoute({ ...profile, location: 'Scotland' })).toBe(
+        '/jobs/senior-platform-engineer/uk/scotland'
+      );
+      expect(buildConsumerJobsRoute({ ...profile, location: 'Wales' })).toBe(
+        '/jobs/senior-platform-engineer/uk/wales'
+      );
+    });
+
+    it('falls back to the matched role, and leaves the region out without one', () => {
+      expect(buildConsumerJobsRoute({ ...profile, jobTitle: '!?' })).toBe(
+        '/jobs/programmers-and-software-development-professionals/uk/london'
+      );
+      expect(buildConsumerJobsRoute({ ...profile, location: null })).toBe(
+        '/jobs/senior-platform-engineer/uk'
+      );
+      expect(buildConsumerJobsRoute({ ...profile, location: '  ' })).toBe(
+        '/jobs/senior-platform-engineer/uk'
+      );
+    });
+
+    it('returns null with neither a usable title nor a matched role', () => {
+      expect(buildConsumerJobsRoute({ ...profile, jobTitle: null, matchedRole: null })).toBeNull();
     });
   });
 });
