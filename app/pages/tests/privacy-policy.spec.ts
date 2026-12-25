@@ -62,6 +62,10 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
       'privacy-policy.consumers.body.10'
     );
+    // their use on salary pages and job adverts, never sent to job sites (jobs-and-salary-pages)
+    expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
+      'privacy-policy.consumers.body.11'
+    );
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts'
     );

@@ -14,7 +14,7 @@ These settle how the feature fits the live site. They override anything below th
 4. **The result page is cached.** `/salary/**` pages are ISR-cached and blind to the host, the query string and who is signed in (CODE_STANDARDS §2). The "Now what?" call to action renders the same for everyone in the server HTML; anything that depends on being signed in renders only after hydration, inside `<ClientOnly>`.
 5. **This spec supersedes the earlier negotiation doc.** Phase 7 below is the source of truth for Make Your Case. The earlier doc's pricing (pay-as-you-go or subscription) and API data flow are replaced by the credits system and decision 1.
 6. **AI depth.** Every AI step offers a choice of depth (a cheaper or a stronger model). See AI depth under Core engine.
-7. **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, ESCO skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (1a adds the rule to `shared/utils/hostRouting.ts`, which today redirects only `/explorer` on that host), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
+7. _Superseded 25 Dec 2026 (Josh): accounts are for UK and US users; see Phase 10. Phases 1 to 9 are built UK first, as written below._ **UK only at launch.** Everything here is UK: ONS benchmarks, UK SOC codes, ESCO skills, prices in £. amiunderpaid.com redirects `/account/*` to the .co.uk site at the edge (1a adds the rule to `shared/utils/hostRouting.ts`, which today redirects only `/explorer` on that host), and US result pages (`/salary/<title>/usa`) don't show the "Now what?" sign-up call to action yet: decide it from the route's `country` param, never the host (the page is cached, decision 4). The consumer profile stores a `country` field (`uk`) from day one, so US support (BLS data, US SOC mapping, $ prices) can come as a later OpenSpec change without migrating profiles.
 
 ## Build order
 
@@ -42,12 +42,15 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
   1.  9a: Where you work and live as regions (saved towns moved to their region), saved take-home settings (student loan, pension), and "How far your pay goes": dashboard card and page with take-home, rent share, house price vs pay and pay vs prices, each set against typical pay for your job and a yardstick
   2.  9b: Job adverts compared with your situation when signed in (pay rise, take-home difference, typical pay there, what a move would mean), "Jobs for you", and salary pages using your saved salary
   3.  9c: Where your job goes furthest: regions ranked by what typical pay for your job leaves after rent
+- **Phase 10: US accounts** (see Phase 10)
+  _Added 25 Dec 2026 (Josh): the whole account side (profile, CV score, dashboard, credits, money and place, and the My Next Move tools) is for UK and US users. Built after Phase 9 and before Phase 6, so Phases 6 to 8 are built for both countries from the start. Split into sub-phases when it's planned._
 - **Phase 6: Define Your Path**
   1.  6a: Career graph: SOC roles linked by shared skills (needs 2c)
-  2.  6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
-  3.  6c: Interactive web visual
-  4.  6d: Save and compare paths
-  5.  6e: Affiliate course slots. _Blocked by: first affiliate partners_
+  1.  6a+: Other roles for you (free): roles whose skills overlap yours, each with ordinary Reed job results (see Idea: other roles for you). _Added 25 Dec 2026 (Josh): built straight after 6a, reusing its skill links._
+  1.  6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
+  1.  6c: Interactive web visual
+  1.  6d: Save and compare paths
+  1.  6e: Affiliate course slots. _Blocked by: first affiliate partners_
 - **Phase 7: Make Your Case**
   1.  7a: Questionnaire
   2.  7b: Figures engine: target, range, walk-away, tone opening point
@@ -645,7 +648,7 @@ Built after Phase 5 and before Phase 6 (Josh, 24 Dec 2026; why: see the note in 
 
 ### Phase 9 decisions (Josh, 24 Dec 2026)
 
-Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and place"), 6 screens, checked on desktop and phone.
+Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and place"), 6 screens, checked on desktop and phone. Screens 4 and 5 (9b) updated for the 25 Dec decisions and approved by Josh on 25 Dec 2026.
 
 - **Two places, both regions.** "Where you work" (used for the pay check, as now) and an optional "Where you live" (used for living costs), with an "I live where I work" tick box. Both are picked from the 12 UK regions and nations: no towns. An existing account's saved town becomes its region automatically (the town already resolves to one, e.g. Reading → South East), so the pay check doesn't change. With no home region, living costs use the work region and say so.
 - **Take-home settings saved on the account.** Optional student loan plan and pension (% and how it's paid) in settings, editable from the card too. Used everywhere: the dashboard, job adverts, salary pages. Left empty, take-home assumes none and says so.
@@ -658,15 +661,20 @@ Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and pl
 - **9b: job adverts and salary pages.**
   - Signed in with a salary, every advert on the public `/jobs` results shows the same figures in the same order, so cards can be compared at a glance (Josh, 24 Dec 2026: different figures on different cards was confusing):
     - **main figure:** the take-home difference a month, in a green band for more money or red for less, with the salary range beside it;
-    - **Pay:** the difference a year, top of the range against your salary (as the % chip does today);
+    - **Pay:** the difference a year, top of the range against your salary (the same sum as the % chip on salary-page job cards);
     - **After rent:** the difference a month left after rent. Under it: "No move: same rent" when the advert is where you live or work, or "If you moved to the North West" when it's neither, counting the rent difference;
-    - **Against typical pay:** the top of the range against typical pay for that job in the advert's region, with the typical figure under it.
-  - A figure we can't work out keeps its row and shows "–" with the reason (e.g. "Remote: can't place it in a region"). An advert with no salary gets no comparison and sorts last.
+    - **Against typical pay:** the top of the range against typical pay in the advert's region for the job that was searched (the same job match the salary page makes, not the user's saved job), with the typical figure under it.
+  - **Remote adverts count as no move** (Josh, 25 Dec 2026): After rent shows "No move: same rent", and Against typical pay uses typical pay where you work.
+  - A figure we can't work out keeps its row and shows "–" with the reason (e.g. "Can't place this advert in a region" for a place name that doesn't resolve). An advert with no salary gets no comparison and sorts last.
   - No extra charts, tags or badges on the cards.
-  - Above the results, a summary: how many adverts pay more than you, the biggest pay rise, and the advert with the most money left after rent. Filters: Pays more, No move, Worth a move. Sort: most money left after rent, biggest pay rise, newest.
-  - A "Jobs for you" link in the account opens a search for your job title in your work or home region.
-  - Public salary pages (`/salary/...`) use your saved salary, take-home settings and home region automatically ("Using your saved salary"). A figure typed there is for that visit only.
-- **9c: "Where your job goes furthest".** A ranked table of regions for your job: typical pay, take-home, average rent and what's left after rent, set against what you have now, with a Jobs link for each region. A region where ONS publishes no figure for the job shows "No figure".
+  - Above the results, a summary: how many adverts pay more than you, the biggest pay rise, and the advert with the most money left after rent. Filters: Pays more, No move (where you live or work, or remote), Worth a move (somewhere else, and leaves more after rent than you have now).
+  - **The Exact matches and Similar jobs groups stay** (Josh, 25 Dec 2026). Each group is sorted and filtered the same way, and the summary counts adverts from both.
+  - **Sort** (Josh, 25 Dec 2026): Relevance stays first and is the default, followed by most money left after rent, biggest pay rise and newest. Newest needs the advert's date, which the listing data drops today (Reed returns one). Signed out, or with no salary saved, the page looks and sorts as it does today.
+  - **"Jobs for you"**, a link in the account, opens a `/jobs` search in the region where you work (Josh, 25 Dec 2026), using the job title you typed (falling back to the matched job's name when none is saved).
+  - Public salary pages (`/salary/...`) use your saved salary, take-home settings and home region automatically ("Using your saved salary"), on **every** salary page, not only your own job's (Josh, 25 Dec 2026: "if we are comparing to the user then it needs to be their salary"). The figure fills everything a typed salary fills today (the score, the market comparisons, living costs, the job cards, the negotiation section). A figure typed there is for that visit only. The saved salary is never written into the address bar, so a copied link never carries it.
+  - **Job cards on salary pages show the same four figures** as `/jobs` cards when signed in with a salary (Josh, 25 Dec 2026), so an advert looks the same everywhere. The summary, filters and new sorts stay on `/jobs`.
+  - **Take-home for an advert** follows the 9a tax rule: Scottish bands when you'd live in Scotland. A no-move advert uses where you live now; a move advert uses the advert's region.
+- **9c: "Where your job goes furthest".** A ranked table of regions for your job: typical pay, take-home, average rent and what's left after rent, set against what you have now, with a Jobs link for each region. A region where ONS publishes no figure for the job shows "No figure". The header row stands out (bold, on the secondary navy `secondary-900`) and stays in view while the table scrolls, so the column is always clear; on a phone the Region column also stays in view when scrolling sideways (Josh, 25 Dec 2026, mock-up screen 6).
 - **Placement:** the card on the dashboard, a new account page for the full picture and the ranking, and Jobs for you linking out to `/jobs`.
 - **One style:** the new page and card use the account's one style. Bold or Light stays a choice for reports and PDFs only, not account pages.
 - **Releases:** three proposals, 9a, then 9b, then 9c, each a small PR to `main` behind the accounts switch, then Phase 6.
@@ -676,9 +684,26 @@ Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and pl
 - The stored CPIH series is only the last 25 months (`CPIH_SERIES_MONTHS` in `server/utils/economicsSync.ts`), so pay vs prices for older salaries needs a longer series. ONS publishes it back to 1988.
 - Rents (PIPR) and house prices (UK HPI) already fall back to region level in `server/utils/economics.ts`. A pre-flight should confirm all 12 regions have both.
 - Adverts carry only a place name (`locationName`), so the region comes from `resolveUkLocation`, and an advert it can't resolve gets no regional lines.
+- Checked for 9b (25 Dec 2026): `/jobs` cards are never given a salary today (`app/pages/jobs/[title]/[country]/[[location]].vue` passes no `user-salary` to `AmICardRole`), so the % chip shows only on salary-page job cards. Region searches already work on `/jobs` (`REED_LOCATION_MAP` maps `south-east` and the other regions). `JobListing` (`shared/utils/market-data.ts`) has no date field; `mapReedJobs` drops the date Reed returns. `/jobs` pages aren't ISR-cached, but salary pages are (`/salary/**` swr), so the saved salary there renders after hydration.
 - Salary pages are ISR-cached and blind to the user and the query, so everything personal renders after hydration (CODE_STANDARDS §2).
 - Reed adverts stay on the website: their comparisons are worked out there and never reach the API (§9.9).
 - The home region, student loan and pension are new personal data: a privacy policy line, cleared on account deletion, and stripped from anything shared.
+
+## Phase 10: US accounts
+
+Decided (Josh, 25 Dec 2026): every part of the account works for UK and US users. This supersedes Platform decision 7. Built after Phase 9 and before Phase 6; to be planned in detail (questions, mock-up, proposals) when it's next.
+
+- **Country comes from location.** The location a user saves decides their country: a UK region means a UK account, a US state means a US account. No separate country choice. The profile's `country` field (stored as `uk` since 1b) follows the location.
+- **Each UK source needs its US match** (to verify when planning, per CODE_STANDARDS §10):
+  - pay: BLS pay by job and area (already on public US salary pages) for the pay check, typical pay and the CV score's job match, with US job codes beside UK SOC;
+  - skills: O*NET (licence CC BY 4.0, checked 18 Dec 2026) beside 2c's ESCO-to-SOC data;
+  - take-home: a US calculation (federal income tax, Social Security and Medicare, state income tax);
+  - money and place (9a to 9c): US rent, house prices and inflation (CPI), with states as the regions;
+  - jobs: US adverts come from Jooble (Reed is UK only); check Jooble's terms for 9b's comparisons and Other roles for you, as was done for Reed.
+- **Credits in $, with Stripe Tax switched on** for US sales tax. Which states we must register in is checked with an accountant before it's turned on.
+- **Privacy policy:** US state privacy laws (such as California's) as well as UK GDPR.
+- **Routing:** amiunderpaid.com stops redirecting `/account/*` to the .co.uk site (`shared/utils/hostRouting.ts`).
+- **Until then:** Phase 9 is built UK first, but new code takes the country as an input rather than hard-coding the UK where it can, so US support slots in.
 
 ## My Next Move: shared rules
 
@@ -695,6 +720,14 @@ For people starting out, or anyone wanting to change direction: "Let us show you
 - Affiliate links to relevant courses
 
 **Done when:** a user spends a credit and gets an interactive path, a PDF and a shareable image.
+
+### Idea: other roles for you (Josh, 25 Dec 2026), built after 6a
+
+A user who says they're interested in other roles sees roles their skills and experience fit, and live adverts for each. **Free:** Reed listings can't be charged for (Reed's terms allow its data only in the website's own job and search results, CODE_STANDARDS §9.9). Only reading adverts a user posts to us directly (8a/8b) is paid.
+
+- **Roles, not adverts, are matched.** Roles are ranked by how much their skills overlap the user's confirmed CV skills (2c's skills data and 6a's skill links, the same overlap score as the experience band's transfer factor), suited to their experience. Each role then runs an ordinary Reed search for its title, shown as normal search results. No new kind of Reed search.
+- **Not in scope without a terms check:** scoring individual Reed adverts against the user's skills. Search results carry only a description snippet, sending Reed adverts to the AI provider costs money on a free feature, and storing anything derived from them may go beyond showing search results.
+- **To settle when it's planned:** where the "interested in other roles" choice lives (profile or dashboard), how many roles are shown (each one is a Reed search from the shared budget in `server/utils/providerQuota.ts`, so a small cap such as 3 to 5, reusing cached searches), whether 9b's four figures appear on its cards (they should, as the same card), and how it leads into Define Your Path (the paid full paths, skill gaps and stepping stones) without giving it away.
 
 ## Phase 7: Make Your Case
 

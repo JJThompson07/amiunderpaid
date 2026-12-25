@@ -64,6 +64,9 @@ export const CONSUMER_IP_LIMITS = {
   payRead: 60,
   // "How far your pay goes" (openspec money-and-place): official figures for the saved profile
   moneyAndPlaceRead: 60,
+  // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
+  // page, again for "Try another figure"
+  jobComparisons: 60,
   // salary history and the "Update your salary" nudge (openspec dashboard-history)
   salaryHistoryRead: 60,
   salaryHistoryWrite: 20,

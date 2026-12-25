@@ -26,6 +26,26 @@
         "pay-cut": "Pay Cut",
         "pay-rise": "Pay Rise"
       }
+    },
+    "compare": {
+      "take-home": "a month take-home",
+      "per-year": "a year",
+      "per-month": "a month",
+      "pay": "Pay",
+      "pay-note": "[JOSH_WORDING: Top of the range vs your {salary}]",
+      "after-rent": "After rent",
+      "after-rent-same": "[JOSH_WORDING: No move: same rent]",
+      "after-rent-move": "[JOSH_WORDING: If you moved to {region}]",
+      "typical": "Against typical pay",
+      "typical-in": "[JOSH_WORDING: Typical: {amount} a year in {region}]",
+      "typical-uk": "[JOSH_WORDING: Typical in the UK: {amount} a year]",
+      "same-typical": "[JOSH_WORDING: Same as typical]",
+      "reason": {
+        "unplaced": "[JOSH_WORDING: Can't place this advert in a region]",
+        "no_rent": "[JOSH_WORDING: No rent figure published for this move]",
+        "no_match": "[JOSH_WORDING: No typical pay match for this search]",
+        "no_figure": "[JOSH_WORDING: No official figure for this job]"
+      }
     }
   },
   "value-prop": {

@@ -18,14 +18,58 @@
         </div>
       </div>
       <AmIChip
-        v-if="userSalary && isSalaryProvided"
+        v-if="!figures && userSalary && isSalaryProvided"
         v-bind="comparisonChipAttributes"
         class="shrink-0"
         >{{ salaryMaxComparison }}%</AmIChip
       >
     </header>
-    <p v-if="description" class="text-xs text-slate-500 line-clamp-3 px-4">{{ description }}</p>
-    <section class="ami-role-range flex flex-col gap-2 py-2 px-4">
+    <!-- signed in (openspec jobs-and-salary-pages): the take-home difference and three figures, as
+         living.html screen 4; no description, chips or chart beside them -->
+    <template v-if="figures">
+      <div
+        class="flex items-end justify-between gap-3 px-4 py-3"
+        :class="BAND_CLASS[figures.band.tone]"
+        data-testid="role-band">
+        <div class="min-w-0">
+          <p
+            class="flex items-center gap-2 text-3xl font-black"
+            :class="TONE_CLASS[figures.band.tone]">
+            <component :is="BAND_ICON[figures.band.tone]" class="w-6 h-6 shrink-0" />{{
+              figures.band.value
+            }}
+          </p>
+          <p class="text-xs font-bold" :class="TONE_CLASS[figures.band.tone]">
+            {{ figures.band.unit }}
+          </p>
+        </div>
+        <p class="text-sm font-black text-right whitespace-nowrap text-slate-700">
+          {{ salaryRange }}
+        </p>
+      </div>
+      <div class="flex-1 px-4 pb-1 mt-1">
+        <div
+          v-for="row in figures.rows"
+          :key="row.key"
+          class="flex items-start justify-between gap-3 py-2.5 border-t border-slate-100"
+          :data-testid="`role-figure-${row.key}`">
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-slate-700">{{ row.label }}</p>
+            <p class="text-xs text-slate-400">{{ row.note }}</p>
+          </div>
+          <p class="text-right whitespace-nowrap">
+            <span class="font-black" :class="TONE_CLASS[row.tone]">{{ row.value }}</span>
+            <span v-if="row.unit" class="ml-1 text-xs font-bold text-slate-400">{{
+              row.unit
+            }}</span>
+          </p>
+        </div>
+      </div>
+    </template>
+    <p v-if="!figures && description" class="text-xs text-slate-500 line-clamp-3 px-4">
+      {{ description }}
+    </p>
+    <section v-if="!figures" class="ami-role-range flex flex-col gap-2 py-2 px-4">
       <div class="flex flex-col gap-1 bg-slate-50 rounded-xl p-3">
         <span class="uppercase text-2xs text-slate-400 font-bold tracking-wide">{{
           $t('card.role.salary')
@@ -97,7 +141,10 @@ import {
   TrendingDown,
   TrendingUp
 } from 'lucide-vue-next';
+import type { PropType } from 'vue';
+import { advertCardFigures, type FigureTone } from '~/helpers/jobComparisonView';
 import { getRawUncappedDiffPercentage } from '~/helpers/utility';
+import type { AdvertComparison } from '~~/shared/utils/jobComparison';
 
 import { sanitizeUrl } from '~~/shared/utils/sanitize';
 
@@ -149,21 +196,38 @@ const props = defineProps({
   url: {
     type: String,
     default: ''
+  },
+  /** The advert compared with the signed-in user; null shows the card as it is signed out. */
+  comparison: {
+    type: Object as PropType<AdvertComparison | null>,
+    default: null
   }
 });
 
+const TONE_CLASS: Record<FigureTone, string> = {
+  positive: 'text-positive-700',
+  negative: 'text-negative-700',
+  neutral: 'text-slate-700',
+  missing: 'text-slate-400'
+};
+const BAND_CLASS: Record<Exclude<FigureTone, 'missing'>, string> = {
+  positive: 'bg-positive-50',
+  negative: 'bg-negative-50',
+  neutral: 'bg-slate-50'
+};
+const BAND_ICON = { positive: TrendingUp, negative: TrendingDown, neutral: Equal };
+
+const { t } = useI18n();
 const { trackViewRole } = useAnalytics();
 
 const companyInitial = computed<string>(
   () => props.company?.trim()?.charAt(0)?.toUpperCase() || '?'
 );
 
-const hasRange = computed<boolean>(() => {
-  return (
-    [props.salaryMin, props.salaryMax].filter((x) => Boolean(x)) &&
-    props.salaryMax !== props.salaryMin
-  );
-});
+// a range needs both ends, and two different ones; a lone figure shows on its own
+const hasRange = computed<boolean>(() =>
+  Boolean(props.salaryMin && props.salaryMax && props.salaryMax !== props.salaryMin)
+);
 
 const isSalaryProvided = computed<boolean>(() => {
   if (props.rawSalary) {
@@ -171,6 +235,10 @@ const isSalaryProvided = computed<boolean>(() => {
   }
   return Boolean(props.salaryMin) || Boolean(props.salaryMax);
 });
+
+const figures = computed(() =>
+  props.comparison && isSalaryProvided.value ? advertCardFigures(props.comparison, t) : null
+);
 
 const salaryMaxComparison = computed<number>(() => {
   if (!props.userSalary || !isSalaryProvided.value) {
@@ -211,7 +279,7 @@ const comparisonChipAttributes = computed(() => {
 
 const salaryRange = computed(() => {
   if (!isSalaryProvided.value) {
-    return useNuxtApp().$i18n.t('card.role.not-provided');
+    return t('card.role.not-provided');
   }
 
   if (props.rawSalary) {

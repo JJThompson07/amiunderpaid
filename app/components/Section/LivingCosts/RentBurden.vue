@@ -28,6 +28,13 @@
           data-testid="living-costs-rent-yours">
           {{ $t('living-costs.rent.yours', { pct: formatShare(userShare) }) }}
         </span>
+        <!-- signed in: their own region's figure alongside (openspec jobs-and-salary-pages) -->
+        <span
+          v-if="typeof homeShare === 'number' && homeName"
+          class="text-xs font-bold text-slate-500"
+          data-testid="living-costs-rent-home">
+          {{ $t('living-costs.rent.home', { pct: formatShare(homeShare), area: homeName }) }}
+        </span>
       </ClientOnly>
     </template>
     <span v-else class="text-sm text-slate-500">{{ $t('living-costs.no-data') }}</span>
@@ -43,6 +50,9 @@ const props = defineProps<{
   economics: EngineEconomics;
   userShare: number | null;
   note: string | null;
+  /** Their own region's figure and its name, signed in, when it isn't this page's region. */
+  homeShare?: number | null;
+  homeName?: string | null;
 }>();
 
 const rent = computed(() => props.economics.rent);

@@ -17,6 +17,11 @@ export type UseJobSearchEngineReturn = {
   contractType: Ref<string>;
   category: Ref<string | undefined>;
   sortMode: Ref<JobSortMode>;
+  /** The listings in the order the search returned them (the signed-in view sorts its own). */
+  exactListings: ComputedRef<JobListing[]>;
+  similarListings: ComputedRef<JobListing[]>;
+  /** The search's SOC code, when the jobs response carried one. */
+  govIdCode: ReturnType<typeof useJobs>['cachedGovIdCode'];
   sortedExactListings: ComputedRef<JobListing[]>;
   sortedSimilarListings: ComputedRef<JobListing[]>;
   hasJobsData: ReturnType<typeof useJobs>['hasJobsData'];
@@ -118,11 +123,13 @@ export const useJobSearchEngine = async (): Promise<UseJobSearchEngineReturn> =>
     { watch: [asyncDataKey], dedupe: 'defer', server: true }
   );
 
+  const exactListings = computed<JobListing[]>(() => jobs.jobsData.value?.results || []);
+  const similarListings = computed<JobListing[]>(() => jobs.similarJobsData.value || []);
   const sortedExactListings = computed<JobListing[]>(() =>
-    sortListings(jobs.jobsData.value?.results || [], sortMode.value)
+    sortListings(exactListings.value, sortMode.value)
   );
   const sortedSimilarListings = computed<JobListing[]>(() =>
-    sortListings(jobs.similarJobsData.value, sortMode.value)
+    sortListings(similarListings.value, sortMode.value)
   );
 
   const jobsCount = computed<number>(
@@ -144,6 +151,9 @@ export const useJobSearchEngine = async (): Promise<UseJobSearchEngineReturn> =>
     contractType,
     category,
     sortMode,
+    exactListings,
+    similarListings,
+    govIdCode: jobs.cachedGovIdCode,
     sortedExactListings,
     sortedSimilarListings,
     hasJobsData: jobs.hasJobsData,

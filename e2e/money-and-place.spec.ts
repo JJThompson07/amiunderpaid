@@ -99,13 +99,19 @@ for (const viewport of [
       await expect(page.getByTestId('living-house-lenders')).toContainText('£428,000');
       await expect(page.getByTestId('living-sources')).toContainText('ONS CPIH');
 
-      // later phases' links and the report style switch are not here
+      // 9b's Jobs for you is here (openspec jobs-and-salary-pages); 9c's link and the report
+      // style switch are not
       const hrefs = await page
         .getByTestId('account-page-shell')
         .getByRole('link')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
       for (const href of hrefs) {
-        expect(['/account', '/account/settings#profile', '/account/progress']).toContain(href);
+        expect([
+          '/account',
+          '/account/settings#profile',
+          '/account/progress',
+          '/jobs/senior-finance-analyst/uk/south-east'
+        ]).toContain(href);
       }
       await expect(page.getByRole('button', { name: /^(Bold|Light)$/ })).toHaveCount(0);
       await noSideScroll(page);

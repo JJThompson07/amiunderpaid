@@ -25,18 +25,48 @@ export const STUDENT_LOAN_OPTIONS = [
 ] as const;
 export type StudentLoanOption = (typeof STUDENT_LOAN_OPTIONS)[number];
 
+/** The signed-in user's saved take-home settings (openspec jobs-and-salary-pages). */
+export type SavedTakeHomeSettings = {
+  studentLoan: StudentLoanPlan | null;
+  pensionPct: number | null;
+  pensionMethod: PensionMethod | null;
+  /** Where they live, when it isn't the page's region: their figures go alongside the page's. */
+  home?: SavedHome | null;
+};
+
+export type SavedHome = {
+  name: string;
+  taxRegion: TaxRegion;
+  rentAverage: number | null;
+  housePriceAverage: number | null;
+};
+
+type Settings = {
+  studentLoan: StudentLoanOption;
+  pensionPct: number;
+  pensionMethod: PensionMethod;
+};
+
 export type UseLivingCostsReturn = {
   taxRegion: ComputedRef<TaxRegion>;
-  studentLoan: Ref<StudentLoanOption>;
+  studentLoan: WritableComputedRef<StudentLoanOption>;
   /** Employee pension as a % of salary; anything set is clamped to 0–100. */
   pensionPct: WritableComputedRef<number>;
-  pensionMethod: Ref<PensionMethod>;
+  pensionMethod: WritableComputedRef<PensionMethod>;
+  /** True while the saved settings are in use: changes then last for the visit only. */
+  usingSaved: ComputedRef<boolean>;
   /** Null without a salary. */
   userTakeHome: ComputedRef<TakeHome | null>;
   /** Area average monthly rent ÷ the visitor's monthly take-home. */
   userRentShare: ComputedRef<number | null>;
   /** Area average house price ÷ the visitor's salary. */
   userHousePriceToEarnings: ComputedRef<number | null>;
+  /** Where they live, signed in, when it isn't the page's region; null otherwise. */
+  homeName: ComputedRef<string | null>;
+  /** Their own region's rent ÷ their take-home there. */
+  homeRentShare: ComputedRef<number | null>;
+  /** Their own region's house price ÷ their salary. */
+  homeHousePriceToEarnings: ComputedRef<number | null>;
 };
 
 const isOption = (value: unknown): value is StudentLoanOption =>
@@ -135,26 +165,59 @@ const round = (value: number, places: number): number => {
 
 export const useLivingCosts = (
   economics: Ref<EngineEconomics | null | undefined>,
-  userSalary: Ref<number>
+  userSalary: Ref<number>,
+  saved?: Ref<SavedTakeHomeSettings | null | undefined>
 ): UseLivingCostsReturn => {
-  const studentLoan = ref<StudentLoanOption>(loadStudentLoan());
-  watch(studentLoan, (value) => save(STUDENT_LOAN_STORAGE_KEY, value));
-
+  // a guest's choices, remembered in this browser
+  const storedStudentLoan = ref<StudentLoanOption>(loadStudentLoan());
+  watch(storedStudentLoan, (value) => save(STUDENT_LOAN_STORAGE_KEY, value));
   const storedPensionPct = ref(loadPensionPct());
-  const pensionPct = computed<number>({
-    get: () => storedPensionPct.value,
-    set: (value) => {
-      storedPensionPct.value = clampPensionPct(value);
-    }
-  });
   watch(storedPensionPct, (value) => save(PENSION_PCT_STORAGE_KEY, String(value)));
+  const storedPensionMethod = ref<PensionMethod>(loadPensionMethod());
+  watch(storedPensionMethod, (value) => save(PENSION_METHOD_STORAGE_KEY, value));
 
-  const pensionMethod = ref<PensionMethod>(loadPensionMethod());
-  watch(pensionMethod, (value) => save(PENSION_METHOD_STORAGE_KEY, value));
+  // Signed in, the saved settings take over for the visit (a change on the page lasts the visit
+  // too): the guest's remembered choices are neither used nor overwritten
+  const visit = ref<Settings | null>(null);
+  if (saved) {
+    watch(
+      saved,
+      (value) => {
+        visit.value = value
+          ? {
+              studentLoan: value.studentLoan ?? 'none',
+              pensionPct: clampPensionPct(value.pensionPct ?? 0),
+              pensionMethod: value.pensionMethod ?? 'salary_sacrifice'
+            }
+          : null;
+      },
+      { immediate: true }
+    );
+  }
+  const usingSaved = computed(() => visit.value !== null);
+
+  const setting = <K extends keyof Settings>(
+    key: K,
+    stored: Ref<Settings[K]>,
+    clean: (value: Settings[K]) => Settings[K] = (value) => value
+  ): WritableComputedRef<Settings[K]> =>
+    computed<Settings[K]>({
+      get: () => (visit.value ? visit.value[key] : stored.value),
+      set: (value) => {
+        if (visit.value) {
+          visit.value = { ...visit.value, [key]: clean(value) };
+        } else {
+          stored.value = clean(value);
+        }
+      }
+    });
+  const studentLoan = setting('studentLoan', storedStudentLoan);
+  const pensionPct = setting('pensionPct', storedPensionPct, (value) => clampPensionPct(value));
+  const pensionMethod = setting('pensionMethod', storedPensionMethod);
 
   const taxRegion = computed<TaxRegion>(() => economics.value?.taxRegion ?? 'rUK');
 
-  const userTakeHome = computed<TakeHome | null>(() => {
+  const takeHomeIn = (region: TaxRegion): TakeHome | null => {
     const gross = userSalary.value;
     if (!Number.isFinite(gross) || gross <= 0) {
       return null;
@@ -162,12 +225,13 @@ export const useLivingCosts = (
     const plans: StudentLoanPlan[] = studentLoan.value === 'none' ? [] : [studentLoan.value];
     return calculateTakeHome({
       gross,
-      taxRegion: taxRegion.value,
+      taxRegion: region,
       studentLoans: plans,
-      pensionPct: storedPensionPct.value,
+      pensionPct: pensionPct.value,
       pensionMethod: pensionMethod.value
     });
-  });
+  };
+  const userTakeHome = computed<TakeHome | null>(() => takeHomeIn(taxRegion.value));
 
   const userRentShare = computed<number | null>(() => {
     const rent = economics.value?.rent;
@@ -181,11 +245,27 @@ export const useLivingCosts = (
     return price && Number.isFinite(salary) && salary > 0 ? round(price.average / salary, 2) : null;
   });
 
+  const home = computed(() => saved?.value?.home ?? null);
+  const homeRentShare = computed<number | null>(() => {
+    const rent = home.value?.rentAverage;
+    const monthly = home.value ? takeHomeIn(home.value.taxRegion)?.netMonthly : null;
+    return rent && monthly && monthly > 0 ? round(rent / monthly, 3) : null;
+  });
+  const homeHousePriceToEarnings = computed<number | null>(() => {
+    const price = home.value?.housePriceAverage;
+    const salary = userSalary.value;
+    return price && Number.isFinite(salary) && salary > 0 ? round(price / salary, 2) : null;
+  });
+
   return {
+    homeName: computed(() => home.value?.name ?? null),
+    homeRentShare,
+    homeHousePriceToEarnings,
     taxRegion,
     studentLoan,
     pensionPct,
     pensionMethod,
+    usingSaved,
     userTakeHome,
     userRentShare,
     userHousePriceToEarnings

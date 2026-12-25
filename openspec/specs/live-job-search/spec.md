@@ -74,20 +74,34 @@ The job search results page SHALL partition live job results into two distinct, 
 
 ### Requirement: Multi-Criteria Salary and Relevance Sorting
 
-The job search page SHALL provide sorting controls that allow users to reorder job listings by:
+The job search page SHALL provide sorting controls that allow users to reorder job listings. When signed out or signed in without a saved salary (`hasSalary === false`), or on US job searches (`/jobs/.../usa/...`), the sort options MUST remain unchanged:
 
 - **Most Relevant** (Default order based on search relevance).
 - **Highest Salary** (Descending order based on `salary_max || salary_min`).
 - **Lowest Salary** (Ascending order based on `salary_min || salary_max`).
 
-The selected sort order SHALL apply to both the Exact Matches list and Similar Roles list simultaneously, while maintaining the separation between the two sections.
+When `consumerAccountsEnabled` is `true`, the route country is UK (`uk`), and the visitor is signed in with a saved salary, the sort options MUST replace the guest salary sorts with:
+
+- **Relevance** (First, default).
+- **Most money left after rent** (Descending order based on computed `afterRentDiffMonthly`, placing unresolved-place items after resolved priced items).
+- **Biggest pay rise** (Descending order based on computed annual `payDiffAnnual`).
+- **Newest** (Descending order based on `posted_at`, placing undated legacy cached items after dated items in relative relevance order).
+
+Under every signed-in comparison sort, adverts with no salary (`salaryMax` and `salaryMin` absent or non-positive) MUST sort last, and the selected sort order SHALL apply to both the Exact Matches list and Similar Roles list simultaneously while preserving the separation between the two sections.
 
 #### Scenario: User sorts by Highest Salary
 
-- **WHEN** the user selects the "Highest Salary" sort option
+- **WHEN** a signed-out visitor (or signed-in user without a saved salary) selects the "Highest Salary" sort option
 - **THEN** listings in the "Exact Matches" section SHALL be reordered with the highest maximum salary first
 - **AND** listings in the "Similar Roles" section SHALL independently be reordered with the highest maximum salary first
 - **AND** the "Exact Matches" section SHALL remain positioned above the "Similar Roles" section.
+
+#### Scenario: Signed-in UK user with a saved salary sees 9b sort options with salary-less adverts last
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK user with a saved salary views `/jobs/software-engineer/uk/london` and selects `Most money left after rent`, `Biggest pay rise`, or `Newest`
+- **THEN** both `Exact matches` and `Similar jobs` reorder independently according to the chosen metric
+- **AND** adverts without a salary always appear last in both sections
+- **AND** no salary, region, or comparison value is written to the URL or analytics payload (only the sort option key when analytics consent is granted).
 
 ### Requirement: Structured Metadata and SEO Optimization
 
@@ -124,3 +138,38 @@ The jobs results page SHALL take its industry only from the industry the user se
 
 - **WHEN** a jobs search is executed with no `category`
 - **THEN** the page's industry is `null`, regardless of what category labels the returned listings carry.
+
+### Requirement: Advert date extraction (`posted_at`) and legacy cache compatibility
+
+`JobListing` SHALL include an optional `posted_at?: string` field populated from Reed (`date` formatted `DD/MM/YYYY` converted to ISO `YYYY-MM-DD`) and Jooble (`updated` normalised to ISO timestamp). Pre-existing `market_jobs_cache` documents in Firestore that omit `posted_at` MUST remain servable without triggering cache invalidation or extra Reed/Jooble API calls.
+
+#### Scenario: Legacy cached listings sort cleanly under Newest without extra provider calls
+
+- **WHEN** `market_jobs_cache` serves legacy listings lacking `posted_at` alongside dated listings
+- **THEN** no extra call is made to Reed or Jooble
+- **AND** selecting `Newest` orders dated priced listings descending by `posted_at`, places undated priced listings next in relative relevance order, and places salary-less listings last.
+
+### Requirement: Signed-in UK `/jobs` advert comparisons, summary bar, and filter pills
+
+When `consumerAccountsEnabled` is `true`, the route country is UK (`uk`), and the visitor is signed in with a saved salary, `/jobs/[title]/uk/[[location]]` SHALL compute per-advert comparisons strictly post-hydration via `POST /api/account/job-comparisons` (using `requireSiteRequest`, `requireConsumer`, `limitConsumerByIp`, `Cache-Control: private, no-store`, zero Reed/Jooble API calls, zero stored listings or comparisons, and country input `'UK'`), returning:
+
+- `"Compared with you"` summary above `Exact matches` and `Similar jobs` counting both tiers combined: count of adverts paying more than the user, biggest pay rise, and most money left after rent;
+- filter pills (`All` default, `Pays more`, `No move` matching adverts in the user's work or living region or Remote, and `Worth a move` matching non-home/work regions with positive `afterRentDiffMonthly`) applied to both tiers;
+- `Against typical pay` resolved against the **searched** job's SOC (via `resolveRole` on the server, never the user's saved job) in the advert's region (or the user's work region for Remote adverts);
+- Scottish tax bands applied whenever the user would live in Scotland (current living region for no-move/remote adverts; advert region for move adverts);
+- `"–"` with an explicit `[JOSH_WORDING]` reason when `After rent` or `Against typical pay` cannot be resolved (unresolved advert location, missing SOC match, or no UK-wide figure either). Northern Ireland adverts, and regions where ASHE has no cell for the job, use the UK-wide typical pay labelled "Typical in the UK", as 9a does;
+- an advert whose place resolves is classed by that place even when it also says remote or hybrid; only an advert with no resolvable place and a remote keyword is classed as remote;
+- adverts with no salary after all priced adverts under every signed-in sort, including `Relevance` and `Newest`.
+
+Signed-out visitors, signed-in users without a saved salary, and US `/jobs/.../usa/...` routes MUST render identically to today with no `"Compared with you"` summary or filter pills.
+
+#### Scenario: Signed-in UK user sees summary, filters, remote no-move, and move-to-Scotland tax calculation
+
+- **WHEN** a signed-in UK user working in Manchester (`rUK`) with saved salary `£48,000` searches `/jobs/software-engineer/uk` with results in Exact matches and Similar jobs covering Manchester, Edinburgh (`Scotland`), a Remote advert, and a Northern Ireland advert
+- **THEN** `"Compared with you"` summarises pays-more count, biggest pay rise, and most money left after rent across both tiers combined
+- **AND** the Edinburgh move advert uses Scottish income tax bands, Manchester and Remote render `"No move: same rent"` (with Remote typical pay using Manchester), and Northern Ireland computes `After rent` and compares `Against typical pay` with the UK-wide figure, labelled "Typical in the UK".
+
+#### Scenario: US routes and disabled accounts stay unchanged
+
+- **WHEN** a signed-in UK user visits `/jobs/software-engineer/usa` OR `consumerAccountsEnabled` is `false`
+- **THEN** `/jobs` renders no `"Compared with you"` summary, no filter pills, and no advert comparison call (`POST /api/account/job-comparisons` returns `supported: false` for non-UK inputs if called directly).

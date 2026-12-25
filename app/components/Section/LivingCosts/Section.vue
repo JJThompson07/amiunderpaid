@@ -18,10 +18,14 @@
       <SectionLivingCostsRentBurden
         :economics="economics"
         :user-share="userRentShare"
+        :home-share="homeRentShare"
+        :home-name="homeName"
         :note="payNote" />
       <SectionLivingCostsHousePrice
         :economics="economics"
         :user-ratio="userHousePriceToEarnings"
+        :home-ratio="homeHousePriceToEarnings"
+        :home-name="homeName"
         :note="payNote" />
       <SectionLivingCostsInflation :economics="economics" />
     </div>
@@ -31,15 +35,42 @@
 <script setup lang="ts">
 import type { EngineEconomics } from '~~/server/utils/engine/economics';
 import type { RegionalBasis } from '~~/server/utils/engine/types';
+import { type MoneyAndPlaceReady, taxRegionForGss } from '~~/shared/utils/moneyAndPlace';
+import type { SavedTakeHomeSettings } from '~/composables/useLivingCosts';
 
 const props = defineProps<{
   economics: EngineEconomics;
   /** The page's location as displayed, e.g. "Manchester". */
   location: string;
   userSalary: number;
+  /** Signed in, after hydration: their saved settings and own region (openspec jobs-and-salary-pages). */
+  savedProfile?: MoneyAndPlaceReady | null;
 }>();
 
 const { t } = useI18n();
+
+// their own region goes alongside only when it isn't this page's
+const saved = computed<SavedTakeHomeSettings | null>(() => {
+  const profile = props.savedProfile;
+  if (!profile) {
+    return null;
+  }
+  const living = profile.place.living;
+  return {
+    studentLoan: profile.takeHome.studentLoan,
+    pensionPct: profile.takeHome.pensionPct,
+    pensionMethod: profile.takeHome.pensionMethod,
+    home:
+      living.gss === props.economics.regionGss
+        ? null
+        : {
+            name: living.name,
+            taxRegion: taxRegionForGss(living.gss),
+            rentAverage: profile.rent?.average ?? null,
+            housePriceAverage: profile.housePrice?.average ?? null
+          }
+  };
+});
 
 const {
   studentLoan,
@@ -47,8 +78,11 @@ const {
   pensionMethod,
   userTakeHome,
   userRentShare,
-  userHousePriceToEarnings
-} = useLivingCosts(toRef(props, 'economics'), toRef(props, 'userSalary'));
+  userHousePriceToEarnings,
+  homeName,
+  homeRentShare,
+  homeHousePriceToEarnings
+} = useLivingCosts(toRef(props, 'economics'), toRef(props, 'userSalary'), saved);
 
 // The same note the pay card shows for an estimated regional figure (design: estimated inputs
 // are disclosed); a national figure says so too, since the ratios then aren't area-specific

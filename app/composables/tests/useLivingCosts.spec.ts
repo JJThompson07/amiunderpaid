@@ -12,6 +12,7 @@ import {
   formatShare,
   PENSION_METHOD_STORAGE_KEY,
   PENSION_PCT_STORAGE_KEY,
+  type SavedTakeHomeSettings,
   STUDENT_LOAN_STORAGE_KEY,
   useLivingCosts
 } from '../useLivingCosts';
@@ -52,11 +53,12 @@ const economicsFor = (overrides: Partial<EngineEconomics> = {}): EngineEconomics
 let scopes: EffectScope[] = [];
 const mount = (
   economics: Ref<EngineEconomics | null>,
-  salary: Ref<number>
+  salary: Ref<number>,
+  saved?: Ref<SavedTakeHomeSettings | null>
 ): ReturnType<typeof useLivingCosts> => {
   const scope = effectScope();
   scopes.push(scope);
-  return scope.run(() => useLivingCosts(economics, salary))!;
+  return scope.run(() => useLivingCosts(economics, salary, saved))!;
 };
 
 describe('useLivingCosts', () => {
@@ -229,6 +231,106 @@ describe('useLivingCosts', () => {
       expect(clampPensionPct(undefined)).toBe(0);
       expect(clampPensionPct('5abc')).toBe(0);
       expect(clampPensionPct('  ')).toBe(0);
+    });
+  });
+
+  describe('saved settings (signed in)', () => {
+    it('use the saved settings over the remembered ones, without overwriting them', async () => {
+      store.set(STUDENT_LOAN_STORAGE_KEY, 'plan1');
+      store.set(PENSION_PCT_STORAGE_KEY, '3');
+      const saved = ref<SavedTakeHomeSettings | null>({
+        studentLoan: 'plan2',
+        pensionPct: 5,
+        pensionMethod: 'relief_at_source'
+      });
+      const costs = mount(ref(economicsFor()), ref(52000), saved);
+
+      expect(costs.usingSaved.value).toBe(true);
+      expect(costs.studentLoan.value).toBe('plan2');
+      expect(costs.pensionPct.value).toBe(5);
+      expect(costs.pensionMethod.value).toBe('relief_at_source');
+      expect(costs.userTakeHome.value).toEqual(
+        calculateTakeHome({
+          gross: 52000,
+          taxRegion: 'rUK',
+          studentLoans: ['plan2'],
+          pensionPct: 5,
+          pensionMethod: 'relief_at_source'
+        })
+      );
+
+      // a change on the page lasts the visit only
+      costs.studentLoan.value = 'none';
+      costs.pensionPct.value = 150;
+      await nextTick();
+      expect(costs.studentLoan.value).toBe('none');
+      expect(costs.pensionPct.value).toBe(100);
+      expect(store.get(STUDENT_LOAN_STORAGE_KEY)).toBe('plan1');
+      expect(store.get(PENSION_PCT_STORAGE_KEY)).toBe('3');
+      expect(storage.setItem).not.toHaveBeenCalled();
+    });
+
+    it("work out their own region's figures beside the page's", () => {
+      const saved = ref<SavedTakeHomeSettings | null>({
+        studentLoan: null,
+        pensionPct: null,
+        pensionMethod: null,
+        home: {
+          name: 'Scotland',
+          taxRegion: 'scotland',
+          rentAverage: 1000,
+          housePriceAverage: 208000
+        }
+      });
+      const costs = mount(ref(economicsFor()), ref(52000), saved);
+      const scottish = calculateTakeHome({ gross: 52000, taxRegion: 'scotland', studentLoans: [] });
+      expect(costs.homeName.value).toBe('Scotland');
+      expect(costs.homeRentShare.value).toBe(
+        Math.round((1000 / scottish.netMonthly) * 1000) / 1000
+      );
+      expect(costs.homeHousePriceToEarnings.value).toBe(4);
+    });
+
+    it('have no home figures without a salary, a home or its prices', () => {
+      const saved = ref<SavedTakeHomeSettings | null>({
+        studentLoan: null,
+        pensionPct: null,
+        pensionMethod: null,
+        home: { name: 'Wales', taxRegion: 'rUK', rentAverage: null, housePriceAverage: null }
+      });
+      const costs = mount(ref(economicsFor()), ref(52000), saved);
+      expect(costs.homeRentShare.value).toBeNull();
+      expect(costs.homeHousePriceToEarnings.value).toBeNull();
+      const noSalary = mount(ref(economicsFor()), ref(0), saved);
+      expect(noSalary.homeRentShare.value).toBeNull();
+      const guest = mount(ref(economicsFor()), ref(52000));
+      expect(guest.homeName.value).toBeNull();
+      expect(guest.homeRentShare.value).toBeNull();
+    });
+
+    it('fill gaps with no loan, no pension and salary sacrifice', () => {
+      const saved = ref<SavedTakeHomeSettings | null>({
+        studentLoan: null,
+        pensionPct: null,
+        pensionMethod: null
+      });
+      const costs = mount(ref(economicsFor()), ref(52000), saved);
+      expect(costs.studentLoan.value).toBe('none');
+      expect(costs.pensionPct.value).toBe(0);
+      expect(costs.pensionMethod.value).toBe('salary_sacrifice');
+    });
+
+    it('go back to the remembered choices when signed out', async () => {
+      store.set(STUDENT_LOAN_STORAGE_KEY, 'plan1');
+      const saved = ref<SavedTakeHomeSettings | null>(null);
+      const costs = mount(ref(economicsFor()), ref(52000), saved);
+      expect(costs.usingSaved.value).toBe(false);
+      saved.value = { studentLoan: 'plan4', pensionPct: 0, pensionMethod: null };
+      await nextTick();
+      expect(costs.studentLoan.value).toBe('plan4');
+      saved.value = null;
+      await nextTick();
+      expect(costs.studentLoan.value).toBe('plan1');
     });
   });
 

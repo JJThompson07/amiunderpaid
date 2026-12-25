@@ -532,12 +532,12 @@ test('account home links "Check your pay in full" to the profile\'s own result',
   await expect(whatNext.getByTestId('what-next-jobs')).toContainText('Coming soon');
   const href = await whatNext.getByTestId('what-next-check-pay').getAttribute('href');
   const url = new URL(href ?? '', 'http://localhost');
-  // the typed title names the page and searches the listings; gov_id decides the pay comparison
+  // the typed title names the page and searches the listings; gov_id decides the pay comparison.
+  // No ?compare: signed in, the salary page reads the saved salary (openspec jobs-and-salary-pages)
   expect(url.pathname).toBe('/salary/senior-platform-engineer/uk/west-midlands');
   expect(Object.fromEntries(url.searchParams)).toEqual({
     q: TYPED_TITLE,
-    gov_id: '2134',
-    compare: '45000'
+    gov_id: '2134'
   });
 });
 

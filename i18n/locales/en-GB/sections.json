@@ -115,6 +115,43 @@
       "popular": {
         "heading": "Popular Job Searches"
       }
+    },
+    "compared": {
+      "heading": "Compared with you",
+      "with": "[JOSH_WORDING: Compared with your {salary} · you work in {work}]",
+      "with-both": "[JOSH_WORDING: Compared with your {salary} · you work in {work} · you live in {living}]",
+      "change": "Change",
+      "pays-more": "Pay more than you",
+      "of-adverts": "[JOSH_WORDING: of {total} adverts]",
+      "biggest-rise": "Biggest pay rise",
+      "after-rent": "Most money left after rent",
+      "show": "Show:",
+      "sort": "Sort",
+      "filters": {
+        "all": "All {count}",
+        "pays_more": "Pays more ({count})",
+        "no_move": "No move ({count})",
+        "worth_move": "Worth a move ({count})"
+      },
+      "sorts": {
+        "relevance": "Relevance",
+        "after_rent": "Most money left after rent",
+        "biggest_rise": "Biggest pay rise",
+        "newest": "Newest"
+      },
+      "empty": "[JOSH_WORDING: No adverts match this filter.]",
+      "show-all": "[JOSH_WORDING: Show all adverts]"
     }
+  },
+  "saved-salary": {
+    "using": "[JOSH_WORDING: Using your saved salary: {salary}]",
+    "trying": "[JOSH_WORDING: Trying {salary} for this visit]",
+    "reset": "[JOSH_WORDING: Use your saved salary ({salary})]",
+    "detail": "[JOSH_WORDING: With your student loan and pension, for take-home.]",
+    "detail-home": "[JOSH_WORDING: With your student loan and pension, for take-home. Living costs below are for {area}, with yours ({home}) alongside.]",
+    "try": "[JOSH_WORDING: Try another figure]",
+    "placeholder": "£",
+    "visit-only": "[JOSH_WORDING: A figure typed here is for this visit only; it doesn't change your profile.]",
+    "invalid": "[JOSH_WORDING: Type a yearly salary, like 45000 or 45k.]"
   }
 }

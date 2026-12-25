@@ -147,9 +147,10 @@
             {{ $t('privacy-policy.consumers.heading') }}
           </h2>
           <!-- 5: saved CVs (openspec saved-cvs); 6: career profile versions (cv-confirm-form);
-               10: places and take-home settings (money-and-place) -->
+               10: places and take-home settings (money-and-place); 11: their use on salary pages
+               and job adverts (jobs-and-salary-pages) -->
           <p
-            v-for="(paragraph, index) in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']"
+            v-for="(paragraph, index) in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']"
             :key="paragraph"
             :class="{ 'mt-2': index > 0 }">
             {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}

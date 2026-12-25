@@ -1,0 +1,44 @@
+<!-- cspell:ignore mockups testid testids amiunderpaid jooble HMAC -->
+
+## MODIFIED Requirements
+
+### Requirement: Consumer accounts, deletion and optional pay-data consent disclosures
+
+While `consumerAccountsEnabled` is on, `/privacy-policy` MUST include consumer disclosures in every locale covering stored profile data (including work region, optional home region and `"I live where I work"` choice, optional student loan plan and pension percentage/payment method, any saved default AI depth, report display style preference, and optional `"Name on your PDFs"`), use of saved salary, home region, student loan plan, and pension settings, read on our server while signed in, for UK salary pages and job-advert comparisons (explicitly stating that saved salary, region, take-home settings, and comparisons are never sent to Reed or Jooble, never written into cached page HTML or URLs, and never added to analytics events), dated salary history entries (amount, date, source such as onboarding/settings/nudge/confirmation/backfill/previous, and current role at the time, plus nudge dismissal state), pay-data consent, account deletion (`homeLocation`, `homeLocationGss`, `liveWhereYouWork`, `studentLoan`, `pensionPct`, `pensionMethod`, `salary_history`, `saved_cvs`, `cv_versions`, `credit_ledger`, `reports`, `public_report_links`, `defaultAiDepth`, `reportStyle`, `pdfName`, and scores), CV stripping (`[Link]`) + Anthropic reading, career profile versions (`cv_versions`, up to 10 versions, Base-depth scoring reads without personal or employer names on both uploaded and manual routes, plus stored scores/answers), the credits system (credit balance, `credit_ledger` entries including welcome credits, bundle purchases with Stripe payment/refund references, spends with what was paid for, depth, saved CV/item, and date, refunds, and goodwill grants, Resend receipt emails, non-refundable deletion of remaining credits with Stripe retaining payment records, and the keyed-HMAC once-per-email record `consumer_email_claims` retained after account deletion without storing the email address), and the report framework:
+
+- stored reports (`reports`, pointing at the career profile version for CV score, and keeping versions when paid tools ship, until the report or account is deleted);
+- optional `"Name on your PDFs"` (printed only on downloaded PDFs, never shown on share images or public links, never sent to the AI, and deleted with the account);
+- public report links (off by default; when turned on, anyone with the link can open it while signed out; displays only headline results—score, area bars, and date—plus display name only if `"Show my name"` is ticked; never shows CV details, tips, job title, pay, or the PDF name; stays active until turned off, the report is deleted, or the account is deleted).
+
+Use `[JOSH_WORDING: ...]` until approved.
+
+#### Scenario: Visitor reads consumer account and deletion disclosures
+
+- **WHEN** a visitor opens `/privacy-policy` with `consumerAccountsEnabled` `true`
+- **THEN** the consumer accounts section explains stored profile data (including default AI depth, report display style, and optional PDF name), dated salary history entries (including pre-existing account backfill, previous salaries, and salary reminder dismissals), optional pay-data consent for future anonymised benchmarks, credit purchases/spends/ledger/receipts, the keyed-HMAC once-per-email record kept after deletion, and account deletion permanently removing profile data, home region, take-home settings, salary history, saved CVs, confirmed career profile versions, saved reports/public links, and remaining credits
+
+#### Scenario: Visitor reads CV upload privacy disclosure while switch is on
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a visitor opens `/privacy-policy`
+- **THEN** Section 7 explains immediate file deletion, personal-details stripping, saving the anonymised CV text, the user-given CV name, any employer names the user chose to hide from the AI, and AI read results (why, kept until deleted or account deleted, and how to delete), and AI reading of that anonymised text via Anthropic (with no model training on API data)
+- **AND** Section 3 names Anthropic as a processor
+
+#### Scenario: Switch off hides the consumer passages
+
+- **WHEN** `consumerAccountsEnabled` is `false` and a visitor opens `/privacy-policy`
+- **THEN** no consumer account, home region, take-home settings, salary history, credits, default AI depth, PDF name, saved reports, public links, once-per-email hash record, saved CV, CV reading, confirmed career profile, or Anthropic processor entry or `[JOSH_WORDING]` placeholder renders
+
+#### Scenario: Visitor reads confirmed career profile privacy disclosure while switch is on
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a visitor opens `/privacy-policy`
+- **THEN** Section 7 explains confirmed/manual career profile versions (`cv_versions`, up to 10 structured versions, never storing CV files), discloses that both uploaded and manual career profiles are sent without personal names or employer names to Anthropic for the Base-depth CV score read, and notes that resulting CV scores and answers are stored per version until deleted
+
+#### Scenario: Visitor reads reports, PDF name, and public link disclosures while switch is on
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a visitor opens `/privacy-policy`
+- **THEN** Section 7 discloses stored reports, the optional `"Name on your PDFs"` setting (PDF-only, never sent to AI), and public links (headline results only, accessible to anyone with the link until turned off or deleted)
+
+#### Scenario: Visitor reads Money and Place disclosures when consumer switch is on
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a visitor opens `/privacy-policy`
+- **THEN** Section 7 discloses the work region, optional home region (`"I live where I work"`), optional student loan plan and pension settings, earlier salary entries, and their use, read on our server while signed in, for UK salary pages and job comparisons (stating saved salary, region, and take-home settings are never shared with Reed or Jooble, cached publicly, or tracked), noting permanent deletion with the account

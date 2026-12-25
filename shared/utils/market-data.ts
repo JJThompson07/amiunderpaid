@@ -47,6 +47,12 @@ export type JobListing = {
   contract_time: string;
   redirect_url: string;
   provider?: MarketDataProvider;
+  /**
+   * When the advert was posted or last updated, as an ISO date (`YYYY-MM-DD`). Drives only the
+   * signed-in Newest sort (openspec jobs-and-salary-pages, design 4); cached listings written before
+   * it existed don't have it.
+   */
+  posted_at?: string;
 };
 
 /** Response shape for the /api/market-data/jobs endpoint. */
