@@ -6,7 +6,7 @@
     class="h-24 bg-white shadow-sm rounded-2xl animate-pulse md:h-16"
     data-testid="saved-salary-loading" />
   <section v-else class="flex flex-col gap-2" data-testid="saved-salary">
-    <div class="p-4 bg-white shadow-sm rounded-2xl md:flex md:items-center md:gap-4">
+    <div class="p-4 bg-white shadow-sm rounded-2xl md:flex md:flex-wrap md:items-center md:gap-4">
       <div class="flex items-start flex-1 min-w-0 gap-3">
         <span class="grid text-white w-9 h-9 shrink-0 rounded-xl place-items-center bg-primary-600">
           <UserIcon class="w-4 h-4" />
@@ -48,7 +48,7 @@
       <p
         v-if="invalid"
         :id="`${inputId}-hint`"
-        class="mt-2 text-xs font-bold text-right text-negative-700"
+        class="mt-2 text-xs font-bold text-right text-negative-700 md:mt-0 md:basis-full"
         role="alert"
         data-testid="saved-salary-invalid">
         {{ $t('sections.saved-salary.invalid') }}
