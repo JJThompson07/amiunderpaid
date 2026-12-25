@@ -299,8 +299,10 @@ const {
 // Signed in (openspec jobs-and-salary-pages): their own region beside the page's, and the job
 // cards compared with them, after hydration only. Everyone else sees the page as before.
 const homeRegion = computed<string | null>(() => {
+  // only when the living-costs section is shown, so the bar never points at figures that aren't there
   const living = savedProfile.value?.place.living;
-  return living && living.gss !== economics.value?.regionGss ? living.name : null;
+  const shown = economics.value && location.value;
+  return shown && living && living.gss !== economics.value?.regionGss ? living.name : null;
 });
 const comparedJobs = useJobComparisons({
   country: () => country.value,
