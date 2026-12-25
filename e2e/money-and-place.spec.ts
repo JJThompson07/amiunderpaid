@@ -165,6 +165,31 @@ test('with the salary history not loaded, the month error still makes sense', as
   await expect(form.getByTestId('living-previous-error')).not.toContainText('before .');
 });
 
+test('prices that fell between the two salaries read as a fall', async ({ page }) => {
+  const earlier = salaryEntry('p1', 88000, '2025-03-01T00:00:00.000Z', 'previous');
+  // CPIH 131.0 in March 2025 down to 130.6 in March 2026: a fall of 0.3%
+  const series = MONEY_FIGURES.cpih.series.map((point) => ({
+    ...point,
+    index: point.month === '2025-03' ? 131 : point.month === '2026-03' ? 130.6 : point.index
+  }));
+  await mockAll(page, {
+    salaryEntries: [NEWEST, earlier],
+    moneyAndPlace: (route) =>
+      route.fulfill({
+        json: computeMoneyAndPlace({
+          ...MONEY_FIGURES,
+          cpih: { series, latest: series[series.length - 1]! },
+          profile: PROFILE,
+          entries: [NEWEST, earlier]
+        })
+      })
+  });
+  await signInTo(page, '/account/living');
+  const detail = page.getByTestId('living-prices-detail');
+  await expect(detail).toContainText('Prices fell 0.3%');
+  await expect(detail).not.toContainText('-0.3');
+});
+
 test('Edit on the take-home card saves a student loan and pension', async ({ page }) => {
   const mocks = await mockAll(page, { salaryEntries: [NEWEST] });
   await signInTo(page, '/account/living');

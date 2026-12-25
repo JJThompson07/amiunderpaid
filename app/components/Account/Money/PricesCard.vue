@@ -13,13 +13,13 @@
       </p>
       <p class="mt-1 text-xs text-slate-500" data-testid="living-prices-detail">
         {{
-          $t(`account.living.prices.${pay.endMonthLag ? 'detail-lag' : 'detail'}`, {
+          $t(`account.living.prices.${detailKey(pay)}`, {
             previous: formatMoney(pay.previous.amount),
             previousMonth: formatYearMonth(pay.previous.month, locale),
             latest: formatMoney(pay.latest.amount),
             latestMonth: formatYearMonth(pay.latest.month, locale),
             nominal: formatSignedPct(pay.nominalChangePct, locale),
-            cpih: formatPctOne(pay.cpihChangePct, locale),
+            cpih: pricesChange(pay.cpihChangePct, locale).pct,
             endMonth: formatYearMonth(pay.cpihEndMonth, locale)
           })
         }}
@@ -138,7 +138,8 @@ import {
   formatPctOne,
   formatSignedPct,
   formatYearMonth,
-  previousMoneyStep
+  previousMoneyStep,
+  pricesChange
 } from '~/helpers/moneyAndPlaceView';
 
 const props = defineProps({
@@ -149,6 +150,10 @@ const props = defineProps({
 
 const { t, locale } = useI18n();
 const { addPreviousSalary, errorMessage } = useSalaryHistory();
+
+// "Prices rose …" or, when they fell between the two salaries, "Prices fell …"
+const detailKey = (pay: { endMonthLag: boolean; cpihChangePct: number }): string =>
+  `${pay.endMonthLag ? 'detail-lag' : 'detail'}${pricesChange(pay.cpihChangePct, locale.value).fell ? '-fell' : ''}`;
 
 const verdictClass = (verdict: InflationVerdict): string =>
   verdict === 'behind'

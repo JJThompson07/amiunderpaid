@@ -50,6 +50,15 @@ export const formatPctOne = (value: number, locale: string): string =>
     displayNumber(value, 1)
   );
 
+/**
+ * How prices moved, for "Prices rose 2.2%" or "Prices fell 0.3%": decided on the figure shown, so
+ * a tiny fall that shows as 0.0% still reads as "rose 0.0%", never "fell 0.0%".
+ */
+export const pricesChange = (value: number, locale: string): { fell: boolean; pct: string } => {
+  const shown = displayNumber(value, 1);
+  return { fell: shown < 0, pct: formatPctOne(Math.abs(shown), locale) };
+};
+
 /** A share of take-home as a whole percentage: `0.4418` → `44`. */
 export const formatShare = (fraction: number): string => String(displayPct(fraction));
 

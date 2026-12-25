@@ -1647,7 +1647,9 @@
       "too-old": "[JOSH_WORDING: Your previous salary is from before {month}, when our price figures start.]",
       "not-published": "[JOSH_WORDING: Prices for those months aren't published yet. Check back next month.]",
       "unavailable": "[JOSH_WORDING: We don't have price figures for those months.]",
-      "history-link": "[JOSH_WORDING: See your salary history]"
+      "history-link": "[JOSH_WORDING: See your salary history]",
+      "detail-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices fell {cpih}% over the same months (CPIH).]",
+      "detail-lag-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices fell {cpih}% up to {endMonth}, the latest CPIH published.]"
     },
     "sources": "Sources: ONS ASHE, ONS Price Index of Private Rents, HM Land Registry UK HPI, ONS CPIH. Averages for the whole region, not your street.",
     "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",

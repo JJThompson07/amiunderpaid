@@ -8,6 +8,7 @@ import {
   formatSignedPct,
   formatYearMonth,
   previousMoneyStep,
+  pricesChange,
   summaryText
 } from '../moneyAndPlaceView';
 
@@ -47,6 +48,14 @@ describe('formatting for display only', () => {
     expect(formatSignedPct(-1.24, 'en-GB')).toBe('-1.2%');
     expect(formatSignedPct(-0.0002, 'en-GB')).toBe('0.0%');
     expect(formatPctOne(3.4000001, 'en-GB')).toBe('3.4');
+  });
+
+  it('says whether prices rose or fell by the figure shown', () => {
+    expect(pricesChange(2.2471910112, 'en-GB')).toEqual({ fell: false, pct: '2.2' });
+    expect(pricesChange(-0.31, 'en-GB')).toEqual({ fell: true, pct: '0.3' });
+    // shows as 0.0%: a rise of nothing, not a fall of nothing
+    expect(pricesChange(-0.04, 'en-GB')).toEqual({ fell: false, pct: '0.0' });
+    expect(pricesChange(0, 'en-GB')).toEqual({ fell: false, pct: '0.0' });
   });
 
   it('shows a share as a whole percentage and a ratio to one decimal', () => {
