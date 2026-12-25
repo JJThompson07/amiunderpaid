@@ -247,6 +247,9 @@ test('after a reload, Edit starts from the saved loan and pension', async ({ pag
     profile: { studentLoan: 'plan2', pensionPct: 7.456, pensionMethod: 'net_pay' }
   });
   await signInTo(page, '/account/living');
+  // let the page finish loading first, as the other reload tests do: reloading straight after the
+  // sign-in can beat Firebase saving the session, and lands on the login page
+  await expect(page.getByTestId('living-take-home-value')).toBeVisible();
   // a fresh load: nothing in this tab has read the profile yet
   await page.reload();
   // the pension as entered, never rounded to 7.5
