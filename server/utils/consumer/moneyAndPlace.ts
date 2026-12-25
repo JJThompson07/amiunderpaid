@@ -19,8 +19,10 @@ type Options = { now?: number };
 /**
  * Typical (median) pay for the saved job group where they work: the region's figure when ASHE
  * publishes one (or one estimated from its parent group), otherwise the UK figure, marked national.
+ * Job adverts (openspec jobs-and-salary-pages) use it for the searched job in each advert's region,
+ * so the two features agree.
  */
-const typicalPayFor = async (
+export const typicalPayFor = async (
   socCode: string | null,
   workRegionGss: string
 ): Promise<MoneyAndPlaceInputs['typicalPay']> => {

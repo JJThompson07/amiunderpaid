@@ -28,8 +28,10 @@ const guarded = files(join(ROOT, 'server/api'), /\.ts$/)
   }));
 
 describe('site-request guard', () => {
-  it('guards the three website data endpoints', () => {
+  it('guards the website data endpoints', () => {
     expect(guarded.map(({ route }) => route).sort()).toEqual([
+      // receives Reed adverts' places and salaries (openspec jobs-and-salary-pages)
+      '/api/account/job-comparisons',
       '/api/engine/benchmark',
       '/api/market-data/jobs',
       '/api/market-data/salary'
@@ -93,6 +95,7 @@ describe('site-request guard', () => {
   it('finds exactly the known calls to guarded routes', () => {
     // a new call joins this list once it's been checked below
     expect(mentions.map(({ file, route }) => `${file} → ${route}`).sort()).toEqual([
+      'app/composables/useJobComparisons.ts → /api/account/job-comparisons',
       'app/composables/useJobs.ts → /api/market-data/jobs',
       'app/composables/useLocationEngine.ts → /api/engine/benchmark'
     ]);
@@ -101,7 +104,8 @@ describe('site-request guard', () => {
   it.each(mentions.map((mention) => [mention.file, mention.route, mention]))(
     '%s sends the site-request header to %s',
     (_file, _route, { source, at }) => {
-      expect(enclosingCall(source, at)).toMatch(/\bheaders: siteHeaders\b/);
+      // `headers: siteHeaders`, or spread into headers that add the login
+      expect(enclosingCall(source, at)).toMatch(/\bheaders: (\{ \.\.\.)?siteHeaders\b/);
       expect(source).toMatch(/const siteHeaders = useSiteFetchHeaders\(\);/);
     }
   );
