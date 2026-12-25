@@ -149,6 +149,22 @@ test('an earlier salary must be before the newest one', async ({ page }) => {
   expect(mocks.some(({ call }) => call === 'POST /api/account/salary-history')).toBe(false);
 });
 
+test('with the salary history not loaded, the month error still makes sense', async ({ page }) => {
+  await mockAll(page, {
+    salaryEntries: [NEWEST],
+    salaryHistory: (route) =>
+      route.fulfill({ status: 503, json: { statusMessage: 'Service unavailable.' } })
+  });
+  await signInTo(page, '/account/living');
+  const form = page.getByTestId('living-previous-form');
+  await form.getByTestId('living-previous-salary').fill('88000');
+  await form.getByTestId('living-previous-add').click();
+  await expect(form.getByTestId('living-previous-error')).toContainText(
+    'Choose the month it started, before your current salary.'
+  );
+  await expect(form.getByTestId('living-previous-error')).not.toContainText('before .');
+});
+
 test('Edit on the take-home card saves a student loan and pension', async ({ page }) => {
   const mocks = await mockAll(page, { salaryEntries: [NEWEST] });
   await signInTo(page, '/account/living');

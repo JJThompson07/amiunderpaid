@@ -192,10 +192,14 @@ const previousMonth = ref('');
 const previousError = ref('');
 const adding = ref(false);
 
-const monthError = (): string =>
-  t('account.living.prices.previous-errors.month', {
-    month: formatYearMonth(props.latestMonth ?? '', locale.value, 'long')
-  });
+// the newest salary's month comes from the history, which may have failed to load: say it
+// without the month then, rather than "before ."
+const monthError = (): string => {
+  const latest = formatYearMonth(props.latestMonth ?? '', locale.value, 'long');
+  return latest
+    ? t('account.living.prices.previous-errors.month', { month: latest })
+    : t('account.living.prices.previous-errors.month-earlier');
+};
 
 const addPrevious = async (): Promise<void> => {
   if (adding.value) {

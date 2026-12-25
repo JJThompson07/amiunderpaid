@@ -1640,7 +1640,8 @@
       "previous-adding": "[JOSH_WORDING: Adding...]",
       "previous-errors": {
         "salary": "[JOSH_WORDING: Enter your previous annual salary, up to £10,000,000.]",
-        "month": "[JOSH_WORDING: Choose a month before {month}.]"
+        "month": "[JOSH_WORDING: Choose a month before {month}.]",
+        "month-earlier": "[JOSH_WORDING: Choose the month it started, before your current salary.]"
       },
       "same-month": "[JOSH_WORDING: Your two newest salaries are from the same month, so there's no time between them to compare with prices yet.]",
       "too-old": "[JOSH_WORDING: Your previous salary is from before {month}, when our price figures start.]",
