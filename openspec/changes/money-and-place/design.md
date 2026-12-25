@@ -126,7 +126,7 @@ Add a browser-safe `UK_REGIONS` constant (ordered consistently with ONS/GB_REGIO
 - **Extend stored CPIH series:** In `server/utils/economicsSync.ts`, remove `CPIH_SERIES_MONTHS = 25` and store the entire parsed `points` array from `parseCpih()` (ONS L522 goes back to `1988-01`, ~467 monthly points, ~15 KB JSON — ~1.5% of Firestore's 1 MiB doc limit). Because `syncCpih()` already fetches and parses the full ONS L522 JSON, storing all points adds **zero extra HTTP requests** and **zero extra cron runtime**, fitting well within Vercel cron limits.
 - **Maths (compound Fisher formula matching `living.html`):**
   - Take the two newest entries `[latest, previous]` from `salary_history` (`sortSalaryEntries`).
-  - **No rise (Josh, 24 Dec 2026, Claude review):** if `latest.amount === previous.amount` (e.g. an `'unchanged'` answer to the yearly nudge), the card does not show a 0% "rise". Walk back through the run of entries with the same amount to the oldest one, `since`: the month the current salary started. Return `status: 'no_rise'` with `sinceMonth`, `cpihChangePct` from `since` to `cpihLatest` (prices up to the latest published month, not to the latest entry), `realChangePct = round1((1 / (cpihLatest.index / start.index) - 1) * 100)` (how much less the pay buys) and `verdict: 'behind'` when prices rose (`'in_line'` if they didn't). Wording: `"No rise since {sinceMonth}. Prices have gone up {cpihChangePct}% since then, so your pay buys {abs(realChangePct)}% less."` If `since` predates the series, `status: 'too_old'`; if `since` is the latest published month or later, `status: 'not_published_yet'`. This works even when every entry has the same amount (onboarding then `'unchanged'`), so no earlier different salary is needed.
+  - **No rise (Josh, 24 Dec 2026, Claude review):** if `latest.amount === previous.amount` (e.g. an `'unchanged'` answer to the yearly nudge), the card does not show a 0% "rise". Walk back through the run of entries with the same amount to the oldest one, `since`: the month the current salary started. Return `status: 'no_rise'` with `sinceMonth`, `cpihChangePct` from `since` to `cpihLatest` (prices up to the latest published month, not to the latest entry), `realChangePct = (1 / (cpihLatest.index / start.index) - 1) * 100` (how much less the pay buys) and `verdict: 'behind'` when prices rose (`'in_line'` if they didn't). Wording: `"No rise since {sinceMonth}. Prices have gone up {cpihChangePct}% since then, so your pay buys {abs(realChangePct)}% less."` If `since` predates the series, `status: 'too_old'`; if `since` is the latest published month or later, `status: 'not_published_yet'`. This works even when every entry has the same amount (onboarding then `'unchanged'`), so no earlier different salary is needed.
   - Let `latestMonth = latest.date.slice(0, 7)` and `previousMonth = previous.date.slice(0, 7)`.
   - If `< 2` entries: `status: 'needs_previous'` (UI shows inline `"Add your previous salary"` form: £ amount + `YYYY-MM` month strictly earlier than `latestMonth`, calling `POST /api/account/salary-history` with `{ action: 'previous', salary, month }`).
   - If `latestMonth === previousMonth`: `status: 'same_month'` (two updates in the same month have no elapsed inflation window yet).
@@ -136,11 +136,11 @@ Add a browser-safe `UK_REGIONS` constant (ordered consistently with ONS/GB_REGIO
   - Look up `end = cpihSeries.find(p => p.month === latestMonth)`:
     - **ONS 1–2 month publication lag:** When `latestMonth > cpihLatest.month` (e.g. a user signs up in `2026-12` while `cpih.latest` is `2026-11`), if `previousMonth < cpihLatest.month`, fall back to `cpihLatest` as `end` and set `endMonthLag: true` so the UI says `"Prices rose X% up to {cpihLatestMonth} (latest CPIH published)"`. If `previousMonth >= cpihLatest.month`, return `status: 'not_published_yet'`.
   - Formulas:
-    - `nominalChangePct = round1(((latest.amount / previous.amount) - 1) * 100)`
-    - `cpihChangePct = round1(((end.index / start.index) - 1) * 100)`
-    - `realChangePct = round1(((latest.amount / previous.amount) / (end.index / start.index) - 1) * 100)`
-    - `latestInPreviousMoney = Math.round((latest.amount / (end.index / start.index)) / 100) * 100` (when `>= 1000`, else nearest £1; matches `£58,000 / 1.034 -> £56,100` in `living.html`).
-    - `verdict`: `'beat'` (`realChangePct > 0`), `'in_line'` (`realChangePct === 0`), `'behind'` (`realChangePct < 0`).
+    - `nominalChangePct = ((latest.amount / previous.amount) - 1) * 100`
+    - `cpihChangePct = ((end.index / start.index) - 1) * 100`
+    - `realChangePct = ((latest.amount / previous.amount) / (end.index / start.index) - 1) * 100`
+    - `latestInPreviousMoney = latest.amount / (end.index / start.index)`, exact; displayed to the nearest £100 when `>= 1000`, else to the pound (`£58,000 / 1.034 = £56,092.84`, shown as `£56,100` as in `living.html`).
+    - `verdict`: `'beat'` (`realChangePct > 1e-9`), `'in_line'` (within `1e-9` of 0, floating-point noise only), `'behind'` (`realChangePct < -1e-9`). All exact; see §6.
 
 ### 6. Yardsticks & deterministic summary-line rules (`shared/utils/moneyAndPlace.ts`)
 
@@ -156,7 +156,7 @@ No overall score or grade/label is computed or shown. **Exact values, rounding f
    - `salary > typicalPay` → `"paid above typical for your job {areaPhrase}"` (`payOk = true`)
    - `salary === typicalPay` → `"paid in line with typical for your job {areaPhrase}"` (`payOk = true`)
    - `salary < typicalPay` → `"paid below typical for your job {areaPhrase}"` (`payOk = false`)
-2. **Rent clause** (when `rentShare !== null`, `rentPct = Math.round(rentShare * 100)`):
+2. **Rent clause** (when `rentShare !== null`; the server returns the exact `share` and the client shows `rentPct = displayPct(share)`; within the guide is judged on the exact share, so `30.04%` shows as `30%` but is over the guide):
    - `rentShare <= 0.3` → `"rent where you live takes {rentPct}% of your take-home, within the 30% guide"` (`rentOk = true`)
    - `rentShare > 0.3` → `"rent where you live takes {rentPct}% of your take-home"` (`rentOk = false`)
 3. **Combining Pay + Rent clauses:**
