@@ -11,7 +11,18 @@ const getAll = vi.fn(async (...refs: { path: string }[]): Promise<unknown[]> => 
 });
 vi.mock('../firebase', () => ({
   useAdminFirestore: (): unknown => ({
-    collection: (name: string) => ({ doc: (id: string) => ({ path: `${name}/${id}` }) }),
+    collection: (name: string) => ({
+      doc: (id: string) => ({
+        path: `${name}/${id}`,
+        get: async (): Promise<unknown> => {
+          if (failWith) {
+            throw failWith;
+          }
+          const path = `${name}/${id}`;
+          return { exists: path in docs, data: () => docs[path] };
+        }
+      })
+    }),
     getAll
   })
 }));
@@ -19,8 +30,10 @@ vi.mock('../firebase', () => ({
 const {
   ECONOMICS_CACHE_MAX_ENTRIES,
   ECONOMICS_CACHE_TTL_MS,
+  clearCpihSeriesCache,
   clearEconomicsCache,
   economicsCacheSize,
+  getCpihSeries,
   getGeoEconomics
 } = await import('../economics');
 
@@ -243,5 +256,78 @@ describe('getGeoEconomics', () => {
       await expect(getGeoEconomics('Warwick')).rejects.toThrow('firestore down');
       expect(economicsCacheSize()).toBe(0);
     });
+  });
+});
+
+describe('getCpihSeries (openspec money-and-place)', () => {
+  beforeEach(() => {
+    docs = {};
+    failWith = null;
+    clearCpihSeriesCache();
+    vi.useRealTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('returns the stored series in month order and the latest point', async () => {
+    docs['uk_economic_indicators/cpih'] = {
+      latest: { month: '2026-11', index: 144.4 },
+      series: [
+        { month: '1988-02', index: 46.9 },
+        { month: '1988-01', index: 46.7 },
+        { month: '2026-11', index: 144.4, extra: 'dropped' }
+      ]
+    };
+    await expect(getCpihSeries()).resolves.toEqual({
+      series: [
+        { month: '1988-01', index: 46.7 },
+        { month: '1988-02', index: 46.9 },
+        { month: '2026-11', index: 144.4 }
+      ],
+      latest: { month: '2026-11', index: 144.4 }
+    });
+  });
+
+  it('leaves out malformed points and a malformed latest', async () => {
+    docs['uk_economic_indicators/cpih'] = {
+      latest: { month: '2026-13', index: 144.4 },
+      series: [
+        { month: '2026-01', index: 0 },
+        { month: '2026-02', index: Number.NaN },
+        { month: 'Feb 2026', index: 140 },
+        { month: '2026-03', index: '140' },
+        null,
+        { month: '2026-04', index: 141.2 }
+      ]
+    };
+    await expect(getCpihSeries()).resolves.toEqual({
+      series: [{ month: '2026-04', index: 141.2 }],
+      latest: null
+    });
+  });
+
+  it('gives an empty series with no doc or no series', async () => {
+    await expect(getCpihSeries()).resolves.toEqual({ series: [], latest: null });
+    clearCpihSeriesCache();
+    docs['uk_economic_indicators/cpih'] = { latest: { month: '2026-11', index: 144.4 } };
+    await expect(getCpihSeries()).resolves.toEqual({
+      series: [],
+      latest: { month: '2026-11', index: 144.4 }
+    });
+  });
+
+  it('caches for the economics TTL and throws a failure without caching it', async () => {
+    vi.useFakeTimers();
+    docs['uk_economic_indicators/cpih'] = { series: [{ month: '2026-04', index: 141.2 }] };
+    await getCpihSeries();
+    docs['uk_economic_indicators/cpih'] = { series: [] };
+    await expect(getCpihSeries()).resolves.toMatchObject({ series: [{ month: '2026-04' }] });
+    vi.advanceTimersByTime(ECONOMICS_CACHE_TTL_MS + 1);
+    failWith = new Error('unavailable');
+    await expect(getCpihSeries()).rejects.toThrow('unavailable');
+    failWith = null;
+    await expect(getCpihSeries()).resolves.toEqual({ series: [], latest: null });
   });
 });

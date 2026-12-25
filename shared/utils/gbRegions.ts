@@ -22,9 +22,44 @@ export const GB_REGIONS: Record<string, GbRegion> = {
 
 export const NORTHERN_IRELAND_GSS = 'N92000002';
 
+const normaliseRegionKey = (name: string): string => name.toLowerCase().replace(/\s+/g, ' ').trim();
+
 const ASHE_REGION_NAMES = new Map(
   Object.entries(GB_REGIONS).map(([asheName, region]) => [region.gss, asheName])
 );
+
+/**
+ * The 12 UK regions and nations a consumer picks "Where you work" and "Where you live" from
+ * (openspec money-and-place, design 1): the 11 GB regions plus Northern Ireland, in ONS order,
+ * with their display names ("East of England", not ASHE's "East"). Browser-safe, unlike ukGeo.ts.
+ */
+export const UK_REGIONS = [
+  ...Object.values(GB_REGIONS),
+  { gss: NORTHERN_IRELAND_GSS, name: 'Northern Ireland' }
+] as const satisfies readonly GbRegion[];
+
+export type UkRegion = (typeof UK_REGIONS)[number];
+export type UkRegionGss = UkRegion['gss'];
+
+export const UK_REGION_BY_GSS: ReadonlyMap<string, GbRegion> = new Map(
+  UK_REGIONS.map((region) => [region.gss, region])
+);
+
+const UK_REGION_BY_KEY: ReadonlyMap<string, GbRegion> = new Map(
+  UK_REGIONS.map((region) => [normaliseRegionKey(region.name), region])
+);
+
+/** True when the value is one of the 12 region GSS codes. */
+export const isUkRegionGss = (value: unknown): value is string =>
+  typeof value === 'string' && UK_REGION_BY_GSS.has(value);
+
+/** The region for a GSS code, or null when it isn't one of the 12. */
+export const ukRegionByGss = (gss: string | null | undefined): GbRegion | null =>
+  (gss && UK_REGION_BY_GSS.get(gss)) || null;
+
+/** The region for its display name, case and spacing ignored ("south east"), or null. */
+export const ukRegionByName = (name: string | null | undefined): GbRegion | null =>
+  (typeof name === 'string' && UK_REGION_BY_KEY.get(normaliseRegionKey(name))) || null;
 
 /** A GB region's name as ASHE publishes it ("East", not "East of England"), or null. */
 export const asheRegionName = (regionGss: string | null | undefined): string | null =>

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ConsumerProfilePrefill } from '~~/shared/utils/consumerAccount';
 
 // --- Firebase and vuefire ------------------------------------------------------------------------
 const createUserWithEmailAndPassword = vi.fn();
@@ -57,6 +58,8 @@ vi.stubGlobal('useConfirmedCvProfile', () => ({ clearConfirmedProfile }));
 // and the dashboard's pay figures (openspec dashboard)
 const clearPay = vi.fn();
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
+const clearMoneyAndPlace = vi.fn();
+vi.stubGlobal('useMoneyAndPlace', () => ({ clearMoneyAndPlace }));
 const clearSalaryHistory = vi.fn();
 vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 const clearCredits = vi.fn();
@@ -145,16 +148,18 @@ describe('useConsumerAccount', () => {
     expect(clearSavedCvs).toHaveBeenCalled();
     expect(clearConfirmedProfile).toHaveBeenCalled();
     expect(clearPay).toHaveBeenCalled();
+    expect(clearMoneyAndPlace).toHaveBeenCalled();
     expect(clearSalaryHistory).toHaveBeenCalled();
     expect(clearCredits).toHaveBeenCalled();
     expect(clearReports).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
-    const prefill = {
+    // typed, so a field the pre-fill no longer has fails the typecheck
+    const prefill: ConsumerProfilePrefill = {
       title: 'Software engineer',
       socCode: '2134',
-      location: 'Warwick',
+      workRegionGss: 'E12000005',
       salary: 45_000
     };
     useConsumerAccount().setProfilePrefill(prefill);
@@ -167,7 +172,12 @@ describe('useConsumerAccount', () => {
 
   it('saves part of the profile', async () => {
     const account = useConsumerAccount();
-    const patch = { salary: 45_000, socCode: '2134', location: 'CV34', payDataConsent: false };
+    const patch = {
+      salary: 45_000,
+      socCode: '2134',
+      workRegionGss: 'E12000005',
+      payDataConsent: false
+    };
     await expect(account.updateProfile(patch)).resolves.toEqual(PROFILE);
     expect(fetchMock).toHaveBeenCalledWith('/api/account', {
       method: 'PATCH',
@@ -180,7 +190,26 @@ describe('useConsumerAccount', () => {
   });
 
   it('keeps the salary history when the salary is not part of the update', async () => {
-    await useConsumerAccount().updateProfile({ location: 'CV34' });
+    await useConsumerAccount().updateProfile({ workRegionGss: 'E12000005' });
+    expect(clearPay).toHaveBeenCalledOnce();
+    expect(clearSalaryHistory).not.toHaveBeenCalled();
+  });
+
+  it('clears "How far your pay goes" when places or take-home settings change (openspec money-and-place)', async () => {
+    const patch = {
+      workRegionGss: 'E12000007',
+      homeRegionGss: 'E12000008',
+      studentLoan: 'plan2' as const,
+      pensionPct: 5,
+      pensionMethod: 'salary_sacrifice' as const
+    };
+    await useConsumerAccount().updateProfile(patch);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account', {
+      method: 'PATCH',
+      body: patch,
+      ...authed
+    });
+    expect(clearMoneyAndPlace).toHaveBeenCalledOnce();
     expect(clearPay).toHaveBeenCalledOnce();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
@@ -188,6 +217,7 @@ describe('useConsumerAccount', () => {
   it('keeps the pay figures when only the report style or PDF name changes', async () => {
     await useConsumerAccount().updateProfile({ reportStyle: 'light', pdfName: 'Sam Taylor' });
     expect(clearPay).not.toHaveBeenCalled();
+    expect(clearMoneyAndPlace).not.toHaveBeenCalled();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
@@ -210,6 +240,7 @@ describe('useConsumerAccount', () => {
       expect(clearSavedCvs).toHaveBeenCalled();
       expect(clearConfirmedProfile).toHaveBeenCalled();
       expect(clearPay).toHaveBeenCalled();
+      expect(clearMoneyAndPlace).toHaveBeenCalled();
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();

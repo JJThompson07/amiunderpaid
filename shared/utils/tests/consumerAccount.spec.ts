@@ -3,7 +3,6 @@ import {
   CONSUMER_DISPLAY_NAME_MAX,
   CONSUMER_DISPLAY_NAME_MIN,
   CONSUMER_JOB_TITLE_MAX,
-  CONSUMER_LOCATION_MAX,
   CONSUMER_PDF_NAME_MAX,
   CONSUMER_SALARY_MAX,
   isConsumerProfileComplete,
@@ -11,9 +10,12 @@ import {
   normalizeConsumerJobTitle,
   normalizeConsumerSalary,
   normalizeDisplayName,
-  normalizeLocationInput,
   normalizePdfName,
-  safeAccountRedirect
+  normalizePensionMethod,
+  normalizePensionPct,
+  normalizeStudentLoan,
+  safeAccountRedirect,
+  STUDENT_LOAN_PLANS
 } from '../consumerAccount';
 import type { ConsumerAccountProfile } from '../consumerAccount';
 import { describe, expect, it } from 'vitest';
@@ -126,23 +128,6 @@ describe('isValidSocCode', () => {
   });
 });
 
-describe('normalizeLocationInput', () => {
-  it('trims and collapses spaces', () => {
-    expect(normalizeLocationInput('  CV34   4AB ')).toBe('CV34 4AB');
-    expect(normalizeLocationInput('Warwick')).toBe('Warwick');
-  });
-
-  it('holds at most 100 characters', () => {
-    expect(CONSUMER_LOCATION_MAX).toBe(100);
-    expect(normalizeLocationInput('a'.repeat(100))).toBe('a'.repeat(100));
-    expect(normalizeLocationInput('a'.repeat(101))).toBeNull();
-  });
-
-  it.each(['', '   ', 'War\u0000wick', 42, null])('refuses %j', (value) => {
-    expect(normalizeLocationInput(value)).toBeNull();
-  });
-});
-
 describe('normalizePdfName', () => {
   it('trims and collapses inner spaces, keeping casing and punctuation', () => {
     expect(normalizePdfName('  Sam   O\u2019Neill-Taylor ')).toBe('Sam O\u2019Neill-Taylor');
@@ -212,8 +197,14 @@ describe('isConsumerProfileComplete', () => {
     jobTitle: 'Senior Platform Engineer',
     socCode: '2134',
     matchedRole: 'Programmers and software development professionals',
-    location: 'Warwick',
-    locationGss: 'E07000222',
+    location: 'West Midlands',
+    locationGss: 'E12000005',
+    homeLocation: null,
+    homeLocationGss: null,
+    liveWhereYouWork: false,
+    studentLoan: null,
+    pensionPct: null,
+    pensionMethod: null,
     payDataConsent: false,
     payDataConsentAt: null,
     freeCvReadUsedAt: null,
@@ -240,5 +231,62 @@ describe('isConsumerProfileComplete', () => {
 
   it('is false with no profile', () => {
     expect(isConsumerProfileComplete(null)).toBe(false);
+  });
+});
+
+describe('normalizeStudentLoan', () => {
+  it('keeps each plan, and reads null or "none" as no loan', () => {
+    for (const plan of STUDENT_LOAN_PLANS) {
+      expect(normalizeStudentLoan(plan)).toBe(plan);
+    }
+    expect(normalizeStudentLoan(null)).toBeNull();
+    expect(normalizeStudentLoan('none')).toBeNull();
+  });
+
+  it('is undefined for an unknown plan or a non-string', () => {
+    expect(normalizeStudentLoan('plan9')).toBeUndefined();
+    expect(normalizeStudentLoan('')).toBeUndefined();
+    expect(normalizeStudentLoan(2)).toBeUndefined();
+    expect(normalizeStudentLoan(undefined)).toBeUndefined();
+  });
+});
+
+describe('normalizePensionPct', () => {
+  it('keeps 0 to 100 exactly as entered, never rounded', () => {
+    expect(normalizePensionPct(0)).toBe(0);
+    expect(normalizePensionPct(100)).toBe(100);
+    expect(normalizePensionPct(5)).toBe(5);
+    expect(normalizePensionPct(7.456)).toBe(7.456);
+    // toBe uses Object.is, so this fails on -0
+    expect(normalizePensionPct(-0)).toBe(0);
+  });
+
+  it('reads null or an empty string as no pension', () => {
+    expect(normalizePensionPct(null)).toBeNull();
+    expect(normalizePensionPct('')).toBeNull();
+  });
+
+  it('is undefined out of range, not a number, or a numeric string', () => {
+    expect(normalizePensionPct(-1)).toBeUndefined();
+    expect(normalizePensionPct(100.01)).toBeUndefined();
+    expect(normalizePensionPct(Number.NaN)).toBeUndefined();
+    expect(normalizePensionPct(Number.POSITIVE_INFINITY)).toBeUndefined();
+    expect(normalizePensionPct('5abc')).toBeUndefined();
+    expect(normalizePensionPct('5')).toBeUndefined();
+  });
+});
+
+describe('normalizePensionMethod', () => {
+  it('keeps each method, and null as unset', () => {
+    expect(normalizePensionMethod('salary_sacrifice')).toBe('salary_sacrifice');
+    expect(normalizePensionMethod('net_pay')).toBe('net_pay');
+    expect(normalizePensionMethod('relief_at_source')).toBe('relief_at_source');
+    expect(normalizePensionMethod(null)).toBeNull();
+  });
+
+  it('is undefined for anything else', () => {
+    expect(normalizePensionMethod('cash')).toBeUndefined();
+    expect(normalizePensionMethod('')).toBeUndefined();
+    expect(normalizePensionMethod(undefined)).toBeUndefined();
   });
 });

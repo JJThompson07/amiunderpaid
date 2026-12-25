@@ -3,6 +3,7 @@
 // Every input is the role, the location or stored data, never the visitor's salary, so the block
 // is identical for every visitor to a path and safe in ISR-cached HTML.
 import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
+import { ukRegionByGss } from '~~/shared/utils/gbRegions';
 import type { TaxRegion } from '~~/shared/utils/takeHomePay';
 import { getGeoEconomics } from '../economics';
 import type { GeoEconomics } from '../economics';
@@ -14,6 +15,13 @@ export const SCOTLAND_GSS = 'S92000003';
 type Area = Pick<NonNullable<GeoEconomics['rent']>, 'month' | 'average' | 'gss' | 'name' | 'level'>;
 
 export type EngineEconomics = {
+  /**
+   * The UK region the location is in (openspec money-and-place), so "Now what?" can pre-fill
+   * "Where you work". From the path's location only, so safe in cached HTML. Null for a place
+   * spanning several regions.
+   */
+  regionGss: string | null;
+  regionName: string | null;
   /** The tax region the location implies: Scottish bands for Scotland, otherwise rUK. */
   taxRegion: TaxRegion;
   cpih: { month: string; annualChangePct: number | null } | null;
@@ -137,7 +145,10 @@ export const computeEconomics = async (
   const previous =
     soc && micro.dataYear ? await previousYear(soc, geo.location.regionGss, micro.dataYear) : null;
 
+  const region = ukRegionByGss(geo.location.regionGss);
   return {
+    regionGss: region?.gss ?? null,
+    regionName: region?.name ?? null,
     taxRegion,
     cpih: geo.cpih ? { month: geo.cpih.month, annualChangePct: geo.cpih.annualChangePct } : null,
     rent,

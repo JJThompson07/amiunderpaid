@@ -353,6 +353,144 @@ describe('recordSalaryFromNudge', () => {
   });
 });
 
+describe('recordSalaryFromNudge: an earlier salary (openspec money-and-place)', () => {
+  const dismissal = {
+    reason: 'year',
+    roleTitle: null,
+    lastEntryDate: CREATED,
+    yearCycle: 1,
+    dismissedAt: '2026-06-01T00:00:00.000Z'
+  };
+  const base = (): Store => ({
+    [ACCOUNT]: {
+      u1: {
+        salary: 58000,
+        createdAt: CREATED,
+        updatedAt: CREATED,
+        salaryHistoryBackfilledAt: CREATED,
+        salaryNudgeDismissed: dismissal
+      }
+    },
+    [HISTORY]: { h1: entry(58000, '2026-03-10T09:00:00.000Z', 'settings') },
+    [VERSIONS]: { '1': { version: 1, profile: profileWith(role('Lead', '2026-11', 'present')) } }
+  });
+  const previous = (
+    salary: number,
+    month: string
+  ): { action: 'previous'; salary: number; month: string } => ({
+    action: 'previous',
+    salary,
+    month
+  });
+
+  it('adds it dated the 1st of its month with no role, leaving salary and dismissal alone', async () => {
+    const fake = fakeDb(base());
+    const result = await recordSalaryFromNudge('u1', previous(55000, '2025-03'), {
+      db: fake.db,
+      now: NOW
+    });
+    expect(
+      result.entries.map((item) => [item.amount, item.source, item.date, item.roleTitle])
+    ).toEqual([
+      [58000, 'settings', '2026-03-10T09:00:00.000Z', null],
+      [55000, 'previous', '2025-03-01T00:00:00.000Z', null]
+    ]);
+    expect(result.dismissal).toEqual(dismissal);
+    expect(result.profile).toMatchObject({ salary: 58000, updatedAt: CREATED });
+    expect(fake.store[ACCOUNT]?.u1).toMatchObject({
+      salary: 58000,
+      updatedAt: CREATED,
+      salaryNudgeDismissed: dismissal
+    });
+    expect(Object.values(fake.store[HISTORY] ?? {})).toContainEqual({
+      amount: 55000,
+      date: '2025-03-01T00:00:00.000Z',
+      source: 'previous',
+      roleTitle: null
+    });
+  });
+
+  it('answers 400 for the same month as the newest entry, or later', async () => {
+    for (const month of ['2026-03', '2026-04']) {
+      const fake = fakeDb(base());
+      await expect(
+        recordSalaryFromNudge('u1', previous(55000, month), { db: fake.db, now: NOW })
+      ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'previous-not-earlier' } });
+      expect(Object.keys(fake.store[HISTORY] ?? {})).toEqual(['h1']);
+    }
+  });
+
+  it('answers 400 with no salary to put it before', async () => {
+    const store = base();
+    store[ACCOUNT]!.u1 = { createdAt: CREATED };
+    store[HISTORY] = {};
+    const fake = fakeDb(store);
+    await expect(
+      recordSalaryFromNudge('u1', previous(55000, '2025-03'), { db: fake.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'no-salary' } });
+  });
+
+  it('backfills first for an account from before 4b, and must be before the backfill', async () => {
+    const store = base();
+    store[ACCOUNT]!.u1 = { salary: 58000, createdAt: CREATED };
+    store[HISTORY] = {};
+    const fake = fakeDb(store);
+    const { entries } = await recordSalaryFromNudge('u1', previous(52000, '2024-06'), {
+      db: fake.db,
+      now: NOW
+    });
+    expect(entries.map((item) => item.source)).toEqual(['backfill', 'previous']);
+    expect(fake.store[ACCOUNT]?.u1?.salaryHistoryBackfilledAt).toBe(AT);
+
+    const again = fakeDb({
+      ...base(),
+      [ACCOUNT]: { u1: { salary: 58000, createdAt: CREATED } },
+      [HISTORY]: {}
+    });
+    await expect(
+      recordSalaryFromNudge('u1', previous(52000, '2025-03'), { db: again.db, now: NOW })
+    ).rejects.toMatchObject({ data: { reason: 'previous-not-earlier' } });
+  });
+
+  it('writes nothing new when the history is full and it would be the oldest', async () => {
+    const store = base();
+    store[HISTORY] = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [
+        `h${String(index).padStart(3, '0')}`,
+        entry(50000 + index, new Date(Date.UTC(2020, 0, 1 + index)).toISOString())
+      ])
+    );
+    const fake = fakeDb(store);
+    const { entries } = await recordSalaryFromNudge('u1', previous(40000, '2019-01'), {
+      db: fake.db,
+      now: NOW
+    });
+    expect(entries).toHaveLength(100);
+    expect(entries.some((item) => item.source === 'previous')).toBe(false);
+    expect(Object.keys(fake.store[HISTORY] ?? {})).toHaveLength(100);
+    expect(fake.store[HISTORY]?.h000).toBeDefined();
+  });
+
+  it('pushes out the oldest when the history is full and it is newer', async () => {
+    const store = base();
+    store[HISTORY] = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [
+        `h${String(index).padStart(3, '0')}`,
+        entry(50000 + index, new Date(Date.UTC(2020, 0, 1 + index)).toISOString())
+      ])
+    );
+    const fake = fakeDb(store);
+    const { entries } = await recordSalaryFromNudge('u1', previous(40000, '2020-02'), {
+      db: fake.db,
+      now: NOW
+    });
+    expect(entries).toHaveLength(100);
+    expect(entries.some((item) => item.source === 'previous')).toBe(true);
+    expect(Object.keys(fake.store[HISTORY] ?? {})).toHaveLength(100);
+    expect(fake.store[HISTORY]?.h000).toBeUndefined();
+  });
+});
+
 describe('dismissSalaryNudge', () => {
   const store = (salaryDate: string, roleTitle: string | null, currentRole: string): Store => ({
     [ACCOUNT]: { u1: { salary: 54000, createdAt: CREATED, salaryHistoryBackfilledAt: CREATED } },

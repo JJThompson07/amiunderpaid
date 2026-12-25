@@ -1,13 +1,14 @@
 // The consumer account's shared shape and input rules (openspec consumer-auth), used by the
 // /account pages and the /api/account routes alike.
 import type { AiDepth } from './cvRead';
+import { PENSION_METHODS } from './takeHomePay';
+import type { PensionMethod, StudentLoanPlan } from './takeHomePay';
 import type { ReportStyle } from './reports';
 
 export const CONSUMER_DISPLAY_NAME_MIN = 2;
 export const CONSUMER_DISPLAY_NAME_MAX = 50;
 /** Annual GBP, the same ceiling as the API's benchmark input (server/utils/api/handlers/benchmark.ts). */
 export const CONSUMER_SALARY_MAX = 10_000_000;
-export const CONSUMER_LOCATION_MAX = 100;
 /** "Name on your PDFs" (openspec report-framework): a full name is longer than a display name. */
 export const CONSUMER_PDF_NAME_MIN = 2;
 export const CONSUMER_PDF_NAME_MAX = 80;
@@ -35,9 +36,23 @@ export type ConsumerAccountProfile = {
   socCode: string | null;
   /** The SOC unit group's own title (`uk_job_groups.group_name`), set by the server with `socCode`. */
   matchedRole: string | null;
-  /** The resolved area's name (never a raw postcode), set with `locationGss`. */
+  /**
+   * "Where you work": one of the 12 UK regions' display names (openspec money-and-place), set with
+   * `locationGss`. Used for the pay check. An older account's saved town reads as its region.
+   */
   location: string | null;
   locationGss: string | null;
+  /** "Where you live" (optional): a region's display name, set with `homeLocationGss`; null when unset. */
+  homeLocation: string | null;
+  homeLocationGss: string | null;
+  /** "I live where I work": living costs use the work region, and the home region stays null. */
+  liveWhereYouWork: boolean;
+  /** Take-home settings (optional): null means none. */
+  studentLoan: StudentLoanPlan | null;
+  /** Pension as a % of salary, 0 to 100, or null for none. */
+  pensionPct: number | null;
+  /** How the pension is paid, or null (salary sacrifice when a % is set). */
+  pensionMethod: PensionMethod | null;
   /** The optional "add my anonymised data" choice (consumer-profile); nothing reads it yet. */
   payDataConsent: boolean;
   /** When the choice last changed, or null if it was never ticked. */
@@ -78,7 +93,14 @@ export type ConsumerProfilePatch = {
   salary?: number | null;
   jobTitle?: string | null;
   socCode?: string | null;
+  /** Older key for the work region: a region's name or GSS code; towns are refused. */
   location?: string | null;
+  workRegionGss?: string | null;
+  homeRegionGss?: string | null;
+  liveWhereYouWork?: boolean;
+  studentLoan?: StudentLoanPlan | 'none' | null;
+  pensionPct?: number | '' | null;
+  pensionMethod?: PensionMethod | null;
   payDataConsent?: boolean;
   defaultAiDepth?: AiDepth | null;
   pdfName?: string | null;
@@ -94,7 +116,8 @@ export type ConsumerProfilePrefill = {
   socCode?: string;
   /** The group name for `socCode`, shown in the Matched role box before the first save. */
   matchedRole?: string;
-  location?: string;
+  /** The search's UK region (EngineEconomics `regionGss`), pre-filling "Where you work". */
+  workRegionGss?: string;
   salary?: number;
 };
 
@@ -179,13 +202,43 @@ export const normalizeConsumerSalary = (value: unknown): number | null => {
 export const isValidSocCode = (value: unknown): value is string =>
   typeof value === 'string' && SOC_CODE_PATTERN.test(value);
 
-/** A typed place or postcode, trimmed, ready for the server's UK lookup; null when it isn't one. */
-export const normalizeLocationInput = (value: unknown): string | null => {
-  if (typeof value !== 'string' || CONTROL.test(value)) {
+export const STUDENT_LOAN_PLANS: readonly StudentLoanPlan[] = [
+  'plan1',
+  'plan2',
+  'plan4',
+  'plan5',
+  'postgraduate'
+];
+
+/** A student loan plan ready to store: null for none (`null` or `'none'`), undefined when invalid. */
+export const normalizeStudentLoan = (value: unknown): StudentLoanPlan | null | undefined => {
+  if (value === null || value === 'none') {
     return null;
   }
-  const text = value.trim().replace(/\s+/g, ' ');
-  return text.length > 0 && text.length <= CONSUMER_LOCATION_MAX ? text : null;
+  return STUDENT_LOAN_PLANS.find((plan) => plan === value);
+};
+
+/**
+ * A pension % ready to store: null for none (`null` or `''`), a finite 0 to 100 stored exactly as
+ * entered (rounding is for display only), or undefined when invalid.
+ */
+export const normalizePensionPct = (value: unknown): number | null | undefined => {
+  if (value === null || value === '') {
+    return null;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
+    return undefined;
+  }
+  // -0 passes the range check; store it as 0
+  return value + 0;
+};
+
+/** A pension method ready to store: null when unset, undefined when invalid. */
+export const normalizePensionMethod = (value: unknown): PensionMethod | null | undefined => {
+  if (value === null) {
+    return null;
+  }
+  return PENSION_METHODS.find((method) => method === value);
 };
 
 /** Salary, job title, matched role and location all saved: what /account's onboarding asks for. */

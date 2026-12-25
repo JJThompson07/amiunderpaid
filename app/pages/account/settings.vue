@@ -181,6 +181,25 @@
           <AccountProfileForm mode="settings" />
         </section>
 
+        <!-- student loan and pension for take-home (openspec money-and-place) -->
+        <section
+          v-if="profile"
+          id="take-home"
+          class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200"
+          data-testid="settings-take-home">
+          <h2 class="flex items-center gap-3 text-lg font-black text-slate-900">
+            <span
+              class="grid w-9 h-9 rounded-xl place-items-center bg-secondary-100 text-secondary-700">
+              <BanknoteIcon class="w-5 h-5" />
+            </span>
+            {{ $t('account.consumer.settings.take-home.title') }}
+          </h2>
+          <p class="mt-1 mb-5 text-sm text-slate-500">
+            {{ $t('account.consumer.settings.take-home.intro') }}
+          </p>
+          <AccountTakeHomeForm />
+        </section>
+
         <section
           v-if="profile"
           id="privacy"
@@ -319,6 +338,7 @@
 <script setup lang="ts">
 import {
   ArrowLeftIcon,
+  BanknoteIcon,
   BriefcaseIcon,
   CheckIcon,
   LogOutIcon,
@@ -366,12 +386,13 @@ watch(
   { immediate: true }
 );
 
-type SectionId = 'account' | 'profile' | 'privacy' | 'ai-depth' | 'danger';
+type SectionId = 'account' | 'profile' | 'take-home' | 'privacy' | 'ai-depth' | 'danger';
 // Profile and Privacy show only once the profile has loaded, like their cards
 const navItems = computed(() =>
   [
     { id: 'account' as const, label: 'account', icon: UserIcon, needsProfile: false },
     { id: 'profile' as const, label: 'profile', icon: BriefcaseIcon, needsProfile: true },
+    { id: 'take-home' as const, label: 'take-home', icon: BanknoteIcon, needsProfile: true },
     { id: 'privacy' as const, label: 'privacy', icon: ShieldIcon, needsProfile: true },
     { id: 'ai-depth' as const, label: 'ai-depth', icon: SparklesIcon, needsProfile: true },
     { id: 'danger' as const, label: 'delete', icon: Trash2Icon, needsProfile: false }
@@ -388,7 +409,14 @@ const navClass = (id: SectionId): string => {
     : 'bg-primary-600 text-white shadow-md';
 };
 
-const SECTION_IDS: readonly string[] = ['account', 'profile', 'privacy', 'ai-depth', 'danger'];
+const SECTION_IDS: readonly string[] = [
+  'account',
+  'profile',
+  'take-home',
+  'privacy',
+  'ai-depth',
+  'danger'
+];
 // The menu links are plain #anchors, which the router doesn't track, so follow the browser's
 // own hashchange: it fires for a click and for Back and Forward alike
 const syncSection = (): void => {
@@ -413,9 +441,12 @@ onMounted(async () => {
     const loaded = profile.value ?? (await loadProfile());
     name.value = loaded.displayName ?? '';
     pdfName.value = loaded.pdfName ?? '';
-    // Profile, Privacy and AI depth mount only once the profile loads, after the browser's own
+    // Profile, Take-home, Privacy and AI depth mount only once the profile loads, after the browser's own
     // jump to the hash, so a fresh /account/settings#profile scrolls there itself
-    if (!hadProfile && (hash === 'profile' || hash === 'privacy' || hash === 'ai-depth')) {
+    if (
+      !hadProfile &&
+      (hash === 'profile' || hash === 'take-home' || hash === 'privacy' || hash === 'ai-depth')
+    ) {
       await nextTick();
       document.getElementById(hash)?.scrollIntoView();
     }

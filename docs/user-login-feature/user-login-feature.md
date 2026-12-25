@@ -20,40 +20,45 @@ These settle how the feature fits the live site. They override anything below th
 
 Each sub-phase below is **one OpenSpec change**. Build them in order; each depends on the ones before it unless noted. ✅ marks a sub-phase that is merged to `main`.
 
-1. ✅ **Phase 1: Login and accounts**
-   1. ✅ 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing _Done: PR #206, 13 Dec 2026._
-   2. ✅ 1b: Privacy policy updated for consumer accounts; profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion _Done: PR #209, 15 Dec 2026._
-2. ✅ **Phase 2: CV upload and reading**
-   1. ✅ 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice _Done: PR #210, 16 Dec 2026 (fixes in #213)._
-   2. ✅ 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_ _Done: PR #214, 17 Dec 2026._
-   3. ✅ 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._ _Done: PR #217, 18 Dec 2026._
-3. ✅ **Phase 3: Confirm form and free CV score**
-   1. ✅ 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors) _Done: PR #223, 20 Dec 2026._
-   2. ✅ 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included) _Done: PR #224, 21 Dec 2026._
-4. ✅ **Phase 4: Dashboard**
-   1. ✅ 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder _Done: PR #226, 21 Dec 2026 (the credits balance moves to 5a)._
-   2. ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
-5. **Phase 5: Credits and reports framework**
-   1. ✅ 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _Done: PR #228, 23 Dec 2026 (live Stripe setup left for the end, before the switch goes on)._
-   2. ✅ 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5; see 5b decisions) _Done: PR #229, 23 Dec 2026._
-   3. 5c: Shared report framework: stored reports, PDF export, share image and public link, versions, history entries (used by Phases 6 to 8). The free CV score is its first report (see 5c decisions)
-6. **Phase 6: Define Your Path**
-   1. 6a: Career graph: SOC roles linked by shared skills (needs 2c)
-   2. 6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
-   3. 6c: Interactive web visual
-   4. 6d: Save and compare paths
-   5. 6e: Affiliate course slots. _Blocked by: first affiliate partners_
-7. **Phase 7: Make Your Case**
-   1. 7a: Questionnaire
-   2. 7b: Figures engine: target, range, walk-away, tone opening point
-   3. 7c: Tactics library content and rule selection. _Blocked by: agent drafts the base scripts and variants from this structure, then Josh reviews and approves them_
-   4. 7d: AI personalisation, figure check, regenerate with Softer or Bolder tone
-8. **Phase 8: Climb the Ladder**
-   1. 8a: Target role input: search SOC title or paste an advert
-   2. 8b: Job advert reading into required and desirable requirement lines, with certifications and licences flagged, and the job's level (user can change it)
-   3. 8c: Match rater: skills match, requirements match, blend, verdict, certification cap, seniority check
-   4. 8d: Evidence screen with confirm, reject or swap line, and correction logging
-   5. 8e: Promotion questions and link to Make Your Case
+- ✅ **Phase 1: Login and accounts**
+  1.  ✅ 1a: Auth: sign up with email and a display name (no real name asked), log in, log out, password reset, email verification. One Firebase login shared with Benchmark My Role, consumer data in its own collection (Platform decision 3). Signing in on Am I Underpaid with an existing login (a Benchmark My Role developer signs up there with email and password only, so has no display name) creates the consumer profile on first sign-in and asks for the display name when it's missing _Done: PR #206, 13 Dec 2026._
+  2.  ✅ 1b: Privacy policy updated for consumer accounts; profile (country, fixed to UK at launch per Platform decision 7; salary, title normalised to SOC, location, and the optional pay-data consent tickbox), "Now what?" entry from the result page (rendered after hydration on the cached page, Platform decision 4), account deletion _Done: PR #209, 15 Dec 2026._
+- ✅ **Phase 2: CV upload and reading**
+  1.  ✅ 2a: Upload (Word, PDF), text extraction, personal details stripping, the user's employer-name choice (keep, remove myself, remove for me), user notice _Done: PR #210, 16 Dec 2026 (fixes in #213)._
+  2.  ✅ 2b: Privacy policy names the AI provider as a processor; AI extraction into the CV schema, restore employer names, delete file. Depth choice on the read (the free first read runs at any depth; charging comes with 5b, and until then only the first read is available: re-reads switch on with credits). _Blocked by: model test_ _Done: PR #214, 17 Dec 2026._
+  3.  ✅ 2c: Skills data import: ESCO skills mapped to SOC, joined by job title matched by meaning with the ISCO-08 join as the fallback, essential vs desirable (see Before 2c). _No longer blocked: the career map test is done and the licence check closed on 18 Dec 2026._ _Done: PR #217, 18 Dec 2026._
+- ✅ **Phase 3: Confirm form and free CV score**
+  1.  ✅ 3a: Confirm form (all sections, pill builders, add multiple), manual entry option (the experience band it shows needs 2c's skills data for transfer factors) _Done: PR #223, 20 Dec 2026._
+  2.  ✅ 3b: CV score engine and results screen with reasons and tips (needs 2c). Also changes 3a: the scoring read for every profile, the AI consent tickbox on the manual route, the privacy policy's career profile paragraph (manual profiles now go to the AI provider), the project link toggle, the `[Link]` marker in stripping, and the CV read copying lines exactly as written (mistakes included) _Done: PR #224, 21 Dec 2026._
+- ✅ **Phase 4: Dashboard**
+  1.  ✅ 4a: Layout, CV score card, salary position, credits balance, My Next Move entry, experience band routing, matched jobs placeholder _Done: PR #226, 21 Dec 2026 (the credits balance moves to 5a)._
+  2.  ✅ 4b: History, metrics, timeline preview, salary update nudges _Done: PR #227, 22 Dec 2026._
+- ✅ **Phase 5: Credits and reports framework**
+  1.  ✅ 5a: Stripe Checkout on the Am I Underpaid Stripe account with its own webhook (Platform decision 2), credits ledger, bundles (£5 = 30, £10 = 100), per-tool credit costs, 10 free sign-up credits, the credits balance (from 4a) and the credits page (see 5a decisions). The first-job-hunt offer moves to Phase 8. _Done: PR #228, 23 Dec 2026 (live Stripe setup left for the end, before the switch goes on)._
+  2.  ✅ 5b: Spending credits, regeneration allowance per report, AI depth: per-use choice with its credit cost, and a default depth in account settings (depth prices approved 16 Dec 2026, see Phase 5; see 5b decisions) _Done: PR #229, 23 Dec 2026._
+  3.  ✅ 5c: Shared report framework: stored reports, PDF export, share image and public link, versions, history entries (used by Phases 6 to 8). The free CV score is its first report (see 5c decisions) _Done: PR #230, 24 Dec 2026._
+- **Phase 9: Your money and place** (see Phase 9 decisions)
+  _Moved here 24 Dec 2026 (Josh): built after Phase 5 and before Phase 6. Nothing blocks it (the data and calculations already exist; no AI, credits or written content), it turns "where you work" into a region before Phases 6 to 8 build on location, and its figures feed Make Your Case (7b) and job adverts in Climb the Ladder (8a). It keeps the number 9 because code, specs and archived changes already refer to Phases 6 to 8 by number._
+  1.  9a: Where you work and live as regions (saved towns moved to their region), saved take-home settings (student loan, pension), and "How far your pay goes": dashboard card and page with take-home, rent share, house price vs pay and pay vs prices, each set against typical pay for your job and a yardstick
+  2.  9b: Job adverts compared with your situation when signed in (pay rise, take-home difference, typical pay there, what a move would mean), "Jobs for you", and salary pages using your saved salary
+  3.  9c: Where your job goes furthest: regions ranked by what typical pay for your job leaves after rent
+- **Phase 6: Define Your Path**
+  1.  6a: Career graph: SOC roles linked by shared skills (needs 2c)
+  2.  6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
+  3.  6c: Interactive web visual
+  4.  6d: Save and compare paths
+  5.  6e: Affiliate course slots. _Blocked by: first affiliate partners_
+- **Phase 7: Make Your Case**
+  1.  7a: Questionnaire
+  2.  7b: Figures engine: target, range, walk-away, tone opening point
+  3.  7c: Tactics library content and rule selection. _Blocked by: agent drafts the base scripts and variants from this structure, then Josh reviews and approves them_
+  4.  7d: AI personalisation, figure check, regenerate with Softer or Bolder tone
+- **Phase 8: Climb the Ladder**
+  1.  8a: Target role input: search SOC title or paste an advert
+  2.  8b: Job advert reading into required and desirable requirement lines, with certifications and licences flagged, and the job's level (user can change it)
+  3.  8c: Match rater: skills match, requirements match, blend, verdict, certification cap, seniority check
+  4.  8d: Evidence screen with confirm, reject or swap line, and correction logging
+  5.  8e: Promotion questions and link to Make Your Case
 
 ## For the agent
 
@@ -492,7 +497,7 @@ Each option shows its title, a one-line description and its credit cost.
 
 **Done when:** a logged-in user sees their score, credits, history and metrics, and can reach all three tools.
 
-## Phase 5: Credits and payments
+## Phase 5: Credits and payments ✅
 
 One credit system covers all three tools. No lifetime plan for now. Credits are sold through the Am I Underpaid Stripe account, with its own webhook endpoint and signing secret, separate from Benchmark My Role's (Platform decision 2).
 
@@ -631,6 +636,49 @@ A later addition: users earn credits for referring friends, through a personal r
 - **The link:** result pages are cached and blind to the query string (Platform decision 4), so the referral code is read after hydration or only on `/account/signup`.
 
 5a's ledger is built so a new kind of credit grant (such as a referral) can be added later without changing the entries already stored.
+
+## Phase 9: Your money and place
+
+The website and the Benchmark My Role API already hold the official data (ONS regional pay by job, private rents, house prices, CPIH inflation, the take-home calculation). Phase 9 puts it to work for a signed-in user: what their pay is worth where they live, what a job advert would really mean for them, and where their job goes furthest. UK only, behind the accounts switch.
+
+Built after Phase 5 and before Phase 6 (Josh, 24 Dec 2026; why: see the note in the phase list above).
+
+### Phase 9 decisions (Josh, 24 Dec 2026)
+
+Mock-up: `docs/user-login-feature/private/mockups/living.html` ("9: Money and place"), 6 screens, checked on desktop and phone.
+
+- **Two places, both regions.** "Where you work" (used for the pay check, as now) and an optional "Where you live" (used for living costs), with an "I live where I work" tick box. Both are picked from the 12 UK regions and nations: no towns. An existing account's saved town becomes its region automatically (the town already resolves to one, e.g. Reading → South East), so the pay check doesn't change. With no home region, living costs use the work region and say so.
+- **Take-home settings saved on the account.** Optional student loan plan and pension (% and how it's paid) in settings, editable from the card too. Used everywhere: the dashboard, job adverts, salary pages. Left empty, take-home assumes none and says so.
+- **9a: "How far your pay goes".** A dashboard card (after Your pay) with a summary line and four figures, linking to a new page with the full picture:
+  - **Take-home** a month.
+  - **Rent share:** average rent where you live ÷ your take-home, and what's left after rent.
+  - **House price vs pay:** average house price where you live ÷ your salary.
+  - **Pay vs prices:** whether your last rise beat inflation (CPIH), from the two latest salaries in Your progress → History. With one salary, it asks for the previous one. If the salary hasn't changed (e.g. "my salary hasn't changed" at the yearly reminder), it says how long since the last rise and how much prices have gone up since, instead of a 0% rise (Josh, 24 Dec 2026).
+  - **How each figure is judged:** set against typical pay for your job where you work (ONS), and against a recognised yardstick: the 30% rent guide, lenders' usual 4.5× salary, and inflation. One plain summary line built from rules. No invented overall score or label.
+- **9b: job adverts and salary pages.**
+  - Signed in with a salary, every advert on the public `/jobs` results shows the same figures in the same order, so cards can be compared at a glance (Josh, 24 Dec 2026: different figures on different cards was confusing):
+    - **main figure:** the take-home difference a month, in a green band for more money or red for less, with the salary range beside it;
+    - **Pay:** the difference a year, top of the range against your salary (as the % chip does today);
+    - **After rent:** the difference a month left after rent. Under it: "No move: same rent" when the advert is where you live or work, or "If you moved to the North West" when it's neither, counting the rent difference;
+    - **Against typical pay:** the top of the range against typical pay for that job in the advert's region, with the typical figure under it.
+  - A figure we can't work out keeps its row and shows "–" with the reason (e.g. "Remote: can't place it in a region"). An advert with no salary gets no comparison and sorts last.
+  - No extra charts, tags or badges on the cards.
+  - Above the results, a summary: how many adverts pay more than you, the biggest pay rise, and the advert with the most money left after rent. Filters: Pays more, No move, Worth a move. Sort: most money left after rent, biggest pay rise, newest.
+  - A "Jobs for you" link in the account opens a search for your job title in your work or home region.
+  - Public salary pages (`/salary/...`) use your saved salary, take-home settings and home region automatically ("Using your saved salary"). A figure typed there is for that visit only.
+- **9c: "Where your job goes furthest".** A ranked table of regions for your job: typical pay, take-home, average rent and what's left after rent, set against what you have now, with a Jobs link for each region. A region where ONS publishes no figure for the job shows "No figure".
+- **Placement:** the card on the dashboard, a new account page for the full picture and the ranking, and Jobs for you linking out to `/jobs`.
+- **One style:** the new page and card use the account's one style. Bold or Light stays a choice for reports and PDFs only, not account pages.
+- **Releases:** three proposals, 9a, then 9b, then 9c, each a small PR to `main` behind the accounts switch, then Phase 6.
+
+**Checked while planning (24 Dec 2026), for the proposals:**
+
+- The stored CPIH series is only the last 25 months (`CPIH_SERIES_MONTHS` in `server/utils/economicsSync.ts`), so pay vs prices for older salaries needs a longer series. ONS publishes it back to 1988.
+- Rents (PIPR) and house prices (UK HPI) already fall back to region level in `server/utils/economics.ts`. A pre-flight should confirm all 12 regions have both.
+- Adverts carry only a place name (`locationName`), so the region comes from `resolveUkLocation`, and an advert it can't resolve gets no regional lines.
+- Salary pages are ISR-cached and blind to the user and the query, so everything personal renders after hydration (CODE_STANDARDS §2).
+- Reed adverts stay on the website: their comparisons are worked out there and never reach the API (§9.9).
+- The home region, student loan and pension are new personal data: a privacy policy line, cleared on account deletion, and stripped from anything shared.
 
 ## My Next Move: shared rules
 

@@ -27,7 +27,6 @@ export const MIN_HOUSE_PRICE_AREAS = 300;
 // The current month and the 4 before it (Land Registry publishes about 2 months behind)
 export const HPI_PROBE_MONTHS = 5;
 export const HPI_MAX_AGE_MONTHS = 6;
-const CPIH_SERIES_MONTHS = 25;
 const BATCH_SIZE = 500;
 
 export type CpihPoint = { month: string; index: number };
@@ -138,7 +137,9 @@ export const syncCpih = async (): Promise<SourceResult> => {
         source: 'ONS CPIH index (L522, MM23), 2015=100',
         latest,
         annualChangePct: annualChange(points),
-        series: points.slice(-CPIH_SERIES_MONTHS),
+        // the whole series back to 1988 (about 470 points, ~15 KB): "Your pay vs prices"
+        // (openspec money-and-place) compares salaries from any year, and it's already fetched
+        series: points,
         updatedAt: new Date(),
         lastError: null
       });

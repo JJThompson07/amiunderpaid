@@ -7,6 +7,7 @@ import {
   monthsElapsedUtc,
   normalizeRoleTitle,
   parseSalaryHistoryWriteRequest,
+  parseSalaryMonth,
   type SalaryHistoryEntry,
   type SalaryNudgeDismissal,
   sortSalaryEntries
@@ -318,5 +319,40 @@ describe('sortSalaryEntries', () => {
     ];
     expect(sortSalaryEntries(input).map((item) => item.id)).toEqual(['c', 'b', 'a']);
     expect(input.map((item) => item.id)).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('previous salary requests', () => {
+  it('reads a previous salary with its month', () => {
+    expect(
+      parseSalaryHistoryWriteRequest({ action: 'previous', salary: 55000.2, month: '2025-03' })
+    ).toEqual({ action: 'previous', salary: 55000, month: '2025-03' });
+  });
+
+  it('refuses a bad salary or month', () => {
+    for (const body of [
+      { action: 'previous', salary: 0, month: '2025-03' },
+      { action: 'previous', salary: 55000 },
+      { action: 'previous', salary: 55000, month: '2025-13' },
+      { action: 'previous', salary: 55000, month: '2025-3' },
+      { action: 'previous', salary: 55000, month: '1899-12' },
+      { action: 'previous', salary: '55000', month: '2025-03' }
+    ]) {
+      expect(parseSalaryHistoryWriteRequest(body)).toBeNull();
+    }
+  });
+});
+
+describe('parseSalaryMonth', () => {
+  it('takes YYYY-MM from 1900-01 to 9999-12', () => {
+    expect(parseSalaryMonth('1900-01')).toBe('1900-01');
+    expect(parseSalaryMonth('9999-12')).toBe('9999-12');
+  });
+
+  it('refuses anything else', () => {
+    expect(parseSalaryMonth('1899-12')).toBeNull();
+    expect(parseSalaryMonth('2025-00')).toBeNull();
+    expect(parseSalaryMonth('2025-03-01')).toBeNull();
+    expect(parseSalaryMonth(202503)).toBeNull();
   });
 });

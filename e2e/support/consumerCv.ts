@@ -10,6 +10,9 @@ import {
   sortSalaryEntries
 } from '../../shared/utils/salaryHistory';
 import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
+import { UK_REGIONS } from '../../shared/utils/gbRegions';
+import { computeMoneyAndPlace, type MoneyAndPlaceInputs } from '../../shared/utils/moneyAndPlace';
+import type { PensionMethod, StudentLoanPlan } from '../../shared/utils/takeHomePay';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
 import {
   computeCreditGauge,
@@ -72,8 +75,15 @@ export const PROFILE = {
   jobTitle: 'Senior Finance Analyst',
   socCode: '2422',
   matchedRole: 'Finance and investment analysts and advisers',
-  location: 'Reading',
-  locationGss: 'E06000038',
+  // places are regions (openspec money-and-place)
+  location: 'South East' as string | null,
+  locationGss: 'E12000008' as string | null,
+  homeLocation: null as string | null,
+  homeLocationGss: null as string | null,
+  liveWhereYouWork: false,
+  studentLoan: null as StudentLoanPlan | null,
+  pensionPct: null as number | null,
+  pensionMethod: null as PensionMethod | null,
   payDataConsent: false,
   payDataConsentAt: null as string | null,
   freeCvReadUsedAt: null as string | null,
@@ -235,6 +245,17 @@ export const monthsAgo = (months: number, day = 1): string => {
   ).toISOString();
 };
 
+type PlaceFields = Pick<
+  typeof PROFILE,
+  | 'location'
+  | 'locationGss'
+  | 'homeLocation'
+  | 'homeLocationGss'
+  | 'liveWhereYouWork'
+  | 'studentLoan'
+  | 'pensionPct'
+  | 'pensionMethod'
+>;
 type SalaryState = {
   entries: SalaryHistoryEntry[];
   dismissal: SalaryNudgeDismissal | null;
@@ -248,13 +269,16 @@ export type Mocked = Calls & {
   credits: CreditLedgerEntry[];
   /** Whether the email is verified; set it mid-test to verify, as the inbox link would. */
   verified: boolean;
-  /** The account fields a read or a settings change writes (spend-credits, report-framework). */
+  /**
+   * The account fields a read or a settings change writes (spend-credits, report-framework,
+   * money-and-place).
+   */
   account: {
     freeCvReadUsedAt: string | null;
     defaultAiDepth: string | null;
     pdfName: string | null;
     reportStyle: 'bold' | 'light';
-  };
+  } & PlaceFields;
   /** The reports server's state (openspec report-framework). */
   reports: ReportsState;
 };
@@ -346,9 +370,28 @@ type CvMocks = {
   credits?: CreditMocks;
   /** The reports server's fixtures and behaviour (openspec report-framework). */
   reports?: ReportMockOptions;
+  /**
+   * `GET /api/account/money-and-place` (openspec money-and-place), to fail it or answer something
+   * set; by default the real calculation over MONEY_FIGURES and the account as it stands.
+   */
+  moneyAndPlace?: (route: Route) => Promise<void>;
 };
 
-/** The dashboard pay card's answer for PROFILE: Reading, in the South East. */
+// one month of CPIH a step from Jan 2024 to Nov 2026, rising 0.25 a month
+const cpihSeries = Array.from({ length: 35 }, (_, index) => ({
+  month: `${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
+  index: 130 + index * 0.25
+}));
+
+/** The official figures behind the default "How far your pay goes" answer, for every region. */
+export const MONEY_FIGURES: Omit<MoneyAndPlaceInputs, 'profile' | 'entries'> = {
+  typicalPay: { annualPay: 61200, national: false },
+  rent: { average: 1480, month: '2026-10' },
+  housePrice: { average: 388000, month: '2026-09' },
+  cpih: { series: cpihSeries, latest: cpihSeries[cpihSeries.length - 1]! }
+};
+
+/** The dashboard pay card's answer for PROFILE: the South East. */
 export const PAY_READY = {
   status: 'ready',
   salary: PROFILE.salary,
@@ -391,7 +434,8 @@ export const mockAll = async (
     salaryDismissal = null,
     salaryHistory,
     credits = {},
-    reports = {}
+    reports = {},
+    moneyAndPlace
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
@@ -408,7 +452,15 @@ export const mockAll = async (
       freeCvReadUsedAt: profile.freeCvReadUsedAt ?? null,
       defaultAiDepth: profile.defaultAiDepth ?? null,
       pdfName: profile.pdfName ?? null,
-      reportStyle: profile.reportStyle ?? 'bold'
+      reportStyle: profile.reportStyle ?? 'bold',
+      location: profile.location === undefined ? PROFILE.location : profile.location,
+      locationGss: profile.locationGss === undefined ? PROFILE.locationGss : profile.locationGss,
+      homeLocation: profile.homeLocation ?? null,
+      homeLocationGss: profile.homeLocationGss ?? null,
+      liveWhereYouWork: profile.liveWhereYouWork ?? false,
+      studentLoan: profile.studentLoan ?? null,
+      pensionPct: profile.pensionPct ?? null,
+      pensionMethod: profile.pensionMethod ?? null
     },
     reports: undefined as unknown as ReportsState
   });
@@ -804,6 +856,19 @@ export const mockAll = async (
         json: { ...PAY_READY, salary, difference: salary - PAY_READY.typicalPay }
       });
     }
+    // "How far your pay goes" (openspec money-and-place): the real calculation
+    if (path === '/api/account/money-and-place') {
+      if (moneyAndPlace) {
+        return moneyAndPlace(route);
+      }
+      return route.fulfill({
+        json: computeMoneyAndPlace({
+          ...MONEY_FIGURES,
+          profile: currentProfile(),
+          entries: calls.salary.entries
+        })
+      });
+    }
     // salary history and the nudge (openspec dashboard-history), with the server's own rules
     if (path === '/api/account/salary-history') {
       if (method === 'GET') {
@@ -813,7 +878,39 @@ export const mockAll = async (
               json: { entries: calls.salary.entries, dismissal: calls.salary.dismissal }
             });
       }
-      const write = body as { action: 'save' | 'unchanged'; salary?: number };
+      const write = body as {
+        action: 'save' | 'unchanged' | 'previous';
+        salary?: number;
+        month?: string;
+      };
+      // an earlier salary (openspec money-and-place): before the newest entry, nothing else changes
+      if (write.action === 'previous') {
+        const newest = calls.salary.entries[0];
+        if (!newest) {
+          return fail(route, 400, 'no-salary');
+        }
+        if (!write.month || write.month >= newest.date.slice(0, 7)) {
+          return fail(route, 400, 'previous-not-earlier');
+        }
+        calls.salary.entries = sortSalaryEntries([
+          {
+            id: `previous-${nextSalaryId++}`,
+            amount: write.salary ?? 0,
+            date: `${write.month}-01T00:00:00.000Z`,
+            source: 'previous',
+            roleTitle: null
+          },
+          ...calls.salary.entries
+        ]);
+        return route.fulfill({
+          status: 201,
+          json: {
+            profile: currentProfile(),
+            entries: calls.salary.entries,
+            dismissal: calls.salary.dismissal
+          }
+        });
+      }
       const amount = write.action === 'save' ? (write.salary ?? null) : calls.salary.salary;
       if (amount === null) {
         return fail(route, 400, 'no-salary');
@@ -857,7 +954,74 @@ export const mockAll = async (
       defaultAiDepth?: string | null;
       pdfName?: string | null;
       reportStyle?: 'bold' | 'light';
+      workRegionGss?: string;
+      homeRegionGss?: string | null;
+      liveWhereYouWork?: boolean;
+      studentLoan?: StudentLoanPlan | 'none' | null;
+      pensionPct?: number | '' | null;
+      pensionMethod?: PensionMethod | null;
+      salary?: number;
     };
+    // places and take-home settings (openspec money-and-place), as the server resolves them
+    const PLACE_KEYS = [
+      'workRegionGss',
+      'homeRegionGss',
+      'liveWhereYouWork',
+      'studentLoan',
+      'pensionPct',
+      'pensionMethod'
+    ];
+    if (
+      method === 'PATCH' &&
+      path === '/api/account' &&
+      Object.keys(patch).some((key) => PLACE_KEYS.includes(key))
+    ) {
+      const region = (gss: string | null | undefined): { name: string; gss: string } | null =>
+        UK_REGIONS.find((item) => item.gss === gss) ?? null;
+      const account = calls.account;
+      // the profile form sends its salary too: a change is recorded, as the server does
+      if (typeof patch.salary === 'number' && patch.salary !== calls.salary.salary) {
+        calls.salary.entries = sortSalaryEntries([
+          {
+            id: `settings-${nextSalaryId++}`,
+            amount: patch.salary,
+            date: new Date().toISOString(),
+            source: 'settings',
+            roleTitle: currentRoleTitleOf(latestProfile())
+          },
+          ...calls.salary.entries
+        ]);
+        calls.salary.salary = patch.salary;
+      }
+      if (patch.workRegionGss) {
+        account.location = region(patch.workRegionGss)?.name ?? null;
+        account.locationGss = region(patch.workRegionGss)?.gss ?? null;
+      }
+      if (patch.liveWhereYouWork !== undefined) {
+        account.liveWhereYouWork = patch.liveWhereYouWork;
+      }
+      if (patch.homeRegionGss !== undefined) {
+        account.homeLocation = region(patch.homeRegionGss)?.name ?? null;
+        account.homeLocationGss = region(patch.homeRegionGss)?.gss ?? null;
+        if (patch.homeRegionGss) {
+          account.liveWhereYouWork = false;
+        }
+      }
+      if (account.liveWhereYouWork) {
+        account.homeLocation = null;
+        account.homeLocationGss = null;
+      }
+      if (patch.studentLoan !== undefined) {
+        account.studentLoan = patch.studentLoan === 'none' ? null : patch.studentLoan;
+      }
+      if (patch.pensionPct !== undefined) {
+        account.pensionPct = patch.pensionPct === '' ? null : patch.pensionPct;
+      }
+      if (patch.pensionMethod !== undefined) {
+        account.pensionMethod = patch.pensionMethod;
+      }
+      return route.fulfill({ json: { profile: currentProfile() } });
+    }
     if (
       method === 'PATCH' &&
       path === '/api/account' &&

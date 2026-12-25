@@ -72,6 +72,8 @@ describe('computeEconomics', () => {
     const result = await computeEconomics('Manchester', '2134', micro());
 
     expect(result).toEqual({
+      regionGss: 'E12000002',
+      regionName: 'North West',
       taxRegion: 'rUK',
       cpih: { month: '2026-10', annualChangePct: 3.4 },
       rent: { month: '2026-10', average: 1300, gss: 'E08000003', name: 'Manchester', level: 'lad' },
@@ -137,9 +139,45 @@ describe('computeEconomics', () => {
     const result = await computeEconomics('Edinburgh', '2134', micro());
 
     expect(result?.taxRegion).toBe('scotland');
+    expect(result).toMatchObject({ regionGss: SCOTLAND_GSS, regionName: 'Scotland' });
     expect(result?.atRoleMedian?.takeHomeMonthly).toBe(
       calculateTakeHome({ gross: 52000, taxRegion: 'scotland' }).netMonthly
     );
+  });
+
+  it('gives the East its display name, and no region for a place spanning several', async () => {
+    getGeoEconomics.mockResolvedValue(
+      geo({
+        location: {
+          name: 'Norwich',
+          gss: 'E07000148',
+          level: 'lad',
+          ctyuaGss: 'E10000020',
+          regionGss: 'E12000006',
+          regionName: 'East of England'
+        }
+      })
+    );
+    await expect(computeEconomics('Norwich', '2134', micro())).resolves.toMatchObject({
+      regionGss: 'E12000006',
+      regionName: 'East of England'
+    });
+    getGeoEconomics.mockResolvedValue(
+      geo({
+        location: {
+          name: 'England',
+          gss: 'E92000001',
+          level: 'country',
+          ctyuaGss: null,
+          regionGss: null,
+          regionName: null
+        }
+      })
+    );
+    await expect(computeEconomics('England', '2134', micro())).resolves.toMatchObject({
+      regionGss: null,
+      regionName: null
+    });
   });
 
   it('has null ratios for missing area data, and no role figures without pay', async () => {

@@ -112,11 +112,22 @@ describe('POST /api/account/salary-history', () => {
     expect(recordSalaryFromNudge).toHaveBeenCalledWith('u1', { action: 'unchanged' });
   });
 
+  it('records an earlier salary for pay vs prices (openspec money-and-place)', async () => {
+    await postHandler(asEvent(fakeEvent({ action: 'previous', salary: 55000, month: '2025-03' })));
+    expect(recordSalaryFromNudge).toHaveBeenCalledWith('u1', {
+      action: 'previous',
+      salary: 55000,
+      month: '2025-03'
+    });
+  });
+
   it.each([
     ['no body', undefined],
     ['an unreadable body', new Error('bad json')],
     ['a zero salary', { action: 'save', salary: 0 }],
-    ['an unknown action', { action: 'delete' }]
+    ['an unknown action', { action: 'delete' }],
+    ['an earlier salary with no month', { action: 'previous', salary: 55000 }],
+    ['an earlier salary with a bad month', { action: 'previous', salary: 55000, month: '2025-13' }]
   ])('answers 400 for %s, writing nothing', async (_label, body) => {
     await expect(postHandler(asEvent(fakeEvent(body)))).rejects.toMatchObject({
       statusCode: 400,

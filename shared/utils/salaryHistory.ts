@@ -21,7 +21,8 @@ export const SALARY_HISTORY_SOURCES = [
   'settings',
   'nudge',
   'unchanged',
-  'backfill'
+  'backfill',
+  'previous'
 ] as const;
 export type SalaryHistorySource = (typeof SALARY_HISTORY_SOURCES)[number];
 
@@ -60,15 +61,36 @@ export type SalaryHistoryResponse = {
   dismissal: SalaryNudgeDismissal | null;
 };
 
+/**
+ * An earlier salary added from "Your pay vs prices" (openspec money-and-place): dated the 1st of
+ * `month` (`YYYY-MM`), which must be before the latest entry's month. It never changes the
+ * account's current salary.
+ */
+export type PreviousSalaryRequest = { action: 'previous'; salary: number; month: string };
+
 /** What `POST /api/account/salary-history` takes. */
 export type SalaryHistoryWriteRequest =
-  { action: 'save'; salary: number } | { action: 'unchanged' };
+  { action: 'save'; salary: number } | { action: 'unchanged' } | PreviousSalaryRequest;
 
-/** What `POST /api/account/salary-history` returns. */
+const YEAR_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/** A `YYYY-MM` month from 1900-01 to 9999-12, or null. */
+export const parseSalaryMonth = (value: unknown): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const match = YEAR_MONTH.exec(value);
+  return match && Number(match[1]) >= 1900 ? value : null;
+};
+
+/**
+ * What `POST /api/account/salary-history` returns. A save or "unchanged" ends any dismissal
+ * (null); an earlier salary (openspec money-and-place) leaves it as it was.
+ */
 export type SalaryHistoryWriteResponse = {
   profile: ConsumerAccountProfile;
   entries: SalaryHistoryEntry[];
-  dismissal: null;
+  dismissal: SalaryNudgeDismissal | null;
 };
 
 /** What `POST /api/account/salary-nudge/dismiss` returns. */
@@ -202,6 +224,11 @@ export const parseSalaryHistoryWriteRequest = (body: unknown): SalaryHistoryWrit
   if (action === 'save') {
     const pounds = normalizeConsumerSalary(salary);
     return pounds === null ? null : { action, salary: pounds };
+  }
+  if (action === 'previous') {
+    const pounds = normalizeConsumerSalary(salary);
+    const month = parseSalaryMonth((body as { month?: unknown }).month);
+    return pounds === null || month === null ? null : { action, salary: pounds, month };
   }
   return null;
 };
