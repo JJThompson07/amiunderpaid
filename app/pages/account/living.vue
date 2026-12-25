@@ -73,8 +73,9 @@
           </p>
           <p class="mt-1 text-xs text-slate-500" data-testid="living-take-home-detail">
             {{ takeHomeDetail }}
+            <!-- the form starts from the saved profile, so it opens only once that has loaded -->
             <button
-              v-if="!editing"
+              v-if="!editing && profile"
               type="button"
               class="font-bold text-primary-700 hover:text-primary-800"
               data-testid="living-take-home-edit"
@@ -85,7 +86,7 @@
           <p class="mt-1 text-xs text-slate-400" data-testid="living-tax-bands">
             {{ $t(`living-costs.take-home.tax-region.${ready.takeHome.taxRegion}`, { taxYear }) }}
           </p>
-          <div v-if="editing" class="p-4 mt-3 border rounded-2xl border-slate-200">
+          <div v-if="editing && profile" class="p-4 mt-3 border rounded-2xl border-slate-200">
             <AccountTakeHomeForm cancellable @saved="editing = false" @cancel="editing = false" />
           </div>
           <p
@@ -249,6 +250,7 @@ useSeoMeta({ title: () => t('account.living.meta.title'), robots: 'noindex, nofo
 
 const { moneyAndPlace: data, loadMoneyAndPlace } = useMoneyAndPlace();
 const { entries, loadHistory } = useSalaryHistory();
+const { loadProfile, profile } = useConsumerAccount();
 const failed = ref(false);
 const editing = ref(false);
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
@@ -265,6 +267,11 @@ onMounted(() => {
   void load();
   // only for the earlier-salary form's month limit; the server checks it too
   loadHistory().catch(() => undefined);
+  // the take-home form starts from the saved profile: on a reload or a direct visit nothing has
+  // loaded it yet, and a form started blank would save over their loan and pension
+  if (!profile.value) {
+    loadProfile().catch(() => undefined);
+  }
 });
 // saving take-home settings or an earlier salary clears it: read it again. The cleared page shows
 // the loader, which unmounts the take-home form before its `saved` reaches us, so close it here:

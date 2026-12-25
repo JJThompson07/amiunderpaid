@@ -217,6 +217,27 @@ test('Edit on the take-home card saves a student loan and pension', async ({ pag
   });
 });
 
+test('after a reload, Edit starts from the saved loan and pension', async ({ page }) => {
+  const mocks = await mockAll(page, {
+    salaryEntries: [NEWEST],
+    profile: { studentLoan: 'plan2', pensionPct: 7.5, pensionMethod: 'net_pay' }
+  });
+  await signInTo(page, '/account/living');
+  // a fresh load: nothing in this tab has read the profile yet
+  await page.reload();
+  await page.getByTestId('living-take-home-edit').click();
+  await expect(page.getByTestId('take-home-student-loan')).toHaveValue('plan2');
+  await expect(page.getByTestId('take-home-pension-pct')).toHaveValue('7.5');
+  await expect(page.getByTestId('take-home-pension-method')).toHaveValue('net_pay');
+  await page.getByTestId('take-home-save').click();
+  await expect(page.getByTestId('take-home-form')).toHaveCount(0);
+  expect(mocks.account).toMatchObject({
+    studentLoan: 'plan2',
+    pensionPct: 7.5,
+    pensionMethod: 'net_pay'
+  });
+});
+
 test('settings saves where they live, and "I live where I work"', async ({ page }) => {
   const mocks = await mockAll(page, { salaryEntries: [NEWEST] });
   await signInTo(page, '/account/settings');
