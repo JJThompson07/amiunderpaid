@@ -218,7 +218,8 @@ export const compareJobsForAccount = async (
     pensionPct: account.pensionPct,
     pensionMethod: account.pensionMethod
   };
-  const comparisons: Record<string, AdvertComparison | null> = {};
+  // no prototype: an advert id of "__proto__" is just another key
+  const comparisons: Record<string, AdvertComparison | null> = Object.create(null);
   for (const item of request.items) {
     comparisons[item.id] = computeAdvertComparison(baseline, {
       salaryMin: item.salaryMin,

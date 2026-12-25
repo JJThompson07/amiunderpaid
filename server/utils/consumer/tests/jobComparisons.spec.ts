@@ -187,6 +187,20 @@ describe('compareJobsForAccount', () => {
     ]);
   });
 
+  it('keeps an advert id of "__proto__" as a plain key', async () => {
+    const result = await compareJobsForAccount(
+      account(),
+      request({
+        items: [{ id: '__proto__', locationName: 'Leeds', salaryMin: 0, salaryMax: 60000 }]
+      })
+    );
+    if (!('comparisons' in result)) {
+      throw new Error('expected comparisons');
+    }
+    expect(Object.keys(result.comparisons)).toEqual(['__proto__']);
+    expect(result.comparisons['__proto__']).toMatchObject({ advertPay: 60000 });
+  });
+
   it('uses the UK-wide figure for Northern Ireland', async () => {
     const result = await compareJobsForAccount(
       account(),
