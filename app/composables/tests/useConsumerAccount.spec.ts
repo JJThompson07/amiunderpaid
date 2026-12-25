@@ -172,7 +172,12 @@ describe('useConsumerAccount', () => {
 
   it('saves part of the profile', async () => {
     const account = useConsumerAccount();
-    const patch = { salary: 45_000, socCode: '2134', location: 'CV34', payDataConsent: false };
+    const patch = {
+      salary: 45_000,
+      socCode: '2134',
+      workRegionGss: 'E12000005',
+      payDataConsent: false
+    };
     await expect(account.updateProfile(patch)).resolves.toEqual(PROFILE);
     expect(fetchMock).toHaveBeenCalledWith('/api/account', {
       method: 'PATCH',
@@ -185,7 +190,7 @@ describe('useConsumerAccount', () => {
   });
 
   it('keeps the salary history when the salary is not part of the update', async () => {
-    await useConsumerAccount().updateProfile({ location: 'CV34' });
+    await useConsumerAccount().updateProfile({ workRegionGss: 'E12000005' });
     expect(clearPay).toHaveBeenCalledOnce();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
