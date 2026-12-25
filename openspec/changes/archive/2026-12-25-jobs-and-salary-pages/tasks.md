@@ -95,6 +95,7 @@
     - Screen 5 `/salary/.../uk/...`: saved salary auto-hydrates KPI/Living costs/job cards without `?compare` in URL; `"Try another figure"` updates figures visit-only without modifying URL; US route unchanged.
     - `/account/living` and `/account` `"Jobs for you"` link routes cleanly to `/jobs/<role>/uk/<region>`.
 
-- [ ] **7.2 Run full quality gate (`pnpm test:verify`) and Antigravity PR review**
+- [x] **7.2 Run full quality gate (`pnpm test:verify`) and Antigravity PR review**
+  - _`pnpm test:verify` exit 0; `agy-pr-review -p -b main` four runs, the last APPROVE AND MERGE with 0 critical and 0 improvements; every finding fixed or logged (see the PR)._
   - Confirm `pnpm lint`, `pnpm test:coverage` (≥80% per file on all four metrics across every new/modified file), `pnpm test:e2e`, and `pnpm test:rules` pass in a single `pnpm test:verify` run.
   - Run `agy-pr-review -p -b main`, resolve any valid critical/improvement findings in dedicated commits, re-run `pnpm test:verify`, and verify clean status before archiving specs in Phase 4.
