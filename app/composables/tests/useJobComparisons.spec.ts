@@ -187,6 +187,31 @@ describe('useJobComparisons', () => {
     ]);
   });
 
+  it('keeps the last figures on the cards while a new figure is compared', async () => {
+    const { api } = setup();
+    await api.reload();
+    let answer: (value: unknown) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const pending = api.reload();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(api.status.value).toBe('loading');
+    expect(api.active.value).toBe(true);
+    expect(api.comparisonFor(listing(2))?.payDiffAnnual).toBe(9000);
+    answer(READY);
+    await pending;
+    expect(api.status.value).toBe('ready');
+  });
+
+  it('clears the figures when it fails, so none show stale', async () => {
+    const { api } = setup();
+    await api.reload();
+    fetchMock.mockRejectedValueOnce(new Error('503'));
+    await api.reload();
+    expect(api.active.value).toBe(false);
+    expect(api.baseline.value).toBeNull();
+    expect(api.comparisonFor(listing(2))).toBeNull();
+  });
+
   it('sends a figure typed for the visit', async () => {
     const { api } = setup({ overrideSalary: () => 70000 });
     await api.reload();

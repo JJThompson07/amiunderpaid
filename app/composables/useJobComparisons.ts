@@ -110,10 +110,17 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
     options.country().toUpperCase() === 'UK' &&
     !!user.value;
 
+  // off or failed: the figures go too, so nothing stale shows on the next load
+  const stop = (next: 'off' | 'error'): void => {
+    status.value = next;
+    comparisons.value = {};
+    baseline.value = null;
+  };
+
   const reload = async (): Promise<void> => {
     const request = ++latest;
     if (!eligible()) {
-      status.value = 'off';
+      stop('off');
       return;
     }
     const seen = new Set<string>();
@@ -133,14 +140,14 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
       ];
     });
     if (!items.length) {
-      status.value = 'off';
+      stop('off');
       return;
     }
     status.value = 'loading';
     try {
       await auth?.authStateReady();
       if (!user.value) {
-        status.value = 'off';
+        stop('off');
         return;
       }
       const idToken = await freshIdToken(user.value);
@@ -167,7 +174,7 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
       }
       const data = result as ComparisonResponse;
       if (!data.supported || data.status !== 'ready') {
-        status.value = 'off';
+        stop('off');
         return;
       }
       match = { title, inputSoc, soc: data.resolvedSoc };
@@ -177,7 +184,7 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
     } catch {
       // the adverts still show as they do signed out; nothing about them is logged
       if (request === latest) {
-        status.value = 'error';
+        stop('error');
       }
     }
   };
@@ -198,7 +205,11 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
     );
   }
 
-  const active = computed(() => status.value === 'ready');
+  // a new figure or search keeps the last figures on the cards until the answer comes, rather
+  // than flashing the signed-out cards in between
+  const active = computed(
+    () => status.value === 'ready' || (status.value === 'loading' && baseline.value !== null)
+  );
   const compared = (list: JobListing[]): ComparedListing<JobListing>[] =>
     list.map((listing) => ({
       listing,
