@@ -87,7 +87,8 @@
 
 ## 7. E2E Tests & Final Verification
 
-- [ ] **7.1 Update impacted existing tests and add Playwright E2E specs for Screens 4 & 5**
+- [x] **7.1 Update impacted existing tests and add Playwright E2E specs for Screens 4 & 5**
+  - _`e2e/money-and-place.spec.ts` needed no change (it doesn't assert the link set). The comparison mock places adverts from a fixed table: `resolveAdvertPlace`'s geography JSON doesn't load under Playwright, and the function has its own unit tests._
   - Update `e2e/consumer-profile.spec.ts` (where `?compare` on dashboard/account link was asserted) and `e2e/money-and-place.spec.ts` (allow the new `"Jobs for you"` link on `/account/living`).
   - Add `e2e/jobs-and-salary-pages.spec.ts` using **mocked endpoints only**, declining the cookie banner, aborting `googletagmanager.com` / `google-analytics.com` requests (`CODE_STANDARDS.md` §10), running across Chromium and Firefox on desktop (`1280x800`) and phone (`390x844`, checking zero horizontal overflow):
     - Screen 4 `/jobs/.../uk/...`: signed out (unchanged), signed in without salary (unchanged), signed in with saved salary (4-figure cards, remote no-move, move with rent diff, Northern Ireland with "Typical in the UK", hybrid advert classed by its place, salary-less card last, `"Compared with you"` summary across both tiers, `Pays more` / `No move` / `Worth a move` filters, `Newest` / `Biggest pay rise` / `Most money left after rent` sorts).

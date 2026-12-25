@@ -145,6 +145,10 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const auth = useFirebaseAuth();
   const user = useCurrentUser();
   const { loadMoneyAndPlace } = useMoneyAndPlace();
+  // registered before the first await below: after it, Vue no longer knows the component
+  onMounted(() => {
+    void loadSavedProfile();
+  });
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
   // 3. Import Data Composables
@@ -456,10 +460,6 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       savedProfileState.value = 'off';
     }
   };
-  onMounted(() => {
-    void loadSavedProfile();
-  });
-
   const tryAnotherFigure = (salary: number): void => {
     if (savedProfileState.value !== 'ready' || !Number.isFinite(salary) || salary <= 0) {
       return;

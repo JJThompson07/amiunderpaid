@@ -91,7 +91,7 @@
         </button>
       </div>
 
-      <div v-if="exactCards.length" class="flex flex-col gap-3">
+      <div v-if="exactCards.length" class="flex flex-col gap-3" data-testid="jobs-tier-exact">
         <h4 class="text-lg md:text-xl text-slate-900 font-bold px-1">
           {{ $t('sections.jobs.tier.exact') }}
         </h4>
@@ -99,6 +99,8 @@
           <AmICardRole
             v-for="{ listing, comparison } in exactCards"
             :key="listing.id"
+            :data-testid="`job-card-${listing.id}`"
+            :data-job-id="listing.id"
             :title="listing.title"
             :company="listing.company.display_name"
             :contract="listing.contract_type"
@@ -114,7 +116,7 @@
         </div>
       </div>
 
-      <div v-if="similarCards.length" class="flex flex-col gap-3">
+      <div v-if="similarCards.length" class="flex flex-col gap-3" data-testid="jobs-tier-similar">
         <h4 class="text-lg md:text-xl text-slate-900 font-bold px-1">
           {{ $t('sections.jobs.tier.similar') }}
         </h4>
@@ -122,6 +124,8 @@
           <AmICardRole
             v-for="{ listing, comparison } in similarCards"
             :key="listing.id"
+            :data-testid="`job-card-${listing.id}`"
+            :data-job-id="listing.id"
             :title="listing.title"
             :company="listing.company.display_name"
             :contract="listing.contract_type"
