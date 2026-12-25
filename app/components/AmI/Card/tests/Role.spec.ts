@@ -1,6 +1,7 @@
 import { computed } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import type { AdvertComparison } from '../../../../../shared/utils/jobComparison';
 import AmICardRole from '../Role.vue';
 
 vi.stubGlobal('computed', computed);
@@ -93,5 +94,68 @@ describe('AmI/Card/Role', () => {
     const wrapper = mountComponent({});
 
     expect(wrapper.find('p.line-clamp-3').exists()).toBe(false);
+  });
+
+  it('shows a lone figure on its own when the range has only one end', () => {
+    const wrapper = mountComponent({ salaryMin: 0, salaryMax: 60000 });
+
+    expect(wrapper.text()).toContain('£60,000');
+    expect(wrapper.text()).not.toContain('£0 -');
+  });
+
+  describe('compared with the signed-in user', () => {
+    const comparison: AdvertComparison = {
+      placeKind: 'region',
+      regionGss: 'E12000002',
+      regionName: 'North West',
+      isMove: true,
+      advertPay: 65000,
+      takeHomeDiffMonthly: 310,
+      payDiffAnnual: 7000,
+      afterRentDiffMonthly: -260,
+      afterRentReason: null,
+      typicalAnnual: null,
+      typicalNational: false,
+      typicalRegionName: null,
+      typicalDiffAnnual: null,
+      typicalReason: 'no_match'
+    };
+
+    it('replaces the chip and salary box with the band and three figures', () => {
+      const wrapper = mountComponent({
+        userSalary: 58000,
+        comparison,
+        description: 'Hidden beside the figures'
+      });
+
+      expect(wrapper.find('header .chip').exists()).toBe(false);
+      expect(wrapper.find('.ami-role-range').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain('Hidden beside the figures');
+      const band = wrapper.find('[data-testid="role-band"]');
+      expect(band.classes()).toContain('bg-positive-50');
+      expect(band.text()).toContain('+£310');
+      expect(band.text()).toContain('£55,000 - £65,000');
+      expect(wrapper.find('[data-testid="role-figure-pay"]').text()).toContain('+£7,000');
+      const afterRent = wrapper.find('[data-testid="role-figure-after-rent"]');
+      expect(afterRent.text()).toContain('\u2212£260');
+      expect(afterRent.find('.text-negative-700').exists()).toBe(true);
+      const typical = wrapper.find('[data-testid="role-figure-typical"]');
+      expect(typical.text()).toContain('–');
+      expect(typical.text()).toContain('card.role.compare.reason.no_match');
+    });
+
+    it('colours a take-home cut red and an even one neutral', () => {
+      const cut = mountComponent({ comparison: { ...comparison, takeHomeDiffMonthly: -140 } });
+      expect(cut.find('[data-testid="role-band"]').classes()).toContain('bg-negative-50');
+      const even = mountComponent({ comparison: { ...comparison, takeHomeDiffMonthly: 0 } });
+      expect(even.find('[data-testid="role-band"]').classes()).toContain('bg-slate-50');
+    });
+
+    it('keeps the signed-out card for an advert with no salary', () => {
+      const wrapper = mountComponent({ comparison, salaryMin: 0, salaryMax: 0 });
+
+      expect(wrapper.find('[data-testid="role-band"]').exists()).toBe(false);
+      expect(wrapper.text()).toContain('card.role.not-provided');
+    });
   });
 });

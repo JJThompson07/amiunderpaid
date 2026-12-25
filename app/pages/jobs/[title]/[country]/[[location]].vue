@@ -46,6 +46,7 @@
         </NuxtLink>
 
         <AmITabs
+          v-if="!showCompared"
           v-model="sortMode"
           :options="sortOptions"
           bg-colour="bg-slate-200"
@@ -68,13 +69,35 @@
         {{ providerAttribution }}
       </h3>
 
-      <div v-if="sortedExactListings.length" class="flex flex-col gap-3">
+      <ClientOnly>
+        <SectionJobsComparedSummary
+          v-if="showCompared && compared.baseline.value"
+          v-model:filter="compared.filter.value"
+          v-model:sort-mode="compared.sortMode.value"
+          :summary="compared.summary.value"
+          :baseline="compared.baseline.value" />
+      </ClientOnly>
+
+      <div
+        v-if="showCompared && !exactCards.length && !similarCards.length"
+        class="flex flex-wrap items-center gap-3 p-4 text-sm bg-white rounded-2xl text-slate-600"
+        data-testid="jobs-filter-empty">
+        {{ $t('sections.jobs.compared.empty') }}
+        <button
+          type="button"
+          class="font-bold text-primary-600 hover:text-primary-700"
+          @click="compared.filter.value = 'all'">
+          {{ $t('sections.jobs.compared.show-all') }}
+        </button>
+      </div>
+
+      <div v-if="exactCards.length" class="flex flex-col gap-3">
         <h4 class="text-lg md:text-xl text-slate-900 font-bold px-1">
           {{ $t('sections.jobs.tier.exact') }}
         </h4>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <AmICardRole
-            v-for="listing in sortedExactListings"
+            v-for="{ listing, comparison } in exactCards"
             :key="listing.id"
             :title="listing.title"
             :company="listing.company.display_name"
@@ -86,17 +109,18 @@
             :salary-max="listing.salary_max"
             :raw-salary="listing.raw_salary"
             :currency-symbol="currencySymbol"
-            :url="listing.redirect_url" />
+            :url="listing.redirect_url"
+            :comparison="comparison" />
         </div>
       </div>
 
-      <div v-if="sortedSimilarListings.length" class="flex flex-col gap-3">
+      <div v-if="similarCards.length" class="flex flex-col gap-3">
         <h4 class="text-lg md:text-xl text-slate-900 font-bold px-1">
           {{ $t('sections.jobs.tier.similar') }}
         </h4>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <AmICardRole
-            v-for="listing in sortedSimilarListings"
+            v-for="{ listing, comparison } in similarCards"
             :key="listing.id"
             :title="listing.title"
             :company="listing.company.display_name"
@@ -108,7 +132,8 @@
             :salary-max="listing.salary_max"
             :raw-salary="listing.raw_salary"
             :currency-symbol="currencySymbol"
-            :url="listing.redirect_url" />
+            :url="listing.redirect_url"
+            :comparison="comparison" />
         </div>
       </div>
     </div>
@@ -120,8 +145,9 @@
 </template>
 
 <script setup lang="ts">
+import type { AdvertComparison } from '~~/shared/utils/jobComparison';
+import { type JobListing, PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { countryOrigin } from '~~/shared/utils/hostRouting';
-import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { onMounted } from 'vue';
 
 const route = useRoute();
@@ -134,12 +160,41 @@ const {
   country,
   location,
   sortMode,
+  searchTitle,
+  exactListings,
+  similarListings,
+  govIdCode,
   sortedExactListings,
   sortedSimilarListings,
   hasJobsData,
   jobsCount,
   dataProvider
 } = await useJobSearchEngine();
+
+// Signed in with a saved salary (openspec jobs-and-salary-pages): every advert compared with the
+// user, after hydration only. The server render and anyone else get the cards exactly as before.
+const compared = useJobComparisons({
+  country: () => country.value,
+  title: () => searchTitle.value,
+  soc: () => govIdCode.value,
+  exact: () => exactListings.value,
+  similar: () => similarListings.value
+});
+const mounted = ref(false);
+onMounted(() => {
+  mounted.value = true;
+});
+const showCompared = computed(() => mounted.value && compared.active.value);
+
+type JobCard = { listing: JobListing; comparison: AdvertComparison | null };
+const guestCards = (listings: JobListing[]): JobCard[] =>
+  listings.map((listing) => ({ listing, comparison: null }));
+const exactCards = computed<JobCard[]>(() =>
+  showCompared.value ? compared.exact.value : guestCards(sortedExactListings.value)
+);
+const similarCards = computed<JobCard[]>(() =>
+  showCompared.value ? compared.similar.value : guestCards(sortedSimilarListings.value)
+);
 
 const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 

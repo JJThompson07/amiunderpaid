@@ -251,7 +251,29 @@ describe('useJobSearchEngine', () => {
 
     expect(engine.sortedExactListings.value).toEqual([]);
     expect(engine.sortedSimilarListings.value).toEqual([]);
+    expect(engine.exactListings.value).toEqual([]);
+    expect(engine.similarListings.value).toEqual([]);
     expect(engine.jobsCount.value).toBe(0);
+  });
+
+  it('exposes both tiers in API order whatever the guest sort, for the signed-in view', async () => {
+    mockRoute.query = { sort: 'salary_max' };
+    mockJobs.jobsData.value = {
+      results: [
+        { id: 1, salary_max: 50 },
+        { id: 2, salary_max: 90 }
+      ]
+    };
+    mockJobs.similarJobsData.value = [
+      { id: 3, salary_max: 40 },
+      { id: 4, salary_max: 70 }
+    ];
+
+    const engine = await useJobSearchEngine();
+
+    expect(engine.sortedExactListings.value.map((j) => j.id)).toEqual([2, 1]);
+    expect(engine.exactListings.value.map((j) => j.id)).toEqual([1, 2]);
+    expect(engine.similarListings.value.map((j) => j.id)).toEqual([3, 4]);
   });
 
   it('computes jobsCount as the sum of both sorted tiers', async () => {
