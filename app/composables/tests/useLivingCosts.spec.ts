@@ -30,6 +30,8 @@ const storage = {
 vi.stubGlobal('window', { localStorage: storage });
 
 const economicsFor = (overrides: Partial<EngineEconomics> = {}): EngineEconomics => ({
+  regionGss: 'E12000002',
+  regionName: 'North West',
   taxRegion: 'rUK',
   cpih: { month: '2026-10', annualChangePct: 3.4 },
   rent: { month: '2026-10', average: 1300, gss: 'E08000003', name: 'Manchester', level: 'lad' },
