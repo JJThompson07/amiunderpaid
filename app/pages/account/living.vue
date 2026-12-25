@@ -266,9 +266,12 @@ onMounted(() => {
   // only for the earlier-salary form's month limit; the server checks it too
   loadHistory().catch(() => undefined);
 });
-// saving take-home settings or an earlier salary clears it: read it again
+// saving take-home settings or an earlier salary clears it: read it again. The cleared page shows
+// the loader, which unmounts the take-home form before its `saved` reaches us, so close it here:
+// only a save that worked clears the figures (a failed one leaves the form open with its error)
 watch(data, (value, previous) => {
   if (value === null && previous) {
+    editing.value = false;
     void load();
   }
 });

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
+import { UK_REGIONS } from '../shared/utils/gbRegions';
+import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
 
 // Consumer profile (openspec consumer-profile, task 8.1): the "Now what?" call to action on UK
 // results, the header links, onboarding, settings and account deletion. Firebase Auth's REST
@@ -28,6 +30,12 @@ type Profile = {
   matchedRole: string | null;
   location: string | null;
   locationGss: string | null;
+  homeLocation: string | null;
+  homeLocationGss: string | null;
+  liveWhereYouWork: boolean;
+  studentLoan: 'plan1' | 'plan2' | 'plan4' | 'plan5' | 'postgraduate' | null;
+  pensionPct: number | null;
+  pensionMethod: 'salary_sacrifice' | 'net_pay' | 'relief_at_source' | null;
   payDataConsent: boolean;
   payDataConsentAt: string | null;
   createdAt: string;
@@ -70,6 +78,12 @@ const emptyProfile = (displayName: string | null): Profile => {
     matchedRole: null,
     location: null,
     locationGss: null,
+    homeLocation: null,
+    homeLocationGss: null,
+    liveWhereYouWork: false,
+    studentLoan: null,
+    pensionPct: null,
+    pensionMethod: null,
     payDataConsent: false,
     payDataConsentAt: null,
     createdAt: now,
@@ -82,9 +96,11 @@ const COMPLETE: Partial<Profile> = {
   jobTitle: TYPED_TITLE,
   socCode: '2134',
   matchedRole: SOC_TITLE,
-  location: 'Warwick',
-  locationGss: 'E07000222'
+  location: 'West Midlands',
+  locationGss: 'E12000005'
 };
+// what a save with a work region and no home region sends (openspec money-and-place)
+const WEST_MIDLANDS = { workRegionGss: 'E12000005', liveWhereYouWork: false, homeRegionGss: null };
 
 type Mocks = {
   /** Every /api/account/** request, as `METHOD path`, with its JSON body. */
@@ -187,7 +203,19 @@ const mockAll = async (
           dataYear: 2026
         },
         live: null,
-        score: null
+        score: null,
+        // the search's region, carried by "Now what?" (openspec money-and-place)
+        economics: {
+          regionGss: 'E12000005',
+          regionName: 'West Midlands',
+          taxRegion: 'rUK',
+          cpih: null,
+          rent: null,
+          housePrice: null,
+          atRoleMedian: null,
+          payChangeYoY: null,
+          payYear: null
+        }
       }
     })
   );
@@ -247,6 +275,22 @@ const mockAll = async (
           })
         : json(route, { status: 'missing_salary' });
     }
+    // "How far your pay goes" (openspec money-and-place): the real calculation over fixed figures
+    if (path === '/api/account/money-and-place') {
+      return profile
+        ? json(
+            route,
+            computeMoneyAndPlace({
+              profile,
+              typicalPay: { annualPay: 52000, national: false },
+              rent: { average: 950, month: '2026-10' },
+              housePrice: { average: 255000, month: '2026-09' },
+              cpih: { series: [], latest: null },
+              entries: []
+            })
+          )
+        : json(route, { statusMessage: 'Not found.' }, 404);
+    }
     // salary history and the nudge (openspec dashboard-history): never due here
     if (path === '/api/account/salary-history' && method === 'GET') {
       return json(route, { entries: salaryEntries, dismissal: null });
@@ -260,7 +304,12 @@ const mockAll = async (
       return profile ? json(route, { profile }) : json(route, { statusMessage: 'Not found.' }, 404);
     }
     if (method === 'PATCH' && profile) {
-      const patch = body as Partial<Profile>;
+      const { workRegionGss, homeRegionGss, ...patch } = body as Partial<Profile> & {
+        workRegionGss?: string;
+        homeRegionGss?: string | null;
+      };
+      const region = (gss: string | null | undefined): { name: string; gss: string } | null =>
+        UK_REGIONS.find((item) => item.gss === gss) ?? null;
       if (typeof patch.salary === 'number' && patch.salary !== profile.salary) {
         salaryEntries.unshift({
           id: `e2e-${salaryEntries.length + 1}`,
@@ -274,7 +323,18 @@ const mockAll = async (
         ...patch,
         // the title is kept as typed; the server names the matched role from the SOC code
         ...(patch.socCode ? { matchedRole: GROUP_NAMES[patch.socCode] ?? null } : {}),
-        ...(patch.location ? { location: 'Warwick', locationGss: 'E07000222' } : {}),
+        // places are regions (openspec money-and-place), as the server resolves them
+        ...(workRegionGss
+          ? { location: region(workRegionGss)?.name ?? null, locationGss: workRegionGss }
+          : {}),
+        ...(homeRegionGss !== undefined
+          ? {
+              homeLocation: region(homeRegionGss)?.name ?? null,
+              homeLocationGss: region(homeRegionGss)?.gss ?? null,
+              ...(homeRegionGss ? { liveWhereYouWork: false } : {})
+            }
+          : {}),
+        ...(patch.liveWhereYouWork ? { homeLocation: null, homeLocationGss: null } : {}),
         ...(patch.payDataConsent !== undefined && patch.payDataConsent !== profile.payDataConsent
           ? { payDataConsentAt: new Date().toISOString() }
           : {})
@@ -350,6 +410,8 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
   await expect(onboarding.getByTestId('profile-salary').locator('input').first()).toHaveValue(
     '45000'
   );
+  // the search's region pre-fills "Where you work" (openspec money-and-place)
+  await expect(onboarding.getByTestId('profile-location')).toHaveValue('E12000005');
   await expect(onboarding.getByTestId('profile-consent-input')).not.toBeChecked();
   await onboarding.getByTestId('profile-save').click();
 
@@ -360,7 +422,7 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
     jobTitle: expect.stringMatching(/^software engineer$/i),
     salary: 45000,
     socCode: '2134',
-    location: expect.stringMatching(/warwick/i),
+    ...WEST_MIDLANDS,
     payDataConsent: false
   });
   // the onboarding salary is the first history entry, read again without a reload
@@ -416,7 +478,7 @@ test('settings edits the profile, and the optional consent saves on its own', as
   await expect(page.getByText('Profile saved.')).toBeVisible();
   expect(mocks.calls).toContainEqual({
     call: 'PATCH /api/account',
-    body: { jobTitle: TYPED_TITLE, salary: 52000, socCode: '2134', location: 'Warwick' }
+    body: { jobTitle: TYPED_TITLE, salary: 52000, socCode: '2134', ...WEST_MIDLANDS }
   });
 
   const consent = page.getByTestId('settings-privacy').getByTestId('profile-consent-input');
@@ -471,7 +533,7 @@ test('account home links "Check your pay in full" to the profile\'s own result',
   const href = await whatNext.getByTestId('what-next-check-pay').getAttribute('href');
   const url = new URL(href ?? '', 'http://localhost');
   // the typed title names the page and searches the listings; gov_id decides the pay comparison
-  expect(url.pathname).toBe('/salary/senior-platform-engineer/uk/warwick');
+  expect(url.pathname).toBe('/salary/senior-platform-engineer/uk/west-midlands');
   expect(Object.fromEntries(url.searchParams)).toEqual({
     q: TYPED_TITLE,
     gov_id: '2134',
@@ -529,7 +591,7 @@ const mockAlgolia = async (page: Page): Promise<void> => {
 };
 
 const fillWhereAndPay = async (form: ReturnType<Page['getByTestId']>): Promise<void> => {
-  await form.getByTestId('profile-location').locator('input').first().fill('Warwick');
+  await form.getByTestId('profile-location').selectOption({ label: 'West Midlands' });
   await form.getByTestId('profile-salary').locator('input').first().fill('45000');
 };
 
@@ -636,7 +698,7 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     expect(mocks.calls.filter(({ call }) => call === 'PATCH /api/account')).toEqual([
       {
         call: 'PATCH /api/account',
-        body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', location: 'Warwick' }
+        body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', ...WEST_MIDLANDS }
       }
     ]);
   });
@@ -668,7 +730,7 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
         jobTitle: 'Staff Platform Engineer',
         salary: 45000,
         socCode: '2134',
-        location: 'Warwick'
+        ...WEST_MIDLANDS
       }
     ]);
 
@@ -683,7 +745,7 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
       jobTitle: 'Principal Platform Engineer',
       salary: 45000,
       socCode: '2134',
-      location: 'Warwick'
+      ...WEST_MIDLANDS
     });
     await expect(form.getByTestId('profile-role-list')).toHaveCount(0);
 
@@ -873,8 +935,8 @@ test.describe('the account pages at desktop and mobile widths', () => {
     await page.goto('/account/settings');
     await expect(page.getByTestId('settings-profile')).toBeVisible();
     const chips = page.getByTestId('settings-nav').getByRole('link');
-    // Account, Profile, Privacy, AI depth (spend-credits) and Delete
-    await expect(chips).toHaveCount(5);
+    // Account, Profile, Take-home pay (money-and-place), Privacy, AI depth (spend-credits), Delete
+    await expect(chips).toHaveCount(6);
     const tops = await chips.evaluateAll((links) =>
       links.map((link) => Math.round(link.getBoundingClientRect().top))
     );

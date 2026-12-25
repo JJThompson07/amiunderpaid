@@ -68,12 +68,13 @@
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 6.1 Update `e2e/support/consumerCv.ts` (switch `PROFILE` to `'South East'` / `'E12000008'`, add `homeLocation`, `homeLocationGss`, `liveWhereYouWork`, `studentLoan`, `pensionPct`, `pensionMethod`, and mock `GET /api/account/money-and-place` + `action: 'previous'` on `POST /api/account/salary-history`), and update `e2e/consumer-profile.spec.ts` & `e2e/dashboard.spec.ts` for region `<select>` selection and updated region text.
-- [ ] 6.2 Create `e2e/money-and-place.spec.ts` (running on both `chromium` and `firefox`, desktop `1280×900` and mobile `390×844`, mocked endpoints only, cookie banner **Declined**, `google-analytics.com`/`googletagmanager.com` aborted):
+- [x] 6.1 Update `e2e/support/consumerCv.ts` (switch `PROFILE` to `'South East'` / `'E12000008'`, add `homeLocation`, `homeLocationGss`, `liveWhereYouWork`, `studentLoan`, `pensionPct`, `pensionMethod`, and mock `GET /api/account/money-and-place` + `action: 'previous'` on `POST /api/account/salary-history`), and update `e2e/consumer-profile.spec.ts` & `e2e/dashboard.spec.ts` for region `<select>` selection and updated region text.
+- [x] 6.2 Create `e2e/money-and-place.spec.ts` (running on both `chromium` and `firefox`, desktop `1280×900` and mobile `390×844`, mocked endpoints only, cookie banner **Declined**, `google-analytics.com`/`googletagmanager.com` aborted):
   - **Screen 1 (Dashboard card):** verify placement after `"Your pay"`, stacking on phone with no horizontal overflow (`scrollWidth <= clientWidth`), and all four card states (`both places set`, `"I live where I work"`, `no place yet`, `no salary yet`), plus no-home-region fallback and isolated `503` + `"Try again"`.
   - **Screen 2 (`/account/living`):** verify all 4 cards, yardsticks, typical-pay comparisons, inline take-home `"Edit"` saving via `PATCH /api/account` and updating figures, inline `"Add previous salary"` when only 1 salary exists, absence of 9b/9c links and Bold/Light controls, and mobile stacking without overflow.
   - **Screen 3 (`/account/settings`):** verify `"Where you work"`, `"I live where I work"` toggling `"Where you live (optional)"`, and `"Take-home pay"` (student loan + pension `%` + method) saving and persisting.
   - **Gating & privacy:** verify `404` when `consumerAccountsEnabled` is off, and privacy policy Section 7 discloses home region, student loan, and pension when on.
+    - _Done note:_ the e2e server always runs with the switch on (`nuxt.config.ts` turns it on under `E2E`), so the switch-off `404` is covered by unit tests instead: `server/middleware/tests/consumer-account-gate.spec.ts` now lists `/account/living`, and `server/api/account/tests/moneyAndPlace.spec.ts` checks the endpoint's `404`. The page's client-side `404` is the existing `consumer-enabled` middleware.
 - [ ] 6.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR specs pass.
 
 ## 7. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)

@@ -150,7 +150,8 @@ test.describe('with a career profile', () => {
         (await pay.getByTestId('pay-card-link').getAttribute('href')) ?? '',
         'http://localhost'
       );
-      expect(payLink.pathname).toBe('/salary/senior-finance-analyst/uk/reading');
+      // places are regions now (openspec money-and-place)
+      expect(payLink.pathname).toBe('/salary/senior-finance-analyst/uk/south-east');
       expect(payUrls.length).toBeGreaterThan(0);
       expect(payUrls.every((url) => new URL(url).search === '')).toBe(true);
 
@@ -197,21 +198,23 @@ test.describe('with a career profile', () => {
       await expect(page.getByTestId('account-page-shell')).not.toContainText(/credit|buy/i);
 
       // the order: side by side on desktop, stacked in the same order on a phone
-      const rows = ['account-home', 'cv-score-card', 'pay-card', 'quick-questions'];
+      // "How far your pay goes" follows Your pay (openspec money-and-place)
+      const rows = ['account-home', 'cv-score-card', 'pay-card', 'money-card', 'quick-questions'];
       const boxes = await Promise.all(
         [...rows, 'profile-summary', 'cv-card', 'what-next'].map((id) => box(page, id))
       );
-      const [home, score, payBox, quick, profile, cvs, whatNext] = boxes;
+      const [home, score, payBox, money, quick, profile, cvs, whatNext] = boxes;
       if (viewport.width >= 900) {
         expect(score!.x + score!.width).toBeLessThanOrEqual(payBox!.x);
         expect(Math.abs(score!.y - payBox!.y)).toBeLessThan(2);
         expect(profile!.x + profile!.width).toBeLessThanOrEqual(cvs!.x);
-        expect(score!.y + score!.height).toBeLessThanOrEqual(quick!.y);
+        expect(score!.y + score!.height).toBeLessThanOrEqual(money!.y);
       } else {
         expect(score!.y + score!.height).toBeLessThanOrEqual(payBox!.y);
-        expect(payBox!.y + payBox!.height).toBeLessThanOrEqual(quick!.y);
         expect(profile!.y + profile!.height).toBeLessThanOrEqual(cvs!.y);
       }
+      expect(payBox!.y + payBox!.height).toBeLessThanOrEqual(money!.y);
+      expect(money!.y + money!.height).toBeLessThanOrEqual(quick!.y);
       expect(home!.y + home!.height).toBeLessThanOrEqual(score!.y);
       expect(quick!.y + quick!.height).toBeLessThanOrEqual(profile!.y);
       expect(cvs!.y + cvs!.height).toBeLessThanOrEqual(whatNext!.y);
@@ -302,11 +305,11 @@ test.describe('no career profile yet', () => {
 test.describe('Your pay', () => {
   test('a national figure is labelled as one', async ({ page }) => {
     await mockAll(page, {
-      profile: { location: 'Belfast' },
+      profile: { location: 'Northern Ireland', locationGss: 'N92000002' },
       pay: payWith({
         ...PAY_READY,
         areaName: 'UK',
-        accountLocation: 'Belfast',
+        accountLocation: 'Northern Ireland',
         basis: 'national'
       })
     });
@@ -314,7 +317,7 @@ test.describe('Your pay', () => {
     const pay = page.getByTestId('pay-card');
     await expect(pay.getByTestId('pay-card-context')).toContainText('across the UK');
     await expect(pay.getByTestId('pay-card-fallback')).toContainText('UK-wide figure');
-    await expect(pay.getByTestId('pay-card-fallback')).toContainText('Belfast');
+    await expect(pay.getByTestId('pay-card-fallback')).toContainText('Northern Ireland');
   });
 
   test('asks for what is missing', async ({ page }) => {

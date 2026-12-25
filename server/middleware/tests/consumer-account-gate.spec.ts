@@ -25,6 +25,8 @@ describe('consumer account gate', () => {
     '/%61ccount/login',
     '/account//settings',
     '/account/progress',
+    // "How far your pay goes" (openspec money-and-place)
+    '/account/living',
     '/%61ccount/progress',
     // the credits page (openspec credits)
     '/account/credits',
