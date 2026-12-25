@@ -163,6 +163,17 @@ describe('useJobComparisons', () => {
     expect(fetchMock.mock.calls[1]![1].body).toMatchObject({ soc: null });
   });
 
+  it('matches again when the page picks another occupation for the same title', async () => {
+    let soc = '2134';
+    const { api } = setup({ soc: () => soc });
+    await api.reload();
+    await api.reload();
+    expect(fetchMock.mock.calls[1]![1].body).toMatchObject({ soc: '2134', socResolved: true });
+    soc = '2136';
+    await api.reload();
+    expect(fetchMock.mock.calls[2]![1].body).toMatchObject({ soc: '2136', socResolved: false });
+  });
+
   it('sends a figure typed for the visit', async () => {
     const { api } = setup({ overrideSalary: () => 70000 });
     await api.reload();

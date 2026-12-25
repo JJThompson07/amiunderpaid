@@ -87,8 +87,13 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
   const filter = ref<SignedInJobFilter>('all');
   const comparisons = ref<Record<string, AdvertComparison | null>>({});
   const baseline = ref<JobComparisonBaseline | null>(null);
-  // the page's job match, keyed by the title it was made for
-  let match: { title: string; soc: string | null } | null = null;
+  // the page's job match, keyed by the title and the page's own code it was made for, so picking
+  // another occupation ("Not the best match?") on the same title matches again
+  let match: { title: string; inputSoc: string | null; soc: string | null } | null = null;
+  const pageSocOf = (): string | null => {
+    const pageSoc = options.soc?.();
+    return pageSoc && SOC_CODE.test(pageSoc) ? pageSoc : null;
+  };
   let latest = 0;
 
   const similarOf = (): JobListing[] => options.similar?.() ?? [];
@@ -132,12 +137,12 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
       }
       const idToken = await freshIdToken(user.value);
       const title = options.title().trim();
-      const known = match && match.title === title ? match : null;
-      const pageSoc = options.soc?.();
+      const inputSoc = pageSocOf();
+      const known = match && match.title === title && match.inputSoc === inputSoc ? match : null;
       const body = {
         country: options.country().toUpperCase(),
         title,
-        soc: known ? known.soc : pageSoc && SOC_CODE.test(pageSoc) ? pageSoc : null,
+        soc: known ? known.soc : inputSoc,
         socResolved: !!known,
         overrideSalary: options.overrideSalary?.() ?? null,
         items
@@ -157,7 +162,7 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
         status.value = 'off';
         return;
       }
-      match = { title, soc: data.resolvedSoc };
+      match = { title, inputSoc, soc: data.resolvedSoc };
       comparisons.value = data.comparisons;
       baseline.value = data.you;
       status.value = 'ready';
@@ -177,7 +182,8 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
         options.exact(),
         similarOf(),
         options.overrideSalary?.() ?? null,
-        options.title()
+        options.title(),
+        pageSocOf()
       ],
       () => void reload(),
       { immediate: true }
