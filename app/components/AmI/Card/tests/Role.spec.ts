@@ -6,9 +6,7 @@ import AmICardRole from '../Role.vue';
 
 vi.stubGlobal('computed', computed);
 vi.stubGlobal('useAnalytics', () => ({ trackViewRole: vi.fn() }));
-vi.stubGlobal('useNuxtApp', () => ({
-  $i18n: { t: (key: string): string => key }
-}));
+vi.stubGlobal('useI18n', () => ({ t: (key: string): string => key }));
 vi.stubGlobal('$t', (key: string): string => key);
 
 const mountComponent = (props: Record<string, unknown>): ReturnType<typeof mount> =>

@@ -217,6 +217,7 @@ const BAND_CLASS: Record<Exclude<FigureTone, 'missing'>, string> = {
 };
 const BAND_ICON = { positive: TrendingUp, negative: TrendingDown, neutral: Equal };
 
+const { t } = useI18n();
 const { trackViewRole } = useAnalytics();
 
 const companyInitial = computed<string>(
@@ -237,7 +238,7 @@ const isSalaryProvided = computed<boolean>(() => {
 
 const figures = computed(() =>
   props.comparison && isSalaryProvided.value
-    ? advertCardFigures(props.comparison, useNuxtApp().$i18n.t)
+    ? advertCardFigures(props.comparison, t)
     : null
 );
 
@@ -280,7 +281,7 @@ const comparisonChipAttributes = computed(() => {
 
 const salaryRange = computed(() => {
   if (!isSalaryProvided.value) {
-    return useNuxtApp().$i18n.t('card.role.not-provided');
+    return t('card.role.not-provided');
   }
 
   if (props.rawSalary) {
