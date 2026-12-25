@@ -222,7 +222,7 @@ describe('economics sync', () => {
   });
 
   describe('syncCpih', () => {
-    it('writes the latest index, annual change and the last 25 months', async () => {
+    it('writes the latest index, annual change and the whole series', async () => {
       $fetch.mockResolvedValue(cpihJson(30));
 
       await expect(syncCpih()).resolves.toEqual({
@@ -242,7 +242,20 @@ describe('economics sync', () => {
         annualChangePct: 4.3,
         lastError: null
       });
-      expect(data.series).toHaveLength(25);
+      expect(data.series).toHaveLength(30);
+      expect((data.series as { month: string }[])[0]).toMatchObject({ month: expect.any(String) });
+    });
+
+    it('keeps every month back to 1988, well inside a Firestore document', async () => {
+      $fetch.mockResolvedValue(cpihJson(468, { year: 1988, month: 1 }));
+
+      await expect(syncCpih()).resolves.toMatchObject({ status: 'ok', count: 468 });
+      const series = writes[0]!.data.series as { month: string; index: number }[];
+      expect(series).toHaveLength(468);
+      expect(series[0]).toEqual({ month: '1988-01', index: 130 });
+      expect(series.at(-1)?.month).toBe('2026-12');
+      // Firestore's limit is 1 MiB; the whole series is a few tens of KB
+      expect(JSON.stringify(series).length).toBeLessThan(50_000);
     });
 
     it.each([

@@ -154,3 +154,46 @@ export const getGeoEconomics = async (input: string): Promise<GeoEconomics | nul
   writeCache(key, value, Date.now());
   return value;
 };
+
+export type CpihSeries = { series: CpihPoint[]; latest: CpihPoint | null };
+
+let cpihSeriesCache: { value: CpihSeries; expiresAt: number } | null = null;
+
+/** Test hook. */
+export const clearCpihSeriesCache = (): void => {
+  cpihSeriesCache = null;
+};
+
+const isCpihPoint = (value: unknown): value is CpihPoint => {
+  const point = value as Partial<CpihPoint> | null;
+  return (
+    typeof point?.month === 'string' &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(point.month) &&
+    typeof point.index === 'number' &&
+    Number.isFinite(point.index) &&
+    point.index > 0
+  );
+};
+
+/**
+ * The stored monthly CPIH series and its latest point (openspec money-and-place), for "Your pay vs
+ * prices". Malformed points are left out; a missing doc gives an empty series. Cached like the
+ * other economics reads; a Firestore failure throws and isn't cached.
+ */
+export const getCpihSeries = async (): Promise<CpihSeries> => {
+  const now = Date.now();
+  if (cpihSeriesCache && cpihSeriesCache.expiresAt > now) {
+    return cpihSeriesCache.value;
+  }
+  const snap = await useAdminFirestore().collection(INDICATORS_COLLECTION).doc('cpih').get();
+  const data = snap.exists ? (snap.data() as { series?: unknown; latest?: unknown }) : {};
+  const value: CpihSeries = {
+    series: (Array.isArray(data.series) ? data.series : [])
+      .filter(isCpihPoint)
+      .map((point) => ({ month: point.month, index: point.index }))
+      .sort((a, b) => a.month.localeCompare(b.month)),
+    latest: isCpihPoint(data.latest) ? { month: data.latest.month, index: data.latest.index } : null
+  };
+  cpihSeriesCache = { value, expiresAt: now + ECONOMICS_CACHE_TTL_MS };
+  return value;
+};
