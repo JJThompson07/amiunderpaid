@@ -145,7 +145,8 @@
             </p>
             <div class="p-3 mt-3 text-sm rounded-xl bg-slate-50" data-testid="living-rent-left">
               {{
-                ready.rent.leftAfterRent >= 0
+                // decided on the pounds shown: rent a few pence over take-home leaves "£0"
+                displayPounds(ready.rent.leftAfterRent) >= 0
                   ? $t('account.living.rent.left', {
                       amount: formatMoney(ready.rent.leftAfterRent)
                     })

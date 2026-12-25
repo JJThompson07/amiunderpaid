@@ -214,6 +214,26 @@ test('no rise while prices fell says they fell', async ({ page }) => {
   );
 });
 
+test('rent a few pence over take-home leaves £0, not "£0 more"', async ({ page }) => {
+  const base = computeMoneyAndPlace({ ...MONEY_FIGURES, profile: PROFILE, entries: [NEWEST] });
+  if (base.status !== 'ready') {
+    throw new Error('expected a ready answer');
+  }
+  // 30p more than the exact take-home
+  const rent = { ...MONEY_FIGURES.rent, average: base.takeHome.monthly + 0.3 };
+  await mockAll(page, {
+    salaryEntries: [NEWEST],
+    moneyAndPlace: (route) =>
+      route.fulfill({
+        json: computeMoneyAndPlace({ ...MONEY_FIGURES, rent, profile: PROFILE, entries: [NEWEST] })
+      })
+  });
+  await signInTo(page, '/account/living');
+  await expect(page.getByTestId('living-rent-left')).toContainText(
+    'Leaves you £0 a month after rent.'
+  );
+});
+
 test('Edit on the take-home card saves a student loan and pension', async ({ page }) => {
   const mocks = await mockAll(page, { salaryEntries: [NEWEST] });
   await signInTo(page, '/account/living');
