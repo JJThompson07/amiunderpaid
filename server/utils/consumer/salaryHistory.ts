@@ -4,17 +4,20 @@
  * Each runs in one transaction, so an account that saved a salary before 4b gets its first entry
  * exactly once, whichever of them it reaches first.
  */
-import type { Firestore } from 'firebase-admin/firestore';
+import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { CONSUMER_ACCOUNTS_COLLECTION, toProfile } from './account';
 import {
   dismissalOrNull,
+  latestEntryOf,
   readSalaryState,
   storedSalaryOf,
   writeSalaryEntries
 } from './salaryHistoryStore';
+import type { SalaryState } from './salaryHistoryStore';
 import {
   dismissalFor,
   evaluateSalaryNudge,
+  type PreviousSalaryRequest,
   type SalaryHistoryResponse,
   type SalaryHistoryWriteRequest,
   type SalaryHistoryWriteResponse,
@@ -67,6 +70,9 @@ export const recordSalaryFromNudge = async (
       throw notFound();
     }
     const current = storedSalaryOf(state.account);
+    if (request.action === 'previous') {
+      return recordPrevious(uid, transaction, ref, state, request, now);
+    }
     const amount = request.action === 'save' ? request.salary : current;
     if (amount === null) {
       throw createError({
@@ -86,6 +92,54 @@ export const recordSalaryFromNudge = async (
     const profile: ConsumerAccountProfile = toProfile(uid, { ...state.account, ...write });
     return { profile, entries, dismissal: null };
   });
+};
+
+/**
+ * An earlier salary for "Your pay vs prices" (openspec money-and-place): a `'previous'` entry
+ * dated the 1st of its month, with no role. It must be before the newest entry's month, and it
+ * never changes the saved salary, the yearly clock or a dismissal. 400 with no salary to put it
+ * before, or a month that isn't earlier.
+ */
+const recordPrevious = (
+  uid: string,
+  transaction: Transaction,
+  ref: DocumentReference,
+  state: SalaryState,
+  request: PreviousSalaryRequest,
+  now: number
+): SalaryHistoryWriteResponse => {
+  const at = new Date(now).toISOString();
+  const latest = latestEntryOf(state, at, new Date(now));
+  if (!latest) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Enter a valid annual salary.',
+      data: { reason: 'no-salary' }
+    });
+  }
+  if (request.month >= latest.date.slice(0, 7)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Choose a month before your current salary.',
+      data: { reason: 'previous-not-earlier' }
+    });
+  }
+  const { entries, accountFields } = writeSalaryEntries(transaction, ref, state, {
+    at,
+    now: new Date(now),
+    entry: {
+      amount: request.salary,
+      source: 'previous',
+      date: `${request.month}-01T00:00:00.000Z`,
+      roleTitle: null
+    }
+  });
+  transaction.update(ref, accountFields);
+  return {
+    profile: toProfile(uid, state.account),
+    entries,
+    dismissal: dismissalOrNull(state.account.salaryNudgeDismissed)
+  };
 };
 
 /**

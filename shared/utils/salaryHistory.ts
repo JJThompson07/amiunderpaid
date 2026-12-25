@@ -83,11 +83,14 @@ export const parseSalaryMonth = (value: unknown): string | null => {
   return match && Number(match[1]) >= 1900 ? value : null;
 };
 
-/** What `POST /api/account/salary-history` returns. */
+/**
+ * What `POST /api/account/salary-history` returns. A save or "unchanged" ends any dismissal
+ * (null); an earlier salary (openspec money-and-place) leaves it as it was.
+ */
 export type SalaryHistoryWriteResponse = {
   profile: ConsumerAccountProfile;
   entries: SalaryHistoryEntry[];
-  dismissal: null;
+  dismissal: SalaryNudgeDismissal | null;
 };
 
 /** What `POST /api/account/salary-nudge/dismiss` returns. */

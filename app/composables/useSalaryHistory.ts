@@ -86,7 +86,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
   const write = async (body: Record<string, unknown>): Promise<SalaryHistoryWriteResponse> => {
     const { uid, result } = await call('POST', '/api/account/salary-history', body);
     const data = result as SalaryHistoryWriteResponse;
-    state.value = { uid, data: { entries: data.entries, dismissal: null } };
+    state.value = { uid, data: { entries: data.entries, dismissal: data.dismissal } };
     profile.value = data.profile;
     // the salary may have changed: the pay card asks again
     clearPay();

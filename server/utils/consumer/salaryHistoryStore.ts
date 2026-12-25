@@ -148,6 +148,16 @@ const backfillEntryFor = (state: SalaryState, at: string, now: Date): SalaryHist
   };
 };
 
+/**
+ * The newest entry once any due backfill is counted (openspec money-and-place): an earlier salary
+ * must be dated before it.
+ */
+export const latestEntryOf = (
+  state: SalaryState,
+  at: string,
+  now: Date
+): SalaryHistoryEntry | null => backfillEntryFor(state, at, now) ?? state.entries[0] ?? null;
+
 const stored = ({
   amount,
   date,
@@ -173,7 +183,16 @@ export const writeSalaryEntries = (
     at,
     now,
     entry
-  }: { at: string; now: Date; entry?: Omit<SalaryHistoryEntry, 'id' | 'date' | 'roleTitle'> }
+  }: {
+    at: string;
+    now: Date;
+    /**
+     * The entry to add, dated `at` with the current role unless given: an earlier salary
+     * (openspec money-and-place) brings its own date and no role.
+     */
+    entry?: Omit<SalaryHistoryEntry, 'id' | 'date' | 'roleTitle'> &
+      Partial<Pick<SalaryHistoryEntry, 'date' | 'roleTitle'>>;
+  }
 ): { entries: SalaryHistoryEntry[]; accountFields: Record<string, unknown> } => {
   const history = accountRef.collection(SALARY_HISTORY_COLLECTION);
   let entries = state.entries;
@@ -186,13 +205,20 @@ export const writeSalaryEntries = (
   if (entry) {
     const ref = history.doc();
     const added: SalaryHistoryEntry = {
-      ...entry,
+      amount: entry.amount,
+      source: entry.source,
       id: ref.id,
-      date: at,
-      roleTitle: currentRoleTitleOf(state.latestProfile, now)
+      date: entry.date ?? at,
+      roleTitle:
+        entry.roleTitle === undefined
+          ? currentRoleTitleOf(state.latestProfile, now)
+          : entry.roleTitle
     };
-    transaction.create(ref, stored(added));
     entries = sortSalaryEntries([added, ...entries]);
+    // an earlier salary on a full history would be the oldest, pruned at once: don't write it
+    if (entries.indexOf(added) < SALARY_HISTORY_MAX_KEEP) {
+      transaction.create(ref, stored(added));
+    }
   }
   if (!backfill && !entry) {
     // a plain read writes nothing, damaged docs included
