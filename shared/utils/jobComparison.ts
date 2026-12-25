@@ -295,7 +295,12 @@ export const summariseJobComparisons = <T>(
       biggestPayRise = comparison.payDiffAnnual;
     }
     const left = comparison.afterRentDiffMonthly;
-    if (left !== null && left > 0 && left > (mostAfterRent?.comparison.afterRentDiffMonthly ?? 0)) {
+    // a gain that shows as £0 isn't a winner: the tile is read rounded to the pound
+    if (
+      left !== null &&
+      Math.round(left) > 0 &&
+      left > (mostAfterRent?.comparison.afterRentDiffMonthly ?? 0)
+    ) {
       mostAfterRent = { listing, comparison };
     }
   }

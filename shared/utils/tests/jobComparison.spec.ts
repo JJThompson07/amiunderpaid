@@ -329,7 +329,9 @@ describe('summariseJobComparisons', () => {
   it('gives nulls when nothing pays more or leaves more', () => {
     const summary = summariseJobComparisons([
       listing('a', { payDiffAnnual: -1, afterRentDiffMonthly: -10 }),
-      listing('b', { payDiffAnnual: 0, afterRentDiffMonthly: null })
+      listing('b', { payDiffAnnual: 0, afterRentDiffMonthly: null }),
+      // shows as £0: not a winner
+      listing('c', { payDiffAnnual: 0, afterRentDiffMonthly: 0.4 })
     ]);
     expect(summary.biggestPayRise).toBeNull();
     expect(summary.mostAfterRent).toBeNull();
