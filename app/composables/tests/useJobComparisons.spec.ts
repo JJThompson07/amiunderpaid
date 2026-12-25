@@ -174,6 +174,19 @@ describe('useJobComparisons', () => {
     expect(fetchMock.mock.calls[2]![1].body).toMatchObject({ soc: '2136', socResolved: false });
   });
 
+  it('keeps one odd advert from getting the whole request refused', async () => {
+    const odd = listing(9, {
+      salary_min: 50000,
+      salary_max: 50_000_000,
+      location: { display_name: 'x'.repeat(300), area: [] }
+    } as Partial<JobListing>);
+    const { api } = setup({ exact: () => [odd], similar: () => [] });
+    await api.reload();
+    expect(fetchMock.mock.calls[0]![1].body.items).toEqual([
+      { id: '9', locationName: 'x'.repeat(200), salaryMin: 50000, salaryMax: null }
+    ]);
+  });
+
   it('sends a figure typed for the visit', async () => {
     const { api } = setup({ overrideSalary: () => 70000 });
     await api.reload();

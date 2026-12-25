@@ -74,6 +74,14 @@ export type JobComparisonsApi = {
 };
 
 const SOC_CODE = /^\d{4}$/;
+// the endpoint's limits: one advert outside them would get the whole page's request refused, so an
+// absurd salary counts as none and a long place name is cut short
+const MAX_ADVERT_SALARY = 10_000_000;
+const MAX_PLACE_LENGTH = 200;
+const advertSalary = (value: number | undefined): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_ADVERT_SALARY
+    ? value
+    : null;
 
 export const useJobComparisons = (options: JobComparisonsOptions): JobComparisonsApi => {
   const auth = useFirebaseAuth();
@@ -118,9 +126,9 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
       return [
         {
           id,
-          locationName: listing.location?.display_name ?? '',
-          salaryMin: listing.salary_min || null,
-          salaryMax: listing.salary_max || null
+          locationName: (listing.location?.display_name ?? '').slice(0, MAX_PLACE_LENGTH),
+          salaryMin: advertSalary(listing.salary_min),
+          salaryMax: advertSalary(listing.salary_max)
         }
       ];
     });
