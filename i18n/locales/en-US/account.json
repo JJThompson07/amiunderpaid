@@ -436,7 +436,7 @@
     "intro": "Permanently delete your Am I Underpaid account and everything saved in it.",
     "open": "Delete my account",
     "modal-title": "Delete your account?",
-    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary and its history, role, area and pay-data choice, all your saved CVs with what the AI read from them, every saved version of your career profile, and your reports, whose public links stop working. It cannot be undone.]",
+    "warning": "[JOSH_WORDING: This permanently deletes your profile, including your salary and its history, role, where you work and live, student loan and pension settings and pay-data choice, all your saved CVs with what the AI read from them, every saved version of your career profile, and your reports, whose public links stop working. It cannot be undone.]",
     "credits-warning": "[JOSH_WORDING: You have {count} credit. Deleting your account removes it, and it can't be refunded.] | You have {count} credits. Deleting your account removes them, and they can't be refunded.",
     "shared-login": "[JOSH_WORDING: If you also use BenchmarkMyRole, your shared login and developer account stay. Only your Am I Underpaid account is deleted.]",
     "password": "Enter your password to confirm",
