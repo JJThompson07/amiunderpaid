@@ -49,7 +49,7 @@
     "average": "Average house price: {amount}",
     "yours": "{ratio}× your salary",
     "dataset": "HM Land Registry UK House Price Index",
-    "home": "[JOSH_WORDING: {ratio} where you live ({area})]"
+    "home": "[JOSH_WORDING: {ratio}× where you live ({area})]"
   },
   "inflation": {
     "title": "Inflation vs pay growth",
