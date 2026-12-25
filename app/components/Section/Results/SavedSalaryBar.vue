@@ -82,7 +82,10 @@ const detail = computed(() => {
 
 const submit = (): void => {
   const value = parseTypedSalary(typed.value);
-  if (value !== null) {
+  // the figure already in use (e.g. the box losing focus as "Use your saved salary" is clicked)
+  // asks for nothing again
+  const current = props.overrideSalary ?? props.savedSalary;
+  if (value !== null && value !== current) {
     emit('try', value);
   }
 };
