@@ -156,14 +156,19 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   watch(
     () => user.value?.uid ?? null,
     (uid) => {
-      if (!mounted || uid === loadedUid) {
+      if (!mounted) {
         return;
       }
       if (!uid) {
-        clearSavedProfile();
+        // signed out, even mid-load: nothing of theirs stays, placeholder included
+        if (savedProfileState.value !== 'off') {
+          clearSavedProfile();
+        }
         return;
       }
-      void loadSavedProfile();
+      if (uid !== loadedUid) {
+        void loadSavedProfile();
+      }
     }
   );
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
@@ -452,34 +457,47 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     }
   });
 
+  // Each load has a number; only the newest one applies. On a cold load sign-in arrives while
+  // the first load waits for it, the watcher starts a second, and the first stops before it fetches:
+  // one call. A sign-out or switch of account mid-fetch also drops the older answer.
+  let profileLoad = 0;
   const loadSavedProfile = async (): Promise<void> => {
     if (useRuntimeConfig().public.consumerAccountsEnabled !== true || country.value !== 'UK') {
       return;
     }
+    const load = ++profileLoad;
     try {
       await auth?.authStateReady();
+      const uid = user.value?.uid ?? null;
       // signed out: stay off, so no placeholder flashes above the figures and goes again
-      if (!user.value) {
+      if (load !== profileLoad || !uid) {
         return;
       }
       savedProfileState.value = 'loading';
       const data = await loadMoneyAndPlace();
+      if (load !== profileLoad || user.value?.uid !== uid) {
+        return;
+      }
       if (data.status !== 'ready') {
         savedProfileState.value = 'off';
         return;
       }
       // one update: the state first, so the URL watcher below sees it and leaves ?compare alone
-      loadedUid = user.value.uid;
+      loadedUid = uid;
       savedProfile.value = data;
       savedProfileState.value = 'ready';
       userSalary.value = overrideSalary.value ?? data.salary;
     } catch {
       // the page carries on as it does signed out
-      savedProfileState.value = 'off';
+      if (load === profileLoad) {
+        savedProfileState.value = 'off';
+      }
     }
   };
   // signed out while the page is open: back to what a signed-out visitor sees
   const clearSavedProfile = (): void => {
+    // any load still running is for the user who just left
+    profileLoad++;
     loadedUid = null;
     savedProfile.value = null;
     savedProfileState.value = 'off';

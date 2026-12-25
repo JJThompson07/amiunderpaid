@@ -997,6 +997,49 @@ describe('useLocationEngine', () => {
       expect(engine.userSalary.value).toBe(58000);
     });
 
+    it('makes one profile call when sign-in arrives during a cold load', async () => {
+      const engine = await useLocationEngine();
+      // Firebase fills the user in while the first load waits, and the watcher sees it
+      authReady.mockImplementationOnce(async () => {
+        authUser.value = { uid: 'u1' };
+        watchCallbacks.forEach((cb) => cb('u1'));
+      });
+      await mount();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(loadMoneyAndPlace).toHaveBeenCalledTimes(1);
+      expect(engine.savedProfileState.value).toBe('ready');
+    });
+
+    it('drops an answer for someone who signed out or failed while it was coming', async () => {
+      authUser.value = { uid: 'u1' };
+      let answer: (value: unknown) => void = () => undefined;
+      loadMoneyAndPlace.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const engine = await useLocationEngine();
+      mountedCallbacks.forEach((cb) => cb());
+      await vi.waitFor(() => expect(loadMoneyAndPlace).toHaveBeenCalled());
+      authUser.value = null;
+      watchCallbacks.forEach((cb) => cb(null));
+      answer(SAVED);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(engine.savedProfileState.value).toBe('off');
+      expect(engine.savedProfile.value).toBeNull();
+
+      // a failure that arrives after a newer load leaves that load alone
+      mountedCallbacks.length = 0;
+      authUser.value = { uid: 'u1' };
+      let fail: (error: unknown) => void = () => undefined;
+      loadMoneyAndPlace.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+      const second = await useLocationEngine();
+      mountedCallbacks.forEach((cb) => cb());
+      await vi.waitFor(() => expect(loadMoneyAndPlace).toHaveBeenCalledTimes(2));
+      watchCallbacks.forEach((cb) => cb('u2'));
+      authUser.value = { uid: 'u2' };
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fail(new Error('late'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(second.savedProfileState.value).toBe('ready');
+    });
+
     it('ignores sign-in changes before the page has mounted', async () => {
       authUser.value = { uid: 'u1' };
       await useLocationEngine();
