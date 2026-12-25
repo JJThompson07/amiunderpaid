@@ -151,6 +151,7 @@
     "detail-home": "[JOSH_WORDING: With your student loan and pension, for take-home. Living costs below are for {area}, with yours ({home}) alongside.]",
     "try": "[JOSH_WORDING: Try another figure]",
     "placeholder": "£",
-    "visit-only": "[JOSH_WORDING: A figure typed here is for this visit only; it doesn't change your profile.]"
+    "visit-only": "[JOSH_WORDING: A figure typed here is for this visit only; it doesn't change your profile.]",
+    "invalid": "[JOSH_WORDING: Type a yearly salary, like 45000 or 45k.]"
   }
 }

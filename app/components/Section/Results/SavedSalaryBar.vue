@@ -41,8 +41,18 @@
           :placeholder="$t('sections.saved-salary.placeholder')"
           class="w-32 p-2 text-base border rounded-lg border-slate-300"
           data-testid="saved-salary-input"
+          :aria-invalid="invalid"
+          :aria-describedby="invalid ? `${inputId}-hint` : undefined"
           @blur="submit" />
       </form>
+      <p
+        v-if="invalid"
+        :id="`${inputId}-hint`"
+        class="mt-2 text-xs font-bold text-right text-negative-700"
+        role="alert"
+        data-testid="saved-salary-invalid">
+        {{ $t('sections.saved-salary.invalid') }}
+      </p>
     </div>
     <p class="text-xs text-slate-400">{{ $t('sections.saved-salary.visit-only') }}</p>
   </section>
@@ -69,6 +79,8 @@ const emit = defineEmits<{ try: [salary: number]; reset: [] }>();
 const { t } = useI18n();
 const inputId = useId();
 const typed = ref('');
+// something typed that isn't a salary: say so rather than do nothing
+const invalid = ref(false);
 
 const detail = computed(() => {
   if (props.location && props.homeRegion) {
@@ -82,6 +94,7 @@ const detail = computed(() => {
 
 const submit = (): void => {
   const value = parseTypedSalary(typed.value);
+  invalid.value = value === null && typed.value.trim() !== '';
   // the figure already in use (e.g. the box losing focus as "Use your saved salary" is clicked)
   // asks for nothing again
   const current = props.overrideSalary ?? props.savedSalary;
@@ -92,6 +105,7 @@ const submit = (): void => {
 
 const reset = (): void => {
   typed.value = '';
+  invalid.value = false;
   emit('reset');
 };
 </script>

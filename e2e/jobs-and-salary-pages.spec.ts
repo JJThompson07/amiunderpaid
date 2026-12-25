@@ -485,12 +485,18 @@ for (const viewport of [
     await expect(page.getByTestId('role-band').first()).toBeVisible();
     await expect(page).not.toHaveURL(/compare=/);
 
+    // something that isn't a salary says so, and changes nothing
+    await page.getByTestId('saved-salary-input').fill('lots');
+    await page.getByTestId('saved-salary-input').press('Enter');
+    await expect(page.getByTestId('saved-salary-invalid')).toContainText('Type a yearly salary');
+
     // another figure for this visit only: the figures follow it, the URL and profile don't
     await page.getByTestId('saved-salary-input').fill('£110,000');
     await page.getByTestId('saved-salary-input').press('Enter');
     await expect(page.getByTestId('saved-salary-heading')).toContainText(
       'Trying £110,000 for this visit'
     );
+    await expect(page.getByTestId('saved-salary-invalid')).toHaveCount(0);
     await expect(page.getByTestId('living-costs-take-home-yours')).toContainText('£110,000');
     await expect.poll(() => mocks.bodies.at(-1)?.overrideSalary).toBe(110000);
     await expect(page).not.toHaveURL(/compare=/);
