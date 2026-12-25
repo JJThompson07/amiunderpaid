@@ -154,6 +154,10 @@ const textOf = (item: HistoryItem): string => {
   if (item.source === 'unchanged') {
     return t('account.progress.history.salary-confirmed', { amount });
   }
+  // an earlier salary added for "Your pay vs prices" (openspec money-and-place)
+  if (item.source === 'previous') {
+    return t('account.progress.history.salary-previous', { amount });
+  }
   return item.source === 'settings' || item.source === 'nudge'
     ? t('account.progress.history.salary-updated', { amount })
     : t('account.progress.history.salary-recorded', { amount });

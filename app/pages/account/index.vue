@@ -35,6 +35,9 @@
           <AccountDashboardPayCard :check-pay-route="checkPayRoute" />
         </div>
 
+        <!-- what that pay is worth where they live (openspec money-and-place) -->
+        <AccountDashboardMoneyCard v-if="complete" />
+
         <!-- its own row, and gone when nothing is waiting, so no gap is left -->
         <AccountDashboardQuickQuestions
           v-if="complete && versionsLoaded && !versionsError && quickQuestions.length"

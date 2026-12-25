@@ -186,7 +186,7 @@
             :title="searchTitle || displayTitle"
             :soc-code="isGenericFallback ? undefined : matchedIdCode"
             :matched-role="isGenericFallback ? undefined : matchedTitle || undefined"
-            :location="location"
+            :work-region-gss="economics?.regionGss ?? undefined"
             :salary="userSalary" />
         </ClientOnly>
       </div>

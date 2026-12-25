@@ -216,7 +216,7 @@ export const placeContextOf = (profile: MoneyAndPlaceProfile): PlaceContext | nu
   return { work, living: work, placeMode: 'fallback' };
 };
 
-/** Scottish income tax follows where someone lives (HMRC's residence rule). */
+/** Scottish income tax follows where someone lives (gov.uk/scottish-income-tax). */
 export const taxRegionForGss = (regionGss: string | null | undefined): TaxRegion =>
   regionGss === SCOTLAND_REGION_GSS ? 'scotland' : 'rUK';
 

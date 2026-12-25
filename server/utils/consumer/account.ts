@@ -266,36 +266,38 @@ const readHomeRegion = (data: Partial<StoredAccount>): GbRegion | null =>
   data.liveWhereYouWork === true ? null : ukRegionByGss(stringOrNull(data.homeLocationGss));
 
 // a 1a profile has none of the 1b fields: they read as empty
-export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => ({
-  uid,
-  displayName: stringOrNull(data.displayName),
-  country: 'uk',
-  salary: typeof data.salary === 'number' ? data.salary : null,
-  jobTitle: stringOrNull(data.jobTitle),
-  socCode: stringOrNull(data.socCode),
-  matchedRole: readMatchedRole(data),
-  ...((work) => ({ location: work.name, locationGss: work.gss }))(
-    resolveStoredWorkRegion(data.location, data.locationGss)
-  ),
-  ...((home) => ({ homeLocation: home?.name ?? null, homeLocationGss: home?.gss ?? null }))(
-    readHomeRegion(data)
-  ),
-  liveWhereYouWork: data.liveWhereYouWork === true,
-  studentLoan: normalizeStudentLoan(data.studentLoan) ?? null,
-  pensionPct: normalizePensionPct(data.pensionPct) ?? null,
-  pensionMethod: normalizePensionMethod(data.pensionMethod) ?? null,
-  payDataConsent: data.payDataConsent === true,
-  payDataConsentAt: stringOrNull(data.payDataConsentAt),
-  freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
-  freeCvReadDepth: isAiDepth(data.freeCvReadDepth) ? data.freeCvReadDepth : null,
-  defaultAiDepth: isAiDepth(data.defaultAiDepth) ? data.defaultAiDepth : null,
-  pdfName: stringOrNull(data.pdfName),
-  reportStyle: isReportStyle(data.reportStyle) ? data.reportStyle : DEFAULT_REPORT_STYLE,
-  aiProfileConsentAt: stringOrNull(data.aiProfileConsentAt),
-  scoreUsage: scoreUsageOrNull(data.scoreUsage),
-  createdAt: data.createdAt ?? '',
-  updatedAt: data.updatedAt ?? ''
-});
+export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => {
+  const work = resolveStoredWorkRegion(data.location, data.locationGss);
+  const home = readHomeRegion(data);
+  return {
+    uid,
+    displayName: stringOrNull(data.displayName),
+    country: 'uk',
+    salary: typeof data.salary === 'number' ? data.salary : null,
+    jobTitle: stringOrNull(data.jobTitle),
+    socCode: stringOrNull(data.socCode),
+    matchedRole: readMatchedRole(data),
+    location: work.name,
+    locationGss: work.gss,
+    homeLocation: home?.name ?? null,
+    homeLocationGss: home?.gss ?? null,
+    liveWhereYouWork: data.liveWhereYouWork === true,
+    studentLoan: normalizeStudentLoan(data.studentLoan) ?? null,
+    pensionPct: normalizePensionPct(data.pensionPct) ?? null,
+    pensionMethod: normalizePensionMethod(data.pensionMethod) ?? null,
+    payDataConsent: data.payDataConsent === true,
+    payDataConsentAt: stringOrNull(data.payDataConsentAt),
+    freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
+    freeCvReadDepth: isAiDepth(data.freeCvReadDepth) ? data.freeCvReadDepth : null,
+    defaultAiDepth: isAiDepth(data.defaultAiDepth) ? data.defaultAiDepth : null,
+    pdfName: stringOrNull(data.pdfName),
+    reportStyle: isReportStyle(data.reportStyle) ? data.reportStyle : DEFAULT_REPORT_STYLE,
+    aiProfileConsentAt: stringOrNull(data.aiProfileConsentAt),
+    scoreUsage: scoreUsageOrNull(data.scoreUsage),
+    createdAt: data.createdAt ?? '',
+    updatedAt: data.updatedAt ?? ''
+  };
+};
 
 const EMPTY_PROFILE_FIELDS = {
   salary: null,

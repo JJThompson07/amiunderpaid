@@ -39,13 +39,13 @@
 
 ## 3. Internationalisation & Privacy Policy (`CODE_STANDARDS.md` §6, `AGENTS.md` §7)
 
-- [ ] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (all new non-mockup wording marked `[JOSH_WORDING: ...]`; mockup wording in `living.html` unmarked):
+- [x] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (all new non-mockup wording marked `[JOSH_WORDING: ...]`; mockup wording in `living.html` unmarked):
   - Places labels/helpers (`account.profile.work-region.*`, `same-place.*`, `home-region.*`, `invalid-location` region error).
   - Settings `"Take-home pay"` section (`account.consumer.settings.take-home.*`: student loan options matching `living-costs.json`, pension `%`, payment method, save/errors).
   - Dashboard `"How far your pay goes"` card (`account.consumer.home.money-card.*`: 4 tiles, subtitles for both places / same place / work fallback, no-place state, no-salary state, error/retry, summary line templates).
   - Full page `/account/living` (`account.living.*`: title/meta, subtitle, 4 detailed cards, take-home assumptions note & inline editor, relief-at-source note, previous-salary inline form, same-month / too-old / not-published-yet CPIH notes, yardsticks, sources footer).
-- [ ] 3.2 Update `app/pages/privacy-policy.vue`, `i18n/locales/en-GB/privacy-policy.json`, and `i18n/locales/en-US/privacy-policy.json` in lockstep (behind `v-if="consumerAccountsEnabled"`, marked `[JOSH_WORDING: ...]`) to disclose the work region, optional home region and `"I live where I work"` choice, optional student loan plan and pension %/method, and previous salary entries, noting permanent removal on account deletion.
-- [ ] 3.3 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys between `en-GB` and `en-US`.
+- [x] 3.2 Update `app/pages/privacy-policy.vue`, `i18n/locales/en-GB/privacy-policy.json`, and `i18n/locales/en-US/privacy-policy.json` in lockstep (behind `v-if="consumerAccountsEnabled"`, marked `[JOSH_WORDING: ...]`) to disclose the work region, optional home region and `"I live where I work"` choice, optional student loan plan and pension %/method, and previous salary entries, noting permanent removal on account deletion.
+- [x] 3.3 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys between `en-GB` and `en-US`.
 
 ## 4. Client Composables & Unit Tests (`CODE_STANDARDS.md` §3, §8)
 
@@ -55,16 +55,16 @@
 
 ## 5. UI Components & Pages (`CODE_STANDARDS.md` §2, §4, §5, §9.8)
 
-- [ ] 5.1 Update `app/components/Account/NowWhatCta.vue` and `app/pages/salary/[title]/[country]/[[location]].vue` so `"Now what?"` carries `economics?.regionGss` / `economics?.regionName` when available (still in memory only, never in URLs or analytics).
-- [ ] 5.2 Update `app/components/Account/ProfileForm.vue` (used in onboarding and `/account/settings#profile`):
+- [x] 5.1 Update `app/components/Account/NowWhatCta.vue` and `app/pages/salary/[title]/[country]/[[location]].vue` so `"Now what?"` carries `economics?.regionGss` / `economics?.regionName` when available (still in memory only, never in URLs or analytics).
+- [x] 5.2 Update `app/components/Account/ProfileForm.vue` (used in onboarding and `/account/settings#profile`):
   - Replace the town/postcode `AmIInputAutocomplete` with **"Where you work"** (`<select>` of `UK_REGIONS` from `shared/utils/gbRegions.ts`, `data-testid="profile-location"`), **"I live where I work"** checkbox (`data-testid="profile-same-place"`), and **"Where you live (optional)"** `<select>` (`data-testid="profile-home-location"`, hidden when `"I live where I work"` is checked).
   - Keep `"Where you work"` beside `"Annual salary"` on desktop in `settings` mode (`min-w-0`), stacked on phone.
-- [ ] 5.3 Update `app/pages/account/settings.vue` to add the `#take-home` (**"Take-home pay"**) card and side-nav entry: student loan `<select>`, pension `%` input + `"How it's paid"` `<select>`, Save button calling `PATCH /api/account`, inline validation matching server rules, and toast feedback.
-- [ ] 5.4 Create `app/components/Account/Dashboard/MoneyCard.vue` and place it in `app/pages/account/index.vue` directly after `ScoreCard | PayCard` (inside `v-if="complete"`): renders header + subtitle (`both places`, `"I live where I work"`, work fallback, `noplace`, `nosalary`), rule-based summary banner, 2×2 `<dl>` (`min-w-0` on grid cells) with the 4 figures + yardsticks, `"See the full picture"` link to `/account/living`, loading state, and isolated `503` + `"Try again"`.
-- [ ] 5.5 Create `app/pages/account/living.vue` (`/account/living`, `country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, inside `AccountPageShell`, `robots: 'noindex, nofollow'` with static title, account's single style):
+- [x] 5.3 Update `app/pages/account/settings.vue` to add the `#take-home` (**"Take-home pay"**) card and side-nav entry: student loan `<select>`, pension `%` input + `"How it's paid"` `<select>`, Save button calling `PATCH /api/account`, inline validation matching server rules, and toast feedback.
+- [x] 5.4 Create `app/components/Account/Dashboard/MoneyCard.vue` and place it in `app/pages/account/index.vue` directly after `ScoreCard | PayCard` (inside `v-if="complete"`): renders header + subtitle (`both places`, `"I live where I work"`, work fallback, `noplace`, `nosalary`), rule-based summary banner, 2×2 `<dl>` (`min-w-0` on grid cells) with the 4 figures + yardsticks, `"See the full picture"` link to `/account/living`, loading state, and isolated `503` + `"Try again"`.
+- [x] 5.5 Create `app/pages/account/living.vue` (`/account/living`, `country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, inside `AccountPageShell`, `robots: 'noindex, nofollow'` with static title, account's single style):
   - Renders `"← Dashboard"` (`/account`), heading, places/salary subtitle with `"Change"` (`/account/settings#profile`), summary banner, and `min-[900px]:grid-cols-2` (`min-w-0` cards) for `Take-home` (with inline `"Edit"` form for loan/pension + relief-at-source note + typical-pay comparison), `Rent where you live` (bar with `30% guide` marker, ONS month/figure, left-after-rent + typical comparison), `House prices where you live` (UK HPI month/figure, `4.5×` guide + typical comparison), and `Your pay vs prices` (compound real rise, CPIH detail, previous-money equivalent, or inline `"Add your previous salary"` form when `< 2` entries exist, plus same-month / too-old / lag messages), plus sources footer.
   - Ensure zero `"Jobs for you"` or `"Where your job goes furthest"` links/sections appear, zero Bold/Light controls appear, and zero salary/region/take-home data enters `document.title` or analytics events.
-- [ ] 5.6 Run `pnpm lint` (spellcheck, `pnpm typecheck`, Prettier, `structure-lint`, `check-standards`, ESLint) and confirm exit code `0`.
+- [x] 5.6 Run `pnpm lint` (spellcheck, `pnpm typecheck`, Prettier, `structure-lint`, `check-standards`, ESLint) and confirm exit code `0`.
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 

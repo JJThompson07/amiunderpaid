@@ -296,7 +296,8 @@
         "profile": "Profile",
         "privacy": "Privacy and data",
         "delete": "Delete account",
-        "ai-depth": "AI depth"
+        "ai-depth": "AI depth",
+        "take-home": "Take-home pay"
       },
       "privacy": {
         "title": "Privacy and data",
@@ -323,6 +324,23 @@
         "saved": "[JOSH_WORDING: The name on your PDFs is saved.]",
         "cleared": "[JOSH_WORDING: Your PDFs will use your display name.]",
         "invalid": "[JOSH_WORDING: Enter 2 to 80 characters, with at least one letter or number.]"
+      },
+      "take-home": {
+        "title": "Take-home pay",
+        "intro": "[JOSH_WORDING: Optional. Used for your take-home in your account. Left empty, we assume none.]",
+        "student-loan": "Student loan",
+        "pension": "Pension",
+        "pension-suffix": "%",
+        "method": "How it's paid",
+        "save": "Save",
+        "saving": "[JOSH_WORDING: Saving...]",
+        "cancel": "[JOSH_WORDING: Cancel]",
+        "saved": "[JOSH_WORDING: Take-home settings saved.]",
+        "errors": {
+          "pension-pct": "[JOSH_WORDING: Enter a pension between 0 and 100%, or leave it empty.]",
+          "student-loan": "[JOSH_WORDING: Choose a student loan plan, or None.]",
+          "pension-method": "[JOSH_WORDING: Choose how your pension is paid.]"
+        }
       }
     },
     "errors": {
@@ -368,8 +386,8 @@
     },
     "location": {
       "label": "Where you work",
-      "placeholder": "Town, city or postcode",
-      "helper": "Any UK town, city or postcode. We keep the area, not the postcode."
+      "placeholder": "[JOSH_WORDING: Choose a region]",
+      "helper": "Regions only. We use where you work for your pay check, and where you live for living costs."
     },
     "salary": {
       "label": "Annual salary",
@@ -398,9 +416,19 @@
     },
     "errors": {
       "job-title": "[JOSH_WORDING: Enter your job title, from 2 to 100 characters.]",
-      "location": "Enter a UK town, city or postcode.",
+      "location": "[JOSH_WORDING: Choose the region where you work.]",
       "salary": "Enter your annual salary, up to £10,000,000.",
-      "matched-role": "[JOSH_WORDING: Choose the role group closest to your job.]"
+      "matched-role": "[JOSH_WORDING: Choose the role group closest to your job.]",
+      "home-location": "[JOSH_WORDING: Choose the region where you live, or tick \"I live where I work\".]"
+    },
+    "same-place": {
+      "label": "I live where I work"
+    },
+    "home-location": {
+      "label": "Where you live",
+      "optional": "(optional)",
+      "placeholder": "[JOSH_WORDING: Choose a region]",
+      "helper": "[JOSH_WORDING: Leave it empty and we use where you work for living costs.]"
     }
   },
   "delete": {
@@ -1143,7 +1171,8 @@
         "consent_required": "[JOSH_WORDING: Career profile Version {version} · Not scored: waiting for your go-ahead]"
       },
       "report": "[JOSH_WORDING: {tool} report]",
-      "report-scored": "[JOSH_WORDING: {tool} report · {total} out of 100]"
+      "report-scored": "[JOSH_WORDING: {tool} report · {total} out of 100]",
+      "salary-previous": "[JOSH_WORDING: Previous salary: {amount}]"
     }
   },
   "depths": {
@@ -1458,5 +1487,169 @@
       "pdf-not-available": "[JOSH_WORDING: This report has no PDF yet.]",
       "invalid-style": "[JOSH_WORDING: Pick Bold or Light.]"
     }
+  },
+  "money": {
+    "summary": {
+      "in-region": "in {region}",
+      "across-uk": "[JOSH_WORDING: across the UK]",
+      "pay": {
+        "above": "[JOSH_WORDING: paid above typical for your job {where}]",
+        "in_line": "[JOSH_WORDING: paid in line with typical for your job {where}]",
+        "below": "paid below typical for your job {where}"
+      },
+      "rent": {
+        "within": "[JOSH_WORDING: rent where you live takes {pct}% of your take-home, within the 30% guide]",
+        "over": "rent where you live takes {pct}% of your take-home"
+      },
+      "both-and": "You're {pay}, and {rent}.",
+      "both-though": "[JOSH_WORDING: You're {pay}, though {rent}.]",
+      "pay-only": "[JOSH_WORDING: You're {pay}.]",
+      "rent-only": {
+        "within": "[JOSH_WORDING: Rent where you live takes {pct}% of your take-home, within the 30% guide.]",
+        "over": "[JOSH_WORDING: Rent where you live takes {pct}% of your take-home.]"
+      },
+      "inflation": {
+        "beat": "Your last rise beat inflation.",
+        "in_line": "[JOSH_WORDING: Your pay kept pace with inflation.]",
+        "behind": "[JOSH_WORDING: Your pay fell behind inflation.]"
+      },
+      "no-rise": "[JOSH_WORDING: You've had no rise since {month}, and prices are up {pct}%.]",
+      "house": {
+        "within": "[JOSH_WORDING: Average house prices where you live are {ratio}× your salary, within lenders' usual 4.5× guide.]",
+        "over": "[JOSH_WORDING: Average house prices where you live are {ratio}× your salary, above lenders' usual 4.5× guide.]"
+      }
+    },
+    "card": {
+      "title": "How far your pay goes",
+      "where": {
+        "both": "Where you live: {region}",
+        "same": "Where you live and work: {region}",
+        "fallback": "[JOSH_WORDING: Living costs use where you work: {region}]",
+        "none": "No place saved"
+      },
+      "take-home": "Take-home",
+      "per-month": "/month",
+      "rent-share": "Rent share",
+      "rent-guide": "Guide: 30%",
+      "house": "House price vs pay",
+      "house-guide": "Lenders: about 4.5×",
+      "prices": "Pay vs prices",
+      "prices-real": "[JOSH_WORDING: Real change since {month}]",
+      "prices-no-rise": "[JOSH_WORDING: No rise since {month}]",
+      "prices-needs-previous": "[JOSH_WORDING: Add your previous salary]",
+      "prices-same-month": "[JOSH_WORDING: Two salaries in one month]",
+      "prices-too-old": "[JOSH_WORDING: Before our price figures]",
+      "prices-not-published": "[JOSH_WORDING: Prices not out yet]",
+      "prices-unavailable": "[JOSH_WORDING: No price figures]",
+      "no-figure": "No figure",
+      "dash": "–",
+      "no-place-body": "Tell us where you work and live to see what your pay leaves after rent, and how it compares with house prices there.",
+      "no-place-link": "Add where you work and live",
+      "no-place-note": "Regions only, like \"North West\". Optional.",
+      "no-salary-body": "Add your salary to see your take-home, what rent takes from it, and whether your pay is keeping up with prices.",
+      "no-salary-link": "Add your salary",
+      "link": "See the full picture",
+      "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
+      "retry": "Try again"
+    }
+  },
+  "living": {
+    "meta": {
+      "title": "How far your pay goes | Am I Underpaid"
+    },
+    "back": "Dashboard",
+    "title": "How far your pay goes",
+    "subtitle": {
+      "both": "{salary} · works in {work} · lives in {home}",
+      "same": "[JOSH_WORDING: {salary} · lives and works in {work}]",
+      "fallback": "[JOSH_WORDING: {salary} · works in {work} · living costs use {work}]"
+    },
+    "change": "Change",
+    "in-region": "in {region}",
+    "across-uk": "[JOSH_WORDING: across the UK]",
+    "take-home": {
+      "title": "Take-home",
+      "a-month": "a month",
+      "detail": {
+        "both": "After income tax, National Insurance, {loan} and a {pct}% pension ({method}).",
+        "loan": "[JOSH_WORDING: After income tax, National Insurance and {loan}.]",
+        "pension": "[JOSH_WORDING: After income tax, National Insurance and a {pct}% pension ({method}).]",
+        "none": "[JOSH_WORDING: After income tax and National Insurance. We've assumed no student loan or pension.]"
+      },
+      "loans": {
+        "plan1": "[JOSH_WORDING: Plan 1 student loan]",
+        "plan2": "Plan 2 student loan",
+        "plan4": "[JOSH_WORDING: Plan 4 student loan]",
+        "plan5": "[JOSH_WORDING: Plan 5 student loan]",
+        "postgraduate": "[JOSH_WORDING: postgraduate loan]"
+      },
+      "methods": {
+        "salary_sacrifice": "salary sacrifice",
+        "net_pay": "[JOSH_WORDING: net pay]",
+        "relief_at_source": "[JOSH_WORDING: relief at source]"
+      },
+      "edit": "Edit",
+      "typical": {
+        "more": "On typical pay for your job {where} ({typical}) it would be {amount}, {difference} more.",
+        "less": "[JOSH_WORDING: On typical pay for your job {where} ({typical}) it would be {amount}, {difference} less.]",
+        "same": "[JOSH_WORDING: On typical pay for your job {where} ({typical}) it would be the same.]"
+      }
+    },
+    "rent": {
+      "title": "Rent where you live",
+      "of-take-home": "of your take-home",
+      "scale-start": "0%",
+      "guide-marker": "30% guide",
+      "scale-end": "100%",
+      "source": "Average private rent in {region}: {amount} a month (ONS, {month}).",
+      "left": "Leaves you {amount} a month after rent.",
+      "over-take-home": "[JOSH_WORDING: Rent is {amount} a month more than your take-home.]",
+      "typical": "On typical pay for your job it would take {pct}%.",
+      "no-take-home": "[JOSH_WORDING: With no take-home after your pension, there's no share to show.]"
+    },
+    "house": {
+      "title": "House prices where you live",
+      "your-salary": "your salary",
+      "source": "Average house price in {region}: {amount} (HM Land Registry, {month}).",
+      "lenders": "Lenders usually go up to about {multiple}× salary, so on your pay alone that's about {amount}.",
+      "typical": "On typical pay for your job it's {ratio}×."
+    },
+    "no-figure": "No figure published for this region yet.",
+    "prices": {
+      "title": "Your pay vs prices",
+      "real-rise": "real rise",
+      "real-fall": "[JOSH_WORDING: real fall]",
+      "real-same": "[JOSH_WORDING: real change]",
+      "detail": "{previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices rose {cpih}% over the same months (CPIH).",
+      "detail-lag": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices rose {cpih}% up to {endMonth}, the latest CPIH published.]",
+      "verdict": {
+        "beat": "Your last rise beat inflation.",
+        "in_line": "[JOSH_WORDING: Your last rise kept pace with inflation.]",
+        "behind": "[JOSH_WORDING: Your last rise fell behind inflation.]"
+      },
+      "previous-money": "In {month} money, you now earn about {amount}.",
+      "no-rise": {
+        "value": "[JOSH_WORDING: buying power]",
+        "behind": "[JOSH_WORDING: No rise since {month}. Prices have gone up {pct}% since then, so your pay buys {less}% less.]",
+        "in-line": "[JOSH_WORDING: No rise since {month}, and prices haven't risen since.]"
+      },
+      "needs-previous": "[JOSH_WORDING: Add the salary you had before this one to see whether your pay kept up with prices.]",
+      "previous-salary": "[JOSH_WORDING: Previous salary]",
+      "previous-month": "[JOSH_WORDING: Month it started]",
+      "previous-add": "[JOSH_WORDING: Add previous salary]",
+      "previous-adding": "[JOSH_WORDING: Adding...]",
+      "previous-errors": {
+        "salary": "[JOSH_WORDING: Enter your previous annual salary, up to £10,000,000.]",
+        "month": "[JOSH_WORDING: Choose a month before {month}.]"
+      },
+      "same-month": "[JOSH_WORDING: Your two newest salaries are from the same month, so there's no time between them to compare with prices yet.]",
+      "too-old": "[JOSH_WORDING: Your previous salary is from before {month}, when our price figures start.]",
+      "not-published": "[JOSH_WORDING: Prices for those months aren't published yet. Check back next month.]",
+      "unavailable": "[JOSH_WORDING: We don't have price figures for those months.]",
+      "history-link": "[JOSH_WORDING: See your salary history]"
+    },
+    "sources": "Sources: ONS ASHE, ONS Price Index of Private Rents, HM Land Registry UK HPI, ONS CPIH. Averages for the whole region, not your street.",
+    "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
+    "retry": "Try again"
   }
 }

@@ -42,12 +42,13 @@ import { useCurrentUser } from 'vuefire';
 // <ClientOnly>. The search is carried to onboarding in memory, never in the URL, so the
 // visitor's salary stays out of links, history and analytics (CODE_STANDARDS §9.8).
 // `title` is what the visitor searched (kept as their job title); `matchedRole` is the SOC group
-// it resolved to, shown in the Matched role box (openspec profile-matched-role).
+// it resolved to, shown in the Matched role box (openspec profile-matched-role). `workRegionGss`
+// is the search's UK region, pre-filling "Where you work" (openspec money-and-place).
 const props = defineProps<{
   title: string;
   socCode?: string;
   matchedRole?: string;
-  location?: string;
+  workRegionGss?: string;
   salary?: number;
 }>();
 
@@ -59,7 +60,7 @@ const carry = (): void => {
     title: props.title,
     ...(props.socCode ? { socCode: props.socCode } : {}),
     ...(props.socCode && props.matchedRole ? { matchedRole: props.matchedRole } : {}),
-    ...(props.location ? { location: props.location } : {}),
+    ...(props.workRegionGss ? { workRegionGss: props.workRegionGss } : {}),
     ...(props.salary && props.salary > 0 ? { salary: props.salary } : {})
   });
 };

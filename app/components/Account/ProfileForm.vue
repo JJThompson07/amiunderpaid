@@ -195,16 +195,31 @@
 
     <!-- side by side in settings on desktop (openspec account-layout); stacked in onboarding -->
     <div :class="mode === 'settings' ? 'grid gap-5 md:grid-cols-2' : 'space-y-5'">
-      <AmIInputAutocomplete
-        v-model="location"
-        :label="$t('account.profile.location.label')"
-        :helper="$t('account.profile.location.helper')"
-        :placeholder="$t('account.profile.location.placeholder')"
-        :icon="MapPin"
-        :options="locationOptions"
-        pre-filtered-options
-        data-testid="profile-location"
-        @update:model-value="fetchLocations" />
+      <!-- one of the 12 UK regions and nations (openspec money-and-place) -->
+      <div class="min-w-0">
+        <label for="profile-location" class="block mb-1 ml-1 text-sm font-bold text-slate-800">
+          {{ $t('account.profile.location.label') }}
+        </label>
+        <div class="relative">
+          <MapPin
+            class="absolute w-4 h-4 -translate-y-1/2 pointer-events-none left-4 top-1/2 text-slate-400"
+            aria-hidden="true" />
+          <select
+            id="profile-location"
+            v-model="workRegionGss"
+            aria-describedby="profile-location-helper"
+            class="w-full py-3 pr-4 text-sm bg-white border outline-none pl-11 rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
+            data-testid="profile-location">
+            <option value="" disabled>{{ $t('account.profile.location.placeholder') }}</option>
+            <option v-for="region in UK_REGIONS" :key="region.gss" :value="region.gss">
+              {{ region.name }}
+            </option>
+          </select>
+        </div>
+        <p id="profile-location-helper" class="mt-1 ml-1 text-xs text-slate-400">
+          {{ $t('account.profile.location.helper') }}
+        </p>
+      </div>
 
       <div>
         <AmIInputGeneric
@@ -225,6 +240,40 @@
           <CalculatorIcon class="w-3.5 h-3.5" />
           {{ $t('account.profile.salary.converter') }}
         </button>
+      </div>
+    </div>
+
+    <!-- living costs come from where they live; "I live where I work" uses the work region -->
+    <div class="space-y-3">
+      <label class="flex items-center gap-2 ml-1 text-sm font-bold cursor-pointer text-slate-800">
+        <input
+          v-model="liveWhereYouWork"
+          type="checkbox"
+          class="w-4 h-4 rounded accent-primary-600"
+          data-testid="profile-same-place" />
+        {{ $t('account.profile.same-place.label') }}
+      </label>
+      <div v-if="!liveWhereYouWork" class="min-w-0">
+        <label for="profile-home-location" class="block mb-1 ml-1 text-sm font-bold text-slate-800">
+          {{ $t('account.profile.home-location.label') }}
+          <span class="font-normal text-slate-400">
+            {{ $t('account.profile.home-location.optional') }}
+          </span>
+        </label>
+        <select
+          id="profile-home-location"
+          v-model="homeRegionGss"
+          aria-describedby="profile-home-location-helper"
+          class="w-full px-4 py-3 text-sm bg-white border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
+          data-testid="profile-home-location">
+          <option value="">{{ $t('account.profile.home-location.placeholder') }}</option>
+          <option v-for="region in UK_REGIONS" :key="region.gss" :value="region.gss">
+            {{ region.name }}
+          </option>
+        </select>
+        <p id="profile-home-location-helper" class="mt-1 ml-1 text-xs text-slate-400">
+          {{ $t('account.profile.home-location.helper') }}
+        </p>
       </div>
     </div>
 
@@ -287,11 +336,12 @@ import {
   normalizeConsumerJobTitle,
   normalizeConsumerSalary
 } from '~~/shared/utils/consumerAccount';
+import { isUkRegionGss, UK_REGIONS } from '~~/shared/utils/gbRegions';
 import { onClickOutside } from '@vueuse/core';
 import type { RoleGroupOption } from '~/composables/useJobDictionary';
 
-// The profile's job title, matched role, area, salary and optional consent (openspec
-// consumer-profile, profile-matched-role). The title is kept as typed; the matched role is a SOC
+// The profile's job title, matched role, places, salary and optional consent (openspec
+// consumer-profile, profile-matched-role, money-and-place: places are UK regions). The title is kept as typed; the matched role is a SOC
 // code the server checks against uk_job_groups, and it's required to save.
 const props = defineProps<{ mode: 'onboarding' | 'settings' }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
@@ -319,7 +369,10 @@ const matchedRole = ref<string | null>(
 );
 // the title the current match was made for: editing away from it asks whether the match still fits
 const matchedForTitle = ref<string | null>(socCode.value ? titleKey(title.value) : null);
-const location = ref(saved?.location ?? prefill?.location ?? '');
+const regionOrEmpty = (gss: string | null | undefined): string => (isUkRegionGss(gss) ? gss : '');
+const workRegionGss = ref(regionOrEmpty(saved?.locationGss ?? prefill?.workRegionGss));
+const liveWhereYouWork = ref(saved?.liveWhereYouWork ?? false);
+const homeRegionGss = ref(regionOrEmpty(saved?.homeLocationGss));
 const salary = ref<number | string>(saved?.salary ?? prefill?.salary ?? '');
 const payDataConsent = ref(saved?.payDataConsent ?? false);
 const busy = ref(false);
@@ -327,8 +380,12 @@ const error = ref('');
 const showConverter = ref(false);
 
 const country = ref('UK');
-const { roleGroupOptions, roleGroupTerm, locationOptions, fetchTitles, fetchLocations } =
-  useJobAutocomplete(country, location, title);
+// no place filter on title suggestions: the place is a region chosen from a list
+const { roleGroupOptions, roleGroupTerm, fetchTitles } = useJobAutocomplete(
+  country,
+  ref(''),
+  title
+);
 
 const titleRef = ref<HTMLElement | null>(null);
 const suggestionsOpen = ref(false);
@@ -497,7 +554,7 @@ const submit = async (): Promise<void> => {
     error.value = t('account.profile.errors.salary');
     return;
   }
-  if (!location.value.trim()) {
+  if (!isUkRegionGss(workRegionGss.value)) {
     error.value = t('account.profile.errors.location');
     return;
   }
@@ -508,7 +565,13 @@ const submit = async (): Promise<void> => {
     jobTitle: typed,
     salary: amount,
     socCode: socCode.value,
-    location: location.value.trim(),
+    workRegionGss: workRegionGss.value,
+    // a home region, or "I live where I work"; neither leaves living costs on the work region
+    ...(liveWhereYouWork.value
+      ? { liveWhereYouWork: true }
+      : homeRegionGss.value
+        ? { homeRegionGss: homeRegionGss.value }
+        : { liveWhereYouWork: false, homeRegionGss: null }),
     ...(props.mode === 'onboarding' ? { payDataConsent: payDataConsent.value } : {})
   });
   title.value = updated.jobTitle ?? typed;
@@ -516,7 +579,9 @@ const submit = async (): Promise<void> => {
   matchedRole.value = updated.matchedRole;
   matchedForTitle.value = updated.socCode ? titleKey(title.value) : null;
   closeList();
-  location.value = updated.location ?? location.value;
+  workRegionGss.value = regionOrEmpty(updated.locationGss) || workRegionGss.value;
+  liveWhereYouWork.value = updated.liveWhereYouWork;
+  homeRegionGss.value = regionOrEmpty(updated.homeLocationGss);
   // the server stores whole pounds: show what was saved
   salary.value = updated.salary ?? salary.value;
   if (props.mode === 'onboarding') {

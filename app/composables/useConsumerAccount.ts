@@ -39,6 +39,11 @@ const REASON_ERRORS: Record<string, string> = {
   'invalid-location': 'account.profile.errors.location',
   'invalid-job-title': 'account.profile.errors.job-title',
   'invalid-soc-code': 'account.profile.errors.matched-role',
+  // places and take-home settings (openspec money-and-place)
+  'invalid-home-location': 'account.profile.errors.home-location',
+  'invalid-student-loan': 'account.consumer.settings.take-home.errors.student-loan',
+  'invalid-pension-pct': 'account.consumer.settings.take-home.errors.pension-pct',
+  'invalid-pension-method': 'account.consumer.settings.take-home.errors.pension-method',
   // report settings (openspec report-framework)
   'invalid-pdf-name': 'account.consumer.settings.pdf-name.invalid',
   'invalid-report-style': 'account.reports.errors.invalid-style'
