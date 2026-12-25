@@ -439,13 +439,13 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     if (useRuntimeConfig().public.consumerAccountsEnabled !== true || country.value !== 'UK') {
       return;
     }
-    savedProfileState.value = 'loading';
     try {
       await auth?.authStateReady();
+      // signed out: stay off, so no placeholder flashes above the figures and goes again
       if (!user.value) {
-        savedProfileState.value = 'off';
         return;
       }
+      savedProfileState.value = 'loading';
       const data = await loadMoneyAndPlace();
       if (data.status !== 'ready') {
         savedProfileState.value = 'off';

@@ -909,6 +909,17 @@ describe('useLocationEngine', () => {
       expect(engine.userSalary.value).toBe(58000);
     });
 
+    it('shows no placeholder while sign-in is still being checked', async () => {
+      const engine = await useLocationEngine();
+      let whileChecking: string | undefined;
+      authReady.mockImplementationOnce(async () => {
+        whileChecking = engine.savedProfileState.value;
+      });
+      await mount();
+      expect(whileChecking).toBe('off');
+      expect(engine.savedProfileState.value).toBe('off');
+    });
+
     it('keeps ?compare for anyone signed out', async () => {
       mockRoute.query = { compare: '40000' };
       const engine = await useLocationEngine();
