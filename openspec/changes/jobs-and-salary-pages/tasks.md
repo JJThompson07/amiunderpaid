@@ -80,7 +80,8 @@
 
 ## 6. i18n, Privacy Policy & Specs Check
 
-- [ ] **6.1 Add i18n keys (`en-GB` & `en-US` in lockstep) and Privacy Policy disclosure**
+- [x] **6.1 Add i18n keys (`en-GB` & `en-US` in lockstep) and Privacy Policy disclosure**
+  - _The locales are per-namespace files (`i18n/locales/<locale>/{account,card,sections,living-costs,privacy-policy}.json`), and the privacy policy is i18n `privacy-policy.consumers.body.11`, rendered by `app/pages/privacy-policy.vue` inside the existing switch-gated consumer section (there is no `app/assets/data/privacy-policy.json`)._
   - Add all new user-facing keys to `i18n/locales/en-GB.json` and `i18n/locales/en-US.json` in lockstep, marking new wording not taken verbatim from `living.html` with `[JOSH_WORDING: ...]`.
   - Add `[JOSH_WORDING: ...]` disclosure sentence inside Section 7 of `app/assets/data/privacy-policy.json` (`consumerAccountsEnabled`-gated where applicable) saying the saved salary, home region, student loan and pension are read on our server, while signed in, to work out job advert comparisons and salary-page figures, and are never sent to job sites, put in cached pages or links, or tracked.
 
