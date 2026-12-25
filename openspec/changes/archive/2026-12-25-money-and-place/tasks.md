@@ -75,10 +75,10 @@
   - **Screen 3 (`/account/settings`):** verify `"Where you work"`, `"I live where I work"` toggling `"Where you live (optional)"`, and `"Take-home pay"` (student loan + pension `%` + method) saving and persisting.
   - **Gating & privacy:** verify `404` when `consumerAccountsEnabled` is off, and privacy policy Section 7 discloses home region, student loan, and pension when on.
     - _Done note:_ the e2e server always runs with the switch on (`nuxt.config.ts` turns it on under `E2E`), so the switch-off `404` is covered by unit tests instead: `server/middleware/tests/consumer-account-gate.spec.ts` now lists `/account/living`, and `server/api/account/tests/moneyAndPlace.spec.ts` checks the endpoint's `404`. The page's client-side `404` is the existing `consumer-enabled` middleware.
-- [ ] 6.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR specs pass.
+- [x] 6.3 Run `pnpm test:e2e` and confirm all Chromium, Firefox, and SSR specs pass.
 
 ## 7. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
-- [ ] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage on all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
-- [ ] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
-- [ ] 7.3 Archive `money-and-place` and sync specs (`pnpm dlx @fission-ai/openspec archive money-and-place --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/money-and-place`, and open one PR into `main` (including the 4 `docs/9-decisions` commits) with the `AGENTS.md` §5 Verification section.
+- [x] 7.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage on all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 7.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
+- [x] 7.3 Archive `money-and-place` and sync specs (`pnpm dlx @fission-ai/openspec archive money-and-place --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/money-and-place`, and open one PR into `main` (including the 4 `docs/9-decisions` commits) with the `AGENTS.md` §5 Verification section.
