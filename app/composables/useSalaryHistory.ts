@@ -28,6 +28,11 @@ export type SalaryHistoryApi = {
   saveSalary: (salary: number) => Promise<SalaryHistoryWriteResponse>;
   /** The nudge's "It hasn't changed". */
   confirmUnchanged: () => Promise<SalaryHistoryWriteResponse>;
+  /**
+   * An earlier salary for "Your pay vs prices" (openspec money-and-place): `month` is `YYYY-MM`,
+   * before the newest entry. It never changes the saved salary or a dismissal.
+   */
+  addPreviousSalary: (salary: number, month: string) => Promise<SalaryHistoryWriteResponse>;
   dismissNudge: () => Promise<SalaryNudgeDismissal | null>;
   clearSalaryHistory: () => void;
   errorMessage: (error: unknown) => string;
@@ -41,6 +46,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
   // the account composable's profile, by its key: a saved salary shows everywhere at once
   const profile = useState<ConsumerAccountProfile | null>('consumerProfile', () => null);
   const { clearPay } = useConsumerPay();
+  const { clearMoneyAndPlace } = useMoneyAndPlace();
   const loading = ref(false);
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
@@ -88,8 +94,10 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     const data = result as SalaryHistoryWriteResponse;
     state.value = { uid, data: { entries: data.entries, dismissal: data.dismissal } };
     profile.value = data.profile;
-    // the salary may have changed: the pay card asks again
+    // the salary may have changed: the pay card asks again, and "How far your pay goes" too
+    // (an earlier salary changes only pay vs prices, but it's read again all the same)
     clearPay();
+    clearMoneyAndPlace();
     return data;
   };
 
@@ -97,6 +105,8 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     write({ action: 'save', salary });
   const confirmUnchanged = (): Promise<SalaryHistoryWriteResponse> =>
     write({ action: 'unchanged' });
+  const addPreviousSalary = (salary: number, month: string): Promise<SalaryHistoryWriteResponse> =>
+    write({ action: 'previous', salary, month });
 
   const dismissNudge = async (): Promise<SalaryNudgeDismissal | null> => {
     const { uid, result } = await call('POST', '/api/account/salary-nudge/dismiss');
@@ -124,6 +134,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     loadHistory,
     saveSalary,
     confirmUnchanged,
+    addPreviousSalary,
     dismissNudge,
     clearSalaryHistory,
     errorMessage

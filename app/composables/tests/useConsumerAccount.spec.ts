@@ -57,6 +57,8 @@ vi.stubGlobal('useConfirmedCvProfile', () => ({ clearConfirmedProfile }));
 // and the dashboard's pay figures (openspec dashboard)
 const clearPay = vi.fn();
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
+const clearMoneyAndPlace = vi.fn();
+vi.stubGlobal('useMoneyAndPlace', () => ({ clearMoneyAndPlace }));
 const clearSalaryHistory = vi.fn();
 vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 const clearCredits = vi.fn();
@@ -145,6 +147,7 @@ describe('useConsumerAccount', () => {
     expect(clearSavedCvs).toHaveBeenCalled();
     expect(clearConfirmedProfile).toHaveBeenCalled();
     expect(clearPay).toHaveBeenCalled();
+    expect(clearMoneyAndPlace).toHaveBeenCalled();
     expect(clearSalaryHistory).toHaveBeenCalled();
     expect(clearCredits).toHaveBeenCalled();
     expect(clearReports).toHaveBeenCalled();
@@ -185,9 +188,29 @@ describe('useConsumerAccount', () => {
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
+  it('clears "How far your pay goes" when places or take-home settings change (openspec money-and-place)', async () => {
+    const patch = {
+      workRegionGss: 'E12000007',
+      homeRegionGss: 'E12000008',
+      studentLoan: 'plan2' as const,
+      pensionPct: 5,
+      pensionMethod: 'salary_sacrifice' as const
+    };
+    await useConsumerAccount().updateProfile(patch);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account', {
+      method: 'PATCH',
+      body: patch,
+      ...authed
+    });
+    expect(clearMoneyAndPlace).toHaveBeenCalledOnce();
+    expect(clearPay).toHaveBeenCalledOnce();
+    expect(clearSalaryHistory).not.toHaveBeenCalled();
+  });
+
   it('keeps the pay figures when only the report style or PDF name changes', async () => {
     await useConsumerAccount().updateProfile({ reportStyle: 'light', pdfName: 'Sam Taylor' });
     expect(clearPay).not.toHaveBeenCalled();
+    expect(clearMoneyAndPlace).not.toHaveBeenCalled();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
@@ -210,6 +233,7 @@ describe('useConsumerAccount', () => {
       expect(clearSavedCvs).toHaveBeenCalled();
       expect(clearConfirmedProfile).toHaveBeenCalled();
       expect(clearPay).toHaveBeenCalled();
+      expect(clearMoneyAndPlace).toHaveBeenCalled();
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();

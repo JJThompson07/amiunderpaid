@@ -25,6 +25,8 @@ const fetchMock = vi.fn();
 const clearPay = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
+const clearMoneyAndPlace = vi.fn();
+vi.stubGlobal('useMoneyAndPlace', () => ({ clearMoneyAndPlace }));
 vi.stubGlobal('useI18n', () => ({ t: (key: string): string => `t:${key}` }));
 // Nuxt's useState, shared by key like the real one; plain ref and computed (no watchers here)
 const states = new Map<string, { value: unknown }>();
@@ -127,6 +129,22 @@ describe('useSalaryHistory', () => {
     expect(history.dismissal.value).toBeNull();
     expect(states.get('consumerProfile')?.value).toEqual(PROFILE);
     expect(clearPay).toHaveBeenCalled();
+    expect(clearMoneyAndPlace).toHaveBeenCalled();
+  });
+
+  it('adds an earlier salary, keeping the dismissal the server returns (openspec money-and-place)', async () => {
+    fetchMock.mockResolvedValue({ ...WRITTEN, dismissal: DISMISSAL });
+    const history = useSalaryHistory();
+    await history.addPreviousSalary(55000, '2025-03');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/account/salary-history',
+      expect.objectContaining({
+        method: 'POST',
+        body: { action: 'previous', salary: 55000, month: '2025-03' }
+      })
+    );
+    expect(history.dismissal.value).toEqual(DISMISSAL);
+    expect(clearMoneyAndPlace).toHaveBeenCalled();
   });
 
   it('confirms an unchanged salary', async () => {

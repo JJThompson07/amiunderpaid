@@ -49,9 +49,9 @@
 
 ## 4. Client Composables & Unit Tests (`CODE_STANDARDS.md` §3, §8)
 
-- [ ] 4.1 Create `app/composables/useMoneyAndPlace.ts` (using `useState('consumer-money-and-place', () => null)` keyed by `user.value?.uid`, `useCurrentUser()`, `freshIdToken`, `loadMoneyAndPlace(force?)`, `clearMoneyAndPlace()`, `errorMessage`). Create `app/composables/tests/useMoneyAndPlace.spec.ts` (required by `scripts/structure-lint.ts`) testing per-uid isolation, caching vs `force`, `clearMoneyAndPlace`, and error handling at `>= 80%` per-file coverage.
-- [ ] 4.2 Update `app/composables/useConsumerAccount.ts` and `app/composables/useSalaryHistory.ts` so `signOut`, `deleteAccount`, `updateProfile` (non-report fields), and `salaryHistory` writes call `clearMoneyAndPlace()`. Update `app/composables/tests/useConsumerAccount.spec.ts` and `app/composables/tests/useSalaryHistory.spec.ts` for region patches, take-home patches, `'previous'` writes, and `clearMoneyAndPlace` clearing at `>= 80%` per-file coverage.
-- [ ] 4.3 Verify `app/composables/useLivingCosts.ts` stays unchanged for public `/salary/**` pages in 9a (account take-home never reads or mutates `localStorage`).
+- [x] 4.1 Create `app/composables/useMoneyAndPlace.ts` (using `useState('consumer-money-and-place', () => null)` keyed by `user.value?.uid`, `useCurrentUser()`, `freshIdToken`, `loadMoneyAndPlace(force?)`, `clearMoneyAndPlace()`, `errorMessage`). Create `app/composables/tests/useMoneyAndPlace.spec.ts` (required by `scripts/structure-lint.ts`) testing per-uid isolation, caching vs `force`, `clearMoneyAndPlace`, and error handling at `>= 80%` per-file coverage.
+- [x] 4.2 Update `app/composables/useConsumerAccount.ts` and `app/composables/useSalaryHistory.ts` so `signOut`, `deleteAccount`, `updateProfile` (non-report fields), and `salaryHistory` writes call `clearMoneyAndPlace()`. Update `app/composables/tests/useConsumerAccount.spec.ts` and `app/composables/tests/useSalaryHistory.spec.ts` for region patches, take-home patches, `'previous'` writes, and `clearMoneyAndPlace` clearing at `>= 80%` per-file coverage.
+- [x] 4.3 Verify `app/composables/useLivingCosts.ts` stays unchanged for public `/salary/**` pages in 9a (account take-home never reads or mutates `localStorage`).
 
 ## 5. UI Components & Pages (`CODE_STANDARDS.md` §2, §4, §5, §9.8)
 

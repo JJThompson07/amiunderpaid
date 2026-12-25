@@ -109,6 +109,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearConfirmedProfile } = useConfirmedCvProfile();
   // the dashboard's pay figures go too, and on any profile change (openspec dashboard)
   const { clearPay } = useConsumerPay();
+  // and "How far your pay goes" (openspec money-and-place)
+  const { clearMoneyAndPlace } = useMoneyAndPlace();
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
   const { clearCredits, loadCredits } = useConsumerCredits();
@@ -207,6 +209,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearSavedCvs();
     clearConfirmedProfile();
     clearPay();
+    clearMoneyAndPlace();
     clearSalaryHistory();
     clearCredits();
     clearReports();
@@ -248,8 +251,10 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     profile.value = result.profile;
     // the salary, job group or area may have changed: the pay card asks again. The report style
     // and the PDF name (openspec report-framework) don't touch pay.
+    // Places and take-home settings (openspec money-and-place) change "How far your pay goes".
     if (Object.keys(patch).some((key) => !REPORT_ONLY_FIELDS.has(key))) {
       clearPay();
+      clearMoneyAndPlace();
     }
     // a changed salary adds a history entry on the server: read it again when next needed
     if (patch.salary !== undefined) {
@@ -286,6 +291,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearSavedCvs();
     clearConfirmedProfile();
     clearPay();
+    clearMoneyAndPlace();
     clearSalaryHistory();
     clearCredits();
     clearReports();
