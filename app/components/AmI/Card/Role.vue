@@ -59,7 +59,9 @@
           </div>
           <p class="text-right whitespace-nowrap">
             <span class="font-black" :class="TONE_CLASS[row.tone]">{{ row.value }}</span>
-            <span v-if="row.unit" class="ml-1 text-xs font-bold text-slate-400">{{ row.unit }}</span>
+            <span v-if="row.unit" class="ml-1 text-xs font-bold text-slate-400">{{
+              row.unit
+            }}</span>
           </p>
         </div>
       </div>

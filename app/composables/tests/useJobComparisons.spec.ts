@@ -154,7 +154,7 @@ describe('useJobComparisons', () => {
     expect(fetchMock.mock.calls[1]![1].body).toMatchObject({ soc: '2134', socResolved: true });
   });
 
-  it("passes a valid code from the jobs response on the first call", async () => {
+  it('passes a valid code from the jobs response on the first call', async () => {
     const { api } = setup({ soc: () => '2136' });
     await api.reload();
     expect(fetchMock.mock.calls[0]![1].body).toMatchObject({ soc: '2136', socResolved: false });

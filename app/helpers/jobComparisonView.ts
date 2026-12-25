@@ -74,7 +74,9 @@ export const advertCardFigures = (comparison: AdvertComparison, t: Translate): C
   if (comparison.typicalDiffAnnual === null || comparison.typicalAnnual === null) {
     typicalNote = reasonNote(t, comparison.typicalReason);
   } else if (comparison.typicalNational) {
-    typicalNote = t(`${KEY}.typical-uk`, { amount: formatPounds(displayPounds(comparison.typicalAnnual)) });
+    typicalNote = t(`${KEY}.typical-uk`, {
+      amount: formatPounds(displayPounds(comparison.typicalAnnual))
+    });
   } else {
     typicalNote = t(`${KEY}.typical-in`, {
       amount: formatPounds(displayPounds(comparison.typicalAnnual)),

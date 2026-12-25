@@ -8,8 +8,7 @@
   <section v-else class="flex flex-col gap-2" data-testid="saved-salary">
     <div class="p-4 bg-white shadow-sm rounded-2xl md:flex md:items-center md:gap-4">
       <div class="flex items-start flex-1 min-w-0 gap-3">
-        <span
-          class="grid text-white w-9 h-9 shrink-0 rounded-xl place-items-center bg-primary-600">
+        <span class="grid text-white w-9 h-9 shrink-0 rounded-xl place-items-center bg-primary-600">
           <UserIcon class="w-4 h-4" />
         </span>
         <div class="min-w-0">

@@ -285,7 +285,9 @@ describe('useLivingCosts', () => {
       const costs = mount(ref(economicsFor()), ref(52000), saved);
       const scottish = calculateTakeHome({ gross: 52000, taxRegion: 'scotland', studentLoans: [] });
       expect(costs.homeName.value).toBe('Scotland');
-      expect(costs.homeRentShare.value).toBe(Math.round((1000 / scottish.netMonthly) * 1000) / 1000);
+      expect(costs.homeRentShare.value).toBe(
+        Math.round((1000 / scottish.netMonthly) * 1000) / 1000
+      );
       expect(costs.homeHousePriceToEarnings.value).toBe(4);
     });
 

@@ -205,7 +205,9 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
     baseline,
     exact: computed(() => view(options.exact())),
     similar: computed(() => view(similarOf())),
-    summary: computed(() => summariseJobComparisons(compared([...options.exact(), ...similarOf()]))),
+    summary: computed(() =>
+      summariseJobComparisons(compared([...options.exact(), ...similarOf()]))
+    ),
     comparisonFor: (listing) =>
       active.value ? (comparisons.value[String(listing.id)] ?? null) : null,
     reload

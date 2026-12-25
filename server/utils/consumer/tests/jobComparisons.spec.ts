@@ -24,9 +24,8 @@ vi.mock('../../jooble', () => ({
   }
 }));
 
-const { MAX_COMPARISON_ITEMS, compareJobsForAccount, parseJobComparisonRequest } = await import(
-  '../jobComparisons'
-);
+const { MAX_COMPARISON_ITEMS, compareJobsForAccount, parseJobComparisonRequest } =
+  await import('../jobComparisons');
 
 const RENTS: Record<string, number> = {
   London: 2250,

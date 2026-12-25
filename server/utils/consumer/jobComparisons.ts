@@ -190,7 +190,7 @@ export const compareJobsForAccount = async (
   const typicalRegions = new Map([[place.work.gss, place.work.name], ...advertRegions]);
 
   const soc = await searchedSoc(request);
-  const [rents, typicals] = await Promise.all([
+  const [rents, typicalPays] = await Promise.all([
     Promise.all(
       [...rentRegions].map(async ([gss, name]) => {
         const geo = await getGeoEconomics(name);
@@ -206,7 +206,7 @@ export const compareJobsForAccount = async (
       : Promise.resolve([] as (readonly [string, TypicalPayFigure | null])[])
   ]);
   const rentByRegion = Object.fromEntries(rents);
-  const typicalByRegion = Object.fromEntries(typicals);
+  const typicalByRegion = Object.fromEntries(typicalPays);
 
   const baseline = {
     salary,

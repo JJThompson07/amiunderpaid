@@ -41,7 +41,11 @@ export type SavedHome = {
   housePriceAverage: number | null;
 };
 
-type Settings = { studentLoan: StudentLoanOption; pensionPct: number; pensionMethod: PensionMethod };
+type Settings = {
+  studentLoan: StudentLoanOption;
+  pensionPct: number;
+  pensionMethod: PensionMethod;
+};
 
 export type UseLivingCostsReturn = {
   taxRegion: ComputedRef<TaxRegion>;

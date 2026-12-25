@@ -33,7 +33,9 @@
           v-if="typeof homeRatio === 'number' && homeName"
           class="text-xs font-bold text-slate-500"
           data-testid="living-costs-house-price-home">
-          {{ $t('living-costs.house-price.home', { ratio: formatRatio(homeRatio), area: homeName }) }}
+          {{
+            $t('living-costs.house-price.home', { ratio: formatRatio(homeRatio), area: homeName })
+          }}
         </span>
       </ClientOnly>
     </template>

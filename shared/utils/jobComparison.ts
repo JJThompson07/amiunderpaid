@@ -10,9 +10,7 @@ import { calculateTakeHome } from './takeHomePay';
 
 /** Where an advert is: a UK region, remote (no place, but says remote), or somewhere we can't place. */
 export type AdvertPlace =
-  | { kind: 'region'; region: Region }
-  | { kind: 'remote' }
-  | { kind: 'unresolved' };
+  { kind: 'region'; region: Region } | { kind: 'remote' } | { kind: 'unresolved' };
 
 export type AdvertPlaceKind = AdvertPlace['kind'];
 
@@ -81,7 +79,10 @@ export const advertPayOf = (
   salaryMin: number | null | undefined,
   salaryMax: number | null | undefined
 ): number | null => {
-  const top = Math.max(isPositive(salaryMin) ? salaryMin : 0, isPositive(salaryMax) ? salaryMax : 0);
+  const top = Math.max(
+    isPositive(salaryMin) ? salaryMin : 0,
+    isPositive(salaryMax) ? salaryMax : 0
+  );
   return top > 0 ? top : null;
 };
 
