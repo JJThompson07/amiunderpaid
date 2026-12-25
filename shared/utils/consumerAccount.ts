@@ -229,7 +229,8 @@ export const normalizePensionPct = (value: unknown): number | null | undefined =
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
     return undefined;
   }
-  return value;
+  // -0 passes the range check; store it as 0
+  return value + 0;
 };
 
 /** A pension method ready to store: null when unset, undefined when invalid. */

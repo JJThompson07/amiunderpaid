@@ -257,6 +257,8 @@ describe('normalizePensionPct', () => {
     expect(normalizePensionPct(100)).toBe(100);
     expect(normalizePensionPct(5)).toBe(5);
     expect(normalizePensionPct(7.456)).toBe(7.456);
+    // toBe uses Object.is, so this fails on -0
+    expect(normalizePensionPct(-0)).toBe(0);
   });
 
   it('reads null or an empty string as no pension', () => {

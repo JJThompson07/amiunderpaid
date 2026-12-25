@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ConsumerProfilePrefill } from '~~/shared/utils/consumerAccount';
 
 // --- Firebase and vuefire ------------------------------------------------------------------------
 const createUserWithEmailAndPassword = vi.fn();
@@ -154,10 +155,11 @@ describe('useConsumerAccount', () => {
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
-    const prefill = {
+    // typed, so a field the pre-fill no longer has fails the typecheck
+    const prefill: ConsumerProfilePrefill = {
       title: 'Software engineer',
       socCode: '2134',
-      location: 'Warwick',
+      workRegionGss: 'E12000005',
       salary: 45_000
     };
     useConsumerAccount().setProfilePrefill(prefill);
