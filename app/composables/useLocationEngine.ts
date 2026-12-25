@@ -146,9 +146,26 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const user = useCurrentUser();
   const { loadMoneyAndPlace } = useMoneyAndPlace();
   // registered before the first await below: after it, Vue no longer knows the component
+  let mounted = false;
+  // whose saved profile is applied, so a sign-out or another account (in any tab) is noticed
+  let loadedUid: string | null = null;
   onMounted(() => {
+    mounted = true;
     void loadSavedProfile();
   });
+  watch(
+    () => user.value?.uid ?? null,
+    (uid) => {
+      if (!mounted || uid === loadedUid) {
+        return;
+      }
+      if (!uid) {
+        clearSavedProfile();
+        return;
+      }
+      void loadSavedProfile();
+    }
+  );
   const currencySymbol = computed<string>(() => (country.value === 'USA' ? '$' : '£'));
 
   // 3. Import Data Composables
@@ -452,6 +469,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
         return;
       }
       // one update: the state first, so the URL watcher below sees it and leaves ?compare alone
+      loadedUid = user.value.uid;
       savedProfile.value = data;
       savedProfileState.value = 'ready';
       userSalary.value = overrideSalary.value ?? data.salary;
@@ -460,6 +478,15 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       savedProfileState.value = 'off';
     }
   };
+  // signed out while the page is open: back to what a signed-out visitor sees
+  const clearSavedProfile = (): void => {
+    loadedUid = null;
+    savedProfile.value = null;
+    savedProfileState.value = 'off';
+    overrideSalary.value = null;
+    userSalary.value = Number.isFinite(compare) && compare > 0 ? compare : 0;
+  };
+
   const tryAnotherFigure = (salary: number): void => {
     if (savedProfileState.value !== 'ready' || !Number.isFinite(salary) || salary <= 0) {
       return;

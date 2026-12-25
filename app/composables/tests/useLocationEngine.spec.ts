@@ -973,6 +973,37 @@ describe('useLocationEngine', () => {
       expect(engine.userSalary.value).toBe(58000);
     });
 
+    it('goes back to the signed-out page on sign-out, and loads again on sign-in', async () => {
+      authUser.value = { uid: 'u1' };
+      mockRoute.query = { compare: '40000' };
+      const engine = await useLocationEngine();
+      await mount();
+      engine.tryAnotherFigure(70000);
+      // the same user: nothing to do
+      watchCallbacks.forEach((cb) => cb('u1'));
+      expect(engine.userSalary.value).toBe(70000);
+
+      authUser.value = null;
+      watchCallbacks.forEach((cb) => cb(null));
+      expect(engine.savedProfileState.value).toBe('off');
+      expect(engine.savedProfile.value).toBeNull();
+      expect(engine.overrideSalary.value).toBeNull();
+      expect(engine.userSalary.value).toBe(40000);
+
+      authUser.value = { uid: 'u2' };
+      watchCallbacks.forEach((cb) => cb('u2'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(engine.savedProfileState.value).toBe('ready');
+      expect(engine.userSalary.value).toBe(58000);
+    });
+
+    it('ignores sign-in changes before the page has mounted', async () => {
+      authUser.value = { uid: 'u1' };
+      await useLocationEngine();
+      watchCallbacks.forEach((cb) => cb('u1'));
+      expect(loadMoneyAndPlace).not.toHaveBeenCalled();
+    });
+
     it('resets nothing when there is no saved profile', async () => {
       mockRoute.query = { compare: '40000' };
       const engine = await useLocationEngine();
