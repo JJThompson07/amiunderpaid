@@ -606,6 +606,14 @@ for (const viewport of VIEWPORTS) {
       await form.getByTestId('profile-home-match-keep').click();
       await expect(form.getByTestId('profile-home-match-confirm')).toHaveCount(0);
       await expect(form.getByTestId('profile-home-soc-match')).toContainText('UK SOC 2134');
+      // an open list belongs to its country: moving work to the UK closes it, and the home one
+      await form.getByTestId('profile-change-role').click();
+      await form.getByTestId('profile-change-home-role').click();
+      await expect(form.locator('#profile-role-list')).toBeVisible();
+      await expect(form.locator('#profile-home-role-list')).toBeVisible();
+      await form.getByTestId('profile-location').selectOption('E12000002');
+      await expect(form.locator('#profile-role-list')).toHaveCount(0);
+      await expect(form.locator('#profile-home-role-list')).toHaveCount(0);
     });
 
     test("Jordan's dashboard compares with California in dollars, and the UK cards wait", async ({

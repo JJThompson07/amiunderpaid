@@ -734,6 +734,9 @@ onClickOutside(titleRef, () => {
 watch(workCountry, (next) => {
   country.value = toJobCountry(next);
   roleGroupOptions.value = [];
+  // an open list holds the old country's groups: close it, so a pick is never from the wrong one
+  closeList();
+  searchResults.value = [];
   if (socCode.value && socCountryOf(socCode.value) !== next) {
     if (cross.value && !homeSocCode.value && socCountryOf(socCode.value) === homeCountry.value) {
       homeSocCode.value = socCode.value;
@@ -747,12 +750,14 @@ watch(workCountry, (next) => {
 });
 // a new home country: the pay currency follows unless they chose one
 watch(homeCountry, (next) => {
+  homePickerOpen.value = false;
   if (!payTouched.value) {
     payCurrency.value = defaultCurrencyForCountry(next);
   }
   if (homeSocCode.value && socCountryOf(homeSocCode.value) !== next) {
     homeSocCode.value = null;
     homeMatchedRole.value = null;
+    homeMatchedForTitle.value = null;
   }
 });
 
