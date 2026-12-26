@@ -8,7 +8,13 @@ Defines the UK consumer profile fields, SOC role and UK geography normalisation,
 
 ### Requirement: Consumer profile fields with SOC and UK location normalisation
 
-A signed-in UK consumer SHALL be able to store and update their profile in `consumer_accounts/{uid}` (added by `consumer-auth`) with `country` fixed to `'uk'` at launch, annual GBP `salary` (positive finite amount up to 10,000,000), their free-text `jobTitle` (trimmed, inner whitespace runs collapsed, 2–100 characters, containing at least one letter or digit, free of control characters, and never used as a lookup key or document ID), a server-verified UK SOC 2020 `socCode` and `matchedRole` (resolved from `uk_job_groups/{socCode}.group_name` and never accepted directly from the client), a work region (`location` and `locationGss`, restricted to the 12 UK regions and nations from `UK_REGIONS`), an optional home region (`homeLocation` and `homeLocationGss`, also restricted to the 12 UK regions and nations, or `null`) with a `liveWhereYouWork` flag (`boolean`, defaulting to `false`, clearing `homeLocation` / `homeLocationGss` to `null` when `true`), optional take-home settings (`studentLoan`: `'plan1' | 'plan2' | 'plan4' | 'plan5' | 'postgraduate' | null`; `pensionPct`: finite `0`–`100` stored exactly as entered, or `null`; `pensionMethod`: `'salary_sacrifice' | 'net_pay' | 'relief_at_source' | null`), an optional `defaultAiDepth` (`'base' | 'deeper' | 'deepest' | null`, defaulting to `null` until chosen), an optional `pdfName` (`"Name on your PDFs"`, trimmed, inner whitespace runs collapsed, `2–80` characters containing at least one letter or digit, free of control characters, or `null` to clear), and a `reportStyle` (`'bold' | 'light'`, defaulting to `'bold'` on creation and when missing from legacy docs). All profile updates MUST validate the caller's Firebase ID token, reject invalid inputs (including town/city/postcode locations, unrecognised region GSS codes, conflicting `liveWhereYouWork: true` with a non-null `homeRegionGss`, invalid `studentLoan`, out-of-range/non-numeric `pensionPct`, invalid `pensionMethod`, invalid `jobTitle`, malformed/unrecognised `socCode`, invalid `defaultAiDepth`, invalid `pdfName`, or invalid `reportStyle`) with HTTP 400, enforce per-IP rate limits, and remain gated by `consumerAccountsEnabled`. Reading a legacy document that has `socCode` and `jobTitle` without a stored `matchedRole` field MUST fall back to `jobTitle` for `matchedRole` on read without modifying Firestore. Reading a legacy document whose `location`/`locationGss` stores a UK town, district, county, or Northern Ireland town MUST resolve it to its UK region on read without modifying Firestore (and persist the resolved region on the user's next `PATCH /api/account` save), keeping `GET /api/account/pay` figures identical before and after conversion; country-level values (`'United Kingdom'`, `regionGss: null`) MUST read as `null`. `pdfName` MUST NEVER be sent to Anthropic or exposed on share images or public report links.
+A signed-in consumer SHALL be able to store and update their profile in `consumer_accounts/{uid}` with:
+
+- **`country` (`'uk' | 'usa'`):** derived strictly by the server from `"Where you work"` (`'usa'` for a US state/DC, `'uk'` for a UK region or when unset), never accepted directly from the client.
+- **Places (`location`/`locationGss`, `homeLocation`/`homeLocationGss`, `liveWhereYouWork`):** restricted to the `12` UK regions (`UK_REGIONS`) and, ONLY when `usAccountsEnabled` is `true`, the `50` US states plus District of Columbia (`US_STATES`, codes `US-AL`..`US-WY` and `US-DC`; excluding Puerto Rico, Guam, and US Virgin Islands). While `usAccountsEnabled` is `false`, any US place MUST be rejected with HTTP `400`.
+- **Job groups (`socCode`/`matchedRole`, optional `homeSocCode`/`homeMatchedRole`):** `socCode` and `matchedRole` MUST be validated against `uk_job_groups` (`^\d{4}$`) when working in `'uk'` or `usa_job_groups` (`^\d{2}-\d{4}$`) when working in `'usa'`. When `"Where you work"` and `"Where you live"` are in different countries (`homeCountry !== workCountry`), `homeSocCode` and `homeMatchedRole` MUST be validated against the home country's job groups (`usa_job_groups` or `uk_job_groups`); when they share a country or `liveWhereYouWork` is `true` or `homeLocationGss` is `null`, `homeSocCode` and `homeMatchedRole` MUST be cleared to `null`. Client-supplied `matchedRole` or `homeMatchedRole` MUST be rejected (`400`).
+- **Pay currency, home currency, and user-confirmed gross (`payCurrency`, `paidSalary`, `salary`, `salaryConversion`):** `payCurrency` (`'GBP' | 'USD'`, defaulting to the currency of where the user lives ("Where you live", or "Where you work" when unset or `liveWhereYouWork: true`; the server falls back to it when nothing is sent or stored), changeable by the user, restricted to `'GBP'` when `usAccountsEnabled` is `false`) and `paidSalary` (positive finite whole amount up to `10,000,000`) store the amount and currency as paid. `salary` stores the annual gross in the **home currency** (currency of `"Where you live"`, or `"Where you work"` when unset/`liveWhereYouWork: true`). Whenever `payCurrency !== homeCurrency`, saving MUST convert `paidSalary` at today's European Central Bank ECB-derived rate as a starting value only, store `salaryConversion: { usdPerGbp, rateDate, calculatedAmount }`, and keep the user's confirmed or corrected `salary`; the server MUST reject (`400`, `reason: 'salary-confirmation-required'`) any cross-currency change to `paidSalary`, `payCurrency`, `homeRegionGss`, or `liveWhereYouWork` that omits an explicit user-confirmed `salary`. Any salary figure from a conversion, search pre-fill, or future job advert is strictly a starting value and SHALL NEVER be saved as the user's salary without user confirmation.
+- **Legacy UK profiles:** existing documents without `payCurrency`, `paidSalary`, `homeSocCode`, `homeMatchedRole`, or `salaryConversion` MUST read cleanly (`country: 'uk'`, `payCurrency: 'GBP'`, `paidSalary: salary`, `homeSocCode: null`, `homeMatchedRole: null`, `salaryConversion: null`) without modifying Firestore.
 
 #### Scenario: Consumer completes profile with SOC role, UK location and annual salary
 
@@ -22,8 +28,13 @@ A signed-in UK consumer SHALL be able to store and update their profile in `cons
 
 #### Scenario: Country cannot be switched away from UK at launch
 
-- **WHEN** a client sends `country: 'usa'` in a `PATCH /api/account` payload
+- **WHEN** `usAccountsEnabled` is `false` and a client sends `country: 'usa'` in a `PATCH /api/account` payload, or picks a US state as where they work
 - **THEN** the server rejects the request with HTTP 400 and `country` remains `'uk'`
+
+#### Scenario: Country cannot be set directly by the client
+
+- **WHEN** a client sends `country: 'usa'` (or `country: 'uk'`) in a `PATCH /api/account` payload
+- **THEN** the server rejects the request with HTTP 400 and `country` keeps the value derived from where the user works
 
 #### Scenario: Legacy profile without stored matchedRole reads safely without migration
 
@@ -62,6 +73,31 @@ A signed-in UK consumer SHALL be able to store and update their profile in `cons
 - **WHEN** a consumer with `homeLocation: 'South East'` submits `{ liveWhereYouWork: true }` via `PATCH /api/account`
 - **THEN** `liveWhereYouWork` becomes `true` and `homeLocation` and `homeLocationGss` become `null`
 
+#### Scenario: US consumer saves California work place, US SOC, and USD salary
+
+- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a consumer saves `{ jobTitle: 'Software engineer', socCode: '15-1252', workRegionGss: 'US-CA', liveWhereYouWork: true, paidSalary: 142000, payCurrency: 'USD' }` via `PATCH /api/account`
+- **THEN** the server validates `'15-1252'` against `usa_job_groups`, stores `country: 'usa'`, `location: 'California'`, `locationGss: 'US-CA'`, `payCurrency: 'USD'`, `paidSalary: 142000`, `salary: 142000`, `salaryConversion: null`, `homeSocCode: null`, and returns HTTP `200`
+
+#### Scenario: Cross-country consumer saves dual job groups and confirmed converted gross
+
+- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a consumer saves `{ jobTitle: 'Software engineer', socCode: '15-1252', workRegionGss: 'US-CA', liveWhereYouWork: false, homeRegionGss: 'E12000002', homeSocCode: '2134', paidSalary: 95000, payCurrency: 'USD', salary: 75000 }` when ECB ECB-derived calculates `£74,800`
+- **THEN** the server validates `15-1252` in `usa_job_groups` and `2134` in `uk_job_groups`, derives `country: 'usa'`, keeps the user's confirmed/corrected `salary: 75000`, stores `paidSalary: 95000`, `payCurrency: 'USD'`, and `salaryConversion: { usdPerGbp, rateDate, calculatedAmount: 74800 }`, and appends the salary history entry
+
+#### Scenario: Cross-currency update without explicit salary confirmation is rejected
+
+- **WHEN** `payCurrency !== homeCurrency` and a client sends `{ paidSalary: 95000, payCurrency: 'USD' }` without `salary`
+- **THEN** `PATCH /api/account` responds with HTTP `400` (`reason: 'salary-confirmation-required'`) and writes nothing
+
+#### Scenario: US places and US dollars are refused when usAccountsEnabled is false
+
+- **WHEN** `usAccountsEnabled` is `false` and a client submits `workRegionGss: 'US-CA'`, `homeRegionGss: 'US-NY'`, `payCurrency: 'USD'`, or `country: 'usa'`
+- **THEN** `PATCH /api/account` responds with HTTP `400` and `consumer_accounts/{uid}` is unchanged
+
+#### Scenario: US territories are always rejected
+
+- **WHEN** a client submits Puerto Rico, Guam, or US Virgin Islands in `workRegionGss`, `homeRegionGss`, or `location`
+- **THEN** `PATCH /api/account` responds with HTTP `400`
+
 ### Requirement: Optional pay-data consent tickbox
 
 Wherever pay details are saved without a CV upload (`/account` onboarding and `/account/settings`), the system MUST present the optional pay-data consent tickbox using the exact wording `"Add my anonymised data to help others check their pay."`, unticked by default, visually separate from any required tickbox, labelled `"Optional"`, and changeable at any time in `/account/settings`, where it sits in the Privacy and data card and saves as soon as it is changed. Saving or changing the choice MUST record `payDataConsent` (`boolean`) and `payDataConsentAt` (ISO-8601 timestamp) on `consumer_accounts/{uid}`. If saving fails, the tickbox MUST return to its saved state. Submitted profile data MUST NOT flow into website benchmarks or the BenchmarkMyRole API in 1b.
@@ -83,7 +119,9 @@ Wherever pay details are saved without a CV upload (`/account` onboarding and `/
 
 ### Requirement: Profile onboarding on /account and full editing on /account/settings
 
-Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `"Where you work"` (picked from the 12 UK regions, with optional `"I live where I work"` and `"Where you live"`), and optional `payDataConsent`. Complete profiles MUST render the dashboard on `/account` (greeting and `"Here's how we see you"` banner, conditional salary update nudge strip, CV score beside `"Your pay"`, `"How far your pay goes"`, `"Quick questions"` when open, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, compact `"Your progress"` card linking to `/account/progress`, and compact `"Your reports"` card linking to `/account/reports`) without any Phase 6–8 tool cards. Saving salary at onboarding or changing salary in `/account/settings` MUST append a dated entry to `salary_history`. `/account/settings` MUST allow editing `"Where you work"`, `"I live where I work"`, and `"Where you live (optional)"` inside `#profile`, MUST include a `"Take-home pay"` section (`#take-home`) in the settings cards and side nav for optional `studentLoan`, `pensionPct`, and `pensionMethod` (saving via `PATCH /api/account`), MUST include an optional `"Name on your PDFs"` input in the Account card (saving via `PATCH /api/account` with a note that it is used on downloaded PDFs only, never shared publicly or sent to AI), and MUST include an `"AI depth"` section allowing the consumer to select `"Ask me each time"` (`null`), `Base`, `Deeper`, or `Deepest` (saving immediately via `PATCH /api/account`, reverting on failure, and linking to `/account/credits` for prices).
+Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`matchedRole`, `"Where you work"` (picked from the 12 UK regions, with optional `"I live where I work"` and `"Where you live"`), and optional `payDataConsent`. Complete profiles MUST render the dashboard on `/account` (greeting and `"Here's how we see you"` banner, conditional salary update nudge strip, CV score beside `"Your pay"`, `"How far your pay goes"`, `"Quick questions"` when open, compact `"Your profile"` beside `"Your CVs"`, `"Your next move"`, compact `"Your progress"` card linking to `/account/progress`, and compact `"Your reports"` card linking to `/account/reports`) without any Phase 6–8 tool cards. Saving salary at onboarding or changing salary in `/account/settings` MUST append a dated entry to `salary_history`. `/account/settings` MUST allow editing `"Where you work"`, `"I live where I work"`, and `"Where you live (optional)"` inside `#profile`, MUST include a `"Take-home pay"` section (`#take-home`) in the settings cards and side nav for optional `studentLoan`, `pensionPct`, and `pensionMethod` (saving via `PATCH /api/account`), shown only while the user lives in the UK (US take-home settings come with 10b), MUST include an optional `"Name on your PDFs"` input in the Account card (saving via `PATCH /api/account` with a note that it is used on downloaded PDFs only, never shared publicly or sent to AI), and MUST include an `"AI depth"` section allowing the consumer to select `"Ask me each time"` (`null`), `Base`, `Deeper`, or `Deepest` (saving immediately via `PATCH /api/account`, reverting on failure, and linking to `/account/credits` for prices).
+
+**US accounts (10a):** Incomplete profiles on `/account` and `#profile` on `/account/settings` MUST render grouped `"Where you work"` and `"Where you live"` selects (United Kingdom regions, plus United States 50 states + DC when `usAccountsEnabled` is `true`), `"Paid in"` currency selection (defaulting to the currency of where the user lives, with a note naming that place, and changeable by the user; once a salary is saved it keeps its currency through a move, so moving to the other country shows the conversion box instead of relabelling the amount, and the server refuses a currency change sent without an amount with `salary-confirmation-required`), dual `"Matched roles"` (`US SOC` and `UK SOC`, each with its own inline `"Change"` picker) when work and home are in different countries, and the European Central Bank conversion confirmation box (`"Your gross pay in {currency}"`, showing today's rate and date) whenever `payCurrency !== homeCurrency`. All monetary amounts MUST be formatted according to their own currency (`formatCurrency`) rather than active page locale.
 
 #### Scenario: Incomplete consumer lands on /account
 
@@ -135,9 +173,26 @@ Incomplete profiles on `/account` MUST complete salary, `jobTitle`, `socCode`/`m
 - **WHEN** a signed-in consumer with a confirmed and scored career profile opens `/account`
 - **THEN** the CV score card displays their latest CV score ring out of 100, delta from the previous scored version (when one exists), and top fix, with `"See your full score"` linking to `/account/score`
 
+#### Scenario: Sign-up says who the paid features are for
+
+- **WHEN** a visitor opens `/account/signup`
+- **THEN** the form says paid features are only available to people who live in the UK or the US, or in the UK only while `usAccountsEnabled` is `false`
+
+#### Scenario: "Paid in" starts on the currency of where the user lives
+
+- **WHEN** a user picks California (`US-CA`) as `"Where you work"` and North West (`E12000002`) as `"Where you live"`
+- **THEN** `"Paid in"` shows `Pounds (£)` with a note that it was assumed because they live in North West, no conversion box shows, and choosing `US dollars ($)` shows the conversion box
+
+#### Scenario: Cross-country profile form shows two matched roles and conversion box
+
+- **WHEN** a user selects California (`US-CA`) as `"Where you work"`, unticks `"I live where I work"`, selects North West (`E12000002`) as `"Where you live"`, enters `"Software engineer"` and `$95,000` paid in `USD`
+- **THEN** the form displays both `"US SOC 15-1252"` and `"UK SOC 2134"` each with its own `"Change"` button, displays the European Central Bank conversion rate and date (`$1 = £...`), and allows editing `"Your gross pay in pounds"` before saving
+
 ### Requirement: Post-hydration "Now what?" CTA on cached UK salary result pages
 
-On `/salary/**` result pages, the server-rendered HTML MUST remain identical regardless of sign-in state, query parameters, or request host. Only when `consumerAccountsEnabled` is `true` and the route's `country` parameter is `uk` (never derived from the request host), the page MUST render the "Now what?" call to action strictly inside `<ClientOnly>` after hydration: signed-out visitors see a prompt to create a free account (`/account/signup`, carrying the searched role title, and when resolved to a non-generic SOC group the `socCode` and `matchedRole`, plus resolved UK region from `economics.regionName`/`economics.regionGss` when available and `salary` in client state without adding salary to analytics events or URL query strings), and signed-in visitors see a link to `/account`. US result pages (`/salary/*/usa/**`) MUST NOT render the CTA.
+On `/salary/**` result pages, the server-rendered HTML MUST remain identical regardless of sign-in state, query parameters, or request host. Only when `consumerAccountsEnabled` is `true` and the route's `country` parameter is `uk`, or `usa` when `usAccountsEnabled` is also `true` (never derived from the request host), the page MUST render the "Now what?" call to action strictly inside `<ClientOnly>` after hydration: signed-out visitors see a prompt to create a free account (`/account/signup`, carrying the searched role title, and when resolved to a non-generic SOC group the `socCode` and `matchedRole`, plus resolved UK region from `economics.regionName`/`economics.regionGss` when available and `salary` in client state without adding salary to analytics events or URL query strings), and signed-in visitors see a link to `/account`. US result pages (`/salary/*/usa/**`) MUST NOT render the CTA while `usAccountsEnabled` is `false`.
+
+**US accounts (10a):** On `/salary/**` result pages, SSR HTML MUST remain host-blind and auth-blind. When `consumerAccountsEnabled` is `true` and (`country === 'UK'` OR (`country === 'USA'` and `usAccountsEnabled` is `true`)), the page MUST render `<AccountNowWhatCta>` strictly inside `<ClientOnly>` after hydration, carrying the searched title, non-generic `socCode`/`matchedRole`, resolved region/state code (`workRegionGss`), and `salary` in client state (never saved without user confirmation, never in URLs or analytics). When `usAccountsEnabled` is `false`, `/salary/*/usa/**` MUST NOT render `"Now what?"`.
 
 #### Scenario: UK salary result page renders "Now what?" CTA after hydration when enabled
 
@@ -151,7 +206,7 @@ On `/salary/**` result pages, the server-rendered HTML MUST remain identical reg
 
 #### Scenario: US salary result page omits "Now what?" CTA
 
-- **WHEN** `consumerAccountsEnabled` is `true` and a visitor views `/salary/software-engineer/usa?compare=70000`
+- **WHEN** `consumerAccountsEnabled` is `true`, `usAccountsEnabled` is `false`, and a visitor views `/salary/software-engineer/usa?compare=70000`
 - **THEN** no "Now what?" CTA is rendered, regardless of which host served the request
 
 #### Scenario: Switch off hides "Now what?" CTA
@@ -159,9 +214,18 @@ On `/salary/**` result pages, the server-rendered HTML MUST remain identical reg
 - **WHEN** `consumerAccountsEnabled` is `false`
 - **THEN** `/salary/**` pages render no "Now what?" CTA in SSR or after hydration
 
+#### Scenario: US salary result page renders "Now what?" CTA when usAccountsEnabled is true and hides it when off
+
+- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a visitor opens `/salary/software-engineer/usa/california?compare=142000`
+- **THEN** SSR HTML has zero CTA, and after hydration `"Now what?"` renders linking to `/account/signup` and pre-filling California (`US-CA`), `15-1252`, and `$142,000` in client state
+- **AND WHEN** `usAccountsEnabled` is `false`
+- **THEN** no `"Now what?"` CTA renders on `/salary/software-engineer/usa/california`
+
 ### Requirement: UK-scoped consumer header links inside ClientOnly
 
-When `consumerAccountsEnabled` is `true`, the global header (`default.vue`, `AmI/NavBar.vue`, and `Account/HeaderLinks.vue`) MUST render consumer auth links inside `<ClientOnly>` using `useCurrentUser()`: **Log in** (`/account/login`) and **Sign up** (`/account/signup`) when signed out, and the **credits balance pill** (`/account/credits`), **My account** (`/account`), and **Sign out** when signed in (for non-admin sessions). Header links and the credits pill MUST be hidden when the resolved locale is `en-US` (keeping cached routes host-blind while hiding UK-only account links on US pages) and MUST NOT render anywhere when `consumerAccountsEnabled` is `false`.
+When `consumerAccountsEnabled` is `true`, the global header (`default.vue`, `AmI/NavBar.vue`, and `Account/HeaderLinks.vue`) MUST render consumer auth links inside `<ClientOnly>` using `useCurrentUser()`: **Log in** (`/account/login`) and **Sign up** (`/account/signup`) when signed out, and the **credits balance pill** (`/account/credits`), **My account** (`/account`), and **Sign out** when signed in (for non-admin sessions). Header links and the credits pill MUST be hidden when the resolved locale is `en-US` and `usAccountsEnabled` is `false` (keeping cached routes host-blind while hiding account links on US pages until US accounts are on) and MUST NOT render anywhere when `consumerAccountsEnabled` is `false`.
+
+**US accounts (10a):** When `consumerAccountsEnabled` is `true`, `AccountHeaderLinks` MUST render inside `<ClientOnly>` on `en-GB` pages, and on `en-US` pages ONLY when `usAccountsEnabled` is `true`; when `usAccountsEnabled` is `false`, `en-US` pages MUST hide consumer header links.
 
 #### Scenario: Signed-out UK visitor sees Log in and Sign up in header
 
@@ -177,6 +241,11 @@ When `consumerAccountsEnabled` is `true`, the global header (`default.vue`, `AmI
 
 - **WHEN** `locale` is `en-US` (including `/salary/*/usa` and `www.amiunderpaid.com`) OR `consumerAccountsEnabled` is `false`
 - **THEN** no consumer Log in, Sign up, credits pill, or My account header links render
+
+#### Scenario: Header links appear on US site only when usAccountsEnabled is true
+
+- **WHEN** `locale` is `en-US` and `consumerAccountsEnabled` is `true`
+- **THEN** consumer header links render when `usAccountsEnabled` is `true` and remain hidden when `usAccountsEnabled` is `false`
 
 ### Requirement: Header keeps every link reachable without overlap
 
@@ -287,6 +356,8 @@ When `consumerAccountsEnabled` is `true`, account links generated by `buildConsu
 - `/account`'s `"How far your pay goes"` card (`AccountDashboardMoneyCard.vue`) SHALL also expose a secondary `"Jobs for you"` link to `/jobs/<job-slug>/uk/<work-region-slug>` when a job title or matched role is saved.
 - US salary pages (`/salary/*/usa/**`) MUST remain completely unchanged.
 
+**US accounts (10a):** `buildConsumerSalaryRoute` MUST use `profile.country` (`'uk'` or `'usa'`) without ever adding `?compare`. On `/salary/[title]/uk/[[location]]`, post-hydration saved-profile hydration MUST continue working for UK-living consumers (`homeCountry === 'uk'`, including cross-border users working in the US and paid in `$` using their confirmed `£` gross and UK home region) and MUST remain `'off'` for US-living consumers (`homeCountry === 'usa'`).
+
 #### Scenario: Signed-in UK user opens any `/salary/.../uk/...` page without `?compare`
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK user with salary `£58,000`, `studentLoan: 'plan2'`, `pensionPct: 5`, and `homeLocation: 'South East'` navigates to `/salary/data-analyst/uk/manchester`
@@ -308,3 +379,8 @@ When `consumerAccountsEnabled` is `true`, account links generated by `buildConsu
 
 - **WHEN** a complete UK consumer with `jobTitle: 'Product Manager'` and `location: 'London'` views `/account`
 - **THEN** `AccountDashboardMoneyCard` renders `"Jobs for you"` pointing to `/jobs/product-manager/uk/london` alongside `"See the full picture"`.
+
+#### Scenario: US account links to US salary check without ?compare
+
+- **WHEN** a US consumer (`country: 'usa'`, `socCode: '15-1252'`, `location: 'California'`) views `/account`
+- **THEN** `"Check your pay"` targets `/salary/software-engineer/usa/california` with `gov_id=15-1252` and zero `compare` query parameter
