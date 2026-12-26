@@ -4,7 +4,11 @@ import { mount } from '@vue/test-utils';
 // The consumer-account passages are drafts until the switch goes on (openspec consumer-profile):
 // they must never render on the live policy while it's off.
 let enabled: unknown = false;
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+// US accounts (openspec us-accounts-profile) need both switches
+let usEnabled: unknown = false;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
+}));
 vi.stubGlobal('useI18n', () => ({ locale: { value: 'en-GB' }, t: (key: string): string => key }));
 vi.stubGlobal('useSeoMeta', () => undefined);
 
@@ -71,5 +75,23 @@ describe('privacy policy', () => {
     );
     expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.name');
     expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.desc');
+  });
+
+  it('shows the US paragraphs only while US accounts are on, both switches together', () => {
+    const us = (wrapper: ReturnType<typeof mount>): boolean[] =>
+      [1, 2, 3].map((n) => wrapper.find(`[data-testid="privacy-consumers-us-${n}"]`).exists());
+    enabled = true;
+    usEnabled = false;
+    expect(us(render())).toEqual([false, false, false]);
+    enabled = false;
+    usEnabled = true;
+    expect(us(render())).toEqual([false, false, false]);
+    enabled = true;
+    const wrapper = render();
+    expect(us(wrapper)).toEqual([true, true, true]);
+    expect(wrapper.get('[data-testid="privacy-consumers-us-1"]').text()).toContain(
+      'privacy-policy.consumers.us.1'
+    );
+    usEnabled = false;
   });
 });
