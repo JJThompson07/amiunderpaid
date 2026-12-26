@@ -649,8 +649,12 @@ const onPayCurrency = (value: string): void => {
 };
 const homeCurrency = computed(() => defaultCurrencyForCountry(homeCountry.value));
 const converting = computed(() => usOn && payCurrency.value !== homeCurrency.value);
-const savedConverted = !!saved && saved.payCurrency !== homeCurrencyOf(saved);
-const homeSalary = ref<number | string>(savedConverted ? (saved?.salary ?? '') : '');
+// what pay was last saved as: the page's profile, then each save's answer, as settings stays open
+const lastSaved = shallowRef(saved);
+const savedConverted = computed(
+  () => !!lastSaved.value && lastSaved.value.payCurrency !== homeCurrencyOf(lastSaved.value)
+);
+const homeSalary = ref<number | string>(savedConverted.value ? (saved?.salary ?? '') : '');
 const homeEdited = ref(false);
 // only asked for when converting, which needs US accounts on
 const { rate, failed: rateFailed, loadRate } = useExchangeRate();
@@ -671,10 +675,10 @@ const suggestedHomeSalary = computed(() =>
 // the saved gross stands until what it was worked out from changes
 const payMoved = computed(
   () =>
-    !savedConverted ||
-    paidAmount.value !== saved?.paidSalary ||
-    payCurrency.value !== saved?.payCurrency ||
-    homeCurrency.value !== (saved ? homeCurrencyOf(saved) : null)
+    !savedConverted.value ||
+    paidAmount.value !== lastSaved.value?.paidSalary ||
+    payCurrency.value !== lastSaved.value?.payCurrency ||
+    homeCurrency.value !== (lastSaved.value ? homeCurrencyOf(lastSaved.value) : null)
 );
 const conversionText = computed(() => {
   if (!rate.value || paidAmount.value === null || suggestedHomeSalary.value === null) {
@@ -704,8 +708,8 @@ watch(suggestedHomeSalary, (value) => {
 });
 // back to what it was saved from: the saved gross again, not the last suggestion
 watch(payMoved, (moved) => {
-  if (!moved && !homeEdited.value && savedConverted) {
-    homeSalary.value = saved?.salary ?? '';
+  if (!moved && !homeEdited.value && savedConverted.value) {
+    homeSalary.value = lastSaved.value?.salary ?? '';
   }
 });
 
@@ -994,6 +998,8 @@ const submit = async (): Promise<void> => {
   homeSocCode.value = updated.homeSocCode;
   homeMatchedRole.value = updated.homeMatchedRole;
   homeMatchedForTitle.value = updated.homeSocCode ? titleKey(title.value) : null;
+  lastSaved.value = updated;
+  payTouched.value = (updated.paidSalary ?? updated.salary) !== null;
   homeSalary.value = converting.value ? (updated.salary ?? homeSalary.value) : '';
   homeEdited.value = false;
   if (props.mode === 'onboarding') {

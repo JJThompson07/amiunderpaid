@@ -736,6 +736,26 @@ test('moving home to the UK in settings keeps a saved dollar salary in dollars a
   await expect(form.getByTestId('profile-conversion')).toBeVisible();
 });
 
+test('after a save, going back to the saved pay puts the newly confirmed gross back', async ({
+  page
+}) => {
+  await mockAll(page, { existing: SAM });
+  await signIn(page, UK, '/account/settings');
+  const form = page.getByTestId('profile-form');
+  const home = form.getByTestId('profile-home-salary').locator('input').first();
+  const paid = form.getByTestId('profile-salary').locator('input').first();
+  await expect(home).toHaveValue('74800');
+  // their payslip says £76,000 for the same $95,000
+  await home.fill('76000');
+  await form.getByTestId('profile-save').click();
+  await expect(page.getByText('Profile saved').first()).toBeVisible();
+  // a new figure suggests a new gross; going back restores the one just saved
+  await paid.fill('99000');
+  await expect(home).toHaveValue('77953');
+  await paid.fill('95000');
+  await expect(home).toHaveValue('76000');
+});
+
 test('living in the US, settings hides the UK take-home section until US take-home', async ({
   page
 }) => {
