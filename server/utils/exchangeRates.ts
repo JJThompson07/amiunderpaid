@@ -5,6 +5,7 @@
 // A daily cron keeps the store current; lookups read the store, fetch a missing window on demand,
 // and fall back to a stored rate up to 7 days old if the ECB can't be reached. No user data is
 // ever sent: the request carries only the series and dates.
+import { redactCredentials } from '../../shared/utils/sanitize';
 import { addDays, daysBetween, parseEcbCsv, rateOnOrBefore } from '../../shared/utils/exchangeRate';
 import type { DailyRate, RateUsed } from '../../shared/utils/exchangeRate';
 import { useAdminFirestore } from './firebase';
@@ -137,7 +138,10 @@ export const getExchangeRateForDate = async (
     best = fresh && (!stored || fresh.date >= stored.date) ? toRateUsed(fresh) : stored;
   } catch (error) {
     // eslint-disable-next-line no-console -- the provider's failure, never the request's data
-    console.warn('Exchange rate fetch failed; using the stored rate if recent', String(error));
+    console.warn(
+      'Exchange rate fetch failed; using the stored rate if recent',
+      redactCredentials(error instanceof Error ? error.message : String(error))
+    );
     best = stored;
   }
   if (!best || daysBetween(best.date, date) > FALLBACK_MAX_DAYS) {
