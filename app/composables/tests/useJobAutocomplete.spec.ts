@@ -278,11 +278,19 @@ describe('useJobAutocomplete', () => {
     });
   });
 
-  it('suggests no role groups for the US, or for a search under 2 characters', async () => {
-    mockSearch.mockResolvedValueOnce({ hits: [{ title: 'Teacher', id_code: '456' }] });
+  it('suggests US occupations as role groups, once each, and none under 2 characters', async () => {
+    mockSearch.mockResolvedValueOnce({
+      hits: [
+        { title: 'Teachers', id_code: '25-2021' },
+        { title: 'Teachers', id_code: '25-2021' },
+        { title: 'Tutors' }
+      ]
+    });
     const composable = useJobAutocomplete(mockRef('USA'), mockRef(''), mockRef(''));
     await composable.fetchTitles('teacher-us');
-    expect(composable.roleGroupOptions.value).toEqual([]);
+    expect(composable.roleGroupOptions.value).toEqual([
+      { id_code: '25-2021', group_name: 'Teachers' }
+    ]);
     composable.roleGroupOptions.value = [{ id_code: '1', group_name: 'x' }];
     await composable.fetchTitles('t');
     expect(composable.roleGroupOptions.value).toEqual([]);

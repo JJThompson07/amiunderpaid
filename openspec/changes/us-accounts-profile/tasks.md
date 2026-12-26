@@ -75,7 +75,7 @@
 ## 6. Client Composables, Currency Formatting, Components & Pages
 
 - [x] 6.1 Add `formatCurrency(amount, currency)` in `app/helpers/utility.ts` (formatting by currency — `'en-US'` for `'USD'`, `'en-GB'` for `'GBP'` — never by active locale) and update `app/helpers/tests/utility.spec.ts` (`>= 80%` coverage).
-- [ ] 6.2 Update `app/composables/useJobDictionary.ts` and `app/composables/useJobAutocomplete.ts` so `resolveJobId`, `searchJobGroups`, `suggestRoleGroups`, and role-group autocomplete accept an explicit `country` (`'UK' | 'USA'`, searching `usa_job_groups` for US and `job_titles`/`uk_job_groups` for UK) rather than assuming `useRegion()`. Update `app/composables/tests/useJobDictionary.spec.ts` and `app/composables/tests/useJobAutocomplete.spec.ts` (`>= 80%` coverage).
+- [x] 6.2 Update `app/composables/useJobDictionary.ts` and `app/composables/useJobAutocomplete.ts` so `resolveJobId`, `searchJobGroups`, `suggestRoleGroups`, and role-group autocomplete accept an explicit `country` (`'UK' | 'USA'`, searching `usa_job_groups` for US and `job_titles`/`uk_job_groups` for UK) rather than assuming `useRegion()`. Update `app/composables/tests/useJobDictionary.spec.ts` and `app/composables/tests/useJobAutocomplete.spec.ts` (`>= 80%` coverage).
 - [ ] 6.3 Update `app/components/Account/ProfileForm.vue`:
   - Grouped `"Where you work"` and `"Where you live"` selects (`United States` 50 states + DC behind `usAccountsEnabled`, `United Kingdom` 12 regions).
   - Match job title in work country (`socCode`), and when work & home countries differ, match in BOTH countries (`socCode` + `homeSocCode`), showing `"Matched roles"` with individual `"Change"` pickers (`US SOC ...` / `UK SOC ...`).

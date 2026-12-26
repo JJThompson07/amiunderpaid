@@ -154,6 +154,21 @@ describe('useJobDictionary', () => {
     expect(result).toEqual({ type: 'unmapped', id: null });
   });
 
+  it('resolves in the country it is given (openspec us-accounts-profile)', async () => {
+    mockFetch.mockResolvedValueOnce({
+      matches: [{ id_code: '15-1252', group_name: 'Software Developers' }]
+    });
+    await expect(
+      useJobDictionary().resolveJobId('Software engineer', 'USA')
+    ).resolves.toMatchObject({
+      type: 'exact',
+      id: '15-1252'
+    });
+    expect(mockFetch).toHaveBeenCalledWith('/api/engine/match-title', {
+      query: { title: 'software engineer', country: 'USA' }
+    });
+  });
+
   it('returns error if exception occurs', async () => {
     mockFetch.mockRejectedValueOnce(new Error('Network error'));
 
@@ -187,6 +202,15 @@ describe('useJobDictionary', () => {
       mockSearch.mockResolvedValueOnce({ hits: [] });
       await useJobDictionary().searchJobGroups('teacher');
       expect(mockInitIndex).toHaveBeenCalledWith('usa_job_groups');
+    });
+
+    it('searches the country it is given, whichever site it is on (openspec us-accounts-profile)', async () => {
+      mockSearch.mockResolvedValue({ hits: [] });
+      await useJobDictionary().searchJobGroups('teacher', 'USA');
+      expect(mockInitIndex).toHaveBeenLastCalledWith('usa_job_groups');
+      mockCurrentCountry.value = 'USA';
+      await useJobDictionary().searchJobGroups('teacher', 'UK');
+      expect(mockInitIndex).toHaveBeenLastCalledWith('uk_job_groups');
     });
 
     it('returns nothing under 2 characters, or when the search fails', async () => {
@@ -283,6 +307,24 @@ describe('useJobDictionary', () => {
       const titles = vi.fn();
       searchFor(titles, vi.fn().mockResolvedValue({ hits: [] }));
       await expect(useJobDictionary().suggestRoleGroups('teacher')).resolves.toEqual([]);
+      expect(titles).not.toHaveBeenCalled();
+    });
+
+    it('suggests for the country it is given (openspec us-accounts-profile)', async () => {
+      mockFetch.mockResolvedValueOnce({ matches: [] });
+      const titles = vi.fn();
+      searchFor(
+        titles,
+        vi
+          .fn()
+          .mockResolvedValue({ hits: [{ gov_id: '15-1252', group_name: 'Software Developers' }] })
+      );
+      await expect(useJobDictionary().suggestRoleGroups('developer', 'USA')).resolves.toEqual([
+        { id_code: '15-1252', group_name: 'Software Developers' }
+      ]);
+      expect(mockFetch).toHaveBeenCalledWith('/api/engine/match-title', {
+        query: { title: 'developer', country: 'USA' }
+      });
       expect(titles).not.toHaveBeenCalled();
     });
 
