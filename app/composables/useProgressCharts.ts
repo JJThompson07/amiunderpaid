@@ -9,6 +9,7 @@ import {
   type ProgressChartMarker,
   type ProgressChartPoint,
   salaryChangeSinceFirst,
+  type SalaryChartPoint,
   salaryChartPoints,
   scoreChangeSinceFirst,
   unchangedConfirmations
@@ -81,11 +82,55 @@ export const useProgressCharts = (
     }
     const home = homeCurrency();
     const converted = salaryPoints.value.filter((point) => point.converted);
-    const changeText = formatSignedChange(change.change, (value) => formatCurrency(value, home));
-    const first = salaryPoints.value[0]!.amount;
+    const word = (currency: Currency): string => t(`account.profile.pay.currency-word.${currency}`);
+    const rateLine = (point: SalaryChartPoint, rate: { usdPerGbp: number }): string =>
+      `${formatCurrency(1, point.currency)} = ${formatCurrency(
+        rateForDisplay(point.currency, home, rate.usdPerGbp),
+        home,
+        4
+      )}`;
+    // a converted figure is hollow and starred; the notes say what each was paid, at what rate,
+    // and the growth measured in the home currency (openspec us-accounts-profile; exchange-rates:
+    // the source and the rate's date are named on every converted figure)
+    const convertedNotes = (): string[] => {
+      const other = converted[0]!.currency;
+      const items = converted.map((point) => {
+        const saved = dayMonthYearLabel(point.date);
+        const rate = point.rateUsed!;
+        const rateDate = dayMonthYearLabel(rate.date);
+        const params = { paid: formatCurrency(point.paidAmount, point.currency), date: saved };
+        return rateDate === saved
+          ? t('account.progress.salary.converted-item', {
+              ...params,
+              rateLine: rateLine(point, rate)
+            })
+          : t('account.progress.salary.converted-item-dated', {
+              ...params,
+              rateLine: rateLine(point, rate),
+              rateDate
+            });
+      });
+      const first = salaryPoints.value[0]!.amount;
+      const pct = Math.round((Math.abs(change.change) / first) * 100);
+      const direction = change.change > 0 ? 'up' : change.change < 0 ? 'down' : 'flat';
+      return [
+        t('account.progress.salary.converted-note', {
+          currency: word(home),
+          country: t(`account.profile.pay.country.${home === 'USD' ? 'usa' : 'uk'}`),
+          other: word(other)
+        }),
+        t('account.progress.salary.converted-legend', {
+          currency: word(other),
+          items: items.join('; ')
+        }),
+        t(`account.progress.salary.change-${direction}-in`, {
+          pct,
+          date: change.fromDate,
+          currency: word(home)
+        })
+      ];
+    };
     return {
-      // a converted figure is hollow and starred, and its note says what was paid and the rate
-      // (openspec us-accounts-profile, exchange-rates: the source is named on every one)
       points: salaryPoints.value.map((point) => ({
         label: point.dateLabel,
         value: point.amount,
@@ -94,38 +139,15 @@ export const useProgressCharts = (
       })),
       markers: [],
       change: change.change,
-      changeText: converted.length
-        ? t('account.progress.salary.change-pct', {
-            change: changeText,
-            pct: `${formatSignedChange(Math.round((change.change / first) * 100), String)}%`,
-            date: change.fromDate
-          })
-        : t('account.progress.salary.change', { change: changeText, date: change.fromDate }),
+      changeText: t('account.progress.salary.change', {
+        change: formatSignedChange(change.change, (value) => formatCurrency(value, home)),
+        date: change.fromDate
+      }),
       notes: [
         ...unchangedConfirmations(salaryPoints.value).map((date) =>
           t('account.progress.salary.unchanged-note', { date })
         ),
-        ...(converted.length
-          ? [
-              t('account.progress.salary.converted-note', {
-                currency: t(`account.profile.pay.currency-word.${home}`)
-              }),
-              ...converted.map((point) =>
-                t('account.progress.salary.converted-point', {
-                  date: point.dateLabel,
-                  paid: formatCurrency(point.paidAmount, point.currency),
-                  rateLine: point.rateUsed
-                    ? `${formatCurrency(1, point.currency)} = ${formatCurrency(
-                        rateForDisplay(point.currency, home, point.rateUsed.usdPerGbp),
-                        home,
-                        4
-                      )}`
-                    : '',
-                  rateDate: point.rateUsed ? dayMonthYearLabel(point.rateUsed.date) : ''
-                })
-              )
-            ]
-          : [])
+        ...(converted.length ? convertedNotes() : [])
       ]
     };
   });

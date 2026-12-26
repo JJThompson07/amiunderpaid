@@ -97,8 +97,8 @@
 
 ## 7. Internationalisation (`CODE_STANDARDS.md` §6)
 
-- [ ] 7.1 Update `i18n/locales/en-GB/` and `i18n/locales/en-US/` (`account.json`, `data-sources.json`, `privacy-policy.json`) in lockstep for every UI string, keeping `us-accounts.html` mockup text unmarked and marking all new unapproved strings `[JOSH_WORDING: ...]`.
-- [ ] 7.2 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys.
+- [x] 7.1 Update `i18n/locales/en-GB/` and `i18n/locales/en-US/` (`account.json`, `data-sources.json`, `privacy-policy.json`) in lockstep for every UI string, keeping `us-accounts.html` mockup text unmarked and marking all new unapproved strings `[JOSH_WORDING: ...]`.
+- [x] 7.2 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys.
 
 ## 8. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 

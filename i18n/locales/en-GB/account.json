@@ -1204,9 +1204,13 @@
       "empty": "[JOSH_WORDING: Your salary shows here over time, once you've saved one.]",
       "one-point": "[JOSH_WORDING: Your salary shows here over time. It fills in as you update it.]",
       "chart-label": "[JOSH_WORDING: Salary by date]",
-      "converted-note": "Shown in {currency}, because that's where you live. Entries saved in another currency are converted at the rate on the day you saved them.",
-      "converted-point": "[JOSH_WORDING: * {date}: paid {paid}, converted at {rateLine} (worked out from European Central Bank figures, {rateDate}).]",
-      "change-pct": "[JOSH_WORDING: {change} ({pct}) since {date}]"
+      "converted-note": "Shown in {currency}, because you live in {country}. Entries saved in {other} are converted at the rate on the day you saved them.",
+      "converted-legend": "* Saved in {currency}: {items} (rates from European Central Bank figures)",
+      "converted-item": "{paid} on {date} at {rateLine}",
+      "converted-item-dated": "[JOSH_WORDING: {paid} on {date} at {rateLine}, the rate for {rateDate}]",
+      "change-up-in": "Up {pct}% since {date}, measured in {currency}.",
+      "change-down-in": "[JOSH_WORDING: Down {pct}% since {date}, measured in {currency}.]",
+      "change-flat-in": "[JOSH_WORDING: No change since {date}, measured in {currency}.]"
     },
     "career": {
       "title": "Your career",
