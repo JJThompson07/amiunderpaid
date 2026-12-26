@@ -68,13 +68,15 @@
 // UK SOC groups for the role's title, plus a search for any other group. The same lookups and
 // wording as the profile form's "Change" list (useJobDictionary), so matching works one way.
 import type { PropType } from 'vue';
-import type { RoleGroupOption } from '~/composables/useJobDictionary';
+import type { JobCountry, RoleGroupOption } from '~/composables/useJobDictionary';
 
 const props = defineProps({
   id: { type: String, required: true },
   title: { type: String, required: true },
   currentSoc: { type: String as PropType<string | null>, default: null },
-  currentGroup: { type: String as PropType<string | null>, default: null }
+  currentGroup: { type: String as PropType<string | null>, default: null },
+  /** The country whose job groups to search; the site's when not given (openspec us-accounts-profile). */
+  country: { type: String as PropType<JobCountry>, default: undefined }
 });
 
 const emit = defineEmits<{ pick: [option: RoleGroupOption]; close: [] }>();
@@ -104,7 +106,7 @@ const rows = computed(() => {
 // the closest groups for the title as it is now: editing it while the list is open looks again,
 // and an answer for an older title is dropped
 const suggestFor = useDebounceFn(async (title: string): Promise<void> => {
-  const found = await suggestRoleGroups(title);
+  const found = await suggestRoleGroups(title, props.country);
   if (title === props.title.trim()) {
     suggested.value = found;
     suggestLoading.value = false;
@@ -124,7 +126,7 @@ watch(
 );
 
 const runSearch = useDebounceFn(async (text: string) => {
-  const found = await searchJobGroups(text);
+  const found = await searchJobGroups(text, props.country);
   // a slower, older search mustn't replace a newer one
   if (text === query.value.trim()) {
     results.value = found;

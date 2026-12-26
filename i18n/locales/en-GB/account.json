@@ -419,12 +419,21 @@
       "search-placeholder": "[JOSH_WORDING: e.g. nurse, accountant]",
       "loading": "[JOSH_WORDING: Finding role groups…]",
       "no-results": "[JOSH_WORDING: No role groups found. Try another word.]",
-      "close": "[JOSH_WORDING: Close]"
+      "close": "[JOSH_WORDING: Close]",
+      "soc-us": "US SOC {code}",
+      "soc-uk": "UK SOC {code}",
+      "both-label": "Matched roles",
+      "both-note": "You work and live in different countries, so we match your job in both to compare your pay with each.",
+      "countries-note": "US jobs are matched to the US government's job groups (BLS), UK jobs to ONS's.",
+      "home-label": "[JOSH_WORDING: Where you live]",
+      "home-empty": "[JOSH_WORDING: Pick the job group for this job where you live, so we can compare your pay there too.]"
     },
     "location": {
       "label": "Where you work",
       "placeholder": "[JOSH_WORDING: Choose a region]",
-      "helper": "Regions only. We use where you work for your pay check, and where you live for living costs."
+      "helper": "Regions only. We use where you work for your pay check, and where you live for living costs.",
+      "group-uk": "United Kingdom",
+      "group-us": "United States"
     },
     "salary": {
       "label": "Annual salary",
@@ -456,7 +465,8 @@
       "location": "[JOSH_WORDING: Choose the region where you work.]",
       "salary": "Enter your annual salary, up to £10,000,000.",
       "matched-role": "[JOSH_WORDING: Choose the role group closest to your job.]",
-      "home-location": "[JOSH_WORDING: Choose the region where you live, or tick \"I live where I work\".]"
+      "home-location": "[JOSH_WORDING: Choose the region where you live, or tick \"I live where I work\".]",
+      "home-salary": "[JOSH_WORDING: Enter your gross pay in {currency}.]"
     },
     "same-place": {
       "label": "I live where I work"
@@ -466,6 +476,27 @@
       "optional": "(optional)",
       "placeholder": "[JOSH_WORDING: Choose a region]",
       "helper": "[JOSH_WORDING: Leave it empty and we use where you work for living costs.]"
+    },
+    "pay": {
+      "currency-label": "Paid in",
+      "currency-option": {
+        "GBP": "Pounds (£)",
+        "USD": "US dollars ($)"
+      },
+      "currency-word": {
+        "GBP": "pounds",
+        "USD": "dollars"
+      },
+      "assumed": "We've assumed {currency} because you work in {place}. Change it if you're paid in another currency.",
+      "country": {
+        "uk": "the UK",
+        "usa": "the US"
+      },
+      "home-note": "You live in {country}, so we'll show your money in {currency}",
+      "preview": "{paid} is about {home} a year at today's rate, worked out from European Central Bank figures ({rateLine}, {date}).",
+      "rate-failed": "[JOSH_WORDING: We couldn't get today's exchange rate. Enter your gross pay below.]",
+      "home-salary-label": "Your gross pay in {currency}",
+      "home-salary-helper": "Change it if your pay slips say something different (for example, your employer converts at its own rate)."
     }
   },
   "delete": {

@@ -43,11 +43,20 @@
               @click="pick(option)">
               <span class="font-semibold text-slate-800">{{ option.group_name }}</span>
               <span class="text-xs font-medium shrink-0 text-slate-500">
-                {{ $t('account.profile.matched-role.soc', { code: option.id_code }) }}
+                {{ socLabel(option.id_code) }}
               </span>
             </button>
           </li>
         </ul>
+      </div>
+
+      <!-- work and home in different countries: the job is matched in both
+           (openspec us-accounts-profile) -->
+      <div v-if="cross" class="mt-3 ml-1" data-testid="profile-matched-roles">
+        <p class="text-sm font-bold text-slate-800">
+          {{ $t('account.profile.matched-role.both-label') }}
+        </p>
+        <p class="text-xs text-slate-500">{{ $t('account.profile.matched-role.both-note') }}</p>
       </div>
 
       <div
@@ -64,7 +73,7 @@
           <p class="mt-0.5 text-sm font-bold text-slate-900">
             <span class="mr-1" data-testid="profile-soc-match-name">{{ matchedRole }}</span>
             <span class="font-medium text-slate-500">
-              {{ $t('account.profile.matched-role.soc', { code: socCode }) }}
+              {{ socLabel(socCode) }}
             </span>
           </p>
         </div>
@@ -117,7 +126,57 @@
       </div>
       <p class="mt-1 ml-1 text-xs text-slate-400">
         {{ $t('account.profile.matched-role.helper') }}
+        <template v-if="usOn">{{ $t('account.profile.matched-role.countries-note') }}</template>
       </p>
+
+      <!-- the same job where they live, in that country's job groups -->
+      <template v-if="cross">
+        <div
+          class="flex flex-wrap items-center gap-3 p-4 mt-3 border rounded-2xl"
+          :class="
+            homeSocCode
+              ? 'border-primary-200 bg-linear-to-br from-primary-50 to-white'
+              : 'border-dashed border-slate-300 bg-slate-50'
+          "
+          data-testid="profile-home-soc-match">
+          <div class="flex-1 min-w-0">
+            <p class="text-xs font-bold tracking-wider uppercase text-primary-800">
+              {{ $t('account.profile.matched-role.home-label') }}
+            </p>
+            <p v-if="homeSocCode" class="mt-0.5 text-sm font-bold text-slate-900">
+              <span class="mr-1" data-testid="profile-home-soc-match-name">{{
+                homeMatchedRole
+              }}</span>
+              <span class="font-medium text-slate-500">{{ socLabel(homeSocCode) }}</span>
+            </p>
+            <p v-else class="mt-0.5 text-xs text-slate-500">
+              {{ $t('account.profile.matched-role.home-empty') }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="px-3 py-1.5 text-xs font-bold bg-white border rounded-lg text-primary-700 border-primary-200 hover:bg-primary-100"
+            :aria-expanded="homePickerOpen"
+            :aria-controls="homePickerOpen ? 'profile-home-role-list' : undefined"
+            data-testid="profile-change-home-role"
+            @click="homePickerOpen = !homePickerOpen">
+            {{
+              homeSocCode
+                ? $t('account.profile.matched-role.change')
+                : $t('account.profile.matched-role.choose')
+            }}
+          </button>
+        </div>
+        <AccountRoleGroupPicker
+          v-if="homePickerOpen"
+          id="profile-home-role-list"
+          :title="title"
+          :current-soc="homeSocCode"
+          :current-group="homeMatchedRole"
+          :country="homeJobCountry"
+          @pick="pickHome"
+          @close="homePickerOpen = false" />
+      </template>
 
       <!-- the "Change" list: replaces the ambiguity modal here (BaseSearchForm keeps it) -->
       <div
@@ -168,7 +227,7 @@
                 </span>
               </span>
               <span class="text-xs font-medium shrink-0 text-slate-500">
-                {{ $t('account.profile.matched-role.soc', { code: row.option.id_code }) }}
+                {{ socLabel(row.option.id_code) }}
               </span>
             </button>
           </li>
@@ -211,9 +270,18 @@
             class="w-full py-3 pr-4 text-sm bg-white border outline-none pl-11 rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
             data-testid="profile-location">
             <option value="" disabled>{{ $t('account.profile.location.placeholder') }}</option>
-            <option v-for="region in UK_REGIONS" :key="region.gss" :value="region.gss">
-              {{ region.name }}
-            </option>
+            <template v-if="placeGroups.length === 1">
+              <option v-for="place in placeGroups[0]!.places" :key="place.code" :value="place.code">
+                {{ place.name }}
+              </option>
+            </template>
+            <template v-else>
+              <optgroup v-for="group in placeGroups" :key="group.key" :label="group.label">
+                <option v-for="place in group.places" :key="place.code" :value="place.code">
+                  {{ place.name }}
+                </option>
+              </optgroup>
+            </template>
           </select>
         </div>
         <p id="profile-location-helper" class="mt-1 ml-1 text-xs text-slate-400">
@@ -228,7 +296,7 @@
           :step="10"
           :label="$t('account.profile.salary.label')"
           :placeholder="$t('account.profile.salary.placeholder')"
-          prefix="£"
+          :prefix="CURRENCY_SYMBOL[payCurrency]"
           :icon="Wallet"
           :params="periodOptions"
           param-value="year"
@@ -241,6 +309,35 @@
           {{ $t('account.profile.salary.converter') }}
         </button>
       </div>
+    </div>
+
+    <!-- what they're paid in: where they work unless they say otherwise (openspec
+         us-accounts-profile) -->
+    <div v-if="usOn" class="min-w-0">
+      <label for="profile-pay-currency" class="block mb-1 ml-1 text-sm font-bold text-slate-800">
+        {{ $t('account.profile.pay.currency-label') }}
+      </label>
+      <select
+        id="profile-pay-currency"
+        :value="payCurrency"
+        class="w-full px-4 py-3 text-sm bg-white border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
+        data-testid="profile-pay-currency"
+        @change="onPayCurrency(($event.target as HTMLSelectElement).value)">
+        <option v-for="code in CONSUMER_CURRENCIES" :key="code" :value="code">
+          {{ $t(`account.profile.pay.currency-option.${code}`) }}
+        </option>
+      </select>
+      <p
+        v-if="!payTouched && workPlaceName"
+        class="mt-1 ml-1 text-xs text-slate-500"
+        data-testid="profile-pay-assumed">
+        {{
+          $t('account.profile.pay.assumed', {
+            currency: $t(`account.profile.pay.currency-word.${payCurrency}`),
+            place: workPlaceName
+          })
+        }}
+      </p>
     </div>
 
     <!-- living costs come from where they live; "I live where I work" uses the work region -->
@@ -267,14 +364,65 @@
           class="w-full px-4 py-3 text-sm bg-white border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
           data-testid="profile-home-location">
           <option value="">{{ $t('account.profile.home-location.placeholder') }}</option>
-          <option v-for="region in UK_REGIONS" :key="region.gss" :value="region.gss">
-            {{ region.name }}
-          </option>
+          <template v-if="placeGroups.length === 1">
+            <option v-for="place in placeGroups[0]!.places" :key="place.code" :value="place.code">
+              {{ place.name }}
+            </option>
+          </template>
+          <template v-else>
+            <optgroup v-for="group in placeGroups" :key="group.key" :label="group.label">
+              <option v-for="place in group.places" :key="place.code" :value="place.code">
+                {{ place.name }}
+              </option>
+            </optgroup>
+          </template>
         </select>
         <p id="profile-home-location-helper" class="mt-1 ml-1 text-xs text-slate-400">
           {{ $t('account.profile.home-location.helper') }}
         </p>
       </div>
+    </div>
+
+    <!-- paid in another currency than where they live: today's rate as a starting figure, and the
+         gross they confirm (openspec us-accounts-profile: the user always confirms it) -->
+    <div
+      v-if="converting"
+      class="p-4 space-y-3 border rounded-2xl border-secondary-200 bg-secondary-50"
+      data-testid="profile-conversion">
+      <p class="text-sm font-bold text-secondary-900">
+        {{
+          $t('account.profile.pay.home-note', {
+            country: $t(`account.profile.pay.country.${homeCountry}`),
+            currency: $t(`account.profile.pay.currency-word.${homeCurrency}`)
+          })
+        }}
+      </p>
+      <p
+        v-if="conversionText"
+        class="text-sm text-secondary-900"
+        data-testid="profile-conversion-preview">
+        {{ conversionText }}
+      </p>
+      <p
+        v-else-if="rateFailed"
+        class="text-sm text-slate-600"
+        data-testid="profile-conversion-failed">
+        {{ $t('account.profile.pay.rate-failed') }}
+      </p>
+      <AmIInputGeneric
+        v-model="homeSalary"
+        type="number"
+        :step="10"
+        :label="
+          $t('account.profile.pay.home-salary-label', {
+            currency: $t(`account.profile.pay.currency-word.${homeCurrency}`)
+          })
+        "
+        :prefix="CURRENCY_SYMBOL[homeCurrency]"
+        :icon="Wallet"
+        data-testid="profile-home-salary"
+        @update:model-value="homeEdited = true" />
+      <p class="text-xs text-slate-500">{{ $t('account.profile.pay.home-salary-helper') }}</p>
     </div>
 
     <!-- the optional consent: its own card, unticked until chosen (user-login spec). Settings
@@ -323,8 +471,8 @@
 
     <LazyModalSalaryConverter
       v-if="showConverter"
-      country="UK"
-      currency-symbol="£"
+      :country="payCurrency === 'USD' ? 'USA' : 'UK'"
+      :currency-symbol="CURRENCY_SYMBOL[payCurrency]"
       @close="showConverter = false" />
   </form>
 </template>
@@ -332,21 +480,39 @@
 <script setup lang="ts">
 import { CalculatorIcon, LinkIcon, MapPin, Search, Wallet } from 'lucide-vue-next';
 import {
+  CONSUMER_CURRENCIES,
   CONSUMER_JOB_TITLE_MAX,
+  type ConsumerCountry,
+  type ConsumerCurrency,
+  defaultCurrencyForCountry,
+  homeCurrencyOf,
+  isConsumerCurrency,
   normalizeConsumerJobTitle,
-  normalizeConsumerSalary
+  normalizeConsumerSalary,
+  placeCountryOf,
+  socCountryOf
 } from '~~/shared/utils/consumerAccount';
+import { convertCurrency, rateForDisplay } from '~~/shared/utils/exchangeRate';
 import { isUkRegionGss, UK_REGIONS } from '~~/shared/utils/gbRegions';
+import { isUsStateCode, US_STATES, usStateByCode } from '~~/shared/utils/usStates';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
+import { formatCurrency, formatShortDate } from '~/helpers/utility';
 import { onClickOutside } from '@vueuse/core';
-import type { RoleGroupOption } from '~/composables/useJobDictionary';
+import type { JobCountry, RoleGroupOption } from '~/composables/useJobDictionary';
 
 // The profile's job title, matched role, places, salary and optional consent (openspec
-// consumer-profile, profile-matched-role, money-and-place: places are UK regions). The title is kept as typed; the matched role is a SOC
-// code the server checks against uk_job_groups, and it's required to save.
+// consumer-profile, profile-matched-role, money-and-place). The title is kept as typed; the
+// matched role is a SOC code the server checks against the work country's job groups, and it's
+// required to save. With US accounts on (openspec us-accounts-profile), places include the 50
+// states and DC, pay has a currency, a job across two countries is matched in both, and pay in
+// another currency than where they live is confirmed in the home currency.
 const props = defineProps<{ mode: 'onboarding' | 'settings' }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const usOn = usAccountsActive(useRuntimeConfig().public);
+const { currentCountry } = useRegion();
+const CURRENCY_SYMBOL: Record<ConsumerCurrency, string> = { GBP: '£', USD: '$' };
 const periodOptions = computed(() => [
   { label: t('account.profile.salary.per-year'), value: 'year' }
 ]);
@@ -369,18 +535,145 @@ const matchedRole = ref<string | null>(
 );
 // the title the current match was made for: editing away from it asks whether the match still fits
 const matchedForTitle = ref<string | null>(socCode.value ? titleKey(title.value) : null);
-const regionOrEmpty = (gss: string | null | undefined): string => (isUkRegionGss(gss) ? gss : '');
+const isPlaceCode = (code: string | null | undefined): code is string =>
+  isUkRegionGss(code) || (usOn && isUsStateCode(code));
+const regionOrEmpty = (gss: string | null | undefined): string => (isPlaceCode(gss) ? gss : '');
 const workRegionGss = ref(regionOrEmpty(saved?.locationGss ?? prefill?.workRegionGss));
 const liveWhereYouWork = ref(saved?.liveWhereYouWork ?? false);
 const homeRegionGss = ref(regionOrEmpty(saved?.homeLocationGss));
-const salary = ref<number | string>(saved?.salary ?? prefill?.salary ?? '');
+// what they're paid, in the pay currency (the confirmed home gross is homeSalary)
+const salary = ref<number | string>(saved?.paidSalary ?? saved?.salary ?? prefill?.salary ?? '');
 const payDataConsent = ref(saved?.payDataConsent ?? false);
 const busy = ref(false);
 const error = ref('');
 const showConverter = ref(false);
 
-const country = ref('UK');
+// the US first on the US site, the UK first on the UK one
+const placeGroups = computed(() => {
+  const uk = {
+    key: 'uk',
+    label: t('account.profile.location.group-uk'),
+    places: UK_REGIONS.map((region) => ({ code: region.gss, name: region.name }))
+  };
+  if (!usOn) {
+    return [uk];
+  }
+  const us = {
+    key: 'usa',
+    label: t('account.profile.location.group-us'),
+    places: US_STATES.map((state) => ({ code: state.code, name: state.name }))
+  };
+  return currentCountry.value === 'USA' ? [us, uk] : [uk, us];
+});
+
+const siteCountry: ConsumerCountry = usOn && currentCountry.value === 'USA' ? 'usa' : 'uk';
+const workCountry = computed<ConsumerCountry>(
+  () => placeCountryOf(workRegionGss.value) ?? siteCountry
+);
+const homeCountry = computed<ConsumerCountry>(() =>
+  liveWhereYouWork.value
+    ? workCountry.value
+    : (placeCountryOf(homeRegionGss.value) ?? workCountry.value)
+);
+const cross = computed(() => usOn && workCountry.value !== homeCountry.value);
+const toJobCountry = (country: ConsumerCountry): JobCountry => (country === 'usa' ? 'USA' : 'UK');
+const jobCountry = computed(() => toJobCountry(workCountry.value));
+const homeJobCountry = computed(() => toJobCountry(homeCountry.value));
+const workPlaceName = computed(
+  () =>
+    usStateByCode(workRegionGss.value)?.name ??
+    UK_REGIONS.find((region) => region.gss === workRegionGss.value)?.name ??
+    ''
+);
+
+const socLabel = (code: string | null): string => {
+  if (!usOn) {
+    return t('account.profile.matched-role.soc', { code });
+  }
+  return t(`account.profile.matched-role.${socCountryOf(code) === 'usa' ? 'soc-us' : 'soc-uk'}`, {
+    code
+  });
+};
+
+// the same job where they live, matched in that country's groups when the countries differ
+const homeSocCode = ref<string | null>(saved?.homeSocCode ?? null);
+const homeMatchedRole = ref<string | null>(saved?.homeMatchedRole ?? null);
+const homePickerOpen = ref(false);
+const pickHome = (option: RoleGroupOption): void => {
+  homeSocCode.value = option.id_code;
+  homeMatchedRole.value = option.group_name;
+  homePickerOpen.value = false;
+};
+
+// pay: the work place's currency until they choose another
+const payCurrency = ref<ConsumerCurrency>(
+  saved?.payCurrency ?? defaultCurrencyForCountry(workCountry.value)
+);
+const payTouched = ref(!!saved && saved.payCurrency !== defaultCurrencyForCountry(saved.country));
+const onPayCurrency = (value: string): void => {
+  if (isConsumerCurrency(value)) {
+    payCurrency.value = value;
+    payTouched.value = true;
+  }
+};
+const homeCurrency = computed(() => defaultCurrencyForCountry(homeCountry.value));
+const converting = computed(() => usOn && payCurrency.value !== homeCurrency.value);
+const savedConverted = !!saved && saved.payCurrency !== homeCurrencyOf(saved);
+const homeSalary = ref<number | string>(savedConverted ? (saved?.salary ?? '') : '');
+const homeEdited = ref(false);
+// only asked for when converting, which needs US accounts on
+const { rate, failed: rateFailed, loadRate } = useExchangeRate();
+
+const paidAmount = computed(() => normalizeConsumerSalary(Number(salary.value)));
+const suggestedHomeSalary = computed(() =>
+  rate.value && paidAmount.value !== null
+    ? Math.round(
+        convertCurrency(
+          paidAmount.value,
+          payCurrency.value,
+          homeCurrency.value,
+          rate.value.usdPerGbp
+        )
+      )
+    : null
+);
+// the saved gross stands until what it was worked out from changes
+const payMoved = computed(
+  () =>
+    !savedConverted ||
+    paidAmount.value !== saved?.paidSalary ||
+    payCurrency.value !== saved?.payCurrency ||
+    homeCurrency.value !== (saved ? homeCurrencyOf(saved) : null)
+);
+const conversionText = computed(() => {
+  if (!rate.value || paidAmount.value === null || suggestedHomeSalary.value === null) {
+    return '';
+  }
+  const display = rateForDisplay(payCurrency.value, homeCurrency.value, rate.value.usdPerGbp);
+  return t('account.profile.pay.preview', {
+    paid: formatCurrency(paidAmount.value, payCurrency.value),
+    home: formatCurrency(suggestedHomeSalary.value, homeCurrency.value),
+    rateLine: `${formatCurrency(1, payCurrency.value)} = ${formatCurrency(display, homeCurrency.value, 4)}`,
+    date: formatShortDate(`${rate.value.date}T00:00:00Z`, locale.value, { timeZone: 'UTC' })
+  });
+});
+watch(
+  converting,
+  (value) => {
+    if (value) {
+      void loadRate();
+    }
+  },
+  { immediate: true }
+);
+watch(suggestedHomeSalary, (value) => {
+  if (value !== null && !homeEdited.value && (payMoved.value || homeSalary.value === '')) {
+    homeSalary.value = value;
+  }
+});
+
 // no place filter on title suggestions: the place is a region chosen from a list
+const country = ref<string>(jobCountry.value);
 const { roleGroupOptions, roleGroupTerm, fetchTitles } = useJobAutocomplete(
   country,
   ref(''),
@@ -399,6 +692,31 @@ const showSuggestions = computed(
 );
 onClickOutside(titleRef, () => {
   suggestionsOpen.value = false;
+});
+
+// a new work country: suggestions and matches come from its job groups, a match from the old
+// country can serve as the home one, and the pay currency follows unless they chose one
+watch(workCountry, (next) => {
+  country.value = toJobCountry(next);
+  roleGroupOptions.value = [];
+  if (socCode.value && socCountryOf(socCode.value) !== next) {
+    if (cross.value && !homeSocCode.value && socCountryOf(socCode.value) === homeCountry.value) {
+      homeSocCode.value = socCode.value;
+      homeMatchedRole.value = matchedRole.value;
+    }
+    socCode.value = null;
+    matchedRole.value = null;
+    matchedForTitle.value = null;
+  }
+  if (!payTouched.value) {
+    payCurrency.value = defaultCurrencyForCountry(next);
+  }
+});
+watch(homeCountry, (next) => {
+  if (homeSocCode.value && socCountryOf(homeSocCode.value) !== next) {
+    homeSocCode.value = null;
+    homeMatchedRole.value = null;
+  }
 });
 
 const matchNeedsConfirm = computed(
@@ -479,7 +797,7 @@ const openList = async (pendingSave: boolean, options?: RoleGroupOption[]): Prom
   }
   listOptions.value = [];
   listLoading.value = true;
-  const results = await suggestRoleGroups(listTitle.value);
+  const results = await suggestRoleGroups(listTitle.value, jobCountry.value);
   if (requestId !== listRequestId) {
     return;
   }
@@ -495,7 +813,7 @@ const closeList = (): void => {
 };
 
 const runRoleSearch = useDebounceFn(async (query: string) => {
-  const results = await searchJobGroups(query);
+  const results = await searchJobGroups(query, jobCountry.value);
   // a slower, older search mustn't replace a newer one
   if (query === roleSearch.value) {
     searchResults.value = results;
@@ -523,7 +841,7 @@ const settleMatch = async (typed: string): Promise<boolean> => {
     await openList(true);
     return false;
   }
-  const result = await resolveJobId(typed);
+  const result = await resolveJobId(typed, jobCountry.value);
   if (result.type === 'exact') {
     pick({ id_code: result.id, group_name: result.group_name });
     return true;
@@ -542,6 +860,23 @@ const settleMatch = async (typed: string): Promise<boolean> => {
   return false;
 };
 
+/**
+ * Across countries, the home match is found from the title when it's clear; otherwise it's left
+ * for them to pick (the dashboard asks for it), so it never holds up saving.
+ */
+const settleHomeMatch = async (typed: string): Promise<void> => {
+  const result = await resolveJobId(typed, homeJobCountry.value);
+  const option =
+    result.type === 'exact'
+      ? { id_code: result.id, group_name: result.group_name }
+      : result.type === 'ambiguous' && result.options.length === 1
+        ? result.options[0]
+        : undefined;
+  if (option) {
+    pickHome(option);
+  }
+};
+
 const submit = async (): Promise<void> => {
   const typed = normalizeConsumerJobTitle(title.value);
   if (!typed) {
@@ -554,16 +889,35 @@ const submit = async (): Promise<void> => {
     error.value = t('account.profile.errors.salary');
     return;
   }
-  if (!isUkRegionGss(workRegionGss.value)) {
+  if (!isPlaceCode(workRegionGss.value)) {
     error.value = t('account.profile.errors.location');
+    return;
+  }
+  // the gross in the home currency is always the user's to confirm
+  const homeAmount = converting.value ? normalizeConsumerSalary(Number(homeSalary.value)) : amount;
+  if (homeAmount === null) {
+    error.value = t('account.profile.errors.home-salary', {
+      currency: t(`account.profile.pay.currency-word.${homeCurrency.value}`)
+    });
     return;
   }
   if (!(await settleMatch(typed))) {
     return;
   }
+  if (cross.value && !homeSocCode.value) {
+    await settleHomeMatch(typed);
+  }
   const updated = await updateProfile({
     jobTitle: typed,
-    salary: amount,
+    salary: homeAmount,
+    // pounds only, as before, while US accounts are off
+    ...(usOn
+      ? {
+          paidSalary: amount,
+          payCurrency: payCurrency.value,
+          ...(cross.value ? { homeSocCode: homeSocCode.value } : {})
+        }
+      : {}),
     socCode: socCode.value,
     workRegionGss: workRegionGss.value,
     // a home region, or "I live where I work"; neither leaves living costs on the work region
@@ -582,8 +936,13 @@ const submit = async (): Promise<void> => {
   workRegionGss.value = regionOrEmpty(updated.locationGss) || workRegionGss.value;
   liveWhereYouWork.value = updated.liveWhereYouWork;
   homeRegionGss.value = regionOrEmpty(updated.homeLocationGss);
-  // the server stores whole pounds: show what was saved
-  salary.value = updated.salary ?? salary.value;
+  // the server stores whole units: show what was saved
+  salary.value = updated.paidSalary ?? updated.salary ?? salary.value;
+  payCurrency.value = updated.payCurrency;
+  homeSocCode.value = updated.homeSocCode;
+  homeMatchedRole.value = updated.homeMatchedRole;
+  homeSalary.value = converting.value ? (updated.salary ?? homeSalary.value) : '';
+  homeEdited.value = false;
   if (props.mode === 'onboarding') {
     clearProfilePrefill();
   }
