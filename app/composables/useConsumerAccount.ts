@@ -270,7 +270,11 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       clearRegionsRanking();
     }
     // a changed salary adds a history entry on the server: read it again when next needed
-    if (patch.salary !== undefined) {
+    if (
+      patch.salary !== undefined ||
+      patch.paidSalary !== undefined ||
+      patch.payCurrency !== undefined
+    ) {
       clearSalaryHistory();
     }
     return result.profile;

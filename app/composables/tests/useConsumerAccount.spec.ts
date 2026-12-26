@@ -192,6 +192,15 @@ describe('useConsumerAccount', () => {
     expect(clearSalaryHistory).toHaveBeenCalledOnce();
   });
 
+  it.each([{ paidSalary: 95000 }, { payCurrency: 'USD' as const }])(
+    'reads the salary history again after a pay change without the salary (%j)',
+    async (patch) => {
+      fetchMock.mockResolvedValueOnce({ profile: PROFILE });
+      await useConsumerAccount().updateProfile(patch);
+      expect(clearSalaryHistory).toHaveBeenCalledOnce();
+    }
+  );
+
   it('keeps the salary history when the salary is not part of the update', async () => {
     await useConsumerAccount().updateProfile({ workRegionGss: 'E12000005' });
     expect(clearPay).toHaveBeenCalledOnce();
