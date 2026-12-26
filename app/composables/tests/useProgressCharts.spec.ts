@@ -3,7 +3,9 @@ import type { CvVersion } from '../../../shared/utils/cvConfirm';
 import type { SalaryHistoryEntryView } from '../../../shared/utils/salaryHistory';
 
 // translations echo their key and params, so the tests see which wording was picked
+const locale = { value: 'en-GB' };
 vi.stubGlobal('useI18n', () => ({
+  locale,
   t: (key: string, params?: Record<string, unknown>): string =>
     params ? `${key} ${JSON.stringify(params)}` : key
 }));
@@ -140,6 +142,10 @@ describe('useProgressCharts', () => {
     expect(salaryChart.value?.lastNoteTip).toBe(
       'account.progress.salary.fx-tip {"other":"account.profile.pay.currency-word.USD","currency":"account.profile.pay.currency-word.GBP"}'
     );
+    // on the US site the dates are US-style, as History writes them
+    locale.value = 'en-US';
+    expect(salaryChart.value?.notes[1]).toContain('Dec 24, 2026');
+    locale.value = 'en-GB';
   });
 
   it('measures a fall, or no change, in the home currency', () => {

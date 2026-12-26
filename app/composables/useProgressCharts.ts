@@ -4,7 +4,6 @@
 import type { ComputedRef } from 'vue';
 import {
   cvScoreChartPoints,
-  dayMonthYearLabel,
   formatSignedChange,
   type ProgressChartMarker,
   type ProgressChartPoint,
@@ -17,7 +16,7 @@ import {
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
 import type { SalaryHistoryEntryView } from '~~/shared/utils/salaryHistory';
 import { type Currency, rateForDisplay } from '~~/shared/utils/exchangeRate';
-import { formatCurrency } from '~/helpers/utility';
+import { formatCurrency, formatShortDate } from '~/helpers/utility';
 
 export type ProgressChartView = {
   points: ProgressChartPoint[];
@@ -42,7 +41,12 @@ export const useProgressCharts = (
   /** The currency the salary chart is drawn in: where the user lives (openspec us-accounts-profile). */
   homeCurrency: () => Currency = () => 'GBP'
 ): ProgressChartsApi => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // a converted entry's dates in the page's own style, as History and the rate line write them
+  const dayLabel = (iso: string): string =>
+    formatShortDate(iso.length === 10 ? `${iso}T00:00:00Z` : iso, locale.value, {
+      timeZone: 'UTC'
+    });
   const scorePoints = computed(() => cvScoreChartPoints(versions()));
   const salaryPoints = computed(() => salaryChartPoints(entries(), homeCurrency()));
 
@@ -97,9 +101,9 @@ export const useProgressCharts = (
     const convertedNotes = (): string[] => {
       const other = converted[0]!.currency;
       const items = converted.map((point) => {
-        const saved = dayMonthYearLabel(point.date);
+        const saved = dayLabel(point.date);
         const rate = point.rateUsed!;
-        const rateDate = dayMonthYearLabel(rate.date);
+        const rateDate = dayLabel(rate.date);
         const params = { paid: formatCurrency(point.paidAmount, point.currency), date: saved };
         return rateDate === saved
           ? t('account.progress.salary.converted-item', {
