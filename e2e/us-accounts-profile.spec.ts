@@ -264,7 +264,11 @@ type Mocks = {
 
 const mockAll = async (
   page: Page,
-  { existing = null as Partial<ConsumerAccountProfile> | null, history = [] as HistoryView[] } = {}
+  {
+    existing = null as Partial<ConsumerAccountProfile> | null,
+    history = [] as HistoryView[],
+    rateFails = false
+  } = {}
 ): Promise<Mocks> => {
   const mocks: Mocks = { calls: [] };
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
@@ -341,7 +345,9 @@ const mockAll = async (
       return json(route, { sent: false, alreadyVerified: true });
     }
     if (path === '/api/account/exchange-rate') {
-      return json(route, RATE);
+      return rateFails
+        ? json(route, { statusMessage: 'Temporarily unavailable.' }, 503)
+        : json(route, RATE);
     }
     if (path === '/api/account/cv') {
       return json(route, { cvs: [] });
@@ -663,6 +669,29 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+test('the salary reminder asks for the gross in pounds, and says so when there is no rate', async ({
+  page
+}) => {
+  // Sam's dollar salary is over a year old, and today's rate can't be read
+  const old = new Date();
+  old.setMonth(old.getMonth() - 13);
+  await mockAll(page, {
+    existing: SAM,
+    rateFails: true,
+    history: [{ ...SAM_HISTORY[0]!, date: old.toISOString() }]
+  });
+  await signIn(page, UK);
+  const nudge = page.getByTestId('salary-nudge');
+  await expect(nudge).toHaveAttribute('data-reason', 'year');
+  await nudge.getByTestId('salary-nudge-input').fill('99000');
+  const confirm = nudge.getByTestId('salary-nudge-confirm');
+  await expect(confirm.getByTestId('salary-nudge-rate-failed')).toContainText(
+    "We couldn't get today's exchange rate."
+  );
+  await expect(confirm.getByTestId('salary-nudge-preview')).toHaveCount(0);
+  await expect(confirm.getByTestId('salary-nudge-home-input')).toBeVisible();
+});
 
 // the switch off, as a build without it would be (the results page's own on/off checks are in
 // e2e/consumer-profile.spec.ts, where the engine is mocked)

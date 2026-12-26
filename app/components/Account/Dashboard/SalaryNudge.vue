@@ -79,6 +79,13 @@
       <p v-if="previewText" class="text-xs text-slate-700" data-testid="salary-nudge-preview">
         {{ previewText }}
       </p>
+      <!-- no rate today: they enter the gross themselves, as on the profile form -->
+      <p
+        v-else-if="rateFailed"
+        class="text-xs text-slate-700"
+        data-testid="salary-nudge-rate-failed">
+        {{ $t('account.profile.pay.rate-failed') }}
+      </p>
       <label class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-800">
         {{
           $t('account.profile.pay.home-salary-label', {
@@ -170,7 +177,7 @@ const needsConfirm = computed(
     typed.value !== props.nudge.currentSalary
 );
 
-const { rate, loadRate } = useExchangeRate();
+const { rate, failed: rateFailed, loadRate } = useExchangeRate();
 const homeAmount = ref('');
 const homeEdited = ref(false);
 const suggestedHome = computed(() =>
