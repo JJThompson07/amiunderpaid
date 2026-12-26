@@ -51,6 +51,7 @@ You are an AI assistant helping to build a server-side rendered (SSR) platform s
 - **No Hardcoded Strings:** Any text that is visual on the site should be done through the language files, unless it is within the Admin section (`~/pages/admin/`) where hardcoded strings are acceptable.
 - Always use the translation function `$t('key')` in templates, and `const { t } = useI18n()` inside `<script setup>`.
 - Keep translation keys organized hierarchically in JSON files located in `i18n/locales/`.
+- **Write a literal `@` as `{'@'}`** (e.g. `support{'@'}amiunderpaid.com`, as `i18n/locales/*/login.json` does). vue-i18n reads `@` as the start of a linked message, and a message that doesn't compile can take its whole file's strings with it: the page then shows raw keys (caught in `us-accounts-profile`, where one email address in a privacy paragraph blanked the whole consumer section). `pnpm lint:i18n` checks keys, not that messages compile.
 
 ## 7. Server API Routes (Nitro)
 
