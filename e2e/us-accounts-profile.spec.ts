@@ -581,9 +581,14 @@ for (const viewport of VIEWPORTS) {
       await expect(form.getByTestId('profile-home-soc-match')).toContainText('UK SOC 2134');
       await expect(form.getByTestId('profile-change-role')).toBeVisible();
       await expect(form.getByTestId('profile-change-home-role')).toBeVisible();
-      await expect(form.getByTestId('profile-home-salary').locator('input').first()).toHaveValue(
-        '74800'
-      );
+      const settingsHome = form.getByTestId('profile-home-salary').locator('input').first();
+      await expect(settingsHome).toHaveValue('74800');
+      // a new figure suggests a new gross; going back puts the confirmed one back
+      const paid = form.getByTestId('profile-salary').locator('input').first();
+      await paid.fill('99000');
+      await expect(settingsHome).toHaveValue('77953');
+      await paid.fill('95000');
+      await expect(settingsHome).toHaveValue('74800');
     });
 
     test("Jordan's dashboard compares with California in dollars, and the UK cards wait", async ({

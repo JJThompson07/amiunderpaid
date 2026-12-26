@@ -678,6 +678,12 @@ watch(suggestedHomeSalary, (value) => {
     homeSalary.value = value;
   }
 });
+// back to what it was saved from: the saved gross again, not the last suggestion
+watch(payMoved, (moved) => {
+  if (!moved && !homeEdited.value && savedConverted) {
+    homeSalary.value = saved?.salary ?? '';
+  }
+});
 
 // no place filter on title suggestions: the place is a region chosen from a list
 const country = ref<string>(jobCountry.value);
