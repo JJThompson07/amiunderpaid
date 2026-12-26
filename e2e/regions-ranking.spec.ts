@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { mockAll, REGION_FIGURES, signInTo } from './support/consumerCv';
 
 // "Where your job goes furthest" (openspec regions-ranking, task 6.2): the ranked GB regions for
@@ -25,7 +25,7 @@ const ORDER = [
   'Wales'
 ];
 
-const row = (page: Page, gss: string) => page.getByTestId(`regions-row-${gss}`);
+const row = (page: Page, gss: string): Locator => page.getByTestId(`regions-row-${gss}`);
 
 const noSideScroll = async (page: Page): Promise<void> => {
   const overflow = await page.evaluate(
