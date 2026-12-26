@@ -3,40 +3,10 @@
 // (vercel.json, 16:00 UTC on weekdays, after the ECB's ~16:00 CET publication) with CRON_SECRET,
 // so it lives outside /api/admin/. Lookups also fetch on demand, so a missed run only means the
 // first conversion of the day does the fetch. A failure keeps the stored rates and emails support.
-import { Resend } from 'resend';
 import { verifyCronSecret } from '../../utils/cronAuth';
-import { syncExchangeRates } from '../../utils/exchangeRates';
 import { redactCredentials } from '~~/shared/utils/sanitize';
-
-const ALERT_EMAIL_TO = 'support@amiunderpaid.com';
-const ALERT_EMAIL_FROM = 'alerts@amiunderpaid.com';
-
-const alertFailure = async (resendApiKey: string | undefined, message: string): Promise<void> => {
-  if (!resendApiKey) {
-    // eslint-disable-next-line no-console
-    console.error('🚨 No RESEND_API_KEY configured; exchange rate sync failure was not emailed.');
-    return;
-  }
-  try {
-    await new Resend(resendApiKey).emails.send({
-      from: ALERT_EMAIL_FROM,
-      to: ALERT_EMAIL_TO,
-      subject: '⚠️ Exchange rate sync failed',
-      text: [
-        'The daily ECB exchange rate sync failed; the stored rates are kept.',
-        'Conversions fall back to a stored rate up to 7 days old, then fail with a 503.',
-        '',
-        message
-      ].join('\n')
-    });
-  } catch (emailError) {
-    // eslint-disable-next-line no-console
-    console.error(
-      'Failed to send exchange rate sync alert',
-      redactCredentials(emailError instanceof Error ? emailError.message : String(emailError))
-    );
-  }
-};
+import { supportAlert } from '../../utils/supportAlert';
+import { syncExchangeRates } from '../../utils/exchangeRates';
 
 export default defineEventHandler(async (event) => {
   verifyCronSecret(event);
@@ -47,7 +17,15 @@ export default defineEventHandler(async (event) => {
     // Vercel Cron only sees the (200) status, so the failure has to be visible in the logs too
     // eslint-disable-next-line no-console
     console.error('🚨 Exchange rate sync failed', message);
-    await alertFailure(useRuntimeConfig().resendApiKey as string | undefined, message);
+    await supportAlert(useRuntimeConfig().resendApiKey as string | undefined)(
+      '⚠️ Exchange rate sync failed',
+      [
+        'The daily ECB exchange rate sync failed; the stored rates are kept.',
+        'Conversions fall back to a stored rate up to 7 days old, then fail with a 503.',
+        '',
+        message
+      ].join('\n')
+    );
     return { status: 'error' as const, error: message };
   }
 });

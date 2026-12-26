@@ -74,4 +74,13 @@ describe('cron/sync-exchange-rates', () => {
     mockResendSend.mockRejectedValueOnce(new Error('resend down'));
     await expect(cron(event)).resolves.toMatchObject({ status: 'error' });
   });
+
+  it('logs the alert when Resend answers with an error rather than throwing', async () => {
+    mockSync.mockRejectedValue(new Error('ECB down'));
+    mockResendSend.mockResolvedValueOnce({ data: null, error: { message: 'bad sender' } });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(cron(event)).resolves.toMatchObject({ status: 'error' });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('alert failed: bad sender'));
+    log.mockRestore();
+  });
 });
