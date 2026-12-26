@@ -77,6 +77,16 @@ export const PROFILE = {
   displayName: 'Liz',
   country: 'uk',
   salary: 95000,
+  // the server always sends these (an account from before US accounts reads as pounds)
+  payCurrency: 'GBP' as 'GBP' | 'USD',
+  paidSalary: null as number | null,
+  salaryConversion: null as {
+    usdPerGbp: number;
+    rateDate: string;
+    calculatedAmount: number;
+  } | null,
+  homeSocCode: null as string | null,
+  homeMatchedRole: null as string | null,
   jobTitle: 'Senior Finance Analyst',
   socCode: '2422',
   matchedRole: 'Finance and investment analysts and advisers',
@@ -589,7 +599,9 @@ export const mockAll = async (
     ...PROFILE,
     ...profile,
     ...calls.account,
-    salary: calls.salary.salary as number
+    salary: calls.salary.salary as number,
+    // paid in pounds where they live: the figure as paid is the salary
+    paidSalary: calls.salary.salary as number
   });
   const creditsBalance = (): number => calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
   const latestProfile = (): ConfirmedCvProfile | null =>

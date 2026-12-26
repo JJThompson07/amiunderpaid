@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import { UK_REGIONS } from '../shared/utils/gbRegions';
 import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
 import { ukPayReady } from './support/consumerCv';
+import { switchUsAccountsOff } from './support/usAccounts';
 
 // Consumer profile (openspec consumer-profile, task 8.1): the "Now what?" call to action on UK
 // results, the header links, onboarding, settings and account deletion. Firebase Auth's REST
@@ -26,6 +27,11 @@ type Profile = {
   displayName: string | null;
   country: 'uk';
   salary: number | null;
+  payCurrency: 'GBP';
+  paidSalary: number | null;
+  salaryConversion: null;
+  homeSocCode: string | null;
+  homeMatchedRole: string | null;
   jobTitle: string | null;
   socCode: string | null;
   matchedRole: string | null;
@@ -74,6 +80,12 @@ const emptyProfile = (displayName: string | null): Profile => {
     displayName,
     country: 'uk',
     salary: null,
+    // the server always sends these (openspec us-accounts-profile)
+    payCurrency: 'GBP',
+    paidSalary: null,
+    salaryConversion: null,
+    homeSocCode: null,
+    homeMatchedRole: null,
     jobTitle: null,
     socCode: null,
     matchedRole: null,
@@ -100,7 +112,9 @@ const COMPLETE: Partial<Profile> = {
   location: 'West Midlands',
   locationGss: 'E12000005'
 };
-// what a save with a work region and no home region sends (openspec money-and-place)
+// what a save with a work region and no home region sends (openspec money-and-place). With US
+// accounts on, as in every e2e build, a save also sends the pay as paid and its currency
+// (openspec us-accounts-profile)
 const WEST_MIDLANDS = { workRegionGss: 'E12000005', liveWhereYouWork: false, homeRegionGss: null };
 
 type Mocks = {
@@ -423,6 +437,8 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
   expect(patch?.body).toEqual({
     jobTitle: expect.stringMatching(/^software engineer$/i),
     salary: 45000,
+    paidSalary: 45000,
+    payCurrency: 'GBP',
     socCode: '2134',
     ...WEST_MIDLANDS,
     payDataConsent: false
@@ -438,8 +454,21 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
   expect(afterResults.join(' ')).not.toContain('45000');
 });
 
-test('a US result shows neither "Now what?" nor the account links', async ({ page }) => {
+// US results (openspec us-accounts-profile): every e2e build has US accounts on
+test('a US result offers "Now what?" and the account links while US accounts are on', async ({
+  page
+}) => {
   await mockAll(page);
+  await openResults(page, '/salary/software-engineer/usa?compare=70000');
+  await expect(page.getByTestId('now-what-cta')).toBeVisible();
+  await expect(page.getByTestId('consumer-header-links')).toBeVisible();
+});
+
+test('a US result shows neither "Now what?" nor the account links with US accounts off', async ({
+  page
+}) => {
+  await mockAll(page);
+  await switchUsAccountsOff(page);
   await openResults(page, '/salary/software-engineer/usa?compare=70000');
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('now-what-cta')).toHaveCount(0);
@@ -480,7 +509,14 @@ test('settings edits the profile, and the optional consent saves on its own', as
   await expect(page.getByText('Profile saved.')).toBeVisible();
   expect(mocks.calls).toContainEqual({
     call: 'PATCH /api/account',
-    body: { jobTitle: TYPED_TITLE, salary: 52000, socCode: '2134', ...WEST_MIDLANDS }
+    body: {
+      jobTitle: TYPED_TITLE,
+      salary: 52000,
+      paidSalary: 52000,
+      payCurrency: 'GBP',
+      socCode: '2134',
+      ...WEST_MIDLANDS
+    }
   });
 
   const consent = page.getByTestId('settings-privacy').getByTestId('profile-consent-input');
@@ -700,7 +736,14 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     expect(mocks.calls.filter(({ call }) => call === 'PATCH /api/account')).toEqual([
       {
         call: 'PATCH /api/account',
-        body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', ...WEST_MIDLANDS }
+        body: {
+          jobTitle: TYPED_TITLE,
+          salary: 45000,
+          paidSalary: 45000,
+          payCurrency: 'GBP',
+          socCode: '2135',
+          ...WEST_MIDLANDS
+        }
       }
     ]);
   });
@@ -731,6 +774,8 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
       {
         jobTitle: 'Staff Platform Engineer',
         salary: 45000,
+        paidSalary: 45000,
+        payCurrency: 'GBP',
         socCode: '2134',
         ...WEST_MIDLANDS
       }
@@ -746,6 +791,8 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     expect(patches()[1]).toEqual({
       jobTitle: 'Principal Platform Engineer',
       salary: 45000,
+      paidSalary: 45000,
+      payCurrency: 'GBP',
       socCode: '2134',
       ...WEST_MIDLANDS
     });
