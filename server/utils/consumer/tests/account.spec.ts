@@ -1763,6 +1763,23 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     expect(Object.values(fake.store[HISTORY] ?? {})).toHaveLength(count);
   });
 
+  it('refuses a new pay currency without an amount in it, rather than relabel the salary', async () => {
+    const fake = setup();
+    await save(fake, { salary: 50000 });
+    await rejects(
+      fake,
+      { workRegionGss: 'US-CA', liveWhereYouWork: true, payCurrency: 'USD' },
+      'salary-confirmation-required'
+    );
+    const profile = await save(fake, {
+      workRegionGss: 'US-CA',
+      liveWhereYouWork: true,
+      payCurrency: 'USD',
+      paidSalary: 63500
+    });
+    expect(profile).toMatchObject({ payCurrency: 'USD', paidSalary: 63500, salary: 63500 });
+  });
+
   it('keeps the saved rate when an unrelated edit resends the same pay', async () => {
     const fake = setup();
     await save(fake, SAM);

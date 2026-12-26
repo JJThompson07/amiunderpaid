@@ -810,6 +810,16 @@ const resolvePayUpdate = async (
     if (paidInput !== undefined && salaryInput !== undefined && paidInput !== salaryInput) {
       throw invalid('Enter a valid annual salary.');
     }
+    // a saved salary in another currency needs its amount in this one: never relabel £ as $
+    if (
+      storedCurrency !== null &&
+      payCurrency !== storedCurrency &&
+      existing.paidSalary !== null &&
+      paidInput === undefined &&
+      salaryInput === undefined
+    ) {
+      throw invalid(`Confirm your gross pay in ${homeCurrency}.`, 'salary-confirmation-required');
+    }
     paid = paidInput !== undefined ? paidInput : (salaryInput ?? existing.paidSalary);
     if (paidInput === undefined && salaryInput === null) {
       paid = null;
