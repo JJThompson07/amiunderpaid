@@ -99,8 +99,19 @@ describe('consumer account gate', () => {
     ])('redirects %s%s to the UK domain', (h, path, location) => {
       enabled = true;
       host = h;
+      vi.stubEnv('E2E', 'true');
       run(path);
+      vi.unstubAllEnvs();
       expect(sendRedirect).toHaveBeenCalledWith(expect.anything(), location, 302);
+    });
+
+    it('ignores the local US host outside dev and e2e', () => {
+      enabled = true;
+      host = 'ami-us.localhost:3000';
+      vi.stubEnv('E2E', '');
+      run('/account');
+      vi.unstubAllEnvs();
+      expect(sendRedirect).not.toHaveBeenCalled();
     });
 
     it('leaves other paths and hosts alone', () => {

@@ -13,8 +13,14 @@ const isAccountPath = (path: string): boolean =>
  * `/account/**` renders on the client only, so without this the server would answer 200 with the
  * page shell and only the browser would show the 404.
  */
-const usHostSet = (host: string): HostSet | null =>
-  host === PRODUCTION_HOSTS.us ? PRODUCTION_HOSTS : host === DEV_HOSTS.us ? DEV_HOSTS : null;
+const usHostSet = (host: string): HostSet | null => {
+  if (host === PRODUCTION_HOSTS.us) {
+    return PRODUCTION_HOSTS;
+  }
+  // the local twin exists only in dev and e2e (CODE_STANDARDS §9.5)
+  const devHosts = import.meta.dev || process.env.E2E === 'true';
+  return devHosts && host === DEV_HOSTS.us ? DEV_HOSTS : null;
+};
 
 /**
  * With accounts on but US accounts off, amiunderpaid.com sends account pages to the UK domain
