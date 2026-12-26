@@ -43,7 +43,12 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
   2.  9b: Job adverts compared with your situation when signed in (pay rise, take-home difference, typical pay there, what a move would mean), "Jobs for you", and salary pages using your saved salary
   3.  9c: Where your job goes furthest: regions ranked by what typical pay for your job leaves after rent
 - **Phase 10: US accounts** (see Phase 10)
-  _Added 25 Dec 2026 (Josh): the whole account side (profile, CV score, dashboard, credits, money and place, and the My Next Move tools) is for UK and US users. Built after Phase 9 and before Phase 6, so Phases 6 to 8 are built for both countries from the start. Split into sub-phases when it's planned._
+  _Added 25 Dec 2026 (Josh): the whole account side (profile, CV score, dashboard, credits, money and place, and the My Next Move tools) is for UK and US users. Built after Phase 9 and before Phase 6, so Phases 6 to 8 are built for both countries from the start. Split 26 Dec 2026 (see Phase 10 decisions)._
+  1.  10a: US sign-up and profile on amiunderpaid.com: a state as where you work and live, pay currency, salary in your home currency, US job groups, the pay check and dashboard against BLS pay, the US accounts switch, routing, privacy policy
+  2.  10b: US take-home pay, and How far your pay goes and Where your job goes furthest with US rent, house prices and inflation by state
+  3.  10c: CV score and skills for US jobs (O*NET beside ESCO)
+  4.  10d: Job adverts from Jooble compared with your situation, and Jobs for you
+  5.  10e: Credits in $ with Stripe Tax for US sales tax
 - **Phase 6: Define Your Path**
   1.  6a: Career graph: SOC roles linked by shared skills (needs 2c)
   1.  6a+: Other roles for you (free): roles whose skills overlap yours, each with ordinary Reed job results (see Idea: other roles for you). _Added 25 Dec 2026 (Josh): built straight after 6a, reusing its skill links._
@@ -706,6 +711,19 @@ Decided (Josh, 25 Dec 2026): every part of the account works for UK and US users
 - **Privacy policy:** US state privacy laws (such as California's) as well as UK GDPR.
 - **Routing:** amiunderpaid.com stops redirecting `/account/*` to the .co.uk site (`shared/utils/hostRouting.ts`).
 - **Until then:** Phase 9 is built UK first, but new code takes the country as an input rather than hard-coding the UK where it can, so US support slots in.
+
+### Phase 10 decisions (Josh, 26 Dec 2026)
+
+- **Five parts, pay first:** 10a to 10e as in the build order. Pay comes first because its data is already held.
+- **US places: the 50 states and DC.** Production holds BLS pay for 54 places, by state only (checked 26 Dec 2026: the 50 states, DC, Puerto Rico, Guam and the US Virgin Islands, years 2025 and 2026, in `regional_salary_benchmarks`). The territories are left out: they have their own tax systems, and US rent and house price figures usually don't cover them.
+- **Where you work and where you live can be in different countries.** The job group and the pay check come from where you work (a US state means US job codes and BLS figures).
+- **Pay currency:** the user saves the currency they're paid in. It defaults to the currency of where they work, and they can change it (someone paid in £ for a job in California).
+- **Home currency:** money is shown in the currency of where the user lives, because that's what affects them. Pay in another currency is converted at the Bank of England's daily rate on the day it's saved, and the user can confirm or correct what their gross comes to.
+- **Pay check across currencies:** when the pay currency differs from where they work, their pay is converted at today's Bank of England rate and compared with that place's typical pay, saying which rate and date were used.
+- **Salary history:** each entry keeps the currency it was saved in. The chart and growth figures convert older entries into the home currency at the rate on the day each was saved.
+- **Take-home uses where you live:** usually where income tax is paid. Double-tax treaties and special cases aren't covered, and take-home says it's an estimate.
+- **Own US switch:** a second switch for US accounts. While it's off, amiunderpaid.com keeps sending `/account/*` to the .co.uk site and US places can't be chosen. UK accounts can launch without waiting for Phase 10.
+- **To verify when proposing (CODE_STANDARDS §10):** the Bank of England exchange rate series and its terms of reuse.
 
 ## My Next Move: shared rules
 
