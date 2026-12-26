@@ -89,6 +89,12 @@ export const getConsumerMoneyAndPlace = async (
       ? { average: geo.housePrice.average, month: geo.housePrice.month }
       : null,
     cpih,
-    entries: history.entries
+    // pay against prices is worked out in the home currency: an entry saved in another currency
+    // counts at its converted figure, never its own (openspec us-accounts-profile)
+    entries: history.entries.map((entry) => ({
+      ...entry,
+      amount: entry.homeAmount,
+      currency: history.homeCurrency
+    }))
   });
 };
