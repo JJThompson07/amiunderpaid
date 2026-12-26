@@ -26,6 +26,7 @@
         :match-on-open="start.match"
         :fallback-soc-code="profile?.socCode ?? null"
         :fallback-group="profile?.matchedRole ?? null"
+        :job-country="profile?.country === 'usa' ? 'USA' : 'UK'"
         :latest-version="latestVersion?.version ?? null"
         :needs-consent="!(scoreMeta?.aiConsentGiven ?? false)"
         :eyebrow="start.eyebrow"

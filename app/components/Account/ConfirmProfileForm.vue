@@ -169,6 +169,7 @@
                 :editable="editable"
                 :draft="draft"
                 :latest="index === latestRoleIndex"
+                :job-country="jobCountry"
                 @update="(role: FormRole) => (form.roles[index] = role)"
                 @remove="remove"
                 @finish="finish"
@@ -826,6 +827,7 @@
 // that work in read mode, and a sidebar with the live experience band and Save. The band here is a
 // preview from the same calculation the server runs; saving works it out again on the server.
 import type { PropType } from 'vue';
+import type { JobCountry } from '~/composables/useJobDictionary';
 import {
   Award as AwardIcon,
   Briefcase as BriefcaseIcon,
@@ -886,6 +888,11 @@ const props = defineProps({
   fallbackSocCode: { type: String as PropType<string | null>, default: null },
   fallbackGroup: { type: String as PropType<string | null>, default: null },
   latestVersion: { type: Number as PropType<number | null>, default: null },
+  /**
+   * Where the account works: roles are matched in that country's job groups, as the server checks
+   * them (openspec us-accounts-profile). The site's country when not given.
+   */
+  jobCountry: { type: String as PropType<JobCountry>, default: undefined },
   /** The user hasn't agreed to an AI reading their career profile yet (openspec cv-score). */
   needsConsent: { type: Boolean, default: false },
   eyebrow: { type: String, default: '' },
@@ -1047,7 +1054,7 @@ const autoMatch = async (key: number): Promise<void> => {
     // a failed lookup isn't kept, so the next blur tries again
     matches.set(
       lookup,
-      resolveJobId(title).then((result) => {
+      resolveJobId(title, props.jobCountry).then((result) => {
         if (result.type === 'error') {
           matches.delete(lookup);
         }

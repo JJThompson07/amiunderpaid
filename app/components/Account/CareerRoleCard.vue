@@ -279,6 +279,7 @@
                 :title="role.title"
                 :current-soc="role.socCode"
                 :current-group="role.matchedRole"
+                :country="jobCountry"
                 @pick="pick"
                 @close="pickerOpen = false" />
             </div>
@@ -367,7 +368,7 @@ import {
   Trophy as TrophyIcon,
   X as XIcon
 } from 'lucide-vue-next';
-import type { RoleGroupOption } from '~/composables/useJobDictionary';
+import type { JobCountry, RoleGroupOption } from '~/composables/useJobDictionary';
 import { type FormRole, isEmptyRole, matchNeedsConfirm } from '~/helpers/confirmProfileForm';
 import { CV_PROFILE_LIST_LIMITS, CV_PROFILE_TEXT_LIMITS } from '~~/shared/utils/cvConfirm';
 import { parseYearMonth } from '~~/shared/utils/experienceBand';
@@ -377,7 +378,9 @@ const props = defineProps({
   index: { type: Number, required: true },
   editable: { type: Boolean, default: false },
   draft: { type: Boolean, default: false },
-  latest: { type: Boolean, default: false }
+  latest: { type: Boolean, default: false },
+  /** The country whose job groups the picker searches (openspec us-accounts-profile). */
+  jobCountry: { type: String as PropType<JobCountry>, default: undefined }
 });
 
 const emit = defineEmits<{
