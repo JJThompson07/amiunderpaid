@@ -102,17 +102,17 @@
 
 ## 8. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 8.1 Update `e2e/consumer-profile.spec.ts` (update the US result test so `"Now what?"` & header links appear when `usAccountsEnabled` is on and disappear when off) and `e2e/support/consumerCv.ts` as needed.
-- [ ] 8.2 Create `e2e/us-accounts-profile.spec.ts` running on `chromium` and `firefox` at desktop (`1280×900`) and phone (`390×844`) with mocked Firebase/Algolia/BLS/ECB/API endpoints, cookie banner **Declined**, and GA/GTM requests aborted (`page.route`):
+- [x] 8.1 Update `e2e/consumer-profile.spec.ts` (update the US result test so `"Now what?"` & header links appear when `usAccountsEnabled` is on and disappear when off) and `e2e/support/consumerCv.ts` as needed.
+- [x] 8.2 Create `e2e/us-accounts-profile.spec.ts` running on `chromium` and `firefox` at desktop (`1280×900`) and phone (`390×844`) with mocked Firebase/Algolia/BLS/ECB/API endpoints, cookie banner **Declined**, and GA/GTM requests aborted (`page.route`):
   - **Screen 1 (Jordan, US-only):** sign up / onboard on `http://ami-us.localhost:3000`, pick California + Software engineer (`US SOC 15-1252`), verify `"Paid in"` defaults to `US dollars ($)`, save `$142,000`.
   - **Screen 2 (Sam, cross-currency & dual job groups):** pick California work + North West home, verify both `"US SOC 15-1252"` and `"UK SOC 2134"` with separate `"Change"` pickers, enter `$95,000`, verify European Central Bank conversion preview (`$1 = £...` + date), edit/confirm gross `£74,800`, verify confirmed gross is kept on save.
   - **Screen 3 (Dashboard `"Your pay"` & `"How far your pay goes"`):** verify Jordan sees `$142,000` BLS California bar and `"US take-home, rent and house prices are coming soon."` (plus `/account/living` and `/account/regions` out of reach); verify Sam sees `£74,800`, work bar in `$`, home bar in `£` with `"Above the 90th percentile: £74,800"`, cross-country summary line, and working UK 9a `"How far your pay goes"`.
   - **Screen 4 (Salary history across currencies):** verify Sam's `/account/progress` salary chart plots all points in `£` with converted `$` entries marked `*`, legend citing `$92,000` / `$95,000` + ECB rates/dates, and growth summary `"Up ...% since ..., measured in pounds."`.
   - **Switch-off behaviour on `amiunderpaid.com`:** with `usAccountsEnabled` off in client payload on `http://ami-us.localhost:3000`, verify `/salary/software-engineer/usa` shows neither `"Now what?"` nor `consumer-header-links`, and `ProfileForm` hides US states.
-- [ ] 8.3 Run `pnpm test:e2e` and confirm Chromium, Firefox, and SSR suites pass.
+- [x] 8.3 Run `pnpm test:e2e` and confirm Chromium, Firefox, and SSR suites pass.
 
 ## 9. Final Verification Gate (`AGENTS.md` §3 Phase 3–4, §5)
 
-- [ ] 9.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage on all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
+- [x] 9.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage on all 4 metrics, `pnpm test:e2e`, and `pnpm test:rules`) and confirm exit code `0`.
 - [ ] 9.2 Confirm `agy-pr-review` is installed (`command -v agy-pr-review`), run `agy-pr-review -p -b main`, verify every finding against the code, fix real critical/improvement findings as separate commits per `AGENTS.md` §4, and re-run `pnpm test:verify` and re-review until `[APPROVE AND MERGE]` with no critical issues or improvements open.
 - [ ] 9.3 Archive `us-accounts-profile` and sync specs (`pnpm dlx @fission-ai/openspec archive us-accounts-profile --yes`), run `pnpm test:verify` again, commit per `AGENTS.md` §4, push `feat/us-accounts-profile`, and open one PR into `main` (including the 5 `docs/10-decisions` doc commits) with the `AGENTS.md` §5 Verification section.
