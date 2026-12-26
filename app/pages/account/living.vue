@@ -288,7 +288,7 @@ import {
 } from '~/helpers/moneyAndPlaceView';
 import { buildConsumerJobsRoute, formatPounds } from '~/helpers/utility';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.living.meta.title'), robots: 'noindex, nofollow' });
 
@@ -298,8 +298,9 @@ const { loadProfile, profile } = useConsumerAccount();
 const failed = ref(false);
 const editing = ref(false);
 // the saved job title in the work region; none without both
+// UK jobs only until 10d (openspec us-accounts-profile)
 const jobsRoute = computed(() =>
-  profile.value ? buildConsumerJobsRoute({ ...profile.value, country: 'uk' }) : null
+  profile.value?.country === 'uk' ? buildConsumerJobsRoute(profile.value) : null
 );
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 

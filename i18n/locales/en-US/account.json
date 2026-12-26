@@ -458,7 +458,9 @@
       "edit": "Edit in settings",
       "job-title": "Job title",
       "matched-role": "Matched role",
-      "soc": "SOC {code}"
+      "soc": "SOC {code}",
+      "home-role": "[JOSH_WORDING: Where you live]",
+      "per-year-converted": "[JOSH_WORDING: {amount} a year (saved as {home})]"
     },
     "errors": {
       "job-title": "[JOSH_WORDING: Enter your job title, from 2 to 100 characters.]",
@@ -1202,7 +1204,9 @@
       "empty": "[JOSH_WORDING: Your salary shows here over time, once you've saved one.]",
       "one-point": "[JOSH_WORDING: Your salary shows here over time. It fills in as you update it.]",
       "chart-label": "[JOSH_WORDING: Salary by date]",
-      "converted-note": "[JOSH_WORDING: Pay in another currency is shown in {currency}, worked out from European Central Bank figures for the day each salary was saved.]"
+      "converted-note": "Shown in {currency}, because that's where you live. Entries saved in another currency are converted at the rate on the day you saved them.",
+      "converted-point": "[JOSH_WORDING: * {date}: paid {paid}, converted at {rateLine} (worked out from European Central Bank figures, {rateDate}).]",
+      "change-pct": "[JOSH_WORDING: {change} ({pct}) since {date}]"
     },
     "career": {
       "title": "Your career",
@@ -1241,7 +1245,8 @@
       },
       "report": "[JOSH_WORDING: {tool} report]",
       "report-scored": "[JOSH_WORDING: {tool} report · {total} out of 100]",
-      "salary-previous": "[JOSH_WORDING: Previous salary: {amount}]"
+      "salary-previous": "[JOSH_WORDING: Previous salary: {amount}]",
+      "converted-amount": "{paid} ({home})"
     }
   },
   "depths": {

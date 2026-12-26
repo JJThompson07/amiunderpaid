@@ -3,8 +3,9 @@
 </template>
 
 <script setup lang="ts">
-// UK-only, uncached (ssr: false): the locale and canonical come from this, never the host
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled'] });
+// Uncached (ssr: false), so the locale and canonical follow the host: en-US on amiunderpaid.com,
+// en-GB on .co.uk (openspec us-accounts-profile)
+definePageMeta({ middleware: ['consumer-enabled'] });
 const { t } = useI18n();
 const route = useRoute();
 useSeoMeta({ title: () => t('account.consumer.meta.login'), robots: 'noindex, nofollow' });

@@ -106,6 +106,20 @@
                       {{ $t('account.profile.summary.soc', { code: profile.socCode }) }}
                     </span>
                   </span>
+                  <!-- and the same job where they live, across countries (openspec us-accounts-profile) -->
+                  <span
+                    v-if="profile.homeSocCode"
+                    class="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-slate-600"
+                    data-testid="profile-summary-home-role">
+                    <span
+                      class="inline-flex items-center gap-1 px-2 py-0.5 font-bold rounded-full bg-secondary-100 text-secondary-800">
+                      {{ $t('account.profile.summary.home-role') }}
+                    </span>
+                    {{ profile.homeMatchedRole }}
+                    <span class="text-slate-400">
+                      {{ $t('account.profile.summary.soc', { code: profile.homeSocCode }) }}
+                    </span>
+                  </span>
                 </dd>
               </div>
               <div>
@@ -121,11 +135,7 @@
                 <dd
                   class="mt-0.5 font-semibold text-slate-900"
                   data-testid="profile-summary-salary">
-                  {{
-                    $t('account.profile.summary.per-year', {
-                      amount: formatPounds(profile.salary)
-                    })
-                  }}
+                  {{ summarySalary }}
                 </dd>
               </div>
             </dl>
@@ -295,13 +305,13 @@ import {
   UserIcon
 } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
-import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
-import { buildConsumerSalaryRoute, formatPounds, formatShortDate } from '~/helpers/utility';
+import { homeCurrencyOf, isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
+import { buildConsumerSalaryRoute, formatCurrency, formatShortDate } from '~/helpers/utility';
 import { quickQuestionsOf } from '~~/shared/utils/cvScore';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 import { evaluateSalaryNudge } from '~~/shared/utils/salaryHistory';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.consumer.meta.account'), robots: 'noindex, nofollow' });
 
@@ -336,9 +346,26 @@ const error = ref('');
 const verified = ref(false);
 
 const complete = computed(() => profile.value !== null && isConsumerProfileComplete(profile.value));
-// the account pages are UK only (definePageMeta above)
+// what they're paid, in its own currency, and the gross they confirmed where they live when
+// that's another one (openspec us-accounts-profile)
+const summarySalary = computed(() => {
+  const value = profile.value;
+  if (!value) {
+    return '';
+  }
+  const paid = formatCurrency(value.paidSalary ?? value.salary, value.payCurrency);
+  const homeCurrency = homeCurrencyOf(value);
+  return value.payCurrency === homeCurrency
+    ? t('account.profile.summary.per-year', { amount: paid })
+    : t('account.profile.summary.per-year-converted', {
+        amount: paid,
+        home: formatCurrency(value.salary, homeCurrency)
+      });
+});
+
+// the salary page for where they work: /salary/…/uk or /salary/…/usa (openspec us-accounts-profile)
 const checkPayRoute = computed(() =>
-  profile.value ? buildConsumerSalaryRoute({ ...profile.value, country: 'uk' }) : null
+  profile.value ? buildConsumerSalaryRoute(profile.value) : null
 );
 
 const loadSavedCvs = async (): Promise<void> => {

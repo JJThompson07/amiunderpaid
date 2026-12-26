@@ -79,7 +79,7 @@ import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
 import { formatPounds } from '~/helpers/utility';
 import { regionsSummaryText } from '~/helpers/regionsRankingView';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.regions.meta.title'), robots: 'noindex, nofollow' });
 

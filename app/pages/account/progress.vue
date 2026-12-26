@@ -37,6 +37,7 @@
       <AccountProgressHistoryCard
         :versions="versionsError ? [] : versions"
         :salary-entries="historyError ? [] : salaryEntries"
+        :home-currency="homeCurrency"
         :saved-cvs="cvsError ? [] : cvs"
         :reports="reportsError ? [] : reports"
         :loaded="versionsLoaded && historyLoaded && cvsLoaded && reportsLoaded"
@@ -52,7 +53,7 @@
 // cards that use it.
 import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.progress.meta-title'), robots: 'noindex, nofollow' });
 

@@ -120,7 +120,15 @@ const render = (): void => {
       series: [
         {
           type: 'line',
-          data: values.map((value, index) => [index, value]),
+          // a converted salary (openspec us-accounts-profile) is drawn hollow
+          data: values.map((value, index) =>
+            props.points[index]?.hollow
+              ? {
+                  value: [index, value],
+                  itemStyle: { color: '#ffffff', borderColor: line, borderWidth: 3 }
+                }
+              : [index, value]
+          ),
           symbol: 'circle',
           symbolSize: full ? 10 : 8,
           lineStyle: { width: 3, color: line },

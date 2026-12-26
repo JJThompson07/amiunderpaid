@@ -39,6 +39,12 @@ const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC'
 });
 
+/** "14 Dec 2026" for a `YYYY-MM-DD` day or ISO date (UTC), or '' when it can't be read. */
+export const dayMonthYearLabel = (iso: string): string => {
+  const date = new Date(iso.length === 10 ? `${iso}T00:00:00.000Z` : iso);
+  return Number.isNaN(date.getTime()) ? '' : DAY_MONTH_YEAR.format(date);
+};
+
 /** "Mar 2025" for an ISO date (UTC), or '' when it can't be read. */
 export const monthYearLabel = (iso: string): string => {
   const date = new Date(iso);
@@ -69,6 +75,8 @@ export type ProgressChartPoint = {
   value: number;
   /** Above the point: "42", "£54k". */
   valueLabel: string;
+  /** Drawn hollow: a figure converted from another currency (openspec us-accounts-profile). */
+  hollow?: boolean;
 };
 /** A dashed line at the point where the scoring rules changed. */
 export type ProgressChartMarker = { index: number; label: string };
@@ -261,7 +269,17 @@ export type HistoryItem =
       total: number | null;
       scoreStatus: CvScoreStatus | null;
     }
-  | { kind: 'salary'; id: string; date: string; amount: number; source: SalaryHistorySource }
+  | {
+      kind: 'salary';
+      id: string;
+      date: string;
+      /** What was paid, in `currency` (openspec us-accounts-profile). */
+      amount: number;
+      currency: Currency;
+      /** In the home currency, when it was converted from another one. */
+      homeAmount: number | null;
+      source: SalaryHistorySource;
+    }
   | { kind: 'cv'; id: string; date: string; cvId: string; name: string }
   | {
       kind: 'report';
@@ -292,7 +310,7 @@ export const buildProgressHistory = ({
   reports = []
 }: {
   versions: CvVersion[];
-  salaryEntries: SalaryHistoryEntry[];
+  salaryEntries: (SalaryHistoryEntry & Partial<Pick<SalaryHistoryEntryView, 'converted'>>)[];
   savedCvs: SavedCv[];
   reports?: ReportListItem[];
 }): HistoryItem[] => {
@@ -310,6 +328,8 @@ export const buildProgressHistory = ({
       id: `salary:${entry.id}`,
       date: entry.date,
       amount: entry.amount,
+      currency: entry.currency ?? 'GBP',
+      homeAmount: entry.converted ? (entry.homeAmount ?? null) : null,
       source: entry.source
     })),
     ...savedCvs.map((cv): HistoryItem => ({

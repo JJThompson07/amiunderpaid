@@ -4,6 +4,7 @@
 import type { ComputedRef } from 'vue';
 import {
   cvScoreChartPoints,
+  dayMonthYearLabel,
   formatSignedChange,
   type ProgressChartMarker,
   type ProgressChartPoint,
@@ -14,7 +15,7 @@ import {
 } from '~~/shared/utils/progressView';
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
 import type { SalaryHistoryEntryView } from '~~/shared/utils/salaryHistory';
-import type { Currency } from '~~/shared/utils/exchangeRate';
+import { type Currency, rateForDisplay } from '~~/shared/utils/exchangeRate';
 import { formatCurrency } from '~/helpers/utility';
 
 export type ProgressChartView = {
@@ -78,28 +79,51 @@ export const useProgressCharts = (
     if (!change) {
       return null;
     }
+    const home = homeCurrency();
+    const converted = salaryPoints.value.filter((point) => point.converted);
+    const changeText = formatSignedChange(change.change, (value) => formatCurrency(value, home));
+    const first = salaryPoints.value[0]!.amount;
     return {
+      // a converted figure is hollow and starred, and its note says what was paid and the rate
+      // (openspec us-accounts-profile, exchange-rates: the source is named on every one)
       points: salaryPoints.value.map((point) => ({
         label: point.dateLabel,
         value: point.amount,
-        valueLabel: point.valueLabel
+        valueLabel: point.converted ? `${point.valueLabel}*` : point.valueLabel,
+        ...(point.converted ? { hollow: true } : {})
       })),
       markers: [],
       change: change.change,
-      changeText: t('account.progress.salary.change', {
-        change: formatSignedChange(change.change, (value) => formatCurrency(value, homeCurrency())),
-        date: change.fromDate
-      }),
+      changeText: converted.length
+        ? t('account.progress.salary.change-pct', {
+            change: changeText,
+            pct: `${formatSignedChange(Math.round((change.change / first) * 100), String)}%`,
+            date: change.fromDate
+          })
+        : t('account.progress.salary.change', { change: changeText, date: change.fromDate }),
       notes: [
         ...unchangedConfirmations(salaryPoints.value).map((date) =>
           t('account.progress.salary.unchanged-note', { date })
         ),
-        // the source of any converted figure, named under the chart (openspec exchange-rates)
-        ...(salaryPoints.value.some((point) => point.converted)
+        ...(converted.length
           ? [
               t('account.progress.salary.converted-note', {
-                currency: t(`account.consumer.home.pay-card.currency.${homeCurrency()}`)
-              })
+                currency: t(`account.profile.pay.currency-word.${home}`)
+              }),
+              ...converted.map((point) =>
+                t('account.progress.salary.converted-point', {
+                  date: point.dateLabel,
+                  paid: formatCurrency(point.paidAmount, point.currency),
+                  rateLine: point.rateUsed
+                    ? `${formatCurrency(1, point.currency)} = ${formatCurrency(
+                        rateForDisplay(point.currency, home, point.rateUsed.usdPerGbp),
+                        home,
+                        4
+                      )}`
+                    : '',
+                  rateDate: point.rateUsed ? dayMonthYearLabel(point.rateUsed.date) : ''
+                })
+              )
             ]
           : [])
       ]

@@ -353,7 +353,7 @@ import { CONSUMER_PDF_NAME_MAX, normalizePdfName } from '~~/shared/utils/consume
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { useCurrentUser } from 'vuefire';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.consumer.meta.settings'), robots: 'noindex, nofollow' });
 

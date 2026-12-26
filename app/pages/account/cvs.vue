@@ -184,11 +184,11 @@ import type { AiDepth } from '~~/shared/utils/cvRead';
 import { CV_MAX_SAVED, normalizeSavedCvName } from '~~/shared/utils/cvUpload';
 import type { SavedCv } from '~~/shared/utils/cvUpload';
 
-// /account/cvs (openspec saved-cvs): the user's saved CVs, UK only, behind the consumer switch. A
+// /account/cvs (openspec saved-cvs): the user's saved CVs, behind the consumer switch. A
 // list beside a sticky viewer from 900px; below that, each CV opens in place. `?cv=<id>` opens one
 // straight away (the links on /account). Back from a top-up (spend-credits), `&toppedUp=<credits>`
 // and `&depth=` say so on that CV's read panel, then leave the address.
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.cv.list.meta.title'), robots: 'noindex, nofollow' });
 const route = useRoute();

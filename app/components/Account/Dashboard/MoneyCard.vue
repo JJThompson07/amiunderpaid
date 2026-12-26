@@ -152,8 +152,9 @@ const { t, locale } = useI18n();
 const { moneyAndPlace: data, loadMoneyAndPlace } = useMoneyAndPlace();
 // the dashboard has loaded the profile; the link needs a saved job title and work region
 const { profile } = useConsumerAccount();
+// UK jobs only until 10d: working in the US shows no "Jobs for you" (openspec us-accounts-profile)
 const jobsRoute = computed(() =>
-  profile.value ? buildConsumerJobsRoute({ ...profile.value, country: 'uk' }) : null
+  profile.value?.country === 'uk' ? buildConsumerJobsRoute(profile.value) : null
 );
 const failed = ref(false);
 

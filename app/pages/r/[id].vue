@@ -70,7 +70,7 @@ import { Gift as GiftIcon } from 'lucide-vue-next';
 import type { PublicReportView } from '~~/shared/utils/reports';
 import { publicHeadline, reportDate } from '~/helpers/reportView';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled'] });
+definePageMeta({ middleware: ['consumer-enabled'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.reports.meta.public-title'), robots: 'noindex, nofollow' });
 

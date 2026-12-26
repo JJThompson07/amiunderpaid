@@ -126,7 +126,7 @@ import { isReportFilterLive, REPORT_FILTERS, reportMatchesFilter } from '~~/shar
 import type { ReportFilterId } from '~~/shared/utils/reports';
 import { reportDate, reportRowMeta, reportRowTitle } from '~/helpers/reportView';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.reports.meta.title'), robots: 'noindex, nofollow' });
 

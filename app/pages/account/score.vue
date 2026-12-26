@@ -392,7 +392,7 @@ import {
 import { formatShortDate } from '~/helpers/utility';
 import type { CvScoreAnswerRequest, CvScoreReason } from '~~/shared/utils/cvScore';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.cv-score.meta.title'), robots: 'noindex, nofollow' });
 

@@ -89,10 +89,10 @@ import { ArrowLeftIcon, CheckIcon, LoaderIcon } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
 import { safeConsumerReturnPath } from '~~/shared/utils/credits';
 
-// The credits page (openspec credits, design §3, §6). UK only, like every account page. With
+// The credits page (openspec credits, design §3, §6). With
 // `?returnTo=` (spend-credits), a purchase sends the user back to the page they topped up from
 // once the credits are in; only one of our own `/account/…` paths is ever followed.
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.credits.meta.title'), robots: 'noindex, nofollow' });
 

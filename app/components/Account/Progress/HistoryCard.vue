@@ -88,13 +88,16 @@ import type { CvScoreStatus } from '~~/shared/utils/cvScore';
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
 import type { ReportListItem } from '~~/shared/utils/reports';
 import type { PropType } from 'vue';
-import type { SalaryHistoryEntry } from '~~/shared/utils/salaryHistory';
+import type { Currency } from '~~/shared/utils/exchangeRate';
+import type { SalaryHistoryEntryView } from '~~/shared/utils/salaryHistory';
 import type { SavedCv } from '~~/shared/utils/cvUpload';
-import { formatPounds, formatShortDate } from '~/helpers/utility';
+import { formatCurrency, formatShortDate } from '~/helpers/utility';
 
 const props = defineProps({
   versions: { type: Array as PropType<CvVersion[]>, required: true },
-  salaryEntries: { type: Array as PropType<SalaryHistoryEntry[]>, required: true },
+  salaryEntries: { type: Array as PropType<SalaryHistoryEntryView[]>, required: true },
+  /** The currency converted amounts are in: where the user lives (openspec us-accounts-profile). */
+  homeCurrency: { type: String as PropType<Currency>, default: 'GBP' },
   savedCvs: { type: Array as PropType<SavedCv[]>, required: true },
   // reports (openspec report-framework)
   reports: { type: Array as PropType<ReportListItem[]>, default: () => [] },
@@ -150,7 +153,15 @@ const textOf = (item: HistoryItem): string => {
       ? t('account.progress.history.report', { tool })
       : t('account.progress.history.report-scored', { tool, total: item.total });
   }
-  const amount = formatPounds(item.amount);
+  // in the currency it was paid in, with the home figure beside it when converted
+  const paid = formatCurrency(item.amount, item.currency);
+  const amount =
+    item.homeAmount === null
+      ? paid
+      : t('account.progress.history.converted-amount', {
+          paid,
+          home: formatCurrency(item.homeAmount, props.homeCurrency)
+        });
   if (item.source === 'unchanged') {
     return t('account.progress.history.salary-confirmed', { amount });
   }

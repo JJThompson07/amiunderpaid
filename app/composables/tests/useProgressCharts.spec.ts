@@ -114,10 +114,16 @@ describe('useProgressCharts', () => {
       ],
       () => 'GBP'
     );
-    expect(salaryChart.value?.points.map((point) => point.valueLabel)).toEqual(['£100k', '£86k']);
-    expect(salaryChart.value?.changeText).toContain('"change":"−£14,000"');
+    expect(salaryChart.value?.points).toEqual([
+      { label: 'Jun 2025', value: 100000, valueLabel: '£100k' },
+      { label: 'Dec 2026', value: 86000, valueLabel: '£86k*', hollow: true }
+    ]);
+    expect(salaryChart.value?.changeText).toBe(
+      'account.progress.salary.change-pct {"change":"−£14,000","pct":"−14%","date":"Jun 2025"}'
+    );
     expect(salaryChart.value?.notes).toEqual([
-      'account.progress.salary.converted-note {"currency":"account.consumer.home.pay-card.currency.GBP"}'
+      'account.progress.salary.converted-note {"currency":"account.profile.pay.currency-word.GBP"}',
+      'account.progress.salary.converted-point {"date":"Dec 2026","paid":"$110,000","rateLine":"$1 = £0.7937","rateDate":"14 Dec 2026"}'
     ]);
   });
 
