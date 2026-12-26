@@ -63,6 +63,19 @@ describe('buildContinueUrl and the site origins', () => {
     expect(developerOrigin(true)).toBe('http://bmr.localhost:3000');
   });
 
+  it('uses and allows amiunderpaid.com only with US accounts on (openspec us-accounts-profile)', () => {
+    expect(consumerOrigin(false, true)).toBe('https://www.amiunderpaid.com');
+    expect(consumerOrigin(true, true)).toBe('http://ami-us.localhost:3000');
+    expect(buildContinueUrl(consumerOrigin(false, true), '/account', false, true)).toBe(
+      'https://www.amiunderpaid.com/account'
+    );
+    expect(buildContinueUrl('https://www.amiunderpaid.com', '/account')).toBeNull();
+    expect(validateContinueUrl('http://ami-us.localhost:3000/account', false, true)).toBeNull();
+    expect(validateContinueUrl('http://ami-us.localhost:3000/account', true, true)).toBe(
+      'http://ami-us.localhost:3000/account'
+    );
+  });
+
   it('refuses a path that leaves the allowlist', () => {
     expect(buildContinueUrl(consumerOrigin(), '/auth/action')).toBeNull();
     expect(buildContinueUrl('https://evil.example', '/x')).toBeNull();

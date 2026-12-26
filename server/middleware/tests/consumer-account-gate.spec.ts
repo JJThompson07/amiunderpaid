@@ -3,19 +3,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 
 let enabled: unknown = false;
-vi.stubGlobal('defineEventHandler', (fn: (event: H3Event) => void) => fn);
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
-vi.stubGlobal('getRequestURL', (event: H3Event) => new URL(event.path, 'http://localhost'));
+let usEnabled: unknown = false;
+let host = 'localhost';
+const sendRedirect = vi.fn(async () => undefined);
+vi.stubGlobal('defineEventHandler', (fn: (event: H3Event) => unknown) => fn);
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
+}));
+vi.stubGlobal('getRequestURL', (event: H3Event) => new URL(event.path, `http://${host}`));
+vi.stubGlobal('sendRedirect', sendRedirect);
 vi.stubGlobal('createError', (err: { statusCode: number; statusMessage: string }) =>
   Object.assign(new Error(err.statusMessage), err)
 );
 
 const { default: gate } = await import('../consumer-account-gate');
-const run = (path: string): void => gate({ path } as unknown as H3Event);
+const run = (path: string): void => {
+  void gate({ path } as unknown as H3Event);
+};
 
 describe('consumer account gate', () => {
   beforeEach(() => {
     enabled = false;
+    usEnabled = false;
+    host = 'localhost';
+    sendRedirect.mockClear();
   });
 
   it.each([
@@ -70,5 +81,43 @@ describe('consumer account gate', () => {
     enabled = true;
     expect(() => run('/account/login')).not.toThrow();
     expect(() => run('/account/%ZZ')).not.toThrow();
+  });
+
+  describe('US host while US accounts are off (openspec us-accounts-profile)', () => {
+    it.each([
+      [
+        'www.amiunderpaid.com',
+        '/account/login?redirect=/account',
+        'https://www.amiunderpaid.co.uk/account/login?redirect=/account'
+      ],
+      [
+        'www.amiunderpaid.com',
+        '/r/k7Qx2mVb9TzL4pWn',
+        'https://www.amiunderpaid.co.uk/r/k7Qx2mVb9TzL4pWn'
+      ],
+      ['ami-us.localhost:3000', '/account', 'http://ami-uk.localhost:3000/account']
+    ])('redirects %s%s to the UK domain', (h, path, location) => {
+      enabled = true;
+      host = h;
+      run(path);
+      expect(sendRedirect).toHaveBeenCalledWith(expect.anything(), location, 302);
+    });
+
+    it('leaves other paths and hosts alone', () => {
+      enabled = true;
+      host = 'www.amiunderpaid.com';
+      run('/accountant');
+      host = 'www.amiunderpaid.co.uk';
+      run('/account');
+      expect(sendRedirect).not.toHaveBeenCalled();
+    });
+
+    it('serves account pages on the US host once US accounts are on', () => {
+      enabled = true;
+      usEnabled = true;
+      host = 'www.amiunderpaid.com';
+      run('/account');
+      expect(sendRedirect).not.toHaveBeenCalled();
+    });
   });
 });

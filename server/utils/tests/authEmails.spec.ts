@@ -31,6 +31,7 @@ const {
   AUTH_EMAIL_FOOTER,
   AUTH_FROM,
   authEmailDeps,
+  isUsConsumerHost,
   hashEmail,
   limitAuthEmail,
   parseEmail,
@@ -172,6 +173,39 @@ describe('authEmailDeps', () => {
   it('has no sender without a key', () => {
     runtimeConfig = {};
     expect(authEmailDeps().send).toBeNull();
+  });
+
+  it('marks a request on amiunderpaid.com as US only while US accounts are on', () => {
+    vi.stubGlobal('getRequestURL', (e: { host: string }) => new URL(`https://${e.host}/x`));
+    const on = { consumerAccountsEnabled: true, usAccountsEnabled: true };
+    runtimeConfig = { public: on };
+    const at = (host: string): boolean | undefined =>
+      authEmailDeps({ host } as unknown as Parameters<typeof authEmailDeps>[0]).us;
+    expect(at('www.amiunderpaid.com')).toBe(true);
+    expect(at('www.amiunderpaid.co.uk')).toBe(false);
+    runtimeConfig = { public: { ...on, usAccountsEnabled: false } };
+    expect(at('www.amiunderpaid.com')).toBe(false);
+    expect(authEmailDeps().us).toBe(false);
+  });
+
+  it('isUsConsumerHost accepts the local US site only in dev', () => {
+    const on = { consumerAccountsEnabled: true, usAccountsEnabled: true };
+    expect(isUsConsumerHost('ami-us.localhost:3000', true, on)).toBe(true);
+    expect(isUsConsumerHost('ami-us.localhost:3000', false, on)).toBe(false);
+  });
+});
+
+describe('US links (openspec us-accounts-profile)', () => {
+  it("sends a US request's link back to amiunderpaid.com", async () => {
+    const deps = makeDeps({ us: true });
+    await sendVerificationEmail(deps, {
+      ...options,
+      continueUrl: 'https://www.amiunderpaid.com/account'
+    });
+    const [message] = vi.mocked(deps.send!).mock.calls[0]!;
+    expect(message.text).toContain(
+      'https://www.amiunderpaid.com/auth/action?mode=verifyEmail&oobCode=abc'
+    );
   });
 });
 

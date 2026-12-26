@@ -26,11 +26,11 @@ export default defineConsumerHandler(async (event) => {
   }
   const { limit, windowSeconds } = VERIFY_EMAIL_LIMIT;
   await limitAuthEmail(event, `uid:verify-email:${uid}`, limit, windowSeconds);
-  const deps = authEmailDeps();
+  const deps = authEmailDeps(event);
   await sendVerificationEmail(deps, {
     brand: 'amiunderpaid',
     email,
-    continueUrl: buildContinueUrl(consumerOrigin(deps.dev), '/account', deps.dev)
+    continueUrl: buildContinueUrl(consumerOrigin(deps.dev, deps.us), '/account', deps.dev, deps.us)
   });
   return { sent: true };
 });

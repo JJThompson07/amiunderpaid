@@ -98,7 +98,14 @@ const REST = '(/.*)?';
 
 const origin = (hosts: HostSet, host: string): string => `${hosts.scheme}://${host}`;
 
-const buildRules = (hosts: HostSet): Rule[] => {
+/**
+ * Switches the table depends on. `usAccounts`: US accounts are on (both the consumer accounts and
+ * US accounts switches, openspec us-accounts-profile), so amiunderpaid.com serves `/account` and
+ * `/r` itself instead of sending them to the UK domain.
+ */
+export type HostRoutingOptions = { usAccounts?: boolean };
+
+const buildRules = (hosts: HostSet, options: HostRoutingOptions = {}): Rule[] => {
   const uk = origin(hosts, hosts.uk);
   const us = origin(hosts, hosts.us);
   const bmr = origin(hosts, hosts.bmr);
@@ -184,10 +191,14 @@ const buildRules = (hosts: HostSet): Rule[] => {
     ...amiRules({ host: hosts.us, base: us }),
     // the explorer shows UK data only, so it lives on the UK domain
     { host: hosts.us, src: '^/explorer/?$', location: `${uk}/explorer` },
-    // consumer accounts are UK-only at launch (openspec consumer-auth, Platform decision 7)
-    { host: hosts.us, src: '^/account(/.*)?$', location: `${uk}/account$1` },
-    // so are reports' public links (openspec report-framework)
-    { host: hosts.us, src: '^/r(/.*)?$', location: `${uk}/r$1` }
+    // consumer accounts live on the UK domain until US accounts are on (openspec consumer-auth,
+    // Platform decision 7; us-accounts-profile), and so do reports' public links (report-framework)
+    ...(options.usAccounts
+      ? []
+      : [
+          { host: hosts.us, src: '^/account(/.*)?$', location: `${uk}/account$1` },
+          { host: hosts.us, src: '^/r(/.*)?$', location: `${uk}/r$1` }
+        ])
   ];
 };
 
@@ -203,9 +214,10 @@ export const resolveHostRoute = (
   hosts: HostSet,
   host: string,
   path: string,
-  search = ''
+  search = '',
+  options: HostRoutingOptions = {}
 ): HostRoute => {
-  for (const rule of buildRules(hosts)) {
+  for (const rule of buildRules(hosts, options)) {
     if (rule.host !== host) {
       continue;
     }
@@ -224,8 +236,8 @@ export const resolveHostRoute = (
 };
 
 /** Compile the table into Vercel Build Output routes (first match wins, host-conditioned). */
-export const toVercelRoutes = (hosts: HostSet): VercelRoute[] =>
-  buildRules(hosts).map((rule) => ({
+export const toVercelRoutes = (hosts: HostSet, options: HostRoutingOptions = {}): VercelRoute[] =>
+  buildRules(hosts, options).map((rule) => ({
     src: rule.src,
     has: [{ type: 'host', value: rule.host }],
     status: REDIRECT_STATUS,
