@@ -14,6 +14,7 @@ import { API_ACCOUNTS_COLLECTION } from '../api/plans';
 import {
   defaultCurrencyForCountry,
   homeCountryOf,
+  homeCurrencyOf,
   isConsumerCurrency,
   isValidSocCode,
   normalizeConsumerJobTitle,
@@ -953,7 +954,12 @@ export const updateConsumerProfile = async (
     }
     const current = toProfile(uid, state.account as Partial<StoredAccount>);
     const paidNow = current.paidSalary ?? storedSalaryOf(state.account);
-    const changed = next.paidSalary !== paidNow || next.payCurrency !== current.payCurrency;
+    // a new confirmed gross where they live is a change too: history entries carry it, and
+    // progress and pay vs prices read it (a move to another currency isn't: nothing was paid anew)
+    const changed =
+      next.paidSalary !== paidNow ||
+      next.payCurrency !== current.payCurrency ||
+      (next.salary !== current.salary && homeCurrencyOf(next) === homeCurrencyOf(current));
     const entry =
       changed && next.paidSalary !== null
         ? {

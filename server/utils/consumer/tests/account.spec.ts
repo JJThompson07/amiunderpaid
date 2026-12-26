@@ -1750,6 +1750,19 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     ]);
   });
 
+  it('records a new confirmed gross where they live, with the pay unchanged', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    // the same $95,000, but their payslip says £76,000
+    await save(fake, { paidSalary: 95000, payCurrency: 'USD', salary: 76000 });
+    const entries = Object.values(fake.store[HISTORY] ?? {}) as { homeAmount?: number }[];
+    expect(entries.map((entry) => entry.homeAmount)).toContain(76000);
+    // and an edit that resends the same figures adds nothing
+    const count = entries.length;
+    await save(fake, { jobTitle: 'Staff Software Engineer', salary: 76000, paidSalary: 95000 });
+    expect(Object.values(fake.store[HISTORY] ?? {})).toHaveLength(count);
+  });
+
   it('keeps the saved rate when an unrelated edit resends the same pay', async () => {
     const fake = setup();
     await save(fake, SAM);
@@ -1795,8 +1808,8 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     const corrected = await save(fake, { salary: 76000 });
     expect(corrected.salary).toBe(76000);
     expect(mockLatestRate).toHaveBeenCalledTimes(1);
-    // no new history point: what they're paid is the same
-    expect(Object.keys(fake.store[HISTORY] ?? {})).toHaveLength(1);
+    // a new confirmed gross is a changed salary (dashboard-history spec): it's recorded
+    expect(Object.keys(fake.store[HISTORY] ?? {})).toHaveLength(2);
   });
 
   it('clears the home job group when home and work end up in one country', async () => {
