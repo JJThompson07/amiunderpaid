@@ -1750,6 +1750,26 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     ]);
   });
 
+  it('keeps the saved rate when an unrelated edit resends the same pay', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    mockLatestRate.mockClear();
+    // today's rate is unreachable: an edit that doesn't move pay must still save
+    mockLatestRate.mockRejectedValue(new Error('ECB down'));
+    const profile = await save(fake, {
+      jobTitle: 'Staff Software Engineer',
+      paidSalary: 95000,
+      payCurrency: 'USD',
+      salary: 75000
+    });
+    expect(profile).toMatchObject({
+      jobTitle: 'Staff Software Engineer',
+      salary: 75000,
+      salaryConversion: { usdPerGbp: 1.27, rateDate: '2026-12-24', calculatedAmount: 74803 }
+    });
+    expect(mockLatestRate).not.toHaveBeenCalled();
+  });
+
   it('refuses a pay change in another currency without the confirmed gross', async () => {
     const fake = setup();
     await save(fake, SAM);

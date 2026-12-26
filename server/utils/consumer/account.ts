@@ -830,7 +830,14 @@ const resolvePayUpdate = async (
       }
       salary = null;
       conversion = null;
-    } else if (payMoved || homeMoved || salaryInput !== undefined) {
+    } else if (
+      payMoved ||
+      homeMoved ||
+      // the form resends the gross with every save: only a new figure is a new confirmation, so
+      // an unrelated edit keeps the saved rate (and needs no rate today)
+      (salaryInput !== undefined && salaryInput !== existing.salary) ||
+      existing.salaryConversion === null
+    ) {
       if (salaryInput === undefined) {
         throw invalid(`Confirm your gross pay in ${homeCurrency}.`, 'salary-confirmation-required');
       }
