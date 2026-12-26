@@ -18,6 +18,10 @@
       "schedule": "0 2 * * *"
     },
     {
+      "path": "/api/cron/sync-exchange-rates",
+      "schedule": "0 16 * * 1-5"
+    },
+    {
       "path": "/api/cron/report-usage",
       "schedule": "5 * * * *"
     }

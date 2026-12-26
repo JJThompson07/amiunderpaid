@@ -20,16 +20,16 @@
 
 ## 2. US States, Exchange Rate Engine, Cron & Firestore Rules
 
-- [ ] 2.1 Create `shared/utils/usStates.ts` (browser-safe, exporting `US_STATES` — 50 states + DC only, codes `US-AL`..`US-WY` & `US-DC`, excluding PR/GU/VI — `US_STATE_BY_CODE`, `isUsStateCode`, `usStateByCode`, `usStateByName`) and `shared/utils/tests/usStates.spec.ts` (`>= 80%` per-file coverage).
-- [ ] 2.2 Create `shared/utils/exchangeRate.ts` (pure ECB Data Portal CSV parser and `usdPerGbp` derivation, business-day `YYYY-MM-DD` helpers, `convertCurrency(amount, from, to, usdPerGbp)`, `rateForDisplay(from, to, usdPerGbp)`) and `shared/utils/tests/exchangeRate.spec.ts` (`>= 80%` per-file coverage).
-- [ ] 2.3 Create `server/utils/exchangeRates.ts`:
+- [x] 2.1 Create `shared/utils/usStates.ts` (browser-safe, exporting `US_STATES` — 50 states + DC only, codes `US-AL`..`US-WY` & `US-DC`, excluding PR/GU/VI — `US_STATE_BY_CODE`, `isUsStateCode`, `usStateByCode`, `usStateByName`) and `shared/utils/tests/usStates.spec.ts` (`>= 80%` per-file coverage).
+- [x] 2.2 Create `shared/utils/exchangeRate.ts` (pure ECB Data Portal CSV parser and `usdPerGbp` derivation, business-day `YYYY-MM-DD` helpers, `convertCurrency(amount, from, to, usdPerGbp)`, `rateForDisplay(from, to, usdPerGbp)`) and `shared/utils/tests/exchangeRate.spec.ts` (`>= 80%` per-file coverage).
+- [x] 2.3 Create `server/utils/exchangeRates.ts`:
   - Stores daily rates in `ecb_exchange_rates` with deterministic doc ids `eurofxref-YYYY-MM-DD` (`{ source: 'ECB', date, usdPerEur, gbpPerEur, usdPerGbp, updatedAt }`, `usdPerGbp = usdPerEur / gbpPerEur`, only for dates with both currencies).
   - `getLatestExchangeRate()` and `getExchangeRateForDate(date)` with bounded in-memory FIFO cache, ECB GET (`5s` timeout, CSV validation, zero user data sent), weekend/holiday resolution to the most recent published business day `<= targetDate`, and outage fallback to the last stored rate within `7` calendar days (else opaque HTTP `503` without naming ECB in `statusMessage`).
   - `syncExchangeRates()` fetching the last 30 days and upserting into `ecb_exchange_rates`.
-- [ ] 2.4 Create `server/api/cron/sync-exchange-rates.get.ts` calling `verifyCronSecret(event)` first (`server/utils/cronAuth.ts`), running `syncExchangeRates()`, alerting on failure via Resend (redacting any credentials), and register `{ "path": "/api/cron/sync-exchange-rates", "schedule": "0 16 * * 1-5" }` in `vercel.json`.
-- [ ] 2.5 Create `server/api/account/exchange-rate.get.ts` (`defineConsumerHandler`, `requireConsumerAccountsEnabled()`, `usAccountsEnabled` guard returning `404` when off, `limitConsumerByIp(event, 'exchangeRateRead')`, `requireConsumer`, `Cache-Control: private, no-store`, no `requireSiteRequest` per §9.9).
-- [ ] 2.6 Add `match /ecb_exchange_rates/{id} { allow read, write: if false; }` to `firestore.rules` and add rules coverage to `tests/firestore.spec.ts`.
-- [ ] 2.7 Write unit tests (`>= 80%` per-file coverage on all 4 metrics): `server/utils/tests/exchangeRates.spec.ts` (snapshot-cloning `fakeDb`, weekday/weekend/holiday resolution, 7-day outage fallback vs >7-day opaque `503`, malformed CSV rejection), `server/api/cron/tests/sync-exchange-rates.spec.ts` (auth `500`/`401`, success, outage summary), and `server/api/account/tests/exchangeRate.spec.ts` (switches off `404`, rate limit `429`, unauthenticated `401`, `Cache-Control`, opaque `503`).
+- [x] 2.4 Create `server/api/cron/sync-exchange-rates.get.ts` calling `verifyCronSecret(event)` first (`server/utils/cronAuth.ts`), running `syncExchangeRates()`, alerting on failure via Resend (redacting any credentials), and register `{ "path": "/api/cron/sync-exchange-rates", "schedule": "0 16 * * 1-5" }` in `vercel.json`.
+- [x] 2.5 Create `server/api/account/exchange-rate.get.ts` (`defineConsumerHandler`, `requireConsumerAccountsEnabled()`, `usAccountsEnabled` guard returning `404` when off, `limitConsumerByIp(event, 'exchangeRateRead')`, `requireConsumer`, `Cache-Control: private, no-store`, no `requireSiteRequest` per §9.9).
+- [x] 2.6 Add `match /ecb_exchange_rates/{id} { allow read, write: if false; }` to `firestore.rules` and add rules coverage to `tests/firestore.spec.ts`.
+- [x] 2.7 Write unit tests (`>= 80%` per-file coverage on all 4 metrics): `server/utils/tests/exchangeRates.spec.ts` (snapshot-cloning `fakeDb`, weekday/weekend/holiday resolution, 7-day outage fallback vs >7-day opaque `503`, malformed CSV rejection), `server/api/cron/tests/sync-exchange-rates.spec.ts` (auth `500`/`401`, success, outage summary), and `server/api/account/tests/exchangeRate.spec.ts` (switches off `404`, rate limit `429`, unauthenticated `401`, `Cache-Control`, opaque `503`).
 
 ## 3. Consumer Account Data Model, US Job Groups & Confirmation Invariant
 

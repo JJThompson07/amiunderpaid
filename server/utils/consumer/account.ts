@@ -27,6 +27,7 @@ import { DEFAULT_REPORT_STYLE, isReportStyle } from '../../../shared/utils/repor
 import { deletePublicLinksOf } from '../reports/links';
 import { isAiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
+import { usAccountsActive } from '../../../shared/utils/usAccounts';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
 import { readSalaryState, storedSalaryOf, writeSalaryEntries } from './salaryHistoryStore';
@@ -66,6 +67,8 @@ export const CONSUMER_IP_LIMITS = {
   moneyAndPlaceRead: 60,
   // "Where your job goes furthest" (openspec regions-ranking): the same, across the GB regions
   regionsRankingRead: 60,
+  // the profile form's conversion preview (openspec us-accounts-profile)
+  exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
   // page, again for "Try another figure"
   jobComparisons: 60,
@@ -121,6 +124,16 @@ export type Consumer = {
  */
 export const requireConsumerAccountsEnabled = (): void => {
   if (useRuntimeConfig().public.consumerAccountsEnabled !== true) {
+    throw createError({ statusCode: 404, statusMessage: 'Not found.' });
+  }
+};
+
+/**
+ * An opaque 404 unless US accounts are on too (openspec us-accounts-profile): for endpoints that
+ * exist only for US accounts. Call after requireConsumerAccountsEnabled.
+ */
+export const requireUsAccountsEnabled = (): void => {
+  if (!usAccountsActive(useRuntimeConfig().public)) {
     throw createError({ statusCode: 404, statusMessage: 'Not found.' });
   }
 };
