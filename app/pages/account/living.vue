@@ -218,19 +218,31 @@
         <AccountMoneyPricesCard :pay="ready.payVsPrices" :latest-month="latestMonth" />
       </div>
 
-      <!-- 9b: adverts for the saved job where they work, compared on /jobs after sign-in -->
+      <!-- what comes next: 9b's adverts for the saved job where they work (compared on /jobs after
+           sign-in), and 9c's regions ranked for the saved job -->
       <section
-        v-if="jobsRoute"
-        class="flex flex-wrap items-center gap-3 p-4 bg-white border rounded-2xl border-slate-200"
-        data-testid="living-jobs">
-        <NuxtLink
-          :to="jobsRoute"
-          class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
-          data-testid="living-jobs-link">
-          <BriefcaseIcon class="w-4 h-4" />
-          {{ $t('account.living.jobs') }}
-        </NuxtLink>
-        <p class="min-w-0 text-sm text-slate-500">{{ $t('account.living.jobs-hint') }}</p>
+        class="grid gap-3 p-4 bg-white border rounded-2xl border-slate-200"
+        data-testid="living-next">
+        <div v-if="jobsRoute" class="flex flex-wrap items-center gap-3" data-testid="living-jobs">
+          <NuxtLink
+            :to="jobsRoute"
+            class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+            data-testid="living-jobs-link">
+            <BriefcaseIcon class="w-4 h-4" />
+            {{ $t('account.living.jobs') }}
+          </NuxtLink>
+          <p class="min-w-0 text-sm text-slate-500">{{ $t('account.living.jobs-hint') }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3" data-testid="living-regions">
+          <NuxtLink
+            to="/account/regions"
+            class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white border rounded-lg text-primary-700 border-primary-200 hover:bg-primary-50"
+            data-testid="living-regions-link">
+            <CompassIcon class="w-4 h-4" />
+            {{ $t('account.living.regions') }}
+          </NuxtLink>
+          <p class="min-w-0 text-sm text-slate-500">{{ $t('account.living.regions-hint') }}</p>
+        </div>
       </section>
 
       <p class="text-xs text-slate-400" data-testid="living-sources">
@@ -248,6 +260,7 @@ import {
   ArrowLeft as ArrowLeftIcon,
   Banknote as BanknoteIcon,
   Briefcase as BriefcaseIcon,
+  Compass as CompassIcon,
   Home as HomeIcon,
   MapPin as MapPinIcon
 } from 'lucide-vue-next';

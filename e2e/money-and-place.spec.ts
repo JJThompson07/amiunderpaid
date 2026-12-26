@@ -110,7 +110,8 @@ for (const viewport of [
           '/account',
           '/account/settings#profile',
           '/account/progress',
-          '/jobs/senior-finance-analyst/uk/south-east'
+          '/jobs/senior-finance-analyst/uk/south-east',
+          '/account/regions'
         ]).toContain(href);
       }
       await expect(page.getByRole('button', { name: /^(Bold|Light)$/ })).toHaveCount(0);

@@ -27,6 +27,8 @@ vi.stubGlobal('$fetch', fetchMock);
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
 const clearMoneyAndPlace = vi.fn();
 vi.stubGlobal('useMoneyAndPlace', () => ({ clearMoneyAndPlace }));
+const clearRegionsRanking = vi.fn();
+vi.stubGlobal('useRegionsRanking', () => ({ clearRegionsRanking }));
 vi.stubGlobal('useI18n', () => ({ t: (key: string): string => `t:${key}` }));
 // Nuxt's useState, shared by key like the real one; plain ref and computed (no watchers here)
 const states = new Map<string, { value: unknown }>();
@@ -130,6 +132,7 @@ describe('useSalaryHistory', () => {
     expect(states.get('consumerProfile')?.value).toEqual(PROFILE);
     expect(clearPay).toHaveBeenCalled();
     expect(clearMoneyAndPlace).toHaveBeenCalled();
+    expect(clearRegionsRanking).toHaveBeenCalled();
   });
 
   it('adds an earlier salary, keeping the dismissal the server returns (openspec money-and-place)', async () => {
@@ -145,6 +148,7 @@ describe('useSalaryHistory', () => {
     );
     expect(history.dismissal.value).toEqual(DISMISSAL);
     expect(clearMoneyAndPlace).toHaveBeenCalled();
+    expect(clearRegionsRanking).toHaveBeenCalled();
   });
 
   it('confirms an unchanged salary', async () => {

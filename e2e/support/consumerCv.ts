@@ -11,7 +11,12 @@ import {
 } from '../../shared/utils/salaryHistory';
 import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
 import { UK_REGIONS } from '../../shared/utils/gbRegions';
-import { computeMoneyAndPlace, type MoneyAndPlaceInputs } from '../../shared/utils/moneyAndPlace';
+import {
+  computeMoneyAndPlace,
+  type MoneyAndPlaceInputs,
+  placeContextOf
+} from '../../shared/utils/moneyAndPlace';
+import { computeRegionsRanking, type RegionFigures } from '../../shared/utils/regionsRanking';
 import type { PensionMethod, StudentLoanPlan } from '../../shared/utils/takeHomePay';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
 import {
@@ -375,6 +380,13 @@ type CvMocks = {
    * set; by default the real calculation over MONEY_FIGURES and the account as it stands.
    */
   moneyAndPlace?: (route: Route) => Promise<void>;
+  /**
+   * Replaces the `/api/account/regions-ranking` answer when set; by default the real ranking over
+   * REGION_FIGURES and the account as it stands.
+   */
+  regionsRanking?: (route: Route) => Promise<void>;
+  /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
+  regionFigures?: RegionFigures[];
 };
 
 // one month of CPIH a step from Jan 2024 to Nov 2026, rising 0.25 a month
@@ -390,6 +402,27 @@ export const MONEY_FIGURES: Omit<MoneyAndPlaceInputs, 'profile' | 'entries'> = {
   housePrice: { average: 388000, month: '2026-09' },
   cpih: { series: cpihSeries, latest: cpihSeries[cpihSeries.length - 1]! }
 };
+
+/**
+ * Each GB region's typical pay for the saved job and its average rent, behind the default
+ * "Where your job goes furthest" answer (openspec regions-ranking). The North East is estimated,
+ * Wales has no figure (ONS publishes none, not even an estimate), and the rest are published.
+ */
+export const REGION_FIGURES: RegionFigures[] = [
+  { gss: 'E12000001', typicalPay: 47000, basis: 'regional-estimated', rent: 730 },
+  { gss: 'E12000002', typicalPay: 51000, basis: 'regional', rent: 1010 },
+  { gss: 'E12000003', typicalPay: 47000, basis: 'regional', rent: 900 },
+  { gss: 'E12000004', typicalPay: 47000, basis: 'regional', rent: 990 },
+  { gss: 'E12000005', typicalPay: 49000, basis: 'regional', rent: 1000 },
+  { gss: 'E12000006', typicalPay: 54000, basis: 'regional', rent: 1330 },
+  { gss: 'E12000007', typicalPay: 64000, basis: 'regional', rent: 2250 },
+  { gss: 'E12000008', typicalPay: 56000, basis: 'regional', rent: 1480 },
+  { gss: 'E12000009', typicalPay: 51000, basis: 'regional', rent: 1250 },
+  { gss: 'W92000004', typicalPay: null, basis: 'national', rent: 860 },
+  { gss: 'S92000003', typicalPay: 47000, basis: 'regional', rent: 1000 }
+];
+/** Northern Ireland isn't ranked, but someone living there keeps their own figure. */
+export const NORTHERN_IRELAND_RENT = 874;
 
 /** The dashboard pay card's answer for PROFILE: the South East. */
 export const PAY_READY = {
@@ -435,7 +468,9 @@ export const mockAll = async (
     salaryHistory,
     credits = {},
     reports = {},
-    moneyAndPlace
+    moneyAndPlace,
+    regionsRanking,
+    regionFigures = REGION_FIGURES
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
@@ -866,6 +901,25 @@ export const mockAll = async (
           ...MONEY_FIGURES,
           profile: currentProfile(),
           entries: calls.salary.entries
+        })
+      });
+    }
+    // "Where your job goes furthest" (openspec regions-ranking): the real ranking
+    if (path === '/api/account/regions-ranking') {
+      if (regionsRanking) {
+        return regionsRanking(route);
+      }
+      const profile = currentProfile();
+      const living = placeContextOf(profile)?.living.gss;
+      return route.fulfill({
+        json: computeRegionsRanking({
+          country: profile.country,
+          profile,
+          regions: regionFigures,
+          livingRent:
+            living === 'N92000002'
+              ? NORTHERN_IRELAND_RENT
+              : (regionFigures.find((region) => region.gss === living)?.rent ?? null)
         })
       });
     }
