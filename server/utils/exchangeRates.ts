@@ -11,8 +11,6 @@ import { useAdminFirestore } from './firebase';
 
 export const EXCHANGE_RATES_COLLECTION = 'ecb_exchange_rates';
 export const FALLBACK_MAX_DAYS = 7;
-/** A stored rate this close before a past date covers it (weekends plus a 2-day holiday). */
-export const HISTORICAL_GAP_DAYS = 4;
 export const SYNC_WINDOW_DAYS = 30;
 export const LOOKUP_WINDOW_DAYS = 14;
 export const FETCH_TIMEOUT_MS = 5_000;
@@ -47,15 +45,20 @@ const remember = (key: string, value: RateUsed, now: number): void => {
   }
 };
 
-/** Today's date (UTC) and the newest date the ECB should have published by `now` (weekdays). */
-export const expectedLatestDate = (now: Date): string => {
-  const today = now.toISOString().slice(0, 10);
-  let day = now.getUTCHours() >= PUBLISHED_BY_UTC_HOUR ? today : addDays(today, -1);
-  // walk back over the weekend; holidays are found out by the fetch returning nothing newer
+/** The weekday on or before `date` (ISO): the day the ECB would have published for it. */
+const weekdayOnOrBefore = (date: string): string => {
+  let day = date;
   while ([0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) {
     day = addDays(day, -1);
   }
   return day;
+};
+
+/** Today's date (UTC) and the newest date the ECB should have published by `now` (weekdays). */
+export const expectedLatestDate = (now: Date): string => {
+  const today = now.toISOString().slice(0, 10);
+  // back over the weekend; holidays are found out by the fetch returning nothing newer
+  return weekdayOnOrBefore(now.getUTCHours() >= PUBLISHED_BY_UTC_HOUR ? today : addDays(today, -1));
 };
 
 /** The ECB's rates for `start`..`end`. Throws on any failure (network, status, timeout, shape). */
@@ -118,11 +121,9 @@ export const getExchangeRateForDate = async (
   const expected = expectedLatestDate(now);
   const stored = await readStoredRate(date);
   const isPast = date < expected;
-  if (
-    stored &&
-    (stored.date >= (isPast ? date : expected) ||
-      (isPast && daysBetween(stored.date, date) <= HISTORICAL_GAP_DAYS))
-  ) {
+  // a past date is covered once the store has its weekday (a weekend takes Friday's); an older
+  // stored rate for a weekday means a fetch, which also finds a holiday (and is then cached)
+  if (stored && stored.date >= (isPast ? weekdayOnOrBefore(date) : expected)) {
     remember(date, stored, now.getTime());
     return stored;
   }

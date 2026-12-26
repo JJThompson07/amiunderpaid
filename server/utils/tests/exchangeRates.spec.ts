@@ -130,6 +130,17 @@ describe('getExchangeRateForDate', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("fetches a past weekday's own rate rather than an earlier stored one", async () => {
+    // Friday is stored, Tuesday isn't: Tuesday's published rate is the one
+    store('2026-06-12', 1.3);
+    fetchMock.mockResolvedValue(csv(['2026-06-15', 1.15, 0.85], ['2026-06-16', 1.16, 0.85]));
+    await expect(getExchangeRateForDate('2026-06-16', SAT)).resolves.toEqual({
+      usdPerGbp: 1.16 / 0.85,
+      date: '2026-06-16'
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('fetches a window ending on an old date the store does not cover', async () => {
     fetchMock.mockResolvedValue(csv(['2025-01-10', 1.03, 0.84]));
     await expect(getExchangeRateForDate('2025-01-12', SAT)).resolves.toEqual({
