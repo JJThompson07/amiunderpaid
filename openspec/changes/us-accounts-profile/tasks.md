@@ -88,7 +88,7 @@
   - `SalaryChartCard.vue` renders hollow/asterisked converted points with currency-formatted labels, original amount/currency/date/ECB rate legend, and home-currency growth percentage.
   - `HistoryCard.vue` and `SalaryNudge.vue` format by entry/`payCurrency` (with cross-currency confirmation in `SalaryNudge.vue`).
   - `account/index.vue` summary card shows both matched roles (when cross-country) and `paidSalary` + converted `salary` in `homeCurrency`, and passes `profile.country` to `buildConsumerSalaryRoute`.
-- [ ] 6.5 Update `app/components/Account/HeaderLinks.vue`, `app/components/Account/NowWhatCta.vue`, `app/pages/salary/[title]/[country]/[[location]].vue`, and `app/composables/useLocationEngine.ts`:
+- [x] 6.5 Update `app/components/Account/HeaderLinks.vue`, `app/components/Account/NowWhatCta.vue`, `app/pages/salary/[title]/[country]/[[location]].vue`, and `app/composables/useLocationEngine.ts`:
   - `HeaderLinks.vue` shows consumer links on `en-US` when `consumerAccountsEnabled && usAccountsEnabled`.
   - `NowWhatCta` renders on `/salary/*/usa/**` inside `<ClientOnly>` when `consumerAccountsEnabled && usAccountsEnabled`, passing `workRegionGss` (`usStateByName(matchedLocation || location)?.code`), `socCode`, `matchedRole`, `title`, and `salary`.
   - `useLocationEngine.ts` keeps UK `/salary/.../uk/...` saved-salary hydration working for UK-living users (including Sam) and stays `'off'` for US-living users.

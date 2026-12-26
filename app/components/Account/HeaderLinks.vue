@@ -44,10 +44,12 @@
 <script setup lang="ts">
 import { CoinsIcon } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 // The consumer Log in / Sign up / My account links (openspec consumer-profile, design D3): after
-// hydration only, since sign-in state is per visitor and the header sits on cached pages. UK only,
-// read from the locale (set from the route on cached pages), never the host.
+// hydration only, since sign-in state is per visitor and the header sits on cached pages. UK only
+// until US accounts are on too (openspec us-accounts-profile), read from the locale (set from the
+// route on cached pages), never the host.
 const props = defineProps<{ mobile?: boolean }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
 
@@ -56,10 +58,12 @@ const { locale, t } = useI18n();
 const { isAdmin, isRoleLoading } = useUserRole();
 const { errorMessage, signOut } = useConsumerAccount();
 const { showToast } = useSystemToast();
-const enabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+const config = useRuntimeConfig().public;
+const enabled = config.consumerAccountsEnabled === true;
+const usOn = usAccountsActive(config);
 
 const show = computed(
-  () => enabled && locale.value !== 'en-US' && !isAdmin.value && !isRoleLoading.value
+  () => enabled && (usOn || locale.value !== 'en-US') && !isAdmin.value && !isRoleLoading.value
 );
 
 // the credits pill (openspec credits): the balance once loaded, for the signed-in user only. The
