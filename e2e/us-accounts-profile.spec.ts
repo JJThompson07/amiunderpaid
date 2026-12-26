@@ -680,6 +680,27 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test("Jordan's history on the US site has US-style dates", async ({ page }) => {
+  await mockAll(page, {
+    existing: JORDAN,
+    history: [
+      {
+        id: 'j1',
+        amount: 142000,
+        currency: 'USD',
+        homeAmount: 142000,
+        date: '2026-12-24T10:00:00.000Z',
+        source: 'onboarding',
+        roleTitle: null,
+        converted: false,
+        rateUsed: null
+      }
+    ]
+  });
+  await signIn(page, US, '/account/progress');
+  await expect(page.getByTestId('progress-history-item').first()).toContainText('Dec 24, 2026');
+});
+
 test('the salary reminder asks for the gross in pounds, and says so when there is no rate', async ({
   page
 }) => {

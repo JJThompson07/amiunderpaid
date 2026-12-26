@@ -40,7 +40,7 @@
                 textOf(item)
               }}</span>
               <span class="block text-xs text-slate-500">{{
-                formatShortDate(item.date, 'en-GB')
+                formatShortDate(item.date, locale)
               }}</span>
             </span>
             <ChevronRightIcon class="w-4 h-4 text-slate-400 shrink-0" />
@@ -106,7 +106,8 @@ const props = defineProps({
 });
 const emit = defineEmits<{ retry: [] }>();
 
-const { t } = useI18n();
+// dates in the page's own style: day-month on .co.uk, month-day on .com
+const { t, locale } = useI18n();
 
 const ICON = {
   version: TrophyIcon,
