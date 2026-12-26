@@ -584,6 +584,8 @@ for (const viewport of VIEWPORTS) {
 
       // both matches, each with its own Change, on the settings form
       await page.goto(`${UK}/account/settings`);
+      // living in the UK: the UK take-home settings stay
+      await expect(page.getByTestId('settings-take-home')).toBeVisible();
       const form = page.getByTestId('profile-form');
       await expect(form.getByTestId('profile-soc-match')).toContainText('US SOC 15-1252');
       await expect(form.getByTestId('profile-home-soc-match')).toContainText('UK SOC 2134');
@@ -701,6 +703,16 @@ test("Jordan's history on the US site has US-style dates", async ({ page }) => {
   });
   await signIn(page, US, '/account/progress');
   await expect(page.getByTestId('progress-history-item').first()).toContainText('Dec 24, 2026');
+});
+
+test('living in the US, settings hides the UK take-home section until US take-home', async ({
+  page
+}) => {
+  await mockAll(page, { existing: JORDAN });
+  await signIn(page, US, '/account/settings');
+  await expect(page.getByTestId('settings-profile')).toBeVisible();
+  await expect(page.getByTestId('settings-take-home')).toHaveCount(0);
+  await expect(page.locator('a[href="#take-home"]')).toHaveCount(0);
 });
 
 test('the salary reminder asks for the gross in pounds, and says so when there is no rate', async ({

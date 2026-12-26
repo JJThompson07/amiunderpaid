@@ -181,9 +181,10 @@
           <AccountProfileForm mode="settings" />
         </section>
 
-        <!-- student loan and pension for take-home (openspec money-and-place) -->
+        <!-- student loan and pension for take-home (openspec money-and-place); UK take-home only,
+             so hidden while they live in the US, until US take-home (10b) -->
         <section
-          v-if="profile"
+          v-if="profile && homeCountryOf(profile) === 'uk'"
           id="take-home"
           class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200"
           data-testid="settings-take-home">
@@ -349,7 +350,11 @@ import {
   UserIcon
 } from 'lucide-vue-next';
 import { AI_DEPTHS } from '~~/shared/utils/cvRead';
-import { CONSUMER_PDF_NAME_MAX, normalizePdfName } from '~~/shared/utils/consumerAccount';
+import {
+  CONSUMER_PDF_NAME_MAX,
+  homeCountryOf,
+  normalizePdfName
+} from '~~/shared/utils/consumerAccount';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { useCurrentUser } from 'vuefire';
 
@@ -396,7 +401,12 @@ const navItems = computed(() =>
     { id: 'privacy' as const, label: 'privacy', icon: ShieldIcon, needsProfile: true },
     { id: 'ai-depth' as const, label: 'ai-depth', icon: SparklesIcon, needsProfile: true },
     { id: 'danger' as const, label: 'delete', icon: Trash2Icon, needsProfile: false }
-  ].filter((item) => !item.needsProfile || profile.value !== null)
+  ].filter(
+    (item) =>
+      (!item.needsProfile || profile.value !== null) &&
+      // the take-home section is UK take-home only, so it's hidden while they live in the US
+      (item.id !== 'take-home' || (profile.value && homeCountryOf(profile.value) === 'uk'))
+  )
 );
 const route = useRoute();
 const activeSection = ref<SectionId>('account');
