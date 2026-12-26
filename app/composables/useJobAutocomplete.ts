@@ -100,7 +100,18 @@ export const useJobAutocomplete = (
       filters += ` AND searchLocation:"${locVal}"`;
     }
 
-    const { hits } = await index.search<SalaryBenchmark>(searchTerm, { filters, hitsPerPage: 20 });
+    // the benchmarks hold one record per state and year, so a common job can fill every hit; the
+    // job groups index (one record per occupation) tops the suggestions up, and is optional
+    const [{ hits }, groupHits] = await Promise.all([
+      index.search<SalaryBenchmark>(searchTerm, { filters, hitsPerPage: 20 }),
+      ($algolia as SearchClient)
+        .initIndex('usa_job_groups')
+        .search<{ gov_id?: string; group_name?: string }>(searchTerm, {
+          hitsPerPage: ROLE_GROUP_SUGGESTIONS_MAX
+        })
+        .then((result) => result.hits)
+        .catch(() => [])
+    ]);
     const results = new Set<string>();
     const ids: Record<string, string> = {};
     // a US hit is the occupation itself: its title is the group's name (openspec
@@ -117,6 +128,11 @@ export const useJobAutocomplete = (
         roleGroups.set(hit.id_code, hit.title);
       }
       results.add(hit.title);
+    });
+    groupHits.forEach((hit) => {
+      if (hit.gov_id && hit.group_name && !roleGroups.has(hit.gov_id)) {
+        roleGroups.set(hit.gov_id, hit.group_name);
+      }
     });
 
     return {

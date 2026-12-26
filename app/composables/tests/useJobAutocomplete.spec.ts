@@ -24,10 +24,12 @@ const mockRef = (value: string): Ref<string> => ({ value }) as unknown as Ref<st
 
 const mockSearch = vi.fn();
 const mockSearchForFacetValues = vi.fn();
-const mockInitIndex = vi.fn(() => ({
-  search: mockSearch,
-  searchForFacetValues: mockSearchForFacetValues
-}));
+const mockGroupSearch = vi.fn();
+const mockInitIndex = vi.fn((name: string) =>
+  name === 'usa_job_groups'
+    ? { search: mockGroupSearch }
+    : { search: mockSearch, searchForFacetValues: mockSearchForFacetValues }
+);
 
 vi.stubGlobal('useNuxtApp', () => ({
   $algolia: {
@@ -38,6 +40,7 @@ vi.stubGlobal('useNuxtApp', () => ({
 describe('useJobAutocomplete', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGroupSearch.mockResolvedValue({ hits: [] });
   });
 
   it('fetches UK titles correctly', async () => {
@@ -295,6 +298,36 @@ describe('useJobAutocomplete', () => {
     await composable.fetchTitles('t');
     expect(composable.roleGroupOptions.value).toEqual([]);
     expect(composable.roleGroupTerm.value).toBe('');
+  });
+
+  it('tops US suggestions up from the job groups index when one job fills the hits', async () => {
+    mockSearch.mockResolvedValueOnce({
+      hits: Array.from({ length: 20 }, () => ({ title: 'Software Developers', id_code: '15-1252' }))
+    });
+    mockGroupSearch.mockResolvedValueOnce({
+      hits: [
+        { gov_id: '15-1252', group_name: 'Software Developers' },
+        { gov_id: '15-1253', group_name: 'Software Quality Assurance Analysts and Testers' },
+        { group_name: 'no code' }
+      ]
+    });
+    const composable = useJobAutocomplete(mockRef('USA'), mockRef(''), mockRef(''));
+    await composable.fetchTitles('software-us');
+    expect(mockGroupSearch).toHaveBeenCalledWith('software-us', { hitsPerPage: 8 });
+    expect(composable.roleGroupOptions.value).toEqual([
+      { id_code: '15-1252', group_name: 'Software Developers' },
+      { id_code: '15-1253', group_name: 'Software Quality Assurance Analysts and Testers' }
+    ]);
+  });
+
+  it('keeps the US suggestions it has when the job groups search fails', async () => {
+    mockSearch.mockResolvedValueOnce({ hits: [{ title: 'Nurses', id_code: '29-1141' }] });
+    mockGroupSearch.mockRejectedValueOnce(new Error('down'));
+    const composable = useJobAutocomplete(mockRef('USA'), mockRef(''), mockRef(''));
+    await composable.fetchTitles('nurse-us');
+    expect(composable.roleGroupOptions.value).toEqual([
+      { id_code: '29-1141', group_name: 'Nurses' }
+    ]);
   });
 
   it('starts the label map afresh once it holds more than 200 ids', async () => {
