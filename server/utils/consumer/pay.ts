@@ -1,24 +1,113 @@
-// The dashboard's "Your pay" card (openspec dashboard, design §1): the user's saved salary against
-// official ASHE figures for their saved job group and area. Official figures only: the engine runs
-// with `includeLive: false`, so no live job-board (Reed) call is ever made from here.
+// The dashboard's "Your pay" card (openspec dashboard, design §1; us-accounts-profile): the user's
+// pay against official figures for their saved job group and place: ONS ASHE for a UK region, BLS
+// OEWS for a US state (the US national figure when the state has none). When work and home are in
+// different countries, the same job is compared where they live too. Official figures only: the
+// engine runs with `includeLive: false`, so no live job-board (Reed) call is ever made from here.
 import type { H3Event } from 'h3';
-import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
-import type { ConsumerPayResponse } from '../../../shared/utils/consumerPay';
+import type {
+  ConsumerAccountProfile,
+  ConsumerCountry,
+  ConsumerCurrency
+} from '../../../shared/utils/consumerAccount';
+import { defaultCurrencyForCountry, homeCountryOf } from '../../../shared/utils/consumerAccount';
+import type {
+  ConsumerPayComparison,
+  ConsumerPayResponse,
+  PayFxUsed
+} from '../../../shared/utils/consumerPay';
+import { payTone, pickPayMarks } from '../../../shared/utils/consumerPay';
+import { convertCurrency } from '../../../shared/utils/exchangeRate';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import type { PercentileData } from '../../../shared/utils/types';
 import { computeBenchmark } from '../engine/computeBenchmark';
+import { getLatestExchangeRate } from '../exchangeRates';
 
 type PayAccount = Pick<
   ConsumerAccountProfile,
-  'salary' | 'jobTitle' | 'socCode' | 'matchedRole' | 'location'
+  | 'country'
+  | 'salary'
+  | 'paidSalary'
+  | 'payCurrency'
+  | 'salaryConversion'
+  | 'jobTitle'
+  | 'socCode'
+  | 'matchedRole'
+  | 'homeSocCode'
+  | 'homeMatchedRole'
+  | 'location'
+  | 'locationGss'
+  | 'homeLocation'
+  | 'homeLocationGss'
+  | 'liveWhereYouWork'
 >;
 
 const unavailable = (): Error =>
   createError({ statusCode: 503, statusMessage: 'Pay data temporarily unavailable.' });
 
+type CompareInput = {
+  country: ConsumerCountry;
+  soc: string;
+  title: string | null;
+  matchedRole: string | null;
+  place: string | null;
+  salary: number;
+  currency: ConsumerCurrency;
+  compared: number;
+  fxUsed: PayFxUsed | null;
+};
+
+/** One place's comparison. Throws an opaque 503 when there are no figures to compare against. */
+const compare = async (event: H3Event, input: CompareInput): Promise<ConsumerPayComparison> => {
+  const us = input.country === 'usa';
+  const engine = await computeBenchmark(event, {
+    country: us ? 'USA' : 'UK',
+    soc: input.soc,
+    title: input.title,
+    location: input.place,
+    salary: input.compared,
+    includeLive: false
+  });
+  const { microRegional, microNational } = engine.baselines;
+  // a UK region through ASHE's cascade (the results page's choice, engine/economics.ts
+  // `rolePay`); a US state when BLS publishes one, else the US national figure
+  const regionName = us ? input.place : (resolveUkLocation(input.place)?.regionName ?? null);
+  const basis = us ? (microRegional?.p50 ? 'regional' : 'national') : (engine.basis ?? 'national');
+  const regionalArea = basis !== 'national' && microRegional?.p50 ? regionName : null;
+  const figures: PercentileData | null = regionalArea
+    ? microRegional
+    : microNational?.p50
+      ? microNational
+      : null;
+  // The baselines catch a Firestore failure and come back empty: never compare against nothing
+  if (!figures || !(figures.p50 > 0)) {
+    throw unavailable();
+  }
+  return {
+    salary: input.salary,
+    currency: input.currency,
+    comparedSalary: input.compared,
+    comparedCurrency: defaultCurrencyForCountry(input.country),
+    typicalPay: figures.p50,
+    ...pickPayMarks(figures),
+    difference: input.compared - figures.p50,
+    jobGroupName: input.matchedRole || engine.baselines.officialTitle || engine.resolution.title,
+    areaName: regionalArea ?? (us ? 'US' : 'UK'),
+    accountLocation: input.place,
+    basis: regionalArea ? basis : 'national',
+    dataYear: engine.baselines.dataYear,
+    source: us ? 'bls' : 'ons',
+    fxUsed: input.fxUsed
+  };
+};
+
 /**
  * The pay summary for a stored account. Reads nothing from the request but the event the engine
- * needs; the salary, job group and area all come from the account.
+ * needs; the pay, job groups and places all come from the account.
+ *
+ * Where they work is compared in the work place's currency: the confirmed home gross when home
+ * uses that currency too, otherwise what they're paid, converted at today's ECB-derived rate when
+ * it's in another currency. Where they live (another country) is compared on the confirmed home
+ * gross, with the rate it was saved at.
  */
 export const getConsumerPaySummary = async (
   event: H3Event,
@@ -31,43 +120,87 @@ export const getConsumerPaySummary = async (
   if (!account.socCode) {
     return { status: 'missing_job_group', salary };
   }
-
-  const engine = await computeBenchmark(event, {
-    country: 'UK',
-    soc: account.socCode,
-    title: account.jobTitle,
-    location: account.location,
-    salary,
-    includeLive: false
-  });
-
-  // Same choice as the results page's role pay (engine/economics.ts `rolePay`)
-  const regionName = resolveUkLocation(account.location)?.regionName ?? null;
-  const { microRegional, microNational } = engine.baselines;
-  const basis = engine.basis ?? 'national';
-  const regionalArea = basis !== 'national' && microRegional?.p50 ? regionName : null;
-  const figures: PercentileData | null = regionalArea
-    ? microRegional
-    : microNational?.p50
-      ? microNational
+  const paid = account.paidSalary ?? salary;
+  const workCountry = account.country;
+  const homeCountry = homeCountryOf(account);
+  const workCurrency = defaultCurrencyForCountry(workCountry);
+  const homeCurrency = defaultCurrencyForCountry(homeCountry);
+  const conversion = account.salaryConversion;
+  const savedFx = (to: ConsumerCurrency): PayFxUsed | null =>
+    conversion && account.payCurrency !== to
+      ? {
+          fromCurrency: account.payCurrency,
+          toCurrency: to,
+          usdPerGbp: conversion.usdPerGbp,
+          rateDate: conversion.rateDate,
+          when: 'saved'
+        }
       : null;
 
-  // The baselines catch a Firestore failure and come back empty: never compare against nothing
-  if (!figures || !(figures.p50 > 0)) {
-    throw unavailable();
+  let workCompared = salary;
+  let workFx = savedFx(workCurrency);
+  if (workCurrency !== homeCurrency) {
+    workCompared = paid;
+    workFx = null;
+    if (account.payCurrency !== workCurrency) {
+      const rate = await getLatestExchangeRate();
+      workCompared = Math.round(
+        convertCurrency(paid, account.payCurrency, workCurrency, rate.usdPerGbp)
+      );
+      workFx = {
+        fromCurrency: account.payCurrency,
+        toCurrency: workCurrency,
+        usdPerGbp: rate.usdPerGbp,
+        rateDate: rate.date,
+        when: 'today'
+      };
+    }
   }
+  const work = await compare(event, {
+    country: workCountry,
+    soc: account.socCode,
+    title: account.jobTitle,
+    matchedRole: account.matchedRole,
+    place: account.location,
+    salary: paid,
+    currency: account.payCurrency,
+    compared: workCompared,
+    fxUsed: workFx
+  });
+
+  const crossCountry = homeCountry !== workCountry;
+  const home =
+    crossCountry && account.homeSocCode
+      ? await compare(event, {
+          country: homeCountry,
+          soc: account.homeSocCode,
+          title: account.jobTitle,
+          matchedRole: account.homeMatchedRole,
+          place: account.homeLocation,
+          salary: paid,
+          currency: account.payCurrency,
+          compared: salary,
+          fxUsed: savedFx(homeCurrency)
+        })
+      : null;
 
   return {
     status: 'ready',
-    salary,
-    typicalPay: figures.p50,
-    lowerQuarter: figures.p25,
-    upperQuarter: figures.p75,
-    difference: salary - figures.p50,
-    jobGroupName: account.matchedRole || engine.baselines.officialTitle || engine.resolution.title,
-    areaName: regionalArea ?? 'UK',
-    accountLocation: account.location,
-    basis: regionalArea ? basis : 'national',
-    dataYear: engine.baselines.dataYear
+    work,
+    home,
+    homeNeedsJobGroup: crossCountry && !account.homeSocCode,
+    crossCountrySummary: home
+      ? {
+          home: payTone(home.comparedSalary, home.typicalPay),
+          work: payTone(work.comparedSalary, work.typicalPay),
+          homeArea: account.homeLocation ?? home.areaName,
+          workArea: account.location ?? work.areaName
+        }
+      : null,
+    paidSalary: paid,
+    payCurrency: account.payCurrency,
+    homeSalary: salary,
+    homeCurrency,
+    salaryConversion: conversion
   };
 };

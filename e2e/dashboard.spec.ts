@@ -5,8 +5,10 @@ import {
   PROFILE as ACCOUNT,
   mockAll,
   PAY_READY,
+  PAY_WORK,
   savedVersion,
-  signInTo
+  signInTo,
+  ukPayReady
 } from './support/consumerCv';
 import type { MockVersion } from './support/consumerCv';
 import { scoredFields, summaryFields, unscored } from './support/cvScoreMock';
@@ -141,7 +143,11 @@ test.describe('with a career profile', () => {
       await expect(pay.getByTestId('pay-card-context')).toHaveText(
         'for Finance and investment analysts and advisers in South East'
       );
-      await expect(pay.getByTestId('pay-card-bar')).toContainText('Typical £61,200');
+      // the marks sit inside the bar, so £95,000 shows past the 75th percentile (£80,100), not at it
+      const bar = pay.getByTestId('pay-card-bar');
+      await expect(bar.getByTestId('benchmark-bar-mid')).toHaveText(/Typical\s*£61,200/);
+      await expect(bar.getByTestId('benchmark-bar-high')).toHaveText(/75th\]?\s*£80,100/);
+      await expect(bar.getByTestId('benchmark-bar-callout')).toContainText('£95,000');
       await expect(pay.getByTestId('pay-card-source')).toHaveText(
         'Official figures (ONS, 2025). Live job adverts are on the full results.'
       );
@@ -306,12 +312,14 @@ test.describe('Your pay', () => {
   test('a national figure is labelled as one', async ({ page }) => {
     await mockAll(page, {
       profile: { location: 'Northern Ireland', locationGss: 'N92000002' },
-      pay: payWith({
-        ...PAY_READY,
-        areaName: 'UK',
-        accountLocation: 'Northern Ireland',
-        basis: 'national'
-      })
+      pay: payWith(
+        ukPayReady({
+          ...PAY_WORK,
+          areaName: 'UK',
+          accountLocation: 'Northern Ireland',
+          basis: 'national'
+        })
+      )
     });
     await signInTo(page, '/account');
     const pay = page.getByTestId('pay-card');

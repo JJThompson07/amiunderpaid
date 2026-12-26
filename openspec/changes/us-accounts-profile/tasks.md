@@ -49,16 +49,16 @@
 
 ## 4. Pay Check (`GET /api/account/pay`) & Reusable `AmIChartBenchmarkBar`
 
-- [ ] 4.1 Update `shared/utils/consumerPay.ts`:
+- [x] 4.1 Update `shared/utils/consumerPay.ts`:
   - Define `ConsumerPayComparison` (`salary`, `currency`, `comparedSalary`, `comparedCurrency`, `typicalPay`, `lowMark`, `highMark`, `markKind: 'decile' | 'quartile' | 'none'`, `difference`, `jobGroupName`, `areaName`, `accountLocation`, `basis`, `dataYear`, `source: 'ons' | 'bls'`, `fxUsed: { fromCurrency, toCurrency, usdPerGbp, rateDate } | null`) and `ConsumerPayReady` supporting `work: ConsumerPayComparison`, `home: ConsumerPayComparison | null`, `crossCountrySummary: ... | null`, `paidSalary`, `payCurrency`, `homeCurrency`, `salaryConversion`.
   - Implement `payBarLayout` (and update `payBarPosition`) with internal marks at `12%` and `88%` (typical at `50%`), unclamped past `12%` and `88%` up to `3%` / `97%`, returning `{ position, zone }` (or `null` if invalid).
-- [ ] 4.2 Update `server/utils/consumer/pay.ts` (`getConsumerPaySummary`):
+- [x] 4.2 Update `server/utils/consumer/pay.ts` (`getConsumerPaySummary`):
   - Run `computeBenchmark` with `country: workCountry === 'usa' ? 'USA' : 'UK'` and `includeLive: false` against BLS state figures (`regional_salary_benchmarks`, national fallback when state missing) or ONS UK figures.
   - When `payCurrency !== workCurrency`, convert `paidSalary` at today's European Central Bank rate (`getLatestExchangeRate()`) and attach `fxUsed` (rate + date).
   - Prefer `p10`/`p90` (`markKind: 'decile'`), falling back to `p25`/`p75` (`markKind: 'quartile'`) or `'none'`.
   - When `homeCountry !== workCountry`, also compute `home` comparison in `homeCurrency` using `homeSocCode` (or `home: null` with `homeNeedsJobGroup: true` if unmatched) and build deterministic `crossCountrySummary`.
-- [ ] 4.3 Create `app/components/AmI/Chart/BenchmarkBar.vue` (reusable props-driven `<script setup lang="ts">` with explicit `defineProps`, Tailwind utilities only, i18n strings, `role="meter"`, inside marks, beyond-mark callout line) and `app/components/AmI/Chart/tests/BenchmarkBar.spec.ts` (mirroring `app/components/AmI/Input/tests/RangeSlider.spec.ts`, testing below-low, at-low, between, at-mid, between, at-high, above-high, invalid marks, and custom props). Leave `AmIChartRange.vue` and `Section/Government/SalaryVisualizer.vue` untouched.
-- [ ] 4.4 Update `shared/utils/tests/consumerPay.spec.ts` (below, at, and above each mark + edge clamping + invalid marks) and `server/utils/consumer/tests/pay.spec.ts` + `server/api/account/tests/pay.spec.ts` (US state BLS, US national fallback, cross-currency conversion at today's ECB rate, cross-country dual comparisons, missing home job group, legacy UK profile parity, opaque `503` on rate/baseline failure) at `>= 80%` per-file coverage.
+- [x] 4.3 Create `app/components/AmI/Chart/BenchmarkBar.vue` (reusable props-driven `<script setup lang="ts">` with explicit `defineProps`, Tailwind utilities only, i18n strings, `role="meter"`, inside marks, beyond-mark callout line) and `app/components/AmI/Chart/tests/BenchmarkBar.spec.ts` (mirroring `app/components/AmI/Input/tests/RangeSlider.spec.ts`, testing below-low, at-low, between, at-mid, between, at-high, above-high, invalid marks, and custom props). Leave `AmIChartRange.vue` and `Section/Government/SalaryVisualizer.vue` untouched.
+- [x] 4.4 Update `shared/utils/tests/consumerPay.spec.ts` (below, at, and above each mark + edge clamping + invalid marks) and `server/utils/consumer/tests/pay.spec.ts` + `server/api/account/tests/pay.spec.ts` (US state BLS, US national fallback, cross-currency conversion at today's ECB rate, cross-country dual comparisons, missing home job group, legacy UK profile parity, opaque `503` on rate/baseline failure) at `>= 80%` per-file coverage.
 
 ## 5. Salary History Across Currencies & 9a/9b/9c Boundaries
 
@@ -74,7 +74,7 @@
 
 ## 6. Client Composables, Currency Formatting, Components & Pages
 
-- [ ] 6.1 Add `formatCurrency(amount, currency)` in `app/helpers/utility.ts` (formatting by currency — `'en-US'` for `'USD'`, `'en-GB'` for `'GBP'` — never by active locale) and update `app/helpers/tests/utility.spec.ts` (`>= 80%` coverage).
+- [x] 6.1 Add `formatCurrency(amount, currency)` in `app/helpers/utility.ts` (formatting by currency — `'en-US'` for `'USD'`, `'en-GB'` for `'GBP'` — never by active locale) and update `app/helpers/tests/utility.spec.ts` (`>= 80%` coverage).
 - [ ] 6.2 Update `app/composables/useJobDictionary.ts` and `app/composables/useJobAutocomplete.ts` so `resolveJobId`, `searchJobGroups`, `suggestRoleGroups`, and role-group autocomplete accept an explicit `country` (`'UK' | 'USA'`, searching `usa_job_groups` for US and `job_titles`/`uk_job_groups` for UK) rather than assuming `useRegion()`. Update `app/composables/tests/useJobDictionary.spec.ts` and `app/composables/tests/useJobAutocomplete.spec.ts` (`>= 80%` coverage).
 - [ ] 6.3 Update `app/components/Account/ProfileForm.vue`:
   - Grouped `"Where you work"` and `"Where you live"` selects (`United States` 50 states + DC behind `usAccountsEnabled`, `United Kingdom` 12 regions).

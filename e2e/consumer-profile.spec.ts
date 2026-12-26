@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { UK_REGIONS } from '../shared/utils/gbRegions';
 import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
+import { ukPayReady } from './support/consumerCv';
 
 // Consumer profile (openspec consumer-profile, task 8.1): the "Now what?" call to action on UK
 // results, the header links, onboarding, settings and account deletion. Firebase Auth's REST
@@ -260,19 +261,20 @@ const mockAll = async (
     // and the dashboard's pay card (openspec dashboard): official figures for the saved profile
     if (path === '/api/account/pay') {
       return profile?.salary
-        ? json(route, {
-            status: 'ready',
-            salary: profile.salary,
-            typicalPay: 52000,
-            lowerQuarter: 41600,
-            upperQuarter: 65000,
-            difference: profile.salary - 52000,
-            jobGroupName: SOC_TITLE,
-            areaName: 'West Midlands',
-            accountLocation: profile.location,
-            basis: 'regional',
-            dataYear: 2026
-          })
+        ? json(
+            route,
+            ukPayReady({
+              salary: profile.salary,
+              typicalPay: 52000,
+              lowMark: 41600,
+              highMark: 65000,
+              jobGroupName: SOC_TITLE,
+              areaName: 'West Midlands',
+              accountLocation: profile.location,
+              basis: 'regional',
+              dataYear: 2026
+            })
+          )
         : json(route, { status: 'missing_salary' });
     }
     // "How far your pay goes" (openspec money-and-place): the real calculation over fixed figures

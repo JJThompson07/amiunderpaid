@@ -182,7 +182,44 @@
         "missing-job-group": "[JOSH_WORDING: Pick your job group to see how your pay compares with official figures.]",
         "complete-link": "[JOSH_WORDING: Update your profile]",
         "load-error": "[JOSH_WORDING: We couldn't load your pay comparison.]",
-        "retry": "Try again"
+        "retry": "Try again",
+        "context-national-us": "[JOSH_WORDING: for {role} across the US]",
+        "us-national-badge": "[JOSH_WORDING: US national figure]",
+        "us-national-note": "[JOSH_WORDING: No state figure for {area}; showing US national pay instead.]",
+        "marks": {
+          "decile-low": "10th",
+          "decile-high": "90th",
+          "quartile-low": "[JOSH_WORDING: 25th]",
+          "quartile-high": "[JOSH_WORDING: 75th]",
+          "typical": "Typical"
+        },
+        "below-decile": "Below the 10th percentile: {amount}",
+        "above-decile": "Above the 90th percentile: {amount}",
+        "below-quartile": "[JOSH_WORDING: Below the 25th percentile: {amount}]",
+        "above-quartile": "[JOSH_WORDING: Above the 75th percentile: {amount}]",
+        "bar-label": "[JOSH_WORDING: Your pay against typical pay for {role} in {area}]",
+        "rate-line": "{from} = {to}",
+        "currency": {
+          "GBP": "[JOSH_WORDING: pounds]",
+          "USD": "[JOSH_WORDING: US dollars]"
+        },
+        "fx-today": "Paid {paid}. Compared in {currency} at today's rate: {rateLine} (worked out from European Central Bank figures, {date}).",
+        "fx-saved": "[JOSH_WORDING: Paid {paid}. Saved as {home} using a rate worked out from European Central Bank figures for {date} ({rateLine}).]",
+        "source-bls": "US Bureau of Labor Statistics (OEWS, May {year}) for {area}",
+        "source-bls-no-year": "[JOSH_WORDING: US Bureau of Labor Statistics (OEWS) for {area}]",
+        "home-title": "Same job where you live",
+        "home-needs-job-group": "[JOSH_WORDING: Add a matched job group for where you live in settings to compare your pay there.]",
+        "summary": {
+          "high-low": "Well paid for {homeArea}, but low for the same job in {workArea}.",
+          "high-high": "[JOSH_WORDING: Well paid for {homeArea} and well paid for the same job in {workArea}.]",
+          "high-typical": "[JOSH_WORDING: Well paid for {homeArea}, and about typical for the same job in {workArea}.]",
+          "low-low": "[JOSH_WORDING: Low for {homeArea} and low for the same job in {workArea}.]",
+          "low-high": "[JOSH_WORDING: Low for {homeArea}, though well paid for the same job in {workArea}.]",
+          "low-typical": "[JOSH_WORDING: Low for {homeArea}, and about typical for the same job in {workArea}.]",
+          "typical-typical": "[JOSH_WORDING: In line with typical pay in both {homeArea} and {workArea}.]",
+          "typical-high": "[JOSH_WORDING: About typical for {homeArea}, and well paid for the same job in {workArea}.]",
+          "typical-low": "[JOSH_WORDING: About typical for {homeArea}, but low for the same job in {workArea}.]"
+        }
       },
       "quick-questions": {
         "title": "Quick questions",
