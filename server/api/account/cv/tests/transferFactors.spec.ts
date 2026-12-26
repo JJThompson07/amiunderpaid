@@ -66,6 +66,11 @@ describe('POST /api/account/cv/transfer-factors', () => {
     expect(transferFactorsFor).toHaveBeenCalledWith('2134', ['3131']);
   });
 
+  it('takes US job group codes (openspec us-accounts-profile)', async () => {
+    await handler(asEvent({ body: { currentSoc: '15-1252', otherSocs: ['15-1253'] } }));
+    expect(transferFactorsFor).toHaveBeenCalledWith('15-1252', ['15-1253']);
+  });
+
   it.each([
     ['an unreadable body', new Error('bad json')],
     ['no body', null],

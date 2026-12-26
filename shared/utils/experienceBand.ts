@@ -4,7 +4,7 @@
 // it fetches the transfer factors itself and never trusts a band the browser sends.
 
 import { MAX_TRANSFER, MIN_TRANSFER } from './skills';
-import { SOC_CODE_PATTERN } from './consumerAccount';
+import { isAnySocCode } from './consumerAccount';
 
 export const EXPERIENCE_BANDS = ['junior', 'intermediate', 'senior', 'veteran'] as const;
 export type ExperienceBand = (typeof EXPERIENCE_BANDS)[number];
@@ -98,8 +98,8 @@ const datedRange = (role: ExperienceBandRoleInput, index: number, now: Date): Da
   return { index, first, last };
 };
 
-const validSoc = (soc: string | null): string | null =>
-  soc !== null && SOC_CODE_PATTERN.test(soc) ? soc : null;
+// a UK or US job group code (openspec us-accounts-profile)
+const validSoc = (soc: string | null): string | null => (isAnySocCode(soc) ? soc : null);
 
 /**
  * The latest of these dated roles: the one that ends latest, a later start breaking a tie, then the

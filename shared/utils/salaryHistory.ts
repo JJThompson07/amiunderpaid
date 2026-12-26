@@ -1,3 +1,4 @@
+import type { Currency } from './exchangeRate';
 import type { ConsumerAccountProfile } from './consumerAccount';
 import type { ConfirmedCvProfile } from './cvConfirm';
 import { normalizeConsumerSalary } from './consumerAccount';
@@ -28,8 +29,18 @@ export type SalaryHistorySource = (typeof SALARY_HISTORY_SOURCES)[number];
 
 export type SalaryHistoryEntry = {
   id: string;
-  /** Whole pounds a year. */
+  /** Whole units of `currency` a year: what the user was paid. */
   amount: number;
+  /** The currency `amount` is in; an entry without one is pounds (openspec us-accounts-profile). */
+  currency?: Currency;
+  /**
+   * Saved while paid in another currency than the home one: the gross the user confirmed in the
+   * home currency then, and the ECB-derived rate (US dollars per pound) and its date.
+   */
+  homeAmount?: number;
+  homeCurrency?: Currency;
+  fxUsdPerGbp?: number;
+  fxRateDate?: string;
   /** ISO-8601 UTC. */
   date: string;
   source: SalaryHistorySource;

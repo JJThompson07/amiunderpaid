@@ -33,19 +33,19 @@
 
 ## 3. Consumer Account Data Model, US Job Groups & Confirmation Invariant
 
-- [ ] 3.1 Update `shared/utils/consumerAccount.ts`:
+- [x] 3.1 Update `shared/utils/consumerAccount.ts`:
   - `ConsumerCountry = 'uk' | 'usa'`, `CONSUMER_CURRENCIES = ['GBP', 'USD']`, `ConsumerCurrency = 'GBP' | 'USD'`.
   - `USA_SOC_CODE_PATTERN = /^\d{2}-\d{4}$/`, `isValidSocCode(value, country?)` (`^\d{4}$` for `'uk'`, `^\d{2}-\d{4}$` for `'usa'`), `isAnySocCode(value)`.
   - Add `homeSocCode`, `homeMatchedRole`, `payCurrency`, `paidSalary`, `salaryConversion` (`{ usdPerGbp, rateDate, calculatedAmount } | null`), and `defaultCurrencyForCountry(country)` / `homeCurrencyOf(profile)` helpers; update `ConsumerProfilePatch` and `ConsumerProfilePrefill` (`homeSocCode` optional).
-- [ ] 3.2 Update `server/utils/consumer/account.ts`:
+- [x] 3.2 Update `server/utils/consumer/account.ts`:
   - Add `exchangeRateRead: 60` to `CONSUMER_IP_LIMITS`.
   - Update `toProfile` so legacy UK profiles missing new fields read cleanly (`country: 'uk'`, `payCurrency: 'GBP'`, `paidSalary: salary`, `homeSocCode: null`, `homeMatchedRole: null`, `salaryConversion: null`) with zero Firestore writes.
   - Add `resolvePlace(value, { allowUs })` accepting `UK_REGIONS` and (when `usAccountsActive` is `true`) `US_STATES`, refusing US places with `400` when `usAccountsEnabled` is `false`.
   - Derive `country` from work place (`locationGss`); add `resolveJobGroup(country, socCode)` querying `uk_job_groups` or `usa_job_groups`.
   - Validate `homeSocCode` against home country ONLY when `homeCountry !== workCountry` (clearing `homeSocCode`/`homeMatchedRole` to `null` otherwise).
   - Validate `payCurrency`, `paidSalary`, and user-confirmed `salary`; enforce `400 salary-confirmation-required` if `payCurrency !== homeCurrency` and `paidSalary`/`payCurrency`/`homeRegionGss`/`liveWhereYouWork` changes without an explicit confirmed `salary`; compute and store `salaryConversion` using `getLatestExchangeRate()`; record paid amount + currency + rate metadata in `salary_history` inside the transaction.
-- [ ] 3.3 Update `shared/utils/cvConfirm.ts`, `shared/utils/experienceBand.ts`, `server/utils/skills.ts`, and `server/utils/cv/versions.ts` so US accounts (`account.country === 'usa'`) validate `usa_job_groups` SOC codes (`^\d{2}-\d{4}$`) and keep career profile versions, band calculation (`0.5` same SOC, `0.1` distinct US SOC until 10c), and general-mode CV score + reports working.
-- [ ] 3.4 Update `shared/utils/tests/consumerAccount.spec.ts`, `server/utils/consumer/tests/account.spec.ts` (using snapshot-cloning `fakeDb`, covering `usAccountsEnabled` off vs on, UK legacy profile reads, country derivation, country switch, cross-country dual job groups, pay currency default/override, cross-currency conversion + user override kept, unconfirmed salary `400` rejection), and `server/utils/cv/tests/versions.spec.ts` at `>= 80%` per-file coverage.
+- [x] 3.3 Update `shared/utils/cvConfirm.ts`, `shared/utils/experienceBand.ts`, `server/utils/skills.ts`, and `server/utils/cv/versions.ts` so US accounts (`account.country === 'usa'`) validate `usa_job_groups` SOC codes (`^\d{2}-\d{4}$`) and keep career profile versions, band calculation (`0.5` same SOC, `0.1` distinct US SOC until 10c), and general-mode CV score + reports working.
+- [x] 3.4 Update `shared/utils/tests/consumerAccount.spec.ts`, `server/utils/consumer/tests/account.spec.ts` (using snapshot-cloning `fakeDb`, covering `usAccountsEnabled` off vs on, UK legacy profile reads, country derivation, country switch, cross-country dual job groups, pay currency default/override, cross-currency conversion + user override kept, unconfirmed salary `400` rejection), and `server/utils/cv/tests/versions.spec.ts` at `>= 80%` per-file coverage.
 
 ## 4. Pay Check (`GET /api/account/pay`) & Reusable `AmIChartBenchmarkBar`
 

@@ -4,10 +4,12 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { H3Event } from 'h3';
 import { type ConfirmedRole, emptyConfirmedProfile } from '../../../../shared/utils/cvConfirm';
 
-const { mockVerifyIdToken, mockCheckRateLimit } = vi.hoisted(() => ({
+const { mockVerifyIdToken, mockCheckRateLimit, mockLatestRate } = vi.hoisted(() => ({
   mockVerifyIdToken: vi.fn(),
-  mockCheckRateLimit: vi.fn()
+  mockCheckRateLimit: vi.fn(),
+  mockLatestRate: vi.fn()
 }));
+vi.mock('../../exchangeRates', () => ({ getLatestExchangeRate: mockLatestRate }));
 vi.mock('firebase-admin/auth', () => ({
   getAuth: (): object => ({ verifyIdToken: mockVerifyIdToken })
 }));
@@ -16,11 +18,12 @@ vi.mock('../../clientIp', () => ({ getClientIP: (): string => '1.2.3.4' }));
 vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as never }));
 
 let enabled: unknown = true;
+let usEnabled: unknown = false;
 let authHeader: string | undefined;
 const headers: Record<string, unknown> = {};
 vi.stubGlobal('useRuntimeConfig', () => ({
   consumerEmailHashSecret: 'test-secret',
-  public: { consumerAccountsEnabled: enabled }
+  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
 }));
 vi.stubGlobal('getRequestHeader', () => authHeader);
 vi.stubGlobal('setResponseHeader', (_e: unknown, name: string, value: unknown) => {
@@ -76,6 +79,14 @@ const EMPTY = {
   reportStyle: 'bold',
   aiProfileConsentAt: null,
   scoreUsage: null
+};
+// what a document from before 10a reads as (openspec us-accounts-profile): nothing is stored
+const READ_DEFAULTS = {
+  payCurrency: 'GBP',
+  paidSalary: null,
+  salaryConversion: null,
+  homeSocCode: null,
+  homeMatchedRole: null
 };
 const NOW = Date.UTC(2026, 11, 13, 10);
 const ROLE: ConfirmedRole = {
@@ -338,6 +349,7 @@ describe('consumer_accounts', () => {
       displayName: 'Alex',
       country: 'uk',
       ...EMPTY,
+      ...READ_DEFAULTS,
       createdAt: AT,
       updatedAt: AT
     });
@@ -378,6 +390,8 @@ describe('consumer_accounts', () => {
     await expect(getConsumerAccount('u1', { db })).resolves.toEqual({
       uid: 'u1',
       ...saved,
+      ...READ_DEFAULTS,
+      paidSalary: 45_000,
       freeCvReadUsedAt: null,
       freeCvReadDepth: null,
       aiProfileConsentAt: null,
@@ -444,7 +458,10 @@ describe('consumer_accounts', () => {
     };
     const { db } = fakeDb({ u1: existing }, { code: 6 });
     const result = await createConsumerAccount('u1', { displayName: 'Other', db, now: NOW + 1 });
-    expect(result).toEqual({ profile: { uid: 'u1', ...existing }, created: false });
+    expect(result).toEqual({
+      profile: { uid: 'u1', ...existing, ...READ_DEFAULTS },
+      created: false
+    });
   });
 
   it('falls back to the fresh profile if the existing one vanished', async () => {
@@ -1533,5 +1550,288 @@ describe('places and take-home settings (openspec money-and-place)', () => {
       data: { reason }
     });
     expect(fake.writes).toBe(0);
+  });
+});
+
+describe('US accounts (openspec us-accounts-profile)', () => {
+  const LATER = NOW + 60_000;
+  const LATER_AT = new Date(LATER).toISOString();
+  const HISTORY = 'consumer_accounts/u1/salary_history';
+  const USA_GROUPS = { '15-1252': { group_name: 'Software Developers' } };
+  const RATE = { usdPerGbp: 1.27, date: '2026-12-24' };
+  const setup = (account: Record<string, unknown> = STORED): ReturnType<typeof multiDb> =>
+    multiDb({
+      consumer_accounts: { u1: { ...account } },
+      uk_job_groups: GROUPS,
+      usa_job_groups: USA_GROUPS
+    });
+  const save = (
+    fake: ReturnType<typeof multiDb>,
+    body: Record<string, unknown>
+  ): ReturnType<typeof updateConsumerProfile> =>
+    updateConsumerProfile('u1', body, { db: fake.db, now: LATER });
+  const rejects = async (
+    fake: ReturnType<typeof multiDb>,
+    body: Record<string, unknown>,
+    reason?: string
+  ): Promise<void> => {
+    const before = structuredClone(fake.store.consumer_accounts?.u1);
+    await expect(save(fake, body)).rejects.toMatchObject({
+      statusCode: 400,
+      ...(reason ? { data: { reason } } : {})
+    });
+    expect(fake.store.consumer_accounts?.u1).toEqual(before);
+  };
+  // Jordan: works and lives in California, paid in dollars
+  const JORDAN = {
+    jobTitle: 'Software engineer',
+    socCode: '15-1252',
+    workRegionGss: 'US-CA',
+    liveWhereYouWork: true,
+    paidSalary: 142000,
+    payCurrency: 'USD'
+  };
+  // Sam: lives in the North West, works for a California job, paid in dollars
+  const SAM = {
+    jobTitle: 'Software engineer',
+    socCode: '15-1252',
+    workRegionGss: 'US-CA',
+    liveWhereYouWork: false,
+    homeRegionGss: 'E12000002',
+    homeSocCode: '2134',
+    paidSalary: 95000,
+    payCurrency: 'USD',
+    salary: 75000
+  };
+
+  beforeEach(() => {
+    enabled = true;
+    usEnabled = true;
+    mockLatestRate.mockReset().mockResolvedValue(RATE);
+  });
+
+  describe('with US accounts off', () => {
+    beforeEach(() => {
+      usEnabled = false;
+    });
+
+    it.each([
+      [{ workRegionGss: 'US-CA' }, 'invalid-location'],
+      [{ location: 'California' }, 'invalid-location'],
+      [{ homeRegionGss: 'US-NY' }, 'invalid-home-location'],
+      [{ payCurrency: 'USD' }, 'invalid-pay-currency'],
+      [{ country: 'usa' }, undefined]
+    ])('refuses %o, writing nothing', async (body, reason) => {
+      await rejects(setup(), body, reason);
+    });
+
+    it('still saves pounds as before, writing none of the new fields', async () => {
+      const fake = setup();
+      await save(fake, { salary: 54000, payCurrency: 'GBP' });
+      const stored = fake.store.consumer_accounts?.u1 ?? {};
+      expect(stored.salary).toBe(54000);
+      expect(stored).not.toHaveProperty('paidSalary');
+      expect(stored).not.toHaveProperty('payCurrency');
+      expect(stored).not.toHaveProperty('salaryConversion');
+    });
+  });
+
+  it.each(['US-PR', 'US-GU', 'US-VI', 'Puerto Rico'])(
+    'always refuses the territory %s',
+    async (place) => {
+      await rejects(setup(), { workRegionGss: place }, 'invalid-location');
+      await rejects(setup(), { homeRegionGss: place }, 'invalid-home-location');
+      await rejects(setup(), { location: place }, 'invalid-location');
+    }
+  );
+
+  it('saves a California work place, a US job group and dollars, with no conversion', async () => {
+    const fake = setup();
+    const profile = await save(fake, JORDAN);
+    expect(profile).toMatchObject({
+      country: 'usa',
+      location: 'California',
+      locationGss: 'US-CA',
+      socCode: '15-1252',
+      matchedRole: 'Software Developers',
+      payCurrency: 'USD',
+      paidSalary: 142000,
+      salary: 142000,
+      salaryConversion: null,
+      homeSocCode: null
+    });
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({
+      country: 'usa',
+      payCurrency: 'USD',
+      paidSalary: 142000,
+      salary: 142000
+    });
+    expect(mockLatestRate).not.toHaveBeenCalled();
+    expect(Object.values(fake.store[HISTORY] ?? {})).toEqual([
+      { amount: 142000, currency: 'USD', date: LATER_AT, source: 'onboarding', roleTitle: null }
+    ]);
+  });
+
+  it('defaults the pay currency to the work place, and finds a state by name', async () => {
+    const fake = setup();
+    const profile = await save(fake, { location: 'california', salary: 120000 });
+    expect(profile).toMatchObject({ country: 'usa', payCurrency: 'USD', paidSalary: 120000 });
+  });
+
+  it('refuses a UK code for a US job, and the other way round', async () => {
+    await rejects(setup(), { ...JORDAN, socCode: '2134' }, 'invalid-soc-code');
+    await rejects(setup(), { socCode: '15-1252' }, 'invalid-soc-code');
+  });
+
+  it('keeps both job groups and the confirmed pounds when work and home differ', async () => {
+    const fake = setup();
+    const profile = await save(fake, SAM);
+    expect(profile).toMatchObject({
+      country: 'usa',
+      homeLocationGss: 'E12000002',
+      homeSocCode: '2134',
+      homeMatchedRole: 'Programmers and software development professionals',
+      payCurrency: 'USD',
+      paidSalary: 95000,
+      salary: 75000,
+      salaryConversion: { usdPerGbp: 1.27, rateDate: '2026-12-24', calculatedAmount: 74803 }
+    });
+    expect(Object.values(fake.store[HISTORY] ?? {})).toEqual([
+      {
+        amount: 95000,
+        currency: 'USD',
+        homeAmount: 75000,
+        homeCurrency: 'GBP',
+        fxUsdPerGbp: 1.27,
+        fxRateDate: '2026-12-24',
+        date: LATER_AT,
+        source: 'onboarding',
+        roleTitle: null
+      }
+    ]);
+  });
+
+  it('refuses a pay change in another currency without the confirmed gross', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    await rejects(fake, { paidSalary: 99000 }, 'salary-confirmation-required');
+    await rejects(fake, { homeRegionGss: 'E12000007' }, 'salary-confirmation-required');
+    // paid in pounds, the home currency: nothing to confirm, and no conversion
+    const profile = await save(fake, { payCurrency: 'GBP', paidSalary: 74000 });
+    expect(profile).toMatchObject({ paidSalary: 74000, salary: 74000, salaryConversion: null });
+  });
+
+  it('refuses a first cross-currency save without the confirmed gross, and a null one', async () => {
+    const { salary: _, ...unconfirmed } = SAM;
+    await rejects(setup(), unconfirmed, 'salary-confirmation-required');
+    await rejects(setup(), { ...SAM, salary: null });
+  });
+
+  it('keeps the conversion when nothing about pay changes, and recomputes it on a correction', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    mockLatestRate.mockClear();
+    await save(fake, { jobTitle: 'Senior software engineer' });
+    expect(mockLatestRate).not.toHaveBeenCalled();
+    const corrected = await save(fake, { salary: 76000 });
+    expect(corrected.salary).toBe(76000);
+    expect(mockLatestRate).toHaveBeenCalledTimes(1);
+    // no new history point: what they're paid is the same
+    expect(Object.keys(fake.store[HISTORY] ?? {})).toHaveLength(1);
+  });
+
+  it('clears the home job group when home and work end up in one country', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    const profile = await save(fake, { liveWhereYouWork: true, salary: 95000 });
+    expect(profile).toMatchObject({
+      homeSocCode: null,
+      homeMatchedRole: null,
+      salary: 95000,
+      salaryConversion: null
+    });
+  });
+
+  it('ignores a home job group while home and work share a country', async () => {
+    const fake = setup();
+    const profile = await save(fake, { ...JORDAN, homeSocCode: '2134' });
+    expect(profile.homeSocCode).toBeNull();
+  });
+
+  it('refuses a home job group from the wrong country, and clears one on null', async () => {
+    const fake = setup();
+    await rejects(fake, { ...SAM, homeSocCode: '15-1252' }, 'invalid-home-soc-code');
+    await save(fake, SAM);
+    expect((await save(fake, { homeSocCode: null })).homeMatchedRole).toBeNull();
+  });
+
+  it('clears a match left over from the other country when the work place moves', async () => {
+    const fake = setup({ ...STORED, socCode: '2134', matchedRole: 'Programmers', jobTitle: 'Dev' });
+    const profile = await save(fake, { workRegionGss: 'US-NY' });
+    expect(profile).toMatchObject({
+      country: 'usa',
+      socCode: null,
+      matchedRole: null,
+      jobTitle: 'Dev'
+    });
+  });
+
+  it('moves back to the UK and pounds, dropping the US match and the country', async () => {
+    const fake = setup();
+    await save(fake, JORDAN);
+    const profile = await save(fake, {
+      workRegionGss: 'E12000007',
+      payCurrency: 'GBP',
+      paidSalary: 90000
+    });
+    expect(profile).toMatchObject({
+      country: 'uk',
+      socCode: null,
+      payCurrency: 'GBP',
+      paidSalary: 90000,
+      salary: 90000
+    });
+  });
+
+  it('refuses a paid figure that is not a salary, and different paid and salary in one currency', async () => {
+    await rejects(setup(), { ...JORDAN, paidSalary: -5 });
+    await rejects(setup(), { ...JORDAN, salary: 100 });
+  });
+
+  it('clears both figures together', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    const profile = await save(fake, { paidSalary: null });
+    expect(profile).toMatchObject({ paidSalary: null, salary: null, salaryConversion: null });
+    await rejects(fake, { salary: 5000 });
+  });
+
+  it("passes a rate failure through as the endpoint's error, writing nothing", async () => {
+    mockLatestRate.mockRejectedValueOnce(
+      Object.assign(new Error('Exchange rate data temporarily unavailable.'), { statusCode: 503 })
+    );
+    const fake = setup();
+    await expect(save(fake, SAM)).rejects.toMatchObject({ statusCode: 503 });
+    expect(fake.store.consumer_accounts?.u1).toEqual(STORED);
+  });
+
+  it('reads a US profile and a damaged conversion', () => {
+    const profile = toProfile('u1', {
+      ...STORED,
+      location: 'Texas',
+      locationGss: 'US-TX',
+      homeLocationGss: 'E12000007',
+      payCurrency: 'USD',
+      paidSalary: 100000,
+      salary: 78000,
+      salaryConversion: { usdPerGbp: 'x' } as never
+    } as never);
+    expect(profile).toMatchObject({
+      country: 'usa',
+      location: 'Texas',
+      homeLocation: 'London',
+      paidSalary: 100000,
+      salaryConversion: null
+    });
   });
 });

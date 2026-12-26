@@ -4,6 +4,10 @@ import type { AiDepth } from './cvRead';
 import { PENSION_METHODS } from './takeHomePay';
 import type { PensionMethod, StudentLoanPlan } from './takeHomePay';
 import type { ReportStyle } from './reports';
+import { CURRENCIES } from './exchangeRate';
+import type { Currency } from './exchangeRate';
+import { ukRegionByGss } from './gbRegions';
+import { usStateByCode } from './usStates';
 
 export const CONSUMER_DISPLAY_NAME_MIN = 2;
 export const CONSUMER_DISPLAY_NAME_MAX = 50;
@@ -17,25 +21,61 @@ export const CONSUMER_JOB_TITLE_MIN = 2;
 export const CONSUMER_JOB_TITLE_MAX = 100;
 /** A UK SOC 2020 unit group: the doc id in `uk_job_groups`. */
 export const SOC_CODE_PATTERN = /^\d{4}$/;
+/** A US SOC 2018 occupation as BLS codes it: the doc id in `usa_job_groups` (openspec us-accounts-profile). */
+export const USA_SOC_CODE_PATTERN = /^\d{2}-\d{4}$/;
 
-/** UK only at launch (Platform decision 7); the field exists so US can come without a migration. */
-export type ConsumerCountry = 'uk';
+/**
+ * Where the account works (openspec us-accounts-profile): derived by the server from "Where you
+ * work", never sent by the page. US places are allowed only while US accounts are on.
+ */
+export type ConsumerCountry = 'uk' | 'usa';
+
+export const CONSUMER_CURRENCIES = CURRENCIES;
+export type ConsumerCurrency = Currency;
+
+/** The rate a converted salary was worked out at, and the amount it gave (before any correction). */
+export type SalaryConversion = {
+  /** US dollars per pound, worked out from the ECB's euro reference rates. */
+  usdPerGbp: number;
+  /** The rate's own date, `YYYY-MM-DD`. */
+  rateDate: string;
+  /** The converted figure, whole units of the home currency; `salary` is what the user confirmed. */
+  calculatedAmount: number;
+};
 
 export type ConsumerAccountProfile = {
   uid: string;
   /** null until set: a login made on BenchmarkMyRole has none on its first sign-in here */
   displayName: string | null;
   country: ConsumerCountry;
-  /** Annual GBP, or null until saved. */
+  /**
+   * Annual gross in the home currency (where the user lives; where they work when that's unset),
+   * as the user confirmed it, or null until saved. A UK account's is pounds.
+   */
   salary: number | null;
+  /** The currency they're paid in (openspec us-accounts-profile); pounds on an older account. */
+  payCurrency: ConsumerCurrency;
+  /** Annual gross in `payCurrency`, as entered; an older account's reads as `salary`. */
+  paidSalary: number | null;
+  /** Set when `payCurrency` isn't the home currency: the rate the starting figure came from. */
+  salaryConversion: SalaryConversion | null;
   /**
    * The job title as the person wrote it (profile-matched-role). Only ever stored and shown as
    * plain text: never a lookup key or doc id.
    */
   jobTitle: string | null;
   socCode: string | null;
-  /** The SOC unit group's own title (`uk_job_groups.group_name`), set by the server with `socCode`. */
+  /**
+   * The job group's own title (`uk_job_groups` or `usa_job_groups` `group_name`, by the work
+   * country), set by the server with `socCode`.
+   */
   matchedRole: string | null;
+  /**
+   * The same job matched in the home country's groups, set only when work and home are in
+   * different countries (openspec us-accounts-profile), so pay can be compared in both.
+   */
+  homeSocCode: string | null;
+  homeMatchedRole: string | null;
   /**
    * "Where you work": one of the 12 UK regions' display names (openspec money-and-place), set with
    * `locationGss`. Used for the pay check. An older account's saved town reads as its region.
@@ -93,6 +133,10 @@ export type ConsumerProfilePatch = {
   salary?: number | null;
   jobTitle?: string | null;
   socCode?: string | null;
+  /** The home country's job group, when work and home are in different countries. */
+  homeSocCode?: string | null;
+  payCurrency?: ConsumerCurrency;
+  paidSalary?: number | null;
   /** Older key for the work region: a region's name or GSS code; towns are refused. */
   location?: string | null;
   workRegionGss?: string | null;
@@ -116,9 +160,12 @@ export type ConsumerProfilePrefill = {
   socCode?: string;
   /** The group name for `socCode`, shown in the Matched role box before the first save. */
   matchedRole?: string;
-  /** The search's UK region (EngineEconomics `regionGss`), pre-filling "Where you work". */
+  /** The search's place (a UK region GSS or `US-` state code), pre-filling "Where you work". */
   workRegionGss?: string;
+  /** A starting value only: the user always confirms what they're paid. */
   salary?: number;
+  /** The searched country's job group for the home country, when they differ (unused before 10c). */
+  homeSocCode?: string;
 };
 
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
@@ -199,8 +246,70 @@ export const normalizeConsumerSalary = (value: unknown): number | null => {
   return pounds > 0 && pounds <= CONSUMER_SALARY_MAX ? pounds : null;
 };
 
-export const isValidSocCode = (value: unknown): value is string =>
-  typeof value === 'string' && SOC_CODE_PATTERN.test(value);
+/** A job group code in the shape `country` uses: 4 digits for the UK (the default), `NN-NNNN` for the US. */
+export const isValidSocCode = (value: unknown, country: ConsumerCountry = 'uk'): value is string =>
+  typeof value === 'string' &&
+  (country === 'usa' ? USA_SOC_CODE_PATTERN : SOC_CODE_PATTERN).test(value);
+
+/** A job group code in either country's shape. */
+export const isAnySocCode = (value: unknown): value is string =>
+  isValidSocCode(value, 'uk') || isValidSocCode(value, 'usa');
+
+/** Which country a job group code belongs to, by its shape, or null. */
+export const socCountryOf = (value: unknown): ConsumerCountry | null => {
+  if (isValidSocCode(value, 'uk')) {
+    return 'uk';
+  }
+  return isValidSocCode(value, 'usa') ? 'usa' : null;
+};
+
+export const isConsumerCurrency = (value: unknown): value is ConsumerCurrency =>
+  typeof value === 'string' && (CONSUMER_CURRENCIES as readonly string[]).includes(value);
+
+export const defaultCurrencyForCountry = (country: ConsumerCountry): ConsumerCurrency =>
+  country === 'usa' ? 'USD' : 'GBP';
+
+export type ConsumerPlace = { name: string; gss: string; country: ConsumerCountry };
+
+/**
+ * A place by its code: one of the 12 UK regions, or (with `allowUs`) one of the 50 states and DC.
+ * Null for anything else, US territories included.
+ */
+export const resolvePlaceByCode = (
+  code: unknown,
+  { allowUs = false }: { allowUs?: boolean } = {}
+): ConsumerPlace | null => {
+  if (typeof code !== 'string') {
+    return null;
+  }
+  const region = ukRegionByGss(code);
+  if (region) {
+    return { name: region.name, gss: region.gss, country: 'uk' };
+  }
+  const state = allowUs ? usStateByCode(code) : null;
+  return state ? { name: state.name, gss: state.code, country: 'usa' } : null;
+};
+
+/** The country of a stored place code, or null when it's neither a UK region nor a US state. */
+export const placeCountryOf = (code: string | null | undefined): ConsumerCountry | null =>
+  resolvePlaceByCode(code, { allowUs: true })?.country ?? null;
+
+type PlacedProfile = Pick<
+  ConsumerAccountProfile,
+  'country' | 'locationGss' | 'homeLocationGss' | 'liveWhereYouWork'
+>;
+
+/** Where the user lives: the home place's country, or the work country when that's unset. */
+export const homeCountryOf = (profile: PlacedProfile): ConsumerCountry =>
+  (!profile.liveWhereYouWork && placeCountryOf(profile.homeLocationGss)) || profile.country;
+
+/** The currency money is shown in: where the user lives (openspec us-accounts-profile). */
+export const homeCurrencyOf = (profile: PlacedProfile): ConsumerCurrency =>
+  defaultCurrencyForCountry(homeCountryOf(profile));
+
+/** Whether work and home are in different countries, so pay is compared in both. */
+export const isCrossCountry = (profile: PlacedProfile): boolean =>
+  homeCountryOf(profile) !== profile.country;
 
 export const STUDENT_LOAN_PLANS: readonly StudentLoanPlan[] = [
   'plan1',

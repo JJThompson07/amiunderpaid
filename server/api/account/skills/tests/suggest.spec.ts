@@ -67,6 +67,15 @@ describe('GET /api/account/skills/suggest', () => {
     expect(getUkSocSkills).not.toHaveBeenCalled();
   });
 
+  it('answers a US code like any code with no skills yet (openspec us-accounts-profile)', async () => {
+    getUkSocSkills.mockResolvedValueOnce(null);
+    await expect(handler(asEvent({ query: { soc: '15-1252' } }))).resolves.toEqual({
+      soc: '15-1252',
+      skills: [],
+      unavailable: true
+    });
+  });
+
   it.each([[undefined], ['21'], [['2134', '3131']]])('answers 400 for soc %j', async (soc) => {
     await expect(handler(asEvent({ query: { soc } }))).rejects.toMatchObject({
       statusCode: 400,

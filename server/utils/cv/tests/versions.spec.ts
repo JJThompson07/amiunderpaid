@@ -20,10 +20,10 @@ vi.stubGlobal(
 vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as never }));
 const getTransferFactorForSocs = vi.fn();
 vi.mock('../../skills', () => ({ getTransferFactorForSocs }));
-const resolveUkJobGroup = vi.fn();
+const resolveJobGroup = vi.fn();
 vi.mock('../../consumer/account', async (importOriginal) => ({
   CONSUMER_ACCOUNTS_COLLECTION: 'consumer_accounts',
-  resolveUkJobGroup,
+  resolveJobGroup,
   scoreUsageOrNull: (await importOriginal<Record<string, unknown>>()).scoreUsageOrNull
 }));
 const LOCK = { token: 'lock', store: 'memory' as const };
@@ -253,7 +253,7 @@ const scored =
   };
 
 const realLookups = (): void => {
-  resolveUkJobGroup.mockImplementation(async (soc: string) => GROUPS[soc] ?? null);
+  resolveJobGroup.mockImplementation(async (_country: string, soc: string) => GROUPS[soc] ?? null);
   getTransferFactorForSocs.mockImplementation(async (from: string) =>
     from === '3131' ? 0.5 : 0.1
   );
@@ -362,7 +362,7 @@ describe('saveCvVersion', () => {
       ACCOUNT,
       `${ACCOUNT}/reports/cv_score`
     ]);
-    expect(resolveUkJobGroup).toHaveBeenCalledTimes(3);
+    expect(resolveJobGroup).toHaveBeenCalledTimes(3);
     expect(getTransferFactorForSocs).toHaveBeenCalledTimes(2);
   });
 
@@ -426,7 +426,7 @@ describe('saveCvVersion', () => {
   it('writes nothing when the account is deleted before the transaction', async () => {
     realLookups();
     const { db, docs } = fakeDb(withAccount());
-    resolveUkJobGroup.mockImplementation(async (soc: string) => {
+    resolveJobGroup.mockImplementation(async (_country: string, soc: string) => {
       docs.delete(ACCOUNT);
       return GROUPS[soc] ?? null;
     });
@@ -542,11 +542,21 @@ describe('saveCvVersion', () => {
     expect(docs.size).toBe(1);
   });
 
+  it("matches a US account's roles in the US job groups (openspec us-accounts-profile)", async () => {
+    resolveJobGroup.mockResolvedValue('Software Developers');
+    const { db } = fakeDb(withAccount([], { socCode: '15-1252', locationGss: 'US-CA' }));
+    await saveCvVersion('u1', request({ profile: profile([role({ socCode: '15-1252' })]) }), {
+      db,
+      now: NOW
+    });
+    expect(resolveJobGroup).toHaveBeenCalledWith('usa', '15-1252', { db });
+  });
+
   it('uses the real lookups by default', async () => {
-    resolveUkJobGroup.mockResolvedValue(GROUPS['2134']);
+    resolveJobGroup.mockResolvedValue(GROUPS['2134']);
     const { db } = fakeDb(withAccount());
     await saveCvVersion('u1', request(), { db });
-    expect(resolveUkJobGroup).toHaveBeenCalledWith('2134', { db });
+    expect(resolveJobGroup).toHaveBeenCalledWith('uk', '2134', { db });
   });
 });
 

@@ -5,7 +5,13 @@ import {
   CONSUMER_JOB_TITLE_MAX,
   CONSUMER_PDF_NAME_MAX,
   CONSUMER_SALARY_MAX,
+  defaultCurrencyForCountry,
+  homeCountryOf,
+  homeCurrencyOf,
+  isAnySocCode,
+  isConsumerCurrency,
   isConsumerProfileComplete,
+  isCrossCountry,
   isValidSocCode,
   normalizeConsumerJobTitle,
   normalizeConsumerSalary,
@@ -14,7 +20,10 @@ import {
   normalizePensionMethod,
   normalizePensionPct,
   normalizeStudentLoan,
+  placeCountryOf,
+  resolvePlaceByCode,
   safeAccountRedirect,
+  socCountryOf,
   STUDENT_LOAN_PLANS
 } from '../consumerAccount';
 import type { ConsumerAccountProfile } from '../consumerAccount';
@@ -193,6 +202,11 @@ describe('isConsumerProfileComplete', () => {
     uid: 'u1',
     displayName: 'Alex',
     country: 'uk',
+    payCurrency: 'GBP',
+    paidSalary: 45_000,
+    salaryConversion: null,
+    homeSocCode: null,
+    homeMatchedRole: null,
     salary: 45_000,
     jobTitle: 'Senior Platform Engineer',
     socCode: '2134',
@@ -288,5 +302,63 @@ describe('normalizePensionMethod', () => {
     expect(normalizePensionMethod('cash')).toBeUndefined();
     expect(normalizePensionMethod('')).toBeUndefined();
     expect(normalizePensionMethod(undefined)).toBeUndefined();
+  });
+});
+
+describe('US accounts helpers (openspec us-accounts-profile)', () => {
+  it('checks job group codes by country', () => {
+    expect(isValidSocCode('2134')).toBe(true);
+    expect(isValidSocCode('15-1252')).toBe(false);
+    expect(isValidSocCode('15-1252', 'usa')).toBe(true);
+    expect(isValidSocCode('2134', 'usa')).toBe(false);
+    expect(isAnySocCode('15-1252')).toBe(true);
+    expect(isAnySocCode('15/1252')).toBe(false);
+    expect(socCountryOf('2134')).toBe('uk');
+    expect(socCountryOf('15-1252')).toBe('usa');
+    expect(socCountryOf(null)).toBeNull();
+  });
+
+  it('resolves places, US states only when allowed, never territories', () => {
+    expect(resolvePlaceByCode('E12000002')).toEqual({
+      name: 'North West',
+      gss: 'E12000002',
+      country: 'uk'
+    });
+    expect(resolvePlaceByCode('US-CA')).toBeNull();
+    expect(resolvePlaceByCode('US-CA', { allowUs: true })).toEqual({
+      name: 'California',
+      gss: 'US-CA',
+      country: 'usa'
+    });
+    expect(resolvePlaceByCode('US-PR', { allowUs: true })).toBeNull();
+    expect(resolvePlaceByCode(7)).toBeNull();
+    expect(placeCountryOf('US-DC')).toBe('usa');
+    expect(placeCountryOf('E12000007')).toBe('uk');
+    expect(placeCountryOf(null)).toBeNull();
+  });
+
+  it('works out the home country and currency, and whether pay is compared in both', () => {
+    const jordan = {
+      country: 'usa' as const,
+      locationGss: 'US-CA',
+      homeLocationGss: null,
+      liveWhereYouWork: true
+    };
+    const sam = { ...jordan, homeLocationGss: 'E12000002', liveWhereYouWork: false };
+    expect(homeCountryOf(jordan)).toBe('usa');
+    expect(homeCurrencyOf(jordan)).toBe('USD');
+    expect(isCrossCountry(jordan)).toBe(false);
+    expect(homeCountryOf(sam)).toBe('uk');
+    expect(homeCurrencyOf(sam)).toBe('GBP');
+    expect(isCrossCountry(sam)).toBe(true);
+    // a home place left over while "I live where I work" is on doesn't count
+    expect(homeCountryOf({ ...sam, liveWhereYouWork: true })).toBe('usa');
+  });
+
+  it('knows the two currencies and each country’s own', () => {
+    expect(defaultCurrencyForCountry('uk')).toBe('GBP');
+    expect(defaultCurrencyForCountry('usa')).toBe('USD');
+    expect(isConsumerCurrency('USD')).toBe(true);
+    expect(isConsumerCurrency('EUR')).toBe(false);
   });
 });

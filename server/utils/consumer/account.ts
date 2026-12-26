@@ -12,6 +12,9 @@ import { checkRateLimit } from '../api/rateLimit';
 import { useAdminFirestore } from '../firebase';
 import { API_ACCOUNTS_COLLECTION } from '../api/plans';
 import {
+  defaultCurrencyForCountry,
+  homeCountryOf,
+  isConsumerCurrency,
   isValidSocCode,
   normalizeConsumerJobTitle,
   normalizeConsumerSalary,
@@ -19,17 +22,27 @@ import {
   normalizePdfName,
   normalizePensionMethod,
   normalizePensionPct,
-  normalizeStudentLoan
+  normalizeStudentLoan,
+  placeCountryOf,
+  resolvePlaceByCode
+} from '../../../shared/utils/consumerAccount';
+import type {
+  ConsumerAccountProfile,
+  ConsumerCountry,
+  ConsumerCurrency,
+  ConsumerPlace,
+  SalaryConversion
 } from '../../../shared/utils/consumerAccount';
 import { ukRegionByGss, ukRegionByName } from '../../../shared/utils/gbRegions';
-import type { GbRegion } from '../../../shared/utils/gbRegions';
+import { usStateByCode, usStateByName } from '../../../shared/utils/usStates';
+import { convertCurrency } from '../../../shared/utils/exchangeRate';
+import { getLatestExchangeRate } from '../exchangeRates';
 import { DEFAULT_REPORT_STYLE, isReportStyle } from '../../../shared/utils/reports';
 import { deletePublicLinksOf } from '../reports/links';
 import { isAiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { usAccountsActive } from '../../../shared/utils/usAccounts';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
-import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
 import { readSalaryState, storedSalaryOf, writeSalaryEntries } from './salaryHistoryStore';
 import { claimFromAccount, emailClaimRef, getEmailClaim } from './emailClaim';
 
@@ -239,7 +252,12 @@ export const defineConsumerHandler = <T>(
     }
   });
 
-type StoredAccount = Omit<ConsumerAccountProfile, 'uid'>;
+// added by openspec us-accounts-profile: an older document has none of them, and a new account
+// writes them only when its pay is first saved
+type UsAccountFields =
+  'payCurrency' | 'paidSalary' | 'salaryConversion' | 'homeSocCode' | 'homeMatchedRole';
+type StoredAccount = Omit<ConsumerAccountProfile, 'uid' | UsAccountFields> &
+  Partial<Pick<ConsumerAccountProfile, UsAccountFields>>;
 
 const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
@@ -265,36 +283,63 @@ const readMatchedRole = (data: Partial<StoredAccount>): string | null => {
 };
 
 /**
- * The stored work place as one of the 12 UK regions (openspec money-and-place, design 2). Before
- * 9a it could be a town, district, county or postcode area: that reads as its region, with
- * nothing rewritten until the next save. A place spanning several regions ("United Kingdom")
- * reads as none.
+ * The stored work place as one of the 12 UK regions (openspec money-and-place, design 2), or one
+ * of the 50 states and DC (openspec us-accounts-profile). Before 9a it could be a town, district,
+ * county or postcode area: that reads as its region, with nothing rewritten until the next save.
+ * A place spanning several regions ("United Kingdom") reads as none.
  */
 export const resolveStoredWorkRegion = (
   location: unknown,
   locationGss: unknown
 ): { name: string | null; gss: string | null } => {
+  const state = usStateByCode(stringOrNull(locationGss));
+  if (state) {
+    return { name: state.name, gss: state.code };
+  }
   const region =
     ukRegionByGss(stringOrNull(locationGss)) ??
     ukRegionByGss(resolveUkLocation(stringOrNull(location))?.regionGss ?? null);
   return region ? { name: region.name, gss: region.gss } : { name: null, gss: null };
 };
 
-const readHomeRegion = (data: Partial<StoredAccount>): GbRegion | null =>
-  data.liveWhereYouWork === true ? null : ukRegionByGss(stringOrNull(data.homeLocationGss));
+const readHomePlace = (data: Partial<StoredAccount>): ConsumerPlace | null =>
+  data.liveWhereYouWork === true
+    ? null
+    : resolvePlaceByCode(stringOrNull(data.homeLocationGss), { allowUs: true });
+
+const readConversion = (value: unknown): SalaryConversion | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { usdPerGbp, rateDate, calculatedAmount } = value as Record<string, unknown>;
+  return typeof usdPerGbp === 'number' &&
+    usdPerGbp > 0 &&
+    typeof rateDate === 'string' &&
+    typeof calculatedAmount === 'number'
+    ? { usdPerGbp, rateDate, calculatedAmount }
+    : null;
+};
 
 // a 1a profile has none of the 1b fields: they read as empty
+// a 10a field missing from an older UK document reads as pounds, its salary as paid, and no
+// second job group or conversion (openspec us-accounts-profile): nothing is rewritten
 export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAccountProfile => {
   const work = resolveStoredWorkRegion(data.location, data.locationGss);
-  const home = readHomeRegion(data);
+  const home = readHomePlace(data);
+  const salary = typeof data.salary === 'number' ? data.salary : null;
   return {
     uid,
     displayName: stringOrNull(data.displayName),
-    country: 'uk',
-    salary: typeof data.salary === 'number' ? data.salary : null,
+    country: placeCountryOf(work.gss) ?? 'uk',
+    salary,
+    payCurrency: isConsumerCurrency(data.payCurrency) ? data.payCurrency : 'GBP',
+    paidSalary: typeof data.paidSalary === 'number' ? data.paidSalary : salary,
+    salaryConversion: readConversion(data.salaryConversion),
     jobTitle: stringOrNull(data.jobTitle),
     socCode: stringOrNull(data.socCode),
     matchedRole: readMatchedRole(data),
+    homeSocCode: stringOrNull(data.homeSocCode),
+    homeMatchedRole: stringOrNull(data.homeMatchedRole),
     location: work.name,
     locationGss: work.gss,
     homeLocation: home?.name ?? null,
@@ -417,12 +462,17 @@ export const createConsumerAccount = async (
 };
 
 const UK_JOB_GROUPS_COLLECTION = 'uk_job_groups';
-// never `matchedRole`: the server sets it from `uk_job_groups`
+const USA_JOB_GROUPS_COLLECTION = 'usa_job_groups';
+// never `matchedRole`, `homeMatchedRole` or `country`: the server sets them
 const PROFILE_FIELDS = new Set([
   'displayName',
   'salary',
   'jobTitle',
   'socCode',
+  // openspec us-accounts-profile
+  'homeSocCode',
+  'payCurrency',
+  'paidSalary',
   'location',
   // openspec money-and-place
   'workRegionGss',
@@ -443,17 +493,25 @@ const PROFILE_FIELDS = new Set([
  * group. The one place a matched role is looked up: the profile and the confirmed career profile
  * (openspec cv-confirm-form) both use it, and neither trusts a group name the page sends.
  */
-export const resolveUkJobGroup = async (
+export const resolveJobGroup = async (
+  country: ConsumerCountry,
   socCode: unknown,
   { db = useAdminFirestore() }: { db?: Firestore } = {}
 ): Promise<string | null> => {
-  if (!isValidSocCode(socCode)) {
+  if (!isValidSocCode(socCode, country)) {
     return null;
   }
-  const group = await db.collection(UK_JOB_GROUPS_COLLECTION).doc(socCode).get();
+  const collection = country === 'usa' ? USA_JOB_GROUPS_COLLECTION : UK_JOB_GROUPS_COLLECTION;
+  const group = await db.collection(collection).doc(socCode).get();
   const groupName = group.exists ? group.data()?.group_name : undefined;
   return typeof groupName === 'string' && groupName.trim() ? groupName.trim() : null;
 };
+
+/** A UK SOC unit group's title (see resolveJobGroup). */
+export const resolveUkJobGroup = (
+  socCode: unknown,
+  options: { db?: Firestore } = {}
+): Promise<string | null> => resolveJobGroup('uk', socCode, options);
 
 const invalid = (statusMessage: string, reason?: string): Error =>
   createError({ statusCode: 400, statusMessage, ...(reason ? { data: { reason } } : {}) });
@@ -466,15 +524,17 @@ const invalid = (statusMessage: string, reason?: string): Error =>
 const resolveProfileUpdate = async (
   body: unknown,
   existing: ConsumerAccountProfile,
+  stored: Partial<StoredAccount>,
   db: Firestore,
   at: string
 ): Promise<Partial<StoredAccount>> => {
+  const allowUs = usAccountsActive(useRuntimeConfig().public);
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     throw invalid('Nothing to update.');
   }
   const input = body as Record<string, unknown>;
   const keys = Object.keys(input);
-  // country stays 'uk' at launch (Platform decision 7), so it isn't accepted either
+  // the country is derived from "Where you work", so it isn't accepted either
   if (keys.length === 0 || keys.some((key) => !PROFILE_FIELDS.has(key))) {
     throw invalid('Nothing to update.');
   }
@@ -500,25 +560,10 @@ const resolveProfileUpdate = async (
     }
     changes.jobTitle = jobTitle;
   }
-  if ('socCode' in input) {
-    if (input.socCode === null) {
-      // clears the match only: the typed title stays unless it's cleared too
-      changes.socCode = null;
-      changes.matchedRole = null;
-    } else {
-      const matchedRole = isValidSocCode(input.socCode)
-        ? await resolveUkJobGroup(input.socCode, { db })
-        : null;
-      if (!isValidSocCode(input.socCode) || !matchedRole) {
-        throw invalid('Choose a matched role.', 'invalid-soc-code');
-      }
-      changes.socCode = input.socCode;
-      changes.matchedRole = matchedRole;
-    }
-  }
-  // "Where you work" is one of the 12 regions, by code or (the older `location` key) by name or
-  // code; a town, county or postcode is refused (openspec money-and-place)
-  const workRegion = (key: 'location' | 'workRegionGss'): GbRegion | null | undefined => {
+  // "Where you work" is one of the 12 regions, or with US accounts on one of the 50 states and
+  // DC, by code or (the older `location` key) by name or code; a town, county, postcode or US
+  // territory is refused (openspec money-and-place, us-accounts-profile)
+  const workPlace = (key: 'location' | 'workRegionGss'): ConsumerPlace | null | undefined => {
     if (!(key in input)) {
       return undefined;
     }
@@ -526,17 +571,16 @@ const resolveProfileUpdate = async (
     if (value === null) {
       return null;
     }
-    const region =
-      typeof value === 'string'
-        ? (ukRegionByGss(value) ?? (key === 'location' ? ukRegionByName(value) : null))
-        : null;
-    if (!region) {
+    const place =
+      resolvePlaceByCode(value, { allowUs }) ??
+      (key === 'location' ? placeByName(value, allowUs) : null);
+    if (!place) {
       throw invalid('Choose where you work.', 'invalid-location');
     }
-    return region;
+    return place;
   };
-  const byName = workRegion('location');
-  const byCode = workRegion('workRegionGss');
+  const byName = workPlace('location');
+  const byCode = workPlace('workRegionGss');
   if (byName !== undefined && byCode !== undefined && byName?.gss !== byCode?.gss) {
     throw invalid('Choose where you work.', 'invalid-location');
   }
@@ -550,7 +594,7 @@ const resolveProfileUpdate = async (
   }
   if ('homeRegionGss' in input) {
     const home =
-      input.homeRegionGss === null ? null : ukRegionByGss(stringOrNull(input.homeRegionGss));
+      input.homeRegionGss === null ? null : resolvePlaceByCode(input.homeRegionGss, { allowUs });
     if (input.homeRegionGss !== null && !home) {
       throw invalid('Choose where you live.', 'invalid-home-location');
     }
@@ -569,6 +613,67 @@ const resolveProfileUpdate = async (
       changes.homeLocation = null;
       changes.homeLocationGss = null;
     }
+  }
+
+  // the country is where they work, and the home country where they live (where they work when
+  // that's unset): both decide which job groups and currency apply (openspec us-accounts-profile)
+  const placed = {
+    country: placeCountryOf(
+      'locationGss' in changes ? changes.locationGss : existing.locationGss
+    ) as ConsumerCountry | null,
+    locationGss: 'locationGss' in changes ? (changes.locationGss ?? null) : existing.locationGss,
+    homeLocationGss:
+      'homeLocationGss' in changes ? (changes.homeLocationGss ?? null) : existing.homeLocationGss,
+    liveWhereYouWork: changes.liveWhereYouWork ?? existing.liveWhereYouWork
+  };
+  const workCountry: ConsumerCountry = placed.country ?? 'uk';
+  const homeCountry = homeCountryOf({ ...placed, country: workCountry });
+  if (workCountry !== existing.country) {
+    changes.country = workCountry;
+  }
+
+  if ('socCode' in input) {
+    if (input.socCode === null) {
+      // clears the match only: the typed title stays unless it's cleared too
+      changes.socCode = null;
+      changes.matchedRole = null;
+    } else {
+      // a code from the other country's groups is refused, not looked up there
+      const matchedRole = await resolveJobGroup(workCountry, input.socCode, { db });
+      if (!matchedRole) {
+        throw invalid('Choose a matched role.', 'invalid-soc-code');
+      }
+      changes.socCode = input.socCode as string;
+      changes.matchedRole = matchedRole;
+    }
+  } else if (existing.socCode !== null && !isValidSocCode(existing.socCode, workCountry)) {
+    // moving to another country: the old country's match no longer applies (the title stays)
+    changes.socCode = null;
+    changes.matchedRole = null;
+  }
+
+  // the same job in the home country's groups, kept only while home and work are in different
+  // countries, so pay can be compared in both
+  if (homeCountry === workCountry) {
+    if (existing.homeSocCode !== null || existing.homeMatchedRole !== null) {
+      changes.homeSocCode = null;
+      changes.homeMatchedRole = null;
+    }
+  } else if ('homeSocCode' in input) {
+    if (input.homeSocCode === null) {
+      changes.homeSocCode = null;
+      changes.homeMatchedRole = null;
+    } else {
+      const homeMatchedRole = await resolveJobGroup(homeCountry, input.homeSocCode, { db });
+      if (!homeMatchedRole) {
+        throw invalid('Choose a matched role.', 'invalid-home-soc-code');
+      }
+      changes.homeSocCode = input.homeSocCode as string;
+      changes.homeMatchedRole = homeMatchedRole;
+    }
+  } else if (existing.homeSocCode !== null && !isValidSocCode(existing.homeSocCode, homeCountry)) {
+    changes.homeSocCode = null;
+    changes.homeMatchedRole = null;
   }
   if ('studentLoan' in input) {
     const plan = normalizeStudentLoan(input.studentLoan);
@@ -624,7 +729,175 @@ const resolveProfileUpdate = async (
     }
     changes.reportStyle = input.reportStyle;
   }
+  await resolvePayUpdate(input, existing, stored, changes, {
+    allowUs,
+    workCountry,
+    homeCountry,
+    placed
+  });
   return changes;
+};
+
+// a change to any of these may change what's paid, in which currency, or the home currency
+const PAY_KEYS = [
+  'salary',
+  'paidSalary',
+  'payCurrency',
+  'homeRegionGss',
+  'liveWhereYouWork',
+  'location',
+  'workRegionGss'
+];
+
+/**
+ * The pay fields of an update (openspec us-accounts-profile): `paidSalary` in `payCurrency` as
+ * paid, and `salary` in the home currency as the user confirmed it. Paid in the home currency,
+ * the two are the same (an older page sends `salary` alone, as before). Paid in another currency,
+ * the server converts at today's ECB-derived rate as a starting value only, and a change that
+ * could move the figure must carry the user's own `salary`, or nothing is saved: a converted,
+ * pre-filled or advertised figure is never saved as what they earn.
+ */
+const resolvePayUpdate = async (
+  input: Record<string, unknown>,
+  existing: ConsumerAccountProfile,
+  stored: Partial<StoredAccount>,
+  changes: Partial<StoredAccount>,
+  {
+    allowUs,
+    workCountry,
+    homeCountry,
+    placed
+  }: {
+    allowUs: boolean;
+    workCountry: ConsumerCountry;
+    homeCountry: ConsumerCountry;
+    placed: { homeLocationGss: string | null; liveWhereYouWork: boolean };
+  }
+): Promise<void> => {
+  if ('payCurrency' in input) {
+    // pounds only while US accounts are off
+    if (!isConsumerCurrency(input.payCurrency) || (!allowUs && input.payCurrency !== 'GBP')) {
+      throw invalid("Choose the currency you're paid in.", 'invalid-pay-currency');
+    }
+  }
+  let paidInput: number | null | undefined;
+  if ('paidSalary' in input) {
+    paidInput = input.paidSalary === null ? null : normalizeConsumerSalary(input.paidSalary);
+    if (input.paidSalary !== null && paidInput === null) {
+      throw invalid('Enter a valid annual salary.');
+    }
+  }
+  if (!PAY_KEYS.some((key) => key in input)) {
+    return;
+  }
+  const storedCurrency = isConsumerCurrency(stored.payCurrency) ? stored.payCurrency : null;
+  const payCurrency: ConsumerCurrency =
+    (input.payCurrency as ConsumerCurrency | undefined) ??
+    storedCurrency ??
+    defaultCurrencyForCountry(workCountry);
+  const homeCurrency = defaultCurrencyForCountry(homeCountry);
+  const salaryInput = 'salary' in input ? (changes.salary ?? null) : undefined;
+
+  let paid: number | null;
+  let salary: number | null;
+  let conversion: SalaryConversion | null;
+  if (payCurrency === homeCurrency) {
+    if (paidInput !== undefined && salaryInput !== undefined && paidInput !== salaryInput) {
+      throw invalid('Enter a valid annual salary.');
+    }
+    paid = paidInput !== undefined ? paidInput : (salaryInput ?? existing.paidSalary);
+    if (paidInput === undefined && salaryInput === null) {
+      paid = null;
+    }
+    salary = paid;
+    conversion = null;
+  } else {
+    paid = paidInput !== undefined ? paidInput : existing.paidSalary;
+    const payMoved =
+      paid !== existing.paidSalary ||
+      payCurrency !== existing.payCurrency ||
+      homeCurrency !== defaultCurrencyForCountry(homeCountryOf(existing));
+    const homeMoved =
+      ('homeRegionGss' in input && placed.homeLocationGss !== existing.homeLocationGss) ||
+      ('liveWhereYouWork' in input && placed.liveWhereYouWork !== existing.liveWhereYouWork);
+    if (paid === null) {
+      if (salaryInput !== undefined && salaryInput !== null) {
+        throw invalid('Enter a valid annual salary.');
+      }
+      salary = null;
+      conversion = null;
+    } else if (payMoved || homeMoved || salaryInput !== undefined) {
+      if (salaryInput === undefined) {
+        throw invalid(`Confirm your gross pay in ${homeCurrency}.`, 'salary-confirmation-required');
+      }
+      if (salaryInput === null) {
+        throw invalid('Enter a valid annual salary.');
+      }
+      const rate = await getLatestExchangeRate();
+      conversion = {
+        usdPerGbp: rate.usdPerGbp,
+        rateDate: rate.date,
+        calculatedAmount: Math.round(
+          convertCurrency(paid, payCurrency, homeCurrency, rate.usdPerGbp)
+        )
+      };
+      salary = salaryInput;
+    } else {
+      salary = existing.salary;
+      conversion = existing.salaryConversion;
+    }
+  }
+
+  if (salaryInput !== undefined || salary !== existing.salary) {
+    changes.salary = salary;
+  }
+  // an account that has only ever been pounds keeps none of these: a read gives the same values
+  if (storedCurrency === null && payCurrency === 'GBP' && conversion === null) {
+    return;
+  }
+  changes.payCurrency = payCurrency;
+  changes.paidSalary = paid;
+  changes.salaryConversion = conversion;
+};
+
+/** A place by its display name: a UK region, or (with US accounts on) a state. */
+const placeByName = (value: unknown, allowUs: boolean): ConsumerPlace | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const region = ukRegionByName(value);
+  if (region) {
+    return { name: region.name, gss: region.gss, country: 'uk' };
+  }
+  const state = allowUs ? usStateByName(value) : null;
+  return state ? { name: state.name, gss: state.code, country: 'usa' } : null;
+};
+
+/**
+ * A history entry's currency fields: none for pounds paid and shown in pounds (as every entry was
+ * before 10a), otherwise the currency, and when converted the confirmed home figure and the rate.
+ */
+export const historyCurrencyFields = (
+  profile: ConsumerAccountProfile
+): {
+  currency?: ConsumerCurrency;
+  homeAmount?: number;
+  homeCurrency?: ConsumerCurrency;
+  fxUsdPerGbp?: number;
+  fxRateDate?: string;
+} => {
+  const homeCurrency = defaultCurrencyForCountry(homeCountryOf(profile));
+  const conversion = profile.salaryConversion;
+  if (profile.payCurrency !== homeCurrency && conversion && profile.salary !== null) {
+    return {
+      currency: profile.payCurrency,
+      homeAmount: profile.salary,
+      homeCurrency,
+      fxUsdPerGbp: conversion.usdPerGbp,
+      fxRateDate: conversion.rateDate
+    };
+  }
+  return profile.payCurrency === 'GBP' ? {} : { currency: profile.payCurrency };
 };
 
 /**
@@ -644,7 +917,7 @@ export const updateConsumerProfile = async (
   const stored = snapshot.data() as StoredAccount;
   const updatedAt = new Date(now).toISOString();
   const existing = toProfile(uid, stored);
-  const changes = await resolveProfileUpdate(body, existing, db, updatedAt);
+  const changes = await resolveProfileUpdate(body, existing, stored, db, updatedAt);
   // an older account's town is saved as its region with the next change (openspec money-and-place)
   if (
     !('location' in changes) &&
@@ -653,32 +926,41 @@ export const updateConsumerProfile = async (
     changes.location = existing.location;
     changes.locationGss = existing.locationGss;
   }
-  const salary = changes.salary;
-  if (typeof salary !== 'number') {
+  const next = toProfile(uid, { ...stored, ...changes });
+  if (typeof changes.salary !== 'number' && typeof changes.paidSalary !== 'number') {
     // no salary, or a cleared one: past entries stay, nothing is added
     await ref.update({ ...changes, updatedAt });
     return toProfile(uid, { ...stored, ...changes, updatedAt });
   }
   // a salary saved at onboarding or changed in settings becomes a dated history entry
-  // (openspec dashboard-history), in the same transaction as the profile write
+  // (openspec dashboard-history), in the same transaction as the profile write. The entry is
+  // what's paid, in its currency (openspec us-accounts-profile)
   const saved = await db.runTransaction(async (transaction) => {
     const state = await readSalaryState(transaction, ref);
     if (!state.exists) {
       throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
     }
-    const current = storedSalaryOf(state.account);
+    const current = toProfile(uid, state.account as Partial<StoredAccount>);
+    const paidNow = current.paidSalary ?? storedSalaryOf(state.account);
+    const changed = next.paidSalary !== paidNow || next.payCurrency !== current.payCurrency;
+    const entry =
+      changed && next.paidSalary !== null
+        ? {
+            amount: next.paidSalary,
+            source: paidNow === null ? ('onboarding' as const) : ('settings' as const),
+            ...historyCurrencyFields(next)
+          }
+        : undefined;
     const { accountFields } = writeSalaryEntries(transaction, ref, state, {
       at: updatedAt,
       now: new Date(now),
-      ...(salary === current
-        ? {}
-        : { entry: { amount: salary, source: current === null ? 'onboarding' : 'settings' } })
+      ...(entry ? { entry } : {})
     });
     const write = {
       ...changes,
       updatedAt,
       ...accountFields,
-      ...(salary === current ? {} : { salaryNudgeDismissed: null })
+      ...(entry ? { salaryNudgeDismissed: null } : {})
     };
     transaction.update(ref, write);
     return { ...(state.account as Partial<StoredAccount>), ...changes, updatedAt };
