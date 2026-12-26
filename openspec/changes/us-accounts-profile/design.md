@@ -1,4 +1,4 @@
-<!-- cspell:ignore mockups testid testids unscored amiunderpaid XUDLUSS iadb boeapps CSVF VPD VFD Datefrom Dateto SeriesCodes UsingCodes optgroup ccpa cpra uncomputable workRegionGss homeRegionGss payCurrency paidSalary homeSocCode homeMatchedRole salaryConversion usdPerGbp payBarLayout AmIChartBenchmarkBar mockup eurofxref csvdata upserting unclamped -->
+<!-- cspell:ignore mockups testid testids unscored amiunderpaid XUDLUSS iadb boeapps CSVF VPD VFD Datefrom Dateto SeriesCodes UsingCodes optgroup ccpa cpra uncomputable workRegionGss homeRegionGss payCurrency paidSalary homeSocCode homeMatchedRole salaryConversion usdPerGbp payBarLayout AmIChartBenchmarkBar mockup eurofxref csvdata upserting unclamped LSEG BFIX upserts -->
 
 # Technical Design: US Accounts Profile, Cross-Currency Pay Check & Dashboard (Phase 10a)
 
