@@ -438,6 +438,18 @@ describe('useConsumerAccount', () => {
         't:account.reports.errors.invalid-style'
       ],
       [
+        { statusCode: 400, data: { data: { reason: 'invalid-home-soc-code' } } },
+        't:account.profile.errors.matched-role'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-pay-currency' } } },
+        't:account.profile.errors.pay-currency'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'salary-confirmation-required' } } },
+        't:account.profile.errors.confirm-home-salary'
+      ],
+      [
         { statusCode: 400, data: { data: { reason: 'other' } } },
         't:account.consumer.errors.invalid'
       ],

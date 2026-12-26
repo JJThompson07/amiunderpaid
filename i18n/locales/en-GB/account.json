@@ -470,7 +470,9 @@
       "salary": "Enter your annual salary, up to £10,000,000.",
       "matched-role": "[JOSH_WORDING: Choose the role group closest to your job.]",
       "home-location": "[JOSH_WORDING: Choose the region where you live, or tick \"I live where I work\".]",
-      "home-salary": "[JOSH_WORDING: Enter your gross pay in {currency}.]"
+      "home-salary": "[JOSH_WORDING: Enter your gross pay in {currency}.]",
+      "pay-currency": "[JOSH_WORDING: Choose the currency you're paid in.]",
+      "confirm-home-salary": "[JOSH_WORDING: Confirm your gross pay where you live.]"
     },
     "same-place": {
       "label": "I live where I work"
