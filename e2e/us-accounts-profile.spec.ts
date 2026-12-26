@@ -720,6 +720,22 @@ test("Jordan's history on the US site has US-style dates", async ({ page }) => {
   await expect(page.getByTestId('progress-history-item').first()).toContainText('Dec 24, 2026');
 });
 
+test('moving home to the UK in settings keeps a saved dollar salary in dollars and asks for pounds', async ({
+  page
+}) => {
+  await mockAll(page, { existing: JORDAN });
+  await signIn(page, US, '/account/settings');
+  const form = page.getByTestId('profile-form');
+  await expect(form.getByTestId('profile-pay-currency')).toHaveValue('USD');
+  // a saved salary isn't an assumption any more
+  await expect(form.getByTestId('profile-pay-assumed')).toHaveCount(0);
+  await form.getByTestId('profile-same-place').uncheck();
+  await form.getByTestId('profile-home-location').selectOption('E12000002');
+  // still dollars, so the pounds gross is theirs to confirm
+  await expect(form.getByTestId('profile-pay-currency')).toHaveValue('USD');
+  await expect(form.getByTestId('profile-conversion')).toBeVisible();
+});
+
 test('living in the US, settings hides the UK take-home section until US take-home', async ({
   page
 }) => {

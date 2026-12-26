@@ -638,7 +638,9 @@ const savedPay = saved?.locationGss ? saved : null;
 const payCurrency = ref<ConsumerCurrency>(
   savedPay?.payCurrency ?? defaultCurrencyForCountry(homeCountry.value)
 );
-const payTouched = ref(!!savedPay && savedPay.payCurrency !== homeCurrencyOf(savedPay));
+// a saved salary is in its currency: that's kept through a move, so the move asks for the gross
+// in the new place rather than relabelling it (only an unsaved one follows where they live)
+const payTouched = ref(!!savedPay && (savedPay.paidSalary ?? savedPay.salary) !== null);
 const onPayCurrency = (value: string): void => {
   if (isConsumerCurrency(value)) {
     payCurrency.value = value;
