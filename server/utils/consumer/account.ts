@@ -64,6 +64,8 @@ export const CONSUMER_IP_LIMITS = {
   payRead: 60,
   // "How far your pay goes" (openspec money-and-place): official figures for the saved profile
   moneyAndPlaceRead: 60,
+  // "Where your job goes furthest" (openspec regions-ranking): the same, across the GB regions
+  regionsRankingRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
   // page, again for "Try another figure"
   jobComparisons: 60,

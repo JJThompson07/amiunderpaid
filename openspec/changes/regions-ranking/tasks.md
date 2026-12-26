@@ -35,15 +35,15 @@
 
 ## 2. Server Endpoint, Assembly & Tests (`CODE_STANDARDS.md` §7, §9.3–§9.4, §9.9)
 
-- [ ] 2.1 Add `regionsRankingRead: 60` to `CONSUMER_IP_LIMITS` in `server/utils/consumer/account.ts`.
-- [ ] 2.2 Create `server/utils/consumer/regionsRanking.ts` exporting `getConsumerRegionsRanking(account)`:
+- [x] 2.1 Add `regionsRankingRead: 60` to `CONSUMER_IP_LIMITS` in `server/utils/consumer/account.ts`.
+- [x] 2.2 Create `server/utils/consumer/regionsRanking.ts` exporting `getConsumerRegionsRanking(account)`:
   - Checks `account.country === 'uk'`, `salary > 0`, `placeContextOf(account)`, and `account.socCode` before reading baselines/rents (never calling `typicalPayFor`, never calling Reed or live job boards).
   - Reads `Object.values(GB_REGIONS)` in parallel using `getRegionalOccupationPay(account.socCode, region.gss)` (`server/utils/engine/baselines.ts`) and `getGeoEconomics(region.name)` (`server/utils/economics.ts`), plus `getGeoEconomics(place.living.name)` when `place.living.gss === NORTHERN_IRELAND_GSS`.
   - Passes `{ regionalBasis, microRegional }` strictly (when `regionalBasis === 'national'` or `!microRegional?.p50`, passes `typicalPay: null` — never `microNational`), delegates to `computeRegionsRanking`, and lets unexpected Firestore/baseline errors throw so `defineConsumerHandler` answers with opaque `503`.
-- [ ] 2.3 Create `server/api/account/regions-ranking.get.ts` using `defineConsumerHandler`:
+- [x] 2.3 Create `server/api/account/regions-ranking.get.ts` using `defineConsumerHandler`:
   - Calls `requireConsumerAccountsEnabled()`, `await limitConsumerByIp(event, 'regionsRankingRead')`, `const { uid } = await requireConsumer(event)`, `await getConsumerAccount(uid)` (`404` if missing).
   - Sets `Cache-Control: private, no-store`, reads zero query parameters, and returns `getConsumerRegionsRanking(account)` (no `requireSiteRequest` per `CODE_STANDARDS.md` §9.9 exception matching `GET /api/account/pay` and `GET /api/account/money-and-place`, documented in handler comments).
-- [ ] 2.4 Create `server/utils/consumer/tests/regionsRanking.spec.ts` (using snapshot-cloning `fakeDb` matching `server/utils/consumer/tests/credits.spec.ts` when testing account store integration, plus mocked `getRegionalOccupationPay` / `getGeoEconomics` asserting zero `typicalPayFor` / live calls, no UK-wide fill on `national`, NI rent read when living in NI, and preconditions) and `server/api/account/tests/regionsRanking.spec.ts` (testing switch-off `404`, rate limit `429`, auth `401`, missing account `404`, `Cache-Control: private, no-store`, zero query params read, and opaque `503` naming nothing internal). Update `server/middleware/tests/consumer-account-gate.spec.ts` to include `'/account/regions'`. Verify `>= 80%` per-file coverage via `pnpm vitest run server/utils/consumer/tests/regionsRanking.spec.ts server/api/account/tests/regionsRanking.spec.ts server/middleware/tests/consumer-account-gate.spec.ts`.
+- [x] 2.4 Create `server/utils/consumer/tests/regionsRanking.spec.ts` (using snapshot-cloning `fakeDb` matching `server/utils/consumer/tests/credits.spec.ts` when testing account store integration, plus mocked `getRegionalOccupationPay` / `getGeoEconomics` asserting zero `typicalPayFor` / live calls, no UK-wide fill on `national`, NI rent read when living in NI, and preconditions) and `server/api/account/tests/regionsRanking.spec.ts` (testing switch-off `404`, rate limit `429`, auth `401`, missing account `404`, `Cache-Control: private, no-store`, zero query params read, and opaque `503` naming nothing internal). Update `server/middleware/tests/consumer-account-gate.spec.ts` to include `'/account/regions'`. Verify `>= 80%` per-file coverage via `pnpm vitest run server/utils/consumer/tests/regionsRanking.spec.ts server/api/account/tests/regionsRanking.spec.ts server/middleware/tests/consumer-account-gate.spec.ts`.
 
 ## 3. Internationalisation (`CODE_STANDARDS.md` §6)
 
