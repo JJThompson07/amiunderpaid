@@ -76,7 +76,7 @@
 // what typical pay for the saved job leaves after rent, for the signed-in user only. Nothing
 // personal goes in the title or any analytics event. Figures arrive exact and are rounded here.
 import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
-import { formatPounds } from '~/helpers/utility';
+import { formatCurrency } from '~/helpers/utility';
 import { regionsSummaryText } from '~/helpers/regionsRankingView';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
@@ -141,7 +141,8 @@ const subtitle = computed(() => {
   if (!value) {
     return '';
   }
-  const salary = formatPounds(value.salary);
+  // the confirmed gross where they live: pounds, as only UK homes get these figures until 10b
+  const salary = formatCurrency(value.salary, 'GBP');
   const { work, living } = value.place;
   return value.place.placeMode === 'both'
     ? t('account.living.subtitle.both', { salary, work: work.name, home: living.name })

@@ -286,7 +286,7 @@ import {
   formatShare,
   formatYearMonth
 } from '~/helpers/moneyAndPlaceView';
-import { buildConsumerJobsRoute, formatPounds } from '~/helpers/utility';
+import { buildConsumerJobsRoute, formatCurrency } from '~/helpers/utility';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
@@ -345,7 +345,8 @@ const subtitle = computed(() => {
   if (!value) {
     return '';
   }
-  const salary = formatPounds(value.salary);
+  // the confirmed gross where they live: pounds, as only UK homes get these figures until 10b
+  const salary = formatCurrency(value.salary, 'GBP');
   const { work, living } = value.place;
   return value.place.placeMode === 'both'
     ? t('account.living.subtitle.both', { salary, work: work.name, home: living.name })
