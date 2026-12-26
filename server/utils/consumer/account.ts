@@ -730,11 +730,7 @@ const resolveProfileUpdate = async (
     }
     changes.reportStyle = input.reportStyle;
   }
-  await resolvePayUpdate(input, existing, stored, changes, {
-    allowUs,
-    homeCountry,
-    placed
-  });
+  await resolvePayUpdate(input, existing, stored, changes, { allowUs, homeCountry });
   return changes;
 };
 
@@ -762,15 +758,7 @@ const resolvePayUpdate = async (
   existing: ConsumerAccountProfile,
   stored: Partial<StoredAccount>,
   changes: Partial<StoredAccount>,
-  {
-    allowUs,
-    homeCountry,
-    placed
-  }: {
-    allowUs: boolean;
-    homeCountry: ConsumerCountry;
-    placed: { homeLocationGss: string | null; liveWhereYouWork: boolean };
-  }
+  { allowUs, homeCountry }: { allowUs: boolean; homeCountry: ConsumerCountry }
 ): Promise<void> => {
   if ('payCurrency' in input) {
     // pounds only while US accounts are off
@@ -832,9 +820,6 @@ const resolvePayUpdate = async (
       paid !== existing.paidSalary ||
       payCurrency !== existing.payCurrency ||
       homeCurrency !== defaultCurrencyForCountry(homeCountryOf(existing));
-    const homeMoved =
-      ('homeRegionGss' in input && placed.homeLocationGss !== existing.homeLocationGss) ||
-      ('liveWhereYouWork' in input && placed.liveWhereYouWork !== existing.liveWhereYouWork);
     if (paid === null) {
       if (salaryInput !== undefined && salaryInput !== null) {
         throw invalid('Enter a valid annual salary.');
@@ -842,8 +827,9 @@ const resolvePayUpdate = async (
       salary = null;
       conversion = null;
     } else if (
+      // a move only matters when it changes the home currency (payMoved): within one country the
+      // confirmed gross and its rate stand
       payMoved ||
-      homeMoved ||
       // the form resends the gross with every save: only a new figure is a new confirmation, so
       // an unrelated edit keeps the saved rate (and needs no rate today)
       (salaryInput !== undefined && salaryInput !== existing.salary) ||

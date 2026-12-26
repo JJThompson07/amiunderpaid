@@ -1800,11 +1800,23 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     expect(mockLatestRate).not.toHaveBeenCalled();
   });
 
+  it('keeps the confirmed gross and its rate through a move within the same country', async () => {
+    const fake = setup();
+    await save(fake, SAM);
+    mockLatestRate.mockClear();
+    const profile = await save(fake, { homeRegionGss: 'E12000007' });
+    expect(profile).toMatchObject({
+      homeLocationGss: 'E12000007',
+      salary: 75000,
+      salaryConversion: { usdPerGbp: 1.27, rateDate: '2026-12-24', calculatedAmount: 74803 }
+    });
+    expect(mockLatestRate).not.toHaveBeenCalled();
+  });
+
   it('refuses a pay change in another currency without the confirmed gross', async () => {
     const fake = setup();
     await save(fake, SAM);
     await rejects(fake, { paidSalary: 99000 }, 'salary-confirmation-required');
-    await rejects(fake, { homeRegionGss: 'E12000007' }, 'salary-confirmation-required');
     // paid in pounds, the home currency: nothing to confirm, and no conversion
     const profile = await save(fake, { payCurrency: 'GBP', paidSalary: 74000 });
     expect(profile).toMatchObject({ paidSalary: 74000, salary: 74000, salaryConversion: null });
