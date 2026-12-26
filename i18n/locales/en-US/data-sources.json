@@ -74,6 +74,13 @@
       "cadence": "[JOSH_WORDING: when the European Commission publishes a new version]",
       "attribution": "This service uses the ESCO classification of the European Commission.",
       "modified": "[JOSH_WORDING: Am I Underpaid has modified this classification by mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups.]"
+    },
+    "ecb-fx": {
+      "heading": "[JOSH_WORDING: European Central Bank: euro foreign exchange reference rates]",
+      "body": "[JOSH_WORDING: The daily US dollar and pound sterling reference rates against the euro. When you're paid in another currency than the one you live in, we use them to work out what your pay is worth at home.]",
+      "cadence": "[JOSH_WORDING: every working day, at about 16:00 CET]",
+      "attribution": "Source: ECB statistics.",
+      "modified": "[JOSH_WORDING: The US dollar/pound rate is calculated by Am I Underpaid from the ECB's euro reference rates. The rates are for information only: the ECB advises against using them for transactions.]"
     }
   },
   "licence": {

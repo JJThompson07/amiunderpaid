@@ -92,8 +92,8 @@
   - `HeaderLinks.vue` shows consumer links on `en-US` when `consumerAccountsEnabled && usAccountsEnabled`.
   - `NowWhatCta` renders on `/salary/*/usa/**` inside `<ClientOnly>` when `consumerAccountsEnabled && usAccountsEnabled`, passing `workRegionGss` (`usStateByName(matchedLocation || location)?.code`), `socCode`, `matchedRole`, `title`, and `salary`.
   - `useLocationEngine.ts` keeps UK `/salary/.../uk/...` saved-salary hydration working for UK-living users (including Sam) and stays `'off'` for US-living users.
-- [ ] 6.6 Update `app/pages/data-sources.vue` (add `#ecb-fx` card behind `consumerAccountsEnabled && usAccountsEnabled` citing the ECB, saying the US dollar/pound rate is worked out from its euro reference rates and is indicative) and `app/pages/privacy-policy.vue` (gate US privacy / ECB paragraphs behind `consumerAccountsEnabled && usAccountsEnabled`).
-- [ ] 6.7 Verify `app/composables/useAnalyticsConsent.ts` and all updated `/account/**` page titles emit zero salary, currency, place, or exchange-rate fields to analytics or `document.title` (`CODE_STANDARDS.md` §9.8), and run `pnpm lint` (`exit code 0`).
+- [x] 6.6 Update `app/pages/data-sources.vue` (add `#ecb-fx` card behind `consumerAccountsEnabled && usAccountsEnabled` citing the ECB, saying the US dollar/pound rate is worked out from its euro reference rates and is indicative) and `app/pages/privacy-policy.vue` (gate US privacy / ECB paragraphs behind `consumerAccountsEnabled && usAccountsEnabled`).
+- [x] 6.7 Verify `app/composables/useAnalyticsConsent.ts` and all updated `/account/**` page titles emit zero salary, currency, place, or exchange-rate fields to analytics or `document.title` (`CODE_STANDARDS.md` §9.8), and run `pnpm lint` (`exit code 0`).
 
 ## 7. Internationalisation (`CODE_STANDARDS.md` §6)
 

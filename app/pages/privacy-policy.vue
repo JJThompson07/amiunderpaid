@@ -155,6 +155,17 @@
             :class="{ 'mt-2': index > 0 }">
             {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}
           </p>
+          <!-- US accounts (openspec us-accounts-profile): both sites, US state privacy rights, the
+               currency fields, and that the exchange-rate source receives no one's data -->
+          <template v-if="usAccountsOn">
+            <p
+              v-for="paragraph in ['1', '2', '3']"
+              :key="`us-${paragraph}`"
+              class="mt-2"
+              :data-testid="`privacy-consumers-us-${paragraph}`">
+              {{ $t(`privacy-policy.consumers.us.${paragraph}`) }}
+            </p>
+          </template>
         </section>
       </div>
     </div>
@@ -162,6 +173,8 @@
 </template>
 
 <script setup lang="ts">
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
+
 // every processor that receives data (openspec privacy-disclosures, audit C2)
 const ALWAYS = [
   'firebase',
@@ -175,7 +188,9 @@ const ALWAYS = [
 ] as const;
 
 const { locale, t } = useI18n();
-const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+const publicConfig = useRuntimeConfig().public;
+const consumerAccountsEnabled = publicConfig.consumerAccountsEnabled === true;
+const usAccountsOn = usAccountsActive(publicConfig);
 // the AI CV read (cv-ai-reading) exists only behind the consumer switch, and so does its processor
 const PROCESSORS = consumerAccountsEnabled ? [...ALWAYS, 'anthropic' as const] : ALWAYS;
 useSeoMeta({
