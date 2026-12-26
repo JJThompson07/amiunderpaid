@@ -510,7 +510,9 @@ for (const viewport of VIEWPORTS) {
       await expect(onboarding.getByTestId('profile-pay-assumed')).toContainText(
         'because you live in California'
       );
-      await onboarding.getByTestId('profile-salary').locator('input').first().fill('142000');
+      const salaryBox = onboarding.getByTestId('profile-salary').locator('input').first();
+      await expect(salaryBox).toHaveAttribute('placeholder', '$45,000');
+      await salaryBox.fill('142000');
       // paid where they live: nothing to convert
       await expect(onboarding.getByTestId('profile-conversion')).toHaveCount(0);
       await onboarding.getByTestId('profile-save').click();

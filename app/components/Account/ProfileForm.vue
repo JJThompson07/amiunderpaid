@@ -295,7 +295,11 @@
           type="number"
           :step="10"
           :label="$t('account.profile.salary.label')"
-          :placeholder="$t('account.profile.salary.placeholder')"
+          :placeholder="
+            $t('account.profile.salary.placeholder', {
+              amount: formatCurrency(45000, payCurrency)
+            })
+          "
           :prefix="CURRENCY_SYMBOL[payCurrency]"
           :icon="Wallet"
           :params="periodOptions"
@@ -482,6 +486,7 @@ import { CalculatorIcon, LinkIcon, MapPin, Search, Wallet } from 'lucide-vue-nex
 import {
   CONSUMER_CURRENCIES,
   CONSUMER_JOB_TITLE_MAX,
+  CONSUMER_SALARY_MAX,
   type ConsumerCountry,
   type ConsumerCurrency,
   defaultCurrencyForCountry,
@@ -893,7 +898,9 @@ const submit = async (): Promise<void> => {
   // the server's own rule: whole pounds, above 0, at most 10m
   const amount = normalizeConsumerSalary(Number(salary.value));
   if (amount === null) {
-    error.value = t('account.profile.errors.salary');
+    error.value = t('account.profile.errors.salary', {
+      max: formatCurrency(CONSUMER_SALARY_MAX, payCurrency.value)
+    });
     return;
   }
   if (!isPlaceCode(workRegionGss.value)) {
