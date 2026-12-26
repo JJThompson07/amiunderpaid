@@ -4,22 +4,113 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Dashboard layout, feature switch, and US/UK support on `/account`
+### Requirement: 4a dashboard layout, feature switch, and UK-only gating on `/account`
 
-`/account` MUST drop hardcoded `country: 'uk'` page metadata so `domain-routing.global.ts` sets `en-US` on `www.amiunderpaid.com` and `en-GB` on `www.amiunderpaid.co.uk` while keeping `middleware: ['consumer-enabled', 'consumer']` and `AccountPageShell`. For complete US and UK profiles, `/account` renders the same dashboard card order, displays dual matched roles (`socCode` and `homeSocCode`) and paid + home-currency gross in `"Your profile"` when countries differ, and builds `"Check your pay"` with `profile.country`.
+When `consumerAccountsEnabled` is `true` and the signed-in consumer (`country: 'uk'`, or `'usa'` when `usAccountsEnabled` is `true`) has a verified or unverified account with a saved `displayName` and a complete profile (`salary`, `jobTitle`, `socCode`, `matchedRole`, `location`), `/account` MUST render the dashboard inside `AccountPageShell` in strict top-to-bottom order (stacking in the same order below `900px`):
+
+1. **Greeting and `"Here's how we see you"` banner** (`"Hi, {name}"`, Account settings, Sign out): when a career profile (`latestVersion`) exists, shows the `"Here's how we see you"` badge, the matched job group and experience band (band only when no role has a matched job group), and three headline metrics (`CV score`, `Effective years` to 1 decimal place, and `Skills` count). Before a career profile exists, shows a prompt with `"Upload a CV"` (`/account/cv`) and `"Fill it in myself"` (`/account/profile?mode=manual`). While versions are loading, shows a loading indicator rather than flashing the no-career-profile prompt.
+2. **Salary update nudge strip (conditional):** directly beneath the banner, shown ONLY when `evaluateSalaryNudge` returns `due: true` (12+ calendar months since the last salary entry or a different current role in `latestVersion`), allowing the user to type and save a new salary, press `"It hasn't changed"`, or dismiss (`×`). The strip MUST NOT be decided until salary history has loaded and the career profile versions have finished loading or failed, so it never appears, disappears or changes reason as the requests complete; when the versions fail, only the 12-month reason can apply, and when salary history fails, no strip is shown.
+3. **CV score and Your pay** side by side (`min-[900px]:grid-cols-2`).
+4. **How far your pay goes** card (`AccountDashboardMoneyCard`), directly after `"Your pay"`, linking to `/account/living`.
+5. **Quick questions** on its own full-width row, omitted completely when no open quick questions exist or when the latest version is unscored.
+6. **Your profile and Your CVs** side by side (`min-[900px]:grid-cols-5`, 3/5 and 2/5).
+7. **Your next move** (`min-[900px]:grid-cols-3`).
+8. **Your progress card:** a compact card after `"Your next move"` showing `"View your progress"` linking to `/account/progress` and miniature ECharts line charts (`CV score` and `Salary`) side by side (`min-[900px]:grid-cols-2`, stacked below `900px`). Each miniature chart displays its title (`"CV score"` or `"Salary"`), change since the first plotted point beside it, and point labels with their figure and version or `en-GB` date underneath — without y-axis scales, rules-change markers, or notes. Any chart with fewer than `2` points is omitted; if neither has `2` points, a single line explains that progress builds as they update.
+9. **Your reports card:** a compact card after `"Your progress"` loading `GET /api/account/reports` independently, showing the newest report (tool badge, title/score, date, Shared/Private pill, direct link to `/account/reports/[id]`) or an empty prompt, and `"All reports"` linking to `/account/reports`.
+
+When `consumerAccountsEnabled` is `true`, opening `/account` with a verified email MUST also ensure the consumer's `10` one-time welcome credits have been checked/granted (including for pre-5a accounts) so the site header's credits pill reflects the current balance. When `consumerAccountsEnabled` is `false`, `/account`, `/account/living`, `/account/progress`, `/account/credits`, `/account/reports*`, `/r/*`, `GET /api/account/pay`, `GET /api/account/money-and-place`, `GET/POST /api/account/salary-history`, `POST /api/account/salary-nudge/dismiss`, `/api/account/credits*`, `/api/account/reports*`, and `/api/reports/public/*` MUST respond with HTTP 404. The `/account` dashboard body (`AccountPageShell`) MUST NOT render any buy-credits section, Phase 6–8 tool cards (`Define Your Path`, `Climb the Ladder`, `Make Your Case`), full career timeline, or full history list. All visible strings MUST come from i18n (`en-GB` and `en-US`), with unapproved copy marked `[JOSH_WORDING: ...]`.
+
+**US accounts (10a):** `/account` MUST drop hardcoded `country: 'uk'` page metadata so `domain-routing.global.ts` sets `en-US` on `www.amiunderpaid.com` and `en-GB` on `www.amiunderpaid.co.uk` while keeping `middleware: ['consumer-enabled', 'consumer']` and `AccountPageShell`. For complete US and UK profiles, `/account` renders the same dashboard card order, displays dual matched roles (`socCode` and `homeSocCode`) and paid + home-currency gross in `"Your profile"` when countries differ, and builds `"Check your pay"` with `profile.country`.
+
+#### Scenario: Signed-in consumer with a career profile sees the full 4a dashboard
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile and a scored career profile opens `/account`
+- **THEN** `/account` renders the `"Here's how we see you"` banner (with job group, band, CV score, effective years, and skills count), the conditional salary nudge strip if due, CV score and Your pay side by side, `"How far your pay goes"`, Quick questions (if open), compact Your profile and Your CVs side by side, Your next move (`Improve your CV score`, `Check your pay in full`, and `Jobs that match you`), `"Your progress"`, and `"Your reports"`, with the credits pill in the site header and zero buy-credits UI, tool cards, career timeline, or full history list inside `AccountPageShell`
+
+#### Scenario: Pre-5a verified consumer receives welcome credits on dashboard visit
+
+- **WHEN** a verified consumer whose account existed before 5a opens `/account`
+- **THEN** the `10` welcome credits are granted once via `GET /api/account/credits` and the site header pill displays `10` credits linking to `/account/credits`
+
+#### Scenario: Signed-in consumer without a career profile sees upload and manual entry prompts
+
+- **WHEN** a signed-in UK consumer with a complete profile and zero saved career profile versions opens `/account`
+- **THEN** both the banner and the CV score card prompt them with `"Upload a CV"` (`/account/cv`) and `"Fill it in myself"` (`/account/profile?mode=manual`), the Quick questions row is hidden, `"Your profile"` omits the career-profile strip, `"Your next move"` offers `"Get your free CV score"` alongside `"Check your pay in full"` and `"Jobs that match you"`, `"Your progress"` renders after `"Your next move"`, and `"Your reports"` renders after `"Your progress"`
+
+#### Scenario: The nudge waits for both salary history and the career profile
+
+- **WHEN** salary history loads before the career profile versions on `/account`, and the latest salary entry is 2 months old with a different career profile current role
+- **THEN** no nudge strip renders until the versions have loaded, and it then renders once with the new-role wording
+- **AND WHEN** the versions request fails instead
+- **THEN** the strip shows only if the latest salary entry is 12 or more months old, with the yearly wording
+
+#### Scenario: Signed-in consumer with a career profile and due nudge sees the 4b dashboard additions
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile, 3 scored career profile versions, 3 salary entries, and a due salary nudge opens `/account`
+- **THEN** `/account` renders the Banner, the slim `"Is £... still your salary?"` nudge strip directly under it, Score | Pay, `"How far your pay goes"`, Quick questions (if open), Profile | CVs, Your next move, `"Your progress"` with both miniature charts and `"View your progress"` linking to `/account/progress`, and `"Your reports"` linking to `/account/reports`, with zero buy-credits UI, tool cards, career timeline, or history list inside `AccountPageShell`
+
+#### Scenario: Your progress card omits charts with under two points
+
+- **WHEN** a signed-in UK consumer has fewer than 2 scored career profile versions and fewer than 2 salary entries
+- **THEN** the `"Your progress"` card renders no miniature charts, displays `"Your progress builds as you save your career profile and update your salary."`, and keeps `"View your progress"` linking to `/account/progress`
+- **AND WHEN** exactly one chart has 2+ points and the other has fewer than 2 points
+- **THEN** only the chart with 2+ points renders inside `"Your progress"`
+
+#### Scenario: Mobile viewport stacks every dashboard row in exact 4a order
+
+- **WHEN** a signed-in consumer views `/account` at `390px` wide
+- **THEN** every section stacks vertically in exact order: Banner → Salary nudge (when due) → CV score → Your pay → How far your pay goes → Quick questions (when present) → Your profile → Your CVs → Your next move → Your progress → Your reports
+
+#### Scenario: Dashboard shows Your reports card after Your progress with newest report link
+
+- **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with a complete profile and a CV score report opens `/account`
+- **THEN** `/account` renders `"Your reports"` after `"Your progress"` showing the newest report (tool, score/title, date, Shared/Private pill, direct link to `/account/reports/cv_score`) and `"All reports"` linking to `/account/reports`, while loading independently so a reports failure does not break other cards
+
+#### Scenario: Switch off returns 404 for /account/living and GET /api/account/money-and-place
+
+- **WHEN** `consumerAccountsEnabled` is `false`
+- **THEN** `/account/living` and `GET /api/account/money-and-place` return HTTP 404
 
 #### Scenario: US consumer views dashboard on amiunderpaid.com
 
 - **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a complete US consumer (`country: 'usa'`, California, `$142,000`) opens `/account` on `amiunderpaid.com`
 - **THEN** `/account` renders in `en-US`, displays `$142,000`, `"US SOC 15-1252"`, `"Your pay"` in `$`, and `"How far your pay goes"` coming-soon notice
 
-### Requirement: Official-figures Your pay card, US BLS support, dual comparisons, and reusable `AmIChartBenchmarkBar`
+### Requirement: Official-figures Your pay card and authenticated `GET /api/account/pay` endpoint
 
-`GET /api/account/pay` (`requireConsumerAccountsEnabled()`, per-IP rate limit `payRead`, `requireConsumer`, `Cache-Control: private, no-store`, zero Reed/Jooble calls) MUST support both UK (`country: 'UK'`) and US (`country: 'USA'`, via `calculateUSABenchmarkScore` with `includeLive: false` against BLS state figures in `regional_salary_benchmarks`, falling back to national BLS figures when a state lacks a figure):
+The system SHALL provide `GET /api/account/pay` (`requireConsumerAccountsEnabled()`, per-IP rate limiting, Firebase ID-token verification via `requireConsumer`) which reads `salary`, `socCode`, `matchedRole`, `location`, and `locationGss` exclusively from `consumer_accounts/{uid}` (never from URL parameters or query strings). It is a deliberate, accepted exception to `requireSiteRequest` (`CODE_STANDARDS.md` §9.9): it is authenticated and rate-limited, serves official figures only, and a user who changes their saved job group or area to read other figures is an accepted trade-off. When salary and SOC code are present, `GET /api/account/pay` MUST call `computeBenchmark` with `country: 'UK'` and `includeLive: false` (zero live job-board / Reed calls) and return the user's `salary`, `typicalPay` (`p50`), `lowerQuarter` (`p25`), `upperQuarter` (`p75`), `difference` (`salary - typicalPay`), `jobGroupName`, `areaName`, `accountLocation`, `basis`, and `dataYear`.
+
+- When regional occupation pay is available (`basis !== 'national'`), `Your pay` displays the regional figures, the resolved UK region name (e.g. `"Yorkshire and The Humber"`), the difference above or below typical pay, the lower-quarter to upper-quarter range bar with typical pay marked, ONS attribution (`"Official figures (ONS, {year}). Live job adverts are on the full results."`), and `"See your full pay check"` linking via `buildConsumerSalaryRoute`.
+- When `account.location` is absent or has no regional figure (`basis === 'national'`, such as Northern Ireland), `GET /api/account/pay` MUST fall back to national UK occupation baselines (`microNational`), and `Your pay` MUST label the comparison clearly as a national UK figure.
+- When `salary` or `socCode` is missing on the stored account, `GET /api/account/pay` returns `{ status: 'missing_salary' }` or `{ status: 'missing_job_group' }` and the card prompts the user to update `/account/settings#profile`.
+- When official pay baselines are unavailable or the engine fails, `GET /api/account/pay` MUST return an opaque HTTP `503` without caching, and `Your pay` MUST display an error and `"Try again"` button without affecting the rest of the page.
+- Responses MUST carry `Cache-Control: private, no-store` and client state MUST be keyed per `uid` and cleared on sign-out, account deletion, and profile updates so one user's pay figures can never leak to another.
+
+**US accounts (10a):** `GET /api/account/pay` (`requireConsumerAccountsEnabled()`, per-IP rate limit `payRead`, `requireConsumer`, `Cache-Control: private, no-store`, zero Reed/Jooble calls) MUST support both UK (`country: 'UK'`) and US (`country: 'USA'`, via `calculateUSABenchmarkScore` with `includeLive: false` against BLS state figures in `regional_salary_benchmarks`, falling back to national BLS figures when a state lacks a figure):
 
 - When `payCurrency !== workCurrency`, the server converts `paidSalary` to `workCurrency` at today's European Central Bank rate (`getLatestExchangeRate`), naming the European Central Bank rate and date on the card.
 - When work and home are in different countries, `GET /api/account/pay` returns BOTH `work` (in `workCurrency` against work place typical pay) and `home` (in `homeCurrency` against `homeSocCode` in home place; or `homeNeedsJobGroup: true` if unmatched) plus a deterministic `crossCountrySummary` sentence summing up the two.
 - Both bars MUST render through one reusable component `app/components/AmI/Chart/BenchmarkBar.vue` (`<AmIChartBenchmarkBar>`, props-driven, `<script setup lang="ts">`, explicit `defineProps`, Tailwind utilities only, i18n, `role="meter"`, with unit tests in `app/components/AmI/Chart/tests/BenchmarkBar.spec.ts`) backed by pure `payBarLayout` in `shared/utils/consumerPay.ts`. The end marks (`10th` and `90th` percentiles, falling back to `25th`/`75th` only if 10th/90th are unavailable) sit inside the bar (`12%` and `88%`, typical at `50%`); pay below the lower mark sits past `12%` (clamped at `3%`) with `"Below the 10th percentile: {amount}"`, and pay above the upper mark sits past `88%` (clamped at `97%`) with `"Above the 90th percentile: {amount}"`.
+
+#### Scenario: Regional official pay comparison renders with ONS attribution and no live job-board call
+
+- **WHEN** a signed-in UK consumer with `salary: 58000`, `socCode: '2134'`, and `location: 'Leeds'` opens `/account`
+- **THEN** `GET /api/account/pay` authenticates the Bearer token, calls `computeBenchmark` with `includeLive: false`, returns Yorkshire and The Humber regional figures (`typicalPay`, `lowerQuarter`, `upperQuarter`, `difference`, `dataYear`), and the card displays `£58,000`, how far above or below typical pay it sits, the range bar, ONS attribution, and `"See your full pay check"`
+
+#### Scenario: Northern Ireland or missing area falls back to labelled national UK figures
+
+- **WHEN** a signed-in UK consumer's stored location is `"Belfast"` (no ASHE Table 15 regional figure) or `null`
+- **THEN** `GET /api/account/pay` returns `basis: 'national'` with UK national occupation percentiles, and `"Your pay"` labels the comparison as a UK national figure
+
+#### Scenario: Pay endpoint failure shows retry on Your pay without breaking the dashboard
+
+- **WHEN** `GET /api/account/pay` returns HTTP 503
+- **THEN** `"Your pay"` renders an inline error with `"Try again"`, the banner, CV score, profile, saved CVs, and next-move cards remain intact, and clicking `"Try again"` re-fetches `GET /api/account/pay`
+
+#### Scenario: Unauthenticated pay request is rejected and salary never appears in pay API URL
+
+- **WHEN** a caller invokes `GET /api/account/pay` without a valid Firebase Bearer token
+- **THEN** the server responds with HTTP 401 and an opaque error message, and normal dashboard requests to `/api/account/pay` contain no salary or location query parameters
 
 #### Scenario: US consumer sees BLS state figures in dollars on Your pay
 
@@ -36,9 +127,22 @@
 - **WHEN** a consumer working in California (`USD`) is paid `£80,000` (`GBP`)
 - **THEN** `GET /api/account/pay` converts `£80,000` to `USD` at today's European Central Bank rate and the card states the converted figure, European Central Bank source, rate, and date
 
-### Requirement: "How far your pay goes" dashboard card for US-living and cross-border users
+### Requirement: "How far your pay goes" dashboard card and states
 
-When `GET /api/account/money-and-place` returns `{ status: 'coming_soon', place }` (because the user lives in the US), `AccountDashboardMoneyCard` MUST render subtitle `"Where you live: {place.living.name}"`, `"US take-home, rent and house prices are coming soon."`, and omit `"See the full picture"` and `"Jobs for you"`. When the user lives in the UK and works in the US, `AccountDashboardMoneyCard` MUST continue displaying UK 9a figures using their confirmed home-currency gross (`£`) and UK living region, omitting `"Jobs for you"` until 10d.
+`AccountDashboardMoneyCard` on `/account` MUST fetch `GET /api/account/money-and-place` independently (so a `503` shows an inline error and `"Try again"` button without breaking any other card) and render all four states plus the no-home-region fallback:
+
+- **Both places set:** subtitle `"Where you live: {homeRegion}"`, rule-based summary banner, 2×2 figures (`Take-home` `/month`, `Rent share` vs `Guide: 30%`, `House price vs pay` vs `Lenders: about 4.5×`, `Pay vs prices` vs `Real rise` or prompt), and `"See the full picture"` linking to `/account/living`.
+- **`"I live where I work"`:** subtitle `"Where you live and work: {workRegion}"`, using work region for all figures.
+- **No home region (`!liveWhereYouWork && homeLocation === null`):** uses work region and states explicitly that living costs use the work region.
+- **No place yet (`missing_place`):** prompts to add where you work and live (`/account/settings#profile`) with `"Regions only, like 'North West'. Optional."`.
+- **No salary yet (`missing_salary`):** prompts to add your salary (`/account/settings#profile`).
+
+**US accounts (10a):** When `GET /api/account/money-and-place` returns `{ status: 'coming_soon', place }` (because the user lives in the US), `AccountDashboardMoneyCard` MUST render subtitle `"Where you live: {place.living.name}"`, `"US take-home, rent and house prices are coming soon."`, and omit `"See the full picture"` and `"Jobs for you"`. When the user lives in the UK and works in the US, `AccountDashboardMoneyCard` MUST continue displaying UK 9a figures using their confirmed home-currency gross (`£`) and UK living region, omitting `"Jobs for you"` until 10d.
+
+#### Scenario: Dashboard card shows all four states and isolates errors
+
+- **WHEN** `GET /api/account/money-and-place` returns both places set, `"I live where I work"`, `missing_place`, `missing_salary`, or HTTP `503`
+- **THEN** `AccountDashboardMoneyCard` displays the corresponding subtitle/prompt/retry state while all other dashboard cards remain unaffected
 
 #### Scenario: US-living user sees coming soon on MoneyCard while UK-living cross-border user keeps 9a
 
