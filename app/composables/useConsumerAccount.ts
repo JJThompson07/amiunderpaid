@@ -116,6 +116,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearPay } = useConsumerPay();
   // and "How far your pay goes" (openspec money-and-place)
   const { clearMoneyAndPlace } = useMoneyAndPlace();
+  // and "Where your job goes furthest" (openspec regions-ranking), which reads the same fields
+  const { clearRegionsRanking } = useRegionsRanking();
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
   const { clearCredits, loadCredits } = useConsumerCredits();
@@ -215,6 +217,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearConfirmedProfile();
     clearPay();
     clearMoneyAndPlace();
+    clearRegionsRanking();
     clearSalaryHistory();
     clearCredits();
     clearReports();
@@ -260,6 +263,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     if (Object.keys(patch).some((key) => !REPORT_ONLY_FIELDS.has(key))) {
       clearPay();
       clearMoneyAndPlace();
+      clearRegionsRanking();
     }
     // a changed salary adds a history entry on the server: read it again when next needed
     if (patch.salary !== undefined) {
@@ -297,6 +301,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearConfirmedProfile();
     clearPay();
     clearMoneyAndPlace();
+    clearRegionsRanking();
     clearSalaryHistory();
     clearCredits();
     clearReports();

@@ -1657,6 +1657,49 @@
     "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
     "retry": "Try again",
     "jobs": "[JOSH_WORDING: Jobs for you]",
-    "jobs-hint": "[JOSH_WORDING: Adverts for your job where you work, each compared with your pay and rent]"
+    "jobs-hint": "[JOSH_WORDING: Adverts for your job where you work, each compared with your pay and rent]",
+    "regions": "Where your job goes furthest",
+    "regions-hint": "[JOSH_WORDING: Typical pay for your job, take-home and rent in every region of Great Britain]"
+  },
+  "regions": {
+    "meta": {
+      "title": "[JOSH_WORDING: Where your job goes furthest | Am I Underpaid]"
+    },
+    "back": "How far your pay goes",
+    "title": "Where your job goes furthest",
+    "intro": "[JOSH_WORDING: {role} in each region of Great Britain: typical pay, take-home, and what's left after average rent. Ranked by what's left.]",
+    "no-job-group-body": "[JOSH_WORDING: Add a matched job group for your role to see what it pays across Great Britain.]",
+    "no-job-group-link": "[JOSH_WORDING: Add your job group]",
+    "columns": {
+      "rank": "#",
+      "region": "Region",
+      "typical-pay": "Typical pay",
+      "take-home": "Take-home",
+      "avg-rent": "Avg rent",
+      "left-after-rent": "Left after rent",
+      "your-pay-there": "Your pay there",
+      "jobs": "[JOSH_WORDING: Job search]"
+    },
+    "tags": {
+      "live": "You live here",
+      "work": "You work here"
+    },
+    "estimated": "Estimated",
+    "no-figure": "No figure",
+    "dash": "–",
+    "jobs": "Jobs",
+    "jobs-label": "[JOSH_WORDING: Jobs in {region}]",
+    "summary": {
+      "some": "You have {now} a month after rent now. Typical pay for your job leaves more in {count} region, led by {region} ({amount}). | You have {now} a month after rent now. Typical pay for your job leaves more in {count} regions, led by {region} ({amount}).",
+      "none": "[JOSH_WORDING: You have {now} a month after rent now. Typical pay for your job doesn't leave more in any region; the most is {region} ({amount}).]",
+      "no-figures": "[JOSH_WORDING: You have {now} a month after rent now. ONS doesn't publish typical pay for your job in any region of Great Britain.]",
+      "no-current-rent": "[JOSH_WORDING: Typical pay for your job leaves most after rent in {region} ({amount}).]",
+      "no-figures-no-rent": "[JOSH_WORDING: ONS doesn't publish typical pay for your job in any region of Great Britain.]",
+      "ni-note": "[JOSH_WORDING: Northern Ireland isn't in the table: ONS publishes pay by job for Great Britain only.]"
+    },
+    "footer": "Ranked by what typical pay leaves after rent. \"Your pay there\" is what your own take-home would leave after that region's rent, if you could take your job with you. Take-home uses your student loan and pension, and Scottish tax bands in Scotland. \"Estimated\": ONS doesn't publish this job in that region, so it's worked out from the region's pay. \"No figure\": not even an estimate. Northern Ireland isn't listed: ONS's pay by job covers Great Britain only. Each \"Jobs\" link opens a job search there.",
+    "sources": "[JOSH_WORDING: Sources: ONS ASHE (Table 15), ONS Price Index of Private Rents. Averages for the whole region.]",
+    "load-error": "[JOSH_WORDING: We couldn't load the regions for your job.]",
+    "retry": "Try again"
   }
 }

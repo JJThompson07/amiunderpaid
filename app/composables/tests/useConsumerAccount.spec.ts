@@ -60,6 +60,8 @@ const clearPay = vi.fn();
 vi.stubGlobal('useConsumerPay', () => ({ clearPay }));
 const clearMoneyAndPlace = vi.fn();
 vi.stubGlobal('useMoneyAndPlace', () => ({ clearMoneyAndPlace }));
+const clearRegionsRanking = vi.fn();
+vi.stubGlobal('useRegionsRanking', () => ({ clearRegionsRanking }));
 const clearSalaryHistory = vi.fn();
 vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 const clearCredits = vi.fn();
@@ -149,6 +151,7 @@ describe('useConsumerAccount', () => {
     expect(clearConfirmedProfile).toHaveBeenCalled();
     expect(clearPay).toHaveBeenCalled();
     expect(clearMoneyAndPlace).toHaveBeenCalled();
+    expect(clearRegionsRanking).toHaveBeenCalled();
     expect(clearSalaryHistory).toHaveBeenCalled();
     expect(clearCredits).toHaveBeenCalled();
     expect(clearReports).toHaveBeenCalled();
@@ -210,6 +213,7 @@ describe('useConsumerAccount', () => {
       ...authed
     });
     expect(clearMoneyAndPlace).toHaveBeenCalledOnce();
+    expect(clearRegionsRanking).toHaveBeenCalledOnce();
     expect(clearPay).toHaveBeenCalledOnce();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
@@ -218,6 +222,7 @@ describe('useConsumerAccount', () => {
     await useConsumerAccount().updateProfile({ reportStyle: 'light', pdfName: 'Sam Taylor' });
     expect(clearPay).not.toHaveBeenCalled();
     expect(clearMoneyAndPlace).not.toHaveBeenCalled();
+    expect(clearRegionsRanking).not.toHaveBeenCalled();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
@@ -241,6 +246,7 @@ describe('useConsumerAccount', () => {
       expect(clearConfirmedProfile).toHaveBeenCalled();
       expect(clearPay).toHaveBeenCalled();
       expect(clearMoneyAndPlace).toHaveBeenCalled();
+      expect(clearRegionsRanking).toHaveBeenCalled();
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();

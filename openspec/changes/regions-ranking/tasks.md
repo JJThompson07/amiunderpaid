@@ -47,16 +47,16 @@
 
 ## 3. Internationalisation (`CODE_STANDARDS.md` §6)
 
-- [ ] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (reusing `explorer.basis.regional-estimated` and `explorer.basis.regional-parent` from `i18n/locales/*/explorer.json`, keeping `living.html` mockup text unmarked, and marking all new unapproved wording with `[JOSH_WORDING: ...]`). Include keys for:
+- [x] 3.1 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (reusing `explorer.basis.regional-estimated` and `explorer.basis.regional-parent` from `i18n/locales/*/explorer.json`, keeping `living.html` mockup text unmarked, and marking all new unapproved wording with `[JOSH_WORDING: ...]`). Include keys for:
   - `account.living.regions` (`"Where your job goes furthest"`) and `account.living.regions-hint` (`"[JOSH_WORDING: Compare typical pay and rent across Great Britain for your job]"`).
   - `account.regions.*`: `meta.title` (`[JOSH_WORDING: ...]`), `back` (`"How far your pay goes"`), `title` (`"Where your job goes furthest"`), `intro` (`[JOSH_WORDING: ...]`), `no-job-group-body` & `no-job-group-link` (`[JOSH_WORDING: ...]`), `columns.*` (`rank: "#"`, `region: "Region"`, `typical-pay: "Typical pay"`, `take-home: "Take-home"`, `avg-rent: "Avg rent"`, `left-after-rent: "Left after rent"`, `your-pay-there: "Your pay there"`), `tags.live` (`"You live here"`), `tags.work` (`"You work here"`), `estimated` (`"Estimated"`), `no-figure` (`"No figure"`), `dash` (`"–"`), `jobs` (`"Jobs"`), `summary.some` (singular/plural), `summary.none` (`[JOSH_WORDING: ...]`), `summary.no-figures` (`[JOSH_WORDING: ...]`), `summary.no-current-rent` (`[JOSH_WORDING: ...]`), `summary.ni-note` (`[JOSH_WORDING: ...]`), `footer`, `load-error` (`[JOSH_WORDING: ...]`), and `retry` (`"Try again"`).
-- [ ] 3.2 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys between `en-GB` and `en-US`.
+- [x] 3.2 Run `pnpm lint:i18n` and confirm zero missing or mismatched keys between `en-GB` and `en-US`.
 
 ## 4. Client Composable & Cache Invalidation (`CODE_STANDARDS.md` §3, §8)
 
-- [ ] 4.1 Create `app/composables/useRegionsRanking.ts` using `useState('consumer-regions-ranking', () => null)` keyed by `user.value?.uid`, `useCurrentUser()`, `freshIdToken`, `loadRegionsRanking(force?)`, `clearRegionsRanking()`, and `errorMessage` (matching `app/composables/useMoneyAndPlace.ts`).
-- [ ] 4.2 Create `app/composables/tests/useRegionsRanking.spec.ts` (required by `scripts/structure-lint.ts`) covering per-`uid` isolation, cached vs `force` reloads, `clearRegionsRanking`, signed-out `401` guard, and `errorMessage`, at `>= 80%` per-file coverage.
-- [ ] 4.3 Update `app/composables/useConsumerAccount.ts` and `app/composables/useSalaryHistory.ts` so `signOut`, `deleteAccount`, non-report `updateProfile` patches, and salary history writes call `clearRegionsRanking()` alongside `clearMoneyAndPlace()`. Update `app/composables/tests/useConsumerAccount.spec.ts` and `app/composables/tests/useSalaryHistory.spec.ts` to assert `clearRegionsRanking()` is called, maintaining `>= 80%` per-file coverage, and verify with `pnpm vitest run app/composables/tests/`.
+- [x] 4.1 Create `app/composables/useRegionsRanking.ts` using `useState('consumer-regions-ranking', () => null)` keyed by `user.value?.uid`, `useCurrentUser()`, `freshIdToken`, `loadRegionsRanking(force?)`, `clearRegionsRanking()`, and `errorMessage` (matching `app/composables/useMoneyAndPlace.ts`).
+- [x] 4.2 Create `app/composables/tests/useRegionsRanking.spec.ts` (required by `scripts/structure-lint.ts`) covering per-`uid` isolation, cached vs `force` reloads, `clearRegionsRanking`, signed-out `401` guard, and `errorMessage`, at `>= 80%` per-file coverage.
+- [x] 4.3 Update `app/composables/useConsumerAccount.ts` and `app/composables/useSalaryHistory.ts` so `signOut`, `deleteAccount`, non-report `updateProfile` patches, and salary history writes call `clearRegionsRanking()` alongside `clearMoneyAndPlace()`. Update `app/composables/tests/useConsumerAccount.spec.ts` and `app/composables/tests/useSalaryHistory.spec.ts` to assert `clearRegionsRanking()` is called, maintaining `>= 80%` per-file coverage, and verify with `pnpm vitest run app/composables/tests/`.
 
 ## 5. UI Components & Pages (`CODE_STANDARDS.md` §2, §4, §5, §6, §9.8)
 

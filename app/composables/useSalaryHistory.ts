@@ -47,6 +47,8 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
   const profile = useState<ConsumerAccountProfile | null>('consumerProfile', () => null);
   const { clearPay } = useConsumerPay();
   const { clearMoneyAndPlace } = useMoneyAndPlace();
+  // and "Where your job goes furthest" (openspec regions-ranking), which reads the same fields
+  const { clearRegionsRanking } = useRegionsRanking();
   const loading = ref(false);
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
@@ -98,6 +100,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     // (an earlier salary changes only pay vs prices, but it's read again all the same)
     clearPay();
     clearMoneyAndPlace();
+    clearRegionsRanking();
     return data;
   };
 
