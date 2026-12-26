@@ -207,11 +207,16 @@ watch(needsConfirm, (value) => {
     void loadRate();
   }
 });
-watch(suggestedHome, (value) => {
-  if (value !== null && !homeEdited.value) {
-    homeAmount.value = value.toLocaleString('en-GB');
-  }
-});
+// immediate: a rate already loaded this visit fills it in at once, not only on the next change
+watch(
+  suggestedHome,
+  (value) => {
+    if (value !== null && !homeEdited.value) {
+      homeAmount.value = value.toLocaleString('en-GB');
+    }
+  },
+  { immediate: true }
+);
 
 const save = async (): Promise<void> => {
   const salary = typed.value;
