@@ -78,8 +78,8 @@
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 6.1 Update `e2e/support/consumerCv.ts` to compute and mock `GET /api/account/regions-ranking` via `computeRegionsRanking` over fixed GB regional pay + rent fixtures (including estimated rows and a no-figure row, plus a Northern Ireland living/working case), and update `e2e/money-and-place.spec.ts` to include `/account/regions` in the `/account/living` link allowlist.
-- [ ] 6.2 Create `e2e/regions-ranking.spec.ts` running on `chromium` and `firefox` at desktop (`1280×900`) and mobile (`390×844`), with mocked endpoints only, cookie banner **Declined**, and `google-analytics.com`/`googletagmanager.com` aborted (asserting zero GA/GTM requests):
+- [x] 6.1 Update `e2e/support/consumerCv.ts` to compute and mock `GET /api/account/regions-ranking` via `computeRegionsRanking` over fixed GB regional pay + rent fixtures (including estimated rows and a no-figure row, plus a Northern Ireland living/working case), and update `e2e/money-and-place.spec.ts` to include `/account/regions` in the `/account/living` link allowlist.
+- [x] 6.2 Create `e2e/regions-ranking.spec.ts` running on `chromium` and `firefox` at desktop (`1280×900`) and mobile (`390×844`), with mocked endpoints only, cookie banner **Declined**, and `google-analytics.com`/`googletagmanager.com` aborted (asserting zero GA/GTM requests):
   - Navigate from `/account/living` (`living-regions-link`) to `/account/regions`.
   - Verify `11` GB rows in descending `Left after rent` order, exact column headers, and zero Northern Ireland row.
   - Verify an `"Estimated"` row is ranked normally and exposes the explorer basis text, and a `"No figure"` row sits unranked at the bottom (`–` rank, `No figure`, never UK-wide pay) while keeping `Avg rent`, `Your pay there`, and `Jobs` link.
