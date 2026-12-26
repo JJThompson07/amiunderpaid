@@ -5,7 +5,8 @@ import {
   type RegionFigures,
   type RegionsRankingInputs,
   type RegionsRankingProfile,
-  type RegionsRankingReady
+  type RegionsRankingReady,
+  type RegionsRankingRow
 } from '../regionsRanking';
 import { calculateTakeHome } from '../takeHomePay';
 import { NORTHERN_IRELAND_GSS } from '../gbRegions';
@@ -67,7 +68,7 @@ const net = (gross: number, taxRegion: 'rUK' | 'scotland' = 'rUK'): number =>
     pensionMethod: 'salary_sacrifice'
   }).netMonthly;
 
-const row = (result: RegionsRankingReady, gss: string) =>
+const row = (result: RegionsRankingReady, gss: string): RegionsRankingRow =>
   result.rows.find((candidate) => candidate.region.gss === gss)!;
 
 describe('computeRegionsRanking', () => {

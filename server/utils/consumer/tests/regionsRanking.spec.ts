@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConsumerAccountProfile } from '../../../../shared/utils/consumerAccount';
 import { GB_REGIONS, NORTHERN_IRELAND_GSS } from '../../../../shared/utils/gbRegions';
+import type { RegionsRankingReady } from '../../../../shared/utils/regionsRanking';
 import type { MicroBaselines } from '../../engine/types';
 
 const getGeoEconomics = vi.fn();
@@ -67,7 +68,7 @@ beforeEach(() => {
   getGeoEconomics.mockImplementation(async (name: string) => geoFor(name));
 });
 
-const readyFor = async (account: ConsumerAccountProfile = sam) => {
+const readyFor = async (account: ConsumerAccountProfile = sam): Promise<RegionsRankingReady> => {
   const result = await getConsumerRegionsRanking(account);
   if (result.status !== 'ready') {
     throw new Error(`expected ready, got ${result.status}`);

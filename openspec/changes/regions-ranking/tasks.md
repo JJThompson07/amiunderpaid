@@ -60,8 +60,8 @@
 
 ## 5. UI Components & Pages (`CODE_STANDARDS.md` §2, §4, §5, §6, §9.8)
 
-- [ ] 5.1 Update `app/pages/account/living.vue` so the bottom follow-on section renders `"Where your job goes furthest"` (`data-testid="living-regions-link"`) linking to `/account/regions` alongside `"Jobs for you"` (keeping `"Where your job goes furthest"` visible when `ready` is true even if `jobsRoute` is null).
-- [ ] 5.2 Create `app/components/Account/Regions/Table.vue` (or render inside `app/pages/account/regions.vue` with a focused `AccountRegionsTable` component) implementing `living.html` Screen 6:
+- [x] 5.1 Update `app/pages/account/living.vue` so the bottom follow-on section renders `"Where your job goes furthest"` (`data-testid="living-regions-link"`) linking to `/account/regions` alongside `"Jobs for you"` (keeping `"Where your job goes furthest"` visible when `ready` is true even if `jobsRoute` is null).
+- [x] 5.2 Create `app/components/Account/Regions/Table.vue` (or render inside `app/pages/account/regions.vue` with a focused `AccountRegionsTable` component) implementing `living.html` Screen 6:
   - Scroll wrapper `overflow-auto bg-white shadow-sm max-h-[70vh] rounded-3xl` and `<table class="w-full text-sm border-separate border-spacing-0">`.
   - Bold white header on `bg-secondary-900` sticky at top (`sticky top-0 z-20`, with `Region` header `sticky top-0 left-0 z-30 bg-secondary-900`), columns in exact order: `#`, `Region`, `Typical pay`, `Take-home`, `Avg rent`, `Left after rent`, `Your pay there`, and blank Jobs column header.
   - `Region` body cell `sticky left-0 z-10 min-w-36` with opaque `bg-secondary-50` when `row.isLiveRegion` and `bg-white` otherwise; living row tinted `bg-secondary-50`.
@@ -71,10 +71,10 @@
   - Rounding for display only via `formatMoney` / `formatPounds(displayPounds(...))`.
   - Each row's `Jobs` link built with `buildConsumerJobsRoute({ jobTitle, matchedRole, location: row.region.name, country })` (`app/helpers/utility.ts`).
   - Zero house price column, zero `"try another job"` box, zero Bold/Light toggle, and zero analytics events.
-- [ ] 5.3 Create `app/pages/account/regions.vue` (`definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, `AccountPageShell`, `useSeoMeta({ title: () => t('account.regions.meta.title'), robots: 'noindex, nofollow' })`):
+- [x] 5.3 Create `app/pages/account/regions.vue` (`definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] })`, `AccountPageShell`, `useSeoMeta({ title: () => t('account.regions.meta.title'), robots: 'noindex, nofollow' })`):
   - Back link to `/account/living`, heading, intro (`matchedRole` falling back to `jobTitle`), user setup subtitle with `"Change"` (`/account/settings#profile`), loading/error/retry states, missing-salary/missing-place/missing-job-group prompts linking to `/account/settings#profile`, summary banner (handling `some_more`, `none_more`, `no_figures`, `no_current_rent`, and `inNorthernIreland`), `AccountRegionsTable`, and sources footer.
   - Reload when `useRegionsRanking()` is cleared after profile/salary changes (matching `living.vue` watcher pattern).
-- [ ] 5.4 Run `pnpm lint` (spellcheck, `pnpm typecheck`, Prettier, `structure-lint`, `check-standards`, ESLint) and confirm exit code `0`.
+- [x] 5.4 Run `pnpm lint` (spellcheck, `pnpm typecheck`, Prettier, `structure-lint`, `check-standards`, ESLint) and confirm exit code `0`.
 
 ## 6. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
