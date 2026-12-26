@@ -6,11 +6,12 @@
 
 ## 0. Pre-Flight Verification (`CODE_STANDARDS.md` §10)
 
-- [ ] 0.1 Run a read-only check against production Firestore (or verify the latest synced economics docs without writing anything) to confirm all `12` UK regions (`E12000001`–`E12000009`, `W92000004`, `S92000003`, `N92000002`) still hold `uk_rents` documents (`last verified 2026-12-24 in 9a`), and record the confirmed months in the PR notes; confirm zero new user fields are stored so `app/pages/privacy-policy.vue` and `i18n/locales/*/privacy-policy.json` require no edits.
+- [x] 0.1 Run a read-only check against production Firestore (or verify the latest synced economics docs without writing anything) to confirm all `12` UK regions (`E12000001`–`E12000009`, `W92000004`, `S92000003`, `N92000002`) still hold `uk_rents` documents (`last verified 2026-12-24 in 9a`), and record the confirmed months in the PR notes; confirm zero new user fields are stored so `app/pages/privacy-policy.vue` and `i18n/locales/*/privacy-policy.json` require no edits.
+  - _2026-12-26: read-only check of production `uk_rents`: all 11 GB regions 2026-11, Northern Ireland 2026-09. Nothing new stored._
 
 ## 1. Shared Pure Ranking & Summary Calculation (`CODE_STANDARDS.md` §8)
 
-- [ ] 1.1 Create `shared/utils/regionsRanking.ts` (pure, zero I/O, country-parameterised) exporting:
+- [x] 1.1 Create `shared/utils/regionsRanking.ts` (pure, zero I/O, country-parameterised) exporting:
   - Types `RegionPayInput` (`region: GbRegion`, `typicalPay: number | null`, `basis: RegionalBasis`, `rent: number | null`), `RegionsRankingRow` (`rank: number | null`, `region: GbRegion`, `typicalPay: number | null`, `basis: RegionalBasis`, `estimated: boolean`, `typicalTakeHomeMonthly: number | null`, `rentMonthly: number | null`, `leftAfterRent: number | null`, `yourPayThere: number | null`, `taxRegion: TaxRegion`, `isLiveRegion: boolean`, `isWorkRegion: boolean`), `RegionsRankingSummary`, and `RegionsRankingResponse` (`{ status: 'unsupported_country' } | { status: 'missing_salary' | 'missing_place' | 'missing_job_group' } | { status: 'ready'; country: ConsumerCountry; place: PlaceContext; jobTitle: string | null; socCode: string; matchedRole: string | null; salary: number; currentLeftAfterRent: number | null; inNorthernIreland: boolean; rows: RegionsRankingRow[]; summary: RegionsRankingSummary }`).
   - `computeRegionsRanking(inputs)`:
     - Returns `{ status: 'unsupported_country' }` when `country !== 'uk'`; `{ status: 'missing_salary' }` when `!(profile.salary > 0)`; `{ status: 'missing_place' }` when `placeContextOf(profile)` is `null`; `{ status: 'missing_job_group' }` when `!profile.socCode`.
@@ -20,7 +21,7 @@
     - Handles missing rent (`!(rent > 0)` → `rentMonthly: null`, `leftAfterRent: null`, `yourPayThere: null`, `rank: null`).
     - Sorts ranked rows (`leftAfterRent !== null`) by exact `leftAfterRent` descending (breaking ties deterministically by `typicalPay` descending, `rentMonthly` ascending, then `GB_REGIONS` index), assigns standard competition ranks (`1, 1, 3` on exact `leftAfterRent` ties), and places unranked rows (`rank: null`) at the bottom (rows with `rentMonthly !== null` before rows with `rentMonthly === null`, then `GB_REGIONS` index).
     - Computes `currentLeftAfterRent` (`ownTakeHome(taxRegionForGss(place.living.gss)) - livingRent` when `livingRent > 0`, else `null`), `inNorthernIreland` (`place.living.gss === NORTHERN_IRELAND_GSS || place.work.gss === NORTHERN_IRELAND_GSS`), and `summary` (`moreCount` counts ranked rows where `Math.round(leftAfterRent) > Math.round(currentLeftAfterRent)`: whole pounds as shown, so the banner never disagrees with the table; `kind: 'some_more' | 'none_more' | 'no_figures' | 'no_current_rent' | 'no_figures_no_rent'`, `moreCount`, `bestRegion`, `bestLeftAfterRent`, `currentLeftAfterRent`, `inNorthernIreland`).
-- [ ] 1.2 Create `shared/utils/tests/regionsRanking.spec.ts` covering all branches at `>= 80%` per-file coverage on statements, branches, functions, and lines:
+- [x] 1.2 Create `shared/utils/tests/regionsRanking.spec.ts` covering all branches at `>= 80%` per-file coverage on statements, branches, functions, and lines:
   - `11` GB rows only (asserting `NORTHERN_IRELAND_GSS` never appears in `rows`).
   - Descending `leftAfterRent` ranking order and deterministic tie-breaking + competition ranks (`1, 1, 3`).
   - `'regional-estimated'` and `'regional-parent'` rows ranked normally with `estimated: true` and preserved `basis`.
