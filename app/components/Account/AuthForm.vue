@@ -74,6 +74,18 @@
           {{ error }}
         </p>
 
+        <!-- who the paid features are for: UK and US residents, or UK only while US accounts are
+             off (Josh, 26 Dec 2026) -->
+        <p v-if="isSignup" class="text-xs text-slate-500" data-testid="signup-residents-note">
+          {{
+            $t(
+              usOn
+                ? 'account.consumer.auth.residents-note'
+                : 'account.consumer.auth.residents-note-uk'
+            )
+          }}
+        </p>
+
         <button
           type="submit"
           :disabled="loading"
@@ -113,12 +125,14 @@
 
 <script setup lang="ts">
 import type { PropType } from 'vue';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 const props = defineProps({
   mode: { type: String as PropType<'login' | 'signup'>, required: true }
 });
 
 const isSignup = computed(() => props.mode === 'signup');
+const usOn = usAccountsActive(useRuntimeConfig().public);
 const route = useRoute();
 const { errorMessage, signIn, signUp } = useConsumerAccount();
 

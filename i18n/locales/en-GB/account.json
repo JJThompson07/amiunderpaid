@@ -93,7 +93,9 @@
       "working": "Please wait...",
       "forgot": "Forgot password?",
       "have-account": "Already have an account? Log in",
-      "no-account": "New here? Create an account"
+      "no-account": "New here? Create an account",
+      "residents-note": "[JOSH_WORDING: Paid features are only available to people who live in the UK or the US.]",
+      "residents-note-uk": "[JOSH_WORDING: Paid features are only available to people who live in the UK.]"
     },
     "verify": {
       "title": "Confirm your email",
@@ -489,7 +491,7 @@
         "GBP": "pounds",
         "USD": "dollars"
       },
-      "assumed": "We've assumed {currency} because you work in {place}. Change it if you're paid in another currency.",
+      "assumed": "[JOSH_WORDING: We've assumed {currency} because you live in {place}. Change it if you're paid in another currency.]",
       "country": {
         "uk": "the UK",
         "usa": "the US"

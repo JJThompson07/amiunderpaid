@@ -79,7 +79,7 @@
 - [x] 6.3 Update `app/components/Account/ProfileForm.vue`:
   - Grouped `"Where you work"` and `"Where you live"` selects (`United States` 50 states + DC behind `usAccountsEnabled`, `United Kingdom` 12 regions).
   - Match job title in work country (`socCode`), and when work & home countries differ, match in BOTH countries (`socCode` + `homeSocCode`), showing `"Matched roles"` with individual `"Change"` pickers (`US SOC ...` / `UK SOC ...`).
-  - `"Paid in"` selector defaulting to work place's currency with assumption helper note, changeable by user.
+  - `"Paid in"` selector defaulting to the currency of where the user lives (Josh, 26 Dec 2026) with assumption helper note, changeable by user.
   - When `payCurrency !== homeCurrency`, fetch `GET /api/account/exchange-rate`, show ECB conversion box (`"$95,000 is about £74,800 a year at today's rate, worked out from European Central Bank figures ($1 = £0.7874, ...)."`), pre-fill editable `"Your gross pay in {currency}"`, and send confirmed `salary` with `paidSalary` and `payCurrency` on save.
 - [x] 6.4 Update `app/components/Account/Dashboard/PayCard.vue` (`Account/Dashboard/PayCard.vue`), `MoneyCard.vue`, `SalaryNudge.vue`, `app/components/Account/Progress/SalaryChartCard.vue`, `HistoryCard.vue`, `app/pages/account/index.vue`, `living.vue`, `regions.vue`, `progress.vue`, `settings.vue`, `login.vue`, `signup.vue`, `profile.vue`, `score.vue`, `cv.vue`, `cvs.vue`, `credits.vue`, `reports/index.vue`, `reports/[id].vue`, and `app/pages/r/[id].vue`:
   - Remove hardcoded `country: 'uk'` from `definePageMeta` so locale follows host (`en-US` on `.com`, `en-GB` on `.co.uk`).

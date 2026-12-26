@@ -1672,10 +1672,27 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     ]);
   });
 
-  it('defaults the pay currency to the work place, and finds a state by name', async () => {
+  it('defaults the pay currency to where they live, and finds a state by name', async () => {
     const fake = setup();
     const profile = await save(fake, { location: 'california', salary: 120000 });
     expect(profile).toMatchObject({ country: 'usa', payCurrency: 'USD', paidSalary: 120000 });
+  });
+
+  it('defaults to pounds for a US job done from the UK, with nothing to convert', async () => {
+    const fake = setup();
+    const profile = await save(fake, {
+      workRegionGss: 'US-CA',
+      homeRegionGss: 'E12000002',
+      salary: 75000
+    });
+    expect(profile).toMatchObject({
+      country: 'usa',
+      payCurrency: 'GBP',
+      paidSalary: 75000,
+      salary: 75000,
+      salaryConversion: null
+    });
+    expect(mockLatestRate).not.toHaveBeenCalled();
   });
 
   it('refuses a UK code for a US job, and the other way round', async () => {

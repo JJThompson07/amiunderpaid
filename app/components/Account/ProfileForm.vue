@@ -311,8 +311,8 @@
       </div>
     </div>
 
-    <!-- what they're paid in: where they work unless they say otherwise (openspec
-         us-accounts-profile) -->
+    <!-- what they're paid in: where they live unless they say otherwise (openspec
+         us-accounts-profile; Josh, 26 Dec 2026) -->
     <div v-if="usOn" class="min-w-0">
       <label for="profile-pay-currency" class="block mb-1 ml-1 text-sm font-bold text-slate-800">
         {{ $t('account.profile.pay.currency-label') }}
@@ -328,13 +328,13 @@
         </option>
       </select>
       <p
-        v-if="!payTouched && workPlaceName"
+        v-if="!payTouched && homePlaceName"
         class="mt-1 ml-1 text-xs text-slate-500"
         data-testid="profile-pay-assumed">
         {{
           $t('account.profile.pay.assumed', {
             currency: $t(`account.profile.pay.currency-word.${payCurrency}`),
-            place: workPlaceName
+            place: homePlaceName
           })
         }}
       </p>
@@ -579,11 +579,14 @@ const cross = computed(() => usOn && workCountry.value !== homeCountry.value);
 const toJobCountry = (country: ConsumerCountry): JobCountry => (country === 'usa' ? 'USA' : 'UK');
 const jobCountry = computed(() => toJobCountry(workCountry.value));
 const homeJobCountry = computed(() => toJobCountry(homeCountry.value));
-const workPlaceName = computed(
-  () =>
-    usStateByCode(workRegionGss.value)?.name ??
-    UK_REGIONS.find((region) => region.gss === workRegionGss.value)?.name ??
-    ''
+const placeName = (code: string): string =>
+  usStateByCode(code)?.name ?? UK_REGIONS.find((region) => region.gss === code)?.name ?? '';
+const workPlaceName = computed(() => placeName(workRegionGss.value));
+// where they live, for the "Paid in" note: the work place when they live there (or haven't said)
+const homePlaceName = computed(() =>
+  !liveWhereYouWork.value && homeRegionGss.value
+    ? placeName(homeRegionGss.value)
+    : workPlaceName.value
 );
 
 const socLabel = (code: string | null): string => {
@@ -605,11 +608,15 @@ const pickHome = (option: RoleGroupOption): void => {
   homePickerOpen.value = false;
 };
 
-// pay: the work place's currency until they choose another
+// pay: the currency of where they live until they choose another (Josh, 26 Dec 2026: most people
+// are paid in it, and it's what money is shown in, so nothing needs converting unless they say
+// so). A new account has no place yet and reads as pounds, which isn't a choice: its currency
+// comes from the site, then the places they pick
+const savedPay = saved?.locationGss ? saved : null;
 const payCurrency = ref<ConsumerCurrency>(
-  saved?.payCurrency ?? defaultCurrencyForCountry(workCountry.value)
+  savedPay?.payCurrency ?? defaultCurrencyForCountry(homeCountry.value)
 );
-const payTouched = ref(!!saved && saved.payCurrency !== defaultCurrencyForCountry(saved.country));
+const payTouched = ref(!!savedPay && savedPay.payCurrency !== homeCurrencyOf(savedPay));
 const onPayCurrency = (value: string): void => {
   if (isConsumerCurrency(value)) {
     payCurrency.value = value;
@@ -694,8 +701,8 @@ onClickOutside(titleRef, () => {
   suggestionsOpen.value = false;
 });
 
-// a new work country: suggestions and matches come from its job groups, a match from the old
-// country can serve as the home one, and the pay currency follows unless they chose one
+// a new work country: suggestions and matches come from its job groups, and a match from the old
+// country can serve as the home one
 watch(workCountry, (next) => {
   country.value = toJobCountry(next);
   roleGroupOptions.value = [];
@@ -708,11 +715,12 @@ watch(workCountry, (next) => {
     matchedRole.value = null;
     matchedForTitle.value = null;
   }
+});
+// a new home country: the pay currency follows unless they chose one
+watch(homeCountry, (next) => {
   if (!payTouched.value) {
     payCurrency.value = defaultCurrencyForCountry(next);
   }
-});
-watch(homeCountry, (next) => {
   if (homeSocCode.value && socCountryOf(homeSocCode.value) !== next) {
     homeSocCode.value = null;
     homeMatchedRole.value = null;

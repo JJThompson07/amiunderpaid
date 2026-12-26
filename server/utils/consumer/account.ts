@@ -731,7 +731,6 @@ const resolveProfileUpdate = async (
   }
   await resolvePayUpdate(input, existing, stored, changes, {
     allowUs,
-    workCountry,
     homeCountry,
     placed
   });
@@ -764,12 +763,10 @@ const resolvePayUpdate = async (
   changes: Partial<StoredAccount>,
   {
     allowUs,
-    workCountry,
     homeCountry,
     placed
   }: {
     allowUs: boolean;
-    workCountry: ConsumerCountry;
     homeCountry: ConsumerCountry;
     placed: { homeLocationGss: string | null; liveWhereYouWork: boolean };
   }
@@ -794,7 +791,8 @@ const resolvePayUpdate = async (
   const payCurrency: ConsumerCurrency =
     (input.payCurrency as ConsumerCurrency | undefined) ??
     storedCurrency ??
-    defaultCurrencyForCountry(workCountry);
+    // nothing chosen yet: where they live, as the profile form starts (Josh, 26 Dec 2026)
+    defaultCurrencyForCountry(homeCountry);
   const homeCurrency = defaultCurrencyForCountry(homeCountry);
   const salaryInput = 'salary' in input ? (changes.salary ?? null) : undefined;
 

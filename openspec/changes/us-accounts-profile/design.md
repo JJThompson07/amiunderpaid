@@ -53,7 +53,7 @@ Verified against live systems and the checked-out codebase on 2026-12-26:
   - **Existing UK accounts:** Already store `country: 'uk'` and a UK `locationGss` (or `null`), with no `payCurrency`, `paidSalary`, `homeSocCode`, `homeMatchedRole`, or `salaryConversion`. On read, `toProfile` defaults `payCurrency` to `'GBP'`, `paidSalary` to `salary`, `homeSocCode: null`, `homeMatchedRole: null`, and `salaryConversion: null` — **zero Firestore migration needed**.
   - **Changing country:** When a user changes `"Where you work"` across countries (`uk` ↔ `usa`):
     - Server updates `country` to the new work country.
-    - `ProfileForm.vue` keeps the user's free-text `jobTitle`, clears/re-resolves `socCode` in the new work country, updates `"Paid in"` default if it was still on the previous work country's default (or lets user keep their override), and shows/hides the second `"Where you live"` job group and cross-currency confirmation box as needed.
+    - `ProfileForm.vue` keeps the user's free-text `jobTitle`, clears/re-resolves `socCode` in the new work country, updates `"Paid in"` default when the home country changes, if it was still on the previous home country's default (or lets user keep their override), and shows/hides the second `"Where you live"` job group and cross-currency confirmation box as needed.
     - On `PATCH`, if `socCode` is non-null, it MUST exist in the new work country's collection (`uk_job_groups` or `usa_job_groups`); a leftover code from the other country is rejected (`400 invalid-soc-code`).
 
 ### Decision 3: Data Model for Currencies, Converted Gross, Dual Job Groups & Rate Metadata
@@ -62,7 +62,7 @@ Verified against live systems and the checked-out codebase on 2026-12-26:
   - `country`: `'uk' | 'usa'` (work country).
   - `socCode` & `matchedRole`: work-country job group (`uk_job_groups` 4-digit or `usa_job_groups` `XX-XXXX`).
   - `homeSocCode: string | null` & `homeMatchedRole: string | null`: home-country job group, stored ONLY when `placeMode === 'both'` AND `homeCountry !== workCountry`; cleared to `null` whenever work and home share a country or `liveWhereYouWork: true` or `homeRegionGss: null`.
-  - `payCurrency: 'GBP' | 'USD'` (stored; defaults to work currency on first save, reads as `'GBP'` on legacy docs).
+  - `payCurrency: 'GBP' | 'USD'` (stored; defaults to the home currency (where the user lives) on first save, reads as `'GBP'` on legacy docs).
   - `paidSalary: number | null`: annual gross in `payCurrency` as entered by the user (`reads as salary` on legacy docs).
   - `salary: number | null`: **annual gross in `homeCurrency`** (derived from living place: `'USD'` if living in US, `'GBP'` if living in UK). Keeping `salary` in `homeCurrency` ensures 9a/9b/existing UK features continue reading `account.salary` in GBP without migration.
   - `salaryConversion: { usdPerGbp: number; rateDate: string; calculatedAmount: number } | null`: non-null whenever `payCurrency !== homeCurrency` and `salary !== null`, recording the ECB-derived `usdPerGbp` rate, its published date (`YYYY-MM-DD`), and the ECB-calculated integer amount (separate from `salary`, which preserves the user's confirmed or corrected figure!).
@@ -135,7 +135,8 @@ Verified against live systems and the checked-out codebase on 2026-12-26:
 Mock-up text from `docs/user-login-feature/private/mockups/us-accounts.html` is used directly (unmarked); every new/adapted state string is marked `[JOSH_WORDING: ...]`:
 
 - **Profile form (`ProfileForm.vue`):**
-  - Mockup copy (unmarked): `"Matched roles"`, `"You work and live in different countries, so we match your job in both to compare your pay with each."`, `"US jobs are matched to the US government's job groups (BLS), UK jobs to ONS's."`, `"Paid in"` (`"US dollars ($)"`, `"Pounds (£)"`), `"We've assumed {currency} because you work in {place}. Change it if you're paid in another currency."`, `"You live in {country}, so we'll show your money in {currency}"`, `"{paid} is about {converted} a year at today's rate, worked out from European Central Bank figures ({rateLine}, {date})."`, `"Your gross pay in {currency}"`, `"Change it if your pay slips say something different (for example, your employer converts at its own rate)."`.
+  - Changed after the mock-up (Josh, 26 Dec 2026), so marked: `"[JOSH_WORDING: We've assumed {currency} because you live in {place}. Change it if you're paid in another currency.]"`, and on `/account/signup` `"[JOSH_WORDING: Paid features are only available to people who live in the UK or the US.]"` (`"…who live in the UK."` while `usAccountsEnabled` is off).
+  - Mockup copy (unmarked): `"Matched roles"`, `"You work and live in different countries, so we match your job in both to compare your pay with each."`, `"US jobs are matched to the US government's job groups (BLS), UK jobs to ONS's."`, `"Paid in"` (`"US dollars ($)"`, `"Pounds (£)"`), `"You live in {country}, so we'll show your money in {currency}"`, `"{paid} is about {converted} a year at today's rate, worked out from European Central Bank figures ({rateLine}, {date})."`, `"Your gross pay in {currency}"`, `"Change it if your pay slips say something different (for example, your employer converts at its own rate)."`.
   - Grouped select labels: `"United States"` / `"United Kingdom"` (unmarked, from mockup).
   - New badge & error/help strings:
     - Badge prefix: `"[JOSH_WORDING: US SOC {code}]"` / `"[JOSH_WORDING: UK SOC {code}]"` (adapted from mockup `"US SOC 15-1252"` / `"UK SOC 2134"`).
