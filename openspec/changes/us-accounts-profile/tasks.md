@@ -62,15 +62,15 @@
 
 ## 5. Salary History Across Currencies & 9a/9b/9c Boundaries
 
-- [ ] 5.1 Update `shared/utils/salaryHistory.ts`, `server/utils/consumer/salaryHistoryStore.ts`, and `server/utils/consumer/salaryHistory.ts`:
+- [x] 5.1 Update `shared/utils/salaryHistory.ts`, `server/utils/consumer/salaryHistoryStore.ts`, and `server/utils/consumer/salaryHistory.ts`:
   - Persist `currency` (`'GBP' | 'USD'`, legacy docs read as `'GBP'`), optional `fxUsdPerGbp`, `fxRateDate`, `homeAmount`, `homeCurrency` on `salary_history` entries.
   - On `GET /api/account/salary-history`, convert any entry whose `currency !== currentHomeCurrency` at the entry's saved-day ECB rate (`getExchangeRateForDate`), returning `homeAmount`, `converted`, and `rateUsed`.
   - Support `confirmHomeSalary` on `POST /api/account/salary-history` when `payCurrency !== homeCurrency` (enforcing user confirmation on `save`, while `unchanged` keeps existing confirmed values).
-- [ ] 5.2 Update `shared/utils/progressView.ts` (`compactCurrency` replacing/generalising `compactPounds`, `salaryChartPoints` using `homeAmount`, `converted`, `paidAmount`, `currency`, `rateUsed`), `app/composables/useProgressCharts.ts`, and `app/composables/useSalaryHistory.ts`.
-- [ ] 5.3 Update `server/utils/consumer/moneyAndPlace.ts`, `shared/utils/moneyAndPlace.ts`, `server/utils/consumer/regionsRanking.ts`, `shared/utils/regionsRanking.ts`, and `server/utils/consumer/jobComparisons.ts`:
+- [x] 5.2 Update `shared/utils/progressView.ts` (`compactCurrency` replacing/generalising `compactPounds`, `salaryChartPoints` using `homeAmount`, `converted`, `paidAmount`, `currency`, `rateUsed`), `app/composables/useProgressCharts.ts`, and `app/composables/useSalaryHistory.ts`.
+- [x] 5.3 Update `server/utils/consumer/moneyAndPlace.ts`, `shared/utils/moneyAndPlace.ts`, `server/utils/consumer/regionsRanking.ts`, `shared/utils/regionsRanking.ts`, and `server/utils/consumer/jobComparisons.ts`:
   - US-living users (`livingCountry === 'usa'`): `getConsumerMoneyAndPlace` returns `{ status: 'coming_soon', place }`; `getConsumerRegionsRanking` returns `{ status: 'unsupported_country' }`; `compareJobsForAccount` returns `{ supported: false }`.
   - UK-living, US-working users: `moneyAndPlace.ts` keeps 9a working using `account.salary` (GBP) and `typicalPay: null` (avoiding US BLS/US SOC mix); `regionsRanking.ts` resolves `homeSocCode` against GB regions; `jobComparisons.ts` excludes `US-*` work codes from UK `typicalRegions`.
-- [ ] 5.4 Update unit tests (`shared/utils/tests/salaryHistory.spec.ts`, `shared/utils/tests/progressView.spec.ts`, `server/utils/consumer/tests/salaryHistoryStore.spec.ts`, `server/utils/consumer/tests/salaryHistory.spec.ts`, `server/api/account/tests/salaryHistory.spec.ts`, `server/utils/consumer/tests/moneyAndPlace.spec.ts`, `server/utils/consumer/tests/regionsRanking.spec.ts`, `server/utils/consumer/tests/jobComparisons.spec.ts`, `app/composables/tests/useSalaryHistory.spec.ts`, `app/composables/tests/useProgressCharts.spec.ts`) at `>= 80%` per-file coverage.
+- [x] 5.4 Update unit tests (`shared/utils/tests/salaryHistory.spec.ts`, `shared/utils/tests/progressView.spec.ts`, `server/utils/consumer/tests/salaryHistoryStore.spec.ts`, `server/utils/consumer/tests/salaryHistory.spec.ts`, `server/api/account/tests/salaryHistory.spec.ts`, `server/utils/consumer/tests/moneyAndPlace.spec.ts`, `server/utils/consumer/tests/regionsRanking.spec.ts`, `server/utils/consumer/tests/jobComparisons.spec.ts`, `app/composables/tests/useSalaryHistory.spec.ts`, `app/composables/tests/useProgressCharts.spec.ts`) at `>= 80%` per-file coverage.
 
 ## 6. Client Composables, Currency Formatting, Components & Pages
 

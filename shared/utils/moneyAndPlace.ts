@@ -159,7 +159,11 @@ export type MoneyAndPlaceReady = {
 
 /** What `GET /api/account/money-and-place` returns. */
 export type MoneyAndPlaceResponse =
-  MoneyAndPlaceReady | { status: 'missing_place' } | { status: 'missing_salary' };
+  | MoneyAndPlaceReady
+  | { status: 'missing_place' }
+  | { status: 'missing_salary' }
+  /** Living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile). */
+  | { status: 'coming_soon'; place: PlaceContext };
 
 /** A number rounded for display only, to `decimals` places (a house price ratio: 6.7). Never -0. */
 export const displayNumber = (value: number, decimals = 0): number => {

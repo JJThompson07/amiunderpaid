@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CvVersion } from '../../../shared/utils/cvConfirm';
-import type { SalaryHistoryEntry } from '../../../shared/utils/salaryHistory';
+import type { SalaryHistoryEntryView } from '../../../shared/utils/salaryHistory';
 
 // translations echo their key and params, so the tests see which wording was picked
 vi.stubGlobal('useI18n', () => ({
@@ -26,8 +26,17 @@ const entry = (
   id: string,
   amount: number,
   date: string,
-  source: SalaryHistoryEntry['source'] = 'settings'
-): SalaryHistoryEntry => ({ id, amount, date, source, roleTitle: null });
+  source: SalaryHistoryEntryView['source'] = 'settings'
+): SalaryHistoryEntryView => ({
+  id,
+  amount,
+  date,
+  source,
+  roleTitle: null,
+  homeAmount: amount,
+  converted: false,
+  rateUsed: null
+});
 
 describe('useProgressCharts', () => {
   it('has no chart with fewer than two points, but counts them', () => {
@@ -88,5 +97,40 @@ describe('useProgressCharts', () => {
       changeText: 'account.progress.salary.change {"change":"+£4,000","date":"Mar 2025"}',
       notes: ['account.progress.salary.unchanged-note {"date":"Mar 2026"}']
     });
+  });
+
+  it('draws dollars paid in the home currency, and names the converted figures (openspec us-accounts-profile)', () => {
+    const { salaryChart } = useProgressCharts(
+      () => [],
+      () => [
+        entry('a', 100000, '2025-06-02T00:00:00.000Z'),
+        {
+          ...entry('b', 110000, '2026-12-14T00:00:00.000Z'),
+          currency: 'USD',
+          homeAmount: 86000,
+          converted: true,
+          rateUsed: { usdPerGbp: 1.26, date: '2026-12-14' }
+        }
+      ],
+      () => 'GBP'
+    );
+    expect(salaryChart.value?.points.map((point) => point.valueLabel)).toEqual(['£100k', '£86k']);
+    expect(salaryChart.value?.changeText).toContain('"change":"−£14,000"');
+    expect(salaryChart.value?.notes).toEqual([
+      'account.progress.salary.converted-note {"currency":"account.consumer.home.pay-card.currency.GBP"}'
+    ]);
+  });
+
+  it('writes a dollar home in dollars', () => {
+    const { salaryChart } = useProgressCharts(
+      () => [],
+      () => [
+        entry('a', 142000, '2025-06-02T00:00:00.000Z'),
+        entry('b', 150000, '2026-12-14T00:00:00.000Z')
+      ],
+      () => 'USD'
+    );
+    expect(salaryChart.value?.points.map((point) => point.valueLabel)).toEqual(['$142k', '$150k']);
+    expect(salaryChart.value?.changeText).toContain('"change":"+$8,000"');
   });
 });

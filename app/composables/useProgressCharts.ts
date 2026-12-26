@@ -13,8 +13,9 @@ import {
   unchangedConfirmations
 } from '~~/shared/utils/progressView';
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
-import type { SalaryHistoryEntry } from '~~/shared/utils/salaryHistory';
-import { formatPounds } from '~/helpers/utility';
+import type { SalaryHistoryEntryView } from '~~/shared/utils/salaryHistory';
+import type { Currency } from '~~/shared/utils/exchangeRate';
+import { formatCurrency } from '~/helpers/utility';
 
 export type ProgressChartView = {
   points: ProgressChartPoint[];
@@ -33,11 +34,13 @@ export type ProgressChartsApi = {
 
 export const useProgressCharts = (
   versions: () => CvVersion[],
-  entries: () => SalaryHistoryEntry[]
+  entries: () => SalaryHistoryEntryView[],
+  /** The currency the salary chart is drawn in: where the user lives (openspec us-accounts-profile). */
+  homeCurrency: () => Currency = () => 'GBP'
 ): ProgressChartsApi => {
   const { t } = useI18n();
   const scorePoints = computed(() => cvScoreChartPoints(versions()));
-  const salaryPoints = computed(() => salaryChartPoints(entries()));
+  const salaryPoints = computed(() => salaryChartPoints(entries(), homeCurrency()));
 
   const scoreChart = computed((): ProgressChartView | null => {
     const change = scoreChangeSinceFirst(scorePoints.value);
@@ -84,12 +87,22 @@ export const useProgressCharts = (
       markers: [],
       change: change.change,
       changeText: t('account.progress.salary.change', {
-        change: formatSignedChange(change.change, formatPounds),
+        change: formatSignedChange(change.change, (value) => formatCurrency(value, homeCurrency())),
         date: change.fromDate
       }),
-      notes: unchangedConfirmations(salaryPoints.value).map((date) =>
-        t('account.progress.salary.unchanged-note', { date })
-      )
+      notes: [
+        ...unchangedConfirmations(salaryPoints.value).map((date) =>
+          t('account.progress.salary.unchanged-note', { date })
+        ),
+        // the source of any converted figure, named under the chart (openspec exchange-rates)
+        ...(salaryPoints.value.some((point) => point.converted)
+          ? [
+              t('account.progress.salary.converted-note', {
+                currency: t(`account.consumer.home.pay-card.currency.${homeCurrency()}`)
+              })
+            ]
+          : [])
+      ]
     };
   });
 

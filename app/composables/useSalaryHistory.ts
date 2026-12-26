@@ -5,13 +5,13 @@
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import type {
-  SalaryHistoryEntry,
+  SalaryHistoryEntryView,
   SalaryHistoryResponse,
   SalaryHistoryWriteResponse,
   SalaryNudgeDismissal,
   SalaryNudgeDismissResponse
 } from '~~/shared/utils/salaryHistory';
-import type { ConsumerAccountProfile } from '~~/shared/utils/consumerAccount';
+import type { ConsumerAccountProfile, ConsumerCurrency } from '~~/shared/utils/consumerAccount';
 import { cvErrorKey } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 
@@ -19,13 +19,19 @@ type SalaryHistoryState = { uid: string; data: SalaryHistoryResponse } | null;
 
 export type SalaryHistoryApi = {
   /** Newest first; empty until loaded, and for anyone but the user it was loaded for. */
-  entries: ComputedRef<SalaryHistoryEntry[]>;
+  entries: ComputedRef<SalaryHistoryEntryView[]>;
+  /** The currency every entry's `homeAmount` is in (openspec us-accounts-profile). */
+  homeCurrency: ComputedRef<ConsumerCurrency>;
   dismissal: ComputedRef<SalaryNudgeDismissal | null>;
   loaded: ComputedRef<boolean>;
   loading: Ref<boolean>;
   loadHistory: (force?: boolean) => Promise<SalaryHistoryResponse>;
-  /** The nudge's "Save": a new figure, or the same one (recorded as unchanged). */
-  saveSalary: (salary: number) => Promise<SalaryHistoryWriteResponse>;
+  /**
+   * The nudge's "Save": a new figure, or the same one (recorded as unchanged), in the pay
+   * currency. Paid in another currency than the home one, `confirmHomeSalary` is the gross the
+   * user confirmed in the home currency (openspec us-accounts-profile).
+   */
+  saveSalary: (salary: number, confirmHomeSalary?: number) => Promise<SalaryHistoryWriteResponse>;
   /** The nudge's "It hasn't changed". */
   confirmUnchanged: () => Promise<SalaryHistoryWriteResponse>;
   /**
@@ -53,6 +59,9 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
   const entries = computed(() => (loaded.value ? (state.value?.data.entries ?? []) : []));
+  const homeCurrency = computed<ConsumerCurrency>(() =>
+    loaded.value ? (state.value?.data.homeCurrency ?? 'GBP') : 'GBP'
+  );
   const dismissal = computed(() => (loaded.value ? (state.value?.data.dismissal ?? null) : null));
 
   const call = async (
@@ -94,7 +103,10 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
   const write = async (body: Record<string, unknown>): Promise<SalaryHistoryWriteResponse> => {
     const { uid, result } = await call('POST', '/api/account/salary-history', body);
     const data = result as SalaryHistoryWriteResponse;
-    state.value = { uid, data: { entries: data.entries, dismissal: data.dismissal } };
+    state.value = {
+      uid,
+      data: { entries: data.entries, homeCurrency: data.homeCurrency, dismissal: data.dismissal }
+    };
     profile.value = data.profile;
     // the salary may have changed: the pay card asks again, and "How far your pay goes" too
     // (an earlier salary changes only pay vs prices, but it's read again all the same)
@@ -104,8 +116,15 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     return data;
   };
 
-  const saveSalary = (salary: number): Promise<SalaryHistoryWriteResponse> =>
-    write({ action: 'save', salary });
+  const saveSalary = (
+    salary: number,
+    confirmHomeSalary?: number
+  ): Promise<SalaryHistoryWriteResponse> =>
+    write({
+      action: 'save',
+      salary,
+      ...(confirmHomeSalary === undefined ? {} : { confirmHomeSalary })
+    });
   const confirmUnchanged = (): Promise<SalaryHistoryWriteResponse> =>
     write({ action: 'unchanged' });
   const addPreviousSalary = (salary: number, month: string): Promise<SalaryHistoryWriteResponse> =>
@@ -115,7 +134,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     const { uid, result } = await call('POST', '/api/account/salary-nudge/dismiss');
     const { dismissal: stored } = result as SalaryNudgeDismissResponse;
     if (state.value?.uid === uid) {
-      state.value = { uid, data: { entries: state.value.data.entries, dismissal: stored } };
+      state.value = { uid, data: { ...state.value.data, dismissal: stored } };
     } else {
       // nothing loaded for this user yet: read it all rather than guess the entries
       await loadHistory(true);
@@ -131,6 +150,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
 
   return {
     entries,
+    homeCurrency,
     dismissal,
     loaded,
     loading,

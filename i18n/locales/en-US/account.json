@@ -1170,7 +1170,8 @@
       "unchanged-note": "{date}: \"It hasn't changed\".",
       "empty": "[JOSH_WORDING: Your salary shows here over time, once you've saved one.]",
       "one-point": "[JOSH_WORDING: Your salary shows here over time. It fills in as you update it.]",
-      "chart-label": "[JOSH_WORDING: Salary by date]"
+      "chart-label": "[JOSH_WORDING: Salary by date]",
+      "converted-note": "[JOSH_WORDING: Pay in another currency is shown in {currency}, worked out from European Central Bank figures for the day each salary was saved.]"
     },
     "career": {
       "title": "Your career",
@@ -1588,7 +1589,9 @@
       "link": "See the full picture",
       "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
       "retry": "Try again",
-      "jobs": "[JOSH_WORDING: Jobs for you]"
+      "jobs": "[JOSH_WORDING: Jobs for you]",
+      "coming-soon": "US take-home, rent and house prices are coming soon.",
+      "coming-soon-link": "[JOSH_WORDING: Back to your dashboard]"
     }
   },
   "living": {

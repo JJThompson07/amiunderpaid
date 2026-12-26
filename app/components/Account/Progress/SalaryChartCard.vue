@@ -11,7 +11,7 @@
     :empty-text="$t('account.progress.salary.empty')"
     :one-point-text="$t('account.progress.salary.one-point')"
     :chart-label="$t('account.progress.salary.chart-label')"
-    :axis-formatter="compactPounds"
+    :axis-formatter="(value: number) => compactCurrency(value, homeCurrency)"
     @retry="emit('retry')">
     <template #icon><BanknoteIcon class="w-5 h-5" /></template>
   </AccountProgressChartCard>
@@ -21,11 +21,14 @@
 // The salary by date, noting each "It hasn't changed" (openspec dashboard-history).
 import { Banknote as BanknoteIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
-import type { SalaryHistoryEntry } from '~~/shared/utils/salaryHistory';
-import { compactPounds } from '~~/shared/utils/progressView';
+import type { Currency } from '~~/shared/utils/exchangeRate';
+import type { SalaryHistoryEntryView } from '~~/shared/utils/salaryHistory';
+import { compactCurrency } from '~~/shared/utils/progressView';
 
 const props = defineProps({
-  entries: { type: Array as PropType<SalaryHistoryEntry[]>, required: true },
+  entries: { type: Array as PropType<SalaryHistoryEntryView[]>, required: true },
+  /** The currency the entries' home amounts are in (openspec us-accounts-profile). */
+  homeCurrency: { type: String as PropType<Currency>, default: 'GBP' },
   loaded: { type: Boolean, required: true },
   error: { type: Boolean, required: true }
 });
@@ -33,6 +36,7 @@ const emit = defineEmits<{ retry: [] }>();
 
 const { salaryChart, salaryPointCount } = useProgressCharts(
   () => [],
-  () => props.entries
+  () => props.entries,
+  () => props.homeCurrency
 );
 </script>

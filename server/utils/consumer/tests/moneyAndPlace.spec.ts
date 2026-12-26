@@ -273,6 +273,53 @@ describe('getConsumerMoneyAndPlace', () => {
     }
   });
 
+  it('is coming soon for someone living in the US, reading nothing (openspec us-accounts-profile)', async () => {
+    const jordan = {
+      ...sam,
+      country: 'usa' as const,
+      location: 'California',
+      locationGss: 'US-CA',
+      liveWhereYouWork: true
+    };
+    await expect(getConsumerMoneyAndPlace('u1', jordan, { now: NOW })).resolves.toEqual({
+      status: 'coming_soon',
+      place: {
+        work: { gss: 'US-CA', name: 'California' },
+        living: { gss: 'US-CA', name: 'California' },
+        placeMode: 'same'
+      }
+    });
+    for (const reader of [
+      getRegionalOccupationPay,
+      getGeoEconomics,
+      getCpihSeries,
+      getSalaryHistory
+    ]) {
+      expect(reader).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps working in pounds for someone living in the UK and working in the US, with no typical pay', async () => {
+    // openspec us-accounts-profile
+    const workingInCalifornia = {
+      ...sam,
+      country: 'usa' as const,
+      socCode: '15-1252',
+      location: 'California',
+      locationGss: 'US-CA',
+      homeLocation: 'North West',
+      homeLocationGss: 'E12000002',
+      payCurrency: 'USD' as const,
+      paidSalary: 100000,
+      salary: 78000,
+      homeSocCode: '2134'
+    };
+    const result = await getConsumerMoneyAndPlace('u1', workingInCalifornia, { now: NOW });
+    expect(result).toMatchObject({ status: 'ready', salary: 78000, typicalPay: null });
+    expect(getRegionalOccupationPay).not.toHaveBeenCalled();
+    expect(getGeoEconomics).toHaveBeenCalledWith('North West');
+  });
+
   it('throws a read failure for the handler to make opaque', async () => {
     getCpihSeries.mockRejectedValue(new Error('firestore down'));
     await expect(getConsumerMoneyAndPlace('u1', sam, { now: NOW })).rejects.toThrow(

@@ -49,6 +49,13 @@
         {{ $t('account.money.card.no-salary-link') }}
       </NuxtLink>
     </div>
+    <!-- living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile) -->
+    <p
+      v-else-if="data.status === 'coming_soon'"
+      class="text-sm text-slate-600"
+      data-testid="money-card-coming-soon">
+      {{ $t('account.money.card.coming-soon') }}
+    </p>
     <template v-else>
       <AccountMoneySummaryBanner :summary="data.summary" compact />
       <dl class="grid grid-cols-2 gap-2" data-testid="money-card-figures">

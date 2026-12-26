@@ -33,6 +33,19 @@
       </button>
     </div>
     <AmILoader v-else-if="!data" />
+    <!-- living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile) -->
+    <div
+      v-else-if="data.status === 'coming_soon'"
+      class="p-6 bg-white shadow-sm rounded-3xl"
+      data-testid="living-coming-soon">
+      <p class="text-sm text-slate-600">{{ $t('account.money.card.coming-soon') }}</p>
+      <NuxtLink
+        to="/account"
+        class="inline-flex items-center gap-2 px-4 py-2 mt-3 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+        data-testid="living-coming-soon-link">
+        {{ $t('account.money.card.coming-soon-link') }}
+      </NuxtLink>
+    </div>
     <div
       v-else-if="data.status !== 'ready'"
       class="p-6 bg-white shadow-sm rounded-3xl"

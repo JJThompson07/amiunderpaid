@@ -42,7 +42,7 @@
       :data-testid="`regions-missing-${data.status}`">
       <p class="text-sm text-slate-600">{{ $t(missing.body) }}</p>
       <NuxtLink
-        to="/account/settings#profile"
+        :to="missing.to"
         class="inline-flex items-center gap-2 px-4 py-2 mt-3 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
         data-testid="regions-missing-link">
         {{ $t(missing.link) }}
@@ -109,23 +109,27 @@ watch(data, (value, previous) => {
 
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
 
-const MISSING: Record<string, { body: string; link: string }> = {
+const MISSING: Record<string, { body: string; link: string; to: string }> = {
   missing_salary: {
     body: 'account.money.card.no-salary-body',
-    link: 'account.money.card.no-salary-link'
+    link: 'account.money.card.no-salary-link',
+    to: '/account/settings#profile'
   },
   missing_place: {
     body: 'account.money.card.no-place-body',
-    link: 'account.money.card.no-place-link'
+    link: 'account.money.card.no-place-link',
+    to: '/account/settings#profile'
   },
   missing_job_group: {
     body: 'account.regions.no-job-group-body',
-    link: 'account.regions.no-job-group-link'
+    link: 'account.regions.no-job-group-link',
+    to: '/account/settings#profile'
   },
-  // a non-UK account can't reach this UK-only page; worded as a missing place all the same
+  // living in the US: US states are ranked in 10b (openspec us-accounts-profile)
   unsupported_country: {
-    body: 'account.money.card.no-place-body',
-    link: 'account.money.card.no-place-link'
+    body: 'account.money.card.coming-soon',
+    link: 'account.money.card.coming-soon-link',
+    to: '/account'
   }
 };
 const missing = computed(() =>

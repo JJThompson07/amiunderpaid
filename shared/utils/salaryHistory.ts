@@ -66,9 +66,22 @@ export type SalaryNudgeDismissal = {
   dismissedAt: string;
 };
 
+/**
+ * An entry as the account sees it now (openspec us-accounts-profile): its amount in the home
+ * currency, converted when it was paid in another one, with the rate used (the confirmed figure's
+ * own rate when it was saved for this home currency, else the ECB-derived rate on its day).
+ */
+export type SalaryHistoryEntryView = SalaryHistoryEntry & {
+  homeAmount: number;
+  converted: boolean;
+  rateUsed: { usdPerGbp: number; date: string } | null;
+};
+
 /** What `GET /api/account/salary-history` returns: entries newest first. */
 export type SalaryHistoryResponse = {
-  entries: SalaryHistoryEntry[];
+  entries: SalaryHistoryEntryView[];
+  /** The currency `homeAmount` is in: where the user lives. */
+  homeCurrency: Currency;
   dismissal: SalaryNudgeDismissal | null;
 };
 
@@ -80,8 +93,15 @@ export type SalaryHistoryResponse = {
 export type PreviousSalaryRequest = { action: 'previous'; salary: number; month: string };
 
 /** What `POST /api/account/salary-history` takes. */
+/**
+ * `salary` is what they're paid, in the account's pay currency. Paid in another currency than the
+ * home one, a save carries `confirmHomeSalary`: the gross in the home currency the user confirmed
+ * (openspec us-accounts-profile), never a converted figure saved for them.
+ */
 export type SalaryHistoryWriteRequest =
-  { action: 'save'; salary: number } | { action: 'unchanged' } | PreviousSalaryRequest;
+  | { action: 'save'; salary: number; confirmHomeSalary?: number }
+  | { action: 'unchanged' }
+  | PreviousSalaryRequest;
 
 const YEAR_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -100,7 +120,8 @@ export const parseSalaryMonth = (value: unknown): string | null => {
  */
 export type SalaryHistoryWriteResponse = {
   profile: ConsumerAccountProfile;
-  entries: SalaryHistoryEntry[];
+  entries: SalaryHistoryEntryView[];
+  homeCurrency: Currency;
   dismissal: SalaryNudgeDismissal | null;
 };
 
@@ -234,7 +255,15 @@ export const parseSalaryHistoryWriteRequest = (body: unknown): SalaryHistoryWrit
   }
   if (action === 'save') {
     const pounds = normalizeConsumerSalary(salary);
-    return pounds === null ? null : { action, salary: pounds };
+    const { confirmHomeSalary } = body as { confirmHomeSalary?: unknown };
+    if (pounds === null) {
+      return null;
+    }
+    if (confirmHomeSalary === undefined) {
+      return { action, salary: pounds };
+    }
+    const home = normalizeConsumerSalary(confirmHomeSalary);
+    return home === null ? null : { action, salary: pounds, confirmHomeSalary: home };
   }
   if (action === 'previous') {
     const pounds = normalizeConsumerSalary(salary);

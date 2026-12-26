@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCareerTimeline,
   buildProgressHistory,
-  compactPounds,
+  compactCurrency,
   cvScoreChartPoints,
   formatSignedChange,
   monthYearLabel,
@@ -98,10 +98,12 @@ describe('labels', () => {
   });
 
   it('shortens whole thousands only', () => {
-    expect(compactPounds(54000)).toBe('£54k');
-    expect(compactPounds(54500)).toBe('£54,500');
-    expect(compactPounds(0)).toBe('£0');
-    expect(compactPounds(1250000)).toBe('£1,250k');
+    expect(compactCurrency(54000)).toBe('£54k');
+    expect(compactCurrency(54500)).toBe('£54,500');
+    expect(compactCurrency(0)).toBe('£0');
+    expect(compactCurrency(1250000)).toBe('£1,250k');
+    expect(compactCurrency(142000, 'USD')).toBe('$142k');
+    expect(compactCurrency(142500, 'USD')).toBe('$142,500');
   });
 
   it('labels profile dates', () => {
@@ -162,6 +164,29 @@ describe('salaryChartPoints', () => {
       ['x', '14 Dec 2026', '£58k'],
       ['y', '14 Dec 2026', '£58,500']
     ]);
+  });
+
+  it('draws a converted entry at its home figure and keeps what was paid (openspec us-accounts-profile)', () => {
+    const [point] = salaryChartPoints(
+      [
+        {
+          ...entry('a', '2026-12-14T00:00:00.000Z', 110000),
+          currency: 'USD',
+          homeAmount: 86000,
+          converted: true,
+          rateUsed: { usdPerGbp: 1.26, date: '2026-12-14' }
+        }
+      ],
+      'GBP'
+    );
+    expect(point).toMatchObject({
+      amount: 86000,
+      paidAmount: 110000,
+      currency: 'USD',
+      converted: true,
+      rateUsed: { usdPerGbp: 1.26, date: '2026-12-14' },
+      valueLabel: '£86k'
+    });
   });
 
   it('has no change with one entry', () => {

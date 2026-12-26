@@ -23,6 +23,7 @@
         @retry="loadCareerProfile" />
       <AccountProgressSalaryChartCard
         :entries="salaryEntries"
+        :home-currency="homeCurrency"
         :loaded="historyLoaded"
         :error="historyError"
         @retry="loadSalaryHistory" />
@@ -56,7 +57,7 @@ const { t } = useI18n();
 useSeoMeta({ title: () => t('account.progress.meta-title'), robots: 'noindex, nofollow' });
 
 const { latestVersion, loadVersions, versions } = useConfirmedCvProfile();
-const { entries: salaryEntries, loadHistory } = useSalaryHistory();
+const { entries: salaryEntries, homeCurrency, loadHistory } = useSalaryHistory();
 const { cvs, loadCvs } = useSavedCvs();
 // reports join History (openspec report-framework)
 const { reports, loadReports } = useConsumerReports();

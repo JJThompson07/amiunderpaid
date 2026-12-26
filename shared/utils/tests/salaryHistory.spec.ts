@@ -295,6 +295,18 @@ describe('parseSalaryHistoryWriteRequest', () => {
     });
   });
 
+  it('reads a confirmed home gross with a save, and refuses a bad one (openspec us-accounts-profile)', () => {
+    expect(
+      parseSalaryHistoryWriteRequest({ action: 'save', salary: 110000, confirmHomeSalary: 86000.2 })
+    ).toEqual({ action: 'save', salary: 110000, confirmHomeSalary: 86000 });
+    expect(
+      parseSalaryHistoryWriteRequest({ action: 'save', salary: 110000, confirmHomeSalary: 'lots' })
+    ).toBeNull();
+    expect(
+      parseSalaryHistoryWriteRequest({ action: 'save', salary: -1, confirmHomeSalary: 1 })
+    ).toBeNull();
+  });
+
   it('reads an unchanged confirmation', () => {
     expect(parseSalaryHistoryWriteRequest({ action: 'unchanged', salary: 1 })).toEqual({
       action: 'unchanged'

@@ -52,7 +52,10 @@ const ENTRY = {
   amount: 54000,
   date: '2025-03-01T00:00:00.000Z',
   source: 'backfill' as const,
-  roleTitle: null
+  roleTitle: null,
+  homeAmount: 54000,
+  converted: false,
+  rateUsed: null
 };
 const DISMISSAL = {
   reason: 'year' as const,
@@ -61,11 +64,16 @@ const DISMISSAL = {
   yearCycle: 1,
   dismissedAt: '2026-12-22T10:00:00.000Z'
 };
-const HISTORY: SalaryHistoryResponse = { entries: [ENTRY], dismissal: DISMISSAL };
+const HISTORY: SalaryHistoryResponse = {
+  entries: [ENTRY],
+  homeCurrency: 'GBP',
+  dismissal: DISMISSAL
+};
 const PROFILE = { uid: 'u1', salary: 58000 };
 const WRITTEN = {
   profile: PROFILE,
-  entries: [{ ...ENTRY, id: 'h2', amount: 58000, source: 'nudge' }, ENTRY],
+  entries: [{ ...ENTRY, id: 'h2', amount: 58000, homeAmount: 58000, source: 'nudge' }, ENTRY],
+  homeCurrency: 'GBP',
   dismissal: null
 };
 
@@ -149,6 +157,19 @@ describe('useSalaryHistory', () => {
     expect(history.dismissal.value).toEqual(DISMISSAL);
     expect(clearMoneyAndPlace).toHaveBeenCalled();
     expect(clearRegionsRanking).toHaveBeenCalled();
+  });
+
+  it('sends the confirmed home gross for pay in another currency (openspec us-accounts-profile)', async () => {
+    fetchMock.mockResolvedValue({ ...WRITTEN, homeCurrency: 'USD' });
+    const history = useSalaryHistory();
+    await history.saveSalary(60000, 76000);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/account/salary-history',
+      expect.objectContaining({ body: { action: 'save', salary: 60000, confirmHomeSalary: 76000 } })
+    );
+    expect(history.homeCurrency.value).toBe('USD');
+    user.value = null;
+    expect(history.homeCurrency.value).toBe('GBP');
   });
 
   it('confirms an unchanged salary', async () => {

@@ -92,12 +92,44 @@ describe('getConsumerRegionsRanking', () => {
     expect(getGeoEconomics).not.toHaveBeenCalled();
   });
 
-  it('answers unsupported for an account outside the UK, reading nothing', async () => {
-    const account = { ...sam, country: 'usa' } as unknown as ConsumerAccountProfile;
+  it('answers unsupported for someone living in the US, reading nothing', async () => {
+    const account: ConsumerAccountProfile = {
+      ...sam,
+      country: 'usa',
+      location: 'California',
+      locationGss: 'US-CA',
+      liveWhereYouWork: true
+    };
     await expect(getConsumerRegionsRanking(account)).resolves.toEqual({
       status: 'unsupported_country'
     });
     expect(getRegionalOccupationPay).not.toHaveBeenCalled();
+  });
+
+  it('ranks with the UK job group for home when they work in the US (openspec us-accounts-profile)', async () => {
+    const crossBorder: ConsumerAccountProfile = {
+      ...sam,
+      country: 'usa',
+      socCode: '15-1252',
+      location: 'California',
+      locationGss: 'US-CA',
+      homeLocation: 'North West',
+      homeLocationGss: 'E12000002',
+      payCurrency: 'USD',
+      paidSalary: 100000,
+      salary: 78000,
+      homeSocCode: '2134'
+    };
+    const result = await readyFor(crossBorder);
+    expect(getRegionalOccupationPay).toHaveBeenCalledTimes(11);
+    expect(getRegionalOccupationPay).not.toHaveBeenCalledWith('15-1252', expect.anything());
+    expect(getRegionalOccupationPay).toHaveBeenCalledWith('2134', 'E12000002');
+    expect(result.rows.some((row) => row.isWorkRegion)).toBe(false);
+    await expect(getConsumerRegionsRanking({ ...crossBorder, homeSocCode: null })).resolves.toEqual(
+      {
+        status: 'missing_job_group'
+      }
+    );
   });
 
   it("reads the saved job group's pay and the rent in each of the 11 GB regions", async () => {

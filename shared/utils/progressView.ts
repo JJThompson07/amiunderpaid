@@ -1,5 +1,10 @@
 import type { CvScoreReason, CvScoreStatus } from './cvScore';
-import type { SalaryHistoryEntry, SalaryHistorySource } from './salaryHistory';
+import type {
+  SalaryHistoryEntry,
+  SalaryHistoryEntryView,
+  SalaryHistorySource
+} from './salaryHistory';
+import type { Currency } from './exchangeRate';
 import type { CvVersion } from './cvConfirm';
 import type { ReportListItem, ReportToolId } from './reports';
 import type { SavedCv } from './cvUpload';
@@ -40,11 +45,18 @@ export const monthYearLabel = (iso: string): string => {
   return Number.isNaN(date.getTime()) ? '' : MONTH_YEAR.format(date);
 };
 
-/** "£54k" for whole thousands, otherwise "£54,500" (and "£0", never "£0k"). */
-export const compactPounds = (amount: number): string =>
-  amount !== 0 && amount % 1000 === 0
-    ? `£${(amount / 1000).toLocaleString('en-GB')}k`
-    : `£${amount.toLocaleString('en-GB')}`;
+const CURRENCY_SYMBOL: Record<Currency, string> = { GBP: '£', USD: '$' };
+
+/**
+ * "£54k" or "$142k" for whole thousands, otherwise "£54,500" (and "£0", never "£0k"). Written the
+ * same way in either currency, never by the page's locale (openspec us-accounts-profile).
+ */
+export const compactCurrency = (amount: number, currency: Currency = 'GBP'): string => {
+  const symbol = CURRENCY_SYMBOL[currency];
+  return amount !== 0 && amount % 1000 === 0
+    ? `${symbol}${(amount / 1000).toLocaleString('en-GB')}k`
+    : `${symbol}${amount.toLocaleString('en-GB')}`;
+};
 
 /** "+12", "−£1,500" or "0": a change since the first point, signed, formatted by `format`. */
 export const formatSignedChange = (change: number, format: (value: number) => string): string =>
@@ -93,7 +105,14 @@ export const scoreChangeSinceFirst = (
 
 export type SalaryChartPoint = {
   id: string;
+  /** In the home currency: what the chart draws. */
   amount: number;
+  /** What they were paid, in `currency` (openspec us-accounts-profile). */
+  paidAmount: number;
+  currency: Currency;
+  /** Paid in another currency than the home one, so `amount` is a converted figure. */
+  converted: boolean;
+  rateUsed: { usdPerGbp: number; date: string } | null;
   date: string;
   source: SalaryHistorySource;
   /** "£54k" above the point. */
@@ -102,8 +121,14 @@ export type SalaryChartPoint = {
   dateLabel: string;
 };
 
-/** Each salary entry, oldest first, labelled for the chart. */
-export const salaryChartPoints = (entries: SalaryHistoryEntry[]): SalaryChartPoint[] => {
+/**
+ * Each salary entry, oldest first, labelled for the chart in the home currency: an entry the
+ * server converted (`homeAmount`) is drawn at that figure.
+ */
+export const salaryChartPoints = (
+  entries: (SalaryHistoryEntry & Partial<Omit<SalaryHistoryEntryView, keyof SalaryHistoryEntry>>)[],
+  homeCurrency: Currency = 'GBP'
+): SalaryChartPoint[] => {
   const sorted = [...entries].sort(
     (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
   );
@@ -114,12 +139,17 @@ export const salaryChartPoints = (entries: SalaryHistoryEntry[]): SalaryChartPoi
   }
   return sorted.map((entry) => {
     const month = monthYearLabel(entry.date);
+    const amount = entry.homeAmount ?? entry.amount;
     return {
       id: entry.id,
-      amount: entry.amount,
+      amount,
+      paidAmount: entry.amount,
+      currency: entry.currency ?? 'GBP',
+      converted: entry.converted ?? false,
+      rateUsed: entry.rateUsed ?? null,
       date: entry.date,
       source: entry.source,
-      valueLabel: compactPounds(entry.amount),
+      valueLabel: compactCurrency(amount, homeCurrency),
       dateLabel: perMonth.get(month)! > 1 ? DAY_MONTH_YEAR.format(new Date(entry.date)) : month
     };
   });
