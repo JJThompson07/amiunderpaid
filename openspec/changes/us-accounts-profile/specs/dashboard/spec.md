@@ -137,7 +137,7 @@ The system SHALL provide `GET /api/account/pay` (`requireConsumerAccountsEnabled
 - **No place yet (`missing_place`):** prompts to add where you work and live (`/account/settings#profile`) with `"Regions only, like 'North West'. Optional."`.
 - **No salary yet (`missing_salary`):** prompts to add your salary (`/account/settings#profile`).
 
-**US accounts (10a):** When `GET /api/account/money-and-place` returns `{ status: 'coming_soon', place }` (because the user lives in the US), `AccountDashboardMoneyCard` MUST render subtitle `"Where you live: {place.living.name}"`, `"US take-home, rent and house prices are coming soon."`, and omit `"See the full picture"` and `"Jobs for you"`. When the user lives in the UK and works in the US, `AccountDashboardMoneyCard` MUST continue displaying UK 9a figures using their confirmed home-currency gross (`£`) and UK living region, omitting `"Jobs for you"` until 10d.
+**US accounts (10a):** When `GET /api/account/money-and-place` returns `{ status: 'coming_soon', place }` (because the user lives in the US), `AccountDashboardMoneyCard` MUST render the same place subtitle as the ready state (`"Where you live and work: {region}"`, or `"Where you live: {region}"` when work is elsewhere), `"US take-home, rent and house prices are coming soon."`, and omit `"See the full picture"` and `"Jobs for you"`. When the user lives in the UK and works in the US, `AccountDashboardMoneyCard` MUST continue displaying UK 9a figures using their confirmed home-currency gross (`£`) and UK living region, omitting `"Jobs for you"` until 10d.
 
 #### Scenario: Dashboard card shows all four states and isolates errors
 
@@ -147,6 +147,6 @@ The system SHALL provide `GET /api/account/pay` (`requireConsumerAccountsEnabled
 #### Scenario: US-living user sees coming soon on MoneyCard while UK-living cross-border user keeps 9a
 
 - **WHEN** Jordan (lives in California) opens `/account`
-- **THEN** `AccountDashboardMoneyCard` shows `"Where you live: California"` and `"US take-home, rent and house prices are coming soon."`
+- **THEN** `AccountDashboardMoneyCard` shows `"Where you live and work: California"` and `"US take-home, rent and house prices are coming soon."`
 - **AND WHEN** Sam (lives in North West, works in California, `£74,800`) opens `/account`
 - **THEN** `AccountDashboardMoneyCard` renders UK take-home, North West rent share, house price ratio, and CPIH pay vs prices using `£74,800`, without `"Jobs for you"`

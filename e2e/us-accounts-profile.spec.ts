@@ -614,6 +614,9 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('money-card-coming-soon')).toHaveText(
         'US take-home, rent and house prices are coming soon.'
       );
+      await expect(page.getByTestId('money-card-where')).toHaveText(
+        'Where you live and work: California'
+      );
 
       // the UK money pages aren't open to someone living in the US yet
       await page.goto(`${US}/account/living`);

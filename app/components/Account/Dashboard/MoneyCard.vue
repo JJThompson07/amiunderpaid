@@ -180,7 +180,9 @@ watch(data, (value, previous) => {
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
 
 const subtitle = computed(() => {
-  const place = ready.value?.place;
+  // living in the US the figures wait for 10b, but the card still says which place it's for
+  const place =
+    ready.value?.place ?? (data.value?.status === 'coming_soon' ? data.value.place : null);
   if (data.value?.status === 'missing_place') {
     return t('account.money.card.where.none');
   }
