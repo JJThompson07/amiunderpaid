@@ -69,8 +69,6 @@
 // wording as the profile form's "Change" list (useJobDictionary), so matching works one way.
 import type { PropType } from 'vue';
 import type { JobCountry, RoleGroupOption } from '~/composables/useJobDictionary';
-import { socCountryOf } from '~~/shared/utils/consumerAccount';
-import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 const props = defineProps({
   id: { type: String, required: true },
@@ -84,15 +82,8 @@ const props = defineProps({
 const emit = defineEmits<{ pick: [option: RoleGroupOption]; close: [] }>();
 
 const { searchJobGroups, suggestRoleGroups } = useJobDictionary();
-const { t } = useI18n();
-// "US SOC" or "UK SOC" once US accounts are on, as the profile form's matched-role box says
-const usOn = usAccountsActive(useRuntimeConfig().public);
-const socLabel = (code: string): string =>
-  usOn
-    ? t(`account.profile.matched-role.${socCountryOf(code) === 'usa' ? 'soc-us' : 'soc-uk'}`, {
-        code
-      })
-    : t('account.profile.matched-role.soc', { code });
+// "US SOC" or "UK SOC" once US accounts are on, as everywhere a code is shown
+const socLabel = useSocLabel();
 
 const suggested = ref<RoleGroupOption[]>([]);
 const results = ref<RoleGroupOption[]>([]);

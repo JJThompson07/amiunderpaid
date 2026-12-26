@@ -589,14 +589,7 @@ const homePlaceName = computed(() =>
     : workPlaceName.value
 );
 
-const socLabel = (code: string | null): string => {
-  if (!usOn) {
-    return t('account.profile.matched-role.soc', { code });
-  }
-  return t(`account.profile.matched-role.${socCountryOf(code) === 'usa' ? 'soc-us' : 'soc-uk'}`, {
-    code
-  });
-};
+const socLabel = useSocLabel();
 
 // the same job where they live, matched in that country's groups when the countries differ
 const homeSocCode = ref<string | null>(saved?.homeSocCode ?? null);

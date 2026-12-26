@@ -103,7 +103,7 @@
                     </span>
                     {{ profile.matchedRole }}
                     <span class="text-slate-400">
-                      {{ $t('account.profile.summary.soc', { code: profile.socCode }) }}
+                      {{ socLabel(profile.socCode) }}
                     </span>
                   </span>
                   <!-- and the same job where they live, across countries (openspec us-accounts-profile) -->
@@ -117,7 +117,7 @@
                     </span>
                     {{ profile.homeMatchedRole }}
                     <span class="text-slate-400">
-                      {{ $t('account.profile.summary.soc', { code: profile.homeSocCode }) }}
+                      {{ socLabel(profile.homeSocCode) }}
                     </span>
                   </span>
                 </dd>
@@ -313,6 +313,7 @@ import { evaluateSalaryNudge } from '~~/shared/utils/salaryHistory';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
+const socLabel = useSocLabel();
 useSeoMeta({ title: () => t('account.consumer.meta.account'), robots: 'noindex, nofollow' });
 
 const user = useCurrentUser();

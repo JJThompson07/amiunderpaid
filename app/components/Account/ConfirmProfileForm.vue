@@ -903,6 +903,7 @@ const props = defineProps({
 const emit = defineEmits<{ saved: [version: CvVersion] }>();
 
 const { t } = useI18n();
+const socLabel = useSocLabel();
 const { showToast } = useSystemToast();
 const { errorMessage, fetchSkillSuggestions, fetchTransferFactors, saveVersion } =
   useConfirmedCvProfile();
@@ -976,7 +977,7 @@ const currentLineLabel = computed(() => {
   const group =
     form.value.roles.find((role) => role.socCode === soc && role.matchedRole)?.matchedRole ??
     (soc === props.fallbackSocCode ? props.fallbackGroup : null);
-  const code = t('account.profile.matched-role.soc', { code: soc });
+  const code = socLabel(soc);
   return group ? `${group} · ${code}` : code;
 });
 

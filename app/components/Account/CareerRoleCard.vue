@@ -103,7 +103,7 @@
               <LinkIcon class="w-3 h-3 text-primary-600" />
               {{
                 role.socCode && role.matchedRole
-                  ? `${role.matchedRole} · ${$t('account.profile.matched-role.soc', { code: role.socCode })}`
+                  ? `${role.matchedRole} · ${socLabel(role.socCode)}`
                   : $t('account.cv-profile.role.unmatched')
               }}
             </span>
@@ -226,7 +226,7 @@
                       <template v-if="role.socCode && role.matchedRole">
                         {{ role.matchedRole }}
                         <span class="font-medium text-slate-500">
-                          · {{ $t('account.profile.matched-role.soc', { code: role.socCode }) }}
+                          · {{ socLabel(role.socCode) }}
                         </span>
                       </template>
                       <span v-else class="text-slate-500">
@@ -392,6 +392,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const socLabel = useSocLabel();
 
 type LineField = 'responsibilities' | 'achievements';
 const ZONES: { field: LineField; max: number; box: string; heading: string; button: string }[] = [

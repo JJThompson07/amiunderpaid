@@ -460,7 +460,6 @@
       "edit": "Edit in settings",
       "job-title": "Job title",
       "matched-role": "Matched role",
-      "soc": "SOC {code}",
       "home-role": "[JOSH_WORDING: Where you live]",
       "per-year-converted": "[JOSH_WORDING: {amount} a year (saved as {home})]"
     },
