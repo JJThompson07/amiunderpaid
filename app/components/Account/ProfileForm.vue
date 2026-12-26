@@ -512,11 +512,12 @@ import {
   placeCountryOf,
   socCountryOf
 } from '~~/shared/utils/consumerAccount';
-import { convertCurrency, rateForDisplay } from '~~/shared/utils/exchangeRate';
-import { isUkRegionGss, UK_REGIONS } from '~~/shared/utils/gbRegions';
+import { convertCurrency } from '~~/shared/utils/exchangeRate';
+import { isUkRegionGss, UK_REGIONS, ukRegionByGss } from '~~/shared/utils/gbRegions';
+import { conversionPreviewParams } from '~/helpers/conversionPreview';
 import { isUsStateCode, US_STATES, usStateByCode } from '~~/shared/utils/usStates';
 import { usAccountsActive } from '~~/shared/utils/usAccounts';
-import { formatCurrency, formatShortDate } from '~/helpers/utility';
+import { formatCurrency } from '~/helpers/utility';
 import { onClickOutside } from '@vueuse/core';
 import type { JobCountry, RoleGroupOption } from '~/composables/useJobDictionary';
 
@@ -600,7 +601,7 @@ const toJobCountry = (country: ConsumerCountry): JobCountry => (country === 'usa
 const jobCountry = computed(() => toJobCountry(workCountry.value));
 const homeJobCountry = computed(() => toJobCountry(homeCountry.value));
 const placeName = (code: string): string =>
-  usStateByCode(code)?.name ?? UK_REGIONS.find((region) => region.gss === code)?.name ?? '';
+  usStateByCode(code)?.name ?? ukRegionByGss(code)?.name ?? '';
 const workPlaceName = computed(() => placeName(workRegionGss.value));
 // where they live, for the "Paid in" note: the work place when they live there (or haven't said)
 const homePlaceName = computed(() =>
@@ -684,13 +685,15 @@ const conversionText = computed(() => {
   if (!rate.value || paidAmount.value === null || suggestedHomeSalary.value === null) {
     return '';
   }
-  const display = rateForDisplay(payCurrency.value, homeCurrency.value, rate.value.usdPerGbp);
-  return t('account.profile.pay.preview', {
-    paid: formatCurrency(paidAmount.value, payCurrency.value),
-    home: formatCurrency(suggestedHomeSalary.value, homeCurrency.value),
-    rateLine: `${formatCurrency(1, payCurrency.value)} = ${formatCurrency(display, homeCurrency.value, 4)}`,
-    date: formatShortDate(`${rate.value.date}T00:00:00Z`, locale.value, { timeZone: 'UTC' })
-  });
+  return t(
+    'account.profile.pay.preview',
+    conversionPreviewParams(
+      { amount: paidAmount.value, currency: payCurrency.value },
+      { amount: suggestedHomeSalary.value, currency: homeCurrency.value },
+      rate.value,
+      locale.value
+    )
+  );
 });
 watch(
   converting,

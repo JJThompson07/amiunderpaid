@@ -117,13 +117,14 @@
 import { Banknote as BanknoteIcon, X as XIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import type { SalaryNudge } from '~~/shared/utils/salaryHistory';
-import { formatCurrency, formatShortDate } from '~/helpers/utility';
+import { conversionPreviewParams } from '~/helpers/conversionPreview';
+import { formatCurrency } from '~/helpers/utility';
 import {
   type ConsumerCurrency,
   homeCurrencyOf,
   normalizeConsumerSalary
 } from '~~/shared/utils/consumerAccount';
-import { convertCurrency, rateForDisplay } from '~~/shared/utils/exchangeRate';
+import { convertCurrency } from '~~/shared/utils/exchangeRate';
 
 type DueNudge = Extract<SalaryNudge, { due: true }>;
 
@@ -191,13 +192,15 @@ const previewText = computed(() => {
   if (!rate.value || typed.value === null || suggestedHome.value === null) {
     return '';
   }
-  const display = rateForDisplay(payCurrency.value, homeCurrency.value, rate.value.usdPerGbp);
-  return t('account.profile.pay.preview', {
-    paid: formatCurrency(typed.value, payCurrency.value),
-    home: formatCurrency(suggestedHome.value, homeCurrency.value),
-    rateLine: `${formatCurrency(1, payCurrency.value)} = ${formatCurrency(display, homeCurrency.value, 4)}`,
-    date: formatShortDate(`${rate.value.date}T00:00:00Z`, locale.value, { timeZone: 'UTC' })
-  });
+  return t(
+    'account.profile.pay.preview',
+    conversionPreviewParams(
+      { amount: typed.value, currency: payCurrency.value },
+      { amount: suggestedHome.value, currency: homeCurrency.value },
+      rate.value,
+      locale.value
+    )
+  );
 });
 watch(needsConfirm, (value) => {
   if (value) {
