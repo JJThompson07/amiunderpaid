@@ -787,7 +787,13 @@ const resolvePayUpdate = async (
   if (!PAY_KEYS.some((key) => key in input)) {
     return;
   }
-  const storedCurrency = isConsumerCurrency(stored.payCurrency) ? stored.payCurrency : null;
+  // a salary saved without a currency (pounds only, while US accounts were off) was pounds: it
+  // keeps them, so a move abroad asks for the gross there instead of relabelling £ as $
+  const storedCurrency = isConsumerCurrency(stored.payCurrency)
+    ? stored.payCurrency
+    : existing.salary !== null
+      ? existing.payCurrency
+      : null;
   const payCurrency: ConsumerCurrency =
     (input.payCurrency as ConsumerCurrency | undefined) ??
     storedCurrency ??

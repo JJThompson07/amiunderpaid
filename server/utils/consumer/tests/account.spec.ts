@@ -1678,6 +1678,28 @@ describe('US accounts (openspec us-accounts-profile)', () => {
     expect(profile).toMatchObject({ country: 'usa', payCurrency: 'USD', paidSalary: 120000 });
   });
 
+  it('keeps a pounds salary saved while US accounts were off in pounds when they move to the US', async () => {
+    // saved before the switch: a salary and no currency on the stored account
+    const fake = setup();
+    usEnabled = false;
+    await save(fake, { salary: 50000 });
+    expect(fake.store.consumer_accounts?.u1).not.toHaveProperty('payCurrency');
+    usEnabled = true;
+    // living in California now: the pounds need converting, which the user confirms
+    await rejects(
+      fake,
+      { homeRegionGss: 'US-CA', liveWhereYouWork: false },
+      'salary-confirmation-required'
+    );
+    await rejects(
+      fake,
+      { workRegionGss: 'US-CA', liveWhereYouWork: true },
+      'salary-confirmation-required'
+    );
+    const profile = await save(fake, { homeRegionGss: 'US-CA', salary: 63500 });
+    expect(profile).toMatchObject({ payCurrency: 'GBP', paidSalary: 50000, salary: 63500 });
+  });
+
   it('defaults to pounds for a US job done from the UK, with nothing to convert', async () => {
     const fake = setup();
     const profile = await save(fake, {
