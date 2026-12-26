@@ -118,9 +118,13 @@ describe('getConsumerRegionsRanking', () => {
       payCurrency: 'USD',
       paidSalary: 100000,
       salary: 78000,
-      homeSocCode: '2134'
+      matchedRole: 'Software Developers',
+      homeSocCode: '2134',
+      homeMatchedRole: 'Programmers and software development professionals'
     };
     const result = await readyFor(crossBorder);
+    // the page names the UK job it ranked, not the US one
+    expect(result.matchedRole).toBe('Programmers and software development professionals');
     expect(getRegionalOccupationPay).toHaveBeenCalledTimes(11);
     expect(getRegionalOccupationPay).not.toHaveBeenCalledWith('15-1252', expect.anything());
     expect(getRegionalOccupationPay).toHaveBeenCalledWith('2134', 'E12000002');

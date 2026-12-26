@@ -35,7 +35,9 @@ export const getConsumerRegionsRanking = async (
   const country = homeCountryOf(stored);
   const account = {
     ...stored,
-    socCode: stored.country === 'uk' ? stored.socCode : stored.homeSocCode
+    // the UK job group and its name, so the page names the job it ranked
+    socCode: stored.country === 'uk' ? stored.socCode : stored.homeSocCode,
+    matchedRole: stored.country === 'uk' ? stored.matchedRole : stored.homeMatchedRole
   };
   const place = placeContextOf(account);
   const socCode = account.socCode;
