@@ -27,7 +27,9 @@
             {{
               $t(
                 consumerAccountsEnabled
-                  ? 'privacy-policy.collection.body.1-accounts'
+                  ? usAccountsOn
+                    ? 'privacy-policy.collection.body.1-accounts-us'
+                    : 'privacy-policy.collection.body.1-accounts'
                   : 'privacy-policy.collection.body.1',
                 { name: $t('privacy-policy.name') }
               )

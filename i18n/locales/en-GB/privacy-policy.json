@@ -9,7 +9,8 @@
       "2": "Each salary search is kept as an anonymous record: the job title, country and location, the salary you entered (if any), your filters, the results we showed and the date. The record holds no name, account, IP address or cookie id, so it cannot be linked back to you. We use these records to improve our job-title matching and data coverage, and we never sell them.",
       "3": "If you accept analytics, we also count visits per day by city and country (no IP address is kept), and Google Analytics records how the site is used. If you decline, neither happens.",
       "4": "If you sign up for the BenchmarkMyRole API, see section 5 for what your account keeps.",
-      "1-accounts": "\"{name}\" does not need an account or your name to use its salary tools, and your searches stay anonymous. In the UK you can choose to create a free account; see section 7 for what it keeps."
+      "1-accounts": "\"{name}\" does not need an account or your name to use its salary tools, and your searches stay anonymous. In the UK you can choose to create a free account; see section 7 for what it keeps.",
+      "1-accounts-us": "[JOSH_WORDING: \"{name}\" does not need an account or your name to use its salary tools, and your searches stay anonymous. In the UK and the US you can choose to create a free account; see section 7 for what it keeps.]"
     }
   },
   "sources": {

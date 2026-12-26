@@ -89,6 +89,10 @@ describe('privacy policy', () => {
     enabled = true;
     const wrapper = render();
     expect(us(wrapper)).toEqual([true, true, true]);
+    // the intro names both countries
+    expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
+      'privacy-policy.collection.body.1-accounts-us'
+    );
     expect(wrapper.get('[data-testid="privacy-consumers-us-1"]').text()).toContain(
       'privacy-policy.consumers.us.1'
     );
