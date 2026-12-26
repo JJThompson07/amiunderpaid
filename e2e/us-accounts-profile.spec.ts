@@ -599,6 +599,13 @@ for (const viewport of VIEWPORTS) {
       await expect(settingsHome).toHaveValue('77953');
       await paid.fill('95000');
       await expect(settingsHome).toHaveValue('74800');
+      // a new title asks about both matches, and Keep answers each
+      await form.getByTestId('profile-job-title').fill('Lead software engineer');
+      await expect(form.getByTestId('profile-match-confirm')).toBeVisible();
+      await expect(form.getByTestId('profile-home-match-confirm')).toBeVisible();
+      await form.getByTestId('profile-home-match-keep').click();
+      await expect(form.getByTestId('profile-home-match-confirm')).toHaveCount(0);
+      await expect(form.getByTestId('profile-home-soc-match')).toContainText('UK SOC 2134');
     });
 
     test("Jordan's dashboard compares with California in dollars, and the UK cards wait", async ({

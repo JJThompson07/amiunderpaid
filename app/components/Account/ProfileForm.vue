@@ -166,6 +166,21 @@
                 : $t('account.profile.matched-role.choose')
             }}
           </button>
+          <div
+            v-if="homeMatchNeedsConfirm"
+            class="flex flex-wrap items-center w-full gap-3 pt-3 border-t border-primary-100"
+            data-testid="profile-home-match-confirm">
+            <p class="flex-1 text-xs font-semibold text-amber-800">
+              {{ $t('account.profile.matched-role.confirm') }}
+            </p>
+            <button
+              type="button"
+              class="px-3 py-1.5 text-xs font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+              data-testid="profile-home-match-keep"
+              @click="keepHomeMatch">
+              {{ $t('account.profile.matched-role.keep') }}
+            </button>
+          </div>
         </div>
         <AccountRoleGroupPicker
           v-if="homePickerOpen"
@@ -600,10 +615,19 @@ const socLabel = useSocLabel();
 const homeSocCode = ref<string | null>(saved?.homeSocCode ?? null);
 const homeMatchedRole = ref<string | null>(saved?.homeMatchedRole ?? null);
 const homePickerOpen = ref(false);
+// the title the home match was made or kept for: a new title asks again, as the work match does
+const homeMatchedForTitle = ref<string | null>(homeSocCode.value ? titleKey(title.value) : null);
+const homeMatchNeedsConfirm = computed(
+  () => homeSocCode.value !== null && titleKey(title.value) !== homeMatchedForTitle.value
+);
 const pickHome = (option: RoleGroupOption): void => {
   homeSocCode.value = option.id_code;
   homeMatchedRole.value = option.group_name;
+  homeMatchedForTitle.value = titleKey(title.value);
   homePickerOpen.value = false;
+};
+const keepHomeMatch = (): void => {
+  homeMatchedForTitle.value = titleKey(title.value);
 };
 
 // pay: the currency of where they live until they choose another (Josh, 26 Dec 2026: most people
@@ -714,6 +738,7 @@ watch(workCountry, (next) => {
     if (cross.value && !homeSocCode.value && socCountryOf(socCode.value) === homeCountry.value) {
       homeSocCode.value = socCode.value;
       homeMatchedRole.value = matchedRole.value;
+      homeMatchedForTitle.value = matchedForTitle.value;
     }
     socCode.value = null;
     matchedRole.value = null;
@@ -918,8 +943,14 @@ const submit = async (): Promise<void> => {
   if (!(await settleMatch(typed))) {
     return;
   }
-  if (cross.value && !homeSocCode.value) {
+  // a home match made for another title is found again; one that can't be found clearly is left
+  // for them to pick rather than kept for a job they no longer do
+  if (cross.value && (!homeSocCode.value || homeMatchNeedsConfirm.value)) {
     await settleHomeMatch(typed);
+    if (homeMatchNeedsConfirm.value) {
+      homeSocCode.value = null;
+      homeMatchedRole.value = null;
+    }
   }
   const updated = await updateProfile({
     jobTitle: typed,
@@ -955,6 +986,7 @@ const submit = async (): Promise<void> => {
   payCurrency.value = updated.payCurrency;
   homeSocCode.value = updated.homeSocCode;
   homeMatchedRole.value = updated.homeMatchedRole;
+  homeMatchedForTitle.value = updated.homeSocCode ? titleKey(title.value) : null;
   homeSalary.value = converting.value ? (updated.salary ?? homeSalary.value) : '';
   homeEdited.value = false;
   if (props.mode === 'onboarding') {
