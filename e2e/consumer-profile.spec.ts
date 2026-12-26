@@ -464,6 +464,47 @@ test('a US result offers "Now what?" and the account links while US accounts are
   await expect(page.getByTestId('consumer-header-links')).toBeVisible();
 });
 
+test('"Now what?" on a US state result fills in the state as where you work', async ({ page }) => {
+  await mockAll(page);
+  // no figures for the state itself: the page falls back to national ones
+  await page.route('**/api/engine/benchmark**', (route) =>
+    route.fulfill({
+      json: {
+        resolution: {
+          soc: '15-1252',
+          title: 'Software Developers',
+          method: 'synonym',
+          confidence: 0.95,
+          alternatives: [],
+          industry: null
+        },
+        baselines: {
+          macroNational: null,
+          macroRegional: null,
+          microNational: percentiles(130000),
+          microRegional: null,
+          officialTitle: 'Software Developers',
+          dataYear: 2026
+        },
+        live: null,
+        score: null,
+        economics: null
+      }
+    })
+  );
+  await openResults(page, '/salary/software-engineer/usa/california?compare=70000');
+  await page.getByTestId('now-what-cta').getByTestId('now-what-signup').click();
+  await expect(page).toHaveURL(/\/account\/signup$/);
+  await page.getByLabel('Display name').fill('Alex');
+  await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+  await page.getByLabel('Password').fill('correct-horse');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  // the state comes from the page, even where its figures fell back to national ones
+  await expect(page.getByTestId('profile-onboarding').getByTestId('profile-location')).toHaveValue(
+    'US-CA'
+  );
+});
+
 test('a US result shows neither "Now what?" nor the account links with US accounts off', async ({
   page
 }) => {

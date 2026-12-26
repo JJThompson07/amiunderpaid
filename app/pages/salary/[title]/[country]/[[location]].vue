@@ -329,7 +329,8 @@ const showNowWhatCta = computed(
 // the profile's work place to start from: the UK region, or the US state the page is for
 const ctaWorkRegionGss = computed(() =>
   country.value === 'USA'
-    ? (usStateByName(matchedLocation.value || location.value)?.code ?? undefined)
+    ? // the page's own state first: a state without its own figures matches 'National'
+      (usStateByName(location.value)?.code ?? usStateByName(matchedLocation.value)?.code)
     : (economics.value?.regionGss ?? undefined)
 );
 
