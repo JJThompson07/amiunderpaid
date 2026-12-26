@@ -25,6 +25,8 @@ export type ProgressChartView = {
   change: number;
   changeText: string;
   notes: string[];
+  /** A tooltip note on the last of `notes` (the converted chart's growth line). */
+  lastNoteTip?: string;
 };
 
 export type ProgressChartsApi = {
@@ -148,7 +150,16 @@ export const useProgressCharts = (
           t('account.progress.salary.unchanged-note', { date })
         ),
         ...(converted.length ? convertedNotes() : [])
-      ]
+      ],
+      // the growth is in the home currency, so part of it can be the exchange rate moving
+      ...(converted.length
+        ? {
+            lastNoteTip: t('account.progress.salary.fx-tip', {
+              other: word(converted[0]!.currency),
+              currency: word(home)
+            })
+          }
+        : {})
     };
   });
 

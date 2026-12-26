@@ -1212,7 +1212,9 @@
       "converted-item-dated": "[JOSH_WORDING: {paid} on {date} at {rateLine}, the rate for {rateDate}]",
       "change-up-in": "Up {pct}% since {date}, measured in {currency}.",
       "change-down-in": "[JOSH_WORDING: Down {pct}% since {date}, measured in {currency}.]",
-      "change-flat-in": "[JOSH_WORDING: No change since {date}, measured in {currency}.]"
+      "change-flat-in": "[JOSH_WORDING: No change since {date}, measured in {currency}.]",
+      "fx-tip": "[JOSH_WORDING: Part of this change can be the exchange rate, not your pay. Each salary saved in {other} counts at the rate on the day it was saved, so the same {other} figure can be worth more or fewer {currency} from one year to the next.]",
+      "fx-tip-label": "[JOSH_WORDING: How exchange rates affect this]"
     },
     "career": {
       "title": "Your career",

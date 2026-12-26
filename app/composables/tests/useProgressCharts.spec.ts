@@ -136,6 +136,10 @@ describe('useProgressCharts', () => {
         'account.progress.salary.converted-item {\\"paid\\":\\"$95,000\\",\\"date\\":\\"24 Dec 2026\\",\\"rateLine\\":\\"$1 = £0.7874\\"}"}',
       'account.progress.salary.change-up-in {"pct":29,"date":"Jan 2025","currency":"account.profile.pay.currency-word.GBP"}'
     ]);
+    // the growth line's tooltip: part of the change can be the exchange rate
+    expect(salaryChart.value?.lastNoteTip).toBe(
+      'account.progress.salary.fx-tip {"other":"account.profile.pay.currency-word.USD","currency":"account.profile.pay.currency-word.GBP"}'
+    );
   });
 
   it('measures a fall, or no change, in the home currency', () => {

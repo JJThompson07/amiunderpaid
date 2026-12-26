@@ -666,6 +666,13 @@ for (const viewport of VIEWPORTS) {
         '* Saved in dollars: $92,000 on 14 Jun 2026 at $1 = £0.7815; $95,000 on 24 Dec 2026 at $1 = £0.7874 (rates from European Central Bank figures)'
       );
       await expect(notes.nth(2)).toHaveText('Up 29% since Jan 2025, measured in pounds.');
+      // a tooltip on the growth line: part of the change can be the exchange rate
+      const tip = salary.getByTestId('progress-salary-note-tip');
+      await expect(tip).toHaveCount(0);
+      await salary.getByTestId('progress-salary-note-tip-button').click();
+      await expect(tip).toContainText('Part of this change can be the exchange rate');
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
     });
   });
 }
