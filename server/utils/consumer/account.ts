@@ -23,7 +23,9 @@ import {
   normalizePdfName,
   normalizePensionMethod,
   normalizePensionPct,
+  normalizeRetirement401kPct,
   normalizeStudentLoan,
+  normalizeUsFilingStatus,
   placeCountryOf,
   resolvePlaceByCode
 } from '../../../shared/utils/consumerAccount';
@@ -255,8 +257,15 @@ export const defineConsumerHandler = <T>(
 
 // added by openspec us-accounts-profile: an older document has none of them, and a new account
 // writes them only when its pay is first saved
+// and by us-take-home-living: the US take-home settings, written only when first saved
 type UsAccountFields =
-  'payCurrency' | 'paidSalary' | 'salaryConversion' | 'homeSocCode' | 'homeMatchedRole';
+  | 'payCurrency'
+  | 'paidSalary'
+  | 'salaryConversion'
+  | 'homeSocCode'
+  | 'homeMatchedRole'
+  | 'filingStatus'
+  | 'retirement401kPct';
 type StoredAccount = Omit<ConsumerAccountProfile, 'uid' | UsAccountFields> &
   Partial<Pick<ConsumerAccountProfile, UsAccountFields>>;
 
@@ -349,6 +358,9 @@ export const toProfile = (uid: string, data: Partial<StoredAccount>): ConsumerAc
     studentLoan: normalizeStudentLoan(data.studentLoan) ?? null,
     pensionPct: normalizePensionPct(data.pensionPct) ?? null,
     pensionMethod: normalizePensionMethod(data.pensionMethod) ?? null,
+    // openspec us-take-home-living: older docs have neither, and read as unset without a write
+    filingStatus: normalizeUsFilingStatus(data.filingStatus) ?? null,
+    retirement401kPct: normalizeRetirement401kPct(data.retirement401kPct) ?? null,
     payDataConsent: data.payDataConsent === true,
     payDataConsentAt: stringOrNull(data.payDataConsentAt),
     freeCvReadUsedAt: stringOrNull(data.freeCvReadUsedAt),
@@ -482,6 +494,9 @@ const PROFILE_FIELDS = new Set([
   'studentLoan',
   'pensionPct',
   'pensionMethod',
+  // openspec us-take-home-living
+  'filingStatus',
+  'retirement401kPct',
   'payDataConsent',
   'defaultAiDepth',
   // openspec report-framework
@@ -696,6 +711,25 @@ const resolveProfileUpdate = async (
       throw invalid('Choose how your pension is paid.', 'invalid-pension-method');
     }
     changes.pensionMethod = method;
+  }
+  // US take-home settings sit beside the UK ones (design Decision 5): neither set is touched when
+  // the other changes or the user moves country. Refused while US accounts are off.
+  if (('filingStatus' in input || 'retirement401kPct' in input) && !allowUs) {
+    throw invalid('Nothing to update.');
+  }
+  if ('filingStatus' in input) {
+    const status = normalizeUsFilingStatus(input.filingStatus);
+    if (status === undefined) {
+      throw invalid('Choose Single or Head of household.', 'invalid-filing-status');
+    }
+    changes.filingStatus = status;
+  }
+  if ('retirement401kPct' in input) {
+    const pct = normalizeRetirement401kPct(input.retirement401kPct);
+    if (pct === undefined) {
+      throw invalid('Enter a 401(k) between 0 and 100%.', 'invalid-retirement-401k-pct');
+    }
+    changes.retirement401kPct = pct;
   }
   if ('payDataConsent' in input) {
     if (typeof input.payDataConsent !== 'boolean') {

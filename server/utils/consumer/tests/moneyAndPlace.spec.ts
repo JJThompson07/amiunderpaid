@@ -38,6 +38,8 @@ const sam: ConsumerAccountProfile = {
   studentLoan: 'plan2',
   pensionPct: 5,
   pensionMethod: 'salary_sacrifice',
+  filingStatus: null,
+  retirement401kPct: null,
   payDataConsent: false,
   payDataConsentAt: null,
   freeCvReadUsedAt: null,

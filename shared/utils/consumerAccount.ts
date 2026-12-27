@@ -3,6 +3,8 @@
 import type { AiDepth } from './cvRead';
 import { PENSION_METHODS } from './takeHomePay';
 import type { PensionMethod, StudentLoanPlan } from './takeHomePay';
+import { US_FILING_STATUSES } from './usTakeHomePay';
+import type { UsFilingStatus } from './usTakeHomePay';
 import type { ReportStyle } from './reports';
 import { CURRENCIES } from './exchangeRate';
 import type { Currency } from './exchangeRate';
@@ -93,6 +95,14 @@ export type ConsumerAccountProfile = {
   pensionPct: number | null;
   /** How the pension is paid, or null (salary sacrifice when a % is set). */
   pensionMethod: PensionMethod | null;
+  /**
+   * US take-home settings (openspec us-take-home-living), kept beside the UK ones so a move
+   * between countries loses neither; take-home reads the set for where the user lives. Null
+   * filing status means single, the default.
+   */
+  filingStatus: UsFilingStatus | null;
+  /** Pre-tax 401(k) as a % of salary, 0 to 100, or null for none. */
+  retirement401kPct: number | null;
   /** The optional "add my anonymised data" choice (consumer-profile); nothing reads it yet. */
   payDataConsent: boolean;
   /** When the choice last changed, or null if it was never ticked. */
@@ -145,6 +155,10 @@ export type ConsumerProfilePatch = {
   studentLoan?: StudentLoanPlan | 'none' | null;
   pensionPct?: number | '' | null;
   pensionMethod?: PensionMethod | null;
+  /** `'default'` or null clears it (single). Accepted only while US accounts are on. */
+  filingStatus?: UsFilingStatus | 'default' | null;
+  /** Accepted only while US accounts are on. */
+  retirement401kPct?: number | '' | null;
   payDataConsent?: boolean;
   defaultAiDepth?: AiDepth | null;
   pdfName?: string | null;
@@ -328,10 +342,10 @@ export const normalizeStudentLoan = (value: unknown): StudentLoanPlan | null | u
 };
 
 /**
- * A pension % ready to store: null for none (`null` or `''`), a finite 0 to 100 stored exactly as
- * entered (rounding is for display only), or undefined when invalid.
+ * A percentage of salary ready to store: null for none (`null` or `''`), a finite 0 to 100 stored
+ * exactly as entered (rounding is for display only), or undefined when invalid.
  */
-export const normalizePensionPct = (value: unknown): number | null | undefined => {
+export const normalizePercentage = (value: unknown): number | null | undefined => {
   if (value === null || value === '') {
     return null;
   }
@@ -340,6 +354,20 @@ export const normalizePensionPct = (value: unknown): number | null | undefined =
   }
   // -0 passes the range check; store it as 0
   return value + 0;
+};
+
+/** A UK pension % ready to store ({@link normalizePercentage}). */
+export const normalizePensionPct = normalizePercentage;
+
+/** A US 401(k) % ready to store ({@link normalizePercentage}). */
+export const normalizeRetirement401kPct = normalizePercentage;
+
+/** A US filing status ready to store: null for the default (`null` or `'default'`), undefined when invalid. */
+export const normalizeUsFilingStatus = (value: unknown): UsFilingStatus | null | undefined => {
+  if (value === null || value === 'default') {
+    return null;
+  }
+  return US_FILING_STATUSES.find((status) => status === value);
 };
 
 /** A pension method ready to store: null when unset, undefined when invalid. */

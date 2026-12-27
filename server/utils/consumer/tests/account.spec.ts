@@ -80,13 +80,17 @@ const EMPTY = {
   aiProfileConsentAt: null,
   scoreUsage: null
 };
-// what a document from before 10a reads as (openspec us-accounts-profile): nothing is stored
+// what a document from before 10a/10b reads as (openspec us-accounts-profile,
+// us-take-home-living): nothing is stored
 const READ_DEFAULTS = {
   payCurrency: 'GBP',
   paidSalary: null,
   salaryConversion: null,
   homeSocCode: null,
-  homeMatchedRole: null
+  homeMatchedRole: null,
+  // openspec us-take-home-living
+  filingStatus: null,
+  retirement401kPct: null
 };
 const NOW = Date.UTC(2026, 11, 13, 10);
 const ROLE: ConfirmedRole = {
@@ -1934,5 +1938,134 @@ describe('US accounts (openspec us-accounts-profile)', () => {
       paidSalary: 100000,
       salaryConversion: null
     });
+  });
+});
+
+describe('US take-home settings (openspec us-take-home-living)', () => {
+  const setup = (account: Record<string, unknown> = STORED): ReturnType<typeof multiDb> =>
+    multiDb({ consumer_accounts: { u1: { ...account } }, uk_job_groups: GROUPS });
+  const save = (
+    fake: ReturnType<typeof multiDb>,
+    body: Record<string, unknown>
+  ): ReturnType<typeof updateConsumerProfile> =>
+    updateConsumerProfile('u1', body, { db: fake.db, now: NOW + 60_000 });
+
+  beforeEach(() => {
+    enabled = true;
+    usEnabled = true;
+  });
+
+  it('reads an older account without them as unset, writing nothing', async () => {
+    const fake = setup();
+    expect(toProfile('u1', STORED as never)).toMatchObject({
+      filingStatus: null,
+      retirement401kPct: null
+    });
+    await getConsumerAccount('u1', { db: fake.db });
+    expect(fake.store.consumer_accounts?.u1).not.toHaveProperty('filingStatus');
+    expect(fake.store.consumer_accounts?.u1).not.toHaveProperty('retirement401kPct');
+  });
+
+  it('reads damaged values as unset', () => {
+    expect(
+      toProfile('u1', { ...STORED, filingStatus: 'married', retirement401kPct: 140 } as never)
+    ).toMatchObject({ filingStatus: null, retirement401kPct: null });
+  });
+
+  it('saves a filing status and a 401(k) %, and clears them', async () => {
+    const fake = setup();
+    expect(
+      await save(fake, { filingStatus: 'head_of_household', retirement401kPct: 6.5 })
+    ).toMatchObject({ filingStatus: 'head_of_household', retirement401kPct: 6.5 });
+    expect(fake.store.consumer_accounts?.u1).toMatchObject({
+      filingStatus: 'head_of_household',
+      retirement401kPct: 6.5
+    });
+    expect(await save(fake, { filingStatus: 'default', retirement401kPct: '' })).toMatchObject({
+      filingStatus: null,
+      retirement401kPct: null
+    });
+    expect(await save(fake, { filingStatus: 'single', retirement401kPct: 0 })).toMatchObject({
+      filingStatus: 'single',
+      retirement401kPct: 0
+    });
+  });
+
+  it.each([
+    [{ filingStatus: 'married_filing_jointly' }, 'invalid-filing-status'],
+    [{ filingStatus: 3 }, 'invalid-filing-status'],
+    [{ retirement401kPct: -1 }, 'invalid-retirement-401k-pct'],
+    [{ retirement401kPct: 100.5 }, 'invalid-retirement-401k-pct'],
+    [{ retirement401kPct: '6' }, 'invalid-retirement-401k-pct']
+  ])('refuses %o, writing nothing', async (body, reason) => {
+    const fake = setup();
+    const before = structuredClone(fake.store.consumer_accounts?.u1);
+    await expect(save(fake, body)).rejects.toMatchObject({ statusCode: 400, data: { reason } });
+    expect(fake.store.consumer_accounts?.u1).toEqual(before);
+  });
+
+  it('refuses them while US accounts are off', async () => {
+    usEnabled = false;
+    for (const body of [{ filingStatus: 'single' }, { retirement401kPct: 5 }]) {
+      const fake = setup();
+      await expect(save(fake, body)).rejects.toMatchObject({
+        statusCode: 400,
+        statusMessage: 'Nothing to update.'
+      });
+      expect(fake.store.consumer_accounts?.u1).not.toHaveProperty('filingStatus');
+    }
+  });
+
+  it('keeps both countries’ settings through a move and back', async () => {
+    const fake = setup({
+      ...STORED,
+      studentLoan: 'plan2',
+      pensionPct: 5,
+      pensionMethod: 'net_pay'
+    });
+    await save(fake, { filingStatus: 'head_of_household', retirement401kPct: 8 });
+    await save(fake, {
+      workRegionGss: 'US-CA',
+      liveWhereYouWork: true,
+      paidSalary: 120000,
+      payCurrency: 'USD'
+    });
+    const inUs = await save(fake, { retirement401kPct: 10 });
+    expect(inUs).toMatchObject({
+      country: 'usa',
+      studentLoan: 'plan2',
+      pensionPct: 5,
+      pensionMethod: 'net_pay',
+      filingStatus: 'head_of_household',
+      retirement401kPct: 10
+    });
+    const back = await save(fake, {
+      workRegionGss: 'E12000007',
+      liveWhereYouWork: true,
+      paidSalary: 60000,
+      payCurrency: 'GBP'
+    });
+    expect(back).toMatchObject({
+      country: 'uk',
+      studentLoan: 'plan2',
+      pensionPct: 5,
+      filingStatus: 'head_of_household',
+      retirement401kPct: 10
+    });
+  });
+
+  it('goes with the account when it is deleted', async () => {
+    const fake = multiDb({
+      consumer_accounts: {
+        u1: { ...STORED, filingStatus: 'single', retirement401kPct: 5, pensionPct: 4 }
+      }
+    });
+    const auth = {
+      getUser: vi.fn(async () => ({ uid: 'u1', customClaims: undefined })),
+      deleteUser: vi.fn(async () => undefined)
+    } as unknown as Auth;
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    expect(fake.deleted).toContain('consumer_accounts/u1');
+    expect(fake.store.consumer_accounts?.u1).toBeUndefined();
   });
 });

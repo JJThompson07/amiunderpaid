@@ -34,13 +34,13 @@
 
 ## 3. Consumer Account US Take-Home Settings
 
-- [ ] 3.1 Update `shared/utils/consumerAccount.ts`:
+- [x] 3.1 Update `shared/utils/consumerAccount.ts`:
   - Add `filingStatus: UsFilingStatus | null` and `retirement401kPct: number | null` to `ConsumerAccountProfile` and `ConsumerProfilePatch`.
   - Extract a shared `normalizePercentage` helper used by both `normalizePensionPct` and `normalizeRetirement401kPct` (`0`–`100`, `null` / `''` -> `null`, out-of-range -> `undefined`) and add `normalizeUsFilingStatus` (`'single' | 'head_of_household' | 'default' | null`).
-- [ ] 3.2 Update `server/utils/consumer/account.ts`:
+- [x] 3.2 Update `server/utils/consumer/account.ts`:
   - Update `toProfile` so legacy docs missing `filingStatus` or `retirement401kPct` read cleanly as `null` with zero Firestore writes.
   - Accept `filingStatus` and `retirement401kPct` in `PROFILE_FIELDS` and `resolveProfileUpdate` ONLY when `usAccountsActive` is `true` (reject with HTTP `400` when `false`); preserve existing UK settings (`studentLoan`, `pensionPct`, `pensionMethod`) untouched when moving to the US and vice versa; verify `deleteConsumerAccount` removes everything on `consumer_accounts/{uid}`.
-- [ ] 3.3 Update `shared/utils/tests/consumerAccount.spec.ts` and `server/utils/consumer/tests/account.spec.ts` (testing `usAccountsEnabled` off vs on, valid/invalid filing statuses & 401(k) %, coexistence across UK <-> US moves, and GDPR deletion) at `>= 80%` per-file coverage.
+- [x] 3.3 Update `shared/utils/tests/consumerAccount.spec.ts` and `server/utils/consumer/tests/account.spec.ts` (testing `usAccountsEnabled` off vs on, valid/invalid filing statuses & 401(k) %, coexistence across UK <-> US moves, and GDPR deletion) at `>= 80%` per-file coverage.
 
 ## 4. US Money & Place, Batched BLS Regions Ranking & Public Salary Page Economics
 
