@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines Phase 9c (`regions-ranking`) for signed-in UK consumers: the `/account/regions` ("Where your job goes furthest") page, the `GET /api/account/regions-ranking` endpoint, and the deterministic ranking of the 11 Great Britain regions by what typical pay for the user's saved job group leaves after average private rent.
+Defines Phase 9c (`regions-ranking`) and its US extension (Phase 10b, `us-take-home-living`) for signed-in consumers: the `/account/regions` ("Where your job goes furthest") page, the `GET /api/account/regions-ranking` endpoint, and the deterministic ranking of the 11 Great Britain regions, or for someone living in the US the 50 states and DC, by what typical pay for the user's saved job group leaves after rent.
 
 ## Requirements
 

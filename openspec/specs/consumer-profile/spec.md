@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the UK consumer profile fields, SOC role and UK geography normalisation, optional pay-data consent, post-hydration result-page CTA, UK-scoped header auth links, and UK GDPR account deletion.
+Defines the consumer profile fields for UK and US accounts (Phase 10a, `us-accounts-profile`; US take-home settings from 10b, `us-take-home-living`), UK SOC and US SOC role matching, UK region and US state geography normalisation, pay currency, optional pay-data consent, post-hydration result-page CTA, header auth links, and account deletion.
 
 ## Requirements
 

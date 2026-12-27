@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the Phase 4a UK-only consumer dashboard on `/account` (`app/pages/account/index.vue`), the server-computed official-figures pay summary endpoint (`GET /api/account/pay`), quick-questions extraction and deep-linking to `/account/score`, and the coming-soon matched-jobs placeholder.
+Defines the consumer dashboard on `/account` (`app/pages/account/index.vue`), first UK-only (Phase 4a) and for UK and US accounts since Phase 10a, the server-computed official-figures pay summary endpoint (`GET /api/account/pay`), quick-questions extraction and deep-linking to `/account/score`, and the coming-soon matched-jobs placeholder.
 
 ## Requirements
 

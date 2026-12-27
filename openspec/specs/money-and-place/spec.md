@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines Phase 9a (`money-and-place`) for signed-in UK consumers: server-computed take-home pay, rent share, house-price-to-pay ratio, and CPIH pay-vs-prices figures (`GET /api/account/money-and-place`), deterministic rule-based summary sentences, Scottish tax-band selection, and the `/account/living` page with inline take-home settings and previous-salary entry.
+Defines Phase 9a (`money-and-place`) and its US extension (Phase 10b, `us-take-home-living`) for signed-in consumers: server-computed take-home pay, rent share, house-price (UK) or home-value (US) to pay ratio, and CPIH (UK) or Census-division CPI-U (US) pay-vs-prices figures (`GET /api/account/money-and-place`), deterministic rule-based summary sentences, Scottish tax-band selection and US state taxes, and the `/account/living` page with inline take-home settings and previous-salary entry.
 
 ## Requirements
 
