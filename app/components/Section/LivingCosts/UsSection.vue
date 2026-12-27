@@ -78,6 +78,14 @@
               data-testid="living-costs-rent-yours">
               {{ $t('living-costs.rent.yours', { pct: formatShare(userRentShare) }) }}
             </span>
+            <span
+              v-if="homeName && homeRentShare !== null"
+              class="text-sm text-slate-600"
+              data-testid="living-costs-rent-home">
+              {{
+                $t('living-costs.rent.home', { pct: formatShare(homeRentShare), area: homeName })
+              }}
+            </span>
           </ClientOnly>
         </template>
         <span v-else class="text-sm text-slate-500">{{ $t('living-costs.us.no-data') }}</span>
@@ -94,7 +102,9 @@
         :note="economics.homeValue ? $t('living-costs.us.home-note') : null">
         <template v-if="economics.homeValue">
           <span v-if="atRole?.homeValueToEarnings" class="font-black text-2xl text-slate-900">
-            {{ $t('living-costs.house-price.ratio', { ratio: atRole.homeValueToEarnings }) }}
+            {{
+              $t('living-costs.house-price.ratio', { ratio: atRole.homeValueToEarnings.toFixed(1) })
+            }}
           </span>
           <span class="text-sm text-slate-700">
             {{
@@ -106,7 +116,20 @@
               v-if="userHomeValueToEarnings !== null"
               class="mt-2 pt-2 border-t border-slate-100 text-sm font-bold text-primary-700"
               data-testid="living-costs-house-price-yours">
-              {{ $t('living-costs.house-price.yours', { ratio: userHomeValueToEarnings }) }}
+              {{
+                $t('living-costs.house-price.yours', { ratio: userHomeValueToEarnings.toFixed(1) })
+              }}
+            </span>
+            <span
+              v-if="homeName && homeHomeValueToEarnings !== null"
+              class="text-sm text-slate-600"
+              data-testid="living-costs-house-price-home">
+              {{
+                $t('living-costs.house-price.home', {
+                  ratio: homeHomeValueToEarnings.toFixed(1),
+                  area: homeName
+                })
+              }}
             </span>
           </ClientOnly>
         </template>
@@ -183,7 +206,15 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
-const { usingSaved, userTakeHome, userRentShare, userHomeValueToEarnings } = useUsLivingCosts(
+const {
+  usingSaved,
+  userTakeHome,
+  userRentShare,
+  userHomeValueToEarnings,
+  homeName,
+  homeRentShare,
+  homeHomeValueToEarnings
+} = useUsLivingCosts(
   toRef(props, 'economics'),
   toRef(props, 'userSalary'),
   toRef(props, 'savedSettings')

@@ -120,7 +120,9 @@ const invalid = ref(false);
 
 const detail = computed(() => {
   if (props.settings === 'us') {
-    return t('sections.saved-salary.detail-us');
+    return props.location && props.homeRegion
+      ? t('sections.saved-salary.detail-us-home', { area: props.location, home: props.homeRegion })
+      : t('sections.saved-salary.detail-us');
   }
   if (props.settings === 'default') {
     return t('sections.saved-salary.detail-default');

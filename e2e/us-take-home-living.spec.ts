@@ -333,6 +333,35 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test("on another state's page, Maya's own California figures go alongside", async ({ page }) => {
+  await mockAll(page, { profile: MAYA });
+  const newYork = {
+    ...usEngine,
+    economics: {
+      ...usEngine.economics,
+      stateCode: 'US-NY',
+      stateName: 'New York',
+      hasLocalIncomeTax: true,
+      rent: { year: 2024, average: 1700, stateName: 'New York' },
+      homeValue: { year: 2024, average: 460000, stateName: 'New York' }
+    }
+  };
+  await mockSalaryPage(page, newYork);
+  await signInTo(page, '/account', US);
+  await navigateClientSide(page, '/salary/software-developer/usa/new-york');
+
+  await expect(page.getByTestId('living-costs')).toContainText('Living costs in New York');
+  await expect(page.getByTestId('saved-salary')).toContainText('with yours (California) alongside');
+  await expect(page.getByTestId('living-costs-rent-home')).toContainText(
+    'where you live (California)'
+  );
+  await expect(page.getByTestId('living-costs-house-price-home')).toContainText(
+    '5.6× where you live (California)'
+  );
+  await expect(page.getByTestId('living-costs-local-tax')).toBeVisible();
+  expect(page.url()).not.toContain('compare');
+});
+
 test("a visitor living in the UK sees their pounds converted, with the page's own settings", async ({
   page
 }) => {

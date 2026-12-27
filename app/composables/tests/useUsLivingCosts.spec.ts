@@ -58,6 +58,22 @@ describe('useUsLivingCosts (openspec us-take-home-living)', () => {
     expect(living.usingSaved.value).toBe(false);
   });
 
+  it("passes their own state's figures through on another state's page, and none otherwise", () => {
+    const saved = ref<SavedUsTakeHomeSettings | null>({
+      filingStatus: 'single',
+      retirement401kPct: 5,
+      home: { name: 'California', rentShare: 0.279, homeValueToEarnings: 5.6 }
+    });
+    const living = useUsLivingCosts(ref(economics({ stateCode: 'US-NY' })), ref(142000), saved);
+    expect(living.homeName.value).toBe('California');
+    expect(living.homeRentShare.value).toBe(0.279);
+    expect(living.homeHomeValueToEarnings.value).toBe(5.6);
+    saved.value = { filingStatus: 'single', retirement401kPct: 5, home: null };
+    expect(living.homeName.value).toBeNull();
+    expect(living.homeRentShare.value).toBeNull();
+    expect(living.homeHomeValueToEarnings.value).toBeNull();
+  });
+
   it('has no figures without a salary, a rent or a home value', () => {
     const salary = ref(0);
     const block = ref(economics({ rent: null, homeValue: null }));

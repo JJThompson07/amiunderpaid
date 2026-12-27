@@ -16,6 +16,18 @@ import {
 export type SavedUsTakeHomeSettings = {
   filingStatus: UsFilingStatus;
   retirement401kPct: number;
+  /** Where they live, when it isn't the page's state: their figures go alongside the page's. */
+  home?: SavedUsHome | null;
+};
+
+/**
+ * Their own state's rent share and home value ÷ salary, as their saved reading works them out
+ * (their take-home there, with their settings).
+ */
+export type SavedUsHome = {
+  name: string;
+  rentShare: number | null;
+  homeValueToEarnings: number | null;
 };
 
 export type UseUsLivingCostsReturn = {
@@ -27,6 +39,10 @@ export type UseUsLivingCostsReturn = {
   userRentShare: ComputedRef<number | null>;
   /** The state's typical home value ÷ the visitor's salary. */
   userHomeValueToEarnings: ComputedRef<number | null>;
+  /** Where they live, when it isn't the page's state; null otherwise. */
+  homeName: ComputedRef<string | null>;
+  homeRentShare: ComputedRef<number | null>;
+  homeHomeValueToEarnings: ComputedRef<number | null>;
 };
 
 const round = (value: number, places: number): number => {
@@ -66,5 +82,15 @@ export const useUsLivingCosts = (
     return value && Number.isFinite(salary) && salary > 0 ? round(value.average / salary, 2) : null;
   });
 
-  return { usingSaved, userTakeHome, userRentShare, userHomeValueToEarnings };
+  const home = computed(() => saved?.value?.home ?? null);
+
+  return {
+    usingSaved,
+    userTakeHome,
+    userRentShare,
+    userHomeValueToEarnings,
+    homeName: computed(() => home.value?.name ?? null),
+    homeRentShare: computed(() => home.value?.rentShare ?? null),
+    homeHomeValueToEarnings: computed(() => home.value?.homeValueToEarnings ?? null)
+  };
 };

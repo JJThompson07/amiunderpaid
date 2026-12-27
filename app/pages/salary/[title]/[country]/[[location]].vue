@@ -254,6 +254,7 @@
 import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { usAccountsActive } from '~~/shared/utils/usAccounts';
 import { usStateByName } from '~~/shared/utils/usStates';
+import type { SavedUsTakeHomeSettings } from '~/composables/useUsLivingCosts';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { Info } from 'lucide-vue-next';
 import { computed, onMounted, watch } from 'vue';
@@ -329,18 +330,33 @@ const savedSettingsFor = computed<'uk' | 'us' | 'default'>(() => {
 
 // signed in and living in the US: their filing status and 401(k) on US pages; anyone else gets
 // the page's defaults (single, no 401(k))
-const savedUsSettings = computed(() =>
-  savedProfile.value?.country === 'usa'
-    ? {
-        filingStatus: savedProfile.value.takeHome.filingStatus,
-        retirement401kPct: savedProfile.value.takeHome.retirement401kPct
-      }
-    : null
-);
+const savedUsSettings = computed<SavedUsTakeHomeSettings | null>(() => {
+  const saved = savedProfile.value;
+  if (saved?.country !== 'usa') {
+    return null;
+  }
+  // on another state's page, their own state's figures go alongside (openspec us-take-home-living)
+  const living = saved.place.living;
+  const elsewhere = usEconomics.value && living.gss !== usEconomics.value.stateCode;
+  return {
+    filingStatus: saved.takeHome.filingStatus,
+    retirement401kPct: saved.takeHome.retirement401kPct,
+    home: elsewhere
+      ? {
+          name: living.name,
+          rentShare: saved.rent?.share ?? null,
+          homeValueToEarnings: saved.homeValue?.ratio ?? null
+        }
+      : null
+  };
+});
 
 const homeRegion = computed<string | null>(() => {
-  // only when the UK living-costs section is shown and uses their own UK figures, so the bar
-  // never points at figures that aren't there
+  // only when a living-costs section is shown with their own figures alongside, so the bar never
+  // points at figures that aren't there
+  if (savedProfile.value?.country === 'usa') {
+    return savedUsSettings.value?.home?.name ?? null;
+  }
   const living = savedProfile.value?.country === 'uk' ? savedProfile.value.place.living : null;
   const shown = economics.value && location.value;
   return shown && living && living.gss !== economics.value?.regionGss ? living.name : null;
