@@ -21,13 +21,15 @@ export type SavedUsTakeHomeSettings = {
 };
 
 /**
- * Their own state's rent share and home value ÷ salary, as their saved reading works them out
- * (their take-home there, with their settings).
+ * Their own state's typical rent and home value, from their saved reading: the shares are worked
+ * out here at the salary in use, so "Try another figure" moves them with the page's.
  */
 export type SavedUsHome = {
   name: string;
-  rentShare: number | null;
-  homeValueToEarnings: number | null;
+  /** `US-` state code, for their take-home there. */
+  stateCode: string;
+  rentAverage: number | null;
+  homeValueAverage: number | null;
 };
 
 export type UseUsLivingCostsReturn = {
@@ -57,18 +59,21 @@ export const useUsLivingCosts = (
 ): UseUsLivingCostsReturn => {
   const usingSaved = computed(() => Boolean(saved?.value));
 
-  const userTakeHome = computed<UsTakeHome | null>(() => {
+  // the visitor's take-home in a state, at the salary in use and their settings
+  const takeHomeIn = (state: string): UsTakeHome | null => {
     const gross = userSalary.value;
     if (!Number.isFinite(gross) || gross <= 0) {
       return null;
     }
     return calculateUsTakeHome({
       gross,
-      state: economics.value.stateCode,
+      state,
       filingStatus: saved?.value?.filingStatus ?? 'single',
       retirement401kPct: saved?.value?.retirement401kPct ?? 0
     });
-  });
+  };
+
+  const userTakeHome = computed<UsTakeHome | null>(() => takeHomeIn(economics.value.stateCode));
 
   const userRentShare = computed<number | null>(() => {
     const rent = economics.value.rent;
@@ -83,6 +88,16 @@ export const useUsLivingCosts = (
   });
 
   const home = computed(() => saved?.value?.home ?? null);
+  const homeRentShare = computed<number | null>(() => {
+    const rent = home.value?.rentAverage;
+    const monthly = home.value ? takeHomeIn(home.value.stateCode)?.netMonthly : null;
+    return rent && monthly && monthly > 0 ? round(rent / monthly, 3) : null;
+  });
+  const homeHomeValueToEarnings = computed<number | null>(() => {
+    const value = home.value?.homeValueAverage;
+    const salary = userSalary.value;
+    return value && Number.isFinite(salary) && salary > 0 ? round(value / salary, 2) : null;
+  });
 
   return {
     usingSaved,
@@ -90,7 +105,7 @@ export const useUsLivingCosts = (
     userRentShare,
     userHomeValueToEarnings,
     homeName: computed(() => home.value?.name ?? null),
-    homeRentShare: computed(() => home.value?.rentShare ?? null),
-    homeHomeValueToEarnings: computed(() => home.value?.homeValueToEarnings ?? null)
+    homeRentShare,
+    homeHomeValueToEarnings
   };
 };

@@ -360,6 +360,15 @@ test("on another state's page, Maya's own California figures go alongside", asyn
   );
   await expect(page.getByTestId('living-costs-local-tax')).toBeVisible();
   expect(page.url()).not.toContain('compare');
+
+  // another figure for this visit: her own state's figures follow it too
+  await page.getByTestId('saved-salary-input').fill('$200,000');
+  await page.getByTestId('saved-salary-input').press('Enter');
+  await expect(page.getByTestId('saved-salary-heading')).toContainText('Trying $200,000');
+  await expect(page.getByTestId('living-costs-house-price-home')).toContainText(
+    '4.0× where you live (California)'
+  );
+  expect(page.url()).not.toContain('200000');
 });
 
 test("a visitor living in the UK sees their pounds converted, with the page's own settings", async ({

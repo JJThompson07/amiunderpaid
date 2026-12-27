@@ -344,8 +344,9 @@ const savedUsSettings = computed<SavedUsTakeHomeSettings | null>(() => {
     home: elsewhere
       ? {
           name: living.name,
-          rentShare: saved.rent?.share ?? null,
-          homeValueToEarnings: saved.homeValue?.ratio ?? null
+          stateCode: living.gss,
+          rentAverage: saved.rent?.average ?? null,
+          homeValueAverage: saved.homeValue?.average ?? null
         }
       : null
   };

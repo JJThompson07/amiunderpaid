@@ -58,16 +58,42 @@ describe('useUsLivingCosts (openspec us-take-home-living)', () => {
     expect(living.usingSaved.value).toBe(false);
   });
 
-  it("passes their own state's figures through on another state's page, and none otherwise", () => {
+  it("works out their own state's figures on another state's page at the salary in use", () => {
+    const home = {
+      name: 'California',
+      stateCode: 'US-CA',
+      rentAverage: 2160,
+      homeValueAverage: 795000
+    };
     const saved = ref<SavedUsTakeHomeSettings | null>({
       filingStatus: 'single',
       retirement401kPct: 5,
-      home: { name: 'California', rentShare: 0.279, homeValueToEarnings: 5.6 }
+      home
     });
-    const living = useUsLivingCosts(ref(economics({ stateCode: 'US-NY' })), ref(142000), saved);
+    const salary = ref(142000);
+    const living = useUsLivingCosts(ref(economics({ stateCode: 'US-NY' })), salary, saved);
+    const shareAt = (gross: number): number => {
+      const monthly = calculateUsTakeHome({ gross, state: 'US-CA', retirement401kPct: 5 });
+      return Math.round((2160 / monthly.netMonthly) * 1000) / 1000;
+    };
     expect(living.homeName.value).toBe('California');
-    expect(living.homeRentShare.value).toBe(0.279);
+    expect(living.homeRentShare.value).toBe(shareAt(142000));
     expect(living.homeHomeValueToEarnings.value).toBe(5.6);
+    // "Try another figure" moves their own state's figures too
+    salary.value = 200000;
+    expect(living.homeRentShare.value).toBe(shareAt(200000));
+    expect(living.homeHomeValueToEarnings.value).toBe(3.98);
+    salary.value = 0;
+    expect(living.homeRentShare.value).toBeNull();
+    expect(living.homeHomeValueToEarnings.value).toBeNull();
+    saved.value = {
+      filingStatus: 'single',
+      retirement401kPct: 5,
+      home: { ...home, rentAverage: null, homeValueAverage: null }
+    };
+    salary.value = 142000;
+    expect(living.homeRentShare.value).toBeNull();
+    expect(living.homeHomeValueToEarnings.value).toBeNull();
     saved.value = { filingStatus: 'single', retirement401kPct: 5, home: null };
     expect(living.homeName.value).toBeNull();
     expect(living.homeRentShare.value).toBeNull();
