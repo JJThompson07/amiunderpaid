@@ -455,6 +455,14 @@ describe('useConsumerAccount', () => {
         't:account.profile.errors.pay-currency'
       ],
       [
+        { statusCode: 400, data: { data: { reason: 'invalid-filing-status' } } },
+        't:account.consumer.settings.us-take-home.errors.filing-status'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-retirement-401k-pct' } } },
+        't:account.consumer.settings.us-take-home.errors.retirement-pct'
+      ],
+      [
         { statusCode: 400, data: { data: { reason: 'salary-confirmation-required' } } },
         't:account.profile.errors.confirm-home-salary'
       ],

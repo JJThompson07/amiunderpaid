@@ -394,6 +394,7 @@
         "retirement-taxed-note": "[JOSH_WORDING: {state} taxes 401(k) pay, so there it's only taken before federal income tax.]",
         "no-student-loan": "US student loans aren't taken from your pay, so there's no student loan setting here.",
         "errors": {
+          "filing-status": "[JOSH_WORDING: Choose single or head of household.]",
           "retirement-pct": "[JOSH_WORDING: Enter a 401(k) between 0 and 100%, or leave it empty.]"
         }
       }
