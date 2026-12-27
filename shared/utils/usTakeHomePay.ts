@@ -6,7 +6,7 @@
  *
  * Every state figure is from the state's own 2026 revenue or labor documents, checked against the
  * Tax Foundation's 2026 table; the record, with what was confirmed and what is a best estimate, is
- * `openspec/changes/us-take-home-living/research/us-state-tax-2026.md` (archived with the change).
+ * `openspec/changes/archive/2026-12-27-us-take-home-living/research/us-state-tax-2026.md`.
  *
  * Modelled: a single or head-of-household filer whose only income is wages, taking the standard
  * deduction and their own personal exemption or credit, with no dependents. Left out: city, county

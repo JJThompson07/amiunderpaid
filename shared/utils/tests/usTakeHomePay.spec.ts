@@ -10,8 +10,8 @@ import { US_STATES } from '../usStates';
 
 // State income tax and payroll tax for a single filer with no 401(k), at $40k, $90k and $250k,
 // plus head-of-household income tax at $90k. Worked out by a second, separate calculation written
-// from openspec/changes/us-take-home-living/research/us-state-tax-2026.md, so a slip in either one
-// shows here.
+// from the research notes (openspec/changes/archive/2026-12-27-us-take-home-living/research/
+// us-state-tax-2026.md), so a slip in either one shows here.
 const EXPECTED: Record<string, { single: Record<number, [number, number]>; hoh90000: number }> = {
   AL: { single: { 40000: [1629.0, 0], 90000: [3711.5, 0], 250000: [9694.8, 0] }, hoh90000: 3807.6 },
   AK: { single: { 40000: [0, 200.0], 90000: [0, 271.0], 250000: [0, 271.0] }, hoh90000: 0 },
