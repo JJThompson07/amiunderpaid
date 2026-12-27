@@ -239,9 +239,13 @@ export const parseCpiResponse = (response: BlsResponse): UsCpiDoc[] => {
     }
     const months = data
       .map(({ year, period, value }): CpiMonth | null => {
-        const index = Number.parseFloat(value ?? '');
+        // strict, as parseCpih is: a figure with anything after it ('320.5abc') is skipped
+        const index = Number(value ?? '');
         // M13 is the annual average, not a month
-        return /^\d{4}$/.test(year ?? '') && /^M(0[1-9]|1[0-2])$/.test(period ?? '') && index > 0
+        return /^\d{4}$/.test(year ?? '') &&
+          /^M(0[1-9]|1[0-2])$/.test(period ?? '') &&
+          Number.isFinite(index) &&
+          index > 0
           ? { month: `${year}-${period!.slice(1)}`, index }
           : null;
       })

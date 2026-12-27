@@ -308,6 +308,18 @@ describe('US economics sync', () => {
   });
 
   describe('BLS division CPI', () => {
+    it('skips a garbled figure rather than reading the number at its start', () => {
+      const docs = parseCpiResponse(
+        blsOk({
+          CUUR0490SA0: blsSeries('CUUR0490SA0', 13, [
+            { year: '2025', period: 'M09', value: '320.5abc' }
+          ])
+        }) as Parameters<typeof parseCpiResponse>[0]
+      );
+      const pacific2025 = docs.find((d) => d.divisionId === 'CUUR0490SA0' && d.year === 2025)!;
+      expect(pacific2025.months.map((m) => m.month)).not.toContain('2025-09');
+    });
+
     it('groups each division by year, leaving out missing months and the annual average', () => {
       const docs = parseCpiResponse(
         blsOk({
