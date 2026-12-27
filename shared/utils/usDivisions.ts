@@ -25,10 +25,10 @@ const DIVISIONS: readonly (readonly [string, string, string])[] = [
   ['CUUR0490SA0', 'Pacific', 'AK CA HI OR WA']
 ];
 
-export const US_DIVISIONS: readonly UsDivision[] = DIVISIONS.map(([id, name, abbrs]) => ({
+export const US_DIVISIONS: readonly UsDivision[] = DIVISIONS.map(([id, name, codes]) => ({
   id,
   name,
-  states: abbrs
+  states: codes
     .split(' ')
     .map((abbr) => `US-${abbr}`)
     .sort()

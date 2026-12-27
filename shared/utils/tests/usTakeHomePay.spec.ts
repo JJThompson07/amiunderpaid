@@ -1,6 +1,7 @@
 import {
   calculateUsTakeHome,
   CURRENT_US_TAX_YEAR,
+  US_PAYROLL_TAX_IDS,
   US_TAX_YEARS,
   usTaxYearForDate
 } from '../usTakeHomePay';
@@ -229,6 +230,17 @@ describe('calculateUsTakeHome: federal, FICA and 401(k)', () => {
     expect(result.net).toBeCloseTo(142000 - taken, 2);
     expect(result.netMonthly).toBeCloseTo(result.net / 12, 2);
     expect(result.stateName).toBe('California');
+  });
+
+  it('names each payroll tax by id, with what it takes', () => {
+    expect(calculateUsTakeHome({ gross: 90000, state: 'US-NJ' }).payrollTaxes).toEqual([
+      { id: 'njTdi', amount: 171 },
+      { id: 'njFli', amount: 207 },
+      { id: 'njUi', amount: 190.4 }
+    ]);
+    expect(calculateUsTakeHome({ gross: 90000, state: 'US-TX' }).payrollTaxes).toEqual([]);
+    expect(US_PAYROLL_TAX_IDS).toContain('caSdi');
+    expect(new Set(US_PAYROLL_TAX_IDS).size).toBe(US_PAYROLL_TAX_IDS.length);
   });
 
   it('caps Social Security and adds Additional Medicare (Texas, $250,000)', () => {

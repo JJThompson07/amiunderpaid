@@ -1,20 +1,26 @@
-// The UK `economics` block for amiunderpaid result pages (openspec amiunderpaid-seo-funnel, design
-// D2): CPIH, area rent and house price, and the ratios at the role's typical pay for the area.
+// The `economics` block for amiunderpaid result pages (openspec amiunderpaid-seo-funnel, design
+// D2): CPIH, area rent and house price, and the ratios at the role's typical pay for the area. US
+// state pages get their own block (openspec us-take-home-living): division CPI, Census rent and
+// home value, and take-home under the state's taxes.
 // Every input is the role, the location or stored data, never the visitor's salary, so the block
 // is identical for every visitor to a path and safe in ISR-cached HTML.
 import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
+import { calculateUsTakeHome, type UsTaxYear } from '~~/shared/utils/usTakeHomePay';
 import { ukRegionByGss } from '~~/shared/utils/gbRegions';
 import type { TaxRegion } from '~~/shared/utils/takeHomePay';
+import { usStateByName } from '~~/shared/utils/usStates';
 import { getGeoEconomics } from '../economics';
 import type { GeoEconomics } from '../economics';
-import { getRegionalOccupationPay } from './baselines';
+import { getUsGeoEconomics } from '../usEconomics';
+import { getMicroBaselines, getRegionalOccupationPay } from './baselines';
 import type { MicroBaselines, RegionalBasis } from './types';
 
 export const SCOTLAND_GSS = 'S92000003';
 
 type Area = Pick<NonNullable<GeoEconomics['rent']>, 'month' | 'average' | 'gss' | 'name' | 'level'>;
 
-export type EngineEconomics = {
+export type UkEngineEconomics = {
+  country: 'UK';
   /**
    * The UK region the location is in (openspec money-and-place), so "Now what?" can pre-fill
    * "Where you work". From the path's location only, so safe in cached HTML. Null for a place
@@ -45,6 +51,44 @@ export type EngineEconomics = {
   /** The ASHE year `atRoleMedian` and `payChangeYoY` come from. */
   payYear: number | null;
 };
+
+/** A US state page's block: no UK field (tax region, GSS, CPIH, lender multiple) appears here. */
+export type UsEngineEconomics = {
+  country: 'USA';
+  /** `US-` + USPS code, from the path's state only, so safe in cached HTML. */
+  stateCode: string;
+  stateName: string;
+  taxYear: UsTaxYear;
+  /** Cities or counties there levy income tax, which take-home leaves out. */
+  hasLocalIncomeTax: boolean;
+  /** The state taxes 401(k) pay (Pennsylvania). */
+  taxes401k: boolean;
+  /** The state's Census division CPI-U, 12-month change. */
+  cpi: {
+    divisionName: string;
+    states: string[];
+    month: string;
+    annualChangePct: number | null;
+  } | null;
+  /** Census ACS median gross rent, a month. */
+  rent: { year: number; average: number; stateName: string } | null;
+  /** Census ACS median home value (owner-estimated). */
+  homeValue: { year: number; average: number; stateName: string } | null;
+  /** Take-home assumes single with no 401(k): the path carries no settings. */
+  atRoleMedian: {
+    annualPay: number;
+    basis: 'regional' | 'national';
+    takeHomeMonthly: number;
+    rentShareOfTakeHome: number | null;
+    homeValueToEarnings: number | null;
+  } | null;
+  /** % change in the role's BLS median from the previous year, like for like. */
+  payChangeYoY: number | null;
+  /** The BLS year `atRoleMedian` and `payChangeYoY` come from. */
+  payYear: number | null;
+};
+
+export type EngineEconomics = UkEngineEconomics | UsEngineEconomics;
 
 const round = (value: number, places: number): number => {
   const factor = 10 ** places;
@@ -108,7 +152,7 @@ export const computeEconomics = async (
   location: string,
   soc: string | null,
   micro: MicroBaselines
-): Promise<EngineEconomics | null> => {
+): Promise<UkEngineEconomics | null> => {
   let geo: GeoEconomics | null;
   try {
     geo = await getGeoEconomics(location);
@@ -129,7 +173,7 @@ export const computeEconomics = async (
   const housePrice = toArea(geo.housePrice);
   const role = rolePay(micro);
 
-  let atRoleMedian: EngineEconomics['atRoleMedian'] = null;
+  let atRoleMedian: UkEngineEconomics['atRoleMedian'] = null;
   if (role) {
     const takeHomeMonthly = calculateTakeHome({ gross: role.pay, taxRegion }).netMonthly;
     atRoleMedian = {
@@ -147,6 +191,7 @@ export const computeEconomics = async (
 
   const region = ukRegionByGss(geo.location.regionGss);
   return {
+    country: 'UK',
     regionGss: region?.gss ?? null,
     regionName: region?.name ?? null,
     taxRegion,
@@ -155,6 +200,91 @@ export const computeEconomics = async (
     housePrice,
     atRoleMedian,
     payChangeYoY: previous ? payChange(micro, previous) : null,
+    payYear: role ? micro.dataYear : null
+  };
+};
+
+const readFailed = (what: string, error: unknown): null => {
+  // eslint-disable-next-line no-console -- the Living costs section is optional; the page still renders
+  console.warn(
+    `[engine] ${what} read failed:`,
+    error instanceof Error ? error.message : 'unknown error'
+  );
+  return null;
+};
+
+// the state's figure whenever there is one, else the US median
+const usRolePay = (
+  micro: MicroBaselines
+): { pay: number; basis: 'regional' | 'national' } | null => {
+  if (micro.microRegional?.p50) {
+    return { pay: micro.microRegional.p50, basis: 'regional' };
+  }
+  return micro.microNational?.p50 ? { pay: micro.microNational.p50, basis: 'national' } : null;
+};
+
+/**
+ * The economics block for a US state page, or null when the location isn't a state, the read
+ * fails, or nothing is stored for the state yet (no rent, home value or division CPI, as before
+ * the first US sync), so cached pages never hold a section of empty cards.
+ */
+export const computeUsEconomics = async (
+  location: string,
+  soc: string | null,
+  micro: MicroBaselines
+): Promise<UsEngineEconomics | null> => {
+  const state = usStateByName(location);
+  if (!state) {
+    return null;
+  }
+  const geo = await getUsGeoEconomics(state.code).catch((error: unknown) =>
+    readFailed('US geo-economics', error)
+  );
+  if (!geo || (!geo.rent && !geo.homeValue && !geo.cpi)) {
+    return null;
+  }
+
+  const role = usRolePay(micro);
+  const takeHome = calculateUsTakeHome({ gross: role?.pay ?? 0, state: state.code });
+  const atRoleMedian: UsEngineEconomics['atRoleMedian'] = role
+    ? {
+        annualPay: role.pay,
+        basis: role.basis,
+        takeHomeMonthly: takeHome.netMonthly,
+        rentShareOfTakeHome:
+          geo.rent && takeHome.netMonthly > 0
+            ? round(geo.rent.average / takeHome.netMonthly, 3)
+            : null,
+        homeValueToEarnings: geo.homeValue ? round(geo.homeValue.average / role.pay, 2) : null
+      }
+    : null;
+
+  // getMicroBaselines answers a failure with no figures, so a missing year only drops this one
+  const previous =
+    soc && micro.dataYear
+      ? await getMicroBaselines('USA', soc, state.name, micro.dataYear - 1)
+      : null;
+
+  return {
+    country: 'USA',
+    stateCode: state.code,
+    stateName: state.name,
+    taxYear: takeHome.taxYear,
+    hasLocalIncomeTax: takeHome.hasLocalIncomeTax,
+    taxes401k: takeHome.taxes401k,
+    cpi: geo.cpi
+      ? {
+          divisionName: geo.cpi.divisionName,
+          states: geo.cpi.states,
+          month: geo.cpi.month,
+          annualChangePct: geo.cpi.annualChangePct
+        }
+      : null,
+    rent: geo.rent ? { ...geo.rent, stateName: state.name } : null,
+    homeValue: geo.homeValue ? { ...geo.homeValue, stateName: state.name } : null,
+    atRoleMedian,
+    payChangeYoY:
+      previous && previous.dataYear === micro.dataYear! - 1 ? payChange(micro, previous) : null,
     payYear: role ? micro.dataYear : null
   };
 };

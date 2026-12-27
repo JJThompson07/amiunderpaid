@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConsumerAccountProfile } from '../../../../shared/utils/consumerAccount';
 import { GB_REGIONS, NORTHERN_IRELAND_GSS } from '../../../../shared/utils/gbRegions';
-import type { RegionsRankingReady } from '../../../../shared/utils/regionsRanking';
+import type {
+  RegionsRankingReady,
+  RegionsRankingResponse,
+  UsRegionsRankingReady
+} from '../../../../shared/utils/regionsRanking';
 import type { MicroBaselines } from '../../engine/types';
 
 const getGeoEconomics = vi.fn();
 vi.mock('../../economics', () => ({ getGeoEconomics }));
 const getRegionalOccupationPay = vi.fn();
-vi.mock('../../engine/baselines', () => ({ getRegionalOccupationPay }));
+const getUsOccupationPayByState = vi.fn();
+vi.mock('../../engine/baselines', () => ({ getRegionalOccupationPay, getUsOccupationPayByState }));
+const getAllUsStateRents = vi.fn();
+vi.mock('../../usEconomics', () => ({ getAllUsStateRents }));
+const runtime = { public: { consumerAccountsEnabled: true, usAccountsEnabled: false } };
+vi.stubGlobal('useRuntimeConfig', () => runtime);
 // 9a's helper fills a region with the UK figure: the ranking must never reach it
 const typicalPayFor = vi.fn();
 vi.mock('../moneyAndPlace', () => ({ typicalPayFor }));
@@ -77,8 +86,8 @@ beforeEach(() => {
 
 const readyFor = async (account: ConsumerAccountProfile = sam): Promise<RegionsRankingReady> => {
   const result = await getConsumerRegionsRanking(account);
-  if (result.status !== 'ready') {
-    throw new Error(`expected ready, got ${result.status}`);
+  if (result.status !== 'ready' || result.country !== 'uk') {
+    throw new Error(`expected a UK ranking, got ${result.status}`);
   }
   return result;
 };
@@ -224,5 +233,109 @@ describe('getConsumerRegionsRanking', () => {
   it('lets a read failure throw, for the handler to answer opaquely', async () => {
     getRegionalOccupationPay.mockRejectedValueOnce(new Error('DEADLINE_EXCEEDED'));
     await expect(getConsumerRegionsRanking(sam)).rejects.toThrow('DEADLINE_EXCEEDED');
+  });
+
+  describe('living in the US with US accounts on (openspec us-take-home-living)', () => {
+    // Maya: lives and works in California
+    const maya: ConsumerAccountProfile = {
+      ...sam,
+      country: 'usa',
+      payCurrency: 'USD',
+      paidSalary: 142000,
+      salary: 142000,
+      socCode: '15-1252',
+      matchedRole: 'Software developers',
+      location: 'California',
+      locationGss: 'US-CA',
+      homeLocation: null,
+      homeLocationGss: null,
+      liveWhereYouWork: true,
+      filingStatus: 'single',
+      retirement401kPct: 5
+    };
+    const usReady = (result: RegionsRankingResponse): UsRegionsRankingReady => {
+      if (result.status !== 'ready' || result.country !== 'usa') {
+        throw new Error(`expected a US ranking, got ${result.status}`);
+      }
+      return result;
+    };
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      runtime.public.usAccountsEnabled = true;
+      getUsOccupationPayByState.mockResolvedValue(
+        new Map([
+          ['US-CA', 160000],
+          ['US-TX', 135000]
+        ])
+      );
+      getAllUsStateRents.mockResolvedValue(
+        new Map([
+          ['US-CA', { year: 2025, average: 2160 }],
+          ['US-TX', { year: 2025, average: 1400 }]
+        ])
+      );
+    });
+
+    it('ranks the 50 states and DC in dollars from two batched reads (spec scenario)', async () => {
+      const result = usReady(await getConsumerRegionsRanking(maya));
+      expect(getUsOccupationPayByState).toHaveBeenCalledWith('15-1252');
+      expect(getAllUsStateRents).toHaveBeenCalledTimes(1);
+      expect(getRegionalOccupationPay).not.toHaveBeenCalled();
+      expect(getGeoEconomics).not.toHaveBeenCalled();
+      expect(result.currency).toBe('USD');
+      expect(result.rows).toHaveLength(51);
+      expect(result.rows.slice(0, 2).map((row) => row.region.code)).toEqual(['US-TX', 'US-CA']);
+      const california = result.rows.find((row) => row.region.code === 'US-CA')!;
+      expect(california).toMatchObject({
+        isLiveRegion: true,
+        isWorkRegion: true,
+        rentMonthly: 2160
+      });
+      expect(result.rows.find((row) => row.region.code === 'US-WY')).toMatchObject({
+        rank: null,
+        typicalPay: null,
+        rentMonthly: null
+      });
+    });
+
+    it('ranks with the US job group for home when they work in the UK (spec scenario)', async () => {
+      const result = usReady(
+        await getConsumerRegionsRanking({
+          ...maya,
+          country: 'uk',
+          socCode: '2134',
+          matchedRole: 'Programmers and software development professionals',
+          homeSocCode: '15-1252',
+          homeMatchedRole: 'Software developers',
+          salary: 102000,
+          location: 'London',
+          locationGss: 'E12000007',
+          liveWhereYouWork: false,
+          homeLocation: 'New York',
+          homeLocationGss: 'US-NY'
+        })
+      );
+      expect(getUsOccupationPayByState).toHaveBeenCalledWith('15-1252');
+      expect(result.matchedRole).toBe('Software developers');
+      expect(result.rows.find((row) => row.region.code === 'US-NY')?.isLiveRegion).toBe(true);
+      expect(result.rows.some((row) => row.isWorkRegion)).toBe(false);
+    });
+
+    it.each([
+      ['a salary', { salary: null }, 'missing_salary'],
+      ['a job group', { socCode: null }, 'missing_job_group']
+    ])('asks for %s before reading anything', async (_, overrides, status) => {
+      await expect(getConsumerRegionsRanking({ ...maya, ...overrides })).resolves.toEqual({
+        status
+      });
+      expect(getUsOccupationPayByState).not.toHaveBeenCalled();
+      expect(getAllUsStateRents).not.toHaveBeenCalled();
+    });
+
+    it('lets a read failure throw, for the handler to answer opaquely', async () => {
+      getAllUsStateRents.mockRejectedValueOnce(new Error('DEADLINE_EXCEEDED'));
+      await expect(getConsumerRegionsRanking(maya)).rejects.toThrow('DEADLINE_EXCEEDED');
+    });
   });
 });

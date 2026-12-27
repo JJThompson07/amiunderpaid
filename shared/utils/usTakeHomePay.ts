@@ -38,6 +38,8 @@ export type StateTaxContext = {
 };
 
 type PayrollTax = {
+  /** Stable id, e.g. `caSdi`: the page words it through i18n (`name` is for this file only). */
+  id: string;
   name: string;
   rate: number;
   /** Wages the rate stops at, per year. */
@@ -456,7 +458,7 @@ const wisconsin = (ctx: StateTaxContext): number => {
 
 const SS_BASE_2026 = 184500;
 
-const payroll = {
+const PAYROLL_TAXES = {
   akUi: {
     name: 'Unemployment insurance',
     rate: 0.005,
@@ -577,7 +579,16 @@ const payroll = {
     source:
       'https://paidleave.wa.gov/app/uploads/2021/12/Employer-Wage-Reporting-and-Premiums-Toolkit-v25.1-2026.06.26.pdf'
   }
-} satisfies Record<string, PayrollTax>;
+} satisfies Record<string, Omit<PayrollTax, 'id'>>;
+
+export type UsPayrollTaxId = keyof typeof PAYROLL_TAXES;
+
+const payroll = Object.fromEntries(
+  Object.entries(PAYROLL_TAXES).map(([id, tax]) => [id, { id, ...tax }])
+) as Record<UsPayrollTaxId, PayrollTax>;
+
+/** Every payroll tax id, for the i18n check that each has a name. */
+export const US_PAYROLL_TAX_IDS = Object.keys(PAYROLL_TAXES) as UsPayrollTaxId[];
 
 // --- the 2026 table --------------------------------------------------------------------------------
 
@@ -1161,6 +1172,8 @@ export type UsTakeHome = {
   medicare: number;
   stateIncomeTax: number;
   statePayrollTax: number;
+  /** The state's employee payroll taxes, each with what it takes; empty when there are none. */
+  payrollTaxes: { id: string; amount: number }[];
   taxes401k: boolean;
   hasLocalIncomeTax: boolean;
   net: number;
@@ -1256,6 +1269,10 @@ export const calculateUsTakeHome = (input: UsTakeHomeInput): UsTakeHome => {
     stateName: place.name,
     filingStatus: status,
     retirement401kPct: pct,
+    payrollTaxes: state.payroll.map((tax) => ({
+      id: tax.id,
+      amount: cents(payrollTax(gross, tax))
+    })),
     taxes401k: state.taxes401k,
     hasLocalIncomeTax: state.hasLocalIncomeTax,
     netMonthly: cents(result.net / 12),

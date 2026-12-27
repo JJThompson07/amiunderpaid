@@ -337,7 +337,10 @@ watch(data, (value, previous) => {
   }
 });
 
-const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
+// UK figures only until the US page lands (openspec us-take-home-living section 5)
+const ready = computed(() =>
+  data.value?.status === 'ready' && data.value.country === 'uk' ? data.value : null
+);
 const latestMonth = computed(() => entries.value[0]?.date.slice(0, 7) ?? null);
 
 const subtitle = computed(() => {

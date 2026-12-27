@@ -10,7 +10,7 @@ import type {
   TakeHome,
   TaxRegion
 } from '~~/shared/utils/takeHomePay';
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 
 export const STUDENT_LOAN_STORAGE_KEY = 'living_costs_student_loan';
 export const PENSION_PCT_STORAGE_KEY = 'living_costs_pension_pct';
@@ -164,7 +164,7 @@ const round = (value: number, places: number): number => {
 };
 
 export const useLivingCosts = (
-  economics: Ref<EngineEconomics | null | undefined>,
+  economics: Ref<UkEngineEconomics | null | undefined>,
   userSalary: Ref<number>,
   saved?: Ref<SavedTakeHomeSettings | null | undefined>
 ): UseLivingCostsReturn => {

@@ -107,7 +107,10 @@ watch(data, (value, previous) => {
   }
 });
 
-const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
+// UK ranking only until the US table lands (openspec us-take-home-living section 5)
+const ready = computed(() =>
+  data.value?.status === 'ready' && data.value.country === 'uk' ? data.value : null
+);
 
 const MISSING: Record<string, { body: string; link: string; to: string }> = {
   missing_salary: {

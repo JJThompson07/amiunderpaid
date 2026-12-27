@@ -87,7 +87,7 @@
         </div>
         <div class="min-w-0 p-3 rounded-2xl bg-slate-50" data-testid="money-card-house">
           <dt class="text-xs text-slate-500">{{ $t('account.money.card.house') }}</dt>
-          <template v-if="data.housePrice">
+          <template v-if="data.country === 'uk' && data.housePrice">
             <dd class="text-xl font-black" :class="toneClass(data.housePrice.withinGuide)">
               {{ formatRatio(data.housePrice.ratio, locale) }}×
             </dd>

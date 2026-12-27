@@ -33,18 +33,18 @@
 </template>
 
 <script setup lang="ts">
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 import type { RegionalBasis } from '~~/server/utils/engine/types';
-import { type MoneyAndPlaceReady, taxRegionForGss } from '~~/shared/utils/moneyAndPlace';
+import { taxRegionForGss, type UkMoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
 import type { SavedTakeHomeSettings } from '~/composables/useLivingCosts';
 
 const props = defineProps<{
-  economics: EngineEconomics;
+  economics: UkEngineEconomics;
   /** The page's location as displayed, e.g. "Manchester". */
   location: string;
   userSalary: number;
   /** Signed in, after hydration: their saved settings and own region (openspec jobs-and-salary-pages). */
-  savedProfile?: MoneyAndPlaceReady | null;
+  savedProfile?: UkMoneyAndPlaceReady | null;
 }>();
 
 const { t } = useI18n();

@@ -45,11 +45,11 @@
 
 <script setup lang="ts">
 import { Building2 } from 'lucide-vue-next';
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 import { formatGbp, formatMonth } from '~/composables/useLivingCosts';
 
 const props = defineProps<{
-  economics: EngineEconomics;
+  economics: UkEngineEconomics;
   userRatio: number | null;
   note: string | null;
   /** Their own region's figure and its name, signed in, when it isn't this page's region. */

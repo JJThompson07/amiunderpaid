@@ -37,6 +37,8 @@ const mount = async (): Promise<void> => {
 };
 const SAVED = {
   status: 'ready',
+  country: 'uk',
+  currency: 'GBP',
   salary: 58000,
   place: {
     work: { gss: 'E12000007', name: 'London' },
@@ -541,11 +543,24 @@ describe('useLocationEngine', () => {
     });
 
     it("exposes the engine's economics block and its tax region", async () => {
-      const economics = { taxRegion: 'scotland', cpih: null, rent: null, housePrice: null };
+      const economics = {
+        country: 'UK',
+        taxRegion: 'scotland',
+        cpih: null,
+        rent: null,
+        housePrice: null
+      };
       resolveEngine({ economics });
       const engine = await useLocationEngine();
       expect(engine.economics.value).toEqual(economics);
       expect(engine.taxRegion.value).toBe('scotland');
+    });
+
+    it('leaves a US block out until the US cards land (openspec us-take-home-living)', async () => {
+      resolveEngine({ economics: { country: 'USA', stateCode: 'US-TX' } });
+      const engine = await useLocationEngine();
+      expect(engine.economics.value).toBeNull();
+      expect(engine.taxRegion.value).toBe('rUK');
     });
 
     it('has no economics, and rUK bands, when the engine sends none', async () => {

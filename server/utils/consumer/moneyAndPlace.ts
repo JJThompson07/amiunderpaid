@@ -1,18 +1,24 @@
-// "How far your pay goes" (openspec money-and-place, Phase 9a): gathers the stored figures for a
-// signed-in user and works them out with `shared/utils/moneyAndPlace.ts`. Official figures only:
-// typical pay comes from ASHE through `getRegionalOccupationPay`, which never calls a live job
-// board (Reed), and every input comes from the account, never the request.
+// "How far your pay goes" (openspec money-and-place, Phase 9a; US in us-take-home-living): gathers
+// the stored figures for a signed-in user and works them out with `shared/utils/moneyAndPlace.ts`.
+// Official figures only: typical pay comes from ASHE through `getRegionalOccupationPay` (UK) or
+// BLS OEWS through `getMicroBaselines` (US), neither of which calls a live job board (Reed), and
+// every input comes from the account, never the request.
 import { type ConsumerAccountProfile, homeCountryOf } from '../../../shared/utils/consumerAccount';
 import { ukRegionByGss } from '../../../shared/utils/gbRegions';
 import {
   computeMoneyAndPlace,
+  computeUsMoneyAndPlace,
   type MoneyAndPlaceInputs,
   type MoneyAndPlaceResponse,
+  type PlaceContext,
   placeContextOf
 } from '../../../shared/utils/moneyAndPlace';
+import { usAccountsActive } from '../../../shared/utils/usAccounts';
 import { getCpihSeries, getGeoEconomics } from '../economics';
-import { getRegionalOccupationPay } from '../engine/baselines';
+import { getMicroBaselines, getRegionalOccupationPay } from '../engine/baselines';
+import { getUsDivisionCpiSeries, getUsGeoEconomics } from '../usEconomics';
 import { getSalaryHistory } from './salaryHistory';
+import type { SalaryHistoryResponse } from '../../../shared/utils/salaryHistory';
 
 type Options = { now?: number };
 
@@ -42,6 +48,77 @@ export const typicalPayFor = async (
 };
 
 /**
+ * BLS typical (median) pay for a US job group in a state: the state's figure, otherwise the US
+ * figure, marked national. `getMicroBaselines` answers a read failure with no figures, so a
+ * failure leaves the comparison out rather than failing the page.
+ */
+export const typicalPayForUs = async (
+  socCode: string | null,
+  stateName: string
+): Promise<MoneyAndPlaceInputs['typicalPay']> => {
+  if (!socCode) {
+    return null;
+  }
+  const { microRegional, microNational } = await getMicroBaselines('USA', socCode, stateName);
+  if (microRegional && microRegional.p50 > 0) {
+    return { annualPay: microRegional.p50, national: false };
+  }
+  return microNational && microNational.p50 > 0
+    ? { annualPay: microNational.p50, national: true }
+    : null;
+};
+
+// pay against prices is worked out in the home currency: an entry saved in another currency
+// counts at its converted figure, never its own (openspec us-accounts-profile)
+const homeEntries = (history: SalaryHistoryResponse): MoneyAndPlaceInputs['entries'] =>
+  history.entries.map((entry) => ({
+    ...entry,
+    amount: entry.homeAmount,
+    currency: history.homeCurrency
+  }));
+
+/** Living in the US (us-take-home-living): the living state's figures, in dollars. */
+const getUsMoneyAndPlace = async (
+  uid: string,
+  account: ConsumerAccountProfile,
+  place: PlaceContext,
+  now: number
+): Promise<MoneyAndPlaceResponse> => {
+  if (!(account.salary !== null && account.salary > 0)) {
+    return computeUsMoneyAndPlace({
+      profile: account,
+      typicalPay: null,
+      rent: null,
+      homeValue: null,
+      cpi: { series: [], latest: null },
+      cpiScope: null,
+      entries: []
+    });
+  }
+  const living = place.living.gss;
+  const [typicalPay, geo, cpi, history] = await Promise.all([
+    // working in the UK: UK ASHE pounds never go into a dollar comparison
+    account.country === 'usa'
+      ? typicalPayForUs(account.socCode, place.work.name)
+      : Promise.resolve(null),
+    getUsGeoEconomics(living),
+    getUsDivisionCpiSeries(living),
+    getSalaryHistory(uid, { now })
+  ]);
+  return computeUsMoneyAndPlace({
+    profile: account,
+    typicalPay,
+    rent: geo?.rent ?? null,
+    homeValue: geo?.homeValue ?? null,
+    cpi: { series: cpi?.series ?? [], latest: cpi?.latest ?? null },
+    cpiScope: cpi?.latest
+      ? { divisionId: cpi.divisionId, divisionName: cpi.divisionName, states: cpi.states }
+      : null,
+    entries: homeEntries(history)
+  });
+};
+
+/**
  * The money-and-place reading for a stored account. A missing salary or work region answers
  * before any data read; a missing rent or house price figure is left out. A read failure throws,
  * and `defineConsumerHandler` answers it with an opaque, logged-and-redacted 503.
@@ -52,10 +129,12 @@ export const getConsumerMoneyAndPlace = async (
   { now = Date.now() }: Options = {}
 ): Promise<MoneyAndPlaceResponse> => {
   const place = placeContextOf(account);
-  // living in the US: no UK tax, rent or prices apply, and US ones come in 10b
-  // (openspec us-accounts-profile), so nothing is read
+  // living in the US: no UK tax, rent or prices apply. While US accounts are off nothing is read
+  // (openspec us-accounts-profile); once on, the US figures are (us-take-home-living)
   if (place && homeCountryOf(account) === 'usa') {
-    return { status: 'coming_soon', place };
+    return usAccountsActive(useRuntimeConfig().public)
+      ? getUsMoneyAndPlace(uid, account, place, now)
+      : { status: 'coming_soon', place };
   }
   if (!(account.salary !== null && account.salary > 0) || !place) {
     // no figures to read: the pure calculation says which step is missing
@@ -89,12 +168,6 @@ export const getConsumerMoneyAndPlace = async (
       ? { average: geo.housePrice.average, month: geo.housePrice.month }
       : null,
     cpih,
-    // pay against prices is worked out in the home currency: an entry saved in another currency
-    // counts at its converted figure, never its own (openspec us-accounts-profile)
-    entries: history.entries.map((entry) => ({
-      ...entry,
-      amount: entry.homeAmount,
-      currency: history.homeCurrency
-    }))
+    entries: homeEntries(history)
   });
 };

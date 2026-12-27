@@ -9,6 +9,7 @@ import {
   REGIONAL_OCCUPATION_COLLECTION
 } from '~~/shared/utils/gbRegions';
 import { resolveUkLocation } from '~~/shared/utils/ukGeo';
+import { usStateByName } from '~~/shared/utils/usStates';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
 import type { PercentileData } from '~~/shared/utils/types';
 import { useAdminFirestore } from '../firebase';
@@ -17,6 +18,8 @@ import type { EngineCountry, MacroBaselines, MicroBaselines, RegionalBasis } fro
 type BenchmarkDoc = {
   id_code?: string;
   title?: string;
+  /** Regional docs: the place, lower-cased (a US state's name, e.g. `california`). */
+  searchLocation?: string;
   year?: number;
   salary?: number;
   avg_salary?: number;
@@ -316,19 +319,29 @@ export const getAllRolesByArea = (): Promise<AllRolesByArea> =>
     return { areas, dataYear: docs.find((doc) => doc.year)?.year ?? null };
   });
 
-/** One occupation's baselines: national, plus the location's regional record when given. Null on failure. */
+/**
+ * One occupation's baselines: national, plus the location's regional record when given. Null on
+ * failure. `year` asks for one data year instead of the newest (the US living-costs pay change,
+ * openspec us-take-home-living); the UK reads it through `getRegionalOccupationPay`.
+ */
 export const getMicroBaselines = async (
   country: EngineCountry,
   soc: string,
-  location?: string | null
+  location?: string | null,
+  year?: number
 ): Promise<MicroBaselines> => {
   const region = normaliseLocation(location);
   const code = String(soc).trim();
   try {
     if (country === 'UK') {
-      return await getRegionalOccupationPay(code, resolveUkLocation(location)?.regionGss ?? null);
+      return await getRegionalOccupationPay(
+        code,
+        resolveUkLocation(location)?.regionGss ?? null,
+        year
+      );
     }
-    return await cached(`micro|${country}|${code}|${region}`, async (): Promise<MicroBaselines> => {
+    const key = `micro|${country}|${code}|${region}${year === undefined ? '' : `|${year}`}`;
+    return await cached(key, async (): Promise<MicroBaselines> => {
       const [nationalDocs, regionalDocs] = await Promise.all([
         queryDocs(NATIONAL, country, [['id_code', code]]),
         region
@@ -339,8 +352,8 @@ export const getMicroBaselines = async (
           : Promise.resolve([])
       ]);
 
-      const nationalDoc = pickYear(nationalDocs);
-      const regionalDoc = pickYear(regionalDocs, nationalDoc?.year);
+      const nationalDoc = pickYear(nationalDocs, year);
+      const regionalDoc = pickYear(regionalDocs, nationalDoc?.year ?? year);
       return {
         microNational: nationalDoc ? toPercentiles(nationalDoc) : null,
         microRegional: regionalDoc ? toPercentiles(regionalDoc) : null,
@@ -358,4 +371,38 @@ export const getMicroBaselines = async (
       dataYear: null
     };
   }
+};
+
+/**
+ * BLS median pay for one US job group in every state and DC, by `US-` state code, for the US
+ * regions ranking (openspec us-take-home-living, design Decision 2): one query on each
+ * collection instead of two per state, cached like the other baselines. Each state uses the
+ * national figure's data year, so every row is the same year; a state with no figure for that
+ * year (or none above zero) is left out, and the US-wide figure never stands in. Puerto Rico and
+ * the other territories are left out. Throws on a Firestore failure.
+ */
+export const getUsOccupationPayByState = (soc: string): Promise<ReadonlyMap<string, number>> => {
+  const code = String(soc).trim();
+  return cached(`us-pay-by-state|${code}`, async (): Promise<ReadonlyMap<string, number>> => {
+    const [nationalDocs, regionalDocs] = await Promise.all([
+      queryDocs(NATIONAL, 'USA', [['id_code', code]]),
+      queryDocs(REGIONAL, 'USA', [['id_code', code]])
+    ]);
+    const year = pickYear(nationalDocs)?.year;
+    const byState = new Map<string, BenchmarkDoc[]>();
+    for (const doc of regionalDocs) {
+      const state = usStateByName(doc.searchLocation);
+      if (state) {
+        byState.set(state.code, [...(byState.get(state.code) ?? []), doc]);
+      }
+    }
+    const pay = new Map<string, number>();
+    for (const [stateCode, docs] of byState) {
+      const p50 = pickYear(docs, year)?.salary ?? 0;
+      if (Number.isFinite(p50) && p50 > 0) {
+        pay.set(stateCode, p50);
+      }
+    }
+    return pay;
+  });
 };

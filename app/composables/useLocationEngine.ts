@@ -1,13 +1,13 @@
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { getRawDiffPercentage } from '~/helpers/utility';
-import type { MoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
+import type { UkMoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
 import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
 import type { LiveTier, RegionalBasis } from '~~/server/utils/engine/types';
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 import type { TaxRegion } from '~~/shared/utils/takeHomePay';
 import type { LiveBasis } from '~~/server/utils/liveCascade';
 import type { SalaryPercentiles } from '~~/shared/utils/math';
@@ -33,7 +33,7 @@ export type UseLocationEngineReturn = {
    * The signed-in user's saved salary, take-home settings, places and their own rent and house
    * price (9a's reading), applied after hydration (openspec jobs-and-salary-pages). Null otherwise.
    */
-  savedProfile: Ref<MoneyAndPlaceReady | null>;
+  savedProfile: Ref<UkMoneyAndPlaceReady | null>;
   savedProfileState: Ref<SavedProfileState>;
   /** A figure typed with "Try another figure": this visit only, never saved or put in the URL. */
   overrideSalary: Ref<number | null>;
@@ -82,7 +82,7 @@ export type UseLocationEngineReturn = {
    * UK with a recognised location: area living costs at the role's typical pay (openspec
    * amiunderpaid-seo-funnel). Path-only, so safe in the cached HTML; null otherwise.
    */
-  economics: ComputedRef<EngineEconomics | null>;
+  economics: ComputedRef<UkEngineEconomics | null>;
   /** The tax region the location implies (Scotland or the rest of the UK). */
   taxRegion: ComputedRef<TaxRegion>;
   jobListings: ComputedRef<JobListing[]>;
@@ -139,7 +139,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
 
   // The saved profile (openspec jobs-and-salary-pages, design 5). Loaded after mount only: the
   // page is ISR-cached, so nothing personal may reach the server render (CODE_STANDARDS §2).
-  const savedProfile = ref<MoneyAndPlaceReady | null>(null);
+  const savedProfile = ref<UkMoneyAndPlaceReady | null>(null);
   const savedProfileState = ref<SavedProfileState>('off');
   const overrideSalary = ref<number | null>(null);
   const auth = useFirebaseAuth();
@@ -289,7 +289,11 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const liveSampleSize = computed(() => pageData.value?.live?.sampleSize ?? null);
   const liveBasis = computed(() => pageData.value?.live?.basis ?? null);
   const liveStale = computed(() => pageData.value?.live?.stale ?? false);
-  const economics = computed<EngineEconomics | null>(() => pageData.value?.economics ?? null);
+  // UK block only until the US Living costs cards land (openspec us-take-home-living section 5)
+  const economics = computed<UkEngineEconomics | null>(() => {
+    const block = pageData.value?.economics;
+    return block?.country === 'UK' ? block : null;
+  });
   const taxRegion = computed<TaxRegion>(() => economics.value?.taxRegion ?? 'rUK');
   const marketAverage = computed<number>(
     () => baselines.value?.microNational?.mean || baselines.value?.microNational?.p50 || 0
@@ -478,7 +482,8 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       if (load !== profileLoad || user.value?.uid !== uid) {
         return;
       }
-      if (data.status !== 'ready') {
+      // UK figures only until US salary pages use the saved profile (us-take-home-living §5)
+      if (data.status !== 'ready' || data.country !== 'uk') {
         savedProfileState.value = 'off';
         return;
       }
