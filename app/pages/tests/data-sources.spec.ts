@@ -47,6 +47,23 @@ describe('data sources', () => {
     );
   });
 
+  it('credits the US living-costs sources whatever the switches (openspec us-take-home-living)', () => {
+    // US salary pages' Living costs link to these for every visitor, so they never wait on a switch
+    enabled = false;
+    usEnabled = false;
+    const wrapper = render();
+    const links: Record<string, string> = {
+      'census-acs': 'https://www.census.gov/programs-surveys/acs',
+      'bls-cpi': 'https://www.bls.gov/cpi/',
+      'us-tax-rates': 'https://www.irs.gov/'
+    };
+    for (const [id, href] of Object.entries(links)) {
+      const card = wrapper.get(`#${id}`);
+      expect(card.text()).toContain(`data-sources.sources.${id}.attribution`);
+      expect(card.get('a').attributes('href')).toBe(href);
+    }
+  });
+
   it('credits the ECB only while US accounts are on, both switches together', () => {
     enabled = true;
     usEnabled = false;
