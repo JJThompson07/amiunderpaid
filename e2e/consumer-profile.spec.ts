@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { UK_REGIONS } from '../shared/utils/gbRegions';
 import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
+import { ukPayReady } from './support/consumerCv';
+import { switchUsAccountsOff } from './support/usAccounts';
 
 // Consumer profile (openspec consumer-profile, task 8.1): the "Now what?" call to action on UK
 // results, the header links, onboarding, settings and account deletion. Firebase Auth's REST
@@ -25,6 +27,11 @@ type Profile = {
   displayName: string | null;
   country: 'uk';
   salary: number | null;
+  payCurrency: 'GBP';
+  paidSalary: number | null;
+  salaryConversion: null;
+  homeSocCode: string | null;
+  homeMatchedRole: string | null;
   jobTitle: string | null;
   socCode: string | null;
   matchedRole: string | null;
@@ -73,6 +80,12 @@ const emptyProfile = (displayName: string | null): Profile => {
     displayName,
     country: 'uk',
     salary: null,
+    // the server always sends these (openspec us-accounts-profile)
+    payCurrency: 'GBP',
+    paidSalary: null,
+    salaryConversion: null,
+    homeSocCode: null,
+    homeMatchedRole: null,
     jobTitle: null,
     socCode: null,
     matchedRole: null,
@@ -99,7 +112,9 @@ const COMPLETE: Partial<Profile> = {
   location: 'West Midlands',
   locationGss: 'E12000005'
 };
-// what a save with a work region and no home region sends (openspec money-and-place)
+// what a save with a work region and no home region sends (openspec money-and-place). With US
+// accounts on, as in every e2e build, a save also sends the pay as paid and its currency
+// (openspec us-accounts-profile)
 const WEST_MIDLANDS = { workRegionGss: 'E12000005', liveWhereYouWork: false, homeRegionGss: null };
 
 type Mocks = {
@@ -260,19 +275,20 @@ const mockAll = async (
     // and the dashboard's pay card (openspec dashboard): official figures for the saved profile
     if (path === '/api/account/pay') {
       return profile?.salary
-        ? json(route, {
-            status: 'ready',
-            salary: profile.salary,
-            typicalPay: 52000,
-            lowerQuarter: 41600,
-            upperQuarter: 65000,
-            difference: profile.salary - 52000,
-            jobGroupName: SOC_TITLE,
-            areaName: 'West Midlands',
-            accountLocation: profile.location,
-            basis: 'regional',
-            dataYear: 2026
-          })
+        ? json(
+            route,
+            ukPayReady({
+              salary: profile.salary,
+              typicalPay: 52000,
+              lowMark: 41600,
+              highMark: 65000,
+              jobGroupName: SOC_TITLE,
+              areaName: 'West Midlands',
+              accountLocation: profile.location,
+              basis: 'regional',
+              dataYear: 2026
+            })
+          )
         : json(route, { status: 'missing_salary' });
     }
     // "How far your pay goes" (openspec money-and-place): the real calculation over fixed figures
@@ -421,6 +437,8 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
   expect(patch?.body).toEqual({
     jobTitle: expect.stringMatching(/^software engineer$/i),
     salary: 45000,
+    paidSalary: 45000,
+    payCurrency: 'GBP',
     socCode: '2134',
     ...WEST_MIDLANDS,
     payDataConsent: false
@@ -436,8 +454,62 @@ test('"Now what?" on a UK result carries the search into onboarding, never the U
   expect(afterResults.join(' ')).not.toContain('45000');
 });
 
-test('a US result shows neither "Now what?" nor the account links', async ({ page }) => {
+// US results (openspec us-accounts-profile): every e2e build has US accounts on
+test('a US result offers "Now what?" and the account links while US accounts are on', async ({
+  page
+}) => {
   await mockAll(page);
+  await openResults(page, '/salary/software-engineer/usa?compare=70000');
+  await expect(page.getByTestId('now-what-cta')).toBeVisible();
+  await expect(page.getByTestId('consumer-header-links')).toBeVisible();
+});
+
+test('"Now what?" on a US state result fills in the state as where you work', async ({ page }) => {
+  await mockAll(page);
+  // no figures for the state itself: the page falls back to national ones
+  await page.route('**/api/engine/benchmark**', (route) =>
+    route.fulfill({
+      json: {
+        resolution: {
+          soc: '15-1252',
+          title: 'Software Developers',
+          method: 'synonym',
+          confidence: 0.95,
+          alternatives: [],
+          industry: null
+        },
+        baselines: {
+          macroNational: null,
+          macroRegional: null,
+          microNational: percentiles(130000),
+          microRegional: null,
+          officialTitle: 'Software Developers',
+          dataYear: 2026
+        },
+        live: null,
+        score: null,
+        economics: null
+      }
+    })
+  );
+  await openResults(page, '/salary/software-engineer/usa/california?compare=70000');
+  await page.getByTestId('now-what-cta').getByTestId('now-what-signup').click();
+  await expect(page).toHaveURL(/\/account\/signup$/);
+  await page.getByLabel('Display name').fill('Alex');
+  await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+  await page.getByLabel('Password').fill('correct-horse');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  // the state comes from the page, even where its figures fell back to national ones
+  await expect(page.getByTestId('profile-onboarding').getByTestId('profile-location')).toHaveValue(
+    'US-CA'
+  );
+});
+
+test('a US result shows neither "Now what?" nor the account links with US accounts off', async ({
+  page
+}) => {
+  await mockAll(page);
+  await switchUsAccountsOff(page);
   await openResults(page, '/salary/software-engineer/usa?compare=70000');
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('now-what-cta')).toHaveCount(0);
@@ -478,7 +550,14 @@ test('settings edits the profile, and the optional consent saves on its own', as
   await expect(page.getByText('Profile saved.')).toBeVisible();
   expect(mocks.calls).toContainEqual({
     call: 'PATCH /api/account',
-    body: { jobTitle: TYPED_TITLE, salary: 52000, socCode: '2134', ...WEST_MIDLANDS }
+    body: {
+      jobTitle: TYPED_TITLE,
+      salary: 52000,
+      paidSalary: 52000,
+      payCurrency: 'GBP',
+      socCode: '2134',
+      ...WEST_MIDLANDS
+    }
   });
 
   const consent = page.getByTestId('settings-privacy').getByTestId('profile-consent-input');
@@ -698,7 +777,14 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     expect(mocks.calls.filter(({ call }) => call === 'PATCH /api/account')).toEqual([
       {
         call: 'PATCH /api/account',
-        body: { jobTitle: TYPED_TITLE, salary: 45000, socCode: '2135', ...WEST_MIDLANDS }
+        body: {
+          jobTitle: TYPED_TITLE,
+          salary: 45000,
+          paidSalary: 45000,
+          payCurrency: 'GBP',
+          socCode: '2135',
+          ...WEST_MIDLANDS
+        }
       }
     ]);
   });
@@ -729,6 +815,8 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
       {
         jobTitle: 'Staff Platform Engineer',
         salary: 45000,
+        paidSalary: 45000,
+        payCurrency: 'GBP',
         socCode: '2134',
         ...WEST_MIDLANDS
       }
@@ -744,6 +832,8 @@ test.describe('the job title is kept as typed, with a separate matched role', ()
     expect(patches()[1]).toEqual({
       jobTitle: 'Principal Platform Engineer',
       salary: 45000,
+      paidSalary: 45000,
+      payCurrency: 'GBP',
       socCode: '2134',
       ...WEST_MIDLANDS
     });

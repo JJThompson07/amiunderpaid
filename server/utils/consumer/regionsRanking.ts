@@ -6,7 +6,7 @@
 //
 // Unlike 9a's `typicalPayFor`, a region without a figure of its own is left without one: a
 // ranking that stood the UK-wide figure in would compare national pay with local rent.
-import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
+import { type ConsumerAccountProfile, homeCountryOf } from '../../../shared/utils/consumerAccount';
 import { NORTHERN_IRELAND_GSS } from '../../../shared/utils/gbRegions';
 import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
 import {
@@ -24,25 +24,26 @@ const rentOf = async (regionName: string): Promise<number | null> =>
 /**
  * The ranking for a stored account. A missing salary, place or job group answers before any read;
  * a read failure throws, and `defineConsumerHandler` answers it with an opaque 503.
+ *
+ * It ranks where they live (openspec us-accounts-profile): living in the US answers
+ * `unsupported_country` until 10b; living in the UK but working in the US ranks with the UK job
+ * group they matched for home (`homeSocCode`) and their confirmed gross in pounds.
  */
 export const getConsumerRegionsRanking = async (
-  account: ConsumerAccountProfile
+  stored: ConsumerAccountProfile
 ): Promise<RegionsRankingResponse> => {
+  const country = homeCountryOf(stored);
+  const account = {
+    ...stored,
+    // the UK job group and its name, so the page names the job it ranked
+    socCode: stored.country === 'uk' ? stored.socCode : stored.homeSocCode,
+    matchedRole: stored.country === 'uk' ? stored.matchedRole : stored.homeMatchedRole
+  };
   const place = placeContextOf(account);
   const socCode = account.socCode;
-  if (
-    account.country !== 'uk' ||
-    !(account.salary !== null && account.salary > 0) ||
-    !place ||
-    !socCode
-  ) {
+  if (country !== 'uk' || !(account.salary !== null && account.salary > 0) || !place || !socCode) {
     // nothing to read: the pure calculation says which step is missing
-    return computeRegionsRanking({
-      country: account.country,
-      profile: account,
-      regions: [],
-      livingRent: null
-    });
+    return computeRegionsRanking({ country, profile: account, regions: [], livingRent: null });
   }
 
   // all 11 at once; both reads are cached for hours, so a repeat visit costs no Firestore reads
@@ -70,5 +71,5 @@ export const getConsumerRegionsRanking = async (
     place.living.gss === NORTHERN_IRELAND_GSS
       ? northernIrelandRent
       : (regions.find((region) => region.gss === place.living.gss)?.rent ?? null);
-  return computeRegionsRanking({ country: account.country, profile: account, regions, livingRent });
+  return computeRegionsRanking({ country, profile: account, regions, livingRent });
 };

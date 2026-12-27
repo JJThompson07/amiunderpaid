@@ -82,6 +82,8 @@ export const emulatorEnv = (env: NodeJS.ProcessEnv, hub: HubListing): NodeJS.Pro
     // the logged-in consumer section is built behind a switch that's off in production; local
     // work has it on, unless NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED=false is set to see the off state
     NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED: env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED ?? 'true',
+    // US accounts (openspec us-accounts-profile): on locally too, unless set to 'false'
+    NUXT_PUBLIC_US_ACCOUNTS_ENABLED: env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED ?? 'true',
     // nuxt.config.ts turns these off in emulator mode; blank their runtime overrides too, since
     // Nitro applies a NUXT_* variable over runtimeConfig at runtime (design D4)
     ...Object.fromEntries(SHARED_SERVICE_OVERRIDES.map((name) => [name, '']))

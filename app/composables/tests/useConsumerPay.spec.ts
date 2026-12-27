@@ -43,16 +43,32 @@ const { useConsumerPay } = await import('../useConsumerPay');
 
 const READY: ConsumerPayResponse = {
   status: 'ready',
-  salary: 58000,
-  typicalPay: 62400,
-  lowerQuarter: 48100,
-  upperQuarter: 76900,
-  difference: -4400,
-  jobGroupName: 'Programmers and software development professionals',
-  areaName: 'Yorkshire and The Humber',
-  accountLocation: 'Leeds',
-  basis: 'regional',
-  dataYear: 2025
+  work: {
+    salary: 58000,
+    currency: 'GBP',
+    comparedSalary: 58000,
+    comparedCurrency: 'GBP',
+    typicalPay: 62400,
+    lowMark: 48100,
+    highMark: 76900,
+    markKind: 'quartile',
+    difference: -4400,
+    jobGroupName: 'Programmers and software development professionals',
+    areaName: 'Yorkshire and The Humber',
+    accountLocation: 'Leeds',
+    basis: 'regional',
+    dataYear: 2025,
+    source: 'ons',
+    fxUsed: null
+  },
+  home: null,
+  homeNeedsJobGroup: false,
+  crossCountrySummary: null,
+  paidSalary: 58000,
+  payCurrency: 'GBP',
+  homeSalary: 58000,
+  homeCurrency: 'GBP',
+  salaryConversion: null
 };
 
 beforeEach(() => {

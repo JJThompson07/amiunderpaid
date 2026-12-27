@@ -2,7 +2,7 @@
 // scripts/import-esco-skills.ts wrote them to `uk_soc_skills`, and the transfer factor between two
 // units. Read by the features built on 2c (3a's experience band, 3b's CV score). The model and the
 // vectors never run here: the import did the matching offline.
-import { SOC_CODE_PATTERN } from '../../shared/utils/consumerAccount';
+import { isAnySocCode, SOC_CODE_PATTERN } from '../../shared/utils/consumerAccount';
 import {
   CLOSE_OVERLAP,
   ESCO_VERSION,
@@ -80,7 +80,9 @@ export const getTransferFactorForSocs = async (
   toSoc: string,
   options: SkillsOptions = {}
 ): Promise<number> => {
-  if (fromSoc === toSoc && SOC_CODE_PATTERN.test(fromSoc)) {
+  // the same job keeps the most; a US code has no skills to compare until 10c (O*NET), so two
+  // different US jobs get the least (openspec us-accounts-profile)
+  if (fromSoc === toSoc && isAnySocCode(fromSoc)) {
     return MAX_TRANSFER;
   }
   const [from, to] = await Promise.all([

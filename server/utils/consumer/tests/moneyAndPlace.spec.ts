@@ -21,6 +21,11 @@ const sam: ConsumerAccountProfile = {
   uid: 'u1',
   displayName: 'Sam',
   country: 'uk',
+  payCurrency: 'GBP',
+  paidSalary: 58000,
+  salaryConversion: null,
+  homeSocCode: null,
+  homeMatchedRole: null,
   salary: 58000,
   jobTitle: 'Senior Platform Engineer',
   socCode: '2134',
@@ -76,11 +81,15 @@ const cpih = {
   ],
   latest: { month: '2026-03', index: 103.4 }
 };
+// as getSalaryHistory gives it: each entry with its home-currency figure
 const history = {
   entries: [
     {
       id: 'b',
       amount: 58000,
+      homeAmount: 58000,
+      converted: false,
+      rateUsed: null,
       date: '2026-03-10T00:00:00.000Z',
       source: 'settings',
       roleTitle: null
@@ -88,12 +97,16 @@ const history = {
     {
       id: 'a',
       amount: 55000,
+      homeAmount: 55000,
+      converted: false,
+      rateUsed: null,
       date: '2025-03-01T00:00:00.000Z',
       source: 'previous',
       roleTitle: null
     }
   ],
-  dismissal: null
+  dismissal: null,
+  homeCurrency: 'GBP'
 };
 
 const ready = <T extends { status: string }>(result: T): Extract<T, { status: 'ready' }> => {
@@ -266,6 +279,90 @@ describe('getConsumerMoneyAndPlace', () => {
     ]) {
       expect(reader).not.toHaveBeenCalled();
     }
+  });
+
+  it('is coming soon for someone living in the US, reading nothing (openspec us-accounts-profile)', async () => {
+    const jordan = {
+      ...sam,
+      country: 'usa' as const,
+      location: 'California',
+      locationGss: 'US-CA',
+      liveWhereYouWork: true
+    };
+    await expect(getConsumerMoneyAndPlace('u1', jordan, { now: NOW })).resolves.toEqual({
+      status: 'coming_soon',
+      place: {
+        work: { gss: 'US-CA', name: 'California' },
+        living: { gss: 'US-CA', name: 'California' },
+        placeMode: 'same'
+      }
+    });
+    for (const reader of [
+      getRegionalOccupationPay,
+      getGeoEconomics,
+      getCpihSeries,
+      getSalaryHistory
+    ]) {
+      expect(reader).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps working in pounds for someone living in the UK and working in the US, with no typical pay', async () => {
+    // openspec us-accounts-profile
+    const workingInCalifornia = {
+      ...sam,
+      country: 'usa' as const,
+      socCode: '15-1252',
+      location: 'California',
+      locationGss: 'US-CA',
+      homeLocation: 'North West',
+      homeLocationGss: 'E12000002',
+      payCurrency: 'USD' as const,
+      paidSalary: 100000,
+      salary: 78000,
+      homeSocCode: '2134'
+    };
+    const result = await getConsumerMoneyAndPlace('u1', workingInCalifornia, { now: NOW });
+    expect(result).toMatchObject({ status: 'ready', salary: 78000, typicalPay: null });
+    expect(getRegionalOccupationPay).not.toHaveBeenCalled();
+    expect(getGeoEconomics).toHaveBeenCalledWith('North West');
+  });
+
+  it('compares pay with prices in pounds when the newest salary was saved in dollars', async () => {
+    getSalaryHistory.mockResolvedValue({
+      homeCurrency: 'GBP',
+      dismissal: null,
+      entries: [
+        {
+          id: 'b',
+          amount: 95000,
+          currency: 'USD',
+          homeAmount: 74800,
+          converted: true,
+          rateUsed: { usdPerGbp: 1.27, date: '2026-12-24' },
+          date: '2026-12-24T00:00:00.000Z',
+          source: 'settings',
+          roleTitle: null
+        },
+        {
+          id: 'a',
+          amount: 62000,
+          homeAmount: 62000,
+          converted: false,
+          rateUsed: null,
+          date: '2025-03-01T00:00:00.000Z',
+          source: 'previous',
+          roleTitle: null
+        }
+      ]
+    });
+    const result = ready(await getConsumerMoneyAndPlace('u1', sam, { now: NOW }));
+    // £74,800 against £62,000, not $95,000 against £62,000
+    expect(result.payVsPrices).toMatchObject({
+      status: 'ready',
+      previous: { amount: 62000 },
+      latest: { amount: 74800 }
+    });
   });
 
   it('throws a read failure for the handler to make opaque', async () => {

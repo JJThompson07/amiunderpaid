@@ -154,6 +154,13 @@ describe('getTransferFactorForSocs', () => {
     get.mockClear();
   });
 
+  it('is 0.5 for the same US job and 0.1 across US jobs until 10c (openspec us-accounts-profile)', async () => {
+    await expect(getTransferFactorForSocs('15-1252', '15-1252')).resolves.toBe(0.5);
+    expect(get).not.toHaveBeenCalled();
+    await expect(getTransferFactorForSocs('15-1252', '15-1253')).resolves.toBe(0.1);
+    await expect(getTransferFactorForSocs('15-1252', '2134')).resolves.toBe(0.1);
+  });
+
   it('is 0.5 for the same unit, without reading Firestore', async () => {
     await expect(getTransferFactorForSocs('2134', '2134')).resolves.toBe(0.5);
     expect(get).not.toHaveBeenCalled();

@@ -301,7 +301,7 @@ import type {
 } from '~~/shared/utils/reports';
 import { pastChartPoints, reportDate } from '~/helpers/reportView';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.reports.meta.report-title'), robots: 'noindex, nofollow' });
 

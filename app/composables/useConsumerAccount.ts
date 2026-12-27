@@ -46,7 +46,11 @@ const REASON_ERRORS: Record<string, string> = {
   'invalid-pension-method': 'account.consumer.settings.take-home.errors.pension-method',
   // report settings (openspec report-framework)
   'invalid-pdf-name': 'account.consumer.settings.pdf-name.invalid',
-  'invalid-report-style': 'account.reports.errors.invalid-style'
+  'invalid-report-style': 'account.reports.errors.invalid-style',
+  // pay currency and the second job group (openspec us-accounts-profile)
+  'invalid-home-soc-code': 'account.profile.errors.matched-role',
+  'invalid-pay-currency': 'account.profile.errors.pay-currency',
+  'salary-confirmation-required': 'account.profile.errors.confirm-home-salary'
 };
 
 const AUTH_ERRORS: Record<string, string> = {
@@ -266,7 +270,11 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       clearRegionsRanking();
     }
     // a changed salary adds a history entry on the server: read it again when next needed
-    if (patch.salary !== undefined) {
+    if (
+      patch.salary !== undefined ||
+      patch.paidSalary !== undefined ||
+      patch.payCurrency !== undefined
+    ) {
       clearSalaryHistory();
     }
     return result.profile;

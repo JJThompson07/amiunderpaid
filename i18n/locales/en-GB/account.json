@@ -93,7 +93,9 @@
       "working": "Please wait...",
       "forgot": "Forgot password?",
       "have-account": "Already have an account? Log in",
-      "no-account": "New here? Create an account"
+      "no-account": "New here? Create an account",
+      "residents-note": "[JOSH_WORDING: Paid features are only available to people who live in the UK or the US.]",
+      "residents-note-uk": "[JOSH_WORDING: Paid features are only available to people who live in the UK.]"
     },
     "verify": {
       "title": "Confirm your email",
@@ -182,7 +184,44 @@
         "missing-job-group": "[JOSH_WORDING: Pick your job group to see how your pay compares with official figures.]",
         "complete-link": "[JOSH_WORDING: Update your profile]",
         "load-error": "[JOSH_WORDING: We couldn't load your pay comparison.]",
-        "retry": "Try again"
+        "retry": "Try again",
+        "context-national-us": "[JOSH_WORDING: for {role} across the US]",
+        "us-national-badge": "[JOSH_WORDING: US national figure]",
+        "us-national-note": "[JOSH_WORDING: No state figure for {area}; showing US national pay instead.]",
+        "marks": {
+          "decile-low": "10th",
+          "decile-high": "90th",
+          "quartile-low": "[JOSH_WORDING: 25th]",
+          "quartile-high": "[JOSH_WORDING: 75th]",
+          "typical": "Typical"
+        },
+        "below-decile": "Below the 10th percentile: {amount}",
+        "above-decile": "Above the 90th percentile: {amount}",
+        "below-quartile": "[JOSH_WORDING: Below the 25th percentile: {amount}]",
+        "above-quartile": "[JOSH_WORDING: Above the 75th percentile: {amount}]",
+        "bar-label": "[JOSH_WORDING: Your pay against typical pay for {role} in {area}]",
+        "rate-line": "{from} = {to}",
+        "currency": {
+          "GBP": "[JOSH_WORDING: pounds]",
+          "USD": "[JOSH_WORDING: US dollars]"
+        },
+        "fx-today": "Paid {paid}. Compared in {currency} at today's rate: {rateLine} (worked out from European Central Bank figures, {date}).",
+        "fx-saved": "[JOSH_WORDING: Paid {paid}. Saved as {home} using a rate worked out from European Central Bank figures for {date} ({rateLine}).]",
+        "source-bls": "US Bureau of Labor Statistics (OEWS, May {year}) for {area}",
+        "source-bls-no-year": "[JOSH_WORDING: US Bureau of Labor Statistics (OEWS) for {area}]",
+        "home-title": "Same job where you live",
+        "home-needs-job-group": "[JOSH_WORDING: Add a matched job group for where you live in settings to compare your pay there.]",
+        "summary": {
+          "high-low": "Well paid for {homeArea}, but low for the same job in {workArea}.",
+          "high-high": "[JOSH_WORDING: Well paid for {homeArea} and well paid for the same job in {workArea}.]",
+          "high-typical": "[JOSH_WORDING: Well paid for {homeArea}, and about typical for the same job in {workArea}.]",
+          "low-low": "[JOSH_WORDING: Low for {homeArea} and low for the same job in {workArea}.]",
+          "low-high": "[JOSH_WORDING: Low for {homeArea}, though well paid for the same job in {workArea}.]",
+          "low-typical": "[JOSH_WORDING: Low for {homeArea}, and about typical for the same job in {workArea}.]",
+          "typical-typical": "[JOSH_WORDING: In line with typical pay in both {homeArea} and {workArea}.]",
+          "typical-high": "[JOSH_WORDING: About typical for {homeArea}, and well paid for the same job in {workArea}.]",
+          "typical-low": "[JOSH_WORDING: About typical for {homeArea}, but low for the same job in {workArea}.]"
+        }
       },
       "quick-questions": {
         "title": "Quick questions",
@@ -382,17 +421,26 @@
       "search-placeholder": "[JOSH_WORDING: e.g. nurse, accountant]",
       "loading": "[JOSH_WORDING: Finding role groups…]",
       "no-results": "[JOSH_WORDING: No role groups found. Try another word.]",
-      "close": "[JOSH_WORDING: Close]"
+      "close": "[JOSH_WORDING: Close]",
+      "soc-us": "US SOC {code}",
+      "soc-uk": "UK SOC {code}",
+      "both-label": "Matched roles",
+      "both-note": "You work and live in different countries, so we match your job in both to compare your pay with each.",
+      "countries-note": "US jobs are matched to the US government's job groups (BLS), UK jobs to ONS's.",
+      "home-label": "[JOSH_WORDING: Where you live]",
+      "home-empty": "[JOSH_WORDING: Pick the job group for this job where you live, so we can compare your pay there too.]"
     },
     "location": {
       "label": "Where you work",
       "placeholder": "[JOSH_WORDING: Choose a region]",
-      "helper": "Regions only. We use where you work for your pay check, and where you live for living costs."
+      "helper": "Regions only. We use where you work for your pay check, and where you live for living costs.",
+      "group-uk": "United Kingdom",
+      "group-us": "United States"
     },
     "salary": {
       "label": "Annual salary",
       "converter": "Paid hourly, daily or weekly? Convert it",
-      "placeholder": "£45,000",
+      "placeholder": "{amount}",
       "per-year": "/ yr"
     },
     "pay-data-consent": {
@@ -412,14 +460,18 @@
       "edit": "Edit in settings",
       "job-title": "Job title",
       "matched-role": "Matched role",
-      "soc": "SOC {code}"
+      "home-role": "[JOSH_WORDING: Where you live]",
+      "per-year-converted": "[JOSH_WORDING: {amount} a year (saved as {home})]"
     },
     "errors": {
       "job-title": "[JOSH_WORDING: Enter your job title, from 2 to 100 characters.]",
       "location": "[JOSH_WORDING: Choose the region where you work.]",
-      "salary": "Enter your annual salary, up to £10,000,000.",
+      "salary": "Enter your annual salary, up to {max}.",
       "matched-role": "[JOSH_WORDING: Choose the role group closest to your job.]",
-      "home-location": "[JOSH_WORDING: Choose the region where you live, or tick \"I live where I work\".]"
+      "home-location": "[JOSH_WORDING: Choose the region where you live, or tick \"I live where I work\".]",
+      "home-salary": "[JOSH_WORDING: Enter your gross pay in {currency}.]",
+      "pay-currency": "[JOSH_WORDING: Choose the currency you're paid in.]",
+      "confirm-home-salary": "[JOSH_WORDING: Confirm your gross pay where you live.]"
     },
     "same-place": {
       "label": "I live where I work"
@@ -429,6 +481,27 @@
       "optional": "(optional)",
       "placeholder": "[JOSH_WORDING: Choose a region]",
       "helper": "[JOSH_WORDING: Leave it empty and we use where you work for living costs.]"
+    },
+    "pay": {
+      "currency-label": "Paid in",
+      "currency-option": {
+        "GBP": "Pounds (£)",
+        "USD": "US dollars ($)"
+      },
+      "currency-word": {
+        "GBP": "pounds",
+        "USD": "dollars"
+      },
+      "assumed": "[JOSH_WORDING: We've assumed {currency} because you live in {place}. Change it if you're paid in another currency.]",
+      "country": {
+        "uk": "the UK",
+        "usa": "the US"
+      },
+      "home-note": "You live in {country}, so we'll show your money in {currency}",
+      "preview": "{paid} is about {home} a year at today's rate, worked out from European Central Bank figures ({rateLine}, {date}).",
+      "rate-failed": "[JOSH_WORDING: We couldn't get today's exchange rate. Enter your gross pay below.]",
+      "home-salary-label": "Your gross pay in {currency}",
+      "home-salary-helper": "Change it if your pay slips say something different (for example, your employer converts at its own rate)."
     }
   },
   "delete": {
@@ -1133,7 +1206,16 @@
       "unchanged-note": "{date}: \"It hasn't changed\".",
       "empty": "[JOSH_WORDING: Your salary shows here over time, once you've saved one.]",
       "one-point": "[JOSH_WORDING: Your salary shows here over time. It fills in as you update it.]",
-      "chart-label": "[JOSH_WORDING: Salary by date]"
+      "chart-label": "[JOSH_WORDING: Salary by date]",
+      "converted-note": "Shown in {currency}, because you live in {country}. Entries saved in {other} are converted at the rate on the day you saved them.",
+      "converted-legend": "* Saved in {currency}: {items} (rates from European Central Bank figures)",
+      "converted-item": "{paid} on {date} at {rateLine}",
+      "converted-item-dated": "[JOSH_WORDING: {paid} on {date} at {rateLine}, the rate for {rateDate}]",
+      "change-up-in": "Up {pct}% since {date}, measured in {currency}.",
+      "change-down-in": "[JOSH_WORDING: Down {pct}% since {date}, measured in {currency}.]",
+      "change-flat-in": "[JOSH_WORDING: No change since {date}, measured in {currency}.]",
+      "fx-tip": "[JOSH_WORDING: Part of this change can be the exchange rate, not your pay. Each salary saved in {other} counts at the rate on the day it was saved, so the same {other} figure can be worth more or fewer {currency} from one year to the next.]",
+      "fx-tip-label": "[JOSH_WORDING: How exchange rates affect this]"
     },
     "career": {
       "title": "Your career",
@@ -1172,7 +1254,8 @@
       },
       "report": "[JOSH_WORDING: {tool} report]",
       "report-scored": "[JOSH_WORDING: {tool} report · {total} out of 100]",
-      "salary-previous": "[JOSH_WORDING: Previous salary: {amount}]"
+      "salary-previous": "[JOSH_WORDING: Previous salary: {amount}]",
+      "converted-amount": "{paid} ({home})"
     }
   },
   "depths": {
@@ -1551,7 +1634,9 @@
       "link": "See the full picture",
       "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
       "retry": "Try again",
-      "jobs": "[JOSH_WORDING: Jobs for you]"
+      "jobs": "[JOSH_WORDING: Jobs for you]",
+      "coming-soon": "US take-home, rent and house prices are coming soon.",
+      "coming-soon-link": "[JOSH_WORDING: Back to your dashboard]"
     }
   },
   "living": {

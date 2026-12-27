@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ConfirmedRole, emptyConfirmedProfile } from '../../../../shared/utils/cvConfirm';
 import type { Firestore } from 'firebase-admin/firestore';
 
@@ -6,12 +6,25 @@ vi.mock('firebase-admin/auth', () => ({ getAuth: (): object => ({}) }));
 vi.mock('../../api/rateLimit', () => ({ checkRateLimit: vi.fn() }));
 vi.mock('../../clientIp', () => ({ getClientIP: (): string => '1.2.3.4' }));
 vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as never }));
+const rates = vi.hoisted(() => ({
+  getExchangeRateForDate: vi.fn(),
+  getLatestExchangeRate: vi.fn()
+}));
+vi.mock('../../exchangeRates', () => rates);
 vi.stubGlobal('createError', (err: { statusCode: number; statusMessage: string }) =>
   Object.assign(new Error(err.statusMessage), err)
 );
 
-const { dismissSalaryNudge, getSalaryHistory, recordSalaryFromNudge } =
+const { dismissSalaryNudge, getSalaryHistory, recordSalaryFromNudge, viewEntries } =
   await import('../salaryHistory');
+
+// an entry as GET returns it in its own currency: nothing converted
+const asSaved = (item: Record<string, unknown>): Record<string, unknown> => ({
+  ...item,
+  homeAmount: item.amount,
+  converted: false,
+  rateUsed: null
+});
 
 const NOW = Date.UTC(2026, 11, 22, 10);
 const AT = new Date(NOW).toISOString();
@@ -154,17 +167,19 @@ describe('getSalaryHistory', () => {
     const before = JSON.stringify(fake.store);
     await expect(getSalaryHistory('u1', { db: fake.db, now: NOW })).resolves.toEqual({
       entries: [
-        {
+        asSaved({
           id: 'b',
           amount: 58000,
           date: '2025-11-01T00:00:00.000Z',
           source: 'settings',
           roleTitle: 'Lead'
-        },
-        { id: 'a', amount: 54000, date: CREATED, source: 'backfill', roleTitle: null }
+        }),
+        asSaved({ id: 'a', amount: 54000, date: CREATED, source: 'backfill', roleTitle: null })
       ],
+      homeCurrency: 'GBP',
       dismissal
     });
+    expect(rates.getExchangeRateForDate).not.toHaveBeenCalled();
     expect(JSON.stringify(fake.store)).toBe(before);
   });
 
@@ -182,8 +197,15 @@ describe('getSalaryHistory', () => {
     const first = await getSalaryHistory('u1', { db: fake.db, now: NOW });
     expect(first).toEqual({
       entries: [
-        { id: 'backfill', amount: 54000, date: CREATED, source: 'backfill', roleTitle: 'Lead' }
+        asSaved({
+          id: 'backfill',
+          amount: 54000,
+          date: CREATED,
+          source: 'backfill',
+          roleTitle: 'Lead'
+        })
       ],
+      homeCurrency: 'GBP',
       dismissal: null
     });
     expect(fake.store[ACCOUNT]?.u1?.salaryHistoryBackfilledAt).toBe(AT);
@@ -207,10 +229,12 @@ describe('getSalaryHistory', () => {
     });
     await expect(getSalaryHistory('u1', { db: fake.db, now: NOW })).resolves.toEqual({
       entries: [],
+      homeCurrency: 'GBP',
       dismissal: null
     });
     await expect(getSalaryHistory('u2', { db: fake.db, now: NOW })).resolves.toEqual({
       entries: [],
+      homeCurrency: 'GBP',
       dismissal: null
     });
     expect(fake.store[HISTORY]).toBeUndefined();
@@ -539,5 +563,193 @@ describe('dismissSalaryNudge', () => {
     await expect(dismissSalaryNudge('u1', { db, now: NOW })).rejects.toMatchObject({
       statusCode: 404
     });
+  });
+});
+
+describe('salary history across currencies (openspec us-accounts-profile)', () => {
+  // Sam: lives in the North West, paid $100,000 by a California job, confirmed £78,000
+  const SAM = {
+    displayName: 'Sam',
+    salary: 78000,
+    paidSalary: 100000,
+    payCurrency: 'USD',
+    salaryConversion: { usdPerGbp: 1.27, rateDate: '2026-12-18', calculatedAmount: 78740 },
+    location: 'California',
+    locationGss: 'US-CA',
+    liveWhereYouWork: false,
+    homeLocation: 'North West',
+    homeLocationGss: 'E12000002',
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    salaryHistoryBackfilledAt: CREATED
+  };
+  // Jordan: lives and works in California, paid in dollars
+  const JORDAN = {
+    displayName: 'Jordan',
+    salary: 142000,
+    paidSalary: 142000,
+    payCurrency: 'USD',
+    salaryConversion: null,
+    location: 'California',
+    locationGss: 'US-CA',
+    liveWhereYouWork: true,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    salaryHistoryBackfilledAt: CREATED
+  };
+  const confirmed = {
+    currency: 'USD',
+    homeAmount: 78000,
+    homeCurrency: 'GBP',
+    fxUsdPerGbp: 1.27,
+    fxRateDate: '2026-12-18'
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rates.getExchangeRateForDate.mockImplementation(async (date: string) => ({
+      source: 'ECB',
+      usdPerGbp: 1.25,
+      date
+    }));
+    rates.getLatestExchangeRate.mockResolvedValue({
+      source: 'ECB',
+      usdPerGbp: 1.26,
+      date: '2026-12-21'
+    });
+  });
+
+  it('shows each entry in the home currency: confirmed, converted on its day, or as saved', async () => {
+    const fake = fakeDb({
+      [ACCOUNT]: { u1: SAM },
+      [HISTORY]: {
+        a: { ...entry(40000, '2024-06-03T09:00:00.000Z', 'settings'), currency: 'GBP' },
+        b: { ...entry(100000, '2026-12-18T09:00:00.000Z', 'settings'), ...confirmed },
+        c: { ...entry(90000, '2025-06-02T09:00:00.000Z', 'settings'), currency: 'USD' }
+      }
+    });
+    const { entries, homeCurrency } = await getSalaryHistory('u1', { db: fake.db, now: NOW });
+    expect(homeCurrency).toBe('GBP');
+    expect(
+      entries.map((item) => [item.id, item.homeAmount, item.converted, item.rateUsed])
+    ).toEqual([
+      ['b', 78000, true, { usdPerGbp: 1.27, date: '2026-12-18' }],
+      ['c', 72000, true, { usdPerGbp: 1.25, date: '2025-06-02' }],
+      ['a', 40000, false, null]
+    ]);
+    expect(rates.getExchangeRateForDate).toHaveBeenCalledTimes(1);
+    expect(rates.getExchangeRateForDate).toHaveBeenCalledWith('2025-06-02');
+  });
+
+  it('converts pounds for someone who now lives in the US, and a confirmed figure for another home', async () => {
+    const views = await viewEntries(
+      [
+        {
+          id: 'a',
+          amount: 50000,
+          date: '2024-06-03T09:00:00.000Z',
+          source: 'settings',
+          roleTitle: null
+        },
+        {
+          id: 'b',
+          amount: 100000,
+          date: '2026-12-18T09:00:00.000Z',
+          source: 'settings',
+          roleTitle: null,
+          ...confirmed
+        }
+      ] as never,
+      'USD'
+    );
+    expect(views.map((item) => [item.homeAmount, item.converted])).toEqual([
+      [62500, true],
+      [100000, false]
+    ]);
+  });
+
+  it('asks a cross-currency save for the confirmed home gross, and keeps the offered conversion', async () => {
+    const fake = fakeDb({
+      [ACCOUNT]: { u1: SAM },
+      [HISTORY]: { h1: { ...entry(100000, CREATED), ...confirmed } }
+    });
+    await expect(
+      recordSalaryFromNudge('u1', { action: 'save', salary: 110000 }, { db: fake.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'salary-confirmation-required' } });
+    expect(fake.store[ACCOUNT]?.u1).toEqual(SAM);
+
+    const result = await recordSalaryFromNudge(
+      'u1',
+      { action: 'save', salary: 110000, confirmHomeSalary: 86000 },
+      { db: fake.db, now: NOW }
+    );
+    expect(fake.store[ACCOUNT]?.u1).toMatchObject({
+      salary: 86000,
+      paidSalary: 110000,
+      salaryConversion: { usdPerGbp: 1.26, rateDate: '2026-12-21', calculatedAmount: 87302 }
+    });
+    expect(result.homeCurrency).toBe('GBP');
+    expect(result.profile).toMatchObject({ salary: 86000, paidSalary: 110000 });
+    expect(result.entries[0]).toMatchObject({
+      amount: 110000,
+      source: 'nudge',
+      currency: 'USD',
+      homeAmount: 86000,
+      converted: true,
+      rateUsed: { usdPerGbp: 1.26, date: '2026-12-21' }
+    });
+  });
+
+  it("keeps the confirmed gross when it hasn't changed", async () => {
+    const fake = fakeDb({
+      [ACCOUNT]: { u1: SAM },
+      [HISTORY]: { h1: { ...entry(100000, CREATED), ...confirmed } }
+    });
+    const result = await recordSalaryFromNudge(
+      'u1',
+      { action: 'unchanged' },
+      { db: fake.db, now: NOW }
+    );
+    expect(rates.getLatestExchangeRate).not.toHaveBeenCalled();
+    expect(fake.store[ACCOUNT]?.u1).toMatchObject({
+      salary: 78000,
+      paidSalary: 100000,
+      salaryConversion: SAM.salaryConversion,
+      salaryNudgeDismissed: null
+    });
+    expect(result.entries[0]).toMatchObject({ amount: 100000, source: 'unchanged', ...confirmed });
+  });
+
+  it('saves dollars paid and shown in dollars as they are, with no rate', async () => {
+    const fake = fakeDb({ [ACCOUNT]: { u1: JORDAN } });
+    const result = await recordSalaryFromNudge(
+      'u1',
+      { action: 'save', salary: 150000 },
+      { db: fake.db, now: NOW }
+    );
+    expect(rates.getLatestExchangeRate).not.toHaveBeenCalled();
+    expect(fake.store[ACCOUNT]?.u1).toMatchObject({ salary: 150000, paidSalary: 150000 });
+    expect(result.homeCurrency).toBe('USD');
+    expect(result.entries[0]).toMatchObject({
+      amount: 150000,
+      currency: 'USD',
+      homeAmount: 150000,
+      converted: false
+    });
+  });
+
+  it('records an earlier salary in the home currency', async () => {
+    const fake = fakeDb({
+      [ACCOUNT]: { u1: JORDAN },
+      [HISTORY]: { h1: { ...entry(142000, '2026-11-01T00:00:00.000Z'), currency: 'USD' } }
+    });
+    await recordSalaryFromNudge(
+      'u1',
+      { action: 'previous', salary: 120000, month: '2025-03' },
+      { db: fake.db, now: NOW }
+    );
+    expect(Object.values(fake.store[HISTORY] ?? {})).toContainEqual(
+      expect.objectContaining({ amount: 120000, source: 'previous', currency: 'USD' })
+    );
   });
 });

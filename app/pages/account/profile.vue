@@ -26,6 +26,7 @@
         :match-on-open="start.match"
         :fallback-soc-code="profile?.socCode ?? null"
         :fallback-group="profile?.matchedRole ?? null"
+        :job-country="profile?.country === 'usa' ? 'USA' : 'UK'"
         :latest-version="latestVersion?.version ?? null"
         :needs-consent="!(scoreMeta?.aiConsentGiven ?? false)"
         :eyebrow="start.eyebrow"
@@ -66,8 +67,8 @@
 </template>
 
 <script setup lang="ts">
-// /account/profile (openspec cv-confirm-form): check and confirm the career profile, UK only,
-// behind the consumer switch. It opens on the latest saved version when there is one, else on a
+// /account/profile (openspec cv-confirm-form): check and confirm the career profile, behind
+// the consumer switch. It opens on the latest saved version when there is one, else on a
 // CV's AI read (?cv=<id>, or the CV in use), else empty in Edit mode for manual entry
 // (?mode=manual). A CV read the saved version didn't come from is offered in a banner, never
 // loaded over the user's confirmed edits unasked. Pay-data consent stays on /account: a profile
@@ -84,7 +85,7 @@ import {
 } from '~~/shared/utils/cvConfirm';
 import type { SavedCv } from '~~/shared/utils/cvUpload';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.cv-profile.meta.title'), robots: 'noindex, nofollow' });
 

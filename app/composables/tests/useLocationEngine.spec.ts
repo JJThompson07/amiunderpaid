@@ -957,6 +957,15 @@ describe('useLocationEngine', () => {
       expect(failed.userSalary.value).toBe(0);
     });
 
+    it('stays off for someone living in the US (openspec us-accounts-profile)', async () => {
+      authUser.value = { uid: 'u1' };
+      loadMoneyAndPlace.mockResolvedValueOnce({ status: 'coming_soon', place: {} });
+      const engine = await useLocationEngine();
+      await mount();
+      expect(engine.savedProfileState.value).toBe('off');
+      expect(engine.userSalary.value).toBe(0);
+    });
+
     it('tries another figure for the visit and goes back to the saved one', async () => {
       authUser.value = { uid: 'u1' };
       const engine = await useLocationEngine();

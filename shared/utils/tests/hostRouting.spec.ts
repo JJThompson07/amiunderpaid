@@ -203,6 +203,31 @@ describe('resolveHostRoute', () => {
     expect(route(BMR, path)).toEqual(PASS);
   });
 
+  describe('with US accounts on (openspec us-accounts-profile)', () => {
+    const on = (host: string, path: string): HostRoute =>
+      resolveHostRoute(PRODUCTION_HOSTS, host, path, '', { usAccounts: true });
+
+    it.each(['/account', '/account/login', '/r/k7Qx2mVb9TzL4pWn'])(
+      'amiunderpaid.com serves %s itself',
+      (path) => {
+        expect(on(US, path)).toEqual(PASS);
+      }
+    );
+
+    it('keeps every other rule, including benchmarkmyrole sending accounts to the UK domain', () => {
+      expect(on(BMR, '/account/login')).toEqual(redirect(`https://${UK}/account/login`));
+      expect(on(US, '/explorer')).toEqual(redirect(`https://${UK}/explorer`));
+      expect(on(UK, '/account')).toEqual(PASS);
+    });
+
+    it('drops only the two account rules from the Vercel routes', () => {
+      const off = toVercelRoutes(PRODUCTION_HOSTS);
+      const withUs = toVercelRoutes(PRODUCTION_HOSTS, { usAccounts: true });
+      expect(off.length - withUs.length).toBe(2);
+      expect(matchVercel(withUs, US, '/account')).toEqual(PASS);
+    });
+  });
+
   it('keeps the developer landing page on benchmarkmyrole root', () => {
     expect(BMR_ALLOWLIST).toContain('$');
   });

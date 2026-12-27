@@ -19,7 +19,7 @@ import type {
   CvScoreSummary
 } from './cvScore';
 import type { ExperienceBandResult } from './experienceBand';
-import { SOC_CODE_PATTERN } from './consumerAccount';
+import { isAnySocCode } from './consumerAccount';
 
 /** Versions kept per account; saving another deletes the oldest. */
 export const CV_VERSION_MAX_KEEP = 10;
@@ -250,7 +250,8 @@ const L = CV_PROFILE_LIST_LIMITS;
 const strictRole = (value: unknown): ConfirmedRole => {
   const item = record(value);
   const socCode = item.socCode ?? null;
-  if (socCode !== null && (typeof socCode !== 'string' || !SOC_CODE_PATTERN.test(socCode))) {
+  // either country's shape: the server checks it against the account's own country's groups
+  if (socCode !== null && !isAnySocCode(socCode)) {
     fail();
   }
   if (item.partTime !== undefined && typeof item.partTime !== 'boolean') {

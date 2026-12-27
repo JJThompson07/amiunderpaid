@@ -26,7 +26,7 @@ vi.mock('../../../utils/consumer/account', async (importOriginal) => ({
 }));
 vi.mock('../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
 
-const deps = { dev: false };
+const deps: { dev: boolean; us?: boolean } = { dev: false };
 const limitAuthEmail = vi.fn();
 const sendVerificationEmail = vi.fn();
 const sendPasswordResetEmail = vi.fn();
@@ -49,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   enabled = true;
   deps.dev = false;
+  deps.us = false;
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: false, email: 'a@b.test' });
 });
 
@@ -79,6 +80,18 @@ describe('POST /api/account/verify-email', () => {
       email: 'a@b.test',
       continueUrl: 'https://www.amiunderpaid.co.uk/account'
     });
+  });
+
+  it('comes back to amiunderpaid.com for a US request (openspec us-accounts-profile)', async () => {
+    deps.us = true;
+    await verify(asEvent({ body: undefined }));
+    expect(sendVerificationEmail.mock.calls[0]?.[1].continueUrl).toBe(
+      'https://www.amiunderpaid.com/account'
+    );
+    await reset(asEvent({ body: { email: 'a@b.test' } }));
+    expect(sendPasswordResetEmail.mock.calls[0]?.[1].continueUrl).toBe(
+      'https://www.amiunderpaid.com/account/login'
+    );
   });
 
   it('uses the local site in dev', async () => {

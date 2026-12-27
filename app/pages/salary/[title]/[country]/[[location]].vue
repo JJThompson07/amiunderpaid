@@ -202,7 +202,7 @@
             :title="searchTitle || displayTitle"
             :soc-code="isGenericFallback ? undefined : matchedIdCode"
             :matched-role="isGenericFallback ? undefined : matchedTitle || undefined"
-            :work-region-gss="economics?.regionGss ?? undefined"
+            :work-region-gss="ctaWorkRegionGss"
             :salary="userSalary" />
         </ClientOnly>
       </div>
@@ -238,6 +238,8 @@
 
 <script setup lang="ts">
 import { countryOrigin } from '~~/shared/utils/hostRouting';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
+import { usStateByName } from '~~/shared/utils/usStates';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { Info } from 'lucide-vue-next';
 import { computed, onMounted, watch } from 'vue';
@@ -312,14 +314,24 @@ const comparedJobs = useJobComparisons({
   overrideSalary: () => overrideSalary.value
 });
 
-// UK consumer accounts only (Platform decision 7), from the route's country, never the host
-const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+// UK consumer accounts (Platform decision 7), and US ones once their switch is on too (openspec
+// us-accounts-profile), from the route's country, never the host
+const publicConfig = useRuntimeConfig().public;
+const consumerAccountsEnabled = publicConfig.consumerAccountsEnabled === true;
+const usAccountsOn = usAccountsActive(publicConfig);
 const showNowWhatCta = computed(
   () =>
     consumerAccountsEnabled &&
-    country.value === 'UK' &&
+    (country.value === 'UK' || (country.value === 'USA' && usAccountsOn)) &&
     !pending.value &&
     (hasGovernmentData.value || hasJobsData.value)
+);
+// the profile's work place to start from: the UK region, or the US state the page is for
+const ctaWorkRegionGss = computed(() =>
+  country.value === 'USA'
+    ? // the page's own state first: a state without its own figures matches 'National'
+      (usStateByName(location.value)?.code ?? usStateByName(matchedLocation.value)?.code)
+    : (economics.value?.regionGss ?? undefined)
 );
 
 // A new results page is a new page view: reset which affiliate cards count as seen. This runs

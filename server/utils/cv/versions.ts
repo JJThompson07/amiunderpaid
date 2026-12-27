@@ -66,12 +66,13 @@ import {
   EXPERIENCE_BANDS,
   type ExperienceBandResult
 } from '../../../shared/utils/experienceBand';
-import { isValidSocCode } from '../../../shared/utils/consumerAccount';
+import { isValidSocCode, placeCountryOf } from '../../../shared/utils/consumerAccount';
+import type { ConsumerCountry } from '../../../shared/utils/consumerAccount';
 import { MIN_TRANSFER } from '../../../shared/utils/skills';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import {
   CONSUMER_ACCOUNTS_COLLECTION,
-  resolveUkJobGroup,
+  resolveJobGroup,
   scoreUsageOrNull
 } from '../consumer/account';
 import { useAdminFirestore } from '../firebase';
@@ -269,6 +270,8 @@ const entriesOf = (docs: { id: string; ref: DocumentReference; data: () => unkno
 type AccountState = {
   displayName: string | null;
   jobTitle: string | null;
+  /** Where the account works: its roles are matched in this country's job groups. */
+  country: ConsumerCountry;
   socCode: string | null;
   matchedRole: string | null;
   aiProfileConsentAt: string | null;
@@ -277,10 +280,12 @@ type AccountState = {
 
 const accountStateOf = (data: unknown): AccountState => {
   const value = isRecord(data) ? data : {};
+  const country = placeCountryOf(stringOrNull(value.locationGss)) ?? 'uk';
   return {
     displayName: stringOrNull(value.displayName),
     jobTitle: stringOrNull(value.jobTitle),
-    socCode: isValidSocCode(value.socCode) ? (value.socCode as string) : null,
+    country,
+    socCode: isValidSocCode(value.socCode, country) ? (value.socCode as string) : null,
     matchedRole: stringOrNull(value.matchedRole),
     aiProfileConsentAt: stringOrNull(value.aiProfileConsentAt),
     scoreUsage: scoreUsageOrNull(value.scoreUsage)
@@ -709,7 +714,7 @@ const withVersion = (response: CvVersionListResponse, number: number): CvVersion
 
 /**
  * Save a new version and score it. Everything is checked and worked out first: the account and any
- * source CV exist, every SOC code is a real `uk_job_groups` group (its title becomes the matched
+ * source CV exist, every SOC code is a real group in the account's own country (`uk_job_groups` or `usa_job_groups`) (its title becomes the matched
  * role), the band is calculated from the server's own transfer factors, and a manual profile has
  * the career-profile AI consent. Then, under the user's score lock, one transaction numbers the
  * version, writes it unscored and deletes the oldest past the last 10, and the scoring read runs.
@@ -721,7 +726,7 @@ export const saveCvVersion = async (
   {
     db = useAdminFirestore(),
     now = Date.now(),
-    resolveGroup = (socCode: string): Promise<string | null> => resolveUkJobGroup(socCode, { db }),
+    resolveGroup,
     transferFactor = getTransferFactorForSocs,
     scoring = {},
     ...lock
@@ -758,8 +763,13 @@ export const saveCvVersion = async (
   const socCodes = [
     ...new Set(request.profile.roles.flatMap((role) => (role.socCode ? [role.socCode] : [])))
   ];
+  // a US account's roles are US job groups, a UK account's UK ones (openspec us-accounts-profile)
+  const resolve =
+    resolveGroup ??
+    ((socCode: string): Promise<string | null> =>
+      resolveJobGroup(accountState.country, socCode, { db }));
   const groups = new Map(
-    await Promise.all(socCodes.map(async (soc) => [soc, await resolveGroup(soc)] as const))
+    await Promise.all(socCodes.map(async (soc) => [soc, await resolve(soc)] as const))
   );
   if ([...groups.values()].some((group) => group === null)) {
     throw cvError('invalid-soc-code');

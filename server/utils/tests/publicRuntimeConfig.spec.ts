@@ -16,7 +16,8 @@ const PUBLIC_KEYS = [
   'firebaseProjectId',
   'gtagId',
   'siteUrl',
-  'stripePublicKey'
+  'stripePublicKey',
+  'usAccountsEnabled'
 ];
 
 describe('public runtime config', () => {
@@ -27,6 +28,12 @@ describe('public runtime config', () => {
   it('keeps the consumer accounts switch off unless it is set (or an e2e build)', () => {
     expect(publicBlock).toMatch(
       /consumerAccountsEnabled:\s*process\.env\.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED === 'true' \|\|\s*\(isE2E && process\.env\.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED !== 'false'\)/
+    );
+  });
+
+  it('keeps the US accounts switch off unless it is set (or an e2e build)', () => {
+    expect(publicBlock).toMatch(
+      /usAccountsEnabled:\s*process\.env\.NUXT_PUBLIC_US_ACCOUNTS_ENABLED === 'true' \|\|\s*\(isE2E && process\.env\.NUXT_PUBLIC_US_ACCOUNTS_ENABLED !== 'false'\)/
     );
   });
 

@@ -120,7 +120,11 @@ const status = ref<'loading' | 'success' | 'error'>('loading');
 const errorMessage = ref('');
 // only our own sites' pages, so a crafted link can't send anyone elsewhere
 const safeContinueUrl = computed(() =>
-  validateContinueUrl(route.query.continueUrl, import.meta.dev)
+  validateContinueUrl(
+    route.query.continueUrl,
+    import.meta.dev,
+    usAccountsActive(useRuntimeConfig().public)
+  )
 );
 
 onMounted(async () => {

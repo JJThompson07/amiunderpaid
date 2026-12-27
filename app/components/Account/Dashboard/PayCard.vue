@@ -42,66 +42,52 @@
     </div>
     <template v-else>
       <p class="mt-4 text-3xl font-black text-slate-900" data-testid="pay-card-salary">
-        {{ formatPounds(pay.salary) }}
+        {{ formatCurrency(pay.homeSalary, pay.homeCurrency) }}
       </p>
-      <p
-        class="inline-flex items-center gap-1 mt-1 text-sm font-bold"
-        :class="pay.difference < 0 ? 'text-warning-800' : 'text-positive-700'"
-        data-testid="pay-card-difference">
-        <component :is="differenceIcon" class="w-4 h-4" aria-hidden="true" />
-        {{ differenceText }}
-      </p>
-      <p class="mt-1 text-xs text-slate-500" data-testid="pay-card-context">
-        {{
-          national
-            ? $t('account.consumer.home.pay-card.context-national', { role: pay.jobGroupName })
-            : $t('account.consumer.home.pay-card.context', {
-                role: pay.jobGroupName,
-                area: pay.areaName
-              })
-        }}
-      </p>
-      <p
-        v-if="national"
-        class="flex items-start gap-1.5 mt-2 text-xs text-slate-600"
-        data-testid="pay-card-fallback">
-        <span
-          class="px-2 py-0.5 font-bold rounded-full bg-secondary-100 text-secondary-700 shrink-0">
-          {{ $t('account.consumer.home.pay-card.national-badge') }}
-        </span>
-        <span v-if="pay.accountLocation" class="pt-0.5">
-          {{ $t('account.consumer.home.pay-card.national-note', { area: pay.accountLocation }) }}
-        </span>
-      </p>
+      <AccountDashboardPayComparison
+        class="mt-1"
+        :comparison="pay.work"
+        :home-salary="pay.homeSalary"
+        testid="pay-card" />
 
-      <!-- lower quarter to upper quarter, typical pay in the middle -->
-      <div v-if="barPosition !== null" class="mt-5" data-testid="pay-card-bar">
-        <div
-          class="relative h-2.5 rounded-full bg-linear-to-r from-warning-200 via-primary-200 to-positive-100">
-          <span
-            aria-hidden="true"
-            class="absolute top-1/2 left-1/2 w-0.5 h-4 -translate-x-1/2 -translate-y-1/2 bg-slate-400" />
-          <span
-            aria-hidden="true"
-            class="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 border-2 border-white rounded-full shadow top-1/2 bg-primary-700"
-            :style="{ left: `${barPosition}%` }" />
-        </div>
-        <div class="flex justify-between mt-2 text-xs text-slate-500">
-          <span>{{ formatPounds(pay.lowerQuarter) }}</span>
-          <span class="font-bold text-slate-700">{{ typicalText }}</span>
-          <span>{{ formatPounds(pay.upperQuarter) }}</span>
-        </div>
+      <!-- work and home in different countries: the same job where they live
+           (openspec us-accounts-profile) -->
+      <div
+        v-if="pay.home"
+        class="pt-5 mt-5 border-t border-slate-100"
+        data-testid="pay-card-home-section">
+        <p class="text-xs font-bold tracking-wide uppercase text-slate-400">
+          {{ $t('account.consumer.home.pay-card.home-title') }}
+        </p>
+        <AccountDashboardPayComparison
+          class="mt-2"
+          :comparison="pay.home"
+          :home-salary="pay.homeSalary"
+          testid="pay-card-home" />
       </div>
-      <p v-else class="mt-5 text-xs font-bold text-slate-700">{{ typicalText }}</p>
-
       <p
-        class="flex items-center gap-1.5 mt-4 text-xs text-slate-500"
-        data-testid="pay-card-source">
-        <InfoIcon class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        v-else-if="pay.homeNeedsJobGroup"
+        class="pt-4 mt-4 text-xs border-t border-slate-100 text-slate-600"
+        data-testid="pay-card-home-missing">
+        {{ $t('account.consumer.home.pay-card.home-needs-job-group') }}
+        <NuxtLink
+          to="/account/settings#profile"
+          class="font-bold text-primary-600 hover:text-primary-700">
+          {{ $t('account.consumer.home.pay-card.complete-link') }}
+        </NuxtLink>
+      </p>
+      <p
+        v-if="pay.crossCountrySummary"
+        class="p-3 mt-4 text-sm font-semibold rounded-xl bg-secondary-50 text-secondary-900"
+        data-testid="pay-card-summary">
         {{
-          pay.dataYear
-            ? $t('account.consumer.home.pay-card.source', { year: pay.dataYear })
-            : $t('account.consumer.home.pay-card.source-no-year')
+          $t(
+            `account.consumer.home.pay-card.summary.${pay.crossCountrySummary.home}-${pay.crossCountrySummary.work}`,
+            {
+              homeArea: pay.crossCountrySummary.homeArea,
+              workArea: pay.crossCountrySummary.workArea
+            }
+          )
         }}
       </p>
     </template>
@@ -118,23 +104,14 @@
 </template>
 
 <script setup lang="ts">
-import {
-  Banknote as BanknoteIcon,
-  ChevronRight as ChevronRightIcon,
-  Info as InfoIcon,
-  Minus as MinusIcon,
-  TrendingDown as TrendingDownIcon,
-  TrendingUp as TrendingUpIcon
-} from 'lucide-vue-next';
+import { Banknote as BanknoteIcon, ChevronRight as ChevronRightIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
-import { type ConsumerSalaryRoute, formatPounds } from '~/helpers/utility';
-import { payBarPosition } from '~~/shared/utils/consumerPay';
+import { type ConsumerSalaryRoute, formatCurrency } from '~/helpers/utility';
 
 defineProps({
   checkPayRoute: { type: Object as PropType<ConsumerSalaryRoute | null>, default: null }
 });
 
-const { t } = useI18n();
 const { pay, loadPay } = useConsumerPay();
 const failed = ref(false);
 
@@ -155,42 +132,4 @@ watch(pay, (value, previous) => {
     void load();
   }
 });
-
-const ready = computed(() => (pay.value?.status === 'ready' ? pay.value : null));
-const national = computed(() => ready.value?.basis === 'national');
-
-const differenceIcon = computed(() =>
-  !ready.value || ready.value.difference === 0
-    ? MinusIcon
-    : ready.value.difference > 0
-      ? TrendingUpIcon
-      : TrendingDownIcon
-);
-const differenceText = computed(() => {
-  const difference = ready.value?.difference ?? 0;
-  if (difference === 0) {
-    return t('account.consumer.home.pay-card.in-line');
-  }
-  return t(
-    difference > 0
-      ? 'account.consumer.home.pay-card.above'
-      : 'account.consumer.home.pay-card.below',
-    { amount: formatPounds(Math.abs(difference)) }
-  );
-});
-const typicalText = computed(() =>
-  t('account.consumer.home.pay-card.typical', {
-    amount: formatPounds(ready.value?.typicalPay ?? 0)
-  })
-);
-const barPosition = computed(() =>
-  ready.value
-    ? payBarPosition(
-        ready.value.salary,
-        ready.value.lowerQuarter,
-        ready.value.typicalPay,
-        ready.value.upperQuarter
-      )
-    : null
-);
 </script>

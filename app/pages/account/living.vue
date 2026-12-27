@@ -33,6 +33,19 @@
       </button>
     </div>
     <AmILoader v-else-if="!data" />
+    <!-- living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile) -->
+    <div
+      v-else-if="data.status === 'coming_soon'"
+      class="p-6 bg-white shadow-sm rounded-3xl"
+      data-testid="living-coming-soon">
+      <p class="text-sm text-slate-600">{{ $t('account.money.card.coming-soon') }}</p>
+      <NuxtLink
+        to="/account"
+        class="inline-flex items-center gap-2 px-4 py-2 mt-3 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
+        data-testid="living-coming-soon-link">
+        {{ $t('account.money.card.coming-soon-link') }}
+      </NuxtLink>
+    </div>
     <div
       v-else-if="data.status !== 'ready'"
       class="p-6 bg-white shadow-sm rounded-3xl"
@@ -273,9 +286,9 @@ import {
   formatShare,
   formatYearMonth
 } from '~/helpers/moneyAndPlaceView';
-import { buildConsumerJobsRoute, formatPounds } from '~/helpers/utility';
+import { buildConsumerJobsRoute, formatCurrency } from '~/helpers/utility';
 
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
 useSeoMeta({ title: () => t('account.living.meta.title'), robots: 'noindex, nofollow' });
 
@@ -285,8 +298,9 @@ const { loadProfile, profile } = useConsumerAccount();
 const failed = ref(false);
 const editing = ref(false);
 // the saved job title in the work region; none without both
+// UK jobs only until 10d (openspec us-accounts-profile)
 const jobsRoute = computed(() =>
-  profile.value ? buildConsumerJobsRoute({ ...profile.value, country: 'uk' }) : null
+  profile.value?.country === 'uk' ? buildConsumerJobsRoute(profile.value) : null
 );
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 
@@ -331,7 +345,8 @@ const subtitle = computed(() => {
   if (!value) {
     return '';
   }
-  const salary = formatPounds(value.salary);
+  // the confirmed gross where they live: pounds, as only UK homes get these figures until 10b
+  const salary = formatCurrency(value.salary, 'GBP');
   const { work, living } = value.place;
   return value.place.placeMode === 'both'
     ? t('account.living.subtitle.both', { salary, work: work.name, home: living.name })

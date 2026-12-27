@@ -3,7 +3,7 @@
 // A missing doc or a failed read answers with no skills and `unavailable: true`, so the page shows
 // a notice and free-text skills still work.
 import type { SkillsSuggestResponse } from '../../../../shared/utils/cvConfirm';
-import { isValidSocCode } from '../../../../shared/utils/consumerAccount';
+import { isAnySocCode } from '../../../../shared/utils/consumerAccount';
 import { redactCredentials } from '../../../../shared/utils/sanitize';
 import {
   defineConsumerHandler,
@@ -23,7 +23,8 @@ export default defineConsumerHandler(async (event): Promise<SkillsSuggestRespons
   await requireConsumer(event);
 
   const { soc } = getQuery(event);
-  if (!isValidSocCode(soc)) {
+  // a US code has no ESCO skills until 10c: it answers like any code with none
+  if (!isAnySocCode(soc)) {
     throw cvError('invalid-soc-code');
   }
   try {

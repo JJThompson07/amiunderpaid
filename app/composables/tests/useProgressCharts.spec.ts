@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CvVersion } from '../../../shared/utils/cvConfirm';
-import type { SalaryHistoryEntry } from '../../../shared/utils/salaryHistory';
+import type { SalaryHistoryEntryView } from '../../../shared/utils/salaryHistory';
 
 // translations echo their key and params, so the tests see which wording was picked
+const locale = { value: 'en-GB' };
 vi.stubGlobal('useI18n', () => ({
+  locale,
   t: (key: string, params?: Record<string, unknown>): string =>
     params ? `${key} ${JSON.stringify(params)}` : key
 }));
@@ -26,8 +28,17 @@ const entry = (
   id: string,
   amount: number,
   date: string,
-  source: SalaryHistoryEntry['source'] = 'settings'
-): SalaryHistoryEntry => ({ id, amount, date, source, roleTitle: null });
+  source: SalaryHistoryEntryView['source'] = 'settings'
+): SalaryHistoryEntryView => ({
+  id,
+  amount,
+  date,
+  source,
+  roleTitle: null,
+  homeAmount: amount,
+  converted: false,
+  rateUsed: null
+});
 
 describe('useProgressCharts', () => {
   it('has no chart with fewer than two points, but counts them', () => {
@@ -88,5 +99,85 @@ describe('useProgressCharts', () => {
       changeText: 'account.progress.salary.change {"change":"+£4,000","date":"Mar 2025"}',
       notes: ['account.progress.salary.unchanged-note {"date":"Mar 2026"}']
     });
+  });
+
+  it('draws dollars paid in the home currency, and names the converted figures (openspec us-accounts-profile)', () => {
+    const { salaryChart } = useProgressCharts(
+      () => [],
+      () => [
+        entry('a', 58000, '2025-01-06T00:00:00.000Z'),
+        {
+          ...entry('b', 92000, '2026-06-14T00:00:00.000Z'),
+          currency: 'USD',
+          homeAmount: 71900,
+          converted: true,
+          rateUsed: { usdPerGbp: 1.2796, date: '2026-06-12' }
+        },
+        {
+          ...entry('c', 95000, '2026-12-24T00:00:00.000Z'),
+          currency: 'USD',
+          homeAmount: 74800,
+          converted: true,
+          rateUsed: { usdPerGbp: 1.27, date: '2026-12-24' }
+        }
+      ],
+      () => 'GBP'
+    );
+    expect(salaryChart.value?.points).toEqual([
+      { label: 'Jan 2025', value: 58000, valueLabel: '£58k' },
+      { label: 'Jun 2026', value: 71900, valueLabel: '£71,900*', hollow: true },
+      { label: 'Dec 2026', value: 74800, valueLabel: '£74,800*', hollow: true }
+    ]);
+    expect(salaryChart.value?.changeText).toBe(
+      'account.progress.salary.change {"change":"+£16,800","date":"Jan 2025"}'
+    );
+    expect(salaryChart.value?.notes).toEqual([
+      'account.progress.salary.converted-note {"currency":"account.profile.pay.currency-word.GBP","country":"account.profile.pay.country.uk","other":"account.profile.pay.currency-word.USD"}',
+      'account.progress.salary.converted-legend {"currency":"account.profile.pay.currency-word.USD","items":"' +
+        'account.progress.salary.converted-item-dated {\\"paid\\":\\"$92,000\\",\\"date\\":\\"14 Jun 2026\\",\\"rateLine\\":\\"$1 = £0.7815\\",\\"rateDate\\":\\"12 Jun 2026\\"}; ' +
+        'account.progress.salary.converted-item {\\"paid\\":\\"$95,000\\",\\"date\\":\\"24 Dec 2026\\",\\"rateLine\\":\\"$1 = £0.7874\\"}"}',
+      'account.progress.salary.change-up-in {"pct":29,"date":"Jan 2025","currency":"account.profile.pay.currency-word.GBP"}'
+    ]);
+    // the growth line's tooltip: part of the change can be the exchange rate
+    expect(salaryChart.value?.lastNoteTip).toBe(
+      'account.progress.salary.fx-tip {"other":"account.profile.pay.currency-word.USD","currency":"account.profile.pay.currency-word.GBP"}'
+    );
+    // on the US site the dates are US-style, as History writes them
+    locale.value = 'en-US';
+    expect(salaryChart.value?.notes[1]).toContain('Dec 24, 2026');
+    locale.value = 'en-GB';
+  });
+
+  it('measures a fall, or no change, in the home currency', () => {
+    const fallen = (to: number): string | undefined =>
+      useProgressCharts(
+        () => [],
+        () => [
+          entry('a', 100000, '2025-06-02T00:00:00.000Z'),
+          {
+            ...entry('b', 110000, '2026-12-14T00:00:00.000Z'),
+            currency: 'USD',
+            homeAmount: to,
+            converted: true,
+            rateUsed: { usdPerGbp: 1.26, date: '2026-12-14' }
+          }
+        ],
+        () => 'GBP'
+      ).salaryChart.value?.notes.at(-1);
+    expect(fallen(86000)).toContain('change-down-in {"pct":14');
+    expect(fallen(100000)).toContain('change-flat-in {"pct":0');
+  });
+
+  it('writes a dollar home in dollars', () => {
+    const { salaryChart } = useProgressCharts(
+      () => [],
+      () => [
+        entry('a', 142000, '2025-06-02T00:00:00.000Z'),
+        entry('b', 150000, '2026-12-14T00:00:00.000Z')
+      ],
+      () => 'USD'
+    );
+    expect(salaryChart.value?.points.map((point) => point.valueLabel)).toEqual(['$142k', '$150k']);
+    expect(salaryChart.value?.changeText).toContain('"change":"+$8,000"');
   });
 });

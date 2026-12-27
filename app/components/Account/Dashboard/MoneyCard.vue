@@ -49,6 +49,13 @@
         {{ $t('account.money.card.no-salary-link') }}
       </NuxtLink>
     </div>
+    <!-- living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile) -->
+    <p
+      v-else-if="data.status === 'coming_soon'"
+      class="text-sm text-slate-600"
+      data-testid="money-card-coming-soon">
+      {{ $t('account.money.card.coming-soon') }}
+    </p>
     <template v-else>
       <AccountMoneySummaryBanner :summary="data.summary" compact />
       <dl class="grid grid-cols-2 gap-2" data-testid="money-card-figures">
@@ -145,8 +152,9 @@ const { t, locale } = useI18n();
 const { moneyAndPlace: data, loadMoneyAndPlace } = useMoneyAndPlace();
 // the dashboard has loaded the profile; the link needs a saved job title and work region
 const { profile } = useConsumerAccount();
+// UK jobs only until 10d: working in the US shows no "Jobs for you" (openspec us-accounts-profile)
 const jobsRoute = computed(() =>
-  profile.value ? buildConsumerJobsRoute({ ...profile.value, country: 'uk' }) : null
+  profile.value?.country === 'uk' ? buildConsumerJobsRoute(profile.value) : null
 );
 const failed = ref(false);
 
@@ -172,7 +180,9 @@ watch(data, (value, previous) => {
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
 
 const subtitle = computed(() => {
-  const place = ready.value?.place;
+  // living in the US the figures wait for 10b, but the card still says which place it's for
+  const place =
+    ready.value?.place ?? (data.value?.status === 'coming_soon' ? data.value.place : null);
   if (data.value?.status === 'missing_place') {
     return t('account.money.card.where.none');
   }

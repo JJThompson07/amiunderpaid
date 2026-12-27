@@ -186,6 +186,7 @@ describe('Firestore Security Rules', () => {
       'uk_economic_indicators',
       'uk_rents',
       'uk_house_prices',
+      'ecb_exchange_rates',
       'esco_skills',
       'uk_soc_skills',
       'market_jobs_cache',

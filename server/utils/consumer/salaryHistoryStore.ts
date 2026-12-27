@@ -17,6 +17,7 @@ import {
 } from '../../../shared/utils/salaryHistory';
 import type { ConfirmedCvProfile } from '../../../shared/utils/cvConfirm';
 import { normalizeConfirmedCvProfile } from '../../../shared/utils/cvConfirm';
+import { isCurrency } from '../../../shared/utils/exchangeRate';
 
 export const SALARY_HISTORY_COLLECTION = 'salary_history';
 // the career profile chain (server/utils/cv/versions.ts), read here for the current role only
@@ -46,8 +47,38 @@ export const entryOrNull = (id: string, data: unknown): SalaryHistoryEntry | nul
     amount,
     date,
     source: source as SalaryHistorySource,
-    roleTitle: typeof roleTitle === 'string' && roleTitle.trim() ? roleTitle : null
+    roleTitle: typeof roleTitle === 'string' && roleTitle.trim() ? roleTitle : null,
+    ...currencyFieldsOf(data)
   };
+};
+
+const positive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/**
+ * An entry's currency, and its cross-currency details when all of them are sound (openspec
+ * us-accounts-profile). An entry from before 10a has none: it's pounds.
+ */
+const currencyFieldsOf = (
+  data: Record<string, unknown>
+): Pick<
+  SalaryHistoryEntry,
+  'currency' | 'homeAmount' | 'homeCurrency' | 'fxUsdPerGbp' | 'fxRateDate'
+> => {
+  if (!isCurrency(data.currency)) {
+    return {};
+  }
+  const { homeAmount, homeCurrency, fxUsdPerGbp, fxRateDate } = data;
+  const converted =
+    positive(homeAmount) &&
+    isCurrency(homeCurrency) &&
+    homeCurrency !== data.currency &&
+    positive(fxUsdPerGbp) &&
+    typeof fxRateDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(fxRateDate);
+  return converted
+    ? { currency: data.currency, homeAmount, homeCurrency, fxUsdPerGbp, fxRateDate }
+    : { currency: data.currency };
 };
 
 /** A stored dismissal, or null when unset or damaged. */
@@ -162,13 +193,19 @@ const stored = ({
   amount,
   date,
   source,
-  roleTitle
-}: SalaryHistoryEntry): Record<string, unknown> => ({
-  amount,
-  date,
-  source,
-  roleTitle
-});
+  roleTitle,
+  ...rest
+}: SalaryHistoryEntry): Record<string, unknown> => {
+  const { id: _, ...currencyFields } = rest;
+  // undefined fields stay out: Firestore refuses them, and a pounds entry needs none
+  return {
+    amount,
+    date,
+    source,
+    roleTitle,
+    ...Object.fromEntries(Object.entries(currencyFields).filter(([, value]) => value !== undefined))
+  };
+};
 
 /**
  * Queue the history writes of one salary transaction: the backfill when due, then `entry` when
@@ -205,6 +242,7 @@ export const writeSalaryEntries = (
   if (entry) {
     const ref = history.doc();
     const added: SalaryHistoryEntry = {
+      ...entry,
       amount: entry.amount,
       source: entry.source,
       id: ref.id,

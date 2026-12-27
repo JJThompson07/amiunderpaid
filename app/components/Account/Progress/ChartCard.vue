@@ -44,11 +44,19 @@
         :axis-formatter="axisFormatter"
         :label="chartLabel" />
       <p
-        v-for="note in chart.notes"
+        v-for="(note, index) in chart.notes"
         :key="note"
         class="mt-1 text-xs text-slate-500"
         :data-testid="`${testId}-note`">
-        {{ note }}
+        <AmITooltip
+          v-if="chart.lastNoteTip && index === chart.notes.length - 1"
+          :id="`${testId}-note-tip`"
+          :text="chart.lastNoteTip"
+          :label="$t('account.progress.salary.fx-tip-label')"
+          :testid="`${testId}-note-tip`">
+          {{ note }}
+        </AmITooltip>
+        <template v-else>{{ note }}</template>
       </p>
     </div>
     <p v-else class="mt-4 text-sm text-slate-500" :data-testid="`${testId}-empty`">

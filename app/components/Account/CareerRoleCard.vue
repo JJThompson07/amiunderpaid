@@ -103,7 +103,7 @@
               <LinkIcon class="w-3 h-3 text-primary-600" />
               {{
                 role.socCode && role.matchedRole
-                  ? `${role.matchedRole} · ${$t('account.profile.matched-role.soc', { code: role.socCode })}`
+                  ? `${role.matchedRole} · ${socLabel(role.socCode)}`
                   : $t('account.cv-profile.role.unmatched')
               }}
             </span>
@@ -226,7 +226,7 @@
                       <template v-if="role.socCode && role.matchedRole">
                         {{ role.matchedRole }}
                         <span class="font-medium text-slate-500">
-                          · {{ $t('account.profile.matched-role.soc', { code: role.socCode }) }}
+                          · {{ socLabel(role.socCode) }}
                         </span>
                       </template>
                       <span v-else class="text-slate-500">
@@ -279,6 +279,7 @@
                 :title="role.title"
                 :current-soc="role.socCode"
                 :current-group="role.matchedRole"
+                :country="jobCountry"
                 @pick="pick"
                 @close="pickerOpen = false" />
             </div>
@@ -367,7 +368,7 @@ import {
   Trophy as TrophyIcon,
   X as XIcon
 } from 'lucide-vue-next';
-import type { RoleGroupOption } from '~/composables/useJobDictionary';
+import type { JobCountry, RoleGroupOption } from '~/composables/useJobDictionary';
 import { type FormRole, isEmptyRole, matchNeedsConfirm } from '~/helpers/confirmProfileForm';
 import { CV_PROFILE_LIST_LIMITS, CV_PROFILE_TEXT_LIMITS } from '~~/shared/utils/cvConfirm';
 import { parseYearMonth } from '~~/shared/utils/experienceBand';
@@ -377,7 +378,9 @@ const props = defineProps({
   index: { type: Number, required: true },
   editable: { type: Boolean, default: false },
   draft: { type: Boolean, default: false },
-  latest: { type: Boolean, default: false }
+  latest: { type: Boolean, default: false },
+  /** The country whose job groups the picker searches (openspec us-accounts-profile). */
+  jobCountry: { type: String as PropType<JobCountry>, default: undefined }
 });
 
 const emit = defineEmits<{
@@ -389,6 +392,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const socLabel = useSocLabel();
 
 type LineField = 'responsibilities' | 'achievements';
 const ZONES: { field: LineField; max: number; box: string; heading: string; button: string }[] = [

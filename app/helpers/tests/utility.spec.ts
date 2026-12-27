@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildConsumerJobsRoute,
   buildConsumerSalaryRoute,
+  formatCurrency,
   formatPounds,
   formatShortDate,
   getDiff,
@@ -185,6 +186,19 @@ describe('utility', () => {
     it('returns null with neither a usable title nor a matched role', () => {
       expect(buildConsumerJobsRoute({ ...profile, jobTitle: null, matchedRole: null })).toBeNull();
     });
+  });
+});
+
+describe('formatCurrency (openspec us-accounts-profile)', () => {
+  it('formats by the currency, whole units by default', () => {
+    expect(formatCurrency(142000, 'USD')).toBe('$142,000');
+    expect(formatCurrency(74800.4, 'GBP')).toBe('£74,800');
+    expect(formatCurrency(null, 'USD')).toBe('$0');
+  });
+
+  it('shows a rate to the digits asked for', () => {
+    expect(formatCurrency(0.78277, 'GBP', 4)).toBe('£0.7828');
+    expect(formatCurrency(1, 'USD', 0)).toBe('$1');
   });
 });
 

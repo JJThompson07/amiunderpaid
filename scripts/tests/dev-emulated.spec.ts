@@ -68,6 +68,13 @@ describe('dev-emulated', () => {
     ).toBe('false');
   });
 
+  it('turns the US accounts switch on, unless it is set', () => {
+    expect(emulatorEnv({}, HUB).NUXT_PUBLIC_US_ACCOUNTS_ENABLED).toBe('true');
+    expect(
+      emulatorEnv({ NUXT_PUBLIC_US_ACCOUNTS_ENABLED: 'false' }, HUB).NUXT_PUBLIC_US_ACCOUNTS_ENABLED
+    ).toBe('false');
+  });
+
   it('leaves a host unset when the hub does not list that emulator', () => {
     const env = emulatorEnv({}, { firestore: HUB.firestore });
     expect(env.FIREBASE_AUTH_EMULATOR_HOST).toBeUndefined();

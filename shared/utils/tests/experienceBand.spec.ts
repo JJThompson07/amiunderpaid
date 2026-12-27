@@ -24,6 +24,17 @@ const band = (
 ): ExperienceBandResult =>
   calculateExperienceBand({ roles, transferFactors, fallbackSocCode }, now);
 
+describe('US job groups (openspec us-accounts-profile)', () => {
+  it('takes a US code as the current line of work, counting another at its factor', () => {
+    const result = band(
+      [role('2015-01', '2019-12', '15-1253'), role('2020-01', 'present', '15-1252')],
+      { '15-1253': 0.1 }
+    );
+    expect(result.currentSoc).toBe('15-1252');
+    expect(band([role('2020-01', 'present', null)], {}, '15-1252').currentSoc).toBe('15-1252');
+  });
+});
+
 describe('parseYearMonth', () => {
   it('reads YYYY-MM as that month', () => {
     expect(parseYearMonth('2019-01', 'start', NOW)).toBe(2019 * 12);

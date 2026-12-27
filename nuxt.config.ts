@@ -44,6 +44,16 @@ if (localEmulators) {
 
 const isDev = process.env.NODE_ENV !== 'production';
 const isE2E = process.env.E2E === 'true';
+// The two account switches as the build sees them (runtimeConfig.public below repeats these
+// expressions). The edge rules are compiled here, so amiunderpaid.com keeps sending /account to the
+// UK domain unless both are on at build time; a Vercel env change needs a redeploy anyway, and
+// server/middleware/consumer-account-gate.ts redirects at runtime if the runtime value is off.
+const consumerAccountsAtBuild =
+  process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED === 'true' ||
+  (isE2E && process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED !== 'false');
+const usAccountsAtBuild =
+  process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED === 'true' ||
+  (isE2E && process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED !== 'false');
 const DAY_IN_S = 86400;
 
 // BenchmarkMyRole portal pages that depend on the signed-in Firebase user render on the client
@@ -119,7 +129,9 @@ export default defineNuxtConfig({
   nitro: {
     vercel: {
       config: {
-        routes: toVercelRoutes(PRODUCTION_HOSTS)
+        routes: toVercelRoutes(PRODUCTION_HOSTS, {
+          usAccounts: consumerAccountsAtBuild && usAccountsAtBuild
+        })
       }
     }
   },
@@ -248,7 +260,12 @@ export default defineNuxtConfig({
       // unless told otherwise, and pnpm dev sets it (scripts/dev-emulated.ts)
       consumerAccountsEnabled:
         process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED === 'true' ||
-        (isE2E && process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED !== 'false')
+        (isE2E && process.env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED !== 'false'),
+      // US accounts (openspec us-accounts-profile, Phase 10): a second switch, effective only when
+      // consumerAccountsEnabled is on too. Off unless set; e2e builds and pnpm dev turn it on
+      usAccountsEnabled:
+        process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED === 'true' ||
+        (isE2E && process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED !== 'false')
     },
 
     stripeSecretKey: process.env.STRIPE_SECRET_KEY,

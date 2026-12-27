@@ -1,7 +1,7 @@
 <template>
   <section
     v-if="!hidden"
-    class="flex flex-col gap-3 p-4 border-2 rounded-2xl border-warning-200 bg-warning-50 md:flex-row md:items-center"
+    class="flex flex-col gap-3 p-4 border-2 rounded-2xl border-warning-200 bg-warning-50 md:flex-row md:flex-wrap md:items-center"
     :data-reason="nudge.reason"
     data-testid="salary-nudge">
     <span class="grid text-white w-9 h-9 rounded-xl place-items-center bg-warning-500 shrink-0">
@@ -11,7 +11,7 @@
       <p class="text-sm font-black text-slate-900" data-testid="salary-nudge-question">
         {{
           $t('account.consumer.home.salary-nudge.question', {
-            amount: formatPounds(nudge.currentSalary)
+            amount: formatCurrency(nudge.currentSalary, payCurrency)
           })
         }}
       </p>
@@ -34,7 +34,7 @@
       <label
         class="flex items-center gap-1 px-3 py-2 text-sm bg-white border rounded-lg border-slate-300 focus-within:border-primary-500">
         <span class="sr-only">{{ $t('account.consumer.home.salary-nudge.label') }}</span>
-        <span class="text-slate-500" aria-hidden="true">£</span>
+        <span class="text-slate-500" aria-hidden="true">{{ CURRENCY_SYMBOL[payCurrency] }}</span>
         <input
           v-model="amount"
           inputmode="numeric"
@@ -73,18 +73,58 @@
         <XIcon class="w-4 h-4" />
       </button>
     </form>
+    <!-- a new figure paid in another currency than where they live: the user confirms the gross
+         there, starting from today's rate (openspec us-accounts-profile) -->
+    <div v-if="needsConfirm" class="w-full space-y-2" data-testid="salary-nudge-confirm">
+      <p v-if="previewText" class="text-xs text-slate-700" data-testid="salary-nudge-preview">
+        {{ previewText }}
+      </p>
+      <!-- no rate today: they enter the gross themselves, as on the profile form -->
+      <p
+        v-else-if="rateFailed"
+        class="text-xs text-slate-700"
+        data-testid="salary-nudge-rate-failed">
+        {{ $t('account.profile.pay.rate-failed') }}
+      </p>
+      <label class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-800">
+        {{
+          $t('account.profile.pay.home-salary-label', {
+            currency: $t(`account.profile.pay.currency-word.${homeCurrency}`)
+          })
+        }}
+        <span
+          class="flex items-center gap-1 px-3 py-2 text-sm font-normal bg-white border rounded-lg border-slate-300 focus-within:border-primary-500">
+          <span class="text-slate-500" aria-hidden="true">{{ CURRENCY_SYMBOL[homeCurrency] }}</span>
+          <input
+            v-model="homeAmount"
+            inputmode="numeric"
+            autocomplete="off"
+            class="w-24 outline-none"
+            :disabled="busy !== null"
+            data-testid="salary-nudge-home-input"
+            @input="homeEdited = true" />
+        </span>
+      </label>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-// "Is £58,000 still your salary?" under the dashboard banner (openspec dashboard-history). Save a
+// "Is £58,000 still your salary?" under the dashboard banner (openspec dashboard-history), in the
+// currency they're paid in (openspec us-accounts-profile). Save a
 // new figure, confirm it hasn't changed, or dismiss it until the next reason. A save or confirm
 // adds a salary entry, which ends the nudge; the parent stops showing it once it isn't due.
 import { Banknote as BanknoteIcon, X as XIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import type { SalaryNudge } from '~~/shared/utils/salaryHistory';
-import { formatPounds } from '~/helpers/utility';
-import { normalizeConsumerSalary } from '~~/shared/utils/consumerAccount';
+import { conversionPreviewParams } from '~/helpers/conversionPreview';
+import { formatCurrency } from '~/helpers/utility';
+import {
+  type ConsumerCurrency,
+  homeCurrencyOf,
+  normalizeConsumerSalary
+} from '~~/shared/utils/consumerAccount';
+import { convertCurrency } from '~~/shared/utils/exchangeRate';
 
 type DueNudge = Extract<SalaryNudge, { due: true }>;
 
@@ -92,8 +132,15 @@ const props = defineProps({
   nudge: { type: Object as PropType<DueNudge>, required: true }
 });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { confirmUnchanged, dismissNudge, saveSalary } = useSalaryHistory();
+const { profile } = useConsumerAccount();
+const CURRENCY_SYMBOL: Record<ConsumerCurrency, string> = { GBP: '£', USD: '$' };
+// the figure is what they're paid, in the pay currency (openspec us-accounts-profile)
+const payCurrency = computed<ConsumerCurrency>(() => profile.value?.payCurrency ?? 'GBP');
+const homeCurrency = computed<ConsumerCurrency>(() =>
+  profile.value ? homeCurrencyOf(profile.value) : 'GBP'
+);
 
 const amount = ref(props.nudge.currentSalary.toLocaleString('en-GB'));
 const busy = ref<'save' | 'unchanged' | 'dismiss' | null>(null);
@@ -120,14 +167,80 @@ const run = async (
   }
 };
 
+// "58,000", "£58000" or "$58,000" all read as 58000
+const readAmount = (value: string): number | null =>
+  normalizeConsumerSalary(Number(value.replace(/[£$,\s]/g, '')));
+const typed = computed(() => readAmount(amount.value));
+const needsConfirm = computed(
+  () =>
+    payCurrency.value !== homeCurrency.value &&
+    typed.value !== null &&
+    typed.value !== props.nudge.currentSalary
+);
+
+const { rate, failed: rateFailed, loadRate } = useExchangeRate();
+const homeAmount = ref('');
+const homeEdited = ref(false);
+const suggestedHome = computed(() =>
+  rate.value && typed.value !== null
+    ? Math.round(
+        convertCurrency(typed.value, payCurrency.value, homeCurrency.value, rate.value.usdPerGbp)
+      )
+    : null
+);
+const previewText = computed(() => {
+  if (!rate.value || typed.value === null || suggestedHome.value === null) {
+    return '';
+  }
+  return t(
+    'account.profile.pay.preview',
+    conversionPreviewParams(
+      { amount: typed.value, currency: payCurrency.value },
+      { amount: suggestedHome.value, currency: homeCurrency.value },
+      rate.value,
+      locale.value
+    )
+  );
+});
+watch(needsConfirm, (value) => {
+  if (value) {
+    void loadRate();
+  }
+});
+// immediate: a rate already loaded this visit fills it in at once, not only on the next change
+watch(
+  suggestedHome,
+  (value) => {
+    if (value !== null && !homeEdited.value) {
+      homeAmount.value = value.toLocaleString('en-GB');
+    }
+  },
+  { immediate: true }
+);
+
 const save = async (): Promise<void> => {
-  // "58,000" or "£58000" both read as 58000
-  const salary = normalizeConsumerSalary(Number(amount.value.replace(/[£,\s]/g, '')));
+  const salary = typed.value;
   if (salary === null) {
     error.value = t('account.consumer.home.salary-nudge.invalid');
     return;
   }
-  await run('save', () => saveSalary(salary), 'account.consumer.home.salary-nudge.failed');
+  if (payCurrency.value === homeCurrency.value) {
+    await run('save', () => saveSalary(salary), 'account.consumer.home.salary-nudge.failed');
+    return;
+  }
+  // the same figure keeps the gross they confirmed; a new one needs it confirmed again
+  if (salary === props.nudge.currentSalary) {
+    await unchanged();
+    return;
+  }
+  const home = readAmount(homeAmount.value);
+  if (home === null) {
+    error.value = t('account.profile.errors.home-salary', {
+      currency: t(`account.profile.pay.currency-word.${homeCurrency.value}`)
+    });
+    return;
+  }
+  await run('save', () => saveSalary(salary, home), 'account.consumer.home.salary-nudge.failed');
 };
 
 const unchanged = (): Promise<void> =>

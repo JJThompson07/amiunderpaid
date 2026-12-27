@@ -103,11 +103,12 @@ const props = defineProps({
 });
 const emit = defineEmits<{ retry: [] }>();
 
-const { entries } = useSalaryHistory();
+const { entries, homeCurrency } = useSalaryHistory();
 // a failed source draws nothing rather than stale or empty data
 const charts = useProgressCharts(
   () => (props.versionsError ? [] : props.versions),
-  () => (props.historyError ? [] : entries.value)
+  () => (props.historyError ? [] : entries.value),
+  () => homeCurrency.value
 );
 const scoreChart = charts.scoreChart;
 const salaryChart = charts.salaryChart;

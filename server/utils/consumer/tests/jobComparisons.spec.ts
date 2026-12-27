@@ -37,6 +37,7 @@ const RENTS: Record<string, number> = {
 const account = (overrides: Partial<ConsumerAccountProfile> = {}): ConsumerAccountProfile =>
   ({
     uid: 'u1',
+    country: 'uk',
     salary: 58000,
     location: 'London',
     locationGss: 'E12000007',
@@ -141,6 +142,38 @@ describe('compareJobsForAccount', () => {
       supported: false
     });
     expect(resolveRole).not.toHaveBeenCalled();
+  });
+
+  it('is not supported yet for someone living in the US (openspec us-accounts-profile)', async () => {
+    const jordan = account({
+      country: 'usa',
+      location: 'California',
+      locationGss: 'US-CA',
+      liveWhereYouWork: true
+    });
+    await expect(compareJobsForAccount(jordan, request())).resolves.toEqual({ supported: false });
+    expect(typicalPayFor).not.toHaveBeenCalled();
+    expect(getGeoEconomics).not.toHaveBeenCalled();
+  });
+
+  it('compares from home for someone living in the UK and working in the US', async () => {
+    const sam = account({
+      country: 'usa',
+      salary: 78000,
+      location: 'California',
+      locationGss: 'US-CA',
+      homeLocation: 'North West',
+      homeLocationGss: 'E12000002'
+    });
+    const result = await compareJobsForAccount(sam, request());
+    expect(typicalPayFor).not.toHaveBeenCalledWith(expect.anything(), 'US-CA');
+    expect(typicalPayFor).toHaveBeenCalledWith('2134', 'E12000002');
+    expect(getGeoEconomics).not.toHaveBeenCalledWith('California');
+    expect(result).toMatchObject({
+      supported: true,
+      status: 'ready',
+      you: { salary: 78000, workRegion: 'California', livingRegion: 'North West' }
+    });
   });
 
   it('gives a status without a salary or a work region', async () => {

@@ -101,6 +101,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 import {
+  Banknote,
   Building2,
   Calculator,
   Flag,
@@ -111,6 +112,7 @@ import {
   TrendingUp
 } from 'lucide-vue-next';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 type Source = {
   id: string;
@@ -121,6 +123,8 @@ type Source = {
   modified?: boolean;
   /** Shown only while the logged-in consumer section is switched on. */
   consumerAccounts?: boolean;
+  /** Shown only while US accounts are switched on too (openspec us-accounts-profile). */
+  usAccounts?: boolean;
 };
 
 const OGL_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/';
@@ -177,15 +181,29 @@ const GROUPS: { id: 'uk' | 'usa'; sources: Source[] }[] = [
     sources: [
       { id: 'bls-oews', icon: Flag, href: 'https://www.bls.gov/oes/' },
       { id: 'bls-ces', icon: TrendingUp, href: 'https://www.bls.gov/ces/' },
-      { id: 'jooble', icon: Search, href: PROVIDER_ATTRIBUTION.jooble.href, live: true }
+      { id: 'jooble', icon: Search, href: PROVIDER_ATTRIBUTION.jooble.href, live: true },
+      // the dollar/pound rate for accounts paid in another currency (openspec exchange-rates):
+      // the ECB asks to be cited and for a derived rate to say so
+      {
+        id: 'ecb-fx',
+        icon: Banknote,
+        href: 'https://data.ecb.europa.eu/',
+        modified: true,
+        usAccounts: true
+      }
     ]
   }
 ];
 
-const consumerAccountsEnabled = useRuntimeConfig().public.consumerAccountsEnabled === true;
+const publicConfig = useRuntimeConfig().public;
+const consumerAccountsEnabled = publicConfig.consumerAccountsEnabled === true;
+const usAccountsOn = usAccountsActive(publicConfig);
 const groups = GROUPS.map((group) => ({
   ...group,
-  sources: group.sources.filter((source) => !source.consumerAccounts || consumerAccountsEnabled)
+  sources: group.sources.filter(
+    (source) =>
+      (!source.consumerAccounts || consumerAccountsEnabled) && (!source.usAccounts || usAccountsOn)
+  )
 }));
 
 const { t } = useI18n();

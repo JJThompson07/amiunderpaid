@@ -192,6 +192,15 @@ describe('useConsumerAccount', () => {
     expect(clearSalaryHistory).toHaveBeenCalledOnce();
   });
 
+  it.each([{ paidSalary: 95000 }, { payCurrency: 'USD' as const }])(
+    'reads the salary history again after a pay change without the salary (%j)',
+    async (patch) => {
+      fetchMock.mockResolvedValueOnce({ profile: PROFILE });
+      await useConsumerAccount().updateProfile(patch);
+      expect(clearSalaryHistory).toHaveBeenCalledOnce();
+    }
+  );
+
   it('keeps the salary history when the salary is not part of the update', async () => {
     await useConsumerAccount().updateProfile({ workRegionGss: 'E12000005' });
     expect(clearPay).toHaveBeenCalledOnce();
@@ -436,6 +445,18 @@ describe('useConsumerAccount', () => {
       [
         { statusCode: 400, data: { data: { reason: 'invalid-report-style' } } },
         't:account.reports.errors.invalid-style'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-home-soc-code' } } },
+        't:account.profile.errors.matched-role'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'invalid-pay-currency' } } },
+        't:account.profile.errors.pay-currency'
+      ],
+      [
+        { statusCode: 400, data: { data: { reason: 'salary-confirmation-required' } } },
+        't:account.profile.errors.confirm-home-salary'
       ],
       [
         { statusCode: 400, data: { data: { reason: 'other' } } },

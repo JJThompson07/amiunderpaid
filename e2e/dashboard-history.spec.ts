@@ -3,7 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import {
   mockAll,
   monthsAgo,
-  PAY_READY,
+  PAY_WORK,
   salaryEntry,
   savedCv,
   savedVersion,
@@ -192,7 +192,7 @@ test.describe('the salary nudge', () => {
       call: 'POST /api/account/salary-history',
       body: { action: 'save', salary: 99000 }
     });
-    const expected = 99000 - PAY_READY.typicalPay;
+    const expected = 99000 - PAY_WORK.typicalPay;
     await expect(page.getByTestId('pay-card')).toContainText(
       `£${expected.toLocaleString('en-GB')} above typical pay`
     );

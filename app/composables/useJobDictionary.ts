@@ -52,15 +52,27 @@ export type JobMatchError = {
 export type JobDictionaryResult =
   JobMatchExact | JobMatchAmbiguous | JobMatchUnmapped | JobMatchError;
 
+/** Which country's job groups to search. */
+export type JobCountry = 'UK' | 'USA';
+
+/**
+ * Each function takes the country to search (openspec us-accounts-profile): the profile matches a
+ * title where the user works, and across countries where they live too, whichever site it's on.
+ * Without one, the site's country (`useRegion()`) is searched, as the salary search does.
+ */
 export const useJobDictionary = (): {
-  resolveJobId: (searchTerm: string) => Promise<JobDictionaryResult>;
-  searchJobGroups: (query: string) => Promise<RoleGroupOption[]>;
-  suggestRoleGroups: (searchTerm: string) => Promise<RoleGroupOption[]>;
+  resolveJobId: (searchTerm: string, country?: JobCountry) => Promise<JobDictionaryResult>;
+  searchJobGroups: (query: string, country?: JobCountry) => Promise<RoleGroupOption[]>;
+  suggestRoleGroups: (searchTerm: string, country?: JobCountry) => Promise<RoleGroupOption[]>;
 } => {
   const { currentCountry } = useRegion();
+  const countryOr = (country?: JobCountry): string => country ?? currentCountry.value;
 
-  const resolveJobId = async (searchTerm: string): Promise<JobDictionaryResult> => {
-    const country = currentCountry.value;
+  const resolveJobId = async (
+    searchTerm: string,
+    searchCountry?: JobCountry
+  ): Promise<JobDictionaryResult> => {
+    const country = countryOr(searchCountry);
     const cleanTitle = searchTerm.toLowerCase().trim();
 
     try {
@@ -158,14 +170,18 @@ export const useJobDictionary = (): {
     }
   };
 
-  const groupsIndex = (): ReturnType<SearchClient['initIndex']> => {
+  const groupsIndex = (country: string): ReturnType<SearchClient['initIndex']> => {
     const { $algolia } = useNuxtApp();
-    const indexName = currentCountry.value === 'USA' ? 'usa_job_groups' : 'uk_job_groups';
+    const indexName = country === 'USA' ? 'usa_job_groups' : 'uk_job_groups';
     return ($algolia as SearchClient).initIndex(indexName);
   };
 
-  const searchGroups = async (query: string, hitsPerPage: number): Promise<RoleGroupOption[]> => {
-    const { hits } = await groupsIndex().search<JobGroupHit>(query, {
+  const searchGroups = async (
+    query: string,
+    hitsPerPage: number,
+    country: string
+  ): Promise<RoleGroupOption[]> => {
+    const { hits } = await groupsIndex(country).search<JobGroupHit>(query, {
       removeWordsIfNoResults: 'allOptional',
       hitsPerPage
     });
@@ -174,21 +190,24 @@ export const useJobDictionary = (): {
   };
 
   /** Any SOC group by name, for the "Change" list's search box (the query Modal/Ambiguity runs). */
-  const searchJobGroups = async (query: string): Promise<RoleGroupOption[]> => {
+  const searchJobGroups = async (
+    query: string,
+    country?: JobCountry
+  ): Promise<RoleGroupOption[]> => {
     const term = query.trim();
     if (term.length < 2) {
       return [];
     }
     try {
-      return await searchGroups(term, 10);
+      return await searchGroups(term, 10, countryOr(country));
     } catch {
       return [];
     }
   };
 
   // async, so even a synchronous throw from the client lands in allSettled as one failed source
-  const searchTitleGroups = async (term: string): Promise<RoleGroupOption[]> => {
-    if (currentCountry.value !== 'UK') {
+  const searchTitleGroups = async (term: string, country: string): Promise<RoleGroupOption[]> => {
+    if (country !== 'UK') {
       return [];
     }
     const { hits } = await (useNuxtApp().$algolia as SearchClient)
@@ -205,20 +224,23 @@ export const useJobDictionary = (): {
    * the groups behind matching job titles, then fuzzy group-name matches. Each source can fail on
    * its own (a 429, or Algolia down) without emptying the list.
    */
-  const suggestRoleGroups = async (searchTerm: string): Promise<RoleGroupOption[]> => {
+  const suggestRoleGroups = async (
+    searchTerm: string,
+    searchCountry?: JobCountry
+  ): Promise<RoleGroupOption[]> => {
     const term = searchTerm.trim();
     if (term.length < 2) {
       return [];
     }
-    const country = currentCountry.value;
+    const country = countryOr(searchCountry);
     const [exact, titles, groups] = await Promise.allSettled([
       $fetch<{ matches: MasterMatch[] }>('/api/engine/match-title', {
         query: { title: term.toLowerCase(), country }
       }).then(({ matches }) =>
         (matches ?? []).map((m) => ({ id_code: m.id_code, group_name: m.group_name }))
       ),
-      searchTitleGroups(term),
-      searchGroups(term, ROLE_GROUP_LIST_MAX)
+      searchTitleGroups(term, country),
+      searchGroups(term, ROLE_GROUP_LIST_MAX, country)
     ]);
     const seen = new Map<string, RoleGroupOption>();
     for (const result of [exact, titles, groups]) {

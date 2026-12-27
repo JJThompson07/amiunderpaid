@@ -18,6 +18,8 @@ import { supportAlert } from './supportAlert';
 import type { AlertSender } from './supportAlert';
 import { checkRateLimit } from './api/rateLimit';
 import { consumerOrigin, validateContinueUrl } from '../../shared/utils/authContinueUrl';
+import { DEV_HOSTS, PRODUCTION_HOSTS } from '../../shared/utils/hostRouting';
+import { usAccountsActive } from '../../shared/utils/usAccounts';
 import { redactCredentials } from '../../shared/utils/sanitize';
 
 export type AuthEmailKind = 'verify' | 'reset';
@@ -101,7 +103,8 @@ export const renderAuthEmail = (
 export const rewriteAuthActionLink = (
   generatedLink: string,
   actionOrigin: string,
-  dev = false
+  dev = false,
+  us = false
 ): string => {
   const source = new URL(generatedLink).searchParams;
   const mode = source.get('mode');
@@ -110,7 +113,7 @@ export const rewriteAuthActionLink = (
     throw new Error('Auth action link has no mode or code');
   }
   const params = new URLSearchParams({ mode, oobCode });
-  const continueUrl = validateContinueUrl(source.get('continueUrl'), dev);
+  const continueUrl = validateContinueUrl(source.get('continueUrl'), dev, us);
   if (continueUrl) {
     params.set('continueUrl', continueUrl);
   }
@@ -160,15 +163,32 @@ export type AuthEmailDeps = {
   alert: AlertSender;
   /** `import.meta.dev`: local sites allowed, and with no key the link is logged instead. */
   dev: boolean;
+  /**
+   * The request came to amiunderpaid.com while US accounts are on (openspec us-accounts-profile):
+   * its links come back to amiunderpaid.com instead of the UK domain.
+   */
+  us?: boolean;
 };
 
-export const authEmailDeps = (): AuthEmailDeps => {
-  const key = useRuntimeConfig().resendApiKey as string | undefined;
+/** Whether `host` is amiunderpaid.com (or its local twin in dev) with US accounts on. */
+export const isUsConsumerHost = (
+  host: string,
+  dev: boolean,
+  config: Record<string, unknown>
+): boolean =>
+  usAccountsActive(config) && (host === PRODUCTION_HOSTS.us || (dev && host === DEV_HOSTS.us));
+
+/** The live dependencies; pass the event so a request on amiunderpaid.com gets `us`. */
+export const authEmailDeps = (event?: H3Event): AuthEmailDeps => {
+  const config = useRuntimeConfig();
+  const key = config.resendApiKey as string | undefined;
+  const dev = import.meta.dev === true;
   return {
     send: resendSender(key),
     auth: getAuth(),
     alert: supportAlert(key),
-    dev: import.meta.dev === true
+    dev,
+    us: event ? isUsConsumerHost(getRequestURL(event).host, dev, config.public) : false
   };
 };
 
@@ -194,7 +214,8 @@ const deliver = async (
   { brand, email }: AuthEmailOptions,
   generatedLink: string
 ): Promise<void> => {
-  const link = rewriteAuthActionLink(generatedLink, consumerOrigin(deps.dev), deps.dev);
+  const us = deps.us === true;
+  const link = rewriteAuthActionLink(generatedLink, consumerOrigin(deps.dev, us), deps.dev, us);
   if (!deps.send) {
     // only reachable in dev: production refuses before any link is made (see the callers)
     // eslint-disable-next-line no-console -- the local way to open the link, with no email sent

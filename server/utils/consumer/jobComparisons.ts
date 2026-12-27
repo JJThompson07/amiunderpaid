@@ -6,14 +6,14 @@
 // Reed data stays on the website (CODE_STANDARDS §9.9): nothing here calls Reed or Jooble, and
 // nothing about an advert is stored or logged. Typical pay is official ASHE only, through 9a's
 // `typicalPayFor` (UK-wide figure where ASHE has no regional one, Northern Ireland included).
-import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
+import { type ConsumerAccountProfile, homeCountryOf } from '../../../shared/utils/consumerAccount';
 import {
   type AdvertComparison,
   type AdvertPlace,
   computeAdvertComparison,
   type TypicalPayFigure
 } from '../../../shared/utils/jobComparison';
-import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
+import { type PlaceContext, placeContextOf } from '../../../shared/utils/moneyAndPlace';
 import { getGeoEconomics } from '../economics';
 import { resolveRole } from '../engine/resolveRole';
 import { typicalPayFor } from './moneyAndPlace';
@@ -155,25 +155,31 @@ const searchedSoc = async (request: JobComparisonRequest): Promise<string | null
 };
 
 /**
- * Every advert in the request compared with the account. US searches aren't supported yet
- * (Phase 10); an account with no salary (and no typed figure) or no work region gets a status
- * instead of figures.
+ * Every advert in the request compared with the account. US searches, and anyone living in the
+ * US, aren't supported yet (10d); an account with no salary (and no typed figure) or no work
+ * region gets a status instead of figures. Living in the UK but working in the US (openspec
+ * us-accounts-profile), the adverts are compared from where they live: a US state never goes into
+ * the UK figures, so remote adverts use the home region's typical pay.
  */
 export const compareJobsForAccount = async (
   account: ConsumerAccountProfile,
   request: JobComparisonRequest
 ): Promise<JobComparisonResponse> => {
-  if (request.country !== 'UK') {
+  if (request.country !== 'UK' || homeCountryOf(account) !== 'uk') {
     return { supported: false };
   }
   const salary = request.overrideSalary ?? account.salary;
   if (!(salary !== null && salary > 0)) {
     return { supported: true, status: 'missing_salary' };
   }
-  const place = placeContextOf(account);
-  if (!place) {
+  const saved = placeContextOf(account);
+  if (!saved) {
     return { supported: true, status: 'missing_place' };
   }
+  const place: PlaceContext =
+    account.country === 'uk'
+      ? saved
+      : { work: saved.living, living: saved.living, placeMode: 'same' };
 
   const placeByName = new Map<string, AdvertPlace>();
   for (const { locationName } of request.items) {
@@ -237,8 +243,8 @@ export const compareJobsForAccount = async (
     comparisons,
     you: {
       salary,
-      workRegion: place.work.name,
-      livingRegion: place.placeMode === 'both' ? place.living.name : null
+      workRegion: saved.work.name,
+      livingRegion: saved.placeMode === 'both' ? saved.living.name : null
     }
   };
 };

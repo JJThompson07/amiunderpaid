@@ -100,9 +100,23 @@ export const useJobAutocomplete = (
       filters += ` AND searchLocation:"${locVal}"`;
     }
 
-    const { hits } = await index.search<SalaryBenchmark>(searchTerm, { filters, hitsPerPage: 20 });
+    // the benchmarks hold one record per state and year, so a common job can fill every hit; the
+    // job groups index (one record per occupation) tops the suggestions up, and is optional
+    const [{ hits }, groupHits] = await Promise.all([
+      index.search<SalaryBenchmark>(searchTerm, { filters, hitsPerPage: 20 }),
+      ($algolia as SearchClient)
+        .initIndex('usa_job_groups')
+        .search<{ gov_id?: string; group_name?: string }>(searchTerm, {
+          hitsPerPage: ROLE_GROUP_SUGGESTIONS_MAX
+        })
+        .then((result) => result.hits)
+        .catch(() => [])
+    ]);
     const results = new Set<string>();
     const ids: Record<string, string> = {};
+    // a US hit is the occupation itself: its title is the group's name (openspec
+    // us-accounts-profile), so it's a matched role suggestion as it stands
+    const roleGroups = new Map<string, string>();
 
     hits.forEach((hit) => {
       const id = hit.id_code || hit.objectID;
@@ -110,14 +124,24 @@ export const useJobAutocomplete = (
       if (id && !results.has(hit.title)) {
         ids[hit.title] = id;
       }
+      if (hit.id_code && !roleGroups.has(hit.id_code)) {
+        roleGroups.set(hit.id_code, hit.title);
+      }
       results.add(hit.title);
     });
+    groupHits.forEach((hit) => {
+      if (hit.gov_id && hit.group_name && !roleGroups.has(hit.gov_id)) {
+        roleGroups.set(hit.gov_id, hit.group_name);
+      }
+    });
 
-    // the US profile has no matched role yet (UK only at launch)
     return {
       options: Array.from(results).map((title) => ({ value: title, label: title })),
       ids,
-      roleGroups: []
+      roleGroups: Array.from(roleGroups, ([code, name]) => ({
+        id_code: code,
+        group_name: name
+      })).slice(0, ROLE_GROUP_SUGGESTIONS_MAX)
     };
   };
 

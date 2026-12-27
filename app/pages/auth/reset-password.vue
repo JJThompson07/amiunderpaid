@@ -101,7 +101,11 @@ const codeVerified = ref(false);
 const auth = useFirebaseAuth();
 // only our own sites' pages; with none (the admin login's reset) it's Back to home
 const safeContinueUrl = computed(() =>
-  validateContinueUrl(route.query.continueUrl, import.meta.dev)
+  validateContinueUrl(
+    route.query.continueUrl,
+    import.meta.dev,
+    usAccountsActive(useRuntimeConfig().public)
+  )
 );
 
 onMounted(async () => {

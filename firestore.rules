@@ -66,6 +66,9 @@ service cloud.firestore {
     match /uk_rents/{id}                          { allow read, write: if false; }
     // HM Land Registry UK HPI (openspec amiunderpaid-seo-funnel), written by the economics cron
     match /uk_house_prices/{id}                   { allow read, write: if false; }
+    // ECB euro reference rates for US accounts (openspec us-accounts-profile), written by the
+    // exchange-rate cron and on-demand lookups through the Admin SDK, read only by the server
+    match /ecb_exchange_rates/{id}                { allow read, write: if false; }
     // ESCO skills joined to UK SOC 2020 units (openspec skills-data-import), written by
     // scripts/import-esco-skills.ts and read only by the server
     match /esco_skills/{id}                       { allow read, write: if false; }

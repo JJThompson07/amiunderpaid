@@ -2,7 +2,7 @@
 // signed-in user and works them out with `shared/utils/moneyAndPlace.ts`. Official figures only:
 // typical pay comes from ASHE through `getRegionalOccupationPay`, which never calls a live job
 // board (Reed), and every input comes from the account, never the request.
-import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
+import { type ConsumerAccountProfile, homeCountryOf } from '../../../shared/utils/consumerAccount';
 import { ukRegionByGss } from '../../../shared/utils/gbRegions';
 import {
   computeMoneyAndPlace,
@@ -52,6 +52,11 @@ export const getConsumerMoneyAndPlace = async (
   { now = Date.now() }: Options = {}
 ): Promise<MoneyAndPlaceResponse> => {
   const place = placeContextOf(account);
+  // living in the US: no UK tax, rent or prices apply, and US ones come in 10b
+  // (openspec us-accounts-profile), so nothing is read
+  if (place && homeCountryOf(account) === 'usa') {
+    return { status: 'coming_soon', place };
+  }
   if (!(account.salary !== null && account.salary > 0) || !place) {
     // no figures to read: the pure calculation says which step is missing
     return computeMoneyAndPlace({
@@ -68,7 +73,10 @@ export const getConsumerMoneyAndPlace = async (
   // the region's own figures
   const livingName = ukRegionByGss(place.living.gss)?.name ?? null;
   const [typicalPay, geo, cpih, history] = await Promise.all([
-    typicalPayFor(account.socCode, place.work.gss),
+    // working in the US: a US job group and state never go into the UK ASHE figures
+    account.country === 'usa'
+      ? Promise.resolve(null)
+      : typicalPayFor(account.socCode, place.work.gss),
     livingName ? getGeoEconomics(livingName) : Promise.resolve(null),
     getCpihSeries(),
     getSalaryHistory(uid, { now })
@@ -81,6 +89,12 @@ export const getConsumerMoneyAndPlace = async (
       ? { average: geo.housePrice.average, month: geo.housePrice.month }
       : null,
     cpih,
-    entries: history.entries
+    // pay against prices is worked out in the home currency: an entry saved in another currency
+    // counts at its converted figure, never its own (openspec us-accounts-profile)
+    entries: history.entries.map((entry) => ({
+      ...entry,
+      amount: entry.homeAmount,
+      currency: history.homeCurrency
+    }))
   });
 };

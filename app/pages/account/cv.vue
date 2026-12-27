@@ -64,10 +64,10 @@
 import { ArrowLeft as ArrowLeftIcon, ChevronRight as ChevronRightIcon } from 'lucide-vue-next';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 
-// /account/cv (openspec cv-upload, saved-cvs): upload, check and save a CV, UK only, behind the
-// consumer switch. It needs a display name first, so a profile without one goes back to /account
+// /account/cv (openspec cv-upload, saved-cvs): upload, check and save a CV, behind the consumer
+// switch. It needs a display name first, so a profile without one goes back to /account
 // to set it.
-definePageMeta({ country: 'uk', middleware: ['consumer-enabled', 'consumer'] });
+definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
 useSeoMeta({ title: () => t('account.cv.meta.title'), robots: 'noindex, nofollow' });
 

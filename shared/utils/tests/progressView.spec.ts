@@ -9,8 +9,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCareerTimeline,
   buildProgressHistory,
-  compactPounds,
+  compactCurrency,
   cvScoreChartPoints,
+  dayMonthYearLabel,
   formatSignedChange,
   monthYearLabel,
   profileMonthLabel,
@@ -97,11 +98,19 @@ describe('labels', () => {
     expect(monthYearLabel('nope')).toBe('');
   });
 
+  it('labels a day (openspec us-accounts-profile)', () => {
+    expect(dayMonthYearLabel('2026-12-14')).toBe('14 Dec 2026');
+    expect(dayMonthYearLabel('2026-12-14T09:00:00.000Z')).toBe('14 Dec 2026');
+    expect(dayMonthYearLabel('nope')).toBe('');
+  });
+
   it('shortens whole thousands only', () => {
-    expect(compactPounds(54000)).toBe('£54k');
-    expect(compactPounds(54500)).toBe('£54,500');
-    expect(compactPounds(0)).toBe('£0');
-    expect(compactPounds(1250000)).toBe('£1,250k');
+    expect(compactCurrency(54000)).toBe('£54k');
+    expect(compactCurrency(54500)).toBe('£54,500');
+    expect(compactCurrency(0)).toBe('£0');
+    expect(compactCurrency(1250000)).toBe('£1,250k');
+    expect(compactCurrency(142000, 'USD')).toBe('$142k');
+    expect(compactCurrency(142500, 'USD')).toBe('$142,500');
   });
 
   it('labels profile dates', () => {
@@ -162,6 +171,29 @@ describe('salaryChartPoints', () => {
       ['x', '14 Dec 2026', '£58k'],
       ['y', '14 Dec 2026', '£58,500']
     ]);
+  });
+
+  it('draws a converted entry at its home figure and keeps what was paid (openspec us-accounts-profile)', () => {
+    const [point] = salaryChartPoints(
+      [
+        {
+          ...entry('a', '2026-12-14T00:00:00.000Z', 110000),
+          currency: 'USD',
+          homeAmount: 86000,
+          converted: true,
+          rateUsed: { usdPerGbp: 1.26, date: '2026-12-14' }
+        }
+      ],
+      'GBP'
+    );
+    expect(point).toMatchObject({
+      amount: 86000,
+      paidAmount: 110000,
+      currency: 'USD',
+      converted: true,
+      rateUsed: { usdPerGbp: 1.26, date: '2026-12-14' },
+      valueLabel: '£86k'
+    });
   });
 
   it('has no change with one entry', () => {
@@ -268,6 +300,28 @@ describe('buildCareerTimeline', () => {
 describe('buildProgressHistory', () => {
   const cv = (id: string, createdAt: string): SavedCv =>
     ({ id, name: `CV ${id}`, createdAt }) as unknown as SavedCv;
+
+  it('keeps a salary in the currency it was paid in, with the home figure when converted (openspec us-accounts-profile)', () => {
+    const items = buildProgressHistory({
+      versions: [],
+      salaryEntries: [
+        {
+          ...entry('h2', '2026-12-14T00:00:00.000Z', 110000, 'nudge'),
+          currency: 'USD',
+          homeAmount: 86000,
+          converted: true
+        },
+        entry('h1', '2026-03-02T00:00:00.000Z', 54000)
+      ],
+      savedCvs: []
+    });
+    expect(
+      items.map((item) => item.kind === 'salary' && [item.amount, item.currency, item.homeAmount])
+    ).toEqual([
+      [110000, 'USD', 86000],
+      [54000, 'GBP', null]
+    ]);
+  });
 
   it('merges everything newest first, versions before salaries before CVs on a tie', () => {
     const items = buildProgressHistory({

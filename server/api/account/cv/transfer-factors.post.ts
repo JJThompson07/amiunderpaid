@@ -5,7 +5,7 @@ import {
   TRANSFER_FACTORS_MAX_SOCS,
   type TransferFactorsResponse
 } from '../../../../shared/utils/cvConfirm';
-import { isValidSocCode } from '../../../../shared/utils/consumerAccount';
+import { isAnySocCode } from '../../../../shared/utils/consumerAccount';
 import {
   defineConsumerHandler,
   limitConsumerByIp,
@@ -23,10 +23,10 @@ export default defineConsumerHandler(async (event): Promise<TransferFactorsRespo
   const body: unknown = await readBody(event).catch(() => null);
   const { currentSoc, otherSocs } = (body ?? {}) as { currentSoc?: unknown; otherSocs?: unknown };
   if (
-    !isValidSocCode(currentSoc) ||
+    !isAnySocCode(currentSoc) ||
     !Array.isArray(otherSocs) ||
     otherSocs.length > TRANSFER_FACTORS_MAX_SOCS ||
-    !otherSocs.every(isValidSocCode)
+    !otherSocs.every((soc) => isAnySocCode(soc))
   ) {
     throw cvError('invalid-soc-code');
   }

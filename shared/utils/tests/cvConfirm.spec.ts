@@ -53,6 +53,16 @@ const valid = (value: unknown): ConfirmedCvProfile => {
   return result!;
 };
 
+describe('US job groups on the confirmed profile (openspec us-accounts-profile)', () => {
+  it('keeps a US code, and still refuses a malformed one', () => {
+    const us = profile({ roles: [role({ socCode: '15-1252' })] });
+    expect(normalizeConfirmedCvProfile(us)?.roles[0]?.socCode).toBe('15-1252');
+    expect(
+      normalizeConfirmedCvProfile(profile({ roles: [role({ socCode: '15-125' })] }))
+    ).toBeNull();
+  });
+});
+
 describe('normalizeConfirmedCvProfile', () => {
   it('keeps a full profile and drops the matched role the page sent', () => {
     const result = valid(profile());

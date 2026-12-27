@@ -27,11 +27,16 @@ export default defineConsumerHandler(async (event) => {
   }
   const { limit, windowSeconds } = RESET_EMAIL_LIMIT;
   await limitAuthEmail(event, `email:reset-password:${hashEmail(email)}`, limit, windowSeconds);
-  const deps = authEmailDeps();
+  const deps = authEmailDeps(event);
   await sendPasswordResetEmail(deps, {
     brand: 'amiunderpaid',
     email,
-    continueUrl: buildContinueUrl(consumerOrigin(deps.dev), '/account/login', deps.dev)
+    continueUrl: buildContinueUrl(
+      consumerOrigin(deps.dev, deps.us),
+      '/account/login',
+      deps.dev,
+      deps.us
+    )
   });
   return { ok: true };
 });

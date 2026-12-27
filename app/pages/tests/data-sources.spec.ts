@@ -4,7 +4,11 @@ import { mount } from '@vue/test-utils';
 // The ESCO credit (openspec skills-data-import) waits for the logged-in consumer section: no page
 // shows ESCO-derived data before it, and its wording is signed off with the section's.
 let enabled: unknown = false;
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+// US accounts (openspec us-accounts-profile) need both switches
+let usEnabled: unknown = false;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
+}));
 vi.stubGlobal('useI18n', () => ({ t: (key: string): string => key }));
 vi.stubGlobal('useSeoMeta', () => undefined);
 
@@ -41,5 +45,22 @@ describe('data sources', () => {
     expect(wrapper.get('[data-testid="data-sources-licence"]').text()).toContain(
       'data-sources.licence.esco'
     );
+  });
+
+  it('credits the ECB only while US accounts are on, both switches together', () => {
+    enabled = true;
+    usEnabled = false;
+    expect(render().find('#ecb-fx').exists()).toBe(false);
+    enabled = false;
+    usEnabled = true;
+    expect(render().find('#ecb-fx').exists()).toBe(false);
+    enabled = true;
+    const card = render().get('#ecb-fx');
+    expect(card.text()).toContain('data-sources.sources.ecb-fx.attribution');
+    expect(card.get('[data-testid="data-source-ecb-fx-modified"]').text()).toBe(
+      'data-sources.sources.ecb-fx.modified'
+    );
+    expect(card.get('a').attributes('href')).toBe('https://data.ecb.europa.eu/');
+    usEnabled = false;
   });
 });

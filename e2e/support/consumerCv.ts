@@ -77,6 +77,16 @@ export const PROFILE = {
   displayName: 'Liz',
   country: 'uk',
   salary: 95000,
+  // the server always sends these (an account from before US accounts reads as pounds)
+  payCurrency: 'GBP' as 'GBP' | 'USD',
+  paidSalary: null as number | null,
+  salaryConversion: null as {
+    usdPerGbp: number;
+    rateDate: string;
+    calculatedAmount: number;
+  } | null,
+  homeSocCode: null as string | null,
+  homeMatchedRole: null as string | null,
   jobTitle: 'Senior Finance Analyst',
   socCode: '2422',
   matchedRole: 'Finance and investment analysts and advisers',
@@ -424,20 +434,57 @@ export const REGION_FIGURES: RegionFigures[] = [
 /** Northern Ireland isn't ranked, but someone living there keeps their own figure. */
 export const NORTHERN_IRELAND_RENT = 874;
 
-/** The dashboard pay card's answer for PROFILE: the South East. */
-export const PAY_READY = {
+type PayComparisonMock = {
+  salary: number;
+  typicalPay: number;
+  lowMark: number | null;
+  highMark: number | null;
+  jobGroupName: string;
+  areaName: string;
+  accountLocation: string | null;
+  basis: string;
+  dataYear: number | null;
+} & Record<string, unknown>;
+
+/**
+ * A "Your pay" answer for a pounds account that lives where it works (openspec dashboard;
+ * us-accounts-profile): one comparison, paid and shown in pounds.
+ */
+export const ukPayReady = (work: PayComparisonMock): Record<string, unknown> => ({
   status: 'ready',
+  work: {
+    currency: 'GBP',
+    comparedSalary: work.salary,
+    comparedCurrency: 'GBP',
+    markKind: work.lowMark === null ? 'none' : 'quartile',
+    difference: work.salary - work.typicalPay,
+    source: 'ons',
+    fxUsed: null,
+    ...work
+  },
+  home: null,
+  homeNeedsJobGroup: false,
+  crossCountrySummary: null,
+  paidSalary: work.salary,
+  payCurrency: 'GBP',
+  homeSalary: work.salary,
+  homeCurrency: 'GBP',
+  salaryConversion: null
+});
+
+/** The dashboard pay card's comparison for PROFILE: the South East. */
+export const PAY_WORK = {
   salary: PROFILE.salary,
   typicalPay: 61200,
-  lowerQuarter: 47900,
-  upperQuarter: 80100,
-  difference: PROFILE.salary - 61200,
+  lowMark: 47900,
+  highMark: 80100,
   jobGroupName: PROFILE.matchedRole,
   areaName: 'South East',
   accountLocation: PROFILE.location,
   basis: 'regional',
   dataYear: 2025
 };
+export const PAY_READY = ukPayReady(PAY_WORK);
 
 export const SKILL_SUGGESTIONS = ['Financial modelling', 'IFRS reporting', 'Cash flow forecasting'];
 
@@ -552,7 +599,9 @@ export const mockAll = async (
     ...PROFILE,
     ...profile,
     ...calls.account,
-    salary: calls.salary.salary as number
+    salary: calls.salary.salary as number,
+    // paid in pounds where they live: the figure as paid is the salary
+    paidSalary: calls.salary.salary as number
   });
   const creditsBalance = (): number => calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
   const latestProfile = (): ConfirmedCvProfile | null =>
@@ -888,7 +937,7 @@ export const mockAll = async (
       }
       const salary = calls.salary.salary ?? 0;
       return route.fulfill({
-        json: { ...PAY_READY, salary, difference: salary - PAY_READY.typicalPay }
+        json: ukPayReady({ ...PAY_WORK, salary })
       });
     }
     // "How far your pay goes" (openspec money-and-place): the real calculation
