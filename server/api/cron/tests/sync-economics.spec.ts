@@ -36,7 +36,9 @@ const allOk: EconomicsSyncSummary = {
   results: [
     { source: 'cpih', status: 'ok', month: '2026-10', count: 466 },
     { source: 'rents', status: 'ok', month: '2026-10', count: 349 },
-    { source: 'house-prices', status: 'ok', month: '2026-09', count: 405 }
+    { source: 'house-prices', status: 'ok', month: '2026-09', count: 405 },
+    { source: 'us-housing', status: 'ok', month: '2025', count: 51 },
+    { source: 'us-cpi', status: 'ok', month: '2026-11', count: 9 }
   ],
   failed: 0
 };
@@ -44,9 +46,15 @@ const rentsFailed: EconomicsSyncSummary = {
   results: [
     { source: 'cpih', status: 'ok', month: '2026-10', count: 466 },
     { source: 'rents', status: 'error', error: 'Private rents parsed 12 areas (need 300).' },
-    { source: 'house-prices', status: 'ok', month: '2026-09', count: 405 }
+    { source: 'house-prices', status: 'ok', month: '2026-09', count: 405 },
+    { source: 'us-housing', status: 'ok', month: '2025', count: 51 },
+    {
+      source: 'us-cpi',
+      status: 'error',
+      error: 'BLS series CUUR0110SA0 has 3 usable months (need 12).'
+    }
   ],
-  failed: 1
+  failed: 2
 };
 
 describe('cron/sync-economics', () => {
@@ -74,9 +82,10 @@ describe('cron/sync-economics', () => {
         text: expect.stringContaining('- Private rents: updated to 2026-10 (349 areas)')
       })
     );
-    expect(mockResendSend.mock.calls[0]![0].text).toContain(
-      '- House prices: updated to 2026-09 (405 areas)'
-    );
+    const { text } = mockResendSend.mock.calls[0]![0];
+    expect(text).toContain('- House prices: updated to 2026-09 (405 areas)');
+    expect(text).toContain('- US rent and home values (Census ACS): updated to 2025 (51 states)');
+    expect(text).toContain('- US inflation (BLS CPI divisions): updated to 2026-11 (9 divisions)');
   });
 
   it('reports a failed source in the log and the email, without failing the run', async () => {
@@ -85,11 +94,15 @@ describe('cron/sync-economics', () => {
 
     await expect(cronHandler({} as H3Event)).resolves.toEqual(rentsFailed);
 
-    expect(error).toHaveBeenCalledWith('🚨 Economics sync had 1 failure(s)', [
-      rentsFailed.results[1]
+    expect(error).toHaveBeenCalledWith('🚨 Economics sync had 2 failure(s)', [
+      rentsFailed.results[1],
+      rentsFailed.results[4]
     ]);
     const email = mockResendSend.mock.calls[0]![0];
-    expect(email.subject).toBe('⚠️ Economics sync: 1 of 3 sources failed');
+    expect(email.subject).toBe('⚠️ Economics sync: 2 of 5 sources failed');
+    expect(email.text).toContain(
+      '- US inflation (BLS CPI divisions): FAILED, last good data kept. BLS series CUUR0110SA0 has 3 usable months (need 12).'
+    );
     expect(email.text).toContain('- CPIH: updated to 2026-10 (466 months)');
     expect(email.text).toContain(
       '- Private rents: FAILED, last good data kept. Private rents parsed 12 areas (need 300).'
@@ -107,10 +120,7 @@ describe('cron/sync-economics', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
       await expect(cronHandler({} as H3Event)).resolves.toEqual(allOk);
-      expect(error).toHaveBeenCalledWith(
-        'Failed to send economics sync summary email',
-        expect.stringContaining('resend down')
-      );
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('(alert failed: resend down'));
       expect(JSON.stringify(error.mock.calls)).not.toContain('secret-1');
       error.mockRestore();
     }
@@ -123,7 +133,18 @@ describe('cron/sync-economics', () => {
     await expect(cronHandler({} as H3Event)).resolves.toEqual(allOk);
     expect(mockResendSend).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledWith(
-      '🚨 No RESEND_API_KEY configured; economics sync summary was not emailed.'
+      expect.stringContaining('Economics sync: all sources updated (no Resend key, alert not sent)')
+    );
+    error.mockRestore();
+  });
+
+  it('logs the summary when Resend answers with an error instead of throwing', async () => {
+    mockResendSend.mockResolvedValue({ data: null, error: { message: 'domain not verified' } });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(cronHandler({} as H3Event)).resolves.toEqual(allOk);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('(alert failed: domain not verified)')
     );
     error.mockRestore();
   });

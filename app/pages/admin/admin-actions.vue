@@ -81,7 +81,7 @@
         class="p-6 bg-white border rounded-xl border-slate-200 shadow-sm space-y-4 md:col-span-2">
         <div class="flex items-center gap-2">
           <Landmark class="w-5 h-5 text-sky-600" />
-          <h2 class="text-xl font-bold text-slate-900">Sync UK Economics (Cron)</h2>
+          <h2 class="text-xl font-bold text-slate-900">Sync UK and US Economics (Cron)</h2>
         </div>
         <p class="text-sm text-slate-600">
           Refreshes CPIH inflation, ONS private rents and Land Registry house prices, as the monthly
@@ -274,7 +274,9 @@ const runSyncTrends = (): Promise<void> =>
 const ECONOMICS_LABELS: Record<EconomicsSourceStatus['source'], string> = {
   cpih: 'CPIH inflation',
   rents: 'Private rents',
-  'house-prices': 'House prices (UK HPI)'
+  'house-prices': 'House prices (UK HPI)',
+  'us-housing': 'US rent and home values (Census ACS)',
+  'us-cpi': 'US inflation (BLS CPI divisions)'
 };
 const economicsStatus = ref<EconomicsSourceStatus[]>([]);
 
@@ -295,7 +297,7 @@ const loadEconomicsStatus = async (): Promise<void> => {
 };
 
 const runSyncEconomics = (): Promise<void> =>
-  executeAction('sync-economics', 'UK Economics Sync', async () => {
+  executeAction('sync-economics', 'Economics Sync', async () => {
     const res = await adminFetch<EconomicsSyncSummary>('/api/admin/sync-economics', {
       method: 'POST'
     });

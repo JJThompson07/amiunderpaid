@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUsStateCode, US_STATES, usStateByCode, usStateByName } from '../usStates';
+import { isUsStateCode, US_STATES, usStateByCode, usStateByFips, usStateByName } from '../usStates';
 
 describe('US states', () => {
   it('lists the 50 states and DC, with unique US- codes', () => {
@@ -16,12 +16,22 @@ describe('US states', () => {
   });
 
   it('looks states up by code and by name', () => {
-    expect(usStateByCode('US-CA')).toEqual({ code: 'US-CA', name: 'California' });
+    expect(usStateByCode('US-CA')).toEqual({ code: 'US-CA', name: 'California', fips: '06' });
     expect(usStateByCode('US-DC')?.name).toBe('District of Columbia');
     expect(usStateByCode('E12000007')).toBeNull();
     expect(usStateByCode(null)).toBeNull();
-    expect(usStateByName('  new york ')).toEqual({ code: 'US-NY', name: 'New York' });
+    expect(usStateByName('  new york ')).toEqual({ code: 'US-NY', name: 'New York', fips: '36' });
     expect(usStateByName(undefined)).toBeNull();
     expect(isUsStateCode(42)).toBe(false);
+  });
+
+  it('gives every state a unique two-digit FIPS code and looks states up by it', () => {
+    expect(new Set(US_STATES.map((s) => s.fips)).size).toBe(51);
+    expect(US_STATES.every((s) => /^\d{2}$/.test(s.fips))).toBe(true);
+    expect(usStateByFips('06')?.code).toBe('US-CA');
+    expect(usStateByFips('11')?.name).toBe('District of Columbia');
+    expect(usStateByFips('56')?.code).toBe('US-WY');
+    expect(usStateByFips('72')).toBeNull();
+    expect(usStateByFips(null)).toBeNull();
   });
 });

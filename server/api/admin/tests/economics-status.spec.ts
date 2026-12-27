@@ -11,6 +11,9 @@ vi.stubGlobal('verifyAdmin', mockVerifyAdmin);
 vi.mock('../../../utils/economicsSync', () => ({
   INDICATORS_COLLECTION: 'uk_economic_indicators'
 }));
+vi.mock('../../../utils/usEconomicsSync', () => ({
+  US_INDICATORS_COLLECTION: 'us_economic_indicators'
+}));
 
 let docs: Record<string, Record<string, unknown>> = {};
 let fail = false;
@@ -58,6 +61,16 @@ describe('admin economics-status endpoint', () => {
         month: '2026-09',
         updatedAt: timestamp('2026-11-20T05:00:30.000Z'),
         lastError: null
+      },
+      'us_economic_indicators/acs-housing': {
+        year: 2025,
+        updatedAt: timestamp('2026-12-20T05:00:00.000Z'),
+        lastError: null
+      },
+      'us_economic_indicators/bls-cpi': {
+        latestMonth: '2026-11',
+        updatedAt: timestamp('2026-12-20T05:00:00.000Z'),
+        lastError: null
       }
     };
 
@@ -82,6 +95,20 @@ describe('admin economics-status endpoint', () => {
         updatedAt: '2026-11-20T05:00:30.000Z',
         lastError: null,
         lastErrorAt: null
+      },
+      {
+        source: 'us-housing',
+        month: '2025',
+        updatedAt: '2026-12-20T05:00:00.000Z',
+        lastError: null,
+        lastErrorAt: null
+      },
+      {
+        source: 'us-cpi',
+        month: '2026-11',
+        updatedAt: '2026-12-20T05:00:00.000Z',
+        lastError: null,
+        lastErrorAt: null
       }
     ]);
   });
@@ -91,7 +118,9 @@ describe('admin economics-status endpoint', () => {
     expect(rows.map((row) => [row.source, row.month, row.updatedAt])).toEqual([
       ['cpih', null, null],
       ['rents', null, null],
-      ['house-prices', null, null]
+      ['house-prices', null, null],
+      ['us-housing', null, null],
+      ['us-cpi', null, null]
     ]);
   });
 
