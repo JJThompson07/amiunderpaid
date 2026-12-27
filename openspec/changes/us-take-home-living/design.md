@@ -105,6 +105,7 @@ Because network access during planning is summary-only and `CENSUS_API_KEY` / `B
     - Pick the nearest published point in `points` by absolute calendar-month distance (`|monthsBetween|`), excluding the other endpoint's month when `previousMonth !== latestMonth`, and breaking ties in favour of the **earlier** month (so `2025-10` resolves to `2025-09` when `latestMonth` is `2026-10`, or `2025-11` if the other endpoint is `2025-09`).
     - Expose `startMonthSubstituted` / `endMonthSubstituted` (or `sinceMonthSubstituted` on `no_rise`) alongside the actual `cpihStartMonth` / `cpihEndMonth` and original salary months so `PricesCard.vue` shows a clear note naming both months.
   - Salaries predating `2017-12` return `{ status: 'too_old', seriesStart: '2017-12' }`.
+- **No US figures stored yet (before the first sync after merge):** `computeUsEconomics` returns `null` when the state has no rent, no home value and no division CPI stored, so public US salary pages render no Living costs section rather than four empty cards, and the cached HTML never holds one. The account pages (behind `usAccountsEnabled`) show their per-card "No figure" states.
 - **State without rent or home value:**
   - On `money-and-place` and `LivingCosts`: `rent: null` / `homeValue: null` renders `"No figure published for this state yet."` without throwing `503`.
   - On `regions-ranking`: a state missing `rent` degrades to unranked at the bottom (`rank: null`, `"No figure"` for `Typical rent`, `–` for `Left after rent` and `Your pay there`) without throwing `503`.

@@ -2,7 +2,7 @@
 
 ### Requirement: Living costs section on UK location result pages
 
-UK salary result pages with a location (`/salary/[title]/uk/[location]`) and US state salary result pages (`/salary/[title]/usa/[state]`, not gated behind consumer account switches) SHALL show a Living costs section with take-home pay, rent burden, house-price / home-value-to-earnings, and inflation-versus-pay-growth cards, each citing its dataset and period, alongside the explicit best-estimate line (`"These are best estimates worked out from these sources' statistics. Your own results may differ."`) beside the sources line on **both UK and US** pages. For US state pages, take-home at typical role pay MUST use `calculateUsTakeHome` (`single`, `0%` 401(k), state income tax + state payroll taxes, noting that signed-out figures assume single with no 401(k) and noting excluded local taxes when applicable), home value MUST include the owner-estimated note with **no lender multiple**, and prices MUST show the state's Census division 12-month CPI-U change alongside the role's BLS year-over-year pay change. The section MUST NOT render on pages without a recognised location (`country === 'USA'` with no state or unrecognised area, or `country === 'UK'` without a location).
+UK salary result pages with a location (`/salary/[title]/uk/[location]`) and US state salary result pages (`/salary/[title]/usa/[state]`, not gated behind consumer account switches) SHALL show a Living costs section with take-home pay, rent burden, house-price / home-value-to-earnings, and inflation-versus-pay-growth cards, each citing its dataset and period, alongside the explicit best-estimate line (`"These are best estimates worked out from these sources' statistics. Your own results may differ."`) beside the sources line on **both UK and US** pages. For US state pages, take-home at typical role pay MUST use `calculateUsTakeHome` (`single`, `0%` 401(k), state income tax + state payroll taxes, noting that signed-out figures assume single with no 401(k) and noting excluded local taxes when applicable), home value MUST include the owner-estimated note with **no lender multiple**, and prices MUST show the state's Census division 12-month CPI-U change alongside the role's BLS year-over-year pay change. The section MUST NOT render on pages without a recognised location (`country === 'USA'` with no state or unrecognised area, or `country === 'UK'` without a location). On a US state page the section MUST NOT render while no US figures are stored for that state (no rent, no home value and no division CPI, as before the first US sync runs): `computeUsEconomics` returns `null` then, so cached pages never hold a section of empty cards.
 
 #### Scenario: UK page with location
 
@@ -13,6 +13,11 @@ UK salary result pages with a location (`/salary/[title]/uk/[location]`) and US 
 
 - **WHEN** a visitor opens `/salary/software-developer/usa/california` (even signed out or with account switches off)
 - **THEN** the Living costs section renders Take-home (`single`, `0%` 401(k) at California typical pay), Rent share (Census Bureau ACS), Home value vs pay (Census Bureau ACS, with no lender line), and Prices (Pacific division BLS CPI-U + BLS pay change), each linked to `/data-sources#<anchor>`, plus the best-estimate notice
+
+#### Scenario: US state page before any US figures are stored
+
+- **WHEN** a visitor opens `/salary/software-developer/usa/california` and `us_state_housing` and `us_cpi_divisions` hold nothing for California (the first US sync hasn't run)
+- **THEN** the engine returns `economics: null` and no Living costs section is rendered, while the rest of the page renders as before
 
 #### Scenario: USA page
 
