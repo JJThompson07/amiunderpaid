@@ -13,11 +13,11 @@
 
 ## 1. US 2026 Take-Home Calculation (`shared/utils/usTakeHomePay.ts`)
 
-- [ ] 1.1 Create `shared/utils/usTakeHomePay.ts` beside (without modifying) `shared/utils/takeHomePay.ts`:
+- [x] 1.1 Create `shared/utils/usTakeHomePay.ts` beside (without modifying) `shared/utils/takeHomePay.ts`:
   - Export `US_FILING_STATUSES` (`'single' | 'head_of_household'`), `UsTaxYear` (`'2026'`), `US_TAX_YEARS`, `CURRENT_US_TAX_YEAR`, `usTaxYearForDate(date)`, and `calculateUsTakeHome(input)`.
   - Implement 2026 IRS Rev. Proc. 2025-32 federal standard deductions (`$16,100` single, `$24,150` head of household) and 7 brackets for both statuses, SSA 2026 Social Security (`6.2%` to `$184,500`), Medicare (`1.45%` uncapped + `0.9%` above `$200,000`), all 50 states + DC income taxes with official source URLs on every rate, mandatory employee SDI/PFML/LTC/SUI payroll taxes with wage/weekly caps, state-specific pre-tax 401(k) handling (`taxes401k` flag where excluded vs included like PA), and `hasLocalIncomeTax` flag (no city/county income tax calculation).
   - Keep `shared/utils/usTakeHomePay.ts` included in Vitest coverage (`vitest.config.ts` must NOT exclude it).
-- [ ] 1.2 Create `shared/utils/tests/usTakeHomePay.spec.ts` unit-testing every single one of the `51` jurisdictions (50 states + DC) at **three salaries** against hand-worked figures, plus federal and FICA edges (standard deductions, bracket boundaries for `single` and `head_of_household`, Social Security `$184,500` cap, Medicare `$200,000` additional threshold, `401(k)` at `0%` and `100%`, PA 401(k) state tax vs conforming states, `usTaxYearForDate`, invalid/negative/NaN/Infinity inputs, unknown state rejection, and every source URL present and HTTPS), verifying `>= 80%` coverage on all 4 metrics.
+- [x] 1.2 Create `shared/utils/tests/usTakeHomePay.spec.ts` unit-testing every single one of the `51` jurisdictions (50 states + DC) at **three salaries** against hand-worked figures, plus federal and FICA edges (standard deductions, bracket boundaries for `single` and `head_of_household`, Social Security `$184,500` cap, Medicare `$200,000` additional threshold, `401(k)` at `0%` and `100%`, PA 401(k) state tax vs conforming states, `usTaxYearForDate`, invalid/negative/NaN/Infinity inputs, unknown state rejection, and every source URL present and HTTPS), verifying `>= 80%` coverage on all 4 metrics.
 
 ## 2. US States FIPS, Census Divisions, Geo-Economics Storage, Sync & Rules
 
