@@ -41,7 +41,13 @@
           :id="inputId"
           v-model="typed"
           inputmode="numeric"
-          :placeholder="currency === 'USD' ? '$' : $t('sections.saved-salary.placeholder')"
+          :placeholder="
+            $t(
+              currency === 'USD'
+                ? 'sections.saved-salary.placeholder-usd'
+                : 'sections.saved-salary.placeholder'
+            )
+          "
           class="w-32 p-2 text-base border rounded-lg border-slate-300"
           data-testid="saved-salary-input"
           :aria-invalid="invalid"

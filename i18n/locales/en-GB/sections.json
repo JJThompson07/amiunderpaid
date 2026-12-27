@@ -155,6 +155,7 @@
     "converted": "[JOSH_WORDING: {paid} is about {home} a year at today's rate, worked out from European Central Bank figures ({rateLine}, {date}).]",
     "try": "[JOSH_WORDING: Try another figure]",
     "placeholder": "£",
+    "placeholder-usd": "$",
     "visit-only": "[JOSH_WORDING: A figure typed here is for this visit only; it doesn't change your profile.]",
     "invalid": "[JOSH_WORDING: Type a yearly salary, like 45000 or 45k.]"
   }
