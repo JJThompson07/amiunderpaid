@@ -1,5 +1,5 @@
-// "How far your pay goes" (openspec money-and-place, Phase 9a): what a signed-in user's pay is
-// worth where they live. Pure, no I/O: the server gathers the stored figures and calls
+// "How far your pay goes" (openspec money-and-place, Phase 9a; US in us-take-home-living, 10b):
+// what a signed-in user's pay is worth where they live. Pure, no I/O: the server gathers the stored figures and calls
 // `computeMoneyAndPlace`; the card and page turn the structured result into words through i18n,
 // so nothing here is user-facing text.
 //
@@ -7,7 +7,10 @@
 // the exact values. Rounding happens only for display, through `displayPct` and `displayPounds`.
 import { calculateTakeHome } from './takeHomePay';
 import type { PensionMethod, StudentLoanPlan, TakeHome, TaxRegion } from './takeHomePay';
+import { calculateUsTakeHome } from './usTakeHomePay';
+import type { UsFilingStatus, UsTakeHome, UsTaxYear } from './usTakeHomePay';
 import type { ConsumerAccountProfile } from './consumerAccount';
+import { isUsStateCode } from './usStates';
 import type { SalaryHistoryEntry } from './salaryHistory';
 import { sortSalaryEntries } from './salaryHistory';
 
@@ -58,7 +61,7 @@ export type MoneyAndPlaceInputs = {
   entries: SalaryHistoryEntry[];
 };
 
-export type TakeHomeSummary = {
+export type UkTakeHomeSummary = {
   monthly: number;
   taxRegion: TaxRegion;
   studentLoan: StudentLoanPlan | null;
@@ -72,6 +75,30 @@ export type TakeHomeSummary = {
   atTypicalMonthly: number | null;
 };
 
+/** The UK take-home summary's older name. */
+export type TakeHomeSummary = UkTakeHomeSummary;
+
+/** US take-home (us-take-home-living): no UK field appears here. */
+export type UsTakeHomeSummary = {
+  monthly: number;
+  taxYear: UsTaxYear;
+  stateCode: string;
+  stateName: string;
+  filingStatus: UsFilingStatus;
+  retirement401kPct: number;
+  /** No filing status and no 401(k) saved: the page says it assumed single and none. */
+  assumedDefaults: boolean;
+  /** The state taxes 401(k) contributions (Pennsylvania). */
+  taxes401k: boolean;
+  /** Cities or counties there levy income tax, which isn't included. */
+  hasLocalIncomeTax: boolean;
+  /** State income tax takes something from their pay (none in Texas, or on very low pay). */
+  hasStateIncomeTax: boolean;
+  /** Ids of the state's employee payroll taxes (`caSdi`), worded by the page. */
+  payrollTaxes: string[];
+  atTypicalMonthly: number | null;
+};
+
 export type RentSummary = {
   average: number;
   month: string;
@@ -81,6 +108,30 @@ export type RentSummary = {
   leftAfterRent: number;
   atTypicalShare: number | null;
 };
+
+/** US rent: the Census figure is yearly, so it carries a year rather than a month. */
+export type UsRentSummary = {
+  average: number;
+  year: number;
+  share: number;
+  withinGuide: boolean;
+  leftAfterRent: number;
+  atTypicalShare: number | null;
+};
+
+/**
+ * US home value ÷ salary. Owners' own estimate of their home's worth, so there is no lender
+ * multiple and no guide.
+ */
+export type UsHomeValueSummary = {
+  average: number;
+  year: number;
+  ratio: number;
+  atTypicalRatio: number | null;
+};
+
+/** Which prices "Your pay vs prices" uses in the US: the state's Census division. */
+export type CpiScope = { divisionId: string; divisionName: string; states: string[] };
 
 export type HousePriceSummary = {
   average: number;
@@ -109,6 +160,12 @@ export type PayVsPrices =
       cpihEndMonth: string;
       /** The latest salary's month isn't published yet, so prices run to the latest CPIH month. */
       endMonthLag: boolean;
+      /**
+       * A salary month inside the series has no published index (US division CPI for October
+       * 2025), so the nearest published month is used; `cpihStartMonth`/`cpihEndMonth` say which.
+       */
+      startMonthSubstituted: boolean;
+      endMonthSubstituted: boolean;
       nominalChangePct: number;
       cpihChangePct: number;
       realChangePct: number;
@@ -121,6 +178,9 @@ export type PayVsPrices =
       status: 'no_rise';
       amount: number;
       sinceMonth: string;
+      /** The index month used for `sinceMonth`: another one when that month wasn't published. */
+      cpihStartMonth: string;
+      sinceMonthSubstituted: boolean;
       cpihEndMonth: string;
       cpihChangePct: number;
       /** How much less the pay buys, as a (negative) %. */
@@ -140,29 +200,53 @@ export type MoneyAndPlaceSummary = {
   trailing:
     | { kind: 'inflation'; verdict: InflationVerdict }
     | { kind: 'no_rise'; sinceMonth: string; cpihChangePct: number }
-    | { kind: 'house'; ratio: number; withinGuide: boolean }
+    /** `withinGuide` is null in the US, where there is no lender guide to measure against. */
+    | { kind: 'house'; ratio: number; withinGuide: boolean | null }
     | null;
   tone: SummaryTone;
 };
 
-export type MoneyAndPlaceReady = {
+export type UkMoneyAndPlaceReady = {
   status: 'ready';
+  country: 'uk';
+  currency: 'GBP';
   place: PlaceContext;
   salary: number;
   typicalPay: { annualPay: number; national: boolean } | null;
-  takeHome: TakeHomeSummary;
+  takeHome: UkTakeHomeSummary;
   rent: RentSummary | null;
   housePrice: HousePriceSummary | null;
   payVsPrices: PayVsPrices;
   summary: MoneyAndPlaceSummary;
 };
 
+/** Living in the US (us-take-home-living): dollars, and none of the UK-only fields. */
+export type UsMoneyAndPlaceReady = {
+  status: 'ready';
+  country: 'usa';
+  currency: 'USD';
+  place: PlaceContext;
+  salary: number;
+  typicalPay: { annualPay: number; national: boolean } | null;
+  takeHome: UsTakeHomeSummary;
+  rent: UsRentSummary | null;
+  homeValue: UsHomeValueSummary | null;
+  payVsPrices: PayVsPrices;
+  /** Null when no division CPI is stored yet. */
+  cpiScope: CpiScope | null;
+  summary: MoneyAndPlaceSummary;
+};
+
+export type MoneyAndPlaceReady = UkMoneyAndPlaceReady | UsMoneyAndPlaceReady;
+/** The design's name for the union. */
+export type CountryMoneyAndPlaceReady = MoneyAndPlaceReady;
+
 /** What `GET /api/account/money-and-place` returns. */
 export type MoneyAndPlaceResponse =
   | MoneyAndPlaceReady
   | { status: 'missing_place' }
   | { status: 'missing_salary' }
-  /** Living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile). */
+  /** Living in the US while US accounts are off (openspec us-accounts-profile). */
   | { status: 'coming_soon'; place: PlaceContext };
 
 /** A number rounded for display only, to `decimals` places (a house price ratio: 6.7). Never -0. */
@@ -202,7 +286,13 @@ const validEntry = (entry: SalaryHistoryEntry): boolean =>
   YEAR_MONTH.test(entry.date.slice(0, 7));
 
 /** The work region, and where living costs come from. Null with no work region. */
-export const placeContextOf = (profile: MoneyAndPlaceProfile): PlaceContext | null => {
+/** The fields a place comes from, shared by the UK and US profiles. */
+export type PlaceFields = Pick<
+  ConsumerAccountProfile,
+  'location' | 'locationGss' | 'homeLocation' | 'homeLocationGss' | 'liveWhereYouWork'
+>;
+
+export const placeContextOf = (profile: PlaceFields): PlaceContext | null => {
   if (!profile.location || !profile.locationGss) {
     return null;
   }
@@ -231,6 +321,44 @@ const changePct = (ratio: number): number => (ratio - 1) * 100;
 const verdictOf = (realChangePct: number): InflationVerdict =>
   realChangePct > EPSILON ? 'beat' : realChangePct < -EPSILON ? 'behind' : 'in_line';
 
+const monthNumber = (month: string): number =>
+  Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7));
+
+type ResolvedPoint = { month: string; index: number; substituted: boolean };
+
+/**
+ * The index for `month`. A month missing strictly inside the series (US division CPI has no
+ * October 2025: the federal funding lapse) uses the nearest published month either side, the
+ * earlier on a tie, and never `exclude` (the other end of the comparison). Null otherwise.
+ */
+const resolvePoint = (
+  month: string,
+  points: CpihPointLike[],
+  months: Map<string, number>,
+  bounds: { start: string; end: string },
+  exclude?: string
+): ResolvedPoint | null => {
+  const index = months.get(month);
+  if (index !== undefined) {
+    return { month, index, substituted: false };
+  }
+  if (month <= bounds.start || month >= bounds.end) {
+    return null;
+  }
+  const distance = (point: CpihPointLike): number =>
+    Math.abs(monthNumber(point.month) - monthNumber(month));
+  const nearest = points
+    .filter((point) => point.month !== exclude)
+    .reduce<CpihPointLike | null>((best, point) => {
+      if (!best) {
+        return point;
+      }
+      const closer = distance(point) - distance(best);
+      return closer < 0 || (closer === 0 && point.month < best.month) ? point : best;
+    }, null);
+  return nearest ? { month: nearest.month, index: nearest.index, substituted: true } : null;
+};
+
 /**
  * Whether the last change in pay beat inflation (CPIH), from the two newest salary entries.
  * When those share an amount, it says how long since the salary last changed and how far prices
@@ -251,9 +379,11 @@ export const computePayVsPrices = (
     (first, point) => (first === null || point.month < first ? point.month : first),
     null
   );
+  const seriesEnd = points.reduce((last, point) => (point.month > last ? point.month : last), '');
   const latest = sorted[0]!;
   const previous = sorted[1]!;
   const cpihLatest = validPoint(latestPoint) ? latestPoint : null;
+  const bounds = { start: seriesStart ?? '', end: cpihLatest?.month ?? seriesEnd };
 
   if (latest.amount === previous.amount) {
     let since = previous;
@@ -270,16 +400,18 @@ export const computePayVsPrices = (
     if (!cpihLatest || sinceMonth >= cpihLatest.month) {
       return { status: 'not_published_yet' };
     }
-    const start = months.get(sinceMonth);
+    const start = resolvePoint(sinceMonth, points, months, bounds, cpihLatest.month);
     if (!start) {
       return { status: 'unavailable' };
     }
-    const prices = cpihLatest.index / start;
+    const prices = cpihLatest.index / start.index;
     const realChangePct = changePct(1 / prices);
     return {
       status: 'no_rise',
       amount: latest.amount,
       sinceMonth,
+      cpihStartMonth: start.month,
+      sinceMonthSubstituted: start.substituted,
       cpihEndMonth: cpihLatest.month,
       cpihChangePct: changePct(prices),
       realChangePct,
@@ -295,12 +427,11 @@ export const computePayVsPrices = (
   if (seriesStart === null || previousMonth < seriesStart) {
     return { status: 'too_old', seriesStart };
   }
-  const start = months.get(previousMonth);
+  const start = resolvePoint(previousMonth, points, months, bounds, latestMonth);
   if (!start) {
     return { status: 'unavailable' };
   }
-  let end = months.get(latestMonth);
-  let endMonth = latestMonth;
+  let end = resolvePoint(latestMonth, points, months, bounds, start.month);
   let endMonthLag = false;
   if (!end) {
     if (!cpihLatest || latestMonth < cpihLatest.month) {
@@ -309,20 +440,21 @@ export const computePayVsPrices = (
     if (previousMonth >= cpihLatest.month) {
       return { status: 'not_published_yet' };
     }
-    end = cpihLatest.index;
-    endMonth = cpihLatest.month;
+    end = { month: cpihLatest.month, index: cpihLatest.index, substituted: false };
     endMonthLag = true;
   }
-  const prices = end / start;
+  const prices = end.index / start.index;
   const pay = latest.amount / previous.amount;
   const realChangePct = changePct(pay / prices);
   return {
     status: 'ready',
     previous: { amount: previous.amount, month: previousMonth },
     latest: { amount: latest.amount, month: latestMonth },
-    cpihStartMonth: previousMonth,
-    cpihEndMonth: endMonth,
+    cpihStartMonth: start.month,
+    cpihEndMonth: end.month,
     endMonthLag,
+    startMonthSubstituted: start.substituted,
+    endMonthSubstituted: end.substituted,
     nominalChangePct: changePct(pay),
     cpihChangePct: changePct(prices),
     realChangePct,
@@ -343,8 +475,9 @@ export const buildMoneyAndPlaceSummary = ({
   salary: number;
   typicalPay: { annualPay: number; national: boolean } | null;
   workRegion: string;
-  rent: RentSummary | null;
-  housePrice: HousePriceSummary | null;
+  rent: { share: number; withinGuide: boolean } | null;
+  /** The UK house price, or the US home value with `withinGuide: null` (no lender guide). */
+  housePrice: { ratio: number; withinGuide: boolean | null } | null;
   payVsPrices: PayVsPrices;
 }): MoneyAndPlaceSummary => {
   const pay = typicalPay
@@ -461,6 +594,8 @@ export const computeMoneyAndPlace = (inputs: MoneyAndPlaceInputs): MoneyAndPlace
   const payVsPrices = computePayVsPrices(entries, cpih.series, cpih.latest);
   return {
     status: 'ready',
+    country: 'uk',
+    currency: 'GBP',
     place,
     salary,
     typicalPay,
@@ -474,6 +609,125 @@ export const computeMoneyAndPlace = (inputs: MoneyAndPlaceInputs): MoneyAndPlace
       workRegion: place.work.name,
       rent,
       housePrice,
+      payVsPrices
+    })
+  };
+};
+
+// ---------- Living in the US (openspec us-take-home-living) ----------
+
+export type UsMoneyAndPlaceProfile = Pick<
+  ConsumerAccountProfile,
+  | 'salary'
+  | 'location'
+  | 'locationGss'
+  | 'homeLocation'
+  | 'homeLocationGss'
+  | 'liveWhereYouWork'
+  | 'filingStatus'
+  | 'retirement401kPct'
+>;
+
+export type UsMoneyAndPlaceInputs = {
+  profile: UsMoneyAndPlaceProfile;
+  /** BLS typical pay where they work, in dollars; null when they work in the UK. */
+  typicalPay: { annualPay: number; national: boolean } | null;
+  /** Census median gross rent where they live, a month. */
+  rent: { average: number; year: number } | null;
+  /** Census median home value where they live. */
+  homeValue: { average: number; year: number } | null;
+  /** The living state's division CPI. */
+  cpi: { series: CpihPointLike[]; latest: CpihPointLike | null };
+  cpiScope: CpiScope | null;
+  /** Salary history in dollars. */
+  entries: SalaryHistoryEntry[];
+};
+
+/**
+ * Everything "How far your pay goes" shows for someone living in the US, in dollars: take-home
+ * under the living state's taxes with their filing status and 401(k), Census rent against the
+ * 30% guide, home value ÷ salary with no lender line, and pay against division CPI.
+ */
+export const computeUsMoneyAndPlace = (inputs: UsMoneyAndPlaceInputs): MoneyAndPlaceResponse => {
+  const { profile, cpi, entries } = inputs;
+  const typicalPay =
+    inputs.typicalPay && isPositive(inputs.typicalPay.annualPay) ? inputs.typicalPay : null;
+  const rentIn = inputs.rent && isPositive(inputs.rent.average) ? inputs.rent : null;
+  const homeIn = inputs.homeValue && isPositive(inputs.homeValue.average) ? inputs.homeValue : null;
+  const salary = profile.salary;
+  if (!isPositive(salary)) {
+    return { status: 'missing_salary' };
+  }
+  const place = placeContextOf(profile);
+  if (!place || !isUsStateCode(place.living.gss)) {
+    return { status: 'missing_place' };
+  }
+
+  const filingStatus = profile.filingStatus ?? 'single';
+  const retirement401kPct = profile.retirement401kPct ?? 0;
+  const takeHomeAt = (gross: number): UsTakeHome =>
+    calculateUsTakeHome({ gross, state: place.living.gss, filingStatus, retirement401kPct });
+  const own = takeHomeAt(salary);
+  const monthly = own.netMonthly;
+  const atTypicalMonthly = typicalPay ? takeHomeAt(typicalPay.annualPay).netMonthly : null;
+  const takeHome: UsTakeHomeSummary = {
+    monthly,
+    taxYear: own.taxYear,
+    stateCode: own.stateCode,
+    stateName: own.stateName,
+    filingStatus,
+    retirement401kPct,
+    assumedDefaults: profile.filingStatus === null && retirement401kPct === 0,
+    taxes401k: own.taxes401k,
+    hasLocalIncomeTax: own.hasLocalIncomeTax,
+    hasStateIncomeTax: own.stateIncomeTax > 0,
+    payrollTaxes: own.payrollTaxes.map((tax) => tax.id),
+    atTypicalMonthly
+  };
+
+  const rent: UsRentSummary | null =
+    rentIn && monthly > 0
+      ? {
+          average: rentIn.average,
+          year: rentIn.year,
+          share: rentIn.average / monthly,
+          withinGuide: rentIn.average / monthly <= RENT_GUIDE_SHARE,
+          leftAfterRent: monthly - rentIn.average,
+          atTypicalShare:
+            atTypicalMonthly !== null && atTypicalMonthly > 0
+              ? rentIn.average / atTypicalMonthly
+              : null
+        }
+      : null;
+
+  const homeValue: UsHomeValueSummary | null = homeIn
+    ? {
+        average: homeIn.average,
+        year: homeIn.year,
+        ratio: homeIn.average / salary,
+        atTypicalRatio: typicalPay ? homeIn.average / typicalPay.annualPay : null
+      }
+    : null;
+
+  const payVsPrices = computePayVsPrices(entries, cpi.series, cpi.latest);
+  return {
+    status: 'ready',
+    country: 'usa',
+    currency: 'USD',
+    place,
+    salary,
+    typicalPay,
+    takeHome,
+    rent,
+    homeValue,
+    payVsPrices,
+    cpiScope: inputs.cpiScope,
+    summary: buildMoneyAndPlaceSummary({
+      salary,
+      typicalPay,
+      workRegion: place.work.name,
+      rent,
+      housePrice: homeValue ? { ratio: homeValue.ratio, withinGuide: null } : null,
       payVsPrices
     })
   };

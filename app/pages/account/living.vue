@@ -11,7 +11,7 @@
       <h1 class="text-3xl font-black tracking-tight text-slate-900">
         {{ $t('account.living.title') }}
       </h1>
-      <p v-if="ready" class="mt-1 text-sm text-slate-600" data-testid="living-subtitle">
+      <p v-if="shown" class="mt-1 text-sm text-slate-600" data-testid="living-subtitle">
         {{ subtitle }} ·
         <NuxtLink
           to="/account/settings#profile"
@@ -33,7 +33,7 @@
       </button>
     </div>
     <AmILoader v-else-if="!data" />
-    <!-- living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile) -->
+    <!-- living in the US while US accounts are off (openspec us-accounts-profile) -->
     <div
       v-else-if="data.status === 'coming_soon'"
       class="p-6 bg-white shadow-sm rounded-3xl"
@@ -68,10 +68,21 @@
       </NuxtLink>
     </div>
 
-    <template v-else-if="ready">
-      <AccountMoneySummaryBanner :summary="ready.summary" />
+    <template v-else-if="shown">
+      <AccountMoneySummaryBanner :summary="shown.summary" :country="shown.country" />
 
-      <div class="grid gap-4 min-[900px]:grid-cols-2">
+      <!-- living in the US (openspec us-take-home-living) -->
+      <AccountMoneyUsCards
+        v-if="usReady"
+        :ready="usReady"
+        :latest-month="latestMonth"
+        :editing="editing"
+        :editable="Boolean(profile)"
+        @edit="editing = true"
+        @saved="editing = false"
+        @cancel="editing = false" />
+
+      <div v-else-if="ready" class="grid gap-4 min-[900px]:grid-cols-2">
         <!-- take-home -->
         <article class="min-w-0 p-5 bg-white shadow-sm rounded-3xl" data-testid="living-take-home">
           <h2 class="flex items-center gap-2 font-black text-slate-900">
@@ -254,13 +265,25 @@
             <CompassIcon class="w-4 h-4" />
             {{ $t('account.living.regions') }}
           </NuxtLink>
-          <p class="min-w-0 text-sm text-slate-500">{{ $t('account.living.regions-hint') }}</p>
+          <p class="min-w-0 text-sm text-slate-500">
+            {{ $t(usReady ? 'account.living.us.regions-hint' : 'account.living.regions-hint') }}
+          </p>
         </div>
       </section>
 
-      <p class="text-xs text-slate-400" data-testid="living-sources">
-        {{ $t('account.living.sources') }}
-      </p>
+      <div>
+        <p class="text-xs text-slate-400" data-testid="living-sources">
+          {{
+            usReady
+              ? $t('account.living.us.sources', { state: usReady.takeHome.stateName })
+              : $t('account.living.sources')
+          }}
+        </p>
+        <!-- every figure here is worked out from statistics (Josh, 27 Dec 2026), UK and US -->
+        <p class="mt-1 text-xs font-bold text-slate-600" data-testid="living-best-estimate">
+          {{ $t('account.living.best-estimate') }}
+        </p>
+      </div>
     </template>
   </AccountPageShell>
 </template>
@@ -298,9 +321,10 @@ const { loadProfile, profile } = useConsumerAccount();
 const failed = ref(false);
 const editing = ref(false);
 // the saved job title in the work region; none without both
-// UK jobs only until 10d (openspec us-accounts-profile)
+// UK jobs only until 10d: working or living in the US shows none (openspec us-accounts-profile,
+// us-take-home-living)
 const jobsRoute = computed(() =>
-  profile.value?.country === 'uk' ? buildConsumerJobsRoute(profile.value) : null
+  profile.value?.country === 'uk' && ready.value ? buildConsumerJobsRoute(profile.value) : null
 );
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 
@@ -337,16 +361,19 @@ watch(data, (value, previous) => {
   }
 });
 
-const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
+// what's shown, and its UK or US reading (openspec us-take-home-living)
+const shown = computed(() => (data.value?.status === 'ready' ? data.value : null));
+const ready = computed(() => (shown.value?.country === 'uk' ? shown.value : null));
+const usReady = computed(() => (shown.value?.country === 'usa' ? shown.value : null));
 const latestMonth = computed(() => entries.value[0]?.date.slice(0, 7) ?? null);
 
 const subtitle = computed(() => {
-  const value = ready.value;
+  const value = shown.value;
   if (!value) {
     return '';
   }
-  // the confirmed gross where they live: pounds, as only UK homes get these figures until 10b
-  const salary = formatCurrency(value.salary, 'GBP');
+  // the confirmed gross where they live, in its currency
+  const salary = formatCurrency(value.salary, value.currency);
   const { work, living } = value.place;
   return value.place.placeMode === 'both'
     ? t('account.living.subtitle.both', { salary, work: work.name, home: living.name })

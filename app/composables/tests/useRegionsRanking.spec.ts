@@ -42,7 +42,7 @@ vi.stubGlobal('computed', <T>(get: () => T) => ({
 const { useRegionsRanking } = await import('../useRegionsRanking');
 
 // the shape only matters to the card; the composable passes it through
-const READY = { status: 'missing_job_group' } as RegionsRankingResponse;
+const READY = { status: 'missing_job_group', country: 'uk' } as RegionsRankingResponse;
 const OTHER = { status: 'missing_salary' } as RegionsRankingResponse;
 
 beforeEach(() => {

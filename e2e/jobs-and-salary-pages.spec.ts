@@ -8,6 +8,7 @@ import {
 } from '../shared/utils/jobComparison';
 import { placeContextOf } from '../shared/utils/moneyAndPlace';
 import { mockAll, PROFILE, signInTo } from './support/consumerCv';
+import { switchUsAccountsOff } from './support/usAccounts';
 
 // Job adverts and salary pages compared with the signed-in user (openspec jobs-and-salary-pages,
 // task 7.1; living.html screens 4 and 5). Every endpoint is mocked: /api/account/** and Firebase
@@ -266,6 +267,7 @@ const benchmark = (): unknown => ({
   },
   basis: 'regional',
   economics: {
+    country: 'UK',
     regionGss: 'E12000002',
     regionName: 'North West',
     taxRegion: 'rUK',
@@ -510,14 +512,31 @@ for (const viewport of [
   });
 }
 
-test('a US salary page is unchanged signed in', async ({ page }) => {
+// openspec us-take-home-living: a US page uses the saved salary too while US accounts are on,
+// converted at today's rate for someone paid in pounds
+test('a US salary page uses the saved salary in dollars signed in', async ({ page }) => {
   const mocks = await mockPages(page);
   await signInTo(page, '/account');
   await navigateClientSide(page, '/salary/finance-analyst/usa?compare=70000');
   await expect(page.locator('h1').first()).toContainText('Finance Analyst');
+  await expect(page.getByTestId('saved-salary-heading')).toContainText(
+    'Using your saved salary: $120,650'
+  );
+  await expect(page.getByTestId('saved-salary-converted')).toContainText('European Central Bank');
+  // the saved figure never goes in the URL (a ?compare they arrived with is left as it was)
+  expect(page.url()).not.toContain('120650');
+  expect(mocks.bodies).toHaveLength(0);
+});
+
+test('a US salary page is unchanged signed in with US accounts off', async ({ page }) => {
+  await mockPages(page);
+  await switchUsAccountsOff(page);
+  await signInTo(page, '/account');
+  await navigateClientSide(page, '/salary/finance-analyst/usa?compare=70000');
+  await expect(page.locator('h1').first()).toContainText('Finance Analyst');
+  await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('saved-salary')).toHaveCount(0);
   await expect(page).toHaveURL(/compare=70000/);
-  expect(mocks.bodies).toHaveLength(0);
 });
 
 test('"Jobs for you" goes to the saved job where they work', async ({ page }) => {

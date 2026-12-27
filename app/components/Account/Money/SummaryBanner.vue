@@ -16,7 +16,9 @@ import { summaryText } from '~/helpers/moneyAndPlaceView';
 
 const props = defineProps({
   summary: { type: Object as PropType<MoneyAndPlaceSummary>, required: true },
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  /** A US reading says "across the US" and has no lender guide (openspec us-take-home-living). */
+  country: { type: String as PropType<'uk' | 'usa'>, default: 'uk' }
 });
 
 const TONES: Record<SummaryTone, string> = {
@@ -26,5 +28,5 @@ const TONES: Record<SummaryTone, string> = {
 };
 
 const { t, locale } = useI18n();
-const text = computed(() => summaryText(props.summary, t, locale.value));
+const text = computed(() => summaryText(props.summary, t, locale.value, props.country));
 </script>

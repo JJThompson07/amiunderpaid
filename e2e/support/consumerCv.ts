@@ -13,11 +13,21 @@ import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
 import { UK_REGIONS } from '../../shared/utils/gbRegions';
 import {
   computeMoneyAndPlace,
+  computeUsMoneyAndPlace,
   type MoneyAndPlaceInputs,
-  placeContextOf
+  placeContextOf,
+  type UsMoneyAndPlaceInputs
 } from '../../shared/utils/moneyAndPlace';
-import { computeRegionsRanking, type RegionFigures } from '../../shared/utils/regionsRanking';
+import {
+  computeRegionsRanking,
+  computeUsRegionsRanking,
+  type RegionFigures,
+  type StateFigures
+} from '../../shared/utils/regionsRanking';
 import type { PensionMethod, StudentLoanPlan } from '../../shared/utils/takeHomePay';
+import { divisionForState } from '../../shared/utils/usDivisions';
+import { US_STATES } from '../../shared/utils/usStates';
+import type { UsFilingStatus } from '../../shared/utils/usTakeHomePay';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
 import {
   computeCreditGauge,
@@ -99,6 +109,9 @@ export const PROFILE = {
   studentLoan: null as StudentLoanPlan | null,
   pensionPct: null as number | null,
   pensionMethod: null as PensionMethod | null,
+  // US take-home settings (openspec us-take-home-living): unset until chosen
+  filingStatus: null as UsFilingStatus | null,
+  retirement401kPct: null as number | null,
   payDataConsent: false,
   payDataConsentAt: null as string | null,
   freeCvReadUsedAt: null as string | null,
@@ -397,6 +410,17 @@ type CvMocks = {
   regionsRanking?: (route: Route) => Promise<void>;
   /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
   regionFigures?: RegionFigures[];
+  /** Living in the US: the figures behind "How far your pay goes" (US_MONEY_FIGURES when not set). */
+  usMoneyFigures?: Omit<UsMoneyAndPlaceInputs, 'profile' | 'entries'>;
+  /** Living in the US: each state's figures behind the ranking (US_STATE_FIGURES when not set). */
+  stateFigures?: StateFigures[];
+  /**
+   * The server's US accounts switch off (openspec us-take-home-living): someone living in the US
+   * gets "coming soon" and an unsupported ranking, as the real server answers then.
+   */
+  usAccountsOff?: boolean;
+  /** `GET /api/account/exchange-rate`; null answers 503 (no rate today). */
+  exchangeRate?: { usdPerGbp: number; date: string } | null;
 };
 
 // one month of CPIH a step from Jan 2024 to Nov 2026, rising 0.25 a month
@@ -433,6 +457,38 @@ export const REGION_FIGURES: RegionFigures[] = [
 ];
 /** Northern Ireland isn't ranked, but someone living there keeps their own figure. */
 export const NORTHERN_IRELAND_RENT = 874;
+
+// one month of Pacific division CPI-U a step from Jan 2024 to Nov 2026, rising 0.25% a month, with
+// October 2025 missing as BLS never published it (the 2025 shutdown)
+const usCpiSeries = Array.from({ length: 35 }, (_, index) => ({
+  month: `${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
+  index: 340 * 1.0025 ** index
+})).filter(({ month }) => month !== '2025-10');
+const PACIFIC = divisionForState('US-CA')!;
+
+/**
+ * The official figures behind "How far your pay goes" for someone living in California (openspec
+ * us-take-home-living, us-living.html): BLS pay, Census rent and home value, Pacific CPI.
+ */
+export const US_MONEY_FIGURES: Omit<UsMoneyAndPlaceInputs, 'profile' | 'entries'> = {
+  typicalPay: { annualPay: 151000, national: false },
+  rent: { average: 2160, year: 2024 },
+  homeValue: { average: 795000, year: 2024 },
+  cpi: { series: usCpiSeries, latest: usCpiSeries[usCpiSeries.length - 1]! },
+  cpiScope: { divisionId: PACIFIC.id, divisionName: PACIFIC.name, states: [...PACIFIC.states] }
+};
+
+/**
+ * Each state's typical pay for the saved job and its rent, behind the US ranking: every state and
+ * DC has figures but Wyoming, which BLS publishes none for, so it sits at the bottom.
+ */
+export const US_STATE_FIGURES: StateFigures[] = US_STATES.map((state, index) => ({
+  code: state.code,
+  typicalPay: state.code === 'US-WY' ? null : 98000 + ((index * 3517) % 60000),
+  rent: 1000 + ((index * 211) % 1300)
+})).map((figures) =>
+  figures.code === 'US-CA' ? { ...figures, typicalPay: 151000, rent: 2160 } : figures
+);
 
 type PayComparisonMock = {
   salary: number;
@@ -517,7 +573,11 @@ export const mockAll = async (
     reports = {},
     moneyAndPlace,
     regionsRanking,
-    regionFigures = REGION_FIGURES
+    regionFigures = REGION_FIGURES,
+    usMoneyFigures = US_MONEY_FIGURES,
+    stateFigures = US_STATE_FIGURES,
+    usAccountsOff = false,
+    exchangeRate = { usdPerGbp: 1.27, date: '2026-12-24' }
   }: CvMocks = {}
 ): Promise<Mocked> => {
   const calls = Object.assign([] as Calls, {
@@ -542,7 +602,9 @@ export const mockAll = async (
       liveWhereYouWork: profile.liveWhereYouWork ?? false,
       studentLoan: profile.studentLoan ?? null,
       pensionPct: profile.pensionPct ?? null,
-      pensionMethod: profile.pensionMethod ?? null
+      pensionMethod: profile.pensionMethod ?? null,
+      filingStatus: profile.filingStatus ?? null,
+      retirement401kPct: profile.retirement401kPct ?? null
     },
     reports: undefined as unknown as ReportsState
   });
@@ -945,6 +1007,20 @@ export const mockAll = async (
       if (moneyAndPlace) {
         return moneyAndPlace(route);
       }
+      // living in the US (openspec us-take-home-living): the US calculation, or "coming soon"
+      // while the server's switch is off
+      const place = placeContextOf(currentProfile());
+      if (place?.living.gss.startsWith('US-')) {
+        return route.fulfill({
+          json: usAccountsOff
+            ? { status: 'coming_soon', place }
+            : computeUsMoneyAndPlace({
+                ...usMoneyFigures,
+                profile: currentProfile(),
+                entries: calls.salary.entries
+              })
+        });
+      }
       return route.fulfill({
         json: computeMoneyAndPlace({
           ...MONEY_FIGURES,
@@ -960,6 +1036,13 @@ export const mockAll = async (
       }
       const profile = currentProfile();
       const living = placeContextOf(profile)?.living.gss;
+      if (living?.startsWith('US-')) {
+        return route.fulfill({
+          json: usAccountsOff
+            ? { status: 'unsupported_country' }
+            : computeUsRegionsRanking({ profile, states: stateFigures })
+        });
+      }
       return route.fulfill({
         json: computeRegionsRanking({
           country: profile.country,
@@ -971,6 +1054,12 @@ export const mockAll = async (
               : (regionFigures.find((region) => region.gss === living)?.rent ?? null)
         })
       });
+    }
+    // today's rate, worked out from the ECB's euro rates (openspec exchange-rates)
+    if (path === '/api/account/exchange-rate') {
+      return exchangeRate
+        ? route.fulfill({ json: { source: 'ECB', ...exchangeRate } })
+        : fail(route, 503, 'rate-unavailable');
     }
     // salary history and the nudge (openspec dashboard-history), with the server's own rules
     if (path === '/api/account/salary-history') {
@@ -1063,6 +1152,8 @@ export const mockAll = async (
       studentLoan?: StudentLoanPlan | 'none' | null;
       pensionPct?: number | '' | null;
       pensionMethod?: PensionMethod | null;
+      filingStatus?: UsFilingStatus;
+      retirement401kPct?: number | null;
       salary?: number;
     };
     // places and take-home settings (openspec money-and-place), as the server resolves them
@@ -1072,7 +1163,9 @@ export const mockAll = async (
       'liveWhereYouWork',
       'studentLoan',
       'pensionPct',
-      'pensionMethod'
+      'pensionMethod',
+      'filingStatus',
+      'retirement401kPct'
     ];
     if (
       method === 'PATCH' &&
@@ -1123,6 +1216,12 @@ export const mockAll = async (
       if (patch.pensionMethod !== undefined) {
         account.pensionMethod = patch.pensionMethod;
       }
+      if (patch.filingStatus !== undefined) {
+        account.filingStatus = patch.filingStatus;
+      }
+      if (patch.retirement401kPct !== undefined) {
+        account.retirement401kPct = patch.retirement401kPct;
+      }
       return route.fulfill({ json: { profile: currentProfile() } });
     }
     if (
@@ -1151,8 +1250,9 @@ export const mockAll = async (
   return calls;
 };
 
-export const signInTo = async (page: Page, path: string): Promise<void> => {
-  await page.goto(`/account/login?redirect=${encodeURIComponent(path)}`);
+/** Signs in on the UK site, or the US one when `origin` is given (e.g. http://ami-us.localhost:3000). */
+export const signInTo = async (page: Page, path: string, origin = ''): Promise<void> => {
+  await page.goto(`${origin}/account/login?redirect=${encodeURIComponent(path)}`);
   const decline = page.getByRole('button', { name: 'Decline' });
   if (await decline.isVisible().catch(() => false)) {
     await decline.click();

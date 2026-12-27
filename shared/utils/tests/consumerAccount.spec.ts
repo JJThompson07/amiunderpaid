@@ -19,7 +19,10 @@ import {
   normalizePdfName,
   normalizePensionMethod,
   normalizePensionPct,
+  normalizePercentage,
+  normalizeRetirement401kPct,
   normalizeStudentLoan,
+  normalizeUsFilingStatus,
   placeCountryOf,
   resolvePlaceByCode,
   safeAccountRedirect,
@@ -219,6 +222,8 @@ describe('isConsumerProfileComplete', () => {
     studentLoan: null,
     pensionPct: null,
     pensionMethod: null,
+    filingStatus: null,
+    retirement401kPct: null,
     payDataConsent: false,
     payDataConsentAt: null,
     freeCvReadUsedAt: null,
@@ -287,6 +292,31 @@ describe('normalizePensionPct', () => {
     expect(normalizePensionPct(Number.POSITIVE_INFINITY)).toBeUndefined();
     expect(normalizePensionPct('5abc')).toBeUndefined();
     expect(normalizePensionPct('5')).toBeUndefined();
+  });
+});
+
+describe('normalizePercentage (openspec us-take-home-living)', () => {
+  it('is the one check behind both the pension and the 401(k)', () => {
+    expect(normalizePensionPct).toBe(normalizePercentage);
+    expect(normalizeRetirement401kPct).toBe(normalizePercentage);
+    expect(normalizeRetirement401kPct(6.5)).toBe(6.5);
+    expect(normalizeRetirement401kPct('')).toBeNull();
+    expect(normalizeRetirement401kPct(101)).toBeUndefined();
+  });
+});
+
+describe('normalizeUsFilingStatus', () => {
+  it('keeps single and head of household, and reads null or default as unset', () => {
+    expect(normalizeUsFilingStatus('single')).toBe('single');
+    expect(normalizeUsFilingStatus('head_of_household')).toBe('head_of_household');
+    expect(normalizeUsFilingStatus('default')).toBeNull();
+    expect(normalizeUsFilingStatus(null)).toBeNull();
+  });
+
+  it('is undefined for anything else', () => {
+    expect(normalizeUsFilingStatus('married_filing_jointly')).toBeUndefined();
+    expect(normalizeUsFilingStatus(undefined)).toBeUndefined();
+    expect(normalizeUsFilingStatus(1)).toBeUndefined();
   });
 });
 

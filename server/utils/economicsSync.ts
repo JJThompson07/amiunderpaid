@@ -1,10 +1,12 @@
 // Monthly refresh of UK inflation (CPIH) and private rents (PIPR) from the ONS (openspec
 // uk-geo-economics-ingestion, design D4), and house prices from HM Land Registry's UK HPI
-// (openspec amiunderpaid-seo-funnel, design D1). Each source validates its parsed data before writing
+// (openspec amiunderpaid-seo-funnel, design D1). The US sources are in `usEconomicsSync.ts` and
+// run alongside (openspec us-take-home-living). Each source validates its parsed data before writing
 // anything, so a changed ONS format fails closed: the last good data stays, and the source's
 // metadata doc records a redacted lastError.
 import * as XLSX from 'xlsx';
 import { redactCredentials } from '~~/shared/utils/sanitize';
+import { syncUsCpi, syncUsHousing } from './usEconomicsSync';
 import { useAdminFirestore } from './firebase';
 
 export const CPIH_URL =
@@ -31,7 +33,10 @@ const BATCH_SIZE = 500;
 
 export type CpihPoint = { month: string; index: number };
 
-export type EconomicsSource = 'cpih' | 'rents' | 'house-prices';
+export type UkEconomicsSource = 'cpih' | 'rents' | 'house-prices';
+/** US sources (openspec us-take-home-living): their metadata is in `us_economic_indicators`. */
+export type UsEconomicsSource = 'us-housing' | 'us-cpi';
+export type EconomicsSource = UkEconomicsSource | UsEconomicsSource;
 
 export type SourceResult =
   | { source: EconomicsSource; status: 'ok'; month: string; count: number }
@@ -112,7 +117,7 @@ export const annualChange = (points: CpihPoint[]): number | null => {
   return yearAgo ? round1((latest.index / yearAgo.index - 1) * 100) : null;
 };
 
-const recordFailure = async (docId: EconomicsSource, error: unknown): Promise<SourceResult> => {
+const recordFailure = async (docId: UkEconomicsSource, error: unknown): Promise<SourceResult> => {
   const message = errorMessage(error);
   try {
     await useAdminFirestore()
@@ -475,10 +480,16 @@ export const syncHousePrices = async (now: Date = new Date()): Promise<SourceRes
 export type EconomicsSyncSummary = { results: SourceResult[]; failed: number };
 
 /**
- * Every source, independently: each sync catches its own failure and reports it as a result
- * (design D4's allSettled semantics), so one failing never stops or rolls back the other.
+ * Every source, UK and US, independently: each sync catches its own failure and reports it as a
+ * result (design D4's allSettled semantics), so one failing never stops or rolls back another.
  */
 export const runEconomicsSync = async (now: Date = new Date()): Promise<EconomicsSyncSummary> => {
-  const results = await Promise.all([syncCpih(), syncRents(), syncHousePrices(now)]);
+  const results = await Promise.all([
+    syncCpih(),
+    syncRents(),
+    syncHousePrices(now),
+    syncUsHousing(now),
+    syncUsCpi(now)
+  ]);
   return { results, failed: results.filter((result) => result.status === 'error').length };
 };

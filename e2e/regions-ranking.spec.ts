@@ -64,7 +64,7 @@ for (const viewport of [
         'Take-home',
         'Avg rent',
         'Left after rent',
-        'Your pay there',
+        /You'd have left/,
         /Job search/
       ]);
       // the 11 GB regions, best first; Northern Ireland isn't listed
@@ -245,7 +245,7 @@ test('a failed load offers Try again', async ({ page }) => {
     regionsRanking: (route) =>
       down
         ? route.fulfill({ status: 503, json: { statusMessage: 'Service unavailable.' } })
-        : route.fulfill({ json: { status: 'missing_job_group' } })
+        : route.fulfill({ json: { status: 'missing_job_group', country: 'uk' } })
   });
   await signInTo(page, '/account/regions');
   await expect(page.getByTestId('regions-error')).toBeVisible();

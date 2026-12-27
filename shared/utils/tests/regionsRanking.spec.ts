@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeRegionsRanking,
+  computeUsRegionsRanking,
   RANKED_REGIONS,
   type RegionFigures,
   type RegionsRankingInputs,
   type RegionsRankingProfile,
   type RegionsRankingReady,
-  type RegionsRankingRow
+  type RegionsRankingRow,
+  type StateFigures,
+  type UsRegionsRankingInputs,
+  type UsRegionsRankingProfile,
+  type UsRegionsRankingReady,
+  type UsRegionsRankingRow
 } from '../regionsRanking';
 import { calculateTakeHome } from '../takeHomePay';
+import { calculateUsTakeHome } from '../usTakeHomePay';
+import { US_STATES } from '../usStates';
 import { NORTHERN_IRELAND_GSS } from '../gbRegions';
 
 const SCOTLAND = 'S92000003';
@@ -53,8 +61,8 @@ const inputs = (overrides: Partial<RegionsRankingInputs> = {}): RegionsRankingIn
 
 const ready = (overrides: Partial<RegionsRankingInputs> = {}): RegionsRankingReady => {
   const result = computeRegionsRanking(inputs(overrides));
-  if (result.status !== 'ready') {
-    throw new Error(`expected ready, got ${result.status}`);
+  if (result.status !== 'ready' || result.country !== 'uk') {
+    throw new Error(`expected a UK ranking, got ${result.status}`);
   }
   return result;
 };
@@ -93,7 +101,8 @@ describe('computeRegionsRanking', () => {
 
     it('asks for a job group with none matched', () => {
       expect(computeRegionsRanking(inputs({ profile: profile({ socCode: null }) }))).toEqual({
-        status: 'missing_job_group'
+        status: 'missing_job_group',
+        country: 'uk'
       });
     });
   });
@@ -380,5 +389,151 @@ describe('computeRegionsRanking', () => {
       });
       expect(result.currentLeftAfterRent).toBeCloseTo(net(58000, 'scotland') - 1017, 6);
     });
+  });
+});
+
+describe('computeUsRegionsRanking (openspec us-take-home-living)', () => {
+  const usProfile = (
+    overrides: Partial<UsRegionsRankingProfile> = {}
+  ): UsRegionsRankingProfile => ({
+    salary: 142000,
+    location: 'California',
+    locationGss: 'US-CA',
+    homeLocation: null,
+    homeLocationGss: null,
+    liveWhereYouWork: true,
+    filingStatus: 'single',
+    retirement401kPct: 5,
+    jobTitle: 'Software engineer',
+    socCode: '15-1252',
+    matchedRole: 'Software developers',
+    ...overrides
+  });
+  // every state gets $100,000 and $1,500 rent unless a test says otherwise
+  const states = (overrides: Record<string, Partial<StateFigures>> = {}): StateFigures[] =>
+    US_STATES.map((state) => ({
+      code: state.code,
+      typicalPay: 100000,
+      rent: 1500,
+      ...overrides[state.code]
+    }));
+  const usReady = (inputs: Partial<UsRegionsRankingInputs> = {}): UsRegionsRankingReady => {
+    const result = computeUsRegionsRanking({ profile: usProfile(), states: states(), ...inputs });
+    if (result.status !== 'ready' || result.country !== 'usa') {
+      throw new Error(`expected a US ranking, got ${result.status}`);
+    }
+    return result;
+  };
+  const usNet = (gross: number, state: string, pct = 5): number =>
+    calculateUsTakeHome({ gross, state, filingStatus: 'single', retirement401kPct: pct })
+      .netMonthly;
+  const row = (result: UsRegionsRankingReady, code: string): UsRegionsRankingRow =>
+    result.rows.find((r) => r.region.code === code)!;
+
+  it("ranks all 51 under each state's taxes, with the user's 401(k) and filing status (spec scenario)", () => {
+    const result = usReady();
+    expect(result).toMatchObject({ country: 'usa', currency: 'USD', salary: 142000 });
+    expect(result.rows).toHaveLength(51);
+    expect(result.rows.map((r) => r.region.code).sort()).toEqual(
+      US_STATES.map((s) => s.code).sort()
+    );
+    const california = row(result, 'US-CA');
+    const texas = row(result, 'US-TX');
+    expect(california.typicalTakeHomeMonthly).toBe(usNet(100000, 'US-CA'));
+    expect(texas.typicalTakeHomeMonthly).toBe(usNet(100000, 'US-TX'));
+    expect(texas.typicalTakeHomeMonthly!).toBeGreaterThan(california.typicalTakeHomeMonthly!);
+    expect(california.leftAfterRent).toBe(usNet(100000, 'US-CA') - 1500);
+    expect(california.yourPayThere).toBe(usNet(142000, 'US-CA') - 1500);
+    expect(california).toMatchObject({ isLiveRegion: true, isWorkRegion: true });
+    expect(row(result, 'US-NY').hasLocalIncomeTax).toBe(true);
+    expect(texas.hasLocalIncomeTax).toBe(false);
+    expect(result.currentLeftAfterRent).toBe(usNet(142000, 'US-CA') - 1500);
+    // same pay and rent everywhere: no-income-tax states come first
+    expect(result.rows[0]!.rank).toBe(1);
+    expect(['US-AK', 'US-FL', 'US-NV', 'US-SD', 'US-TN', 'US-TX', 'US-WY']).toContain(
+      result.rows[0]!.region.code
+    );
+  });
+
+  it('defaults to single with no 401(k) when the settings are empty', () => {
+    const result = usReady({ profile: usProfile({ filingStatus: null, retirement401kPct: null }) });
+    expect(row(result, 'US-CA').typicalTakeHomeMonthly).toBe(usNet(100000, 'US-CA', 0));
+  });
+
+  it('leaves a state without pay or rent unranked at the bottom, never the US figure (spec scenario)', () => {
+    const result = usReady({
+      states: states({
+        'US-WY': { typicalPay: null },
+        'US-VT': { rent: null },
+        'US-OH': { typicalPay: 0 }
+      })
+    });
+    const tail = result.rows.slice(-3);
+    expect(tail.map((r) => r.rank)).toEqual([null, null, null]);
+    // rows with a rent (so "Your pay there") first
+    expect(tail.map((r) => r.region.code)).toEqual(['US-OH', 'US-WY', 'US-VT']);
+    expect(row(result, 'US-WY')).toMatchObject({
+      typicalPay: null,
+      typicalTakeHomeMonthly: null,
+      leftAfterRent: null,
+      rentMonthly: 1500
+    });
+    expect(row(result, 'US-WY').yourPayThere).toBe(usNet(142000, 'US-WY') - 1500);
+    expect(row(result, 'US-VT').yourPayThere).toBeNull();
+  });
+
+  it('shares a rank on an exact tie and summarises against where they live', () => {
+    const result = usReady({ states: states({ 'US-CA': { typicalPay: 400000 } }) });
+    expect(result.rows[0]!.region.code).toBe('US-CA');
+    expect(result.summary).toMatchObject({ kind: 'some_more', bestRegion: { code: 'US-CA' } });
+    const ties = result.rows.filter((r) => r.rank === 2);
+    expect(ties.length).toBeGreaterThan(1);
+    expect(result.rows[ties.length + 1]!.rank).toBe(ties.length + 2);
+    expect(result.summary.moreCount).toBe(
+      result.rows.filter(
+        (r) =>
+          r.rank !== null && Math.round(r.leftAfterRent!) > Math.round(result.currentLeftAfterRent!)
+      ).length
+    );
+  });
+
+  it('says so when nowhere beats them, or there is no rent or figure', () => {
+    expect(usReady({ profile: usProfile({ salary: 900000 }) }).summary.kind).toBe('none_more');
+    const noRent = usReady({ states: states({ 'US-CA': { rent: null } }) });
+    expect(noRent.summary).toMatchObject({ kind: 'no_current_rent', currentLeftAfterRent: null });
+    const nothing = usReady({
+      states: US_STATES.map((s) => ({
+        code: s.code,
+        typicalPay: null,
+        rent: s.code === 'US-CA' ? 1500 : null
+      }))
+    });
+    expect(nothing.summary).toMatchObject({ kind: 'no_figures', bestRegion: null });
+    expect(usReady({ states: [] }).summary.kind).toBe('no_figures_no_rent');
+  });
+
+  it('marks where they live but not London when they work in the UK (spec scenario)', () => {
+    const result = usReady({
+      profile: usProfile({
+        location: 'London',
+        locationGss: 'E12000007',
+        liveWhereYouWork: false,
+        homeLocation: 'New York',
+        homeLocationGss: 'US-NY'
+      })
+    });
+    expect(row(result, 'US-NY').isLiveRegion).toBe(true);
+    expect(result.rows.some((r) => r.isWorkRegion)).toBe(false);
+  });
+
+  it.each([
+    ['a salary', { salary: null }, { status: 'missing_salary' }],
+    ['a place', { location: null, locationGss: null }, { status: 'missing_place' }],
+    ['a US place', { locationGss: 'E12000007', location: 'London' }, { status: 'missing_place' }],
+    ['a job group', { socCode: null }, { status: 'missing_job_group', country: 'usa' }]
+  ])('asks for %s', (_, overrides, expected) => {
+    expect(computeUsRegionsRanking({ profile: usProfile(overrides), states: states() })).toEqual(
+      expected
+    );
   });
 });

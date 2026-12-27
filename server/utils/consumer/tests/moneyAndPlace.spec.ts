@@ -9,7 +9,13 @@ const getGeoEconomics = vi.fn();
 const getCpihSeries = vi.fn();
 vi.mock('../../economics', () => ({ getCpihSeries, getGeoEconomics }));
 const getRegionalOccupationPay = vi.fn();
-vi.mock('../../engine/baselines', () => ({ getRegionalOccupationPay }));
+const getMicroBaselines = vi.fn();
+vi.mock('../../engine/baselines', () => ({ getMicroBaselines, getRegionalOccupationPay }));
+const getUsGeoEconomics = vi.fn();
+const getUsDivisionCpiSeries = vi.fn();
+vi.mock('../../usEconomics', () => ({ getUsDivisionCpiSeries, getUsGeoEconomics }));
+const runtime = { public: { consumerAccountsEnabled: true, usAccountsEnabled: false } };
+vi.stubGlobal('useRuntimeConfig', () => runtime);
 const getSalaryHistory = vi.fn();
 vi.mock('../salaryHistory', () => ({ getSalaryHistory }));
 
@@ -38,6 +44,8 @@ const sam: ConsumerAccountProfile = {
   studentLoan: 'plan2',
   pensionPct: 5,
   pensionMethod: 'salary_sacrifice',
+  filingStatus: null,
+  retirement401kPct: null,
   payDataConsent: false,
   payDataConsentAt: null,
   freeCvReadUsedAt: null,
@@ -109,14 +117,23 @@ const history = {
   homeCurrency: 'GBP'
 };
 
-const ready = <T extends { status: string }>(result: T): Extract<T, { status: 'ready' }> => {
-  expect(result.status).toBe('ready');
-  return result as Extract<T, { status: 'ready' }>;
+const ready = <T extends { status: string }>(
+  result: T
+): Extract<T, { status: 'ready'; country: 'uk' }> => {
+  expect(result).toMatchObject({ status: 'ready', country: 'uk', currency: 'GBP' });
+  return result as Extract<T, { status: 'ready'; country: 'uk' }>;
+};
+const usReady = <T extends { status: string }>(
+  result: T
+): Extract<T, { status: 'ready'; country: 'usa' }> => {
+  expect(result).toMatchObject({ status: 'ready', country: 'usa', currency: 'USD' });
+  return result as Extract<T, { status: 'ready'; country: 'usa' }>;
 };
 
 describe('getConsumerMoneyAndPlace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    runtime.public.usAccountsEnabled = false;
     getRegionalOccupationPay.mockResolvedValue(micro());
     getGeoEconomics.mockImplementation(async (name: string) => {
       const region = UK_REGIONS.find((item) => item.name === name)!;
@@ -380,5 +397,161 @@ describe('getConsumerMoneyAndPlace', () => {
         regionGss: region.gss
       });
     }
+  });
+
+  describe('living in the US with US accounts on (openspec us-take-home-living)', () => {
+    const division = {
+      divisionId: 'CUUR0490SA0',
+      divisionName: 'Pacific',
+      seriesId: 'CUUR0490SA0',
+      states: ['US-AK', 'US-CA', 'US-HI', 'US-OR', 'US-WA'],
+      series: [
+        { month: '2025-03', index: 320 },
+        { month: '2026-03', index: 329.6 }
+      ],
+      latest: { month: '2026-03', index: 329.6 }
+    };
+    const usGeo = {
+      stateCode: 'US-CA',
+      stateName: 'California',
+      rent: { year: 2025, average: 2160 },
+      homeValue: { year: 2025, average: 770700 },
+      cpi: null,
+      sources: []
+    };
+    const usHistory = {
+      ...history,
+      homeCurrency: 'USD',
+      entries: history.entries.map((entry, i) => ({
+        ...entry,
+        amount: i === 0 ? 142000 : 135000,
+        homeAmount: i === 0 ? 142000 : 135000
+      }))
+    };
+    // Maya: lives and works in California, single, 5% 401(k)
+    const maya: ConsumerAccountProfile = {
+      ...sam,
+      country: 'usa',
+      payCurrency: 'USD',
+      paidSalary: 142000,
+      salary: 142000,
+      socCode: '15-1252',
+      location: 'California',
+      locationGss: 'US-CA',
+      homeLocation: null,
+      homeLocationGss: null,
+      liveWhereYouWork: true,
+      studentLoan: null,
+      pensionPct: null,
+      pensionMethod: null,
+      filingStatus: 'single',
+      retirement401kPct: 5
+    };
+
+    beforeEach(() => {
+      runtime.public.usAccountsEnabled = true;
+      getMicroBaselines.mockResolvedValue(micro({ microRegional: pay(155000) }));
+      getUsGeoEconomics.mockResolvedValue(usGeo);
+      getUsDivisionCpiSeries.mockResolvedValue(division);
+      getSalaryHistory.mockResolvedValue(usHistory);
+    });
+
+    it('works out California figures in dollars with BLS typical pay (spec scenario)', async () => {
+      const result = usReady(await getConsumerMoneyAndPlace('u1', maya, { now: NOW }));
+      expect(getMicroBaselines).toHaveBeenCalledWith('USA', '15-1252', 'California');
+      expect(getUsGeoEconomics).toHaveBeenCalledWith('US-CA');
+      expect(getUsDivisionCpiSeries).toHaveBeenCalledWith('US-CA');
+      expect(result).toMatchObject({
+        typicalPay: { annualPay: 155000, national: false },
+        takeHome: { stateCode: 'US-CA', retirement401kPct: 5, payrollTaxes: ['caSdi'] },
+        rent: { average: 2160, year: 2025 },
+        homeValue: { average: 770700, year: 2025, ratio: 770700 / 142000 },
+        cpiScope: { divisionId: 'CUUR0490SA0', divisionName: 'Pacific' },
+        payVsPrices: { status: 'ready', cpihStartMonth: '2025-03', cpihEndMonth: '2026-03' }
+      });
+      expect(result).not.toHaveProperty('housePrice');
+      for (const reader of [getRegionalOccupationPay, getGeoEconomics, getCpihSeries]) {
+        expect(reader).not.toHaveBeenCalled();
+      }
+    });
+
+    it('falls back to the US figure, marked national, and to none', async () => {
+      getMicroBaselines.mockResolvedValue(
+        micro({ microRegional: null, microNational: pay(130000) })
+      );
+      expect(usReady(await getConsumerMoneyAndPlace('u1', maya, { now: NOW })).typicalPay).toEqual({
+        annualPay: 130000,
+        national: true
+      });
+      getMicroBaselines.mockResolvedValue(micro({ microRegional: pay(0), microNational: null }));
+      expect(
+        usReady(await getConsumerMoneyAndPlace('u1', maya, { now: NOW })).typicalPay
+      ).toBeNull();
+      const noSoc = usReady(
+        await getConsumerMoneyAndPlace('u1', { ...maya, socCode: null }, { now: NOW })
+      );
+      expect(noSoc.typicalPay).toBeNull();
+    });
+
+    it('uses New York costs and no typical pay for someone working in London (spec scenario)', async () => {
+      const result = usReady(
+        await getConsumerMoneyAndPlace(
+          'u1',
+          {
+            ...maya,
+            country: 'uk',
+            payCurrency: 'GBP',
+            paidSalary: 80000,
+            salary: 102000,
+            socCode: '2134',
+            location: 'London',
+            locationGss: 'E12000007',
+            liveWhereYouWork: false,
+            homeLocation: 'New York',
+            homeLocationGss: 'US-NY'
+          },
+          { now: NOW }
+        )
+      );
+      expect(getMicroBaselines).not.toHaveBeenCalled();
+      expect(getRegionalOccupationPay).not.toHaveBeenCalled();
+      expect(getUsGeoEconomics).toHaveBeenCalledWith('US-NY');
+      expect(result.typicalPay).toBeNull();
+      expect(result.takeHome).toMatchObject({
+        stateCode: 'US-NY',
+        payrollTaxes: ['nyPfl', 'nyDbl']
+      });
+    });
+
+    it('shows "no figure" states before the first US sync, without failing', async () => {
+      getUsGeoEconomics.mockResolvedValue({ ...usGeo, rent: null, homeValue: null });
+      getUsDivisionCpiSeries.mockResolvedValue({ ...division, series: [], latest: null });
+      const result = usReady(await getConsumerMoneyAndPlace('u1', maya, { now: NOW }));
+      expect(result).toMatchObject({ rent: null, homeValue: null, cpiScope: null });
+      getUsGeoEconomics.mockResolvedValue(null);
+      getUsDivisionCpiSeries.mockResolvedValue(null);
+      expect(usReady(await getConsumerMoneyAndPlace('u1', maya, { now: NOW })).rent).toBeNull();
+    });
+
+    it('asks for a salary before reading anything', async () => {
+      await expect(
+        getConsumerMoneyAndPlace('u1', { ...maya, salary: null }, { now: NOW })
+      ).resolves.toEqual({ status: 'missing_salary' });
+      for (const reader of [
+        getMicroBaselines,
+        getUsGeoEconomics,
+        getUsDivisionCpiSeries,
+        getSalaryHistory
+      ]) {
+        expect(reader).not.toHaveBeenCalled();
+      }
+    });
+
+    it('lets a read failure through for the handler to answer 503', async () => {
+      getUsGeoEconomics.mockRejectedValue(new Error('firestore down'));
+      await expect(getConsumerMoneyAndPlace('u1', maya, { now: NOW })).rejects.toThrow(
+        'firestore down'
+      );
+    });
   });
 });

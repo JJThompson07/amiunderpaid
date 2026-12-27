@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MoneyAndPlaceSummary } from '../../../shared/utils/moneyAndPlace';
+import type { MoneyAndPlaceSummary, PayVsPrices } from '../../../shared/utils/moneyAndPlace';
 import {
   formatMoney,
   formatPctOne,
@@ -8,6 +8,7 @@ import {
   formatShare,
   formatSignedPct,
   formatYearMonth,
+  missingPriceMonths,
   previousMoneyStep,
   pricesChange,
   summaryText
@@ -71,6 +72,84 @@ describe('formatting for display only', () => {
     expect(formatShare(0.3004)).toBe('30');
     expect(formatRatio(388000 / 58000, 'en-GB')).toBe('6.7');
     expect(formatRatio(4.5, 'en-GB')).toBe('4.5');
+  });
+});
+
+describe('US readings (openspec us-take-home-living)', () => {
+  it('formats money in dollars when asked', () => {
+    expect(formatMoney(7731.4, 1, 'USD')).toBe('$7,731');
+    expect(formatMoney(770700, 1000, 'USD')).toBe('$771,000');
+    expect(formatMoney(3350.2)).toBe('£3,350');
+  });
+
+  it('says "across the US" and words a home value without a lender guide', () => {
+    expect(
+      summaryText(
+        summary({
+          pay: { comparison: 'below', national: true, workRegion: 'California' },
+          rent: null,
+          trailing: { kind: 'house', ratio: 5.43, withinGuide: null }
+        }),
+        t,
+        'en-US',
+        'usa'
+      )
+    ).toBe(
+      'account.money.summary.pay-only(pay=account.money.summary.pay.below(where=account.money.summary.across-us)) account.money.summary.house.home-value(ratio=5.4)'
+    );
+  });
+
+  describe('missingPriceMonths', () => {
+    const ready = (overrides: Partial<Extract<PayVsPrices, { status: 'ready' }>>): PayVsPrices => ({
+      status: 'ready',
+      previous: { amount: 135000, month: '2025-10' },
+      latest: { amount: 142000, month: '2026-10' },
+      cpihStartMonth: '2025-09',
+      cpihEndMonth: '2026-10',
+      endMonthLag: false,
+      startMonthSubstituted: true,
+      endMonthSubstituted: false,
+      nominalChangePct: 5.2,
+      cpihChangePct: 2.9,
+      realChangePct: 2.2,
+      latestInPreviousMoney: 138000,
+      verdict: 'beat',
+      ...overrides
+    });
+
+    it('names each salary month that had no prices, and the month used (spec scenario)', () => {
+      expect(missingPriceMonths(ready({}))).toEqual([{ requested: '2025-10', used: '2025-09' }]);
+      expect(
+        missingPriceMonths(
+          ready({
+            previous: { amount: 135000, month: '2025-09' },
+            latest: { amount: 142000, month: '2025-10' },
+            cpihStartMonth: '2025-09',
+            cpihEndMonth: '2025-11',
+            startMonthSubstituted: false,
+            endMonthSubstituted: true
+          })
+        )
+      ).toEqual([{ requested: '2025-10', used: '2025-11' }]);
+      expect(missingPriceMonths(ready({ startMonthSubstituted: false }))).toEqual([]);
+    });
+
+    it('covers an unchanged salary, and says nothing for the other states', () => {
+      const noRise: PayVsPrices = {
+        status: 'no_rise',
+        amount: 142000,
+        sinceMonth: '2025-10',
+        cpihStartMonth: '2025-09',
+        sinceMonthSubstituted: true,
+        cpihEndMonth: '2026-10',
+        cpihChangePct: 2.9,
+        realChangePct: -2.8,
+        verdict: 'behind'
+      };
+      expect(missingPriceMonths(noRise)).toEqual([{ requested: '2025-10', used: '2025-09' }]);
+      expect(missingPriceMonths({ ...noRise, sinceMonthSubstituted: false })).toEqual([]);
+      expect(missingPriceMonths({ status: 'needs_previous' })).toEqual([]);
+    });
   });
 });
 

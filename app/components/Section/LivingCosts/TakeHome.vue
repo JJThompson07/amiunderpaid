@@ -95,12 +95,12 @@
 import { Wallet } from 'lucide-vue-next';
 import type { PensionMethod, TakeHome } from '~~/shared/utils/takeHomePay';
 import { CURRENT_TAX_YEAR, PENSION_METHODS } from '~~/shared/utils/takeHomePay';
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 import type { StudentLoanOption } from '~/composables/useLivingCosts';
 import { clampPensionPct, formatGbp, STUDENT_LOAN_OPTIONS } from '~/composables/useLivingCosts';
 
 defineProps<{
-  economics: EngineEconomics;
+  economics: UkEngineEconomics;
   userTakeHome: TakeHome | null;
   note: string | null;
 }>();

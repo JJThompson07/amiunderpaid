@@ -13,7 +13,8 @@ vi.mock('../baselines', () => ({ getMacroBaselines, getMicroBaselines }));
 
 // The block's own logic has its own spec (economics.spec.ts)
 const computeEconomics = vi.fn();
-vi.mock('../economics', () => ({ computeEconomics }));
+const computeUsEconomics = vi.fn();
+vi.mock('../economics', () => ({ computeEconomics, computeUsEconomics }));
 const ECONOMICS = { taxRegion: 'rUK', cpih: null, rent: null, housePrice: null };
 
 // Real scorers behind spies, so the tests check both selection and the context they receive
@@ -84,6 +85,7 @@ describe('computeBenchmark', () => {
       exact ? { ...exact, basis: 'exact' } : null
     );
     computeEconomics.mockResolvedValue(ECONOMICS);
+    computeUsEconomics.mockResolvedValue(null);
   });
 
   describe('economics block', () => {
@@ -119,14 +121,41 @@ describe('computeBenchmark', () => {
     });
 
     it.each([
-      ['the USA', { country: 'USA' as const, location: 'Texas', includeEconomics: true }],
       ['no location', { country: 'UK' as const, location: '  ', includeEconomics: true }],
-      ['a caller that did not ask', { country: 'UK' as const, location: 'Leeds' }]
+      ['no US location', { country: 'USA' as const, location: ' ', includeEconomics: true }],
+      ['a caller that did not ask', { country: 'UK' as const, location: 'Leeds' }],
+      ['a US caller that did not ask', { country: 'USA' as const, location: 'Texas' }]
     ])('is absent for %s', async (_label, input) => {
       const result = await computeBenchmark(event, { title: 'Software Engineer', ...input });
 
       expect(result).not.toHaveProperty('economics');
       expect(computeEconomics).not.toHaveBeenCalled();
+      expect(computeUsEconomics).not.toHaveBeenCalled();
+    });
+
+    it('is the US block for a US state page (openspec us-take-home-living)', async () => {
+      const US = { country: 'USA', stateCode: 'US-TX' };
+      computeUsEconomics.mockResolvedValue(US);
+      const result = await computeBenchmark(event, {
+        country: 'USA',
+        title: 'Software Engineer',
+        location: ' Texas ',
+        salary: 99000,
+        includeEconomics: true
+      });
+      expect(result.economics).toEqual(US);
+      expect(computeUsEconomics).toHaveBeenCalledWith('Texas', '2134', micro);
+      expect(computeEconomics).not.toHaveBeenCalled();
+    });
+
+    it('is absent for a US state with nothing stored yet', async () => {
+      const result = await computeBenchmark(event, {
+        country: 'USA',
+        title: 'Software Engineer',
+        location: 'Texas',
+        includeEconomics: true
+      });
+      expect(result).not.toHaveProperty('economics');
     });
 
     it('is absent when the location is not recognised', async () => {

@@ -34,6 +34,13 @@ vi.mock('../firebase', () => ({
   })
 }));
 
+// The US sources have their own tests (usEconomicsSync.spec.ts); here they only need to run
+const { syncUsHousing, syncUsCpi } = vi.hoisted(() => ({
+  syncUsHousing: vi.fn(),
+  syncUsCpi: vi.fn()
+}));
+vi.mock('../usEconomicsSync', () => ({ syncUsCpi, syncUsHousing }));
+
 const $fetch = vi.fn();
 vi.stubGlobal('$fetch', $fetch);
 const fetchMock = vi.fn();
@@ -624,15 +631,26 @@ describe('economics sync', () => {
         throw httpError(503);
       });
       fetchMock.mockImplementation(async () => response(200, hpiCsv(MIN_HOUSE_PRICE_AREAS)));
+      syncUsHousing.mockResolvedValue({
+        source: 'us-housing',
+        status: 'ok',
+        month: '2025',
+        count: 51
+      });
+      syncUsCpi.mockResolvedValue({ source: 'us-cpi', status: 'error', error: 'BLS down' });
 
       const summary = await runEconomicsSync(NOW);
 
-      expect(summary.failed).toBe(1);
+      expect(summary.failed).toBe(2);
       expect(summary.results.map((result) => [result.source, result.status])).toEqual([
         ['cpih', 'ok'],
         ['rents', 'error'],
-        ['house-prices', 'ok']
+        ['house-prices', 'ok'],
+        ['us-housing', 'ok'],
+        ['us-cpi', 'error']
       ]);
+      expect(syncUsHousing).toHaveBeenCalledWith(NOW);
+      expect(syncUsCpi).toHaveBeenCalledWith(NOW);
       expect(writes.find((write) => write.path === 'uk_economic_indicators/cpih')?.merge).toBe(
         false
       );

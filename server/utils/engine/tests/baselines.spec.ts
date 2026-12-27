@@ -38,7 +38,8 @@ const {
   getAllRolesByArea,
   getMacroBaselines,
   getMicroBaselines,
-  getRegionalOccupationPay
+  getRegionalOccupationPay,
+  getUsOccupationPayByState
 } = await import('../baselines');
 
 const benchmark = (overrides: Partial<Row>): Row => ({
@@ -568,6 +569,69 @@ describe('engine baselines', () => {
       );
       expect(warn).toHaveBeenCalledWith('[engine] micro baseline read failed:', 'firestore down');
       warn.mockRestore();
+    });
+  });
+
+  describe('getUsOccupationPayByState (openspec us-take-home-living)', () => {
+    const usa = (collection: string, location: string, year: number, salary: number): Row =>
+      benchmark({
+        collection,
+        country: 'USA',
+        id_code: '15-1252',
+        searchLocation: location,
+        year,
+        salary
+      });
+    const national = (year: number): Row => usa('salary_benchmarks', 'united states', year, 130000);
+    const state = (location: string, year: number, salary: number): Row =>
+      usa('regional_salary_benchmarks', location, year, salary);
+
+    it("gives each state its figure for the national figure's year, in two queries", async () => {
+      rows = [
+        national(2025),
+        national(2026),
+        state('california', 2025, 150000),
+        state('california', 2026, 160000),
+        state('district of columbia', 2026, 155000),
+        // only an older year: no figure rather than a mix of years
+        state('wyoming', 2025, 90000),
+        state('texas', 2026, 0),
+        state('puerto rico', 2026, 60000),
+        benchmark({
+          collection: 'regional_salary_benchmarks',
+          country: 'UK',
+          id_code: '15-1252',
+          searchLocation: 'london',
+          salary: 1
+        })
+      ];
+      const pay = await getUsOccupationPayByState(' 15-1252 ');
+      expect([...pay].sort()).toEqual([
+        ['US-CA', 160000],
+        ['US-DC', 155000]
+      ]);
+      expect(getCalls).toHaveBeenCalledTimes(2);
+      expect(
+        getCalls.mock.calls.every(([, filters]) =>
+          filters.some(([f, v]: [string, unknown]) => f === 'country' && v === 'USA')
+        )
+      ).toBe(true);
+
+      await getUsOccupationPayByState('15-1252');
+      expect(getCalls).toHaveBeenCalledTimes(2);
+    });
+
+    it("uses each state's newest year without a national figure", async () => {
+      rows = [state('ohio', 2025, 100000), state('ohio', 2026, 105000)];
+      expect((await getUsOccupationPayByState('15-1252')).get('US-OH')).toBe(105000);
+    });
+
+    it('throws on a read failure, caching nothing', async () => {
+      failWith = new Error('firestore down');
+      await expect(getUsOccupationPayByState('15-1252')).rejects.toThrow('firestore down');
+      failWith = null;
+      rows = [national(2026), state('ohio', 2026, 105000)];
+      expect((await getUsOccupationPayByState('15-1252')).size).toBe(1);
     });
   });
 

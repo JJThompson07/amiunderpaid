@@ -3,6 +3,7 @@ import {
   buildMoneyAndPlaceSummary,
   computeMoneyAndPlace,
   computePayVsPrices,
+  computeUsMoneyAndPlace,
   displayNumber,
   displayPct,
   displayPounds,
@@ -16,11 +17,15 @@ import type {
   HousePriceSummary,
   MoneyAndPlaceInputs,
   MoneyAndPlaceProfile,
-  MoneyAndPlaceReady,
   PayVsPrices,
-  RentSummary
+  RentSummary,
+  UkMoneyAndPlaceReady,
+  UsMoneyAndPlaceInputs,
+  UsMoneyAndPlaceProfile,
+  UsMoneyAndPlaceReady
 } from '../moneyAndPlace';
 import { calculateTakeHome } from '../takeHomePay';
+import { calculateUsTakeHome } from '../usTakeHomePay';
 import type { SalaryHistoryEntry } from '../salaryHistory';
 
 const LONDON = { gss: 'E12000007', name: 'London' };
@@ -66,9 +71,9 @@ const inputs = (overrides: Partial<MoneyAndPlaceInputs> = {}): MoneyAndPlaceInpu
   ...overrides
 });
 
-const ready = (result: ReturnType<typeof computeMoneyAndPlace>): MoneyAndPlaceReady => {
-  if (result.status !== 'ready') {
-    throw new Error(`expected ready, got ${result.status}`);
+const ready = (result: ReturnType<typeof computeMoneyAndPlace>): UkMoneyAndPlaceReady => {
+  if (result.status !== 'ready' || result.country !== 'uk') {
+    throw new Error(`expected a UK result, got ${result.status}`);
   }
   return result;
 };
@@ -315,6 +320,8 @@ describe('computePayVsPrices', () => {
       cpihStartMonth: '2025-03',
       cpihEndMonth: '2026-03',
       endMonthLag: false,
+      startMonthSubstituted: false,
+      endMonthSubstituted: false,
       nominalChangePct: (58000 / 55000 - 1) * 100,
       cpihChangePct: (prices - 1) * 100,
       realChangePct: (58000 / 55000 / prices - 1) * 100,
@@ -410,23 +417,60 @@ describe('computePayVsPrices', () => {
     ).toEqual({ status: 'not_published_yet' });
   });
 
-  it('is unavailable when a month is missing from the series', () => {
+  it('uses the nearest published month for one missing inside the series, the earlier on a tie', () => {
+    const salaries = [
+      entry(55000, '2025-03-01T00:00:00.000Z'),
+      entry(58000, '2026-03-01T00:00:00.000Z')
+    ];
     const gappy = publishedSeries.filter((p) => p.month !== '2025-03');
+    expect(computePayVsPrices(salaries, gappy, latestPoint)).toMatchObject({
+      status: 'ready',
+      previous: { month: '2025-03' },
+      cpihStartMonth: '2025-02',
+      startMonthSubstituted: true,
+      endMonthSubstituted: false,
+      cpihChangePct: (ratio('2026-03', '2025-02') - 1) * 100
+    });
+    const noEnd = publishedSeries.filter((p) => p.month !== '2026-03');
+    expect(computePayVsPrices(salaries, noEnd, latestPoint)).toMatchObject({
+      cpihStartMonth: '2025-03',
+      cpihEndMonth: '2026-02',
+      startMonthSubstituted: false,
+      endMonthSubstituted: true
+    });
+    // two months gone: the nearer one either side wins
+    const wide = publishedSeries.filter((p) => p.month !== '2025-03' && p.month !== '2025-02');
+    expect(computePayVsPrices(salaries, wide, latestPoint)).toMatchObject({
+      cpihStartMonth: '2025-04'
+    });
+  });
+
+  it('never makes both ends the same month when filling a gap', () => {
+    // salaries a month apart with the earlier one's month missing: its nearest months are the
+    // month before and the later salary's own month, which is the other end, so the earlier wins
+    const gappy = publishedSeries.filter((p) => p.month !== '2025-10');
     expect(
       computePayVsPrices(
-        [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
+        [entry(55000, '2025-10-01T00:00:00.000Z'), entry(58000, '2025-11-01T00:00:00.000Z')],
         gappy,
         latestPoint
       )
-    ).toEqual({ status: 'unavailable' });
-    const noEnd = publishedSeries.filter((p) => p.month !== '2026-03');
+    ).toMatchObject({ cpihStartMonth: '2025-09', cpihEndMonth: '2025-11' });
+    // the later salary's month missing, with the earlier salary in the month before it
     expect(
       computePayVsPrices(
-        [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
-        noEnd,
+        [entry(55000, '2025-09-01T00:00:00.000Z'), entry(58000, '2025-10-01T00:00:00.000Z')],
+        gappy,
         latestPoint
       )
-    ).toEqual({ status: 'unavailable' });
+    ).toMatchObject({
+      cpihStartMonth: '2025-09',
+      cpihEndMonth: '2025-11',
+      endMonthSubstituted: true
+    });
+  });
+
+  it('is unavailable with no published month to use', () => {
     expect(
       computePayVsPrices(
         [entry(55000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-12-01T00:00:00.000Z')],
@@ -452,6 +496,8 @@ describe('computePayVsPrices', () => {
         status: 'no_rise',
         amount: 58000,
         sinceMonth: '2025-03',
+        cpihStartMonth: '2025-03',
+        sinceMonthSubstituted: false,
         cpihEndMonth: '2026-11',
         cpihChangePct: (prices - 1) * 100,
         realChangePct: (1 / prices - 1) * 100,
@@ -493,7 +539,20 @@ describe('computePayVsPrices', () => {
           publishedSeries.filter((p) => p.month !== '2025-03'),
           latestPoint
         )
-      ).toEqual({ status: 'unavailable' });
+      ).toMatchObject({
+        status: 'no_rise',
+        sinceMonth: '2025-03',
+        cpihStartMonth: '2025-02',
+        sinceMonthSubstituted: true
+      });
+      // the latest month itself is the only point: nothing to compare from
+      expect(
+        computePayVsPrices(
+          [entry(58000, '2025-03-01T00:00:00.000Z'), entry(58000, '2026-03-01T00:00:00.000Z')],
+          [{ month: '2024-01', index: 100 }, latestPoint].filter((p) => p.month !== '2024-01'),
+          latestPoint
+        )
+      ).toEqual({ status: 'too_old', seriesStart: '2026-11' });
     });
 
     it('keeps pace when prices did not move', () => {
@@ -536,6 +595,8 @@ describe('buildMoneyAndPlaceSummary', () => {
     cpihStartMonth: '2025-03',
     cpihEndMonth: '2026-03',
     endMonthLag: false,
+    startMonthSubstituted: false,
+    endMonthSubstituted: false,
     nominalChangePct: 5.5,
     cpihChangePct: 3.4,
     realChangePct: 2,
@@ -606,6 +667,8 @@ describe('buildMoneyAndPlaceSummary', () => {
         status: 'no_rise',
         amount: 58000,
         sinceMonth: '2025-03',
+        cpihStartMonth: '2025-03',
+        sinceMonthSubstituted: false,
         cpihEndMonth: '2026-11',
         cpihChangePct: 5.2,
         realChangePct: -4.9,
@@ -629,6 +692,8 @@ describe('buildMoneyAndPlaceSummary', () => {
         status: 'no_rise',
         amount: 58000,
         sinceMonth: '2025-03',
+        cpihStartMonth: '2025-03',
+        sinceMonthSubstituted: false,
         cpihEndMonth: '2026-11',
         cpihChangePct: 0,
         realChangePct: 0,
@@ -799,5 +864,236 @@ describe('robustness', () => {
     );
     expect(result.takeHome.monthly).toBe(0);
     expect(result.rent).toBeNull();
+  });
+});
+
+describe('computeUsMoneyAndPlace (openspec us-take-home-living)', () => {
+  // Maya: lives and works in California, single, 5% 401(k) (spec scenario)
+  const maya: UsMoneyAndPlaceProfile = {
+    salary: 142000,
+    location: 'California',
+    locationGss: 'US-CA',
+    homeLocation: null,
+    homeLocationGss: null,
+    liveWhereYouWork: true,
+    filingStatus: 'single',
+    retirement401kPct: 5
+  };
+  // a division series from Dec 2017 with October 2025 missing, like the real one
+  const division: CpihPointLike[] = Array.from({ length: 108 }, (_, i) => {
+    const total = 2017 * 12 + 11 + i;
+    const month = `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+    return { month, index: Math.round(250 * 1.003 ** i * 1000) / 1000 };
+  }).filter((p) => p.month !== '2025-10' && p.month <= '2026-11');
+  const usLatest = division.at(-1)!;
+  const usInputs = (overrides: Partial<UsMoneyAndPlaceInputs> = {}): UsMoneyAndPlaceInputs => ({
+    profile: maya,
+    typicalPay: { annualPay: 155000, national: false },
+    rent: { average: 2160, year: 2025 },
+    homeValue: { average: 770700, year: 2025 },
+    cpi: { series: division, latest: usLatest },
+    cpiScope: {
+      divisionId: 'CUUR0490SA0',
+      divisionName: 'Pacific',
+      states: ['US-AK', 'US-CA', 'US-HI', 'US-OR', 'US-WA']
+    },
+    entries: [entry(135000, '2025-03-01T00:00:00.000Z'), entry(142000, '2026-03-01T00:00:00.000Z')],
+    ...overrides
+  });
+  const ready = (overrides: Partial<UsMoneyAndPlaceInputs> = {}): UsMoneyAndPlaceReady =>
+    computeUsMoneyAndPlace(usInputs(overrides)) as UsMoneyAndPlaceReady;
+
+  it('works out California take-home, rent, home value and division prices in dollars', () => {
+    const result = ready();
+    const own = calculateUsTakeHome({
+      gross: 142000,
+      state: 'US-CA',
+      filingStatus: 'single',
+      retirement401kPct: 5
+    });
+    const atTypical = calculateUsTakeHome({
+      gross: 155000,
+      state: 'US-CA',
+      filingStatus: 'single',
+      retirement401kPct: 5
+    });
+    expect(result).toMatchObject({
+      status: 'ready',
+      country: 'usa',
+      currency: 'USD',
+      salary: 142000,
+      takeHome: {
+        monthly: own.netMonthly,
+        taxYear: '2026',
+        stateCode: 'US-CA',
+        stateName: 'California',
+        filingStatus: 'single',
+        retirement401kPct: 5,
+        assumedDefaults: false,
+        taxes401k: false,
+        hasLocalIncomeTax: false,
+        hasStateIncomeTax: true,
+        payrollTaxes: ['caSdi'],
+        atTypicalMonthly: atTypical.netMonthly
+      },
+      rent: {
+        average: 2160,
+        year: 2025,
+        share: 2160 / own.netMonthly,
+        withinGuide: 2160 / own.netMonthly <= RENT_GUIDE_SHARE,
+        leftAfterRent: own.netMonthly - 2160,
+        atTypicalShare: 2160 / atTypical.netMonthly
+      },
+      homeValue: {
+        average: 770700,
+        year: 2025,
+        ratio: 770700 / 142000,
+        atTypicalRatio: 770700 / 155000
+      },
+      payVsPrices: { status: 'ready', cpihStartMonth: '2025-03', cpihEndMonth: '2026-03' },
+      cpiScope: { divisionName: 'Pacific' }
+    });
+  });
+
+  it('carries no UK field', () => {
+    const result = ready() as unknown as Record<string, Record<string, unknown>>;
+    expect(result).not.toHaveProperty('housePrice');
+    expect(result.takeHome).not.toHaveProperty('taxRegion');
+    expect(result.takeHome).not.toHaveProperty('pensionPct');
+    expect(result.takeHome).not.toHaveProperty('studentLoan');
+    expect(result.homeValue).not.toHaveProperty('lenderMax');
+    expect(result.homeValue).not.toHaveProperty('withinGuide');
+  });
+
+  it('says it assumed single and no 401(k) when nothing is saved', () => {
+    const result = ready({ profile: { ...maya, filingStatus: null, retirement401kPct: null } });
+    expect(result.takeHome).toMatchObject({
+      filingStatus: 'single',
+      retirement401kPct: 0,
+      assumedDefaults: true
+    });
+    expect(
+      ready({ profile: { ...maya, filingStatus: null, retirement401kPct: 3 } }).takeHome
+        .assumedDefaults
+    ).toBe(false);
+  });
+
+  it('says when no state income tax is taken, as in Texas', () => {
+    const tx = { ...maya, location: 'Texas', locationGss: 'US-TX' };
+    expect(ready({ profile: tx }).takeHome).toMatchObject({
+      hasStateIncomeTax: false,
+      payrollTaxes: []
+    });
+  });
+
+  it('flags local income tax and a state that taxes the 401(k)', () => {
+    const pa = { ...maya, location: 'Pennsylvania', locationGss: 'US-PA' };
+    expect(ready({ profile: pa }).takeHome).toMatchObject({
+      taxes401k: true,
+      hasLocalIncomeTax: true,
+      payrollTaxes: ['paUi']
+    });
+  });
+
+  it('uses where they live, with no typical pay when they work in the UK', () => {
+    const result = ready({
+      profile: {
+        ...maya,
+        salary: 102000,
+        location: 'London',
+        locationGss: 'E12000007',
+        liveWhereYouWork: false,
+        homeLocation: 'New York',
+        homeLocationGss: 'US-NY'
+      },
+      typicalPay: null
+    });
+    expect(result.takeHome).toMatchObject({
+      stateCode: 'US-NY',
+      payrollTaxes: ['nyPfl', 'nyDbl'],
+      atTypicalMonthly: null
+    });
+    expect(result.typicalPay).toBeNull();
+    expect(result.rent?.atTypicalShare).toBeNull();
+    expect(result.homeValue?.atTypicalRatio).toBeNull();
+    expect(result.summary.pay).toBeNull();
+  });
+
+  it('fills the missing October 2025 with September (spec scenario)', () => {
+    const result = ready({
+      entries: [
+        entry(135000, '2025-10-01T00:00:00.000Z'),
+        entry(142000, '2026-10-01T00:00:00.000Z')
+      ]
+    });
+    expect(result.payVsPrices).toMatchObject({
+      status: 'ready',
+      previous: { month: '2025-10' },
+      cpihStartMonth: '2025-09',
+      startMonthSubstituted: true,
+      cpihEndMonth: '2026-10'
+    });
+  });
+
+  it('is too old before December 2017 (spec scenario)', () => {
+    expect(
+      ready({
+        entries: [
+          entry(90000, '2017-10-01T00:00:00.000Z'),
+          entry(142000, '2026-10-01T00:00:00.000Z')
+        ]
+      }).payVsPrices
+    ).toEqual({ status: 'too_old', seriesStart: '2017-12' });
+  });
+
+  it('ends the summary on home value with no lender guide when prices are unavailable', () => {
+    const result = ready({ entries: [entry(142000, '2026-03-01T00:00:00.000Z')] });
+    expect(result.payVsPrices).toEqual({ status: 'needs_previous' });
+    expect(result.summary.trailing).toEqual({
+      kind: 'house',
+      ratio: 770700 / 142000,
+      withinGuide: null
+    });
+  });
+
+  it('shows "no figure" states rather than failing when nothing is stored yet', () => {
+    const result = ready({
+      rent: null,
+      homeValue: { average: 0, year: 2025 },
+      cpi: { series: [], latest: null },
+      cpiScope: null,
+      typicalPay: { annualPay: Number.NaN, national: false }
+    });
+    expect(result).toMatchObject({
+      rent: null,
+      homeValue: null,
+      cpiScope: null,
+      typicalPay: null,
+      payVsPrices: { status: 'too_old', seriesStart: null }
+    });
+    expect(result.summary).toMatchObject({
+      pay: null,
+      rent: null,
+      trailing: null,
+      tone: 'neutral'
+    });
+  });
+
+  it('needs a salary and a US place to live', () => {
+    expect(computeUsMoneyAndPlace(usInputs({ profile: { ...maya, salary: null } }))).toEqual({
+      status: 'missing_salary'
+    });
+    expect(
+      computeUsMoneyAndPlace(usInputs({ profile: { ...maya, location: null, locationGss: null } }))
+    ).toEqual({ status: 'missing_place' });
+    expect(
+      computeUsMoneyAndPlace(
+        usInputs({ profile: { ...maya, location: 'London', locationGss: 'E12000007' } })
+      )
+    ).toEqual({ status: 'missing_place' });
+  });
+
+  it('gives no rent share on a take-home of nothing', () => {
+    expect(ready({ profile: { ...maya, retirement401kPct: 100 } }).rent).toBeNull();
   });
 });

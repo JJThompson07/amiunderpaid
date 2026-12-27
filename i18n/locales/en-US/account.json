@@ -380,6 +380,23 @@
           "student-loan": "[JOSH_WORDING: Choose a student loan plan, or None.]",
           "pension-method": "[JOSH_WORDING: Choose how your pension is paid.]"
         }
+      },
+      "us-take-home": {
+        "intro": "Used for take-home on your dashboard, How far your pay goes and salary pages. Take-home uses {state}'s income tax, because that's where you live.",
+        "filing-status": "How you file",
+        "filing-statuses": {
+          "single": "Single",
+          "head_of_household": "Head of household"
+        },
+        "filing-note": "Married filing jointly depends on your partner's income too, so it isn't offered. We work out take-home as if you filed single.",
+        "retirement": "401(k)",
+        "retirement-note": "Taken before income tax, not before Social Security and Medicare. Leave it empty if you don't pay into one.",
+        "retirement-taxed-note": "[JOSH_WORDING: {state} taxes 401(k) pay, so there it's only taken before federal income tax.]",
+        "no-student-loan": "US student loans aren't taken from your pay, so there's no student loan setting here.",
+        "errors": {
+          "filing-status": "[JOSH_WORDING: Choose single or head of household.]",
+          "retirement-pct": "[JOSH_WORDING: Enter a 401(k) between 0 and 100%, or leave it empty.]"
+        }
       }
     },
     "errors": {
@@ -1575,6 +1592,7 @@
     "summary": {
       "in-region": "in {region}",
       "across-uk": "[JOSH_WORDING: across the UK]",
+      "across-us": "[JOSH_WORDING: across the US]",
       "pay": {
         "above": "[JOSH_WORDING: paid above typical for your job {where}]",
         "in_line": "[JOSH_WORDING: paid in line with typical for your job {where}]",
@@ -1599,7 +1617,8 @@
       "no-rise": "[JOSH_WORDING: You've had no rise since {month}, and prices are up {pct}%.]",
       "house": {
         "within": "[JOSH_WORDING: Average house prices where you live are {ratio}× your salary, within lenders' usual 4.5× guide.]",
-        "over": "[JOSH_WORDING: Average house prices where you live are {ratio}× your salary, above lenders' usual 4.5× guide.]"
+        "over": "[JOSH_WORDING: Average house prices where you live are {ratio}× your salary, above lenders' usual 4.5× guide.]",
+        "home-value": "[JOSH_WORDING: Typical home values where you live are {ratio}× your salary.]"
       }
     },
     "card": {
@@ -1616,6 +1635,8 @@
       "rent-guide": "Guide: 30%",
       "house": "House price vs pay",
       "house-guide": "Lenders: about 4.5×",
+      "home-value": "Home value vs pay",
+      "home-value-note": "[JOSH_WORDING: Owners' estimate]",
       "prices": "Pay vs prices",
       "prices-real": "[JOSH_WORDING: Real change since {month}]",
       "prices-no-rise": "[JOSH_WORDING: No rise since {month}]",
@@ -1653,6 +1674,7 @@
     "change": "Change",
     "in-region": "in {region}",
     "across-uk": "[JOSH_WORDING: across the UK]",
+    "across-us": "[JOSH_WORDING: across the US]",
     "take-home": {
       "title": "Take-home",
       "a-month": "a month",
@@ -1728,7 +1750,8 @@
       "previous-errors": {
         "salary": "[JOSH_WORDING: Enter your previous annual salary, up to £10,000,000.]",
         "month": "[JOSH_WORDING: Choose a month before {month}.]",
-        "month-earlier": "[JOSH_WORDING: Choose the month it started, before your current salary.]"
+        "month-earlier": "[JOSH_WORDING: Choose the month it started, before your current salary.]",
+        "salary-usd": "[JOSH_WORDING: Enter your previous annual salary, up to $10,000,000.]"
       },
       "same-month": "[JOSH_WORDING: Your two newest salaries are from the same month, so there's no time between them to compare with prices yet.]",
       "too-old": "[JOSH_WORDING: Your previous salary is from before {month}, when our price figures start.]",
@@ -1736,15 +1759,65 @@
       "unavailable": "[JOSH_WORDING: We don't have price figures for those months.]",
       "history-link": "[JOSH_WORDING: See your salary history]",
       "detail-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices fell {cpih}% over the same months (CPIH).]",
-      "detail-lag-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices fell {cpih}% up to {endMonth}, the latest CPIH published.]"
+      "detail-lag-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices fell {cpih}% up to {endMonth}, the latest CPIH published.]",
+      "us-detail": "{previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices in the {division} division ({states}) rose {cpih}% over the same months (BLS CPI).",
+      "us-detail-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices in the {division} division ({states}) fell {cpih}% over the same months (BLS CPI).]",
+      "us-detail-lag": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices in the {division} division ({states}) rose {cpih}% up to {endMonth}, the latest BLS CPI published.]",
+      "us-detail-lag-fell": "[JOSH_WORDING: {previous} ({previousMonth}) → {latest} ({latestMonth}): {nominal}. Prices in the {division} division ({states}) fell {cpih}% up to {endMonth}, the latest BLS CPI published.]",
+      "missing-month": "[JOSH_WORDING: No prices were published for {month}, so {used} is used instead.]"
     },
     "sources": "Sources: ONS ASHE, ONS Price Index of Private Rents, HM Land Registry UK HPI, ONS CPIH. Averages for the whole region, not your street.",
+    "best-estimate": "These are best estimates worked out from these sources' statistics. Your own results may differ.",
     "load-error": "[JOSH_WORDING: We couldn't load how far your pay goes.]",
     "retry": "Try again",
     "jobs": "[JOSH_WORDING: Jobs for you]",
     "jobs-hint": "[JOSH_WORDING: Adverts for your job where you work, each compared with your pay and rent]",
     "regions": "Where your job goes furthest",
-    "regions-hint": "[JOSH_WORDING: Typical pay for your job, take-home and rent in every region of Great Britain]"
+    "regions-hint": "[JOSH_WORDING: Typical pay for your job, take-home and rent in every region of Great Britain]",
+    "us": {
+      "after": "After {list}.",
+      "income-tax": "federal and {state} income tax",
+      "federal-income-tax": "[JOSH_WORDING: federal income tax]",
+      "social-security": "Social Security",
+      "medicare": "Medicare",
+      "retirement": "a {pct}% 401(k)",
+      "payroll-taxes": {
+        "akUi": "[JOSH_WORDING: Alaska unemployment insurance]",
+        "caSdi": "California SDI",
+        "coFamli": "[JOSH_WORDING: Colorado FAMLI]",
+        "ctPaidLeave": "[JOSH_WORDING: Connecticut Paid Leave]",
+        "dePaidLeave": "[JOSH_WORDING: Delaware Paid Leave]",
+        "hiTdi": "[JOSH_WORDING: Hawaii TDI]",
+        "maPfml": "[JOSH_WORDING: Massachusetts PFML]",
+        "mePfml": "[JOSH_WORDING: Maine PFML]",
+        "mnPaidLeave": "[JOSH_WORDING: Minnesota Paid Leave]",
+        "njTdi": "[JOSH_WORDING: New Jersey TDI]",
+        "njFli": "[JOSH_WORDING: New Jersey Family Leave Insurance]",
+        "njUi": "[JOSH_WORDING: New Jersey unemployment insurance]",
+        "nyPfl": "[JOSH_WORDING: New York Paid Family Leave]",
+        "nyDbl": "[JOSH_WORDING: New York disability benefits]",
+        "orPaidLeave": "[JOSH_WORDING: Paid Leave Oregon]",
+        "orTransit": "[JOSH_WORDING: Oregon statewide transit tax]",
+        "paUi": "[JOSH_WORDING: Pennsylvania unemployment insurance]",
+        "riTdi": "[JOSH_WORDING: Rhode Island TDI]",
+        "waPfml": "[JOSH_WORDING: Washington PFML]",
+        "waCares": "[JOSH_WORDING: WA Cares]"
+      },
+      "filing": {
+        "single": "Filing as single.",
+        "head_of_household": "[JOSH_WORDING: Filing as head of household.]"
+      },
+      "assumed": "[JOSH_WORDING: We've assumed you file single with no 401(k).]",
+      "tax-year": "[JOSH_WORDING: Federal and state tax rates for {year}.]",
+      "local-tax": "[JOSH_WORDING: City and county income taxes in {state} aren't included, so take-home there may be lower.]",
+      "rent-source": "Typical rent in {state}: {amount} a month (Census Bureau, {year}).",
+      "home-title": "Home values where you live",
+      "home-source": "Typical home value in {state}: {amount} (Census Bureau, {year}). This is what owners say their home is worth, not a sale price.",
+      "no-lender": "No lender line: US lenders look at the monthly payment, not a multiple of salary.",
+      "no-figure": "[JOSH_WORDING: No figure published for this state yet.]",
+      "sources": "[JOSH_WORDING: Sources: BLS Occupational Employment and Wage Statistics, Census Bureau American Community Survey, BLS Consumer Price Index, IRS and {state} tax figures. Averages for the whole state, not your street.]",
+      "regions-hint": "[JOSH_WORDING: Typical pay for your job, take-home and rent in every state]"
+    }
   },
   "regions": {
     "meta": {
@@ -1753,16 +1826,22 @@
     "back": "How far your pay goes",
     "title": "Where your job goes furthest",
     "intro": "[JOSH_WORDING: {role} in each region of Great Britain: typical pay, take-home, and what's left after average rent. Ranked by what's left.]",
+    "us-intro": "{role} in each state: typical pay, take-home, and what's left after typical rent. Ranked by what's left.",
     "no-job-group-body": "[JOSH_WORDING: Add a matched job group for your role to see what it pays across Great Britain.]",
+    "us-no-job-group-body": "[JOSH_WORDING: Add a matched job group for your role to see what it pays across the US.]",
     "no-job-group-link": "[JOSH_WORDING: Add your job group]",
     "columns": {
       "rank": "#",
       "region": "Region",
+      "state": "State",
       "typical-pay": "Typical pay",
       "take-home": "Take-home",
       "avg-rent": "Avg rent",
+      "typical-rent": "Typical rent",
       "left-after-rent": "Left after rent",
-      "your-pay-there": "Your pay there",
+      "your-pay-there": "[JOSH_WORDING: You'd have left]",
+      "your-pay-there-tip": "[JOSH_WORDING: What your own salary would leave each month if you moved there with it: your take-home after that place's tax, minus its average rent. It doesn't change the ranking.]",
+      "your-pay-there-tip-label": "[JOSH_WORDING: About this column]",
       "jobs": "[JOSH_WORDING: Job search]"
     },
     "tags": {
@@ -1782,9 +1861,20 @@
       "no-figures-no-rent": "[JOSH_WORDING: ONS doesn't publish typical pay for your job in any region of Great Britain.]",
       "ni-note": "[JOSH_WORDING: Northern Ireland isn't in the table: ONS publishes pay by job for Great Britain only.]"
     },
-    "footer": "Ranked by what typical pay leaves after rent. \"Your pay there\" is what your own take-home would leave after that region's rent, if you could take your job with you. Take-home uses your student loan and pension, and Scottish tax bands in Scotland. \"Estimated\": ONS doesn't publish this job in that region, so it's worked out from the region's pay. \"No figure\": not even an estimate. Northern Ireland isn't listed: ONS's pay by job covers Great Britain only. Each \"Jobs\" link opens a job search there.",
+    "us-summary": {
+      "some": "You have {now} a month after rent now. Typical pay for your job leaves more in {count} state, led by {region} ({amount}). | You have {now} a month after rent now. Typical pay for your job leaves more in {count} states, led by {region} ({amount}).",
+      "none": "[JOSH_WORDING: You have {now} a month after rent now. Typical pay for your job doesn't leave more in any state; the most is {region} ({amount}).]",
+      "no-figures": "[JOSH_WORDING: You have {now} a month after rent now. BLS doesn't publish typical pay for your job in any state.]",
+      "no-current-rent": "[JOSH_WORDING: Typical pay for your job leaves most after rent in {region} ({amount}).]",
+      "no-figures-no-rent": "[JOSH_WORDING: BLS doesn't publish typical pay for your job in any state.]"
+    },
+    "footer": "Ranked by what typical pay leaves after rent. \"You'd have left\" is what your own take-home would leave after that region's rent, if you could take your job with you. Take-home uses your student loan and pension, and Scottish tax bands in Scotland. \"Estimated\": ONS doesn't publish this job in that region, so it's worked out from the region's pay. \"No figure\": not even an estimate. Northern Ireland isn't listed: ONS's pay by job covers Great Britain only. Each \"Jobs\" link opens a job search there.",
+    "us-footer": "[JOSH_WORDING: Ranked by what typical pay leaves after rent. \"You'd have left\" is what your own take-home would leave after that state's rent, if you could take your job with you. Take-home uses each state's income tax and payroll taxes, your 401(k) and how you file; city and county income taxes aren't included. \"No figure\": BLS doesn't publish this job in that state. Each \"Jobs\" link opens a job search there.]",
+    "best-estimate": "[JOSH_WORDING: These are best estimates worked out from these sources' statistics. Your own results may differ.]",
     "sources": "[JOSH_WORDING: Sources: ONS ASHE (Table 15), ONS Price Index of Private Rents. Averages for the whole region.]",
+    "us-sources": "[JOSH_WORDING: Sources: BLS Occupational Employment and Wage Statistics, Census Bureau American Community Survey, IRS and state tax figures.]",
     "load-error": "[JOSH_WORDING: We couldn't load the regions for your job.]",
-    "retry": "Try again"
+    "retry": "Try again",
+    "local-tax": "City income tax not included"
   }
 }

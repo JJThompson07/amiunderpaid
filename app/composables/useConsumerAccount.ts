@@ -50,7 +50,10 @@ const REASON_ERRORS: Record<string, string> = {
   // pay currency and the second job group (openspec us-accounts-profile)
   'invalid-home-soc-code': 'account.profile.errors.matched-role',
   'invalid-pay-currency': 'account.profile.errors.pay-currency',
-  'salary-confirmation-required': 'account.profile.errors.confirm-home-salary'
+  'salary-confirmation-required': 'account.profile.errors.confirm-home-salary',
+  // US take-home settings (openspec us-take-home-living)
+  'invalid-filing-status': 'account.consumer.settings.us-take-home.errors.filing-status',
+  'invalid-retirement-401k-pct': 'account.consumer.settings.us-take-home.errors.retirement-pct'
 };
 
 const AUTH_ERRORS: Record<string, string> = {

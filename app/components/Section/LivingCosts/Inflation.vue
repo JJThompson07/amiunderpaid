@@ -25,11 +25,11 @@
 
 <script setup lang="ts">
 import { TrendingUp } from 'lucide-vue-next';
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 import { comparePayToPrices, formatMonth } from '~/composables/useLivingCosts';
 import type { PayVsPrices } from '~/composables/useLivingCosts';
 
-const props = defineProps<{ economics: EngineEconomics }>();
+const props = defineProps<{ economics: UkEngineEconomics }>();
 const { t } = useI18n();
 
 const cpih = computed(() => props.economics.cpih);

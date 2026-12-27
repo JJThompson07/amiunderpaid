@@ -79,16 +79,21 @@ describe('privacy policy', () => {
 
   it('shows the US paragraphs only while US accounts are on, both switches together', () => {
     const us = (wrapper: ReturnType<typeof mount>): boolean[] =>
-      [1, 2, 3].map((n) => wrapper.find(`[data-testid="privacy-consumers-us-${n}"]`).exists());
+      [1, 2, 3, 4].map((n) => wrapper.find(`[data-testid="privacy-consumers-us-${n}"]`).exists());
     enabled = true;
     usEnabled = false;
-    expect(us(render())).toEqual([false, false, false]);
+    expect(us(render())).toEqual([false, false, false, false]);
     enabled = false;
     usEnabled = true;
-    expect(us(render())).toEqual([false, false, false]);
+    expect(us(render())).toEqual([false, false, false, false]);
     enabled = true;
     const wrapper = render();
-    expect(us(wrapper)).toEqual([true, true, true]);
+    expect(us(wrapper)).toEqual([true, true, true, true]);
+    // the US take-home settings, and that the US statistics sources receive no one's data
+    // (openspec us-take-home-living)
+    expect(wrapper.get('[data-testid="privacy-consumers-us-4"]').text()).toBe(
+      'privacy-policy.consumers.us.4'
+    );
     // the intro names both countries
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts-us'

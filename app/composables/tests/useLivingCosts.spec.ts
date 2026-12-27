@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, effectScope, nextTick, ref, watch } from 'vue';
 import type { EffectScope, Ref } from 'vue';
 import { calculateTakeHome } from '~~/shared/utils/takeHomePay';
-import type { EngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 
 import {
   clampPensionPct,
@@ -30,7 +30,8 @@ const storage = {
 };
 vi.stubGlobal('window', { localStorage: storage });
 
-const economicsFor = (overrides: Partial<EngineEconomics> = {}): EngineEconomics => ({
+const economicsFor = (overrides: Partial<UkEngineEconomics> = {}): UkEngineEconomics => ({
+  country: 'UK',
   regionGss: 'E12000002',
   regionName: 'North West',
   taxRegion: 'rUK',
@@ -52,7 +53,7 @@ const economicsFor = (overrides: Partial<EngineEconomics> = {}): EngineEconomics
 // each instance runs in its own effect scope, stopped after each test like a real unmount (§8)
 let scopes: EffectScope[] = [];
 const mount = (
-  economics: Ref<EngineEconomics | null>,
+  economics: Ref<UkEngineEconomics | null>,
   salary: Ref<number>,
   saved?: Ref<SavedTakeHomeSettings | null>
 ): ReturnType<typeof useLivingCosts> => {
@@ -100,7 +101,7 @@ describe('useLivingCosts', () => {
   });
 
   it('has no ratios without area data, and defaults to rUK bands without economics', () => {
-    const economics = ref<EngineEconomics | null>(economicsFor({ rent: null, housePrice: null }));
+    const economics = ref<UkEngineEconomics | null>(economicsFor({ rent: null, housePrice: null }));
     const costs = mount(economics, ref(52000));
     expect(costs.userRentShare.value).toBeNull();
     expect(costs.userHousePriceToEarnings.value).toBeNull();

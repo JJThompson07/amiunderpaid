@@ -12,7 +12,11 @@
         {{ $t('account.regions.title') }}
       </h1>
       <p v-if="ready" class="mt-1 text-sm text-slate-600" data-testid="regions-intro">
-        {{ $t('account.regions.intro', { role: ready.matchedRole || ready.jobTitle || '' }) }}
+        {{
+          $t(`account.regions.${ready.country === 'usa' ? 'us-intro' : 'intro'}`, {
+            role: ready.matchedRole || ready.jobTitle || ''
+          })
+        }}
       </p>
       <p v-if="ready" class="mt-1 text-sm text-slate-600" data-testid="regions-subtitle">
         {{ subtitle }} ·
@@ -62,18 +66,25 @@
       </p>
       <AccountRegionsTable :ranking="ready" />
       <p class="text-xs text-slate-400" data-testid="regions-footer">
-        {{ $t('account.regions.footer') }}
+        {{ $t(`account.regions.${ready.country === 'usa' ? 'us-footer' : 'footer'}`) }}
       </p>
-      <p class="text-xs text-slate-400" data-testid="regions-sources">
-        {{ $t('account.regions.sources') }}
-      </p>
+      <div>
+        <p class="text-xs text-slate-400" data-testid="regions-sources">
+          {{ $t(`account.regions.${ready.country === 'usa' ? 'us-sources' : 'sources'}`) }}
+        </p>
+        <!-- every figure here is worked out from statistics (Josh, 27 Dec 2026), UK and US -->
+        <p class="mt-1 text-xs font-bold text-slate-600" data-testid="regions-best-estimate">
+          {{ $t('account.regions.best-estimate') }}
+        </p>
+      </div>
     </template>
   </AccountPageShell>
 </template>
 
 <script setup lang="ts">
 // "Where your job goes furthest" (openspec regions-ranking, Phase 9c): the GB regions ranked by
-// what typical pay for the saved job leaves after rent, for the signed-in user only. Nothing
+// what typical pay for the saved job leaves after rent (or, living in the US, the 50 states and
+// DC: us-take-home-living), for the signed-in user only. Nothing
 // personal goes in the title or any analytics event. Figures arrive exact and are rounded here.
 import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
 import { formatCurrency } from '~/helpers/utility';
@@ -125,29 +136,38 @@ const MISSING: Record<string, { body: string; link: string; to: string }> = {
     link: 'account.regions.no-job-group-link',
     to: '/account/settings#profile'
   },
-  // living in the US: US states are ranked in 10b (openspec us-accounts-profile)
+  // living in the US while US accounts are off (openspec us-accounts-profile)
   unsupported_country: {
     body: 'account.money.card.coming-soon',
     link: 'account.money.card.coming-soon-link',
     to: '/account'
   }
 };
-const missing = computed(() =>
-  data.value && data.value.status !== 'ready' ? MISSING[data.value.status]! : null
-);
+const missing = computed(() => {
+  const value = data.value;
+  if (!value || value.status === 'ready') {
+    return null;
+  }
+  // living in the US, the job group is a US one: the wording says so (us-take-home-living)
+  return value.status === 'missing_job_group' && value.country === 'usa'
+    ? { ...MISSING.missing_job_group!, body: 'account.regions.us-no-job-group-body' }
+    : MISSING[value.status]!;
+});
 
 const subtitle = computed(() => {
   const value = ready.value;
   if (!value) {
     return '';
   }
-  // the confirmed gross where they live: pounds, as only UK homes get these figures until 10b
-  const salary = formatCurrency(value.salary, 'GBP');
+  // the confirmed gross where they live, in its currency
+  const salary = formatCurrency(value.salary, value.currency);
   const { work, living } = value.place;
   return value.place.placeMode === 'both'
     ? t('account.living.subtitle.both', { salary, work: work.name, home: living.name })
     : t(`account.living.subtitle.${value.place.placeMode}`, { salary, work: work.name });
 });
 
-const summary = computed(() => (ready.value ? regionsSummaryText(ready.value.summary, t) : ''));
+const summary = computed(() =>
+  ready.value ? regionsSummaryText(ready.value.summary, t, ready.value.country) : ''
+);
 </script>

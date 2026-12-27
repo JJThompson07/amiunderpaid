@@ -62,6 +62,24 @@
       "cadence": "monthly",
       "attribution": "Source: U.S. Bureau of Labor Statistics (public domain)."
     },
+    "census-acs": {
+      "heading": "[JOSH_WORDING: U.S. Census Bureau: American Community Survey (ACS) 1-year estimates]",
+      "body": "[JOSH_WORDING: Median gross rent and median home value in each state, used for living costs on US pages. Home values are what owners say their home is worth, not sale prices.]",
+      "cadence": "yearly",
+      "attribution": "[JOSH_WORDING: Source: U.S. Census Bureau, American Community Survey 1-year estimates (public domain).]"
+    },
+    "bls-cpi": {
+      "heading": "[JOSH_WORDING: U.S. Bureau of Labor Statistics: Consumer Price Index (CPI-U) by Census division]",
+      "body": "[JOSH_WORDING: How prices have changed in each of the nine Census divisions, used to compare your pay with prices where you live.]",
+      "cadence": "monthly",
+      "attribution": "Source: U.S. Bureau of Labor Statistics (public domain)."
+    },
+    "us-tax-rates": {
+      "heading": "[JOSH_WORDING: IRS and state tax rates]",
+      "body": "[JOSH_WORDING: 2026 federal income tax, Social Security and Medicare from the IRS, and each state's income tax and employee payroll taxes from its tax agency, for take-home on US pages. City and county income taxes aren't included.]",
+      "cadence": "yearly",
+      "attribution": "[JOSH_WORDING: Source: IRS and state tax agencies (public information).]"
+    },
     "jooble": {
       "heading": "Jooble live job listings",
       "body": "What US employers are advertising right now, read from current job listings on Jooble.",

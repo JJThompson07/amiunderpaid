@@ -15,18 +15,21 @@
           <p class="text-sm font-black" data-testid="saved-salary-heading">
             {{
               overrideSalary
-                ? $t('sections.saved-salary.trying', { salary: formatPounds(overrideSalary) })
-                : $t('sections.saved-salary.using', { salary: formatPounds(savedSalary) })
+                ? $t('sections.saved-salary.trying', { salary: money(overrideSalary) })
+                : $t('sections.saved-salary.using', { salary: money(savedSalary) })
             }}
           </p>
           <p class="text-xs text-slate-500">{{ detail }}</p>
+          <p v-if="conversion" class="text-xs text-slate-500" data-testid="saved-salary-converted">
+            {{ conversion }}
+          </p>
           <button
             v-if="overrideSalary"
             type="button"
             class="mt-1 text-xs font-bold text-primary-600 hover:text-primary-700"
             data-testid="saved-salary-reset"
             @click="reset">
-            {{ $t('sections.saved-salary.reset', { salary: formatPounds(savedSalary) }) }}
+            {{ $t('sections.saved-salary.reset', { salary: money(savedSalary) }) }}
           </button>
         </div>
       </div>
@@ -38,7 +41,13 @@
           :id="inputId"
           v-model="typed"
           inputmode="numeric"
-          :placeholder="$t('sections.saved-salary.placeholder')"
+          :placeholder="
+            $t(
+              currency === 'USD'
+                ? 'sections.saved-salary.placeholder-usd'
+                : 'sections.saved-salary.placeholder'
+            )
+          "
           class="w-32 p-2 text-base border rounded-lg border-slate-300"
           data-testid="saved-salary-input"
           :aria-invalid="invalid"
@@ -61,7 +70,10 @@
 <script setup lang="ts">
 import type { PropType } from 'vue';
 import { User as UserIcon } from 'lucide-vue-next';
-import { formatPounds } from '~/helpers/utility';
+import type { ConsumerCurrency } from '~~/shared/utils/consumerAccount';
+import type { RateUsed } from '~~/shared/utils/exchangeRate';
+import { conversionPreviewParams } from '~/helpers/conversionPreview';
+import { formatCurrency } from '~/helpers/utility';
 import { parseTypedSalary } from '~/helpers/jobComparisonView';
 
 const props = defineProps({
@@ -71,18 +83,56 @@ const props = defineProps({
   /** The page's area, e.g. "Manchester"; empty without one. */
   location: { type: String, default: '' },
   /** Where they live, when it isn't the page's region. */
-  homeRegion: { type: String as PropType<string | null>, default: null }
+  homeRegion: { type: String as PropType<string | null>, default: null },
+  /** The page's currency (openspec us-take-home-living). */
+  currency: { type: String as PropType<ConsumerCurrency>, default: 'GBP' },
+  /**
+   * Whose take-home settings apply: their UK or US ones on a page for where they live, else the
+   * page's defaults.
+   */
+  settings: { type: String as PropType<'uk' | 'us' | 'default'>, default: 'uk' },
+  /** Their saved gross in its own currency, when the page's figure was converted from it. */
+  convertedFrom: {
+    type: Object as PropType<{ amount: number; currency: ConsumerCurrency } | null>,
+    default: null
+  },
+  /** The rate it was converted at. */
+  rate: { type: Object as PropType<RateUsed | null>, default: null }
 });
 
 const emit = defineEmits<{ try: [salary: number]; reset: [] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const inputId = useId();
+const money = (value: number): string => formatCurrency(value, props.currency);
+
+// a saved salary in the other currency: name the rate and its date (openspec us-accounts-profile)
+const conversion = computed(() =>
+  props.convertedFrom && props.rate
+    ? t(
+        'sections.saved-salary.converted',
+        conversionPreviewParams(
+          props.convertedFrom,
+          { amount: props.savedSalary, currency: props.currency },
+          props.rate,
+          locale.value
+        )
+      )
+    : ''
+);
 const typed = ref('');
 // something typed that isn't a salary: say so rather than do nothing
 const invalid = ref(false);
 
 const detail = computed(() => {
+  if (props.settings === 'us') {
+    return props.location && props.homeRegion
+      ? t('sections.saved-salary.detail-us-home', { area: props.location, home: props.homeRegion })
+      : t('sections.saved-salary.detail-us');
+  }
+  if (props.settings === 'default') {
+    return t('sections.saved-salary.detail-default');
+  }
   if (props.location && props.homeRegion) {
     return t('sections.saved-salary.detail-home', {
       area: props.location,

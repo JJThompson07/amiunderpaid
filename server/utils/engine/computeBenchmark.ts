@@ -12,7 +12,7 @@ import { widenLive } from '../liveCascade';
 import type { LiveSample } from '../liveCascade';
 import { parseLiveSearch } from '../liveSearch';
 import { getMacroBaselines, getMicroBaselines } from './baselines';
-import { computeEconomics } from './economics';
+import { computeEconomics, computeUsEconomics } from './economics';
 import { resolveRole } from './resolveRole';
 import type {
   Baselines,
@@ -184,11 +184,16 @@ export const computeBenchmark = async (
     dataYear: micro.dataYear ?? macro.dataYear
   };
 
-  // UK with a location only (openspec amiunderpaid-seo-funnel, design D2); never reads the salary
+  // with a location only (openspec amiunderpaid-seo-funnel, design D2; US states in
+  // us-take-home-living); never reads the salary
   const location = input.location?.trim();
   const economics =
-    input.includeEconomics && input.country === 'UK' && location
-      ? await computeEconomics(location, resolution.soc, micro)
+    input.includeEconomics && location
+      ? input.country === 'UK'
+        ? await computeEconomics(location, resolution.soc, micro)
+        : input.country === 'USA'
+          ? await computeUsEconomics(location, resolution.soc, micro)
+          : null
       : null;
 
   return {

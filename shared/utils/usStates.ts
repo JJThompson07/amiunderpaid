@@ -9,70 +9,77 @@ export type UsState = {
   code: string;
   /** Display name, e.g. `California`; lower-cased it's the BLS `searchLocation`. */
   name: string;
+  /** Two-digit Census FIPS code, e.g. `06`; the Census summary files key states by it. */
+  fips: string;
 };
 
-const STATES: readonly (readonly [string, string])[] = [
-  ['AL', 'Alabama'],
-  ['AK', 'Alaska'],
-  ['AZ', 'Arizona'],
-  ['AR', 'Arkansas'],
-  ['CA', 'California'],
-  ['CO', 'Colorado'],
-  ['CT', 'Connecticut'],
-  ['DE', 'Delaware'],
-  ['DC', 'District of Columbia'],
-  ['FL', 'Florida'],
-  ['GA', 'Georgia'],
-  ['HI', 'Hawaii'],
-  ['ID', 'Idaho'],
-  ['IL', 'Illinois'],
-  ['IN', 'Indiana'],
-  ['IA', 'Iowa'],
-  ['KS', 'Kansas'],
-  ['KY', 'Kentucky'],
-  ['LA', 'Louisiana'],
-  ['ME', 'Maine'],
-  ['MD', 'Maryland'],
-  ['MA', 'Massachusetts'],
-  ['MI', 'Michigan'],
-  ['MN', 'Minnesota'],
-  ['MS', 'Mississippi'],
-  ['MO', 'Missouri'],
-  ['MT', 'Montana'],
-  ['NE', 'Nebraska'],
-  ['NV', 'Nevada'],
-  ['NH', 'New Hampshire'],
-  ['NJ', 'New Jersey'],
-  ['NM', 'New Mexico'],
-  ['NY', 'New York'],
-  ['NC', 'North Carolina'],
-  ['ND', 'North Dakota'],
-  ['OH', 'Ohio'],
-  ['OK', 'Oklahoma'],
-  ['OR', 'Oregon'],
-  ['PA', 'Pennsylvania'],
-  ['RI', 'Rhode Island'],
-  ['SC', 'South Carolina'],
-  ['SD', 'South Dakota'],
-  ['TN', 'Tennessee'],
-  ['TX', 'Texas'],
-  ['UT', 'Utah'],
-  ['VT', 'Vermont'],
-  ['VA', 'Virginia'],
-  ['WA', 'Washington'],
-  ['WV', 'West Virginia'],
-  ['WI', 'Wisconsin'],
-  ['WY', 'Wyoming']
+const STATES: readonly (readonly [string, string, string])[] = [
+  ['AL', 'Alabama', '01'],
+  ['AK', 'Alaska', '02'],
+  ['AZ', 'Arizona', '04'],
+  ['AR', 'Arkansas', '05'],
+  ['CA', 'California', '06'],
+  ['CO', 'Colorado', '08'],
+  ['CT', 'Connecticut', '09'],
+  ['DE', 'Delaware', '10'],
+  ['DC', 'District of Columbia', '11'],
+  ['FL', 'Florida', '12'],
+  ['GA', 'Georgia', '13'],
+  ['HI', 'Hawaii', '15'],
+  ['ID', 'Idaho', '16'],
+  ['IL', 'Illinois', '17'],
+  ['IN', 'Indiana', '18'],
+  ['IA', 'Iowa', '19'],
+  ['KS', 'Kansas', '20'],
+  ['KY', 'Kentucky', '21'],
+  ['LA', 'Louisiana', '22'],
+  ['ME', 'Maine', '23'],
+  ['MD', 'Maryland', '24'],
+  ['MA', 'Massachusetts', '25'],
+  ['MI', 'Michigan', '26'],
+  ['MN', 'Minnesota', '27'],
+  ['MS', 'Mississippi', '28'],
+  ['MO', 'Missouri', '29'],
+  ['MT', 'Montana', '30'],
+  ['NE', 'Nebraska', '31'],
+  ['NV', 'Nevada', '32'],
+  ['NH', 'New Hampshire', '33'],
+  ['NJ', 'New Jersey', '34'],
+  ['NM', 'New Mexico', '35'],
+  ['NY', 'New York', '36'],
+  ['NC', 'North Carolina', '37'],
+  ['ND', 'North Dakota', '38'],
+  ['OH', 'Ohio', '39'],
+  ['OK', 'Oklahoma', '40'],
+  ['OR', 'Oregon', '41'],
+  ['PA', 'Pennsylvania', '42'],
+  ['RI', 'Rhode Island', '44'],
+  ['SC', 'South Carolina', '45'],
+  ['SD', 'South Dakota', '46'],
+  ['TN', 'Tennessee', '47'],
+  ['TX', 'Texas', '48'],
+  ['UT', 'Utah', '49'],
+  ['VT', 'Vermont', '50'],
+  ['VA', 'Virginia', '51'],
+  ['WA', 'Washington', '53'],
+  ['WV', 'West Virginia', '54'],
+  ['WI', 'Wisconsin', '55'],
+  ['WY', 'Wyoming', '56']
 ];
 
 /** The 50 states and DC, alphabetical by name. */
-export const US_STATES: readonly UsState[] = STATES.map(([abbr, name]) => ({
+export const US_STATES: readonly UsState[] = STATES.map(([abbr, name, fips]) => ({
   code: `US-${abbr}`,
-  name
+  name,
+  fips
 }));
 
 export const US_STATE_BY_CODE: ReadonlyMap<string, UsState> = new Map(
   US_STATES.map((state) => [state.code, state])
+);
+
+const BY_FIPS: ReadonlyMap<string, UsState> = new Map(
+  US_STATES.map((state) => [state.fips, state])
 );
 
 const BY_NAME: ReadonlyMap<string, UsState> = new Map(
@@ -89,3 +96,7 @@ export const usStateByCode = (code: string | null | undefined): UsState | null =
 /** A state by its name, any case, ignoring surrounding space (e.g. a salary page's location). */
 export const usStateByName = (name: string | null | undefined): UsState | null =>
   (name && BY_NAME.get(name.trim().toLowerCase())) || null;
+
+/** A state by its two-digit FIPS code; Puerto Rico (`72`) and unknown codes give null. */
+export const usStateByFips = (fips: string | null | undefined): UsState | null =>
+  (fips && BY_FIPS.get(fips)) || null;

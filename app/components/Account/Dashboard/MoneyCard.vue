@@ -49,7 +49,7 @@
         {{ $t('account.money.card.no-salary-link') }}
       </NuxtLink>
     </div>
-    <!-- living in the US: take-home, rent and house prices come in 10b (openspec us-accounts-profile) -->
+    <!-- living in the US while US accounts are off (openspec us-accounts-profile) -->
     <p
       v-else-if="data.status === 'coming_soon'"
       class="text-sm text-slate-600"
@@ -57,12 +57,12 @@
       {{ $t('account.money.card.coming-soon') }}
     </p>
     <template v-else>
-      <AccountMoneySummaryBanner :summary="data.summary" compact />
+      <AccountMoneySummaryBanner :summary="data.summary" :country="data.country" compact />
       <dl class="grid grid-cols-2 gap-2" data-testid="money-card-figures">
         <div class="min-w-0 p-3 rounded-2xl bg-slate-50" data-testid="money-card-take-home">
           <dt class="text-xs text-slate-500">{{ $t('account.money.card.take-home') }}</dt>
           <dd class="text-xl font-black text-slate-900">
-            {{ formatMoney(data.takeHome.monthly)
+            {{ formatMoney(data.takeHome.monthly, 1, data.currency)
             }}<span class="text-xs font-bold text-slate-400">{{
               $t('account.money.card.per-month')
             }}</span>
@@ -86,8 +86,19 @@
           </template>
         </div>
         <div class="min-w-0 p-3 rounded-2xl bg-slate-50" data-testid="money-card-house">
-          <dt class="text-xs text-slate-500">{{ $t('account.money.card.house') }}</dt>
-          <template v-if="data.housePrice">
+          <dt class="text-xs text-slate-500">
+            {{ $t(`account.money.card.${data.country === 'usa' ? 'home-value' : 'house'}`) }}
+          </dt>
+          <!-- US home values are owners' estimates: no lender multiple (us-take-home-living) -->
+          <template v-if="data.country === 'usa' && data.homeValue">
+            <dd class="text-xl font-black text-slate-900">
+              {{ formatRatio(data.homeValue.ratio, locale) }}×
+            </dd>
+            <dd class="font-bold uppercase text-3xs text-slate-400">
+              {{ $t('account.money.card.home-value-note') }}
+            </dd>
+          </template>
+          <template v-else-if="data.country === 'uk' && data.housePrice">
             <dd class="text-xl font-black" :class="toneClass(data.housePrice.withinGuide)">
               {{ formatRatio(data.housePrice.ratio, locale) }}×
             </dd>
@@ -152,9 +163,13 @@ const { t, locale } = useI18n();
 const { moneyAndPlace: data, loadMoneyAndPlace } = useMoneyAndPlace();
 // the dashboard has loaded the profile; the link needs a saved job title and work region
 const { profile } = useConsumerAccount();
-// UK jobs only until 10d: working in the US shows no "Jobs for you" (openspec us-accounts-profile)
+const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
+// UK jobs only until 10d: working or living in the US shows no "Jobs for you" (openspec
+// us-accounts-profile, us-take-home-living)
 const jobsRoute = computed(() =>
-  profile.value?.country === 'uk' ? buildConsumerJobsRoute(profile.value) : null
+  profile.value?.country === 'uk' && ready.value?.country !== 'usa'
+    ? buildConsumerJobsRoute(profile.value)
+    : null
 );
 const failed = ref(false);
 
@@ -176,8 +191,6 @@ watch(data, (value, previous) => {
     void load();
   }
 });
-
-const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
 
 const subtitle = computed(() => {
   // living in the US the figures wait for 10b, but the card still says which place it's for
