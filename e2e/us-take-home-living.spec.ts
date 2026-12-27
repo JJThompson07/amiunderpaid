@@ -333,6 +333,14 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test('with no job group, the ranking asks for one to see pay across the US', async ({ page }) => {
+  await mockAll(page, { profile: { ...MAYA, socCode: null, matchedRole: null } });
+  await signInTo(page, '/account/regions', US);
+  const missing = page.getByTestId('regions-missing-missing_job_group');
+  await expect(missing).toContainText('across the US');
+  await expect(missing).not.toContainText('Great Britain');
+});
+
 test("on another state's page, Maya's own California figures go alongside", async ({ page }) => {
   await mockAll(page, { profile: MAYA });
   const newYork = {

@@ -94,11 +94,11 @@ const readyFor = async (account: ConsumerAccountProfile = sam): Promise<RegionsR
 
 describe('getConsumerRegionsRanking', () => {
   it.each([
-    ['a salary', { salary: null }, 'missing_salary'],
-    ['a place', { location: null, locationGss: null }, 'missing_place'],
-    ['a job group', { socCode: null }, 'missing_job_group']
-  ])('asks for %s before reading anything', async (_, overrides, status) => {
-    await expect(getConsumerRegionsRanking({ ...sam, ...overrides })).resolves.toEqual({ status });
+    ['a salary', { salary: null }, { status: 'missing_salary' }],
+    ['a place', { location: null, locationGss: null }, { status: 'missing_place' }],
+    ['a job group', { socCode: null }, { status: 'missing_job_group', country: 'uk' }]
+  ])('asks for %s before reading anything', async (_, overrides, expected) => {
+    await expect(getConsumerRegionsRanking({ ...sam, ...overrides })).resolves.toEqual(expected);
     expect(getRegionalOccupationPay).not.toHaveBeenCalled();
     expect(getGeoEconomics).not.toHaveBeenCalled();
   });
@@ -142,7 +142,8 @@ describe('getConsumerRegionsRanking', () => {
     expect(result.rows.some((row) => row.isWorkRegion)).toBe(false);
     await expect(getConsumerRegionsRanking({ ...crossBorder, homeSocCode: null })).resolves.toEqual(
       {
-        status: 'missing_job_group'
+        status: 'missing_job_group',
+        country: 'uk'
       }
     );
   });
@@ -323,12 +324,10 @@ describe('getConsumerRegionsRanking', () => {
     });
 
     it.each([
-      ['a salary', { salary: null }, 'missing_salary'],
-      ['a job group', { socCode: null }, 'missing_job_group']
-    ])('asks for %s before reading anything', async (_, overrides, status) => {
-      await expect(getConsumerRegionsRanking({ ...maya, ...overrides })).resolves.toEqual({
-        status
-      });
+      ['a salary', { salary: null }, { status: 'missing_salary' }],
+      ['a job group', { socCode: null }, { status: 'missing_job_group', country: 'usa' }]
+    ])('asks for %s before reading anything', async (_, overrides, expected) => {
+      await expect(getConsumerRegionsRanking({ ...maya, ...overrides })).resolves.toEqual(expected);
       expect(getUsOccupationPayByState).not.toHaveBeenCalled();
       expect(getAllUsStateRents).not.toHaveBeenCalled();
     });

@@ -101,7 +101,8 @@ describe('computeRegionsRanking', () => {
 
     it('asks for a job group with none matched', () => {
       expect(computeRegionsRanking(inputs({ profile: profile({ socCode: null }) }))).toEqual({
-        status: 'missing_job_group'
+        status: 'missing_job_group',
+        country: 'uk'
       });
     });
   });
@@ -526,13 +527,13 @@ describe('computeUsRegionsRanking (openspec us-take-home-living)', () => {
   });
 
   it.each([
-    ['a salary', { salary: null }, 'missing_salary'],
-    ['a place', { location: null, locationGss: null }, 'missing_place'],
-    ['a US place', { locationGss: 'E12000007', location: 'London' }, 'missing_place'],
-    ['a job group', { socCode: null }, 'missing_job_group']
-  ])('asks for %s', (_, overrides, status) => {
-    expect(computeUsRegionsRanking({ profile: usProfile(overrides), states: states() })).toEqual({
-      status
-    });
+    ['a salary', { salary: null }, { status: 'missing_salary' }],
+    ['a place', { location: null, locationGss: null }, { status: 'missing_place' }],
+    ['a US place', { locationGss: 'E12000007', location: 'London' }, { status: 'missing_place' }],
+    ['a job group', { socCode: null }, { status: 'missing_job_group', country: 'usa' }]
+  ])('asks for %s', (_, overrides, expected) => {
+    expect(computeUsRegionsRanking({ profile: usProfile(overrides), states: states() })).toEqual(
+      expected
+    );
   });
 });

@@ -170,7 +170,8 @@ export type RegionsRankingResponse =
   | { status: 'unsupported_country' }
   | { status: 'missing_salary' }
   | { status: 'missing_place' }
-  | { status: 'missing_job_group' }
+  /** The country says which job group to ask for: the wording names Great Britain or the US. */
+  | { status: 'missing_job_group'; country: 'uk' | 'usa' }
   | RegionsRankingReady
   | UsRegionsRankingReady;
 
@@ -253,7 +254,7 @@ export const computeRegionsRanking = (inputs: RegionsRankingInputs): RegionsRank
     return { status: 'missing_place' };
   }
   if (!profile.socCode) {
-    return { status: 'missing_job_group' };
+    return { status: 'missing_job_group', country: 'uk' };
   }
 
   const pensionPct = profile.pensionPct ?? 0;
@@ -344,7 +345,7 @@ export const computeUsRegionsRanking = (inputs: UsRegionsRankingInputs): Regions
     return { status: 'missing_place' };
   }
   if (!profile.socCode) {
-    return { status: 'missing_job_group' };
+    return { status: 'missing_job_group', country: 'usa' };
   }
 
   const filingStatus = profile.filingStatus ?? 'single';

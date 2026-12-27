@@ -143,9 +143,16 @@ const MISSING: Record<string, { body: string; link: string; to: string }> = {
     to: '/account'
   }
 };
-const missing = computed(() =>
-  data.value && data.value.status !== 'ready' ? MISSING[data.value.status]! : null
-);
+const missing = computed(() => {
+  const value = data.value;
+  if (!value || value.status === 'ready') {
+    return null;
+  }
+  // living in the US, the job group is a US one: the wording says so (us-take-home-living)
+  return value.status === 'missing_job_group' && value.country === 'usa'
+    ? { ...MISSING.missing_job_group!, body: 'account.regions.us-no-job-group-body' }
+    : MISSING[value.status]!;
+});
 
 const subtitle = computed(() => {
   const value = ready.value;

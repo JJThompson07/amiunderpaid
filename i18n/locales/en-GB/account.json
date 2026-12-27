@@ -1828,6 +1828,7 @@
     "intro": "[JOSH_WORDING: {role} in each region of Great Britain: typical pay, take-home, and what's left after average rent. Ranked by what's left.]",
     "us-intro": "{role} in each state: typical pay, take-home, and what's left after typical rent. Ranked by what's left.",
     "no-job-group-body": "[JOSH_WORDING: Add a matched job group for your role to see what it pays across Great Britain.]",
+    "us-no-job-group-body": "[JOSH_WORDING: Add a matched job group for your role to see what it pays across the US.]",
     "no-job-group-link": "[JOSH_WORDING: Add your job group]",
     "columns": {
       "rank": "#",
