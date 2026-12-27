@@ -1,13 +1,15 @@
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { getRawDiffPercentage } from '~/helpers/utility';
-import type { UkMoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
+import type { MoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
+import { convertCurrency, type RateUsed } from '~~/shared/utils/exchangeRate';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 import type { SalaryBenchmark } from '~/composables/useMarketData';
 import type { JobListing } from '~~/shared/utils/market-data';
 import type { BenchmarkResult, EngineContext } from '~~/shared/utils/types';
 import type { McaUiData } from '~~/shared/utils/formatter';
 import type { LiveTier, RegionalBasis } from '~~/server/utils/engine/types';
-import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
+import type { UkEngineEconomics, UsEngineEconomics } from '~~/server/utils/engine/economics';
 import type { TaxRegion } from '~~/shared/utils/takeHomePay';
 import type { LiveBasis } from '~~/server/utils/liveCascade';
 import type { SalaryPercentiles } from '~~/shared/utils/math';
@@ -25,7 +27,7 @@ export type AmbiguityMatch = {
   group?: string;
 };
 
-/** `off`: signed out, switched off, US, or nothing saved; the page works from `?compare`. */
+/** `off`: signed out, switched off, or nothing saved; the page works from `?compare`. */
 export type SavedProfileState = 'off' | 'loading' | 'ready';
 
 export type UseLocationEngineReturn = {
@@ -33,8 +35,16 @@ export type UseLocationEngineReturn = {
    * The signed-in user's saved salary, take-home settings, places and their own rent and house
    * price (9a's reading), applied after hydration (openspec jobs-and-salary-pages). Null otherwise.
    */
-  savedProfile: Ref<UkMoneyAndPlaceReady | null>;
+  savedProfile: Ref<MoneyAndPlaceReady | null>;
   savedProfileState: Ref<SavedProfileState>;
+  /**
+   * The saved salary in the page's currency (openspec us-take-home-living): their confirmed gross
+   * on a page for the country they live in; otherwise what they're paid when that's in the page's
+   * currency, or their gross converted at today's ECB-derived rate (`savedSalaryRate`).
+   */
+  savedSalary: Ref<number>;
+  /** The rate the saved salary was converted at; null when it wasn't. */
+  savedSalaryRate: Ref<RateUsed | null>;
   /** A figure typed with "Try another figure": this visit only, never saved or put in the URL. */
   overrideSalary: Ref<number | null>;
   tryAnotherFigure: (salary: number) => void;
@@ -83,6 +93,11 @@ export type UseLocationEngineReturn = {
    * amiunderpaid-seo-funnel). Path-only, so safe in the cached HTML; null otherwise.
    */
   economics: ComputedRef<UkEngineEconomics | null>;
+  /**
+   * A US state page's living costs (openspec us-take-home-living), path-only like `economics`;
+   * null until US figures are stored for the state.
+   */
+  usEconomics: ComputedRef<UsEngineEconomics | null>;
   /** The tax region the location implies (Scotland or the rest of the UK). */
   taxRegion: ComputedRef<TaxRegion>;
   jobListings: ComputedRef<JobListing[]>;
@@ -139,8 +154,12 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
 
   // The saved profile (openspec jobs-and-salary-pages, design 5). Loaded after mount only: the
   // page is ISR-cached, so nothing personal may reach the server render (CODE_STANDARDS §2).
-  const savedProfile = ref<UkMoneyAndPlaceReady | null>(null);
+  const savedProfile = ref<MoneyAndPlaceReady | null>(null);
   const savedProfileState = ref<SavedProfileState>('off');
+  const savedSalary = ref(0);
+  const savedSalaryRate = ref<RateUsed | null>(null);
+  const { loadProfile, profile: accountProfile } = useConsumerAccount();
+  const { loadRate } = useExchangeRate();
   const overrideSalary = ref<number | null>(null);
   const auth = useFirebaseAuth();
   const user = useCurrentUser();
@@ -289,10 +308,13 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const liveSampleSize = computed(() => pageData.value?.live?.sampleSize ?? null);
   const liveBasis = computed(() => pageData.value?.live?.basis ?? null);
   const liveStale = computed(() => pageData.value?.live?.stale ?? false);
-  // UK block only until the US Living costs cards land (openspec us-take-home-living section 5)
   const economics = computed<UkEngineEconomics | null>(() => {
     const block = pageData.value?.economics;
     return block?.country === 'UK' ? block : null;
+  });
+  const usEconomics = computed<UsEngineEconomics | null>(() => {
+    const block = pageData.value?.economics;
+    return block?.country === 'USA' ? block : null;
   });
   const taxRegion = computed<TaxRegion>(() => economics.value?.taxRegion ?? 'rUK');
   const marketAverage = computed<number>(
@@ -466,7 +488,10 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   // one call. A sign-out or switch of account mid-fetch also drops the older answer.
   let profileLoad = 0;
   const loadSavedProfile = async (): Promise<void> => {
-    if (useRuntimeConfig().public.consumerAccountsEnabled !== true || country.value !== 'UK') {
+    const config = useRuntimeConfig().public;
+    // US pages once US accounts are on (openspec us-take-home-living)
+    const pageOn = country.value === 'UK' || (country.value === 'USA' && usAccountsActive(config));
+    if (config.consumerAccountsEnabled !== true || !pageOn) {
       return;
     }
     const load = ++profileLoad;
@@ -482,16 +507,21 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       if (load !== profileLoad || user.value?.uid !== uid) {
         return;
       }
-      // UK figures only until US salary pages use the saved profile (us-take-home-living §5)
-      if (data.status !== 'ready' || data.country !== 'uk') {
+      const inPageCurrency = data.status === 'ready' ? await salaryForPage(data) : null;
+      if (load !== profileLoad || user.value?.uid !== uid) {
+        return;
+      }
+      if (data.status !== 'ready' || !inPageCurrency) {
         savedProfileState.value = 'off';
         return;
       }
       // one update: the state first, so the URL watcher below sees it and leaves ?compare alone
       loadedUid = uid;
       savedProfile.value = data;
+      savedSalary.value = inPageCurrency.salary;
+      savedSalaryRate.value = inPageCurrency.rate;
       savedProfileState.value = 'ready';
-      userSalary.value = overrideSalary.value ?? data.salary;
+      userSalary.value = overrideSalary.value ?? inPageCurrency.salary;
     } catch {
       // the page carries on as it does signed out
       if (load === profileLoad) {
@@ -499,12 +529,39 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
       }
     }
   };
+  // The saved salary in the page's currency (10a's rules): the confirmed gross where they live;
+  // on the other country's page, what they're paid when that's in its currency, else the gross
+  // converted at today's rate. Null when it can't be had (no rate): the bar stays off then.
+  const salaryForPage = async (
+    data: MoneyAndPlaceReady
+  ): Promise<{ salary: number; rate: RateUsed | null } | null> => {
+    const pageCurrency = country.value === 'USA' ? 'USD' : 'GBP';
+    if (data.currency === pageCurrency) {
+      return { salary: data.salary, rate: null };
+    }
+    const account = accountProfile.value ?? (await loadProfile().catch(() => null));
+    if (account?.payCurrency === pageCurrency && account.paidSalary && account.paidSalary > 0) {
+      return { salary: account.paidSalary, rate: null };
+    }
+    const rate = await loadRate();
+    return rate
+      ? {
+          salary: Math.round(
+            convertCurrency(data.salary, data.currency, pageCurrency, rate.usdPerGbp)
+          ),
+          rate
+        }
+      : null;
+  };
+
   // signed out while the page is open: back to what a signed-out visitor sees
   const clearSavedProfile = (): void => {
     // any load still running is for the user who just left
     profileLoad++;
     loadedUid = null;
     savedProfile.value = null;
+    savedSalary.value = 0;
+    savedSalaryRate.value = null;
     savedProfileState.value = 'off';
     overrideSalary.value = null;
     userSalary.value = Number.isFinite(compare) && compare > 0 ? compare : 0;
@@ -521,7 +578,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   const useSavedSalary = (): void => {
     overrideSalary.value = null;
     if (savedProfile.value) {
-      userSalary.value = savedProfile.value.salary;
+      userSalary.value = savedSalary.value;
     }
   };
 
@@ -542,6 +599,8 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
   return {
     savedProfile,
     savedProfileState,
+    savedSalary,
+    savedSalaryRate,
     overrideSalary,
     tryAnotherFigure,
     useSavedSalary,
@@ -581,6 +640,7 @@ export const useLocationEngine = async (): Promise<UseLocationEngineReturn> => {
     liveBasis,
     liveStale,
     economics,
+    usEconomics,
     taxRegion,
     jobListings,
     isAdminVerified,

@@ -181,10 +181,10 @@
           <AccountProfileForm mode="settings" />
         </section>
 
-        <!-- student loan and pension for take-home (openspec money-and-place); UK take-home only,
-             so hidden while they live in the US, until US take-home (10b) -->
+        <!-- take-home settings follow where they live: student loan and pension in the UK (openspec
+             money-and-place), filing status and 401(k) in the US (us-take-home-living) -->
         <section
-          v-if="profile && homeCountryOf(profile) === 'uk'"
+          v-if="takeHomeCountry"
           id="take-home"
           class="p-6 bg-white border shadow-xl scroll-mt-24 md:p-8 rounded-3xl border-slate-200"
           data-testid="settings-take-home">
@@ -196,9 +196,14 @@
             {{ $t('account.consumer.settings.take-home.title') }}
           </h2>
           <p class="mt-1 mb-5 text-sm text-slate-500">
-            {{ $t('account.consumer.settings.take-home.intro') }}
+            {{
+              takeHomeCountry === 'usa'
+                ? $t('account.consumer.settings.us-take-home.intro', { state: livingStateName })
+                : $t('account.consumer.settings.take-home.intro')
+            }}
           </p>
-          <AccountTakeHomeForm />
+          <AccountUsTakeHomeForm v-if="takeHomeCountry === 'usa'" />
+          <AccountTakeHomeForm v-else />
         </section>
 
         <section
@@ -356,6 +361,9 @@ import {
   normalizePdfName
 } from '~~/shared/utils/consumerAccount';
 import type { AiDepth } from '~~/shared/utils/cvRead';
+import { placeContextOf } from '~~/shared/utils/moneyAndPlace';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
+import { usStateByCode } from '~~/shared/utils/usStates';
 import { useCurrentUser } from 'vuefire';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
@@ -393,6 +401,19 @@ watch(
 
 type SectionId = 'account' | 'profile' | 'take-home' | 'privacy' | 'ai-depth' | 'danger';
 // Profile and Privacy show only once the profile has loaded, like their cards
+// US take-home settings only while US accounts are on: the server refuses them otherwise
+const usAccountsOn = usAccountsActive(useRuntimeConfig().public);
+const takeHomeCountry = computed<'uk' | 'usa' | null>(() => {
+  if (!profile.value) {
+    return null;
+  }
+  const home = homeCountryOf(profile.value);
+  return home === 'uk' || usAccountsOn ? home : null;
+});
+const livingStateName = computed(
+  () => usStateByCode(profile.value ? placeContextOf(profile.value)?.living.gss : null)?.name ?? ''
+);
+
 const navItems = computed(() =>
   [
     { id: 'account' as const, label: 'account', icon: UserIcon, needsProfile: false },
@@ -404,8 +425,7 @@ const navItems = computed(() =>
   ].filter(
     (item) =>
       (!item.needsProfile || profile.value !== null) &&
-      // the take-home section is UK take-home only, so it's hidden while they live in the US
-      (item.id !== 'take-home' || (profile.value && homeCountryOf(profile.value) === 'uk'))
+      (item.id !== 'take-home' || takeHomeCountry.value !== null)
   )
 );
 const route = useRoute();

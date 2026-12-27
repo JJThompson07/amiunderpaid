@@ -4,9 +4,10 @@ import {
   displayNumber,
   displayPct,
   displayPounds,
-  type MoneyAndPlaceSummary
+  type MoneyAndPlaceSummary,
+  type PayVsPrices
 } from '~~/shared/utils/moneyAndPlace';
-import { formatPounds } from './utility';
+import { formatCurrency } from './utility';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -29,9 +30,12 @@ export const formatYearMonth = (
   });
 };
 
-/** Pounds rounded to `step` for display: `£3,350`, `£56,100`. */
-export const formatMoney = (value: number, step = 1): string =>
-  formatPounds(displayPounds(value, step));
+/**
+ * Money rounded to `step` for display: `£3,350`, `£56,100`, or in dollars on a US reading
+ * (openspec us-take-home-living): `$7,731`.
+ */
+export const formatMoney = (value: number, step = 1, currency: 'GBP' | 'USD' = 'GBP'): string =>
+  formatCurrency(displayPounds(value, step), currency);
 
 /** Previous-period money: to the nearest £100 from £1,000, else to the pound (as in living.html). */
 export const previousMoneyStep = (value: number): number => (value >= 1000 ? 100 : 1);
@@ -72,23 +76,44 @@ export const formatRatio = (value: number, locale: string): string =>
 export const formatPensionPct = (value: number, locale: string): string =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(displayNumber(value, 3));
 
+/**
+ * Salary months that had no published prices, each with the month used in its place (US CPI for
+ * October 2025, openspec us-take-home-living), for a note under "Your pay vs prices".
+ */
+export const missingPriceMonths = (pay: PayVsPrices): { requested: string; used: string }[] => {
+  if (pay.status === 'ready') {
+    return [
+      ...(pay.startMonthSubstituted
+        ? [{ requested: pay.previous.month, used: pay.cpihStartMonth }]
+        : []),
+      ...(pay.endMonthSubstituted ? [{ requested: pay.latest.month, used: pay.cpihEndMonth }] : [])
+    ];
+  }
+  if (pay.status === 'no_rise' && pay.sinceMonthSubstituted) {
+    return [{ requested: pay.sinceMonth, used: pay.cpihStartMonth }];
+  }
+  return [];
+};
+
 const KEY = 'account.money.summary';
 
 /**
  * The one-line summary from its parts: pay and rent joined by "and" or "though", then the
- * inflation, no-rise or house-price sentence. Null when there's nothing to say.
+ * inflation, no-rise or house-price sentence. Null when there's nothing to say. A US reading
+ * says "across the US", and its house sentence has no lender guide (`withinGuide: null`).
  */
 export const summaryText = (
   summary: MoneyAndPlaceSummary,
   t: Translate,
-  locale: string
+  locale: string,
+  country: 'uk' | 'usa' = 'uk'
 ): string | null => {
   const sentences: string[] = [];
   const { pay, rent, connector, trailing } = summary;
   const payClause = pay
     ? t(`${KEY}.pay.${pay.comparison}`, {
         where: pay.national
-          ? t(`${KEY}.across-uk`)
+          ? t(`${KEY}.${country === 'usa' ? 'across-us' : 'across-uk'}`)
           : t(`${KEY}.in-region`, { region: pay.workRegion })
       })
     : null;
@@ -112,9 +137,12 @@ export const summaryText = (
     );
   } else if (trailing?.kind === 'house') {
     sentences.push(
-      t(`${KEY}.house.${trailing.withinGuide ? 'within' : 'over'}`, {
-        ratio: formatRatio(trailing.ratio, locale)
-      })
+      t(
+        `${KEY}.house.${trailing.withinGuide === null ? 'home-value' : trailing.withinGuide ? 'within' : 'over'}`,
+        {
+          ratio: formatRatio(trailing.ratio, locale)
+        }
+      )
     );
   }
   return sentences.length ? sentences.join(' ') : null;

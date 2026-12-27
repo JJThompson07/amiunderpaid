@@ -23,9 +23,16 @@ vi.mock('vuefire', () => ({
 const loadMoneyAndPlace = vi.fn();
 vi.stubGlobal('useMoneyAndPlace', () => ({ loadMoneyAndPlace }));
 let accountsEnabled = true;
+let usAccountsEnabled = false;
 vi.stubGlobal('useRuntimeConfig', () => ({
-  public: { consumerAccountsEnabled: accountsEnabled }
+  public: { consumerAccountsEnabled: accountsEnabled, usAccountsEnabled }
 }));
+// the account (what they're paid) and today's rate, for a saved salary on the other country's page
+const accountProfile = { value: null as Record<string, unknown> | null };
+const loadProfile = vi.fn();
+vi.stubGlobal('useConsumerAccount', () => ({ loadProfile, profile: accountProfile }));
+const loadRate = vi.fn();
+vi.stubGlobal('useExchangeRate', () => ({ loadRate }));
 const mountedCallbacks: (() => void)[] = [];
 vi.stubGlobal('onMounted', (cb: () => void) => {
   mountedCallbacks.push(cb);
@@ -224,6 +231,10 @@ describe('useLocationEngine', () => {
     mountedCallbacks.length = 0;
     authUser.value = null;
     accountsEnabled = true;
+    usAccountsEnabled = false;
+    accountProfile.value = null;
+    loadProfile.mockResolvedValue({ payCurrency: 'GBP', paidSalary: 58000 });
+    loadRate.mockResolvedValue({ usdPerGbp: 1.25, date: '2026-12-24' });
     loadMoneyAndPlace.mockResolvedValue(SAVED);
     mockRoute.query = {};
     mockRoute.params = { title: 'software-engineer', country: 'uk' };
@@ -944,7 +955,7 @@ describe('useLocationEngine', () => {
       expect(loadMoneyAndPlace).not.toHaveBeenCalled();
     });
 
-    it('stays off with the switch off or on a US page', async () => {
+    it('stays off with the switch off, or on a US page while US accounts are off', async () => {
       authUser.value = { uid: 'u1' };
       accountsEnabled = false;
       await useLocationEngine();
@@ -970,6 +981,100 @@ describe('useLocationEngine', () => {
       await mount();
       expect(failed.savedProfileState.value).toBe('off');
       expect(failed.userSalary.value).toBe(0);
+    });
+
+    describe('US pages and the other country (openspec us-take-home-living)', () => {
+      const MAYA = {
+        ...SAVED,
+        country: 'usa',
+        currency: 'USD',
+        salary: 142000,
+        takeHome: { filingStatus: 'single', retirement401kPct: 5 }
+      };
+      const usPage = (): void => {
+        usAccountsEnabled = true;
+        mockRoute.params = { title: 'software-engineer', country: 'usa', location: 'california' };
+      };
+
+      it('uses the saved dollars on a US page for someone living in the US', async () => {
+        authUser.value = { uid: 'u1' };
+        usPage();
+        loadMoneyAndPlace.mockResolvedValueOnce(MAYA);
+        const engine = await useLocationEngine();
+        await mount();
+        expect(engine.savedProfileState.value).toBe('ready');
+        expect(engine.savedSalary.value).toBe(142000);
+        expect(engine.savedSalaryRate.value).toBeNull();
+        expect(engine.userSalary.value).toBe(142000);
+        expect(loadRate).not.toHaveBeenCalled();
+        expect(mockNavigateTo).not.toHaveBeenCalled();
+      });
+
+      it("uses what they're paid when it's in the page's currency", async () => {
+        authUser.value = { uid: 'u1' };
+        usPage();
+        // Sam: lives in the UK, paid $100,000 in California
+        accountProfile.value = { payCurrency: 'USD', paidSalary: 100000 };
+        const engine = await useLocationEngine();
+        await mount();
+        expect(engine.savedSalary.value).toBe(100000);
+        expect(engine.savedSalaryRate.value).toBeNull();
+        expect(loadProfile).not.toHaveBeenCalled();
+      });
+
+      it("converts the saved gross at today's rate otherwise, loading the account first", async () => {
+        authUser.value = { uid: 'u1' };
+        usPage();
+        const engine = await useLocationEngine();
+        await mount();
+        expect(loadProfile).toHaveBeenCalled();
+        expect(engine.savedSalary.value).toBe(72500);
+        expect(engine.savedSalaryRate.value).toEqual({ usdPerGbp: 1.25, date: '2026-12-24' });
+        expect(engine.userSalary.value).toBe(72500);
+      });
+
+      it('converts dollars to pounds on a UK page for someone living in the US', async () => {
+        authUser.value = { uid: 'u1' };
+        usAccountsEnabled = true;
+        accountProfile.value = { payCurrency: 'USD', paidSalary: 142000 };
+        loadMoneyAndPlace.mockResolvedValueOnce(MAYA);
+        const engine = await useLocationEngine();
+        await mount();
+        expect(engine.savedSalary.value).toBe(113600);
+      });
+
+      it('stays off when no rate can be had, or the account read fails', async () => {
+        authUser.value = { uid: 'u1' };
+        usPage();
+        loadRate.mockResolvedValueOnce(null);
+        loadProfile.mockRejectedValueOnce(new Error('503'));
+        const engine = await useLocationEngine();
+        await mount();
+        expect(engine.savedProfileState.value).toBe('off');
+        expect(engine.savedSalary.value).toBe(0);
+      });
+
+      it('clears the converted figure on sign-out', async () => {
+        authUser.value = { uid: 'u1' };
+        usPage();
+        const engine = await useLocationEngine();
+        await mount();
+        expect(engine.savedSalaryRate.value).not.toBeNull();
+        authUser.value = null;
+        for (const cb of watchCallbacks) {
+          cb(null);
+        }
+        expect(engine.savedSalary.value).toBe(0);
+        expect(engine.savedSalaryRate.value).toBeNull();
+      });
+
+      it('gives the US block on a US page and leaves the UK one empty', async () => {
+        usPage();
+        resolveEngine({ economics: { country: 'USA', stateCode: 'US-CA' } });
+        const engine = await useLocationEngine();
+        expect(engine.usEconomics.value).toEqual({ country: 'USA', stateCode: 'US-CA' });
+        expect(engine.economics.value).toBeNull();
+      });
     });
 
     it('stays off for someone living in the US (openspec us-accounts-profile)', async () => {

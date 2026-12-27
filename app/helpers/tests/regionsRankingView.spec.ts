@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type {
   RegionsRankingReady,
-  RegionsRankingSummary
+  RegionsRankingSummary,
+  UsRegionsRankingReady,
+  UsRegionsRankingSummary
 } from '../../../shared/utils/regionsRanking';
 import { leavesMore, regionJobsRoute, regionsSummaryText } from '../regionsRankingView';
 
@@ -76,7 +78,48 @@ describe('leavesMore', () => {
   });
 });
 
+describe('regionsSummaryText for the US (openspec us-take-home-living)', () => {
+  const us = (overrides: Partial<UsRegionsRankingSummary> = {}): UsRegionsRankingSummary => ({
+    kind: 'some_more',
+    moreCount: 31,
+    bestRegion: { code: 'US-WA', name: 'Washington', fips: '53' },
+    bestLeftAfterRent: 8157.4,
+    currentLeftAfterRent: 5581.2,
+    ...overrides
+  });
+
+  it('speaks of states and dollars (spec scenario)', () => {
+    expect(regionsSummaryText(us(), t, 'usa')).toBe(
+      'account.regions.us-summary.some[{"now":"$5,581","count":31,"region":"Washington","amount":"$8,157"},31]'
+    );
+  });
+
+  it('words every other kind as states', () => {
+    expect(regionsSummaryText(us({ kind: 'none_more', moreCount: 0 }), t, 'usa')).toContain(
+      'account.regions.us-summary.none'
+    );
+    expect(
+      regionsSummaryText(us({ kind: 'no_current_rent', currentLeftAfterRent: null }), t, 'usa')
+    ).toBe('account.regions.us-summary.no-current-rent[{"region":"Washington","amount":"$8,157"}]');
+    expect(regionsSummaryText(us({ kind: 'no_figures_no_rent' }), t, 'usa')).toBe(
+      'account.regions.us-summary.no-figures-no-rent[]'
+    );
+  });
+});
+
 describe('regionJobsRoute', () => {
+  it('searches a state for a US ranking', () => {
+    const us = {
+      jobTitle: 'Software engineer',
+      matchedRole: 'Software developers',
+      country: 'usa'
+    } as UsRegionsRankingReady;
+    expect(regionJobsRoute(us, 'New York')).toBe('/jobs/software-engineer/usa/new-york');
+    expect(regionJobsRoute(us, 'District of Columbia')).toBe(
+      '/jobs/software-engineer/usa/district-of-columbia'
+    );
+  });
+
   const ranking = {
     jobTitle: 'Senior Platform Engineer',
     matchedRole: 'Programmers and software development professionals',

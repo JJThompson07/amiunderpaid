@@ -92,6 +92,8 @@ export type UsTakeHomeSummary = {
   taxes401k: boolean;
   /** Cities or counties there levy income tax, which isn't included. */
   hasLocalIncomeTax: boolean;
+  /** State income tax takes something from their pay (none in Texas, or on very low pay). */
+  hasStateIncomeTax: boolean;
   /** Ids of the state's employee payroll taxes (`caSdi`), worded by the page. */
   payrollTaxes: string[];
   atTypicalMonthly: number | null;
@@ -678,6 +680,7 @@ export const computeUsMoneyAndPlace = (inputs: UsMoneyAndPlaceInputs): MoneyAndP
     assumedDefaults: profile.filingStatus === null && retirement401kPct === 0,
     taxes401k: own.taxes401k,
     hasLocalIncomeTax: own.hasLocalIncomeTax,
+    hasStateIncomeTax: own.stateIncomeTax > 0,
     payrollTaxes: own.payrollTaxes.map((tax) => tax.id),
     atTypicalMonthly
   };

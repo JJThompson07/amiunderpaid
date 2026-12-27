@@ -29,6 +29,11 @@
         :note="payNote" />
       <SectionLivingCostsInflation :economics="economics" />
     </div>
+    <!-- every figure here is worked out from statistics (Josh, 27 Dec 2026), UK and US; each
+         card names its own source -->
+    <p class="px-1 text-xs font-bold text-slate-600" data-testid="living-costs-best-estimate">
+      {{ $t('living-costs.best-estimate') }}
+    </p>
   </section>
 </template>
 

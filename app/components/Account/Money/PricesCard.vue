@@ -1,5 +1,6 @@
 <template>
-  <!-- "Your pay vs prices" (openspec money-and-place): the last change in pay against CPIH -->
+  <!-- "Your pay vs prices" (openspec money-and-place): the last change in pay against CPIH, or in
+       the US against the state's Census division CPI (us-take-home-living) -->
   <article class="min-w-0 p-5 bg-white shadow-sm rounded-3xl" data-testid="living-prices">
     <h2 class="flex items-center gap-2 font-black text-slate-900">
       <TrendingUpIcon class="w-5 h-5 text-positive-600" aria-hidden="true" />
@@ -14,25 +15,30 @@
       <p class="mt-1 text-xs text-slate-500" data-testid="living-prices-detail">
         {{
           $t(`account.living.prices.${detailKey(pay)}`, {
-            previous: formatMoney(pay.previous.amount),
+            previous: money(pay.previous.amount),
             previousMonth: formatYearMonth(pay.previous.month, locale),
-            latest: formatMoney(pay.latest.amount),
+            latest: money(pay.latest.amount),
             latestMonth: formatYearMonth(pay.latest.month, locale),
             nominal: formatSignedPct(pay.nominalChangePct, locale),
             cpih: pricesChange(pay.cpihChangePct, locale).pct,
-            endMonth: formatYearMonth(pay.cpihEndMonth, locale)
+            endMonth: formatYearMonth(pay.cpihEndMonth, locale),
+            ...divisionParams
           })
         }}
+      </p>
+      <p
+        v-for="missingNote in missingMonthNotes"
+        :key="missingNote"
+        class="mt-1 text-xs text-slate-500"
+        data-testid="living-prices-missing-month">
+        {{ missingNote }}
       </p>
       <div class="p-3 mt-3 text-sm rounded-xl bg-slate-50" data-testid="living-prices-verdict">
         {{ $t(`account.living.prices.verdict.${pay.verdict}`) }}
         {{
           $t('account.living.prices.previous-money', {
             month: formatYearMonth(pay.previous.month, locale, 'long'),
-            amount: formatMoney(
-              pay.latestInPreviousMoney,
-              previousMoneyStep(pay.latestInPreviousMoney)
-            )
+            amount: money(pay.latestInPreviousMoney, previousMoneyStep(pay.latestInPreviousMoney))
           })
         }}
       </div>
@@ -48,6 +54,13 @@
       <div class="p-3 mt-3 text-sm rounded-xl bg-slate-50" data-testid="living-prices-no-rise">
         {{ noRiseText }}
       </div>
+      <p
+        v-for="missingNote in missingMonthNotes"
+        :key="missingNote"
+        class="mt-1 text-xs text-slate-500"
+        data-testid="living-prices-missing-month">
+        {{ missingNote }}
+      </p>
     </template>
 
     <form
@@ -62,7 +75,7 @@
           {{ $t('account.living.prices.previous-salary') }}
           <span
             class="flex items-center mt-1 bg-white border rounded-xl border-slate-200 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100">
-            <span class="pl-3 text-slate-400" aria-hidden="true">£</span>
+            <span class="pl-3 text-slate-400" aria-hidden="true">{{ currencySymbol }}</span>
             <input
               v-model="previousSalary"
               type="number"
@@ -120,7 +133,8 @@
 import { TrendingUp as TrendingUpIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { normalizeConsumerSalary } from '~~/shared/utils/consumerAccount';
-import type { InflationVerdict, PayVsPrices } from '~~/shared/utils/moneyAndPlace';
+import type { CpiScope, InflationVerdict, PayVsPrices } from '~~/shared/utils/moneyAndPlace';
+import { usStateByCode } from '~~/shared/utils/usStates';
 import { parseSalaryMonth } from '~~/shared/utils/salaryHistory';
 import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import {
@@ -128,6 +142,7 @@ import {
   formatPctOne,
   formatSignedPct,
   formatYearMonth,
+  missingPriceMonths,
   previousMoneyStep,
   pricesChange
 } from '~/helpers/moneyAndPlaceView';
@@ -135,15 +150,44 @@ import {
 const props = defineProps({
   pay: { type: Object as PropType<PayVsPrices>, required: true },
   /** The newest salary entry's month (`YYYY-MM`): an earlier salary must be before it. */
-  latestMonth: { type: String as PropType<string | null>, default: null }
+  latestMonth: { type: String as PropType<string | null>, default: null },
+  /** The home currency the figures are in (openspec us-take-home-living). */
+  currency: { type: String as PropType<'GBP' | 'USD'>, default: 'GBP' },
+  /** Living in the US: the Census division whose CPI is used. Null for the UK's CPIH. */
+  cpiScope: { type: Object as PropType<CpiScope | null>, default: null }
 });
 
 const { t, locale } = useI18n();
 const { addPreviousSalary, errorMessage } = useSalaryHistory();
 
-// "Prices rose …" or, when they fell between the two salaries, "Prices fell …"
+const money = (value: number, step = 1): string => formatMoney(value, step, props.currency);
+const currencySymbol = computed(() => (props.currency === 'USD' ? '$' : '£'));
+
+// "Prices rose …" or, when they fell between the two salaries, "Prices fell …"; in the US the
+// prices are the division's CPI, named with its states
 const detailKey = (pay: { endMonthLag: boolean; cpihChangePct: number }): string =>
-  `${pay.endMonthLag ? 'detail-lag' : 'detail'}${pricesChange(pay.cpihChangePct, locale.value).fell ? '-fell' : ''}`;
+  `${props.cpiScope ? 'us-' : ''}${pay.endMonthLag ? 'detail-lag' : 'detail'}${pricesChange(pay.cpihChangePct, locale.value).fell ? '-fell' : ''}`;
+const divisionParams = computed(() => {
+  const scope = props.cpiScope;
+  if (!scope) {
+    return {};
+  }
+  const states = scope.states.map((code) => usStateByCode(code)?.name ?? code);
+  return {
+    division: scope.divisionName,
+    states: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(states)
+  };
+});
+
+// a salary month with no published prices (US CPI for October 2025): say which month stood in
+const missingMonthNotes = computed(() =>
+  missingPriceMonths(props.pay).map(({ requested, used }) =>
+    t('account.living.prices.missing-month', {
+      month: formatYearMonth(requested, locale.value, 'long'),
+      used: formatYearMonth(used, locale.value, 'long')
+    })
+  )
+);
 
 const verdictClass = (verdict: InflationVerdict): string =>
   verdict === 'behind'
@@ -222,7 +266,9 @@ const addPrevious = async (): Promise<void> => {
   // the server's own rules: whole pounds above 0, a real month before the newest salary's
   const amount = normalizeConsumerSalary(Number(previousSalary.value));
   if (amount === null) {
-    previousError.value = t('account.living.prices.previous-errors.salary');
+    previousError.value = t(
+      `account.living.prices.previous-errors.${props.currency === 'USD' ? 'salary-usd' : 'salary'}`
+    );
     return;
   }
   const month = parseSalaryMonth(previousMonth.value);

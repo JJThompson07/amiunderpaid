@@ -181,6 +181,15 @@ const GROUPS: { id: 'uk' | 'usa'; sources: Source[] }[] = [
     sources: [
       { id: 'bls-oews', icon: Flag, href: 'https://www.bls.gov/oes/' },
       { id: 'bls-ces', icon: TrendingUp, href: 'https://www.bls.gov/ces/' },
+      // living costs on US salary pages (openspec us-take-home-living): shown always, so the
+      // cached pages' source links land on a card
+      {
+        id: 'census-acs',
+        icon: Home,
+        href: 'https://www.census.gov/programs-surveys/acs'
+      },
+      { id: 'bls-cpi', icon: TrendingUp, href: 'https://www.bls.gov/cpi/' },
+      { id: 'us-tax-rates', icon: Calculator, href: 'https://www.irs.gov/' },
       { id: 'jooble', icon: Search, href: PROVIDER_ATTRIBUTION.jooble.href, live: true },
       // the dollar/pound rate for accounts paid in another currency (openspec exchange-rates):
       // the ECB asks to be cited and for a derived rate to say so

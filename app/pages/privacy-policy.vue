@@ -158,10 +158,12 @@
             {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}
           </p>
           <!-- US accounts (openspec us-accounts-profile): both sites, US state privacy rights, the
-               currency fields, and that the exchange-rate source receives no one's data -->
+               currency fields, and that the exchange-rate source receives no one's data; US
+               take-home settings and that the US statistics sources receive none either
+               (us-take-home-living) -->
           <template v-if="usAccountsOn">
             <p
-              v-for="paragraph in ['1', '2', '3']"
+              v-for="paragraph in ['1', '2', '3', '4']"
               :key="`us-${paragraph}`"
               class="mt-2"
               :data-testid="`privacy-consumers-us-${paragraph}`">

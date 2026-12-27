@@ -932,6 +932,7 @@ describe('computeUsMoneyAndPlace (openspec us-take-home-living)', () => {
         assumedDefaults: false,
         taxes401k: false,
         hasLocalIncomeTax: false,
+        hasStateIncomeTax: true,
         payrollTaxes: ['caSdi'],
         atTypicalMonthly: atTypical.netMonthly
       },
@@ -975,6 +976,14 @@ describe('computeUsMoneyAndPlace (openspec us-take-home-living)', () => {
       ready({ profile: { ...maya, filingStatus: null, retirement401kPct: 3 } }).takeHome
         .assumedDefaults
     ).toBe(false);
+  });
+
+  it('says when no state income tax is taken, as in Texas', () => {
+    const tx = { ...maya, location: 'Texas', locationGss: 'US-TX' };
+    expect(ready({ profile: tx }).takeHome).toMatchObject({
+      hasStateIncomeTax: false,
+      payrollTaxes: []
+    });
   });
 
   it('flags local income tax and a state that taxes the 401(k)', () => {

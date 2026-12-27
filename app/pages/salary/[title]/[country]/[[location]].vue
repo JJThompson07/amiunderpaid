@@ -34,9 +34,17 @@
       <!-- 0. Signed in: the saved salary, after hydration only (openspec jobs-and-salary-pages) -->
       <ClientOnly>
         <SectionResultsSavedSalaryBar
-          v-if="country === 'UK' && savedProfileState !== 'off'"
+          v-if="savedProfileState !== 'off'"
           :loading="savedProfileState === 'loading'"
-          :saved-salary="savedProfile?.salary ?? 0"
+          :saved-salary="savedSalary"
+          :currency="country === 'USA' ? 'USD' : 'GBP'"
+          :rate="savedSalaryRate"
+          :converted-from="
+            savedSalaryRate && savedProfile
+              ? { amount: savedProfile.salary, currency: savedProfile.currency }
+              : null
+          "
+          :settings="savedSettingsFor"
           :override-salary="overrideSalary"
           :location="location"
           :home-region="homeRegion"
@@ -132,13 +140,19 @@
         </div>
       </div>
 
-      <!-- 4b. Living costs: UK pages with a location only (openspec amiunderpaid-seo-funnel) -->
+      <!-- 4b. Living costs: UK pages with a location (openspec amiunderpaid-seo-funnel) and US
+           state pages once US figures are stored (us-take-home-living), for every visitor -->
       <SectionLivingCostsSection
         v-if="country === 'UK' && location && economics"
         :economics="economics"
         :location="location"
         :user-salary="userSalary"
-        :saved-profile="savedProfile" />
+        :saved-profile="savedProfile?.country === 'uk' ? savedProfile : null" />
+      <SectionLivingCostsUsSection
+        v-else-if="country === 'USA' && location && usEconomics"
+        :economics="usEconomics"
+        :user-salary="userSalary"
+        :saved-settings="savedUsSettings" />
 
       <!-- 5. Job Listings (With AmICarousel Restored!) -->
       <div v-if="jobListings.length" class="w-full flex flex-col gap-3 min-w-0">
@@ -293,6 +307,9 @@ const {
   isUnderpaidMarket,
   savedProfile,
   savedProfileState,
+  savedSalary,
+  savedSalaryRate,
+  usEconomics,
   overrideSalary,
   tryAnotherFigure,
   useSavedSalary
@@ -300,9 +317,31 @@ const {
 
 // Signed in (openspec jobs-and-salary-pages): their own region beside the page's, and the job
 // cards compared with them, after hydration only. Everyone else sees the page as before.
+// their own take-home settings on a page for the country they live in; the page's defaults on the
+// other country's
+const savedSettingsFor = computed<'uk' | 'us' | 'default'>(() => {
+  const home = savedProfile.value?.country;
+  if (country.value === 'USA') {
+    return home === 'usa' ? 'us' : 'default';
+  }
+  return home === 'usa' ? 'default' : 'uk';
+});
+
+// signed in and living in the US: their filing status and 401(k) on US pages; anyone else gets
+// the page's defaults (single, no 401(k))
+const savedUsSettings = computed(() =>
+  savedProfile.value?.country === 'usa'
+    ? {
+        filingStatus: savedProfile.value.takeHome.filingStatus,
+        retirement401kPct: savedProfile.value.takeHome.retirement401kPct
+      }
+    : null
+);
+
 const homeRegion = computed<string | null>(() => {
-  // only when the living-costs section is shown, so the bar never points at figures that aren't there
-  const living = savedProfile.value?.place.living;
+  // only when the UK living-costs section is shown and uses their own UK figures, so the bar
+  // never points at figures that aren't there
+  const living = savedProfile.value?.country === 'uk' ? savedProfile.value.place.living : null;
   const shown = economics.value && location.value;
   return shown && living && living.gss !== economics.value?.regionGss ? living.name : null;
 });

@@ -14,7 +14,7 @@
             scope="col"
             class="sticky top-0 left-0 z-30 p-3 bg-secondary-900 whitespace-nowrap"
             data-testid="regions-head-region">
-            {{ $t('account.regions.columns.region') }}
+            {{ $t(`account.regions.columns.${isUs ? 'state' : 'region'}`) }}
           </th>
           <th
             v-for="column in FIGURE_COLUMNS"
@@ -31,7 +31,7 @@
               placement="end">
               {{ $t(`account.regions.columns.${column}`) }}
             </AmITooltip>
-            <template v-else>{{ $t(`account.regions.columns.${column}`) }}</template>
+            <template v-else>{{ $t(`account.regions.columns.${columnKey(column)}`) }}</template>
           </th>
           <th scope="col" class="sticky top-0 z-20 p-3 bg-secondary-900">
             <span class="sr-only">{{ $t('account.regions.columns.jobs') }}</span>
@@ -40,10 +40,10 @@
       </thead>
       <tbody>
         <tr
-          v-for="row in ranking.rows"
-          :key="row.region.gss"
+          v-for="row in rows"
+          :key="row.id"
           :class="rowBg(row)"
-          :data-testid="`regions-row-${row.region.gss}`">
+          :data-testid="`regions-row-${row.id}`">
           <td
             class="p-3 font-bold border-b text-slate-400 border-slate-100"
             data-testid="regions-rank">
@@ -54,7 +54,7 @@
             class="sticky left-0 z-10 p-3 font-bold text-left border-b border-slate-100 min-w-36"
             :class="rowBg(row)"
             data-testid="regions-region">
-            {{ row.region.name }}
+            {{ row.name }}
             <span
               v-if="row.isLiveRegion && ranking.place.placeMode !== 'fallback'"
               class="px-2 py-0.5 ml-1 text-3xs rounded-full bg-secondary-100 text-secondary-700 uppercase whitespace-nowrap"
@@ -67,12 +67,18 @@
               data-testid="regions-tag-work">
               {{ $t('account.regions.tags.work') }}
             </span>
+            <span
+              v-if="row.hasLocalIncomeTax"
+              class="block font-normal text-3xs text-slate-400"
+              data-testid="regions-local-tax">
+              {{ $t('account.regions.local-tax') }}
+            </span>
           </th>
           <td class="p-3 border-b border-slate-100 whitespace-nowrap" data-testid="regions-pay">
             <template v-if="row.typicalPay !== null">
-              {{ formatMoney(row.typicalPay) }}
+              {{ money(row.typicalPay) }}
               <span
-                v-if="row.estimated"
+                v-if="row.estimated && row.basis"
                 class="px-2 py-0.5 ml-1 text-3xs rounded-full bg-warning-50 text-warning-800 uppercase cursor-help"
                 :title="$t(`explorer.basis.${row.basis}`)"
                 :aria-label="`${$t('account.regions.estimated')}: ${$t(`explorer.basis.${row.basis}`)}`"
@@ -87,7 +93,7 @@
             {{ money(row.typicalTakeHomeMonthly) }}
           </td>
           <td class="p-3 border-b border-slate-100" data-testid="regions-rent">
-            <template v-if="row.rentMonthly !== null">{{ formatMoney(row.rentMonthly) }}</template>
+            <template v-if="row.rentMonthly !== null">{{ money(row.rentMonthly) }}</template>
             <span v-else class="text-slate-400">{{ $t('account.regions.no-figure') }}</span>
           </td>
           <td
@@ -112,10 +118,10 @@
           </td>
           <td class="p-3 border-b border-slate-100 whitespace-nowrap">
             <NuxtLink
-              v-if="jobsRoute(row.region.name)"
-              :to="jobsRoute(row.region.name)!"
+              v-if="row.jobsRoute"
+              :to="row.jobsRoute"
               class="inline-flex items-center gap-1 text-xs font-bold text-primary-700 hover:text-primary-800"
-              :aria-label="$t('account.regions.jobs-label', { region: row.region.name })"
+              :aria-label="$t('account.regions.jobs-label', { region: row.name })"
               data-testid="regions-jobs">
               {{ $t('account.regions.jobs') }}
               <ArrowRightIcon class="w-3 h-3" aria-hidden="true" />
@@ -130,12 +136,58 @@
 <script setup lang="ts">
 import { ArrowRight as ArrowRightIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
-import type { RegionsRankingReady, RegionsRankingRow } from '~~/shared/utils/regionsRanking';
+import type { ExplorerBasis } from '~~/shared/utils/explorer';
+import type { RegionsRankingReady, UsRegionsRankingReady } from '~~/shared/utils/regionsRanking';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import { leavesMore, regionJobsRoute } from '~/helpers/regionsRankingView';
 
 const props = defineProps({
-  ranking: { type: Object as PropType<RegionsRankingReady>, required: true }
+  /** The GB regions, or the 50 states and DC (openspec us-take-home-living). */
+  ranking: {
+    type: Object as PropType<RegionsRankingReady | UsRegionsRankingReady>,
+    required: true
+  }
+});
+
+/** One row as the table shows it, whichever country it's for. */
+type TableRow = {
+  id: string;
+  name: string;
+  rank: number | null;
+  typicalPay: number | null;
+  /** UK only: an estimate, and the explorer's reason for it. */
+  estimated: boolean;
+  basis: ExplorerBasis | null;
+  typicalTakeHomeMonthly: number | null;
+  rentMonthly: number | null;
+  leftAfterRent: number | null;
+  yourPayThere: number | null;
+  /** US only: city or county income tax there isn't included. */
+  hasLocalIncomeTax: boolean;
+  isLiveRegion: boolean;
+  isWorkRegion: boolean;
+  jobsRoute: string | null;
+};
+
+const isUs = computed(() => props.ranking.country === 'usa');
+const rows = computed<TableRow[]>(() => {
+  const ranking = props.ranking;
+  return ranking.country === 'usa'
+    ? ranking.rows.map((row) => ({
+        ...row,
+        id: row.region.code,
+        name: row.region.name,
+        estimated: false,
+        basis: null,
+        jobsRoute: regionJobsRoute(ranking, row.region.name)
+      }))
+    : ranking.rows.map((row) => ({
+        ...row,
+        id: row.region.gss,
+        name: row.region.name,
+        hasLocalIncomeTax: false,
+        jobsRoute: regionJobsRoute(ranking, row.region.name)
+      }));
 });
 
 const FIGURE_COLUMNS = [
@@ -146,11 +198,13 @@ const FIGURE_COLUMNS = [
   'your-pay-there'
 ] as const;
 
+// US rent is the Census median, so it's "Typical rent" rather than "Avg rent"
+const columnKey = (column: (typeof FIGURE_COLUMNS)[number]): string =>
+  isUs.value && column === 'avg-rent' ? 'typical-rent' : column;
+
 const { t } = useI18n();
 const money = (value: number | null): string =>
-  value === null ? t('account.regions.dash') : formatMoney(value);
+  value === null ? t('account.regions.dash') : formatMoney(value, 1, props.ranking.currency);
 // the row where they live is tinted; the sticky Region cell repeats it so nothing shows through
-const rowBg = (row: RegionsRankingRow): string =>
-  row.isLiveRegion ? 'bg-secondary-50' : 'bg-white';
-const jobsRoute = (regionName: string): string | null => regionJobsRoute(props.ranking, regionName);
+const rowBg = (row: TableRow): string => (row.isLiveRegion ? 'bg-secondary-50' : 'bg-white');
 </script>

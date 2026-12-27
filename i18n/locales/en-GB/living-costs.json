@@ -61,5 +61,22 @@
     "dataset": "ONS CPIH and Annual Survey of Hours and Earnings",
     "in-line": "Pay for this role kept pace with prices.",
     "no-comparison": "Not enough data to compare prices with pay for this role."
+  },
+  "best-estimate": "These are best estimates worked out from these sources' statistics. Your own results may differ.",
+  "us": {
+    "take-home-dataset": "[JOSH_WORDING: IRS and state income and payroll tax rates]",
+    "census-dataset": "[JOSH_WORDING: Census Bureau American Community Survey]",
+    "cpi-dataset": "[JOSH_WORDING: BLS Consumer Price Index and Occupational Employment and Wage Statistics]",
+    "assumed": "Take-home is for a single filer with no 401(k) unless you're signed in.",
+    "saved-settings": "[JOSH_WORDING: With your saved filing status and 401(k).]",
+    "local-tax": "[JOSH_WORDING: City and county income taxes in {state} aren't included, so take-home there may be lower.]",
+    "rent-typical": "[JOSH_WORDING: Typical rent: {amount}/month]",
+    "home-title": "Home value vs pay",
+    "home-typical": "[JOSH_WORDING: Typical home value: {amount}]",
+    "home-note": "[JOSH_WORDING: What owners say their home is worth, not a sale price. US lenders look at the monthly payment, not a multiple of salary.]",
+    "prices": "[JOSH_WORDING: Prices ({division} division, 12 months)]",
+    "national-pay": "[JOSH_WORDING: Uses the US-wide figure for this role, as there's no state one.]",
+    "no-data": "[JOSH_WORDING: No figure published for this state yet.]",
+    "sources": "Sources: BLS, Census Bureau, IRS and state tax figures."
   }
 }
