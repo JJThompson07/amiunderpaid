@@ -87,6 +87,9 @@ const emptyProfile = (displayName: string | null): ConsumerAccountProfile => {
     studentLoan: null,
     pensionPct: null,
     pensionMethod: null,
+    // US take-home settings (openspec us-take-home-living): unset until chosen
+    filingStatus: null,
+    retirement401kPct: null,
     payDataConsent: false,
     payDataConsentAt: null,
     freeCvReadUsedAt: null,
