@@ -1762,7 +1762,9 @@
       "take-home": "Take-home",
       "avg-rent": "Avg rent",
       "left-after-rent": "Left after rent",
-      "your-pay-there": "Your pay there",
+      "your-pay-there": "[JOSH_WORDING: You'd have left]",
+      "your-pay-there-tip": "[JOSH_WORDING: What your own salary would leave each month if you moved there with it: your take-home after that place's tax, minus its average rent. It doesn't change the ranking.]",
+      "your-pay-there-tip-label": "[JOSH_WORDING: About this column]",
       "jobs": "[JOSH_WORDING: Job search]"
     },
     "tags": {
@@ -1782,7 +1784,7 @@
       "no-figures-no-rent": "[JOSH_WORDING: ONS doesn't publish typical pay for your job in any region of Great Britain.]",
       "ni-note": "[JOSH_WORDING: Northern Ireland isn't in the table: ONS publishes pay by job for Great Britain only.]"
     },
-    "footer": "Ranked by what typical pay leaves after rent. \"Your pay there\" is what your own take-home would leave after that region's rent, if you could take your job with you. Take-home uses your student loan and pension, and Scottish tax bands in Scotland. \"Estimated\": ONS doesn't publish this job in that region, so it's worked out from the region's pay. \"No figure\": not even an estimate. Northern Ireland isn't listed: ONS's pay by job covers Great Britain only. Each \"Jobs\" link opens a job search there.",
+    "footer": "Ranked by what typical pay leaves after rent. \"You'd have left\" is what your own take-home would leave after that region's rent, if you could take your job with you. Take-home uses your student loan and pension, and Scottish tax bands in Scotland. \"Estimated\": ONS doesn't publish this job in that region, so it's worked out from the region's pay. \"No figure\": not even an estimate. Northern Ireland isn't listed: ONS's pay by job covers Great Britain only. Each \"Jobs\" link opens a job search there.",
     "sources": "[JOSH_WORDING: Sources: ONS ASHE (Table 15), ONS Price Index of Private Rents. Averages for the whole region.]",
     "load-error": "[JOSH_WORDING: We couldn't load the regions for your job.]",
     "retry": "Try again"

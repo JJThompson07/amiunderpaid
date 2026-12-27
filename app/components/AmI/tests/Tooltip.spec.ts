@@ -9,6 +9,21 @@ const mountTip = (): ReturnType<typeof mount> =>
   });
 
 describe('AmI/Tooltip', () => {
+  it('spans the line by default, or lines up with its end in a narrow heading', async () => {
+    const full = mountTip();
+    await full.trigger('mouseenter');
+    expect(full.get('[role="tooltip"]').classes()).toEqual(
+      expect.arrayContaining(['left-0', 'right-0'])
+    );
+    const end = mount(Tooltip, {
+      props: { text: 'Note', label: 'About', id: 'tip-2', placement: 'end' }
+    });
+    await end.trigger('mouseenter');
+    const classes = end.get('[role="tooltip"]').classes();
+    expect(classes).toEqual(expect.arrayContaining(['right-0', 'w-64']));
+    expect(classes).not.toContain('left-0');
+  });
+
   it('shows the line and a labelled button, with the note closed', () => {
     const wrapper = mountTip();
     expect(wrapper.text()).toContain('Up 29% since Jan 2025.');

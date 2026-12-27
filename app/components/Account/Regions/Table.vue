@@ -21,7 +21,17 @@
             :key="column"
             scope="col"
             class="sticky top-0 z-20 p-3 bg-secondary-900 whitespace-nowrap">
-            {{ $t(`account.regions.columns.${column}`) }}
+            <!-- "You'd have left" is a what-if on their own pay, which reads unclear without a note -->
+            <AmITooltip
+              v-if="column === 'your-pay-there'"
+              id="regions-your-pay-there-tip"
+              :text="$t('account.regions.columns.your-pay-there-tip')"
+              :label="$t('account.regions.columns.your-pay-there-tip-label')"
+              testid="regions-your-pay-there-tip"
+              placement="end">
+              {{ $t(`account.regions.columns.${column}`) }}
+            </AmITooltip>
+            <template v-else>{{ $t(`account.regions.columns.${column}`) }}</template>
           </th>
           <th scope="col" class="sticky top-0 z-20 p-3 bg-secondary-900">
             <span class="sr-only">{{ $t('account.regions.columns.jobs') }}</span>

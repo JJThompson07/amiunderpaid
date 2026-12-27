@@ -21,7 +21,8 @@
       v-if="open"
       :id="id"
       role="tooltip"
-      class="absolute left-0 right-0 z-20 p-3 mt-1 text-xs font-medium leading-relaxed text-white rounded-lg shadow-lg top-full bg-slate-900 animate-in fade-in"
+      class="absolute z-20 p-3 mt-1 text-xs font-medium leading-relaxed text-left text-white normal-case whitespace-normal rounded-lg shadow-lg top-full bg-slate-900 animate-in fade-in"
+      :class="placement === 'end' ? 'right-0 w-64' : 'left-0 right-0'"
       :data-testid="testid">
       {{ text }}
     </span>
@@ -30,7 +31,7 @@
 
 <script setup lang="ts">
 import { Info } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { type PropType, ref } from 'vue';
 
 defineProps({
   /** The note itself. */
@@ -39,7 +40,12 @@ defineProps({
   label: { type: String, required: true },
   /** Unique on the page: ties the button to its note. */
   id: { type: String, required: true },
-  testid: { type: String, default: 'tooltip' }
+  testid: { type: String, default: 'tooltip' },
+  /**
+   * `full`: the note spans the line. `end`: a fixed-width note lined up with the line's end, for
+   * a narrow line such as a table heading.
+   */
+  placement: { type: String as PropType<'full' | 'end'>, default: 'full' }
 });
 
 const open = ref(false);

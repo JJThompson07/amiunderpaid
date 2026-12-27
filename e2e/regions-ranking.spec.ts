@@ -64,7 +64,7 @@ for (const viewport of [
         'Take-home',
         'Avg rent',
         'Left after rent',
-        'Your pay there',
+        /You'd have left/,
         /Job search/
       ]);
       // the 11 GB regions, best first; Northern Ireland isn't listed
