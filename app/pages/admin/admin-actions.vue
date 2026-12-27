@@ -84,7 +84,8 @@
           <h2 class="text-xl font-bold text-slate-900">Sync UK and US Economics (Cron)</h2>
         </div>
         <p class="text-sm text-slate-600">
-          Refreshes CPIH inflation, ONS private rents and Land Registry house prices, as the monthly
+          Refreshes CPIH inflation, ONS private rents and Land Registry house prices for the UK, and
+          Census rents and home values and BLS prices by Census division for the US, as the monthly
           cron does on the 20th. A source that fails keeps its last good data.
         </p>
 
