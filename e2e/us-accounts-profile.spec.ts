@@ -7,7 +7,9 @@ import {
   placeCountryOf,
   resolvePlaceByCode
 } from '../shared/utils/consumerAccount';
-import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
+import { computeMoneyAndPlace, computeUsMoneyAndPlace } from '../shared/utils/moneyAndPlace';
+import { computeUsRegionsRanking } from '../shared/utils/regionsRanking';
+import { US_MONEY_FIGURES, US_STATE_FIGURES } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
 
 // US accounts (openspec us-accounts-profile, task 8.2): a US-only account on amiunderpaid.com
@@ -360,18 +362,15 @@ const mockAll = async (
         ? json(route, usPay(profile))
         : json(route, { status: 'missing_salary' });
     }
-    // "How far your pay goes": coming soon for anyone living in the US, the real calculation for
-    // the North West (the work place's typical pay isn't read for a US job)
+    // "How far your pay goes": the US calculation for anyone living in the US (openspec
+    // us-take-home-living), the UK one for the North West (the work place's typical pay isn't
+    // read for a US job)
     if (path === '/api/account/money-and-place') {
       if (!profile) {
         return json(route, { statusMessage: 'Not found.' }, 404);
       }
       if (profile.liveWhereYouWork || !profile.homeLocationGss) {
-        const work = { gss: profile.locationGss!, name: profile.location! };
-        return json(route, {
-          status: 'coming_soon',
-          place: { work, living: work, placeMode: 'same' }
-        });
+        return json(route, computeUsMoneyAndPlace({ ...US_MONEY_FIGURES, profile, entries: [] }));
       }
       return json(
         route,
@@ -385,8 +384,12 @@ const mockAll = async (
         })
       );
     }
+    // the 51-state ranking for anyone living in the US; Sam lives in the UK, where the UK
+    // ranking is the regions-ranking spec's
     if (path === '/api/account/regions-ranking') {
-      return json(route, { status: 'unsupported_country' });
+      return profile && (profile.liveWhereYouWork || !profile.homeLocationGss)
+        ? json(route, computeUsRegionsRanking({ profile, states: US_STATE_FIGURES }))
+        : json(route, { status: 'unsupported_country' });
     }
     if (path === '/api/account/salary-history' && method === 'GET') {
       const home = profile?.homeLocationGss ? 'GBP' : 'USD';
@@ -616,7 +619,7 @@ for (const viewport of VIEWPORTS) {
       await expect(form.locator('#profile-home-role-list')).toHaveCount(0);
     });
 
-    test("Jordan's dashboard compares with California in dollars, and the UK cards wait", async ({
+    test("Jordan's dashboard compares with California in dollars, with the US money cards", async ({
       page
     }) => {
       await mockAll(page, { existing: JORDAN });
@@ -630,18 +633,19 @@ for (const viewport of VIEWPORTS) {
       await expect(card.getByTestId('pay-card-source')).toContainText('California');
       await expect(card.getByTestId('pay-card-bar')).toBeVisible();
       await expect(page.getByTestId('pay-card-home-section')).toHaveCount(0);
-      await expect(page.getByTestId('money-card-coming-soon')).toHaveText(
-        'US take-home, rent and house prices are coming soon.'
-      );
+      // US take-home, rent and home value (openspec us-take-home-living), in dollars
+      await expect(page.getByTestId('money-card-coming-soon')).toHaveCount(0);
+      await expect(page.getByTestId('money-card-take-home')).toContainText('$');
       await expect(page.getByTestId('money-card-where')).toHaveText(
         'Where you live and work: California'
       );
 
-      // the UK money pages aren't open to someone living in the US yet
+      // the money pages are open to someone living in the US
       await page.goto(`${US}/account/living`);
-      await expect(page.getByTestId('living-coming-soon')).toBeVisible();
+      await expect(page.getByTestId('living-take-home-value')).toContainText('$');
+      await expect(page.getByTestId('living-coming-soon')).toHaveCount(0);
       await page.goto(`${US}/account/regions`);
-      await expect(page.getByTestId('regions-missing-unsupported_country')).toBeVisible();
+      await expect(page.getByTestId('regions-head-region')).toContainText('State');
     });
 
     test("Sam's dashboard shows the pounds gross, both places and the UK money card", async ({
@@ -756,14 +760,15 @@ test('after a save, going back to the saved pay puts the newly confirmed gross b
   await expect(home).toHaveValue('76000');
 });
 
-test('living in the US, settings hides the UK take-home section until US take-home', async ({
+test('living in the US, settings has the US take-home section, not the UK one', async ({
   page
 }) => {
   await mockAll(page, { existing: JORDAN });
   await signIn(page, US, '/account/settings');
   await expect(page.getByTestId('settings-profile')).toBeVisible();
-  await expect(page.getByTestId('settings-take-home')).toHaveCount(0);
-  await expect(page.locator('a[href="#take-home"]')).toHaveCount(0);
+  await expect(page.getByTestId('us-take-home-form')).toBeVisible();
+  await expect(page.locator('a[href="#take-home"]')).toHaveCount(1);
+  await expect(page.getByTestId('take-home-student-loan')).toHaveCount(0);
 });
 
 test('the salary reminder asks for the gross in pounds, and says so when there is no rate', async ({

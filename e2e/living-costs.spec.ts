@@ -16,6 +16,7 @@ const percentiles = (p50: number): Record<string, number> => ({
 });
 
 const economics = (taxRegion: 'rUK' | 'scotland', area: string): Record<string, unknown> => ({
+  country: 'UK',
   taxRegion,
   cpih: { month: '2026-10', annualChangePct: 3.4 },
   rent: { month: '2026-10', average: 1300, gss: 'E08000003', name: area, level: 'lad' },

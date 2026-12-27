@@ -78,14 +78,14 @@
 
 ## 7. Playwright E2E Tests (Mocked Endpoints Only, `CODE_STANDARDS.md` §10)
 
-- [ ] 7.1 Update `e2e/support/consumerCv.ts` (support `filingStatus` and `retirement401kPct` in mocked consumer account/patch handlers) and update `e2e/us-accounts-profile.spec.ts` (updating Jordan's 10a `coming_soon` expectations where `usAccountsEnabled` is on).
-- [ ] 7.2 Create `e2e/us-take-home-living.spec.ts` running on `chromium` and `firefox` at desktop (`1280×900`) and phone (`390×844`) with mocked endpoints only, cookie banner **Declined**, and GA/GTM requests aborted via `page.route()`:
+- [x] 7.1 Update `e2e/support/consumerCv.ts` (support `filingStatus` and `retirement401kPct` in mocked consumer account/patch handlers) and update `e2e/us-accounts-profile.spec.ts` (updating Jordan's 10a `coming_soon` expectations where `usAccountsEnabled` is on).
+- [x] 7.2 Create `e2e/us-take-home-living.spec.ts` running on `chromium` and `firefox` at desktop (`1280×900`) and phone (`390×844`) with mocked endpoints only, cookie banner **Declined**, and GA/GTM requests aborted via `page.route()`:
   - **Screen 1 (Maya, California, `$142,000`, `5%` 401(k), `single`):** dashboard `MoneyCard` and `/account/living` showing `$7,731` monthly take-home, `28%` rent share, `5.6×` home value (no lender line), Pacific division CPI (including missing Oct 2025 CPI substitution scenario), inline 401(k) edit, and `"best estimates"` line beside sources.
   - **Screen 2 (Settings):** US resident sees filing status and `401(k)` `%` without student loan; UK resident keeps student loan and pension.
   - **Screen 3 (`/account/regions`):** 50 states + DC ranked, `"You live here"` / `"You work here"` tags, local-tax note on New York, `"No figure"` row at bottom, sticky `State` column on `390×844`, `Jobs` link to `/jobs/.../usa/...`, and `"best estimates"` line.
   - **Screen 4 (Public US salary page):** `/salary/software-developer/usa/california` signed out (Living costs visible, `SavedSalaryBar` hidden), signed in as Maya (`SavedSalaryBar` `$142,000` after hydration, `"Yours"` figures, zero `?compare`, `"best estimates"` line), cross-country visitor (`SavedSalaryBar` currency rule), and `usAccountsEnabled: false` (Living costs still renders on US salary page while `SavedSalaryBar` stays hidden and US living/regions return coming soon).
   - **UK best-estimate check:** verify UK `/account/living`, `/account/regions`, and `/salary/.../uk/...` Living costs also display the `"best estimates"` line beside sources.
-- [ ] 7.3 Run `pnpm test:e2e` and confirm Chromium, Firefox, and SSR suites pass.
+- [x] 7.3 Run `pnpm test:e2e` and confirm Chromium, Firefox, and SSR suites pass.
 
 ## 8. Verification Gate, Review, Archive & Rollout (`AGENTS.md` §3–5, `CODE_STANDARDS.md` §10)
 

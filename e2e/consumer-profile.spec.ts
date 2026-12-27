@@ -221,6 +221,7 @@ const mockAll = async (
         score: null,
         // the search's region, carried by "Now what?" (openspec money-and-place)
         economics: {
+          country: 'UK',
           regionGss: 'E12000005',
           regionName: 'West Midlands',
           taxRegion: 'rUK',
