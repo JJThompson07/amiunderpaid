@@ -1,4 +1,4 @@
-<!-- cspell:ignore CUUR -->
+<!-- cspell:ignore CUUR acsdt fips CUUR -->
 
 ## MODIFIED Requirements
 

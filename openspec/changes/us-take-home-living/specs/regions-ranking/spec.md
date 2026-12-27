@@ -1,4 +1,4 @@
-<!-- cspell:ignore slugifiable -->
+<!-- cspell:ignore slugifiable acsdt fips CUUR -->
 
 ## MODIFIED Requirements
 

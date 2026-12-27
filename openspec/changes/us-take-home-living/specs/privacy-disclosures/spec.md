@@ -1,4 +1,4 @@
-<!-- cspell:ignore HMAC -->
+<!-- cspell:ignore HMAC acsdt fips CUUR -->
 
 ## MODIFIED Requirements
 

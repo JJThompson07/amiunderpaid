@@ -1,4 +1,4 @@
-<!-- cspell:ignore mockups testid testids amiunderpaid acs1 B25064 B25077 CUUR0110SA0 CUUR0120SA0 CUUR0210SA0 CUUR0220SA0 CUUR0350SA0 CUUR0360SA0 CUUR0370SA0 CUUR0480SA0 CUUR0490SA0 PFML FAMLI TCI SDI FLI DBL filingStatus retirement401kPct usTakeHomePay usEconomics usStates usAccounts FICA Proc OASDI FIPS Mockup subline -->
+<!-- cspell:ignore mockups testid testids amiunderpaid acs1 B25064 B25077 CUUR0110SA0 CUUR0120SA0 CUUR0230SA0 CUUR0240SA0 CUUR0350SA0 CUUR0360SA0 CUUR0370SA0 CUUR0480SA0 CUUR0490SA0 PFML FAMLI TCI SDI FLI DBL filingStatus retirement401kPct usTakeHomePay usEconomics usStates usAccounts FICA Proc OASDI FIPS Mockup subline acsdt fips CUUR -->
 
 # Technical Design: US Take-Home Pay, Rent, Home Values & Inflation by State (Phase 10b)
 
@@ -19,8 +19,8 @@
    - **BLS CPI-U 9 Census divisions:** Confirmed exact series IDs (all base `Dec 2017 = 100`, not seasonally adjusted):
      - New England: `CUUR0110SA0` (CT, ME, MA, NH, RI, VT)
      - Middle Atlantic: `CUUR0120SA0` (NJ, NY, PA)
-     - East North Central: `CUUR0210SA0` (IL, IN, MI, OH, WI)
-     - West North Central: `CUUR0220SA0` (IA, KS, MN, MO, NE, ND, SD)
+     - East North Central: `CUUR0230SA0` (IL, IN, MI, OH, WI)
+     - West North Central: `CUUR0240SA0` (IA, KS, MN, MO, NE, ND, SD)
      - South Atlantic: `CUUR0350SA0` (DE, DC, FL, GA, MD, NC, SC, VA, WV)
      - East South Central: `CUUR0360SA0` (AL, KY, MS, TN)
      - West South Central: `CUUR0370SA0` (AR, LA, OK, TX)
@@ -28,13 +28,18 @@
      - Pacific: `CUUR0490SA0` (AK, CA, HI, OR, WA)
        Confirmed that the Oct 1–Nov 12, 2025 federal funding lapse left October 2025 (`2025-10`) with no published index across these series.
 
+### 1.1a Pre-flight results (Claude, 2026-12-27)
+
+- **0.2 Census (done):** the API's data queries need a key (unkeyed, they redirect 302 to `https://api.census.gov/data/missing_key.html`). The table-based summary files don't: `https://www2.census.gov/programs-surveys/acs/summary_file/2025/table-based-SF/data/1YRData/acsdt1y2025-b25064.dat` and `-b25077.dat` are single pipe-delimited files of about 200 KB (`GEO_ID|B25064_E001|B25064_M001`), last modified 29 Oct 2026, with 52 state rows (`0400000US<fips>`: the 50 states, DC and Puerto Rico); California is rent $2,160 and home value $770,700; 2024 and 2023 exist at the same path and 2026 answers 404. The design's worry that they need multi-file archives and geography joins was wrong: the state FIPS is in `GEO_ID`. **Decision: read the summary files, not the API**, so there is no Census key, no new secret and no Vercel step.
+- **0.3 BLS division CPI (done):** queried the BLS v2 API with the stored key for 2017–2026. `CUUR0210SA0` and `CUUR0220SA0` do not exist ("Series does not exist"); the Midwest divisions are `CUUR0230SA0` (East North Central) and `CUUR0240SA0` (West North Central), confirmed by the catalog's area names, and every reference in this change now uses them. All nine series start `2017-12`, run to `2026-11`, hold 107 months each, and miss only `2025-10` (returned as `-`).
+
 ### 1.2 Mandatory Section 0 Pre-Flight Tasks Before Implementation
 
-Because network access during planning is summary-only and `CENSUS_API_KEY` / `BLS_API_KEY` live in environment credentials, `tasks.md` Section 0 executes live verification **first**:
+Because network access during planning is summary-only and `BLS_API_KEY` lives in environment credentials, `tasks.md` Section 0 executes live verification **first**:
 
 1. **Task 0.1 (State tax table verification):** Verify all 50 states + DC from each state's revenue/labor department page for 2026 (rates, brackets, standard deduction/personal exemption for `single` and `head_of_household`, ordinary-employee tax credits, 401(k) pre-tax treatment, any federal tax deduction, employee SDI/PFML/LTC/SUI payroll taxes, and `hasLocalIncomeTax` flag), cross-checked against `https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/`, documenting every disagreement in Section 1.2 or PR notes before coding `shared/utils/usTakeHomePay.ts`.
-2. **Task 0.2 (Census API verification):** Query `api.census.gov/data/2025/acs/acs1?get=NAME,B25064_001E,B25077_001E&for=state:*&key=...` with the real key, confirm the 2D array response shape, and confirm all 50 states + DC (51 rows, excluding FIPS `72` Puerto Rico) return positive numeric strings.
-3. **Task 0.3 (BLS division CPI verification):** Query `api.bls.gov/publicAPI/v2/timeseries/data/` for all 9 series (`2017`–`2026`) with `blsApiKey`, verify exact start month (`2017-12`), latest month, and exact list of missing interior months (confirming `2025-10`).
+2. **Task 0.2 (Census verification, done: the keyless summary files are used, §1.1a):** Originally planned as: Query `api.census.gov/data/2025/acs/acs1?get=NAME,B25064_001E,B25077_001E&for=state:*&key=...` with the real key, confirm the 2D array response shape, and confirm all 50 states + DC (51 rows, excluding FIPS `72` Puerto Rico) return positive numeric strings.
+3. **Task 0.3 (BLS division CPI verification, done §1.1a):** Query `api.bls.gov/publicAPI/v2/timeseries/data/` for all 9 series (`2017`–`2026`) with `blsApiKey`, verify exact start month (`2017-12`), latest month, and exact list of missing interior months (confirming `2025-10`).
 
 ---
 
@@ -66,11 +71,10 @@ Because network access during planning is summary-only and `CENSUS_API_KEY` / `B
   - `us_economic_indicators`: metadata docs `'acs-housing'` and `'bls-cpi'`, storing `{ source, year / latestMonth, count, updatedAt, lastError, lastErrorAt }`, matching `uk_economic_indicators`.
   - All three collections get `allow read, write: if false;` in `firestore.rules` with emulator tests in `tests/firestore.spec.ts`.
 - **Credentials & error redaction (`CODE_STANDARDS.md` §9.1–9.2, §9.6):**
-  - Register `censusApiKey: process.env.CENSUS_API_KEY` in private `runtimeConfig` in `nuxt.config.ts`.
-  - Read `config.censusApiKey` and `config.blsApiKey` via `useRuntimeConfig()`.
+  - No Census credential (summary files, §1.1a). Read `config.blsApiKey` via `useRuntimeConfig()`.
   - Pass every caught error through `redactCredentials` (`shared/utils/sanitize.ts`) before logging, storing `lastError`, or emailing alerts.
 - **Finding newest ACS year & failing closed:**
-  - `syncUsHousing(now)` probes `currentUtcYear - 1` down to `currentUtcYear - 3`: on `404` steps back one year; on `302` (unkeyed redirect; fetch with `redirect: 'manual'` or check non-JSON) or any other non-200 status, throws immediately without touching stored data. Validates all `51` US_STATES (`MIN_US_STATES = 51`) have positive finite integers for `B25064_001E` and `B25077_001E` (ignoring PR FIPS `72`).
+  - `syncUsHousing(now)` downloads `acsdt1y<year>-b25064.dat` and `acsdt1y<year>-b25077.dat`, probing `currentUtcYear - 1` down to `currentUtcYear - 3`: on `404` steps back one year; any other non-200 status, or a header without the expected column (`B25064_E001`, `B25077_E001`), throws immediately without touching stored data. Reads the state rows (`GEO_ID` `0400000US<fips>`) and validates all `51` US_STATES (`MIN_US_STATES = 51`) have positive finite integers (ignoring Puerto Rico, `72`).
   - `syncUsCpi(now)` fetches all 9 division series (`2017`..`currentYear`) in one BLS v2 POST request using `blsApiKey`, validates `REQUEST_SUCCEEDED` and `>= MIN_US_CPI_MONTHS` (`12`) per series, groups points by division & year, and writes `us_cpi_divisions` + `us_economic_indicators/bls-cpi`.
   - **Cron integration:** Extend `runEconomicsSync` (`server/utils/economicsSync.ts`) so `GET /api/cron/sync-economics` runs `[syncCpih(), syncRents(), syncHousePrices(now), syncUsHousing(now), syncUsCpi(now)]` independently (`Promise.all` with per-source error capture). One failing source never blocks or rolls back any other source. Update `sendSummaryEmail` in `sync-economics.get.ts` to format `'us-housing'` and `'us-cpi'` results (and check `{ error }` on Resend's response or delegate to `supportAlert`).
 - **How many BLS reads `regionsRanking` costs & caching:**
