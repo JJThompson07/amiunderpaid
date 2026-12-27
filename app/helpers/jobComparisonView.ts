@@ -119,11 +119,13 @@ export const advertCardFigures = (comparison: AdvertComparison, t: Translate): C
 const MAX_TYPED_SALARY = 10_000_000;
 
 /**
- * A salary typed with "Try another figure": `£65,000`, `65000` and `65k` all mean £65,000.
- * Null for anything that isn't a positive figure up to £10m.
+ * A salary typed with "Try another figure": `£65,000`, `65000` and `65k` all mean 65,000 in the
+ * page's currency, and on a US page `$65,000` does too. Null for anything that isn't a positive
+ * figure up to 10m.
  */
 export const parseTypedSalary = (input: string): number | null => {
-  const text = input.replace(/[£,\s]/g, '').toLowerCase();
+  // a pound or dollar sign: the bar takes a figure in the page's currency (us-take-home-living)
+  const text = input.replace(/[£$,\s]/g, '').toLowerCase();
   if (!text) {
     return null;
   }
