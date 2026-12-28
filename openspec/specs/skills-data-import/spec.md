@@ -61,7 +61,7 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 - **THEN** that skill has `weight: 0.5`, `essentialShare: 0` and `importance: 'desirable'`
 - **AND** a skill that occupation lists as essential has `weight: 1`, `essentialShare: 1` and `importance: 'essential'`
 
-### Requirement: Cached UK-only server skills read model
+### Requirement: Cached country-aware server skills read model
 
 `server/utils/skills.ts` SHALL expose `getUkSocSkills(soc)` and `getTransferFactorForSocs(fromSoc, toSoc)` reading `uk_soc_skills` (`country: 'uk'`, `escoVersion: 'v1.2.1'`) via the Firebase Admin SDK with bounded TTL caching. Invalid SOC codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`) in `getTransferFactorForSocs`, and Firestore errors MUST propagate uncached.
 
@@ -89,3 +89,30 @@ While `consumerAccountsEnabled` is on, the site MUST display the required ESCO c
 
 - **WHEN** a visitor opens `/data-sources` while `consumerAccountsEnabled` is off
 - **THEN** neither `#esco` nor the ESCO sentence in `data-sources-licence` renders
+
+### Requirement: Offline ESCO–O*NET crosswalk join and US wider-group fallback
+
+The offline US import (`scripts/import-esco-skills.ts --usa`) MUST join ESCO v1.2.1 skills onto all `usa_job_groups` codes (`^\d{2}-\d{4}$`) via `ONET_Occupations_0_updated.csv` and `2019_to_SOC_Crosswalk.xlsx`. Each 2018 SOC SHALL prefer `exactMatch`/`closeMatch`/`narrowMatch` (`crosswalk-close`) over `broadMatch` (`crosswalk-broad`), weighting linked ESCO occupations equally; unlinked and wider groups SHALL borrow averaged skills from their closest populated wider group (`group-fallback`).
+
+#### Scenario: Missing v1.2.1 URIs and exactISCO rows are skipped before tier selection
+
+- **WHEN** the crosswalk includes `exactISCO` rows (`43`) or ESCO v1.1.0 URIs absent from v1.2.1 `occupations_en.csv` (`3`), such as `43-4111` having only a missing `closeMatch` plus two valid `broadMatch` links
+- **THEN** `exactISCO` and missing URIs are skipped before choosing the tier
+- **AND** `43-4111` resolves via its valid `broadMatch` links (`method: 'crosswalk-broad'`, `matchTiers: ['broadMatch']`)
+
+#### Scenario: Multiple O*NET-SOC 2019 codes combine equally onto one 2018 SOC
+
+- **WHEN** multiple O\*NET-SOC 2019 codes (such as `11-1011.00` and `11-1011.03`) map to `11-1011` in `2019_to_SOC_Crosswalk.xlsx`
+- **THEN** valid ESCO occupation URIs in the chosen tier are deduplicated and averaged equally (`1 / uris.length`) into `usa-11-1011-esco-v1.2.1` using the same `weight`, `essentialShare`, and `skillImportanceOf` rules as UK profiles
+
+#### Scenario: Unlinked detailed and broad groups borrow shared skills from their wider group
+
+- **WHEN** an unlinked detailed group (such as `19-1099` `Life Scientists, All Other` or OEWS-consolidated `13-1020`) or a broad/minor/major group (such as `15-1250` or `11-0000`) has no direct crosswalk link
+- **THEN** it borrows only the skills listed by at least half of the linked 2018 SOC profiles (`DONOR_SHARE = 0.5`) in its closest populated wider prefix (`XX-XXX`, else `XX-X`, else `XX-`) averaged equally (`1 / donors.length`) over all donors, with `method: 'group-fallback'` and donor SOC codes recorded in `occupations`
+- **AND** a skill listed by fewer than half of the donors is left out of the group's profile
+- **AND** `00-0000` ("All Occupations") imports with `skills: []`, `coreSkillCount: 0`, `matchedShare: 0`, and `method: 'group-fallback'`
+
+#### Scenario: US import dry run reports coverage without touching Firestore
+
+- **WHEN** `scripts/import-esco-skills.ts --usa` runs without `--execute`
+- **THEN** it reads local ESCO, O\*NET crosswalk, and `.emulator-seed/usa_job_groups.ndjson` files, validates all `1,111` `usa_soc_skills` records, prints crosswalk and coverage counts (`810` linked 2018 SOCs: `711` close, `99` broad; `1,111` `usa_job_groups`: `668` `crosswalk-close`, `95` `crosswalk-broad`, `348` `group-fallback`; `3` missing v1.2.1 URIs; `43` `exactISCO` skipped) and sample summaries, and performs zero Firestore reads or writes
