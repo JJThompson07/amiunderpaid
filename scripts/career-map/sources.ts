@@ -2,7 +2,8 @@
  * Reads the career map test's and the skills imports' source files from ~/amiunderpaid-data: the
  * ONS SOC 2020 coding index (units and each entry's ISCO-08 code), ASHE Table 14.7a (full-time
  * median annual pay), the ESCO v1.2.1 classification (English CSV) and, for the US import, the
- * ESCO–O*NET crosswalk and O*NET's O*NET-SOC 2019 to 2018 SOC crosswalk (openspec us-cv-skills).
+ * ESCO–O*NET crosswalk and O*NET's O*NET-SOC 2019 to 2018 SOC crosswalk (openspec us-cv-skills), and
+ * BLS's 2018 SOC Direct Match Title File for the US job titles (openspec other-roles).
  */
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,6 +12,8 @@ import * as XLSX from 'xlsx';
 import { csvObjects } from './csv';
 import type { EscoOccupation, EscoRelation, IndexEntry, Unit } from './map';
 import { normaliseIsco } from './map';
+import { parseBlsDirectMatchTitles } from './onet';
+import type { BlsDirectMatchTitle } from './onet';
 import { extractEscoSkillId } from '../../shared/utils/skills';
 import type { EscoReuseLevel, EscoSkillType } from '../../shared/utils/skills';
 
@@ -32,6 +35,17 @@ export const SOURCE_FILES = {
 export const ONET_SOURCE_FILES = {
   crosswalk: join(DATA, 'onet/esco-crosswalk-2026-12-27/ONET_Occupations_0_updated.csv'),
   soc2019To2018: join(DATA, 'onet/crosswalks-2026-12-27/2019_to_SOC_Crosswalk.xlsx')
+};
+
+/**
+ * BLS's 2018 SOC Direct Match Title File (public domain), downloaded 28 Dec 2026 from
+ * https://www.bls.gov/soc/2018/ (openspec other-roles): the US job titles.
+ */
+export const BLS_SOURCE_FILES = {
+  directMatchTitles: join(
+    DATA,
+    'bls/soc-2018-direct-match-titles/soc_2018_direct_match_title_file.xlsx'
+  )
 };
 
 type Row = unknown[];
@@ -260,6 +274,12 @@ export const loadOnetFiles = (): { crosswalkCsv: string; soc2019Rows: Row[] } =>
     crosswalkCsv: readFileSync(ONET_SOURCE_FILES.crosswalk, 'utf8'),
     soc2019Rows: sheetRows(workbook, workbook.SheetNames[0]!)
   };
+};
+
+/** The US job titles, from the first sheet of BLS's title file. */
+export const loadBlsDirectMatchTitles = (): BlsDirectMatchTitle[] => {
+  const workbook = XLSX.read(readFileSync(BLS_SOURCE_FILES.directMatchTitles));
+  return parseBlsDirectMatchTitles(sheetRows(workbook, workbook.SheetNames[0]!));
 };
 
 export const loadSources = (): Sources => {

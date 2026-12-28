@@ -64,6 +64,7 @@ import {
 } from './career-map/map';
 import type {
   EscoOccupation,
+  EscoRelation,
   SocProfile,
   TitleGroupProfile,
   TitleMatcher,
@@ -73,11 +74,13 @@ import {
   buildCrosswalkSocProfiles,
   buildUsGroupProfiles,
   onetToSoc2018Map,
-  parseOnetCrosswalkCsv
+  parseOnetCrosswalkCsv,
+  usTitleSources
 } from './career-map/onet';
-import type { CrosswalkCounts, UsSkillsProfile } from './career-map/onet';
+import type { BlsDirectMatchTitle, CrosswalkCounts, UsSkillsProfile } from './career-map/onet';
 import {
   IGNORED_ESCO_LABELS,
+  loadBlsDirectMatchTitles,
   loadEscoBase,
   loadOnetFiles,
   loadSkillsSources
@@ -103,6 +106,8 @@ const RESULTS_DIR = join(process.cwd(), 'scripts/career-map/results');
 const SAMPLE_UNITS = ['2134', '8214', '9252'];
 /** Jobs whose Other roles for you (no CV: by their own skills) a dry run prints (openspec other-roles). */
 const ROLE_SAMPLE_UNITS = ['2134', '5434', '6131'];
+/** US jobs whose five roles the dry run prints: software developers, restaurant cooks, nurses. */
+const US_ROLE_SAMPLE_GROUPS = ['15-1252', '35-2014', '29-1141'];
 const US_SAMPLE_GROUPS = ['15-1252', '19-1099', '15-1250', '11-0000'];
 /** The US job groups a dry run or emulator import reads when it doesn't read production. */
 const US_JOB_GROUPS_SEED = join(process.cwd(), '.emulator-seed/usa_job_groups.ndjson');
@@ -212,6 +217,33 @@ export const titleGroupsOfUnits = (
     semanticTitleMatcher(occupations, vectors, SEMANTIC_THRESHOLD),
     sources.relations
   );
+
+/**
+ * Each US job group's titles grouped by the ESCO occupations they match (openspec other-roles),
+ * by the UK's matcher and grouping: a title is matched only with the occupations the crosswalk
+ * links to its own group. Umbrella groups get none: they stand for other groups' jobs.
+ */
+export const usTitleGroupsOf = (
+  groups: readonly { soc: string; title: string }[],
+  titles: readonly BlsDirectMatchTitle[],
+  linked: ReadonlyMap<string, UsSkillsProfile>,
+  esco: { occupations: EscoOccupation[]; relations: EscoRelation[] },
+  vectors: Map<string, Vector>
+): Map<string, TitleGroupProfile[]> => {
+  const socs = new Set(groups.map((group) => group.soc));
+  const sources = usTitleSources(
+    groups.filter((group) => !isUsUmbrellaSoc(group.soc, socs)),
+    titles,
+    linked,
+    esco.occupations
+  );
+  return buildTitleGroups(
+    sources.units,
+    sources.entries,
+    semanticTitleMatcher(sources.occupations, vectors, SEMANTIC_THRESHOLD),
+    esco.relations
+  );
+};
 
 const round = (value: number): number => Math.round(value * DECIMALS) / DECIMALS;
 
@@ -551,7 +583,8 @@ export const buildUsImportPayload = (
   skills: EscoSkillRecord[],
   profiles: ReadonlyMap<string, UsSkillsProfile>,
   importedAt: string,
-  nationalPay?: ReadonlyMap<string, NationalPayInfo>
+  nationalPay?: ReadonlyMap<string, NationalPayInfo>,
+  titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>
 ): ScoringView => {
   const skillsByUri = new Map(skills.map((skill) => [skill.conceptUri, skill]));
   const socs = new Set(groups.map((group) => group.soc));
@@ -581,7 +614,12 @@ export const buildUsImportPayload = (
       importedAt
     );
   });
-  return withScoringView(docs, 'usa', importedAt, nationalPay);
+  return withScoringView(
+    withTitleGroups(docs, titleGroups, skillsByUri),
+    'usa',
+    importedAt,
+    nationalPay
+  );
 };
 
 /** A `salary_benchmarks` record as the import reads it. */
@@ -834,6 +872,7 @@ export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): str
     }`,
     `  median core skills: ${String(view.summary.data.medianCoreSkillCount)}`,
     ...linkSummaryLines(docs),
+    ...(docs.some((doc) => doc.titleGroups) ? titleSummaryLines(docs, US_ROLE_SAMPLE_GROUPS) : []),
     `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB`,
     '',
     'Samples:',
@@ -952,12 +991,22 @@ const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promi
     esco.relations
   );
   const groups = await loadUsJobGroups(flags);
+  // the job titles, matched by meaning as the UK's are (a minute of local embedding, cached)
+  const titles = loadBlsDirectMatchTitles();
+  const vectors = await embedTexts(
+    [
+      ...titles.map((title) => titleKey(title.title)).filter(Boolean),
+      ...esco.occupations.flatMap((occupation) => occupation.labels)
+    ],
+    RESULTS_DIR
+  );
   const view = buildUsImportPayload(
     groups,
     esco.skills,
     buildUsGroupProfiles(groups, profiles),
     new Date().toISOString(),
-    await loadNationalPay(flags)
+    await loadNationalPay(flags),
+    usTitleGroupsOf(groups, titles, profiles, esco, vectors)
   );
   log(renderUsSummary(view, counts));
   return view;

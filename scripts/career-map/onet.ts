@@ -12,7 +12,7 @@
  * Relative imports only: it runs under plain tsx (CODE_STANDARDS §8).
  */
 import { parseCsv } from './csv';
-import type { EscoOccupation, EscoRelation, SkillWeights } from './map';
+import type { EscoOccupation, EscoRelation, IndexEntry, SkillWeights, Unit } from './map';
 import { addWeighted, occupationEssentials, occupationSkills } from './map';
 import type { CrosswalkMatchTier } from '../../shared/utils/skills';
 
@@ -73,6 +73,8 @@ export type UsSkillsProfile = {
   matchTiers?: CrosswalkMatchTier[];
   /** Linked ESCO occupations' labels, or the donor job codes for a group fallback. */
   occupations: string[];
+  /** Crosswalk joins only: the linked ESCO occupations, which its job titles are matched to. */
+  occupationUris?: string[];
   skills: SkillWeights;
   essential: SkillWeights;
   /** 1 with a link or donors, 0 for a group nothing could lend to. */
@@ -149,6 +151,7 @@ export const buildCrosswalkSocProfiles = (
       method: close ? 'crosswalk-close' : 'crosswalk-broad',
       matchTiers: [...new Set(chosen.values())].sort() as CrosswalkMatchTier[],
       occupations: uris.map((uri) => labels.get(uri)!).sort(),
+      occupationUris: uris,
       skills,
       essential,
       matchedShare: 1
@@ -231,4 +234,92 @@ export const buildUsGroupProfiles = (
     });
   }
   return profiles;
+};
+
+/** One row of BLS's 2018 SOC Direct Match Title File: a job title and its 2018 SOC code. */
+export type BlsDirectMatchTitle = { soc: string; title: string };
+
+const BLS_TITLE_HEADER = '2018 SOC Code';
+
+/**
+ * BLS's Direct Match Title File (openspec other-roles): a notes block, then a header row starting
+ * `2018 SOC Code`, then one row per title (code, SOC title, direct match title, illustrative
+ * example). Titles of every row are kept, illustrative examples included; rows without a detailed
+ * code or a title are skipped. Throws without the header, so a changed file fails loudly.
+ */
+export const parseBlsDirectMatchTitles = (rows: unknown[][]): BlsDirectMatchTitle[] => {
+  const header = rows.findIndex((row) => String(row[0] ?? '').trim() === BLS_TITLE_HEADER);
+  if (header === -1) {
+    throw new Error(`BLS title file: no "${BLS_TITLE_HEADER}" header row`);
+  }
+  return rows.slice(header + 1).flatMap((row) => {
+    const soc = String(row[0] ?? '').trim();
+    const title = String(row[2] ?? '').trim();
+    return DETAILED.test(soc) && title !== '' ? [{ soc, title }] : [];
+  });
+};
+
+/**
+ * The wage survey's combined job groups and the 2018 SOC codes each one covers, whose titles it
+ * takes: BLS lists titles under the detailed codes, which these groups merge (checked against the
+ * groups' names, 28 Dec 2026). Consolidated `XX-XXX0` groups need no entry: they take the titles of
+ * every detailed code in their broad group (`13-1020` takes `13-1021` to `13-1023`).
+ */
+export const US_COMBINED_TITLE_CODES: Readonly<Record<string, readonly string[]>> = {
+  '21-1018': ['21-1011', '21-1014'],
+  '25-2052': ['25-2055', '25-2056'],
+  '25-9045': ['25-9042', '25-9043', '25-9049'],
+  '29-1029': ['29-1022', '29-1023', '29-1024'],
+  '51-2028': ['51-2022', '51-2023'],
+  '53-1047': ['53-1042', '53-1043', '53-1044', '53-1049']
+};
+
+/** The 2018 SOC codes whose titles a US job group takes: its own, and those it merges. */
+export const titleCodesOf = (soc: string, titleCodes: readonly string[]): string[] => {
+  const merged = soc.endsWith('0')
+    ? titleCodes.filter((code) => code !== soc && code.startsWith(soc.slice(0, 6)))
+    : [];
+  return [soc, ...(US_COMBINED_TITLE_CODES[soc] ?? []), ...merged];
+};
+
+/**
+ * What `buildTitleGroups` needs to group the US titles (openspec other-roles), in the shapes the
+ * UK join uses: each job group (umbrella groups left out by the caller) as a unit, each title it
+ * takes as an entry, and each ESCO occupation the crosswalk links to the codes it covers, copied
+ * with the group's code as its `isco`. `semanticTitleMatcher` searches only an entry's own
+ * `isco`, so a title is matched only with its own job's occupations, as a UK title is only with
+ * its ISCO group's.
+ */
+export const usTitleSources = (
+  groups: readonly { soc: string; title: string }[],
+  titles: readonly BlsDirectMatchTitle[],
+  linked: ReadonlyMap<string, UsSkillsProfile>,
+  occupations: readonly EscoOccupation[]
+): { units: Unit[]; entries: IndexEntry[]; occupations: EscoOccupation[] } => {
+  const byUri = new Map(occupations.map((occupation) => [occupation.uri, occupation]));
+  const titlesBySoc = new Map<string, string[]>();
+  for (const { soc, title } of titles) {
+    titlesBySoc.set(soc, [...(titlesBySoc.get(soc) ?? []), title]);
+  }
+  const titleCodes = [...titlesBySoc.keys()];
+  const units: Unit[] = [];
+  const entries: IndexEntry[] = [];
+  const scoped: EscoOccupation[] = [];
+  for (const group of groups) {
+    const codes = titleCodesOf(group.soc, titleCodes);
+    units.push({ soc: group.soc, title: group.title, major: Number(group.soc.slice(0, 2)) });
+    for (const code of codes) {
+      for (const title of titlesBySoc.get(code) ?? []) {
+        entries.push({ soc: group.soc, isco: group.soc, title });
+      }
+    }
+    const uris = new Set(codes.flatMap((code) => linked.get(code)?.occupationUris ?? []));
+    for (const uri of uris) {
+      const occupation = byUri.get(uri);
+      if (occupation) {
+        scoped.push({ ...occupation, isco: group.soc });
+      }
+    }
+  }
+  return { units, entries, occupations: scoped };
 };

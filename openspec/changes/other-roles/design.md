@@ -135,3 +135,15 @@ Verified baseline facts (checked 28 Dec 2026 against `.emulator-seed/` and `~/am
 - **BLS `soc_2018_direct_match_title_file.xlsx` not yet downloaded locally:** exact sheet/column names and whether any `7` OEWS-consolidated `XX-XXX0` codes receive titles from `XX-XXX1`..`XX-XXX9` rows must be confirmed in a §10 pre-flight check after downloading into `~/amiunderpaid-data/bls/` before running `--usa`.
 - **Pre-import gap after merge:** between merging code and running the post-merge production re-imports (`pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute`), `uk_soc_skills` / `usa_soc_skills` docs lack `titleGroups`. `getSocLinks` / `getSocSkillsBatch` default missing `titleGroups` to `[]`, so ranking yields `0` roles; `getConsumerOtherRoles` returns `no_links` whenever ranking yields `0` roles (not only when `links` is empty), so the card shows its empty state until the post-merge import runs and `other-roles` is archived in the follow-up PR (`AGENTS.md` Phase 3 step 5).
 - **Cold-cache UK `typicalPayFor` fan-out:** `typicalPayFor` runs 4 equality-only queries per uncached SOC (`~20` queries max for 5 distinct SOCs on a cold instance), sharing `baselines.ts`'s 6h cache with `Your pay` and `How far your pay goes`. Deferring pay lookups until **after** `rankOtherRoles` halves the worst-case lookups (`<= 5` instead of `10`) with zero composite-index risk.
+
+## US titles as built (Claude, 28 Dec 2026)
+
+- **Matching:** `usTitleSources` (`scripts/career-map/onet.ts`) turns each non-umbrella US group into a unit and each of its BLS titles into an entry, and copies each ESCO occupation the crosswalk links to the group's codes with the group's code as its `isco`. The UK's own `semanticTitleMatcher` and `buildTitleGroups` then run unchanged, so a title is matched only with its own job's occupations.
+- **Groups that merge codes:** our US groups follow the wage survey, which merges some 2018 SOC codes. A consolidated `XX-XXX0` group (7 of them, e.g. `13-1020`) takes the titles of every detailed code in its broad group. Six combined groups take the codes listed in `US_COMBINED_TITLE_CODES`, checked against the groups' names:
+  - `21-1018` takes `21-1011` and `21-1014`;
+  - `25-2052` takes `25-2055` and `25-2056`;
+  - `25-9045` takes `25-9042`, `25-9043` and `25-9049`;
+  - `29-1029` takes `29-1022` to `29-1024`;
+  - `51-2028` takes `51-2022` and `51-2023`;
+  - `53-1047` takes `53-1042` to `53-1044`, and `53-1049`.
+- **Titles left out:** 724 titles on 38 codes have no group, because the wage survey publishes no pay for them. They are military jobs (`55-`), most physician and surgeon specialities, actors, dancers, musicians and fishers.
