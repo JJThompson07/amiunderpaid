@@ -159,8 +159,9 @@ export const buildCrosswalkSocProfiles = (
 
 /**
  * Where a code looks for donors, closest first, by SOC 2018's shape: a broad group's jobs share
- * `15-125` (broad `15-1250`), a minor group's `15-12` (minor `15-1200`, or `11-10` for `11-1000`)
- * and a major group's `15-` (major `15-0000`). A detailed job starts with its broad group, a broad
+ * `15-125` (broad `15-1250`), a minor group's `15-1` (minor `15-1200`, or `29-1` for `29-1000`,
+ * whose jobs run from `29-1011` to `29-1299`) and a major group's `15-` (major `15-0000`). No two
+ * minor groups share a first digit, so `XX-X` is the minor group (checked over all 85 in 2018 SOC). A detailed job starts with its broad group, a broad
  * group with its own jobs, a minor group with its own, and `00-0000` (all occupations) has none.
  */
 export const widerPrefixes = (soc: string): string[] => {
@@ -171,7 +172,7 @@ export const widerPrefixes = (soc: string): string[] => {
   if (rest === '0000') {
     return [`${major}-`];
   }
-  const minor = `${major}-${rest.slice(0, 2)}`;
+  const minor = `${major}-${rest[0]!}`;
   if (rest.endsWith('00')) {
     return [minor, `${major}-`];
   }

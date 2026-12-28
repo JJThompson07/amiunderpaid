@@ -182,11 +182,14 @@ describe('buildCrosswalkSocProfiles', () => {
 
 describe('widerPrefixes', () => {
   it.each([
-    ['15-1252', ['15-125', '15-12', '15-']],
-    ['19-1099', ['19-109', '19-10', '19-']],
-    ['15-1250', ['15-125', '15-12', '15-']],
-    ['15-1200', ['15-12', '15-']],
-    ['11-1000', ['11-10', '11-']],
+    ['15-1252', ['15-125', '15-1', '15-']],
+    ['19-1099', ['19-109', '19-1', '19-']],
+    ['15-1250', ['15-125', '15-1', '15-']],
+    ['15-1200', ['15-1', '15-']],
+    // a minor group shaped XX-X000 takes all its jobs, 29-1011 to 29-1299 (agy review run 1)
+    ['29-1000', ['29-1', '29-']],
+    ['29-1141', ['29-114', '29-1', '29-']],
+    ['11-1000', ['11-1', '11-']],
     ['11-0000', ['11-']],
     ['00-0000', []]
   ])('%s looks in %j', (soc, prefixes) => {
@@ -236,7 +239,7 @@ describe('buildUsGroupProfiles', () => {
 
   it('borrows only the skills at least half the wider group’s jobs list, averaged over all of them', () => {
     expect(DONOR_SHARE).toBe(0.5);
-    // 19-1099 has no link: its broad group 19-109 has no linked jobs, its minor group 19-10 has three
+    // 19-1099 has no link: its broad group 19-109 has no linked jobs, its minor group 19-1 has three
     const profile = buildUsGroupProfiles([{ soc: '19-1099' }], linkedProfiles).get('19-1099')!;
     expect(profile).toMatchObject({
       method: 'group-fallback',
