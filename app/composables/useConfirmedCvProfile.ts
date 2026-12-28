@@ -63,6 +63,8 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
   // versions already scored in the background this session, so a due score fires once
   const autoScored = useState<string[]>('consumer-cv-auto-scored', () => []);
   const scoring = useState<boolean>('consumer-cv-scoring', () => false);
+  // the dashboard's Other roles for you ranks by the latest score's skills (openspec other-roles)
+  const { clearOtherRoles } = useOtherRoles();
   // counts stored changes (save, score, answer), so a list sent before one never overwrites it
   const changes = useState<number>('consumer-cv-changes', () => 0);
   const loading = ref(false);
@@ -133,6 +135,7 @@ export const useConfirmedCvProfile = (): ConfirmedCvProfileApi => {
   const storeChange = (uid: string, result: CvVersionSaveResponse): CvVersion => {
     changes.value += 1;
     store(uid, result);
+    clearOtherRoles();
     return result.version;
   };
 
