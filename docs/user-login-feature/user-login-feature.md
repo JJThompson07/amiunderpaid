@@ -52,10 +52,10 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
 - **Phase 6: Define Your Path** (see Phase 6 decisions; split 28 Dec 2026)
   1.  6a: Job-to-job links: UK and US job codes linked by shared skills, with the pay change, worked out at import (needs 2c and 10c)
   1.  6a+: Other roles for you (free): roles whose skills overlap yours, each with ordinary Reed job results (see Idea: other roles for you). _Added 25 Dec 2026 (Josh): built straight after 6a, reusing its skill links._
-  1.  6b: The free tree: up to 3 moves from the current job (or, with no job yet, from the first jobs the CV fits), each path rated on skills fit and pay
+  1.  6b: The tree: up to 3 moves from the current job (or, with no job yet, from the first jobs the CV fits), each path rated on skills fit and pay; the top 5 free, the rest blurred
   1.  6c: Interactive web (drag, zoom, select), the ranked list view, and the optional filters
-  1.  6d: Paid path detail (AI): more moves, the user's skill gaps from their CV, written steps, as a 5c report
-  1.  6e: Save and compare paths
+  1.  6d: The 1-credit unlock: every path and the filters (2 free filter changes, then 1 credit), path detail (more moves, skill gaps from their CV, short steps), as a 5c report
+  1.  6e: Save and compare paths (5 comparisons per credit)
   1.  6f: Affiliate course slots. _Blocked by: first affiliate partners_
 - **Phase 7: Make Your Case**
   1.  7a: Questionnaire
@@ -827,23 +827,31 @@ The overview for all of Phase 6. Each sub-phase still gets its own detailed plan
 
 - **The whole tree, rated.** Define Your Path shows the whole tree of jobs a user's skills could take them to, not a few hand-picked suggestions. Each path is rated for how strong it is for them.
 - **The rating is skills fit and pay.** Mostly how well their skills already match each step (fewer gaps rate stronger), plus whether pay rises along the way, from official pay figures (ASHE, BLS) for their country and area. Reed and Jooble data never feed it (CODE_STANDARDS §9.9; adverts are for comparing only).
-- **The overview is free and reaches 3 moves.** The tree shows their job and up to three moves on from it, with ratings. It's built from our own data with no AI, so it's free and instant. The job-to-job links and everything else the tree needs are worked out when the data is imported, never on a request (CODE_STANDARDS §7: data loads instantly).
-- **Going into detail on a path is paid,** at the agreed 1, 2 or 3 credits by AI depth (base, deeper, deepest), per path. The detail shows more moves beyond the first three, the user's own skill gaps from their CV, and the steps written for them by AI. It's a report in the 5c framework (PDF, share image, public link, versions), with 5b's two free regenerations.
+- **Free: the top 5 paths, the rest blurred** (Josh, 28 Dec 2026, replacing "the overview is free"). The web shows their 5 strongest paths, each up to three moves on from their job, with ratings. Every other path shows blurred. It's built from our own data with no AI, so it's instant. The job-to-job links and everything else the tree needs are worked out when the data is imported, never on a request (CODE_STANDARDS §7: data loads instantly).
+- **Blurred paths are never sent to the browser before they pay.** What's blurred is placeholder shapes, not real jobs under a blur, so the locked paths can't be read with the browser's developer tools.
+- **1 credit unlocks everything in the tree** (Josh, replacing "1, 2 or 3 credits by AI depth, per path"). One flat credit, with no depth choice, because there's little AI in it. It unlocks:
+  - all the blurred paths and the filters;
+  - the detail on any path: more moves beyond the first three, their own skill gaps from their CV, and short steps;
+  - 5 comparisons.
+  - It's saved as one report in the 5c framework (PDF, share image, public link, versions).
+- **What costs another credit:**
+  - **Changing the filters:** the first 2 changes are free (5b's two free regenerations, reused), and each new set of filters after that costs 1 credit;
+  - **A 6th comparison:** 1 credit buys 5 comparisons, and each further 5 costs 1 credit.
 - **Starting point.** Someone in work starts from their current job. Someone with no job yet (a student or school leaver) starts from the first jobs their CV skills, studies and interests fit best, and the tree branches out from those.
-- **Narrowing is optional filters by the tree,** offered when it's crowded. These are a few quick choices, such as managing people or not, open to retraining, or keeping the same pay or more. Each one hides paths that don't fit, straight away, and can be undone. They filter and don't change the ratings. No AI.
-- **The interactive visual:** drag and zoom around the whole web, select a path to go into its detail, and compare it with another path to see the difference. Comparing is free (as is saving paths, above).
+- **Narrowing is optional filters by the tree** (part of the paid tree), offered when it's crowded. These are a few quick choices, such as managing people or not, open to retraining, or keeping the same pay or more. Each one hides paths that don't fit, straight away, and can be undone. They filter and don't change the ratings. No AI.
+- **The interactive visual:** drag and zoom around the whole web, select a path to go into its detail, and compare it with another path to see the difference (5 comparisons per credit, above).
 - **On phones:** the same web on every screen, plus a "show as list" switch giving the paths as a ranked list, strongest first. The list also serves screen readers.
 - **Both countries from the start** (Phase 10): UK jobs (SOC 2020, ASHE pay) and US jobs (SOC 2018, BLS pay), from the skills data 2c and 10c already hold.
 - **Other roles for you (6a+) stays separate and free:** roles whose skills overlap theirs, each with ordinary Reed search results. Define Your Path never shows or uses adverts.
 - **Build order (confirmed by Josh, 28 Dec 2026):**
   - 6a: job-to-job links, precomputed at import;
   - 6a+: Other roles for you;
-  - 6b: the free tree and its ratings, from a current job or from skills;
+  - 6b: the tree and its ratings, from a current job or from skills, with the free top 5;
   - 6c: the interactive web, the list view and the filters;
-  - 6d: paid path detail (AI);
-  - 6e: save and compare;
+  - 6d: the 1-credit unlock: all paths, path detail, the report;
+  - 6e: save and compare (5 per credit);
   - 6f: affiliate course slots, still blocked on the first partners.
-- **Done when (replaces the line above):** a user sees their rated tree for free, spends credits to open a path, and gets its detail as a report with a PDF and a shareable image.
+- **Done when (replaces the line above):** a user sees their top 5 paths for free, spends 1 credit to unlock the whole tree and its detail, and gets it as a report with a PDF and a shareable image.
 
 ### 6a decisions (Josh, 28 Dec 2026)
 
