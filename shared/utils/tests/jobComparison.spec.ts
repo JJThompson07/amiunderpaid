@@ -209,6 +209,10 @@ describe('detectSalaryPeriod (openspec us-job-comparisons)', () => {
     expect(detectSalaryPeriod('$800/wk')).toBe('week');
     expect(detectSalaryPeriod('$5,000 per month')).toBe('month');
     expect(detectSalaryPeriod('$4k/mo')).toBe('month');
+    // plural abbreviations too
+    expect(detectSalaryPeriod('$25/hrs')).toBe('hour');
+    expect(detectSalaryPeriod('$800/wks')).toBe('week');
+    expect(detectSalaryPeriod('$4k/mos')).toBe('month');
     expect(detectSalaryPeriod('$97k - $206k')).toBe('year');
   });
 
