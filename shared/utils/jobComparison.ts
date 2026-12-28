@@ -39,7 +39,7 @@ export const detectSalaryPeriod = (rawSalary: unknown): SalaryPeriod | null => {
   if (text.includes('week') || /\bwks?\b/.test(text)) {
     return 'week';
   }
-  if (text.includes('hour') || /\bhrs?\b/.test(text)) {
+  if (text.includes('hour') || /\bhr(?:s)?\b/.test(text)) {
     return 'hour';
   }
   return 'year';
