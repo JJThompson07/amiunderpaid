@@ -9,7 +9,7 @@
     data-testid="other-roles">
     <header class="flex flex-wrap items-center gap-3">
       <span class="grid w-9 h-9 text-white rounded-xl place-items-center bg-secondary-600 shrink-0">
-        <CompassIcon class="w-5 h-5" />
+        <CompassIcon class="w-5 h-5" aria-hidden="true" />
       </span>
       <h2 class="text-lg font-black text-slate-900">
         {{ $t('account.consumer.home.other-roles.title') }}
@@ -43,7 +43,7 @@
       <p class="text-sm text-slate-600" data-testid="other-roles-intro">{{ intro }}</p>
       <ul class="grid gap-3">
         <li
-          v-for="role in ready.roles"
+          v-for="(role, index) in ready.roles"
           :key="`${role.soc}-${role.title}`"
           class="flex flex-col gap-3 p-4 border rounded-2xl border-slate-200 bg-slate-50 md:flex-row md:items-center"
           data-testid="other-role">
@@ -79,8 +79,8 @@
             </p>
           </div>
           <NuxtLink
-            v-if="jobsRouteFor(role)"
-            :to="jobsRouteFor(role)!"
+            v-if="jobsRoutes[index]"
+            :to="jobsRoutes[index]"
             :aria-label="$t('account.consumer.home.other-roles.jobs-label', { title: role.title })"
             class="inline-flex items-center self-start gap-1 px-3 py-1.5 text-sm font-bold bg-white border rounded-lg md:self-center border-primary-200 text-primary-700 hover:bg-primary-50"
             data-testid="other-role-jobs">
@@ -191,15 +191,17 @@ const diffClass = (role: OtherRole): string =>
     ? 'font-bold text-positive-700'
     : 'text-slate-500';
 
-// ordinary job results for the title where they work: the search runs only if they click, on
-// the public jobs page (no live job board is called from the account)
-const jobsRouteFor = (role: OtherRole): string | null =>
-  ready.value
-    ? buildConsumerJobsRoute({
-        jobTitle: role.title,
-        matchedRole: role.groupTitle,
-        location: ready.value.workAreaName,
-        country: ready.value.country
-      })
-    : null;
+// ordinary job results for each title where they work, by role: the search runs only if they
+// click, on the public jobs page (no live job board is called from the account)
+const jobsRoutes = computed(() => {
+  const value = ready.value;
+  return (value?.roles ?? []).map((role) =>
+    buildConsumerJobsRoute({
+      jobTitle: role.title,
+      matchedRole: role.groupTitle,
+      location: value!.workAreaName,
+      country: value!.country
+    })
+  );
+});
 </script>

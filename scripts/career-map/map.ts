@@ -433,18 +433,15 @@ const sharedWords = (a: Set<string>, b: Set<string>): number =>
   [...a].filter((word) => b.has(word)).length;
 
 /** Display order: a title that is one of the labels first, then most words shared, then shortest. */
-const byLikeness =
-  (labels: string[]) =>
-  (a: string, b: string): number => {
-    const lower = new Set(labels.map((label) => label.toLowerCase()));
-    const target = words(labels.join(' '));
-    return (
-      Number(lower.has(b.toLowerCase())) - Number(lower.has(a.toLowerCase())) ||
-      sharedWords(words(b), target) - sharedWords(words(a), target) ||
-      a.length - b.length ||
-      a.localeCompare(b)
-    );
-  };
+const byLikeness = (labels: string[]) => {
+  const lower = new Set(labels.map((label) => label.toLowerCase()));
+  const target = words(labels.join(' '));
+  return (a: string, b: string): number =>
+    Number(lower.has(b.toLowerCase())) - Number(lower.has(a.toLowerCase())) ||
+    sharedWords(words(b), target) - sharedWords(words(a), target) ||
+    a.length - b.length ||
+    a.localeCompare(b);
+};
 
 /** Titles once each, ignoring case, keeping the first spelling. */
 const uniqueTitles = (titles: string[]): string[] => {
