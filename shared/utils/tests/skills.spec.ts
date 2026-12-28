@@ -1,3 +1,4 @@
+// cspell:ignore Payband
 import { describe, expect, it } from 'vitest';
 import {
   cleanRoleTitle,
