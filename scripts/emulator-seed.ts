@@ -39,7 +39,9 @@ export const SEED_COLLECTIONS = [
   'job_titles',
   // ESCO skills for the logged-in user section (openspec skills-data-import)
   'esco_skills',
-  'uk_soc_skills'
+  'uk_soc_skills',
+  // US job skills through the ESCO–O*NET crosswalk (openspec us-cv-skills)
+  'usa_soc_skills'
 ] as const;
 
 export const SNAPSHOT_DIR = '.emulator-seed';
