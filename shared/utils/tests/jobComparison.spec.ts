@@ -6,12 +6,15 @@ import {
   type ComparedListing,
   type ComparisonBaseline,
   computeAdvertComparison,
+  detectSalaryPeriod,
+  FULL_TIME_HOURS_A_YEAR,
   isSignedInJobSortMode,
   matchesJobFilter,
   sortComparedListings,
   summariseJobComparisons
 } from '../jobComparison';
 import { calculateTakeHome } from '../takeHomePay';
+import { calculateUsTakeHome } from '../usTakeHomePay';
 
 const LONDON = { gss: 'E12000007', name: 'London' };
 const SOUTH_EAST = { gss: 'E12000008', name: 'South East' };
@@ -22,9 +25,12 @@ const NORTHERN_IRELAND = { gss: 'N92000002', name: 'Northern Ireland' };
 const baseline: ComparisonBaseline = {
   salary: 58000,
   place: { work: LONDON, living: SOUTH_EAST, placeMode: 'both' },
-  studentLoan: 'plan2',
-  pensionPct: 5,
-  pensionMethod: 'salary_sacrifice'
+  homeCountry: 'uk',
+  homeCurrency: 'GBP',
+  takeHome: {
+    uk: { studentLoan: 'plan2', pensionPct: 5, pensionMethod: 'salary_sacrifice' },
+    usa: { filingStatus: 'single', retirement401kPct: 5 }
+  }
 };
 
 const net = (gross: number, taxRegion: 'rUK' | 'scotland' = 'rUK'): number =>
@@ -55,6 +61,8 @@ const input = (overrides: Partial<AdvertComparisonInput> = {}): AdvertComparison
   salaryMin: 56000,
   salaryMax: 62000,
   place: { kind: 'region', region: NORTH_WEST },
+  advertCountry: 'uk',
+  advertCurrency: 'GBP',
   rentByRegion,
   typicalByRegion,
   socMatched: true,
@@ -87,6 +95,10 @@ describe('computeAdvertComparison', () => {
     const result = compare();
     expect(result.isMove).toBe(true);
     expect(result.placeKind).toBe('region');
+    expect(result.advertCountry).toBe('uk');
+    expect(result.homeCurrency).toBe('GBP');
+    expect(result.hourlyRate).toBeNull();
+    expect(result.takeHomeReason).toBeNull();
     expect(result.regionName).toBe('North West');
     expect(result.advertPay).toBe(62000);
     expect(result.takeHomeDiffMonthly).toBeCloseTo(net(62000) - net(58000), 6);
@@ -175,9 +187,10 @@ describe('computeAdvertComparison', () => {
   it('assumes no loan and no pension when none is saved', () => {
     const bare: ComparisonBaseline = {
       ...baseline,
-      studentLoan: null,
-      pensionPct: null,
-      pensionMethod: null
+      takeHome: {
+        ...baseline.takeHome,
+        uk: { studentLoan: null, pensionPct: 0, pensionMethod: 'salary_sacrifice' }
+      }
     };
     const result = computeAdvertComparison(
       bare,
@@ -185,6 +198,190 @@ describe('computeAdvertComparison', () => {
     )!;
     const plain = (gross: number): number => calculateTakeHome({ gross }).netMonthly;
     expect(result.takeHomeDiffMonthly).toBeCloseTo(plain(62000) - plain(58000), 6);
+  });
+});
+
+describe('detectSalaryPeriod (openspec us-job-comparisons)', () => {
+  it('reads how a free-text salary is quoted', () => {
+    expect(detectSalaryPeriod('$25 per hour')).toBe('hour');
+    expect(detectSalaryPeriod('$25/hr')).toBe('hour');
+    expect(detectSalaryPeriod('$2,946.43 per week')).toBe('week');
+    expect(detectSalaryPeriod('$800/wk')).toBe('week');
+    expect(detectSalaryPeriod('$5,000 per month')).toBe('month');
+    expect(detectSalaryPeriod('$4k/mo')).toBe('month');
+    expect(detectSalaryPeriod('$97k - $206k')).toBe('year');
+  });
+
+  it('is null for text with no figure', () => {
+    expect(detectSalaryPeriod('Competitive')).toBeNull();
+    expect(detectSalaryPeriod('')).toBeNull();
+    expect(detectSalaryPeriod(undefined)).toBeNull();
+    expect(detectSalaryPeriod(42)).toBeNull();
+  });
+});
+
+describe('computeAdvertComparison in the US and across countries (us-job-comparisons)', () => {
+  const CALIFORNIA = { gss: 'US-CA', name: 'California' };
+  const TEXAS = { gss: 'US-TX', name: 'Texas' };
+  const RATE = 1.25;
+  const usBaseline: ComparisonBaseline = {
+    salary: 142000,
+    place: { work: CALIFORNIA, living: CALIFORNIA, placeMode: 'same' },
+    homeCountry: 'usa',
+    homeCurrency: 'USD',
+    takeHome: {
+      uk: { studentLoan: null, pensionPct: 5, pensionMethod: 'salary_sacrifice' },
+      usa: { filingStatus: 'single', retirement401kPct: 5 }
+    }
+  };
+  const usNet = (gross: number, state: string): number =>
+    calculateUsTakeHome({ gross, state, filingStatus: 'single', retirement401kPct: 5 }).netMonthly;
+  const usInput = (overrides: Partial<AdvertComparisonInput> = {}): AdvertComparisonInput => ({
+    salaryMin: 140000,
+    salaryMax: 160000,
+    place: { kind: 'region', region: TEXAS },
+    advertCountry: 'usa',
+    advertCurrency: 'USD',
+    rentByRegion: { [CALIFORNIA.gss]: 2000, [TEXAS.gss]: 1400 },
+    typicalByRegion: {
+      [CALIFORNIA.gss]: { annualPay: 150000, national: false },
+      [TEXAS.gss]: { annualPay: 130000, national: false }
+    },
+    socMatched: true,
+    ...overrides
+  });
+
+  it("works out a move to another state with that state's taxes and rent, in dollars", () => {
+    const result = computeAdvertComparison(usBaseline, usInput())!;
+    expect(result.isMove).toBe(true);
+    expect(result.homeCurrency).toBe('USD');
+    expect(result.takeHomeDiffMonthly).toBeCloseTo(
+      usNet(160000, 'US-TX') - usNet(142000, 'US-CA'),
+      6
+    );
+    expect(result.afterRentDiffMonthly).toBeCloseTo(
+      usNet(160000, 'US-TX') - 1400 - (usNet(142000, 'US-CA') - 2000),
+      6
+    );
+    expect(result.typicalAnnual).toBe(130000);
+    expect(result.typicalRegionName).toBe('Texas');
+    expect(result.typicalDiffAnnual).toBe(30000);
+  });
+
+  it('counts their own state as no move, and a remote advert reads the typical-pay key given', () => {
+    const home = computeAdvertComparison(
+      usBaseline,
+      usInput({ place: { kind: 'region', region: CALIFORNIA } })
+    )!;
+    expect(home.isMove).toBe(false);
+    expect(home.afterRentDiffMonthly).toBe(home.takeHomeDiffMonthly);
+    const remote = computeAdvertComparison(
+      usBaseline,
+      usInput({
+        place: { kind: 'remote' },
+        remoteTypicalKey: '__national__',
+        typicalByRegion: { __national__: { annualPay: 120000, national: true } }
+      })
+    )!;
+    expect(remote.isMove).toBe(false);
+    expect(remote.typicalAnnual).toBe(120000);
+    expect(remote.typicalNational).toBe(true);
+    expect(remote.typicalRegionName).toBeNull();
+  });
+
+  it('names where they live as the typical place when a remote advert reads it', () => {
+    const crossBorder: ComparisonBaseline = {
+      ...usBaseline,
+      place: { work: { gss: 'E12000007', name: 'London' }, living: CALIFORNIA, placeMode: 'both' }
+    };
+    const remote = computeAdvertComparison(
+      crossBorder,
+      usInput({ place: { kind: 'remote' }, remoteTypicalKey: CALIFORNIA.gss })
+    )!;
+    expect(remote.typicalRegionName).toBe('California');
+  });
+
+  it('compares an hourly advert as full-time pay and keeps its hourly rate', () => {
+    const hourly = 60 * FULL_TIME_HOURS_A_YEAR;
+    const result = computeAdvertComparison(
+      usBaseline,
+      usInput({ salaryMin: hourly, salaryMax: hourly, isHourly: true })
+    )!;
+    expect(result.hourlyRate).toBe(60);
+    expect(result.advertPay).toBe(hourly);
+  });
+
+  it('treats a US advert as a move for someone living in the UK, in pounds at the rate', () => {
+    const result = computeAdvertComparison(
+      baseline,
+      usInput({ usdPerGbp: RATE, rentByRegion: { [TEXAS.gss]: 1400, [SOUTH_EAST.gss]: 1480 } })
+    )!;
+    expect(result.isMove).toBe(true);
+    expect(result.advertCountry).toBe('usa');
+    expect(result.homeCurrency).toBe('GBP');
+    expect(result.advertCurrency).toBe('USD');
+    expect(result.advertPay).toBeCloseTo(160000 / RATE, 6);
+    expect(result.payDiffAnnual).toBeCloseTo(160000 / RATE - 58000, 6);
+    expect(result.takeHomeDiffMonthly).toBeCloseTo(usNet(160000, 'US-TX') / RATE - net(58000), 6);
+    expect(result.afterRentDiffMonthly).toBeCloseTo(
+      (usNet(160000, 'US-TX') - 1400) / RATE - (net(58000) - 1480),
+      6
+    );
+    expect(result.typicalAnnual).toBeCloseTo(130000 / RATE, 6);
+  });
+
+  it('treats a UK advert as a move for someone living in the US, even where they work', () => {
+    // lives in California, works in London: a London advert still means moving country
+    const crossBorder: ComparisonBaseline = {
+      ...usBaseline,
+      place: { work: LONDON, living: CALIFORNIA, placeMode: 'both' }
+    };
+    const result = computeAdvertComparison(crossBorder, {
+      ...input({ place: { kind: 'region', region: LONDON } }),
+      rentByRegion: { ...rentByRegion, [CALIFORNIA.gss]: 2000 },
+      usdPerGbp: RATE
+    })!;
+    expect(result.isMove).toBe(true);
+    const ukNet = calculateTakeHome({ gross: 62000, pensionPct: 5 }).netMonthly;
+    expect(result.takeHomeDiffMonthly).toBeCloseTo(ukNet * RATE - usNet(142000, 'US-CA'), 6);
+    expect(result.afterRentDiffMonthly).toBeCloseTo(
+      (ukNet - 2250) * RATE - (usNet(142000, 'US-CA') - 2000),
+      6
+    );
+  });
+
+  it('has no take-home for an other-country advert it cannot place, but still compares pay', () => {
+    const result = computeAdvertComparison(
+      baseline,
+      usInput({ place: { kind: 'unresolved' }, usdPerGbp: RATE })
+    )!;
+    expect(result.isMove).toBeNull();
+    expect(result.takeHomeDiffMonthly).toBeNull();
+    expect(result.takeHomeReason).toBe('unplaced');
+    expect(result.payDiffAnnual).toBeCloseTo(160000 / RATE - 58000, 6);
+    expect(result.afterRentReason).toBe('unplaced');
+  });
+
+  it('compares a remote other-country advert as no move, taxed where they live', () => {
+    const result = computeAdvertComparison(
+      baseline,
+      usInput({ place: { kind: 'remote' }, usdPerGbp: RATE, remoteTypicalKey: '__national__' })
+    )!;
+    expect(result.isMove).toBe(false);
+    expect(result.takeHomeDiffMonthly).toBeCloseTo(net(160000 / RATE) - net(58000), 6);
+    expect(result.typicalReason).toBe('no_figure');
+  });
+
+  it('shows "–" after rent when the move place has no rent figure', () => {
+    const result = computeAdvertComparison(
+      usBaseline,
+      usInput({ rentByRegion: { [CALIFORNIA.gss]: 2000 } })
+    )!;
+    expect(result.afterRentReason).toBe('no_rent');
+  });
+
+  it('refuses to mix currencies without a rate', () => {
+    expect(() => computeAdvertComparison(baseline, usInput())).toThrow(/exchange rate/);
   });
 });
 
@@ -197,6 +394,11 @@ const listing = (
   comparison: comparison
     ? ({
         placeKind: 'region',
+        advertCountry: 'uk',
+        homeCurrency: 'GBP',
+        advertCurrency: 'GBP',
+        hourlyRate: null,
+        takeHomeReason: null,
         regionGss: null,
         regionName: null,
         isMove: false,

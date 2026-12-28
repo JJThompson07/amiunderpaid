@@ -10,6 +10,7 @@ import {
   MORTGAGE_SALARY_MULTIPLE,
   placeContextOf,
   RENT_GUIDE_SHARE,
+  takeHomeSettingsFor,
   taxRegionForGss
 } from '../moneyAndPlace';
 import type {
@@ -19,6 +20,7 @@ import type {
   MoneyAndPlaceProfile,
   PayVsPrices,
   RentSummary,
+  TakeHomeSettingsProfile,
   UkMoneyAndPlaceReady,
   UsMoneyAndPlaceInputs,
   UsMoneyAndPlaceProfile,
@@ -1095,5 +1097,92 @@ describe('computeUsMoneyAndPlace (openspec us-take-home-living)', () => {
 
   it('gives no rent share on a take-home of nothing', () => {
     expect(ready({ profile: { ...maya, retirement401kPct: 100 } }).rent).toBeNull();
+  });
+});
+
+describe('takeHomeSettingsFor (openspec us-job-comparisons)', () => {
+  const ukResident: TakeHomeSettingsProfile = {
+    country: 'uk',
+    locationGss: 'E12000007',
+    homeLocationGss: null,
+    liveWhereYouWork: true,
+    studentLoan: 'plan2',
+    pensionPct: 5,
+    pensionMethod: 'relief_at_source',
+    filingStatus: null,
+    retirement401kPct: null
+  };
+  const usResident: TakeHomeSettingsProfile = {
+    country: 'usa',
+    locationGss: 'US-CA',
+    homeLocationGss: null,
+    liveWhereYouWork: true,
+    studentLoan: null,
+    pensionPct: null,
+    pensionMethod: null,
+    filingStatus: 'head_of_household',
+    retirement401kPct: 8
+  };
+
+  it('uses the saved settings for the country they live in', () => {
+    expect(takeHomeSettingsFor(ukResident, 'uk')).toEqual({
+      studentLoan: 'plan2',
+      pensionPct: 5,
+      pensionMethod: 'relief_at_source'
+    });
+    expect(takeHomeSettingsFor(usResident, 'usa')).toEqual({
+      filingStatus: 'head_of_household',
+      retirement401kPct: 8
+    });
+  });
+
+  it('carries the home retirement percentage into the other country when none is saved there', () => {
+    expect(takeHomeSettingsFor(ukResident, 'usa')).toEqual({
+      filingStatus: 'single',
+      retirement401kPct: 5
+    });
+    expect(takeHomeSettingsFor(usResident, 'uk')).toEqual({
+      studentLoan: null,
+      pensionPct: 8,
+      pensionMethod: 'salary_sacrifice'
+    });
+  });
+
+  it("keeps the other country's own saved percentage over the home one", () => {
+    expect(takeHomeSettingsFor({ ...ukResident, retirement401kPct: 3 }, 'usa')).toEqual({
+      filingStatus: 'single',
+      retirement401kPct: 3
+    });
+    expect(takeHomeSettingsFor({ ...usResident, pensionPct: 0 }, 'uk').pensionPct).toBe(0);
+  });
+
+  it('defaults to nothing saved at home when no percentage is set anywhere', () => {
+    const bare = { ...ukResident, studentLoan: null, pensionPct: null, pensionMethod: null };
+    expect(takeHomeSettingsFor(bare, 'uk')).toEqual({
+      studentLoan: null,
+      pensionPct: 0,
+      pensionMethod: 'salary_sacrifice'
+    });
+    expect(takeHomeSettingsFor(bare, 'usa')).toEqual({
+      filingStatus: 'single',
+      retirement401kPct: 0
+    });
+    const bareUs = { ...usResident, filingStatus: null, retirement401kPct: null };
+    expect(takeHomeSettingsFor(bareUs, 'usa')).toEqual({
+      filingStatus: 'single',
+      retirement401kPct: 0
+    });
+  });
+
+  it('goes by where they live, not where they work', () => {
+    // works in California, lives in London: home is the UK
+    const crossBorder = {
+      ...ukResident,
+      country: 'usa' as const,
+      locationGss: 'US-CA',
+      homeLocationGss: 'E12000007',
+      liveWhereYouWork: false
+    };
+    expect(takeHomeSettingsFor(crossBorder, 'usa').retirement401kPct).toBe(5);
   });
 });

@@ -1,49 +1,95 @@
-// Job adverts compared with a signed-in user (openspec jobs-and-salary-pages, Phase 9b). Pure, no
-// I/O: the server resolves each advert's place and gathers the region rents and typical pay, then
-// calls `computeAdvertComparison`; the /jobs page filters, sorts and sums the results with the
-// helpers below. Nothing here is user-facing text: the card turns reasons into words through i18n.
+// Job adverts compared with a signed-in user (openspec jobs-and-salary-pages, Phase 9b; US and
+// other-country adverts in us-job-comparisons, 10d). Pure, no I/O: the server resolves each
+// advert's place and gathers the rents and typical pay, then calls `computeAdvertComparison`; the
+// /jobs page filters, sorts and sums the results with the helpers below. Nothing here is
+// user-facing text: the card turns reasons into words through i18n.
 //
 // Like 9a (shared/utils/moneyAndPlace.ts), every figure is exact; rounding happens only for display.
-import { type PlaceContext, type Region, taxRegionForGss } from './moneyAndPlace';
-import type { PensionMethod, StudentLoanPlan, TaxRegion } from './takeHomePay';
+// Money comes out in the user's home currency (where they live). An advert in the other country
+// counts as a move there, with that country's take-home, and is converted at the ECB rate.
+import type { ConsumerCountry } from './consumerAccount';
+import { convertCurrency, type Currency } from './exchangeRate';
+import type { SalaryPeriod } from './market-data';
+import {
+  type PlaceContext,
+  type Region,
+  taxRegionForGss,
+  type UkTakeHomeSettings,
+  type UsTakeHomeSettings
+} from './moneyAndPlace';
 import { calculateTakeHome } from './takeHomePay';
+import { calculateUsTakeHome } from './usTakeHomePay';
+import { isUsStateCode } from './usStates';
 
-/** Where an advert is: a UK region, remote (no place, but says remote), or somewhere we can't place. */
+/** Hours in a full-time year (40 a week): an hourly advert is compared as full-time pay (Josh). */
+export const FULL_TIME_HOURS_A_YEAR = 2080;
+
+/**
+ * How a free-text salary is quoted: `$25 per hour`, `£500 a week`, `$5,000 per month`, or a yearly
+ * figure. Null when the text has no figure at all.
+ */
+export const detectSalaryPeriod = (rawSalary: unknown): SalaryPeriod | null => {
+  const text = typeof rawSalary === 'string' ? rawSalary.toLowerCase() : '';
+  if (!/\d/.test(text)) {
+    return null;
+  }
+  if (text.includes('month') || /\bmo\b/.test(text)) {
+    return 'month';
+  }
+  if (text.includes('week') || /\bwk\b/.test(text)) {
+    return 'week';
+  }
+  if (text.includes('hour') || /\bhr\b/.test(text)) {
+    return 'hour';
+  }
+  return 'year';
+};
+
+/** Where an advert is: a UK region or US state, remote (says remote, no place), or unplaced. */
 export type AdvertPlace =
   { kind: 'region'; region: Region } | { kind: 'remote' } | { kind: 'unresolved' };
 
 export type AdvertPlaceKind = AdvertPlace['kind'];
 
 /**
- * Why a figure shows "–": the advert can't be placed in a region, a move region has no rent
- * figure, the searched title matched no job, or ONS has no figure for the job at all.
+ * Why a figure shows "–": the advert can't be placed, a move place has no rent figure, the
+ * searched title matched no job, or the official data has no figure for the job at all.
  */
 export type ComparisonReason = 'unplaced' | 'no_rent' | 'no_match' | 'no_figure';
 
-/** Typical (median) pay for the searched job; `national` when it's the UK-wide figure (9a's fallback). */
+/** Typical (median) pay for the searched job; `national` when it's the country-wide figure. */
 export type TypicalPayFigure = { annualPay: number; national: boolean };
 
 export type AdvertComparison = {
   placeKind: AdvertPlaceKind;
-  /** The advert's region, for `region` adverts only. */
+  /** The country the advert is in. */
+  advertCountry: ConsumerCountry;
+  /** The currency every money figure below is in: where the user lives. */
+  homeCurrency: Currency;
+  /** The currency the advert pays in. */
+  advertCurrency: Currency;
+  /** The advert's region or state, for `region` adverts only. */
   regionGss: string | null;
   regionName: string | null;
-  /** True when the advert is neither where they live nor where they work; null when unplaced. */
+  /** True when the advert means moving (elsewhere, or the other country); null when unplaced. */
   isMove: boolean | null;
-  /** The figure compared: the top of the advert's range. */
+  /** The figure compared: the top of the advert's range, in the home currency. */
   advertPay: number;
-  /** Advert take-home minus their take-home, a month. */
-  takeHomeDiffMonthly: number;
+  /** For an hourly advert, its full-time hourly rate in the advert's currency; null otherwise. */
+  hourlyRate: number | null;
+  /** Advert take-home minus their take-home, a month, or null with `takeHomeReason`. */
+  takeHomeDiffMonthly: number | null;
+  takeHomeReason: ComparisonReason | null;
   /** Top of the range minus their salary, a year. */
   payDiffAnnual: number;
   /** The difference left after rent, a month, or null with `afterRentReason`. */
   afterRentDiffMonthly: number | null;
   afterRentReason: ComparisonReason | null;
-  /** Typical pay the advert is set against, or null with `typicalReason`. */
+  /** Typical pay the advert is set against, in the home currency, or null with `typicalReason`. */
   typicalAnnual: number | null;
-  /** True when `typicalAnnual` is the UK-wide figure ("Typical in the UK"). */
+  /** True when `typicalAnnual` is the country-wide figure ("Typical in the UK" / "in the US"). */
   typicalNational: boolean;
-  /** Where the regional typical figure is from: the advert's region, or where they work (remote). */
+  /** Where the regional typical figure is from: the advert's place, or where they work (remote). */
   typicalRegionName: string | null;
   typicalDiffAnnual: number | null;
   typicalReason: ComparisonReason | null;
@@ -51,22 +97,36 @@ export type AdvertComparison = {
 
 /** The signed-in user's side of every comparison. */
 export type ComparisonBaseline = {
-  /** Their saved salary, or a figure typed for one visit. */
+  /** Their saved salary, or a figure typed for one visit, in the home currency. */
   salary: number;
   place: PlaceContext;
-  studentLoan: StudentLoanPlan | null;
-  pensionPct: number | null;
-  pensionMethod: PensionMethod | null;
+  /** Where they live, and its currency. */
+  homeCountry: ConsumerCountry;
+  homeCurrency: Currency;
+  /** Take-home settings for each country (`takeHomeSettingsFor`). */
+  takeHome: { uk: UkTakeHomeSettings; usa: UsTakeHomeSettings };
 };
 
 export type AdvertComparisonInput = {
   salaryMin: number | null | undefined;
   salaryMax: number | null | undefined;
   place: AdvertPlace;
-  /** Average monthly rent by region GSS; a region missing or null has no figure. */
+  /** The country the adverts were searched in, and its currency. */
+  advertCountry: ConsumerCountry;
+  advertCurrency: Currency;
+  /** Dollars per pound, needed when the advert's currency isn't the home one. */
+  usdPerGbp?: number | null;
+  /** True when the advert quoted an hourly rate (already turned into full-time yearly pay). */
+  isHourly?: boolean;
+  /** Monthly rent by place code, each in its own country's currency; missing or null has none. */
   rentByRegion: Readonly<Record<string, number | null | undefined>>;
-  /** Typical pay for the searched job by region GSS (UK-wide fallback already applied). */
+  /**
+   * Typical pay for the searched job by place code, in the advert's currency (the country-wide
+   * fallback already applied). A remote advert reads `remoteTypicalKey`.
+   */
   typicalByRegion: Readonly<Record<string, TypicalPayFigure | null | undefined>>;
+  /** Where a remote advert's typical pay comes from; the work place when unset. */
+  remoteTypicalKey?: string;
   /** False when the searched title matched no job, so there's no typical pay anywhere. */
   socMatched: boolean;
 };
@@ -86,39 +146,85 @@ export const advertPayOf = (
   return top > 0 ? top : null;
 };
 
+const countryOfPlace = (gss: string): ConsumerCountry => (isUsStateCode(gss) ? 'usa' : 'uk');
+const currencyOfCountry = (country: ConsumerCountry): Currency =>
+  country === 'usa' ? 'USD' : 'GBP';
+
 /**
  * One advert set against the user. Null when the advert has no salary: it gets no comparison and
  * sorts last. Tax follows where they'd live (9a): where they live now unless the advert means a
- * move, then the advert's region (Scottish bands for a move to Scotland).
+ * move, then the advert's place (Scottish bands for a move to Scotland, that state's taxes for a
+ * move to a US state). An advert in the other country always means a move; one there that can't
+ * be placed has no take-home, since we don't know whose taxes it would be.
  */
 export const computeAdvertComparison = (
   baseline: ComparisonBaseline,
   input: AdvertComparisonInput
 ): AdvertComparison | null => {
-  const advertPay = advertPayOf(input.salaryMin, input.salaryMax);
-  if (advertPay === null) {
+  const advertPayNative = advertPayOf(input.salaryMin, input.salaryMax);
+  if (advertPayNative === null) {
     return null;
   }
-  const { work, living } = baseline.place;
-  const netMonthly = (gross: number, taxRegion: TaxRegion): number =>
-    calculateTakeHome({
-      gross,
-      taxRegion,
-      studentLoans: baseline.studentLoan ? [baseline.studentLoan] : [],
-      pensionPct: baseline.pensionPct ?? 0,
-      pensionMethod: baseline.pensionMethod ?? 'salary_sacrifice'
-    }).netMonthly;
+  const { homeCountry, homeCurrency } = baseline;
+  const { advertCountry, advertCurrency } = input;
+  const toHome = (amount: number, from: Currency): number => {
+    if (from === homeCurrency) {
+      return amount;
+    }
+    if (!isPositive(input.usdPerGbp)) {
+      throw new Error('An exchange rate is needed to compare an advert in another currency.');
+    }
+    return convertCurrency(amount, from, homeCurrency, input.usdPerGbp);
+  };
+  const advertPay = toHome(advertPayNative, advertCurrency);
 
-  const currentTax = taxRegionForGss(living.gss);
-  const currentNet = netMonthly(baseline.salary, currentTax);
+  // take-home a month in the home currency, for gross pay in `currency`, living at `gss`
+  const netMonthlyAt = (gross: number, currency: Currency, gss: string): number => {
+    if (countryOfPlace(gss) === 'usa') {
+      const settings = baseline.takeHome.usa;
+      const net = calculateUsTakeHome({
+        gross,
+        state: gss,
+        filingStatus: settings.filingStatus,
+        retirement401kPct: settings.retirement401kPct
+      }).netMonthly;
+      return toHome(net, currency);
+    }
+    const settings = baseline.takeHome.uk;
+    const net = calculateTakeHome({
+      gross,
+      taxRegion: taxRegionForGss(gss),
+      studentLoans: settings.studentLoan ? [settings.studentLoan] : [],
+      pensionPct: settings.pensionPct,
+      pensionMethod: settings.pensionMethod
+    }).netMonthly;
+    return toHome(net, currency);
+  };
+
+  const { work, living } = baseline.place;
+  const otherCountry = advertCountry !== homeCountry;
   const advertRegion = input.place.kind === 'region' ? input.place.region : null;
   const isMove =
     input.place.kind === 'unresolved'
       ? null
-      : advertRegion !== null && advertRegion.gss !== work.gss && advertRegion.gss !== living.gss;
-  const advertTax = isMove && advertRegion ? taxRegionForGss(advertRegion.gss) : currentTax;
-  const advertNet = netMonthly(advertPay, advertTax);
-  const takeHomeDiffMonthly = advertNet - currentNet;
+      : advertRegion !== null &&
+        (otherCountry || (advertRegion.gss !== work.gss && advertRegion.gss !== living.gss));
+
+  const currentNet = netMonthlyAt(baseline.salary, homeCurrency, living.gss);
+  let takeHomeDiffMonthly: number | null = null;
+  let takeHomeReason: ComparisonReason | null = null;
+  let advertNet: number | null = null;
+  if (isMove && advertRegion) {
+    advertNet = netMonthlyAt(advertPayNative, advertCurrency, advertRegion.gss);
+  } else if (isMove === false || !otherCountry) {
+    // no move (or a same-country advert we can't place): their own taxes, where they live now
+    advertNet = netMonthlyAt(advertPay, homeCurrency, living.gss);
+  } else {
+    takeHomeReason = 'unplaced';
+  }
+  if (advertNet !== null) {
+    takeHomeDiffMonthly = advertNet - currentNet;
+  }
 
   let afterRentDiffMonthly: number | null = null;
   let afterRentReason: ComparisonReason | null = null;
@@ -130,44 +236,61 @@ export const computeAdvertComparison = (
   } else {
     const advertRent = input.rentByRegion[advertRegion!.gss];
     const currentRent = input.rentByRegion[living.gss];
-    if (isPositive(advertRent) && isPositive(currentRent)) {
-      afterRentDiffMonthly = advertNet - advertRent - (currentNet - currentRent);
+    if (isPositive(advertRent) && isPositive(currentRent) && advertNet !== null) {
+      const advertRentHome = toHome(advertRent, advertCurrency);
+      const currentRentHome = toHome(currentRent, currencyOfCountry(countryOfPlace(living.gss)));
+      afterRentDiffMonthly = advertNet - advertRentHome - (currentNet - currentRentHome);
     } else {
       afterRentReason = 'no_rent';
     }
   }
 
   // remote: typical pay where they work, since that's the job market they're in
-  const typicalRegion = input.place.kind === 'remote' ? work : advertRegion;
+  const typicalKey =
+    input.place.kind === 'remote' ? (input.remoteTypicalKey ?? work.gss) : advertRegion?.gss;
+  const typicalPlaceName =
+    input.place.kind === 'remote'
+      ? typicalKey === work.gss
+        ? work.name
+        : typicalKey === living.gss
+          ? living.name
+          : null
+      : (advertRegion?.name ?? null);
   let typical: TypicalPayFigure | null = null;
   let typicalReason: ComparisonReason | null = null;
-  if (!typicalRegion) {
+  if (!typicalKey) {
     typicalReason = 'unplaced';
   } else if (!input.socMatched) {
     typicalReason = 'no_match';
   } else {
-    const figure = input.typicalByRegion[typicalRegion.gss];
+    const figure = input.typicalByRegion[typicalKey];
     if (figure && isPositive(figure.annualPay)) {
       typical = figure;
     } else {
       typicalReason = 'no_figure';
     }
   }
+  const typicalAnnual = typical ? toHome(typical.annualPay, advertCurrency) : null;
 
   return {
     placeKind: input.place.kind,
+    advertCountry,
+    homeCurrency,
+    advertCurrency,
     regionGss: advertRegion?.gss ?? null,
     regionName: advertRegion?.name ?? null,
     isMove,
     advertPay,
+    hourlyRate: input.isHourly ? advertPayNative / FULL_TIME_HOURS_A_YEAR : null,
     takeHomeDiffMonthly,
+    takeHomeReason,
     payDiffAnnual: advertPay - baseline.salary,
     afterRentDiffMonthly,
     afterRentReason,
-    typicalAnnual: typical?.annualPay ?? null,
+    typicalAnnual,
     typicalNational: typical?.national ?? false,
-    typicalRegionName: typical && !typical.national ? (typicalRegion?.name ?? null) : null,
-    typicalDiffAnnual: typical ? advertPay - typical.annualPay : null,
+    typicalRegionName: typical && !typical.national ? typicalPlaceName : null,
+    typicalDiffAnnual: typicalAnnual !== null ? advertPay - typicalAnnual : null,
     typicalReason
   };
 };

@@ -161,6 +161,18 @@ const loadHousing = async (stateCode: string): Promise<HousingDoc[]> => {
   return snap.docs.map((doc) => doc.data() as HousingDoc);
 };
 
+const housingFor = (stateCode: string): Promise<HousingDoc[]> =>
+  cached(`housing|${stateCode}`, () => loadHousing(stateCode));
+
+/**
+ * A `US-` state code → its newest stored median gross rent, or null (none stored, or not one of
+ * the 51 codes). Reads only that state's housing docs, cached (openspec us-job-comparisons).
+ */
+export const getUsStateRent = async (stateCode: string): Promise<UsStateFigure | null> => {
+  const state = usStateByCode(stateCode);
+  return state ? newestFigure(await housingFor(state.code), 'medianGrossRent') : null;
+};
+
 /**
  * A `US-` state code → its newest stored rent and home value and its division's latest CPI, each
  * null when not stored. Null for anything but one of the 51 codes.
@@ -171,7 +183,7 @@ export const getUsGeoEconomics = async (stateCode: string): Promise<UsGeoEconomi
     return null;
   }
   const [housing, division] = await Promise.all([
-    cached(`housing|${state.code}`, () => loadHousing(state.code)),
+    housingFor(state.code),
     getUsDivisionCpiSeries(state.code)
   ]);
   const latest = division?.latest ?? null;

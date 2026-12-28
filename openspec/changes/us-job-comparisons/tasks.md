@@ -4,20 +4,20 @@
 
 ## 1. Shared State Lookup, Pay Period & Generalised Comparison Math
 
-- [ ] 1.1 Extend `shared/utils/usStates.ts` with `usStateByAbbr` and verify territories stay excluded
+- [x] 1.1 Extend `shared/utils/usStates.ts` with `usStateByAbbr` and verify territories stay excluded
   - Add `usStateByAbbr(abbr: string | null | undefined): UsState | null` backed by the existing `STATES` table (requiring exact uppercase 2-letter USPS code so lowercase words like `"in"`, `"or"`, `"me"` never match).
   - Update `shared/utils/tests/usStates.spec.ts` to cover valid USPS abbreviations (`CA`, `DC`, `NY`), lowercase/invalid strings, and excluded territories (`PR`, `GU`, `VI`, `AS`, `MP`), confirming ≥80% per-file coverage.
 
-- [ ] 1.2 Add `SalaryPeriod` to `shared/utils/market-data.ts` and `detectSalaryPeriod` to `shared/utils/jobComparison.ts`
+- [x] 1.2 Add `SalaryPeriod` to `shared/utils/market-data.ts` and `detectSalaryPeriod` to `shared/utils/jobComparison.ts`
   - Add `export type SalaryPeriod = 'year' | 'month' | 'week' | 'hour';` and `salary_period?: SalaryPeriod` on `JobListing` in `shared/utils/market-data.ts` (keep types-only, no executable logic in coverage-excluded `market-data.ts`).
   - Add `detectSalaryPeriod(rawSalary: unknown): SalaryPeriod | null` in `shared/utils/jobComparison.ts` detecting `'month'`, `'week'` (`week`, `weekly`, `wk`), `'hour'` (`hour`, `hourly`, `hr`), or `'year'` (or `null` when empty/unpriced).
 
-- [ ] 1.3a Add `takeHomeSettingsFor(profile, country)` to `shared/utils/moneyAndPlace.ts`
+- [x] 1.3a Add `takeHomeSettingsFor(profile, country)` to `shared/utils/moneyAndPlace.ts`
   - Returns the take-home settings for `'uk'` or `'usa'`: the set saved for that country (UK `studentLoan`, `pensionPct`, `pensionMethod`; US `filingStatus`, `retirement401kPct`), with the home country's retirement percentage filling an empty one (UK `pensionPct` ↔ US `retirement401kPct`), filing status `single` when none is saved, and no UK student loan unless one is saved (Josh, 28 Dec 2026).
   - Use it wherever take-home settings are chosen for a country: the job comparisons (1.3) and the salary page (3.3). Don't copy the rule anywhere else.
   - Extend `shared/utils/tests/moneyAndPlace.spec.ts`: home country, other country with and without its own saved set, empty percentages both ways, no filing status, no student loan; ≥80% per-file coverage.
 
-- [ ] 1.3 Generalise `computeAdvertComparison` in `shared/utils/jobComparison.ts` for UK, US, cross-country ECB conversion, and hourly pay
+- [x] 1.3 Generalise `computeAdvertComparison` in `shared/utils/jobComparison.ts` for UK, US, cross-country ECB conversion, and hourly pay
   - Extend `ComparisonBaseline` (`homeCountry`, `homeCurrency`, `filingStatus`, `retirement401kPct`), `AdvertComparisonInput` (`advertCountry`, `advertCurrency`, `usdPerGbp`, `isHourly`, `remoteTypicalKey`), and `AdvertComparison` (`homeCurrency`, `advertCurrency`, `advertCountry`, `hourlyRate`, `takeHomeDiffMonthly: number | null`, `takeHomeReason: ComparisonReason | null`).
   - Update `computeAdvertComparison` so:
     - Same-country adverts keep 9b's `isMove` rule (`advertRegion.gss !== work.gss && advertRegion.gss !== living.gss`); placed other-country adverts (`advertCountry !== homeCountry`) always set `isMove = true`; remote adverts set `isMove = false`.
@@ -29,18 +29,18 @@
 
 ## 2. Server Jooble Weekly Fix, US Place Resolution & Comparison Endpoint
 
-- [ ] 2.1 Fix weekly pay in `parseJoobleSalary` and set `salary_period` in `processJoobleData` (`server/utils/jooble.ts`)
+- [x] 2.1 Fix weekly pay in `parseJoobleSalary` and set `salary_period` in `processJoobleData` (`server/utils/jooble.ts`)
   - Update `parseJoobleSalary` to use `detectSalaryPeriod`, multiply weekly pay (`week`, `weekly`, `wk`) by `52`, and return `period`.
   - Update `processJoobleData` to set `salary_period` on mapped `JobListing` objects when `period` is non-null.
   - Extend `server/utils/tests/jooble.spec.ts` with tests for weekly salary strings (`"$2,946.43 per week"`, `"$1,200 weekly"`, `"$800/wk"`), `salary_period` output, and `buildTieredJobResponse` inclusion of annualised weekly salaries (verifying ≥80% per-file coverage).
 
-- [ ] 2.2 Generalise `resolveAdvertPlace` in `server/utils/consumer/resolveAdvertPlace.ts` for UK and US
+- [x] 2.2 Generalise `resolveAdvertPlace` in `server/utils/consumer/resolveAdvertPlace.ts` for UK and US
   - Add `country: 'UK' | 'USA' = 'UK'` parameter to `resolveAdvertPlace`, sharing the separator-splitting and remote-detection pipeline across both countries.
   - Implement US resolution (`usStateByAbbr`, `usStateByName`, explicit `Washington DC` / `Washington, D.C.` -> `US-DC` check before Washington state, right-to-left token checking on `City, ST` so city names never shadow `ST`).
   - Leave `"United States"`, `"USA"`, territories (`Puerto Rico`, `San Juan, PR`, `Guam`, `US Virgin Islands`), and unrecognised strings unresolved (`{ kind: 'unresolved' }`), and keep `"Remote"` / `"Remote, US"` as `{ kind: 'remote' }`.
   - Extend `server/utils/consumer/tests/resolveAdvertPlace.spec.ts` covering `City, ST`, full state names, `Washington DC` / `Washington, D.C.` vs `Washington`, hybrid+city, territories, `United States`, `Remote`, and ≥80% per-file coverage.
 
-- [ ] 2.3 Generalise `parseJobComparisonRequest`, `searchedSoc`, and `compareJobsForAccount` in `server/utils/consumer/jobComparisons.ts`
+- [x] 2.3 Generalise `parseJobComparisonRequest`, `searchedSoc`, and `compareJobsForAccount` in `server/utils/consumer/jobComparisons.ts`
   - Update `parseJobComparisonRequest` to validate `soc` with `isValidSocCode(soc, input.country === 'USA' ? 'usa' : 'uk')` and validate optional item fields `salaryPeriod` and `contractTime`.
   - Update `searchedSoc` to call `resolveRole({ country: request.country, title: request.title, soc: request.soc ?? undefined })`.
   - Update `compareJobsForAccount`:

@@ -35,6 +35,7 @@ const {
   getAllUsStateRents,
   getUsDivisionCpiSeries,
   getUsGeoEconomics,
+  getUsStateRent,
   US_ECONOMICS_CACHE_MAX_ENTRIES,
   US_ECONOMICS_CACHE_TTL_MS,
   usEconomicsCacheSize
@@ -105,6 +106,22 @@ describe('US geo-economics read models', () => {
       expect(await getUsDivisionCpiSeries('US-PR')).toBeNull();
       expect(await getUsDivisionCpiSeries('E12000007')).toBeNull();
       expect(reads).toBe(0);
+    });
+  });
+
+  describe('getUsStateRent (us-job-comparisons)', () => {
+    it("reads only the state's housing docs, shares their cache, and is null otherwise", async () => {
+      store.set('us_state_housing', [
+        housing('US-CA', 2024, 2050, 725000),
+        housing('US-CA', 2025, 2160, null)
+      ]);
+      await expect(getUsStateRent('US-CA')).resolves.toEqual({ year: 2025, average: 2160 });
+      expect(reads).toBe(1);
+      await getUsGeoEconomics('US-CA'); // the housing read is cached; only the CPI is read
+      expect(reads).toBe(2);
+      expect(await getUsStateRent('US-TX')).toBeNull();
+      expect(await getUsStateRent('US-PR')).toBeNull();
+      expect(reads).toBe(3);
     });
   });
 

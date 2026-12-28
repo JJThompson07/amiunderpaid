@@ -62,6 +62,28 @@ describe('Jooble Provider', () => {
       expect(result.raw).toBe('$25 / hour');
     });
 
+    it('should parse weekly values and multiply by 52 (us-job-comparisons)', () => {
+      const result = parseJoobleSalary('$2,946.43 per week');
+      expect(result.min).toBeCloseTo(153214.36, 6);
+      expect(result.max).toBeCloseTo(153214.36, 6);
+      expect(result.period).toBe('week');
+      expect(parseJoobleSalary('$1,200 weekly').max).toBe(62400);
+      expect(parseJoobleSalary('$800/wk').max).toBe(41600);
+    });
+
+    it('should say how the pay was quoted', () => {
+      expect(parseJoobleSalary('$25 / hour').period).toBe('hour');
+      expect(parseJoobleSalary('$30/hr').max).toBe(62400);
+      expect(parseJoobleSalary('$5,000 per month').period).toBe('month');
+      expect(parseJoobleSalary('$97k - $206k').period).toBe('year');
+      expect(parseJoobleSalary('').period).toBeNull();
+      expect(parseJoobleSalary('Competitive').period).toBeNull();
+    });
+
+    it('should use 1,040 hours a year for a part-time hourly search', () => {
+      expect(parseJoobleSalary('$25 / hour', 'part-time').max).toBe(26000);
+    });
+
     it('should parse singular annual values with k modifier', () => {
       const result = parseJoobleSalary('$200k');
       expect(result.min).toBe(200000);
@@ -151,6 +173,35 @@ describe('Jooble Provider', () => {
 
       // Verify histogram buckets -- 110000 rounds down to nearest 5000 -> 110000
       expect(result.histogram![110000]).toBe(1);
+    });
+
+    it('keeps how each advert quoted its pay, with weekly pay turned into a year (us-job-comparisons)', () => {
+      const job = (id: string, salary: string): JoobleJobResponse['jobs'][number] => ({
+        title: 'Software Engineer',
+        location: 'Austin, TX',
+        snippet: 'Job',
+        salary,
+        source: 'jooble',
+        type: 'full-time',
+        link: `https://example.com/${id}`,
+        company: 'Co',
+        updated: '2023-01-01',
+        id
+      });
+      const result = processJoobleData(
+        {
+          totalCount: 3,
+          jobs: [job('1', '$2,000 per week'), job('2', '$60 per hour'), job('3', '')]
+        },
+        'full-time',
+        'permanent',
+        'Software Engineer'
+      );
+      const byId = new Map(result.results.map((listing) => [String(listing.id), listing]));
+      expect(byId.get('1')?.salary_max).toBe(104000);
+      expect(byId.get('1')?.salary_period).toBe('week');
+      expect(byId.get('2')?.salary_period).toBe('hour');
+      expect(byId.get('3')?.salary_period).toBeUndefined();
     });
 
     it('drops a listing that scores 0 relevance (missing a required domain token) entirely', () => {
