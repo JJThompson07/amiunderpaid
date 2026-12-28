@@ -4,12 +4,12 @@
 
 ### Requirement: Authenticated `GET /api/account/other-roles` endpoint using official pay and zero live job-board calls
 
-`GET /api/account/other-roles` SHALL use `requireConsumerAccountsEnabled()`, `otherRolesRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading only `consumer_accounts/{uid}` with zero Reed/Jooble calls. It returns `missing_job_group`, `coming_soon`, `no_links`, or `ready` ranking `<= 5` leaf roles via `getSocLinksBatch` and `typicalPaysFor` for only the `<= 5` selected SOCs; failures return opaque `503`.
+`GET /api/account/other-roles` SHALL use `requireConsumerAccountsEnabled()`, `otherRolesRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading only `consumer_accounts/{uid}` with zero Reed/Jooble calls. It returns `missing_job_group`, `coming_soon`, `no_links`, or `ready` ranking `<= 5` leaf roles via `getSocSkillsBatch` and `typicalPaysFor` for only the `<= 5` selected SOCs; failures return opaque `503`.
 
 #### Scenario: Signed-in UK consumer with scored CV receives 5 ranked roles with official regional pay
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer (`socCode: '2134'`, `location: 'South East'`, `locationGss: 'E12000008'`, `salary: 59000`, latest `cv_versions` scored with `matchedSkillId`s) calls `GET /api/account/other-roles`
-- **THEN** the server reads `getSocLinks('2134')`, fetches linked groups via `getSocLinksBatch`, ranks `5` titles with `rankOtherRoles`, reads `typicalPaysFor` only for the `<= 5` distinct selected SOC groups in `E12000008`, computes `payDifference = typicalPay - comparedSalary`, makes zero Reed/Jooble calls, and returns `status: 'ready'` with `hasCvScore: true`
+- **THEN** the server reads `getSocLinks('2134')`, fetches linked groups via `getSocSkillsBatch`, ranks `5` titles with `rankOtherRoles`, reads `typicalPaysFor` only for the `<= 5` distinct selected SOC groups in `E12000008`, computes `payDifference = typicalPay - comparedSalary`, makes zero Reed/Jooble calls, and returns `status: 'ready'` with `hasCvScore: true`
 
 #### Scenario: Profile with no CV score ranks by own group skills and omits skill counts
 

@@ -4,7 +4,7 @@
 
 ### Requirement: Cleaned UK and US job titles with collapsed ESCO-matched skill groups (`titleGroups`)
 
-UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titleGroups?: SocTitleGroup[]` onto non-umbrella `uk_soc_skills` / `usa_soc_skills` docs within `MAX_DOC_BYTES` (`900 KiB`). Titles MUST be cleaned (`cleanRoleTitle`) and collapsed by sorted ESCO occupation URI set (`semanticTitleMatcher >= 0.85`). US BLS Direct Match titles import into `usa_job_titles`; US umbrella groups store `titleGroups: []`.
+UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titleGroups?: SocTitleGroup[]` onto non-umbrella `uk_soc_skills` / `usa_soc_skills` docs within `MAX_DOC_BYTES` (`900 KiB`). Titles MUST be cleaned (`cleanRoleTitle`) and collapsed by sorted ESCO occupation URI set (`semanticTitleMatcher >= 0.85`). US BLS Direct Match titles are joined the same way; US umbrella groups store `titleGroups: []`.
 
 #### Scenario: UK coding-index titles clean non-titles and collapse per ESCO occupation
 
@@ -12,11 +12,10 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 - **THEN** `"Analyst, business"` is already natural `"Business analyst"`, non-titles such as `"A1"`, `"Band 1b"`, `"Grade 6"`, `"Payband 2"`, `"1 technician"`, `"Higher (d) executive officer"`, and `"HEO"` are dropped, and titles matching the same ESCO occupation collapse into one `SocTitleGroup` with `essentialSkillIds` and `desirableSkillIds` (`skillImportanceOf`)
 - **AND** SOCs with zero matched titles (`15` `isco-fallback` units such as `3543` and `4124`, when `doc.skills.length > 0`) receive one fallback `SocTitleGroup` using `doc.skills` (omitting `essentialSkillIds`/`desirableSkillIds`), while matched SOCs (`397` units such as `2134`) exclude unmatched synonyms from `titleGroups`
 
-#### Scenario: US BLS 2018 SOC Direct Match titles import into `usa_job_titles` and populate leaf `titleGroups`
+#### Scenario: US BLS 2018 SOC Direct Match titles populate leaf `titleGroups`
 
 - **WHEN** `scripts/import-esco-skills.ts --usa` runs with `~/amiunderpaid-data/bls/soc_2018_direct_match_title_file.xlsx`
-- **THEN** the public-domain BLS Direct Match titles are stored in `usa_job_titles` with deterministic IDs (written on `--execute` via `batchDocs` `500` docs / `8 MiB`, zero writes on dry run)
-- **AND** each non-umbrella US SOC matches its cleaned BLS titles by meaning (`>= 0.85`) against its crosswalk ESCO occupations (falling back to one group-skills `SocTitleGroup` when zero titles match and `doc.skills.length > 0`), while the `302` US umbrella groups store `titleGroups: []`
+- **THEN** each non-umbrella US SOC matches its cleaned BLS titles by meaning (`>= 0.85`) against its crosswalk ESCO occupations (falling back to one group-skills `SocTitleGroup` when zero titles match and `doc.skills.length > 0`), while the `302` US umbrella groups store `titleGroups: []`
 
 ### Requirement: Pure deterministic ranking of other roles (`rankOtherRoles` in `shared/utils/skills.ts`)
 
@@ -36,7 +35,7 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 
 ### Requirement: Cached country-aware server skills read model
 
-`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getSocLinks(soc, options?)`, `getSocLinksBatch(socs, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A lookup MUST read only needed docs, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
+`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getSocLinks(soc, options?)`, `getSocSkillsBatch(socs, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A lookup MUST read only needed docs, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
 
 #### Scenario: Same SOC code returns maximum transfer factor without redundant overlap loss
 
@@ -62,8 +61,8 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 
 #### Scenario: A US code has no skills while the US switch is off
 
-- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocLinksBatch(['15-1252'])`, or `getSocScoringContext('15-1252')` is called
-- **THEN** `getSocSkills` and `getSocLinks` return `null`, `getSocLinksBatch` returns an empty map, and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
+- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, or `getSocScoringContext('15-1252')` is called
+- **THEN** `getSocSkills` and `getSocLinks` return `null`, `getSocSkillsBatch` leaves them out, and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
 - **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors, job links, other roles, and the CV score all follow it with no checks of their own
 
 #### Scenario: Unrecognised SOC format returns null without hitting Firestore
@@ -73,7 +72,7 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 
 #### Scenario: Firestore read error propagates without caching
 
-- **WHEN** Firestore rejects during `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocLinksBatch(['15-1252'])`, or `getSocScoringContext('15-1252')`
+- **WHEN** Firestore rejects during `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, or `getSocScoringContext('15-1252')`
 - **THEN** the error propagates, nothing is cached, and a subsequent call retries Firestore
 
 #### Scenario: Cached job-links helper returns stored links and pay metadata from the shared cache
@@ -81,7 +80,7 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 - **WHEN** `getSocLinks('2134')` or `getSocLinks('15-1252')` is called
 - **THEN** it delegates to `getSocSkills`, returning `{ soc, country, title, nationalPay, payYear, skillLevel, isUmbrella, links, titleGroups }` (defaulting `links` and `titleGroups` to `[]` and `nationalPay`/`payYear` to `null` on pre-6a/pre-6a+ docs) and reusing the `2000`-entry 6-hour TTL cache without issuing a second Firestore read
 
-#### Scenario: `getSocLinksBatch` warms up to 10 linked groups in one `db.getAll` call and reuses the shared cache
+#### Scenario: `getSocSkillsBatch` warms up to 10 linked groups in one `db.getAll` call and reuses the shared cache
 
-- **WHEN** `getSocLinksBatch(['2133', '2137', '2139'])` is called with `'2133'` already cached and `'2137'`, `'2139'` uncached
-- **THEN** Firestore is called once via `db.getAll` for `'2137'` and `'2139'` only, `'2133'` is read from cache, all results include `titleGroups`, and a subsequent `getSocLinks('2137')` hits cache with zero Firestore reads
+- **WHEN** `getSocSkillsBatch(['2133', '2137', '2139'])` is called with `'2133'` already cached and `'2137'`, `'2139'` uncached
+- **THEN** Firestore is called once via `db.getAll` for `'2137'` and `'2139'` only, `'2133'` is read from cache, and a subsequent `getSocLinks('2137')` hits cache with zero Firestore reads
