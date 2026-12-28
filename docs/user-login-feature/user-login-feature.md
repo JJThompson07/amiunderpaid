@@ -845,6 +845,26 @@ The overview for all of Phase 6. Each sub-phase still gets its own detailed plan
   - 6f: affiliate course slots, still blocked on the first partners.
 - **Done when (replaces the line above):** a user sees their rated tree for free, spends credits to open a path, and gets its detail as a report with a PDF and a shareable image.
 
+### 6a decisions (Josh, 28 Dec 2026)
+
+6a links every UK and US job to the jobs its skills could take someone to, worked out when the skills data is imported. Nothing on screen yet: 6a+ and 6b are the first to use the links.
+
+- **Each job keeps its closest jobs, with a floor** (Josh). Up to about 10 jobs, each sharing at least a little (overlap 0.1 or more, the same weighted overlap the CV score uses). Weak links stay in and rate as weak paths.
+- **Why not one fixed level.** Measured 28 Dec 2026 on production `uk_soc_skills` (411 usable jobs) and `usa_soc_skills` (1,084):
+  - at the CV score's "closely related" level (0.3), 240 UK jobs and 198 US jobs have no link at all;
+  - at 0.15, 53 UK jobs still have none, and busy US jobs have over 60 links.
+- **What the chosen rule gives** (closest 10 at 0.1 or more):
+  - 23 UK and 20 US jobs have no link at all (e.g. clergy, medical radiographers, farmers);
+  - the median job has 7 links in the UK and 10 in the US;
+  - a 3-move tree reaches a median of 36 jobs in the UK (9 to 67 for the middle 80%) and 51 in the US (22 to 93).
+- **Links go every way, up, sideways and down in pay** (Josh). Each link carries the pay change, so 6b's rating rewards moves that pay more, and the "same pay or more" filter (6c) can hide the rest. A career change that starts on less pay is still shown.
+- **Pay comes from official figures only:** ASHE for the UK, BLS for the US, as typical pay already does. Never Reed or Jooble.
+- **Found while checking, for the proposal to settle:**
+  - US jobs have no skill level (`skillLevel` is 0 on all 1,111), so "moving up" can't come from skill level there; UK jobs have levels 1 to 4;
+  - the US list holds umbrella groups (e.g. "Computer Occupations", "Software and Web Developers, Programmers, and Testers") beside the detailed jobs, and they link strongly to their own sub-jobs;
+  - what a user whose job has no links sees is 6b's to decide, but 6a should say whether those jobs get a fallback.
+- **No mock-up:** nothing on screen.
+
 ### Idea: other roles for you (Josh, 25 Dec 2026), built after 6a
 
 A user who says they're interested in other roles sees roles their skills and experience fit, and live adverts for each. **Free:** Reed listings can't be charged for (Reed's terms allow its data only in the website's own job and search results, CODE_STANDARDS §9.9). Only reading adverts a user posts to us directly (8a/8b) is paid.
