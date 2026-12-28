@@ -4,19 +4,23 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { EscoOccupation, IndexEntry, SocProfile, Unit } from '../career-map/map';
 import type { EscoSkillRecord } from '../career-map/sources';
+import type { UsSkillsProfile } from '../career-map/onet';
 import {
   BATCH_BYTES,
   BATCH_LIMIT,
   batchDocs,
   buildImportPayload,
+  buildUsImportPayload,
   dryRunNote,
   emulatorProblem,
   joinCounts,
   joinUnits,
   labelReport,
   parseImportFlags,
+  parseUsJobGroupsNdjson,
   productionProblem,
   renderSummary,
+  renderUsSummary,
   UNIT_COUNT,
   withoutLabels,
   writeDocs
@@ -87,18 +91,32 @@ const NOW = '2026-12-18T12:00:00.000Z';
 
 describe('parseImportFlags', () => {
   it('is a dry run unless told to execute against one target', () => {
-    expect(parseImportFlags([])).toEqual({ execute: false, target: null });
-    expect(parseImportFlags(['--emulator'])).toEqual({ execute: false, target: 'emulator' });
+    expect(parseImportFlags([])).toEqual({ execute: false, target: null, country: 'uk' });
+    expect(parseImportFlags(['--emulator'])).toEqual({
+      execute: false,
+      target: 'emulator',
+      country: 'uk'
+    });
     expect(parseImportFlags(['--production', '--execute'])).toEqual({
       execute: true,
-      target: 'production'
+      target: 'production',
+      country: 'uk'
+    });
+  });
+
+  it('imports the US job groups with --usa', () => {
+    expect(parseImportFlags(['--usa'])).toEqual({ execute: false, target: null, country: 'usa' });
+    expect(parseImportFlags(['--usa', '--production', '--execute'])).toMatchObject({
+      target: 'production',
+      country: 'usa'
     });
   });
 
   it('ignores the bare -- that pnpm passes through from `pnpm import:esco -- …`', () => {
     expect(parseImportFlags(['--', '--emulator', '--execute'])).toEqual({
       execute: true,
-      target: 'emulator'
+      target: 'emulator',
+      country: 'uk'
     });
     expect(() => parseImportFlags(['--', '--bogus'])).toThrow('Unknown argument: --bogus');
   });
@@ -214,6 +232,30 @@ describe('buildImportPayload', () => {
         essentialShare: 0,
         importance: 'desirable'
       }
+    ]);
+  });
+
+  it('adds the scoring view: neighbour skills on every doc and the UK summary doc', () => {
+    expect(programmers.neighbourSkills).toEqual([]);
+    expect(payload.summary).toEqual({
+      id: 'uk-summary-esco-v1.2.1',
+      data: {
+        country: 'uk',
+        escoVersion: 'v1.2.1',
+        // no unit has five essential skills here: the default target
+        medianCoreSkillCount: 10,
+        unitCount: UNIT_COUNT,
+        importedAt: NOW
+      }
+    });
+    // the filler units all share `code`, so each is the others' close neighbour, and 2134's
+    // other skills reach them
+    const filler = payload.socSkills.find((doc) => doc.data.soc === '6000')!.data;
+    expect(filler.neighbourSkills?.map((entry) => entry.skillId)).toEqual([
+      'float',
+      'html',
+      'test',
+      'tiny'
     ]);
   });
 
@@ -443,6 +485,123 @@ describe('runs under plain tsx', () => {
     };
     visit(resolve(__dirname, '../import-esco-skills.ts'));
     expect(seen.size).toBeGreaterThan(5);
+    expect(seen).toContain(resolve(__dirname, '../career-map/onet.ts'));
     expect(aliased).toEqual([]);
+  });
+});
+
+const usProfile = (
+  soc: string,
+  method: UsSkillsProfile['method'],
+  skills: [string, number, number][]
+): UsSkillsProfile => ({
+  soc,
+  method,
+  ...(method === 'group-fallback' ? {} : { matchTiers: ['closeMatch'] }),
+  occupations: method === 'group-fallback' ? ['15-1252'] : ['software developer'],
+  skills: new Map(skills.map(([id, weight]) => [uri(id), weight])),
+  essential: new Map(skills.map(([id, , share]) => [uri(id), share])),
+  matchedShare: skills.length ? 1 : 0
+});
+
+describe('US job groups', () => {
+  const groups = [
+    { soc: '15-1252', title: 'Software Developers' },
+    { soc: '15-1250', title: 'Software and Web Developers' },
+    { soc: '00-0000', title: 'All Occupations' }
+  ];
+  const profiles = new Map([
+    [
+      '15-1252',
+      usProfile('15-1252', 'crosswalk-close', [
+        ['code', 1, 1],
+        ['test', 0.5, 0]
+      ])
+    ],
+    [
+      '15-1250',
+      usProfile('15-1250', 'group-fallback', [
+        ['code', 1, 1],
+        ['html', 0.5, 0]
+      ])
+    ],
+    ['00-0000', usProfile('00-0000', 'group-fallback', [])]
+  ]);
+
+  it('reads the seed file’s one doc per line', () => {
+    expect(
+      parseUsJobGroupsNdjson(
+        '{"id":"15-1252","data":{"group_name":" Software Developers "}}\n\n{"id":"00-0000","data":{}}\n'
+      )
+    ).toEqual([
+      { soc: '15-1252', title: 'Software Developers' },
+      { soc: '00-0000', title: '' }
+    ]);
+  });
+
+  it('builds a doc for every group, with the US summary and no ESCO skill docs', () => {
+    const view = buildUsImportPayload(groups, SKILLS, profiles, NOW);
+    expect(view).not.toHaveProperty('escoSkills');
+    expect(view.socSkills.map((doc) => doc.id)).toEqual([
+      'usa-15-1252-esco-v1.2.1',
+      'usa-15-1250-esco-v1.2.1',
+      'usa-00-0000-esco-v1.2.1'
+    ]);
+    expect(view.socSkills[0]!.data).toMatchObject({
+      country: 'usa',
+      soc: '15-1252',
+      title: 'Software Developers',
+      major: 15,
+      skillLevel: 0,
+      method: 'crosswalk-close',
+      matchTiers: ['closeMatch'],
+      coreSkillCount: 2,
+      // 15-1250 shares `code`: one of two skills each way, so 1 / 3 overlap, a close neighbour
+      neighbourSkills: [{ skillId: 'html', label: 'html', weight: 0.5 }]
+    });
+    expect(view.socSkills[1]!.data).not.toHaveProperty('matchTiers');
+    expect(view.socSkills[2]!.data).toMatchObject({
+      method: 'group-fallback',
+      skills: [],
+      matchedShare: 0,
+      neighbourSkills: []
+    });
+    expect(view.summary).toEqual({
+      id: 'usa-summary-esco-v1.2.1',
+      data: {
+        country: 'usa',
+        escoVersion: 'v1.2.1',
+        medianCoreSkillCount: 10,
+        unitCount: 3,
+        importedAt: NOW
+      }
+    });
+  });
+
+  it('refuses a group with no profile, or the same group twice', () => {
+    expect(() => buildUsImportPayload(groups, SKILLS, new Map(), NOW)).toThrow(
+      'No skills profile for US job group 15-1252'
+    );
+    expect(() => buildUsImportPayload([...groups, groups[0]!], SKILLS, profiles, NOW)).toThrow(
+      'Expected distinct US job groups'
+    );
+  });
+
+  it('reports crosswalk counts, methods, size and samples', () => {
+    const text = renderUsSummary(buildUsImportPayload(groups, SKILLS, profiles, NOW), {
+      links: 4253,
+      skippedExactIsco: 43,
+      skippedMissingUris: 3,
+      close: 711,
+      broad: 99
+    });
+    expect(text).toContain('4253 links (43 exactISCO and 3 not in ESCO v1.2.1 skipped)');
+    expect(text).toContain('810 (711 close, 99 broad only)');
+    expect(text).toContain('crosswalk-close      1');
+    expect(text).toContain('group-fallback       2');
+    expect(text).toContain('with no skills: 00-0000');
+    expect(text).toContain('median core skills: 10');
+    expect(text).toContain('15-1252 Software Developers [crosswalk-close]');
+    expect(text).toContain('neighbour skills: 1');
   });
 });

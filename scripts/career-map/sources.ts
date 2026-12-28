@@ -1,7 +1,8 @@
 /**
- * Reads the career map test's source files from ~/amiunderpaid-data: the ONS SOC 2020 coding
- * index (units and each entry's ISCO-08 code), ASHE Table 14.7a (full-time median annual pay)
- * and the ESCO v1.2.1 classification (English CSV).
+ * Reads the career map test's and the skills imports' source files from ~/amiunderpaid-data: the
+ * ONS SOC 2020 coding index (units and each entry's ISCO-08 code), ASHE Table 14.7a (full-time
+ * median annual pay), the ESCO v1.2.1 classification (English CSV) and, for the US import, the
+ * ESCO–O*NET crosswalk and O*NET's O*NET-SOC 2019 to 2018 SOC crosswalk (openspec us-cv-skills).
  */
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -27,9 +28,15 @@ export const SOURCE_FILES = {
   esco: join(DATA, 'esco/v1.2.1')
 };
 
+/** The US import's crosswalks, downloaded 27 Dec 2026 (feature doc, "10c decisions"). */
+export const ONET_SOURCE_FILES = {
+  crosswalk: join(DATA, 'onet/esco-crosswalk-2026-12-27/ONET_Occupations_0_updated.csv'),
+  soc2019To2018: join(DATA, 'onet/crosswalks-2026-12-27/2019_to_SOC_Crosswalk.xlsx')
+};
+
 type Row = unknown[];
 
-const sheetRows = (workbook: XLSX.WorkBook, name: string): Row[] => {
+export const sheetRows = (workbook: XLSX.WorkBook, name: string): Row[] => {
   const sheet = workbook.Sheets[name];
   if (!sheet) {
     throw new Error(`Sheet "${name}" not found`);
@@ -220,18 +227,38 @@ export type Sources = Omit<SkillsSources, 'skills'> & {
 const readCsv = (name: string): Record<string, string>[] =>
   csvObjects(readFileSync(join(SOURCE_FILES.esco, name), 'utf8'));
 
-export const loadSkillsSources = (
+/** ESCO's occupations, their skill relations and the skills: what both imports read. */
+export type EscoBase = Pick<SkillsSources, 'occupations' | 'relations' | 'skills' | 'skillLabels'>;
+
+export const loadEscoBase = (
   ignoredLabels: ReadonlySet<string> = IGNORED_ESCO_LABELS
-): SkillsSources => {
-  const codingIndex = XLSX.read(readFileSync(SOURCE_FILES.codingIndex));
+): EscoBase => {
   const skills = escoSkills(readCsv('skills_en.csv'));
   return {
-    units: unitsFromFramework(sheetRows(codingIndex, 'SOC2020 framework')),
-    index: countIndex(sheetRows(codingIndex, 'SOC2020 coding index')),
     occupations: escoOccupations(readCsv('occupations_en.csv'), ignoredLabels),
     relations: escoRelations(readCsv('occupationSkillRelations_en.csv')),
     skills,
     skillLabels: new Map(skills.map((skill) => [skill.conceptUri, skill.preferredLabel]))
+  };
+};
+
+export const loadSkillsSources = (
+  ignoredLabels: ReadonlySet<string> = IGNORED_ESCO_LABELS
+): SkillsSources => {
+  const codingIndex = XLSX.read(readFileSync(SOURCE_FILES.codingIndex));
+  return {
+    units: unitsFromFramework(sheetRows(codingIndex, 'SOC2020 framework')),
+    index: countIndex(sheetRows(codingIndex, 'SOC2020 coding index')),
+    ...loadEscoBase(ignoredLabels)
+  };
+};
+
+/** The US import's two crosswalk files, as text and as sheet rows. */
+export const loadOnetFiles = (): { crosswalkCsv: string; soc2019Rows: Row[] } => {
+  const workbook = XLSX.read(readFileSync(ONET_SOURCE_FILES.soc2019To2018));
+  return {
+    crosswalkCsv: readFileSync(ONET_SOURCE_FILES.crosswalk, 'utf8'),
+    soc2019Rows: sheetRows(workbook, workbook.SheetNames[0]!)
   };
 };
 

@@ -2,36 +2,36 @@
 
 ## 1. Pre-flight Checks (CODE_STANDARDS §10 — Verify Real Data & Build)
 
-- [ ] 1.1 Confirm local input files exist and match expected headers before writing import code:
+- [x] 1.1 Confirm local input files exist and match expected headers before writing import code:
   - `~/amiunderpaid-data/onet/esco-crosswalk-2026-12-27/ONET_Occupations_0_updated.csv` (16-line metadata block, header `O*NET Id,O*NET Title,O*NET Description,ESCO or ISCO URI,ESCO or ISCO Title,ESCO or ISCO Description,Type of Match`, 4,253 rows).
   - `~/amiunderpaid-data/onet/crosswalks-2026-12-27/2019_to_SOC_Crosswalk.xlsx` (row 4 header `O*NET-SOC 2019 Code`, `O*NET-SOC 2019 Title`, `2018 SOC Code`, `2018 SOC Title`).
   - `~/amiunderpaid-data/esco/v1.2.1/` (`occupations_en.csv`, `occupationSkillRelations_en.csv`, `skills_en.csv`).
   - `.emulator-seed/usa_job_groups.ndjson` (1,111 `usa_job_groups` docs; run `pnpm seed:pull` if absent).
-- [ ] 1.2 Confirm `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json` require no edits (`usa_soc_skills` is public reference data with zero personal data, and no user data is sent to ESCO or USDOL/O\*NET).
+- [x] 1.2 Confirm `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json` require no edits (`usa_soc_skills` is public reference data with zero personal data, and no user data is sent to ESCO or USDOL/O\*NET).
 
 ## 2. Generalize Shared Skills Primitives (`shared/utils/skills.ts`)
 
-- [ ] 2.1 Update `shared/utils/skills.ts` using relative imports only (`CODE_STANDARDS.md` §8):
+- [x] 2.1 Update `shared/utils/skills.ts` using relative imports only (`CODE_STANDARDS.md` §8):
   - Import `type ConsumerCountry` and `socCountryOf` from `./consumerAccount` (replacing `SOC_CODE_PATTERN`).
   - Add `USA_SOC_SKILLS_COLLECTION = 'usa_soc_skills'`, `SOC_SKILLS_COLLECTIONS: Record<ConsumerCountry, string>`, and `socSkillsCollectionFor(country: ConsumerCountry): string`.
   - Generalize `ukSocSkillsDocId(soc, version)` → `socSkillsDocId(soc, version = ESCO_VERSION): string`, validating via `socCountryOf(soc)` and returning `` `${country}-${soc}-esco-${version}` `` (`uk-<soc>-esco-v1.2.1` or `usa-<soc>-esco-v1.2.1`).
   - Add `neighbourSkills: SocNeighbourSkill[]` to `SocSkillsDoc`, move `JOB_SKILLS_NEIGHBOUR_MAX = 40` here from `server/utils/cv/scoreVersion.ts` (update its import there), and add `neighbourSkillsFor(unit, units)` (today's neighbour rule moved unchanged from `getUkSocScoringContext`), `medianCoreSkillCountOf(units)`, `SocSkillsSummaryDoc` and `socSkillsSummaryDocId(country, version)` (`` `${country}-summary-esco-${version}` ``).
   - Add `CrosswalkMatchTier = 'exactMatch' | 'closeMatch' | 'narrowMatch' | 'broadMatch'`, extend `SocSkillJoinMethod` with `'crosswalk-close' | 'crosswalk-broad' | 'group-fallback'`, generalize `SocSkillsDoc.country` to `ConsumerCountry`, and add optional `matchTiers?: CrosswalkMatchTier[]` (`type` aliases and `T[]` array syntax per `CODE_STANDARDS.md` §11).
-- [ ] 2.2 Update `shared/utils/tests/skills.spec.ts` for `socSkillsDocId`, `SOC_SKILLS_COLLECTIONS`, and `socSkillsCollectionFor` plus `neighbourSkillsFor` (gives the same neighbours as today's runtime rule on a fixture, stays within one country, caps at 40, orders by weight then id) and `medianCoreSkillCountOf`, covering both UK (`'2134'` → `'uk-2134-esco-v1.2.1'`) and US (`'15-1252'` → `'usa-15-1252-esco-v1.2.1'`) codes, invalid formats (`'213'`, `'15-125'`, `'15-1252/x'`), and ≥80% per-file coverage across all four metrics.
+- [x] 2.2 Update `shared/utils/tests/skills.spec.ts` for `socSkillsDocId`, `SOC_SKILLS_COLLECTIONS`, and `socSkillsCollectionFor` plus `neighbourSkillsFor` (gives the same neighbours as today's runtime rule on a fixture, stays within one country, caps at 40, orders by weight then id) and `medianCoreSkillCountOf`, covering both UK (`'2134'` → `'uk-2134-esco-v1.2.1'`) and US (`'15-1252'` → `'usa-15-1252-esco-v1.2.1'`) codes, invalid formats (`'213'`, `'15-125'`, `'15-1252/x'`), and ≥80% per-file coverage across all four metrics.
 
 ## 3. Offline US Crosswalk Join & Import (`scripts/career-map/`, `scripts/import-esco-skills.ts`)
 
-- [ ] 3.1 Update `scripts/career-map/sources.ts` to:
+- [x] 3.1 Update `scripts/career-map/sources.ts` to:
   - Add `ONET_SOURCE_FILES` (`crosswalk`, `soc2019To2018`).
   - Extract `loadEscoBase(ignoredLabels)` (shared ESCO `occupations_en.csv`, `occupationSkillRelations_en.csv`, `skills_en.csv`, and `skillLabels` reader) and have `loadSkillsSources()` reuse it.
-- [ ] 3.2 Create `scripts/career-map/onet.ts` (relative imports only, `CODE_STANDARDS.md` §8) reusing `csvObjects` (`./csv`), `occupationSkills` and `occupationEssentials` (`./map`), `loadEscoBase` and `ONET_SOURCE_FILES` (`./sources`), and `shared/utils/skills`:
+- [x] 3.2 Create `scripts/career-map/onet.ts` (relative imports only, `CODE_STANDARDS.md` §8) reusing `csvObjects` (`./csv`), `occupationSkills` and `occupationEssentials` (`./map`), `loadEscoBase` and `ONET_SOURCE_FILES` (`./sources`), and `shared/utils/skills`:
   - `parseOnetCrosswalkCsv(text)`: dynamically locate the `O*NET Id,` header row (skipping the 16-line metadata block) and parse rows.
   - `onetToSoc2018Map(rows)`: read `O*NET-SOC 2019 Code` → `2018 SOC Code` from `2019_to_SOC_Crosswalk.xlsx`.
   - `buildCrosswalkSocProfiles(links, onetToSoc, escoOccupations, relations)`: skip `exactISCO` rows (`43`) and URIs missing from ESCO v1.2.1 `occupations_en.csv` (`3`), map O\*NET-SOC 2019 codes to 2018 SOC (throwing if unmapped), deduplicate ESCO occupation URIs per 2018 SOC selecting `exactMatch`/`closeMatch`/`narrowMatch` (`method: 'crosswalk-close'`) before falling back to `broadMatch` (`method: 'crosswalk-broad'`), weight every linked ESCO occupation equally (`1 / uris.length`), and record `matchTiers`.
   - `buildUsGroupProfiles(groups, linkedProfiles)`: resolve all `usa_job_groups` (`{ soc, title }`), using all `810` linked 2018 SOC profiles as the donor pool so unlinked detailed groups (including OEWS-consolidated codes like `13-1020`, `21-1018`, `31-1120`) and broad/minor/major groups borrow from the donors in the closest populated ancestor prefix: keep only the skills listed by at least half of the donor jobs (`DONOR_SHARE = 0.5`: "skills shared across the jobs in the same wider group", 10c decisions), each averaged equally (`1 / donors.length`) over all donors, (`XX-XXX` → `XX-X` → `XX-`), recording `method: 'group-fallback'` and sorted donor SOC codes in `occupations`; emit `skills: []` and `matchedShare: 0` for `00-0000`.
   - `loadUsSources(jobGroups)`: read local O\*NET crosswalk files + `loadEscoBase(new Set())`.
-- [ ] 3.3 Create `scripts/career-map/tests/onet.spec.ts` covering metadata-block skipping, `exactISCO` filtering, missing ESCO v1.2.1 URI skipping (including forcing a job from close to `broadMatch`), multi-O\*NET-SOC combination onto one 2018 SOC with equal occupation weights, `crosswalk-close` vs `crosswalk-broad` selection, `group-fallback` for an "All Other" unlinked detailed job and broad/major groups, `< 5` essential skills, and `00-0000` empty fallback (≥80% per-file coverage).
-- [ ] 3.4 Extend `scripts/import-esco-skills.ts` (relative imports only, `CODE_STANDARDS.md` §8) and `package.json`:
+- [x] 3.3 Create `scripts/career-map/tests/onet.spec.ts` covering metadata-block skipping, `exactISCO` filtering, missing ESCO v1.2.1 URI skipping (including forcing a job from close to `broadMatch`), multi-O\*NET-SOC combination onto one 2018 SOC with equal occupation weights, `crosswalk-close` vs `crosswalk-broad` selection, `group-fallback` for an "All Other" unlinked detailed job and broad/major groups, `< 5` essential skills, and `00-0000` empty fallback (≥80% per-file coverage).
+- [x] 3.4 Extend `scripts/import-esco-skills.ts` (relative imports only, `CODE_STANDARDS.md` §8) and `package.json`:
   - Update `ukSocSkillsDocId` → `socSkillsDocId` across `buildImportPayload`.
   - Both payloads (UK and `--usa`) add each doc's `neighbourSkills` (`neighbourSkillsFor` over that country's units) and the country's summary doc, written in the same run; the dry run prints the median and a sample doc's neighbour count.
   - Extend `parseImportFlags(argv)` to accept `--usa` (`country: 'uk' | 'usa'`, defaulting to `'uk'`).
@@ -39,7 +39,7 @@
   - Read `usa_job_groups` from `.emulator-seed/usa_job_groups.ndjson` for dry run and `--emulator --execute` (throwing a clear `pnpm seed:pull` message if missing), and from `db.collection('usa_job_groups').get()` for `--production`, with and without `--execute` (the production dry run reads but never writes, so it previews exactly what `--execute` will write); print US dry-run summary (crosswalk totals, skipped `exactISCO` & missing v1.2.1 URIs, `crosswalk-close` / `crosswalk-broad` / `group-fallback` counts, usable `>= 5` essential count, zero-skill groups, and sample docs `15-1252`, `19-1099`, `15-1250`, `11-0000`).
   - Under `--usa --execute`, enforce `emulatorProblem` / `productionProblem` before any write and write `USA_SOC_SKILLS_COLLECTION` (`usa_soc_skills`) via `writeDocs`/`batchDocs` (`500` docs / `8 MiB` byte cap).
   - Add `"import:esco:usa"`, `"import:esco:usa:emulator"`, and `"import:esco:usa:production"` scripts to `package.json`.
-- [ ] 3.5 Update `scripts/tests/import-esco-skills.spec.ts` for `socSkillsDocId`, `--usa` flag parsing, US dry-run summary, `buildUsImportPayload` (including `broadMatch`-only job, "All Other" `group-fallback` job, `< 5` essential skills job, missing v1.2.1 URI, and `MAX_DOC_BYTES` check), and verify the `"runs under plain tsx"` import-graph walk covers `scripts/career-map/onet.ts` with zero `~~`, `~`, or `#` aliases.
+- [x] 3.5 Update `scripts/tests/import-esco-skills.spec.ts` for `socSkillsDocId`, `--usa` flag parsing, US dry-run summary, `buildUsImportPayload` (including `broadMatch`-only job, "All Other" `group-fallback` job, `< 5` essential skills job, missing v1.2.1 URI, and `MAX_DOC_BYTES` check), and verify the `"runs under plain tsx"` import-graph walk covers `scripts/career-map/onet.ts` with zero `~~`, `~`, or `#` aliases.
 
 ## 4. Generalize Server Skills Read Model & Callers
 
