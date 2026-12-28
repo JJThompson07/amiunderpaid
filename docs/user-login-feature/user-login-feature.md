@@ -49,13 +49,14 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
   3.  10c: CV score and skills for US jobs (O*NET beside ESCO)
   4.  10d: Job adverts from Jooble compared with your situation, and Jobs for you
   5.  10e: Credits in $ with Stripe Tax for US sales tax
-- **Phase 6: Define Your Path**
-  1.  6a: Career graph: SOC roles linked by shared skills (needs 2c)
+- **Phase 6: Define Your Path** (see Phase 6 decisions; split 28 Dec 2026)
+  1.  6a: Job-to-job links: UK and US job codes linked by shared skills, with the pay change, worked out at import (needs 2c and 10c)
   1.  6a+: Other roles for you (free): roles whose skills overlap yours, each with ordinary Reed job results (see Idea: other roles for you). _Added 25 Dec 2026 (Josh): built straight after 6a, reusing its skill links._
-  1.  6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
-  1.  6c: Interactive web visual
-  1.  6d: Save and compare paths
-  1.  6e: Affiliate course slots. _Blocked by: first affiliate partners_
+  1.  6b: The free tree: up to 3 moves from the current job (or, with no job yet, from the first jobs the CV fits), each path rated on skills fit and pay
+  1.  6c: Interactive web (drag, zoom, select), the ranked list view, and the optional filters
+  1.  6d: Paid path detail (AI): more moves, the user's skill gaps from their CV, written steps, as a 5c report
+  1.  6e: Save and compare paths
+  1.  6f: Affiliate course slots. _Blocked by: first affiliate partners_
 - **Phase 7: Make Your Case**
   1.  7a: Questionnaire
   2.  7b: Figures engine: target, range, walk-away, tone opening point
@@ -819,6 +820,30 @@ For people starting out, or anyone wanting to change direction: "Let us show you
 - Affiliate links to relevant courses
 
 **Done when:** a user spends a credit and gets an interactive path, a PDF and a shareable image.
+
+### Phase 6 decisions (Josh, 28 Dec 2026)
+
+The overview for all of Phase 6. Each sub-phase still gets its own detailed plan (questions, data checks, mock-up, prompt) just before it's built. These replace the list above where they differ.
+
+- **The whole tree, rated.** Define Your Path shows the whole tree of jobs a user's skills could take them to, not a few hand-picked suggestions. Each path is rated for how strong it is for them.
+- **The rating is skills fit and pay.** Mostly how well their skills already match each step (fewer gaps rate stronger), plus whether pay rises along the way, from official pay figures (ASHE, BLS) for their country and area. Reed and Jooble data never feed it (CODE_STANDARDS §9.9; adverts are for comparing only).
+- **The overview is free and reaches 3 moves.** The tree shows their job and up to three moves on from it, with ratings. It's built from our own data with no AI, so it's free and instant. The job-to-job links and everything else the tree needs are worked out when the data is imported, never on a request (CODE_STANDARDS §7: data loads instantly).
+- **Going into detail on a path is paid,** at the agreed 1, 2 or 3 credits by AI depth (base, deeper, deepest), per path. The detail shows more moves beyond the first three, the user's own skill gaps from their CV, and the steps written for them by AI. It's a report in the 5c framework (PDF, share image, public link, versions), with 5b's two free regenerations.
+- **Starting point.** Someone in work starts from their current job. Someone with no job yet (a student or school leaver) starts from the first jobs their CV skills, studies and interests fit best, and the tree branches out from those.
+- **Narrowing is optional filters by the tree,** offered when it's crowded. These are a few quick choices, such as managing people or not, open to retraining, or keeping the same pay or more. Each one hides paths that don't fit, straight away, and can be undone. They filter and don't change the ratings. No AI.
+- **The interactive visual:** drag and zoom around the whole web, select a path to go into its detail, and compare it with another path to see the difference. Comparing is free (as is saving paths, above).
+- **On phones:** the same web on every screen, plus a "show as list" switch giving the paths as a ranked list, strongest first. The list also serves screen readers.
+- **Both countries from the start** (Phase 10): UK jobs (SOC 2020, ASHE pay) and US jobs (SOC 2018, BLS pay), from the skills data 2c and 10c already hold.
+- **Other roles for you (6a+) stays separate and free:** roles whose skills overlap theirs, each with ordinary Reed search results. Define Your Path never shows or uses adverts.
+- **Build order (confirmed by Josh, 28 Dec 2026):**
+  - 6a: job-to-job links, precomputed at import;
+  - 6a+: Other roles for you;
+  - 6b: the free tree and its ratings, from a current job or from skills;
+  - 6c: the interactive web, the list view and the filters;
+  - 6d: paid path detail (AI);
+  - 6e: save and compare;
+  - 6f: affiliate course slots, still blocked on the first partners.
+- **Done when (replaces the line above):** a user sees their rated tree for free, spends credits to open a path, and gets its detail as a report with a PDF and a shareable image.
 
 ### Idea: other roles for you (Josh, 25 Dec 2026), built after 6a
 
