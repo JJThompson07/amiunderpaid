@@ -70,9 +70,9 @@
 
 ## 6. End-to-End Tests (Mocked Endpoints, Declined Analytics Consent)
 
-- [ ] 6.1 Update `e2e/cv-score.spec.ts` to test a US consumer (`country: 'usa'`, `socCode: '15-1252'`) on `/account/score` receiving **1. Skills checklist** (with ESCO link `/data-sources#esco`), submitting ticked skills via `PATCH /api/account/cv/versions/[version]/score`, and seeing the Skills score without `cv-score-general-rating`, alongside the existing `noList: true` general-rating test (mocked endpoints, Decline cookie banner, block `google-analytics.com`/`googletagmanager.com`).
-- [ ] 6.2 Update `e2e/cv-confirm-form.spec.ts` to test a US consumer (`country: 'usa'`, `15-1252` + `15-1253`) receiving ESCO skill suggestions and non-minimum ESCO transfer factors (`0.1`–`0.5`) on `/account/profile` (mocked endpoints, Decline cookie banner, block Google hosts).
-- [ ] 6.3 Update `e2e/us-take-home-living.spec.ts` (where the US `/data-sources` cards are already tested with the US switch on) to assert `/data-sources#onet-crosswalk` is visible with USDOL/ETA, O\*NET® "edits or additions" wording, CC BY 4.0, ESCO credit, and modified notice (Decline cookie banner, block Google hosts).
+- [x] 6.1 Update `e2e/cv-score.spec.ts` to test a US consumer (`country: 'usa'`, `socCode: '15-1252'`) on `/account/score` receiving **1. Skills checklist** (with ESCO link `/data-sources#esco`), submitting ticked skills via `PATCH /api/account/cv/versions/[version]/score`, and seeing the Skills score without `cv-score-general-rating`, alongside the existing `noList: true` general-rating test (mocked endpoints, Decline cookie banner, block `google-analytics.com`/`googletagmanager.com`).
+- [x] 6.2 Update `e2e/cv-confirm-form.spec.ts` to test a US consumer (`country: 'usa'`, `15-1252` + `15-1253`) receiving ESCO skill suggestions and non-minimum ESCO transfer factors (`0.1`–`0.5`) on `/account/profile` (mocked endpoints, Decline cookie banner, block Google hosts).
+- [x] 6.3 Update `e2e/us-take-home-living.spec.ts` (where the US `/data-sources` cards are already tested with the US switch on) to assert `/data-sources#onet-crosswalk` is visible with USDOL/ETA, O\*NET® "edits or additions" wording, CC BY 4.0, ESCO credit, and modified notice (Decline cookie banner, block Google hosts).
 
 ## 7. Local Verification Gate (`CODE_STANDARDS.md` §5 & `AGENTS.md` §3)
 
