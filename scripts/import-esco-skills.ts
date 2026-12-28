@@ -94,7 +94,7 @@ export type ImportFlags = { execute: boolean; target: Target | null; country: Co
 const TARGET_NAMES: Record<Target, string> = { emulator: 'the emulator', production: 'production' };
 
 /** What a dry run says it would take to write: a target and `--execute`, or just `--execute`. */
-export const dryRunNote = (flags: ImportFlags): string =>
+export const dryRunNote = (flags: Pick<ImportFlags, 'execute' | 'target'>): string =>
   flags.target
     ? `Dry run: nothing written. Add --execute to write to ${TARGET_NAMES[flags.target]}.`
     : 'Dry run: nothing written. Add --emulator or --production with --execute to write.';
@@ -709,7 +709,9 @@ const main = async (): Promise<void> => {
     throw new Error(problem()!);
   }
 
-  const payload = flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(log);
+  // only the UK import writes ESCO's skill docs: the US one shares them
+  const payload: ScoringView & Partial<Pick<ImportPayload, 'escoSkills'>> =
+    flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(log);
 
   if (!flags.execute || !flags.target) {
     log(`\n${dryRunNote(flags)}`);
@@ -721,7 +723,7 @@ const main = async (): Promise<void> => {
   const db = initFirestore(flags.target, process.env);
   const collection = socSkillsCollectionFor(flags.country);
   log(`\nWriting to ${flags.target === 'emulator' ? 'the emulator' : 'PRODUCTION'}...`);
-  if ('escoSkills' in payload) {
+  if (payload.escoSkills) {
     await writeDocs(db, ESCO_SKILLS_COLLECTION, payload.escoSkills, log);
   }
   await writeDocs(db, collection, [...payload.socSkills, payload.summary], log);
