@@ -427,7 +427,7 @@ test('US adverts count as a move for someone in the UK, in pounds at the ECB rat
   await expect(card1.getByTestId('role-figure-pay')).toContainText(
     signedMoney(austin.payDiffAnnual)
   );
-  // remote, in the other country: a move, against the US-wide typical pay
+  // remote, in the other country: no move (taxed where she lives), against the US-wide typical pay
   await expect(page.getByTestId('job-card-4').getByTestId('role-figure-typical')).toContainText(
     'Typical in the US'
   );
