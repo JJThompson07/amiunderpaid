@@ -34,7 +34,7 @@ The offline US import (`scripts/import-esco-skills.ts --usa`) MUST join ESCO v1.
 - FROM: `### Requirement: Cached UK-only server skills read model`
 - TO: `### Requirement: Cached country-aware server skills read model`
 
-## MODIFIED Requirements
+`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` over `uk_soc_skills` and `usa_soc_skills`, with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). No skills lookup MAY read a whole collection: a CV score reads the job's doc and its country's summary doc, and a transfer factor reads the two jobs' docs. Invalid codes return `null` without a read, missing or empty profiles give `MIN_TRANSFER` (`0.1`), and Firestore errors propagate uncached.
 
 ### Requirement: Versioned Firestore dataset collections with deterministic IDs and safety gates
 
@@ -63,7 +63,7 @@ The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST li
 
 ### Requirement: Cached country-aware server skills read model
 
-`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`) and per-country scoring catalogues (`${country}:${version}`). Invalid codes MUST return `null` without querying Firestore,, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
+`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A CV score MUST read only the job's doc and its country's summary doc, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
 
 #### Scenario: Same SOC code returns maximum transfer factor without redundant overlap loss
 
@@ -75,10 +75,17 @@ The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST li
 - **WHEN** `getTransferFactorForSocs('15-1252', '15-1253')` or `getTransferFactorForSocs('2134', '15-1252')` is called
 - **THEN** `getSocSkills` loads each unit from its country's collection (`usa_soc_skills` / `uk_soc_skills`) and returns `transferFactorBetween(from.skills, to.skills)` (`0.1`–`0.5`)
 
-#### Scenario: Scoring catalogue isolates UK and US medians and close neighbours
+#### Scenario: A score reads two docs, not the whole collection
 
-- **WHEN** `getSocScoringContext('15-1252')` and `getSocScoringContext(null, { country: 'usa' })` run after UK catalogues have been loaded
-- **THEN** US scoring reads `usa_soc_skills` into its own `usa:v1.2.1` catalogue, computes `neighbourSkills` and `medianCoreSkillCount` solely from US units, and leaves the UK catalogue and `uk:v1.2.1` median unchanged
+- **WHEN** `getSocScoringContext('15-1252')` runs, and `getSocScoringContext(null, { country: 'usa' })` runs
+- **THEN** the first reads `usa-15-1252-esco-v1.2.1` and `usa-summary-esco-v1.2.1` only, taking its neighbour skills from the doc's `neighbourSkills` and the median from the summary; the second reads only the US summary and uses the US median
+- **AND** neither queries the whole `usa_soc_skills` or `uk_soc_skills` collection
+
+#### Scenario: The import works out neighbours and the median for each country
+
+- **WHEN** the UK import or the `--usa` import builds its payload
+- **THEN** each job doc carries `neighbourSkills` (at most `40`, from other jobs in the same country with overlap `>= 0.3`, skills the job doesn't list, highest weight first) and the run writes one summary doc (`uk-summary-esco-v1.2.1` or `usa-summary-esco-v1.2.1`) with `medianCoreSkillCount`
+- **AND** for the UK, the neighbours and median equal what today's runtime catalogue works out from the same `uk_soc_skills` data
 
 #### Scenario: Unrecognised SOC format returns null without hitting Firestore
 

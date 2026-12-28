@@ -19,7 +19,8 @@ Verified local input files (untracked in `~/amiunderpaid-data/`, measured 27–2
 
 - Generalize existing 2c primitives (`shared/utils/skills.ts`, `server/utils/skills.ts`, `scripts/career-map/sources.ts`, `scripts/import-esco-skills.ts`) so UK and US share one code path without duplicating `getUk…`/`getUs…` functions.
 - Store US 2018 SOC ESCO skill profiles in dedicated `usa_soc_skills` with deterministic `usa-<soc>-esco-v1.2.1` IDs and server-only security rules.
-- Keep UK behavior, UK scores, UK close neighbours, and UK memory footprint untouched.
+- Keep UK scores and UK close neighbours unchanged: the same neighbour rule and median, worked out at import instead of on each cold instance.
+- A CV score reads 2 small docs (the job's and its country's summary), never a whole skills collection (Josh, 28 Dec 2026).
 - Attribute O\*NET® (USDOL/ETA, CC BY 4.0) and ESCO on `/data-sources#onet-crosswalk` behind `consumerAccountsEnabled && usAccountsEnabled`.
 
 **Non-Goals:**
@@ -51,6 +52,12 @@ Verified local input files (untracked in `~/amiunderpaid-data/`, measured 27–2
      - `matchTiers?: CrosswalkMatchTier[]` (recorded on `'crosswalk-close'` / `'crosswalk-broad'` docs)
      - All other fields (`escoVersion`, `soc`, `title`, `major`, `skillLevel`, `method`, `matchedShare`, `coreSkillCount`, `occupations`, `skills`, `importedAt`) remain identical. On US docs, `skillLevel` is `0` (UK SOC skill levels do not apply; Job Zones are out of scope), `occupations` holds sorted linked ESCO occupation preferred labels for crosswalk-linked docs or sorted donor 2018 SOC codes for `'group-fallback'`.
 
+4. **Scoring view worked out at import (shared by both countries' imports):**
+   - `SocSkillsDoc` gains `neighbourSkills: SocNeighbourSkill[]` (`{ skillId, label, weight }`, highest weight first, at most `JOB_SKILLS_NEIGHBOUR_MAX`).
+   - Move `JOB_SKILLS_NEIGHBOUR_MAX = 40` from `server/utils/cv/scoreVersion.ts` to `shared/utils/skills.ts`, so the import and the score use one constant.
+   - Add `neighbourSkillsFor(unit, units)`: the rule now in `getUkSocScoringContext`, moved here unchanged (other units in the same country with overlap `>= CLOSE_OVERLAP`, skills the unit doesn't list, each at its highest weight, sorted by weight then id), capped at `JOB_SKILLS_NEIGHBOUR_MAX`.
+   - Add `medianCoreSkillCountOf(units)` (the median essential count over units with `>= 5` essential skills) and a summary doc type `SocSkillsSummaryDoc { country, escoVersion, medianCoreSkillCount, unitCount, importedAt }` at id `socSkillsSummaryDocId(country, version)` = `` `${country}-summary-esco-${version}` `` in the country's own collection.
+
 ### Layer 2: Offline Crosswalk Join & Import (`scripts/career-map/sources.ts`, `scripts/career-map/onet.ts`, `scripts/import-esco-skills.ts`)
 
 1. **Shared ESCO Readers (`scripts/career-map/sources.ts`):**
@@ -72,6 +79,7 @@ Verified local input files (untracked in `~/amiunderpaid-data/`, measured 27–2
      - For any group without a direct link (`39` unlinked detailed + `309` broad/minor/major/all-occupations): searches donor SOCs matching the closest non-empty ancestor prefix (`XX-XXX` broad for non-major/non-minor codes, then `XX-X` minor for non-major codes, then `XX-` major; `00-0000` has `[]` prefixes). Keeps only the skills listed by at least half of the donors (`DONOR_SHARE = 0.5`, the 10c decision's "skills shared across the jobs in the same wider group"; a union would give every broad and major group most of its sector's skills and swell the docs), then averages their `weight` and `essentialShare` equally (`1 / donors.length`) over all donors, recording `method: 'group-fallback'` and `occupations: donors.sort()`.
      - Note: `00-0000` ("All Occupations") gets `donors: []`, `skills: new Map()`, `essential: new Map()`, `matchedShare: 0`.
 4. **Extended Import CLI (`scripts/import-esco-skills.ts` + `package.json`):**
+   - Both the UK and the `--usa` payloads add each doc's `neighbourSkills` (`neighbourSkillsFor` over that country's units) and one summary doc (`medianCoreSkillCountOf`), in the same write. The UK collection is re-imported after merge to gain them (task 8.2); its `skills` are unchanged.
    - `parseImportFlags`: accepts optional `--usa` alongside `--execute`, `--emulator`, `--production`.
    - Extract shared `toSocSkillEntries(skillsMap, essentialMap, skillsByUri, labelContext)` and `validateDocSize(doc)` so UK `buildImportPayload` and US `buildUsImportPayload` share identical rounding (`DECIMALS = 1e6`), `skillImportanceOf`, sorting, invariant checks, and `MAX_DOC_BYTES` (`900 KiB`) enforcement.
    - Dry run (`pnpm import:esco:usa`) reads `.emulator-seed/usa_job_groups.ndjson` (throwing a clear `pnpm seed:pull` message if missing) with zero Firestore calls, prints exact crosswalk & coverage statistics (`4,253` links, `43` `exactISCO` skipped, `3` missing v1.2.1 URIs skipped, `810` linked 2018 SOCs = `711` close + `99` broad, `1,111` `usa_job_groups` = `668` `crosswalk-close` + `95` `crosswalk-broad` + `348` `group-fallback`, usable `>= 5` essential count, zero-skill groups `00-0000`) and sample docs (`15-1252`, `19-1099`, `15-1250`, `11-0000`).
@@ -90,7 +98,11 @@ Verified local input files (untracked in `~/amiunderpaid-data/`, measured 27–2
      - Same valid code (`fromSoc === toSoc && isAnySocCode(fromSoc)`): returns `MAX_TRANSFER` (`0.5`).
      - Otherwise calls `getSocSkills(fromSoc, options)` and `getSocSkills(toSoc, options)`: works for UK↔UK, US↔US, and UK↔US because both collections store ESCO v1.2.1 `skillId`s. Missing/empty returns `MIN_TRANSFER` (`0.1`). Remove `"until 10c"` comment.
    - Generalize `UkSocScoringContext` / `getUkSocScoringContext` → `SocScoringContext` / `getSocScoringContext(soc, { country, version, now })`:
-     - **Per-country catalogue decision:** `catalogCache` becomes `Map<string, { value: Catalog; expiresAt: number }>` keyed by `${country}:${version}` where `country = socCountryOf(soc) ?? options.country ?? 'uk'`. `singleFlight(\`soc-catalog:${country}:${version}\`, ...)`. Keeping catalogues per country isolates `uk_soc_skills` (`412`docs) from`usa_soc_skills` (`1,111` docs) in memory, keeps close-neighbour search within the country's own job groups, and gives US general-rating fallbacks the US median (`20` on current data) without altering UK scores (`10`–`11`).
+     - **No catalogue at runtime (Josh, 28 Dec 2026).** Today `loadCatalog`/`readCatalog` read the whole `uk_soc_skills` collection (`412` docs, `11.0 MB`, measured read-only 28 Dec 2026) on each cold instance and every 6 hours, only to find the job's close neighbours and the median. Both now come from the import:
+       - the job's doc via `getSocSkills(soc)` (cached as today): `essential`/`desirable` from `skills` by `importance`, and `neighbourSkills` from its stored `neighbourSkills`;
+       - the country's summary doc via `getSocSkillsSummary(country, version)` (the same TTL cache): `medianCoreSkillCount`. `country = socCountryOf(soc) ?? options.country ?? 'uk'`, so `soc: null` on a US account gets the US median.
+       - `catalogCache`, `loadCatalog`, `readCatalog`, `clearScoringCatalogCache` and the catalogue `singleFlight` are removed (callers and tests updated).
+       - A missing summary doc (an unseeded emulator) falls back to `DEFAULT_MEDIAN_CORE_SKILLS`, as an empty catalogue does today, and a doc without `neighbourSkills` has none. A Firestore error throws, uncached, so no score is worked out against a list that didn't load.
 2. **Callers:**
    - `server/utils/cv/scoreVersion.ts`: add optional `country?: ConsumerCountry` to `ScoreProfileArgs['account']`; call `getSocScoringContext(soc, { country: args.account.country })`.
    - `server/utils/cv/scoreReadWithAi.ts`: change `"You read a UK career profile"` → `"You read a career profile"`.
@@ -114,4 +126,4 @@ Verified local input files (untracked in `~/amiunderpaid-data/`, measured 27–2
 
 - **Broad and "All Other" US groups with `< 5` essential skills:** groups whose donors share fewer than 5 essential skills fall back to the `'general'` rating (`hasUsableList: false`, US median target), and so do direct-linked jobs whose ESCO matches yield fewer than 5. Under the earlier union rule that was about `223` of the `348` fallback groups and `73` direct-linked ones; the `DONOR_SHARE` rule will change the first figure, and the dry run (task 7.1) reports both. Their remaining skills still serve overlap, transfer factors and skill suggestions.
 - **Dependency on `.emulator-seed/usa_job_groups.ndjson` for dry run:** Keeping dry runs Firestore-free requires `.emulator-seed/usa_job_groups.ndjson` (already created by `pnpm seed:pull` and required by `pnpm dev`); `--production --execute` reads live `usa_job_groups` from production Firestore so production data never drifts.
-- **Catalogue size:** `getSocScoringContext` reads a country's whole collection into memory on a cold instance. Production `uk_soc_skills` is `11.0 MB` over `412` docs (largest `173 KB`, measured read-only 28 Dec 2026). A union fallback would have made `usa_soc_skills` about `29.5 MB` (largest `51-0000` at `~476 KB`), mostly from broad and major groups that end up general-rated anyway; the `DONOR_SHARE` rule is what keeps it down. The dry run reports the total and largest doc, and the US total must not exceed `20 MB` (task 7.1). `batchDocs` still splits commits by `BATCH_BYTES` (`8 MiB`) and `BATCH_LIMIT` (`500`), and every doc is checked against `MAX_DOC_BYTES` (`900 KiB`).
+- **Reads per score:** with the neighbours and median worked out at import, a CV score reads 2 docs (largest UK doc `173 KB` today, plus at most `40` neighbour entries) instead of a whole collection, so a collection's total size no longer matters at runtime. The dry run still reports the total and the largest doc. `batchDocs` still splits commits by `BATCH_BYTES` (`8 MiB`) and `BATCH_LIMIT` (`500`), and every doc is checked against `MAX_DOC_BYTES` (`900 KiB`).
