@@ -394,7 +394,8 @@ test("a visitor living in the UK sees their pounds converted, with the page's ow
   );
   await expect(page.getByTestId('saved-salary-converted')).toContainText('European Central Bank');
   await expect(page.getByTestId('saved-salary')).toContainText("this country's usual settings");
-  // single with no 401(k): her UK pension doesn't carry over
+  // single with no 401(k): she saved no pension to carry across (us-job-comparisons carries a
+  // saved one; see e2e/us-job-comparisons.spec.ts)
   await expect(page.getByTestId('living-costs-take-home-yours')).toContainText(
     takeHome(0, Math.round(PROFILE.salary * 1.27))
   );
