@@ -63,18 +63,12 @@ Keep the single function `resolveAdvertPlace(locationName: string | null | undef
 - Update `processJoobleData` to set `salary_period: parsedSalary.period` on each mapped `JobListing` when `parsedSalary.period` is non-null.
 - **Public US page effect:** Without wiping `market_jobs_cache` (respecting the 100/day Jooble key limit), newly fetched weekly Jooble adverts (`"$2,946.43 per week"` -> `$153,214.36/yr`) now pass `filterSanitySalaries` and sort/aggregate accurately in `buildTieredJobResponse` (`mean`, `histogram`, `percentiles`, `sampleSize`), guest sorts (`Highest Salary`, `Lowest Salary`), the `/salary` carousel, and the benchmark engine's live percentile, while preserving `raw_salary` for card display.
 
-### Legacy Cache Compatibility & Hourly Full-Time Comparison
+### Pay Period & Hourly Full-Time Comparison
 
-- Existing `market_jobs_cache` documents in Firestore lack `salary_period`, keep `raw_salary`, and may hold un-multiplied weekly `salary_min`/`salary_max` or part-time (`1040`h) hourly values. They remain servable with zero cache invalidation.
-- In `app/composables/useJobComparisons.ts`, each `JobComparisonItem` carries:
-  - `salaryPeriod: listing.salary_period ?? detectSalaryPeriod(listing.raw_salary)` (`SalaryPeriod | null`)
-  - `periodParsed: listing.salary_period !== undefined` (`boolean` — `false` for legacy cache docs written before 10d!)
-  - `contractTime: listing.contract_time ?? null` (`string | null`)
-- In `server/utils/consumer/jobComparisons.ts`, `parseJobComparisonRequest` validates these optional fields (`salaryPeriod` in `'year' | 'month' | 'week' | 'hour' | null`, `periodParsed` boolean, `contractTime` bounded string).
-- When `compareJobsForAccount` normalizes an advert's salary before calling `computeAdvertComparison`:
-  - If `!item.periodParsed && item.salaryPeriod === 'week'`, multiply `salaryMin` and `salaryMax` by `52` (annualising legacy cached weekly adverts without touching new ones that `parseJoobleSalary` already multiplied by 52!).
-  - If `item.salaryPeriod === 'hour' && item.contractTime === 'part-time'`, multiply `salaryMin` and `salaryMax` by `2` (`1040`h -> `2080`h full-time yearly pay).
-  - Pass `isHourly: item.salaryPeriod === 'hour'` into `computeAdvertComparison`, which computes `hourlyRate = isHourly ? advertPayRaw / 2080 : null` (in `advertCurrency`) so `<AmICardRole>` displays `[JOSH_WORDING: From {rate} an hour, full-time]` (e.g. `"From $25 an hour, full-time"`).
+- Entries cached before 10d lack `salary_period` and may hold un-multiplied weekly values. They stay servable, are compared as stored and get no hourly note. No legacy handling is added: cached adverts live at most 7 days (`server/utils/marketCachePolicy.ts`, `liveCachePrimaryTtlDays`), and US accounts stay off in production for longer, so none survive to go-live.
+- In `app/composables/useJobComparisons.ts`, each `JobComparisonItem` carries `salaryPeriod: listing.salary_period ?? null` and `contractTime: listing.contract_time ?? null`.
+- In `server/utils/consumer/jobComparisons.ts`, `parseJobComparisonRequest` validates these optional fields (`salaryPeriod` in `'year' | 'month' | 'week' | 'hour' | null`, `contractTime` bounded string).
+- Before calling `computeAdvertComparison`, `compareJobsForAccount` doubles `salaryMin`/`salaryMax` when `item.salaryPeriod === 'hour' && item.contractTime === 'part-time'` (`1040`h → `2080`h full-time yearly pay), and passes `isHourly: item.salaryPeriod === 'hour'`, so `hourlyRate = isHourly ? advertPayRaw / 2080 : null` (in `advertCurrency`, after the doubling) and `<AmICardRole>` displays `[JOSH_WORDING: From {rate} an hour, full-time]` (e.g. `"From $25 an hour, full-time"`).
 
 ---
 
@@ -126,7 +120,7 @@ Extend `computeAdvertComparison` (one function, no `...Us` twin):
 3. **Take-home calculation (`netMonthlyFor`):**
    - Target country for the advert is `advertCountry` when `isMove === true`, else `homeCountry` (for no-move/remote, or same-country unresolved).
    - **Cross-country unresolved (`advertCountry !== homeCountry && placeKind === 'unresolved'`):** We do not know which US state or UK tax region (`rUK`/`scotland`) applies, so `takeHomeDiffMonthly` is `null` with `takeHomeReason: 'unplaced'` (card band shows `'–'` with neutral tone and the unplaced reason), while `payDiffAnnual` still compares converted advert pay vs user salary.
-   - **Settings used:** When the target country matches `homeCountry`, use the user's saved settings for that country (`studentLoan`/`pensionPct`/`pensionMethod` for UK; `filingStatus`/`retirement401kPct` for US). When moving to the other country (`targetCountry !== homeCountry`), use that country's default settings (`single` and `0%` 401(k) for US; no loan and `0%` pension for UK), consistent with `SavedSalaryBar` and `SectionLivingCosts`.
+   - **Settings used:** When the target country matches `homeCountry`, use the user's saved settings for that country (`studentLoan`/`pensionPct`/`pensionMethod` for UK; `filingStatus`/`retirement401kPct` for US). When moving to the other country (`targetCountry !== homeCountry`), use the user's saved take-home settings for that country, through one shared helper `takeHomeSettingsFor(profile, country)` in `shared/utils/moneyAndPlace.ts`: the set saved for that country (UK student loan, pension % and method; US filing status and 401(k) %), with the home country's retirement percentage filling an empty one (UK `pensionPct` ↔ US `retirement401kPct`), filing status `single` when none is saved, and no UK student loan unless one is saved (Josh, 28 Dec 2026: their own saving carries across, so the other country's take-home isn't flattered). The salary page's other-country take-home (`savedSettingsFor`/`savedUsSettings`) switches from the page's defaults to the same helper, so `SavedSalaryBar`, `SectionLivingCosts` and the job cards agree.
    - Convert `advertNetMonthly` from `targetCurrency` to `baseline.homeCurrency`, then `takeHomeDiffMonthly = advertNetMonthlyHome - currentNetMonthlyHome`.
 4. **After rent & Typical pay:**
    - When `isMove === true`, convert `advertRent` from `advertCurrency` to `homeCurrency`, `currentRent` is already in `homeCurrency`, and `afterRentDiffMonthly = (advertNetMonthlyHome - advertRentHome) - (currentNetMonthlyHome - currentRentHome)` (`'no_rent'` if either rent is missing).
@@ -156,5 +150,5 @@ Extend `computeAdvertComparison` (one function, no `...Us` twin):
 
 ## Risks / Trade-offs
 
-- **Legacy weekly cache window:** Existing `market_jobs_cache` entries (up to 7 days TTL) keep un-multiplied weekly `salary_min`/`salary_max` on public US guest pages until they expire naturally (intentionally avoiding a cache purge that would spend the 100/day Jooble quota), while signed-in comparisons immediately correct them via `!periodParsed && salaryPeriod === 'week'`.
+- **Weekly pay before the fix:** entries cached before 10d keep un-multiplied weekly `salary_min`/`salary_max` on public US pages until they expire (at most 7 days), rather than purging the cache and spending the 100/day Jooble quota. Signed-in comparisons aren't adjusted for them: US accounts stay off in production for longer than the cache lives.
 - **Cross-country `"Try another figure"`:** Typing a figure in the page's currency on another country's salary page converts at today's ECB rate to `homeCurrency` for advert comparisons; because it is visit-only and clearly labelled on `SavedSalaryBar`, this matches 10a/10b's conversion model.

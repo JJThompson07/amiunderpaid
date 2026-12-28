@@ -12,11 +12,16 @@
   - Add `export type SalaryPeriod = 'year' | 'month' | 'week' | 'hour';` and `salary_period?: SalaryPeriod` on `JobListing` in `shared/utils/market-data.ts` (keep types-only, no executable logic in coverage-excluded `market-data.ts`).
   - Add `detectSalaryPeriod(rawSalary: unknown): SalaryPeriod | null` in `shared/utils/jobComparison.ts` detecting `'month'`, `'week'` (`week`, `weekly`, `wk`), `'hour'` (`hour`, `hourly`, `hr`), or `'year'` (or `null` when empty/unpriced).
 
+- [ ] 1.3a Add `takeHomeSettingsFor(profile, country)` to `shared/utils/moneyAndPlace.ts`
+  - Returns the take-home settings for `'uk'` or `'usa'`: the set saved for that country (UK `studentLoan`, `pensionPct`, `pensionMethod`; US `filingStatus`, `retirement401kPct`), with the home country's retirement percentage filling an empty one (UK `pensionPct` ↔ US `retirement401kPct`), filing status `single` when none is saved, and no UK student loan unless one is saved (Josh, 28 Dec 2026).
+  - Use it wherever take-home settings are chosen for a country: the job comparisons (1.3) and the salary page (3.3). Don't copy the rule anywhere else.
+  - Extend `shared/utils/tests/moneyAndPlace.spec.ts`: home country, other country with and without its own saved set, empty percentages both ways, no filing status, no student loan; ≥80% per-file coverage.
+
 - [ ] 1.3 Generalise `computeAdvertComparison` in `shared/utils/jobComparison.ts` for UK, US, cross-country ECB conversion, and hourly pay
   - Extend `ComparisonBaseline` (`homeCountry`, `homeCurrency`, `filingStatus`, `retirement401kPct`), `AdvertComparisonInput` (`advertCountry`, `advertCurrency`, `usdPerGbp`, `isHourly`, `remoteTypicalKey`), and `AdvertComparison` (`homeCurrency`, `advertCurrency`, `advertCountry`, `hourlyRate`, `takeHomeDiffMonthly: number | null`, `takeHomeReason: ComparisonReason | null`).
   - Update `computeAdvertComparison` so:
     - Same-country adverts keep 9b's `isMove` rule (`advertRegion.gss !== work.gss && advertRegion.gss !== living.gss`); placed other-country adverts (`advertCountry !== homeCountry`) always set `isMove = true`; remote adverts set `isMove = false`.
-    - `netMonthlyFor` routes `'uk'` to `calculateTakeHome` and `'usa'` to `calculateUsTakeHome` (using the user's saved settings when the target country equals `homeCountry`, and country defaults—`single`/0% 401(k) for US, no loan/0% pension for UK—on a cross-country move), then converts to `homeCurrency` via `convertCurrency`.
+    - `netMonthlyFor` routes `'uk'` to `calculateTakeHome` and `'usa'` to `calculateUsTakeHome` (using `takeHomeSettingsFor(profile, targetCountry)` for both the home country and a cross-country move), then converts to `homeCurrency` via `convertCurrency`.
     - Unplaced cross-country adverts (`advertCountry !== homeCountry && placeKind === 'unresolved'`) set `takeHomeDiffMonthly: null` with `takeHomeReason: 'unplaced'` while still computing `payDiffAnnual` in `homeCurrency`.
     - Rents and typical pay convert from `advertCurrency` to `homeCurrency` at `usdPerGbp`, keeping existing `ComparisonReason` values (`'unplaced' | 'no_rent' | 'no_match' | 'no_figure'`).
     - Hourly adverts compute `hourlyRate = advertPayRaw / 2080` in `advertCurrency`.
@@ -36,24 +41,24 @@
   - Extend `server/utils/consumer/tests/resolveAdvertPlace.spec.ts` covering `City, ST`, full state names, `Washington DC` / `Washington, D.C.` vs `Washington`, hybrid+city, territories, `United States`, `Remote`, and ≥80% per-file coverage.
 
 - [ ] 2.3 Generalise `parseJobComparisonRequest`, `searchedSoc`, and `compareJobsForAccount` in `server/utils/consumer/jobComparisons.ts`
-  - Update `parseJobComparisonRequest` to validate `soc` with `isValidSocCode(soc, input.country === 'USA' ? 'usa' : 'uk')` and validate optional item fields `salaryPeriod`, `periodParsed`, and `contractTime`.
+  - Update `parseJobComparisonRequest` to validate `soc` with `isValidSocCode(soc, input.country === 'USA' ? 'usa' : 'uk')` and validate optional item fields `salaryPeriod` and `contractTime`.
   - Update `searchedSoc` to call `resolveRole({ country: request.country, title: request.title, soc: request.soc ?? undefined })`.
   - Update `compareJobsForAccount`:
     - Check `usAccountsActive(useRuntimeConfig().public)` in this single server location when `requestCountry === 'usa' || homeCountry === 'usa'`, returning `{ supported: false }` when false.
     - Deduplicate rent reads (`getUsGeoEconomics(stateCode)` for US states, `getGeoEconomics(name)` for UK regions) and typical-pay reads (`typicalPayForUs(soc, stateName)` for US, `typicalPayFor(soc, gss)` for UK) once per distinct state/region in the request (never reading a whole collection).
     - Fetch `await getLatestExchangeRate()` only when `homeCurrency !== requestCurrency` (if unavailable, let `getLatestExchangeRate()`'s opaque HTTP `503` propagate cleanly); convert `request.overrideSalary` from `requestCurrency` to `homeCurrency` when present.
-    - Normalize legacy cached weekly adverts (`!item.periodParsed && item.salaryPeriod === 'week'` -> `× 52`) and part-time hourly adverts (`item.salaryPeriod === 'hour' && item.contractTime === 'part-time'` -> `× 2` to 2,080h full-time).
+    - Double part-time hourly adverts (`item.salaryPeriod === 'hour' && item.contractTime === 'part-time'` -> `× 2` to 2,080h full-time). Entries cached before 10d (no `salary_period`) are compared as stored, with no special handling (cached adverts live at most 7 days, and US accounts stay off for longer).
     - Include `currency`, `advertCurrency`, and `rate` in `you` (`JobComparisonBaselineView`).
-  - Update `server/utils/consumer/tests/jobComparisons.spec.ts` (replace old "US searches not supported" expectations with US & cross-country coverage, `usAccountsEnabled: false` gating, `2018` SOC validation, single-read-per-state batching, ECB conversion, opaque 503 when rate is unavailable, legacy weekly + part-time hourly normalization) and `server/api/account/tests/jobComparisons.spec.ts` (verify 503 on missing rate and US request pass-through).
+  - Update `server/utils/consumer/tests/jobComparisons.spec.ts` (replace old "US searches not supported" expectations with US & cross-country coverage, `usAccountsEnabled: false` gating, `2018` SOC validation, single-read-per-state batching, ECB conversion, opaque 503 when rate is unavailable, part-time hourly doubling, other-country take-home through `takeHomeSettingsFor`) and `server/api/account/tests/jobComparisons.spec.ts` (verify 503 on missing rate and US request pass-through).
 
 ## 3. Client Composable, Generalised View Helpers, Cards & `"Jobs for you"`
 
 - [ ] 3.1 Generalise `useJobComparisons` (`app/composables/useJobComparisons.ts`) for US routes and pay period
   - Update `eligible()` to enable US routes when `usAccountsActive(config.public)` is `true` (keeping `consumerAccountsEnabled` for UK).
   - Replace hardcoded `SOC_CODE` check with `isValidSocCode(pageSoc, routeCountry === 'USA' ? 'usa' : 'uk')` and include `country` in the cached `match` key.
-  - Send `salaryPeriod: listing.salary_period ?? detectSalaryPeriod(listing.raw_salary)`, `periodParsed: listing.salary_period !== undefined`, and `contractTime: listing.contract_time ?? null` on each item.
+  - Send `salaryPeriod: listing.salary_period ?? null` and `contractTime: listing.contract_time ?? null` on each item.
   - Extend `JobComparisonBaseline` with `currency`, `advertCurrency`, and `rate`.
-  - Update `app/composables/tests/useJobComparisons.spec.ts` (replace old US `'off'` expectation with `usAccountsEnabled: true` vs `false`, US SOC codes, `salaryPeriod` / `periodParsed` / `contractTime` on legacy vs fresh listings, and error fallback when ECB 503 occurs).
+  - Update `app/composables/tests/useJobComparisons.spec.ts` (replace old US `'off'` expectation with `usAccountsEnabled: true` vs `false`, US SOC codes, `salaryPeriod` / `contractTime` on listings with and without `salary_period`, and error fallback when ECB 503 occurs).
 
 - [ ] 3.2 Generalise `app/helpers/jobComparisonView.ts` (`formatSignedPounds` -> `formatSignedCurrency`, `advertCardFigures`)
   - Rename `formatSignedPounds` to `formatSignedCurrency(value: number, currency: Currency)` using `formatCurrency` and `displayNumber` (updating all callers: `jobComparisonView.ts`, `ComparedSummary.vue`, `jobComparisonView.spec.ts`).
@@ -64,6 +69,7 @@
   - Update `app/components/AmI/Card/Role.vue` to render `figures.hourlyNote` (`data-testid="role-hourly-note"`) and support `figures.band.tone === 'missing'` (`–` + `figures.band.reason`), keeping Screen 4's exact card layout with no extra charts, tags, or badges.
   - Update `app/components/Section/Jobs/ComparedSummary.vue` to format `baseline.salary`, `biggestPayRise`, and `mostAfterRent` using `formatCurrency` / `formatSignedCurrency` in `baseline.currency`, and render the ECB attribution line (`data-testid="jobs-compared-rate"`) using `rateForDisplay` and `formatShortDate` whenever `baseline.rate` is present.
   - Update `app/pages/salary/[title]/[country]/[[location]].vue` to render the ECB attribution line (`data-testid="salary-jobs-rate"`) inside `<ClientOnly>` above the job carousel whenever `comparedJobs.active.value && comparedJobs.baseline.value?.rate` is present, keeping `/salary/**` SSR HTML user- and query-blind.
+  - In the same page, switch the other-country take-home from the page's defaults to `takeHomeSettingsFor(profile, pageCountry)` (`savedSettingsFor` and `savedUsSettings`, plus whatever feeds `SectionResultsSavedSalaryBar` and `SectionLivingCosts` the UK settings), so a UK resident on a US page and a US resident on a UK page see take-home with their own saving carried across, matching the job cards. Add an e2e check that a UK resident with a 5% pension sees a US salary page's take-home with a 5% 401(k) (no test expects the old defaults today; checked 28 Dec 2026).
   - Update `app/components/AmI/Card/tests/Role.spec.ts` to verify USD cards, hourly full-time note, missing `'–'` band, and unchanged guest/salary-less rendering.
 
 - [ ] 3.4 Enable `"Jobs for you"` for US users on `AccountDashboardMoneyCard.vue` and `app/pages/account/living.vue`
