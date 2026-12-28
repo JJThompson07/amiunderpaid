@@ -158,16 +158,18 @@ import {
   formatYearMonth
 } from '~/helpers/moneyAndPlaceView';
 import { buildConsumerJobsRoute } from '~/helpers/utility';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 const { t, locale } = useI18n();
 const { moneyAndPlace: data, loadMoneyAndPlace } = useMoneyAndPlace();
 // the dashboard has loaded the profile; the link needs a saved job title and work region
 const { profile } = useConsumerAccount();
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
-// UK jobs only until 10d: working or living in the US shows no "Jobs for you" (openspec
-// us-accounts-profile, us-take-home-living)
+// adverts for the saved job where they work, in either country: a US job once US accounts are on
+// (us-job-comparisons)
+const usAccountsOn = usAccountsActive(useRuntimeConfig().public);
 const jobsRoute = computed(() =>
-  profile.value?.country === 'uk' && ready.value?.country !== 'usa'
+  profile.value && (profile.value.country === 'uk' || usAccountsOn)
     ? buildConsumerJobsRoute(profile.value)
     : null
 );

@@ -15,7 +15,10 @@ import {
   computeMoneyAndPlace,
   computeUsMoneyAndPlace,
   type MoneyAndPlaceInputs,
+  type MoneyAndPlaceResponse,
   placeContextOf,
+  takeHomeSettingsFor,
+  type TakeHomeSettingsProfile,
   type UsMoneyAndPlaceInputs
 } from '../../shared/utils/moneyAndPlace';
 import {
@@ -550,6 +553,22 @@ const fail = (route: Route, status: number, reason: string): Promise<void> =>
     json: { statusCode: status, statusMessage: 'Refused.', data: { reason } }
   });
 
+/**
+ * The other country's take-home settings, as `getConsumerMoneyAndPlace` adds them to a ready
+ * reading (us-job-comparisons).
+ */
+const withAbroadTakeHome = (
+  result: MoneyAndPlaceResponse,
+  profile: TakeHomeSettingsProfile
+): MoneyAndPlaceResponse => {
+  if (result.status !== 'ready') {
+    return result;
+  }
+  return result.country === 'uk'
+    ? { ...result, abroadTakeHome: takeHomeSettingsFor(profile, 'usa') }
+    : { ...result, abroadTakeHome: takeHomeSettingsFor(profile, 'uk') };
+};
+
 export const mockAll = async (
   page: Page,
   {
@@ -1014,19 +1033,25 @@ export const mockAll = async (
         return route.fulfill({
           json: usAccountsOff
             ? { status: 'coming_soon', place }
-            : computeUsMoneyAndPlace({
-                ...usMoneyFigures,
-                profile: currentProfile(),
-                entries: calls.salary.entries
-              })
+            : withAbroadTakeHome(
+                computeUsMoneyAndPlace({
+                  ...usMoneyFigures,
+                  profile: currentProfile(),
+                  entries: calls.salary.entries
+                }),
+                currentProfile()
+              )
         });
       }
       return route.fulfill({
-        json: computeMoneyAndPlace({
-          ...MONEY_FIGURES,
-          profile: currentProfile(),
-          entries: calls.salary.entries
-        })
+        json: withAbroadTakeHome(
+          computeMoneyAndPlace({
+            ...MONEY_FIGURES,
+            profile: currentProfile(),
+            entries: calls.salary.entries
+          }),
+          currentProfile()
+        )
       });
     }
     // "Where your job goes furthest" (openspec regions-ranking): the real ranking

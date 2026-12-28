@@ -104,9 +104,14 @@ describe('AmI/Card/Role', () => {
   describe('compared with the signed-in user', () => {
     const comparison: AdvertComparison = {
       placeKind: 'region',
+      advertCountry: 'uk',
+      homeCurrency: 'GBP',
+      advertCurrency: 'GBP',
       regionGss: 'E12000002',
       regionName: 'North West',
       isMove: true,
+      hourlyRate: null,
+      takeHomeReason: null,
       advertPay: 65000,
       takeHomeDiffMonthly: 310,
       payDiffAnnual: 7000,
@@ -147,6 +152,35 @@ describe('AmI/Card/Role', () => {
       expect(cut.find('[data-testid="role-band"]').classes()).toContain('bg-negative-50');
       const even = mountComponent({ comparison: { ...comparison, takeHomeDiffMonthly: 0 } });
       expect(even.find('[data-testid="role-band"]').classes()).toContain('bg-slate-50');
+    });
+
+    it('shows "–" and why when there is no take-home figure, with no arrow (us-job-comparisons)', () => {
+      const wrapper = mountComponent({
+        comparison: {
+          ...comparison,
+          advertCountry: 'usa',
+          advertCurrency: 'USD',
+          takeHomeDiffMonthly: null,
+          takeHomeReason: 'unplaced'
+        }
+      });
+      const band = wrapper.find('[data-testid="role-band"]');
+      expect(band.classes()).toContain('bg-slate-50');
+      expect(band.find('svg').exists()).toBe(false);
+      expect(band.text()).toContain('–');
+      expect(wrapper.find('[data-testid="role-band-reason"]').text()).toBe(
+        'card.role.compare.reason.unplaced_us'
+      );
+      expect(wrapper.find('[data-testid="role-hourly-note"]').exists()).toBe(false);
+    });
+
+    it('says an hourly advert is compared as full-time pay', () => {
+      const wrapper = mountComponent({ comparison: { ...comparison, hourlyRate: 31.25 } });
+      expect(wrapper.find('[data-testid="role-band"] svg').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="role-band-reason"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="role-hourly-note"]').text()).toContain(
+        'card.role.compare.hourly-note'
+      );
     });
 
     it('keeps the signed-out card for an advert with no salary', () => {

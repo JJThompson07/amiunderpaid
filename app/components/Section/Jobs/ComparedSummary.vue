@@ -13,6 +13,9 @@
           <p class="mt-1 text-sm text-primary-50" data-testid="jobs-compared-with">
             {{ comparedWith }}
           </p>
+          <p v-if="rateText" class="mt-1 text-xs text-primary-100" data-testid="jobs-compared-rate">
+            {{ rateText }}
+          </p>
         </div>
         <NuxtLink
           to="/account/settings#profile"
@@ -34,7 +37,7 @@
           <dt class="text-xs text-primary-50">{{ $t('sections.jobs.compared.biggest-rise') }}</dt>
           <dd class="text-2xl font-black" data-testid="jobs-compared-biggest-rise">
             <template v-if="summary.biggestPayRise !== null">
-              {{ formatSignedPounds(summary.biggestPayRise) }}
+              {{ formatSignedCurrency(summary.biggestPayRise, baseline.currency) }}
               <span class="text-sm font-bold text-primary-100">{{
                 $t('card.role.compare.per-year')
               }}</span>
@@ -49,7 +52,7 @@
             :class="best ? 'text-positive-700' : 'text-slate-400'"
             data-testid="jobs-compared-after-rent">
             <template v-if="best">
-              {{ formatSignedPounds(best.amount) }}
+              {{ formatSignedCurrency(best.amount, baseline.currency) }}
               <span class="text-sm font-bold text-slate-400">{{
                 $t('card.role.compare.per-month')
               }}</span>
@@ -105,8 +108,8 @@ import {
   Pencil as PencilIcon,
   TrendingUp as TrendingUpIcon
 } from 'lucide-vue-next';
-import { formatSignedPounds } from '~/helpers/jobComparisonView';
-import { formatPounds } from '~/helpers/utility';
+import { advertRateLine, formatSignedCurrency } from '~/helpers/jobComparisonView';
+import { formatCurrency } from '~/helpers/utility';
 import type { JobComparisonBaseline } from '~/composables/useJobComparisons';
 import {
   isSignedInJobSortMode,
@@ -141,10 +144,10 @@ const emit = defineEmits<{
   'update:sortMode': [value: SignedInJobSortMode];
 }>();
 
-const { t } = useI18n();
+const { locale, t } = useI18n();
 
 const comparedWith = computed(() => {
-  const salary = formatPounds(props.baseline.salary);
+  const salary = formatCurrency(props.baseline.salary, props.baseline.currency);
   return props.baseline.livingRegion
     ? t('sections.jobs.compared.with-both', {
         salary,
@@ -153,6 +156,19 @@ const comparedWith = computed(() => {
       })
     : t('sections.jobs.compared.with', { salary, work: props.baseline.workRegion });
 });
+
+// adverts in the other country's currency were converted at today's ECB rate
+const rateText = computed(() =>
+  props.baseline.rate
+    ? advertRateLine(
+        props.baseline.rate,
+        props.baseline.advertCurrency,
+        props.baseline.currency,
+        t,
+        locale.value
+      )
+    : ''
+);
 
 const best = computed(() => {
   const top = props.summary.mostAfterRent;

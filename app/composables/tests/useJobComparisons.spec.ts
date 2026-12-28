@@ -25,7 +25,10 @@ vi.mock('vuefire', () => ({
 const fetchMock = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
 let enabled = true;
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+let usEnabled = false;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
+}));
 vi.stubGlobal('useSiteFetchHeaders', () => ({}));
 vi.stubGlobal('ref', ref);
 vi.stubGlobal('computed', computed);
@@ -45,9 +48,14 @@ const listing = (id: number, extra: Partial<JobListing> = {}): JobListing =>
 
 const comparison = (overrides: Partial<AdvertComparison>): AdvertComparison => ({
   placeKind: 'region',
+  advertCountry: 'uk',
+  homeCurrency: 'GBP',
+  advertCurrency: 'GBP',
   regionGss: 'E12000003',
   regionName: 'Yorkshire and The Humber',
   isMove: true,
+  hourlyRate: null,
+  takeHomeReason: null,
   advertPay: 60000,
   takeHomeDiffMonthly: 100,
   payDiffAnnual: 2000,
@@ -65,7 +73,14 @@ const READY = {
   supported: true,
   status: 'ready',
   resolvedSoc: '2134',
-  you: { salary: 58000, workRegion: 'London', livingRegion: 'South East' },
+  you: {
+    salary: 58000,
+    currency: 'GBP',
+    advertCurrency: 'GBP',
+    rate: null,
+    workRegion: 'London',
+    livingRegion: 'South East'
+  },
   comparisons: {
     '1': comparison({ payDiffAnnual: 2000, afterRentDiffMonthly: 300 }),
     '2': comparison({ payDiffAnnual: 9000, afterRentDiffMonthly: 100, isMove: false }),
@@ -96,12 +111,13 @@ const setup = (overrides: Record<string, unknown> = {}): Setup => {
 beforeEach(() => {
   vi.clearAllMocks();
   enabled = true;
+  usEnabled = false;
   user.value = fakeUser();
   fetchMock.mockResolvedValue(READY);
 });
 
 describe('useJobComparisons', () => {
-  it('stays off when signed out, switched off or not UK, without calling the server', async () => {
+  it('stays off when signed out, switched off, or on a US search with the US switch off', async () => {
     user.value = null;
     const signedOut = setup();
     await signedOut.api.reload();
@@ -117,7 +133,57 @@ describe('useJobComparisons', () => {
     const usa = setup({ country: () => 'usa' });
     await usa.api.reload();
     expect(usa.api.status.value).toBe('off');
+    const elsewhere = setup({ country: () => 'fr' });
+    await elsewhere.api.reload();
+    expect(elsewhere.api.status.value).toBe('off');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('compares a US search once the US switch is on, with its pay period (us-job-comparisons)', async () => {
+    usEnabled = true;
+    const hourly = listing(5, {
+      location: { display_name: 'Austin, TX', area: ['Austin'] },
+      salary_min: 124800,
+      salary_max: 124800,
+      salary_period: 'hour',
+      contract_time: 'part-time'
+    } as Partial<JobListing>);
+    const { api } = setup({
+      country: () => 'usa',
+      soc: () => '15-1252',
+      exact: () => [hourly],
+      similar: () => []
+    });
+    await api.reload();
+    expect(fetchMock.mock.calls[0]![1].body).toMatchObject({
+      country: 'USA',
+      soc: '15-1252',
+      items: [
+        {
+          id: '5',
+          locationName: 'Austin, TX',
+          salaryMin: 124800,
+          salaryMax: 124800,
+          salaryPeriod: 'hour',
+          contractTime: 'part-time'
+        }
+      ]
+    });
+    expect(api.status.value).toBe('ready');
+    // a UK code isn't a US one
+    const ukCode = setup({ country: () => 'usa', soc: () => '2134' });
+    await ukCode.api.reload();
+    expect(fetchMock.mock.calls[1]![1].body).toMatchObject({ soc: null });
+  });
+
+  it("matches again when the country changes, never reusing the other country's match", async () => {
+    usEnabled = true;
+    let country = 'uk';
+    const { api } = setup({ country: () => country });
+    await api.reload();
+    country = 'usa';
+    await api.reload();
+    expect(fetchMock.mock.calls[1]![1].body).toMatchObject({ country: 'USA', socResolved: false });
   });
 
   it('posts each advert once, with the login and the site headers, then shows comparisons', async () => {
@@ -133,10 +199,38 @@ describe('useJobComparisons', () => {
         socResolved: false,
         overrideSalary: null,
         items: [
-          { id: '1', locationName: 'Leeds', salaryMin: 50000, salaryMax: 60000 },
-          { id: '2', locationName: 'Leeds', salaryMin: 50000, salaryMax: 60000 },
-          { id: '3', locationName: 'Leeds', salaryMin: null, salaryMax: null },
-          { id: '4', locationName: 'Leeds', salaryMin: 50000, salaryMax: 60000 }
+          {
+            id: '1',
+            locationName: 'Leeds',
+            salaryMin: 50000,
+            salaryMax: 60000,
+            salaryPeriod: null,
+            contractTime: null
+          },
+          {
+            id: '2',
+            locationName: 'Leeds',
+            salaryMin: 50000,
+            salaryMax: 60000,
+            salaryPeriod: null,
+            contractTime: null
+          },
+          {
+            id: '3',
+            locationName: 'Leeds',
+            salaryMin: null,
+            salaryMax: null,
+            salaryPeriod: null,
+            contractTime: null
+          },
+          {
+            id: '4',
+            locationName: 'Leeds',
+            salaryMin: 50000,
+            salaryMax: 60000,
+            salaryPeriod: null,
+            contractTime: null
+          }
         ]
       }
     });
@@ -183,7 +277,14 @@ describe('useJobComparisons', () => {
     const { api } = setup({ exact: () => [odd], similar: () => [] });
     await api.reload();
     expect(fetchMock.mock.calls[0]![1].body.items).toEqual([
-      { id: '9', locationName: 'x'.repeat(200), salaryMin: 50000, salaryMax: null }
+      {
+        id: '9',
+        locationName: 'x'.repeat(200),
+        salaryMin: 50000,
+        salaryMax: null,
+        salaryPeriod: null,
+        contractTime: null
+      }
     ]);
   });
 

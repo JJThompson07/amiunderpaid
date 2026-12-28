@@ -40,7 +40,7 @@
 <script setup lang="ts">
 import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
 import type { RegionalBasis } from '~~/server/utils/engine/types';
-import { taxRegionForGss, type UkMoneyAndPlaceReady } from '~~/shared/utils/moneyAndPlace';
+import { type MoneyAndPlaceReady, taxRegionForGss } from '~~/shared/utils/moneyAndPlace';
 import type { SavedTakeHomeSettings } from '~/composables/useLivingCosts';
 
 const props = defineProps<{
@@ -48,8 +48,12 @@ const props = defineProps<{
   /** The page's location as displayed, e.g. "Manchester". */
   location: string;
   userSalary: number;
-  /** Signed in, after hydration: their saved settings and own region (openspec jobs-and-salary-pages). */
-  savedProfile?: UkMoneyAndPlaceReady | null;
+  /**
+   * Signed in, after hydration: their saved settings and own region (openspec jobs-and-salary-pages).
+   * Living in the US, their settings carried across to the UK, with no region of their own here
+   * (us-job-comparisons).
+   */
+  savedProfile?: MoneyAndPlaceReady | null;
 }>();
 
 const { t } = useI18n();
@@ -59,6 +63,9 @@ const saved = computed<SavedTakeHomeSettings | null>(() => {
   const profile = props.savedProfile;
   if (!profile) {
     return null;
+  }
+  if (profile.country === 'usa') {
+    return profile.abroadTakeHome ? { ...profile.abroadTakeHome, home: null } : null;
   }
   const living = profile.place.living;
   return {

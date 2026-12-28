@@ -53,32 +53,32 @@
 
 ## 3. Client Composable, Generalised View Helpers, Cards & `"Jobs for you"`
 
-- [ ] 3.1 Generalise `useJobComparisons` (`app/composables/useJobComparisons.ts`) for US routes and pay period
+- [x] 3.1 Generalise `useJobComparisons` (`app/composables/useJobComparisons.ts`) for US routes and pay period
   - Update `eligible()` to enable US routes when `usAccountsActive(config.public)` is `true` (keeping `consumerAccountsEnabled` for UK).
   - Replace hardcoded `SOC_CODE` check with `isValidSocCode(pageSoc, routeCountry === 'USA' ? 'usa' : 'uk')` and include `country` in the cached `match` key.
   - Send `salaryPeriod: listing.salary_period ?? null` and `contractTime: listing.contract_time ?? null` on each item.
   - Extend `JobComparisonBaseline` with `currency`, `advertCurrency`, and `rate`.
   - Update `app/composables/tests/useJobComparisons.spec.ts` (replace old US `'off'` expectation with `usAccountsEnabled: true` vs `false`, US SOC codes, `salaryPeriod` / `contractTime` on listings with and without `salary_period`, and error fallback when ECB 503 occurs).
 
-- [ ] 3.2 Generalise `app/helpers/jobComparisonView.ts` (`formatSignedPounds` -> `formatSignedCurrency`, `advertCardFigures`)
+- [x] 3.2 Generalise `app/helpers/jobComparisonView.ts` (`formatSignedPounds` -> `formatSignedCurrency`, `advertCardFigures`)
   - Rename `formatSignedPounds` to `formatSignedCurrency(value: number, currency: Currency)` using `formatCurrency` and `displayNumber` (updating all callers: `jobComparisonView.ts`, `ComparedSummary.vue`, `jobComparisonView.spec.ts`).
   - Update `advertCardFigures` to format `band`, rows, `pay-note`, and `typicalAnnual` in `comparison.homeCurrency`, handle `takeHomeDiffMonthly === null` (`band.value = '–'`, `tone = 'missing'`, `reason`), select `typical-us` vs `typical-uk` from `comparison.advertCountry`, select `reason.unplaced_us` vs `reason.unplaced` when `advertCountry === 'usa'`, and populate `hourlyNote` (`"From $25 an hour, full-time"` formatted cleanly in `comparison.advertCurrency` when `hourlyRate !== null`).
   - Update `app/helpers/tests/jobComparisonView.spec.ts` to cover USD, GBP, cross-country conversions, hourly note (whole and fractional cents), `"Typical in the US"`, and missing band `'–'`, achieving ≥80% per-file coverage.
 
-- [ ] 3.3 Update `AmICardRole.vue`, `SectionJobsComparedSummary.vue`, and `app/pages/salary/[title]/[country]/[[location]].vue`
+- [x] 3.3 Update `AmICardRole.vue`, `SectionJobsComparedSummary.vue`, and `app/pages/salary/[title]/[country]/[[location]].vue`
   - Update `app/components/AmI/Card/Role.vue` to render `figures.hourlyNote` (`data-testid="role-hourly-note"`) and support `figures.band.tone === 'missing'` (`–` + `figures.band.reason`), keeping Screen 4's exact card layout with no extra charts, tags, or badges.
   - Update `app/components/Section/Jobs/ComparedSummary.vue` to format `baseline.salary`, `biggestPayRise`, and `mostAfterRent` using `formatCurrency` / `formatSignedCurrency` in `baseline.currency`, and render the ECB attribution line (`data-testid="jobs-compared-rate"`) using `rateForDisplay` and `formatShortDate` whenever `baseline.rate` is present.
   - Update `app/pages/salary/[title]/[country]/[[location]].vue` to render the ECB attribution line (`data-testid="salary-jobs-rate"`) inside `<ClientOnly>` above the job carousel whenever `comparedJobs.active.value && comparedJobs.baseline.value?.rate` is present, keeping `/salary/**` SSR HTML user- and query-blind.
   - In the same page, switch the other-country take-home from the page's defaults to `takeHomeSettingsFor(profile, pageCountry)` (`savedSettingsFor` and `savedUsSettings`, plus whatever feeds `SectionResultsSavedSalaryBar` and `SectionLivingCosts` the UK settings), so a UK resident on a US page and a US resident on a UK page see take-home with their own saving carried across, matching the job cards. Add an e2e check that a UK resident with a 5% pension sees a US salary page's take-home with a 5% 401(k) (no test expects the old defaults today; checked 28 Dec 2026).
   - Update `app/components/AmI/Card/tests/Role.spec.ts` to verify USD cards, hourly full-time note, missing `'–'` band, and unchanged guest/salary-less rendering.
 
-- [ ] 3.4 Enable `"Jobs for you"` for US users on `AccountDashboardMoneyCard.vue` and `app/pages/account/living.vue`
+- [x] 3.4 Enable `"Jobs for you"` for US users on `AccountDashboardMoneyCard.vue` and `app/pages/account/living.vue`
   - Remove the `"until 10d"` comments and UK-only guards in `app/components/Account/Dashboard/MoneyCard.vue` and `app/pages/account/living.vue` so `jobsRoute = buildConsumerJobsRoute(profile.value)` renders whenever `ready` / `shown` is ready and `profile.value?.country === 'uk' || usAccountsActive(config)` (covering US workers, UK workers, and cross-country profiles).
   - Verify `buildConsumerJobsRoute` (`app/helpers/utility.ts`) and `app/helpers/tests/utility.spec.ts` cover US state routes (`/jobs/software-developer/usa/california`, `/jobs/.../usa/district-of-columbia`).
 
 ## 4. i18n, Privacy Policy & Unit Verification
 
-- [ ] 4.1 Add i18n keys in `en-GB` and `en-US` in lockstep and extend Privacy Policy disclosure
+- [x] 4.1 Add i18n keys in `en-GB` and `en-US` in lockstep and extend Privacy Policy disclosure
   - Update `i18n/locales/en-GB/card.json` and `i18n/locales/en-US/card.json` in lockstep: add `card.role.compare.typical-us`, `card.role.compare.hourly-note`, and `card.role.compare.reason.unplaced_us` marked `[JOSH_WORDING: ...]`.
   - Update `i18n/locales/en-GB/sections.json` and `i18n/locales/en-US/sections.json` in lockstep: add `sections.jobs.compared.rate` (with currency names `GBP`/`USD`) marked `[JOSH_WORDING: ...]`.
   - Update `i18n/locales/en-GB/privacy-policy.json`, `i18n/locales/en-US/privacy-policy.json`, and `app/pages/privacy-policy.vue`: add `privacy-policy.consumers.body.11-us` (`[JOSH_WORDING: ...]`, escaping any `@` as `{'@'}`) and render `usAccountsOn ? 'privacy-policy.consumers.body.11-us' : 'privacy-policy.consumers.body.11'` so US wording appears only when `usAccountsActive` is `true` while `body.11` stays UK-only when off.
@@ -86,7 +86,7 @@
 
 ## 5. E2E Tests & Final Verification
 
-- [ ] 5.1 Extend Playwright E2E tests in `e2e/jobs-and-salary-pages.spec.ts` (mocked endpoints only)
+- [x] 5.1 Extend Playwright E2E tests in `e2e/jobs-and-salary-pages.spec.ts` (mocked endpoints only)
   - Update the existing `'a US salary page uses the saved salary in dollars signed in'` assertion (`mocks.bodies` now receives the `POST /api/account/job-comparisons` request when `usAccountsEnabled` is `true`, while staying `0` when `usAccountsEnabled` is `false`).
   - Add E2E tests (desktop `1280x800` and phone `390x844`, declining the cookie banner, aborting Google Analytics/GTM requests, checking zero horizontal overflow and clean URLs):
     - Signed-in US user (Maya, California, `$142,000`, `single`, `5%` 401(k)) on `/jobs/software-developer/usa/california`: `City, ST`, state name, `Washington DC` -> DC, `Remote` -> `"No move: same rent"`, `"United States"` & `"San Juan, PR"` -> `–`, hourly advert (`$60 / hour` -> `"From $60 an hour, full-time"`), `"Compared with you"` summary in `$`, filters (`All`, `Pays more`, `No move`, `Worth a move`), and sorts (`Relevance`, `Most money left after rent`, `Biggest pay rise`, `Newest` with salary-less last).

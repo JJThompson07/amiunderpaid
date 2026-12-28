@@ -147,7 +147,7 @@
         :economics="economics"
         :location="location"
         :user-salary="userSalary"
-        :saved-profile="savedProfile?.country === 'uk' ? savedProfile : null" />
+        :saved-profile="savedProfile" />
       <SectionLivingCostsUsSection
         v-else-if="country === 'USA' && location && usEconomics"
         :economics="usEconomics"
@@ -170,6 +170,13 @@
         <span class="text-slate-500 text-2xs uppercase">
           {{ $t('sections.jobs.caption') }}
         </span>
+        <!-- the other country's adverts, signed in: the ECB rate they were converted at, after
+             hydration only, so the cached page stays user-blind (us-job-comparisons) -->
+        <ClientOnly>
+          <p v-if="jobsRateText" class="text-xs text-slate-500" data-testid="salary-jobs-rate">
+            {{ jobsRateText }}
+          </p>
+        </ClientOnly>
 
         <!-- 👇 AmICarousel returns to give desktop users navigation arrows! -->
         <AmICarousel>
@@ -255,13 +262,14 @@ import { countryOrigin } from '~~/shared/utils/hostRouting';
 import { usAccountsActive } from '~~/shared/utils/usAccounts';
 import { usStateByName } from '~~/shared/utils/usStates';
 import type { SavedUsTakeHomeSettings } from '~/composables/useUsLivingCosts';
+import { advertRateLine } from '~/helpers/jobComparisonView';
 import { PROVIDER_ATTRIBUTION } from '~~/shared/utils/market-data';
 import { Info } from 'lucide-vue-next';
 import { computed, onMounted, watch } from 'vue';
 import { calculateSalaryVerdict } from '~~/shared/utils/verdict';
 
 const route = useRoute();
-const { t } = useI18n();
+const { locale, t } = useI18n();
 
 // 🚀 Inject the Engine
 const {
@@ -318,8 +326,9 @@ const {
 
 // Signed in (openspec jobs-and-salary-pages): their own region beside the page's, and the job
 // cards compared with them, after hydration only. Everyone else sees the page as before.
-// their own take-home settings on a page for the country they live in; the page's defaults on the
-// other country's
+// their own take-home settings on a page for the country they live in; on the other country's,
+// their pension or 401(k) % carried across with that country's usual settings otherwise
+// (`takeHomeSettingsFor`, us-job-comparisons), as the job cards do
 const savedSettingsFor = computed<'uk' | 'us' | 'default'>(() => {
   const home = savedProfile.value?.country;
   if (country.value === 'USA') {
@@ -328,10 +337,14 @@ const savedSettingsFor = computed<'uk' | 'us' | 'default'>(() => {
   return home === 'usa' ? 'default' : 'uk';
 });
 
-// signed in and living in the US: their filing status and 401(k) on US pages; anyone else gets
-// the page's defaults (single, no 401(k))
+// signed in and living in the US: their filing status and 401(k) on US pages. Living in the UK:
+// their settings carried across (their pension % as a 401(k)), with no state of their own. Signed
+// out: the page's defaults (single, no 401(k))
 const savedUsSettings = computed<SavedUsTakeHomeSettings | null>(() => {
   const saved = savedProfile.value;
+  if (saved?.country === 'uk') {
+    return saved.abroadTakeHome ? { ...saved.abroadTakeHome, carried: true, home: null } : null;
+  }
   if (saved?.country !== 'usa') {
     return null;
   }
@@ -368,6 +381,12 @@ const comparedJobs = useJobComparisons({
   soc: () => (isGenericFallback.value ? undefined : (matchedIdCode.value ?? undefined)),
   exact: () => jobListings.value,
   overrideSalary: () => overrideSalary.value
+});
+const jobsRateText = computed(() => {
+  const baseline = comparedJobs.baseline.value;
+  return comparedJobs.active.value && baseline?.rate
+    ? advertRateLine(baseline.rate, baseline.advertCurrency, baseline.currency, t, locale.value)
+    : '';
 });
 
 // UK consumer accounts (Platform decision 7), and US ones once their switch is on too (openspec

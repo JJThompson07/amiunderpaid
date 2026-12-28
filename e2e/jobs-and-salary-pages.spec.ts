@@ -1,13 +1,18 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
-import {
-  type AdvertComparison,
-  type AdvertPlace,
-  computeAdvertComparison,
-  type TypicalPayFigure
+import type {
+  AdvertComparison,
+  AdvertPlace,
+  TypicalPayFigure
 } from '../shared/utils/jobComparison';
-import { placeContextOf } from '../shared/utils/moneyAndPlace';
 import { mockAll, PROFILE, signInTo } from './support/consumerCv';
+import {
+  answerComparisons,
+  type ComparedProfile,
+  type ComparisonBody,
+  type ComparisonFigures,
+  signedMoney
+} from './support/jobComparisons';
 import { switchUsAccountsOff } from './support/usAccounts';
 
 // Job adverts and salary pages compared with the signed-in user (openspec jobs-and-salary-pages,
@@ -19,8 +24,9 @@ import { switchUsAccountsOff } from './support/usAccounts';
 // sign-in, so their data calls are the browser's and the mocks answer them.
 
 // Works in London, lives in the South East
-const ME = {
+const ME: typeof PROFILE & ComparedProfile = {
   ...PROFILE,
+  country: 'uk',
   location: 'London',
   locationGss: 'E12000007',
   homeLocation: 'South East',
@@ -155,38 +161,20 @@ const JOBS = {
   similarResults: SIMILAR.map(advert)
 };
 
-type ComparisonBody = {
-  country: string;
-  title: string;
-  soc: string | null;
-  socResolved: boolean;
-  overrideSalary: number | null;
-  items: { id: string; locationName: string; salaryMin: number | null; salaryMax: number | null }[];
+const FIGURES: ComparisonFigures = {
+  places: PLACES,
+  rent: RENT,
+  typical: TYPICAL,
+  rate: { usdPerGbp: 1.27, date: '2026-12-24' }
 };
 
-/** What the endpoint answers for ME, from the real shared calculation. */
+/** What the endpoint answers for ME on a UK search, from the real shared calculation. */
 const compare = (
   items: ComparisonBody['items'],
   salary: number = ME.salary
-): Record<string, AdvertComparison | null> => {
-  const place = placeContextOf(ME)!;
-  return Object.fromEntries(
-    items.map((item) => [
-      item.id,
-      computeAdvertComparison(
-        { salary, place, studentLoan: null, pensionPct: null, pensionMethod: null },
-        {
-          salaryMin: item.salaryMin,
-          salaryMax: item.salaryMax,
-          place: PLACES[item.locationName] ?? { kind: 'unresolved' },
-          rentByRegion: RENT,
-          typicalByRegion: TYPICAL,
-          socMatched: true
-        }
-      )
-    ])
-  );
-};
+): Record<string, AdvertComparison | null> =>
+  answerComparisons(ME, { country: 'UK', overrideSalary: salary, items }, FIGURES, '2422')
+    .comparisons;
 const expected = (id: number, salary?: number): AdvertComparison => {
   const all = [...EXACT, ...SIMILAR].find((item) => item.id === id)!;
   return compare(
@@ -195,12 +183,7 @@ const expected = (id: number, salary?: number): AdvertComparison => {
   )[String(id)]!;
 };
 
-/** As the card shows a difference: `+£310`, `−£140` (a true minus), `£0`. */
-const signed = (value: number): string => {
-  const rounded = Math.round(value) + 0;
-  const amount = `£${Math.abs(rounded).toLocaleString('en-GB')}`;
-  return rounded > 0 ? `+${amount}` : rounded < 0 ? `\u2212${amount}` : amount;
-};
+const signed = (value: number): string => signedMoney(value);
 
 type Mocks = { bodies: ComparisonBody[] };
 
@@ -226,16 +209,7 @@ const mockPages = async (
     if (!salary && body.overrideSalary === null) {
       return route.fulfill({ json: { supported: true, status: 'missing_salary' } });
     }
-    const pay = body.overrideSalary ?? ME.salary;
-    return route.fulfill({
-      json: {
-        supported: true,
-        status: 'ready',
-        resolvedSoc: '2422',
-        comparisons: compare(body.items, pay),
-        you: { salary: pay, workRegion: 'London', livingRegion: 'South East' }
-      }
-    });
+    return route.fulfill({ json: answerComparisons(ME, body, FIGURES, '2422') });
   });
   return mocks;
 };
@@ -343,7 +317,7 @@ for (const viewport of [
       const manchester = expected(1);
       const card1 = page.getByTestId('job-card-1');
       await expect(card1.getByTestId('role-band')).toContainText(
-        signed(manchester.takeHomeDiffMonthly)
+        signed(manchester.takeHomeDiffMonthly!)
       );
       await expect(card1.getByTestId('role-figure-pay')).toContainText(
         signed(manchester.payDiffAnnual)
@@ -525,11 +499,13 @@ test('a US salary page uses the saved salary in dollars signed in', async ({ pag
   await expect(page.getByTestId('saved-salary-converted')).toContainText('European Central Bank');
   // the saved figure never goes in the URL (a ?compare they arrived with is left as it was)
   expect(page.url()).not.toContain('120650');
-  expect(mocks.bodies).toHaveLength(0);
+  // the US job cards are compared too, now US accounts are on (us-job-comparisons)
+  await expect.poll(() => mocks.bodies.length).toBeGreaterThan(0);
+  expect(mocks.bodies[0]).toMatchObject({ country: 'USA' });
 });
 
 test('a US salary page is unchanged signed in with US accounts off', async ({ page }) => {
-  await mockPages(page);
+  const mocks = await mockPages(page);
   await switchUsAccountsOff(page);
   await signInTo(page, '/account');
   await navigateClientSide(page, '/salary/finance-analyst/usa?compare=70000');
@@ -537,6 +513,8 @@ test('a US salary page is unchanged signed in with US accounts off', async ({ pa
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('saved-salary')).toHaveCount(0);
   await expect(page).toHaveURL(/compare=70000/);
+  expect(mocks.bodies).toHaveLength(0);
+  await expect(page.getByTestId('role-band')).toHaveCount(0);
 });
 
 test('"Jobs for you" goes to the saved job where they work', async ({ page }) => {

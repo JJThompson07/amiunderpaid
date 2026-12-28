@@ -35,17 +35,32 @@
           <p
             class="flex items-center gap-2 text-3xl font-black"
             :class="TONE_CLASS[figures.band.tone]">
-            <component :is="BAND_ICON[figures.band.tone]" class="w-6 h-6 shrink-0" />{{
+            <component :is="bandIcon" v-if="bandIcon" class="w-6 h-6 shrink-0" />{{
               figures.band.value
             }}
           </p>
           <p class="text-xs font-bold" :class="TONE_CLASS[figures.band.tone]">
             {{ figures.band.unit }}
           </p>
+          <p
+            v-if="figures.band.reason"
+            class="text-xs text-slate-400"
+            data-testid="role-band-reason">
+            {{ figures.band.reason }}
+          </p>
         </div>
-        <p class="text-sm font-black text-right whitespace-nowrap text-slate-700">
-          {{ salaryRange }}
-        </p>
+        <div class="text-right">
+          <p class="text-sm font-black whitespace-nowrap text-slate-700">
+            {{ salaryRange }}
+          </p>
+          <!-- an hourly advert is compared as full-time yearly pay, and says so (Josh) -->
+          <p
+            v-if="figures.hourlyNote"
+            class="text-xs text-slate-400"
+            data-testid="role-hourly-note">
+            {{ figures.hourlyNote }}
+          </p>
+        </div>
       </div>
       <div class="flex-1 px-4 pb-1 mt-1">
         <div
@@ -210,10 +225,11 @@ const TONE_CLASS: Record<FigureTone, string> = {
   neutral: 'text-slate-700',
   missing: 'text-slate-400'
 };
-const BAND_CLASS: Record<Exclude<FigureTone, 'missing'>, string> = {
+const BAND_CLASS: Record<FigureTone, string> = {
   positive: 'bg-positive-50',
   negative: 'bg-negative-50',
-  neutral: 'bg-slate-50'
+  neutral: 'bg-slate-50',
+  missing: 'bg-slate-50'
 };
 const BAND_ICON = { positive: TrendingUp, negative: TrendingDown, neutral: Equal };
 
@@ -239,6 +255,11 @@ const isSalaryProvided = computed<boolean>(() => {
 const figures = computed(() =>
   props.comparison && isSalaryProvided.value ? advertCardFigures(props.comparison, t) : null
 );
+// no icon beside a "–" band: there's no figure to point up or down
+const bandIcon = computed(() => {
+  const tone = figures.value?.band.tone;
+  return tone && tone !== 'missing' ? BAND_ICON[tone] : null;
+});
 
 const salaryMaxComparison = computed<number>(() => {
   if (!props.userSalary || !isSalaryProvided.value) {

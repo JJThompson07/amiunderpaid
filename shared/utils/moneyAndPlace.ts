@@ -215,6 +215,11 @@ export type UkMoneyAndPlaceReady = {
   salary: number;
   typicalPay: { annualPay: number; national: boolean } | null;
   takeHome: UkTakeHomeSummary;
+  /**
+   * Their settings for take-home in the US (`takeHomeSettingsFor`), so a US salary page carries
+   * their pension % across (us-job-comparisons). Added by the server from the whole profile.
+   */
+  abroadTakeHome?: UsTakeHomeSettings;
   rent: RentSummary | null;
   housePrice: HousePriceSummary | null;
   payVsPrices: PayVsPrices;
@@ -230,6 +235,8 @@ export type UsMoneyAndPlaceReady = {
   salary: number;
   typicalPay: { annualPay: number; national: boolean } | null;
   takeHome: UsTakeHomeSummary;
+  /** Their settings for take-home in the UK, as `abroadTakeHome` on the UK reading. */
+  abroadTakeHome?: UkTakeHomeSettings;
   rent: UsRentSummary | null;
   homeValue: UsHomeValueSummary | null;
   payVsPrices: PayVsPrices;

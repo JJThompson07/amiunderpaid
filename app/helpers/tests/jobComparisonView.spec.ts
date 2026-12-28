@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdvertComparison } from '../../../shared/utils/jobComparison';
-import { advertCardFigures, formatSignedPounds, parseTypedSalary } from '../jobComparisonView';
+import { advertCardFigures, formatSignedCurrency, parseTypedSalary } from '../jobComparisonView';
 
 // the key and its params, so each test can see exactly what was asked for
 const t = (key: string, params?: Record<string, unknown>): string =>
@@ -8,9 +8,14 @@ const t = (key: string, params?: Record<string, unknown>): string =>
 
 const comparison = (overrides: Partial<AdvertComparison> = {}): AdvertComparison => ({
   placeKind: 'region',
+  advertCountry: 'uk',
+  homeCurrency: 'GBP',
+  advertCurrency: 'GBP',
   regionGss: 'E12000002',
   regionName: 'North West',
   isMove: true,
+  hourlyRate: null,
+  takeHomeReason: null,
   advertPay: 62000,
   takeHomeDiffMonthly: 186.4,
   payDiffAnnual: 4000,
@@ -24,12 +29,14 @@ const comparison = (overrides: Partial<AdvertComparison> = {}): AdvertComparison
   ...overrides
 });
 
-describe('formatSignedPounds', () => {
-  it('shows a sign, a true minus and no "-£0"', () => {
-    expect(formatSignedPounds(310.4)).toBe('+£310');
-    expect(formatSignedPounds(-1400)).toBe('\u2212£1,400');
-    expect(formatSignedPounds(0.3)).toBe('£0');
-    expect(formatSignedPounds(-0.3)).toBe('£0');
+describe('formatSignedCurrency', () => {
+  it('shows a sign, a true minus and no "-£0", in pounds or dollars', () => {
+    expect(formatSignedCurrency(310.4, 'GBP')).toBe('+£310');
+    expect(formatSignedCurrency(-1400, 'GBP')).toBe('\u2212£1,400');
+    expect(formatSignedCurrency(0.3, 'GBP')).toBe('£0');
+    expect(formatSignedCurrency(-0.3, 'GBP')).toBe('£0');
+    expect(formatSignedCurrency(2600.6, 'USD')).toBe('+$2,601');
+    expect(formatSignedCurrency(-260, 'USD')).toBe('\u2212$260');
   });
 });
 
@@ -39,8 +46,10 @@ describe('advertCardFigures', () => {
     expect(figures.band).toEqual({
       value: '+£186',
       unit: 'card.role.compare.take-home',
-      tone: 'positive'
+      tone: 'positive',
+      reason: null
     });
+    expect(figures.hourlyNote).toBeNull();
     expect(figures.rows).toEqual([
       {
         key: 'pay',
@@ -137,6 +146,82 @@ describe('advertCardFigures', () => {
       t
     );
     expect(figures.rows[2]!.note).toBe('card.role.compare.reason.no_figure');
+  });
+});
+
+describe('advertCardFigures in dollars and across countries (us-job-comparisons)', () => {
+  const us = (overrides: Partial<AdvertComparison> = {}): AdvertComparison =>
+    comparison({
+      advertCountry: 'usa',
+      homeCurrency: 'USD',
+      advertCurrency: 'USD',
+      regionGss: 'US-TX',
+      regionName: 'Texas',
+      advertPay: 150000,
+      payDiffAnnual: 8000,
+      takeHomeDiffMonthly: 612.5,
+      afterRentDiffMonthly: 1200,
+      typicalAnnual: 130000,
+      typicalRegionName: 'Texas',
+      typicalDiffAnnual: 20000,
+      ...overrides
+    });
+
+  it('formats every figure in dollars for someone in the US', () => {
+    const figures = advertCardFigures(us(), t);
+    expect(figures.band).toMatchObject({ value: '+$613', tone: 'positive' });
+    expect(figures.rows[0]).toMatchObject({
+      value: '+$8,000',
+      note: 'card.role.compare.pay-note{"salary":"$142,000"}'
+    });
+    expect(figures.rows[2]!.note).toBe(
+      'card.role.compare.typical-in{"amount":"$130,000","region":"Texas"}'
+    );
+  });
+
+  it('labels the US-wide typical figure', () => {
+    const figures = advertCardFigures(us({ typicalNational: true, typicalRegionName: null }), t);
+    expect(figures.rows[2]!.note).toBe('card.role.compare.typical-us{"amount":"$130,000"}');
+  });
+
+  it('shows a US advert in pounds for someone in the UK, with the hourly rate in dollars', () => {
+    const figures = advertCardFigures(
+      us({ homeCurrency: 'GBP', advertPay: 99840, payDiffAnnual: 41840, hourlyRate: 60 }),
+      t
+    );
+    expect(figures.rows[0]).toMatchObject({
+      value: '+£41,840',
+      note: 'card.role.compare.pay-note{"salary":"£58,000"}'
+    });
+    expect(figures.hourlyNote).toBe('card.role.compare.hourly-note{"rate":"$60"}');
+    expect(advertCardFigures(us({ hourlyRate: 25.5 }), t).hourlyNote).toBe(
+      'card.role.compare.hourly-note{"rate":"$25.50"}'
+    );
+    expect(advertCardFigures(comparison({ hourlyRate: 14.999 }), t).hourlyNote).toBe(
+      'card.role.compare.hourly-note{"rate":"£15"}'
+    );
+  });
+
+  it('shows "–" with the US reason when an other-country advert has no place', () => {
+    const figures = advertCardFigures(
+      us({
+        homeCurrency: 'GBP',
+        placeKind: 'unresolved',
+        isMove: null,
+        takeHomeDiffMonthly: null,
+        takeHomeReason: 'unplaced',
+        afterRentDiffMonthly: null,
+        afterRentReason: 'unplaced'
+      }),
+      t
+    );
+    expect(figures.band).toEqual({
+      value: '–',
+      unit: 'card.role.compare.take-home',
+      tone: 'missing',
+      reason: 'card.role.compare.reason.unplaced_us'
+    });
+    expect(figures.rows[1]!.note).toBe('card.role.compare.reason.unplaced_us');
   });
 });
 

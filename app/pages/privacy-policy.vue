@@ -150,12 +150,18 @@
           </h2>
           <!-- 5: saved CVs (openspec saved-cvs); 6: career profile versions (cv-confirm-form);
                10: places and take-home settings (money-and-place); 11: their use on salary pages
-               and job adverts (jobs-and-salary-pages) -->
+               and job adverts (jobs-and-salary-pages), naming US pages and other-country adverts
+               while US accounts are on (us-job-comparisons) -->
           <p
             v-for="(paragraph, index) in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']"
             :key="paragraph"
-            :class="{ 'mt-2': index > 0 }">
-            {{ $t(`privacy-policy.consumers.body.${paragraph}`) }}
+            :class="{ 'mt-2': index > 0 }"
+            :data-testid="paragraph === '11' ? 'privacy-consumers-11' : undefined">
+            {{
+              $t(
+                `privacy-policy.consumers.body.${paragraph === '11' && usAccountsOn ? '11-us' : paragraph}`
+              )
+            }}
           </p>
           <!-- US accounts (openspec us-accounts-profile): both sites, US state privacy rights, the
                currency fields, and that the exchange-rate source receives no one's data; US

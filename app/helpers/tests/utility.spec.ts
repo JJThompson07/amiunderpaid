@@ -171,6 +171,14 @@ describe('utility', () => {
       );
     });
 
+    it('searches US jobs in the state where they work (us-job-comparisons)', () => {
+      const us = { ...profile, country: 'usa', location: 'California' };
+      expect(buildConsumerJobsRoute(us)).toBe('/jobs/senior-platform-engineer/usa/california');
+      expect(buildConsumerJobsRoute({ ...us, location: 'District of Columbia' })).toBe(
+        '/jobs/senior-platform-engineer/usa/district-of-columbia'
+      );
+    });
+
     it('falls back to the matched role, and leaves the region out without one', () => {
       expect(buildConsumerJobsRoute({ ...profile, jobTitle: '!?' })).toBe(
         '/jobs/programmers-and-software-development-professionals/uk/london'
