@@ -79,7 +79,7 @@
 - [x] 7.1 Run the offline US dry run (`pnpm import:esco:usa`), verify 0 errors, confirm crosswalk (`4,253` links, `43` `exactISCO` skipped, `3` missing v1.2.1 URIs skipped, `810` linked 2018 SOCs = `711` close + `99` broad) and `usa_job_groups` coverage (`1,111` docs: `668` `crosswalk-close`, `95` `crosswalk-broad`, `348` `group-fallback`), and inspect sample docs (`15-1252`, `19-1099`, `15-1250`, `11-0000`), and run the UK dry run (`pnpm import:esco`) to confirm every `uk_soc_skills` doc gains `neighbourSkills` and the UK summary doc's median, with `skills` unchanged from production.
 - [x] 7.2 Run the US emulator import end-to-end (`pnpm import:esco:usa:emulator --execute` with `pnpm dev` stopped) and confirm `usa_soc_skills` (`1,111` docs) populates in the emulator without touching production.
 - [x] 7.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and `NITRO_PRESET=vercel pnpm build` (confirming `~/amiunderpaid-data` and `@huggingface/transformers` are absent from `.vercel/output`), fixing any issues.
-- [ ] 7.4 Run `agy-pr-review -p -b main`, verify every finding against the code, fix real issues in separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 7.4 Run `agy-pr-review -p -b main`, verify every finding against the code, fix real issues in separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 
 ## 8. Deploy & Post-Merge Production Rollout (Archives in Follow-up PR per AGENTS.md §3 Phase 3.5)
 
