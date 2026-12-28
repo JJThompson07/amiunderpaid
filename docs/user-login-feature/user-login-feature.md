@@ -49,13 +49,14 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
   3.  10c: CV score and skills for US jobs (O*NET beside ESCO)
   4.  10d: Job adverts from Jooble compared with your situation, and Jobs for you
   5.  10e: Credits in $ with Stripe Tax for US sales tax
-- **Phase 6: Define Your Path**
-  1.  6a: Career graph: SOC roles linked by shared skills (needs 2c)
+- **Phase 6: Define Your Path** (see Phase 6 decisions; split 28 Dec 2026)
+  1.  6a: Job-to-job links: UK and US job codes linked by shared skills, with the pay change, worked out at import (needs 2c and 10c)
   1.  6a+: Other roles for you (free): roles whose skills overlap yours, each with ordinary Reed job results (see Idea: other roles for you). _Added 25 Dec 2026 (Josh): built straight after 6a, reusing its skill links._
-  1.  6b: Path engine: CV and interests into paths, skill gaps, stepping-stone roles
-  1.  6c: Interactive web visual
-  1.  6d: Save and compare paths
-  1.  6e: Affiliate course slots. _Blocked by: first affiliate partners_
+  1.  6b: The tree: up to 3 moves from the current job (or, with no job yet, from the first jobs the CV fits), each path rated on skills fit and pay; the top 5 free, the rest blurred
+  1.  6c: Interactive web (drag, zoom, select), the ranked list view, and the optional filters
+  1.  6d: The 1-credit unlock: every path and the filters (2 free filter changes, then 1 credit), path detail (more moves, skill gaps from their CV, short steps), as a 5c report
+  1.  6e: Save and compare paths (5 comparisons per credit)
+  1.  6f: Affiliate course slots. _Blocked by: first affiliate partners_
 - **Phase 7: Make Your Case**
   1.  7a: Questionnaire
   2.  7b: Figures engine: target, range, walk-away, tone opening point
@@ -819,6 +820,58 @@ For people starting out, or anyone wanting to change direction: "Let us show you
 - Affiliate links to relevant courses
 
 **Done when:** a user spends a credit and gets an interactive path, a PDF and a shareable image.
+
+### Phase 6 decisions (Josh, 28 Dec 2026)
+
+The overview for all of Phase 6. Each sub-phase still gets its own detailed plan (questions, data checks, mock-up, prompt) just before it's built. These replace the list above where they differ.
+
+- **The whole tree, rated.** Define Your Path shows the whole tree of jobs a user's skills could take them to, not a few hand-picked suggestions. Each path is rated for how strong it is for them.
+- **The rating is skills fit and pay.** Mostly how well their skills already match each step (fewer gaps rate stronger), plus whether pay rises along the way, from official pay figures (ASHE, BLS) for their country and area. Reed and Jooble data never feed it (CODE_STANDARDS §9.9; adverts are for comparing only).
+- **Free: the top 5 paths, the rest blurred** (Josh, 28 Dec 2026, replacing "the overview is free"). The web shows their 5 strongest paths, each up to three moves on from their job, with ratings. Every other path shows blurred. It's built from our own data with no AI, so it's instant. The job-to-job links and everything else the tree needs are worked out when the data is imported, never on a request (CODE_STANDARDS §7: data loads instantly).
+- **Blurred paths are never sent to the browser before they pay.** What's blurred is placeholder shapes, not real jobs under a blur, so the locked paths can't be read with the browser's developer tools.
+- **1 credit unlocks everything in the tree** (Josh, replacing "1, 2 or 3 credits by AI depth, per path"). One flat credit, with no depth choice, because there's little AI in it. It unlocks:
+  - all the blurred paths and the filters;
+  - the detail on any path: more moves beyond the first three, their own skill gaps from their CV, and short steps;
+  - 5 comparisons.
+  - It's saved as one report in the 5c framework (PDF, share image, public link, versions).
+- **What costs another credit:**
+  - **Changing the filters:** the first 2 changes are free (5b's two free regenerations, reused), and each new set of filters after that costs 1 credit;
+  - **A 6th comparison:** 1 credit buys 5 comparisons, and each further 5 costs 1 credit.
+- **Starting point.** Someone in work starts from their current job. Someone with no job yet (a student or school leaver) starts from the first jobs their CV skills, studies and interests fit best, and the tree branches out from those.
+- **Narrowing is optional filters by the tree** (part of the paid tree), offered when it's crowded. These are a few quick choices, such as managing people or not, open to retraining, or keeping the same pay or more. Each one hides paths that don't fit, straight away, and can be undone. They filter and don't change the ratings. No AI.
+- **The interactive visual:** drag and zoom around the whole web, select a path to go into its detail, and compare it with another path to see the difference (5 comparisons per credit, above).
+- **On phones:** the same web on every screen, plus a "show as list" switch giving the paths as a ranked list, strongest first. The list also serves screen readers.
+- **Both countries from the start** (Phase 10): UK jobs (SOC 2020, ASHE pay) and US jobs (SOC 2018, BLS pay), from the skills data 2c and 10c already hold.
+- **Other roles for you (6a+) stays separate and free:** roles whose skills overlap theirs, each with ordinary Reed search results. Define Your Path never shows or uses adverts.
+- **Build order (confirmed by Josh, 28 Dec 2026):**
+  - 6a: job-to-job links, precomputed at import;
+  - 6a+: Other roles for you;
+  - 6b: the tree and its ratings, from a current job or from skills, with the free top 5;
+  - 6c: the interactive web, the list view and the filters;
+  - 6d: the 1-credit unlock: all paths, path detail, the report;
+  - 6e: save and compare (5 per credit);
+  - 6f: affiliate course slots, still blocked on the first partners.
+- **Done when (replaces the line above):** a user sees their top 5 paths for free, spends 1 credit to unlock the whole tree and its detail, and gets it as a report with a PDF and a shareable image.
+
+### 6a decisions (Josh, 28 Dec 2026)
+
+6a links every UK and US job to the jobs its skills could take someone to, worked out when the skills data is imported. Nothing on screen yet: 6a+ and 6b are the first to use the links.
+
+- **Each job keeps its closest jobs, with a floor** (Josh). Up to about 10 jobs, each sharing at least a little (overlap 0.1 or more, the same weighted overlap the CV score uses). Weak links stay in and rate as weak paths.
+- **Why not one fixed level.** Measured 28 Dec 2026 on production `uk_soc_skills` (411 usable jobs) and `usa_soc_skills` (1,084):
+  - at the CV score's "closely related" level (0.3), 240 UK jobs and 198 US jobs have no link at all;
+  - at 0.15, 53 UK jobs still have none, and busy US jobs have over 60 links.
+- **What the chosen rule gives** (closest 10 at 0.1 or more):
+  - 23 UK and 20 US jobs have no link at all (e.g. clergy, medical radiographers, farmers);
+  - the median job has 7 links in the UK and 10 in the US;
+  - a 3-move tree reaches a median of 36 jobs in the UK (9 to 67 for the middle 80%) and 51 in the US (22 to 93).
+- **Links go every way, up, sideways and down in pay** (Josh). Each link carries the pay change, so 6b's rating rewards moves that pay more, and the "same pay or more" filter (6c) can hide the rest. A career change that starts on less pay is still shown.
+- **Pay comes from official figures only:** ASHE for the UK, BLS for the US, as typical pay already does. Never Reed or Jooble.
+- **Found while checking, for the proposal to settle:**
+  - US jobs have no skill level (`skillLevel` is 0 on all 1,111), so "moving up" can't come from skill level there; UK jobs have levels 1 to 4;
+  - the US list holds umbrella groups (e.g. "Computer Occupations", "Software and Web Developers, Programmers, and Testers") beside the detailed jobs, and they link strongly to their own sub-jobs;
+  - what a user whose job has no links sees is 6b's to decide, but 6a should say whether those jobs get a fallback.
+- **No mock-up:** nothing on screen.
 
 ### Idea: other roles for you (Josh, 25 Dec 2026), built after 6a
 

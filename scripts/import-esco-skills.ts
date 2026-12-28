@@ -22,6 +22,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { pinToSingleYear } from '../shared/utils/benchmarkYear';
+import { isValidSocCode } from '../shared/utils/consumerAccount';
 import type { ConsumerCountry } from '../shared/utils/consumerAccount';
 import {
   CORE_WEIGHT,
@@ -30,16 +32,19 @@ import {
   escoSkillDocId,
   essentialCountOf,
   extractEscoSkillId,
+  isUsUmbrellaSoc,
   medianCoreSkillCountOf,
-  neighbourSkillsFor,
   skillImportanceOf,
+  socConnectionsFor,
   socSkillsCollectionFor,
   socSkillsDocId,
-  socSkillsSummaryDocId
+  socSkillsSummaryDocId,
+  usLinkExcluded
 } from '../shared/utils/skills';
 import type {
   CrosswalkMatchTier,
   EscoSkillDoc,
+  NationalPayInfo,
   SocSkillEntry,
   SocSkillJoinMethod,
   SocSkillsDoc,
@@ -91,6 +96,10 @@ const US_SAMPLE_GROUPS = ['15-1252', '19-1099', '15-1250', '11-0000'];
 /** The US job groups a dry run or emulator import reads when it doesn't read production. */
 const US_JOB_GROUPS_SEED = join(process.cwd(), '.emulator-seed/usa_job_groups.ndjson');
 const USA_JOB_GROUPS_COLLECTION = 'usa_job_groups';
+/** The official national pay a dry run or emulator import reads when it doesn't read production. */
+const SALARY_BENCHMARKS_SEED = join(process.cwd(), '.emulator-seed/salary_benchmarks.ndjson');
+const SALARY_BENCHMARKS_COLLECTION = 'salary_benchmarks';
+const BENCHMARK_COUNTRY: Record<ConsumerCountry, 'UK' | 'USA'> = { uk: 'UK', usa: 'USA' };
 
 type Target = 'emulator' | 'production';
 export type ImportFlags = { execute: boolean; target: Target | null; country: ConsumerCountry };
@@ -268,11 +277,28 @@ export const socSkillsDocOf = (
 export const withScoringView = (
   docs: DocOf<SocSkillsDoc>[],
   country: ConsumerCountry,
-  importedAt: string
+  importedAt: string,
+  nationalPay: ReadonlyMap<string, NationalPayInfo> = new Map()
 ): ScoringView => {
-  const neighbours = neighbourSkillsFor(docs.map((doc) => doc.data));
+  const socs = new Set(docs.map((doc) => doc.data.soc));
+  // job links (openspec job-links) come from the same pass over every pair as neighbour skills
+  const { neighbours, links } = socConnectionsFor(
+    docs.map((doc) => doc.data),
+    {
+      nationalPay: new Map([...nationalPay].map(([soc, pay]) => [soc, pay.nationalPay])),
+      ...(country === 'usa' ? { excludeLink: usLinkExcluded(socs) } : {})
+    }
+  );
   const socSkills = docs.map((doc) => {
-    const data = { ...doc.data, neighbourSkills: neighbours.get(doc.data.soc) ?? [] };
+    const pay = nationalPay.get(doc.data.soc);
+    const data: SocSkillsDoc = {
+      ...doc.data,
+      nationalPay: pay?.nationalPay ?? null,
+      payYear: pay?.payYear ?? null,
+      ...(country === 'usa' && isUsUmbrellaSoc(doc.data.soc, socs) ? { isUmbrella: true } : {}),
+      neighbourSkills: neighbours.get(doc.data.soc) ?? [],
+      links: links.get(doc.data.soc) ?? []
+    };
     const bytes = Buffer.byteLength(JSON.stringify(data));
     if (bytes > MAX_DOC_BYTES) {
       throw new Error(`SOC ${data.soc}'s doc is ${String(bytes)} bytes, over the limit`);
@@ -298,7 +324,8 @@ export const withScoringView = (
 export const buildImportPayload = (
   sources: Pick<SkillsSources, 'units' | 'skills'>,
   profiles: Map<string, SocProfile>,
-  importedAt: string
+  importedAt: string,
+  nationalPay?: ReadonlyMap<string, NationalPayInfo>
 ): ImportPayload => {
   const skillsByUri = new Map<string, EscoSkillRecord>(
     sources.skills.map((skill) => [skill.conceptUri, skill])
@@ -346,7 +373,7 @@ export const buildImportPayload = (
       importedAt
     );
   });
-  return { escoSkills, ...withScoringView(docs, 'uk', importedAt) };
+  return { escoSkills, ...withScoringView(docs, 'uk', importedAt, nationalPay) };
 };
 
 export type JoinCounts = {
@@ -442,7 +469,8 @@ export const buildUsImportPayload = (
   groups: UsJobGroup[],
   skills: EscoSkillRecord[],
   profiles: ReadonlyMap<string, UsSkillsProfile>,
-  importedAt: string
+  importedAt: string,
+  nationalPay?: ReadonlyMap<string, NationalPayInfo>
 ): ScoringView => {
   const skillsByUri = new Map(skills.map((skill) => [skill.conceptUri, skill]));
   const socs = new Set(groups.map((group) => group.soc));
@@ -472,8 +500,85 @@ export const buildUsImportPayload = (
       importedAt
     );
   });
-  return withScoringView(docs, 'usa', importedAt);
+  return withScoringView(docs, 'usa', importedAt, nationalPay);
 };
+
+/** A `salary_benchmarks` record as the import reads it. */
+export type BenchmarkRow = {
+  id_code?: unknown;
+  year?: number;
+  salary?: unknown;
+  country?: unknown;
+};
+
+/** `.emulator-seed/salary_benchmarks.ndjson`: one `{ id, data }` per line, this country's only. */
+export const parseSalaryBenchmarksNdjson = (
+  text: string,
+  country: ConsumerCountry
+): BenchmarkRow[] =>
+  text
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => (JSON.parse(line) as { data: BenchmarkRow }).data)
+    .filter((row) => row.country === BENCHMARK_COUNTRY[country]);
+
+/**
+ * Each job's official national median: its newest year's record, as the site picks it
+ * (`pickYear` in `server/utils/engine/baselines.ts`), kept only when that record has a salary.
+ * ASHE for the UK, BLS for the US; never adverts (CODE_STANDARDS §9.9).
+ */
+export const nationalPayFromDocs = (
+  rows: readonly BenchmarkRow[],
+  country: ConsumerCountry
+): Map<string, NationalPayInfo> => {
+  const byCode = new Map<string, BenchmarkRow[]>();
+  for (const row of rows) {
+    if (row.country === BENCHMARK_COUNTRY[country] && isValidSocCode(row.id_code, country)) {
+      byCode.set(row.id_code, [...(byCode.get(row.id_code) ?? []), row]);
+    }
+  }
+  const pay = new Map<string, NationalPayInfo>();
+  for (const [soc, records] of byCode) {
+    const newest = pinToSingleYear(records)[0];
+    if (newest && typeof newest.salary === 'number' && newest.salary > 0 && newest.year) {
+      pay.set(soc, { nationalPay: newest.salary, payYear: newest.year });
+    }
+  }
+  return pay;
+};
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)]! : 0;
+};
+
+/** The pay and link lines both summaries print. */
+export const linkSummaryLines = (docs: SocSkillsDoc[]): string[] => {
+  const withPay = docs.filter((doc) => doc.nationalPay);
+  const years =
+    [...new Set(withPay.map((doc) => doc.payYear ?? 0))].sort((a, b) => a - b).join(', ') || 'none';
+  const noLinks = docs.filter((doc) => !doc.links?.length).map((doc) => doc.soc);
+  return [
+    `  national pay: ${String(withPay.length)} with a figure (years ${years}), ${String(docs.length - withPay.length)} without`,
+    `  job links: median ${String(median(docs.map((doc) => doc.links?.length ?? 0)))}, ${String(noLinks.length)} with none${noLinks.length ? `: ${noLinks.slice(0, 12).join(', ')}${noLinks.length > 12 ? ', …' : ''}` : ''}`,
+    ...(docs.some((doc) => doc.isUmbrella)
+      ? [
+          `  umbrella groups (never a link target): ${String(docs.filter((doc) => doc.isUmbrella).length)}`
+        ]
+      : [])
+  ];
+};
+
+const linkSample = (doc: SocSkillsDoc): string =>
+  `    links: ${
+    (doc.links ?? [])
+      .slice(0, 4)
+      .map(
+        (link) =>
+          `${link.soc} ${link.title} (${link.overlap.toFixed(2)}${link.payChangePct === null ? '' : `, pay ${link.payChangePct >= 0 ? '+' : ''}${String(Math.round(link.payChangePct * 100))}%`})`
+      )
+      .join('; ') || 'none'
+  }`;
 
 const sizeOf = (docs: DocOf<object>[]): { total: number; largest: number } => {
   const sizes = docs.map((doc) => Buffer.byteLength(JSON.stringify(doc.data)));
@@ -557,10 +662,13 @@ export const renderSummary = (
     row('withFiveEssential'),
     `  units with no skills: ${empty.join(', ') || 'none'}`,
     `  median core skills: ${String(payload.summary.data.medianCoreSkillCount)}`,
-    `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all`,
+    ...linkSummaryLines(docs),
+    `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all, largest doc ${String(Math.round(sizeOf(payload.socSkills).largest / 1024))} KB`,
     '',
     'Samples:',
-    ...docs.filter((doc) => SAMPLE_UNITS.includes(doc.soc)).map(sampleLine),
+    ...docs
+      .filter((doc) => SAMPLE_UNITS.includes(doc.soc))
+      .map((doc) => `${sampleLine(doc)}\n${linkSample(doc)}`),
     '',
     'Ignored labels:',
     ...report.flatMap((entry) => [
@@ -595,6 +703,7 @@ export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): str
         .join(', ') || 'none'
     }`,
     `  median core skills: ${String(view.summary.data.medianCoreSkillCount)}`,
+    ...linkSummaryLines(docs),
     `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB`,
     '',
     'Samples:',
@@ -602,7 +711,7 @@ export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): str
       .filter((doc) => US_SAMPLE_GROUPS.includes(doc.soc))
       .map(
         (doc) =>
-          `${sampleLine(doc)}\n    neighbour skills: ${String(doc.neighbourSkills?.length ?? 0)}`
+          `${sampleLine(doc)}\n    neighbour skills: ${String(doc.neighbourSkills?.length ?? 0)}\n${linkSample(doc)}`
       )
   ].join('\n');
 };
@@ -638,8 +747,37 @@ const loadUsJobGroups = async (flags: ImportFlags): Promise<UsJobGroup[]> => {
   return parseUsJobGroupsNdjson(readFileSync(US_JOB_GROUPS_SEED, 'utf8'));
 };
 
+/**
+ * Official national pay for the job links: production's own `salary_benchmarks` when the target is
+ * production (read-only, with or without --execute), else the seed file.
+ */
+const loadNationalPay = async (flags: ImportFlags): Promise<Map<string, NationalPayInfo>> => {
+  if (flags.target === 'production') {
+    const snapshot = await initFirestore('production', process.env)
+      .collection(SALARY_BENCHMARKS_COLLECTION)
+      .where('country', '==', BENCHMARK_COUNTRY[flags.country])
+      .select('id_code', 'year', 'salary', 'country')
+      .get();
+    return nationalPayFromDocs(
+      snapshot.docs.map((doc) => doc.data() as BenchmarkRow),
+      flags.country
+    );
+  }
+  if (!existsSync(SALARY_BENCHMARKS_SEED)) {
+    throw new Error(`${SALARY_BENCHMARKS_SEED} is missing: run \`pnpm seed:pull\` first.`);
+  }
+  return nationalPayFromDocs(
+    parseSalaryBenchmarksNdjson(readFileSync(SALARY_BENCHMARKS_SEED, 'utf8'), flags.country),
+    flags.country
+  );
+};
+
 /** The UK import: the title join by meaning (a minute of local embedding), then ESCO's skills. */
-const ukPayload = async (log: (line: string) => void): Promise<ImportPayload> => {
+const ukPayload = async (
+  flags: ImportFlags,
+  log: (line: string) => void
+): Promise<ImportPayload> => {
+  const nationalPay = await loadNationalPay(flags);
   const sources = loadSkillsSources(new Set());
   const occupations = withoutLabels(sources.occupations, IGNORED_ESCO_LABELS);
   const vectors = await embedTexts(
@@ -650,7 +788,12 @@ const ukPayload = async (log: (line: string) => void): Promise<ImportPayload> =>
     RESULTS_DIR
   );
   const importedAt = new Date().toISOString();
-  const payload = buildImportPayload(sources, joinUnits(sources, occupations, vectors), importedAt);
+  const payload = buildImportPayload(
+    sources,
+    joinUnits(sources, occupations, vectors),
+    importedAt,
+    nationalPay
+  );
   const unfiltered = buildImportPayload(
     sources,
     joinUnits(sources, sources.occupations, vectors),
@@ -682,7 +825,8 @@ const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promi
     groups,
     esco.skills,
     buildUsGroupProfiles(groups, profiles),
-    new Date().toISOString()
+    new Date().toISOString(),
+    await loadNationalPay(flags)
   );
   log(renderUsSummary(view, counts));
   return view;
@@ -709,13 +853,14 @@ const main = async (): Promise<void> => {
       : flags.target === 'production'
         ? productionProblem(process.env)
         : null;
-  if ((flags.execute || (flags.country === 'usa' && flags.target === 'production')) && problem()) {
+  // a production dry run reads production too (job groups, pay), so it needs the same checks
+  if ((flags.execute || flags.target === 'production') && problem()) {
     throw new Error(problem()!);
   }
 
   // only the UK import writes ESCO's skill docs: the US one shares them
   const payload: ScoringView & Partial<Pick<ImportPayload, 'escoSkills'>> =
-    flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(log);
+    flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(flags, log);
 
   if (!flags.execute || !flags.target) {
     log(`\n${dryRunNote(flags)}`);

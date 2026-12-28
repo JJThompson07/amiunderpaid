@@ -33,6 +33,7 @@ const {
   SKILLS_CACHE_MAX_ENTRIES,
   SKILLS_CACHE_TTL_MS,
   clearSkillsCache,
+  getSocLinks,
   getSocScoringContext,
   getSocSkills,
   getSocSkillsSummary,
@@ -338,5 +339,91 @@ describe('getSocScoringContext', () => {
     expect(skillsCacheSize()).toBe(0);
     failWith = null;
     await expect(getSocScoringContext('2425')).resolves.toMatchObject({ coreSkillCount: 7 });
+  });
+});
+
+describe('getSocLinks', () => {
+  const link = {
+    soc: '2133',
+    title: 'IT business analysts',
+    overlap: 0.32,
+    nationalPay: 56000,
+    payChange: 4000,
+    payChangePct: 0.0769,
+    skillLevel: 4
+  };
+
+  beforeEach(() => {
+    usAccountsEnabled = true;
+    docs = {
+      'uk_soc_skills/uk-2134-esco-v1.2.1': {
+        ...unit('2134', [entry('code', 1)]),
+        nationalPay: 52000,
+        payYear: 2025,
+        links: [link]
+      },
+      'usa_soc_skills/usa-15-1250-esco-v1.2.1': {
+        ...unit('15-1250', [entry('code', 1)]),
+        nationalPay: 120000,
+        payYear: 2025,
+        isUmbrella: true,
+        links: []
+      },
+      // imported before 6a: no links or pay yet
+      'uk_soc_skills/uk-5443-esco-v1.2.1': unit('5443', [])
+    };
+    failWith = null;
+    clearSkillsCache();
+    get.mockClear();
+  });
+
+  it('answers a job’s pay and links from its skills doc', async () => {
+    await expect(getSocLinks('2134')).resolves.toEqual({
+      soc: '2134',
+      country: 'uk',
+      title: 'Unit 2134',
+      nationalPay: 52000,
+      payYear: 2025,
+      skillLevel: 4,
+      isUmbrella: false,
+      links: [link]
+    });
+    await expect(getSocLinks('15-1250')).resolves.toMatchObject({
+      country: 'usa',
+      isUmbrella: true,
+      links: []
+    });
+  });
+
+  it('reads a doc from before 6a as no links and no pay', async () => {
+    await expect(getSocLinks('5443')).resolves.toMatchObject({
+      nationalPay: null,
+      payYear: null,
+      isUmbrella: false,
+      links: []
+    });
+  });
+
+  it('answers null for a missing job, a code that isn’t one, or a US code while US accounts are off', async () => {
+    await expect(getSocLinks('9999')).resolves.toBeNull();
+    get.mockClear();
+    await expect(getSocLinks('invalid')).resolves.toBeNull();
+    usAccountsEnabled = false;
+    await expect(getSocLinks('15-1250')).resolves.toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('shares the skills cache: one read for the skills and the links', async () => {
+    await getSocSkills('2134');
+    await getSocLinks('2134');
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws a Firestore failure and caches nothing', async () => {
+    failWith = new Error('unavailable');
+    await expect(getSocLinks('2134')).rejects.toThrow('unavailable');
+    failWith = null;
+    await expect(getSocLinks('2134')).resolves.toMatchObject({ links: [link] });
+    expect(get).toHaveBeenCalledTimes(2);
   });
 });

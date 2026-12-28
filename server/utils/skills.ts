@@ -3,7 +3,7 @@
 // the transfer factor between two jobs, and the CV score's view of a job. Read by the features
 // built on 2c (3a's experience band, 3b's CV score). The model and the vectors never run here: the
 // import did the matching offline, and worked out each job's neighbour skills and each country's
-// median too, so a request reads only the docs it needs, never a whole collection (CODE_STANDARDS
+// median and each job's links to its closest jobs (openspec job-links) too, so a request reads only the docs it needs, never a whole collection (CODE_STANDARDS
 // §7). The US switch is checked here and nowhere else: while US accounts are off, a US code has no
 // skills, so suggestions, transfer factors and the CV score all follow it.
 import { isAnySocCode, socCountryOf } from '../../shared/utils/consumerAccount';
@@ -19,7 +19,7 @@ import {
   transferFactorBetween,
   USABLE_CORE_SKILLS
 } from '../../shared/utils/skills';
-import type { SocSkillsDoc, SocSkillsSummaryDoc } from '../../shared/utils/skills';
+import type { SocJobLink, SocSkillsDoc, SocSkillsSummaryDoc } from '../../shared/utils/skills';
 import { singleFlight } from './singleFlight';
 import { useAdminFirestore } from './firebase';
 import { usAccountsActive } from '../../shared/utils/usAccounts';
@@ -103,6 +103,44 @@ export const getSocSkills = async (
   }
   const id = socSkillsDocId(soc, options.version ?? ESCO_VERSION);
   return readDoc<SocSkillsDoc | null>(country, id, options.now ?? Date.now());
+};
+
+export type SocLinksResult = {
+  soc: string;
+  country: ConsumerCountry;
+  title: string;
+  /** Official national median pay and its year, or null when none is published. */
+  nationalPay: number | null;
+  payYear: number | null;
+  skillLevel: number;
+  isUmbrella: boolean;
+  /** The job's closest jobs, closest first; empty before the 6a import or when none is close. */
+  links: SocJobLink[];
+};
+
+/**
+ * A job's links to the jobs its skills could lead to (openspec job-links), from its skills doc
+ * through the same cache, so Other roles for you (6a+) and the path tree (6b) share one read. Null
+ * where `getSocSkills` is null; a doc imported before 6a reads as no links and no pay.
+ */
+export const getSocLinks = async (
+  soc: string,
+  options: SkillsOptions = {}
+): Promise<SocLinksResult | null> => {
+  const doc = await getSocSkills(soc, options);
+  if (!doc) {
+    return null;
+  }
+  return {
+    soc: doc.soc,
+    country: doc.country,
+    title: doc.title,
+    nationalPay: doc.nationalPay ?? null,
+    payYear: doc.payYear ?? null,
+    skillLevel: doc.skillLevel,
+    isUmbrella: doc.isUmbrella === true,
+    links: Array.isArray(doc.links) ? doc.links : []
+  };
 };
 
 /** A country's summary doc (the general rating's median), or null before its first import. */

@@ -36,6 +36,12 @@ export const MIN_TRANSFER = 0.1;
 export const MAX_TRANSFER = 0.5;
 /** The most neighbour skills a job keeps, and the CV score sends (openspec cv-score). */
 export const JOB_SKILLS_NEIGHBOUR_MAX = 40;
+/** A job links to another sharing at least this much (openspec job-links, Josh 28 Dec 2026). */
+export const LINK_MIN_OVERLAP = 0.1;
+/** Each job keeps at most this many closest jobs. */
+export const JOB_LINKS_MAX = 10;
+const LINK_OVERLAP_DECIMALS = 1e6;
+const PAY_CHANGE_DECIMALS = 1e4;
 /** Only when a country has no summary doc (an unseeded emulator): a typical job's core count. */
 export const DEFAULT_MEDIAN_CORE_SKILLS = 10;
 
@@ -75,6 +81,24 @@ export type SocSkillJoinMethod =
 /** A skill of a closely related job (overlap `CLOSE_OVERLAP` or more) the job doesn't list. */
 export type SocNeighbourSkill = { skillId: string; label: string; weight: number };
 
+/**
+ * One job a job's skills could lead to, closest first (openspec job-links). Pay is the official
+ * national median (ASHE, BLS), never adverts; `payChange`/`payChangePct` are null when either job
+ * has no figure. `skillLevel` is the target's (UK 1 to 4; 0 on every US job).
+ */
+export type SocJobLink = {
+  soc: string;
+  title: string;
+  overlap: number;
+  nationalPay: number | null;
+  payChange: number | null;
+  payChangePct: number | null;
+  skillLevel: number;
+};
+
+/** A job's official national median and the data year it's from. */
+export type NationalPayInfo = { nationalPay: number; payYear: number };
+
 export type SocSkillsDoc = {
   country: ConsumerCountry;
   escoVersion: string;
@@ -90,6 +114,13 @@ export type SocSkillsDoc = {
   skills: SocSkillEntry[];
   /** Worked out at import (`neighbourSkillsFor`); missing on a doc imported before 10c. */
   neighbourSkills?: SocNeighbourSkill[];
+  /** Official national median pay and its year, at import; null when none is published. */
+  nationalPay?: number | null;
+  payYear?: number | null;
+  /** A US umbrella group (`isUsUmbrellaSoc`): never a link target. */
+  isUmbrella?: boolean;
+  /** Worked out at import (`socConnectionsFor`); missing on a doc imported before 6a. */
+  links?: SocJobLink[];
   /** The crosswalk match types used, on `crosswalk-close`/`crosswalk-broad` US docs. */
   matchTiers?: CrosswalkMatchTier[];
   importedAt: string;
@@ -216,27 +247,86 @@ export const medianCoreSkillCountOf = (units: readonly { skills: SocSkillEntry[]
     : Math.round((counts[middle - 1]! + counts[middle]!) / 2);
 };
 
-type NeighbourUnit = { soc: string; skills: readonly SocSkillEntry[] };
+type ConnectionUnit = {
+  soc: string;
+  title?: string;
+  skillLevel?: number;
+  skills: readonly SocSkillEntry[];
+};
+
+export type SocConnectionsOptions = {
+  /** Official national median pay by code, for the pay on each link. */
+  nationalPay?: ReadonlyMap<string, number>;
+  /** True when `from` must not link to `to` (US umbrella groups, `usLinkExcluded`). */
+  excludeLink?: (from: string, to: string) => boolean;
+};
+
+export type SocConnections = {
+  neighbours: Map<string, SocNeighbourSkill[]>;
+  links: Map<string, SocJobLink[]>;
+};
+
+const roundTo = (value: number, scale: number): number => Math.round(value * scale) / scale;
+
+const linkOf = (
+  from: ConnectionUnit,
+  to: ConnectionUnit,
+  score: number,
+  nationalPay: ReadonlyMap<string, number> | undefined
+): SocJobLink => {
+  // a figure of 0 or less is no figure, as `nationalPayFromDocs` treats it
+  const payOf = (soc: string): number | null => {
+    const pay = nationalPay?.get(soc);
+    return pay !== undefined && pay > 0 ? pay : null;
+  };
+  const fromPay = payOf(from.soc);
+  const toPay = payOf(to.soc);
+  const both = fromPay !== null && toPay !== null;
+  return {
+    soc: to.soc,
+    title: to.title ?? '',
+    overlap: roundTo(score, LINK_OVERLAP_DECIMALS),
+    nationalPay: toPay,
+    payChange: both ? toPay - fromPay : null,
+    payChangePct: both ? roundTo((toPay - fromPay) / fromPay, PAY_CHANGE_DECIMALS) : null,
+    skillLevel: to.skillLevel ?? 0
+  };
+};
 
 /**
- * Each job's neighbour skills, for one country's jobs: the skills of other jobs whose overlap
- * with it is `CLOSE_OVERLAP` or more that it doesn't list itself, each at its highest weight, by
- * weight then id, at most `JOB_SKILLS_NEIGHBOUR_MAX`. Worked out at import so a CV score reads
- * one doc instead of every job (CODE_STANDARDS §7).
+ * Each job's neighbour skills and its links, for one country's jobs, from one pass over every
+ * pair (each overlap worked out once). Neighbour skills: the skills of jobs with overlap
+ * `CLOSE_OVERLAP` or more that the job doesn't list, each at its highest weight, by weight then
+ * id, at most `JOB_SKILLS_NEIGHBOUR_MAX`. Links (openspec job-links): its closest jobs with
+ * overlap `LINK_MIN_OVERLAP` or more, by overlap then code, at most `JOB_LINKS_MAX`, one-way (a
+ * job in another's list needn't list it back), leaving out what `excludeLink` refuses. Worked out
+ * at import so a request reads one doc instead of every job (CODE_STANDARDS §7).
  */
-export const neighbourSkillsFor = (
-  units: readonly NeighbourUnit[]
-): Map<string, SocNeighbourSkill[]> => {
+export const socConnectionsFor = (
+  units: readonly ConnectionUnit[],
+  options: SocConnectionsOptions = {}
+): SocConnections => {
   const weights = units.map((unit) => skillWeightMap(unit.skills));
-  const result = new Map<string, SocNeighbourSkill[]>();
+  const near: { index: number; score: number }[][] = units.map(() => []);
+  for (let i = 0; i < units.length; i++) {
+    for (let j = i + 1; j < units.length; j++) {
+      const score = overlap(weights[i]!, weights[j]!);
+      if (score >= LINK_MIN_OVERLAP) {
+        near[i]!.push({ index: j, score });
+        near[j]!.push({ index: i, score });
+      }
+    }
+  }
+  const neighbours = new Map<string, SocNeighbourSkill[]>();
+  const links = new Map<string, SocJobLink[]>();
   units.forEach((unit, index) => {
     const own = weights[index]!;
     const best = new Map<string, SocNeighbourSkill>();
-    units.forEach((other, otherIndex) => {
-      if (otherIndex === index || overlap(own, weights[otherIndex]!) < CLOSE_OVERLAP) {
-        return;
+    for (const { index: otherIndex, score } of near[index]!) {
+      if (score < CLOSE_OVERLAP) {
+        continue;
       }
-      for (const skill of other.skills) {
+      for (const skill of units[otherIndex]!.skills) {
         if (own.has(skill.skillId) || skill.weight <= (best.get(skill.skillId)?.weight ?? -1)) {
           continue;
         }
@@ -246,13 +336,67 @@ export const neighbourSkillsFor = (
           weight: skill.weight
         });
       }
-    });
-    result.set(
+    }
+    neighbours.set(
       unit.soc,
       [...best.values()]
         .sort((a, b) => b.weight - a.weight || a.skillId.localeCompare(b.skillId))
         .slice(0, JOB_SKILLS_NEIGHBOUR_MAX)
     );
+    links.set(
+      unit.soc,
+      near[index]!.filter(({ index: to }) => !options.excludeLink?.(unit.soc, units[to]!.soc))
+        .sort((a, b) => b.score - a.score || units[a.index]!.soc.localeCompare(units[b.index]!.soc))
+        .slice(0, JOB_LINKS_MAX)
+        .map(({ index: to, score }) => linkOf(unit, units[to]!, score, options.nationalPay))
+    );
   });
-  return result;
+  return { neighbours, links };
 };
+
+/** A broad occupation's code: one 0 at the end (`15-1250`), not two or more (`15-1200`). */
+const BROAD_OCCUPATION = /^\d\d-\d\d[1-9]0$/;
+
+/** The code a US group's sub-jobs start with: `15-1250` → `15-125`, `15-0000` → `15-`. */
+const usGroupPrefix = (soc: string): string => soc.slice(0, 3) + soc.slice(3).replace(/0+$/, '');
+
+/**
+ * A US SOC 2018 umbrella group: `00-0000`, or a code ending in 0 that other codes in `allSocs`
+ * sit under (`15-1250` over `15-1252`). A code ending in 0 with nothing under it is a job
+ * (BLS's consolidated codes such as `13-1020`).
+ */
+export const isUsUmbrellaSoc = (soc: string, allSocs: ReadonlySet<string>): boolean => {
+  if (soc === '00-0000') {
+    return true;
+  }
+  if (!soc.endsWith('0')) {
+    return false;
+  }
+  const prefix = usGroupPrefix(soc);
+  for (const other of allSocs) {
+    if (other !== soc && other.startsWith(prefix)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * The US link rule over one set of codes: an umbrella group is never a target, and a broad
+ * occupation (an umbrella one level up, `XX-XXX0`) doesn't link to its own sub-jobs, which are
+ * the same job under a narrower name. Wider groups keep theirs: there they're the real spread of
+ * jobs (openspec job-links, design §2).
+ */
+export const usLinkExcluded = (
+  allSocs: ReadonlySet<string>
+): ((from: string, to: string) => boolean) => {
+  const umbrellas = new Set([...allSocs].filter((soc) => isUsUmbrellaSoc(soc, allSocs)));
+  return (from, to) =>
+    umbrellas.has(to) ||
+    (umbrellas.has(from) && BROAD_OCCUPATION.test(from) && to.startsWith(usGroupPrefix(from)));
+};
+
+/** Each job's neighbour skills alone (`socConnectionsFor`), for callers that need no links. */
+export const neighbourSkillsFor = (
+  units: readonly { soc: string; skills: readonly SocSkillEntry[] }[]
+): Map<string, SocNeighbourSkill[]> => socConnectionsFor(units).neighbours;

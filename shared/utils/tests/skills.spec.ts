@@ -5,6 +5,8 @@ import {
   escoSkillDocId,
   essentialCountOf,
   extractEscoSkillId,
+  isUsUmbrellaSoc,
+  JOB_LINKS_MAX,
   JOB_SKILLS_NEIGHBOUR_MAX,
   medianCoreSkillCountOf,
   neighbourSkillsFor,
@@ -12,11 +14,13 @@ import {
   skillImportanceOf,
   skillWeightMap,
   SOC_SKILLS_COLLECTIONS,
+  socConnectionsFor,
   socSkillsCollectionFor,
   socSkillsDocId,
   socSkillsSummaryDocId,
   transferFactor,
-  transferFactorBetween
+  transferFactorBetween,
+  usLinkExcluded
 } from '../skills';
 import type { SocSkillEntry } from '../skills';
 
@@ -216,5 +220,193 @@ describe('neighbourSkillsFor', () => {
         { soc: 'b', skills: other }
       ]).get('a')
     ).toEqual([]);
+  });
+});
+
+// a job whose skills all weigh 1, so overlap is shared skills over all skills
+const job = (
+  soc: string,
+  skills: string[],
+  extra: { title?: string; skillLevel?: number } = {}
+): { soc: string; title: string; skillLevel: number; skills: SocSkillEntry[] } => ({
+  soc,
+  title: extra.title ?? `Job ${soc}`,
+  skillLevel: extra.skillLevel ?? 0,
+  skills: skills.map((id) => entry(id, 1))
+});
+const ids = (prefix: string, count: number): string[] =>
+  Array.from({ length: count }, (_, index) => `${prefix}${String(index)}`);
+
+describe('socConnectionsFor', () => {
+  const own = ids('s', 10);
+
+  it('keeps the 10 closest jobs at overlap 0.1 or more, closest first, ties by code', () => {
+    const targets = [10, 9, 8, 7, 6, 5, 5, 4, 3, 2, 1].map((shared, index) =>
+      job(`T${String(index).padStart(2, '0')}`, own.slice(0, shared))
+    );
+    // 1 shared of 13 in all: 0.077, under the floor
+    const weak = job('W', ['s0', 'x1', 'x2', 'x3']);
+    const links = socConnectionsFor([job('A', own), ...targets, weak]).links.get('A')!;
+
+    expect(links).toHaveLength(JOB_LINKS_MAX);
+    expect(links.map((link) => link.overlap)).toEqual([
+      1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.5, 0.4, 0.3, 0.2
+    ]);
+    expect(links[5]!.soc).toBe('T05');
+    expect(links[6]!.soc).toBe('T06');
+    expect(links.some((link) => link.soc === 'W' || link.soc === 'T10')).toBe(false);
+  });
+
+  it('is one-way: a job can list another that lists closer jobs instead', () => {
+    const hub = ids('h', 10);
+    const close = hub.map((left) =>
+      job(
+        `N${left}`,
+        hub.filter((id) => id !== left)
+      )
+    );
+    const linksOf = socConnectionsFor([
+      job('H', hub),
+      ...close,
+      job('L', ['h0', 'h1', 'z1', 'z2', 'z3'])
+    ]).links;
+
+    expect(linksOf.get('L')!.map((link) => link.soc)).toContain('H');
+    expect(linksOf.get('H')!.map((link) => link.soc)).not.toContain('L');
+  });
+
+  it("carries the target's title, skill level and pay, and the pay change", () => {
+    const { links } = socConnectionsFor(
+      [
+        job('A', own),
+        job('B', own.slice(0, 5), { title: 'Bee', skillLevel: 3 }),
+        job('C', own.slice(0, 4))
+      ],
+      {
+        nationalPay: new Map([
+          ['A', 30000],
+          ['B', 36000]
+        ])
+      }
+    );
+    const [b, c] = links.get('A')!;
+
+    expect(b).toEqual({
+      soc: 'B',
+      title: 'Bee',
+      overlap: 0.5,
+      nationalPay: 36000,
+      payChange: 6000,
+      payChangePct: 0.2,
+      skillLevel: 3
+    });
+    expect(c).toMatchObject({ soc: 'C', nationalPay: null, payChange: null, payChangePct: null });
+    // the source has no figure: the target's pay stays, the change doesn't
+    expect(links.get('C')!.find((link) => link.soc === 'B')).toMatchObject({
+      nationalPay: 36000,
+      payChange: null
+    });
+  });
+
+  it('treats a pay figure of 0 as no figure', () => {
+    const { links } = socConnectionsFor([job('A', own), job('B', own.slice(0, 5))], {
+      nationalPay: new Map([
+        ['A', 30000],
+        ['B', 0]
+      ])
+    });
+
+    expect(links.get('A')![0]).toMatchObject({ nationalPay: null, payChange: null });
+  });
+
+  it('leaves a job with no skills, or none close enough, with no links', () => {
+    const { links } = socConnectionsFor([
+      job('A', own),
+      job('E', []),
+      { soc: 'F', skills: [entry('f0', 1)] }
+    ]);
+
+    expect(links.get('E')).toEqual([]);
+    expect(links.get('F')).toEqual([]);
+  });
+
+  it('defaults a unit with no title or level to an empty title and level 0', () => {
+    const { links } = socConnectionsFor([
+      job('A', own),
+      { soc: 'B', skills: own.map((id) => entry(id, 1)) }
+    ]);
+
+    expect(links.get('A')![0]).toMatchObject({ soc: 'B', title: '', skillLevel: 0 });
+  });
+
+  it('leaves out the links excludeLink refuses, and only those', () => {
+    const { links } = socConnectionsFor(
+      [job('A', own), job('B', own.slice(0, 5)), job('X', own.slice(0, 6))],
+      {
+        excludeLink: (_from, to) => to === 'X'
+      }
+    );
+
+    expect(links.get('A')!.map((link) => link.soc)).toEqual(['B']);
+    expect(links.get('X')!.map((link) => link.soc)).toEqual(['B', 'A']);
+  });
+
+  it('works out the same neighbour skills as neighbourSkillsFor', () => {
+    const units = [job('A', own), job('B', [...own.slice(0, 6), 'b1']), job('C', ['c1'])];
+
+    expect(socConnectionsFor(units).neighbours).toEqual(neighbourSkillsFor(units));
+    expect(
+      neighbourSkillsFor(units)
+        .get('A')!
+        .map((skill) => skill.skillId)
+    ).toEqual(['b1']);
+  });
+});
+
+describe('isUsUmbrellaSoc', () => {
+  const socs = new Set([
+    '00-0000',
+    '15-0000',
+    '15-1200',
+    '15-1250',
+    '15-1252',
+    '13-1020',
+    '29-1140'
+  ]);
+
+  it.each([
+    ['00-0000', true],
+    ['15-0000', true],
+    ['15-1200', true],
+    ['15-1250', true],
+    ['15-1252', false],
+    // a code ending in 0 with nothing under it is a job (BLS consolidated codes)
+    ['13-1020', false],
+    ['29-1140', false]
+  ])('%s is an umbrella: %s', (soc, expected) => {
+    expect(isUsUmbrellaSoc(soc, socs)).toBe(expected);
+  });
+});
+
+describe('usLinkExcluded', () => {
+  const excluded = usLinkExcluded(
+    new Set(['15-0000', '15-1200', '15-1250', '15-1252', '15-1211', '13-1020'])
+  );
+
+  it('never links to an umbrella group', () => {
+    expect(excluded('15-1252', '15-1250')).toBe(true);
+    expect(excluded('15-1211', '15-0000')).toBe(true);
+  });
+
+  it('keeps a broad occupation off its own sub-jobs but not off other jobs', () => {
+    expect(excluded('15-1250', '15-1252')).toBe(true);
+    expect(excluded('15-1250', '15-1211')).toBe(false);
+  });
+
+  it('lets wider groups and ordinary jobs link to jobs within them', () => {
+    expect(excluded('15-1200', '15-1252')).toBe(false);
+    expect(excluded('15-0000', '15-1211')).toBe(false);
+    expect(excluded('15-1252', '15-1211')).toBe(false);
+    expect(excluded('15-1252', '13-1020')).toBe(false);
   });
 });
