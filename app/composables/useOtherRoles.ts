@@ -25,6 +25,8 @@ export const useOtherRoles = (): OtherRolesApi => {
   const user = useCurrentUser();
   const { t } = useI18n();
   const state = useState<OtherRolesState>('consumer-other-roles', () => null);
+  // counts clears, so an answer asked for before one is never stored over it
+  const clears = useState<number>('consumer-other-roles-clears', () => 0);
   const loading = ref(false);
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
@@ -41,6 +43,7 @@ export const useOtherRoles = (): OtherRolesApi => {
         throw Object.assign(new Error('signed out'), { statusCode: 401 });
       }
       const uid = user.value.uid;
+      const asked = clears.value;
       const idToken = await freshIdToken(user.value);
       // no query: the server reads everything from the account
       const url: string = '/api/account/other-roles';
@@ -49,6 +52,10 @@ export const useOtherRoles = (): OtherRolesApi => {
         headers: { Authorization: `Bearer ${idToken}` }
       });
       const data = result as OtherRolesResponse;
+      if (clears.value !== asked) {
+        // cleared while on its way (a new CV score, say): this answer is already old, ask again
+        return await loadOtherRoles(true);
+      }
       state.value = { uid, data };
       return data;
     } finally {
@@ -57,6 +64,7 @@ export const useOtherRoles = (): OtherRolesApi => {
   };
 
   const clearOtherRoles = (): void => {
+    clears.value += 1;
     state.value = null;
   };
 

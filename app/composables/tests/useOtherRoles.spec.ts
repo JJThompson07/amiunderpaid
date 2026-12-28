@@ -102,6 +102,23 @@ describe('useOtherRoles', () => {
     expect(pay.loaded.value).toBe(false);
   });
 
+  it('asks again rather than keep an answer that was cleared on its way', async () => {
+    let arrive: (value: unknown) => void = () => undefined;
+    fetchMock
+      .mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+      .mockResolvedValueOnce(OTHER);
+    const roles = useOtherRoles();
+    const loading = roles.loadOtherRoles(true);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    // a new CV score lands while the first answer is on its way
+    roles.clearOtherRoles();
+    arrive(READY);
+    await expect(loading).resolves.toEqual(OTHER);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(roles.otherRoles.value).toEqual(OTHER);
+    expect(roles.loading.value).toBe(false);
+  });
+
   it('refuses when signed out and resets loading after a failure', async () => {
     user.value = null;
     authInstance = null;
