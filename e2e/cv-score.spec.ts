@@ -176,6 +176,43 @@ test.describe('the skills checklist', () => {
     expect(mocks.versions[0]?.profile.skills).toContain('IFRS reporting');
   });
 
+  // a US account (openspec us-cv-skills): a US job group with a skills list gets the checklist
+  // and a job-specific rating, as a UK one does
+  test('a US account gets the checklist and a job-specific rating', async ({ page }) => {
+    const usProfile: MockVersion['profile'] = {
+      ...PROFILE,
+      roles: PROFILE.roles.map((item) => ({
+        ...item,
+        socCode: '15-1252',
+        matchedRole: 'Software Developers'
+      }))
+    };
+    const mocks = await mockAll(page, {
+      profile: {
+        country: 'usa',
+        payCurrency: 'USD',
+        jobTitle: 'Software developer',
+        socCode: '15-1252',
+        matchedRole: 'Software Developers',
+        location: 'California',
+        locationGss: 'US-CA'
+      },
+      versions: [savedVersion(1, usProfile, scoredFields({ checklistCompleted: false }))]
+    });
+    await signInTo(page, '/account/score', 'http://ami-us.localhost:3000');
+    const checklist = page.getByTestId('cv-score-checklist');
+    await expect(checklist).toBeVisible();
+    await expect(checklist.getByRole('link', { name: 'About this data' })).toHaveAttribute(
+      'href',
+      '/data-sources#esco'
+    );
+    await checklist.getByText('IFRS reporting').click();
+    await page.getByTestId('cv-score-checklist-add').click();
+    await expect(page.getByTestId('cv-score-results')).toBeVisible();
+    expect(scoreCalls(mocks)).toEqual(['PATCH /api/account/cv/versions/1/score']);
+    await expect(page.getByTestId('cv-score-general-rating')).toHaveCount(0);
+  });
+
   test('"None of these" goes straight to the score, losing nothing', async ({ page }) => {
     const mocks = await mockAll(page, {
       versions: [scored(1, scoredFields({ checklistCompleted: false }))]

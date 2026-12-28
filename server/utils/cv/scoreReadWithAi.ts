@@ -49,7 +49,7 @@ export type CvScoringReadInput = {
 export type CvScoringClient = Pick<Anthropic, 'messages'>;
 
 export const buildCvScoringPrompt =
-  (): string => `You read a UK career profile for a careers site's CV score. Our own rules do all the scoring; your job is only to read accurately and answer in the given JSON format.
+  (): string => `You read a career profile for a careers site's CV score. Our own rules do all the scoring; your job is only to read accurately and answer in the given JSON format.
 
 The profile
 - "[Candidate]" stands for the person's name. "Employer 1", "Employer 2" and so on stand for employer names.

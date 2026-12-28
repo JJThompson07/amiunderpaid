@@ -750,6 +750,22 @@ Decided (Josh, 25 Dec 2026): every part of the account works for UK and US users
 - **Money is shown in the home currency** (Phase 10). A US resident paid in pounds sees their figures in dollars, converted as in 10a.
 - **Out of scope:** the public API's take-home (`/v1/benchmark`) stays UK only; US job advert comparisons (10d); the CV score (10c); credits in dollars (10e).
 
+### 10c decisions (Josh, 27 Dec 2026)
+
+10c gives US job groups their own skills list, so a US user's CV score, skills checklist and career-profile skill suggestions work the way a UK user's do. Until now a US job group (`usa_job_groups`, 2018 SOC) has no skills, so its CV score uses the general rating. Behind both switches, like the rest of Phase 10.
+
+- **US jobs use the same EU (ESCO v1.2.1) skills as UK jobs, reached through the ESCO–O\*NET link.** O\*NET's own skills list was considered (Josh asked about using it as the base with ESCO for the gaps): it names and rates skills differently, so mixing the two would count the same skill twice under two names, and the saved skill matches, the checklist, the CV score's maths and the later career map would all need a second version. With one list, a cross-border user's skills mean the same thing in both countries, and the overlap between a UK role and a US role (the experience band's transfer factor) works without anything new. O\*NET's named software list (e.g. Salesforce, AWS) could come later as an extra tip, outside the score.
+- **The link: the ESCO–O\*NET crosswalk (version 1, Sep 2022, O\*NET-SOC 2019 to ESCO v1.1.0)**, built by the ESCO team with the US Department of Labor: an AI model suggested matches and people checked each one, and the Department of Labor validated the result. Two copies exist (both downloaded 27 Dec 2026 to `~/amiunderpaid-data/onet/`):
+  - **ESCO's copy** (`ONET_(Occupations)_0_updated.csv`, 4,253 links): only the checked links, each typed exact, close, narrow, broad or exact-ISCO. **10c uses this one.**
+  - **O\*NET's copy** (`ESCO_to_ONET-SOC.xlsx`, 8,627 links): has every link in ESCO's copy plus 3,576 untyped ones (most likely the later, unchecked "related" matches the ESCO team says are lower quality) and 913 links to ISCO groups. It has no match types.
+  - The O\*NET-SOC 2019 codes are joined to the 2018 SOC codes used by `usa_job_groups` through O\*NET's own crosswalk (`2019_to_SOC_Crosswalk.xlsx`).
+  - 3 of the links point at ESCO occupations that aren't in v1.2.1 and are skipped.
+- **Closest matches first.** A US job's skills come from its exact, close and narrow matches. When it has none, its broad matches are used instead. Measured 27 Dec 2026: 711 of the 810 O\*NET-linked job codes get a list from exact, close or narrow matches, and the broad matches fill the other 99. Of the 802 detailed US job groups a user can pick, 763 have a link.
+- **No link: borrow from related jobs.** The 39 detailed groups without a link (mostly the "all other" groups such as "Social scientists, all other", and a few the US splits differently), and the wider groups people can also match (e.g. "Software developers and testers"), use the skills shared across the jobs in the same wider US group. If even that gives fewer than 5 core skills, they fall back to today's general rating. This mirrors the UK's fallback to the wider international (ISCO) group.
+- **Same rules as the UK.** Each skill is essential or desirable by how many of the job's linked EU occupations list it as essential (the `essentialShare` rule from 2c), and the CV score counts it the same way. Every linked occupation counts equally.
+- **Licence (checked 27 Dec 2026).** ESCO's copy falls under the ESCO reuse terms already used for 2c (the Commission's 2011 reuse decision: any purpose, at no cost, with credit and a note of changes), and every link in it is also in O\*NET's copy, which is CC BY 4.0. The data sources page credits ESCO and O\*NET (USDOL/ETA, with O\*NET's "edits or additions" wording) and says we mapped the link onto US job groups.
+- **Out of scope:** O\*NET's own skills and software lists; O\*NET Job Zones (the ladder's preparation level, Phase 8); Jooble job adverts (10d); credits in dollars (10e).
+
 ## My Next Move: shared rules
 
 All three tools run the same way: numbers are calculated, advice is picked by rules from a hand-written library, and AI only polishes the wording. Each produces an on-screen report, a PDF and a shareable version.

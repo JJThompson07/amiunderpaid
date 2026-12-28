@@ -80,4 +80,28 @@ describe('data sources', () => {
     expect(card.get('a').attributes('href')).toBe('https://data.ecb.europa.eu/');
     usEnabled = false;
   });
+
+  it('credits O*NET and ESCO for the US skills only while US accounts are on (openspec us-cv-skills)', () => {
+    enabled = true;
+    usEnabled = false;
+    expect(render().find('#onet-crosswalk').exists()).toBe(false);
+    expect(render().find('[data-testid="data-sources-onet"]').exists()).toBe(false);
+    enabled = false;
+    usEnabled = true;
+    expect(render().find('#onet-crosswalk').exists()).toBe(false);
+    enabled = true;
+    const page = render();
+    const card = page.get('#onet-crosswalk');
+    expect(card.text()).toContain('data-sources.sources.onet-crosswalk.attribution');
+    expect(card.get('[data-testid="data-source-onet-crosswalk-modified"]').text()).toBe(
+      'data-sources.sources.onet-crosswalk.modified'
+    );
+    expect(card.get('a').attributes('href')).toBe('https://www.onetcenter.org/crosswalks.html');
+    const licence = page.get('[data-testid="data-sources-onet"]');
+    expect(licence.text()).toContain('data-sources.licence.onet');
+    expect(licence.get('a').attributes('href')).toBe(
+      'https://creativecommons.org/licenses/by/4.0/'
+    );
+    usEnabled = false;
+  });
 });

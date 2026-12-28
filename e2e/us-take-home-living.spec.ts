@@ -453,3 +453,29 @@ test('the data sources page credits the Census Bureau, BLS CPI and the US tax ra
     await expect(page.locator(`#${anchor}`)).toBeVisible();
   }
 });
+
+test('the data sources page credits O*NET and ESCO for the US job skills (openspec us-cv-skills)', async ({
+  page
+}) => {
+  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await page.goto(`${US}/data-sources#onet-crosswalk`);
+  await page.getByRole('button', { name: 'Decline' }).click();
+  const card = page.locator('#onet-crosswalk');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('(USDOL/ETA)');
+  await expect(card).toContainText('Used under the CC BY 4.0 license.');
+  await expect(card).toContainText('O*NET® is a trademark of USDOL/ETA.');
+  await expect(card).toContainText(
+    'This service uses the ESCO classification of the European Commission.'
+  );
+  await expect(page.getByTestId('data-source-onet-crosswalk-modified')).toContainText(
+    'USDOL/ETA has not approved, endorsed, or tested these modifications.'
+  );
+  await expect(page.getByTestId('data-source-onet-crosswalk-modified')).toContainText(
+    'support@amiunderpaid.com'
+  );
+  await expect(page.getByTestId('data-sources-onet').getByRole('link')).toHaveAttribute(
+    'href',
+    'https://creativecommons.org/licenses/by/4.0/'
+  );
+});

@@ -99,13 +99,22 @@
       "cadence": "[JOSH_WORDING: every working day, at about 16:00 CET]",
       "attribution": "Source: ECB statistics.",
       "modified": "[JOSH_WORDING: The US dollar/pound rate is calculated by Am I Underpaid from the ECB's euro reference rates. The rates are for information only: the ECB advises against using them for transactions.]"
+    },
+    "onet-crosswalk": {
+      "heading": "[JOSH_WORDING: ESCO–O*NET® crosswalk]",
+      "body": "[JOSH_WORDING: Links between O*NET® occupations and ESCO occupations. We use them for the skills each US role needs: a US job group takes the ESCO skills of the occupations it links to.]",
+      "cadence": "[JOSH_WORDING: when a new crosswalk is published]",
+      "attribution": "This page includes information from the O*NET-SOC 2019 to 2018 SOC Crosswalk by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the CC BY 4.0 license. O*NET® is a trademark of USDOL/ETA. This service uses the ESCO classification of the European Commission.",
+      "modified": "Am I Underpaid has modified all or some of this information. USDOL/ETA has not approved, endorsed, or tested these modifications. [JOSH_WORDING: We used the ESCO–O*NET Crosswalk v1 and the O*NET-SOC 2019 to 2018 SOC Crosswalk to map ESCO v1.2.1 occupations onto US SOC 2018 job groups, and gave a group with no link the skills most of its related jobs share. To ask for the list of changes, email support{'@'}amiunderpaid.com.]"
     }
   },
   "licence": {
     "heading": "Licences",
     "body": "UK government data on this site is reused under the Open Government Licence v3.0. US government data is in the public domain. Live listings are shown under each provider's terms.",
     "ogl": "Open Government Licence v3.0",
-    "esco": "[JOSH_WORDING: The ESCO classification is published by the European Commission, and we reuse it under the Commission's terms, saying where we've changed it.]"
+    "esco": "[JOSH_WORDING: The ESCO classification is published by the European Commission, and we reuse it under the Commission's terms, saying where we've changed it.]",
+    "onet": "[JOSH_WORDING: Information from the O*NET® database and its crosswalks is reused under the Creative Commons Attribution 4.0 International licence, saying where we've changed it.]",
+    "cc-by": "CC BY 4.0"
   },
   "crowd": {
     "heading": "Crowdsourced Data",

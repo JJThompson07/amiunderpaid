@@ -12,7 +12,8 @@ import {
 import { emptyCvScoreAnswers } from '../../../../shared/utils/cvScore';
 import type { CvScoringReadData } from '../../../../shared/utils/cvScoreRead';
 import type { ExperienceBandResult } from '../../../../shared/utils/experienceBand';
-import type { UkSocScoringContext } from '../../skills';
+import { JOB_SKILLS_NEIGHBOUR_MAX } from '../../../../shared/utils/skills';
+import type { SocScoringContext } from '../../skills';
 import type { ScoreProfileArgs, ScoringDeps, ScoringState } from '../scoreVersion';
 
 vi.stubGlobal(
@@ -20,8 +21,8 @@ vi.stubGlobal(
   (input: { statusCode: number; statusMessage: string; data?: unknown }) =>
     Object.assign(new Error(input.statusMessage), input)
 );
-const getUkSocScoringContext = vi.fn();
-vi.mock('../../skills', () => ({ getUkSocScoringContext }));
+const getSocScoringContext = vi.fn();
+vi.mock('../../skills', () => ({ getSocScoringContext }));
 const scoreReadWithAi = vi.fn();
 vi.mock('../scoreReadWithAi', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -35,14 +36,8 @@ vi.mock('../scoreCache', async (importOriginal) => ({
   writeSkillMatches
 }));
 
-const {
-  applyScoreAnswer,
-  JOB_SKILLS_DESIRABLE_MAX,
-  JOB_SKILLS_NEIGHBOUR_MAX,
-  recountScore,
-  scoreProfile,
-  scoringJobTitle
-} = await import('../scoreVersion');
+const { applyScoreAnswer, JOB_SKILLS_DESIRABLE_MAX, recountScore, scoreProfile, scoringJobTitle } =
+  await import('../scoreVersion');
 
 const NOW = new Date(Date.UTC(2026, 11, 20, 9));
 // the longest skill label in ESCO v1.2.1 (87 characters)
@@ -90,7 +85,7 @@ const experience = (currentSoc: string | null = '2134'): ExperienceBandResult =>
   ]
 });
 
-const context = (overrides: Partial<UkSocScoringContext> = {}): UkSocScoringContext => ({
+const context = (overrides: Partial<SocScoringContext> = {}): SocScoringContext => ({
   hasUsableList: true,
   coreSkillCount: 5,
   medianCoreSkillCount: 10,
@@ -286,12 +281,22 @@ describe('scoreProfile', () => {
   });
 
   it('uses the real lookups by default', async () => {
-    getUkSocScoringContext.mockResolvedValue(context());
+    getSocScoringContext.mockResolvedValue(context());
     scoreReadWithAi.mockResolvedValue(read());
     readSkillMatches.mockResolvedValue(new Map());
     writeSkillMatches.mockResolvedValue(undefined);
     await scoreProfile(args());
-    expect(getUkSocScoringContext).toHaveBeenCalledWith('2134');
+    expect(getSocScoringContext).toHaveBeenCalledWith('2134', {});
+  });
+
+  it("asks for the account's country, so a US account with no job gets the US median", async () => {
+    getSocScoringContext.mockResolvedValue(context());
+    scoreReadWithAi.mockResolvedValue(read());
+    readSkillMatches.mockResolvedValue(new Map());
+    writeSkillMatches.mockResolvedValue(undefined);
+    const base = args();
+    await scoreProfile({ ...base, account: { ...base.account, country: 'usa' } });
+    expect(getSocScoringContext).toHaveBeenCalledWith('2134', { country: 'usa' });
     expect(scoreReadWithAi).toHaveBeenCalled();
   });
 });

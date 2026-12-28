@@ -3,31 +3,48 @@
  * 2020 unit groups by job title matched by meaning (local bge-small embeddings, cosine >= 0.85,
  * within the title's own ISCO-08 group, ISCO-08 join as the fallback), written to
  * `esco_skills` and `uk_soc_skills`. The model runs here only: the site reads the result.
+ * With `--usa` (openspec us-cv-skills) it gives the 1,111 US SOC 2018 job groups the same ESCO
+ * skills through the ESCO–O*NET crosswalk instead (`scripts/career-map/onet.ts`), written to
+ * `usa_soc_skills`. Both work out each job's neighbour skills and a summary doc with the median.
  *
  *   pnpm import:esco                         dry run: build, check and report; touches no Firestore
  *   pnpm import:esco:emulator --execute      write to the local emulators (starts them if needed;
  *                                            stop `pnpm dev` first, its emulators export on exit)
  *   pnpm import:esco:production              dry run with .env loaded
  *   pnpm import:esco:production --execute    write to production
+ *   pnpm import:esco:usa[:emulator|:production] [--execute]   the same for the US job groups
  *
  * Relative imports only: it runs under plain tsx (CODE_STANDARDS §8).
  */
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { ConsumerCountry } from '../shared/utils/consumerAccount';
 import {
   CORE_WEIGHT,
   ESCO_SKILLS_COLLECTION,
   ESCO_VERSION,
   escoSkillDocId,
+  essentialCountOf,
   extractEscoSkillId,
+  medianCoreSkillCountOf,
+  neighbourSkillsFor,
   skillImportanceOf,
-  UK_SOC_SKILLS_COLLECTION,
-  ukSocSkillsDocId
+  socSkillsCollectionFor,
+  socSkillsDocId,
+  socSkillsSummaryDocId
 } from '../shared/utils/skills';
-import type { EscoSkillDoc, SocSkillEntry, SocSkillsDoc } from '../shared/utils/skills';
+import type {
+  CrosswalkMatchTier,
+  EscoSkillDoc,
+  SocSkillEntry,
+  SocSkillJoinMethod,
+  SocSkillsDoc,
+  SocSkillsSummaryDoc
+} from '../shared/utils/skills';
 import { embedTexts } from './career-map/embed';
 import {
   buildIscoProfiles,
@@ -38,7 +55,19 @@ import {
   titleKey
 } from './career-map/map';
 import type { EscoOccupation, SocProfile, TitleMatcher, Vector } from './career-map/map';
-import { IGNORED_ESCO_LABELS, loadSkillsSources } from './career-map/sources';
+import {
+  buildCrosswalkSocProfiles,
+  buildUsGroupProfiles,
+  onetToSoc2018Map,
+  parseOnetCrosswalkCsv
+} from './career-map/onet';
+import type { CrosswalkCounts, UsSkillsProfile } from './career-map/onet';
+import {
+  IGNORED_ESCO_LABELS,
+  loadEscoBase,
+  loadOnetFiles,
+  loadSkillsSources
+} from './career-map/sources';
 import type { EscoSkillRecord, SkillsSources } from './career-map/sources';
 import { runInEmulators } from './dev-emulated';
 
@@ -58,14 +87,18 @@ const DECIMALS = 1e6;
 export const MAX_DOC_BYTES = 900 * 1024;
 const RESULTS_DIR = join(process.cwd(), 'scripts/career-map/results');
 const SAMPLE_UNITS = ['2134', '8214', '9252'];
+const US_SAMPLE_GROUPS = ['15-1252', '19-1099', '15-1250', '11-0000'];
+/** The US job groups a dry run or emulator import reads when it doesn't read production. */
+const US_JOB_GROUPS_SEED = join(process.cwd(), '.emulator-seed/usa_job_groups.ndjson');
+const USA_JOB_GROUPS_COLLECTION = 'usa_job_groups';
 
 type Target = 'emulator' | 'production';
-export type ImportFlags = { execute: boolean; target: Target | null };
+export type ImportFlags = { execute: boolean; target: Target | null; country: ConsumerCountry };
 
 const TARGET_NAMES: Record<Target, string> = { emulator: 'the emulator', production: 'production' };
 
 /** What a dry run says it would take to write: a target and `--execute`, or just `--execute`. */
-export const dryRunNote = (flags: ImportFlags): string =>
+export const dryRunNote = (flags: Pick<ImportFlags, 'execute' | 'target'>): string =>
   flags.target
     ? `Dry run: nothing written. Add --execute to write to ${TARGET_NAMES[flags.target]}.`
     : 'Dry run: nothing written. Add --emulator or --production with --execute to write.';
@@ -76,7 +109,7 @@ export const dryRunNote = (flags: ImportFlags): string =>
  */
 export const parseImportFlags = (rawArgv: string[]): ImportFlags => {
   const argv = rawArgv.filter((arg) => arg !== '--');
-  const known = new Set(['--execute', '--emulator', '--production']);
+  const known = new Set(['--execute', '--emulator', '--production', '--usa']);
   const unknown = argv.filter((arg) => !known.has(arg));
   if (unknown.length > 0) {
     throw new Error(`Unknown argument: ${unknown.join(' ')}`);
@@ -91,7 +124,7 @@ export const parseImportFlags = (rawArgv: string[]): ImportFlags => {
   if (execute && !target) {
     throw new Error('--execute needs a target: --emulator or --production.');
   }
-  return { execute, target };
+  return { execute, target, country: argv.includes('--usa') ? 'usa' : 'uk' };
 };
 
 /** Why an emulator write must not go ahead, or null for a `demo-` Firestore emulator. */
@@ -149,12 +182,116 @@ export const joinUnits = (
 
 const round = (value: number): number => Math.round(value * DECIMALS) / DECIMALS;
 
-const essentialCount = (doc: SocSkillsDoc): number =>
-  doc.skills.filter((skill) => skill.importance === 'essential').length;
+const essentialCount = (doc: SocSkillsDoc): number => essentialCountOf(doc.skills);
 
-export type ImportPayload = {
-  escoSkills: { id: string; data: EscoSkillDoc }[];
-  socSkills: { id: string; data: SocSkillsDoc }[];
+type DocOf<T> = { id: string; data: T };
+
+export type ScoringView = { socSkills: DocOf<SocSkillsDoc>[]; summary: DocOf<SocSkillsSummaryDoc> };
+
+export type ImportPayload = ScoringView & { escoSkills: DocOf<EscoSkillDoc>[] };
+
+type SkillsProfile = {
+  skills: Map<string, number>;
+  essential: Map<string, number>;
+  matchedShare: number;
+  occupations: string[];
+};
+
+/**
+ * One job's doc, for either country: rounded weights and shares, checked against the invariants,
+ * highest weight first. Throws, before anything is written, if one breaks an invariant.
+ */
+export const socSkillsDocOf = (
+  job: {
+    country: ConsumerCountry;
+    soc: string;
+    title: string;
+    major: number;
+    skillLevel: number;
+    method: SocSkillJoinMethod;
+    matchTiers?: CrosswalkMatchTier[];
+  },
+  profile: SkillsProfile,
+  skillsByUri: ReadonlyMap<string, EscoSkillRecord>,
+  importedAt: string
+): DocOf<SocSkillsDoc> => {
+  const skills: SocSkillEntry[] = [...profile.skills].map(([uri, rawWeight]) => {
+    const skill = skillsByUri.get(uri);
+    if (!skill) {
+      throw new Error(`SOC ${job.soc} lists a skill ESCO's skills file doesn't have: ${uri}`);
+    }
+    const weight = round(rawWeight);
+    const essentialShare = round(profile.essential.get(uri) ?? 0);
+    if (!(weight > 0 && weight <= 1)) {
+      throw new Error(`SOC ${job.soc}: weight ${String(weight)} for ${uri} is outside (0, 1]`);
+    }
+    if (!(essentialShare >= 0 && essentialShare <= weight + 1 / DECIMALS)) {
+      throw new Error(
+        `SOC ${job.soc}: essential share ${String(essentialShare)} for ${uri} is outside [0, weight]`
+      );
+    }
+    return {
+      skillId: extractEscoSkillId(uri),
+      label: skill.preferredLabel,
+      weight,
+      essentialShare,
+      importance: skillImportanceOf(essentialShare)
+    };
+  });
+  skills.sort((a, b) => b.weight - a.weight || a.skillId.localeCompare(b.skillId));
+  const data: SocSkillsDoc = {
+    country: job.country,
+    escoVersion: ESCO_VERSION,
+    soc: job.soc,
+    title: job.title,
+    major: job.major,
+    skillLevel: job.skillLevel,
+    method: job.method,
+    ...(job.matchTiers ? { matchTiers: job.matchTiers } : {}),
+    matchedShare: round(profile.matchedShare),
+    // from the stored, rounded weights: six occupations listing a skill as optional add up to
+    // 0.49999999999999994, which is stored as 0.5 and must count (agy review run 2)
+    coreSkillCount: skills.filter((skill) => skill.weight >= CORE_WEIGHT).length,
+    occupations: profile.occupations,
+    skills,
+    importedAt
+  };
+  return { id: socSkillsDocId(job.soc), data };
+};
+
+/**
+ * What a CV score needs from every job, worked out once here so a score reads two docs instead of
+ * the whole collection (openspec us-cv-skills, CODE_STANDARDS §7): each job's neighbour skills,
+ * within its own country, and the country's summary doc with the general rating's median. Checks
+ * each finished doc against `MAX_DOC_BYTES`.
+ */
+export const withScoringView = (
+  docs: DocOf<SocSkillsDoc>[],
+  country: ConsumerCountry,
+  importedAt: string
+): ScoringView => {
+  const neighbours = neighbourSkillsFor(docs.map((doc) => doc.data));
+  const socSkills = docs.map((doc) => {
+    const data = { ...doc.data, neighbourSkills: neighbours.get(doc.data.soc) ?? [] };
+    const bytes = Buffer.byteLength(JSON.stringify(data));
+    if (bytes > MAX_DOC_BYTES) {
+      throw new Error(`SOC ${data.soc}'s doc is ${String(bytes)} bytes, over the limit`);
+    }
+    return { id: doc.id, data };
+  });
+  return {
+    socSkills,
+    summary: {
+      id: socSkillsSummaryDocId(country),
+      data: {
+        country,
+        escoVersion: ESCO_VERSION,
+        medianCoreSkillCount: medianCoreSkillCountOf(docs.map((doc) => doc.data)),
+        unitCount: docs.length,
+        importedAt
+      }
+    }
+  };
 };
 
 /** The docs to write. Throws, before anything is written, if one breaks an invariant. */
@@ -187,7 +324,7 @@ export const buildImportPayload = (
       `Expected ${String(UNIT_COUNT)} distinct SOC units, got ${String(socs.size)} of ${String(sources.units.length)}`
     );
   }
-  const socSkills = sources.units.map((unit) => {
+  const docs = sources.units.map((unit) => {
     const profile = profiles.get(unit.soc);
     if (!profile) {
       throw new Error(`No skills profile for SOC ${unit.soc}`);
@@ -195,53 +332,21 @@ export const buildImportPayload = (
     if (profile.method === 'isco') {
       throw new Error(`SOC ${unit.soc} came from the plain ISCO join, not the title join`);
     }
-    const skills: SocSkillEntry[] = [...profile.skills].map(([uri, rawWeight]) => {
-      const skill = skillsByUri.get(uri);
-      if (!skill) {
-        throw new Error(`SOC ${unit.soc} lists a skill ESCO's skills file doesn't have: ${uri}`);
-      }
-      const weight = round(rawWeight);
-      const essentialShare = round(profile.essential.get(uri) ?? 0);
-      if (!(weight > 0 && weight <= 1)) {
-        throw new Error(`SOC ${unit.soc}: weight ${String(weight)} for ${uri} is outside (0, 1]`);
-      }
-      if (!(essentialShare >= 0 && essentialShare <= weight + 1 / DECIMALS)) {
-        throw new Error(
-          `SOC ${unit.soc}: essential share ${String(essentialShare)} for ${uri} is outside [0, weight]`
-        );
-      }
-      return {
-        skillId: extractEscoSkillId(uri),
-        label: skill.preferredLabel,
-        weight,
-        essentialShare,
-        importance: skillImportanceOf(essentialShare)
-      };
-    });
-    skills.sort((a, b) => b.weight - a.weight || a.skillId.localeCompare(b.skillId));
-    const data: SocSkillsDoc = {
-      country: 'uk',
-      escoVersion: ESCO_VERSION,
-      soc: unit.soc,
-      title: unit.title,
-      major: unit.major,
-      skillLevel: skillLevelOf(unit.major),
-      method: profile.method,
-      matchedShare: round(profile.matchedShare),
-      // from the stored, rounded weights: six occupations listing a skill as optional add up to
-      // 0.49999999999999994, which is stored as 0.5 and must count (agy review run 2)
-      coreSkillCount: skills.filter((skill) => skill.weight >= CORE_WEIGHT).length,
-      occupations: profile.occupations,
-      skills,
+    return socSkillsDocOf(
+      {
+        country: 'uk',
+        soc: unit.soc,
+        title: unit.title,
+        major: unit.major,
+        skillLevel: skillLevelOf(unit.major),
+        method: profile.method
+      },
+      profile,
+      skillsByUri,
       importedAt
-    };
-    const bytes = Buffer.byteLength(JSON.stringify(data));
-    if (bytes > MAX_DOC_BYTES) {
-      throw new Error(`SOC ${unit.soc}'s doc is ${String(bytes)} bytes, over the limit`);
-    }
-    return { id: ukSocSkillsDocId(unit.soc), data };
+    );
   });
-  return { escoSkills, socSkills };
+  return { escoSkills, ...withScoringView(docs, 'uk', importedAt) };
 };
 
 export type JoinCounts = {
@@ -314,6 +419,68 @@ export const labelReport = (
       }))
   }));
 };
+
+/** A US job group as `usa_job_groups` holds it: its code and BLS title. */
+export type UsJobGroup = { soc: string; title: string };
+
+/** `.emulator-seed/usa_job_groups.ndjson`: one `{ id, data: { group_name } }` per line. */
+export const parseUsJobGroupsNdjson = (text: string): UsJobGroup[] =>
+  text
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => {
+      const { id, data } = JSON.parse(line) as { id: string; data: { group_name?: string } };
+      return { soc: id, title: String(data.group_name ?? '').trim() };
+    });
+
+/**
+ * The US docs: every `usa_job_groups` code gets one, from its crosswalk profile or its wider
+ * group's (`buildUsGroupProfiles`), plus the US summary doc. ESCO's skill docs are shared with the
+ * UK import and aren't written again.
+ */
+export const buildUsImportPayload = (
+  groups: UsJobGroup[],
+  skills: EscoSkillRecord[],
+  profiles: ReadonlyMap<string, UsSkillsProfile>,
+  importedAt: string
+): ScoringView => {
+  const skillsByUri = new Map(skills.map((skill) => [skill.conceptUri, skill]));
+  const socs = new Set(groups.map((group) => group.soc));
+  if (socs.size !== groups.length) {
+    throw new Error(
+      `Expected distinct US job groups, got ${String(socs.size)} of ${String(groups.length)}`
+    );
+  }
+  const docs = groups.map((group) => {
+    const profile = profiles.get(group.soc);
+    if (!profile) {
+      throw new Error(`No skills profile for US job group ${group.soc}`);
+    }
+    return socSkillsDocOf(
+      {
+        country: 'usa',
+        soc: group.soc,
+        title: group.title,
+        major: Number(group.soc.slice(0, 2)),
+        // UK SOC skill levels don't apply; O*NET Job Zones are out of scope (openspec us-cv-skills)
+        skillLevel: 0,
+        method: profile.method,
+        ...(profile.matchTiers ? { matchTiers: profile.matchTiers } : {})
+      },
+      profile,
+      skillsByUri,
+      importedAt
+    );
+  });
+  return withScoringView(docs, 'usa', importedAt);
+};
+
+const sizeOf = (docs: DocOf<object>[]): { total: number; largest: number } => {
+  const sizes = docs.map((doc) => Buffer.byteLength(JSON.stringify(doc.data)));
+  return { total: sizes.reduce((sum, size) => sum + size, 0), largest: Math.max(0, ...sizes) };
+};
+
+const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 
 type DocToWrite = { id: string; data: object };
 
@@ -389,6 +556,8 @@ export const renderSummary = (
     row('withSkills'),
     row('withFiveEssential'),
     `  units with no skills: ${empty.join(', ') || 'none'}`,
+    `  median core skills: ${String(payload.summary.data.medianCoreSkillCount)}`,
+    `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all`,
     '',
     'Samples:',
     ...docs.filter((doc) => SAMPLE_UNITS.includes(doc.soc)).map(sampleLine),
@@ -405,6 +574,39 @@ export const renderSummary = (
   ].join('\n');
 };
 
+/** The US dry run's report: crosswalk counts, join methods, sizes and sample groups. */
+export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): string => {
+  const docs = view.socSkills.map((doc) => doc.data);
+  const by = (method: SocSkillJoinMethod): number =>
+    docs.filter((doc) => doc.method === method).length;
+  const size = sizeOf(view.socSkills);
+  return [
+    `ESCO–O*NET crosswalk: ${String(counts.links)} links (${String(counts.skippedExactIsco)} exactISCO and ${String(counts.skippedMissingUris)} not in ESCO ${ESCO_VERSION} skipped)`,
+    `  linked 2018 SOC codes: ${String(counts.close + counts.broad)} (${String(counts.close)} close, ${String(counts.broad)} broad only)`,
+    `US job groups: ${String(docs.length)}`,
+    `  crosswalk-close  ${String(by('crosswalk-close')).padStart(5)}`,
+    `  crosswalk-broad  ${String(by('crosswalk-broad')).padStart(5)}`,
+    `  group-fallback   ${String(by('group-fallback')).padStart(5)}`,
+    `  with 5+ essential ${String(docs.filter((doc) => essentialCount(doc) >= 5).length).padStart(4)}`,
+    `  with no skills: ${
+      docs
+        .filter((doc) => doc.skills.length === 0)
+        .map((doc) => doc.soc)
+        .join(', ') || 'none'
+    }`,
+    `  median core skills: ${String(view.summary.data.medianCoreSkillCount)}`,
+    `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB`,
+    '',
+    'Samples:',
+    ...docs
+      .filter((doc) => US_SAMPLE_GROUPS.includes(doc.soc))
+      .map(
+        (doc) =>
+          `${sampleLine(doc)}\n    neighbour skills: ${String(doc.neighbourSkills?.length ?? 0)}`
+      )
+  ].join('\n');
+};
+
 const initFirestore = (target: Target, env: NodeJS.ProcessEnv): Firestore => {
   if (getApps().length === 0) {
     if (target === 'emulator') {
@@ -417,30 +619,27 @@ const initFirestore = (target: Target, env: NodeJS.ProcessEnv): Firestore => {
   return getFirestore();
 };
 
-const main = async (): Promise<void> => {
-  const flags = parseImportFlags(process.argv.slice(2));
-  const log = (line: string): void => console.log(line);
-
-  if (flags.execute && flags.target === 'emulator' && !process.env.FIRESTORE_EMULATOR_HOST) {
-    // like `pnpm seed:emulator`: run inside the emulators, which export to .emulator-data on exit
-    process.exitCode = await runInEmulators('tsx', [
-      'scripts/import-esco-skills.ts',
-      '--emulator',
-      '--execute'
-    ]);
-    return;
+/** The US job groups: production's own when the target is production, else the seed file. */
+const loadUsJobGroups = async (flags: ImportFlags): Promise<UsJobGroup[]> => {
+  if (flags.target === 'production') {
+    // read-only, with or without --execute, so the dry run previews exactly what --execute writes
+    const snapshot = await initFirestore('production', process.env)
+      .collection(USA_JOB_GROUPS_COLLECTION)
+      .select('group_name')
+      .get();
+    return snapshot.docs.map((doc) => ({
+      soc: doc.id,
+      title: String(doc.get('group_name') ?? '').trim()
+    }));
   }
-  // checked before the minute of embedding, and again before any Firebase app exists
-  const problem = (): string | null =>
-    flags.target === 'emulator'
-      ? emulatorProblem(process.env)
-      : flags.target === 'production'
-        ? productionProblem(process.env)
-        : null;
-  if (flags.execute && problem()) {
-    throw new Error(problem()!);
+  if (!existsSync(US_JOB_GROUPS_SEED)) {
+    throw new Error(`${US_JOB_GROUPS_SEED} is missing: run \`pnpm seed:pull\` first.`);
   }
+  return parseUsJobGroupsNdjson(readFileSync(US_JOB_GROUPS_SEED, 'utf8'));
+};
 
+/** The UK import: the title join by meaning (a minute of local embedding), then ESCO's skills. */
+const ukPayload = async (log: (line: string) => void): Promise<ImportPayload> => {
   const sources = loadSkillsSources(new Set());
   const occupations = withoutLabels(sources.occupations, IGNORED_ESCO_LABELS);
   const vectors = await embedTexts(
@@ -465,6 +664,58 @@ const main = async (): Promise<void> => {
     semanticTitleMatcher(occupations, vectors, SEMANTIC_THRESHOLD)
   );
   log(renderSummary(payload, joinCounts(unfiltered.socSkills.map((doc) => doc.data)), report));
+  return payload;
+};
+
+/** The US import: the crosswalk join and wider-group fallback over every US job group. */
+const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promise<ScoringView> => {
+  const esco = loadEscoBase(IGNORED_ESCO_LABELS);
+  const { crosswalkCsv, soc2019Rows } = loadOnetFiles();
+  const { profiles, counts } = buildCrosswalkSocProfiles(
+    parseOnetCrosswalkCsv(crosswalkCsv),
+    onetToSoc2018Map(soc2019Rows),
+    esco.occupations,
+    esco.relations
+  );
+  const groups = await loadUsJobGroups(flags);
+  const view = buildUsImportPayload(
+    groups,
+    esco.skills,
+    buildUsGroupProfiles(groups, profiles),
+    new Date().toISOString()
+  );
+  log(renderUsSummary(view, counts));
+  return view;
+};
+
+const main = async (): Promise<void> => {
+  const flags = parseImportFlags(process.argv.slice(2));
+  const log = (line: string): void => console.log(line);
+
+  if (flags.execute && flags.target === 'emulator' && !process.env.FIRESTORE_EMULATOR_HOST) {
+    // like `pnpm seed:emulator`: run inside the emulators, which export to .emulator-data on exit
+    process.exitCode = await runInEmulators('tsx', [
+      'scripts/import-esco-skills.ts',
+      '--emulator',
+      '--execute',
+      ...(flags.country === 'usa' ? ['--usa'] : [])
+    ]);
+    return;
+  }
+  // checked before the minute of embedding, and again before any write
+  const problem = (): string | null =>
+    flags.target === 'emulator'
+      ? emulatorProblem(process.env)
+      : flags.target === 'production'
+        ? productionProblem(process.env)
+        : null;
+  if ((flags.execute || (flags.country === 'usa' && flags.target === 'production')) && problem()) {
+    throw new Error(problem()!);
+  }
+
+  // only the UK import writes ESCO's skill docs: the US one shares them
+  const payload: ScoringView & Partial<Pick<ImportPayload, 'escoSkills'>> =
+    flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(log);
 
   if (!flags.execute || !flags.target) {
     log(`\n${dryRunNote(flags)}`);
@@ -474,9 +725,12 @@ const main = async (): Promise<void> => {
     throw new Error(problem()!);
   }
   const db = initFirestore(flags.target, process.env);
+  const collection = socSkillsCollectionFor(flags.country);
   log(`\nWriting to ${flags.target === 'emulator' ? 'the emulator' : 'PRODUCTION'}...`);
-  await writeDocs(db, ESCO_SKILLS_COLLECTION, payload.escoSkills, log);
-  await writeDocs(db, UK_SOC_SKILLS_COLLECTION, payload.socSkills, log);
+  if (payload.escoSkills) {
+    await writeDocs(db, ESCO_SKILLS_COLLECTION, payload.escoSkills, log);
+  }
+  await writeDocs(db, collection, [...payload.socSkills, payload.summary], log);
   log('Done.');
 };
 

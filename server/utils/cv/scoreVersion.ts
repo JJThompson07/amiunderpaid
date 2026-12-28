@@ -1,6 +1,6 @@
 /**
  * Scoring one career profile version (openspec cv-score, design §2–§4): the job's skills from
- * `uk_soc_skills`, the skill-match cache, the Base-depth scoring read and our rules, plus the pure
+ * `uk_soc_skills` or `usa_soc_skills` (openspec us-cv-skills), the skill-match cache, the Base-depth scoring read and our rules, plus the pure
  * recount every in-place answer runs. Nothing here writes a version: `versions.ts` does that in
  * its transactions, after this has returned.
  */
@@ -19,8 +19,10 @@ import type {
 import { normalizeScoreText } from '../../../shared/utils/cvScoreRead';
 import type { CvScoringReadData } from '../../../shared/utils/cvScoreRead';
 import type { ExperienceBandResult } from '../../../shared/utils/experienceBand';
-import { getUkSocScoringContext } from '../skills';
-import type { UkSocScoringContext } from '../skills';
+import type { ConsumerCountry } from '../../../shared/utils/consumerAccount';
+import { JOB_SKILLS_NEIGHBOUR_MAX } from '../../../shared/utils/skills';
+import { getSocScoringContext } from '../skills';
+import type { SocScoringContext } from '../skills';
 import { cvError } from './errors';
 import { readSkillMatches, skillMatchJobScope, writeSkillMatches } from './scoreCache';
 import { scoreReadWithAi, scoringPayload } from './scoreReadWithAi';
@@ -28,10 +30,9 @@ import type { CvScoringJobSkill, CvScoringReadInput } from './scoreReadWithAi';
 
 /** Job skills sent to the read beyond the core ones: enough to map by meaning, bounded in size. */
 export const JOB_SKILLS_DESIRABLE_MAX = 100;
-export const JOB_SKILLS_NEIGHBOUR_MAX = 40;
 
 export type ScoringDeps = {
-  scoringContext?: (soc: string | null) => Promise<UkSocScoringContext>;
+  scoringContext?: (soc: string | null, country?: ConsumerCountry) => Promise<SocScoringContext>;
   readScoring?: (input: CvScoringReadInput) => Promise<CvScoringReadData>;
   readCache?: typeof readSkillMatches;
   writeCache?: typeof writeSkillMatches;
@@ -60,7 +61,13 @@ export type ScoreProfileArgs = {
   profile: ConfirmedCvProfile;
   experience: ExperienceBandResult;
   /** The account's own title and matched role, for a profile whose roles name no group. */
-  account: { jobTitle: string | null; socCode: string | null; matchedRole: string | null };
+  account: {
+    jobTitle: string | null;
+    socCode: string | null;
+    matchedRole: string | null;
+    /** Where the account works: with no job group, its country's median is the target. */
+    country?: ConsumerCountry;
+  };
   displayName: string | null;
   answers: CvScoreAnswers;
   /** The last scored version's read, reused when nothing it was sent has changed. */
@@ -84,7 +91,7 @@ export const scoringJobTitle = (
   return account.jobTitle?.trim() || profile.roles[0]?.title || '';
 };
 
-const jobSkillsOf = (context: UkSocScoringContext): CvScoringJobSkill[] => {
+const jobSkillsOf = (context: SocScoringContext): CvScoringJobSkill[] => {
   if (!context.hasUsableList) {
     return [];
   }
@@ -102,7 +109,7 @@ const jobSkillsOf = (context: UkSocScoringContext): CvScoringJobSkill[] => {
 
 /** The job's core then desirable skills the read matched nothing to: the checklist. */
 const checklistOf = (
-  context: UkSocScoringContext,
+  context: SocScoringContext,
   matched: ReadonlySet<string>
 ): CvChecklistSkill[] =>
   [
@@ -128,7 +135,8 @@ const hashOf = (value: unknown): string =>
 export const scoreProfile = async (
   args: ScoreProfileArgs,
   {
-    scoringContext = (soc): Promise<UkSocScoringContext> => getUkSocScoringContext(soc),
+    scoringContext = (soc, country): Promise<SocScoringContext> =>
+      getSocScoringContext(soc, country ? { country } : {}),
     readScoring = (input): Promise<CvScoringReadData> => scoreReadWithAi(input),
     readCache = readSkillMatches,
     writeCache = writeSkillMatches
@@ -136,7 +144,7 @@ export const scoreProfile = async (
 ): Promise<ProfileScoring> => {
   const { profile, experience, now } = args;
   const soc = experience.currentSoc;
-  const context = await scoringContext(soc);
+  const context = await scoringContext(soc, args.account.country);
   const jobTitle = scoringJobTitle(profile, soc, args.account);
   const jobSkills = jobSkillsOf(context);
   const jobSkillIds = new Set(jobSkills.map((skill) => skill.id));

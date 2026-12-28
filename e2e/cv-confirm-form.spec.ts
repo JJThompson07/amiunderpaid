@@ -91,6 +91,63 @@ const savedRole = (
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  // a US account (openspec us-cv-skills): ESCO skills reach US job groups through the ESCO–O*NET
+  // crosswalk, so suggestions and real transfer factors work as they do for a UK one
+  test('a US account gets ESCO skill suggestions and real transfer factors', async ({ page }) => {
+    const usRole = (
+      title: string,
+      start: string,
+      end: string,
+      soc: string,
+      group: string
+    ): MockVersion['profile']['roles'][number] => ({
+      ...savedRole(title, start, end, soc),
+      matchedRole: group
+    });
+    const profile = profileWith([
+      usRole('Software Developer', '2021-01', 'present', '15-1252', 'Software Developers'),
+      usRole(
+        'QA Analyst',
+        '2015-01',
+        '2020-12',
+        '15-1253',
+        'Software Quality Assurance Analysts and Testers'
+      )
+    ]);
+    const mocks = await mockAll(page, {
+      profile: {
+        country: 'usa',
+        payCurrency: 'USD',
+        jobTitle: 'Software developer',
+        socCode: '15-1252',
+        matchedRole: 'Software Developers',
+        location: 'California',
+        locationGss: 'US-CA'
+      },
+      versions: [savedVersion(1, profile)],
+      factors: { '15-1253': 0.5 }
+    });
+    await signInTo(page, '/account/profile', 'http://ami-us.localhost:3000');
+    await expect(roles(page).first().getByTestId('career-role-match')).toContainText(
+      'US SOC 15-1252'
+    );
+    const skills = page.getByTestId('cv-profile-skills');
+    await skills.getByTestId('cv-profile-skills-add').click();
+    await expect(
+      skills.getByTestId('cv-profile-skills-suggestion').filter({ hasText: 'IFRS reporting' })
+    ).toBeVisible();
+    expect(mocks.map(({ call }) => call)).toContain('GET /api/account/skills/suggest');
+    await expect(skills.getByTestId('cv-profile-skills-esco-credit')).toHaveAttribute(
+      'href',
+      '/data-sources#esco'
+    );
+    // the earlier US role counts at its ESCO transfer factor, not the 0.1 floor
+    await expect(page.getByTestId('cv-profile-band-breakdown')).toContainText('Transfer × 0.50');
+    expect(
+      mocks.find(({ call }) => call === 'POST /api/account/cv/transfer-factors')?.body
+    ).toMatchObject({ currentSoc: '15-1252', otherSocs: ['15-1253'] });
+  });
+
   test('a CV read opens pre-filled in Read mode, matched, with Add working before Edit', async ({
     page
   }) => {
