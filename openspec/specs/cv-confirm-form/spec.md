@@ -8,7 +8,7 @@ Defines the UK-only, switch-gated career profile on `/account/profile`: confirmi
 
 ### Requirement: Feature switch, UK-only gating, and route access for `/account/profile`
 
-`/account/profile` and all shared account pages (`/account/cv`, `/account/cvs`, `/account/profile`, `/account/score`, `/account/credits`, `/account/reports*`, `/account/settings`, `/account/login`, `/account/signup`, and `/r/[id]`) MUST drop hardcoded `country: 'uk'` `definePageMeta` so `domain-routing.global.ts` sets `en-US` on `www.amiunderpaid.com` and `en-GB` on `www.amiunderpaid.co.uk`. On US accounts (`account.country === 'usa'`), `cvConfirm`, `experienceBand`, and `server/utils/cv/versions.ts` MUST accept US BLS SOC codes (`^\d{2}-\d{4}$`, verified against `usa_job_groups`), keeping `MAX_TRANSFER` (`0.5`) when two roles share the same US SOC code and `MIN_TRANSFER` (`0.1`) across distinct US SOC codes until Phase 10c adds O\*NET, and keeping the free CV score (`scoreVersion.ts` in `'general'` skills mode) and CV score reports working unchanged.
+`/account/profile` and shared account pages MUST drop hardcoded `country: 'uk'` metadata so `domain-routing.global.ts` sets `en-US` on `www.amiunderpaid.com` and `en-GB` on `www.amiunderpaid.co.uk`. On US accounts (`account.country === 'usa'`) while `usAccountsEnabled` is `true`, `cvConfirm`, `experienceBand`, `/api/account/skills/suggest`, `/api/account/cv/transfer-factors`, and `versions.ts` MUST accept US SOC codes (`^\d{2}-\d{4}$`, verified against `usa_job_groups`), serve skills and ESCO overlap factors from `usa_soc_skills` (US↔US and UK↔US), and score US profiles in `'soc_list'` mode when `>= 5` essential skills exist (`'general'` otherwise).
 
 #### Scenario: Confirm profile routes return 404 when the feature switch is off
 
@@ -22,8 +22,18 @@ Defines the UK-only, switch-gated career profile on `/account/profile`: confirmi
 
 #### Scenario: US consumer saves a career profile with a US BLS SOC code and receives a general CV score
 
-- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a US consumer (`country: 'usa'`, `socCode: '15-1252'`) saves a career profile on `/account/profile` with role code `'15-1252'`
-- **THEN** `POST /api/account/cv/versions` validates `'15-1252'` against `usa_job_groups`, computes the experience band, runs the Base-depth scoring read in `'general'` skills mode, and displays the score on `/account/score` and `/account/reports/cv_score`
+- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a US consumer (`country: 'usa'`) saves a career profile on `/account/profile` with an unlinked or broad US BLS SOC code that has fewer than `5` essential skills (such as `'11-9131'` or `'00-0000'`)
+- **THEN** `POST /api/account/cv/versions` validates the code against `usa_job_groups`, computes the experience band, runs the Base-depth scoring read in `'general'` skills mode against the US median target, and displays the score on `/account/score` and `/account/reports/cv_score`
+
+#### Scenario: US consumer receives ESCO skill suggestions, real transfer factors, and soc_list CV score
+
+- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and a US consumer (`country: 'usa'`, `socCode: '15-1252'`) opens `/account/profile`, requests skill suggestions for `'15-1252'`, previews transfer factors against `'15-1253'`, and saves via `POST /api/account/cv/versions`
+- **THEN** `GET /api/account/skills/suggest?soc=15-1252` returns up to `15` ESCO skills (`unavailable: false`), `POST /api/account/cv/transfer-factors` returns the ESCO overlap factor (`0.1`–`0.5`), and `POST /api/account/cv/versions` validates `'15-1252'` against `usa_job_groups`, computes the experience band from `usa_soc_skills`, runs the Base-depth scoring read in `'soc_list'` mode, and displays the skills checklist and score on `/account/score`
+
+#### Scenario: US skills endpoints degrade safely when usAccountsEnabled is false
+
+- **WHEN** `consumerAccountsEnabled` is `true` and `usAccountsEnabled` is `false`
+- **THEN** `GET /api/account/skills/suggest?soc=15-1252` returns HTTP 200 `{ soc: '15-1252', skills: [], unavailable: true }` without querying `usa_soc_skills`, and `POST /api/account/cv/transfer-factors` returns `MIN_TRANSFER` (`0.1`) for distinct US SOC codes without querying `usa_soc_skills`
 
 ### Requirement: Read-first confirm form with Edit toggle, active `+ Add` controls, and all `CvReadData` sections
 
