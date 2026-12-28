@@ -125,6 +125,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearMoneyAndPlace } = useMoneyAndPlace();
   // and "Where your job goes furthest" (openspec regions-ranking), which reads the same fields
   const { clearRegionsRanking } = useRegionsRanking();
+  const { clearOtherRoles } = useOtherRoles();
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
   const { clearCredits, loadCredits, loaded: creditsLoaded } = useConsumerCredits();
@@ -225,6 +226,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearPay();
     clearMoneyAndPlace();
     clearRegionsRanking();
+    clearOtherRoles();
     clearSalaryHistory();
     clearCredits();
     clearReports();
@@ -273,6 +275,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       clearPay();
       clearMoneyAndPlace();
       clearRegionsRanking();
+      clearOtherRoles();
       if (creditsLoaded.value) {
         loadCredits(true).catch(() => undefined);
       }
@@ -318,6 +321,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearPay();
     clearMoneyAndPlace();
     clearRegionsRanking();
+    clearOtherRoles();
     clearSalaryHistory();
     clearCredits();
     clearReports();

@@ -273,6 +273,9 @@
           :versions-ready="versionsLoaded && !versionsError"
           :check-pay-route="checkPayRoute" />
 
+        <!-- job titles the user's skills fit (openspec other-roles) -->
+        <AccountDashboardOtherRolesCard v-if="complete" />
+
         <!-- the two charts in miniature; the full ones are on /account/progress -->
         <AccountDashboardProgressCard
           v-if="complete"

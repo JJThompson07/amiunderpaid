@@ -314,6 +314,30 @@
         "load-error": "[JOSH_WORDING: Your reports couldn't load.]",
         "shared": "Shared",
         "private": "Private"
+      },
+      "other-roles": {
+        "title": "[JOSH_WORDING: Other roles for you]",
+        "free": "[JOSH_WORDING: Free]",
+        "intro-cv": "[JOSH_WORDING: Roles that use the skills on your CV, with typical pay in {area}.]",
+        "intro-cv-no-area": "[JOSH_WORDING: Roles that use the skills on your CV, with typical pay for each.]",
+        "intro-job": "[JOSH_WORDING: Roles closest to your job, with typical pay in {area}.]",
+        "intro-job-no-area": "[JOSH_WORDING: Roles closest to your job, with typical pay for each.]",
+        "uses-skills": "[JOSH_WORDING: Uses {count} of your skills]",
+        "typical": "[JOSH_WORDING: typical]",
+        "typical-national": "[JOSH_WORDING: typical in the {country}]",
+        "more": "[JOSH_WORDING: {amount} more than you]",
+        "less": "[JOSH_WORDING: {amount} less than you]",
+        "same": "[JOSH_WORDING: About the same as you]",
+        "no-pay": "[JOSH_WORDING: No typical pay figure]",
+        "jobs": "[JOSH_WORDING: Jobs]",
+        "jobs-label": "[JOSH_WORDING: Jobs for {title}]",
+        "no-links": "[JOSH_WORDING: Your job shares too few skills with others for us to suggest roles yet.]",
+        "source-uk": "[JOSH_WORDING: Typical pay: ONS Annual Survey of Hours and Earnings.]",
+        "source-usa": "[JOSH_WORDING: Typical pay: BLS Occupational Employment and Wage Statistics.]",
+        "source-cv": "[JOSH_WORDING: How many of your skills: from your CV score.]",
+        "source-jobs": "[JOSH_WORDING: Jobs open our live job search.]",
+        "load-error": "[JOSH_WORDING: We couldn’t load other roles just now.]",
+        "retry": "[JOSH_WORDING: Try again]"
       }
     },
     "settings": {
