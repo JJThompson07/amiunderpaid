@@ -152,7 +152,7 @@
     "detail-home": "[JOSH_WORDING: With your student loan and pension, for take-home. Living costs below are for {area}, with yours ({home}) alongside.]",
     "detail-us": "With your 401(k) and filing status, for take-home.",
     "detail-us-home": "[JOSH_WORDING: With your 401(k) and filing status, for take-home. Living costs below are for {area}, with yours ({home}) alongside.]",
-    "detail-default": "[JOSH_WORDING: Take-home here carries your pension or 401(k) percentage across, with this country's usual settings otherwise, as you live in the other one.]",
+    "detail-default": "[JOSH_WORDING: You live in the other country, so take-home here uses any settings you've saved for this one, and carries your pension or 401(k) percentage across where you haven't.]",
     "converted": "[JOSH_WORDING: {paid} is about {home} a year at today's rate, worked out from European Central Bank figures ({rateLine}, {date}).]",
     "try": "[JOSH_WORDING: Try another figure]",
     "placeholder": "£",

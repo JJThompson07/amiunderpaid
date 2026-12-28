@@ -393,7 +393,7 @@ test("a visitor living in the UK sees their pounds converted, with the page's ow
     `Using your saved salary: ${converted}`
   );
   await expect(page.getByTestId('saved-salary-converted')).toContainText('European Central Bank');
-  await expect(page.getByTestId('saved-salary')).toContainText("this country's usual settings");
+  await expect(page.getByTestId('saved-salary')).toContainText('pension or 401(k) percentage');
   // single with no 401(k): she saved no pension to carry across (us-job-comparisons carries a
   // saved one; see e2e/us-job-comparisons.spec.ts)
   await expect(page.getByTestId('living-costs-take-home-yours')).toContainText(

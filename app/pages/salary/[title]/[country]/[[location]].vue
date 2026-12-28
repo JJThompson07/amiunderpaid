@@ -327,7 +327,7 @@ const {
 // Signed in (openspec jobs-and-salary-pages): their own region beside the page's, and the job
 // cards compared with them, after hydration only. Everyone else sees the page as before.
 // their own take-home settings on a page for the country they live in; on the other country's,
-// their pension or 401(k) % carried across with that country's usual settings otherwise
+// any settings saved for that country, else their pension or 401(k) % carried across
 // (`takeHomeSettingsFor`, us-job-comparisons), as the job cards do
 const savedSettingsFor = computed<'uk' | 'us' | 'default'>(() => {
   const home = savedProfile.value?.country;
