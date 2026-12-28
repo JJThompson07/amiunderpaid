@@ -24,7 +24,7 @@ The offline import pipeline (`scripts/import-esco-skills.ts`, reusing `scripts/c
 
 ### Requirement: Versioned Firestore dataset collections with deterministic IDs and safety gates
 
-The ESCO skills taxonomy and UK SOC 2020 skill profiles MUST be stored in separate Firestore collections (`esco_skills` and `uk_soc_skills`) with deterministic code-based document IDs containing the ESCO version (`esco-v1.2.1-<skillId>` and `uk-<soc>-esco-v1.2.1`). `scripts/import-esco-skills.ts` MUST default to a read-only dry run that writes nothing, MUST require `--execute` paired with exactly one target flag (`--emulator` or `--production`), MUST verify `FIRESTORE_EMULATOR_HOST` and a `demo-` project ID before the first write under `--emulator`, and MUST refuse `--production` when `FIRESTORE_EMULATOR_HOST` is set or `FIREBASE_SERVICE_ACCOUNT_BASE64` is missing.
+The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST live in separate collections (`esco_skills`, `uk_soc_skills`, `usa_soc_skills`) with deterministic versioned IDs (`esco-v1.2.1-<skillId>`, `uk-<soc>-esco-v1.2.1`, `usa-<soc>-esco-v1.2.1`). `scripts/import-esco-skills.ts` MUST support UK (default) and US (`--usa`) imports, default to a read-only dry run, require `--execute` with `--emulator` or `--production`, enforce emulator/production target guards before writing, and split batches by count (`500`) and size (`8 MiB`).
 
 #### Scenario: Default invocation performs a dry run without writing to Firestore
 
@@ -33,13 +33,13 @@ The ESCO skills taxonomy and UK SOC 2020 skill profiles MUST be stored in separa
 
 #### Scenario: Emulator mode refuses non-emulator targets before any write
 
-- **WHEN** `scripts/import-esco-skills.ts --emulator --execute` runs without `FIRESTORE_EMULATOR_HOST` or without a `demo-` project ID
+- **WHEN** `scripts/import-esco-skills.ts --emulator --execute` (with or without `--usa`) runs without `FIRESTORE_EMULATOR_HOST` or without a `demo-` project ID
 - **THEN** it exits non-zero before initializing a batch or writing any document
 
 #### Scenario: Deterministic IDs overwrite idempotently on re-import
 
-- **WHEN** the import executes twice for ESCO `v1.2.1`
-- **THEN** documents are written under `esco-v1.2.1-<skillId>` and `uk-<soc>-esco-v1.2.1`, preserving exact document counts (`13,939` and `412`) without creating duplicates
+- **WHEN** the UK or US import executes twice for ESCO `v1.2.1`
+- **THEN** documents are written under `esco-v1.2.1-<skillId>`, `uk-<soc>-esco-v1.2.1`, and `usa-<soc>-esco-v1.2.1`, preserving exact document counts (`13,939`, `412`, and `1,111`) without creating duplicates
 
 ### Requirement: Shared essential/desirable skill scoring and 0.3 close-overlap transfer factor
 
@@ -63,21 +63,49 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 ### Requirement: Cached country-aware server skills read model
 
-`server/utils/skills.ts` SHALL expose `getUkSocSkills(soc)` and `getTransferFactorForSocs(fromSoc, toSoc)` reading `uk_soc_skills` (`country: 'uk'`, `escoVersion: 'v1.2.1'`) via the Firebase Admin SDK with bounded TTL caching. Invalid SOC codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`) in `getTransferFactorForSocs`, and Firestore errors MUST propagate uncached.
+`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A CV score MUST read only the job's doc and its country's summary doc, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
 
 #### Scenario: Same SOC code returns maximum transfer factor without redundant overlap loss
 
-- **WHEN** `getTransferFactorForSocs('2134', '2134')` is called for a valid SOC code
-- **THEN** it returns `0.5` (`MAX_TRANSFER`)
+- **WHEN** `getTransferFactorForSocs('2134', '2134')` or `getTransferFactorForSocs('15-1252', '15-1252')` is called for a valid SOC code
+- **THEN** it returns `0.5` (`MAX_TRANSFER`) without querying Firestore
+
+#### Scenario: Cross-country and US-to-US transfer factors use ESCO skill overlap
+
+- **WHEN** `getTransferFactorForSocs('15-1252', '15-1253')` or `getTransferFactorForSocs('2134', '15-1252')` is called
+- **THEN** `getSocSkills` loads each unit from its country's collection (`usa_soc_skills` / `uk_soc_skills`) and returns `transferFactorBetween(from.skills, to.skills)` (`0.1`–`0.5`)
+
+#### Scenario: A score reads two docs, not the whole collection
+
+- **WHEN** `getSocScoringContext('15-1252')` runs, and `getSocScoringContext(null, { country: 'usa' })` runs
+- **THEN** the first reads `usa-15-1252-esco-v1.2.1` and `usa-summary-esco-v1.2.1` only, taking its neighbour skills from the doc's `neighbourSkills` and the median from the summary; the second reads only the US summary and uses the US median
+- **AND** neither queries the whole `usa_soc_skills` or `uk_soc_skills` collection
+
+#### Scenario: The import works out neighbours and the median for each country
+
+- **WHEN** the UK import or the `--usa` import builds its payload
+- **THEN** each job doc carries `neighbourSkills` (at most `40`, from other jobs in the same country with overlap `>= 0.3`, skills the job doesn't list, highest weight first) and the run writes one summary doc (`uk-summary-esco-v1.2.1` or `usa-summary-esco-v1.2.1`) with `medianCoreSkillCount`
+- **AND** for the UK, the neighbours and median equal what today's runtime catalogue works out from the same `uk_soc_skills` data
+
+#### Scenario: A US code has no skills while the US switch is off
+
+- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')` or `getSocScoringContext('15-1252')` is called
+- **THEN** `getSocSkills` returns `null` and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
+- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors and the CV score follow it with no checks of their own
 
 #### Scenario: Unrecognised SOC format returns null without hitting Firestore
 
-- **WHEN** `getUkSocSkills('invalid')` is called
+- **WHEN** `getSocSkills('invalid')` is called
 - **THEN** it returns `null` without querying Firestore
+
+#### Scenario: Firestore read error propagates without caching
+
+- **WHEN** Firestore rejects during `getSocSkills('15-1252')` or `getSocScoringContext('15-1252')`
+- **THEN** the error propagates, nothing is cached, and a subsequent call retries Firestore
 
 ### Requirement: European Commission ESCO attribution and modification notice
 
-While `consumerAccountsEnabled` is on, the site MUST display the required ESCO credit (`"This service uses the ESCO classification of the European Commission."`) together with a notice that Am I Underpaid has modified the classification by mapping ESCO v1.2.1 occupations onto UK SOC 2020 unit groups on `/data-sources#esco` (`app/pages/data-sources.vue`, sourced from `en-GB` and `en-US` `data-sources.json`) and in the `/data-sources` licences summary (`data-sources-licence`). Downstream features displaying ESCO-derived skills or career overlaps (`3a`, `3b`, `6a`, `8c`) SHALL link to `/data-sources#esco` or show the compact ESCO credit.
+While `consumerAccountsEnabled` is on, `/data-sources#esco` and `data-sources-licence` MUST show the ESCO credit (`"This service uses the ESCO classification of the European Commission."`) and UK modification notice across `en-GB` and `en-US`. While both `consumerAccountsEnabled` and `usAccountsEnabled` are on, `/data-sources#onet-crosswalk` and `data-sources-licence` MUST also render O\*NET® (USDOL/ETA, CC BY 4.0, "edits or additions" wording, versions, `{'@'}` email) and ESCO attribution in lockstep (`[JOSH_WORDING: ...]`).
 
 #### Scenario: Visitor views ESCO credit and modification notice on /data-sources
 
@@ -89,6 +117,17 @@ While `consumerAccountsEnabled` is on, the site MUST display the required ESCO c
 
 - **WHEN** a visitor opens `/data-sources` while `consumerAccountsEnabled` is off
 - **THEN** neither `#esco` nor the ESCO sentence in `data-sources-licence` renders
+
+#### Scenario: Visitor views O*NET and ESCO US mapping attribution when both switches are on
+
+- **WHEN** a visitor opens `/data-sources` in either `en-GB` or `en-US` while both `consumerAccountsEnabled` and `usAccountsEnabled` are on
+- **THEN** `#onet-crosswalk` renders under the United States group with USDOL/ETA, CC BY 4.0, O\*NET® "edits or additions" wording, the ESCO credit, the US crosswalk/ESCO versions (`ESCO–O*NET Crosswalk v1`, `O*NET-SOC 2019 to 2018 SOC Crosswalk`, `ESCO v1.2.1`) and modification note, and links to `https://www.onetcenter.org/crosswalks.html`
+- **AND** `data-sources-licence` includes the CC BY 4.0 O\*NET® licence summary and link
+
+#### Scenario: O*NET attribution is hidden when either switch is off
+
+- **WHEN** `consumerAccountsEnabled` is off OR `usAccountsEnabled` is off
+- **THEN** neither `#onet-crosswalk` nor `licence.onet` renders on `/data-sources`
 
 ### Requirement: Offline ESCO–O*NET crosswalk join and US wider-group fallback
 

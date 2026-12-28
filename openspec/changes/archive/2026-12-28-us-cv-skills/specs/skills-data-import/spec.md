@@ -34,17 +34,11 @@ The offline US import (`scripts/import-esco-skills.ts --usa`) MUST join ESCO v1.
 - FROM: `### Requirement: Cached UK-only server skills read model`
 - TO: `### Requirement: Cached country-aware server skills read model`
 
-`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` over `uk_soc_skills` and `usa_soc_skills`, with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). No skills lookup MAY read a whole collection: a CV score reads the job's doc and its country's summary doc, and a transfer factor reads the two jobs' docs. Invalid codes return `null` without a read, missing or empty profiles give `MIN_TRANSFER` (`0.1`), and Firestore errors propagate uncached.
+## MODIFIED Requirements
 
 ### Requirement: Versioned Firestore dataset collections with deterministic IDs and safety gates
 
 The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST live in separate collections (`esco_skills`, `uk_soc_skills`, `usa_soc_skills`) with deterministic versioned IDs (`esco-v1.2.1-<skillId>`, `uk-<soc>-esco-v1.2.1`, `usa-<soc>-esco-v1.2.1`). `scripts/import-esco-skills.ts` MUST support UK (default) and US (`--usa`) imports, default to a read-only dry run, require `--execute` with `--emulator` or `--production`, enforce emulator/production target guards before writing, and split batches by count (`500`) and size (`8 MiB`).
-
-#### Scenario: A US code has no skills while the US switch is off
-
-- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')` or `getSocScoringContext('15-1252')` is called
-- **THEN** `getSocSkills` returns `null` and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
-- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors and the CV score follow it with no checks of their own
 
 #### Scenario: Default invocation performs a dry run without writing to Firestore
 
@@ -86,6 +80,12 @@ The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST li
 - **WHEN** the UK import or the `--usa` import builds its payload
 - **THEN** each job doc carries `neighbourSkills` (at most `40`, from other jobs in the same country with overlap `>= 0.3`, skills the job doesn't list, highest weight first) and the run writes one summary doc (`uk-summary-esco-v1.2.1` or `usa-summary-esco-v1.2.1`) with `medianCoreSkillCount`
 - **AND** for the UK, the neighbours and median equal what today's runtime catalogue works out from the same `uk_soc_skills` data
+
+#### Scenario: A US code has no skills while the US switch is off
+
+- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')` or `getSocScoringContext('15-1252')` is called
+- **THEN** `getSocSkills` returns `null` and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
+- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors and the CV score follow it with no checks of their own
 
 #### Scenario: Unrecognised SOC format returns null without hitting Firestore
 
