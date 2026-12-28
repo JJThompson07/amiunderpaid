@@ -19,11 +19,16 @@ vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as 
 
 let enabled: unknown = true;
 let usEnabled: unknown = false;
+let taxEnabled: unknown = false;
 let authHeader: string | undefined;
 const headers: Record<string, unknown> = {};
 vi.stubGlobal('useRuntimeConfig', () => ({
   consumerEmailHashSecret: 'test-secret',
-  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
+  public: {
+    consumerAccountsEnabled: enabled,
+    usAccountsEnabled: usEnabled,
+    consumerCreditsTaxEnabled: taxEnabled
+  }
 }));
 vi.stubGlobal('getRequestHeader', () => authHeader);
 vi.stubGlobal('setResponseHeader', (_e: unknown, name: string, value: unknown) => {
@@ -41,9 +46,11 @@ const {
   CONSUMER_USER_LIMITS,
   RECENT_AUTH_MAX_AGE_SECONDS,
   createConsumerAccount,
+  creditsCurrencyOf,
   defineConsumerHandler,
   deleteConsumerAccount,
   getConsumerAccount,
+  isConsumerCreditsTaxEnabled,
   limitConsumerByIp,
   limitConsumerByUser,
   requireConsumer,
@@ -2067,5 +2074,46 @@ describe('US take-home settings (openspec us-take-home-living)', () => {
     await deleteConsumerAccount('u1', { db: fake.db, auth });
     expect(fake.deleted).toContain('consumer_accounts/u1');
     expect(fake.store.consumer_accounts?.u1).toBeUndefined();
+  });
+});
+
+describe('credits currency and sales tax switch (openspec us-credits)', () => {
+  const place = (
+    country: 'uk' | 'usa',
+    locationGss: string,
+    homeLocationGss: string | null = null
+  ): Parameters<typeof creditsCurrencyOf>[0] => ({
+    country,
+    locationGss,
+    homeLocationGss,
+    liveWhereYouWork: homeLocationGss === null
+  });
+
+  beforeEach(() => {
+    enabled = true;
+    usEnabled = true;
+    taxEnabled = false;
+  });
+
+  it('charges where the user lives while US accounts are on', () => {
+    expect(creditsCurrencyOf(place('usa', 'US-CA'))).toBe('USD');
+    expect(creditsCurrencyOf(place('uk', 'E12000007'))).toBe('GBP');
+    // works in California, lives in the North West
+    expect(creditsCurrencyOf(place('usa', 'US-CA', 'E12000002'))).toBe('GBP');
+    // works in London, lives in New York
+    expect(creditsCurrencyOf(place('uk', 'E12000007', 'US-NY'))).toBe('USD');
+  });
+
+  it('charges pounds while US accounts are off', () => {
+    usEnabled = false;
+    expect(creditsCurrencyOf(place('usa', 'US-CA'))).toBe('GBP');
+  });
+
+  it('reads the sales tax switch only with US accounts on', () => {
+    expect(isConsumerCreditsTaxEnabled()).toBe(false);
+    taxEnabled = true;
+    expect(isConsumerCreditsTaxEnabled()).toBe(true);
+    usEnabled = false;
+    expect(isConsumerCreditsTaxEnabled()).toBe(false);
   });
 });

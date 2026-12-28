@@ -6,8 +6,14 @@ import { mount } from '@vue/test-utils';
 let enabled: unknown = false;
 // US accounts (openspec us-accounts-profile) need both switches
 let usEnabled: unknown = false;
+// US sales tax on credits (openspec us-credits) needs all three
+let taxEnabled: unknown = false;
 vi.stubGlobal('useRuntimeConfig', () => ({
-  public: { consumerAccountsEnabled: enabled, usAccountsEnabled: usEnabled }
+  public: {
+    consumerAccountsEnabled: enabled,
+    usAccountsEnabled: usEnabled,
+    consumerCreditsTaxEnabled: taxEnabled
+  }
 }));
 vi.stubGlobal('useI18n', () => ({ locale: { value: 'en-GB' }, t: (key: string): string => key }));
 vi.stubGlobal('useSeoMeta', () => undefined);
@@ -75,6 +81,25 @@ describe('privacy policy', () => {
     );
     expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.name');
     expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.desc');
+  });
+
+  it('says Stripe asks for a billing address for sales tax only while all three switches are on', () => {
+    const tax = (): boolean => render().find('[data-testid="privacy-consumers-us-tax"]').exists();
+    enabled = true;
+    usEnabled = true;
+    taxEnabled = false;
+    expect(tax()).toBe(false);
+    taxEnabled = true;
+    expect(tax()).toBe(true);
+    expect(render().get('[data-testid="privacy-consumers-us-tax"]').text()).toBe(
+      'privacy-policy.consumers.us.tax'
+    );
+    usEnabled = false;
+    expect(tax()).toBe(false);
+    usEnabled = true;
+    enabled = false;
+    expect(tax()).toBe(false);
+    taxEnabled = false;
   });
 
   it('shows the US paragraphs only while US accounts are on, both switches together', () => {

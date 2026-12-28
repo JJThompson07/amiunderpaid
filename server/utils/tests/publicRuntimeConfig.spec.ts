@@ -13,6 +13,7 @@ const publicKeys = [...publicBlock.matchAll(/^ {6}(\w+)\b/gm)].map((match) => ma
 // public by design: browser-side identifiers and on/off switches, never credentials
 const PUBLIC_KEYS = [
   'consumerAccountsEnabled',
+  'consumerCreditsTaxEnabled',
   'firebaseProjectId',
   'gtagId',
   'siteUrl',
@@ -34,6 +35,12 @@ describe('public runtime config', () => {
   it('keeps the US accounts switch off unless it is set (or an e2e build)', () => {
     expect(publicBlock).toMatch(
       /usAccountsEnabled:\s*process\.env\.NUXT_PUBLIC_US_ACCOUNTS_ENABLED === 'true' \|\|\s*\(isE2E && process\.env\.NUXT_PUBLIC_US_ACCOUNTS_ENABLED !== 'false'\)/
+    );
+  });
+
+  it('keeps the credits sales tax switch off unless it is set (or an e2e build)', () => {
+    expect(publicBlock).toMatch(
+      /consumerCreditsTaxEnabled:\s*process\.env\.NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED === 'true' \|\|\s*\(isE2E && process\.env\.NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED !== 'false'\)/
     );
   });
 

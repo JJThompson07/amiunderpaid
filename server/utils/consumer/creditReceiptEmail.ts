@@ -15,17 +15,25 @@ import { renderBrandedEmail } from '../emailTemplate';
 import type { DataBoxItem } from '../emailTemplate';
 import type { EmailMessage, SendEmail } from '../resend';
 import { REFUND_WINDOW_DAYS } from '../../../shared/utils/credits';
+import { type Currency, formatCurrency } from '../../../shared/utils/exchangeRate';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 
 export const CONSUMER_CREDIT_RECEIPTS_COLLECTION = 'consumer_credit_receipts';
 export const CREDIT_RECEIPT_REPLY_TO = 'support@amiunderpaid.com';
-export const CREDIT_RECEIPT_SITE_URL = 'https://www.amiunderpaid.co.uk';
+/** The site a receipt links to, by the currency paid: dollars come from US residents (us-credits). */
+export const CREDIT_RECEIPT_SITE_URLS: Record<Currency, string> = {
+  GBP: 'https://www.amiunderpaid.co.uk',
+  USD: 'https://www.amiunderpaid.com'
+};
 
 export type CreditReceipt = {
   sessionId: string;
   uid: string;
   credits: number;
-  pricePence: number;
+  /** What Stripe charged (openspec us-credits): the price before tax, and any sales tax. */
+  currency: Currency;
+  priceMinor: number;
+  taxMinor: number | null;
   /** When the purchase was applied, in ms. */
   paidAt: number;
   balanceAfter: number;
@@ -42,11 +50,12 @@ export type CreditReceiptDeps = {
 
 export type CreditReceiptResult = 'sent' | 'already-sent' | 'no-sender' | 'no-recipient';
 
-const formatPence = (pence: number): string => `£${(pence / 100).toFixed(2)}`;
+const money = (minor: number, currency: Currency): string =>
+  formatCurrency(minor / 100, currency, 2);
 
-/** A UTC date in en-GB, e.g. "23 Dec 2026". */
-const formatDate = (ms: number): string =>
-  new Date(ms).toLocaleDateString('en-GB', {
+/** A UTC date in the buyer's English: "23 Dec 2026" in pounds, "Dec 23, 2026" in dollars. */
+const formatDate = (ms: number, currency: Currency): string =>
+  new Date(ms).toLocaleDateString(currency === 'USD' ? 'en-US' : 'en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -57,26 +66,38 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const renderCreditReceipt = (receipt: CreditReceipt): EmailMessage => {
   const credits = `${receipt.credits} credits`;
-  const paid = formatPence(receipt.pricePence);
-  const refundBy = formatDate(receipt.paidAt + REFUND_WINDOW_DAYS * DAY_MS);
+  const { currency } = receipt;
+  const tax = receipt.taxMinor ?? 0;
+  const paid = money(receipt.priceMinor + tax, currency);
+  const refundBy = formatDate(receipt.paidAt + REFUND_WINDOW_DAYS * DAY_MS, currency);
+  const siteUrl = CREDIT_RECEIPT_SITE_URLS[currency];
   const heading = receipt.displayName ? `Hi ${receipt.displayName},` : 'Hi,';
   const paragraphs = [
     'Thanks for your purchase. Your credits are ready to use.',
     `Credits never expire. If you don't use any of these credits, you can ask for a refund until ${refundBy} by replying to this email.`
   ];
-  // no VAT line: Am I Underpaid isn't VAT registered (5a decisions)
+  // no VAT line: Am I Underpaid isn't VAT registered (5a decisions). US sales tax gets its own
+  // lines only when some was charged (openspec us-credits)
+  const taxRows: DataBoxItem[] =
+    tax > 0
+      ? [
+          { label: 'Subtotal', value: money(receipt.priceMinor, currency) },
+          { label: 'Sales tax', value: money(tax, currency) }
+        ]
+      : [];
   const rows: DataBoxItem[] = [
     { label: 'Bought', value: credits },
+    ...taxRows,
     { label: 'Paid', value: paid },
-    { label: 'Date', value: formatDate(receipt.paidAt) },
+    { label: 'Date', value: formatDate(receipt.paidAt, currency) },
     { label: 'Your balance', value: `${receipt.balanceAfter} credits` }
   ];
-  const cta = { label: 'See your credits', url: `${CREDIT_RECEIPT_SITE_URL}/account/credits` };
+  const cta = { label: 'See your credits', url: `${siteUrl}/account/credits` };
   return {
     subject: `Your receipt: ${credits}`,
     html: renderBrandedEmail({
       brand: 'amiunderpaid',
-      siteUrl: CREDIT_RECEIPT_SITE_URL,
+      siteUrl,
       heading,
       paragraphs,
       dataBox: rows,

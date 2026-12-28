@@ -1,9 +1,13 @@
 import {
+  bundlePriceFor,
   bundleSavingPercent,
   computeCreditGauge,
+  consumerCurrencyOfStripe,
   CREDIT_BUNDLES,
   creditBundleById,
   creditCostFor,
+  creditTotalMinor,
+  formatCreditPrice,
   isPurchaseRefundable,
   parseLedgerEntry,
   planCreditSpend,
@@ -11,6 +15,7 @@ import {
   regenerationCostFor,
   safeConsumerReturnPath,
   sortLedgerEntries,
+  stripeCurrencyOf,
   toCreditHistoryEntry,
   TOOL_CREDIT_COSTS
 } from '../credits';
@@ -26,7 +31,9 @@ const entry = (over: Partial<CreditLedgerEntry> & { id: string }): CreditLedgerE
   actorUid: null,
   reason: null,
   bundleId: null,
-  pricePence: null,
+  currency: null,
+  priceMinor: null,
+  taxMinor: null,
   stripeCheckoutSessionId: null,
   stripePaymentIntentId: null,
   stripeRefundId: null,
@@ -58,21 +65,57 @@ const purchase = (over: Partial<CreditLedgerEntry> = {}): CreditLedgerEntry =>
     createdAt: '2026-12-22T12:00:00.000Z',
     actorType: 'stripe',
     bundleId: 'bundle_100',
-    pricePence: 1000,
+    currency: 'GBP',
+    priceMinor: 1000,
     refundableUntil: '2027-01-05T12:00:00.000Z',
     remainingCredits: 100,
     ...over
   });
 
 describe('bundles', () => {
-  it('works out the larger bundle saving from the two prices', () => {
+  it('works out the larger bundle saving from the two prices, in each currency', () => {
     expect(bundleSavingPercent(CREDIT_BUNDLES[0]!, CREDIT_BUNDLES[1]!)).toBe(40);
+    expect(bundleSavingPercent(CREDIT_BUNDLES[0]!, CREDIT_BUNDLES[1]!, 'USD')).toBe(44);
+    const same = { amountMinor: 1000, stripeLookupKey: 'x' };
     expect(
       bundleSavingPercent(
-        { ...CREDIT_BUNDLES[0]!, pricePence: 1000 },
-        { ...CREDIT_BUNDLES[1]!, pricePence: 1000 }
+        { ...CREDIT_BUNDLES[0]!, prices: { GBP: same, USD: same } },
+        { ...CREDIT_BUNDLES[1]!, prices: { GBP: same, USD: same } }
       )
     ).toBe(70);
+  });
+
+  it('prices each bundle in pounds and in dollars (openspec us-credits)', () => {
+    expect(CREDIT_BUNDLES.map((bundle) => bundlePriceFor(bundle, 'GBP'))).toEqual([
+      { amountMinor: 500, stripeLookupKey: 'ami_credits_30' },
+      { amountMinor: 1000, stripeLookupKey: 'ami_credits_100' }
+    ]);
+    expect(CREDIT_BUNDLES.map((bundle) => bundlePriceFor(bundle, 'USD'))).toEqual([
+      { amountMinor: 699, stripeLookupKey: 'ami_credits_30_usd' },
+      { amountMinor: 1299, stripeLookupKey: 'ami_credits_100_usd' }
+    ]);
+  });
+
+  it('maps currencies to and from Stripe', () => {
+    expect(stripeCurrencyOf('GBP')).toBe('gbp');
+    expect(stripeCurrencyOf('USD')).toBe('usd');
+    expect(consumerCurrencyOfStripe('usd')).toBe('USD');
+    expect(consumerCurrencyOfStripe('gbp')).toBe('GBP');
+    expect(consumerCurrencyOfStripe('eur')).toBeNull();
+    expect(consumerCurrencyOfStripe(null)).toBeNull();
+  });
+
+  it('formats a price whole when it is whole, and to the penny otherwise', () => {
+    expect(formatCreditPrice(500, 'GBP')).toBe('£5');
+    expect(formatCreditPrice(1000, 'GBP')).toBe('£10');
+    expect(formatCreditPrice(699, 'USD')).toBe('$6.99');
+    expect(formatCreditPrice(757, 'USD')).toBe('$7.57');
+  });
+
+  it('totals a purchase with its tax', () => {
+    expect(creditTotalMinor({ priceMinor: 699, taxMinor: 58 })).toBe(757);
+    expect(creditTotalMinor({ priceMinor: 1000, taxMinor: null })).toBe(1000);
+    expect(creditTotalMinor({ priceMinor: null, taxMinor: null })).toBe(0);
   });
 
   it('only knows its own bundle ids', () => {
@@ -205,15 +248,36 @@ describe('parseLedgerEntry', () => {
         actorUid: 'admin-1',
         reason: 'Sorry',
         bundleId: 'bundle_999',
-        pricePence: 'free'
+        priceMinor: 'free',
+        currency: 'EUR'
       })
     ).toMatchObject({
       actorType: 'admin',
       actorUid: 'admin-1',
       reason: 'Sorry',
       bundleId: null,
-      pricePence: null
+      currency: null,
+      priceMinor: null,
+      taxMinor: null
     });
+  });
+
+  it('reads a dollar purchase with its tax, and an older entry in pence (openspec us-credits)', () => {
+    expect(
+      parseLedgerEntry('purchase_cs_2', {
+        ...purchase(),
+        currency: 'USD',
+        priceMinor: 699,
+        taxMinor: 58
+      })
+    ).toMatchObject({ currency: 'USD', priceMinor: 699, taxMinor: 58 });
+    const older = { ...purchase(), currency: undefined, priceMinor: undefined, pricePence: 1000 };
+    expect(parseLedgerEntry('purchase_cs_1', older)).toMatchObject({
+      currency: 'GBP',
+      priceMinor: 1000,
+      taxMinor: null
+    });
+    expect(parseLedgerEntry('purchase_cs_3', { ...purchase(), taxMinor: 0 })?.taxMinor).toBeNull();
   });
 });
 
@@ -257,7 +321,9 @@ describe('refunds', () => {
       amount: 100,
       createdAt: '2026-12-22T12:00:00.000Z',
       bundleId: 'bundle_100',
-      pricePence: 1000,
+      currency: 'GBP',
+      priceMinor: 1000,
+      taxMinor: null,
       refundableUntil: '2027-01-05T12:00:00.000Z',
       refundedAt: null,
       toolId: null,

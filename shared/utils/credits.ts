@@ -1,4 +1,5 @@
 import { type AiDepth, isAiDepth } from './cvRead';
+import { type Currency, formatCurrency, isCurrency } from './exchangeRate';
 
 /**
  * Am I Underpaid credits (openspec credits, Phase 5a). Pure: shared by the server (which keeps
@@ -17,12 +18,21 @@ export const CONSUMER_CREDITS_PRODUCT = 'ami_credits';
 export const CREDIT_BUNDLE_IDS = ['bundle_30', 'bundle_100'] as const;
 export type CreditBundleId = (typeof CREDIT_BUNDLE_IDS)[number];
 
+/** A bundle's price in one currency. */
+export type CreditBundlePrice = {
+  /**
+   * Before any tax, in pence or cents. Pounds are the whole price (not VAT-registered, 5a);
+   * dollars are tax-exclusive, with US sales tax added at checkout once it's switched on.
+   */
+  amountMinor: number;
+  stripeLookupKey: string;
+};
+
 export type CreditBundle = {
   id: CreditBundleId;
   credits: number;
-  /** The whole price in pence (no VAT is added). */
-  pricePence: number;
-  stripeLookupKey: string;
+  /** One price per currency (openspec us-credits): the currency follows where the user lives. */
+  prices: Record<Currency, CreditBundlePrice>;
   bestValue: boolean;
 };
 
@@ -30,26 +40,56 @@ export const CREDIT_BUNDLES: readonly CreditBundle[] = [
   {
     id: 'bundle_30',
     credits: 30,
-    pricePence: 500,
-    stripeLookupKey: 'ami_credits_30',
+    prices: {
+      GBP: { amountMinor: 500, stripeLookupKey: 'ami_credits_30' },
+      USD: { amountMinor: 699, stripeLookupKey: 'ami_credits_30_usd' }
+    },
     bestValue: false
   },
   {
     id: 'bundle_100',
     credits: 100,
-    pricePence: 1000,
-    stripeLookupKey: 'ami_credits_100',
+    prices: {
+      GBP: { amountMinor: 1000, stripeLookupKey: 'ami_credits_100' },
+      USD: { amountMinor: 1299, stripeLookupKey: 'ami_credits_100_usd' }
+    },
     bestValue: true
   }
 ];
+
+/** The bundle's price in a currency. */
+export const bundlePriceFor = (bundle: CreditBundle, currency: Currency): CreditBundlePrice =>
+  bundle.prices[currency];
+
+/** Stripe writes currencies in lower case. */
+export const stripeCurrencyOf = (currency: Currency): 'gbp' | 'usd' =>
+  currency === 'USD' ? 'usd' : 'gbp';
+
+/** A Stripe currency as ours, or null for one we don't sell in. */
+export const consumerCurrencyOfStripe = (value: unknown): Currency | null => {
+  const upper = typeof value === 'string' ? value.toUpperCase() : null;
+  return isCurrency(upper) ? upper : null;
+};
+
+/**
+ * A price in pence or cents, in whole units when it's whole (`£5`, `£10`) and to the penny
+ * otherwise (`$6.99`), for the credits page, its history and the admin page.
+ */
+export const formatCreditPrice = (amountMinor: number, currency: Currency): string =>
+  formatCurrency(amountMinor / 100, currency, amountMinor % 100 === 0 ? 0 : 2);
 
 /** The bundle with this id, or null: never trust a price or credit count from a request. */
 export const creditBundleById = (id: unknown): CreditBundle | null =>
   CREDIT_BUNDLES.find((bundle) => bundle.id === id) ?? null;
 
 /** How much less each credit costs in `larger` than in `smaller`, as a whole percentage. */
-export const bundleSavingPercent = (smaller: CreditBundle, larger: CreditBundle): number => {
-  const perCredit = (bundle: CreditBundle): number => bundle.pricePence / bundle.credits;
+export const bundleSavingPercent = (
+  smaller: CreditBundle,
+  larger: CreditBundle,
+  currency: Currency = 'GBP'
+): number => {
+  const perCredit = (bundle: CreditBundle): number =>
+    bundle.prices[currency].amountMinor / bundle.credits;
   return Math.round((1 - perCredit(larger) / perCredit(smaller)) * 100);
 };
 
@@ -129,7 +169,12 @@ export type CreditLedgerEntry = {
   actorUid: string | null;
   reason: string | null;
   bundleId: CreditBundleId | null;
-  pricePence: number | null;
+  /** Purchases and refunds only (openspec us-credits): the currency paid in. */
+  currency: Currency | null;
+  /** Purchases and refunds only: the bundle's price before tax, in pence or cents. */
+  priceMinor: number | null;
+  /** Purchases and refunds only: the sales tax charged, in cents, or null when none was. */
+  taxMinor: number | null;
   stripeCheckoutSessionId: string | null;
   stripePaymentIntentId: string | null;
   stripeRefundId: string | null;
@@ -195,6 +240,9 @@ export const parseLedgerEntry = (id: string, data: unknown): CreditLedgerEntry |
   }
   const actorType: CreditActorType = ACTOR_TYPES.find((type) => type === raw.actorType) ?? 'system';
   const bundle = creditBundleById(raw.bundleId);
+  // an emulator entry written before us-credits holds `pricePence`: pounds, with no tax
+  const legacyPence = intOrNull(raw.pricePence);
+  const taxMinor = intOrNull(raw.taxMinor);
   return {
     id,
     kind: raw.kind,
@@ -205,7 +253,9 @@ export const parseLedgerEntry = (id: string, data: unknown): CreditLedgerEntry |
     actorUid: stringOrNull(raw.actorUid),
     reason: stringOrNull(raw.reason),
     bundleId: bundle?.id ?? null,
-    pricePence: intOrNull(raw.pricePence),
+    currency: isCurrency(raw.currency) ? raw.currency : legacyPence !== null ? 'GBP' : null,
+    priceMinor: intOrNull(raw.priceMinor) ?? legacyPence,
+    taxMinor: taxMinor !== null && taxMinor > 0 ? taxMinor : null,
     stripeCheckoutSessionId: stringOrNull(raw.stripeCheckoutSessionId),
     stripePaymentIntentId: stringOrNull(raw.stripePaymentIntentId),
     stripeRefundId: stringOrNull(raw.stripeRefundId),
@@ -379,7 +429,9 @@ export type CreditHistoryEntry = {
   amount: number;
   createdAt: string;
   bundleId: CreditBundleId | null;
-  pricePence: number | null;
+  currency: Currency | null;
+  priceMinor: number | null;
+  taxMinor: number | null;
   /** Set only while the purchase can still be refunded. */
   refundableUntil: string | null;
   refundedAt: string | null;
@@ -399,7 +451,9 @@ export const toCreditHistoryEntry = (
   amount: entry.amount,
   createdAt: entry.createdAt,
   bundleId: entry.bundleId,
-  pricePence: entry.pricePence,
+  currency: entry.currency,
+  priceMinor: entry.priceMinor,
+  taxMinor: entry.taxMinor,
   refundableUntil: isPurchaseRefundable(entry, balance, nowMs) ? entry.refundableUntil : null,
   refundedAt: entry.refundedAt,
   toolId: entry.toolId,
@@ -414,4 +468,12 @@ export type ConsumerCreditsResponse = {
   entries: CreditHistoryEntry[];
   /** With `?sessionId=`: the purchase that session added, once the webhook has written it. */
   checkoutFulfilled: { credits: number } | null;
+  /** What new purchases are paid in: where the user lives (openspec us-credits). */
+  currency: Currency;
 };
+
+/** What a purchase or refund came to, tax included, in pence or cents. */
+export const creditTotalMinor = (entry: {
+  priceMinor: number | null;
+  taxMinor: number | null;
+}): number => (entry.priceMinor ?? 0) + (entry.taxMinor ?? 0);

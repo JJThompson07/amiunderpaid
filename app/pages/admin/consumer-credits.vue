@@ -121,7 +121,7 @@
                       class="px-3 py-1.5 text-xs font-bold text-red-700 rounded-lg bg-red-50 hover:bg-red-100"
                       :data-testid="`consumer-credits-refund-${entry.id}`"
                       @click="confirming = entry.id">
-                      Refund {{ pounds(entry.pricePence) }}
+                      Refund {{ paid(entry) }}
                     </button>
                     <span v-else class="inline-flex gap-2">
                       <button
@@ -167,8 +167,9 @@
 // Support tools for Am I Underpaid credits (openspec credits, design §6). Admin pages are English
 // only (CODE_STANDARDS §6). Every endpoint behind it checks the admin claim itself.
 import { definePageMeta } from '#imports';
+import { creditTotalMinor, formatCreditPrice } from '~~/shared/utils/credits';
 import type { CreditLedgerEntry } from '~~/shared/utils/credits';
-import { formatPounds, formatShortDate } from '~/helpers/utility';
+import { formatShortDate } from '~/helpers/utility';
 
 type AdminEntry = CreditLedgerEntry & { refundable: boolean; actorLabel: string | null };
 type AdminAccount = {
@@ -198,7 +199,13 @@ const refunding = ref(false);
 const refundError = ref('');
 
 const day = (iso: string): string => formatShortDate(iso, 'en-GB');
-const pounds = (pence: number | null): string => formatPounds((pence ?? 0) / 100);
+// in the currency paid, tax included (openspec us-credits)
+const paid = (entry: AdminEntry): string =>
+  formatCreditPrice(creditTotalMinor(entry), entry.currency ?? 'GBP');
+const taxNote = (entry: AdminEntry): string =>
+  (entry.taxMinor ?? 0) > 0
+    ? ` (${formatCreditPrice(entry.priceMinor ?? 0, entry.currency ?? 'GBP')} + ${formatCreditPrice(entry.taxMinor ?? 0, entry.currency ?? 'GBP')} tax)`
+    : '';
 
 const messageOf = (error: unknown, fallback: string): string => {
   const data = (error as { data?: { statusMessage?: unknown } })?.data;
@@ -208,10 +215,11 @@ const messageOf = (error: unknown, fallback: string): string => {
 const describe = (entry: AdminEntry): string => {
   switch (entry.kind) {
     case 'purchase':
-      return `Bought ${entry.amount} · ${pounds(entry.pricePence)}`;
+      return `Bought ${entry.amount} · ${paid(entry)}${taxNote(entry)}`;
     case 'refund': {
       const purchase = account.value?.entries.find((item) => item.id === entry.refundedPurchaseId);
-      return purchase ? `Refund of ${day(purchase.createdAt)} purchase` : 'Refund';
+      const back = entry.priceMinor !== null ? ` · ${paid(entry)}${taxNote(entry)} back` : '';
+      return `${purchase ? `Refund of ${day(purchase.createdAt)} purchase` : 'Refund'}${back}`;
     }
     case 'welcome':
       return 'Welcome credits';

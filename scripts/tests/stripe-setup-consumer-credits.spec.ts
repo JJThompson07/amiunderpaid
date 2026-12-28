@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import type Stripe from 'stripe';
 
-const { checkKey, PRODUCT_NAME, setupConsumerCredits } =
+const { checkKey, CONSUMER_TAX_CODE, PRODUCT_NAME, setupConsumerCredits } =
   await import('../stripe-setup-consumer-credits');
 
 type Obj = Record<string, unknown> & { id: string };
@@ -23,6 +23,12 @@ const stripe = {
       const product = { ...params, id: `prod_${++seq}` };
       products.push(product);
       created.push(`product:${String(params.name)}`);
+      return product;
+    },
+    update: async (id: string, params: Record<string, unknown>): Promise<Obj> => {
+      const product = products.find((p) => p.id === id)!;
+      Object.assign(product, params);
+      created.push(`product-update:${id}:${String(params.tax_code)}`);
       return product;
     }
   },
@@ -68,35 +74,70 @@ describe('setupConsumerCredits', () => {
     expect(created).toEqual([]);
     expect(result).toEqual({
       product: null,
-      prices: { ami_credits_30: null, ami_credits_100: null },
+      prices: {
+        ami_credits_30: null,
+        ami_credits_30_usd: null,
+        ami_credits_100: null,
+        ami_credits_100_usd: null
+      },
       mismatches: []
     });
     expect(lines).toEqual([
       `product "${PRODUCT_NAME}" (would create)`,
       'price ami_credits_30 £5.00 (would create)',
-      'price ami_credits_100 £10.00 (would create)'
+      'price ami_credits_30_usd $6.99 (would create)',
+      'price ami_credits_100 £10.00 (would create)',
+      'price ami_credits_100_usd $12.99 (would create)'
     ]);
   });
 
-  it('creates the product and both one-time GBP prices with --execute', async () => {
+  it('creates the taxed product, GBP prices and tax-exclusive USD prices with --execute', async () => {
     const result = await setupConsumerCredits(stripe, log, true);
     expect(created).toEqual([
       `product:${PRODUCT_NAME}`,
       'price:ami_credits_30',
-      'price:ami_credits_100'
+      'price:ami_credits_30_usd',
+      'price:ami_credits_100',
+      'price:ami_credits_100_usd'
     ]);
-    expect(products[0]).toMatchObject({ metadata: { product: 'ami_credits' } });
-    expect(prices.map((p) => [p.lookup_key, p.currency, p.unit_amount, p.product])).toEqual([
-      ['ami_credits_30', 'gbp', 500, 'prod_1'],
-      ['ami_credits_100', 'gbp', 1000, 'prod_1']
+    expect(products[0]).toMatchObject({
+      metadata: { product: 'ami_credits' },
+      tax_code: CONSUMER_TAX_CODE
+    });
+    expect(
+      prices.map((p) => [p.lookup_key, p.currency, p.unit_amount, p.product, p.tax_behavior])
+    ).toEqual([
+      ['ami_credits_30', 'gbp', 500, 'prod_1', undefined],
+      ['ami_credits_30_usd', 'usd', 699, 'prod_1', 'exclusive'],
+      ['ami_credits_100', 'gbp', 1000, 'prod_1', undefined],
+      ['ami_credits_100_usd', 'usd', 1299, 'prod_1', 'exclusive']
     ]);
     expect(result.mismatches).toEqual([]);
+  });
+
+  it('sets a missing tax code on the existing product only with --execute', async () => {
+    products = [{ id: 'prod_ami', metadata: { product: 'ami_credits' }, tax_code: null }];
+    await setupConsumerCredits(stripe, log, false);
+    expect(created).toEqual([]);
+    expect(lines[0]).toBe(`product prod_ami (existing, would set tax code ${CONSUMER_TAX_CODE})`);
+    lines = [];
+    await setupConsumerCredits(stripe, log, true);
+    expect(created[0]).toBe(`product-update:prod_ami:${CONSUMER_TAX_CODE}`);
+    expect(lines[0]).toBe(`product prod_ami (existing, tax code set to ${CONSUMER_TAX_CODE})`);
+  });
+
+  it('reads a tax code Stripe returns expanded', async () => {
+    products = [
+      { id: 'prod_ami', metadata: { product: 'ami_credits' }, tax_code: { id: CONSUMER_TAX_CODE } }
+    ];
+    await setupConsumerCredits(stripe, log, false);
+    expect(lines[0]).toBe('product prod_ami (existing)');
   });
 
   it('reuses what exists and reports a price that differs, without changing it', async () => {
     products = [
       { id: 'prod_other', metadata: { product: 'bmr_api' } },
-      { id: 'prod_ami', metadata: { product: 'ami_credits' } }
+      { id: 'prod_ami', metadata: { product: 'ami_credits' }, tax_code: CONSUMER_TAX_CODE }
     ];
     prices = [
       {
@@ -112,14 +153,35 @@ describe('setupConsumerCredits', () => {
         currency: 'gbp',
         unit_amount: 900,
         recurring: null
+      },
+      {
+        id: 'price_c',
+        lookup_key: 'ami_credits_30_usd',
+        currency: 'usd',
+        unit_amount: 699,
+        tax_behavior: 'exclusive',
+        recurring: null
+      },
+      {
+        id: 'price_d',
+        lookup_key: 'ami_credits_100_usd',
+        currency: 'usd',
+        unit_amount: 1299,
+        tax_behavior: 'unspecified',
+        recurring: null
       }
     ];
     const result = await setupConsumerCredits(stripe, log, true);
     expect(created).toEqual([]);
     expect(result).toEqual({
       product: 'prod_ami',
-      prices: { ami_credits_30: 'price_a', ami_credits_100: 'price_b' },
-      mismatches: ['ami_credits_100']
+      prices: {
+        ami_credits_30: 'price_a',
+        ami_credits_30_usd: 'price_c',
+        ami_credits_100: 'price_b',
+        ami_credits_100_usd: 'price_d'
+      },
+      mismatches: ['ami_credits_100', 'ami_credits_100_usd']
     });
     expect(lines).toContain('price ami_credits_100 price_b (existing, DIFFERS from the bundle)');
   });

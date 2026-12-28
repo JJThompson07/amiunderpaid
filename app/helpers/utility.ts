@@ -162,30 +162,9 @@ export const buildConsumerJobsRoute = ({
   return areaSlug ? `${base}/${areaSlug}` : base;
 };
 
-/** Whole pounds, e.g. `£58,000`: the account pages are UK only. A missing amount shows as £0. */
-export const formatPounds = (amount: number | null): string =>
-  new Intl.NumberFormat('en-GB', {
-    style: 'currency',
-    currency: 'GBP',
-    maximumFractionDigits: 0
-  }).format(amount ?? 0);
-
-/**
- * An amount in its own currency (openspec us-accounts-profile): formatted by the currency, never
- * the page's locale, so dollars read `$142,000` on the UK site too (en-GB would write
- * `US$142,000`). Whole units unless `fractionDigits` is given, e.g. 4 for a rate (`£0.7828`).
- */
-export const formatCurrency = (
-  amount: number | null,
-  currency: 'GBP' | 'USD',
-  fractionDigits = 0
-): string =>
-  new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-GB', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits
-  }).format(amount ?? 0);
+// The one money formatter, kept in shared/ so the server's receipt email uses it too (openspec
+// us-credits); re-exported here for the pages that already import it from this file.
+export { formatCurrency } from '~~/shared/utils/exchangeRate';
 
 /**
  * A stored ISO time as a short date in the page's locale (`18 Dec 2026`, `Dec 18, 2026`), for the

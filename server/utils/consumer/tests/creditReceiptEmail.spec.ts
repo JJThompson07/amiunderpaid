@@ -15,7 +15,9 @@ const RECEIPT = {
   sessionId: 'cs_test_1',
   uid: 'u1',
   credits: 100,
-  pricePence: 1000,
+  currency: 'GBP' as const,
+  priceMinor: 1000,
+  taxMinor: null,
   paidAt: PAID_AT,
   balanceAfter: 110,
   displayName: 'Sam'
@@ -74,9 +76,41 @@ describe('renderCreditReceipt', () => {
   });
 
   it('prices the smaller bundle in pounds and pence', () => {
-    expect(renderCreditReceipt({ ...RECEIPT, credits: 30, pricePence: 500 }).text).toContain(
+    expect(renderCreditReceipt({ ...RECEIPT, credits: 30, priceMinor: 500 }).text).toContain(
       'Paid: £5.00'
     );
+  });
+
+  it('prices a dollar purchase in dollars, with US dates and the US site (openspec us-credits)', () => {
+    const message = renderCreditReceipt({
+      ...RECEIPT,
+      credits: 30,
+      currency: 'USD',
+      priceMinor: 699,
+      taxMinor: null
+    });
+    expect(message.text).toContain('Paid: $6.99');
+    expect(message.text).toContain('Date: Dec 23, 2026');
+    expect(message.text).toContain('until Jan 6, 2027');
+    expect(message.text).toContain(
+      'See your credits: https://www.amiunderpaid.com/account/credits'
+    );
+    expect(message.text).not.toMatch(/Subtotal|Sales tax|VAT/);
+  });
+
+  it('shows the subtotal and sales tax only when tax was charged', () => {
+    const message = renderCreditReceipt({
+      ...RECEIPT,
+      credits: 30,
+      currency: 'USD',
+      priceMinor: 699,
+      taxMinor: 58
+    });
+    expect(message.text).toContain(
+      'Bought: 30 credits\nSubtotal: $6.99\nSales tax: $0.58\nPaid: $7.57'
+    );
+    expect(message.html).toContain('$0.58');
+    expect(renderCreditReceipt({ ...RECEIPT, taxMinor: 0 }).text).not.toMatch(/Subtotal|Sales tax/);
   });
 });
 

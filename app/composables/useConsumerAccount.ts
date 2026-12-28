@@ -127,7 +127,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearRegionsRanking } = useRegionsRanking();
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
-  const { clearCredits, loadCredits } = useConsumerCredits();
+  const { clearCredits, loadCredits, loaded: creditsLoaded } = useConsumerCredits();
   // and the reports (openspec report-framework)
   const { clearReports } = useConsumerReports();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
@@ -267,10 +267,15 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     // the salary, job group or area may have changed: the pay card asks again. The report style
     // and the PDF name (openspec report-framework) don't touch pay.
     // Places and take-home settings (openspec money-and-place) change "How far your pay goes".
+    // A move can change the currency credits are bought in (openspec us-credits): asked again
+    // rather than cleared, so the header pill keeps its balance meanwhile.
     if (Object.keys(patch).some((key) => !REPORT_ONLY_FIELDS.has(key))) {
       clearPay();
       clearMoneyAndPlace();
       clearRegionsRanking();
+      if (creditsLoaded.value) {
+        loadCredits(true).catch(() => undefined);
+      }
     }
     // a changed salary adds a history entry on the server: read it again when next needed
     if (

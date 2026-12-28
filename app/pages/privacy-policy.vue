@@ -175,6 +175,11 @@
               :data-testid="`privacy-consumers-us-${paragraph}`">
               {{ $t(`privacy-policy.consumers.us.${paragraph}`) }}
             </p>
+            <!-- US sales tax on credits (openspec us-credits): only while its switch is on, when
+                 Stripe asks US buyers for a billing address -->
+            <p v-if="creditsTaxOn" class="mt-2" data-testid="privacy-consumers-us-tax">
+              {{ $t('privacy-policy.consumers.us.tax') }}
+            </p>
           </template>
         </section>
       </div>
@@ -183,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { usAccountsActive } from '~~/shared/utils/usAccounts';
+import { consumerCreditsTaxActive, usAccountsActive } from '~~/shared/utils/usAccounts';
 
 // every processor that receives data (openspec privacy-disclosures, audit C2)
 const ALWAYS = [
@@ -201,6 +206,7 @@ const { locale, t } = useI18n();
 const publicConfig = useRuntimeConfig().public;
 const consumerAccountsEnabled = publicConfig.consumerAccountsEnabled === true;
 const usAccountsOn = usAccountsActive(publicConfig);
+const creditsTaxOn = consumerCreditsTaxActive(publicConfig);
 // the AI CV read (cv-ai-reading) exists only behind the consumer switch, and so does its processor
 const PROCESSORS = consumerAccountsEnabled ? [...ALWAYS, 'anthropic' as const] : ALWAYS;
 useSeoMeta({

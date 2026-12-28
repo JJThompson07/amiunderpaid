@@ -48,7 +48,9 @@ const PAID_AT = '2026-12-23T10:00:00.000Z';
 const session = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'cs_test_1',
   payment_status: 'paid',
+  amount_subtotal: 1000,
   amount_total: 1000,
+  total_details: { amount_tax: 0 },
   currency: 'gbp',
   payment_intent: 'pi_1',
   customer_email: 'sam@example.com',
@@ -152,7 +154,10 @@ describe('POST /api/stripe/consumer-webhook: purchases', () => {
         uid: 'u1',
         sessionId: 'cs_test_1',
         paymentIntentId: 'pi_1',
-        bundle: expect.objectContaining({ id: 'bundle_100', credits: 100, pricePence: 1000 })
+        bundle: expect.objectContaining({ id: 'bundle_100', credits: 100 }),
+        currency: 'GBP',
+        priceMinor: 1000,
+        taxMinor: null
       });
       expect(sendCreditReceiptEmail).toHaveBeenCalledWith(
         { db: 'db', send: sender, now: Date.now },
@@ -160,7 +165,9 @@ describe('POST /api/stripe/consumer-webhook: purchases', () => {
           sessionId: 'cs_test_1',
           uid: 'u1',
           credits: 100,
-          pricePence: 1000,
+          currency: 'GBP',
+          priceMinor: 1000,
+          taxMinor: null,
           paidAt: Date.parse(PAID_AT),
           balanceAfter: 110,
           displayName: 'Sam'
@@ -203,8 +210,20 @@ describe('POST /api/stripe/consumer-webhook: purchases', () => {
   });
 
   it.each([
-    ['a wrong amount', { amount_total: 1 }],
-    ['another currency', { currency: 'usd' }],
+    ['a wrong amount', { amount_subtotal: 1, amount_total: 1 }],
+    ['a total that is not the price plus tax', { amount_total: 1100 }],
+    ['the pound price charged in dollars', { currency: 'usd' }],
+    ['a currency we do not sell in', { currency: 'eur' }],
+    ['tax on pounds', { amount_total: 1200, total_details: { amount_tax: 200 } }],
+    [
+      'a negative tax',
+      {
+        currency: 'usd',
+        amount_subtotal: 1299,
+        amount_total: 1289,
+        total_details: { amount_tax: -10 }
+      }
+    ],
     ['an unknown bundle', { metadata: { product: 'ami_credits', uid: 'u1', bundleId: 'x' } }],
     ['no uid', { metadata: { product: 'ami_credits', uid: '', bundleId: 'bundle_100' } }]
   ])('records and alerts on %s, adding nothing', async (_label, overrides) => {
@@ -216,6 +235,53 @@ describe('POST /api/stripe/consumer-webhook: purchases', () => {
     });
     expect(alert).toHaveBeenCalled();
     expect(applyCreditPurchase).not.toHaveBeenCalled();
+  });
+
+  describe('in dollars (openspec us-credits)', () => {
+    const usd = (overrides: Record<string, unknown> = {}): Record<string, unknown> =>
+      session({
+        currency: 'usd',
+        amount_subtotal: 699,
+        amount_total: 699,
+        total_details: { amount_tax: 0 },
+        metadata: { product: 'ami_credits', uid: 'u1', bundleId: 'bundle_30', credits: '30' },
+        ...overrides
+      });
+
+    it('adds a dollar purchase with no tax', async () => {
+      constructEvent.mockReturnValueOnce(purchaseEvent(usd()));
+      await run();
+      expect(applyCreditPurchase.mock.calls[0]![0]).toMatchObject({
+        currency: 'USD',
+        priceMinor: 699,
+        taxMinor: null
+      });
+    });
+
+    it('checks the price before tax, and records the tax Stripe charged', async () => {
+      constructEvent.mockReturnValueOnce(
+        purchaseEvent(usd({ amount_total: 757, total_details: { amount_tax: 58 } }))
+      );
+      await run();
+      expect(applyCreditPurchase.mock.calls[0]![0]).toMatchObject({
+        currency: 'USD',
+        priceMinor: 699,
+        taxMinor: 58
+      });
+      expect(sendCreditReceiptEmail.mock.calls[0]![1]).toMatchObject({
+        currency: 'USD',
+        priceMinor: 699,
+        taxMinor: 58
+      });
+    });
+
+    it('reads the total as the price when Stripe sends no subtotal', async () => {
+      constructEvent.mockReturnValueOnce(
+        purchaseEvent(usd({ amount_subtotal: null, total_details: null }))
+      );
+      await run();
+      expect(applyCreditPurchase.mock.calls[0]![0]).toMatchObject({ priceMinor: 699 });
+    });
   });
 
   it('alerts support when the account was deleted before the payment arrived', async () => {
