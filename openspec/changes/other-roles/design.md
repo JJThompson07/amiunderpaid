@@ -146,4 +146,4 @@ Verified baseline facts (checked 28 Dec 2026 against `.emulator-seed/` and `~/am
   - `29-1029` takes `29-1022` to `29-1024`;
   - `51-2028` takes `51-2022` and `51-2023`;
   - `53-1047` takes `53-1042` to `53-1044`, and `53-1049`.
-- **Titles left out:** 724 titles on 38 codes have no group, because the wage survey publishes no pay for them. They are military jobs (`55-`), most physician and surgeon specialities, actors, dancers, musicians and fishers.
+- **Titles left out:** 724 titles on 39 codes have no group, because the wage survey publishes no pay for them. They are military jobs (`55-`), most physician and surgeon specialities, actors, dancers, musicians and fishers.

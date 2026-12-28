@@ -299,7 +299,9 @@ export const usTitleSources = (
   const byUri = new Map(occupations.map((occupation) => [occupation.uri, occupation]));
   const titlesBySoc = new Map<string, string[]>();
   for (const { soc, title } of titles) {
-    titlesBySoc.set(soc, [...(titlesBySoc.get(soc) ?? []), title]);
+    const list = titlesBySoc.get(soc) ?? [];
+    list.push(title);
+    titlesBySoc.set(soc, list);
   }
   const titleCodes = [...titlesBySoc.keys()];
   const units: Unit[] = [];
