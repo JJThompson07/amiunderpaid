@@ -45,8 +45,8 @@
 
 - [ ] 6.1 **(UK dry run and emulator import done: 2,480 groups, 6,642 titles on 412 jobs, 0 jobs without titles, largest doc 198 KB; the US dry run runs clean without titles; US titles in the follow-up.)** Run dry runs (`pnpm import:esco` and `pnpm import:esco:usa`) and verify title counts, matched vs unmatched counts, US umbrella `titleGroups: []`, zero doc over `MAX_DOC_BYTES` (`900 KiB`), and `BATCH_BYTES` (`8 MiB`) batch counts; then run emulator imports (`pnpm import:esco:emulator --execute` and `pnpm import:esco:usa:emulator --execute` with `pnpm dev` stopped).
 - [x] 6.2 Add `**/api/account/other-roles` default mock support to `e2e/support/consumerCv.ts` and create `e2e/other-roles.spec.ts` covering all 4 approved mock-up screens (UK with CV score + `"Uses N of your skills"` + Jobs link href, UK with no CV score yet, job with `no_links`, US user behind `usAccountsEnabled`, plus missing job group hiding the card and error/retry), declining the cookie banner and blocking `google-analytics.com` / `googletagmanager.com` via `page.route()` (`CODE_STANDARDS.md` §10).
-- [ ] 6.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all 4 metrics, `pnpm test:e2e`, `pnpm test:rules`) and resolve every failure.
-- [ ] 6.4 Run `agy-pr-review -p -b main`, verify each finding against the code, fix real issues as separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 6.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all 4 metrics, `pnpm test:e2e`, `pnpm test:rules`) and resolve every failure.
+- [x] 6.4 Run `agy-pr-review -p -b main`, verify each finding against the code, fix real issues as separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 
 ## 7. Post-Merge Production Rollout & Archive (CODE_STANDARDS §10 & AGENTS.md Phase 3.5)
 
