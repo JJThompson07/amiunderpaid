@@ -16,7 +16,7 @@ Verified baseline facts (checked 28 Dec 2026 against `.emulator-seed/` productio
 - **Skill levels:** UK jobs carry `skillLevel` `1`–`4`; all `1,111` US docs carry `skillLevel: 0`.
 - **Link graph under `JOB_LINKS_MAX = 10` and `LINK_MIN_OVERLAP = 0.1`:**
   - **UK:** `24` of `412` jobs have `0` links (`5443` Florists with `0` skills + `23` jobs with skills scoring `< 0.1`), `p10 / p50 / p90` links = `1 / 7 / 10`, 3-move reach = `7 / 36 / 67`, depth-`0..2` unique reads = `min 1 / p50 20 / p90 31 / max 46` (total depth-`0..3` nodes = `p50 37 / p90 68 / max 119`).
-  - **US (excluding umbrella targets, keeping umbrella sources):** `33` of `809` leaf jobs (`49` of `1,111` total) have `0` links, `p10 / p50 / p90` links = `2 / 10 / 10`, 3-move reach = `13 / 46 / 88`, depth-`0..2` unique reads = `min 1 / p50 22 / p90 39 / max 67` (total depth-`0..3` nodes = `p50 47 / p90 89 / max 168`).
+  - **US (excluding umbrella targets, keeping umbrella sources):** `33` of `809` leaf jobs (`49` of `1,111` total (planned before the review's broad-occupation rule; the dry run on 28 Dec 2026 found **59** of 1,111, see tasks 5.1)) have `0` links, `p10 / p50 / p90` links = `2 / 10 / 10`, 3-move reach = `13 / 46 / 88`, depth-`0..2` unique reads = `min 1 / p50 22 / p90 39 / max 67` (total depth-`0..3` nodes = `p50 47 / p90 89 / max 168`).
 
 ## Goals / Non-Goals
 
@@ -60,7 +60,7 @@ Verified baseline facts (checked 28 Dec 2026 against `.emulator-seed/` productio
   - Pure function using only the `usa_soc_skills` SOC set: returns `false` unless `soc.endsWith('0')`; returns `true` for `'00-0000'` or any `XX-0000` (`XX-`), `XX-X000` (`XX-X`), `XX-XX00` (`XX-XX`), or `XX-XXX0` (`XX-XXX`) code that has at least one other code in `allSocs` matching its prefix.
   - Verified on all `1,111` `usa_soc_skills` docs: identifies all `302` umbrella codes (`isUmbrella: true`, excluded as link targets) and keeps all `809` leaf jobs (including the `7` OEWS-consolidated `XX-XXX0` leaf jobs) eligible as targets. Umbrella sources still receive outgoing `links` to non-umbrella leaf jobs so users holding an umbrella code see concrete next jobs.
   - **Broad occupations leave out their own sub-jobs** (Claude review): an `XX-XXX0` umbrella with children gets no link to any code starting with its first six characters (its own sub-jobs), so `15-1250` doesn't "move" to `15-1252` Software Developers, the same job under a narrower name. Wider umbrellas (`XX-XX00`, `XX-X000`, `XX-0000`, `00-0000`) keep their sub-jobs as targets: there the sub-jobs are the real spread of jobs, and leaving them out sent `15-1200` Computer Occupations to ATM repairers and drafters (checked on `.emulator-seed/usa_soc_skills.ndjson`). `socConnectionsFor` takes this as an option (`excludedTargetsFor(soc)` or similar), not a US special case inside the loop.
-- **No-link jobs (`24` UK, `33` US leaf / `49` US total):**
+- **No-link jobs (`24` UK, `33` US leaf / `49` US total planned, `59` found by the dry run):**
   - Store `links: []` rather than inventing minor-group fallbacks (many minor siblings like `5443` Florists → `5441` Glass makers or `2463` Clergy → `2461` Social workers are unrelated and violate the `0.1` floor). 6b renders a clear empty state or falls back to the user's CV skills (its existing no-job path).
 
 ### 3. National Pay, Regional Scaling in 6b, and Skill Levels (`scripts/import-esco-skills.ts`, `shared/utils/skills.ts`)

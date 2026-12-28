@@ -274,9 +274,14 @@ const linkOf = (
   score: number,
   nationalPay: ReadonlyMap<string, number> | undefined
 ): SocJobLink => {
-  const fromPay = nationalPay?.get(from.soc) ?? null;
-  const toPay = nationalPay?.get(to.soc) ?? null;
-  const both = fromPay !== null && toPay !== null && fromPay > 0 && toPay > 0;
+  // a figure of 0 or less is no figure, as `nationalPayFromDocs` treats it
+  const payOf = (soc: string): number | null => {
+    const pay = nationalPay?.get(soc);
+    return pay !== undefined && pay > 0 ? pay : null;
+  };
+  const fromPay = payOf(from.soc);
+  const toPay = payOf(to.soc);
+  const both = fromPay !== null && toPay !== null;
   return {
     soc: to.soc,
     title: to.title ?? '',

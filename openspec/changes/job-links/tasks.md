@@ -43,8 +43,8 @@
   - US: `1,111` job groups (`1,111` with national pay; `302` marked `isUmbrella: true` and excluded as targets while receiving outgoing links; `33` leaf jobs / `49` total with `0` links; median `10` links), max doc size well under `900 KiB`, total ~`20.4 MB` (fits `BATCH_BYTES = 8 MiB` in `3` batches).
   - _Ran 28 Dec 2026 on the seed data: UK 412 jobs, 391 with pay (years 2025, 2026), 21 without, median 7 links, 24 with none, 12.0 MB, largest doc 172 KB. US 1,111 groups, all with pay, 302 umbrella groups, median 10 links, **59** with none (10 more than the 49 planned: the broad-occupation rule from the review leaves some with nothing outside their own sub-jobs), 20.3 MB, largest doc 89 KB._
 - [x] 5.2 Run both emulator imports (`pnpm import:esco:emulator --execute` and `pnpm import:esco:usa:emulator --execute` with `pnpm dev` stopped) and verify `413` `uk_soc_skills` docs and `1,112` `usa_soc_skills` docs populate in the emulator without touching production.
-- [ ] 5.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and fix any failures.
-- [ ] 5.4 Run `agy-pr-review -p -b main`, verify each finding against the code, fix real issues in separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 5.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file coverage across all four metrics, `pnpm test:e2e`, `pnpm test:rules`) and fix any failures.
+- [x] 5.4 Run `agy-pr-review -p -b main`, verify each finding against the code, fix real issues in separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 
 ## 6. Post-Merge Production Rollout & Archive (CODE_STANDARDS §10 & AGENTS.md Phase 3.5)
 

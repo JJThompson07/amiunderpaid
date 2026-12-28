@@ -308,6 +308,17 @@ describe('socConnectionsFor', () => {
     });
   });
 
+  it('treats a pay figure of 0 as no figure', () => {
+    const { links } = socConnectionsFor([job('A', own), job('B', own.slice(0, 5))], {
+      nationalPay: new Map([
+        ['A', 30000],
+        ['B', 0]
+      ])
+    });
+
+    expect(links.get('A')![0]).toMatchObject({ nationalPay: null, payChange: null });
+  });
+
   it('leaves a job with no skills, or none close enough, with no links', () => {
     const { links } = socConnectionsFor([
       job('A', own),

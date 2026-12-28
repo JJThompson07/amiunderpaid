@@ -555,7 +555,8 @@ const median = (values: number[]): number => {
 /** The pay and link lines both summaries print. */
 export const linkSummaryLines = (docs: SocSkillsDoc[]): string[] => {
   const withPay = docs.filter((doc) => doc.nationalPay);
-  const years = [...new Set(withPay.map((doc) => doc.payYear))].sort().join(', ') || 'none';
+  const years =
+    [...new Set(withPay.map((doc) => doc.payYear ?? 0))].sort((a, b) => a - b).join(', ') || 'none';
   const noLinks = docs.filter((doc) => !doc.links?.length).map((doc) => doc.soc);
   return [
     `  national pay: ${String(withPay.length)} with a figure (years ${years}), ${String(docs.length - withPay.length)} without`,
