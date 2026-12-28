@@ -3,12 +3,16 @@
  * 2020 unit groups by job title matched by meaning (local bge-small embeddings, cosine >= 0.85,
  * within the title's own ISCO-08 group, ISCO-08 join as the fallback), written to
  * `esco_skills` and `uk_soc_skills`. The model runs here only: the site reads the result.
+ * With `--usa` (openspec us-cv-skills) it gives the 1,111 US SOC 2018 job groups the same ESCO
+ * skills through the ESCO–O*NET crosswalk instead (`scripts/career-map/onet.ts`), written to
+ * `usa_soc_skills`. Both work out each job's neighbour skills and a summary doc with the median.
  *
  *   pnpm import:esco                         dry run: build, check and report; touches no Firestore
  *   pnpm import:esco:emulator --execute      write to the local emulators (starts them if needed;
  *                                            stop `pnpm dev` first, its emulators export on exit)
  *   pnpm import:esco:production              dry run with .env loaded
  *   pnpm import:esco:production --execute    write to production
+ *   pnpm import:esco:usa[:emulator|:production] [--execute]   the same for the US job groups
  *
  * Relative imports only: it runs under plain tsx (CODE_STANDARDS §8).
  */

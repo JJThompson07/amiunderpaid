@@ -1,6 +1,6 @@
 /**
  * Scoring one career profile version (openspec cv-score, design §2–§4): the job's skills from
- * `uk_soc_skills`, the skill-match cache, the Base-depth scoring read and our rules, plus the pure
+ * `uk_soc_skills` or `usa_soc_skills` (openspec us-cv-skills), the skill-match cache, the Base-depth scoring read and our rules, plus the pure
  * recount every in-place answer runs. Nothing here writes a version: `versions.ts` does that in
  * its transactions, after this has returned.
  */
