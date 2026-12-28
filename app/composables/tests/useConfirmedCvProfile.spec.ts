@@ -24,6 +24,8 @@ vi.mock('vuefire', () => ({
 const fetchMock = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
 vi.stubGlobal('useI18n', () => ({ t: (key: string): string => `t:${key}` }));
+const clearOtherRoles = vi.fn();
+vi.stubGlobal('useOtherRoles', () => ({ clearOtherRoles }));
 // Nuxt's useState, shared by key like the real one; plain ref and computed (no watchers here)
 const states = new Map<string, { value: unknown }>();
 vi.stubGlobal('useState', (key: string, init: () => unknown) => {
@@ -149,6 +151,8 @@ describe('the CV score (openspec cv-score)', () => {
     });
     expect(profile.scoreMeta.value?.scoreUsage.used).toBe(3);
     expect(profile.scoring.value).toBe(false);
+    // a new score changes the skills Other roles for you ranks by
+    expect(clearOtherRoles).toHaveBeenCalledOnce();
   });
 
   it('clears scoring after a failure', async () => {
@@ -157,6 +161,7 @@ describe('the CV score (openspec cv-score)', () => {
     await expect(profile.scoreVersion(1)).rejects.toMatchObject({ statusCode: 503 });
     expect(profile.scoring.value).toBe(false);
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ body: {} });
+    expect(clearOtherRoles).not.toHaveBeenCalled();
   });
 
   it('never lets a list sent before a score overwrite it', async () => {

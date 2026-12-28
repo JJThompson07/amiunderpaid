@@ -34,6 +34,7 @@ import {
   extractEscoSkillId,
   isUsUmbrellaSoc,
   medianCoreSkillCountOf,
+  rankOtherRoles,
   skillImportanceOf,
   socConnectionsFor,
   socSkillsCollectionFor,
@@ -48,18 +49,26 @@ import type {
   SocSkillEntry,
   SocSkillJoinMethod,
   SocSkillsDoc,
-  SocSkillsSummaryDoc
+  SocSkillsSummaryDoc,
+  SocTitleGroup
 } from '../shared/utils/skills';
 import { embedTexts } from './career-map/embed';
 import {
   buildIscoProfiles,
   buildSocProfiles,
+  buildTitleGroups,
   buildTitleProfiles,
   semanticTitleMatcher,
   skillLevelOf,
   titleKey
 } from './career-map/map';
-import type { EscoOccupation, SocProfile, TitleMatcher, Vector } from './career-map/map';
+import type {
+  EscoOccupation,
+  SocProfile,
+  TitleGroupProfile,
+  TitleMatcher,
+  Vector
+} from './career-map/map';
 import {
   buildCrosswalkSocProfiles,
   buildUsGroupProfiles,
@@ -92,6 +101,8 @@ const DECIMALS = 1e6;
 export const MAX_DOC_BYTES = 900 * 1024;
 const RESULTS_DIR = join(process.cwd(), 'scripts/career-map/results');
 const SAMPLE_UNITS = ['2134', '8214', '9252'];
+/** Jobs whose Other roles for you (no CV: by their own skills) a dry run prints (openspec other-roles). */
+const ROLE_SAMPLE_UNITS = ['2134', '5434', '6131'];
 const US_SAMPLE_GROUPS = ['15-1252', '19-1099', '15-1250', '11-0000'];
 /** The US job groups a dry run or emulator import reads when it doesn't read production. */
 const US_JOB_GROUPS_SEED = join(process.cwd(), '.emulator-seed/usa_job_groups.ndjson');
@@ -189,6 +200,19 @@ export const joinUnits = (
   );
 };
 
+/** Each unit's job titles grouped by the ESCO occupations they match, by the same matcher. */
+export const titleGroupsOfUnits = (
+  sources: Pick<SkillsSources, 'units' | 'index' | 'relations'>,
+  occupations: EscoOccupation[],
+  vectors: Map<string, Vector>
+): Map<string, TitleGroupProfile[]> =>
+  buildTitleGroups(
+    sources.units,
+    sources.index.entries,
+    semanticTitleMatcher(occupations, vectors, SEMANTIC_THRESHOLD),
+    sources.relations
+  );
+
 const round = (value: number): number => Math.round(value * DECIMALS) / DECIMALS;
 
 const essentialCount = (doc: SocSkillsDoc): number => essentialCountOf(doc.skills);
@@ -269,6 +293,54 @@ export const socSkillsDocOf = (
 };
 
 /**
+ * A unit's title groups as stored (openspec other-roles): each group's skills by id, essential
+ * where at least half its occupations list them as essential, the rest desirable, each list
+ * sorted. A group that matched no occupation keeps its titles alone and takes the unit's skills.
+ * Skills ESCO's skills file doesn't have are left out, as they are from the unit's own list.
+ */
+export const socTitleGroupsOf = (
+  groups: readonly TitleGroupProfile[],
+  skillsByUri: ReadonlyMap<string, unknown>
+): SocTitleGroup[] =>
+  groups.map((group) => {
+    if (group.occupations.length === 0) {
+      return { titles: group.titles };
+    }
+    const essentialSkillIds: string[] = [];
+    const desirableSkillIds: string[] = [];
+    for (const uri of group.skills.keys()) {
+      if (!skillsByUri.has(uri)) {
+        continue;
+      }
+      const share = round(group.essential.get(uri) ?? 0);
+      (skillImportanceOf(share) === 'essential' ? essentialSkillIds : desirableSkillIds).push(
+        extractEscoSkillId(uri)
+      );
+    }
+    return {
+      titles: group.titles,
+      essentialSkillIds: essentialSkillIds.sort(),
+      desirableSkillIds: desirableSkillIds.sort()
+    };
+  });
+
+/** Puts each unit's title groups on its doc; a unit with none gets an empty list. */
+const withTitleGroups = (
+  docs: DocOf<SocSkillsDoc>[],
+  titleGroups: ReadonlyMap<string, readonly TitleGroupProfile[]> | undefined,
+  skillsByUri: ReadonlyMap<string, unknown>
+): DocOf<SocSkillsDoc>[] =>
+  titleGroups
+    ? docs.map((doc) => ({
+        id: doc.id,
+        data: {
+          ...doc.data,
+          titleGroups: socTitleGroupsOf(titleGroups.get(doc.data.soc) ?? [], skillsByUri)
+        }
+      }))
+    : docs;
+
+/**
  * What a CV score needs from every job, worked out once here so a score reads two docs instead of
  * the whole collection (openspec us-cv-skills, CODE_STANDARDS §7): each job's neighbour skills,
  * within its own country, and the country's summary doc with the general rating's median. Checks
@@ -325,7 +397,8 @@ export const buildImportPayload = (
   sources: Pick<SkillsSources, 'units' | 'skills'>,
   profiles: Map<string, SocProfile>,
   importedAt: string,
-  nationalPay?: ReadonlyMap<string, NationalPayInfo>
+  nationalPay?: ReadonlyMap<string, NationalPayInfo>,
+  titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>
 ): ImportPayload => {
   const skillsByUri = new Map<string, EscoSkillRecord>(
     sources.skills.map((skill) => [skill.conceptUri, skill])
@@ -373,7 +446,15 @@ export const buildImportPayload = (
       importedAt
     );
   });
-  return { escoSkills, ...withScoringView(docs, 'uk', importedAt, nationalPay) };
+  return {
+    escoSkills,
+    ...withScoringView(
+      withTitleGroups(docs, titleGroups, skillsByUri),
+      'uk',
+      importedAt,
+      nationalPay
+    )
+  };
 };
 
 export type JoinCounts = {
@@ -663,6 +744,7 @@ export const renderSummary = (
     `  units with no skills: ${empty.join(', ') || 'none'}`,
     `  median core skills: ${String(payload.summary.data.medianCoreSkillCount)}`,
     ...linkSummaryLines(docs),
+    ...titleSummaryLines(docs, ROLE_SAMPLE_UNITS),
     `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all, largest doc ${String(Math.round(sizeOf(payload.socSkills).largest / 1024))} KB`,
     '',
     'Samples:',
@@ -680,6 +762,54 @@ export const renderSummary = (
       )
     ])
   ].join('\n');
+};
+
+/**
+ * The title groups' report (openspec other-roles): how many jobs have titles, how many groups and
+ * titles in all, how many took their job's skills, and each sample job's five roles for a user
+ * with no CV (by their own job's skills), so a long-listed fallback group visibly winning on
+ * count is caught before production.
+ */
+export const titleSummaryLines = (
+  docs: readonly SocSkillsDoc[],
+  samples: readonly string[]
+): string[] => {
+  const groups = docs.flatMap((doc) => doc.titleGroups ?? []);
+  const bySoc = new Map(docs.map((doc) => [doc.soc, doc]));
+  const fallback = groups.filter((group) => !group.essentialSkillIds && !group.desirableSkillIds);
+  const none = docs.filter((doc) => (doc.titleGroups ?? []).length === 0).map((doc) => doc.soc);
+  const lines = [
+    `  title groups: ${String(groups.length)} (${String(groups.reduce((sum, group) => sum + group.titles.length, 0))} titles) on ${String(docs.length - none.length)} jobs; ${String(fallback.length)} take their job's skills`,
+    `  jobs with no titles: ${String(none.length)}${none.length > 0 && none.length <= 12 ? ` (${none.join(', ')})` : ''}`
+  ];
+  for (const soc of samples) {
+    const doc = bySoc.get(soc);
+    if (!doc) {
+      continue;
+    }
+    const roles = rankOtherRoles({
+      groups: (doc.links ?? []).flatMap((link) => {
+        const linked = bySoc.get(link.soc);
+        return linked
+          ? [
+              {
+                soc: linked.soc,
+                title: linked.title,
+                linkOverlap: link.overlap,
+                skills: linked.skills,
+                titleGroups: linked.titleGroups ?? []
+              }
+            ]
+          : [];
+      }),
+      userGroupSkills: doc.skills,
+      cvSkills: null
+    });
+    lines.push(
+      `  roles for ${soc} ${doc.title}: ${roles.map((role) => `${role.title} (${role.soc})`).join(', ') || 'none'}`
+    );
+  }
+  return lines;
 };
 
 /** The US dry run's report: crosswalk counts, join methods, sizes and sample groups. */
@@ -792,7 +922,8 @@ const ukPayload = async (
     sources,
     joinUnits(sources, occupations, vectors),
     importedAt,
-    nationalPay
+    nationalPay,
+    titleGroupsOfUnits(sources, occupations, vectors)
   );
   const unfiltered = buildImportPayload(
     sources,

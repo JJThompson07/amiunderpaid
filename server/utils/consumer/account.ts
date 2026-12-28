@@ -83,6 +83,8 @@ export const CONSUMER_IP_LIMITS = {
   moneyAndPlaceRead: 60,
   // "Where your job goes furthest" (openspec regions-ranking): the same, across the GB regions
   regionsRankingRead: 60,
+  // Other roles for you (openspec other-roles): the same, for the job's linked groups
+  otherRolesRead: 60,
   // the profile form's conversion preview (openspec us-accounts-profile)
   exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary

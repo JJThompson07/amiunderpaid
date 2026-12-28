@@ -40,6 +40,7 @@ const {
   answerCvScore,
   CV_VERSIONS_COLLECTION,
   listCvVersions,
+  readLatestCvMatchedSkills,
   readLatestCvScore,
   saveCvVersion,
   scoreCvVersion,
@@ -1221,6 +1222,19 @@ describe('the CV score report (openspec report-framework)', () => {
     const latest = await readLatestCvScore('u1', { db });
     expect(latest).toMatchObject({ version: 1, score: { rulesVersion: 1 } });
     expect(JSON.stringify([...docs.entries()])).toBe(before);
+  });
+
+  it("reads the latest version's matched skills only while it is scored (openspec other-roles)", async () => {
+    realLookups();
+    const { db } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await expect(readLatestCvMatchedSkills('u1', { db })).resolves.toBeNull();
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    await expect(readLatestCvMatchedSkills('u1', { db })).resolves.toEqual(READ.skills);
+    scoreProfile.mockRejectedValueOnce(new Error('ai down'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    // the newest version wasn't scored: no CV score to rank by
+    await expect(readLatestCvMatchedSkills('u1', { db })).resolves.toBeNull();
   });
 });
 

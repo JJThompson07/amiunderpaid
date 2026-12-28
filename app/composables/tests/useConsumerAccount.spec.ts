@@ -62,6 +62,8 @@ const clearMoneyAndPlace = vi.fn();
 vi.stubGlobal('useMoneyAndPlace', () => ({ clearMoneyAndPlace }));
 const clearRegionsRanking = vi.fn();
 vi.stubGlobal('useRegionsRanking', () => ({ clearRegionsRanking }));
+const clearOtherRoles = vi.fn();
+vi.stubGlobal('useOtherRoles', () => ({ clearOtherRoles }));
 const clearSalaryHistory = vi.fn();
 vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 const clearCredits = vi.fn();
@@ -153,6 +155,7 @@ describe('useConsumerAccount', () => {
     expect(clearPay).toHaveBeenCalled();
     expect(clearMoneyAndPlace).toHaveBeenCalled();
     expect(clearRegionsRanking).toHaveBeenCalled();
+    expect(clearOtherRoles).toHaveBeenCalled();
     expect(clearSalaryHistory).toHaveBeenCalled();
     expect(clearCredits).toHaveBeenCalled();
     expect(clearReports).toHaveBeenCalled();
@@ -224,6 +227,7 @@ describe('useConsumerAccount', () => {
     });
     expect(clearMoneyAndPlace).toHaveBeenCalledOnce();
     expect(clearRegionsRanking).toHaveBeenCalledOnce();
+    expect(clearOtherRoles).toHaveBeenCalledOnce();
     expect(clearPay).toHaveBeenCalledOnce();
     // a move can change the currency credits are bought in (openspec us-credits): asked again
     expect(loadCredits).toHaveBeenCalledWith(true);
@@ -243,6 +247,7 @@ describe('useConsumerAccount', () => {
     expect(loadCredits).not.toHaveBeenCalled();
     expect(clearMoneyAndPlace).not.toHaveBeenCalled();
     expect(clearRegionsRanking).not.toHaveBeenCalled();
+    expect(clearOtherRoles).not.toHaveBeenCalled();
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
@@ -267,6 +272,7 @@ describe('useConsumerAccount', () => {
       expect(clearPay).toHaveBeenCalled();
       expect(clearMoneyAndPlace).toHaveBeenCalled();
       expect(clearRegionsRanking).toHaveBeenCalled();
+      expect(clearOtherRoles).toHaveBeenCalled();
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();

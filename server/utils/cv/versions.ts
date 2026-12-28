@@ -60,7 +60,7 @@ import type {
   CvScoreStatus,
   CvScoreSummary
 } from '../../../shared/utils/cvScore';
-import type { CvScoringReadData } from '../../../shared/utils/cvScoreRead';
+import type { CvScoringReadData, CvScoringSkill } from '../../../shared/utils/cvScoreRead';
 import {
   calculateExperienceBand,
   EXPERIENCE_BANDS,
@@ -495,6 +495,21 @@ export const readLatestCvScore = async (
     }
   }
   return null;
+};
+
+/**
+ * The latest version's skills as the CV score's read matched them (openspec other-roles), or null
+ * when the latest version isn't scored or its read is missing: no CV score to rank by.
+ */
+export const readLatestCvMatchedSkills = async (
+  uid: string,
+  { db = useAdminFirestore() }: Store = {}
+): Promise<CvScoringSkill[] | null> => {
+  const latest = latestOf(entriesOf((await versionsRef(db, uid).get()).docs))?.stored;
+  if (latest?.version.scoreStatus !== 'scored' || !latest.scoringRead) {
+    return null;
+  }
+  return latest.scoringRead.skills;
 };
 
 /**

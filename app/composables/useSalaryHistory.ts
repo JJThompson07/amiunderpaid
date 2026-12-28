@@ -55,6 +55,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
   const { clearMoneyAndPlace } = useMoneyAndPlace();
   // and "Where your job goes furthest" (openspec regions-ranking), which reads the same fields
   const { clearRegionsRanking } = useRegionsRanking();
+  const { clearOtherRoles } = useOtherRoles();
   const loading = ref(false);
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
@@ -113,6 +114,7 @@ export const useSalaryHistory = (): SalaryHistoryApi => {
     clearPay();
     clearMoneyAndPlace();
     clearRegionsRanking();
+    clearOtherRoles();
     return data;
   };
 

@@ -19,7 +19,12 @@ import {
   transferFactorBetween,
   USABLE_CORE_SKILLS
 } from '../../shared/utils/skills';
-import type { SocJobLink, SocSkillsDoc, SocSkillsSummaryDoc } from '../../shared/utils/skills';
+import type {
+  SocJobLink,
+  SocSkillsDoc,
+  SocSkillsSummaryDoc,
+  SocTitleGroup
+} from '../../shared/utils/skills';
 import { singleFlight } from './singleFlight';
 import { useAdminFirestore } from './firebase';
 import { usAccountsActive } from '../../shared/utils/usAccounts';
@@ -116,6 +121,8 @@ export type SocLinksResult = {
   isUmbrella: boolean;
   /** The job's closest jobs, closest first; empty before the 6a import or when none is close. */
   links: SocJobLink[];
+  /** Its job titles grouped by shared skills (openspec other-roles); empty before the 6a+ import. */
+  titleGroups: SocTitleGroup[];
 };
 
 /**
@@ -139,8 +146,55 @@ export const getSocLinks = async (
     payYear: doc.payYear ?? null,
     skillLevel: doc.skillLevel,
     isUmbrella: doc.isUmbrella === true,
-    links: Array.isArray(doc.links) ? doc.links : []
+    links: Array.isArray(doc.links) ? doc.links : [],
+    titleGroups: Array.isArray(doc.titleGroups) ? doc.titleGroups : []
   };
+};
+
+/**
+ * Several job groups' skills docs at once (openspec other-roles: a job's linked groups), through
+ * the same cache: the cached ones from memory, the rest in one `getAll`. Codes that aren't one, or
+ * US codes while US accounts are off, and codes with no doc are left out of the map. A Firestore
+ * failure throws and caches nothing.
+ */
+export const getSocSkillsBatch = async (
+  socs: readonly string[],
+  options: SkillsOptions = {}
+): Promise<Map<string, SocSkillsDoc>> => {
+  const now = options.now ?? Date.now();
+  const version = options.version ?? ESCO_VERSION;
+  const found = new Map<string, SocSkillsDoc>();
+  const missing: { soc: string; id: string; country: ConsumerCountry }[] = [];
+  for (const soc of new Set(socs)) {
+    const country = liveCountryOf(soc);
+    if (!country) {
+      continue;
+    }
+    const id = socSkillsDocId(soc, version);
+    const hit = cache.get(id);
+    if (hit && hit.expiresAt > now) {
+      if (hit.value) {
+        found.set(soc, hit.value as SocSkillsDoc);
+      }
+    } else {
+      missing.push({ soc, id, country });
+    }
+  }
+  if (missing.length > 0) {
+    const db = useAdminFirestore();
+    const snaps = await db.getAll(
+      ...missing.map(({ id, country }) => db.collection(socSkillsCollectionFor(country)).doc(id))
+    );
+    snaps.forEach((snap, index) => {
+      const { soc, id } = missing[index]!;
+      const value = snap.exists ? (snap.data() as SocSkillsDoc) : null;
+      writeCache(id, value, now);
+      if (value) {
+        found.set(soc, value);
+      }
+    });
+  }
+  return found;
 };
 
 /** A country's summary doc (the general rating's median), or null before its first import. */

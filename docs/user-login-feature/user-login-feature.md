@@ -881,6 +881,34 @@ A user who says they're interested in other roles sees roles their skills and ex
 - **Not in scope without a terms check:** scoring individual Reed adverts against the user's skills. Search results carry only a description snippet, sending Reed adverts to the AI provider costs money on a free feature, and storing anything derived from them may go beyond showing search results.
 - **To settle when it's planned:** where the "interested in other roles" choice lives (profile or dashboard), how many roles are shown (each one is a Reed search from the shared budget in `server/utils/providerQuota.ts`, so a small cap such as 3 to 5, reusing cached searches), whether 9b's four figures appear on its cards (they should, as the same card), and how it leads into Define Your Path (the paid full paths, skill gaps and stepping stones) without giving it away.
 
+### 6a+ decisions (Josh, 28 Dec 2026)
+
+Other roles for you: a free dashboard card of roles the user's skills fit, each linking to ordinary job results. It replaces the "To settle when it's planned" list above.
+
+- **Everyone sees it, on the dashboard** (Josh). A card for anyone whose profile has a matched job group, in both countries. Nothing to switch on and nothing new stored about the user.
+- **No provider calls from the account.** Each role links to an ordinary `/jobs` search for that role's title in the region where they work, built the same way "Jobs for you" is (`buildConsumerJobsRoute`). The search runs only if they click, on the public jobs page, with its usual cache and the shared Reed caps. So 6a+ costs no Reed or Jooble calls of its own, and keeps to the rule that nothing under `/account` calls them.
+- **Roles are real job titles, not groups** (Josh, 28 Dec 2026: "groups are only for categorising the roles and pay for the groups until we get data for individual role pay"). From the groups 6a links to their job, pick the 5 job titles whose own skills best match their CV. Two titles can come from the same group. Each title shows its group's pay, with the group named small as its category.
+  - **UK titles:** the ONS coding index (the 29,239 titles in `job_titles`), shown the right way round ("Analyst, business" becomes "Business analyst"), leaving out entries that aren't job titles (e.g. the civil service grades "A1", "A2"). Each title's skills come from the ESCO occupation 2c matched it to by meaning.
+  - **US titles:** BLS's official [2018 SOC Direct Match Title File](https://www.bls.gov/soc/2018/) (public domain; each title belongs to one detailed SOC code), a new download into `~/amiunderpaid-data/bls`. Its titles get skills the same way, matched by meaning to ESCO occupations with 2c's matcher. A source table of its own, so its own collection (CODE_STANDARDS §7).
+  - **Worked out at import, never on a request** (CODE_STANDARDS §7): each group's titles with their skills, collapsed where titles share an ESCO occupation, stored with the group's skills. A request reads the user's group and its 10 linked groups (cached) and ranks their titles.
+  - **With no scored CV,** titles are ranked by how well they match the user's own job group's skills.
+- **Which groups:** the 10 groups 6a links to their job (`getSocLinks`, one cached read).
+- **Show 5 roles** (the same number as Define Your Path's free top 5).
+- **Each role shows** (Josh), each in its own panel (Josh, mock-up review: thin lines didn't separate them enough):
+  - its job title, with its group named small underneath as the category;
+  - typical pay for that role where they work (official ASHE or BLS, the same figure as typical pay elsewhere in the account);
+  - how it compares with their own salary, e.g. "£5,100 more than you";
+  - how many of their skills it uses, e.g. "uses 6 of your skills" (only with a scored CV);
+  - a link to its jobs.
+  - Pay is never taken from adverts.
+- **No matched job group:** no card. A job with no links (24 UK, 59 US) shows a short line pointing to Define Your Path once it ships.
+- **Leads into Define Your Path:** once 6b ships, the card links to the tree ("See where these roles lead"). Until then, no link.
+- **Cached pages are untouched:** the card is on the signed-in dashboard only.
+- **Kept as its own card, not folded into the paths** (Josh): a quick "roles you could apply for now" card that people see without opening anything, which points into the paths once 6b ships.
+- **Placement:** under "Your next move" on the dashboard. The "Jobs that match you" coming-soon card is the later recruiter feature and stays as it is.
+- **Groups as branches, for Define Your Path later** (Josh): because each title knows its group, the paths can offer a choice between a similar move (other titles in their own group or a close one) and a bigger career change (titles in groups further away). Not part of 6a+; to plan with 6b and 6c.
+- **Mock-up:** [6a+ Other roles for you](https://claude.ai/artifact/35QDhcQWVnvqideKuJHcsx) (four screens: UK with a CV score, no CV score yet, a job with no close roles, a US user).
+
 ## Phase 7: Make Your Case
 
 Make Your Case (formerly Negotiation Strategy): preparation for any big conversation, from a pay rise or promotion to an interview, review or job offer. This section is the source of truth; it supersedes the earlier negotiation doc (Platform decision 5).

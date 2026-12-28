@@ -8,6 +8,7 @@
  * under plain tsx, CODE_STANDARDS §8).
  */
 import {
+  cleanRoleTitle,
   CLOSE_OVERLAP,
   CORE_WEIGHT,
   ESSENTIAL_WEIGHT,
@@ -404,6 +405,122 @@ export const buildTitleProfiles = (
     });
   }
   return profiles;
+};
+
+/**
+ * One group's job titles that share their skills (openspec other-roles): the titles matched to the
+ * same ESCO occupations, with those occupations' skills averaged (essential 1, optional 0.5) and
+ * the share listing each as essential. A group of titles that matched nothing has no occupations
+ * and no skills: it takes its unit's.
+ */
+export type TitleGroupProfile = {
+  titles: string[];
+  occupations: string[];
+  skills: SkillWeights;
+  essential: SkillWeights;
+};
+
+const words = (text: string): Set<string> =>
+  new Set(
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((word) => word.replace(/s$/, ''))
+  );
+
+const sharedWords = (a: Set<string>, b: Set<string>): number =>
+  [...a].filter((word) => b.has(word)).length;
+
+/** Display order: a title that is one of the labels first, then most words shared, then shortest. */
+const byLikeness = (labels: string[]) => {
+  const lower = new Set(labels.map((label) => label.toLowerCase()));
+  const target = words(labels.join(' '));
+  return (a: string, b: string): number =>
+    Number(lower.has(b.toLowerCase())) - Number(lower.has(a.toLowerCase())) ||
+    sharedWords(words(b), target) - sharedWords(words(a), target) ||
+    a.length - b.length ||
+    a.localeCompare(b);
+};
+
+/** Titles once each, ignoring case, keeping the first spelling. */
+const uniqueTitles = (titles: string[]): string[] => {
+  const seen = new Set<string>();
+  return titles.filter((title) => {
+    const key = title.toLowerCase();
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+};
+
+/**
+ * Each unit's job titles grouped by the ESCO occupations they match (openspec other-roles): the
+ * title join of `buildTitleProfiles`, kept per title rather than mixed into the unit. Titles that
+ * aren't job titles (`cleanRoleTitle`) are left out. A unit with at least one matched title keeps
+ * only its matched groups, so a title that matched nothing can't outrank one with skills of its
+ * own; a unit with none gets one group of all its titles, closest to the unit's name first, that
+ * takes the unit's skills.
+ */
+export const buildTitleGroups = (
+  units: Unit[],
+  entries: IndexEntry[],
+  match: TitleMatcher,
+  relations: EscoRelation[]
+): Map<string, TitleGroupProfile[]> => {
+  const skillsOf = occupationSkills(relations);
+  const essentialsOf = occupationEssentials(relations);
+  const bySoc = new Map<string, IndexEntry[]>();
+  entries.forEach((entry) => pushTo(bySoc, entry.soc, entry));
+  const result = new Map<string, TitleGroupProfile[]>();
+  for (const unit of units) {
+    const matched = new Map<string, { occupations: EscoOccupation[]; titles: string[] }>();
+    const unmatched: string[] = [];
+    for (const entry of bySoc.get(unit.soc) ?? []) {
+      const title = cleanRoleTitle(entry.title);
+      if (!title) {
+        continue;
+      }
+      const { occupations } = match(entry);
+      if (occupations.length === 0) {
+        unmatched.push(title);
+        continue;
+      }
+      const key = occupations
+        .map((occupation) => occupation.uri)
+        .sort()
+        .join('|');
+      const group = matched.get(key) ?? { occupations, titles: [] };
+      group.titles.push(title);
+      matched.set(key, group);
+    }
+    const groups: TitleGroupProfile[] = [...matched.values()].map(({ occupations, titles }) => {
+      const skills = new Map<string, number>();
+      const essential = new Map<string, number>();
+      for (const occupation of occupations) {
+        addWeighted(skills, skillsOf.get(occupation.uri), 1 / occupations.length);
+        addWeighted(essential, essentialsOf.get(occupation.uri), 1 / occupations.length);
+      }
+      const labels = occupations.map((occupation) => occupation.label);
+      return {
+        titles: uniqueTitles(titles).sort(byLikeness(labels)),
+        occupations: labels.sort(),
+        skills,
+        essential
+      };
+    });
+    if (groups.length === 0 && unmatched.length > 0) {
+      groups.push({
+        titles: uniqueTitles(unmatched).sort(byLikeness([unit.title])),
+        occupations: [],
+        skills: new Map(),
+        essential: new Map()
+      });
+    }
+    groups.sort(
+      (a, b) => b.titles.length - a.titles.length || a.titles[0]!.localeCompare(b.titles[0]!)
+    );
+    result.set(unit.soc, groups);
+  }
+  return result;
 };
 
 export const coreSkillCount = (profile: SocProfile): number =>

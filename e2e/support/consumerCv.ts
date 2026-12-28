@@ -27,6 +27,7 @@ import {
   type RegionFigures,
   type StateFigures
 } from '../../shared/utils/regionsRanking';
+import type { OtherRolesResponse } from '../../shared/utils/skills';
 import type { PensionMethod, StudentLoanPlan } from '../../shared/utils/takeHomePay';
 import { divisionForState } from '../../shared/utils/usDivisions';
 import { US_STATES } from '../../shared/utils/usStates';
@@ -85,6 +86,64 @@ const idToken = (verified = true): string => {
     }),
     'signature'
   ].join('.');
+};
+
+/**
+ * The default Other roles for you answer (openspec other-roles): five roles for the account's
+ * country, in its work currency, compared with its salary; skill counts only with a CV score.
+ */
+export const otherRolesReady = (
+  profile: Pick<typeof PROFILE, 'country' | 'location' | 'salary' | 'paidSalary'>,
+  scored: boolean
+): OtherRolesResponse => {
+  const us = profile.country === 'usa';
+  const salary = profile.paidSalary ?? profile.salary ?? 0;
+  const roles = (
+    us
+      ? [
+          ['Applications programmer', '15-1251', 'Computer Programmers', 7, 127500],
+          [
+            'Software quality assurance engineer',
+            '15-1253',
+            'Software Quality Assurance Analysts and Testers',
+            6,
+            132500
+          ],
+          ['Web developer', '15-1254', 'Web Developers', 6, 117700],
+          ['Data warehouse architect', '15-1243', 'Database Architects', 4, 177200],
+          ['Network architect', '15-1241', 'Computer Network Architects', 4, 170200]
+        ]
+      : [
+          ['Financial planner', '2422', 'Finance and investment analysts and advisers', 7, 61200],
+          ['Management accountant', '2421', 'Chartered and certified accountants', 6, 58400],
+          ['Treasury analyst', '2422', 'Finance and investment analysts and advisers', 5, 61200],
+          [
+            'Business analyst',
+            '2133',
+            'IT business analysts, architects and systems designers',
+            4,
+            95300
+          ],
+          ['Finance manager', '3531', 'Finance officers', 3, 38900]
+        ]
+  ) as [string, string, string, number, number][];
+  return {
+    status: 'ready',
+    country: us ? 'usa' : 'uk',
+    currency: us ? 'USD' : 'GBP',
+    workAreaName: profile.location,
+    jobGroupTitle: us ? 'Software Developers' : 'Finance and investment analysts and advisers',
+    hasCvScore: scored,
+    roles: roles.map(([title, soc, groupTitle, count, pay]) => ({
+      soc,
+      title,
+      groupTitle,
+      matchedSkillCount: scored ? count : null,
+      typicalPay: pay,
+      typicalPayNational: false,
+      payDifference: salary > 0 ? pay - salary : null
+    }))
+  };
 };
 
 export const PROFILE = {
@@ -417,6 +476,12 @@ type CvMocks = {
    * REGION_FIGURES and the account as it stands.
    */
   regionsRanking?: (route: Route) => Promise<void>;
+  /**
+   * `GET /api/account/other-roles` (openspec other-roles), to fail it or answer something set; by
+   * default `otherRolesReady` for the account as it stands (coming soon for a US one with the
+   * server's US switch off).
+   */
+  otherRoles?: (route: Route) => Promise<void>;
   /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
   regionFigures?: RegionFigures[];
   /** Living in the US: the figures behind "How far your pay goes" (US_MONEY_FIGURES when not set). */
@@ -598,6 +663,7 @@ export const mockAll = async (
     reports = {},
     moneyAndPlace,
     regionsRanking,
+    otherRoles,
     regionFigures = REGION_FIGURES,
     usMoneyFigures = US_MONEY_FIGURES,
     stateFigures = US_STATE_FIGURES,
@@ -1071,6 +1137,18 @@ export const mockAll = async (
           currentProfile()
         )
       });
+    }
+    // Other roles for you (openspec other-roles): five roles with official pay where they work
+    if (path === '/api/account/other-roles') {
+      if (otherRoles) {
+        return otherRoles(route);
+      }
+      const profile = currentProfile();
+      if (profile.country === 'usa' && usAccountsOff) {
+        return route.fulfill({ json: { status: 'coming_soon' } });
+      }
+      const scored = calls.versions[0]?.scoreStatus === 'scored';
+      return route.fulfill({ json: otherRolesReady(profile, scored) });
     }
     // "Where your job goes furthest" (openspec regions-ranking): the real ranking
     if (path === '/api/account/regions-ranking') {
