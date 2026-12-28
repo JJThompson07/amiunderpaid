@@ -157,6 +157,22 @@ describe('getConsumerOtherRoles', () => {
     );
   });
 
+  it("says it ranked by the job when a scored CV's skills match none of the titles", async () => {
+    readLatestCvMatchedSkills.mockResolvedValueOnce([
+      {
+        userSkill: 'Knitting',
+        matchedSkillId: 'knit',
+        relatedToJob: false,
+        shownInExperience: true
+      }
+    ]);
+    const result = await getConsumerOtherRoles('u1', ACCOUNT);
+    expect(result).toMatchObject({ status: 'ready', hasCvScore: false });
+    expect(result.status === 'ready' && result.roles.map((role) => role.matchedSkillCount)).toEqual(
+      [null, null, null]
+    );
+  });
+
   it('answers missing_job_group with no saved job or no skills doc', async () => {
     await expect(getConsumerOtherRoles('u1', { ...ACCOUNT, socCode: null })).resolves.toEqual({
       status: 'missing_job_group'

@@ -109,7 +109,9 @@ export const getConsumerOtherRoles = async (
     currency: defaultCurrencyForCountry(account.country),
     workAreaName: place?.work.name ?? null,
     jobGroupTitle: own.title,
-    hasCvScore: cvSkills !== null,
+    // ranked by the CV only when its skills matched a title: a scored CV that matches none falls
+    // back to the job's skills, and the card then says so
+    hasCvScore: ranked.some((role) => role.matchedSkillCount !== null),
     roles: ranked.map((role) => {
       const pay = pays.get(role.soc) ?? null;
       return {
