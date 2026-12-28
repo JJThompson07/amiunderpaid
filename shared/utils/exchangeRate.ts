@@ -12,6 +12,23 @@ export type Currency = (typeof CURRENCIES)[number];
 export const isCurrency = (value: unknown): value is Currency =>
   typeof value === 'string' && (CURRENCIES as readonly string[]).includes(value);
 
+/**
+ * An amount in its own currency (openspec us-accounts-profile): formatted by the currency, never
+ * the page's locale, so dollars read `$142,000` on the UK site too (en-GB would write
+ * `US$142,000`). Whole units unless `fractionDigits` is given, e.g. 4 for a rate (`£0.7828`).
+ */
+export const formatCurrency = (
+  amount: number | null,
+  currency: Currency,
+  fractionDigits = 0
+): string =>
+  new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-GB', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits
+  }).format(amount ?? 0);
+
 /** One day's rates: `usdPerGbp` is derived as `usdPerEur / gbpPerEur`, at full precision. */
 export type DailyRate = { date: string; usdPerEur: number; gbpPerEur: number; usdPerGbp: number };
 

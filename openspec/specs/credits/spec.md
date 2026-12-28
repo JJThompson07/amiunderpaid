@@ -8,11 +8,11 @@ Defines the Phase 5a UK-only Am I Underpaid consumer credits system: the credit 
 
 ### Requirement: Credit balance, append-only ledger, and pure gauge/bundle calculations
 
-The system SHALL store `creditsBalance` (non-negative integer, defaulting to `0` when absent on pre-5a documents), `creditsGaugeFull` (non-negative integer), and `creditsLastTopUpAt` (ISO-8601 timestamp or `null`) on `consumer_accounts/{uid}` alongside an append-only ledger subcollection `consumer_accounts/{uid}/credit_ledger/{entryId}`. Every change to `creditsBalance` MUST occur inside the same Firestore transaction as creating its corresponding `credit_ledger` entry so balance and ledger cannot drift. Ledger entries MUST record signed integer `amount`, `balanceAfter`, `kind` (`'welcome' | 'purchase' | 'goodwill' | 'refund' | 'spend'`, accepting future grant kinds such as `'referral'` without modifying stored entries), `createdAt`, `actorType` (`'system' | 'stripe' | 'admin' | 'user'`), `actorUid`, `reason`, (for purchases/refunds) bundle metadata, `stripeCheckoutSessionId`, `stripePaymentIntentId`, `stripeRefundId`, `refundableUntil`, `remainingCredits`, and `refundedAt`, and (for spends) `toolId`, `depth`, `targetId` (e.g. the saved CV id), `targetName` (e.g. the saved CV name), and `allocations` (recording free vs purchase bundle sources drawn from).
+The system SHALL store `creditsBalance` (non-negative integer, defaulting to `0` when absent on pre-5a documents), `creditsGaugeFull` (non-negative integer), and `creditsLastTopUpAt` (ISO-8601 timestamp or `null`) on `consumer_accounts/{uid}` alongside an append-only ledger subcollection `consumer_accounts/{uid}/credit_ledger/{entryId}`. Every change to `creditsBalance` MUST occur inside the same Firestore transaction as creating its corresponding `credit_ledger` entry so balance and ledger cannot drift. Ledger entries MUST record signed integer `amount`, `balanceAfter`, `kind` (`'welcome' | 'purchase' | 'goodwill' | 'refund' | 'spend'`, accepting future grant kinds such as `'referral'` without modifying stored entries), `createdAt`, `actorType` (`'system' | 'stripe' | 'admin' | 'user'`), `actorUid`, `reason`, (for purchases/refunds) bundle metadata, `currency` (`'GBP' | 'USD' | null`), `priceMinor` (pre-tax minor units or `null`), `taxMinor` (sales tax in minor units when charged or `null`), `stripeCheckoutSessionId`, `stripePaymentIntentId`, `stripeRefundId`, `refundableUntil`, `remainingCredits`, and `refundedAt`, and (for spends) `toolId`, `depth`, `targetId`, `targetName`, and `allocations`. Existing ledger parsers (`parseLedgerEntry`) MUST also read any legacy local/test entry carrying `pricePence` as `{ currency: 'GBP', priceMinor: pricePence, taxMinor: null }` without migrating stored documents.
 
 Pure deterministic helpers in `shared/utils/credits.ts` MUST define:
 
-- The two GBP bundles (`30` credits for `£5` / `500` pence; `100` credits for `£10` / `1000` pence), computing the larger bundle's percentage saving (`"40% less per credit"`) dynamically from the two bundle prices and credit counts.
+- The two credit bundles inside one `CREDIT_BUNDLES` list carrying both currencies without twin tables (`bundle_30`: `30` credits for `GBP` `500` pence / `'ami_credits_30'` and `USD` `699` cents / `'ami_credits_30_usd'`; `bundle_100`: `100` credits for `GBP` `1000` pence / `'ami_credits_100'` and `USD` `1299` cents / `'ami_credits_100_usd'`), computing the larger bundle's percentage saving dynamically for the chosen currency (`bundleSavingPercent(smaller, larger, currency = 'GBP')`: `40` for `GBP`, `44` for `USD`).
 - Per-tool credit prices across `base`, `deeper`, and `deepest` (`AI re-read of an updated CV`: `1/2/3`; `Define Your Path`: `1/2/3`; `Climb the Ladder: job title`: `1/2/3`; `Climb the Ladder: job advert`: `3/4/5`; `Climb the Ladder: interview prep`: `3/4/5`; `Make Your Case`: `10/12/15`), exposed via `creditCostFor(toolId, depth)` and `regenerationCostFor(toolId, paidDepth, requestedDepth)` (same or weaker depth = `0`; stronger depth = positive difference).
 - Pure free-first, oldest-bundle spend planning (`planCreditSpend(balance, entries, cost)`), drawing free credits (`balance - sum(active bundle remainingCredits)`) first and then lowering `remainingCredits` on active unrefunded purchases in oldest-first order.
 - The half-circle fuel gauge calculation (`full` = balance right after the last top-up or welcome grant, recomputed cleanly if a top-up is refunded; `isLow` when `balance <= 10`, except keeping the untouched `10`-credit welcome grant in its neutral non-amber full state until spent or topped up).
@@ -22,6 +22,11 @@ Pure deterministic helpers in `shared/utils/credits.ts` MUST define:
 
 - **WHEN** the bundle saving helper evaluates the `30` credits for `£5` and `100` credits for `£10` bundles
 - **THEN** it computes `40` percent less per credit from the unit prices (`10p` vs `16.7p`) without a hardcoded percentage string
+
+#### Scenario: Larger bundle saving percentage is derived from the two bundle prices in each currency
+
+- **WHEN** `bundleSavingPercent` evaluates `CREDIT_BUNDLES` for `'GBP'` (`500` vs `1000` minor units) and for `'USD'` (`699` vs `1299` minor units)
+- **THEN** it computes `40` percent less per credit for `'GBP'` and `44` percent less per credit for `'USD'` without hardcoded percentage strings
 
 #### Scenario: Fuel gauge tracks full mark from last top-up and marks 10 or fewer as low after spend
 
@@ -34,6 +39,11 @@ Pure deterministic helpers in `shared/utils/credits.ts` MUST define:
 
 - **WHEN** the ledger parser reads existing 5a entries alongside a `'spend'` deduction entry or a future `'referral'` grant entry
 - **THEN** every stored 5a entry, the `'spend'` entry (with `toolId`, `depth`, `targetId`, `targetName`, and `allocations`), and any `'referral'` entry parse and sort newest-first without schema migration
+
+#### Scenario: Ledger reader accepts new currency/tax fields and legacy pricePence entries
+
+- **WHEN** `parseLedgerEntry` reads a USD purchase entry with `{ currency: 'USD', priceMinor: 699, taxMinor: 58 }` and a legacy local entry with `{ pricePence: 1000 }`
+- **THEN** the USD entry exposes `currency: 'USD'`, `priceMinor: 699`, `taxMinor: 58`, and the legacy entry exposes `currency: 'GBP'`, `priceMinor: 1000`, `taxMinor: null`
 
 ### Requirement: Once-per-email record enforces welcome credits and free CV read across deletion
 
@@ -66,11 +76,13 @@ The system SHALL maintain a server-only collection `consumer_email_claims/{email
 
 Am I Underpaid credit purchases SHALL use a dedicated Am I Underpaid Stripe account configured via private `runtimeConfig` (`consumerStripeSecretKey`, `consumerStripeWebhookSecret`) and a dedicated webhook route (`POST /api/stripe/consumer-webhook`), completely isolated from BenchmarkMyRole's Stripe keys and `/api/stripe/webhook`.
 
-- `POST /api/account/credits/checkout` MUST gate on `consumerAccountsEnabled`, enforce per-IP and per-user rate limits, verify Firebase Bearer auth (`401`) and `emailVerified === true` (`403`), require `consentAccepted === true` (`400`, `reason: 'consent-required'`), accept only server-defined `bundleId` values (`'bundle_30' | 'bundle_100'`, never a client-supplied price), optionally accept a site-relative `returnTo` path matching `/account/...` (rejecting full URLs, `//`, `\`, auth pages, or `/account/credits` with HTTP `400`, `reason: 'invalid-return-path'`), create a Stripe Checkout Session in `mode: 'payment'` with `success_url` pointing to `/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}` (forwarding valid `returnTo`) and `cancel_url` pointing to `/account/credits?checkout=cancelled` (forwarding valid `returnTo`), and return `{ url }` (returning opaque `500` on missing config and opaque `503` on Stripe failure).
+- **Tax switch (`consumerCreditsTaxEnabled`):** `nuxt.config.ts` `runtimeConfig.public` MUST declare `consumerCreditsTaxEnabled`, defaulting to `false` everywhere including production (`true` in E2E builds unless `NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED === 'false'`, and `false` by default in `scripts/dev-emulated.ts` unless overridden). Server code MUST evaluate tax eligibility in one place via `consumerCreditsTaxActive(config)` in `shared/utils/usAccounts.ts` (true only when `consumerAccountsEnabled`, `usAccountsEnabled`, and `consumerCreditsTaxEnabled` are all `true`). Turning it on in production MUST require no code change beyond setting the environment variable.
+- **Stripe setup script (`scripts/stripe-setup-consumer-credits.ts`):** MUST keep dry-run by default, set `tax_code: 'txcd_10103000'` on the `Am I Underpaid Credits` product (updating an existing product if its `tax_code` differs when `--execute` is passed), and idempotently ensure separate one-time USD prices (`ami_credits_30_usd` at `699` cents and `ami_credits_100_usd` at `1299` cents, each with `tax_behavior: 'exclusive'`) alongside the existing GBP prices (`ami_credits_30`, `ami_credits_100`), reporting mismatches if an existing USD price differs in amount, currency, or `tax_behavior`.
+- `POST /api/account/credits/checkout` MUST gate on `consumerAccountsEnabled`, enforce per-IP and per-user rate limits, verify Firebase Bearer auth (`401`) and `emailVerified === true` (`403`), require `consentAccepted === true` (`400`, `reason: 'consent-required'`), accept only server-defined `bundleId` values (`'bundle_30' | 'bundle_100'`, never a client-supplied price or currency), determine purchase currency strictly from where the user lives (`homeCurrencyOf(account)`, forced to `'GBP'` when `usAccountsActive` is `false` — never from the request host or body), optionally accept a site-relative `returnTo` path matching `/account/...` (rejecting full URLs, `//`, `\`, auth pages, or `/account/credits` with HTTP `400`, `reason: 'invalid-return-path'`), look up the currency's Stripe price (`500` opaque if missing), create a Stripe Checkout Session in `mode: 'payment'` with `adaptive_pricing: { enabled: false }`, pass `automatic_tax: { enabled: true }` and `billing_address_collection: 'auto'` **only** when `currency === 'USD'` and `consumerCreditsTaxActive` is `true` (never for GBP checkouts, and never when `consumerCreditsTaxEnabled` is `false`), set `success_url` to `/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}` (forwarding valid `returnTo`) and `cancel_url` to `/account/credits?checkout=cancelled` (forwarding valid `returnTo`), and return `{ url }` (returning opaque `500` on missing config and opaque `503` with `redactCredentials` logging on Stripe failure).
 - `POST /api/stripe/consumer-webhook` MUST verify the `stripe-signature` header against the raw body using `consumerStripeWebhookSecret` (`400` on missing/invalid signature, `500` on missing config), ignore non-`ami_credits` events cleanly with `{ received: true }`, and process:
-  - `checkout.session.completed` and `checkout.session.async_payment_succeeded` (when `payment_status === 'paid'`): atomically create `consumer_stripe_events/{eventId}`, `credit_ledger/purchase_{sessionId}`, and increment `creditsBalance` / `creditsGaugeFull` / `creditsLastTopUpAt` in one transaction so neither duplicate events nor duplicate deliveries for the same session can add credits twice.
-  - `charge.refunded` (when `charge.refunded === true`): atomically record `consumer_stripe_events/{eventId}`, fetch the refund from Stripe (`refunds.list({ charge })`, because the webhook's charge does not include its refunds), mark the matching purchase entry refunded, create `credit_ledger/refund_{refundId}`, and deduct the refunded credits so refunds issued directly from the Stripe dashboard update the ledger too.
-- After applying a purchase, the server MUST send one branded Am I Underpaid receipt email via Resend (`consumer_credit_receipts/{sessionId}`, showing bought credits, GBP price with no VAT line, date, new balance, and 14-day unspent refund note, with Stripe's own receipts turned off). If sending fails, the webhook MUST respond with HTTP `503` so Stripe retries without re-crediting the account.
+  - `checkout.session.completed` and `checkout.session.async_payment_succeeded` (when `payment_status === 'paid'`): map `session.currency` (`'gbp' -> 'GBP'`, `'usd' -> 'USD'`), validate `subtotalMinor = session.amount_subtotal ?? session.amount_total` equals `bundle.prices[currency].amountMinor`, `taxMinor = session.total_details?.amount_tax ?? 0` is a non-negative integer (`0` for `'GBP'`), and `session.amount_total === subtotalMinor + taxMinor` (ignoring and alerting on mismatch without adding credits). Valid paid sessions MUST be fulfilled in the currency Stripe charged even if the user changed living country between starting checkout and paying (balances are credits with no currency conversion; refunds return the currency paid), atomically creating `consumer_stripe_events/{eventId}`, `credit_ledger/purchase_{sessionId}` (storing `currency`, `priceMinor: subtotalMinor`, and `taxMinor`), and incrementing `creditsBalance` / `creditsGaugeFull` / `creditsLastTopUpAt` in one transaction so neither duplicate events nor duplicate deliveries for the same session can add credits twice.
+  - `charge.refunded` (when `charge.refunded === true`): atomically record `consumer_stripe_events/{eventId}`, fetch the refund from Stripe (`refunds.list({ charge })`, because the webhook's charge does not include its refunds), mark the matching purchase entry refunded, create `credit_ledger/refund_{refundId}` copying the purchase's `currency`, `priceMinor`, and `taxMinor`, and deduct the refunded credits so refunds issued directly from the Stripe dashboard update the ledger too.
+- After applying a purchase, the server MUST send one branded Am I Underpaid receipt email via Resend (`consumer_credit_receipts/{sessionId}`, formatted with `formatCurrency` in `shared/utils/exchangeRate.ts` — retiring local `formatPence` — linking to `https://www.amiunderpaid.com/account/credits` for `'USD'` and `https://www.amiunderpaid.co.uk/account/credits` for `'GBP'`, omitting any tax/VAT line when `taxMinor === 0`, including separate `Subtotal`, `Sales tax`, and `Paid` rows when `taxMinor > 0`, showing date, new balance, and 14-day unspent refund note, with Stripe's own receipts turned off). If sending fails, the webhook MUST respond with HTTP `503` so Stripe retries without re-crediting the account.
 
 #### Scenario: Checkout endpoint refuses missing tickbox, unverified email, or client-invented bundle
 
@@ -79,12 +91,28 @@ Am I Underpaid credit purchases SHALL use a dedicated Am I Underpaid Stripe acco
 - **AND WHEN** an unverified consumer calls `POST /api/account/credits/checkout`
 - **THEN** the server responds with HTTP `403` (`reason: 'email-verification-required'`)
 
+#### Scenario: Checkout uses where the user lives and gates Stripe Tax on US currency and tax switch
+
+- **WHEN** `usAccountsEnabled` is `true`, a consumer living in California (`US-CA`, even if working in London) starts checkout for `bundle_30` with `consumerCreditsTaxEnabled` `false`
+- **THEN** `POST /api/account/credits/checkout` looks up `ami_credits_30_usd` and creates the Checkout Session without `automatic_tax` or `billing_address_collection`
+- **AND WHEN** the same consumer starts checkout with `consumerCreditsTaxEnabled` `true`
+- **THEN** the Checkout Session includes `automatic_tax: { enabled: true }` and `billing_address_collection: 'auto'`
+- **AND WHEN** a consumer living in London (`E12000007`, even if working in California) starts checkout with `consumerCreditsTaxEnabled` `true`
+- **THEN** `POST /api/account/credits/checkout` looks up `ami_credits_30` (`GBP`) and omits `automatic_tax` and `billing_address_collection`
+
 #### Scenario: Webhook adds credits once per session and retries failed receipts safely
 
 - **WHEN** `POST /api/stripe/consumer-webhook` receives a valid `checkout.session.completed` event for `bundle_100`
 - **THEN** it creates `consumer_stripe_events/{eventId}` and `credit_ledger/purchase_{sessionId}`, increments `creditsBalance` by `100`, and sends one branded Am I Underpaid receipt email via Resend
 - **AND WHEN** the same event or a second event for the same session is delivered again (including after a `503` receipt retry)
 - **THEN** credits are not added a second time
+
+#### Scenario: Webhook validates pre-tax subtotal, stores tax, and fulfils moved-user sessions
+
+- **WHEN** `POST /api/stripe/consumer-webhook` receives `checkout.session.completed` with `currency: 'usd'`, `bundleId: 'bundle_30'`, `amount_subtotal: 699`, `total_details: { amount_tax: 58 }`, `amount_total: 757` (even if the user changed their home place to UK after starting checkout)
+- **THEN** it adds `30` credits, stores `currency: 'USD'`, `priceMinor: 699`, and `taxMinor: 58` on `credit_ledger/purchase_{sessionId}`, and sends a receipt showing `$6.99` subtotal, `$0.58` sales tax, and `$7.57` paid
+- **AND WHEN** a GBP session arrives with `amount_tax > 0`, or a session has a mismatched `amount_subtotal` or unsupported currency
+- **THEN** it records the event as ignored, alerts support, and adds zero credits
 
 #### Scenario: Stripe dashboard refund updates the consumer ledger via webhook
 
@@ -96,11 +124,19 @@ Am I Underpaid credit purchases SHALL use a dedicated Am I Underpaid Stripe acco
 - **WHEN** Stripe API calls fail during `POST /api/account/credits/checkout`
 - **THEN** the server responds with HTTP `503` and an opaque `statusMessage` mentioning neither Stripe nor internal routing
 
+#### Scenario: Missing USD price or Stripe failure returns opaque errors
+
+- **WHEN** `stripe.prices.list` returns no active price for `ami_credits_30_usd`
+- **THEN** `POST /api/account/credits/checkout` logs the misconfiguration and returns opaque HTTP `500`
+- **AND WHEN** Stripe throws an error containing a secret/key
+- **THEN** `POST /api/account/credits/checkout` logs with `redactCredentials` and returns opaque HTTP `503` mentioning neither Stripe nor the currency/key
+
 ### Requirement: Consumer `/account/credits` page and signed-in header pill
 
-When `consumerAccountsEnabled` is `true`, signed-in UK consumers SHALL see their live credits balance in a header pill (linking to `/account/credits`, highlighted amber when `<= 10` after spend/top-up or low balance) and SHALL be able to open `/account/credits` (`country: 'uk'`, `['consumer-enabled', 'consumer']` middleware, `AccountPageShell`), stacking vertically on mobile viewports.
+When `consumerAccountsEnabled` is `true`, signed-in UK and (when `usAccountsEnabled` is `true`) US consumers SHALL see their live credits balance in a header pill (linking to `/account/credits`, highlighted amber when `<= 10` after spend/top-up or low balance) and SHALL be able to open `/account/credits` (`['consumer-enabled', 'consumer']` middleware, `AccountPageShell`), stacking vertically on mobile viewports. `GET /api/account/credits` MUST include `currency` (`homeCurrencyOf(profile)`, `'GBP'` when `usAccountsActive` is `false`).
 
-- `/account/credits` MUST display: back link to `/account`, title and subtitle, conditional Stripe return banners (`"Payment received. Adding your credits…"` while polling `GET /api/account/credits` until the webhook writes the purchase, then either redirecting back to a validated `/account/…` `returnTo` path with `toppedUp=<credits>` or showing `"{count} credits added. We've emailed your receipt."`; or cancelled/timeout state), the half-circle fuel gauge card (with `"Running low"` + `"Top up"` at `<= 10` once spent or topped up), `"Buy credits"` bundles (`30` for `£5`, `100` for `£10` with `"Best value"` and computed `"40% less per credit"`, consent tickbox gating Buy buttons, and Stripe/refund/no-VAT text), `"What credits are for"` with `Base`/`Deeper`/`Deepest` tabs switching every price and showing `"Coming soon"` tags on unbuilt tools (sharing `[JOSH_WORDING: ...]` depth names/descriptions with CV reading), and `"History"` newest first (showing `"Refundable until <date> if unused"` while refundable, and `'spend'` lines such as `"CV read · Deeper"` with the CV's name and `−2`).
+- `/account/credits` MUST display: back link to `/account`, title and subtitle, conditional Stripe return banners (`"Payment received. Adding your credits…"` while polling `GET /api/account/credits` until the webhook writes the purchase, then either redirecting back to a validated `/account/…` `returnTo` path with `toppedUp=<credits>` or showing `"{count} credits added. We've emailed your receipt."`; or cancelled/timeout state), the half-circle fuel gauge card (with `"Running low"` + `"Top up"` at `<= 10` once spent or topped up), `"Buy credits"` bundles rendered via `formatCurrency` in `currency` (`30` for `£5` / `$6.99`, `100` for `£10` / `$12.99` with `"Best value"` and computed `"40% less per credit"` / `"44% less per credit"`, consent tickbox gating Buy buttons, and Stripe/refund text; showing `"{price} + sales tax where it applies"` and checkout-tax terms ONLY when `currency === 'USD'` and `consumerCreditsTaxActive` is `true`, otherwise keeping `"Prices include everything: there's nothing added at checkout."`), `"What credits are for"` with `Base`/`Deeper`/`Deepest` tabs switching every price and showing `"Coming soon"` tags on unbuilt tools (sharing `[JOSH_WORDING: ...]` depth names/descriptions with CV reading), and `"History"` newest first formatted via `formatCurrency` in each entry's paid currency (`entry.currency ?? 'GBP'`, showing `priceMinor + (taxMinor ?? 0)` and appending `"{subtotal} + {tax} sales tax"` ONLY when `(entry.taxMinor ?? 0) > 0`; showing `"Refundable until <date> if unused"` while refundable, and `'spend'` lines such as `"CV read · Deeper"` with the CV's name and `−2`). Dates in `FuelGaugeCard.vue` and `HistoryCard.vue` MUST use the active i18n locale (`locale.value`).
+- Existing credit balances MUST remain credits across country moves without conversion.
 - When `consumerAccountsEnabled` is `false`, `/account/credits`, `GET /api/account/credits`, `POST /api/account/credits/checkout`, and the header pill MUST NOT render or succeed (pages and `/api/account/credits*` return HTTP `404`).
 
 #### Scenario: Consent tickbox gates Buy buttons and Stripe return waits for webhook
@@ -111,6 +147,25 @@ When `consumerAccountsEnabled` is `true`, signed-in UK consumers SHALL see their
 - **THEN** the page displays `"Payment received. Adding your credits…"` while polling `GET /api/account/credits`, and once the purchase appears, switches to `"100 credits added. We've emailed your receipt."`, updates the gauge to `110`, and updates the header pill
 - **AND WHEN** a valid `returnTo` path (such as `/account/cvs?cv=cv-b`) was carried through checkout
 - **THEN** once the purchase appears, `/account/credits` redirects back to `/account/cvs?cv=cv-b&toppedUp=100` instead of staying on `/account/credits`
+
+#### Scenario: US resident sees dollar prices without tax note when tax switch is off
+
+- **WHEN** `usAccountsEnabled` is `true`, `consumerCreditsTaxEnabled` is `false`, and a US-resident consumer opens `/account/credits`
+- **THEN** the page displays `30 credits` for `$6.99`, `100 credits` for `$12.99` with `44% less per credit`, no `+ sales tax where it applies` note, and `"Prices include everything: there's nothing added at checkout."`
+- **AND WHEN** they buy `$12.99`, History displays `"Bought 100 credits · $12.99"` with no tax detail
+
+#### Scenario: US resident sees upfront tax note and history tax line when tax switch is on
+
+- **WHEN** `usAccountsEnabled` and `consumerCreditsTaxEnabled` are both `true` and a US-resident consumer opens `/account/credits`
+- **THEN** the bundles show `$6.99 + sales tax where it applies` and `$12.99 + sales tax where it applies`, and the terms note explains sales tax is shown at checkout before paying
+- **AND WHEN** a purchase completes with `58` cents of sales tax (`$7.57` total), History displays `"Bought 30 credits · $7.57"` and `"$6.99 + $0.58 sales tax"`
+
+#### Scenario: Cross-border user currency follows where they live
+
+- **WHEN** a user works in California (`US-CA`) and lives in North West (`E12000002`)
+- **THEN** `/account/credits` displays `£5` and `£10` with `40% less per credit` and no US tax note
+- **AND WHEN** a user works in London (`E12000007`) and lives in New York (`US-NY`)
+- **THEN** `/account/credits` displays `$6.99` and `$12.99` with `44% less per credit`
 
 #### Scenario: Depth tabs switch all tool prices and show Coming soon on unbuilt tools
 
@@ -134,13 +189,21 @@ When `consumerAccountsEnabled` is `true`, signed-in UK consumers SHALL see their
 Admins SHALL have `/admin/consumer-credits` (linked from the Admin dropdown in `AmI/NavBar.vue`), backed by `GET /api/admin/consumer-credits`, `POST /api/admin/consumer-credits/[uid]/goodwill`, and `POST /api/admin/consumer-credits/[uid]/refund`. Every handler under `server/api/admin/consumer-credits/` MUST call `await verifyAdmin(event)` first.
 
 - **Lookup:** looks up a consumer account by email and returns balance, account metadata, and full ledger history newest first, indicating which purchases are currently eligible for refund.
+- **Formatting:** `/admin/consumer-credits` MUST format each purchase, refund, and `"Refund {price}"` button in the currency paid (`entry.currency ?? 'GBP'`) using `formatCurrency` (retiring the local `pounds()` helper), showing total paid/refunded (`priceMinor + (taxMinor ?? 0)`) and noting the subtotal + tax breakdown when `(entry.taxMinor ?? 0) > 0`.
 - **Goodwill grant:** requires a positive integer credit count and non-empty `reason`; atomically increments `creditsBalance`, updates `creditsGaugeFull` and `creditsLastTopUpAt`, and records a `'goodwill'` entry with the admin's `uid` and `reason`.
-- **Refund:** permitted ONLY for a `'purchase'` entry within `14` days of purchase whose credits are completely unspent (`refundedAt === null`, `remainingCredits === amount`, `creditsBalance >= amount`). The server MUST issue a full refund via `stripe.refunds.create` (with deterministic idempotency key) and apply the ledger removal + balance deduction atomically. If Stripe fails, nothing changes in Firestore and an opaque `503` is returned; if Stripe succeeds and Firestore fails, support is alerted and `charge.refunded` webhook finishes applying the ledger entry idempotently.
+- **Refund:** permitted ONLY for a `'purchase'` entry within `14` days of purchase whose credits are completely unspent (`refundedAt === null`, `remainingCredits === amount`, `creditsBalance >= amount`). The server MUST issue a full refund via `stripe.refunds.create` (with deterministic idempotency key, refunding the full PaymentIntent including any tax in the currency paid) and apply the ledger removal + balance deduction atomically (copying `currency`, `priceMinor`, and `taxMinor` onto the refund ledger entry). If Stripe fails, nothing changes in Firestore and an opaque `503` is returned; if Stripe succeeds and Firestore fails, support is alerted and `charge.refunded` webhook finishes applying the ledger entry idempotently.
 
 #### Scenario: Admin looks up user by email, grants goodwill credits, and refunds an unspent purchase
 
 - **WHEN** an admin looks up `sam@example.com` on `/admin/consumer-credits`, grants `5` goodwill credits with reason `"Support goodwill"`, and clicks `"Refund £10"` on an unspent `100`-credit purchase from within the last 14 days
 - **THEN** the goodwill grant adds `5` credits with the admin's id and reason in history, and the refund creates a Stripe refund, marks the purchase refunded, appends a `-100` refund entry, and reduces `creditsBalance` by `100`
+
+#### Scenario: Admin views and refunds a USD purchase with sales tax
+
+- **WHEN** an admin looks up a consumer who bought `30` credits for `$6.99` plus `$0.58` sales tax within the last 14 days (unspent)
+- **THEN** `/admin/consumer-credits` displays `Bought 30 · $7.57 ($6.99 + $0.58 tax)` and a `"Refund $7.57"` button
+- **AND WHEN** the admin confirms the refund
+- **THEN** Stripe refunds the full PaymentIntent in USD and the refund entry records `currency: 'USD'`, `priceMinor: 699`, `taxMinor: 58`, and `-30` credits
 
 #### Scenario: Admin refund is rejected when purchase is spent or older than 14 days
 

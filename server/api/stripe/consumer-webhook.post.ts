@@ -5,7 +5,13 @@
 // redelivery adds or removes nothing twice and only retries what failed.
 import type { H3Event } from 'h3';
 import type Stripe from 'stripe';
-import { CONSUMER_CREDITS_PRODUCT, creditBundleById } from '../../../shared/utils/credits';
+import {
+  CONSUMER_CREDITS_PRODUCT,
+  consumerCurrencyOfStripe,
+  creditBundleById
+} from '../../../shared/utils/credits';
+import type { CreditBundle } from '../../../shared/utils/credits';
+import type { Currency } from '../../../shared/utils/exchangeRate';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { idOf } from '../../utils/api/stripeId';
 import { sendCreditReceiptEmail } from '../../utils/consumer/creditReceiptEmail';
@@ -44,6 +50,36 @@ const ignore = async (
   return RECEIVED;
 };
 
+type PaidAmounts = { currency: Currency; priceMinor: number; taxMinor: number | null };
+
+/**
+ * What the session charged, if it's exactly the bundle's price in a currency we sell in, before
+ * any tax (openspec us-credits). The tax is Stripe's own figure; pounds never carry any. The
+ * currency is the one Stripe charged, not where the user lives now: someone who moved country
+ * between starting checkout and paying still gets what they paid for, recorded as they paid it.
+ */
+const paidAmounts = (
+  session: Stripe.Checkout.Session,
+  bundle: CreditBundle
+): PaidAmounts | null => {
+  const currency = consumerCurrencyOfStripe(session.currency);
+  if (!currency) {
+    return null;
+  }
+  const subtotal = session.amount_subtotal ?? session.amount_total;
+  const tax = session.total_details?.amount_tax ?? 0;
+  if (
+    subtotal !== bundle.prices[currency].amountMinor ||
+    !Number.isInteger(tax) ||
+    tax < 0 ||
+    (currency === 'GBP' && tax !== 0) ||
+    session.amount_total !== subtotal + tax
+  ) {
+    return null;
+  }
+  return { currency, priceMinor: subtotal, taxMinor: tax > 0 ? tax : null };
+};
+
 const handlePurchase = async (
   stripeEvent:
     Stripe.CheckoutSessionCompletedEvent | Stripe.CheckoutSessionAsyncPaymentSucceededEvent,
@@ -59,12 +95,13 @@ const handlePurchase = async (
   }
   const bundle = creditBundleById(metadata.bundleId);
   const uid = typeof metadata.uid === 'string' && metadata.uid ? metadata.uid : null;
-  if (!uid || !bundle || session.amount_total !== bundle.pricePence || session.currency !== 'gbp') {
+  const paid = bundle ? paidAmounts(session, bundle) : null;
+  if (!uid || !bundle || !paid) {
     return ignore(
       alert,
       stripeEvent,
       'unexpected-session',
-      `Session ${session.id} was paid but doesn't match a bundle (bundle ${String(metadata.bundleId)}, ${String(session.amount_total)} ${String(session.currency)}). No credits were added; check it in Stripe.`
+      `Session ${session.id} was paid but doesn't match a bundle (bundle ${String(metadata.bundleId)}, ${String(session.amount_subtotal)} + ${String(session.total_details?.amount_tax ?? 0)} tax = ${String(session.amount_total)} ${String(session.currency)}). No credits were added; check it in Stripe.`
     );
   }
   const result = await applyCreditPurchase({
@@ -73,7 +110,8 @@ const handlePurchase = async (
     uid,
     sessionId: session.id,
     paymentIntentId: idOf(session.payment_intent),
-    bundle
+    bundle,
+    ...paid
   });
   if (result.outcome === 'no-account') {
     await alert(
@@ -92,7 +130,7 @@ const handlePurchase = async (
         sessionId: session.id,
         uid,
         credits: bundle.credits,
-        pricePence: bundle.pricePence,
+        ...paid,
         paidAt: Date.parse(result.purchase.createdAt),
         balanceAfter: result.purchase.balanceAfter,
         displayName: result.displayName

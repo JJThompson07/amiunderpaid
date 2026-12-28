@@ -265,7 +265,13 @@ export default defineNuxtConfig({
       // consumerAccountsEnabled is on too. Off unless set; e2e builds and pnpm dev turn it on
       usAccountsEnabled:
         process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED === 'true' ||
-        (isE2E && process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED !== 'false')
+        (isE2E && process.env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED !== 'false'),
+      // US sales tax on credits (openspec us-credits): a third switch, effective only when both
+      // above are on. Off everywhere, production included, until the states to register in are
+      // checked with an accountant; e2e builds turn it on so the taxed path is tested
+      consumerCreditsTaxEnabled:
+        process.env.NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED === 'true' ||
+        (isE2E && process.env.NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED !== 'false')
     },
 
     stripeSecretKey: process.env.STRIPE_SECRET_KEY,

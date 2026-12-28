@@ -18,7 +18,8 @@ import type {
 } from 'firebase-admin/firestore';
 import { useAdminFirestore } from '../firebase';
 import type { AlertSender } from '../supportAlert';
-import { CONSUMER_ACCOUNTS_COLLECTION } from './account';
+import { CONSUMER_ACCOUNTS_COLLECTION, creditsCurrencyOf, toProfile } from './account';
+import type { Currency } from '../../../shared/utils/exchangeRate';
 import { claimOf, emailClaimRef } from './emailClaim';
 import {
   computeCreditGauge,
@@ -83,7 +84,9 @@ const entryData = (fields: NewEntry): Omit<CreditLedgerEntry, 'id'> => ({
   actorUid: null,
   reason: null,
   bundleId: null,
-  pricePence: null,
+  currency: null,
+  priceMinor: null,
+  taxMinor: null,
   stripeCheckoutSessionId: null,
   stripePaymentIntentId: null,
   stripeRefundId: null,
@@ -215,7 +218,9 @@ export const getConsumerCredits = async (
     balance,
     gauge: computeCreditGauge(balance, entries),
     entries: entries.map((entry) => toCreditHistoryEntry(entry, balance, now)),
-    checkoutFulfilled: purchase ? { credits: purchase.amount } : null
+    checkoutFulfilled: purchase ? { credits: purchase.amount } : null,
+    // from the account just read: no extra read
+    currency: creditsCurrencyOf(toProfile(uid, after.data() as Parameters<typeof toProfile>[1]))
   };
 };
 
@@ -336,6 +341,11 @@ export type PurchaseInput = {
   sessionId: string;
   paymentIntentId: string | null;
   bundle: CreditBundle;
+  /** What Stripe charged (openspec us-credits): its currency, the price before tax, and the tax. */
+  currency: Currency;
+  priceMinor: number;
+  /** Sales tax in cents, or null when none was charged. */
+  taxMinor: number | null;
 };
 
 export type PurchaseResult = {
@@ -398,7 +408,9 @@ export const applyCreditPurchase = async (
         createdAt: at,
         actorType: 'stripe',
         bundleId: input.bundle.id,
-        pricePence: input.bundle.pricePence,
+        currency: input.currency,
+        priceMinor: input.priceMinor,
+        taxMinor: input.taxMinor,
         stripeCheckoutSessionId: input.sessionId,
         stripePaymentIntentId: input.paymentIntentId,
         refundableUntil: refundableUntilOf(at),
@@ -515,7 +527,10 @@ export const applyCreditRefund = async (
       actorType: input.adminUid ? 'admin' : 'stripe',
       actorUid: input.adminUid,
       bundleId: purchase.bundleId,
-      pricePence: purchase.pricePence,
+      // the whole charge goes back, tax included, in the currency it was paid in
+      currency: purchase.currency,
+      priceMinor: purchase.priceMinor,
+      taxMinor: purchase.taxMinor,
       stripePaymentIntentId: input.paymentIntentId,
       stripeRefundId: input.refundId,
       refundedPurchaseId: purchase.id

@@ -75,6 +75,14 @@ describe('dev-emulated', () => {
     ).toBe('false');
   });
 
+  it('leaves the credits sales tax switch off, unless it is set', () => {
+    expect(emulatorEnv({}, HUB).NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED).toBe('false');
+    expect(
+      emulatorEnv({ NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED: 'true' }, HUB)
+        .NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED
+    ).toBe('true');
+  });
+
   it('leaves a host unset when the hub does not list that emulator', () => {
     const env = emulatorEnv({}, { firestore: HUB.firestore });
     expect(env.FIREBASE_AUTH_EMULATOR_HOST).toBeUndefined();

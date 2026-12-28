@@ -44,7 +44,7 @@ import { DEFAULT_REPORT_STYLE, isReportStyle } from '../../../shared/utils/repor
 import { deletePublicLinksOf } from '../reports/links';
 import { isAiDepth } from '../../../shared/utils/cvRead';
 import { redactCredentials } from '../../../shared/utils/sanitize';
-import { usAccountsActive } from '../../../shared/utils/usAccounts';
+import { consumerCreditsTaxActive, usAccountsActive } from '../../../shared/utils/usAccounts';
 import { resolveUkLocation } from '../../../shared/utils/ukGeo';
 import { readSalaryState, storedSalaryOf, writeSalaryEntries } from './salaryHistoryStore';
 import { claimFromAccount, emailClaimRef, getEmailClaim } from './emailClaim';
@@ -153,6 +153,25 @@ export const requireUsAccountsEnabled = (): void => {
     throw createError({ statusCode: 404, statusMessage: 'Not found.' });
   }
 };
+
+/**
+ * Whether US sales tax is switched on for credits (openspec us-credits): the one server read of
+ * that switch. Off at launch, and only ever applied to purchases in dollars.
+ */
+export const isConsumerCreditsTaxEnabled = (): boolean =>
+  consumerCreditsTaxActive(useRuntimeConfig().public);
+
+/**
+ * What new credit purchases are paid in (openspec us-credits): where the user lives, never the
+ * site or the request; pounds while US accounts are off.
+ */
+export const creditsCurrencyOf = (
+  profile: Pick<
+    ConsumerAccountProfile,
+    'country' | 'locationGss' | 'homeLocationGss' | 'liveWhereYouWork'
+  >
+): ConsumerCurrency =>
+  usAccountsActive(useRuntimeConfig().public) ? homeCurrencyOf(profile) : 'GBP';
 
 /** The signed-in user behind the request's Firebase ID token, or a 401. */
 export const requireConsumer = async (event: H3Event): Promise<Consumer> => {

@@ -3,7 +3,6 @@ import {
   buildConsumerJobsRoute,
   buildConsumerSalaryRoute,
   formatCurrency,
-  formatPounds,
   formatShortDate,
   getDiff,
   getDiffPercentage,
@@ -207,14 +206,6 @@ describe('formatCurrency (openspec us-accounts-profile)', () => {
   it('shows a rate to the digits asked for', () => {
     expect(formatCurrency(0.78277, 'GBP', 4)).toBe('£0.7828');
     expect(formatCurrency(1, 'USD', 0)).toBe('$1');
-  });
-});
-
-describe('formatPounds', () => {
-  it('shows whole pounds, and nothing as £0', () => {
-    expect(formatPounds(58000)).toBe('£58,000');
-    expect(formatPounds(4400.6)).toBe('£4,401');
-    expect(formatPounds(null)).toBe('£0');
   });
 });
 

@@ -81,15 +81,15 @@ import { CoinsIcon } from 'lucide-vue-next';
 import type { CreditGauge } from '~~/shared/utils/credits';
 
 const props = defineProps<{ gauge: CreditGauge }>();
-const { t } = useI18n();
+const { locale, t } = useI18n();
 
 // a half circle from the left end (empty) to the right (full)
 const ARC = 'M 16 100 A 84 84 0 0 1 184 100';
 const AMBER = '#f2da96';
 
-// en-GB, as every date on the credits page; "22 Dec", the year is clear from the history
+// in the page's locale ("22 Dec", "Dec 22"); the year is clear from the history
 const shortDay = (iso: string | null): string =>
-  iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  iso ? new Date(iso).toLocaleDateString(locale.value, { day: 'numeric', month: 'short' }) : '';
 
 const note = computed(() => {
   const { balance, full, note: kind, lastTopUpAt } = props.gauge;

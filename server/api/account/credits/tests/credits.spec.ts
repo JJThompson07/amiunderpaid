@@ -12,7 +12,15 @@ const fakeEvent = (body: unknown = {}, query: Record<string, unknown> = {}): Fak
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
 
 let enabled: unknown = true;
-vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: enabled } }));
+let usEnabled: unknown = true;
+let taxEnabled: unknown = false;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: {
+    consumerAccountsEnabled: enabled,
+    usAccountsEnabled: usEnabled,
+    consumerCreditsTaxEnabled: taxEnabled
+  }
+}));
 vi.stubGlobal('setResponseHeader', (e: FakeEvent, name: string, value: string) => {
   e.headers[name] = value;
 });
@@ -58,15 +66,31 @@ type Handler = { default: (e: H3Event) => Promise<unknown> };
 const read = ((await import('../index.get')) as Handler).default;
 const checkout = ((await import('../checkout.post')) as Handler).default;
 
-const CREDITS = { balance: 10, gauge: { full: 10 }, entries: [], checkoutFulfilled: null };
+const CREDITS = {
+  balance: 10,
+  gauge: { full: 10 },
+  entries: [],
+  checkoutFulfilled: null,
+  currency: 'GBP'
+};
+const LONDON = {
+  uid: 'u1',
+  country: 'uk',
+  locationGss: 'E12000007',
+  homeLocationGss: null,
+  liveWhereYouWork: true
+};
+const CALIFORNIA = { ...LONDON, country: 'usa', locationGss: 'US-CA' };
 const httpError = (statusCode: number): Error => Object.assign(new Error('x'), { statusCode });
 const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
 beforeEach(() => {
   vi.clearAllMocks();
   enabled = true;
+  usEnabled = true;
+  taxEnabled = false;
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'sam@example.com' });
-  getConsumerAccount.mockResolvedValue({ uid: 'u1' });
+  getConsumerAccount.mockResolvedValue(LONDON);
   getConsumerCredits.mockResolvedValue(CREDITS);
   pricesList.mockResolvedValue({ data: [{ id: 'price_100' }] });
   sessionsCreate.mockResolvedValue({ id: 'cs_test_1', url: 'https://checkout.example/cs_test_1' });
@@ -169,6 +193,88 @@ describe('POST /api/account/credits/checkout', () => {
       expect.objectContaining({ lookup_keys: ['ami_credits_30'] })
     );
     expect(sessionsCreate.mock.calls[0]![0].metadata.credits).toBe('30');
+  });
+
+  describe('in dollars, with US sales tax behind its switch (openspec us-credits)', () => {
+    const sent = (): Record<string, unknown> => sessionsCreate.mock.calls[0]![0];
+
+    it('charges a US resident in dollars, with no tax while the switch is off', async () => {
+      getConsumerAccount.mockResolvedValue(CALIFORNIA);
+      await checkout(asEvent(body({ bundleId: 'bundle_30' })));
+      expect(pricesList).toHaveBeenCalledWith(
+        expect.objectContaining({ lookup_keys: ['ami_credits_30_usd'] })
+      );
+      expect(sent()).not.toHaveProperty('automatic_tax');
+      expect(sent()).not.toHaveProperty('billing_address_collection');
+      expect(sent()).toMatchObject({ adaptive_pricing: { enabled: false } });
+    });
+
+    it('adds US sales tax for a US resident while the switch is on', async () => {
+      taxEnabled = true;
+      getConsumerAccount.mockResolvedValue(CALIFORNIA);
+      await checkout(asEvent(body({ bundleId: 'bundle_30' })));
+      expect(sent()).toMatchObject({
+        automatic_tax: { enabled: true },
+        billing_address_collection: 'auto',
+        adaptive_pricing: { enabled: false }
+      });
+    });
+
+    it('never taxes pounds, even with the switch on, and follows where the user lives', async () => {
+      taxEnabled = true;
+      // works in California, lives in the North West: pounds
+      getConsumerAccount.mockResolvedValue({
+        ...CALIFORNIA,
+        liveWhereYouWork: false,
+        homeLocationGss: 'E12000002'
+      });
+      await checkout(asEvent(body({ bundleId: 'bundle_30' })));
+      expect(pricesList).toHaveBeenCalledWith(
+        expect.objectContaining({ lookup_keys: ['ami_credits_30'] })
+      );
+      expect(sent()).not.toHaveProperty('automatic_tax');
+      // works in London, lives in New York: dollars
+      vi.clearAllMocks();
+      getConsumerAccount.mockResolvedValue({
+        ...LONDON,
+        liveWhereYouWork: false,
+        homeLocationGss: 'US-NY'
+      });
+      await checkout(asEvent(body()));
+      expect(pricesList).toHaveBeenCalledWith(
+        expect.objectContaining({ lookup_keys: ['ami_credits_100_usd'] })
+      );
+      expect(sent()).toMatchObject({ automatic_tax: { enabled: true } });
+    });
+
+    it('charges pounds while US accounts are off', async () => {
+      usEnabled = false;
+      taxEnabled = true;
+      getConsumerAccount.mockResolvedValue(CALIFORNIA);
+      await checkout(asEvent(body()));
+      expect(pricesList).toHaveBeenCalledWith(
+        expect.objectContaining({ lookup_keys: ['ami_credits_100'] })
+      );
+      expect(sent()).not.toHaveProperty('automatic_tax');
+    });
+
+    it('ignores a currency sent in the body', async () => {
+      await checkout(asEvent(body({ currency: 'USD' })));
+      expect(pricesList).toHaveBeenCalledWith(
+        expect.objectContaining({ lookup_keys: ['ami_credits_100'] })
+      );
+    });
+
+    it('answers an opaque 500 when the dollar price is missing', async () => {
+      getConsumerAccount.mockResolvedValue(CALIFORNIA);
+      pricesList.mockResolvedValueOnce({ data: [] });
+      const error = await checkout(asEvent(body())).catch((e: unknown) => e);
+      expect(error).toMatchObject({ statusCode: 500, statusMessage: 'Credits are misconfigured.' });
+      expect(errors).toHaveBeenCalledWith(
+        'Credits checkout misconfigured: no active price for',
+        'ami_credits_100_usd'
+      );
+    });
   });
 
   it('answers 404 with the switch off, before anything else', async () => {

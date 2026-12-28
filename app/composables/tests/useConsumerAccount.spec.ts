@@ -66,7 +66,8 @@ const clearSalaryHistory = vi.fn();
 vi.stubGlobal('useSalaryHistory', () => ({ clearSalaryHistory }));
 const clearCredits = vi.fn();
 const loadCredits = vi.fn(() => Promise.resolve());
-vi.stubGlobal('useConsumerCredits', () => ({ clearCredits, loadCredits }));
+const creditsLoaded = { value: true };
+vi.stubGlobal('useConsumerCredits', () => ({ clearCredits, loadCredits, loaded: creditsLoaded }));
 const clearReports = vi.fn();
 vi.stubGlobal('useConsumerReports', () => ({ clearReports }));
 
@@ -224,12 +225,22 @@ describe('useConsumerAccount', () => {
     expect(clearMoneyAndPlace).toHaveBeenCalledOnce();
     expect(clearRegionsRanking).toHaveBeenCalledOnce();
     expect(clearPay).toHaveBeenCalledOnce();
+    // a move can change the currency credits are bought in (openspec us-credits): asked again
+    expect(loadCredits).toHaveBeenCalledWith(true);
+    expect(clearCredits).not.toHaveBeenCalled();
+    // nothing to refresh when the credits were never loaded
+    loadCredits.mockClear();
+    creditsLoaded.value = false;
+    await useConsumerAccount().updateProfile(patch);
+    expect(loadCredits).not.toHaveBeenCalled();
+    creditsLoaded.value = true;
     expect(clearSalaryHistory).not.toHaveBeenCalled();
   });
 
   it('keeps the pay figures when only the report style or PDF name changes', async () => {
     await useConsumerAccount().updateProfile({ reportStyle: 'light', pdfName: 'Sam Taylor' });
     expect(clearPay).not.toHaveBeenCalled();
+    expect(loadCredits).not.toHaveBeenCalled();
     expect(clearMoneyAndPlace).not.toHaveBeenCalled();
     expect(clearRegionsRanking).not.toHaveBeenCalled();
     expect(clearSalaryHistory).not.toHaveBeenCalled();

@@ -7,7 +7,11 @@ import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 import { CREDIT_BUNDLES } from '../../../../shared/utils/credits';
 
-vi.stubGlobal('useRuntimeConfig', () => ({ consumerEmailHashSecret: 'test-secret' }));
+let usEnabled = false;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  consumerEmailHashSecret: 'test-secret',
+  public: { consumerAccountsEnabled: true, usAccountsEnabled: usEnabled }
+}));
 vi.stubGlobal(
   'createError',
   (input: { statusCode: number; statusMessage: string; data?: unknown }) =>
@@ -156,7 +160,9 @@ const purchaseDoc = (overrides: Data = {}): Data => ({
   createdAt: new Date(NOW - DAY).toISOString(),
   actorType: 'stripe',
   bundleId: 'bundle_100',
-  pricePence: 1000,
+  currency: 'GBP',
+  priceMinor: 1000,
+  taxMinor: null,
   stripeCheckoutSessionId: 'cs_test_a',
   stripePaymentIntentId: 'pi_a',
   refundableUntil: new Date(NOW + 13 * DAY).toISOString(),
@@ -306,7 +312,8 @@ describe('welcome credits', () => {
           createdAt: new Date(NOW).toISOString(),
           actorType: 'stripe',
           bundleId: 'bundle_100',
-          pricePence: 1000,
+          currency: 'GBP',
+          priceMinor: 1000,
           remainingCredits: 100
         });
       }
@@ -419,7 +426,10 @@ describe('applyCreditPurchase', () => {
     uid: 'u1',
     sessionId: 'cs_test_b',
     paymentIntentId: 'pi_b',
-    bundle: BUNDLE_100
+    bundle: BUNDLE_100,
+    currency: 'GBP' as const,
+    priceMinor: 1000,
+    taxMinor: null
   };
 
   it('adds the bundle, its ledger entry and the event record together', async () => {
@@ -442,7 +452,9 @@ describe('applyCreditPurchase', () => {
       balanceAfter: 110,
       actorType: 'stripe',
       bundleId: 'bundle_100',
-      pricePence: 1000,
+      currency: 'GBP',
+      priceMinor: 1000,
+      taxMinor: null,
       stripeCheckoutSessionId: 'cs_test_b',
       stripePaymentIntentId: 'pi_b',
       refundableUntil: new Date(NOW + 14 * DAY).toISOString(),
@@ -518,6 +530,91 @@ describe('recordIgnoredStripeEvent', () => {
       reason: 'partial-refund',
       ignored: true,
       processedAt: AT
+    });
+  });
+});
+
+describe('credits in dollars (openspec us-credits)', () => {
+  afterEach(() => {
+    usEnabled = false;
+  });
+
+  const view = async (account: Data): Promise<string> => {
+    const fake = fakeDb(new Map([[ACCOUNT, { welcomeCreditsGrantedAt: AT, ...account }]]));
+    return (
+      await getConsumerCredits('u1', { db: fake.db, email: EMAIL, emailVerified: true, now: NOW })
+    ).currency;
+  };
+
+  it('reports the currency where the user lives, and pounds while US accounts are off', async () => {
+    usEnabled = true;
+    await expect(
+      view({ country: 'usa', locationGss: 'US-CA', liveWhereYouWork: true })
+    ).resolves.toBe('USD');
+    await expect(
+      view({ country: 'uk', locationGss: 'E12000007', liveWhereYouWork: true })
+    ).resolves.toBe('GBP');
+    // works in London, lives in New York
+    await expect(
+      view({
+        country: 'uk',
+        locationGss: 'E12000007',
+        liveWhereYouWork: false,
+        homeLocationGss: 'US-NY'
+      })
+    ).resolves.toBe('USD');
+    // works in California, lives in the North West
+    await expect(
+      view({
+        country: 'usa',
+        locationGss: 'US-CA',
+        liveWhereYouWork: false,
+        homeLocationGss: 'E12000002'
+      })
+    ).resolves.toBe('GBP');
+    usEnabled = false;
+    await expect(
+      view({ country: 'usa', locationGss: 'US-CA', liveWhereYouWork: true })
+    ).resolves.toBe('GBP');
+  });
+
+  it('stores a dollar purchase with its tax, and its refund gives the same back', async () => {
+    const fake = fakeDb(new Map([[ACCOUNT, { creditsBalance: 10 }]]));
+    await applyCreditPurchase(
+      {
+        eventId: 'evt_usd',
+        eventType: 'checkout.session.completed',
+        uid: 'u1',
+        sessionId: 'cs_test_usd',
+        paymentIntentId: 'pi_usd',
+        bundle: BUNDLE_30,
+        currency: 'USD',
+        priceMinor: 699,
+        taxMinor: 58
+      },
+      { db: fake.db, now: NOW }
+    );
+    expect(fake.docs.get(`${LEDGER}/purchase_cs_test_usd`)).toMatchObject({
+      currency: 'USD',
+      priceMinor: 699,
+      taxMinor: 58
+    });
+    await applyCreditRefund(
+      {
+        eventId: 'evt_usd_r',
+        uid: 'u1',
+        paymentIntentId: 'pi_usd',
+        refundId: 're_usd',
+        adminUid: null
+      },
+      { db: fake.db, now: NOW + 1 }
+    );
+    expect(fake.docs.get(`${LEDGER}/refund_re_usd`)).toMatchObject({
+      kind: 'refund',
+      amount: -30,
+      currency: 'USD',
+      priceMinor: 699,
+      taxMinor: 58
     });
   });
 });
@@ -1056,7 +1153,9 @@ describe('writeCreditSpend', () => {
       actorUid: null,
       reason: null,
       bundleId: null,
-      pricePence: null,
+      currency: null,
+      priceMinor: null,
+      taxMinor: null,
       stripeCheckoutSessionId: null,
       stripePaymentIntentId: null,
       stripeRefundId: null,

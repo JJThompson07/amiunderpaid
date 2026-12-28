@@ -10,6 +10,7 @@ import type {
   CreditGauge,
   CreditHistoryEntry
 } from '~~/shared/utils/credits';
+import type { Currency } from '~~/shared/utils/exchangeRate';
 import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 
@@ -29,6 +30,8 @@ export type ConsumerCreditsApi = {
   /** Newest first. */
   entries: ComputedRef<CreditHistoryEntry[]>;
   checkoutFulfilled: ComputedRef<{ credits: number } | null>;
+  /** What new purchases are paid in, where the user lives (openspec us-credits); pounds until loaded. */
+  currency: ComputedRef<Currency>;
   loaded: ComputedRef<boolean>;
   loading: Ref<boolean>;
   /**
@@ -96,6 +99,7 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
   const gauge = computed(() => data.value?.gauge ?? null);
   const entries = computed(() => data.value?.entries ?? []);
   const checkoutFulfilled = computed(() => data.value?.checkoutFulfilled ?? null);
+  const currency = computed<Currency>(() => data.value?.currency ?? 'GBP');
 
   const signedInUser = async (): Promise<NonNullable<typeof user.value>> => {
     await auth?.authStateReady();
@@ -185,6 +189,7 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     gauge,
     entries,
     checkoutFulfilled,
+    currency,
     loaded,
     loading,
     setBalance,

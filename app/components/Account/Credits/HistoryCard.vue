@@ -39,15 +39,27 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 import { CoinsIcon, CreditCardIcon, GiftIcon, RotateCcwIcon, SparklesIcon } from 'lucide-vue-next';
+import { creditTotalMinor, formatCreditPrice } from '~~/shared/utils/credits';
 import type { CreditHistoryEntry } from '~~/shared/utils/credits';
-import { formatPounds, formatShortDate } from '~/helpers/utility';
+import { formatShortDate } from '~/helpers/utility';
 
 defineProps<{ entries: CreditHistoryEntry[] }>();
-const { t } = useI18n();
+const { locale, t } = useI18n();
 
-// en-GB, as every date on the credits page (UK only)
-const day = (iso: string): string => formatShortDate(iso, 'en-GB');
-const price = (pence: number | null): string => formatPounds((pence ?? 0) / 100);
+// in the page's locale: "23 Dec 2026" on the UK site, "Dec 23, 2026" on the US one
+const day = (iso: string): string => formatShortDate(iso, locale.value);
+// what was paid or given back, tax included, in the currency paid (openspec us-credits)
+const currencyOf = (entry: CreditHistoryEntry): 'GBP' | 'USD' => entry.currency ?? 'GBP';
+const price = (entry: CreditHistoryEntry): string =>
+  formatCreditPrice(creditTotalMinor(entry), currencyOf(entry));
+/** "$6.99 + $0.58 sales tax", only when tax was charged. */
+const taxDetail = (entry: CreditHistoryEntry): string | null =>
+  (entry.taxMinor ?? 0) > 0
+    ? t('account.credits.history.tax-detail', {
+        subtotal: formatCreditPrice(entry.priceMinor ?? 0, currencyOf(entry)),
+        tax: formatCreditPrice(entry.taxMinor ?? 0, currencyOf(entry))
+      })
+    : null;
 
 const styleOf = (entry: CreditHistoryEntry): { icon: Component; tile: string } => {
   switch (entry.kind) {
@@ -82,9 +94,9 @@ const titleOf = (entry: CreditHistoryEntry): string => {
   const count = Math.abs(entry.amount);
   switch (entry.kind) {
     case 'purchase':
-      return t('account.credits.history.purchase', { count, price: price(entry.pricePence) });
+      return t('account.credits.history.purchase', { count, price: price(entry) });
     case 'refund':
-      return t('account.credits.history.refund', { count, price: price(entry.pricePence) });
+      return t('account.credits.history.refund', { count, price: price(entry) });
     case 'welcome':
       return t('account.credits.history.welcome');
     case 'goodwill':
@@ -98,6 +110,10 @@ const titleOf = (entry: CreditHistoryEntry): string => {
 
 const detailOf = (entry: CreditHistoryEntry): string => {
   const parts = [day(entry.createdAt)];
+  const tax = entry.kind === 'purchase' || entry.kind === 'refund' ? taxDetail(entry) : null;
+  if (tax) {
+    parts.push(tax);
+  }
   if (entry.kind === 'spend' && entry.targetName) {
     parts.push(entry.targetName);
   } else if (entry.kind === 'purchase' && entry.refundedAt) {

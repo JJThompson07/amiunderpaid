@@ -58,7 +58,9 @@ const ENTRY = {
   amount: 100,
   createdAt: '2026-12-22T10:00:00.000Z',
   bundleId: 'bundle_100' as const,
-  pricePence: 1000,
+  currency: 'GBP' as const,
+  priceMinor: 1000,
+  taxMinor: null,
   refundableUntil: '2027-01-05T10:00:00.000Z',
   refundedAt: null,
   toolId: null,
@@ -69,7 +71,8 @@ const CREDITS: ConsumerCreditsResponse = {
   balance: 110,
   gauge: GAUGE,
   entries: [ENTRY],
-  checkoutFulfilled: null
+  checkoutFulfilled: null,
+  currency: 'USD'
 };
 
 beforeEach(() => {
@@ -88,6 +91,8 @@ describe('useConsumerCredits', () => {
     expect(credits.gauge.value).toBeNull();
     expect(credits.entries.value).toEqual([]);
     expect(credits.checkoutFulfilled.value).toBeNull();
+    // pounds until the server says where the user lives (openspec us-credits)
+    expect(credits.currency.value).toBe('GBP');
 
     await expect(credits.loadCredits()).resolves.toEqual(CREDITS);
     expect(fetchMock).toHaveBeenCalledWith('/api/account/credits', {
@@ -96,6 +101,7 @@ describe('useConsumerCredits', () => {
     expect(credits.balance.value).toBe(110);
     expect(credits.gauge.value).toEqual(GAUGE);
     expect(credits.entries.value).toEqual([ENTRY]);
+    expect(credits.currency.value).toBe('USD');
     expect(credits.loading.value).toBe(false);
 
     await credits.loadCredits();

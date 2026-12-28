@@ -1,6 +1,7 @@
 <template>
   <!-- The two bundles (openspec credits, design §6): Buy stays disabled until the box is ticked, and
-       the price and credits come from CREDIT_BUNDLES, as the server's checkout does. -->
+       the price and credits come from CREDIT_BUNDLES, as the server's checkout does, in the
+       currency where the user lives (openspec us-credits). -->
   <section
     class="min-w-0 p-6 bg-white border shadow-xl rounded-3xl border-slate-200"
     data-testid="credits-buy">
@@ -27,7 +28,13 @@
         <p class="text-2xl font-black">
           {{ $t('account.credits.buy.bundle', { count: bundle.credits }) }}
         </p>
-        <p class="text-sm text-slate-500">{{ formatPounds(bundle.pricePence / 100) }}</p>
+        <p class="text-sm text-slate-500" :data-testid="`credits-price-${bundle.id}`">
+          {{
+            salesTax
+              ? $t('account.credits.buy.price-plus-tax', { price: priceOf(bundle) })
+              : priceOf(bundle)
+          }}
+        </p>
         <p
           :class="[
             'mt-1 text-xs font-bold',
@@ -49,7 +56,7 @@
           {{
             busy === bundle.id
               ? $t('account.credits.buy.opening')
-              : $t('account.credits.buy.buy-for', { price: formatPounds(bundle.pricePence / 100) })
+              : $t('account.credits.buy.buy-for', { price: priceOf(bundle) })
           }}
         </button>
       </div>
@@ -77,28 +84,42 @@
       data-testid="credits-buy-error">
       {{ error }}
     </p>
-    <p class="mt-3 text-xs text-slate-500">{{ $t('account.credits.buy.terms') }}</p>
+    <p class="mt-3 text-xs text-slate-500" data-testid="credits-terms">
+      {{ $t(salesTax ? 'account.credits.buy.terms-tax' : 'account.credits.buy.terms') }}
+    </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { CreditCardIcon } from 'lucide-vue-next';
-import { bundleSavingPercent, CREDIT_BUNDLES } from '~~/shared/utils/credits';
-import type { CreditBundleId } from '~~/shared/utils/credits';
-import { formatPounds } from '~/helpers/utility';
+import {
+  bundlePriceFor,
+  bundleSavingPercent,
+  CREDIT_BUNDLES,
+  formatCreditPrice
+} from '~~/shared/utils/credits';
+import type { CreditBundle, CreditBundleId } from '~~/shared/utils/credits';
+import { consumerCreditsTaxActive } from '~~/shared/utils/usAccounts';
 
 // `returnTo`: the page to come back to after paying (spend-credits), checked again by the server
 const props = withDefaults(defineProps<{ canBuy: boolean; returnTo?: string | null }>(), {
   returnTo: null
 });
 
-const { errorMessage, startCheckout } = useConsumerCredits();
+const { currency, errorMessage, startCheckout } = useConsumerCredits();
 const consent = ref(false);
 const busy = ref<CreditBundleId | null>(null);
 const error = ref('');
 
 // computed from the two prices, never typed in (5a decisions)
-const savingPercent = bundleSavingPercent(CREDIT_BUNDLES[0]!, CREDIT_BUNDLES[1]!);
+const savingPercent = computed(() =>
+  bundleSavingPercent(CREDIT_BUNDLES[0]!, CREDIT_BUNDLES[1]!, currency.value)
+);
+const priceOf = (bundle: CreditBundle): string =>
+  formatCreditPrice(bundlePriceFor(bundle, currency.value).amountMinor, currency.value);
+// US sales tax goes on top of dollar prices, said upfront, only while its switch is on
+const taxOn = consumerCreditsTaxActive(useRuntimeConfig().public);
+const salesTax = computed(() => taxOn && currency.value === 'USD');
 
 const buy = async (bundleId: CreditBundleId): Promise<void> => {
   error.value = '';

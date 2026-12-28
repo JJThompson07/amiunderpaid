@@ -4,6 +4,7 @@ import {
   addDays,
   convertCurrency,
   daysBetween,
+  formatCurrency,
   isCurrency,
   parseCsvLine,
   parseEcbCsv,
@@ -94,5 +95,18 @@ describe('dates', () => {
     expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
     expect(addDays('2026-12-26', -7)).toBe('2026-12-19');
     expect(daysBetween('2026-12-19', '2026-12-26')).toBe(7);
+  });
+});
+
+describe('formatCurrency (openspec us-credits)', () => {
+  it('formats each currency by its own locale, in whole units by default', () => {
+    expect(formatCurrency(142000, 'USD')).toBe('$142,000');
+    expect(formatCurrency(58000, 'GBP')).toBe('£58,000');
+    expect(formatCurrency(null, 'GBP')).toBe('£0');
+  });
+
+  it('shows pence and cents when asked', () => {
+    expect(formatCurrency(6.99, 'USD', 2)).toBe('$6.99');
+    expect(formatCurrency(5, 'GBP', 2)).toBe('£5.00');
   });
 });

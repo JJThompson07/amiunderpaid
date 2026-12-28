@@ -38,7 +38,8 @@ const WELCOME_AND_BUNDLE = [
   WELCOME_ENTRY,
   ledgerEntry('purchase_cs_a', 'purchase', 30, 40, '2026-12-20T10:00:00.000Z', {
     bundleId: 'bundle_30',
-    pricePence: 500
+    currency: 'GBP',
+    priceMinor: 500
   })
 ];
 

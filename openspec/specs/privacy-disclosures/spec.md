@@ -75,13 +75,14 @@ While `consumerAccountsEnabled` is on, `/privacy-policy` MUST include consumer d
 
 Use `[JOSH_WORDING: ...]` until approved.
 
-**US accounts (10a, 10b & 10d):** While `consumerAccountsEnabled` is `true` and `usAccountsEnabled` is `true`, `/privacy-policy` (`app/pages/privacy-policy.vue`, `en-GB` and `en-US` in lockstep, using `[JOSH_WORDING: ...]` until approved) MUST also disclose:
+**US accounts (10a, 10b, 10d & 10e):** While `consumerAccountsEnabled` is `true` and `usAccountsEnabled` is `true`, `/privacy-policy` (`app/pages/privacy-policy.vue`, `en-GB` and `en-US` in lockstep, using `[JOSH_WORDING: ...]` until approved) MUST also disclose:
 
 - Consumer accounts cover both UK (`www.amiunderpaid.co.uk`) and US (`www.amiunderpaid.com`) users, alongside **US state privacy rights** (such as California residents' rights to know/access, delete, and correct personal data, and that we do not sell or share personal information).
 - The new stored fields on `consumer_accounts/{uid}` and `salary_history`: `"Paid in"` currency (`payCurrency`), amount as paid (`paidSalary`), converted home-currency gross (`salary`), exchange rate and date used (`salaryConversion` and per-entry FX metadata), the second matched job group (`homeSocCode` / `homeMatchedRole`) when working and living in different countries, and US take-home settings (`filingStatus` and `retirement401kPct`) for US residents, all permanently deleted with the account, and used on our server for `"How far your pay goes"`, `"Where your job goes furthest"`, salary pages (UK and US), and job-advert comparisons (including converting adverts in the other currency at today's European Central Bank rate, while never sending saved details to Reed or Jooble, never putting them in cached pages or links, and never tracking them).
 - The exchange-rate and official statistics sources (European Central Bank euro reference rates, US Census Bureau ACS, BLS CPI, IRS, and state tax sources), explicitly stating that **no user or personal data is sent** to any of these sources (only public daily/periodic statistics are fetched on our server).
+- **Gated US sales tax billing-address disclosure (`privacy-policy.consumers.us.tax`):** Shown **only** when `consumerCreditsTaxActive` is `true` (`consumerAccountsEnabled && usAccountsEnabled && consumerCreditsTaxEnabled`), stating that when buying credits in US dollars while US sales tax is turned on, Stripe collects the billing address (country and ZIP code) at checkout to calculate sales tax, and Am I Underpaid records any tax charged with the purchase and receipt.
 
-When `usAccountsEnabled` is `false`, `/privacy-policy` MUST NOT render any US-account, US-state-privacy, FX-field, US take-home setting, or European Central Bank / Census / BLS-CPI / IRS copy or `[JOSH_WORDING]` placeholders (and Section 7 `body.11` keeps UK-only wording).
+When `usAccountsEnabled` is `false`, `/privacy-policy` MUST NOT render any US-account, US-state-privacy, FX-field, US take-home setting, or European Central Bank / Census / BLS-CPI / IRS copy or `[JOSH_WORDING]` placeholders (and Section 7 `body.11` keeps UK-only wording). When `consumerCreditsTaxEnabled` is `false` (or either `consumerAccountsEnabled` or `usAccountsEnabled` is `false`), `/privacy-policy` MUST NOT render `privacy-consumers-us-tax` or any billing-address sales tax wording.
 
 #### Scenario: Visitor reads consumer account and deletion disclosures
 
@@ -123,3 +124,10 @@ When `usAccountsEnabled` is `false`, `/privacy-policy` MUST NOT render any US-ac
 
 - **WHEN** `consumerAccountsEnabled` is `true` and `usAccountsEnabled` is `false`
 - **THEN** `/privacy-policy` renders the UK consumer disclosures unchanged without any US-account, US take-home settings, or European Central Bank passages
+
+#### Scenario: Billing-address sales tax line renders only when all three switches are on
+
+- **WHEN** `consumerAccountsEnabled`, `usAccountsEnabled`, and `consumerCreditsTaxEnabled` are all `true` and a visitor opens `/privacy-policy`
+- **THEN** `[data-testid="privacy-consumers-us-tax"]` renders, disclosing Stripe's billing-address collection for US sales tax and storage of tax charged
+- **AND WHEN** `consumerCreditsTaxEnabled` is `false` (even with `consumerAccountsEnabled` and `usAccountsEnabled` `true`), or either `consumerAccountsEnabled` or `usAccountsEnabled` is `false`
+- **THEN** `[data-testid="privacy-consumers-us-tax"]` does not render

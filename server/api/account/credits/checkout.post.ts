@@ -1,17 +1,21 @@
 // POST /api/account/credits/checkout (openspec credits, design §3): starts a hosted Checkout for
 // one of the two bundles. The bundle, its price and its credits come from `CREDIT_BUNDLES` only,
-// never the request. Credits are added by the webhook alone, once the payment has gone through.
+// never the request, and the currency from where the user lives (openspec us-credits): dollars for
+// US residents, pounds for UK ones. US sales tax is added only while its switch is on. Credits are added by the webhook alone, once the payment has gone through.
 // An optional `returnTo` (openspec spend-credits) brings the user back to the page they topped up
 // from: only one of our own `/account/…` paths, checked here, never a full URL.
 import {
+  bundlePriceFor,
   CONSUMER_CREDITS_PRODUCT,
   creditBundleById,
   safeConsumerReturnPath
 } from '../../../../shared/utils/credits';
 import { redactCredentials } from '../../../../shared/utils/sanitize';
 import {
+  creditsCurrencyOf,
   defineConsumerHandler,
   getConsumerAccount,
+  isConsumerCreditsTaxEnabled,
   limitConsumerByIp,
   limitConsumerByUser,
   requireConsumer,
@@ -72,16 +76,24 @@ export default defineConsumerHandler(async (event): Promise<{ url: string }> => 
       data: { reason: 'invalid-return-path' }
     });
   }
-  if (!(await getConsumerAccount(uid))) {
+  const account = await getConsumerAccount(uid);
+  if (!account) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }
+  const currency = creditsCurrencyOf(account);
+  const price = bundlePriceFor(bundle, currency);
+  // pounds never carry tax (not VAT-registered, 5a); dollars do only while the switch is on
+  const tax =
+    currency === 'USD' && isConsumerCreditsTaxEnabled()
+      ? { automatic_tax: { enabled: true }, billing_address_collection: 'auto' as const }
+      : {};
 
   // a missing key is a 500 from getConsumerStripe, before any call is made
   const stripe = getConsumerStripe();
   let priceId: string | undefined;
   try {
     const prices = await stripe.prices.list({
-      lookup_keys: [bundle.stripeLookupKey],
+      lookup_keys: [price.stripeLookupKey],
       active: true,
       limit: 1
     });
@@ -92,7 +104,7 @@ export default defineConsumerHandler(async (event): Promise<{ url: string }> => 
   }
   if (!priceId) {
     // eslint-disable-next-line no-console -- the setup script hasn't been run on this account
-    console.error('Credits checkout misconfigured: no active price for', bundle.stripeLookupKey);
+    console.error('Credits checkout misconfigured: no active price for', price.stripeLookupKey);
     throw createError({ statusCode: 500, statusMessage: 'Credits are misconfigured.' });
   }
 
@@ -113,6 +125,7 @@ export default defineConsumerHandler(async (event): Promise<{ url: string }> => 
       client_reference_id: uid,
       // on by default, it can charge in another currency (design pre-flight 0.2)
       adaptive_pricing: { enabled: false },
+      ...tax,
       metadata: { ...metadata, consentAccepted: 'true' },
       payment_intent_data: { metadata },
       success_url: `${origin}/account/credits?checkout=success&session_id={CHECKOUT_SESSION_ID}${back}`,

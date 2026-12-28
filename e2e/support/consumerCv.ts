@@ -32,7 +32,9 @@ import { divisionForState } from '../../shared/utils/usDivisions';
 import { US_STATES } from '../../shared/utils/usStates';
 import type { UsFilingStatus } from '../../shared/utils/usTakeHomePay';
 import { calculateExperienceBand } from '../../shared/utils/experienceBand';
+import { homeCurrencyOf } from '../../shared/utils/consumerAccount';
 import {
+  bundlePriceFor,
   computeCreditGauge,
   creditBundleById,
   creditCostFor,
@@ -332,7 +334,9 @@ export const ledgerEntry = (
   actorUid: null,
   reason: null,
   bundleId: null,
-  pricePence: null,
+  currency: null,
+  priceMinor: null,
+  taxMinor: null,
   stripeCheckoutSessionId: null,
   stripePaymentIntentId: null,
   stripeRefundId: null,
@@ -366,6 +370,8 @@ type CreditMocks = {
   checkout?: (route: Route) => Promise<void>;
   /** `GET /api/account/credits`, to delay or fail it; resolve `false` for the default answer. */
   read?: (route: Route) => Promise<unknown>;
+  /** The sales tax Stripe charges on a dollar checkout, in cents (openspec us-credits); none by default. */
+  taxMinor?: number;
 };
 type CvMocks = {
   upload?: (route: Route) => Promise<void>;
@@ -645,6 +651,9 @@ export const mockAll = async (
       if (polls > (credits.fulfilAfter ?? 1)) {
         const bundle = creditBundleById(pendingBundle)!;
         const balance = calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
+        // charged where the user lives, as the real checkout is; tax only ever on dollars
+        const currency = purchaseCurrency();
+        const tax = currency === 'USD' ? (credits.taxMinor ?? 0) : 0;
         calls.credits.push(
           ledgerEntry(
             `purchase_${sessionId}`,
@@ -654,7 +663,9 @@ export const mockAll = async (
             new Date().toISOString(),
             {
               bundleId: bundle.id,
-              pricePence: bundle.pricePence,
+              currency,
+              priceMinor: bundlePriceFor(bundle, currency).amountMinor,
+              taxMinor: tax > 0 ? tax : null,
               stripeCheckoutSessionId: sessionId
             }
           )
@@ -672,9 +683,16 @@ export const mockAll = async (
       entries: sortLedgerEntries(calls.credits).map((entry) =>
         toCreditHistoryEntry(entry, balance, Date.now())
       ),
-      checkoutFulfilled: added ? { credits: added.amount } : null
+      checkoutFulfilled: added ? { credits: added.amount } : null,
+      currency: purchaseCurrency()
     };
   };
+  // what new purchases are paid in (openspec us-credits): where the user lives, pounds while the
+  // server's US accounts switch is off
+  const purchaseCurrency = (): 'GBP' | 'USD' =>
+    usAccountsOff
+      ? 'GBP'
+      : homeCurrencyOf(currentProfile() as Parameters<typeof homeCurrencyOf>[0]);
   // the profile as the server holds it now: a salary saved from the nudge changes it
   const currentProfile = (): typeof PROFILE => ({
     ...PROFILE,

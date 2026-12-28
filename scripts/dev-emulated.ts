@@ -84,6 +84,9 @@ export const emulatorEnv = (env: NodeJS.ProcessEnv, hub: HubListing): NodeJS.Pro
     NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED: env.NUXT_PUBLIC_CONSUMER_ACCOUNTS_ENABLED ?? 'true',
     // US accounts (openspec us-accounts-profile): on locally too, unless set to 'false'
     NUXT_PUBLIC_US_ACCOUNTS_ENABLED: env.NUXT_PUBLIC_US_ACCOUNTS_ENABLED ?? 'true',
+    // US sales tax on credits (openspec us-credits): off locally, as at launch, unless set to 'true'
+    NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED:
+      env.NUXT_PUBLIC_CONSUMER_CREDITS_TAX_ENABLED ?? 'false',
     // nuxt.config.ts turns these off in emulator mode; blank their runtime overrides too, since
     // Nitro applies a NUXT_* variable over runtimeConfig at runtime (design D4)
     ...Object.fromEntries(SHARED_SERVICE_OVERRIDES.map((name) => [name, '']))

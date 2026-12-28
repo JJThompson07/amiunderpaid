@@ -35,7 +35,8 @@ const RUNNING_LOW = [
   WELCOME_ENTRY,
   ledgerEntry('purchase_cs_old', 'purchase', 100, 110, '2026-12-16T10:00:00.000Z', {
     bundleId: 'bundle_100',
-    pricePence: 1000,
+    currency: 'GBP',
+    priceMinor: 1000,
     remainingCredits: 0
   }),
   ledgerEntry('spend_1', 'spend', -104, 6, '2026-12-17T10:00:00.000Z')
