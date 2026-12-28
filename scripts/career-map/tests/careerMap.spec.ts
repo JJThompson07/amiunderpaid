@@ -6,6 +6,7 @@ import {
   buildIscoProfiles,
   buildLadder,
   buildSocProfiles,
+  buildTitleGroups,
   buildTitleProfiles,
   CLOSE_OVERLAP,
   coreSkillCount,
@@ -686,5 +687,82 @@ describe('renderReport', () => {
     expect(formatPay(29379.2)).toBe('£29,379');
     expect(formatEntries(3)).toBe('3');
     expect(formatEntries(1 / 3)).toBe('0.3');
+  });
+});
+
+describe('buildTitleGroups', () => {
+  const entries: IndexEntry[] = [
+    { soc: '2134', isco: '2512', title: 'Programmer' },
+    { soc: '2134', isco: '2512', title: 'programmer' },
+    { soc: '2134', isco: '2512', title: 'Software developer' },
+    { soc: '2134', isco: '2512', title: 'Web developer' },
+    { soc: '2134', isco: '2512', title: 'no such title' },
+    { soc: '2134', isco: '2512', title: 'HEO' },
+    { soc: '2139', isco: '2512', title: 'IT helper' },
+    { soc: '2139', isco: '2512', title: 'Information technology specialist' },
+    { soc: '2139', isco: '2512', title: 'Band 3' }
+  ];
+  const groups = buildTitleGroups(UNITS, entries, exactTitleMatcher(OCCUPATIONS), RELATIONS);
+
+  it("groups titles by the occupations they match, with those occupations' skills", () => {
+    const programmers = groups.get('2134')!;
+    expect(programmers.map((group) => group.titles)).toEqual([
+      // "programmer" is a label of both developers: one group, matched to both
+      ['Programmer'],
+      ['Software developer'],
+      ['Web developer']
+    ]);
+    const both = programmers[0]!;
+    expect(both.occupations).toEqual(['software developer', 'web developer']);
+    expect(both.skills).toEqual(
+      weights([
+        ['code', 1],
+        ['test', 0.5],
+        ['html', 0.25]
+      ])
+    );
+    expect(both.essential).toEqual(
+      weights([
+        ['code', 1],
+        ['test', 0.5],
+        ['html', 0]
+      ])
+    );
+    // a unit with matched titles drops the unmatched one and the code
+    expect(programmers.flatMap((group) => group.titles)).not.toContain('no such title');
+  });
+
+  it('gives a unit with no matched title one group of its titles, closest to its name first', () => {
+    expect(groups.get('2139')).toEqual([
+      {
+        titles: ['IT helper', 'Information technology specialist'],
+        occupations: [],
+        skills: new Map(),
+        essential: new Map()
+      }
+    ]);
+  });
+
+  it('puts a title that is an occupation label first, then the one sharing most words', () => {
+    const more = buildTitleGroups(
+      [{ soc: '2134', title: 'Programmers', major: 2 }],
+      [
+        { soc: '2134', isco: '2512', title: 'Lead software developer' },
+        { soc: '2134', isco: '2512', title: 'Software developer' },
+        { soc: '2134', isco: '2512', title: 'Coder' }
+      ],
+      () => ({ occupations: [OCCUPATIONS[0]!], rejected: false }),
+      RELATIONS
+    );
+    expect(more.get('2134')![0]!.titles).toEqual([
+      'Software developer',
+      'Lead software developer',
+      'Coder'
+    ]);
+  });
+
+  it('leaves a unit with no titles empty', () => {
+    expect(groups.get('9252')).toEqual([]);
+    expect(groups.get('1111')).toEqual([]);
   });
 });

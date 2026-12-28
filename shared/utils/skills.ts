@@ -5,7 +5,7 @@
 // skills and the median) the imports work out so a score never reads a whole collection.
 // Relative imports only: scripts/import-esco-skills.ts runs under plain tsx (CODE_STANDARDS §8).
 import { socCountryOf } from './consumerAccount';
-import type { ConsumerCountry } from './consumerAccount';
+import type { ConsumerCountry, ConsumerCurrency } from './consumerAccount';
 
 export const ESCO_VERSION = 'v1.2.1';
 export const ESCO_SKILLS_COLLECTION = 'esco_skills';
@@ -40,6 +40,9 @@ export const JOB_SKILLS_NEIGHBOUR_MAX = 40;
 export const LINK_MIN_OVERLAP = 0.1;
 /** Each job keeps at most this many closest jobs. */
 export const JOB_LINKS_MAX = 10;
+/** Other roles for you (openspec other-roles): roles on the card, and at most this many per group. */
+export const OTHER_ROLES_MAX = 5;
+export const OTHER_ROLES_MAX_PER_GROUP = 2;
 const LINK_OVERLAP_DECIMALS = 1e6;
 const PAY_CHANGE_DECIMALS = 1e4;
 /** Only when a country has no summary doc (an unseeded emulator): a typical job's core count. */
@@ -96,6 +99,17 @@ export type SocJobLink = {
   skillLevel: number;
 };
 
+/**
+ * Job titles of one group that share their skills (openspec other-roles): the titles matched to the
+ * same ESCO occupations, best display title first, with those occupations' skill ids. No skill ids
+ * means the titles matched none, and take the group's own skills.
+ */
+export type SocTitleGroup = {
+  titles: string[];
+  essentialSkillIds?: string[];
+  desirableSkillIds?: string[];
+};
+
 /** A job's official national median and the data year it's from. */
 export type NationalPayInfo = { nationalPay: number; payYear: number };
 
@@ -121,6 +135,8 @@ export type SocSkillsDoc = {
   isUmbrella?: boolean;
   /** Worked out at import (`socConnectionsFor`); missing on a doc imported before 6a. */
   links?: SocJobLink[];
+  /** Worked out at import (openspec other-roles); missing on a doc imported before 6a+. */
+  titleGroups?: SocTitleGroup[];
   /** The crosswalk match types used, on `crosswalk-close`/`crosswalk-broad` US docs. */
   matchTiers?: CrosswalkMatchTier[];
   importedAt: string;
@@ -400,3 +416,185 @@ export const usLinkExcluded = (
 export const neighbourSkillsFor = (
   units: readonly { soc: string; skills: readonly SocSkillEntry[] }[]
 ): Map<string, SocNeighbourSkill[]> => socConnectionsFor(units).neighbours;
+
+// ---- Other roles for you (openspec other-roles) ----
+
+/** A pay grade, band or code rather than a job title (`A1`, `Band 3`, `Grade 7`, `1 technician`). */
+const GRADE_TITLE = /^(?:(?:pay\s*)?band|grade|level)\s*\d+[a-z]?$|^\d+[a-z]?\s+technician$/i;
+/** A coding-index footnote marker, e.g. `Higher (d) executive officer`. */
+const FOOTNOTE = /\([a-z]\)/i;
+
+/**
+ * A job title fit to show, or null for an entry that isn't one: codes and acronyms with no lower
+ * case letter (`A1`, `HEO`, `AP(T)`), pay grades and bands, footnoted entries and stray single
+ * characters. Titles arrive in natural word order (the coding index's column V; BLS's list), so
+ * nothing is re-ordered.
+ */
+export const cleanRoleTitle = (raw: string): string | null => {
+  const title = raw.replace(/\s+/g, ' ').trim();
+  if (title.length < 2 || !/[a-z]/.test(title) || GRADE_TITLE.test(title) || FOOTNOTE.test(title)) {
+    return null;
+  }
+  return title;
+};
+
+/** A title group's skill weights (essential 1, desirable 0.5), or `fallback` when it has none. */
+export const titleGroupWeightMap = (
+  group: SocTitleGroup,
+  fallback: ReadonlyMap<string, number>
+): Map<string, number> => {
+  if (!group.essentialSkillIds && !group.desirableSkillIds) {
+    return new Map(fallback);
+  }
+  const weights = new Map<string, number>();
+  group.desirableSkillIds?.forEach((id) => weights.set(id, OPTIONAL_WEIGHT));
+  group.essentialSkillIds?.forEach((id) => weights.set(id, ESSENTIAL_WEIGHT));
+  return weights;
+};
+
+/** One skill from the CV score's read: the job skill it matched, and whether work shows it. */
+export type OtherRoleCvSkill = { matchedSkillId: string | null; shownInExperience: boolean };
+
+export type OtherRolesGroupInput = {
+  soc: string;
+  title: string;
+  /** The link's overlap with the user's own group: the last tie-break. */
+  linkOverlap: number;
+  skills: readonly SocSkillEntry[];
+  titleGroups: readonly SocTitleGroup[];
+};
+
+export type RankOtherRolesInput = {
+  groups: readonly OtherRolesGroupInput[];
+  userGroupSkills: readonly SocSkillEntry[];
+  /** The latest scored CV's skills, or null with no CV score. */
+  cvSkills: readonly OtherRoleCvSkill[] | null;
+  /** The user's own job title: never suggested back to them. */
+  excludeTitle?: string | null;
+};
+
+export type RankedOtherRole = {
+  soc: string;
+  title: string;
+  groupTitle: string;
+  /** How many of the CV's skills the role uses; null with no CV score, or when it uses none. */
+  matchedSkillCount: number | null;
+};
+
+type Candidate = RankedOtherRole & { count: number; score: number; linkOverlap: number };
+
+const sameTitle = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Other roles for you: the titles of the user's linked groups, best first. With a scored CV, by
+ * how many of its matched skills each title's skills include, then by weighted overlap with the
+ * CV's skills (shown in work 1, listed only 0.5); with no CV score, or a CV none of whose skills a
+ * title uses, by overlap with the user's own group's skills. Ties go to the closer link, then by
+ * code and title. A display title appears once, the user's own title never, and at most
+ * `OTHER_ROLES_MAX_PER_GROUP` come from one group unless there aren't `OTHER_ROLES_MAX` otherwise.
+ */
+export const rankOtherRoles = ({
+  groups,
+  userGroupSkills,
+  cvSkills,
+  excludeTitle
+}: RankOtherRolesInput): RankedOtherRole[] => {
+  const cvWeights = new Map<string, number>();
+  for (const skill of cvSkills ?? []) {
+    if (skill.matchedSkillId) {
+      const weight = skill.shownInExperience ? ESSENTIAL_WEIGHT : OPTIONAL_WEIGHT;
+      cvWeights.set(
+        skill.matchedSkillId,
+        Math.max(cvWeights.get(skill.matchedSkillId) ?? 0, weight)
+      );
+    }
+  }
+  const groupWeights = skillWeightMap(userGroupSkills);
+  const excluded = excludeTitle?.trim() ?? '';
+  const candidates = groups.flatMap((group) => {
+    const fallback = skillWeightMap(group.skills);
+    return group.titleGroups.flatMap((titleGroup) => {
+      const title = titleGroup.titles.find((candidate) => !sameTitle(candidate, excluded));
+      const weights = titleGroupWeightMap(titleGroup, fallback);
+      if (!title || weights.size === 0) {
+        return [];
+      }
+      const count = [...cvWeights.keys()].filter((id) => weights.has(id)).length;
+      return [{ group, title, weights, count }];
+    });
+  });
+  const byCv = candidates.some((candidate) => candidate.count > 0);
+  const ranked: Candidate[] = candidates
+    .map(({ group, title, weights, count }) => ({
+      soc: group.soc,
+      title,
+      groupTitle: group.title,
+      matchedSkillCount: byCv && count > 0 ? count : null,
+      count: byCv ? count : 0,
+      score: overlap(byCv ? cvWeights : groupWeights, weights),
+      linkOverlap: group.linkOverlap
+    }))
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.score - a.score ||
+        b.linkOverlap - a.linkOverlap ||
+        a.soc.localeCompare(b.soc) ||
+        a.title.localeCompare(b.title)
+    );
+  const unique = ranked.filter(
+    (candidate, index) =>
+      ranked.findIndex((other) => sameTitle(other.title, candidate.title)) === index
+  );
+  const perGroup = new Map<string, number>();
+  const picked = new Set<Candidate>();
+  for (const candidate of unique) {
+    if (picked.size >= OTHER_ROLES_MAX) {
+      break;
+    }
+    if ((perGroup.get(candidate.soc) ?? 0) < OTHER_ROLES_MAX_PER_GROUP) {
+      picked.add(candidate);
+      perGroup.set(candidate.soc, (perGroup.get(candidate.soc) ?? 0) + 1);
+    }
+  }
+  // fewer than five across the groups' allowance: fill from the rest, best first
+  for (const candidate of unique) {
+    if (picked.size >= OTHER_ROLES_MAX) {
+      break;
+    }
+    picked.add(candidate);
+  }
+  return unique
+    .filter((candidate) => picked.has(candidate))
+    .map(({ soc, title, groupTitle, matchedSkillCount }) => ({
+      soc,
+      title,
+      groupTitle,
+      matchedSkillCount
+    }));
+};
+
+/** One role on the card, with official pay where the user works (never from adverts). */
+export type OtherRole = RankedOtherRole & {
+  /** Typical (median) pay for the role's group where they work, or null with no figure. */
+  typicalPay: number | null;
+  /** The figure is the country's, as the work area has none. */
+  typicalPayNational: boolean;
+  /** Typical pay minus their own pay, in the work currency; null without both. */
+  payDifference: number | null;
+};
+
+/** `GET /api/account/other-roles`. */
+export type OtherRolesResponse =
+  | { status: 'missing_job_group' }
+  | { status: 'coming_soon' }
+  | { status: 'no_links'; country: ConsumerCountry; jobGroupTitle: string }
+  | {
+      status: 'ready';
+      country: ConsumerCountry;
+      currency: ConsumerCurrency;
+      workAreaName: string | null;
+      jobGroupTitle: string;
+      hasCvScore: boolean;
+      roles: OtherRole[];
+    };

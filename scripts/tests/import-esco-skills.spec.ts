@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
-import type { EscoOccupation, IndexEntry, SocProfile, Unit } from '../career-map/map';
+import type {
+  EscoOccupation,
+  IndexEntry,
+  SocProfile,
+  TitleGroupProfile,
+  Unit
+} from '../career-map/map';
 import type { EscoSkillRecord } from '../career-map/sources';
 import type { UsSkillsProfile } from '../career-map/onet';
 import type { SocSkillsDoc } from '../../shared/utils/skills';
@@ -25,6 +31,9 @@ import {
   productionProblem,
   renderSummary,
   renderUsSummary,
+  socTitleGroupsOf,
+  titleGroupsOfUnits,
+  titleSummaryLines,
   UNIT_COUNT,
   withoutLabels,
   writeDocs
@@ -784,5 +793,151 @@ describe('linkSummaryLines', () => {
     expect(payLine).toContain('0 with a figure (years none), 13 without');
     expect(linksLine).toContain('13 with none: 7000');
     expect(linksLine).toContain('7011, …');
+  });
+});
+
+describe('title groups on the UK docs (openspec other-roles)', () => {
+  const group = (titles: string[], skills: [string, number, number][]): TitleGroupProfile => ({
+    titles,
+    occupations: skills.length ? ['software developer'] : [],
+    skills: new Map(skills.map(([id, weight]) => [uri(id), weight])),
+    essential: new Map(skills.map(([id, , share]) => [uri(id), share]))
+  });
+  const skillsByUri = new Map(SKILLS.map((record) => [record.conceptUri, record]));
+
+  it('stores skill ids, essential from half the occupations up, sorted, unknown skills left out', () => {
+    expect(
+      socTitleGroupsOf(
+        [
+          group(
+            ['Software developer'],
+            [
+              ['test', 0.5, 0],
+              ['code', 1, 1],
+              ['html', 0.75, 0.5],
+              ['unknown', 1, 1]
+            ]
+          ),
+          group(['Coder'], [])
+        ],
+        skillsByUri
+      )
+    ).toEqual([
+      {
+        titles: ['Software developer'],
+        essentialSkillIds: ['code', 'html'],
+        desirableSkillIds: ['test']
+      },
+      { titles: ['Coder'] }
+    ]);
+  });
+
+  it("puts each unit's groups on its doc, an empty list for a unit with none", () => {
+    const payload = buildImportPayload(
+      { units: UNITS, skills: SKILLS },
+      profilesFor(),
+      NOW,
+      undefined,
+      new Map([['2134', [group(['Software developer'], [['code', 1, 1]])]]])
+    );
+    const docOf = (soc: string): SocSkillsDoc =>
+      payload.socSkills.find((doc) => doc.data.soc === soc)!.data;
+    expect(docOf('2134').titleGroups).toEqual([
+      { titles: ['Software developer'], essentialSkillIds: ['code'], desirableSkillIds: [] }
+    ]);
+    expect(docOf('5443').titleGroups).toEqual([]);
+  });
+
+  it('leaves the field off without title groups', () => {
+    const payload = buildImportPayload({ units: UNITS, skills: SKILLS }, profilesFor(), NOW);
+    expect(payload.socSkills[0]!.data).not.toHaveProperty('titleGroups');
+  });
+
+  it('groups titles with the same matcher as the join', () => {
+    const vectors = new Map<string, Float32Array>([
+      ['hearse driver', Float32Array.from([1, 0])],
+      ['driver', Float32Array.from([1, 0])]
+    ]);
+    const occupations: EscoOccupation[] = [
+      { uri: 'o1', label: 'hearse driver', labels: ['hearse driver'], isco: '8322' }
+    ];
+    const groups = titleGroupsOfUnits(
+      {
+        units: [{ soc: '8214', title: 'Delivery drivers', major: 8 }],
+        index: {
+          rows: 1,
+          subUnits: 0,
+          entries: [{ soc: '8214', isco: '8322', title: 'Driver' }],
+          iscoCounts: new Map()
+        },
+        relations: [{ occupationUri: 'o1', skillUri: uri('hearse'), essential: true }]
+      },
+      occupations,
+      vectors
+    );
+    expect(groups.get('8214')!.map((entry) => [entry.titles, entry.occupations])).toEqual([
+      [['Driver'], ['hearse driver']]
+    ]);
+  });
+
+  it("reports the groups and each sample job's five roles", () => {
+    const doc = (soc: string, extra: Partial<SocSkillsDoc>): SocSkillsDoc =>
+      ({
+        soc,
+        title: `Job ${soc}`,
+        skills: [
+          { skillId: 'a', label: 'a', weight: 1, essentialShare: 1, importance: 'essential' }
+        ],
+        ...extra
+      }) as SocSkillsDoc;
+    const lines = titleSummaryLines(
+      [
+        doc('1', {
+          links: [
+            {
+              soc: '2',
+              title: 'Job 2',
+              overlap: 0.4,
+              nationalPay: null,
+              payChange: null,
+              payChangePct: null,
+              skillLevel: 0
+            },
+            {
+              soc: '9',
+              title: 'Gone',
+              overlap: 0.3,
+              nationalPay: null,
+              payChange: null,
+              payChangePct: null,
+              skillLevel: 0
+            }
+          ],
+          titleGroups: [{ titles: ['Own role'], essentialSkillIds: ['a'] }]
+        }),
+        doc('2', {
+          titleGroups: [
+            { titles: ['Analyst', 'Data analyst'] },
+            { titles: ['Coder'], essentialSkillIds: ['a'] }
+          ]
+        }),
+        doc('3', {})
+      ],
+      ['1', '3', 'missing']
+    );
+    expect(lines).toEqual([
+      "  title groups: 3 (4 titles) on 2 jobs; 1 take their job's skills",
+      '  jobs with no titles: 1 (3)',
+      '  roles for 1 Job 1: Analyst (2), Coder (2)',
+      '  roles for 3 Job 3: none'
+    ]);
+  });
+
+  it('lists no codes when many jobs have no titles', () => {
+    const docs = Array.from(
+      { length: 13 },
+      (_, index) => ({ soc: String(index), skills: [] }) as unknown as SocSkillsDoc
+    );
+    expect(titleSummaryLines(docs, [])[1]).toBe('  jobs with no titles: 13');
   });
 });

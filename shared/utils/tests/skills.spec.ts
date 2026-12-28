@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanRoleTitle,
   CLOSE_OVERLAP,
   DEFAULT_MEDIAN_CORE_SKILLS,
   escoSkillDocId,
@@ -10,7 +11,9 @@ import {
   JOB_SKILLS_NEIGHBOUR_MAX,
   medianCoreSkillCountOf,
   neighbourSkillsFor,
+  OTHER_ROLES_MAX,
   overlap,
+  rankOtherRoles,
   skillImportanceOf,
   skillWeightMap,
   SOC_SKILLS_COLLECTIONS,
@@ -18,11 +21,12 @@ import {
   socSkillsCollectionFor,
   socSkillsDocId,
   socSkillsSummaryDocId,
+  titleGroupWeightMap,
   transferFactor,
   transferFactorBetween,
   usLinkExcluded
 } from '../skills';
-import type { SocSkillEntry } from '../skills';
+import type { OtherRolesGroupInput, SocSkillEntry } from '../skills';
 
 const entry = (skillId: string, weight: number): SocSkillEntry => ({
   skillId,
@@ -408,5 +412,238 @@ describe('usLinkExcluded', () => {
     expect(excluded('15-0000', '15-1211')).toBe(false);
     expect(excluded('15-1252', '15-1211')).toBe(false);
     expect(excluded('15-1252', '13-1020')).toBe(false);
+  });
+});
+
+describe('cleanRoleTitle', () => {
+  it.each([
+    ['Business analyst', 'Business analyst'],
+    ['  Head   chef ', 'Head chef'],
+    ['Registrar of births, deaths and marriages', 'Registrar of births, deaths and marriages'],
+    ['3D artist', '3D artist'],
+    ['111 health adviser', '111 health adviser'],
+    ['Chief Executive Officer', 'Chief Executive Officer']
+  ])('keeps %j', (raw, expected) => {
+    expect(cleanRoleTitle(raw)).toBe(expected);
+  });
+
+  it.each([
+    'A',
+    'A1',
+    'HEO',
+    'AP(T)',
+    'Band 3',
+    'Band 1b',
+    'Grade 7',
+    'Payband 2',
+    'Pay band 4',
+    '1 technician',
+    '2b technician',
+    'Higher (d) executive officer',
+    'x',
+    ''
+  ])('drops %j', (raw) => {
+    expect(cleanRoleTitle(raw)).toBeNull();
+  });
+});
+
+describe('titleGroupWeightMap', () => {
+  it('weights essential skills 1 and desirable 0.5', () => {
+    const weights = titleGroupWeightMap(
+      { titles: ['Chef'], essentialSkillIds: ['a'], desirableSkillIds: ['b', 'a'] },
+      new Map([['z', 1]])
+    );
+    expect([...weights]).toEqual([
+      ['b', 0.5],
+      ['a', 1]
+    ]);
+  });
+
+  it('takes the fallback, as a copy, when the group has no skill ids', () => {
+    const fallback = new Map([['z', 0.75]]);
+    const weights = titleGroupWeightMap({ titles: ['Chef'] }, fallback);
+    expect([...weights]).toEqual([['z', 0.75]]);
+    weights.set('y', 1);
+    expect(fallback.has('y')).toBe(false);
+  });
+
+  it('reads one list without the other', () => {
+    expect([
+      ...titleGroupWeightMap({ titles: ['x'], desirableSkillIds: ['d'] }, new Map())
+    ]).toEqual([['d', 0.5]]);
+  });
+});
+
+describe('rankOtherRoles', () => {
+  const group = (
+    soc: string,
+    titleGroups: OtherRolesGroupInput['titleGroups'],
+    linkOverlap = 0.2,
+    skills: SocSkillEntry[] = []
+  ): OtherRolesGroupInput => ({ soc, title: `Group ${soc}`, linkOverlap, skills, titleGroups });
+  const cv = (
+    ...ids: (string | null)[]
+  ): { matchedSkillId: string | null; shownInExperience: boolean }[] =>
+    ids.map((id) => ({ matchedSkillId: id, shownInExperience: true }));
+
+  it('ranks by how many CV skills each title uses, and counts them', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['Few'], essentialSkillIds: ['a'] }]),
+        group('2', [{ titles: ['Many'], essentialSkillIds: ['a', 'b', 'c'] }]),
+        group('3', [{ titles: ['None'], essentialSkillIds: ['q'] }])
+      ],
+      userGroupSkills: [],
+      cvSkills: cv('a', 'b', 'c', null)
+    });
+    expect(roles).toEqual([
+      { soc: '2', title: 'Many', groupTitle: 'Group 2', matchedSkillCount: 3 },
+      { soc: '1', title: 'Few', groupTitle: 'Group 1', matchedSkillCount: 1 },
+      { soc: '3', title: 'None', groupTitle: 'Group 3', matchedSkillCount: null }
+    ]);
+  });
+
+  it('breaks a tie on the count by overlap with the CV, then the closer link', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['Broad'], essentialSkillIds: ['a', 'x', 'y', 'z'] }], 0.5),
+        group('2', [{ titles: ['Narrow'], essentialSkillIds: ['a'] }], 0.1),
+        group('3', [{ titles: ['Narrow twin'], essentialSkillIds: ['a'] }], 0.3)
+      ],
+      userGroupSkills: [],
+      cvSkills: cv('a')
+    });
+    expect(roles.map((role) => role.title)).toEqual(['Narrow twin', 'Narrow', 'Broad']);
+  });
+
+  it('weights a CV skill not shown in work as 0.5', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['Listed'], essentialSkillIds: ['a', 'b'] }]),
+        group('2', [{ titles: ['Shown'], essentialSkillIds: ['c', 'd'] }])
+      ],
+      userGroupSkills: [],
+      cvSkills: [
+        { matchedSkillId: 'a', shownInExperience: false },
+        { matchedSkillId: 'c', shownInExperience: true },
+        { matchedSkillId: 'c', shownInExperience: false }
+      ]
+    });
+    expect(roles.map((role) => role.title)).toEqual(['Shown', 'Listed']);
+  });
+
+  it('ranks by the user group skills with no CV score, without counts', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['Far'], essentialSkillIds: ['x'] }]),
+        group('2', [{ titles: ['Near'], essentialSkillIds: ['a', 'b'] }])
+      ],
+      userGroupSkills: [entry('a', 1), entry('b', 1)],
+      cvSkills: null
+    });
+    expect(roles).toEqual([
+      { soc: '2', title: 'Near', groupTitle: 'Group 2', matchedSkillCount: null },
+      { soc: '1', title: 'Far', groupTitle: 'Group 1', matchedSkillCount: null }
+    ]);
+  });
+
+  it('falls back to the group skills when no title uses a CV skill', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['Far'], essentialSkillIds: ['x'] }]),
+        group('2', [{ titles: ['Near'], essentialSkillIds: ['a'] }])
+      ],
+      userGroupSkills: [entry('a', 1)],
+      cvSkills: cv('q', null)
+    });
+    expect(roles.map((role) => [role.title, role.matchedSkillCount])).toEqual([
+      ['Near', null],
+      ['Far', null]
+    ]);
+  });
+
+  it('gives a title group without skills its group skills', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['Fallback'] }], 0.2, [entry('a', 1)]),
+        group('2', [{ titles: ['No skills at all'] }])
+      ],
+      userGroupSkills: [],
+      cvSkills: cv('a')
+    });
+    expect(roles).toEqual([
+      { soc: '1', title: 'Fallback', groupTitle: 'Group 1', matchedSkillCount: 1 }
+    ]);
+  });
+
+  it('never suggests the user their own title, and shows a title once', () => {
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', [{ titles: ['software developer', 'Programmer'], essentialSkillIds: ['a'] }]),
+        group('2', [{ titles: ['Software Developer'], essentialSkillIds: ['a'] }]),
+        group('3', [{ titles: ['programmer'], essentialSkillIds: ['a'] }], 0.1)
+      ],
+      userGroupSkills: [],
+      cvSkills: cv('a'),
+      excludeTitle: ' Software developer '
+    });
+    expect(roles.map((role) => role.title)).toEqual(['Programmer']);
+  });
+
+  it('takes at most two from one group while others have roles', () => {
+    const many = Array.from({ length: 4 }, (_, index) => ({
+      titles: [`Strong ${String(index)}`],
+      essentialSkillIds: ['a', 'b']
+    }));
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', many),
+        group('2', [{ titles: ['Weak 1'], essentialSkillIds: ['a'] }]),
+        group('3', [
+          { titles: ['Weak 2'], essentialSkillIds: ['a'] },
+          { titles: ['Weak 3'], essentialSkillIds: ['a'] }
+        ])
+      ],
+      userGroupSkills: [],
+      cvSkills: cv('a', 'b')
+    });
+    expect(roles).toHaveLength(OTHER_ROLES_MAX);
+    expect(roles.filter((role) => role.soc === '1')).toHaveLength(2);
+    expect(roles.map((role) => role.title)).toEqual([
+      'Strong 0',
+      'Strong 1',
+      'Weak 1',
+      'Weak 2',
+      'Weak 3'
+    ]);
+  });
+
+  it('fills from one group when there are not five otherwise', () => {
+    const many = Array.from({ length: 6 }, (_, index) => ({
+      titles: [`Role ${String(index)}`],
+      essentialSkillIds: ['a']
+    }));
+    const roles = rankOtherRoles({
+      groups: [
+        group('1', many),
+        group('2', [{ titles: ['Other'], essentialSkillIds: ['a'] }], 0.1)
+      ],
+      userGroupSkills: [],
+      cvSkills: cv('a')
+    });
+    expect(roles.map((role) => role.title)).toEqual([
+      'Role 0',
+      'Role 1',
+      'Role 2',
+      'Role 3',
+      'Other'
+    ]);
+    // the list stays in rank order: the filled-in roles take their place by score
+  });
+
+  it('returns nothing for groups without titles', () => {
+    expect(
+      rankOtherRoles({ groups: [group('1', [])], userGroupSkills: [], cvSkills: null })
+    ).toEqual([]);
   });
 });
