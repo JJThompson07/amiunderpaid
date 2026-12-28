@@ -310,6 +310,7 @@ import {
   formatYearMonth
 } from '~/helpers/moneyAndPlaceView';
 import { buildConsumerJobsRoute, formatCurrency } from '~/helpers/utility';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
@@ -321,10 +322,12 @@ const { loadProfile, profile } = useConsumerAccount();
 const failed = ref(false);
 const editing = ref(false);
 // the saved job title in the work region; none without both
-// UK jobs only until 10d: working or living in the US shows none (openspec us-accounts-profile,
-// us-take-home-living)
+// in either country: a US job once US accounts are on (us-job-comparisons)
+const usAccountsOn = usAccountsActive(useRuntimeConfig().public);
 const jobsRoute = computed(() =>
-  profile.value?.country === 'uk' && ready.value ? buildConsumerJobsRoute(profile.value) : null
+  profile.value && shown.value && (profile.value.country === 'uk' || usAccountsOn)
+    ? buildConsumerJobsRoute(profile.value)
+    : null
 );
 const taxYear = CURRENT_TAX_YEAR.replace('-', '–');
 

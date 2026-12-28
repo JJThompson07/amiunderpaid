@@ -33,6 +33,9 @@ export type JobCompany = {
 };
 
 /** A single job listing in the unified schema (normalised from Reed or Jooble). */
+/** How often an advert's pay is quoted (openspec us-job-comparisons): Jooble's free-text salary. */
+export type SalaryPeriod = 'year' | 'month' | 'week' | 'hour';
+
 export type JobListing = {
   id: number;
   title: string;
@@ -53,6 +56,12 @@ export type JobListing = {
    * it existed don't have it.
    */
   posted_at?: string;
+  /**
+   * How the advert quoted its pay before it was turned into a yearly figure (Jooble only; openspec
+   * us-job-comparisons). An hourly advert's card says so. Cached listings written before it existed
+   * don't have it.
+   */
+  salary_period?: SalaryPeriod;
 };
 
 /** Response shape for the /api/market-data/jobs endpoint. */

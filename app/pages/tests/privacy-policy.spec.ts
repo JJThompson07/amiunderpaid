@@ -101,6 +101,13 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-consumers-us-1"]').text()).toContain(
       'privacy-policy.consumers.us.1'
     );
+    // US salary pages and other-country adverts named (us-job-comparisons)
+    expect(wrapper.get('[data-testid="privacy-consumers-11"]').text()).toBe(
+      'privacy-policy.consumers.body.11-us'
+    );
     usEnabled = false;
+    expect(render().get('[data-testid="privacy-consumers-11"]').text()).toBe(
+      'privacy-policy.consumers.body.11'
+    );
   });
 });

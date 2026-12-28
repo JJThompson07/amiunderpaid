@@ -145,6 +145,8 @@ describe('getConsumerMoneyAndPlace', () => {
 
   it('works it all out from the account: typical pay where they work, costs where they live', async () => {
     const result = ready(await getConsumerMoneyAndPlace('u1', sam, { now: NOW }));
+    // a US salary page carries their 5% pension across as a 401(k) (us-job-comparisons)
+    expect(result.abroadTakeHome).toEqual({ filingStatus: 'single', retirement401kPct: 5 });
     expect(getRegionalOccupationPay).toHaveBeenCalledWith('2134', 'E12000007');
     expect(getGeoEconomics).toHaveBeenCalledWith('South East');
     expect(getSalaryHistory).toHaveBeenCalledWith('u1', { now: NOW });
@@ -468,6 +470,12 @@ describe('getConsumerMoneyAndPlace', () => {
         homeValue: { average: 770700, year: 2025, ratio: 770700 / 142000 },
         cpiScope: { divisionId: 'CUUR0490SA0', divisionName: 'Pacific' },
         payVsPrices: { status: 'ready', cpihStartMonth: '2025-03', cpihEndMonth: '2026-03' }
+      });
+      // a UK salary page carries her 5% 401(k) across as a pension (us-job-comparisons)
+      expect(result.abroadTakeHome).toEqual({
+        studentLoan: null,
+        pensionPct: 5,
+        pensionMethod: 'salary_sacrifice'
       });
       expect(result).not.toHaveProperty('housePrice');
       for (const reader of [getRegionalOccupationPay, getGeoEconomics, getCpihSeries]) {

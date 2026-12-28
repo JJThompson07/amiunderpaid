@@ -97,6 +97,15 @@ export const usStateByCode = (code: string | null | undefined): UsState | null =
 export const usStateByName = (name: string | null | undefined): UsState | null =>
   (name && BY_NAME.get(name.trim().toLowerCase())) || null;
 
+/**
+ * A state by its USPS code, e.g. `CA` in a job advert's "Austin, TX" (openspec us-job-comparisons).
+ * Upper case only, so words such as "in", "or" or "me" in an advert's place name never match.
+ */
+export const usStateByAbbr = (abbr: string | null | undefined): UsState | null => {
+  const value = abbr?.trim() ?? '';
+  return /^[A-Z]{2}$/.test(value) ? usStateByCode(`US-${value}`) : null;
+};
+
 /** A state by its two-digit FIPS code; Puerto Rico (`72`) and unknown codes give null. */
 export const usStateByFips = (fips: string | null | undefined): UsState | null =>
   (fips && BY_FIPS.get(fips)) || null;

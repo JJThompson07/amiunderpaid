@@ -97,7 +97,16 @@ describe('POST /api/account/job-comparisons', () => {
       ACCOUNT,
       expect.objectContaining({
         country: 'UK',
-        items: [{ id: '1', locationName: 'Leeds', salaryMin: 50000, salaryMax: 60000 }]
+        items: [
+          {
+            id: '1',
+            locationName: 'Leeds',
+            salaryMin: 50000,
+            salaryMax: 60000,
+            salaryPeriod: null,
+            contractTime: null
+          }
+        ]
       })
     );
     expect(event.headers['Cache-Control']).toBe('private, no-store');
@@ -121,5 +130,21 @@ describe('POST /api/account/job-comparisons', () => {
       statusCode: 503,
       statusMessage: 'Temporarily unavailable. Please retry shortly.'
     });
+  });
+
+  it('passes a US search through and answers 503 when no exchange rate is available (us-job-comparisons)', async () => {
+    const body = { ...VALID_BODY, country: 'USA', soc: '15-1252' };
+    await expect(handler(asEvent(fakeEvent(body)))).resolves.toEqual(READY);
+    expect(compareJobsForAccount).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({ country: 'USA', soc: '15-1252' })
+    );
+    compareJobsForAccount.mockRejectedValueOnce(
+      Object.assign(new Error('Exchange rate data temporarily unavailable.'), {
+        statusCode: 503,
+        statusMessage: 'Exchange rate data temporarily unavailable.'
+      })
+    );
+    await expect(handler(asEvent(fakeEvent(body)))).rejects.toMatchObject({ statusCode: 503 });
   });
 });

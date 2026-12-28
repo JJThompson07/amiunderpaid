@@ -16,6 +16,11 @@ import {
 export type SavedUsTakeHomeSettings = {
   filingStatus: UsFilingStatus;
   retirement401kPct: number;
+  /**
+   * Living in the UK: their pension % carried across as a 401(k), filing single (us-job-comparisons),
+   * so nothing says these are their saved US settings.
+   */
+  carried?: boolean;
   /** Where they live, when it isn't the page's state: their figures go alongside the page's. */
   home?: SavedUsHome | null;
 };
@@ -57,7 +62,7 @@ export const useUsLivingCosts = (
   userSalary: Ref<number>,
   saved?: Ref<SavedUsTakeHomeSettings | null | undefined>
 ): UseUsLivingCostsReturn => {
-  const usingSaved = computed(() => Boolean(saved?.value));
+  const usingSaved = computed(() => Boolean(saved?.value && !saved.value.carried));
 
   // the visitor's take-home in a state, at the salary in use and their settings
   const takeHomeIn = (state: string): UsTakeHome | null => {

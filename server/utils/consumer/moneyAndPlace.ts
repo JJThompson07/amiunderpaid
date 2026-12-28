@@ -11,7 +11,8 @@ import {
   type MoneyAndPlaceInputs,
   type MoneyAndPlaceResponse,
   type PlaceContext,
-  placeContextOf
+  placeContextOf,
+  takeHomeSettingsFor
 } from '../../../shared/utils/moneyAndPlace';
 import { usAccountsActive } from '../../../shared/utils/usAccounts';
 import { getCpihSeries, getGeoEconomics } from '../economics';
@@ -126,7 +127,23 @@ const getUsMoneyAndPlace = async (
 export const getConsumerMoneyAndPlace = async (
   uid: string,
   account: ConsumerAccountProfile,
-  { now = Date.now() }: Options = {}
+  options: Options = {}
+): Promise<MoneyAndPlaceResponse> => {
+  const result = await readMoneyAndPlace(uid, account, options);
+  // the other country's take-home settings, from the whole profile, so a salary page there agrees
+  // with the job cards (us-job-comparisons)
+  if (result.status !== 'ready') {
+    return result;
+  }
+  return result.country === 'uk'
+    ? { ...result, abroadTakeHome: takeHomeSettingsFor(account, 'usa') }
+    : { ...result, abroadTakeHome: takeHomeSettingsFor(account, 'uk') };
+};
+
+const readMoneyAndPlace = async (
+  uid: string,
+  account: ConsumerAccountProfile,
+  { now = Date.now() }: Options
 ): Promise<MoneyAndPlaceResponse> => {
   const place = placeContextOf(account);
   // living in the US: no UK tax, rent or prices apply. While US accounts are off nothing is read

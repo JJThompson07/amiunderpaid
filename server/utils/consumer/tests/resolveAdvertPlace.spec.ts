@@ -45,3 +45,63 @@ describe('resolveAdvertPlace', () => {
     expect(resolveAdvertPlace(undefined)).toEqual({ kind: 'unresolved' });
   });
 });
+
+describe('resolveAdvertPlace in the US (us-job-comparisons)', () => {
+  const stateOf = (input: string): string | null => {
+    const place = resolveAdvertPlace(input, 'USA');
+    return place.kind === 'region' ? place.region.gss : null;
+  };
+
+  it('places "City, ST" by its state code, right to left', () => {
+    expect(stateOf('Austin, TX')).toBe('US-TX');
+    expect(stateOf('New York, NY')).toBe('US-NY');
+    expect(stateOf('Kansas City, MO')).toBe('US-MO');
+    expect(stateOf('Austin, TX 78701')).toBe('US-TX');
+    expect(resolveAdvertPlace('Huntsville, AL', 'USA')).toEqual({
+      kind: 'region',
+      region: { gss: 'US-AL', name: 'Alabama' }
+    });
+  });
+
+  it('places full state names', () => {
+    expect(stateOf('California')).toBe('US-CA');
+    expect(stateOf('indiana')).toBe('US-IN');
+    expect(stateOf('Washington')).toBe('US-WA');
+  });
+
+  it('places Washington DC in DC, never Washington state', () => {
+    for (const input of ['Washington DC', 'Washington, DC', 'Washington, D.C.', 'DC']) {
+      expect(stateOf(input), input).toBe('US-DC');
+    }
+    expect(stateOf('Washington, DC, United States')).toBe('US-DC');
+  });
+
+  it('lets a state win over a remote or hybrid word', () => {
+    expect(stateOf('Chicago, IL (Hybrid)')).toBe('US-IL');
+    expect(stateOf('Remote - Denver, CO')).toBe('US-CO');
+  });
+
+  it('counts a remote advert with no state as remote', () => {
+    expect(resolveAdvertPlace('Remote', 'USA')).toEqual({ kind: 'remote' });
+    expect(resolveAdvertPlace('Remote, US', 'USA')).toEqual({ kind: 'remote' });
+  });
+
+  it('cannot place the whole country, territories, or lower-case words', () => {
+    for (const input of [
+      'United States',
+      'USA',
+      'San Juan, PR',
+      'Puerto Rico',
+      'Guam',
+      'US Virgin Islands',
+      'in the city',
+      ''
+    ]) {
+      expect(resolveAdvertPlace(input, 'USA'), input).toEqual({ kind: 'unresolved' });
+    }
+  });
+
+  it('keeps UK adverts on UK places by default', () => {
+    expect(resolveAdvertPlace('Austin, TX').kind).toBe('unresolved');
+  });
+});

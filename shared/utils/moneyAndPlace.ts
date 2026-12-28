@@ -9,7 +9,8 @@ import { calculateTakeHome } from './takeHomePay';
 import type { PensionMethod, StudentLoanPlan, TakeHome, TaxRegion } from './takeHomePay';
 import { calculateUsTakeHome } from './usTakeHomePay';
 import type { UsFilingStatus, UsTakeHome, UsTaxYear } from './usTakeHomePay';
-import type { ConsumerAccountProfile } from './consumerAccount';
+import type { ConsumerAccountProfile, ConsumerCountry } from './consumerAccount';
+import { homeCountryOf } from './consumerAccount';
 import { isUsStateCode } from './usStates';
 import type { SalaryHistoryEntry } from './salaryHistory';
 import { sortSalaryEntries } from './salaryHistory';
@@ -214,6 +215,11 @@ export type UkMoneyAndPlaceReady = {
   salary: number;
   typicalPay: { annualPay: number; national: boolean } | null;
   takeHome: UkTakeHomeSummary;
+  /**
+   * Their settings for take-home in the US (`takeHomeSettingsFor`), so a US salary page carries
+   * their pension % across (us-job-comparisons). Added by the server from the whole profile.
+   */
+  abroadTakeHome?: UsTakeHomeSettings;
   rent: RentSummary | null;
   housePrice: HousePriceSummary | null;
   payVsPrices: PayVsPrices;
@@ -229,6 +235,8 @@ export type UsMoneyAndPlaceReady = {
   salary: number;
   typicalPay: { annualPay: number; national: boolean } | null;
   takeHome: UsTakeHomeSummary;
+  /** Their settings for take-home in the UK, as `abroadTakeHome` on the UK reading. */
+  abroadTakeHome?: UkTakeHomeSettings;
   rent: UsRentSummary | null;
   homeValue: UsHomeValueSummary | null;
   payVsPrices: PayVsPrices;
@@ -732,3 +740,62 @@ export const computeUsMoneyAndPlace = (inputs: UsMoneyAndPlaceInputs): MoneyAndP
     })
   };
 };
+
+// ---------- Take-home settings for either country (openspec us-job-comparisons) ----------
+
+/** UK take-home settings with their defaults applied. */
+export type UkTakeHomeSettings = {
+  studentLoan: StudentLoanPlan | null;
+  pensionPct: number;
+  pensionMethod: PensionMethod;
+};
+
+/** US take-home settings with their defaults applied. */
+export type UsTakeHomeSettings = { filingStatus: UsFilingStatus; retirement401kPct: number };
+
+export type TakeHomeSettingsProfile = Pick<
+  ConsumerAccountProfile,
+  | 'country'
+  | 'locationGss'
+  | 'homeLocationGss'
+  | 'liveWhereYouWork'
+  | 'studentLoan'
+  | 'pensionPct'
+  | 'pensionMethod'
+  | 'filingStatus'
+  | 'retirement401kPct'
+>;
+
+/**
+ * The take-home settings for working out pay in `country`: the ones saved for that country, with
+ * the home country's retirement percentage filling an empty one (UK pension ↔ US 401(k)), so the
+ * other country's take-home isn't flattered by suddenly saving nothing (Josh, 28 Dec 2026). Filing
+ * status is single and the pension salary sacrifice when none is saved, and a student loan applies
+ * only when one is saved. The job cards and the salary pages both take settings from here.
+ */
+export function takeHomeSettingsFor(
+  profile: TakeHomeSettingsProfile,
+  country: 'uk'
+): UkTakeHomeSettings;
+export function takeHomeSettingsFor(
+  profile: TakeHomeSettingsProfile,
+  country: 'usa'
+): UsTakeHomeSettings;
+export function takeHomeSettingsFor(
+  profile: TakeHomeSettingsProfile,
+  country: ConsumerCountry
+): UkTakeHomeSettings | UsTakeHomeSettings {
+  const home = homeCountryOf(profile);
+  const homePct = (home === 'uk' ? profile.pensionPct : profile.retirement401kPct) ?? 0;
+  if (country === 'uk') {
+    return {
+      studentLoan: profile.studentLoan ?? null,
+      pensionPct: profile.pensionPct ?? (home === 'uk' ? 0 : homePct),
+      pensionMethod: profile.pensionMethod ?? 'salary_sacrifice'
+    };
+  }
+  return {
+    filingStatus: profile.filingStatus ?? 'single',
+    retirement401kPct: profile.retirement401kPct ?? (home === 'usa' ? 0 : homePct)
+  };
+}

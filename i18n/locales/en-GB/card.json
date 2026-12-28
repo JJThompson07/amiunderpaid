@@ -39,13 +39,16 @@
       "typical": "Against typical pay",
       "typical-in": "[JOSH_WORDING: Typical: {amount} a year in {region}]",
       "typical-uk": "[JOSH_WORDING: Typical in the UK: {amount} a year]",
+      "typical-us": "[JOSH_WORDING: Typical in the US: {amount} a year]",
       "same-typical": "[JOSH_WORDING: Same as typical]",
       "reason": {
         "unplaced": "[JOSH_WORDING: Can't place this advert in a region]",
+        "unplaced_us": "[JOSH_WORDING: Can't place this advert in a state]",
         "no_rent": "[JOSH_WORDING: No rent figure published for this move]",
         "no_match": "[JOSH_WORDING: No typical pay match for this search]",
         "no_figure": "[JOSH_WORDING: No official figure for this job]"
-      }
+      },
+      "hourly-note": "[JOSH_WORDING: From {rate} an hour, compared as full-time pay]"
     }
   },
   "value-prop": {

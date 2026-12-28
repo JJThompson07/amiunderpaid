@@ -1,7 +1,8 @@
 import { buildTieredJobResponse } from './jobTiering';
 import { calculateTitleRelevanceScore, extractSearchAnchorPhrase } from './searchRelevance';
 import { listingCategory } from '~~/shared/utils/industries';
-import type { JobListing, JobSearchResponse } from '~~/shared/utils/market-data';
+import type { JobListing, JobSearchResponse, SalaryPeriod } from '~~/shared/utils/market-data';
+import { detectSalaryPeriod } from '~~/shared/utils/jobComparison';
 import { postedAtField } from '~~/shared/utils/postedAt';
 
 export type JoobleJobResponse = {
@@ -24,17 +25,19 @@ export type JoobleJobResponse = {
  * Parses the unstructured `salary` string provided by Jooble and normalizes it.
  * - Ranges (e.g., "$97k - $206k") -> uses top/maximum value.
  * - Monthly (e.g., "$5,000 per month") -> multiplied by 12.
+ * - Weekly (e.g., "$2,946.43 per week") -> multiplied by 52 (openspec us-job-comparisons).
  * - Annual/Singular (e.g., "$200k") -> extracts the numeric equivalent.
  *
- * Returns { min: number, max: number, raw: string }
+ * Returns { min, max, raw, period }: `period` is how the text quoted the pay (null with no figure).
  */
 export const parseJoobleSalary = (
   salaryStr: string | undefined,
   jobType: string = 'full-time'
-): { min: number; max: number; raw: string } => {
+): { min: number; max: number; raw: string; period: SalaryPeriod | null } => {
   const raw = salaryStr || '';
+  const period = detectSalaryPeriod(raw);
   if (!raw) {
-    return { min: 0, max: 0, raw };
+    return { min: 0, max: 0, raw, period: null };
   }
 
   const str = raw.toLowerCase().trim();
@@ -46,7 +49,7 @@ export const parseJoobleSalary = (
   const matches = str.match(numRegex);
 
   if (!matches || matches.length === 0) {
-    return { min: 0, max: 0, raw };
+    return { min: 0, max: 0, raw, period: null };
   }
 
   const parseNumber = (val: string): number => {
@@ -65,24 +68,28 @@ export const parseJoobleSalary = (
 
   const nums = matches.map(parseNumber).filter((n) => !isNaN(n));
   if (nums.length === 0) {
-    return { min: 0, max: 0, raw };
+    return { min: 0, max: 0, raw, period: null };
   }
 
   let min = nums[0] as number;
   let max = (nums.length > 1 ? nums[nums.length - 1] : nums[0]) as number;
 
-  // Adjust for "per month" or "hourly" if indicated in the string
-  if (str.includes('month')) {
-    min = min * 12;
-    max = max * 12;
-  } else if (str.includes('hour')) {
-    // 40 hours/week = 2080 hours, 20 hours/week = 1040 hours
-    const hoursPerYear = jobType === 'part-time' ? 1040 : 2080;
-    min = min * hoursPerYear;
-    max = max * hoursPerYear;
-  }
+  // Turn a monthly, weekly or hourly figure into a yearly one
+  const perYear =
+    period === 'month'
+      ? 12
+      : period === 'week'
+        ? 52
+        : period === 'hour'
+          ? // 40 hours/week = 2080 hours, 20 hours/week = 1040 hours
+            jobType === 'part-time'
+            ? 1040
+            : 2080
+          : 1;
+  min = min * perYear;
+  max = max * perYear;
 
-  return { min, max, raw };
+  return { min, max, raw, period };
 };
 
 type JoobleSearchParams = {
@@ -203,6 +210,7 @@ export const processJoobleData = (
       salary_min: parsedSalary.min,
       salary_max: parsedSalary.max,
       raw_salary: parsedSalary.raw,
+      ...(parsedSalary.period ? { salary_period: parsedSalary.period } : {}),
       category: listingCategory(category),
       company: { display_name: job.company },
       contract_time: jobType,

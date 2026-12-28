@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isUsStateCode, US_STATES, usStateByCode, usStateByFips, usStateByName } from '../usStates';
+import {
+  isUsStateCode,
+  US_STATES,
+  usStateByAbbr,
+  usStateByCode,
+  usStateByFips,
+  usStateByName
+} from '../usStates';
 
 describe('US states', () => {
   it('lists the 50 states and DC, with unique US- codes', () => {
@@ -33,5 +40,21 @@ describe('US states', () => {
     expect(usStateByFips('56')?.code).toBe('US-WY');
     expect(usStateByFips('72')).toBeNull();
     expect(usStateByFips(null)).toBeNull();
+  });
+
+  it('finds a state by its upper-case USPS code only (us-job-comparisons)', () => {
+    expect(usStateByAbbr('CA')?.code).toBe('US-CA');
+    expect(usStateByAbbr(' DC ')?.name).toBe('District of Columbia');
+    expect(usStateByAbbr('NY')?.name).toBe('New York');
+    // words in a place name never match a state
+    expect(usStateByAbbr('in')).toBeNull();
+    expect(usStateByAbbr('Or')).toBeNull();
+    expect(usStateByAbbr('CAL')).toBeNull();
+    // territories aren't places
+    for (const territory of ['PR', 'GU', 'VI', 'AS', 'MP']) {
+      expect(usStateByAbbr(territory)).toBeNull();
+    }
+    expect(usStateByAbbr(null)).toBeNull();
+    expect(usStateByAbbr(undefined)).toBeNull();
   });
 });

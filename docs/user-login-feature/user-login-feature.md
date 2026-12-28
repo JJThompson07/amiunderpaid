@@ -766,6 +766,27 @@ Decided (Josh, 25 Dec 2026): every part of the account works for UK and US users
 - **Licence (checked 27 Dec 2026).** ESCO's copy falls under the ESCO reuse terms already used for 2c (the Commission's 2011 reuse decision: any purpose, at no cost, with credit and a note of changes), and every link in it is also in O\*NET's copy, which is CC BY 4.0. The data sources page credits ESCO and O\*NET (USDOL/ETA, with O\*NET's "edits or additions" wording) and says we mapped the link onto US job groups.
 - **Out of scope:** O\*NET's own skills and software lists; O\*NET Job Zones (the ladder's preparation level, Phase 8); Jooble job adverts (10d); credits in dollars (10e).
 
+### 10d decisions (Josh, 28 Dec 2026)
+
+10d brings 9b to US users: Jooble's US job adverts compared with the user's own situation, "Jobs for you", and US salary pages that use the saved salary. Behind both switches, like the rest of Phase 10.
+
+- **Jooble stays off the pay side, like Reed.** Our figures beside an advert are fine, because they only compare the advert with the user and don't use its data for money (Josh, 28 Dec 2026). Nothing under `/account` calls Reed or Jooble. Typical pay, the pay check and every figure on the account come from official BLS data only (`includeLive: false`). Jooble adverts appear only as adverts, with our figures beside them.
+- **Jooble's terms.** Its help pages say API use must follow the "Jooble API Terms of Use", but that document isn't published anywhere we could find (checked 28 Dec 2026: `jooble.org/api/about`, the REST API help articles and `jooble.org/info/terms`). The API page says partners may "post the results on your website in your own design", and Josh decided that is what we go on. Nothing public asks for attribution or limits caching. The free key allows 100 requests a day for one country, and comparisons cost no Jooble calls, because the browser sends the adverts already on the page.
+- **What 10d covers, as 9b does for the UK:**
+  - the four figures on each advert with a salary (pay rise, take-home each month, left after rent, against typical pay for the searched job in the advert's state);
+  - the "Compared with you" summary, filters and sorts on `/jobs/.../usa/...`;
+  - the same cards in the job carousel on `/salary/.../usa/...`;
+  - "Jobs for you" on the dashboard and How far your pay goes for US users;
+  - US salary pages using the saved salary after hydration, never in the URL;
+  - a US line in the privacy policy.
+- **Placing an advert.** Measured 28 Dec 2026 on 485 cached Jooble adverts: 92% name a "City, ST" place, so the two-letter state gives the state. State names and "Washington DC" are placed too. "United States" can't be placed, the way "United Kingdom" isn't; "Remote" counts as remote. 43% of the adverts have a salary.
+- **Typical pay** is BLS for the searched US job group in the advert's state, or the US-wide figure where the state has none (as the UK uses the UK-wide ASHE figure).
+- **Adverts in the other country count as a move.** A UK resident looking at US adverts, or a US resident looking at UK ones, gets the comparisons as if they moved there: that country's take-home and that state's or region's rent. Money is shown in the user's home currency, and the advert's pay converts at today's ECB rate, named with its date, as the pay check does.
+- **Hourly pay is compared as full-time yearly pay (40 hours a week, 2,080 hours a year), and the card says so**, e.g. "From $25 an hour, full-time". 53 of the 207 cached adverts with a salary are hourly.
+- **Fix: weekly pay.** `parseJoobleSalary` (`server/utils/jooble.ts`) turns monthly and hourly pay into yearly pay, but not weekly pay, so "$2,946.43 per week" is read as $2,946 a year (8 of the 207 cached salaried adverts). 10d multiplies weekly pay by 52. The fix also corrects the public US jobs pages.
+- **No mock-up:** the US cards are 9b's (`docs/user-login-feature/private/mockups/living.html`, Screen 4) plus the hourly note and the exchange-rate line.
+- **Out of scope:** adding an advert by hand on the account (logged in BACKLOG for after Phase 10); Other roles for you (after 6a); credits in dollars (10e); a higher Jooble limit (100 a day today; raise it with Jooble support before US go-live if the US jobs pages run out).
+
 ## My Next Move: shared rules
 
 All three tools run the same way: numbers are calculated, advice is picked by rules from a hand-written library, and AI only polishes the wording. Each produces an on-screen report, a PDF and a shareable version.

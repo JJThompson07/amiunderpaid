@@ -58,6 +58,19 @@ describe('useUsLivingCosts (openspec us-take-home-living)', () => {
     expect(living.usingSaved.value).toBe(false);
   });
 
+  it("carries a UK resident's pension across as a 401(k), not called saved (us-job-comparisons)", () => {
+    const saved = ref<SavedUsTakeHomeSettings | null>({
+      filingStatus: 'single',
+      retirement401kPct: 5,
+      carried: true
+    });
+    const living = useUsLivingCosts(ref(economics()), ref(120650), saved);
+    expect(living.usingSaved.value).toBe(false);
+    expect(living.userTakeHome.value?.netMonthly).toBe(
+      calculateUsTakeHome({ gross: 120650, state: 'US-CA', retirement401kPct: 5 }).netMonthly
+    );
+  });
+
   it("works out their own state's figures on another state's page at the salary in use", () => {
     const home = {
       name: 'California',

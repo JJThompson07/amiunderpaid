@@ -1,5 +1,5 @@
-// Job adverts compared with the signed-in user (openspec jobs-and-salary-pages, design 1 and 5),
-// for /jobs and the job cards on salary pages. Browser only, after sign-in: the server render and
+// Job adverts compared with the signed-in user (openspec jobs-and-salary-pages, design 1 and 5; US
+// searches in us-job-comparisons, behind the US switch), for /jobs and the job cards on salary pages. Browser only, after sign-in: the server render and
 // anyone signed out see the adverts as they are today, so nothing personal reaches a cached page.
 //
 // The searched title is matched to a job once per page: the first answer (`resolvedSoc`) goes back
@@ -9,6 +9,8 @@
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { freshIdToken } from '~/helpers/idToken';
+import { isValidSocCode } from '~~/shared/utils/consumerAccount';
+import type { Currency, RateUsed } from '~~/shared/utils/exchangeRate';
 import {
   type AdvertComparison,
   type ComparedListing,
@@ -20,10 +22,17 @@ import {
   summariseJobComparisons
 } from '~~/shared/utils/jobComparison';
 import type { JobListing } from '~~/shared/utils/market-data';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 /** What the adverts were compared with: the salary and places, for the summary's subtitle. */
 export type JobComparisonBaseline = {
+  /** Their salary in `currency`, the currency of where they live. */
   salary: number;
+  currency: Currency;
+  /** The currency the adverts pay in. */
+  advertCurrency: Currency;
+  /** The ECB rate the adverts were converted at; null when nothing was converted. */
+  rate: RateUsed | null;
   workRegion: string;
   livingRegion: string | null;
 };
@@ -39,7 +48,10 @@ type ComparisonResponse =
       you: JobComparisonBaseline;
     };
 
-/** `off`: signed out, switched off, not UK, or no salary saved: the page looks as it does today. */
+/**
+ * `off`: signed out, switched off (a US search needs the US switch too), or no salary saved: the
+ * page looks as it does today.
+ */
 export type JobComparisonStatus = 'off' | 'loading' | 'ready' | 'error';
 
 export type JobComparisonsOptions = {
@@ -73,7 +85,6 @@ export type JobComparisonsApi = {
   reload: () => Promise<void>;
 };
 
-const SOC_CODE = /^\d{4}$/;
 // the endpoint's limits: one advert outside them would get the whole page's request refused, so an
 // absurd salary counts as none and a long place name is cut short
 const MAX_ADVERT_SALARY = 10_000_000;
@@ -95,20 +106,32 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
   const filter = ref<SignedInJobFilter>('all');
   const comparisons = ref<Record<string, AdvertComparison | null>>({});
   const baseline = ref<JobComparisonBaseline | null>(null);
-  // the page's job match, keyed by the title and the page's own code it was made for, so picking
-  // another occupation ("Not the best match?") on the same title matches again
-  let match: { title: string; inputSoc: string | null; soc: string | null } | null = null;
+  const countryOf = (): string => options.country().toUpperCase();
+  // the page's job match, keyed by the country, the title and the page's own code it was made for,
+  // so picking another occupation ("Not the best match?") on the same title matches again
+  let match: {
+    country: string;
+    title: string;
+    inputSoc: string | null;
+    soc: string | null;
+  } | null = null;
   const pageSocOf = (): string | null => {
     const pageSoc = options.soc?.();
-    return pageSoc && SOC_CODE.test(pageSoc) ? pageSoc : null;
+    return pageSoc && isValidSocCode(pageSoc, countryOf() === 'USA' ? 'usa' : 'uk')
+      ? pageSoc
+      : null;
   };
   let latest = 0;
 
   const similarOf = (): JobListing[] => options.similar?.() ?? [];
-  const eligible = (): boolean =>
-    config.public.consumerAccountsEnabled === true &&
-    options.country().toUpperCase() === 'UK' &&
-    !!user.value;
+  const eligible = (): boolean => {
+    const country = countryOf();
+    const switchedOn =
+      country === 'UK'
+        ? config.public.consumerAccountsEnabled === true
+        : country === 'USA' && usAccountsActive(config.public);
+    return switchedOn && !!user.value;
+  };
 
   // off or failed: the figures go too, so nothing stale shows on the next load
   const stop = (next: 'off' | 'error'): void => {
@@ -135,7 +158,10 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
           id,
           locationName: (listing.location?.display_name ?? '').slice(0, MAX_PLACE_LENGTH),
           salaryMin: advertSalary(listing.salary_min),
-          salaryMax: advertSalary(listing.salary_max)
+          salaryMax: advertSalary(listing.salary_max),
+          // an hourly advert is compared as full-time pay, and its card says so
+          salaryPeriod: listing.salary_period ?? null,
+          contractTime: listing.contract_time || null
         }
       ];
     });
@@ -153,9 +179,13 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
       const idToken = await freshIdToken(user.value);
       const title = options.title().trim();
       const inputSoc = pageSocOf();
-      const known = match && match.title === title && match.inputSoc === inputSoc ? match : null;
+      const country = countryOf();
+      const known =
+        match && match.country === country && match.title === title && match.inputSoc === inputSoc
+          ? match
+          : null;
       const body = {
-        country: options.country().toUpperCase(),
+        country,
         title,
         soc: known ? known.soc : inputSoc,
         socResolved: !!known,
@@ -177,7 +207,7 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
         stop('off');
         return;
       }
-      match = { title, inputSoc, soc: data.resolvedSoc };
+      match = { country, title, inputSoc, soc: data.resolvedSoc };
       comparisons.value = data.comparisons;
       baseline.value = data.you;
       status.value = 'ready';
@@ -198,6 +228,7 @@ export const useJobComparisons = (options: JobComparisonsOptions): JobComparison
         similarOf(),
         options.overrideSalary?.() ?? null,
         options.title(),
+        countryOf(),
         pageSocOf()
       ],
       () => void reload(),
