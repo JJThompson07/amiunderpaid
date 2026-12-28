@@ -30,8 +30,9 @@ const getConsumerOtherRoles = vi.fn();
 vi.mock('../../../utils/consumer/otherRoles', () => ({ getConsumerOtherRoles }));
 vi.mock('../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
 
-const handler = ((await import('../other-roles.get')) as { default: (e: H3Event) => Promise<unknown> })
-  .default;
+const handler = (
+  (await import('../other-roles.get')) as { default: (e: H3Event) => Promise<unknown> }
+).default;
 
 const ACCOUNT = { uid: 'u1', salary: 58000, socCode: '2134', location: 'Leeds' };
 const READY = { status: 'ready', roles: [] };

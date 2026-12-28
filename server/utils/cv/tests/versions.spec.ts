@@ -1224,7 +1224,7 @@ describe('the CV score report (openspec report-framework)', () => {
     expect(JSON.stringify([...docs.entries()])).toBe(before);
   });
 
-  it('reads the latest version\'s matched skills only while it is scored (openspec other-roles)', async () => {
+  it("reads the latest version's matched skills only while it is scored (openspec other-roles)", async () => {
     realLookups();
     const { db } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
     await expect(readLatestCvMatchedSkills('u1', { db })).resolves.toBeNull();
