@@ -5,6 +5,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { EscoOccupation, IndexEntry, SocProfile, Unit } from '../career-map/map';
 import type { EscoSkillRecord } from '../career-map/sources';
 import type { UsSkillsProfile } from '../career-map/onet';
+import type { SocSkillsDoc } from '../../shared/utils/skills';
 import {
   BATCH_BYTES,
   BATCH_LIMIT,
@@ -16,7 +17,10 @@ import {
   joinCounts,
   joinUnits,
   labelReport,
+  linkSummaryLines,
+  nationalPayFromDocs,
   parseImportFlags,
+  parseSalaryBenchmarksNdjson,
   parseUsJobGroupsNdjson,
   productionProblem,
   renderSummary,
@@ -25,6 +29,7 @@ import {
   withoutLabels,
   writeDocs
 } from '../import-esco-skills';
+import type { BenchmarkRow } from '../import-esco-skills';
 
 const uri = (id: string): string => `http://data.europa.eu/esco/skill/${id}`;
 
@@ -603,5 +608,181 @@ describe('US job groups', () => {
     expect(text).toContain('median core skills: 10');
     expect(text).toContain('15-1252 Software Developers [crosswalk-close]');
     expect(text).toContain('neighbour skills: 1');
+  });
+});
+
+describe('national pay for the job links', () => {
+  const row = (country: string, code: string, year: number, salary: number): BenchmarkRow => ({
+    country,
+
+    id_code: code,
+    year,
+    salary
+  });
+
+  it('reads the seed file’s one record per line, for one country', () => {
+    const text = [
+      JSON.stringify({ id: 'a', data: row('UK', '2134', 2025, 50000) }),
+      '',
+      JSON.stringify({ id: 'b', data: row('USA', '15-1252', 2025, 130000) })
+    ].join('\n');
+    expect(parseSalaryBenchmarksNdjson(text, 'uk')).toEqual([row('UK', '2134', 2025, 50000)]);
+    expect(parseSalaryBenchmarksNdjson(text, 'usa')).toEqual([row('USA', '15-1252', 2025, 130000)]);
+  });
+
+  it('takes each job’s newest year, as the site does, and skips other countries and codes', () => {
+    const pay = nationalPayFromDocs(
+      [
+        row('UK', '2134', 2024, 48000),
+        row('UK', '2134', 2025, 50000),
+        row('UK', '', 2025, 31600),
+        row('USA', '2134', 2025, 1),
+        row('UK', '15-1252', 2025, 1),
+        // the newest year has no salary: no figure, not last year's
+        row('UK', '2253', 2025, 0),
+        row('UK', '2253', 2024, 90000)
+      ],
+      'uk'
+    );
+    expect([...pay]).toEqual([['2134', { nationalPay: 50000, payYear: 2025 }]]);
+    expect([...nationalPayFromDocs([row('USA', '15-1252', 2025, 130000)], 'usa')]).toEqual([
+      ['15-1252', { nationalPay: 130000, payYear: 2025 }]
+    ]);
+  });
+});
+
+describe('job links on the UK docs', () => {
+  const pay = new Map([
+    ['2134', { nationalPay: 50000, payYear: 2025 }],
+    ['6000', { nationalPay: 40000, payYear: 2025 }]
+  ]);
+  const payload = buildImportPayload({ units: UNITS, skills: SKILLS }, profilesFor(), NOW, pay);
+  const doc = (soc: string): SocSkillsDoc =>
+    payload.socSkills.find((entry) => entry.data.soc === soc)!.data;
+
+  it('stores national pay and its year, or null, on every doc', () => {
+    expect(doc('2134')).toMatchObject({ nationalPay: 50000, payYear: 2025 });
+    expect(doc('6001')).toMatchObject({ nationalPay: null, payYear: null });
+    expect(doc('2134')).not.toHaveProperty('isUmbrella');
+  });
+
+  it('links each job to its 10 closest, with the target’s pay and the pay change', () => {
+    const links = doc('2134').links!;
+    expect(links).toHaveLength(10);
+    // every filler shares `code` alone: overlap 1 / 2.5 (less 2134's tiny skill), ties by code
+    expect(links[0]).toEqual({
+      soc: '6000',
+      title: 'Unit 0',
+      overlap: 0.399998,
+      nationalPay: 40000,
+      payChange: -10000,
+      payChangePct: -0.2,
+      skillLevel: doc('6000').skillLevel
+    });
+    expect(links[1]).toMatchObject({ soc: '6001', nationalPay: null, payChange: null });
+    expect(doc('5443').links).toEqual([]);
+  });
+
+  it('builds without pay too, leaving every figure null', () => {
+    const bare = buildImportPayload({ units: UNITS, skills: SKILLS }, profilesFor(), NOW);
+    const programmers = bare.socSkills.find((entry) => entry.data.soc === '2134')!.data;
+    expect(programmers).toMatchObject({ nationalPay: null, payYear: null });
+    expect(programmers.links![0]).toMatchObject({ nationalPay: null, payChange: null });
+  });
+
+  it('reports pay, links and the largest doc in the summary', () => {
+    const text = renderSummary(
+      payload,
+      { titleJoined: 1, iscoFallback: 411, withSkills: 411, withFiveEssential: 0 },
+      []
+    );
+    expect(text).toContain('national pay: 2 with a figure (years 2025), 410 without');
+    expect(text).toContain('job links: median 10, 1 with none: 5443');
+    expect(text).toContain('largest doc');
+    expect(text).toContain('links: 6000 Unit 0 (0.40, pay -20%)');
+  });
+});
+
+describe('job links on the US docs', () => {
+  const both: [string, number, number][] = [
+    ['code', 1, 1],
+    ['test', 0.5, 0]
+  ];
+  const groups = [
+    { soc: '15-1200', title: 'Computer Occupations' },
+    { soc: '15-1250', title: 'Software and Web Developers' },
+    { soc: '15-1252', title: 'Software Developers' },
+    { soc: '15-1211', title: 'Computer Systems Analysts' },
+    { soc: '00-0000', title: 'All Occupations' }
+  ];
+  const profiles = new Map(
+    groups.map((group) => [
+      group.soc,
+      usProfile(group.soc, 'crosswalk-close', group.soc === '00-0000' ? [] : both)
+    ])
+  );
+  const view = buildUsImportPayload(
+    groups,
+    SKILLS,
+    profiles,
+    NOW,
+    new Map([
+      ['15-1252', { nationalPay: 130000, payYear: 2025 }],
+      ['15-1211', { nationalPay: 104000, payYear: 2025 }]
+    ])
+  );
+  const doc = (soc: string): SocSkillsDoc =>
+    view.socSkills.find((entry) => entry.data.soc === soc)!.data;
+  const targets = (soc: string): string[] => doc(soc).links!.map((link) => link.soc);
+
+  it('marks the umbrella groups and never links to one', () => {
+    expect(groups.filter((group) => doc(group.soc).isUmbrella).map((group) => group.soc)).toEqual([
+      '15-1200',
+      '15-1250',
+      '00-0000'
+    ]);
+    expect(doc('15-1252')).not.toHaveProperty('isUmbrella');
+    expect(targets('15-1252')).toEqual(['15-1211']);
+  });
+
+  it('keeps a broad occupation off its own sub-jobs, while a wider group keeps them', () => {
+    expect(targets('15-1250')).toEqual(['15-1211']);
+    expect(targets('15-1200')).toEqual(['15-1211', '15-1252']);
+    expect(doc('00-0000').links).toEqual([]);
+  });
+
+  it('carries US pay on the links, with level 0', () => {
+    expect(doc('15-1252').links![0]).toMatchObject({
+      soc: '15-1211',
+      nationalPay: 104000,
+      payChange: -26000,
+      payChangePct: -0.2,
+      skillLevel: 0
+    });
+  });
+
+  it('reports the umbrella count in the US summary', () => {
+    const text = renderUsSummary(view, {
+      links: 1,
+      skippedExactIsco: 0,
+      skippedMissingUris: 0,
+      close: 4,
+      broad: 0
+    });
+    expect(text).toContain('umbrella groups (never a link target): 3');
+    expect(text).toContain('national pay: 2 with a figure (years 2025), 3 without');
+  });
+});
+
+describe('linkSummaryLines', () => {
+  it('lists at most 12 jobs with no links, and says none when no job has pay', () => {
+    const docs = Array.from({ length: 13 }, (_, index) => ({
+      soc: String(7000 + index),
+      links: []
+    })) as unknown as Parameters<typeof linkSummaryLines>[0];
+    const [payLine, linksLine] = linkSummaryLines(docs);
+    expect(payLine).toContain('0 with a figure (years none), 13 without');
+    expect(linksLine).toContain('13 with none: 7000');
+    expect(linksLine).toContain('7011, …');
   });
 });
