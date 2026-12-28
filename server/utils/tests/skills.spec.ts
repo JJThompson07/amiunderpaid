@@ -14,12 +14,20 @@ const get = vi.fn(async (path: string): Promise<unknown> => {
   }
   return { exists: path in docs, data: () => docs[path] };
 });
-// a whole-collection read is a failure in itself (CODE_STANDARDS §7): only doc().get() exists
+// several named docs in one call, as Firestore's getAll(...refs)
+const getAll = vi.fn(async (...refs: { path: string }[]): Promise<unknown[]> => {
+  if (failWith) {
+    throw failWith;
+  }
+  return refs.map(({ path }) => ({ exists: path in docs, data: () => docs[path] }));
+});
+// a whole-collection read is a failure in itself (CODE_STANDARDS §7): only named docs exist
 vi.mock('../firebase', () => ({
   useAdminFirestore: (): unknown => ({
     collection: (name: string) => ({
-      doc: (id: string) => ({ get: () => get(`${name}/${id}`) })
-    })
+      doc: (id: string) => ({ path: `${name}/${id}`, get: () => get(`${name}/${id}`) })
+    }),
+    getAll
   })
 }));
 
@@ -36,6 +44,7 @@ const {
   getSocLinks,
   getSocScoringContext,
   getSocSkills,
+  getSocSkillsBatch,
   getSocSkillsSummary,
   getTransferFactorForSocs,
   skillsCacheSize
@@ -360,7 +369,8 @@ describe('getSocLinks', () => {
         ...unit('2134', [entry('code', 1)]),
         nationalPay: 52000,
         payYear: 2025,
-        links: [link]
+        links: [link],
+        titleGroups: [{ titles: ['Business analyst'], essentialSkillIds: ['code'] }]
       },
       'usa_soc_skills/usa-15-1250-esco-v1.2.1': {
         ...unit('15-1250', [entry('code', 1)]),
@@ -386,7 +396,8 @@ describe('getSocLinks', () => {
       payYear: 2025,
       skillLevel: 4,
       isUmbrella: false,
-      links: [link]
+      links: [link],
+      titleGroups: [{ titles: ['Business analyst'], essentialSkillIds: ['code'] }]
     });
     await expect(getSocLinks('15-1250')).resolves.toMatchObject({
       country: 'usa',
@@ -395,12 +406,13 @@ describe('getSocLinks', () => {
     });
   });
 
-  it('reads a doc from before 6a as no links and no pay', async () => {
+  it('reads a doc from before 6a as no links, no pay and no titles', async () => {
     await expect(getSocLinks('5443')).resolves.toMatchObject({
       nationalPay: null,
       payYear: null,
       isUmbrella: false,
-      links: []
+      links: [],
+      titleGroups: []
     });
   });
 
@@ -425,5 +437,70 @@ describe('getSocLinks', () => {
     failWith = null;
     await expect(getSocLinks('2134')).resolves.toMatchObject({ links: [link] });
     expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('getSocSkillsBatch', () => {
+  beforeEach(() => {
+    usAccountsEnabled = true;
+    docs = {
+      'uk_soc_skills/uk-2133-esco-v1.2.1': unit('2133', [entry('code', 1)]),
+      'uk_soc_skills/uk-2137-esco-v1.2.1': unit('2137', [entry('net', 1)]),
+      'uk_soc_skills/uk-2139-esco-v1.2.1': unit('2139', [entry('it', 1)]),
+      'usa_soc_skills/usa-15-1251-esco-v1.2.1': unit('15-1251', [entry('code', 1)])
+    };
+    failWith = null;
+    clearSkillsCache();
+    get.mockClear();
+    getAll.mockClear();
+  });
+
+  it('reads the uncached docs in one call and keeps them for single reads', async () => {
+    await getSocSkills('2133');
+    const found = await getSocSkillsBatch(['2133', '2137', '2139', '2137']);
+    expect([...found.keys()]).toEqual(['2133', '2137', '2139']);
+    expect(getAll).toHaveBeenCalledTimes(1);
+    expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
+      'uk_soc_skills/uk-2137-esco-v1.2.1',
+      'uk_soc_skills/uk-2139-esco-v1.2.1'
+    ]);
+    get.mockClear();
+    await getSocSkills('2137');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('makes no call when every doc is cached, a missing doc included', async () => {
+    await getSocSkillsBatch(['2133', '9999']);
+    getAll.mockClear();
+    const found = await getSocSkillsBatch(['2133', '9999']);
+    expect([...found.keys()]).toEqual(['2133']);
+    expect(getAll).not.toHaveBeenCalled();
+  });
+
+  it("leaves out codes that aren't one, missing docs, and US codes while US accounts are off", async () => {
+    usAccountsEnabled = false;
+    const found = await getSocSkillsBatch(['invalid', '15-1251', '9999', '2133']);
+    expect([...found.keys()]).toEqual(['2133']);
+    expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
+      'uk_soc_skills/uk-9999-esco-v1.2.1',
+      'uk_soc_skills/uk-2133-esco-v1.2.1'
+    ]);
+    usAccountsEnabled = true;
+    await expect(getSocSkillsBatch(['15-1251'])).resolves.toEqual(
+      new Map([['15-1251', docs['usa_soc_skills/usa-15-1251-esco-v1.2.1']]])
+    );
+  });
+
+  it('answers an empty list without a call', async () => {
+    await expect(getSocSkillsBatch([])).resolves.toEqual(new Map());
+    expect(getAll).not.toHaveBeenCalled();
+  });
+
+  it('throws a Firestore failure and caches nothing', async () => {
+    failWith = new Error('unavailable');
+    await expect(getSocSkillsBatch(['2133'])).rejects.toThrow('unavailable');
+    failWith = null;
+    await expect(getSocSkillsBatch(['2133'])).resolves.toHaveProperty('size', 1);
+    expect(getAll).toHaveBeenCalledTimes(2);
   });
 });

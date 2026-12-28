@@ -100,6 +100,63 @@ const compare = async (event: H3Event, input: CompareInput): Promise<ConsumerPay
   };
 };
 
+/** The rate a converted home gross was saved at, when what they're paid isn't in `to`. */
+const savedFxOf = (
+  account: Pick<PayAccount, 'payCurrency' | 'salaryConversion'>,
+  to: ConsumerCurrency
+): PayFxUsed | null =>
+  account.salaryConversion && account.payCurrency !== to
+    ? {
+        fromCurrency: account.payCurrency,
+        toCurrency: to,
+        usdPerGbp: account.salaryConversion.usdPerGbp,
+        rateDate: account.salaryConversion.rateDate,
+        when: 'saved'
+      }
+    : null;
+
+/**
+ * What they're paid, in the work place's currency, to compare with figures where they work: the
+ * confirmed home gross when home uses that currency too, otherwise what they're paid, converted
+ * at today's ECB-derived rate when it's in another currency. Shared by "Your pay" and Other roles
+ * for you (openspec other-roles), so both compare the same figure.
+ */
+export const resolveWorkComparisonSalary = async (
+  account: Pick<
+    PayAccount,
+    | 'country'
+    | 'salary'
+    | 'paidSalary'
+    | 'payCurrency'
+    | 'salaryConversion'
+    | 'homeLocationGss'
+    | 'liveWhereYouWork'
+    | 'locationGss'
+  >,
+  salary: number
+): Promise<{ compared: number; fxUsed: PayFxUsed | null }> => {
+  const paid = account.paidSalary ?? salary;
+  const workCurrency = defaultCurrencyForCountry(account.country);
+  const homeCurrency = defaultCurrencyForCountry(homeCountryOf(account));
+  if (workCurrency === homeCurrency) {
+    return { compared: salary, fxUsed: savedFxOf(account, workCurrency) };
+  }
+  if (account.payCurrency === workCurrency) {
+    return { compared: paid, fxUsed: null };
+  }
+  const rate = await getLatestExchangeRate();
+  return {
+    compared: Math.round(convertCurrency(paid, account.payCurrency, workCurrency, rate.usdPerGbp)),
+    fxUsed: {
+      fromCurrency: account.payCurrency,
+      toCurrency: workCurrency,
+      usdPerGbp: rate.usdPerGbp,
+      rateDate: rate.date,
+      when: 'today'
+    }
+  };
+};
+
 /**
  * The pay summary for a stored account. Reads nothing from the request but the event the engine
  * needs; the pay, job groups and places all come from the account.
@@ -123,39 +180,13 @@ export const getConsumerPaySummary = async (
   const paid = account.paidSalary ?? salary;
   const workCountry = account.country;
   const homeCountry = homeCountryOf(account);
-  const workCurrency = defaultCurrencyForCountry(workCountry);
   const homeCurrency = defaultCurrencyForCountry(homeCountry);
   const conversion = account.salaryConversion;
-  const savedFx = (to: ConsumerCurrency): PayFxUsed | null =>
-    conversion && account.payCurrency !== to
-      ? {
-          fromCurrency: account.payCurrency,
-          toCurrency: to,
-          usdPerGbp: conversion.usdPerGbp,
-          rateDate: conversion.rateDate,
-          when: 'saved'
-        }
-      : null;
 
-  let workCompared = salary;
-  let workFx = savedFx(workCurrency);
-  if (workCurrency !== homeCurrency) {
-    workCompared = paid;
-    workFx = null;
-    if (account.payCurrency !== workCurrency) {
-      const rate = await getLatestExchangeRate();
-      workCompared = Math.round(
-        convertCurrency(paid, account.payCurrency, workCurrency, rate.usdPerGbp)
-      );
-      workFx = {
-        fromCurrency: account.payCurrency,
-        toCurrency: workCurrency,
-        usdPerGbp: rate.usdPerGbp,
-        rateDate: rate.date,
-        when: 'today'
-      };
-    }
-  }
+  const { compared: workCompared, fxUsed: workFx } = await resolveWorkComparisonSalary(
+    account,
+    salary
+  );
   const work = await compare(event, {
     country: workCountry,
     soc: account.socCode,
@@ -180,7 +211,7 @@ export const getConsumerPaySummary = async (
           salary: paid,
           currency: account.payCurrency,
           compared: salary,
-          fxUsed: savedFx(homeCurrency)
+          fxUsed: savedFxOf(account, homeCurrency)
         })
       : null;
 

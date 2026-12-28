@@ -19,7 +19,7 @@ vi.stubGlobal('useRuntimeConfig', () => runtime);
 const getSalaryHistory = vi.fn();
 vi.mock('../salaryHistory', () => ({ getSalaryHistory }));
 
-const { getConsumerMoneyAndPlace } = await import('../moneyAndPlace');
+const { getConsumerMoneyAndPlace, typicalPaysFor } = await import('../moneyAndPlace');
 
 const NOW = Date.UTC(2026, 11, 22, 10);
 
@@ -561,5 +561,37 @@ describe('getConsumerMoneyAndPlace', () => {
         'firestore down'
       );
     });
+  });
+});
+
+describe('typicalPaysFor (openspec other-roles)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads each UK group once, in the work region, by its code', async () => {
+    getRegionalOccupationPay.mockImplementation(async (soc: string) =>
+      soc === '2133' ? micro() : micro({ regionalBasis: 'national', microNational: null })
+    );
+    const pays = await typicalPaysFor('uk', { gss: 'E12000002', name: 'North West' }, [
+      '2133',
+      '2137',
+      '2133'
+    ]);
+    expect(pays).toEqual(
+      new Map([
+        ['2133', { annualPay: 64000, national: false }],
+        ['2137', null]
+      ])
+    );
+    expect(getRegionalOccupationPay).toHaveBeenCalledTimes(2);
+    expect(getRegionalOccupationPay).toHaveBeenCalledWith('2133', 'E12000002');
+  });
+
+  it('reads US groups in the work state, by its name', async () => {
+    getMicroBaselines.mockResolvedValue(micro({ microRegional: null, microNational: pay(127500) }));
+    const pays = await typicalPaysFor('usa', { gss: 'US-CA', name: 'California' }, ['15-1251']);
+    expect(pays).toEqual(new Map([['15-1251', { annualPay: 127500, national: true }]]));
+    expect(getMicroBaselines).toHaveBeenCalledWith('USA', '15-1251', 'California');
   });
 });

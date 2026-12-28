@@ -3,7 +3,11 @@
 // Official figures only: typical pay comes from ASHE through `getRegionalOccupationPay` (UK) or
 // BLS OEWS through `getMicroBaselines` (US), neither of which calls a live job board (Reed), and
 // every input comes from the account, never the request.
-import { type ConsumerAccountProfile, homeCountryOf } from '../../../shared/utils/consumerAccount';
+import {
+  type ConsumerAccountProfile,
+  type ConsumerCountry,
+  homeCountryOf
+} from '../../../shared/utils/consumerAccount';
 import { ukRegionByGss } from '../../../shared/utils/gbRegions';
 import {
   computeMoneyAndPlace,
@@ -67,6 +71,25 @@ export const typicalPayForUs = async (
   return microNational && microNational.p50 > 0
     ? { annualPay: microNational.p50, national: true }
     : null;
+};
+
+/**
+ * Typical pay for several job groups where they work, in one country (openspec other-roles: the
+ * groups on the card). Each through `typicalPayFor` or `typicalPayForUs`, in parallel, sharing
+ * their caches; a group with no figure maps to null.
+ */
+export const typicalPaysFor = async (
+  country: ConsumerCountry,
+  work: { gss: string; name: string },
+  socCodes: readonly string[]
+): Promise<Map<string, MoneyAndPlaceInputs['typicalPay']>> => {
+  const unique = [...new Set(socCodes)];
+  const pays = await Promise.all(
+    unique.map((soc) =>
+      country === 'usa' ? typicalPayForUs(soc, work.name) : typicalPayFor(soc, work.gss)
+    )
+  );
+  return new Map(unique.map((soc, index) => [soc, pays[index] ?? null]));
 };
 
 // pay against prices is worked out in the home currency: an entry saved in another currency
