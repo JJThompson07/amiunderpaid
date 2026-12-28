@@ -164,7 +164,11 @@ export const occupationEssentials = (relations: EscoRelation[]): Map<string, Ski
   valuesByOccupation(relations, (essential) => (essential ? 1 : 0));
 
 /** Adds `weight × scale` of each skill in `from` to `into`. */
-export const addWeighted = (into: SkillWeights, from: SkillWeights | undefined, scale: number): void => {
+export const addWeighted = (
+  into: SkillWeights,
+  from: SkillWeights | undefined,
+  scale: number
+): void => {
   for (const [skill, weight] of from ?? []) {
     into.set(skill, (into.get(skill) ?? 0) + weight * scale);
   }
