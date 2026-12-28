@@ -111,7 +111,7 @@ Verified baseline facts (checked 28 Dec 2026 against `.emulator-seed/` and `~/am
      - `getSocSkills(account.socCode)` (already in cache from step 3 → `0` extra reads) + `readLatestCvMatchedSkills(uid)` in `server/utils/cv/versions.ts` (`1` subcollection query of `<= 10` docs).
   5. Rank in memory with `rankOtherRoles(...)` → picks at most `5` roles spanning **`<= 5` distinct SOC groups** (typically `3`–`4`).
   6. Fetch regional typical pay **only for those `<= 5` distinct SOC groups** via `typicalPaysFor(country, workPlace, distinctSocs)` in `server/utils/consumer/moneyAndPlace.ts` (delegating in `Promise.all` to `typicalPayFor(soc, workRegionGss)` for UK or `typicalPayForUs(soc, stateName)` for US, sharing `baselines.ts`'s `2000`-entry 6h TTL cache; `0` reads warm, zero composite-index queries). Compute user comparison salary in `workCurrency` using extracted `resolveWorkComparisonSalary` (`server/utils/consumer/pay.ts`), handling cross-country currency conversion cleanly.
-  7. Return `{ status: 'ready', country, currency, workAreaName, jobGroupTitle, isUmbrella, hasCvScore, roles }` where each role has `{ soc, title, groupTitle, typicalPay, typicalPayBasis, payDifference, matchedSkillCount }`.
+  7. Return `{ status: 'ready', country, currency, workAreaName, jobGroupTitle, hasCvScore, roles }` where each role has `{ soc, title, groupTitle, typicalPay, typicalPayNational, payDifference, matchedSkillCount }`.
 
 - **Firestore read budget summary:**
   - Warm caches: **`1` account doc + `1` `cv_versions` read** (`0` skills reads, `0` pay reads).
@@ -123,7 +123,7 @@ Verified baseline facts (checked 28 Dec 2026 against `.emulator-seed/` and `~/am
 - Reuses the dashboard's card shell (`p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200`), icon tile (`BriefcaseIcon` or `CompassIcon`), `AmILoader`, inline error + `"Try again"`, and `5` distinct inner role panels (`rounded-2xl border border-slate-200 bg-slate-50/70 p-4`) so thin divider lines never blur items together (Josh, mock-up review).
 - Each panel shows:
   - `role.title` (bold) + `role.groupTitle` underneath in small muted text (`text-xs text-slate-500`);
-  - `typicalPay` formatted in `data.currency` (`formatCurrency`) with `workAreaName` (or national label when `typicalPayBasis === 'national'`), or `"No typical pay figure"` when `null`;
+  - `typicalPay` formatted in `data.currency` (`formatCurrency`) with `workAreaName` (or national label when `typicalPayNational` is `true`), or `"No typical pay figure"` when `null`;
   - `payDifference` (`"£5,100 more than you"` / `"£2,400 less than you"` / `"About the same as your pay"`, omitted when `null`);
   - `"Uses N of your skills"` badge/line **only** when `role.matchedSkillCount !== null`;
   - `"Jobs"` link (`NuxtLink`) built with `buildConsumerJobsRoute({ jobTitle: role.title, matchedRole: role.groupTitle, location: data.workAreaName, country: data.country })`.

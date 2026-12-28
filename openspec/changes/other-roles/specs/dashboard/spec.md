@@ -19,7 +19,7 @@
 #### Scenario: US umbrella group with outgoing links returns concrete leaf roles; job with no links returns `no_links`
 
 - **WHEN** `usAccountsEnabled` is `true` and a US consumer with umbrella `socCode: '15-1250'` calls `GET /api/account/other-roles`
-- **THEN** the endpoint returns `status: 'ready'` with `isUmbrella: true` and `5` concrete leaf titles from `15-1250`'s linked groups
+- **THEN** the endpoint returns `status: 'ready'` with `5` concrete leaf titles from `15-1250`'s linked groups
 - **AND WHEN** a consumer has a job with `links: []` (such as UK `5443` or US `00-0000`), or ranking yields `0` roles (linked docs without `titleGroups`)
 - **THEN** the endpoint returns `{ status: 'no_links', ... }`
 
