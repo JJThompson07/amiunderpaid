@@ -84,6 +84,16 @@
         <p v-if="consumerAccountsEnabled" class="mt-2 text-sm text-slate-600">
           {{ $t('data-sources.licence.esco') }}
         </p>
+        <p v-if="usAccountsOn" class="mt-2 text-sm text-slate-600" data-testid="data-sources-onet">
+          {{ $t('data-sources.licence.onet') }}
+          <a
+            :href="CC_BY_URL"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-bold text-primary-600 hover:underline">
+            {{ $t('data-sources.licence.cc-by') }}
+          </a>
+        </p>
         <a
           :href="OGL_URL"
           target="_blank"
@@ -128,6 +138,7 @@ type Source = {
 };
 
 const OGL_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/';
+const CC_BY_URL = 'https://creativecommons.org/licenses/by/4.0/';
 
 // The anchors (`id`) are part of the Living costs cards' source links: keep them stable
 const GROUPS: { id: 'uk' | 'usa'; sources: Source[] }[] = [
@@ -197,6 +208,15 @@ const GROUPS: { id: 'uk' | 'usa'; sources: Source[] }[] = [
         id: 'ecb-fx',
         icon: Banknote,
         href: 'https://data.ecb.europa.eu/',
+        modified: true,
+        usAccounts: true
+      },
+      // the link that gives US job groups ESCO skills (openspec us-cv-skills): O*NET's CC BY 4.0
+      // terms ask for the USDOL/ETA credit and a note of what we changed
+      {
+        id: 'onet-crosswalk',
+        icon: Layers,
+        href: 'https://www.onetcenter.org/crosswalks.html',
         modified: true,
         usAccounts: true
       }

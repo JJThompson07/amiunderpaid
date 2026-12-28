@@ -78,6 +78,7 @@ service cloud.firestore {
     // scripts/import-esco-skills.ts and read only by the server
     match /esco_skills/{id}                       { allow read, write: if false; }
     match /uk_soc_skills/{id}                     { allow read, write: if false; }
+    match /usa_soc_skills/{id}                    { allow read, write: if false; }
 
     // Live-provider caches and official industry trends (openspec
     // remove-adzuna-official-industry-trends): server-only, read through the API
