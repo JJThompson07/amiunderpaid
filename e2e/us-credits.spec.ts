@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { PROFILE} from './support/consumerCv';
+import type { PROFILE } from './support/consumerCv';
 import { CHECKOUT_SESSION_ID, mockAll, signInTo } from './support/consumerCv';
 import { switchCreditsTaxOff, switchOff } from './support/usAccounts';
 
