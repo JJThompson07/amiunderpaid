@@ -24,8 +24,8 @@ vi.mock('../../../../utils/consumer/account', async (importOriginal) => ({
   requireConsumer
 }));
 vi.mock('../../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
-const getUkSocSkills = vi.fn();
-vi.mock('../../../../utils/skills', () => ({ getUkSocSkills }));
+const getSocSkills = vi.fn();
+vi.mock('../../../../utils/skills', () => ({ getSocSkills }));
 
 const { default: handler, SKILL_SUGGESTIONS_MAX } = (await import('../suggest.get')) as {
   default: (event: H3Event) => Promise<unknown>;
@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   enabled = true;
   requireConsumer.mockResolvedValue({ uid: 'u1' });
-  getUkSocSkills.mockResolvedValue({
+  getSocSkills.mockResolvedValue({
     soc: '2134',
     skills: Array.from({ length: 20 }, (_, i) => skill(i))
   });
@@ -64,11 +64,16 @@ describe('GET /api/account/skills/suggest', () => {
     await expect(handler(asEvent({ query: { soc: '2134' } }))).rejects.toMatchObject({
       statusCode: 401
     });
-    expect(getUkSocSkills).not.toHaveBeenCalled();
+    expect(getSocSkills).not.toHaveBeenCalled();
   });
 
-  it('answers a US code like any code with no skills yet (openspec us-accounts-profile)', async () => {
-    getUkSocSkills.mockResolvedValueOnce(null);
+  it("gives a US job group's skills, and none while the lookup has none (US accounts off)", async () => {
+    await expect(handler(asEvent({ query: { soc: '15-1252' } }))).resolves.toMatchObject({
+      soc: '15-1252',
+      unavailable: false
+    });
+    expect(getSocSkills).toHaveBeenCalledWith('15-1252');
+    getSocSkills.mockResolvedValueOnce(null);
     await expect(handler(asEvent({ query: { soc: '15-1252' } }))).resolves.toEqual({
       soc: '15-1252',
       skills: [],
@@ -81,7 +86,7 @@ describe('GET /api/account/skills/suggest', () => {
       statusCode: 400,
       data: { reason: 'invalid-soc-code' }
     });
-    expect(getUkSocSkills).not.toHaveBeenCalled();
+    expect(getSocSkills).not.toHaveBeenCalled();
   });
 
   it('gives the top skills, label and importance only', async () => {
@@ -92,14 +97,14 @@ describe('GET /api/account/skills/suggest', () => {
     expect(result.skills).toHaveLength(SKILL_SUGGESTIONS_MAX);
     expect(result.skills[0]).toEqual({ label: 'Skill 0', importance: 'essential' });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'skillsSuggest');
-    expect(getUkSocSkills).toHaveBeenCalledWith('2134');
+    expect(getSocSkills).toHaveBeenCalledWith('2134');
   });
 
   it.each([
     ['no skills doc', null],
     ['a doc with no skills', { soc: '5443', skills: [] }]
   ])('says unavailable for %s', async (_label, doc) => {
-    getUkSocSkills.mockResolvedValue(doc);
+    getSocSkills.mockResolvedValue(doc);
     await expect(handler(asEvent({ query: { soc: '5443' } }))).resolves.toEqual({
       soc: '5443',
       skills: [],
@@ -113,7 +118,7 @@ describe('GET /api/account/skills/suggest', () => {
   ])(
     'says unavailable, with the key kept out of the log, when the read throws %s',
     async (_l, failure) => {
-      getUkSocSkills.mockRejectedValue(failure);
+      getSocSkills.mockRejectedValue(failure);
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       await expect(handler(asEvent({ query: { soc: '2134' } }))).resolves.toEqual({
         soc: '2134',

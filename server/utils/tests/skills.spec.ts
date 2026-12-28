@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SocSkillEntry, SocSkillsDoc } from '../../../shared/utils/skills';
+import type {
+  SocSkillEntry,
+  SocSkillsDoc,
+  SocSkillsSummaryDoc
+} from '../../../shared/utils/skills';
 
 // Docs by "collection/id", read one at a time like Firestore's doc().get()
-let docs: Record<string, SocSkillsDoc> = {};
+let docs: Record<string, SocSkillsDoc | SocSkillsSummaryDoc> = {};
 let failWith: unknown = null;
 const get = vi.fn(async (path: string): Promise<unknown> => {
   if (failWith) {
@@ -10,39 +14,29 @@ const get = vi.fn(async (path: string): Promise<unknown> => {
   }
   return { exists: path in docs, data: () => docs[path] };
 });
-// whole-collection reads for the CV score's catalogue: docs filtered by one field's value
-const query = vi.fn(async (name: string, field: string, value: unknown): Promise<unknown> => {
-  if (failWith) {
-    throw failWith;
-  }
-  return {
-    docs: Object.entries(docs)
-      .filter(
-        ([path, doc]) => path.startsWith(`${name}/`) && doc[field as keyof SocSkillsDoc] === value
-      )
-      .map(([, doc]) => ({ data: () => doc }))
-  };
-});
+// a whole-collection read is a failure in itself (CODE_STANDARDS §7): only doc().get() exists
 vi.mock('../firebase', () => ({
   useAdminFirestore: (): unknown => ({
     collection: (name: string) => ({
-      doc: (id: string) => ({ get: () => get(`${name}/${id}`) }),
-      where: (field: string, _op: string, value: unknown) => ({
-        get: () => query(name, field, value)
-      })
+      doc: (id: string) => ({ get: () => get(`${name}/${id}`) })
     })
   })
 }));
 
+let usAccountsEnabled = true;
+vi.stubGlobal('useRuntimeConfig', () => ({
+  public: { consumerAccountsEnabled: true, usAccountsEnabled }
+}));
+
+const { DEFAULT_MEDIAN_CORE_SKILLS } = await import('../../../shared/utils/skills');
 const {
-  DEFAULT_MEDIAN_CORE_SKILLS,
   SKILLS_CACHE_MAX_ENTRIES,
   SKILLS_CACHE_TTL_MS,
-  clearScoringCatalogCache,
   clearSkillsCache,
+  getSocScoringContext,
+  getSocSkills,
+  getSocSkillsSummary,
   getTransferFactorForSocs,
-  getUkSocScoringContext,
-  getUkSocSkills,
   skillsCacheSize
 } = await import('../skills');
 
@@ -55,7 +49,7 @@ const entry = (skillId: string, weight: number): SocSkillEntry => ({
 });
 
 const unit = (soc: string, skills: SocSkillEntry[]): SocSkillsDoc => ({
-  country: 'uk',
+  country: soc.includes('-') ? 'usa' : 'uk',
   escoVersion: 'v1.2.1',
   soc,
   title: `Unit ${soc}`,
@@ -69,9 +63,11 @@ const unit = (soc: string, skills: SocSkillEntry[]): SocSkillsDoc => ({
   importedAt: '2026-12-18T12:00:00.000Z'
 });
 
-describe('getUkSocSkills', () => {
+describe('getSocSkills', () => {
   beforeEach(() => {
+    usAccountsEnabled = true;
     docs = {
+      'usa_soc_skills/usa-15-1252-esco-v1.2.1': unit('15-1252', [entry('code', 1)]),
       'uk_soc_skills/uk-2134-esco-v1.2.1': unit('2134', [entry('code', 1), entry('test', 0.5)]),
       'uk_soc_skills/uk-2136-esco-v1.2.1': unit('2136', [entry('code', 1), entry('sql', 1)]),
       'uk_soc_skills/uk-5443-esco-v1.2.1': unit('5443', []),
@@ -87,58 +83,84 @@ describe('getUkSocSkills', () => {
   });
 
   it("reads a unit's skills by its versioned doc id", async () => {
-    await expect(getUkSocSkills('2134')).resolves.toMatchObject({ soc: '2134' });
+    await expect(getSocSkills('2134')).resolves.toMatchObject({ soc: '2134' });
     expect(get).toHaveBeenCalledWith('uk_soc_skills/uk-2134-esco-v1.2.1');
-    await expect(getUkSocSkills('2134', { version: 'v1.2.2' })).resolves.toMatchObject({
+    await expect(getSocSkills('2134', { version: 'v1.2.2' })).resolves.toMatchObject({
       skills: [{ skillId: 'rust' }]
     });
   });
 
-  it('answers null for a code that isn’t a unit group, without reading Firestore', async () => {
-    await expect(getUkSocSkills('invalid')).resolves.toBeNull();
-    await expect(getUkSocSkills('213')).resolves.toBeNull();
+  it("reads a US job group's skills from the US collection", async () => {
+    await expect(getSocSkills('15-1252')).resolves.toMatchObject({ soc: '15-1252' });
+    expect(get).toHaveBeenCalledWith('usa_soc_skills/usa-15-1252-esco-v1.2.1');
+  });
+
+  it('answers null for a US code while US accounts are off, without reading Firestore', async () => {
+    usAccountsEnabled = false;
+    await expect(getSocSkills('15-1252')).resolves.toBeNull();
     expect(get).not.toHaveBeenCalled();
   });
 
+  it('answers null for a code that isn’t a job group, without reading Firestore', async () => {
+    await expect(getSocSkills('invalid')).resolves.toBeNull();
+    await expect(getSocSkills('213')).resolves.toBeNull();
+    await expect(getSocSkills('15-125')).resolves.toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('shares one read between lookups that arrive together', async () => {
+    await Promise.all([getSocSkills('2134'), getSocSkills('2134')]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it('answers null for a unit with no doc, and caches that too', async () => {
-    await expect(getUkSocSkills('9999')).resolves.toBeNull();
-    await expect(getUkSocSkills('9999')).resolves.toBeNull();
+    await expect(getSocSkills('9999')).resolves.toBeNull();
+    await expect(getSocSkills('9999')).resolves.toBeNull();
     expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('serves repeats from the cache until it expires', async () => {
     vi.useFakeTimers();
-    await getUkSocSkills('2134');
-    await getUkSocSkills('2134');
+    await getSocSkills('2134');
+    await getSocSkills('2134');
     expect(get).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(SKILLS_CACHE_TTL_MS + 1);
-    await getUkSocSkills('2134');
+    await getSocSkills('2134');
     expect(get).toHaveBeenCalledTimes(2);
     expect(skillsCacheSize()).toBe(1);
   });
 
   it('drops expired entries and keeps the cache under its cap', async () => {
     vi.useFakeTimers();
-    await getUkSocSkills('9998');
+    await getSocSkills('9998');
     vi.advanceTimersByTime(SKILLS_CACHE_TTL_MS + 1);
     for (let i = 0; i < SKILLS_CACHE_MAX_ENTRIES + 5; i += 1) {
-      await getUkSocSkills(String(1000 + i));
+      await getSocSkills(String(1000 + i));
     }
     expect(skillsCacheSize()).toBe(SKILLS_CACHE_MAX_ENTRIES);
   });
 
   it('throws a Firestore failure and doesn’t cache it', async () => {
     failWith = new Error('unavailable');
-    await expect(getUkSocSkills('2134')).rejects.toThrow('unavailable');
+    await expect(getSocSkills('2134')).rejects.toThrow('unavailable');
     expect(skillsCacheSize()).toBe(0);
     failWith = null;
-    await expect(getUkSocSkills('2134')).resolves.toMatchObject({ soc: '2134' });
+    await expect(getSocSkills('2134')).resolves.toMatchObject({ soc: '2134' });
   });
 });
 
 describe('getTransferFactorForSocs', () => {
   beforeEach(() => {
+    usAccountsEnabled = true;
     docs = {
+      'usa_soc_skills/usa-15-1252-esco-v1.2.1': unit('15-1252', [
+        entry('code', 1),
+        entry('sql', 1)
+      ]),
+      'usa_soc_skills/usa-15-1253-esco-v1.2.1': unit('15-1253', [
+        entry('code', 1),
+        entry('test', 0.5)
+      ]),
       'uk_soc_skills/uk-2134-esco-v1.2.1': unit('2134', [entry('code', 1), entry('test', 0.5)]),
       'uk_soc_skills/uk-2136-esco-v1.2.1': unit('2136', [entry('code', 1), entry('sql', 1)]),
       'uk_soc_skills/uk-5443-esco-v1.2.1': unit('5443', []),
@@ -154,11 +176,20 @@ describe('getTransferFactorForSocs', () => {
     get.mockClear();
   });
 
-  it('is 0.5 for the same US job and 0.1 across US jobs until 10c (openspec us-accounts-profile)', async () => {
+  it('compares US jobs, and a UK job with a US one, by their ESCO skills', async () => {
     await expect(getTransferFactorForSocs('15-1252', '15-1252')).resolves.toBe(0.5);
     expect(get).not.toHaveBeenCalled();
+    // shared code (1); union 1 + 1 + 0.5 = 2.5; overlap 0.4
+    await expect(getTransferFactorForSocs('15-1252', '15-1253')).resolves.toBe(0.5);
+    // 15-1252 and UK 2136 list the same two skills
+    await expect(getTransferFactorForSocs('15-1252', '2136')).resolves.toBe(0.5);
+  });
+
+  it('is 0.1 between different US jobs while US accounts are off', async () => {
+    usAccountsEnabled = false;
     await expect(getTransferFactorForSocs('15-1252', '15-1253')).resolves.toBe(0.1);
-    await expect(getTransferFactorForSocs('15-1252', '2134')).resolves.toBe(0.1);
+    await expect(getTransferFactorForSocs('15-1252', '2136')).resolves.toBe(0.1);
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('is 0.5 for the same unit, without reading Firestore', async () => {
@@ -180,55 +211,94 @@ describe('getTransferFactorForSocs', () => {
   });
 });
 
-describe('getUkSocScoringContext', () => {
+describe('getSocScoringContext', () => {
   const essentials = (prefix: string, count: number): SocSkillEntry[] =>
     Array.from({ length: count }, (_, index) => entry(`${prefix}${index}`, 1));
-  // 2425 and 2426 share most skills; 9999 shares none; 1111 has too few essentials to be usable
-  const base = (): Record<string, SocSkillsDoc> => ({
-    'uk_soc_skills/uk-2425-esco-v1.2.1': unit('2425', [
-      ...essentials('a', 6),
-      entry('d1', 0.5),
-      // a weight of 0.5 with essentialShare 0.6 is still essential: never read from weight
-      { ...entry('e7', 0.5), essentialShare: 0.6, importance: 'essential' }
-    ]),
-    'uk_soc_skills/uk-2426-esco-v1.2.1': unit('2426', [
-      ...essentials('a', 5),
-      entry('n1', 1),
-      entry('n2', 0.5)
-    ]),
-    'uk_soc_skills/uk-9999-esco-v1.2.1': unit('9999', essentials('z', 9)),
+  const summary = (country: 'uk' | 'usa', median: number): SocSkillsSummaryDoc => ({
+    country,
+    escoVersion: 'v1.2.1',
+    medianCoreSkillCount: median,
+    unitCount: 3,
+    importedAt: '2026-12-28T12:00:00.000Z'
+  });
+  const base = (): typeof docs => ({
+    'uk_soc_skills/uk-2425-esco-v1.2.1': {
+      ...unit('2425', [
+        ...essentials('a', 6),
+        entry('d1', 0.5),
+        // a weight of 0.5 with essentialShare 0.6 is still essential: never read from weight
+        { ...entry('e7', 0.5), essentialShare: 0.6, importance: 'essential' }
+      ]),
+      neighbourSkills: [
+        { skillId: 'n1', label: 'n1', weight: 1 },
+        { skillId: 'n2', label: 'n2', weight: 0.5 }
+      ]
+    },
     'uk_soc_skills/uk-1111-esco-v1.2.1': unit('1111', essentials('q', 2)),
-    'uk_soc_skills/uk-2425-esco-v1.2.2': {
-      ...unit('2425', essentials('new', 20)),
-      escoVersion: 'v1.2.2'
-    }
+    'uk_soc_skills/uk-summary-esco-v1.2.1': summary('uk', 7),
+    'usa_soc_skills/usa-15-1252-esco-v1.2.1': unit('15-1252', essentials('u', 20)),
+    'usa_soc_skills/usa-summary-esco-v1.2.1': summary('usa', 20),
+    'uk_soc_skills/uk-2425-esco-v1.2.2': unit('2425', essentials('new', 12)),
+    'uk_soc_skills/uk-summary-esco-v1.2.2': { ...summary('uk', 12), escoVersion: 'v1.2.2' }
   });
 
   beforeEach(() => {
+    usAccountsEnabled = true;
     docs = base();
     failWith = null;
-    clearScoringCatalogCache();
-    query.mockClear();
+    clearSkillsCache();
+    get.mockClear();
   });
 
-  it('counts essential skills by importance and gives close neighbours their own skills', async () => {
-    const context = await getUkSocScoringContext('2425');
+  it('reads the job and its summary only, and takes the neighbours stored on the job', async () => {
+    const context = await getSocScoringContext('2425');
+    expect(get.mock.calls.map(([path]) => path).sort()).toEqual([
+      'uk_soc_skills/uk-2425-esco-v1.2.1',
+      'uk_soc_skills/uk-summary-esco-v1.2.1'
+    ]);
     expect(context.hasUsableList).toBe(true);
     expect(context.coreSkillCount).toBe(7);
     expect([...context.essentialSkills.keys()]).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'e7']);
     expect([...context.desirableSkills.keys()]).toEqual(['d1']);
-    expect([...context.neighbourSkills.keys()]).toEqual(['n1', 'n2']);
-    // usable units: 2425 (7), 2426 (6), 9999 (9): the median is 7
+    expect([...context.neighbourSkills]).toEqual([
+      ['n1', 'n1'],
+      ['n2', 'n2']
+    ]);
     expect(context.medianCoreSkillCount).toBe(7);
   });
 
-  it('has no usable list for a unit with fewer than 5 essential skills, or no unit', async () => {
-    await expect(getUkSocScoringContext('1111')).resolves.toMatchObject({
+  it('scores a US job against the US data, and a US account with no job against the US median', async () => {
+    await expect(getSocScoringContext('15-1252')).resolves.toMatchObject({
+      hasUsableList: true,
+      coreSkillCount: 20,
+      medianCoreSkillCount: 20
+    });
+    await expect(getSocScoringContext(null, { country: 'usa' })).resolves.toMatchObject({
       hasUsableList: false,
-      coreSkillCount: 2
+      medianCoreSkillCount: 20
+    });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives a US job the general rating and the UK median while US accounts are off', async () => {
+    usAccountsEnabled = false;
+    await expect(getSocScoringContext('15-1252')).resolves.toMatchObject({
+      hasUsableList: false,
+      coreSkillCount: 0,
+      medianCoreSkillCount: 7
+    });
+    expect(get).toHaveBeenCalledWith('uk_soc_skills/uk-summary-esco-v1.2.1');
+    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^usa_soc_skills\//));
+  });
+
+  it('has no usable list for a job with fewer than 5 essential skills, or no job', async () => {
+    await expect(getSocScoringContext('1111')).resolves.toMatchObject({
+      hasUsableList: false,
+      coreSkillCount: 2,
+      neighbourSkills: new Map()
     });
     for (const soc of [null, '8888']) {
-      await expect(getUkSocScoringContext(soc)).resolves.toMatchObject({
+      await expect(getSocScoringContext(soc)).resolves.toMatchObject({
         hasUsableList: false,
         coreSkillCount: 0,
         medianCoreSkillCount: 7
@@ -236,53 +306,37 @@ describe('getUkSocScoringContext', () => {
     }
   });
 
-  it('reads the catalogue once for 6 hours, per ESCO version', async () => {
-    const now = Date.UTC(2026, 11, 21);
-    await getUkSocScoringContext('2425', { now });
-    await getUkSocScoringContext('9999', { now: now + SKILLS_CACHE_TTL_MS - 1 });
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledWith('uk_soc_skills', 'escoVersion', 'v1.2.1');
-    await getUkSocScoringContext('2425', { now: now + SKILLS_CACHE_TTL_MS });
-    expect(query).toHaveBeenCalledTimes(2);
-    await expect(getUkSocScoringContext('2425', { version: 'v1.2.2', now })).resolves.toMatchObject(
-      { coreSkillCount: 20, medianCoreSkillCount: 20 }
-    );
-  });
-
-  it('shares one read between scores that arrive together on a cold instance', async () => {
-    const contexts = await Promise.all([
-      getUkSocScoringContext('2425'),
-      getUkSocScoringContext('9999'),
-      getUkSocScoringContext('2425')
-    ]);
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(contexts.map((context) => context.coreSkillCount)).toEqual([7, 9, 7]);
-  });
-
-  it('takes the middle of an even count and a fallback for an empty catalogue', async () => {
-    delete docs['uk_soc_skills/uk-9999-esco-v1.2.1'];
-    // 7 and 6
-    await expect(getUkSocScoringContext('2425')).resolves.toMatchObject({
-      medianCoreSkillCount: 7
+  it('caches both reads for 6 hours, per ESCO version', async () => {
+    const now = Date.UTC(2026, 11, 28);
+    await getSocScoringContext('2425', { now });
+    await getSocScoringContext('2425', { now: now + SKILLS_CACHE_TTL_MS - 1 });
+    expect(get).toHaveBeenCalledTimes(2);
+    await getSocScoringContext('2425', { now: now + SKILLS_CACHE_TTL_MS });
+    expect(get).toHaveBeenCalledTimes(4);
+    await expect(getSocScoringContext('2425', { version: 'v1.2.2', now })).resolves.toMatchObject({
+      coreSkillCount: 12,
+      medianCoreSkillCount: 12
     });
-    clearScoringCatalogCache();
-    docs = {};
-    await expect(getUkSocScoringContext('2425')).resolves.toMatchObject({
+  });
+
+  it('uses the default median before a country has a summary doc', async () => {
+    delete docs['uk_soc_skills/uk-summary-esco-v1.2.1'];
+    await expect(getSocScoringContext('2425')).resolves.toMatchObject({
       medianCoreSkillCount: DEFAULT_MEDIAN_CORE_SKILLS
     });
+    await expect(getSocSkillsSummary('uk')).resolves.toBeNull();
   });
 
-  it('skips a damaged doc', async () => {
-    docs['uk_soc_skills/uk-bad'] = { ...unit('bad', []), skills: 'x' as never };
+  it('treats a damaged doc as no job', async () => {
     docs['uk_soc_skills/uk-7777-esco-v1.2.1'] = { ...unit('7777', []), skills: 'x' as never };
-    await expect(getUkSocScoringContext('7777')).resolves.toMatchObject({ coreSkillCount: 0 });
+    await expect(getSocScoringContext('7777')).resolves.toMatchObject({ coreSkillCount: 0 });
   });
 
   it('throws on a Firestore failure and caches nothing', async () => {
     failWith = new Error('unavailable');
-    await expect(getUkSocScoringContext('2425')).rejects.toThrow('unavailable');
+    await expect(getSocScoringContext('2425')).rejects.toThrow('unavailable');
+    expect(skillsCacheSize()).toBe(0);
     failWith = null;
-    await expect(getUkSocScoringContext('2425')).resolves.toMatchObject({ coreSkillCount: 7 });
-    expect(query).toHaveBeenCalledTimes(2);
+    await expect(getSocScoringContext('2425')).resolves.toMatchObject({ coreSkillCount: 7 });
   });
 });

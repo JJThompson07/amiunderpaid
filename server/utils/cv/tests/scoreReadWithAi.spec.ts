@@ -195,6 +195,11 @@ describe('the scoring payload', () => {
     expect(prompt).toContain('UK and US spellings are both correct.');
     expect(prompt).toContain('Never flag names of tools, products, software');
   });
+
+  it('reads a UK or a US profile alike (openspec us-cv-skills)', () => {
+    expect(buildCvScoringPrompt()).toMatch(/^You read a career profile for/);
+    expect(buildCvScoringPrompt()).not.toContain('UK career profile');
+  });
 });
 
 describe('scoreReadWithAi', () => {
