@@ -7,11 +7,17 @@
 - When `livingCountry === 'usa'` and `usAccountsEnabled` is `false`, the endpoint MUST return `{ status: 'coming_soon', place }` without querying US or UK economics collections, and `/account/living` MUST render the clear coming-soon state with a back link to `/account`.
 - When `livingCountry === 'usa'` and `usAccountsEnabled` is `true`, the endpoint MUST compute US money-and-place figures in the user's home currency (`USD`, using confirmed `account.salary`) using `calculateUsTakeHome` for the living state (`filingStatus` and `retirement401kPct`), Census Bureau ACS state rent (`30%` guide) and typical home value ÷ salary (with **no lender multiple**), BLS Census-division CPI-U pay vs prices (`2017-12` onwards), and—when `account.country === 'usa'`—BLS typical pay for `account.socCode` in `account.location` (`national` fallback if state lacks a figure); when `account.country === 'uk'` (working in the UK in `£`), `typicalPay` MUST be `null` (never mixing UK ASHE `£` figures into US `USD` calculations). `/account/living` exposes `"Jobs for you"` for both US and UK work places when `usAccountsEnabled` is `true`.
 - When `livingCountry === 'uk'`, 9a MUST keep working using the user's confirmed home-currency `salary` (`£`), UK living region (`homeLocationGss` or UK `locationGss`), and UK tax rules (`taxRegionForGss`). If the user works in the US (`country === 'usa'`), `getConsumerMoneyAndPlace` MUST pass `typicalPay: null` (never passing a US state code or US SOC into UK ASHE Table 15 or UK `calculateTakeHome`), and `/account/living` exposes `"Jobs for you"` targeting `/jobs/<slug>/usa/<state-slug>` when `usAccountsEnabled` is `true` (omitted when `usAccountsEnabled` is `false`).
+- Every `ready` reading MUST also carry `abroadTakeHome`: `takeHomeSettingsFor(account, otherCountry)` worked out on the server from the whole profile (US settings on a UK reading, UK settings on a US one), so a salary page in the other country carries the user's pension or 401(k) percentage across exactly as the job cards do. The page MUST NOT call these settings the user's saved ones for that country (`carried: true` on the US living-costs settings).
 
 #### Scenario: Signed-in consumer receives computed money-and-place figures without live job-board calls
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a signed-in UK consumer with `salary: 58000`, `socCode: '2134'`, work region `London`, home region `South East`, `studentLoan: 'plan2'`, `pensionPct: 5`, `pensionMethod: 'salary_sacrifice'`, and two salary entries (`£55,000` in `2025-03`, `£58,000` in `2026-03`) calls `GET /api/account/money-and-place`
 - **THEN** the server returns `status: 'ready'` with monthly take-home (`calculateTakeHome`), South East rent share and pounds left after rent, South East house-price ratio and `4.5×` lender figure, compound CPIH real pay change, typical London pay comparisons (`includeLive: false`), and the rule-based summary line, with `Cache-Control: private, no-store`
+
+#### Scenario: A ready reading carries the other country's take-home settings
+
+- **WHEN** a signed-in consumer living in the South East with `pensionPct: 5` and no US settings calls `GET /api/account/money-and-place`
+- **THEN** the `ready` reading includes `abroadTakeHome: { filingStatus: 'single', retirement401kPct: 5 }`, and a US salary page's take-home uses a 5% 401(k)
 
 #### Scenario: Unauthenticated or switch-off requests are rejected
 

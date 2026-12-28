@@ -191,7 +191,7 @@ Under `"Your next move"`, `/account` MUST display only live 4a actions plus one 
 - **No salary yet (`missing_salary`):** prompts to add your salary (`/account/settings#profile`).
 - **`coming_soon` (only when living in the US and `usAccountsEnabled` is `false`):** renders the place subtitle and `"US take-home, rent and house prices are coming soon."`, omitting `"See the full picture"` and `"Jobs for you"`.
 
-When `profile.country === 'uk'`, `AccountDashboardMoneyCard` exposes `"Jobs for you"` (`/jobs/<slug>/uk/<work-region-slug>`); when `profile.country === 'usa'`, `"Jobs for you"` stays omitted until 10d.
+When `data.status === 'ready'` and (`profile.country === 'uk'` OR (`profile.country === 'usa'` and `usAccountsEnabled` is `true`)), `AccountDashboardMoneyCard` exposes `"Jobs for you"` (`/jobs/<slug>/<country>/<work-place-slug>`) when a job title or matched role is saved.
 
 #### Scenario: Dashboard card shows all four states and isolates errors
 
@@ -207,5 +207,5 @@ When `profile.country === 'uk'`, `AccountDashboardMoneyCard` exposes `"Jobs for 
 
 #### Scenario: US-living user sees US living-costs figures on MoneyCard when usAccountsEnabled is true
 
-- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and Maya (California, `$142,000`, `single`, `5%` 401(k)) opens `/account`
-- **THEN** `AccountDashboardMoneyCard` displays `"Where you live and work: California"`, `$7,731` monthly take-home, `28%` rent share (`Guide: 30%`), `5.6×` home value vs pay with **no lender multiple**, `+2.2%` pay vs prices, `"See the full picture"` linking to `/account/living`, and omits `"Jobs for you"`
+- **WHEN** `consumerAccountsEnabled` and `usAccountsEnabled` are `true` and Maya (California, `$142,000`, `single`, `5%` 401(k), `Software developer`) opens `/account`
+- **THEN** `AccountDashboardMoneyCard` displays `"Where you live and work: California"`, `$7,731` monthly take-home, `28%` rent share (`Guide: 30%`), `5.6×` home value vs pay with **no lender multiple**, `+2.2%` pay vs prices, `"See the full picture"` linking to `/account/living`, and `"Jobs for you"` linking to `/jobs/software-developer/usa/california`.

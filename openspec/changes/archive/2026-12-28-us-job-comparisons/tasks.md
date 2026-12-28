@@ -94,7 +94,7 @@
     - Cross-country comparisons (UK resident on `/jobs/.../usa` and `/salary/.../usa`, and US resident on `/jobs/.../uk`): advert counts as a move in home currency with ECB rate & date line, cross-country unplaced shows `–` band, and 503 missing-rate falls back to plain guest cards.
     - `"Jobs for you"` on Maya's `/account/living` and `/account` `MoneyCard` linking to `/jobs/software-developer/usa/california`, and US comparisons staying `'off'` when `usAccountsEnabled` is `false` via `switchUsAccountsOff`.
 
-- [ ] 5.2 Run full quality gate (`pnpm test:verify`), Antigravity PR review, and archive OpenSpec change
+- [x] 5.2 Run full quality gate (`pnpm test:verify`), Antigravity PR review, and archive OpenSpec change
   - Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with ≥80% per-file across all 4 metrics, `pnpm test:e2e`, `pnpm test:rules`) and resolve any failures.
   - Run `agy-pr-review -p -b main`, verify any findings against the code, fix real critical/improvement findings in dedicated commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
   - Archive and sync specs (`pnpm dlx @fission-ai/openspec archive us-job-comparisons --yes`) in the same PR (no post-merge rollout steps exist), run `pnpm test:verify`, and confirm clean git status.
