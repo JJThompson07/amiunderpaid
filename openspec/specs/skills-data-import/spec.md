@@ -268,9 +268,9 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 
 - **WHEN** `scripts/import-esco-skills.ts` runs for UK or `--usa`
 - **THEN** every `uk_soc_skills` and `usa_soc_skills` doc stores `paths` under `MAX_DOC_BYTES` (`900 KiB`, max `~200 KB` UK / `~90 KB` US) with zero US umbrella codes (`isUmbrella: true`) in any step, while umbrella sources with outgoing `links` receive leaf-only paths
-- **AND** `renderSummary` / `renderUsSummary` report median routes/end jobs, `Strong` / `Good` / `Possible` counts, largest doc size, and the free `5` for the UK and US sample jobs
+- **AND** `renderSummary` / `renderUsSummary` report the median and largest number of kept routes, `Strong` / `Good` / `Possible` counts, largest doc size, and the free `5` (with `moreRoutes` / `moreEndJobs`) for the UK and US sample jobs
 
 #### Scenario: Cached skills read helper returns stored paths without live link traversal
 
-- **WHEN** `getSocPaths(soc)` (or `getSocSkills(soc)`) reads a job group in `server/utils/skills.ts`
-- **THEN** it reads at most `1` doc from the shared `2000`-entry 6-hour cache (`0` warm, `null` for US when `usAccountsEnabled` is `false`), returning `{ soc, country, title, nationalPay, hasLinks, paths }` without reading linked groups or walking links live
+- **WHEN** `getSocSkills(soc)` reads a job group in `server/utils/skills.ts` (no separate paths helper: `getConsumerPaths` reuses it)
+- **THEN** it reads at most `1` doc from the shared `2000`-entry 6-hour cache (`0` warm, `null` for US when `usAccountsEnabled` is `false`), returning the `SocSkillsDoc` with its `links` and stored `paths`, without reading linked groups or walking links live
