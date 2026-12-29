@@ -85,6 +85,8 @@ export const CONSUMER_IP_LIMITS = {
   regionsRankingRead: 60,
   // Other roles for you (openspec other-roles): the same, for the job's linked groups
   otherRolesRead: 60,
+  // Define Your Path (openspec define-your-path): the same, for the stored routes
+  pathsRead: 60,
   // the profile form's conversion preview (openspec us-accounts-profile)
   exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
