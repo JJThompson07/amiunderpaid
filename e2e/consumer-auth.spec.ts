@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Request, Route } from '@playwright/test';
+import { blockAnalytics } from './support/analytics';
 
 // Consumer accounts (openspec consumer-auth, task 9.1): sign-up, sign-in with a login made on
 // BenchmarkMyRole, the route guards, settings, and the /auth pages' continue links. Firebase Auth's
@@ -56,7 +57,7 @@ const mockAll = async (
   const token = (): string => idToken(verified);
 
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   // the default layout's admin-role read
   await page.route(/firestore\.googleapis\.com/, (route) => route.abort());
   // anything in Firebase Auth not mocked below is refused, so nothing reaches the live project

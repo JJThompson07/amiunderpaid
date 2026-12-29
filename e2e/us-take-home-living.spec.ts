@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { calculateUsTakeHome } from '../shared/utils/usTakeHomePay';
 import { mockAll, PROFILE, salaryEntry, signInTo, US_STATE_FIGURES } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
 import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
+import { expectNoSideScroll } from './support/layout';
 
 // openspec us-take-home-living (us-living.html): Maya works and lives in California on $142,000
 // with 5% into a 401(k), filing single. Her dashboard, How far your pay goes, settings, the
@@ -46,17 +48,6 @@ const VIEWPORTS = [
   { name: 'desktop', size: { width: 1280, height: 900 } },
   { name: 'phone', size: { width: 390, height: 844 } }
 ];
-
-// nothing reaches Google: mockAll aborts the requests, and this records any that were tried
-const watchAnalytics = (page: Page): Request[] => {
-  const tried: Request[] = [];
-  page.on('request', (request) => {
-    if (/google-analytics\.com|googletagmanager\.com/.test(request.url())) {
-      tried.push(request);
-    }
-  });
-  return tried;
-};
 
 // A US state page's engine answer: path-only figures at the role's typical pay in California
 const usEngine = {
@@ -162,13 +153,6 @@ const openSignedOut = async (page: Page, origin: string, path: string): Promise<
   await openResultsPage(page, path);
 };
 
-const noSideScroll = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
-
 for (const viewport of VIEWPORTS) {
   test.describe(`US take-home and living costs on a ${viewport.name}`, () => {
     test.use({ viewport: viewport.size });
@@ -176,7 +160,7 @@ for (const viewport of VIEWPORTS) {
     test("Maya's dashboard and How far your pay goes are in dollars, with no lender line", async ({
       page
     }) => {
-      const analytics = watchAnalytics(page);
+      const analytics = await blockAnalytics(page);
       await mockAll(page, { profile: MAYA, salaryEntries: MAYA_HISTORY });
       await signInTo(page, '/account', US);
 
@@ -205,7 +189,7 @@ for (const viewport of VIEWPORTS) {
       );
       await expect(page.getByTestId('living-sources')).toBeVisible();
       await expect(page.getByTestId('living-best-estimate')).toContainText(BEST_ESTIMATE);
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
 
       // a 401(k) change, saved inline, takes effect at once
       await page.getByTestId('living-take-home-edit').click();
@@ -279,13 +263,13 @@ for (const viewport of VIEWPORTS) {
         // the State cell pins to the table's left edge instead of scrolling away with the rest
         expect((await cell.boundingBox())!.x).toBeCloseTo(left, 0);
       }
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
 
     test('a US state salary page shows Living costs, and her own figures once signed in', async ({
       page
     }) => {
-      const analytics = watchAnalytics(page);
+      const analytics = await blockAnalytics(page);
       const urls: string[] = [];
       page.on('request', (request) => urls.push(request.url()));
       await mockAll(page, { profile: MAYA });
@@ -323,7 +307,7 @@ for (const viewport of VIEWPORTS) {
       expect(page.url()).not.toContain('compare');
       // the salary never goes in a URL, the engine call's included
       expect(urls.join(' ')).not.toContain('142000');
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
       expect(analytics).toHaveLength(0);
     });
   });
@@ -444,7 +428,7 @@ test('the UK pages carry the best-estimate line too', async ({ page }) => {
 test('the data sources page credits the Census Bureau, BLS CPI and the US tax rates', async ({
   page
 }) => {
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.goto(`${US}/data-sources`);
   for (const anchor of ['census-acs', 'bls-cpi', 'us-tax-rates']) {
     await expect(page.locator(`#${anchor}`)).toBeVisible();
@@ -454,7 +438,7 @@ test('the data sources page credits the Census Bureau, BLS CPI and the US tax ra
 test('the data sources page credits O*NET and ESCO for the US job skills (openspec us-cv-skills)', async ({
   page
 }) => {
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.goto(`${US}/data-sources#onet-crosswalk`);
   await page.getByRole('button', { name: 'Decline' }).click();
   const card = page.locator('#onet-crosswalk');

@@ -11,6 +11,7 @@ import { computeMoneyAndPlace, computeUsMoneyAndPlace } from '../shared/utils/mo
 import { computeUsRegionsRanking } from '../shared/utils/regionsRanking';
 import { US_MONEY_FIGURES, US_STATE_FIGURES } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { blockAnalytics } from './support/analytics';
 
 // US accounts (openspec us-accounts-profile, task 8.2): a US-only account on amiunderpaid.com
 // (Jordan) and one that works in California but lives in the North West (Sam), from onboarding
@@ -277,7 +278,7 @@ const mockAll = async (
 ): Promise<Mocks> => {
   const mocks: Mocks = { calls: [] };
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.route(/firestore\.googleapis\.com/, (route) => route.abort());
   await page.route(/algolia\.net|algolianet\.com/, (route) => route.abort());
   await page.route(/identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com/, (route) =>

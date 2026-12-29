@@ -3,6 +3,7 @@ import { builtSite } from './support/built';
 import type { Page } from '@playwright/test';
 import { calculateTakeHome } from '../shared/utils/takeHomePay';
 import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
 
 // openspec amiunderpaid-seo-funnel: the Living costs section and the no-panel-on-results rule.
 // Every endpoint is mocked (CODE_STANDARDS §10), and results pages are reached by client-side
@@ -74,7 +75,7 @@ const mockRoutes = async (
     route.fulfill({ status: 200, json: { success: true } })
   );
   // CI runs e2e against a production build, so never let a test reach the real GA property
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
 };
 
 const openResults = async (
@@ -189,7 +190,7 @@ test.describe('Living costs', () => {
   test('the privacy policy names the remembered student loan and pension choices', async ({
     page
   }) => {
-    await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+    await blockAnalytics(page);
     await page.goto('/privacy-policy');
     await expect(page.locator('body')).toContainText(
       'your student loan plan and pension percentage and type on the living costs breakdown'
@@ -226,7 +227,7 @@ test.describe('Cross-brand links on result pages', () => {
   test('/data-sources shows the panel and an anchor for every Living costs source', async ({
     page
   }) => {
-    await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+    await blockAnalytics(page);
     await page.goto('/data-sources');
     await expect(page.getByTestId('bmr-cta-panel')).toBeVisible();
     for (const anchor of ['tax-rates', 'private-rents', 'house-prices', 'cpih']) {
@@ -240,7 +241,7 @@ test.describe('Cross-brand links on result pages', () => {
   test('/data-sources credits ESCO and says we modified it (e2e builds have the consumer switch on)', async ({
     page
   }) => {
-    await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+    await blockAnalytics(page);
     await page.goto('/data-sources#esco');
     const esco = page.locator('#esco');
     await expect(esco).toBeVisible();

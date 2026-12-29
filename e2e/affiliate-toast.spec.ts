@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
 
 const TOAST_DELAY_MS = 7000;
 
@@ -56,7 +57,7 @@ const mockRoutes = async (page: Page): Promise<void> => {
   });
 
   // CI runs e2e against a production build, so never let a test reach the real GA property
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
 };
 
 const answerCookieBanner = async (page: Page): Promise<void> => {

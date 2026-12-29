@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
 import { mockAll, MONEY_FIGURES, PROFILE, salaryEntry, signInTo } from './support/consumerCv';
+import { expectNoSideScroll } from './support/layout';
 
 // "How far your pay goes" (openspec money-and-place, task 6.2): the dashboard card, the
 // /account/living page, the region and take-home settings and the privacy policy. Every
@@ -12,13 +13,6 @@ import { mockAll, MONEY_FIGURES, PROFILE, salaryEntry, signInTo } from './suppor
 
 // the newest salary is from March 2026, inside the mocked CPIH series (Jan 2024 to Nov 2026)
 const NEWEST = salaryEntry('s1', PROFILE.salary, '2026-03-10T12:00:00.000Z');
-
-const noSideScroll = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
 
 const box = async (
   page: Page,
@@ -60,7 +54,7 @@ for (const viewport of [
       const pay = await box(page, 'pay-card');
       const money = await box(page, 'money-card');
       expect(pay.y + pay.height).toBeLessThanOrEqual(money.y);
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
 
     test('the page shows four cards, and an earlier salary compares pay with prices', async ({
@@ -115,7 +109,7 @@ for (const viewport of [
         ]).toContain(href);
       }
       await expect(page.getByRole('button', { name: /^(Bold|Light)$/ })).toHaveCount(0);
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
 
       // add the salary before this one: March 2025, £88,000
       const form = page.getByTestId('living-previous-form');
@@ -140,7 +134,7 @@ for (const viewport of [
       });
       // the saved salary is unchanged
       expect(mocks.salary.salary).toBe(PROFILE.salary);
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
   });
 }

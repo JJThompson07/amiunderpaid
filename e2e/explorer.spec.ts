@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { builtSite } from './support/built';
 import type { Page } from '@playwright/test';
 import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
 
 const ALL_ROLES = {
   mode: 'all',
@@ -68,7 +69,7 @@ const mockRoutes = async (page: Page): Promise<void> => {
     });
   });
   // CI runs e2e against a production build, so never let a test reach the real GA property
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
 };
 
 // client-side navigation from a hydrated page, so the mocked fetches are used (SSR fetches
