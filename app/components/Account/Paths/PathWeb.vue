@@ -16,8 +16,7 @@
     :role="isFull ? 'dialog' : undefined"
     :aria-modal="isFull ? 'true' : undefined"
     :aria-label="isFull ? $t('account.paths.web.full-label') : undefined"
-    data-testid="paths-web"
-    @keydown="onKeydown">
+    data-testid="paths-web">
     <div
       class="flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs text-slate-500"
       :class="isFull ? 'hidden md:flex' : 'flex'"
@@ -580,6 +579,9 @@ const enterFull = (): void => {
   history.pushState({ ...history.state, pathsWebFull: true }, '');
   pushedHistory = true;
   window.addEventListener('popstate', onPopState);
+  // on the window, not the layer: Done, Back and Start again disable themselves once used, and a
+  // disabled button drops focus on the page body, where the layer would no longer hear Escape or Tab
+  window.addEventListener('keydown', onKeydown);
   void focusFullButton();
   void refitAfterResize();
 };
@@ -588,6 +590,7 @@ const exitFull = (fromBack = false): void => {
   isFull.value = false;
   document.body.style.overflow = '';
   window.removeEventListener('popstate', onPopState);
+  window.removeEventListener('keydown', onKeydown);
   if (pushedHistory && !fromBack) {
     history.back();
   }
@@ -638,6 +641,7 @@ const onKeydown = (event: KeyboardEvent): void => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('popstate', onPopState);
+  window.removeEventListener('keydown', onKeydown);
   document.body.style.overflow = '';
 });
 

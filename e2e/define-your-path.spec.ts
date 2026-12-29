@@ -453,7 +453,11 @@ test.describe('the web on a desktop', () => {
     await expect(page.getByTestId('web-bar')).toHaveText(/or tap Done/);
     await page.getByTestId('web-done').click();
     await expect(page.getByTestId('web-done')).toBeDisabled();
-    await page.getByTestId('web-full').click();
+    // Done disabled itself and dropped focus, but Tab stays in the layer and Escape still leaves
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Done/);
   });
 
