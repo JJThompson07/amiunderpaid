@@ -710,6 +710,15 @@ describe('rateCareerPath', () => {
     expect(strong!.nationalGainPct).toBe(2);
   });
 
+  it('labels by the stored, rounded score', () => {
+    // a full fit and a 6.25% rise: 0.6 + 0.4 × 0.12497 is 0.649988, stored as 0.65
+    const nearStrong = rateCareerPath(30_000, [
+      { overlap: 0.35, nationalPay: 30_000 * (1 + 0.5 * 0.12497) }
+    ]);
+    expect(nearStrong!.score).toBe(0.65);
+    expect(nearStrong!.label).toBe('strong');
+  });
+
   it('counts a pay cut in full and labels by score', () => {
     const cut = rateCareerPath(40_000, [{ overlap: 0.35, nationalPay: 30_000 }]);
     expect(cut!.score).toBeCloseTo(0.6 - 0.4 * (0.25 / 0.35), 3);

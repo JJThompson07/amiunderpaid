@@ -717,9 +717,11 @@ export const rateCareerPath = (
   if (wayDip < -PATH_WAY_DIP_TOLERANCE) {
     payTerm = Math.min(payTerm, Math.max(-1, wayDip / PATH_NEGATIVE_PAY_FLOOR) * fit);
   }
-  const score = clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1);
+  // labelled from the stored (rounded) score, so a stored 0.65 always reads as strong
+  const score =
+    Math.round(clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1) * 1e4) / 1e4;
   return {
-    score: Math.round(score * 1e4) / 1e4,
+    score,
     label: score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible',
     weakestOverlap: weakest,
     nationalGainPct: gain === null ? null : Math.round(gain * 1e4) / 1e4
