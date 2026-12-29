@@ -11,7 +11,7 @@ Verified baseline measurements on `.emulator-seed/uk_soc_skills.ndjson` and `.em
 - **Link graph & reach:** `24` UK jobs and `59` US jobs have `links: []`. Under the rating & pay-dip filters below, **zero** jobs with `links.length > 0` collapse to `0` valid paths (`26` UK and `74` US jobs have `1`–`4` valid routes; median `95` UK / `103` US valid routes across median `18` UK / `20` US distinct end jobs).
 - **Oddities reproduced & resolved on real seed data:**
   1. **End-pay dips:** `29-1141` Registered Nurses (`$97,550`) → `29-1151` Nurse Anesthetists (`$236,590`) → `29-1071` Physician Assistants (`$135,880`). Dropping routes where `endPay < maxWayPay` removes this cleanly.
-  2. **Nursing-Assistant intermediate pay dips:** `29-1141` (`$97,550`) → `31-1131` Nursing Assistants (`$42,260`, `-57%`) → `29-9093` Surgical Assistants (`$66,800`) → `29-1151` (`$236,590`). Dropping routes where any intermediate step's `nationalPay < startPay * 0.8` eliminates `-57%` detours while keeping realistic small steps (`2134` Programmers `£59,863` → `2137` Network `£56,591`, `-5.5%`; `2237` Nurses `£44,601` → `2232` Community nurses `£42,504`, `-4.7%`).
+  2. **Nursing-Assistant intermediate pay dips:** `29-1141` (`$97,550`) → `31-1131` Nursing Assistants (`$42,260`, `-57%`) → `29-9093` Surgical Assistants (`$66,800`) → `29-1151` (`$236,590`). Capping the pay term of routes where any intermediate step's `nationalPay < startPay * 0.8` keeps `-57%` detours out of the free 5 without dropping them (Josh: never drop them; a user filter for the biggest pay cut they'd take comes in 6c), while leaving realistic small steps unaffected (`2134` Programmers `£59,863` → `2137` Network `£56,591`, `-5.5%`; `2237` Nurses `£44,601` → `2232` Community nurses `£42,504`, `-4.7%`).
   3. **Null-pay noise (`5243` TV, video and audio servicers) vs `3415` Musicians:** `2133` → `2124` → `5243` (`nationalPay: null`) reached `2134`'s top 5 when `null` end pay defaulted to `gain = 0%` (`pay = +0.286`). Setting `pay = -0.5` when `startPay` exists and `endPay === null` drops `5243` out of `2134`'s top 5 (`0.275` vs `0.430`) while letting `3415` Musicians (whose only link is null-pay `3413`) keep its single valid path.
   4. **Chefs leaning to weak-fit director routes:** With additive `0.6 * fit + 0.4 * pay`, `+162%` pay (`+0.40` flat) let `0.11`–`0.15` chains (`5434` Chefs → `1222` → `1221` → `1258` Directors in consultancy) take all 5 slots. Gating positive pay by `fitGate = clamp((weakest - 0.12) / 0.23, 0, 1)` puts `1222` Restaurant managers (`+1.9%`, `0.21`) #1 ahead of `5435` Cooks (`-21.6%`) and drops weak director chains.
   5. **Group display titles:** `titleGroups[0].titles[0]` can be niche (`"Pediatric Physician Assistant"` on `29-1071`, `"Auditing Clerk"` on `43-3031`, `"Care aide"` on `6135`, `"Head chef"` on `5434`). Selecting by non-generic shared words with `doc.title` fixes `5434` (`"Chef"`), `6135` (`"Home care worker"`), `1150` (`"Retail manager"`), `13-1161` (`"Market Research Analyst"`), and `13-1081` (`"Logistician"`) without downgrading to `"Manager"` or `"Nun"`.
@@ -36,7 +36,7 @@ All pure helpers stay in `shared/utils/skills.ts` using relative imports only (`
 
 - **Constants:**
   - `PATH_MAX_MOVES = 3`, `PATH_FREE_MAX = 5`, `PATH_MAX_PER_END_JOB = 2`
-  - `PATH_FIT_CAP = 0.35`, `PATH_PAY_GATE_FLOOR = 0.12`, `PATH_MIN_WAY_PAY_RATIO = 0.8`
+  - `PATH_FIT_CAP = 0.35`, `PATH_PAY_GATE_FLOOR = 0.12`, `PATH_WAY_DIP_TOLERANCE = 0.2`
   - `PATH_POSITIVE_PAY_CAP = 0.5`, `PATH_NEGATIVE_PAY_FLOOR = 0.35`, `PATH_UNKNOWN_END_PAY_PENALTY = -0.5`
   - `PATH_SKILLS_WEIGHT = 0.6`, `PATH_PAY_WEIGHT = 0.4`
   - `PATH_STRONG_SCORE = 0.65`, `PATH_GOOD_SCORE = 0.40`
@@ -46,13 +46,14 @@ All pure helpers stay in `shared/utils/skills.ts` using relative imports only (`
 - **Route rating (`rateCareerPath(startPay, steps)`):**
   1. Let `prevPays = steps.slice(0, -1).map((s) => s.nationalPay).filter((p): p is number => p !== null)`.
   2. Drop (`return null`) if `endPay !== null && prevPays.some((p) => p > endPay)` (end pays less than a step on the way).
-  3. Drop (`return null`) if `startPay !== null && startPay > 0 && prevPays.some((p) => p < startPay * PATH_MIN_WAY_PAY_RATIO)` (>20% intermediate pay dip).
+  3. `wayDip = startPay !== null && startPay > 0 && prevPays.length > 0 ? Math.min(...prevPays) / startPay - 1 : 0` (never a reason to drop the route).
   4. `weakest = Math.min(...steps.map((s) => s.overlap))`
   5. `gain = startPay !== null && startPay > 0 && endPay !== null && endPay > 0 ? (endPay - startPay) / startPay : null`
   6. `fit = Math.min(1, weakest / PATH_FIT_CAP)`
   7. `fitGate = clamp((weakest - PATH_PAY_GATE_FLOOR) / (PATH_FIT_CAP - PATH_PAY_GATE_FLOOR), 0, 1)`
   8. `pay = gain === null ? (startPay !== null && startPay > 0 ? PATH_UNKNOWN_END_PAY_PENALTY : 0) : gain >= 0 ? Math.min(1, gain / PATH_POSITIVE_PAY_CAP) : Math.max(-1, gain / PATH_NEGATIVE_PAY_FLOOR)`
-  9. `score = clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * (pay >= 0 ? pay * fitGate : pay * fit), 0, 1)`
+  9. `payTerm = pay >= 0 ? pay * fitGate : pay * fit`; if `wayDip < -PATH_WAY_DIP_TOLERANCE`, `payTerm = Math.min(payTerm, Math.max(-1, wayDip / PATH_NEGATIVE_PAY_FLOOR) * fit)`
+     9b. `score = clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1)`
   10. `label = score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible'`
 - **Tree builder (`buildCareerPaths(startSoc, nodesBySoc)`):**
   - DFS over `links` up to depth `PATH_MAX_MOVES` (`3`), avoiding any `soc` already in `visited` (starting with `startSoc`). Skip any step where `nodesBySoc.get(step.soc)?.isUmbrella === true` as an invariant guard (6a already excludes them from `links`).
@@ -134,5 +135,5 @@ All pure helpers stay in `shared/utils/skills.ts` using relative imports only (`
 ## Risks / Trade-offs
 
 - **Pre-import window after merge:** Until the post-merge production import runs (`pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute`), `uk_soc_skills` / `usa_soc_skills` docs lack `paths`. `getConsumerPaths` returns `no_links` when `paths` is absent, avoiding crashes, and the production import + `seed:pull` + archive follow in the post-merge rollout (`AGENTS.md` Phase 3.5).
-- **Intermediate `20%` dip drop on high-paid tech/nurse roles (`15-1252`, `29-1141`):** Dropping intermediate steps `< 0.8 * startPay` reduces `15-1252`'s kept routes from `821` to `13` (`8` locked) and `29-1141`'s from `976` to `13` (`8` locked). This is intentional because the dropped routes all detoured through `-22%` to `-57%` pay cuts; Phase **6c**/**6d** filters can expose broader exploration later if desired.
+- **Big dips on the way are ranked lower, not dropped (Josh, 29 Dec 2026):** dropping steps `< 0.8 * startPay` would have cut `15-1252` to `13` routes and `29-1141` to `13` (from `312` and `250`), and left `122` US jobs under `10`. Capping the pay term instead gives the same free 5 for every sample job; across all jobs `132` of `1,440` free 5s differ, mostly director-level jobs that had under `5` routes and now show more pay-cut moves rated `Possible`. The user's own limit on the pay cut they'd take on the way is a Phase **6c** filter.
 - **Cold-cache `typicalPaysFor` fan-out:** A cold-instance request calls `typicalPayFor` / `typicalPayForUs` in parallel for up to `15` distinct step SOCs (median `6`–`7`), sharing `baselines.ts`'s 6-hour `2000`-entry cache with zero composite-index queries (`0` reads warm).

@@ -148,7 +148,7 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 
 ### Requirement: "Other roles for you" dashboard card (`AccountDashboardOtherRolesCard`)
 
-When `complete && profile?.socCode` (and `profile.country === 'uk' || usAccountsOn`), `/account` MUST render `AccountDashboardOtherRolesCard` directly below `AccountDashboardNextMove` (`what-next-jobs` untouched) and above `"Your progress"`. It loads `useOtherRoles()`, renders `5` role panels (`title`, `groupTitle`, `typicalPay`, `payDifference`, conditional skill count, `buildConsumerJobsRoute` link) plus `"See where these roles lead"` linking to `/account/paths` when `status === 'ready'`, `no_links`, or retry, using i18n (`[JOSH_WORDING: ...]`, `{'@'}`).
+When `complete && profile?.socCode` (and `profile.country === 'uk' || usAccountsOn`), `/account` MUST render `AccountDashboardOtherRolesCard` directly below `AccountDashboardNextMove` (`what-next-jobs` untouched) and above `"Your progress"`. It loads `useOtherRoles()`, renders `5` role panels (`title`, `groupTitle`, `typicalPay`, `payDifference`, conditional skill count, `buildConsumerJobsRoute` link), `no_links`, or retry, with `"See where these roles lead"` linking to `/account/paths` only when `status === 'ready'`, using i18n (`[JOSH_WORDING: ...]`, `{'@'}`).
 
 #### Scenario: UK and US consumers see 5 role panels with Jobs links and conditional skill counts
 

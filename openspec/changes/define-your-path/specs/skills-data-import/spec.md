@@ -4,12 +4,12 @@
 
 ### Requirement: Pure deterministic career-path rating, display titles, and pay shading (`shared/utils/skills.ts`)
 
-`shared/utils/skills.ts` SHALL export `buildCareerPaths`, `rateCareerPath`, `pickGroupDisplayTitle`, `maxFreePathPay`, and `payShadeLevel`. Routes MUST be cycle-free (`1`–`3` moves), drop end-pay dips (`endPay < maxWayPay`) and large intermediate dips (`< 0.8 * startPay`), penalise unknown end pay (`-0.5`), score `0.6` skills + `0.4` fit-gated pay (`PATH_STRONG_SCORE = 0.65`, `PATH_GOOD_SCORE = 0.40`), break ties by fewest moves, and cap the free `5` at `2` per end job.
+`shared/utils/skills.ts` SHALL export `buildCareerPaths`, `rateCareerPath`, `pickGroupDisplayTitle`, `maxFreePathPay`, and `payShadeLevel`. Routes MUST be cycle-free (`1`–`3` moves), drop end-pay dips (`endPay < maxWayPay`), keep routes with large intermediate dips (`< 0.8 * startPay`) but cap their pay term so they rank lower, penalise unknown end pay (`-0.5`), score `0.6` skills + `0.4` fit-gated pay (`PATH_STRONG_SCORE = 0.65`, `PATH_GOOD_SCORE = 0.40`), break ties by fewest moves, and cap the free `5` at `2` per end job.
 
-#### Scenario: Route rating favours stronger weakest-move skills over weak-fit high-pay chains and drops pay dips
+#### Scenario: Route rating favours stronger weakest-move skills over weak-fit high-pay chains and handles pay dips
 
 - **WHEN** `buildCareerPaths` scores routes for UK `5434` Chefs, US `29-1141` Registered Nurses, and UK `2134` Programmers
-- **THEN** `29-1141` drops `29-1151 -> 29-1071` (end dip) and routes through `31-1131` Nursing Assistants (`-57%` intermediate dip)
+- **THEN** `29-1141` drops `29-1151 -> 29-1071` (end dip) and keeps routes through `31-1131` Nursing Assistants (`-57%` intermediate dip) out of its free 5 while still counting them in `moreRoutes`
 - **AND** `5434` ranks `1222` Restaurant managers ahead of weak `0.15`-overlap consultancy director chains, while `2134` excludes null-pay `5243` TV/video servicers from its free `5` (`3415` Musicians keeps its single null-pay route)
 
 #### Scenario: Free 5 enforces at most 2 routes per end job and fewest-moves tie-breaking
