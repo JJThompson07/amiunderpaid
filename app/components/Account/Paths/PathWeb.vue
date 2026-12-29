@@ -407,7 +407,8 @@ const jobLabel = (node: WebJobNode): string => {
 
 // boxes in reading order (column by column, top to bottom), so Tab follows what's drawn
 const flowNodes = computed(() => {
-  const { you, jobs, labels } = layout.value;
+  const { you, jobs } = layout.value;
+  const labels = [...layout.value.labels, ...ghosts.value.labels];
   const ordered = [...jobs].sort((a, b) => a.move - b.move || a.y - b.y || a.x - b.x);
   const common = { draggable: false, selectable: false, connectable: false, focusable: false };
   return [
@@ -429,8 +430,10 @@ const flowNodes = computed(() => {
         height: you.height,
         center: centreOf(you),
         ring: props.choosing && props.chosen.length === 0 ? 'ring-4 ring-primary-600' : '',
-        label:
-          props.userPay === null
+        // what a tap does: clears a highlight, or while choosing starts the path again
+        label: props.choosing
+          ? t('account.paths.web.you-label-choosing', { job: props.userJobTitle })
+          : props.userPay === null
             ? t('account.paths.web.you-label-no-pay', { job: props.userJobTitle })
             : t('account.paths.web.you-label', {
                 job: props.userJobTitle,
@@ -644,11 +647,19 @@ const selectionText = computed(() => {
     : '';
 });
 
+// screen readers hear what a tap did: the routes through a job, or that the highlight went
+const cleared = ref(false);
+watch(
+  () => props.selectedId,
+  (id, previous) => {
+    cleared.value = !id && Boolean(previous);
+  }
+);
 const announcement = computed(() => {
   if (props.choosing) {
     return props.chooseHint;
   }
-  return selectionText.value;
+  return selectionText.value || (cleared.value ? t('account.paths.web.cleared') : '');
 });
 
 type Control = {

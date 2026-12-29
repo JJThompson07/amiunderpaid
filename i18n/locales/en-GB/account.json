@@ -1994,7 +1994,6 @@
     "web": {
       "label": "[JOSH_WORDING: Your paths as a web]",
       "hint": "[JOSH_WORDING: Drag to move · pinch or Ctrl+scroll to zoom]",
-      "loading": "[JOSH_WORDING: Drawing your paths…]",
       "controls": "[JOSH_WORDING: Move and zoom the web]",
       "zoom-in": "[JOSH_WORDING: Zoom in]",
       "zoom-out": "[JOSH_WORDING: Zoom out]",
@@ -2014,6 +2013,7 @@
       },
       "you-label": "[JOSH_WORDING: You now: {job}, {pay}. Clears the highlight]",
       "you-label-no-pay": "[JOSH_WORDING: You now: {job}. Clears the highlight]",
+      "you-label-choosing": "[JOSH_WORDING: You now: {job}. Starts your path again]",
       "node-label": "[JOSH_WORDING: Move {n}: {title}, {group}. {pay}]",
       "node-no-pay": "[JOSH_WORDING: no typical pay figure]",
       "selected": "[JOSH_WORDING: {count} route through {job}] | [JOSH_WORDING: {count} routes through {job}]",

@@ -310,20 +310,30 @@ export const buildPathWebLayout = (
           height: g.you.h
         };
 
-  const labels =
-    direction === 'across'
-      ? [0, 1, 2, 3].map((move) => ({ move, x: move === 0 ? 0 : place('across', move, 0).x, y: 0 }))
-      : [];
-
+  const moves = Math.max(...paths.map((path) => path.steps.length), 0);
   return {
     direction,
     you,
     jobs: [...jobs.values()],
     edges: [...edges.values()],
-    labels,
-    columnSizes: columnSizes.slice(0, Math.max(...paths.map((path) => path.steps.length), 0))
+    // a heading only for the moves that have boxes (the ghosts add theirs)
+    labels: columnLabels(direction, 0, moves),
+    columnSizes: columnSizes.slice(0, moves)
   };
 };
+
+/** Column headings across, from move `from` to `to` ("You now" is move 0); none down. */
+const columnLabels = (
+  direction: WebDirection,
+  from: number,
+  to: number
+): PathWebLayout['labels'] =>
+  direction === 'across'
+    ? Array.from({ length: Math.max(to - from + 1, 0) }, (_, index) => {
+        const move = from + index;
+        return { move, x: move === 0 ? 0 : place('across', move, 0).x, y: 0 };
+      })
+    : [];
 
 /** Where the locked ghosts go in each move: one in moves 1 and 2, two in move 3. */
 const GHOSTS_PER_MOVE = [1, 1, 2] as const;
@@ -335,9 +345,9 @@ const GHOSTS_PER_MOVE = [1, 1, 2] as const;
 export const buildLockedWebPlaceholders = (
   layout: PathWebLayout,
   moreRoutes: number
-): { nodes: WebGhostNode[]; edges: WebEdge[] } => {
+): { nodes: WebGhostNode[]; edges: WebEdge[]; labels: PathWebLayout['labels'] } => {
   if (moreRoutes <= 0) {
-    return { nodes: [], edges: [] };
+    return { nodes: [], edges: [], labels: [] };
   }
   const g = WEB_GEOMETRY[layout.direction];
   const nodes: WebGhostNode[] = [];
@@ -366,7 +376,13 @@ export const buildLockedWebPlaceholders = (
     }
     previous = `ghost-${move}-0`;
   });
-  return { nodes, edges };
+  // headings for the moves only the ghosts reach
+  const labels = columnLabels(
+    layout.direction,
+    layout.columnSizes.length + 1,
+    GHOSTS_PER_MOVE.length
+  );
+  return { nodes, edges, labels };
 };
 
 const parseNodeId = (nodeId: string): { move: number; soc: string } | null => {

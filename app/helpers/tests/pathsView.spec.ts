@@ -168,6 +168,12 @@ describe('pathsView web', () => {
     // "You now" sits level with the middle of move 1's two boxes
     expect(across.you.y + across.you.height / 2).toBe(g.label + (2 * g.job.h + g.gap) / 2);
     expect(across.labels.map((label) => label.move)).toEqual([0, 1, 2, 3]);
+    // no heading for a move no path reaches
+    const short = buildPathWebLayout([paths[0]!, paths[3]!], 45_000, 'across');
+    expect(short.labels.map((label) => label.move)).toEqual([0, 1, 2]);
+    expect(buildLockedWebPlaceholders(short, 0).labels).toEqual([]);
+    expect(buildLockedWebPlaceholders(short, 10).labels.map((label) => label.move)).toEqual([3]);
+    expect(buildLockedWebPlaceholders(across, 10).labels).toEqual([]);
 
     const down = buildPathWebLayout(paths, 45_000, 'down');
     const gd = WEB_GEOMETRY.down;
@@ -190,7 +196,7 @@ describe('pathsView web', () => {
 
   it('adds blurred ghosts after the real boxes only when routes are locked', () => {
     const layout = buildPathWebLayout(paths, 45_000, 'across');
-    expect(buildLockedWebPlaceholders(layout, 0)).toEqual({ nodes: [], edges: [] });
+    expect(buildLockedWebPlaceholders(layout, 0)).toEqual({ nodes: [], edges: [], labels: [] });
     const ghosts = buildLockedWebPlaceholders(layout, 780);
     expect(ghosts.nodes.map((node) => node.id)).toEqual([
       'ghost-1-0',

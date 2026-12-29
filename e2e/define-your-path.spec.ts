@@ -334,8 +334,10 @@ test.describe('the web on a desktop', () => {
       'aria-expanded',
       'true'
     );
+    await expect(page.getByTestId('web-status')).toHaveText(/1 route through Business analyst/);
     await page.getByTestId('web-you').click();
     await expect(page.getByTestId('paths-selected')).toHaveCount(0);
+    await expect(page.getByTestId('web-status')).toHaveText(/Highlight cleared/);
     await expect(node(page, '1:2133')).not.toHaveClass(/opacity-30/);
     // empty space clears it too
     await node(page, '1:2421').click();
@@ -353,6 +355,10 @@ test.describe('the web on a desktop', () => {
     await page.getByTestId('paths-selected-choose').click();
     const chosen = page.getByTestId('paths-chosen');
     await expect(chosen).toHaveText(/Your chosen path/);
+    await expect(page.getByTestId('web-you')).toHaveAttribute(
+      'aria-label',
+      /Starts your path again/
+    );
     await expect(node(page, '1:2421')).toHaveClass(/ring-primary-600/);
     await expect(node(page, '2:1131')).toHaveClass(/ring-primary-600/);
     await expect(node(page, '3:1111')).toHaveClass(/ring-warning-400/);
