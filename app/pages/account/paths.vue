@@ -32,7 +32,7 @@
         {{ $t('account.paths.retry') }}
       </button>
     </div>
-    <AmILoader v-else-if="!data" />
+    <AmILoader v-else-if="!data || retrying" />
     <div
       v-else-if="data.status === 'missing_job_group' || data.status === 'coming_soon'"
       class="p-6 bg-white shadow-sm rounded-3xl"
@@ -110,13 +110,18 @@ useSeoMeta({ title: () => t('account.paths.meta.title'), robots: 'noindex, nofol
 
 const { careerPaths: data, loadCareerPaths } = useCareerPaths();
 const failed = ref(false);
+// a retry after a failed read shows the loader, not the paths from an earlier visit
+const retrying = ref(false);
 
 const load = async (): Promise<void> => {
+  retrying.value = failed.value;
   failed.value = false;
   try {
     await loadCareerPaths(true);
   } catch {
     failed.value = true;
+  } finally {
+    retrying.value = false;
   }
 };
 
