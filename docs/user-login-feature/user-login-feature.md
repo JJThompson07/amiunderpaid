@@ -941,6 +941,7 @@ The tree and its ratings, with the free top 5. These replace the 6b line in the 
   - **Drop a route that pays less at the end than at a step on the way.** Someone would stop earlier, so the route adds nothing. An example from the data is nurse → nurse anaesthetist ($237k) → physician assistant ($136k).
   - **Choose each group's display title with care.** Use the title most like the group's own name, not simply the first title stored. The first stored title can be niche, e.g. "Pediatric Physician Assistant" standing for all physician assistants. Their own job's step shows their saved job title.
   - **Show the locked count as routes and end jobs**, e.g. "780 more paths, to 34 different jobs". With routes as paths the count runs into the hundreds, which 6c's filters will need to narrow.
+- **Steps are shaded by pay (Josh, 29 Dec 2026).** Each step gets a darker primary the more it pays than they earn now, and stays plain at the same pay or less. Shading goes by pay, not seniority, because US jobs have no skill level. Every step still shows its pay figure, so colour is never the only signal. A small key sits above the list. 6c can shade the web's nodes the same way.
 - **Mock-up:** [6b Define Your Path](https://claude.ai/artifact/Rsd7KMFPZuRWWPWXPnyyzo) (four screens: a UK user's paths, a US user's, a job with no paths yet, and where it's reached from the dashboard).
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
