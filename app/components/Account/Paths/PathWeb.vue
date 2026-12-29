@@ -206,7 +206,7 @@
           <ControlButton
             v-for="control in controls"
             :key="control.id"
-            class="!w-11 !h-11 !p-0 !box-border !bg-white hover:!bg-slate-50 !border-b !border-slate-200 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
+            class="!flex !items-center !justify-center !cursor-pointer !w-11 !h-11 !p-0 !box-border !bg-white hover:!bg-slate-50 !border-b !border-slate-200 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
             :class="control.class"
             :aria-label="control.label"
             :aria-pressed="control.pressed"

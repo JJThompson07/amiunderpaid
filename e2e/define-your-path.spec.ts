@@ -275,6 +275,13 @@ test.describe('the web on a desktop', () => {
       /Senior Finance Analyst, £95,000/
     );
     await expect(page.getByTestId('web-key')).toHaveText(/close move.*bigger change/);
+    // each control's icon sits in the middle of its button
+    for (const id of ['web-zoom-in', 'web-zoom-out', 'web-fit', 'web-full']) {
+      const button = (await page.getByTestId(id).boundingBox())!;
+      const icon = (await page.getByTestId(id).locator('svg').boundingBox())!;
+      expect(Math.abs(icon.x + icon.width / 2 - (button.x + button.width / 2))).toBeLessThan(2);
+      expect(Math.abs(icon.y + icon.height / 2 - (button.y + button.height / 2))).toBeLessThan(2);
+    }
     // dashed for a bigger change, solid for a close move
     const dashes = await page
       .locator('.vue-flow__edge-path')
