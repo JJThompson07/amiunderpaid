@@ -201,6 +201,7 @@
           :show-interactive="false"
           position="top-right"
           class="!m-3 flex flex-col overflow-hidden bg-white border shadow-sm rounded-xl border-slate-200"
+          role="group"
           :aria-label="$t('account.paths.web.controls')">
           <ControlButton
             v-for="control in controls"
@@ -493,11 +494,14 @@ const edgeStyle = (edge: WebEdge): Record<string, string | number> => {
     };
   }
   const on = lit.value.edgeIds.has(edge.id);
+  // while choosing, the lines to the amber next jobs stay clear, so a close move reads as one
+  const next =
+    edge.source === (props.chosen.at(-1) ?? YOU_NOW_ID) && allowed.value.has(edge.target);
   return {
     stroke: on ? 'var(--color-primary-600)' : 'var(--color-slate-400)',
     strokeWidth: on ? 3 : 2,
     strokeDasharray: edge.kind === 'dashed' ? '6 4' : 'none',
-    opacity: highlighting.value && !on ? 0.25 : 1
+    opacity: highlighting.value && !on && !next ? 0.25 : 1
   };
 };
 

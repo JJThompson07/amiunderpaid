@@ -362,6 +362,13 @@ test.describe('the web on a desktop', () => {
     await expect(node(page, '1:2421')).toHaveClass(/ring-primary-600/);
     await expect(node(page, '2:1131')).toHaveClass(/ring-primary-600/);
     await expect(node(page, '3:1111')).toHaveClass(/ring-warning-400/);
+    // the line to an amber next job stays clear; a line off the path is dimmed
+    const edgeOpacity = (id: string): Promise<string> =>
+      page
+        .locator(`.vue-flow__edge[data-id="${id}"] .vue-flow__edge-path`)
+        .evaluate((path) => getComputedStyle(path).opacity);
+    expect(await edgeOpacity('2:1131->3:1111')).toBe('1');
+    expect(await edgeOpacity('you-now->1:2133')).toBe('0.25');
     await expect(page.getByTestId('paths-chosen-done')).toBeEnabled();
     await expect(page.getByTestId('paths-chosen-hint')).toHaveText(/or tap Done/);
     await node(page, '3:1111').click();
