@@ -1,0 +1,227 @@
+<template>
+  <!-- Define Your Path's ranked list (openspec define-your-path, Phase 6b), also 6c's "show as list"
+       view: one compact row per path that opens in place to its steps, one open at a time, the
+       first open. Each step is shaded by its pay, from their own (plain) up to the best-paid step
+       here (darkest), and always shows its figure, so colour is never the only signal. -->
+  <div>
+    <p
+      class="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-500"
+      data-testid="paths-key">
+      <span>{{ $t('account.paths.key.label') }}</span>
+      <span class="w-5 h-3 bg-white border rounded border-slate-200" aria-hidden="true" />
+      <span>{{ $t('account.paths.key.same') }}</span>
+      <span
+        v-for="level in [1, 2, 3, 4]"
+        :key="level"
+        class="w-5 h-3 border rounded"
+        :class="PATH_SHADES[level]!.box"
+        aria-hidden="true" />
+      <span>{{ $t('account.paths.key.most') }}</span>
+    </p>
+    <ol
+      class="grid grid-cols-[minmax(0,1fr)] gap-4"
+      :aria-label="$t('account.paths.list-label')"
+      data-testid="paths-list">
+      <li
+        v-for="(path, index) in paths"
+        :key="path.steps.map((step) => step.soc).join('>')"
+        class="min-w-0 bg-white shadow-sm rounded-3xl"
+        data-testid="path-row">
+        <button
+          type="button"
+          :aria-expanded="openIndex === index"
+          :aria-controls="`${idPrefix}-${index}`"
+          class="flex items-center w-full gap-3 p-4 text-left rounded-3xl md:px-5"
+          data-testid="path-toggle"
+          @click="toggle(index)">
+          <span class="flex-1 min-w-0">
+            <span class="flex flex-wrap items-center gap-2">
+              <span
+                class="px-2.5 py-0.5 text-xs font-black rounded-full"
+                :class="RATING_CLASSES[path.label]"
+                data-testid="path-rating">
+                {{ $t(`account.paths.rating.${path.label}`) }}
+              </span>
+              <span class="text-xs text-slate-500">
+                {{ $t('account.paths.moves', { count: path.steps.length }, path.steps.length) }}
+              </span>
+            </span>
+            <span class="block mt-1.5 text-sm leading-snug text-slate-500" data-testid="path-route">
+              <template v-for="(part, p) in routeSummary(path.steps)" :key="p">
+                <span
+                  v-if="part.kind === 'more'"
+                  class="px-1.5 py-0.5 text-xs font-bold rounded-md bg-slate-100 text-slate-500"
+                  data-testid="path-more">
+                  {{ $t('account.paths.row.more', { count: part.count }) }}
+                </span>
+                <span v-else :class="part.end ? 'text-base font-black text-slate-900' : ''">
+                  {{ part.title }}
+                </span>
+                <span
+                  v-if="part.kind === 'more' || !part.end"
+                  class="text-slate-300"
+                  aria-hidden="true">
+                  →
+                </span>
+              </template>
+            </span>
+            <span class="flex gap-1 mt-2" aria-hidden="true">
+              <span
+                v-for="(step, s) in path.steps"
+                :key="s"
+                class="w-6 h-1.5 rounded-full"
+                :class="PATH_SHADES[shadeOf(step)]!.mark"
+                data-testid="path-mark" />
+            </span>
+          </span>
+          <span class="text-right shrink-0">
+            <span v-if="path.endPay !== null" class="block font-black text-slate-900">
+              {{ money(path.endPay) }}
+            </span>
+            <span class="block text-xs" :class="gainClass(path)" data-testid="path-gain">
+              {{ formatGain(path.endPay, userPay, currency, t) }}
+            </span>
+          </span>
+          <ChevronDownIcon
+            class="w-5 h-5 transition-transform duration-300 shrink-0 text-slate-400 motion-reduce:transition-none"
+            :class="{ 'rotate-180': openIndex === index }"
+            aria-hidden="true" />
+        </button>
+        <!-- CSS grid open/close (CODE_STANDARDS §5): animates to the content's own height -->
+        <div
+          :id="`${idPrefix}-${index}`"
+          class="grid transition-all duration-300 ease-in-out motion-reduce:transition-none"
+          :class="openIndex === index ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+          :inert="openIndex !== index"
+          data-testid="path-panel">
+          <div class="overflow-hidden">
+            <div class="px-4 pb-4 md:px-5">
+              <p
+                class="pt-3 mb-3 text-xs border-t border-slate-100 text-slate-500"
+                data-testid="path-reason">
+                {{ pathReasonText(path, t) }}
+              </p>
+              <ol class="grid gap-2 md:flex md:items-stretch md:gap-1.5">
+                <li
+                  class="flex items-center justify-between gap-3 px-4 py-2 border border-dashed rounded-2xl border-slate-300 md:flex-none md:w-36 md:flex-col md:items-start md:justify-between md:px-3 md:py-2.5"
+                  data-testid="path-you-now">
+                  <p class="text-sm">
+                    <span class="font-bold text-slate-900">{{ userJobTitle }}</span>
+                    <span class="text-slate-500"> · {{ $t('account.paths.you-now') }}</span>
+                  </p>
+                  <p v-if="userPay !== null" class="text-sm font-bold text-slate-500">
+                    {{ money(userPay) }}
+                  </p>
+                </li>
+                <template v-for="(step, s) in path.steps" :key="step.soc">
+                  <li
+                    class="flex justify-center -my-1 text-primary-400 md:my-0 md:items-center"
+                    aria-hidden="true">
+                    <ArrowDownIcon class="w-4 h-4 md:hidden" />
+                    <ArrowRightIcon class="hidden w-4 h-4 md:block" />
+                  </li>
+                  <li
+                    class="flex items-start justify-between gap-3 px-4 py-2.5 border rounded-2xl md:flex-1 md:flex-col md:justify-between md:gap-2 md:px-3"
+                    :class="PATH_SHADES[shadeOf(step)]!.box"
+                    data-testid="path-step">
+                    <div class="min-w-0">
+                      <p class="text-[11px] font-bold" :class="PATH_SHADES[shadeOf(step)]!.muted">
+                        {{ $t('account.paths.move-of', { n: s + 1, count: path.steps.length }) }}
+                      </p>
+                      <p class="font-bold leading-snug" data-testid="path-step-title">
+                        {{ step.title }}
+                      </p>
+                      <p class="text-xs" :class="PATH_SHADES[shadeOf(step)]!.muted">
+                        {{ step.groupTitle }}
+                      </p>
+                    </div>
+                    <div class="text-right shrink-0 md:text-left" data-testid="path-step-pay">
+                      <template v-if="step.typicalPay !== null">
+                        <p class="font-black">
+                          {{ money(step.typicalPay) }}
+                          <span
+                            class="text-[11px] font-bold"
+                            :class="PATH_SHADES[shadeOf(step)]!.muted">
+                            {{ typicalLabel(step) }}
+                          </span>
+                        </p>
+                        <p class="text-xs" :class="PATH_SHADES[shadeOf(step)]!.muted">
+                          {{ formatPayChange(step.payChange, currency, t) }}
+                        </p>
+                      </template>
+                      <p v-else class="text-xs" :class="PATH_SHADES[shadeOf(step)]!.muted">
+                        {{ $t('account.paths.step.no-pay') }}
+                      </p>
+                    </div>
+                  </li>
+                </template>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {
+  ArrowDown as ArrowDownIcon,
+  ArrowRight as ArrowRightIcon,
+  ChevronDown as ChevronDownIcon
+} from 'lucide-vue-next';
+import type { PropType } from 'vue';
+import { formatMoney } from '~/helpers/moneyAndPlaceView';
+import {
+  formatGain,
+  formatPayChange,
+  PATH_SHADES,
+  pathReasonText,
+  RATING_CLASSES,
+  routeSummary,
+  SAME_PAY
+} from '~/helpers/pathsView';
+import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
+import {
+  type CareerPathStepView,
+  type CareerPathView,
+  maxFreePathPay,
+  payShadeLevel
+} from '~~/shared/utils/skills';
+
+const props = defineProps({
+  paths: { type: Array as PropType<CareerPathView[]>, required: true },
+  /** Their saved job title, for the "you now" box. */
+  userJobTitle: { type: String, required: true },
+  /** Their pay in the work currency; null without a salary. */
+  userPay: { type: Number as PropType<number | null>, default: null },
+  currency: { type: String as PropType<'GBP' | 'USD'>, required: true },
+  country: { type: String as PropType<ConsumerCountry>, required: true }
+});
+
+const { t } = useI18n();
+const idPrefix = useId();
+
+// the first path starts open; opening one closes the other, and tapping the open one closes it
+const openIndex = ref<number | null>(0);
+const toggle = (index: number): void => {
+  openIndex.value = openIndex.value === index ? null : index;
+};
+
+const maxPay = computed(() => maxFreePathPay(props.paths, props.userPay));
+const shadeOf = (step: CareerPathStepView): number =>
+  payShadeLevel(step.typicalPay, props.userPay, maxPay.value);
+
+const money = (value: number): string => formatMoney(value, 100, props.currency);
+
+const typicalLabel = (step: CareerPathStepView): string =>
+  step.typicalPayNational
+    ? t('account.paths.step.typical-national', { country: props.country === 'usa' ? 'US' : 'UK' })
+    : t('account.paths.step.typical');
+
+// more pay in green; the same or less in grey, so a sideways move doesn't read as a warning
+const gainClass = (path: CareerPathView): string =>
+  path.endPay !== null && props.userPay !== null && path.endPay - props.userPay >= SAME_PAY
+    ? 'font-bold text-positive-700'
+    : 'text-slate-500';
+</script>

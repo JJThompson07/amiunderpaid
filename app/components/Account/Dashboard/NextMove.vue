@@ -1,11 +1,14 @@
 <template>
   <!-- "Your next move" (openspec dashboard): only what works today, plus one coming-soon card.
-       Tool cards (Define Your Path, Climb the Ladder, Make Your Case) join as each ships. -->
+       Tool cards join as each ships: Define Your Path (openspec define-your-path) now, Climb the
+       Ladder and Make Your Case later. -->
   <section data-testid="what-next">
     <h2 class="mb-3 text-sm font-bold tracking-wider uppercase text-slate-500">
       {{ $t('account.consumer.home.next-move.title') }}
     </h2>
-    <div class="grid gap-4 min-[900px]:grid-cols-3">
+    <div
+      class="grid gap-4"
+      :class="showPaths ? 'min-[900px]:grid-cols-2 lg:grid-cols-4' : 'min-[900px]:grid-cols-3'">
       <NuxtLink
         v-if="cvAction"
         :to="cvAction.to"
@@ -30,6 +33,31 @@
         </span>
         <span class="block mt-1 text-sm text-slate-600">
           {{ $t('account.consumer.home.next-move.check-pay.body') }}
+        </span>
+      </NuxtLink>
+      <NuxtLink
+        v-if="showPaths"
+        to="/account/paths"
+        class="block p-5 border shadow-sm rounded-2xl border-secondary-200 bg-secondary-50 hover:bg-secondary-100"
+        data-testid="what-next-paths">
+        <span class="flex items-center justify-between gap-2">
+          <span class="grid text-white w-9 h-9 rounded-xl place-items-center bg-secondary-600">
+            <RouteIcon class="w-5 h-5" />
+          </span>
+          <span
+            class="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase rounded-full bg-positive-100 text-positive-700">
+            {{ $t('account.consumer.home.next-move.paths.free') }}
+          </span>
+        </span>
+        <span class="block mt-3 font-black text-slate-900">
+          {{ $t('account.consumer.home.next-move.paths.title') }}
+        </span>
+        <span class="block mt-1 text-sm text-slate-600">
+          {{ $t('account.consumer.home.next-move.paths.body') }}
+        </span>
+        <span class="inline-flex items-center gap-1 mt-3 text-sm font-bold text-secondary-700">
+          {{ $t('account.consumer.home.next-move.paths.link') }}
+          <ChevronRightIcon class="w-4 h-4" aria-hidden="true" />
         </span>
       </NuxtLink>
       <!-- nothing behind it yet: no checkbox, nothing stored (4a decisions) -->
@@ -58,7 +86,9 @@
 import {
   Banknote as BanknoteIcon,
   Briefcase as BriefcaseIcon,
+  ChevronRight as ChevronRightIcon,
   Pencil as PencilIcon,
+  Route as RouteIcon,
   Trophy as TrophyIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
@@ -72,7 +102,9 @@ const props = defineProps({
   scoreMeta: { type: Object as PropType<CvScoreMeta | null>, default: null },
   /** The CV card waits for the versions, so it never offers the wrong step. */
   versionsReady: { type: Boolean, required: true },
-  checkPayRoute: { type: Object as PropType<ConsumerSalaryRoute | null>, default: null }
+  checkPayRoute: { type: Object as PropType<ConsumerSalaryRoute | null>, default: null },
+  /** Define Your Path: a matched job group, in a country with accounts on. */
+  showPaths: { type: Boolean, default: false }
 });
 
 const { t, locale } = useI18n();

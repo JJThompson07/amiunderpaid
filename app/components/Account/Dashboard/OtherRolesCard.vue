@@ -89,6 +89,13 @@
           </NuxtLink>
         </li>
       </ul>
+      <NuxtLink
+        to="/account/paths"
+        class="inline-flex items-center self-start gap-1 text-sm font-bold text-primary-700 hover:text-primary-800"
+        data-testid="other-roles-paths">
+        {{ $t('account.consumer.home.other-roles.paths-link') }}
+        <ChevronRightIcon class="w-4 h-4" aria-hidden="true" />
+      </NuxtLink>
       <p class="text-xs text-slate-500" data-testid="other-roles-source">{{ source }}</p>
     </template>
   </section>
@@ -98,6 +105,7 @@
 import {
   Briefcase as BriefcaseIcon,
   Check as CheckIcon,
+  ChevronRight as ChevronRightIcon,
   Compass as CompassIcon
 } from 'lucide-vue-next';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';

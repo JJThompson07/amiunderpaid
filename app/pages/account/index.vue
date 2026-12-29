@@ -271,7 +271,8 @@
           :versions="versions"
           :score-meta="scoreMeta"
           :versions-ready="versionsLoaded && !versionsError"
-          :check-pay-route="checkPayRoute" />
+          :check-pay-route="checkPayRoute"
+          :show-paths="showPaths" />
 
         <!-- job titles the user's skills fit (openspec other-roles) -->
         <AccountDashboardOtherRolesCard v-if="complete" />
@@ -313,6 +314,7 @@ import { buildConsumerSalaryRoute, formatCurrency, formatShortDate } from '~/hel
 import { quickQuestionsOf } from '~~/shared/utils/cvScore';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 import { evaluateSalaryNudge } from '~~/shared/utils/salaryHistory';
+import { usAccountsActive } from '~~/shared/utils/usAccounts';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
@@ -350,6 +352,13 @@ const error = ref('');
 const verified = ref(false);
 
 const complete = computed(() => profile.value !== null && isConsumerProfileComplete(profile.value));
+// Define Your Path (openspec define-your-path): from a matched job group, US once accounts are on
+const showPaths = computed(
+  () =>
+    complete.value &&
+    !!profile.value?.socCode &&
+    (profile.value.country === 'uk' || usAccountsActive(useRuntimeConfig().public))
+);
 // what they're paid, in its own currency, and the gross they confirmed where they live when
 // that's another one (openspec us-accounts-profile)
 const summarySalary = computed(() => {
