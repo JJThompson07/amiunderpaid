@@ -145,7 +145,10 @@
                             {{ typicalLabel(step) }}
                           </span>
                         </p>
-                        <p class="text-xs" :class="PATH_SHADES[shadeOf(step)]!.muted">
+                        <p
+                          v-if="step.payChange !== null"
+                          class="text-xs"
+                          :class="PATH_SHADES[shadeOf(step)]!.muted">
                           {{ formatPayChange(step.payChange, currency, t) }}
                         </p>
                       </template>
