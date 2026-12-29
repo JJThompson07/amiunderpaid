@@ -35,7 +35,7 @@ Verified baseline measurements on `.emulator-seed/uk_soc_skills.ndjson` and `.em
 All pure helpers stay in `shared/utils/skills.ts` using relative imports only (`CODE_STANDARDS.md` §8: `scripts/import-esco-skills.ts` runs under plain `tsx`) and `T[]` array types (`CODE_STANDARDS.md` §11):
 
 - **Constants:**
-  - `PATH_MAX_MOVES = 3`, `PATH_FREE_MAX = 5`, `PATH_MAX_PER_END_JOB = 2`
+  - `PATH_MAX_MOVES = 3`, `PATH_FREE_MAX = 5`, `PATH_MAX_PER_END_JOB = 2`, `PATH_MAX_PER_FIRST_STEP = 2` (added after the 6.2 dry run, 2026-12-29)
   - `PATH_FIT_CAP = 0.35`, `PATH_PAY_GATE_FLOOR = 0.12`, `PATH_WAY_DIP_TOLERANCE = 0.2`
   - `PATH_POSITIVE_PAY_CAP = 0.5`, `PATH_NEGATIVE_PAY_FLOOR = 0.35`, `PATH_UNKNOWN_END_PAY_PENALTY = -0.5`
   - `PATH_SKILLS_WEIGHT = 0.6`, `PATH_PAY_WEIGHT = 0.4`
@@ -57,8 +57,8 @@ All pure helpers stay in `shared/utils/skills.ts` using relative imports only (`
   11. `label = score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible'`
 - **Tree builder (`buildCareerPaths(startSoc, nodesBySoc)`):**
   - DFS over `links` up to depth `PATH_MAX_MOVES` (`3`), avoiding any `soc` already in `visited` (starting with `startSoc`). Skip any step where `nodesBySoc.get(step.soc)?.isUmbrella === true` as an invariant guard (6a already excludes them from `links`).
-  - Rate every enumerated route with `rateCareerPath`, sort by `b.score - a.score || a.steps.length - b.steps.length || endSocA.localeCompare(endSocB) || chainA.localeCompare(chainB)`.
-  - Pick up to `PATH_FREE_MAX` (`5`) routes in order with `(endCounts.get(endSoc) ?? 0) < PATH_MAX_PER_END_JOB` (`2`).
+  - Rate every enumerated route with `rateCareerPath`, sort by `b.score - a.score || b.weakestOverlap - a.weakestOverlap || (b.nationalGainPct ?? -Infinity) - (a.nationalGainPct ?? -Infinity) || a.steps.length - b.steps.length || endSocA.localeCompare(endSocB) || chainA.localeCompare(chainB)`.
+  - Pick up to `PATH_FREE_MAX` (`5`) routes in order with `(endCounts.get(endSoc) ?? 0) < PATH_MAX_PER_END_JOB` (`2`) and `(firstCounts.get(firstSoc) ?? 0) < PATH_MAX_PER_FIRST_STEP` (`2`). The 6.2 production dry run found all 5 free routes starting with the same move for 102 UK and 227 US jobs, and 3+ routes tied at the top for 51 UK and 203 US jobs (then ordered by job code), so the first-move cap and the fit/pay tie-breaks were added before the production write. A second pass without the first-move cap fills any place still empty (a job with one or two first moves), so every job keeps its free `5`: afterwards only 21 UK and 25 US jobs have all 5 on one first move, each with no other first move to offer.
   - Compute `moreRoutes = valid.length - free.length` and `moreEndJobs = new Set(valid.filter((r) => !pickedSet.has(r)).map((r) => r.endSoc)).size`.
 - **Pay shading (`maxFreePathPay`, `payShadeLevel`):**
   - `maxFreePathPay(paths, basePay)`: returns the highest step `typicalPay` across all steps of the free paths if `> (basePay ?? 0)`, else `null`.

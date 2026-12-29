@@ -820,7 +820,8 @@ describe('buildCareerPaths', () => {
     ]);
     const paths = buildCareerPaths('A', nodes);
     const chains = paths.free.map((path) => path.steps.map((step) => step.soc).join('>'));
-    expect(chains.sort()).toEqual(['B', 'B>C', 'B>C>D']);
+    // all three start with B: with no other first move, the cap doesn't hold any back
+    expect(chains).toEqual(['B>C>D', 'B>C', 'B']);
     expect(paths.moreRoutes).toBe(0);
     expect(paths.moreEndJobs).toBe(0);
   });
@@ -855,6 +856,74 @@ describe('buildCareerPaths', () => {
     expect(paths.free).toHaveLength(PATH_FREE_MAX);
     expect(paths.moreRoutes).toBe(3);
     expect(paths.moreEndJobs).toBe(2);
+  });
+
+  it('fills the five from held-back routes when there are too few first moves', () => {
+    // F is close and pays well, so every route through it scores the top mark
+    const nodes = nodeMap([
+      { soc: 'S', title: 'Start', nationalPay: 30_000, links: [link('F', 0.5), link('G', 0.2)] },
+      {
+        soc: 'F',
+        title: 'F',
+        nationalPay: 50_000,
+        links: ['E1', 'E2', 'E3', 'E4'].map((soc) => link(soc, 0.5))
+      },
+      ...['E1', 'E2', 'E3', 'E4'].map((soc) => ({
+        soc,
+        title: soc,
+        nationalPay: 60_000,
+        links: []
+      })),
+      { soc: 'G', title: 'G', nationalPay: 31_000, links: [] }
+    ]);
+    const paths = buildCareerPaths('S', nodes);
+    const chains = paths.free.map((path) => path.steps.map((step) => step.soc).join('>'));
+    // F>E1 and F>E2 first, G beats the other F routes for a place, then F fills what's left
+    expect(chains).toEqual(['F>E1', 'F>E2', 'F>E3', 'F>E4', 'G']);
+    expect(paths.moreRoutes).toBe(1);
+  });
+
+  it('keeps two per first move while other first moves can fill the five', () => {
+    const nodes = nodeMap([
+      {
+        soc: 'S',
+        title: 'Start',
+        nationalPay: 30_000,
+        links: [link('F', 0.5), link('G', 0.2), link('H', 0.2), link('K', 0.2)]
+      },
+      {
+        soc: 'F',
+        title: 'F',
+        nationalPay: 50_000,
+        links: ['E1', 'E2', 'E3'].map((soc) => link(soc, 0.5))
+      },
+      ...['E1', 'E2', 'E3'].map((soc) => ({ soc, title: soc, nationalPay: 60_000, links: [] })),
+      ...['G', 'H', 'K'].map((soc) => ({ soc, title: soc, nationalPay: 31_000, links: [] }))
+    ]);
+    const paths = buildCareerPaths('S', nodes);
+    const firsts = paths.free.map((path) => path.steps[0]!.soc);
+    expect(firsts.filter((soc) => soc === 'F')).toHaveLength(2);
+    expect(firsts.slice(2).sort()).toEqual(['G', 'H', 'K']);
+    expect(paths.moreRoutes).toBe(2);
+  });
+
+  it('breaks an equal score by the closer weakest move, then the bigger pay rise', () => {
+    // all four reach the top score: fit is full from 0.35 and pay from +50%
+    const nodes = nodeMap([
+      {
+        soc: 'S',
+        title: 'Start',
+        nationalPay: 30_000,
+        links: [link('A', 0.4), link('B', 0.6), link('C', 0.6), link('D', 0.6)]
+      },
+      { soc: 'A', title: 'A', nationalPay: 60_000, links: [] },
+      { soc: 'B', title: 'B', nationalPay: 45_000, links: [] },
+      { soc: 'C', title: 'C', nationalPay: 60_000, links: [] },
+      { soc: 'D', title: 'D', nationalPay: 50_000, links: [] }
+    ]);
+    const paths = buildCareerPaths('S', nodes);
+    expect(paths.free.every((path) => path.score === 1)).toBe(true);
+    expect(paths.free.map((path) => path.steps[0]!.soc)).toEqual(['C', 'D', 'B', 'A']);
   });
 
   it('shows each step by its display title and group, from the shared cache', () => {

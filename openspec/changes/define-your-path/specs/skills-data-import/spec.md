@@ -4,7 +4,7 @@
 
 ### Requirement: Pure deterministic career-path rating, display titles, and pay shading (`shared/utils/skills.ts`)
 
-`shared/utils/skills.ts` SHALL export `buildCareerPaths`, `rateCareerPath`, `pickGroupDisplayTitle`, `maxFreePathPay`, and `payShadeLevel`. Routes MUST be cycle-free (`1`–`3` moves), drop end-pay dips (`endPay < maxWayPay`), keep routes with large intermediate dips (`< 0.8 * startPay`) but cap their pay term so they rank lower, penalise unknown end pay (`-0.5`), score `0.6` skills + `0.4` fit-gated pay (`PATH_STRONG_SCORE = 0.65`, `PATH_GOOD_SCORE = 0.40`), break ties by fewest moves, and cap the free `5` at `2` per end job.
+`shared/utils/skills.ts` SHALL export `buildCareerPaths`, `rateCareerPath`, `pickGroupDisplayTitle`, `maxFreePathPay`, and `payShadeLevel`. Routes MUST be cycle-free (`1`–`3` moves), drop end-pay dips (`endPay < maxWayPay`), keep routes with large intermediate dips (`< 0.8 * startPay`) but cap their pay term so they rank lower, penalise unknown end pay (`-0.5`), score `0.6` skills + `0.4` fit-gated pay (`PATH_STRONG_SCORE = 0.65`, `PATH_GOOD_SCORE = 0.40`), break ties by the closer weakest move, then the bigger pay rise, then fewest moves, and cap the free `5` at `2` per end job and `2` per first move while other first moves can fill the places.
 
 #### Scenario: Route rating favours stronger weakest-move skills over weak-fit high-pay chains and handles pay dips
 
@@ -14,8 +14,19 @@
 
 #### Scenario: Free 5 enforces at most 2 routes per end job and fewest-moves tie-breaking
 
-- **WHEN** 4 valid routes share the same top score (`0.750`) and 3 of them end at the same target SOC
+- **WHEN** 4 valid routes share the same top score (`0.750`), weakest move and pay rise, and 3 of them end at the same target SOC
 - **THEN** fewest moves wins ties (`1`-move before `2`-move before `3`-move), at most `2` of the free `5` end at that same SOC, and `moreRoutes` / `moreEndJobs` count all remaining valid routes and their distinct end jobs
+
+#### Scenario: Free 5 enforces at most 2 routes per first move
+
+- **WHEN** one close, well-paid first move leads to more than 2 routes with the top score (US `31-1120` Home Health and Personal Care Aides, through `21-1099`)
+- **THEN** at most `2` of the free `5` start with that move, the next-best routes starting elsewhere fill the rest, and the routes left out are counted in `moreRoutes`
+- **AND** when too few routes start elsewhere to fill `5`, the best held-back routes fill the empty places, so the cap never leaves a free place empty
+
+#### Scenario: Equal scores are ordered by skills fit, then pay rise
+
+- **WHEN** routes share a score (fit is full from a `0.35` weakest move and pay from `+50%`, so many reach `1.00`)
+- **THEN** the route with the closer weakest move ranks first, then the one with the bigger pay rise (no published end pay ranks last), then fewer moves, and only then the job codes
 
 #### Scenario: Display title picker prefers group-name likeness and pay shading spans user pay to free-5 max
 
