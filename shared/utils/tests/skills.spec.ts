@@ -1,6 +1,7 @@
-// cspell:ignore Payband
+// cspell:ignore Orthopedic Payband Pediatric
 import { describe, expect, it } from 'vitest';
 import {
+  buildCareerPaths,
   cleanRoleTitle,
   CLOSE_OVERLAP,
   DEFAULT_MEDIAN_CORE_SKILLS,
@@ -10,11 +11,18 @@ import {
   isUsUmbrellaSoc,
   JOB_LINKS_MAX,
   JOB_SKILLS_NEIGHBOUR_MAX,
+  maxFreePathPay,
   medianCoreSkillCountOf,
   neighbourSkillsFor,
   OTHER_ROLES_MAX,
   overlap,
+  PATH_FREE_MAX,
+  payShadeLevel,
+  pickGroupDisplayTitle,
   rankOtherRoles,
+  rateCareerPath,
+  roleTitleWords,
+  singularTitle,
   skillImportanceOf,
   skillWeightMap,
   SOC_SKILLS_COLLECTIONS,
@@ -27,7 +35,7 @@ import {
   transferFactorBetween,
   usLinkExcluded
 } from '../skills';
-import type { OtherRolesGroupInput, SocSkillEntry } from '../skills';
+import type { CareerPathNode, OtherRolesGroupInput, SocJobLink, SocSkillEntry } from '../skills';
 
 const entry = (skillId: string, weight: number): SocSkillEntry => ({
   skillId,
@@ -646,5 +654,262 @@ describe('rankOtherRoles', () => {
     expect(
       rankOtherRoles({ groups: [group('1', [])], userGroupSkills: [], cvSkills: null })
     ).toEqual([]);
+  });
+});
+
+describe('rateCareerPath', () => {
+  it('drops a route that pays less at the end than at a step on the way', () => {
+    expect(
+      rateCareerPath(97_550, [
+        { overlap: 0.4, nationalPay: 236_590 },
+        { overlap: 0.4, nationalPay: 135_880 }
+      ])
+    ).toBeNull();
+    expect(rateCareerPath(50_000, [])).toBeNull();
+  });
+
+  it('keeps a route with a big dip on the way but ranks it below the same route without it', () => {
+    const direct = rateCareerPath(97_550, [
+      { overlap: 0.3, nationalPay: 120_000 },
+      { overlap: 0.3, nationalPay: 236_590 }
+    ]);
+    const detour = rateCareerPath(97_550, [
+      { overlap: 0.3, nationalPay: 42_260 },
+      { overlap: 0.3, nationalPay: 236_590 }
+    ]);
+    expect(detour).not.toBeNull();
+    expect(detour!.score).toBeLessThan(direct!.score);
+  });
+
+  it('leaves a small dip on the way alone', () => {
+    const level = rateCareerPath(59_863, [
+      { overlap: 0.3, nationalPay: 59_863 },
+      { overlap: 0.3, nationalPay: 64_326 }
+    ]);
+    const small = rateCareerPath(59_863, [
+      { overlap: 0.3, nationalPay: 56_591 },
+      { overlap: 0.3, nationalPay: 64_326 }
+    ]);
+    expect(small!.score).toBe(level!.score);
+  });
+
+  it('counts an end job with no pay figure against the route, unless their job has none either', () => {
+    const unknown = rateCareerPath(60_000, [{ overlap: 0.35, nationalPay: null }]);
+    const same = rateCareerPath(60_000, [{ overlap: 0.35, nationalPay: 60_000 }]);
+    expect(unknown!.score).toBeLessThan(same!.score);
+    expect(unknown!.nationalGainPct).toBeNull();
+    expect(rateCareerPath(null, [{ overlap: 0.35, nationalPay: 80_000 }])!.score).toBe(0.6);
+  });
+
+  it('lets a pay rise count only as far as the weakest move fits', () => {
+    const weak = rateCareerPath(30_000, [{ overlap: 0.12, nationalPay: 90_000 }]);
+    const strong = rateCareerPath(30_000, [{ overlap: 0.35, nationalPay: 90_000 }]);
+    expect(weak!.score).toBeCloseTo(0.6 * (0.12 / 0.35), 3);
+    expect(strong!.score).toBe(1);
+    expect(strong!.label).toBe('strong');
+    expect(strong!.nationalGainPct).toBe(2);
+  });
+
+  it('labels by the stored, rounded score', () => {
+    // a full fit and a 6.25% rise: 0.6 + 0.4 × 0.12497 is 0.649988, stored as 0.65
+    const nearStrong = rateCareerPath(30_000, [
+      { overlap: 0.35, nationalPay: 30_000 * (1 + 0.5 * 0.12497) }
+    ]);
+    expect(nearStrong!.score).toBe(0.65);
+    expect(nearStrong!.label).toBe('strong');
+  });
+
+  it('counts a pay cut in full and labels by score', () => {
+    const cut = rateCareerPath(40_000, [{ overlap: 0.35, nationalPay: 30_000 }]);
+    expect(cut!.score).toBeCloseTo(0.6 - 0.4 * (0.25 / 0.35), 3);
+    expect(cut!.label).toBe('possible');
+    expect(rateCareerPath(40_000, [{ overlap: 0.25, nationalPay: 40_000 }])!.label).toBe('good');
+  });
+});
+
+describe('title helpers', () => {
+  it('splits a title into words without a final s', () => {
+    expect([...roleTitleWords('Chefs and Head Cooks')]).toEqual(['chef', 'and', 'head', 'cook']);
+  });
+
+  it('makes a group name singular', () => {
+    expect(singularTitle('Physician Assistants')).toBe('Physician Assistant');
+    expect(singularTitle('Nurse Midwives')).toBe('Nurse Midwife');
+    expect(singularTitle('Actuaries')).toBe('Actuary');
+    expect(singularTitle('Coaches')).toBe('Coach');
+    expect(singularTitle('Clergy')).toBe('Clergy');
+  });
+});
+
+describe('pickGroupDisplayTitle', () => {
+  it("uses the group's name when there are no titles", () => {
+    expect(pickGroupDisplayTitle('Clergy', undefined)).toBe('Clergy');
+    expect(pickGroupDisplayTitle('Clergy', [{ titles: [' '] }])).toBe('Clergy');
+  });
+
+  it('takes a title that is the group name', () => {
+    expect(pickGroupDisplayTitle('Chefs', [{ titles: ['Head chef', 'Chef'] }])).toBe('Chef');
+  });
+
+  it('prefers the title most like the group name over a niche first title', () => {
+    expect(
+      pickGroupDisplayTitle('Managers and directors in retail and wholesale', [
+        { titles: ['Shop manager', 'Retail manager'] }
+      ])
+    ).toBe('Retail manager');
+    expect(
+      pickGroupDisplayTitle('Biological scientists', [
+        { titles: ['Biologist', 'Agricultural scientist'] }
+      ])
+    ).toBe('Biologist');
+  });
+
+  it('uses a plain group name over a title with words it lacks', () => {
+    expect(
+      pickGroupDisplayTitle('Physician Assistants', [
+        { titles: ['Pediatric Physician Assistant', 'Orthopedic Physician Assistant'] }
+      ])
+    ).toBe('Physician Assistant');
+  });
+
+  it('never lets a lone role noun stand for a longer name', () => {
+    expect(
+      pickGroupDisplayTitle('Directors in consultancy services', [
+        { titles: ['Director', 'Company director'] }
+      ])
+    ).toBe('Company director');
+    expect(
+      pickGroupDisplayTitle('Charitable organisation managers', [{ titles: ['Manager'] }])
+    ).toBe('Charitable organisation manager');
+    expect(
+      pickGroupDisplayTitle('Managers and directors in charities', [{ titles: ['Manager'] }])
+    ).toBe('Managers and directors in charities');
+  });
+
+  it('keeps the first title when none shares a field word', () => {
+    expect(
+      pickGroupDisplayTitle('Senior officers in fire, ambulance and prison services', [
+        { titles: ['Governor', 'Warden'] }
+      ])
+    ).toBe('Governor');
+  });
+});
+
+const link = (soc: string, overlap: number): SocJobLink => ({
+  soc,
+  title: soc,
+  overlap,
+  nationalPay: null,
+  payChange: null,
+  payChangePct: null,
+  skillLevel: 0
+});
+
+const nodeMap = (nodes: CareerPathNode[]): Map<string, CareerPathNode> =>
+  new Map(nodes.map((node) => [node.soc, node]));
+
+describe('buildCareerPaths', () => {
+  it('walks up to three moves, never back to a job on the route or through an umbrella', () => {
+    const nodes = nodeMap([
+      { soc: 'A', title: 'A', nationalPay: 30_000, links: [link('B', 0.3), link('U', 0.5)] },
+      { soc: 'B', title: 'B', nationalPay: 35_000, links: [link('A', 0.3), link('C', 0.3)] },
+      { soc: 'C', title: 'C', nationalPay: 40_000, links: [link('D', 0.3)] },
+      { soc: 'D', title: 'D', nationalPay: 45_000, links: [link('E', 0.3)] },
+      { soc: 'E', title: 'E', nationalPay: 50_000, links: [] },
+      { soc: 'U', title: 'U', nationalPay: 90_000, links: [link('E', 0.5)], isUmbrella: true }
+    ]);
+    const paths = buildCareerPaths('A', nodes);
+    const chains = paths.free.map((path) => path.steps.map((step) => step.soc).join('>'));
+    expect(chains.sort()).toEqual(['B', 'B>C', 'B>C>D']);
+    expect(paths.moreRoutes).toBe(0);
+    expect(paths.moreEndJobs).toBe(0);
+  });
+
+  it('breaks ties by fewer moves, keeps at most two per end job and counts the rest', () => {
+    const nodes = nodeMap([
+      {
+        soc: 'S',
+        title: 'Start',
+        nationalPay: 30_000,
+        links: [
+          link('T', 0.35),
+          link('M1', 0.35),
+          link('M2', 0.35),
+          link('M3', 0.35),
+          link('X', 0.2)
+        ]
+      },
+      { soc: 'T', title: 'Target', nationalPay: 45_000, links: [] },
+      ...['M1', 'M2', 'M3'].map((soc) => ({
+        soc,
+        title: soc,
+        nationalPay: 45_000,
+        links: [link('T', 0.35)]
+      })),
+      { soc: 'X', title: 'X', nationalPay: 30_000, links: [] }
+    ]);
+    const paths = buildCareerPaths('S', nodes);
+    const ends = paths.free.map((path) => path.steps.at(-1)!.soc);
+    expect(paths.free[0]!.steps.map((step) => step.soc)).toEqual(['M1']);
+    expect(ends.filter((end) => end === 'T')).toHaveLength(2);
+    expect(paths.free).toHaveLength(PATH_FREE_MAX);
+    expect(paths.moreRoutes).toBe(3);
+    expect(paths.moreEndJobs).toBe(2);
+  });
+
+  it('shows each step by its display title and group, from the shared cache', () => {
+    const nodes = nodeMap([
+      { soc: 'S', title: 'Start', nationalPay: 30_000, links: [link('P', 0.3)] },
+      {
+        soc: 'P',
+        title: 'Physician Assistants',
+        nationalPay: 90_000,
+        links: [],
+        titleGroups: [{ titles: ['Pediatric Physician Assistant'] }]
+      }
+    ]);
+    const titles = new Map<string, string>();
+    const [path] = buildCareerPaths('S', nodes, titles).free;
+    expect(path!.steps[0]).toEqual({
+      soc: 'P',
+      title: 'Physician Assistant',
+      groupTitle: 'Physician Assistants',
+      overlap: 0.3
+    });
+    expect(titles.get('P')).toBe('Physician Assistant');
+    expect(buildCareerPaths('S', nodes, titles).free[0]!.steps[0]!.title).toBe(
+      'Physician Assistant'
+    );
+  });
+
+  it('has nothing for a job it does not know', () => {
+    expect(buildCareerPaths('Z', new Map())).toEqual({ free: [], moreRoutes: 0, moreEndJobs: 0 });
+  });
+});
+
+describe('pay shading', () => {
+  const step = (typicalPay: number | null): { typicalPay: number | null } => ({ typicalPay });
+
+  it('finds the best-paid free step when it beats their pay', () => {
+    expect(
+      maxFreePathPay(
+        [{ steps: [step(40_000), step(null)] }, { steps: [step(60_000)] }] as never,
+        30_000
+      )
+    ).toBe(60_000);
+    expect(maxFreePathPay([{ steps: [step(20_000)] }] as never, 30_000)).toBeNull();
+    expect(maxFreePathPay([{ steps: [step(null)] }] as never, null)).toBeNull();
+  });
+
+  it('shades in quarters from their pay up to the best-paid step', () => {
+    expect(payShadeLevel(null, 30_000, 70_000)).toBe(0);
+    expect(payShadeLevel(40_000, 30_000, null)).toBe(0);
+    expect(payShadeLevel(30_000, 30_000, 70_000)).toBe(0);
+    expect(payShadeLevel(35_000, 30_000, 70_000)).toBe(1);
+    expect(payShadeLevel(45_000, 30_000, 70_000)).toBe(2);
+    expect(payShadeLevel(55_000, 30_000, 70_000)).toBe(3);
+    expect(payShadeLevel(70_000, 30_000, 70_000)).toBe(4);
+    expect(payShadeLevel(15_000, null, 70_000)).toBe(1);
+    expect(payShadeLevel(40_000, 80_000, 70_000)).toBe(0);
   });
 });

@@ -26,6 +26,7 @@ import { pinToSingleYear } from '../shared/utils/benchmarkYear';
 import { isValidSocCode } from '../shared/utils/consumerAccount';
 import type { ConsumerCountry } from '../shared/utils/consumerAccount';
 import {
+  buildCareerPaths,
   CORE_WEIGHT,
   ESCO_SKILLS_COLLECTION,
   ESCO_VERSION,
@@ -109,6 +110,18 @@ const ROLE_SAMPLE_UNITS = ['2134', '5434', '6131'];
 /** US jobs whose five roles the dry run prints: software developers, restaurant cooks, nurses. */
 const US_ROLE_SAMPLE_GROUPS = ['15-1252', '35-2014', '29-1141'];
 const US_SAMPLE_GROUPS = ['15-1252', '19-1099', '15-1250', '11-0000'];
+// Define Your Path's samples (openspec define-your-path): software developer, chef, nurse,
+// book-keeper, care worker and a job with no links, in each country
+const PATH_SAMPLE_UNITS = ['2134', '5434', '2237', '4122', '6135', '2463'];
+const US_PATH_SAMPLE_GROUPS = [
+  '15-1252',
+  '35-1011',
+  '35-2014',
+  '29-1141',
+  '43-3031',
+  '31-1120',
+  '27-2041'
+];
 /** The US job groups a dry run or emulator import reads when it doesn't read production. */
 const US_JOB_GROUPS_SEED = join(process.cwd(), '.emulator-seed/usa_job_groups.ndjson');
 const USA_JOB_GROUPS_COLLECTION = 'usa_job_groups';
@@ -393,7 +406,7 @@ export const withScoringView = (
       ...(country === 'usa' ? { excludeLink: usLinkExcluded(socs) } : {})
     }
   );
-  const socSkills = docs.map((doc) => {
+  const linked = docs.map((doc) => {
     const pay = nationalPay.get(doc.data.soc);
     const data: SocSkillsDoc = {
       ...doc.data,
@@ -402,6 +415,17 @@ export const withScoringView = (
       ...(country === 'usa' && isUsUmbrellaSoc(doc.data.soc, socs) ? { isUmbrella: true } : {}),
       neighbourSkills: neighbours.get(doc.data.soc) ?? [],
       links: links.get(doc.data.soc) ?? []
+    };
+    return { id: doc.id, data };
+  });
+  // each job's routes, rated and cut to the free five (openspec define-your-path), from the links
+  // and pay just worked out, so a request never walks the links itself
+  const nodes = new Map(linked.map((doc) => [doc.data.soc, doc.data]));
+  const displayTitles = new Map<string, string>();
+  const socSkills = linked.map((doc) => {
+    const data: SocSkillsDoc = {
+      ...doc.data,
+      paths: buildCareerPaths(doc.data.soc, nodes, displayTitles)
     };
     const bytes = Buffer.byteLength(JSON.stringify(data));
     if (bytes > MAX_DOC_BYTES) {
@@ -688,6 +712,41 @@ export const linkSummaryLines = (docs: SocSkillsDoc[]): string[] => {
   ];
 };
 
+/**
+ * The paths' report (openspec define-your-path): how many routes each job has beyond its free five
+ * and to how many jobs, the free fives' ratings, and each sample job's free five with its
+ * ratings, for Josh to check before production.
+ */
+export const pathSummaryLines = (
+  docs: readonly SocSkillsDoc[],
+  samples: readonly string[]
+): string[] => {
+  const withPaths = docs.filter((doc) => (doc.paths?.free.length ?? 0) > 0);
+  const free = withPaths.flatMap((doc) => doc.paths!.free);
+  const labels = (label: string): number => free.filter((path) => path.label === label).length;
+  const routes = withPaths.map((doc) => doc.paths!.free.length + doc.paths!.moreRoutes);
+  const lines = [
+    `  paths: ${String(withPaths.length)} jobs with paths, ${String(docs.length - withPaths.length)} without; routes median ${String(median(routes))}, max ${String(Math.max(0, ...routes))}; ${String(routes.filter((count) => count < 10).length)} jobs with under 10`,
+    `  free paths: ${String(free.length)} (strong ${String(labels('strong'))}, good ${String(labels('good'))}, possible ${String(labels('possible'))})`
+  ];
+  const bySoc = new Map(docs.map((doc) => [doc.soc, doc]));
+  for (const soc of samples) {
+    const doc = bySoc.get(soc);
+    if (!doc) {
+      continue;
+    }
+    const paths = doc.paths ?? { free: [], moreRoutes: 0, moreEndJobs: 0 };
+    lines.push(
+      `  paths for ${soc} ${doc.title}: ${paths.free.length ? `${String(paths.moreRoutes)} more, to ${String(paths.moreEndJobs)} jobs` : 'none'}`,
+      ...paths.free.map(
+        (path) =>
+          `    ${path.score.toFixed(2)} ${path.label.padEnd(8)} ${path.steps.map((step) => `${step.title} (${step.soc})`).join(' → ')}${path.nationalGainPct === null ? '' : `, pay ${path.nationalGainPct >= 0 ? '+' : ''}${String(Math.round(path.nationalGainPct * 100))}%`}`
+      )
+    );
+  }
+  return lines;
+};
+
 const linkSample = (doc: SocSkillsDoc): string =>
   `    links: ${
     (doc.links ?? [])
@@ -783,6 +842,7 @@ export const renderSummary = (
     `  median core skills: ${String(payload.summary.data.medianCoreSkillCount)}`,
     ...linkSummaryLines(docs),
     ...titleSummaryLines(docs, ROLE_SAMPLE_UNITS),
+    ...pathSummaryLines(docs, PATH_SAMPLE_UNITS),
     `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all, largest doc ${String(Math.round(sizeOf(payload.socSkills).largest / 1024))} KB`,
     '',
     'Samples:',
@@ -873,6 +933,7 @@ export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): str
     `  median core skills: ${String(view.summary.data.medianCoreSkillCount)}`,
     ...linkSummaryLines(docs),
     ...(docs.some((doc) => doc.titleGroups) ? titleSummaryLines(docs, US_ROLE_SAMPLE_GROUPS) : []),
+    ...pathSummaryLines(docs, US_PATH_SAMPLE_GROUPS),
     `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB`,
     '',
     'Samples:',

@@ -16,6 +16,7 @@ import {
   MIN_TRANSFER,
   OPTIONAL_WEIGHT,
   overlap,
+  roleTitleWords,
   transferFactor,
   USABLE_CORE_SKILLS
 } from '../../shared/utils/skills';
@@ -420,25 +421,16 @@ export type TitleGroupProfile = {
   essential: SkillWeights;
 };
 
-const words = (text: string): Set<string> =>
-  new Set(
-    text
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter(Boolean)
-      .map((word) => word.replace(/s$/, ''))
-  );
-
 const sharedWords = (a: Set<string>, b: Set<string>): number =>
   [...a].filter((word) => b.has(word)).length;
 
 /** Display order: a title that is one of the labels first, then most words shared, then shortest. */
 const byLikeness = (labels: string[]) => {
   const lower = new Set(labels.map((label) => label.toLowerCase()));
-  const target = words(labels.join(' '));
+  const target = roleTitleWords(labels.join(' '));
   return (a: string, b: string): number =>
     Number(lower.has(b.toLowerCase())) - Number(lower.has(a.toLowerCase())) ||
-    sharedWords(words(b), target) - sharedWords(words(a), target) ||
+    sharedWords(roleTitleWords(b), target) - sharedWords(roleTitleWords(a), target) ||
     a.length - b.length ||
     a.localeCompare(b);
 };

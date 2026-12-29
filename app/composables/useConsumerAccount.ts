@@ -126,6 +126,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   // and "Where your job goes furthest" (openspec regions-ranking), which reads the same fields
   const { clearRegionsRanking } = useRegionsRanking();
   const { clearOtherRoles } = useOtherRoles();
+  // and Define Your Path (openspec define-your-path), which compares with the same pay
+  const { clearCareerPaths } = useCareerPaths();
   const { clearSalaryHistory } = useSalaryHistory();
   // and the credit balance (openspec credits)
   const { clearCredits, loadCredits, loaded: creditsLoaded } = useConsumerCredits();
@@ -227,6 +229,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearMoneyAndPlace();
     clearRegionsRanking();
     clearOtherRoles();
+    clearCareerPaths();
     clearSalaryHistory();
     clearCredits();
     clearReports();
@@ -276,6 +279,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
       clearMoneyAndPlace();
       clearRegionsRanking();
       clearOtherRoles();
+      clearCareerPaths();
       if (creditsLoaded.value) {
         loadCredits(true).catch(() => undefined);
       }
@@ -322,6 +326,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearMoneyAndPlace();
     clearRegionsRanking();
     clearOtherRoles();
+    clearCareerPaths();
     clearSalaryHistory();
     clearCredits();
     clearReports();

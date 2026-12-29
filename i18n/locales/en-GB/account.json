@@ -280,6 +280,12 @@
           "title": "Jobs that match you",
           "body": "Jobs picked from your career profile and skills.",
           "soon": "Coming soon"
+        },
+        "paths": {
+          "title": "[JOSH_WORDING: Define Your Path]",
+          "body": "[JOSH_WORDING: See where your skills could take you. Your 5 strongest paths are free.]",
+          "free": "[JOSH_WORDING: Free]",
+          "link": "[JOSH_WORDING: See your paths]"
         }
       },
       "salary-nudge": {
@@ -337,7 +343,8 @@
         "source-cv": "[JOSH_WORDING: How many of your skills: from your CV score.]",
         "source-jobs": "[JOSH_WORDING: Jobs open our live job search.]",
         "load-error": "[JOSH_WORDING: We couldn’t load other roles just now.]",
-        "retry": "[JOSH_WORDING: Try again]"
+        "retry": "[JOSH_WORDING: Try again]",
+        "paths-link": "[JOSH_WORDING: See where these roles lead]"
       }
     },
     "settings": {
@@ -1903,5 +1910,73 @@
     "load-error": "[JOSH_WORDING: We couldn't load the regions for your job.]",
     "retry": "Try again",
     "local-tax": "City income tax not included"
+  },
+  "paths": {
+    "meta": {
+      "title": "[JOSH_WORDING: Define Your Path]"
+    },
+    "back": "[JOSH_WORDING: Back to your account]",
+    "title": "[JOSH_WORDING: Define Your Path]",
+    "intro": "[JOSH_WORDING: Where your skills could take you from {job}, with typical pay in {area}. Each path is up to three moves.]",
+    "intro-no-area": "[JOSH_WORDING: Where your skills could take you from {job}. Each path is up to three moves.]",
+    "free-title": "[JOSH_WORDING: Your strongest path] | [JOSH_WORDING: Your {count} strongest paths]",
+    "free": "[JOSH_WORDING: Free]",
+    "list-label": "[JOSH_WORDING: Your strongest paths]",
+    "rating": {
+      "strong": "[JOSH_WORDING: Strong]",
+      "good": "[JOSH_WORDING: Good]",
+      "possible": "[JOSH_WORDING: Possible]"
+    },
+    "moves": "[JOSH_WORDING: {count} move] | [JOSH_WORDING: {count} moves]",
+    "move-of": "[JOSH_WORDING: Move {n} of {count}]",
+    "you-now": "[JOSH_WORDING: you now]",
+    "row": {
+      "about-same": "[JOSH_WORDING: about the same]",
+      "more": "[JOSH_WORDING: +{count} more]"
+    },
+    "step": {
+      "same": "[JOSH_WORDING: same]",
+      "typical": "[JOSH_WORDING: typical]",
+      "typical-national": "[JOSH_WORDING: typical in the {country}]",
+      "no-pay": "[JOSH_WORDING: No typical pay figure]"
+    },
+    "reason": {
+      "well": "[JOSH_WORDING: Skills carry over well]",
+      "carry": "[JOSH_WORDING: Skills carry over]",
+      "some": "[JOSH_WORDING: Some skills carry over]",
+      "pay-up": "[JOSH_WORDING: pay up {pct}%]",
+      "pay-down": "[JOSH_WORDING: pay down {pct}%]",
+      "pay-same": "[JOSH_WORDING: about the same pay]"
+    },
+    "key": {
+      "label": "[JOSH_WORDING: Darker steps pay more, up to the best-paid job here:]",
+      "same": "[JOSH_WORDING: same or less]",
+      "most": "[JOSH_WORDING: much more]"
+    },
+    "locked": {
+      "count": "[JOSH_WORDING: {routes}, {jobs}]",
+      "routes": "[JOSH_WORDING: {count} more path] | [JOSH_WORDING: {count} more paths]",
+      "jobs": "[JOSH_WORDING: to {count} different job] | [JOSH_WORDING: to {count} different jobs]",
+      "body": "[JOSH_WORDING: Every path, the filters, and the detail on each one: more moves and your own skill gaps.]",
+      "soon": "[JOSH_WORDING: Unlock all paths · coming soon]"
+    },
+    "none": {
+      "title": "[JOSH_WORDING: We can’t map paths from your job yet]",
+      "body": "[JOSH_WORDING: The skills in {job} are quite specialised, and too few of them are shared with other jobs in our data for us to map where they lead. We add skills to jobs over time, so this will change.]",
+      "link": "[JOSH_WORDING: Keep your CV skills up to date]",
+      "note": "[JOSH_WORDING: It keeps your CV score up to date.]"
+    },
+    "missing": {
+      "body": "[JOSH_WORDING: Add your job to your profile to see where it could lead.]",
+      "link": "[JOSH_WORDING: Update your profile]"
+    },
+    "coming-soon": {
+      "body": "[JOSH_WORDING: Define Your Path is coming soon for US accounts.]",
+      "link": "[JOSH_WORDING: Back to your account]"
+    },
+    "source-uk": "[JOSH_WORDING: Typical pay: ONS Annual Survey of Hours and Earnings. Paths come from the skills jobs share (ESCO).]",
+    "source-usa": "[JOSH_WORDING: Typical pay: BLS Occupational Employment and Wage Statistics. Paths come from the skills jobs share (ESCO, through O*NET).]",
+    "load-error": "[JOSH_WORDING: We couldn’t load your paths just now.]",
+    "retry": "[JOSH_WORDING: Try again]"
   }
 }

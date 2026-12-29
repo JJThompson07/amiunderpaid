@@ -605,10 +605,12 @@ test('account home links "Check your pay in full" to the profile\'s own result',
   await signIn(page);
   await expect(page).toHaveURL(/\/account$/);
 
-  // the CV score step and the pay check; "Jobs that match you" is a card, not a link
+  // the CV score step, the pay check and Define Your Path (openspec define-your-path); "Jobs
+  // that match you" is a card, not a link
   const whatNext = page.getByTestId('what-next');
-  await expect(whatNext.getByRole('link')).toHaveCount(2);
+  await expect(whatNext.getByRole('link')).toHaveCount(3);
   await expect(whatNext.getByTestId('what-next-cv')).toHaveAttribute('href', '/account/cv');
+  await expect(whatNext.getByTestId('what-next-paths')).toHaveAttribute('href', '/account/paths');
   await expect(whatNext.getByTestId('what-next-jobs')).toContainText('Coming soon');
   const href = await whatNext.getByTestId('what-next-check-pay').getAttribute('href');
   const url = new URL(href ?? '', 'http://localhost');
