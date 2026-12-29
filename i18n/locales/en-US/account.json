@@ -1958,7 +1958,11 @@
       "routes": "[JOSH_WORDING: {count} more path] | [JOSH_WORDING: {count} more paths]",
       "jobs": "[JOSH_WORDING: to {count} different job] | [JOSH_WORDING: to {count} different jobs]",
       "body": "[JOSH_WORDING: Every path, the filters, and the detail on each one: more moves and your own skill gaps.]",
-      "soon": "[JOSH_WORDING: Unlock all paths · coming soon]"
+      "soon": "[JOSH_WORDING: Unlock all paths · coming soon]",
+      "hidden-title": "[JOSH_WORDING: Hidden job title]",
+      "hidden-group": "[JOSH_WORDING: Hidden job group]",
+      "hidden-pay-GBP": "[JOSH_WORDING: £••,•••]",
+      "hidden-pay-USD": "[JOSH_WORDING: $••,•••]"
     },
     "none": {
       "title": "[JOSH_WORDING: We can’t map paths from your job yet]",
@@ -1977,6 +1981,65 @@
     "source-uk": "[JOSH_WORDING: Typical pay: ONS Annual Survey of Hours and Earnings. Paths come from the skills jobs share (ESCO).]",
     "source-usa": "[JOSH_WORDING: Typical pay: BLS Occupational Employment and Wage Statistics. Paths come from the skills jobs share (ESCO, through O*NET).]",
     "load-error": "[JOSH_WORDING: We couldn’t load your paths just now.]",
-    "retry": "[JOSH_WORDING: Try again]"
+    "retry": "[JOSH_WORDING: Try again]",
+    "view": {
+      "label": "[JOSH_WORDING: Show the paths as]",
+      "web": "[JOSH_WORDING: Web]",
+      "list": "[JOSH_WORDING: List]"
+    },
+    "fit": {
+      "close": "[JOSH_WORDING: Close move]",
+      "bigger": "[JOSH_WORDING: Bigger change]"
+    },
+    "web": {
+      "label": "[JOSH_WORDING: Your paths as a web]",
+      "hint": "[JOSH_WORDING: Drag to move · pinch or Ctrl+scroll to zoom]",
+      "loading": "[JOSH_WORDING: Drawing your paths…]",
+      "controls": "[JOSH_WORDING: Move and zoom the web]",
+      "zoom-in": "[JOSH_WORDING: Zoom in]",
+      "zoom-out": "[JOSH_WORDING: Zoom out]",
+      "fit": "[JOSH_WORDING: Fit to screen]",
+      "full": "[JOSH_WORDING: Full screen]",
+      "exit-full": "[JOSH_WORDING: Exit full screen]",
+      "full-label": "[JOSH_WORDING: Your paths, full screen]",
+      "direction": "[JOSH_WORDING: Lay the web out]",
+      "down": "[JOSH_WORDING: Down]",
+      "across": "[JOSH_WORDING: Across]",
+      "you-now": "[JOSH_WORDING: You now]",
+      "move": "[JOSH_WORDING: Move {n}]",
+      "key": {
+        "lines": "[JOSH_WORDING: Lines:]",
+        "close": "[JOSH_WORDING: close move]",
+        "bigger": "[JOSH_WORDING: bigger change]"
+      },
+      "you-label": "[JOSH_WORDING: You now: {job}, {pay}. Clears the highlight]",
+      "you-label-no-pay": "[JOSH_WORDING: You now: {job}. Clears the highlight]",
+      "node-label": "[JOSH_WORDING: Move {n}: {title}, {group}. {pay}]",
+      "node-no-pay": "[JOSH_WORDING: no typical pay figure]",
+      "selected": "[JOSH_WORDING: {count} route through {job}] | [JOSH_WORDING: {count} routes through {job}]",
+      "cleared": "[JOSH_WORDING: Highlight cleared]",
+      "see-routes": "[JOSH_WORDING: See the routes]"
+    },
+    "selection": {
+      "choose": "[JOSH_WORDING: Choose one of these]",
+      "clear": "[JOSH_WORDING: Clear]"
+    },
+    "choose": {
+      "start": "[JOSH_WORDING: Choose your own path]",
+      "start-body": "[JOSH_WORDING: Follow the lines move by move from You now, and stop where one of your paths ends.]",
+      "title": "[JOSH_WORDING: Your chosen path]",
+      "choosing": "[JOSH_WORDING: Choosing]",
+      "done-pill": "[JOSH_WORDING: Done]",
+      "hint-first": "[JOSH_WORDING: Pick a first move: the jobs with an amber ring.]",
+      "hint-next": "[JOSH_WORDING: Pick an amber job for your next move, or tap Done if your path ends here.]",
+      "hint-next-only": "[JOSH_WORDING: Pick an amber job for your next move.]",
+      "hint-end": "[JOSH_WORDING: Your path ends here. Tap Done.]",
+      "hint-done": "[JOSH_WORDING: Here’s your chosen path. Tap Back a step or Start again to change it.]",
+      "back": "[JOSH_WORDING: Back a step]",
+      "restart": "[JOSH_WORDING: Start again]",
+      "done": "[JOSH_WORDING: Done]",
+      "clear": "[JOSH_WORDING: Clear]",
+      "visit-only": "[JOSH_WORDING: For this visit only (saving comes soon)]"
+    }
   }
 }
