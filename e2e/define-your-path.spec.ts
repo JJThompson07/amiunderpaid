@@ -452,6 +452,7 @@ test.describe('the web on a desktop', () => {
     await full.click();
     await expect(page.getByTestId('web-bar')).toHaveText(/or tap Done/);
     await page.getByTestId('web-done').click();
+    await expect(page.getByTestId('web-done')).toBeDisabled();
     await page.getByTestId('web-full').click();
     await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Done/);
   });

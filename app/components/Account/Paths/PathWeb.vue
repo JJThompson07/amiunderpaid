@@ -258,7 +258,7 @@
           </button>
           <button
             type="button"
-            :disabled="!canStop"
+            :disabled="!canStop || chosenDone"
             class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-40"
             data-testid="web-done"
             @click="emit('done')">
