@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CareerPathStepView, CareerPathView } from '~~/shared/utils/skills';
 import {
   allowedNextNodeIds,
+  boxInView,
   buildChosenPathView,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
@@ -118,6 +119,29 @@ const paths: CareerPathView[] = [
 ];
 
 describe('pathsView web', () => {
+  it('counts a box as in view only when it clears the edges and the zoom buttons', () => {
+    const size = { width: 800, height: 500 };
+    const at = { x: 0, y: 0, zoom: 1 };
+    const box = (
+      x: number,
+      y: number
+    ): { x: number; y: number; width: number; height: number } => ({
+      x,
+      y,
+      width: 200,
+      height: 100
+    });
+    expect(boxInView(box(100, 100), at, size)).toBe(true);
+    // its middle is on screen, but it is cut off by an edge or sits under the zoom buttons
+    expect(boxInView(box(-50, 100), at, size)).toBe(false);
+    expect(boxInView(box(100, -40), at, size)).toBe(false);
+    expect(boxInView(box(560, 100), at, size)).toBe(false);
+    expect(boxInView(box(100, 420), at, size)).toBe(false);
+    // pan and zoom move and scale it
+    expect(boxInView(box(560, 100), { x: -100, y: 0, zoom: 1 }, size)).toBe(true);
+    expect(boxInView(box(300, 100), { x: 0, y: 0, zoom: 2 }, size)).toBe(false);
+  });
+
   it('reads a close move at 0.30 or more', () => {
     expect(isCloseMove(0.3)).toBe(true);
     expect(isCloseMove(0.299)).toBe(false);

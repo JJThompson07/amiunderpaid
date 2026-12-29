@@ -93,7 +93,7 @@
             :aria-label="data.label"
             data-testid="web-you"
             @click="emit('tap', YOU_NOW_ID)"
-            @focus="panTo(data.center)">
+            @focus="panTo(data.box)">
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-slate-500">
               {{ $t('account.paths.web.you-now') }}
             </span>
@@ -127,7 +127,7 @@
             :data-node-id="data.node.id"
             data-testid="web-node"
             @click="emit('tap', data.node.id)"
-            @focus="panTo(data.center)">
+            @focus="panTo(data.box)">
             <span
               v-if="direction === 'down'"
               class="text-[10px] font-extrabold tracking-wider uppercase"
@@ -290,6 +290,7 @@ import type { Component, PropType } from 'vue';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import {
   allowedNextNodeIds,
+  boxInView,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
   chosenGraph,
@@ -373,12 +374,8 @@ const highlighting = computed(() => props.choosing || lit.value.nodeIds.size > 0
 
 const money = (value: number): string => formatMoney(value, 100, props.currency);
 
-const centreOf = (node: {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}): { x: number; y: number } => ({
+type Box = { x: number; y: number; width: number; height: number };
+const centreOf = (node: Box): { x: number; y: number } => ({
   x: node.x + node.width / 2,
   y: node.y + node.height / 2
 });
@@ -433,7 +430,7 @@ const flowNodes = computed(() => {
         ...handles.value,
         width: you.width,
         height: you.height,
-        center: centreOf(you),
+        box: you,
         ring: props.choosing && props.chosen.length === 0 ? 'ring-4 ring-primary-600' : '',
         // what a tap does: clears a highlight, or while choosing starts the path again
         label: props.choosing
@@ -460,7 +457,7 @@ const flowNodes = computed(() => {
         data: {
           ...handles.value,
           node,
-          center: centreOf(node),
+          box: node,
           gain,
           gainClass: up
             ? node.shade >= 3
@@ -534,14 +531,12 @@ const openFitted = async (): Promise<void> => {
   await setCenter(centre.x, centre.y, { zoom: PHONE_MIN_ZOOM, duration: 0 });
 };
 
-// Tab to a box off screen: bring it into view at the same zoom
-const panTo = (centre: { x: number; y: number }): void => {
-  const { x, y, zoom } = viewport.value;
-  const left = centre.x * zoom + x;
-  const top = centre.y * zoom + y;
-  const { width, height } = dimensions.value;
-  if (left < 0 || top < 0 || left > width || top > height) {
-    void setCenter(centre.x, centre.y, { zoom, duration: duration.value });
+// Tab to a box that isn't wholly in view (cut off by an edge or under the zoom buttons): bring it
+// to the middle at the same zoom
+const panTo = (box: Box): void => {
+  if (!boxInView(box, viewport.value, dimensions.value)) {
+    const centre = centreOf(box);
+    void setCenter(centre.x, centre.y, { zoom: viewport.value.zoom, duration: duration.value });
   }
 };
 
@@ -557,9 +552,12 @@ const root = ref<HTMLElement | null>(null);
 const isFull = ref(false);
 let pushedHistory = false;
 
+// the re-fit waits a frame for the new size; leaving the page cancels it
+let refitFrame = 0;
 const refitAfterResize = async (): Promise<void> => {
   await nextTick();
-  requestAnimationFrame(() => {
+  cancelAnimationFrame(refitFrame);
+  refitFrame = requestAnimationFrame(() => {
     void openFitted();
   });
 };
@@ -644,6 +642,7 @@ const onKeydown = (event: KeyboardEvent): void => {
 };
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(refitFrame);
   window.removeEventListener('popstate', onPopState);
   window.removeEventListener('keydown', onKeydown);
   document.body.style.overflow = '';

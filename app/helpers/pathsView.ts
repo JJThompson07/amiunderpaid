@@ -138,6 +138,28 @@ export type WebDirection = 'down' | 'across';
 
 export const YOU_NOW_ID = 'you-now';
 
+/** Room kept clear around a Tabbed box: the zoom buttons take the web's top-right column. */
+export const WEB_FOCUS_MARGIN = { side: 16, controls: 72 } as const;
+
+/**
+ * Whether a box (in web coordinates) sits wholly inside the visible web at the current pan and
+ * zoom, clear of the edges and of the zoom buttons down the right.
+ */
+export const boxInView = (
+  box: { x: number; y: number; width: number; height: number },
+  viewport: { x: number; y: number; zoom: number },
+  size: { width: number; height: number }
+): boolean => {
+  const left = box.x * viewport.zoom + viewport.x;
+  const top = box.y * viewport.zoom + viewport.y;
+  const right = left + box.width * viewport.zoom;
+  const bottom = top + box.height * viewport.zoom;
+  const { side, controls } = WEB_FOCUS_MARGIN;
+  return (
+    left >= side && top >= side && right <= size.width - controls && bottom <= size.height - side
+  );
+};
+
 /** A job's box id: the same job reached at the same move by two routes is one box. */
 export const webNodeId = (move: number, soc: string): string => `${move}:${soc}`;
 
