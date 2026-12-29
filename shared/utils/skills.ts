@@ -612,6 +612,8 @@ export const PATH_MAX_MOVES = 3;
 export const PATH_FREE_MAX = 5;
 /** At most this many of the free routes end at the same job. */
 export const PATH_MAX_PER_END_JOB = 2;
+/** At most this many of the free routes start with the same move. */
+export const PATH_MAX_PER_FIRST_STEP = 2;
 /** A weakest move this close (or closer) counts as a full skills fit. */
 export const PATH_FIT_CAP = 0.35;
 /** Below this weakest move, a pay rise adds nothing to the rating. */
@@ -856,12 +858,28 @@ export type CareerPathNode = Pick<SocSkillsDoc, 'soc' | 'title'> &
 
 type Route = { socs: string[]; overlaps: number[]; rating: CareerPathRating };
 
+/** The bigger pay rise first; a route with no published end pay ranks after any known figure. */
+const byGainDesc = (a: Route, b: Route): number => {
+  const gainA = a.rating.nationalGainPct;
+  const gainB = b.rating.nationalGainPct;
+  if (gainA === gainB) {
+    return 0;
+  }
+  if (gainA === null) {
+    return 1;
+  }
+  return gainB === null ? -1 : gainB - gainA;
+};
+
 /**
  * Every route of 1 to `PATH_MAX_MOVES` moves from `startSoc` along the stored links, never back to
- * a job already on it and never through a US umbrella group, rated (`rateCareerPath`) best first,
- * fewer moves on a tie. The free five allow at most `PATH_MAX_PER_END_JOB` ending at one job; the
- * rest are counted, as routes and as the different jobs they end at. `displayTitles` lets a caller
- * work each group's title out once for every job.
+ * a job already on it and never through a US umbrella group, rated (`rateCareerPath`) best first.
+ * On a tie the closer weakest move ranks first, then the bigger pay rise, then fewer moves (many
+ * routes reach the top score, and the job code alone would otherwise decide). The free five allow
+ * at most `PATH_MAX_PER_END_JOB` ending at one job and, while other first moves can fill them,
+ * `PATH_MAX_PER_FIRST_STEP` starting with one move, so one close first move can't fill all five.
+ * The rest are counted, as routes and as the different jobs they end at. `displayTitles` lets a
+ * caller work each group's title out once for every job.
  */
 export const buildCareerPaths = (
   startSoc: string,
@@ -900,22 +918,36 @@ export const buildCareerPaths = (
   routes.sort(
     (a, b) =>
       b.rating.score - a.rating.score ||
+      b.rating.weakestOverlap - a.rating.weakestOverlap ||
+      byGainDesc(a, b) ||
       a.socs.length - b.socs.length ||
       a.socs.at(-1)!.localeCompare(b.socs.at(-1)!) ||
       a.socs.join('>').localeCompare(b.socs.join('>'))
   );
   const free: Route[] = [];
   const perEnd = new Map<string, number>();
-  for (const route of routes) {
-    if (free.length >= PATH_FREE_MAX) {
-      break;
-    }
-    const end = route.socs.at(-1)!;
-    if ((perEnd.get(end) ?? 0) < PATH_MAX_PER_END_JOB) {
-      free.push(route);
-      perEnd.set(end, (perEnd.get(end) ?? 0) + 1);
+  const perFirst = new Map<string, number>();
+  // first pass keeps the first-move cap; a job with too few first moves for five then fills up
+  // from the routes it held back, so the cap never leaves a free place empty
+  for (const capFirst of [true, false]) {
+    for (const route of routes) {
+      if (free.length >= PATH_FREE_MAX) {
+        break;
+      }
+      const end = route.socs.at(-1)!;
+      const first = route.socs[0]!;
+      if (
+        !free.includes(route) &&
+        (perEnd.get(end) ?? 0) < PATH_MAX_PER_END_JOB &&
+        (!capFirst || (perFirst.get(first) ?? 0) < PATH_MAX_PER_FIRST_STEP)
+      ) {
+        free.push(route);
+        perEnd.set(end, (perEnd.get(end) ?? 0) + 1);
+        perFirst.set(first, (perFirst.get(first) ?? 0) + 1);
+      }
     }
   }
+  free.sort((a, b) => routes.indexOf(a) - routes.indexOf(b));
   const picked = new Set(free);
   const locked = routes.filter((route) => !picked.has(route));
   const titleOf = (soc: string): string => {
