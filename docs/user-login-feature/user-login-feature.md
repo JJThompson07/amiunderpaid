@@ -1035,7 +1035,8 @@ The unlock, the whole tree, the filters, the chosen path, the report and the AI 
   - **6d-1 data:** the whole tree stored on each job's doc (median 6 KB UK, 12 KB US, at most 25 KB), the closest-move place in the free 5, and the qualification data for both countries, with a dry run and a production re-import (Josh's go-ahead) after merge;
   - **6d-2 unlock:** the 1-credit unlock, the whole tree on the web and the list, the free filters, skill gaps, Keep going, the chosen path and the report;
   - **6d-3 the dive:** "How do I get here?", 1 credit, 2 free rewrites.
-- **Mock-up:** for 6d-2 and 6d-3 (to come).
+- **Mock-up (for 6d-2 and 6d-3):** [6d Define Your Path: unlock and dive](https://claude.ai/artifact/ViYsqjydRJgT9Hu4hJARZ1), five screens on a UK software developer's real data (315 paths to 24 jobs): the unlocked tree with filters and an opened path (skill gaps, How do I get here?, Keep going); before the unlock; the dive; the phone's filters; the dashboard's chosen path card. Waiting for Josh's review.
+  - **Found while drawing it:** Keep going from a top job mostly leads down (Technology director's own top paths pay less), so it says so ("this may be the top of this path"); and a saved chosen path isn't hidden by the filters.
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
