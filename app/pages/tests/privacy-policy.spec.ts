@@ -40,6 +40,9 @@ describe('privacy policy', () => {
     // the AI CV read's processor is listed only with the switch on (cv-ai-reading)
     expect(wrapper.html()).not.toContain('processors.list.anthropic');
     expect(wrapper.html()).toContain('processors.list.upstash.name');
+    // the storage paragraph is today's, without the Define Your Path choices (paths-web)
+    expect(wrapper.find('[data-testid="privacy-cookies-4"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="privacy-cookies-4-accounts"]').exists()).toBe(false);
   });
 
   it('shows the consumer section and the accounts intro once it is on', () => {
@@ -81,6 +84,11 @@ describe('privacy policy', () => {
     );
     expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.name');
     expect(wrapper.html()).toContain('privacy-policy.processors.list.anthropic.desc');
+    // the storage paragraph lists the Define Your Path choices in place of today's (paths-web)
+    expect(wrapper.get('[data-testid="privacy-cookies-4-accounts"]').text()).toBe(
+      'privacy-policy.cookies.body.4-accounts'
+    );
+    expect(wrapper.find('[data-testid="privacy-cookies-4"]').exists()).toBe(false);
   });
 
   it('says Stripe asks for a billing address for sales tax only while all three switches are on', () => {

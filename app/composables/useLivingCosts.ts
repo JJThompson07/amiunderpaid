@@ -11,6 +11,7 @@ import type {
   TaxRegion
 } from '~~/shared/utils/takeHomePay';
 import type { UkEngineEconomics } from '~~/server/utils/engine/economics';
+import { readBrowserStorage, writeBrowserStorage } from '~/helpers/utility';
 
 export const STUDENT_LOAN_STORAGE_KEY = 'living_costs_student_loan';
 export const PENSION_PCT_STORAGE_KEY = 'living_costs_pension_pct';
@@ -87,36 +88,18 @@ export const clampPensionPct = (value: unknown): number => {
   return Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
 };
 
-// Storage can be missing (SSR), blocked or throw (private mode): each choice then just starts at
-// its default and isn't remembered
-const load = (key: string): string | null => {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-const save = (key: string, value: string): void => {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // not remembered; the figures are still right for this visit
-  }
-};
-
 const loadStudentLoan = (): StudentLoanOption => {
-  const stored = load(STUDENT_LOAN_STORAGE_KEY);
+  const stored = readBrowserStorage(STUDENT_LOAN_STORAGE_KEY);
   return isOption(stored) ? stored : 'none';
 };
 
 const loadPensionPct = (): number => {
-  const stored = Number(load(PENSION_PCT_STORAGE_KEY) ?? '');
+  const stored = Number(readBrowserStorage(PENSION_PCT_STORAGE_KEY) ?? '');
   return Number.isFinite(stored) && stored >= 0 && stored <= 100 ? stored : 0;
 };
 
 const loadPensionMethod = (): PensionMethod => {
-  const stored = load(PENSION_METHOD_STORAGE_KEY);
+  const stored = readBrowserStorage(PENSION_METHOD_STORAGE_KEY);
   return isPensionMethod(stored) ? stored : 'salary_sacrifice';
 };
 
@@ -170,11 +153,11 @@ export const useLivingCosts = (
 ): UseLivingCostsReturn => {
   // a guest's choices, remembered in this browser
   const storedStudentLoan = ref<StudentLoanOption>(loadStudentLoan());
-  watch(storedStudentLoan, (value) => save(STUDENT_LOAN_STORAGE_KEY, value));
+  watch(storedStudentLoan, (value) => writeBrowserStorage(STUDENT_LOAN_STORAGE_KEY, value));
   const storedPensionPct = ref(loadPensionPct());
-  watch(storedPensionPct, (value) => save(PENSION_PCT_STORAGE_KEY, String(value)));
+  watch(storedPensionPct, (value) => writeBrowserStorage(PENSION_PCT_STORAGE_KEY, String(value)));
   const storedPensionMethod = ref<PensionMethod>(loadPensionMethod());
-  watch(storedPensionMethod, (value) => save(PENSION_METHOD_STORAGE_KEY, value));
+  watch(storedPensionMethod, (value) => writeBrowserStorage(PENSION_METHOD_STORAGE_KEY, value));
 
   // Signed in, the saved settings take over for the visit (a change on the page lasts the visit
   // too): the guest's remembered choices are neither used nor overwritten

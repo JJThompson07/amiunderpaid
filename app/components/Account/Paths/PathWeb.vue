@@ -1,0 +1,734 @@
+<template>
+  <!-- Define Your Path's web (openspec paths-web, Phase 6c): the free five as boxes in columns by
+       move, drawn with Vue Flow at our own coordinates (app/helpers/pathsView.ts). The page owns
+       what is tapped and chosen; this draws it and says what was tapped. Full screen is a fixed
+       layer over the page, not the Fullscreen API, which iPhone Safari keeps for video. -->
+  <!-- focusable while full screen, so a click on the canvas or the bar's text keeps focus (and
+       Escape and Tab) inside the layer instead of dropping it on the page behind -->
+  <div
+    ref="root"
+    :tabindex="isFull ? -1 : undefined"
+    :class="
+      isFull
+        ? 'fixed inset-0 z-50 flex flex-col gap-2 p-2 bg-slate-50 outline-none md:p-4'
+        : 'flex flex-col'
+    "
+    :role="isFull ? 'dialog' : undefined"
+    :aria-modal="isFull ? 'true' : undefined"
+    :aria-label="isFull ? $t('account.paths.web.full-label') : undefined"
+    data-testid="paths-web">
+    <div
+      class="flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs text-slate-500"
+      :class="isFull ? 'hidden md:flex' : 'flex'"
+      data-testid="web-key">
+      <span class="inline-flex flex-wrap items-center gap-1.5">
+        <span>{{ $t('account.paths.web.key.lines') }}</span>
+        <span class="w-5 border-t-2 border-solid border-slate-500" aria-hidden="true" />
+        <span>{{ $t('account.paths.web.key.close') }}</span>
+        <span class="w-5 border-t-2 border-dashed border-slate-500" aria-hidden="true" />
+        <span>{{ $t('account.paths.web.key.bigger') }}</span>
+      </span>
+      <span class="inline-flex flex-wrap items-center gap-1.5">
+        <span>{{ $t('account.paths.key.label') }}</span>
+        <span class="w-5 h-3 bg-white border rounded border-slate-200" aria-hidden="true" />
+        <span>{{ $t('account.paths.key.same') }}</span>
+        <span
+          v-for="level in [1, 2, 3, 4]"
+          :key="level"
+          class="w-5 h-3 border rounded"
+          :class="PATH_SHADES[level]!.box"
+          aria-hidden="true" />
+        <span>{{ $t('account.paths.key.most') }}</span>
+      </span>
+      <span class="hidden ml-auto md:inline">{{ $t('account.paths.web.hint') }}</span>
+    </div>
+
+    <section
+      :aria-label="$t('account.paths.web.label')"
+      class="relative overflow-hidden border rounded-3xl border-slate-200 bg-slate-50"
+      :class="isFull ? 'flex-1 min-h-0' : 'h-[65vh] min-h-[420px] max-h-[720px]'"
+      data-testid="web-box">
+      <VueFlow
+        :id="flowId"
+        :nodes="flowNodes"
+        :edges="flowEdges"
+        :nodes-draggable="false"
+        :nodes-connectable="false"
+        :elements-selectable="false"
+        :nodes-focusable="false"
+        :edges-focusable="false"
+        :zoom-on-scroll="false"
+        :zoom-on-pinch="true"
+        :zoom-on-double-click="false"
+        :pan-on-scroll="false"
+        :pan-on-drag="true"
+        :prevent-scrolling="isFull"
+        :min-zoom="0.2"
+        :max-zoom="2"
+        class="touch-none"
+        @pane-ready="openFitted"
+        @pane-click="emit('paneClick')">
+        <template #node-label="{ data }">
+          <span
+            class="block text-[11px] font-extrabold tracking-wider uppercase text-slate-500 pointer-events-none whitespace-nowrap">
+            {{
+              data.move === 0
+                ? $t('account.paths.web.you-now')
+                : $t('account.paths.web.move', { n: data.move })
+            }}
+          </span>
+        </template>
+
+        <template #node-you="{ data }">
+          <Handle
+            type="source"
+            :position="data.source"
+            :connectable="false"
+            class="!opacity-0 !pointer-events-none" />
+          <button
+            type="button"
+            class="pointer-events-auto flex flex-col items-start gap-0.5 p-3 overflow-hidden text-left border rounded-2xl bg-slate-100 border-slate-300 text-slate-900 transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+            :class="data.ring"
+            :style="{ width: `${data.width}px`, height: `${data.height}px` }"
+            :aria-label="data.label"
+            data-testid="web-you"
+            @click="emit('tap', YOU_NOW_ID)"
+            @focus="panTo(data.box)">
+            <span class="text-[10px] font-extrabold tracking-wider uppercase text-slate-500">
+              {{ $t('account.paths.web.you-now') }}
+            </span>
+            <span class="text-sm font-extrabold leading-[18px] line-clamp-2">
+              {{ userJobTitle }}
+            </span>
+            <span v-if="userPay !== null" class="mt-auto text-[13px] font-bold">
+              {{ money(userPay) }}
+            </span>
+          </button>
+        </template>
+
+        <template #node-job="{ data }">
+          <Handle
+            type="target"
+            :position="data.target"
+            :connectable="false"
+            class="!opacity-0 !pointer-events-none" />
+          <Handle
+            type="source"
+            :position="data.source"
+            :connectable="false"
+            class="!opacity-0 !pointer-events-none" />
+          <button
+            type="button"
+            class="pointer-events-auto flex flex-col items-start gap-0.5 px-3 py-2.5 overflow-hidden text-left border rounded-2xl transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+            :class="[PATH_SHADES[data.node.shade]!.box, data.ring, data.dim ? 'opacity-30' : '']"
+            :style="{ width: `${data.node.width}px`, height: `${data.node.height}px` }"
+            :aria-label="data.label"
+            :aria-pressed="data.pressed"
+            :data-node-id="data.node.id"
+            data-testid="web-node"
+            @click="emit('tap', data.node.id)"
+            @focus="panTo(data.box)">
+            <span
+              v-if="direction === 'down'"
+              class="text-[10px] font-extrabold tracking-wider uppercase"
+              :class="PATH_SHADES[data.node.shade]!.muted">
+              {{ $t('account.paths.web.move', { n: data.node.move }) }}
+            </span>
+            <span
+              class="w-full text-sm font-extrabold leading-[18px] line-clamp-2"
+              data-testid="web-node-title">
+              {{ data.node.step.title }}
+            </span>
+            <span
+              class="w-full text-[11px] leading-[14px] line-clamp-2"
+              :class="PATH_SHADES[data.node.shade]!.muted"
+              data-testid="web-node-group">
+              {{ data.node.step.groupTitle }}
+            </span>
+            <span
+              class="mt-auto text-[13px] font-bold leading-4"
+              :class="direction === 'down' ? 'flex flex-col' : ''"
+              data-testid="web-node-pay">
+              <template v-if="data.node.step.typicalPay !== null">
+                <span>{{ money(data.node.step.typicalPay) }}</span>
+                <span
+                  v-if="data.gain"
+                  class="font-semibold"
+                  :class="[direction === 'down' ? 'mt-0.5' : 'ml-1', data.gainClass]">
+                  {{ data.gain }}
+                </span>
+              </template>
+              <span v-else class="font-normal" :class="PATH_SHADES[data.node.shade]!.muted">
+                {{ $t('account.paths.step.no-pay') }}
+              </span>
+            </span>
+          </button>
+        </template>
+
+        <template #node-ghost="{ data }">
+          <Handle
+            type="target"
+            :position="data.target"
+            :connectable="false"
+            class="!opacity-0 !pointer-events-none" />
+          <Handle
+            type="source"
+            :position="data.source"
+            :connectable="false"
+            class="!opacity-0 !pointer-events-none" />
+          <!-- the shape of a real box, greyed and blurred; fixed filler, never data -->
+          <div
+            aria-hidden="true"
+            class="flex flex-col gap-0.5 px-3 py-2.5 overflow-hidden border select-none pointer-events-none rounded-2xl bg-slate-50 border-slate-200 text-slate-500 blur-[3px] grayscale"
+            :class="data.dim ? 'opacity-30' : 'opacity-80'"
+            :style="{ width: `${data.width}px`, height: `${data.height}px` }"
+            data-testid="web-ghost">
+            <span class="text-sm font-extrabold leading-[18px]">
+              {{ $t('account.paths.locked.hidden-title') }}
+            </span>
+            <span class="text-[11px] leading-[14px]">
+              {{ $t('account.paths.locked.hidden-group') }}
+            </span>
+            <span class="mt-auto text-[13px] font-bold">
+              {{ $t(`account.paths.locked.hidden-pay-${currency}`) }}
+            </span>
+          </div>
+        </template>
+
+        <Controls
+          :show-zoom="false"
+          :show-fit-view="false"
+          :show-interactive="false"
+          position="top-right"
+          class="!m-3 flex flex-col overflow-hidden bg-white border shadow-sm rounded-xl border-slate-200"
+          role="group"
+          :aria-label="$t('account.paths.web.controls')">
+          <ControlButton
+            v-for="control in controls"
+            :key="control.id"
+            class="!flex !items-center !justify-center !cursor-pointer !w-11 !h-11 !p-0 !box-border !bg-white hover:!bg-slate-50 !border-t !border-slate-200 first:!border-t-0 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
+            :class="control.class"
+            :aria-label="control.label"
+            :aria-pressed="control.pressed"
+            :data-testid="`web-${control.id}`"
+            @click="control.action">
+            <component
+              :is="control.icon"
+              class="!w-[18px] !h-[18px] !max-w-none !max-h-none"
+              aria-hidden="true" />
+          </ControlButton>
+        </Controls>
+      </VueFlow>
+
+      <!-- full screen: what's tapped or chosen, at the bottom -->
+      <div
+        v-if="isFull && bar"
+        class="absolute z-10 flex flex-wrap items-center gap-2 p-3 bg-white shadow-lg left-3 right-3 bottom-3 rounded-2xl"
+        data-testid="web-bar">
+        <p
+          class="text-sm basis-full md:basis-auto md:flex-1"
+          :class="bar === 'selection' ? 'font-bold' : ''">
+          {{ bar === 'selection' ? selectionText : chooseHint }}
+        </p>
+        <template v-if="bar === 'selection'">
+          <button
+            type="button"
+            class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700"
+            data-testid="web-see-routes"
+            @click="seeRoutes">
+            {{ $t('account.paths.web.see-routes') }}
+          </button>
+        </template>
+        <template v-else>
+          <button
+            type="button"
+            :disabled="!canBack"
+            class="px-3 text-sm font-bold bg-white border min-h-10 rounded-xl border-slate-300 text-slate-900 disabled:opacity-40"
+            data-testid="web-back"
+            @click="emit('back')">
+            {{ $t('account.paths.choose.back') }}
+          </button>
+          <button
+            type="button"
+            :disabled="!canBack"
+            class="px-3 text-sm font-bold bg-white border min-h-10 rounded-xl border-slate-300 text-slate-900 disabled:opacity-40"
+            data-testid="web-restart"
+            @click="emit('restart')">
+            {{ $t('account.paths.choose.restart') }}
+          </button>
+          <button
+            type="button"
+            :disabled="!canStop || chosenDone"
+            class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-40"
+            data-testid="web-done"
+            @click="emit('done')">
+            {{ $t('account.paths.choose.done') }}
+          </button>
+        </template>
+      </div>
+    </section>
+    <p class="sr-only" aria-live="polite" data-testid="web-status">{{ announcement }}</p>
+  </div>
+</template>
+
+<script setup lang="ts">
+// Vue Flow is imported only here, and this component is rendered only inside <ClientOnly> on
+// /account/paths, so its code and styles load with that page alone.
+import { ControlButton, Controls } from '@vue-flow/controls';
+import { Handle, Position, useVueFlow, VueFlow } from '@vue-flow/core';
+import '@vue-flow/core/dist/style.css';
+import {
+  ArrowDown as ArrowDownIcon,
+  ArrowRight as ArrowRightIcon,
+  Maximize2 as FitIcon,
+  Maximize as MaximizeIcon,
+  Minimize as MinimizeIcon,
+  Minus as MinusIcon,
+  Plus as PlusIcon
+} from 'lucide-vue-next';
+import type { Component, PropType } from 'vue';
+import { formatMoney } from '~/helpers/moneyAndPlaceView';
+import {
+  allowedNextNodeIds,
+  boxInView,
+  buildLockedWebPlaceholders,
+  buildPathWebLayout,
+  chosenGraph,
+  formatGain,
+  highlightedGraphForNode,
+  PATH_SHADES,
+  routesThroughNode,
+  SAME_PAY,
+  WEB_GEOMETRY,
+  type WebDirection,
+  type WebEdge,
+  type WebJobNode,
+  YOU_NOW_ID
+} from '~/helpers/pathsView';
+import type { CareerPathView } from '~~/shared/utils/skills';
+
+const props = defineProps({
+  paths: { type: Array as PropType<CareerPathView[]>, required: true },
+  userJobTitle: { type: String, required: true },
+  userPay: { type: Number as PropType<number | null>, default: null },
+  currency: { type: String as PropType<'GBP' | 'USD'>, required: true },
+  moreRoutes: { type: Number, required: true },
+  /** Their remembered choice for a phone; desktop is always across. */
+  phoneDirection: { type: String as PropType<WebDirection>, required: true },
+  /** The tapped box, when looking at its routes. */
+  selectedId: { type: String as PropType<string | null>, default: null },
+  /** Choosing their own path: the boxes chosen so far, move by move. */
+  choosing: { type: Boolean, default: false },
+  chosen: { type: Array as PropType<string[]>, default: () => [] },
+  chosenDone: { type: Boolean, default: false },
+  chooseHint: { type: String, default: '' },
+  canStop: { type: Boolean, default: false },
+  canBack: { type: Boolean, default: false }
+});
+
+const emit = defineEmits<{
+  tap: [nodeId: string];
+  paneClick: [];
+  setDirection: [direction: WebDirection];
+  seeRoutes: [];
+  back: [];
+  restart: [];
+  done: [];
+}>();
+
+const { t } = useI18n();
+const flowId = useId();
+const { fitView, setCenter, updateNodeInternals, viewport, dimensions, zoomIn, zoomOut } =
+  useVueFlow(flowId);
+
+const isPhone = useMediaQuery('(max-width: 767px)');
+const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+const duration = computed(() => (reducedMotion.value ? 0 : 200));
+const direction = computed<WebDirection>(() => (isPhone.value ? props.phoneDirection : 'across'));
+
+const layout = computed(() => buildPathWebLayout(props.paths, props.userPay, direction.value));
+const ghosts = computed(() => buildLockedWebPlaceholders(layout.value, props.moreRoutes));
+
+const handles = computed(() =>
+  direction.value === 'across'
+    ? { target: Position.Left, source: Position.Right }
+    : { target: Position.Top, source: Position.Bottom }
+);
+
+// what's lit: the chosen path and the boxes it may go to next, or every route through a tapped box
+const lit = computed(() => {
+  if (props.choosing) {
+    const graph = chosenGraph(props.paths, props.chosen);
+    graph.nodeIds.add(YOU_NOW_ID);
+    return graph;
+  }
+  return highlightedGraphForNode(props.paths, props.selectedId);
+});
+const allowed = computed(
+  () =>
+    new Set(
+      props.choosing && !props.chosenDone ? allowedNextNodeIds(props.paths, props.chosen) : []
+    )
+);
+const highlighting = computed(() => props.choosing || lit.value.nodeIds.size > 0);
+
+const money = (value: number): string => formatMoney(value, 100, props.currency);
+
+type Box = { x: number; y: number; width: number; height: number };
+const centreOf = (node: Box): { x: number; y: number } => ({
+  x: node.x + node.width / 2,
+  y: node.y + node.height / 2
+});
+
+const jobRing = (id: string): string => {
+  if (props.choosing) {
+    if (props.chosen.includes(id)) {
+      return 'ring-4 ring-primary-600';
+    }
+    if (allowed.value.has(id)) {
+      return 'ring-4 ring-warning-400';
+    }
+    return '';
+  }
+  return props.selectedId === id ? 'ring-2 ring-primary-700 ring-offset-2' : '';
+};
+
+const jobLabel = (node: WebJobNode): string => {
+  const pay = node.step.typicalPay;
+  const gain = formatGain(pay, props.userPay, props.currency, t);
+  return t('account.paths.web.node-label', {
+    n: node.move,
+    title: node.step.title,
+    group: node.step.groupTitle,
+    pay:
+      pay === null
+        ? t('account.paths.web.node-no-pay')
+        : [money(pay), gain].filter(Boolean).join(' ')
+  });
+};
+
+// boxes in reading order (column by column, top to bottom), so Tab follows what's drawn
+const flowNodes = computed(() => {
+  const { you, jobs } = layout.value;
+  const labels = [...layout.value.labels, ...ghosts.value.labels];
+  const ordered = [...jobs].sort((a, b) => a.move - b.move || a.y - b.y || a.x - b.x);
+  const common = { draggable: false, selectable: false, connectable: false, focusable: false };
+  return [
+    ...labels.map((label) => ({
+      ...common,
+      id: `label-${label.move}`,
+      type: 'label',
+      position: { x: label.x, y: label.y },
+      data: { move: label.move }
+    })),
+    {
+      ...common,
+      id: YOU_NOW_ID,
+      type: 'you',
+      position: { x: you.x, y: you.y },
+      data: {
+        ...handles.value,
+        width: you.width,
+        height: you.height,
+        box: you,
+        ring: props.choosing && props.chosen.length === 0 ? 'ring-4 ring-primary-600' : '',
+        // what a tap does: clears a highlight, or while choosing starts the path again
+        label: props.choosing
+          ? t('account.paths.web.you-label-choosing', { job: props.userJobTitle })
+          : props.userPay === null
+            ? t('account.paths.web.you-label-no-pay', { job: props.userJobTitle })
+            : t('account.paths.web.you-label', {
+                job: props.userJobTitle,
+                pay: money(props.userPay)
+              })
+      }
+    },
+    ...ordered.map((node) => {
+      const gain = formatGain(node.step.typicalPay, props.userPay, props.currency, t);
+      const up =
+        node.step.typicalPay !== null &&
+        props.userPay !== null &&
+        node.step.typicalPay - props.userPay >= SAME_PAY;
+      return {
+        ...common,
+        id: node.id,
+        type: 'job',
+        position: { x: node.x, y: node.y },
+        data: {
+          ...handles.value,
+          node,
+          box: node,
+          gain,
+          gainClass: up
+            ? node.shade >= 3
+              ? 'text-positive-200'
+              : 'text-positive-700'
+            : PATH_SHADES[node.shade]!.muted,
+          ring: jobRing(node.id),
+          dim: highlighting.value && !lit.value.nodeIds.has(node.id) && !allowed.value.has(node.id),
+          pressed: props.choosing ? undefined : props.selectedId === node.id,
+          label: jobLabel(node)
+        }
+      };
+    }),
+    ...ghosts.value.nodes.map((node) => ({
+      ...common,
+      id: node.id,
+      type: 'ghost',
+      position: { x: node.x, y: node.y },
+      data: { ...handles.value, width: node.width, height: node.height, dim: highlighting.value }
+    }))
+  ];
+});
+
+const edgeStyle = (edge: WebEdge): Record<string, string | number> => {
+  if (edge.kind === 'ghost') {
+    return {
+      stroke: 'var(--color-slate-300)',
+      strokeWidth: 2,
+      strokeDasharray: '4 4',
+      opacity: highlighting.value ? 0.3 : 0.8
+    };
+  }
+  const on = lit.value.edgeIds.has(edge.id);
+  // while choosing, the lines to the amber next jobs stay clear, so a close move reads as one
+  const next =
+    edge.source === (props.chosen.at(-1) ?? YOU_NOW_ID) && allowed.value.has(edge.target);
+  return {
+    stroke: on ? 'var(--color-primary-600)' : 'var(--color-slate-400)',
+    strokeWidth: on ? 3 : 2,
+    strokeDasharray: edge.kind === 'dashed' ? '6 4' : 'none',
+    opacity: highlighting.value && !on && !next ? 0.25 : 1
+  };
+};
+
+const flowEdges = computed(() =>
+  [...layout.value.edges, ...ghosts.value.edges].map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    type: 'default',
+    selectable: false,
+    focusable: false,
+    style: edgeStyle(edge)
+  }))
+);
+
+// Opens fitted to the whole web; on a phone never below 60%, centred on "You now" and move 1, as
+// fitting a row of up to five boxes into a phone would leave the words too small to read
+const PHONE_MIN_ZOOM = 0.6;
+const openFitted = async (): Promise<void> => {
+  await fitView({ padding: 0.08, duration: 0 });
+  if (!isPhone.value || viewport.value.zoom >= PHONE_MIN_ZOOM) {
+    return;
+  }
+  const { you } = layout.value;
+  const g = WEB_GEOMETRY[direction.value];
+  const centre =
+    direction.value === 'down'
+      ? { x: you.x + you.width / 2, y: you.y + (you.height + 68 + g.job.h) / 2 }
+      : { x: you.x + (you.width + 70 + g.job.w) / 2, y: you.y + you.height / 2 };
+  await setCenter(centre.x, centre.y, { zoom: PHONE_MIN_ZOOM, duration: 0 });
+};
+
+// Tab to a box that isn't wholly in view (cut off by an edge or under the zoom buttons): bring it
+// to the middle at the same zoom
+const panTo = (box: Box): void => {
+  if (!boxInView(box, viewport.value, dimensions.value)) {
+    const centre = centreOf(box);
+    void setCenter(centre.x, centre.y, { zoom: viewport.value.zoom, duration: duration.value });
+  }
+};
+
+watch(direction, async () => {
+  await nextTick();
+  updateNodeInternals();
+  await nextTick();
+  await openFitted();
+});
+
+// ---- full screen
+const root = ref<HTMLElement | null>(null);
+const isFull = ref(false);
+let pushedHistory = false;
+
+// the re-fit waits a frame for the new size; leaving the page cancels it
+let refitFrame = 0;
+const refitAfterResize = async (): Promise<void> => {
+  await nextTick();
+  cancelAnimationFrame(refitFrame);
+  refitFrame = requestAnimationFrame(() => {
+    void openFitted();
+  });
+};
+
+const focusFullButton = async (): Promise<void> => {
+  await nextTick();
+  root.value?.querySelector<HTMLElement>('[data-testid="web-full"]')?.focus();
+};
+
+const onPopState = (): void => {
+  if (isFull.value) {
+    exitFull(true);
+  }
+};
+
+const enterFull = (): void => {
+  isFull.value = true;
+  document.body.style.overflow = 'hidden';
+  // the phone's back gesture leaves full screen: a history entry for the same page, keeping the
+  // router's own state so it sees no navigation
+  history.pushState({ ...history.state, pathsWebFull: true }, '');
+  pushedHistory = true;
+  window.addEventListener('popstate', onPopState);
+  // on the window, not the layer: Done, Back and Start again disable themselves once used, and a
+  // disabled button drops focus on the page body, where the layer would no longer hear Escape or Tab
+  window.addEventListener('keydown', onKeydown);
+  void focusFullButton();
+  void refitAfterResize();
+};
+
+const exitFull = (fromBack = false): void => {
+  isFull.value = false;
+  document.body.style.overflow = '';
+  window.removeEventListener('popstate', onPopState);
+  window.removeEventListener('keydown', onKeydown);
+  if (pushedHistory && !fromBack) {
+    history.back();
+  }
+  pushedHistory = false;
+  void focusFullButton();
+  void refitAfterResize();
+};
+
+const seeRoutes = (): void => {
+  exitFull();
+  emit('seeRoutes');
+};
+
+// keeps Tab inside the full-screen layer, and Escape leaves it
+const onKeydown = (event: KeyboardEvent): void => {
+  if (!isFull.value) {
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    exitFull();
+    return;
+  }
+  if (event.key !== 'Tab' || !root.value) {
+    return;
+  }
+  // only what can take focus: the phone's Down/Across buttons are hidden on a desktop
+  const items = [
+    ...root.value.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]')
+  ].filter((el) => el.getClientRects().length > 0);
+  const first = items[0];
+  const last = items.at(-1);
+  if (!first || !last) {
+    return;
+  }
+  if (!items.includes(document.activeElement as HTMLElement)) {
+    // focus on the layer itself (after a click on the canvas): Tab goes back into it
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+};
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(refitFrame);
+  window.removeEventListener('popstate', onPopState);
+  window.removeEventListener('keydown', onKeydown);
+  document.body.style.overflow = '';
+});
+
+const bar = computed<'selection' | 'choosing' | null>(() => {
+  if (props.choosing) {
+    return 'choosing';
+  }
+  return props.selectedId && props.selectedId !== YOU_NOW_ID ? 'selection' : null;
+});
+
+const selectionText = computed(() => {
+  const { routes } = routesThroughNode(props.paths, props.selectedId);
+  const node = layout.value.jobs.find((job) => job.id === props.selectedId);
+  return node
+    ? t('account.paths.web.selected', { count: routes.length, job: node.step.title }, routes.length)
+    : '';
+});
+
+// screen readers hear what a tap did: the routes through a job, or that the highlight went
+const cleared = ref(false);
+watch(
+  () => props.selectedId,
+  (id, previous) => {
+    cleared.value = !id && Boolean(previous);
+  }
+);
+const announcement = computed(() => {
+  if (props.choosing) {
+    return props.chooseHint;
+  }
+  return selectionText.value || (cleared.value ? t('account.paths.web.cleared') : '');
+});
+
+type Control = {
+  id: string;
+  label: string;
+  icon: Component;
+  action: () => void;
+  pressed?: boolean;
+  class?: string;
+};
+
+const controls = computed<Control[]>(() => [
+  {
+    id: 'zoom-in',
+    label: t('account.paths.web.zoom-in'),
+    icon: PlusIcon,
+    action: (): void => void zoomIn({ duration: duration.value })
+  },
+  {
+    id: 'zoom-out',
+    label: t('account.paths.web.zoom-out'),
+    icon: MinusIcon,
+    action: (): void => void zoomOut({ duration: duration.value })
+  },
+  {
+    id: 'fit',
+    label: t('account.paths.web.fit'),
+    icon: FitIcon,
+    action: (): void => void fitView({ padding: 0.08, duration: duration.value })
+  },
+  {
+    id: 'full',
+    label: isFull.value ? t('account.paths.web.exit-full') : t('account.paths.web.full'),
+    icon: isFull.value ? MinimizeIcon : MaximizeIcon,
+    pressed: isFull.value,
+    action: (): void => (isFull.value ? exitFull() : enterFull())
+  },
+  // a phone's choice of down or across; desktop is always across
+  {
+    id: 'direction-down',
+    label: `${t('account.paths.web.direction')}: ${t('account.paths.web.down')}`,
+    icon: ArrowDownIcon,
+    pressed: props.phoneDirection === 'down',
+    class: `md:!hidden ${props.phoneDirection === 'down' ? '!bg-primary-50 !text-primary-800' : ''}`,
+    action: (): void => emit('setDirection', 'down')
+  },
+  {
+    id: 'direction-across',
+    label: `${t('account.paths.web.direction')}: ${t('account.paths.web.across')}`,
+    icon: ArrowRightIcon,
+    pressed: props.phoneDirection === 'across',
+    class: `md:!hidden ${props.phoneDirection === 'across' ? '!bg-primary-50 !text-primary-800' : ''}`,
+    action: (): void => emit('setDirection', 'across')
+  }
+]);
+</script>

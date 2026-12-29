@@ -5,6 +5,7 @@
        here (darkest), and always shows its figure, so colour is never the only signal. -->
   <div>
     <p
+      v-if="showKey"
       class="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-500"
       data-testid="paths-key">
       <span>{{ $t('account.paths.key.label') }}</span>
@@ -134,6 +135,19 @@
                       <p class="text-xs" :class="PATH_SHADES[shadeOf(step)]!.muted">
                         {{ step.groupTitle }}
                       </p>
+                      <!-- the same words as the web's solid and dashed lines (6c) -->
+                      <p
+                        class="mt-1 inline-flex items-center gap-1 text-[11px] font-bold"
+                        :class="PATH_SHADES[shadeOf(step)]!.muted"
+                        data-testid="path-step-fit">
+                        <span
+                          class="w-4 border-t-2"
+                          :class="isCloseMove(step.overlap) ? 'border-solid' : 'border-dashed'"
+                          aria-hidden="true" />
+                        {{
+                          $t(`account.paths.fit.${isCloseMove(step.overlap) ? 'close' : 'bigger'}`)
+                        }}
+                      </p>
                     </div>
                     <div data-testid="path-step-pay">
                       <template v-if="step.typicalPay !== null">
@@ -178,6 +192,7 @@ import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import {
   formatGain,
   formatPayChange,
+  isCloseMove,
   PATH_SHADES,
   pathReasonText,
   RATING_CLASSES,
@@ -199,7 +214,9 @@ const props = defineProps({
   /** Their pay in the work currency; null without a salary. */
   userPay: { type: Number as PropType<number | null>, default: null },
   currency: { type: String as PropType<'GBP' | 'USD'>, required: true },
-  country: { type: String as PropType<ConsumerCountry>, required: true }
+  country: { type: String as PropType<ConsumerCountry>, required: true },
+  /** The shading key above the rows; off where the web above already shows it. */
+  showKey: { type: Boolean, default: true }
 });
 
 const { t } = useI18n();
@@ -210,6 +227,13 @@ const openIndex = ref<number | null>(0);
 const toggle = (index: number): void => {
   openIndex.value = openIndex.value === index ? null : index;
 };
+// new rows (another job tapped in the web) open at the first again (6b review run 2)
+watch(
+  () => props.paths.map((path) => path.steps.map((step) => step.soc).join('>')).join('|'),
+  () => {
+    openIndex.value = 0;
+  }
+);
 
 const maxPay = computed(() => maxFreePathPay(props.paths, props.userPay));
 const shadeOf = (step: CareerPathStepView): number =>

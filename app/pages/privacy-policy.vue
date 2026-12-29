@@ -111,10 +111,18 @@
           <h2 class="text-xl font-bold text-slate-900 mb-4">
             {{ $t('privacy-policy.cookies.heading') }}
           </h2>
+          <!-- with accounts on, paragraph 4 is swapped for one that also lists Define Your Path's
+               remembered choices (openspec paths-web), so nothing is listed twice -->
           <p
-            v-for="(paragraph, index) in ['1', '2', '3', '4']"
+            v-for="(paragraph, index) in [
+              '1',
+              '2',
+              '3',
+              consumerAccountsEnabled ? '4-accounts' : '4'
+            ]"
             :key="paragraph"
-            :class="{ 'mt-2': index > 0 }">
+            :class="{ 'mt-2': index > 0 }"
+            :data-testid="`privacy-cookies-${paragraph}`">
             {{ $t(`privacy-policy.cookies.body.${paragraph}`) }}
           </p>
         </section>
