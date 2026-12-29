@@ -79,4 +79,4 @@ Phase **6a+** (`other-roles`) from `docs/user-login-feature/user-login-feature.m
 - **`getSocSkillsBatch`, not `getSocLinksBatch`.** Ranking needs each linked group's skills (the fallback for a title group without its own) as well as its titles, so the batch returns the skills docs.
 - **`cleanRoleTitle` doesn't re-order titles.** Both sources arrive in natural word order (the coding index's column V; BLS's list), and a re-ordering guess would mangle titles like "Registrar of births, deaths and marriages".
 - **The card hides** for `missing_job_group` and `coming_soon` as well as when the profile has no job group.
-- **US titles follow in a second PR.** BLS refused the scripted download, so the file waits for Josh to fetch it in a browser. US accounts are off in production, and until then a US account's card shows the "no close roles" line (its groups have no titles yet).
+- **US titles came in a second PR.** BLS refused the scripted download, so Josh fetched the file in a browser. The UK titles shipped first (PR #243) and were imported to production on 28 Dec 2026.

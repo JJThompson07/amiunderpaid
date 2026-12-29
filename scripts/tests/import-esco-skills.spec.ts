@@ -35,6 +35,7 @@ import {
   titleGroupsOfUnits,
   titleSummaryLines,
   UNIT_COUNT,
+  usTitleGroupsOf,
   withoutLabels,
   writeDocs
 } from '../import-esco-skills';
@@ -939,5 +940,96 @@ describe('title groups on the UK docs (openspec other-roles)', () => {
       (_, index) => ({ soc: String(index), skills: [] }) as unknown as SocSkillsDoc
     );
     expect(titleSummaryLines(docs, [])[1]).toBe('  jobs with no titles: 13');
+  });
+});
+
+describe('title groups on the US docs (openspec other-roles)', () => {
+  const groups = [
+    { soc: '15-1252', title: 'Software Developers' },
+    { soc: '15-1253', title: 'Software Testers' },
+    { soc: '15-1250', title: 'Software and Web Developers' },
+    { soc: '00-0000', title: 'All Occupations' }
+  ];
+  const developerUri = 'http://data.europa.eu/esco/occupation/dev';
+  const testerUri = 'http://data.europa.eu/esco/occupation/tester';
+  const occupations: EscoOccupation[] = [
+    {
+      uri: developerUri,
+      label: 'software developer',
+      labels: ['software developer'],
+      isco: '2512'
+    },
+    { uri: testerUri, label: 'software tester', labels: ['software tester'], isco: '2519' }
+  ];
+  const linked = new Map<string, UsSkillsProfile>([
+    [
+      '15-1252',
+      {
+        ...usProfile('15-1252', 'crosswalk-close', [['code', 1, 1]]),
+        occupationUris: [developerUri]
+      }
+    ],
+    [
+      '15-1253',
+      { ...usProfile('15-1253', 'crosswalk-close', [['test', 1, 1]]), occupationUris: [testerUri] }
+    ]
+  ]);
+  const relations = [
+    { occupationUri: developerUri, skillUri: uri('code'), essential: true },
+    { occupationUri: testerUri, skillUri: uri('test'), essential: true }
+  ];
+  // "coder" means the developer; "qa engineer" means the tester, but is listed under developers
+  const vectors = new Map<string, Float32Array>([
+    ['software developer', Float32Array.from([1, 0])],
+    ['software tester', Float32Array.from([0, 1])],
+    ['coder', Float32Array.from([1, 0])],
+    ['qa engineer', Float32Array.from([0, 1])],
+    ['test analyst', Float32Array.from([0, 1])]
+  ]);
+  const titleGroups = usTitleGroupsOf(
+    groups,
+    [
+      { soc: '15-1252', title: 'Coder' },
+      { soc: '15-1252', title: 'QA Engineer' },
+      { soc: '15-1253', title: 'Test Analyst' }
+    ],
+    linked,
+    { occupations, relations },
+    vectors
+  );
+
+  it("matches a title only with its own group's occupations", () => {
+    expect(titleGroups.get('15-1252')!.map((group) => [group.titles, group.occupations])).toEqual([
+      [['Coder'], ['software developer']]
+    ]);
+    expect(titleGroups.get('15-1253')!.map((group) => [group.titles, group.occupations])).toEqual([
+      [['Test Analyst'], ['software tester']]
+    ]);
+  });
+
+  it('gives umbrella groups no titles', () => {
+    expect(titleGroups.has('15-1250')).toBe(false);
+    expect(titleGroups.has('00-0000')).toBe(false);
+  });
+
+  it('puts the groups on the US docs, an empty list for an umbrella, and reports them', () => {
+    const profiles = new Map([
+      ...linked,
+      ['15-1250', usProfile('15-1250', 'group-fallback', [['code', 1, 1]])],
+      ['00-0000', usProfile('00-0000', 'group-fallback', [])]
+    ]);
+    const view = buildUsImportPayload(groups, SKILLS, profiles, NOW, undefined, titleGroups);
+    const docOf = (soc: string): SocSkillsDoc =>
+      view.socSkills.find((doc) => doc.data.soc === soc)!.data;
+    expect(docOf('15-1252').titleGroups).toEqual([
+      { titles: ['Coder'], essentialSkillIds: ['code'], desirableSkillIds: [] }
+    ]);
+    expect(docOf('15-1250').titleGroups).toEqual([]);
+    const counts = { links: 0, skippedExactIsco: 0, skippedMissingUris: 0, close: 2, broad: 0 };
+    expect(renderUsSummary(view, counts)).toContain('title groups: 2 (2 titles) on 2 jobs');
+    // no title lines before the titles are imported
+    expect(
+      renderUsSummary(buildUsImportPayload(groups, SKILLS, profiles, NOW), counts)
+    ).not.toContain('title groups');
   });
 });

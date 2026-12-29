@@ -1,3 +1,4 @@
+// cspell:ignore Counselor Counselors
 import { describe, expect, it } from 'vitest';
 import type { EscoOccupation, EscoRelation } from '../map';
 import {
@@ -5,7 +6,11 @@ import {
   buildUsGroupProfiles,
   DONOR_SHARE,
   onetToSoc2018Map,
+  parseBlsDirectMatchTitles,
   parseOnetCrosswalkCsv,
+  titleCodesOf,
+  US_COMBINED_TITLE_CODES,
+  usTitleSources,
   widerPrefixes
 } from '../onet';
 import type { CrosswalkLink, UsSkillsProfile } from '../onet';
@@ -111,6 +116,8 @@ describe('buildCrosswalkSocProfiles', () => {
       // the tier recorded last for `a` wins; both are close
       matchTiers: ['exactMatch', 'narrowMatch'],
       occupations: ['a label', 'b label'],
+      // kept for matching the group's job titles (openspec other-roles)
+      occupationUris: [occ('a'), occ('b')],
       matchedShare: 1
     });
     expect(developers.skills).toEqual(
@@ -271,5 +278,115 @@ describe('buildUsGroupProfiles', () => {
       skills: new Map(),
       matchedShare: 0
     });
+  });
+});
+
+describe('parseBlsDirectMatchTitles', () => {
+  it('reads the rows after the header, illustrative examples included, skipping the rest', () => {
+    expect(
+      parseBlsDirectMatchTitles([
+        ['U.S. Bureau of Labor Statistics'],
+        [],
+        ['2018 SOC Code', '2018 SOC Title', '2018 SOC Direct Match Title', 'Illustrative Example'],
+        ['11-1011', 'Chief Executives', 'Admiral', 'x'],
+        ['11-1011', 'Chief Executives', ' CEO ', ''],
+        ['11-1000', 'Top Executives', 'Executive', ''],
+        ['15-1252', 'Software Developers', '', ''],
+        [],
+        ['15-1252', 'Software Developers', 'Software Developer']
+      ])
+    ).toEqual([
+      { soc: '11-1011', title: 'Admiral' },
+      { soc: '11-1011', title: 'CEO' },
+      { soc: '11-1000', title: 'Executive' },
+      { soc: '15-1252', title: 'Software Developer' }
+    ]);
+  });
+
+  it('throws when the header row is missing, so a changed file fails loudly', () => {
+    expect(() => parseBlsDirectMatchTitles([['SOC', 'Title']])).toThrow('no "2018 SOC Code"');
+  });
+});
+
+describe('titleCodesOf', () => {
+  const codes = ['13-1021', '13-1022', '13-1023', '13-1031', '21-1011', '21-1014', '15-1252'];
+
+  it('is the group itself for a detailed code', () => {
+    expect(titleCodesOf('15-1252', codes)).toEqual(['15-1252']);
+  });
+
+  it('adds the codes a combined group merges', () => {
+    expect(titleCodesOf('21-1018', codes)).toEqual(['21-1018', '21-1011', '21-1014']);
+  });
+
+  it('adds every detailed code of a consolidated XX-XXX0 group’s broad group', () => {
+    expect(titleCodesOf('13-1020', codes)).toEqual(['13-1020', '13-1021', '13-1022', '13-1023']);
+  });
+
+  it('lists only detailed codes, none of them a group of its own', () => {
+    for (const [group, merged] of Object.entries(US_COMBINED_TITLE_CODES)) {
+      expect(group).toMatch(/^\d{2}-\d{4}$/);
+      expect(merged).not.toContain(group);
+    }
+  });
+});
+
+describe('usTitleSources', () => {
+  const linkedProfile = (soc: string, ids: string[]): UsSkillsProfile => ({
+    soc,
+    method: 'crosswalk-close',
+    occupations: ids.map((id) => `${id} label`),
+    occupationUris: ids.map(occ),
+    skills: new Map(),
+    essential: new Map(),
+    matchedShare: 1
+  });
+
+  it("scopes each group's titles and occupations to the group, merged codes included", () => {
+    const sources = usTitleSources(
+      [
+        { soc: '21-1018', title: 'Counselors' },
+        { soc: '15-1252', title: 'Software Developers' }
+      ],
+      [
+        { soc: '21-1011', title: 'Addiction Counselor' },
+        { soc: '21-1014', title: 'Mental Health Counselor' },
+        { soc: '15-1252', title: 'Software Developer' },
+        { soc: '55-1011', title: 'Air Crew Officer' }
+      ],
+      new Map([
+        ['21-1011', linkedProfile('21-1011', ['a'])],
+        ['21-1014', linkedProfile('21-1014', ['a', 'b'])],
+        ['15-1252', linkedProfile('15-1252', ['c', 'gone'])]
+      ]),
+      ['a', 'b', 'c'].map(occupation)
+    );
+    expect(sources.units).toEqual([
+      { soc: '21-1018', title: 'Counselors', major: 21 },
+      { soc: '15-1252', title: 'Software Developers', major: 15 }
+    ]);
+    // the military title has no group, so no entry
+    expect(sources.entries).toEqual([
+      { soc: '21-1018', isco: '21-1018', title: 'Addiction Counselor' },
+      { soc: '21-1018', isco: '21-1018', title: 'Mental Health Counselor' },
+      { soc: '15-1252', isco: '15-1252', title: 'Software Developer' }
+    ]);
+    // each occupation once per group, under the group's code; one ESCO no longer has is skipped
+    expect(sources.occupations.map((item) => [item.isco, item.uri])).toEqual([
+      ['21-1018', occ('a')],
+      ['21-1018', occ('b')],
+      ['15-1252', occ('c')]
+    ]);
+  });
+
+  it('gives a group with no linked occupations its titles alone', () => {
+    const sources = usTitleSources(
+      [{ soc: '19-2099', title: 'Physical Scientists, All Other' }],
+      [{ soc: '19-2099', title: 'Physicist' }],
+      new Map(),
+      []
+    );
+    expect(sources.entries).toHaveLength(1);
+    expect(sources.occupations).toEqual([]);
   });
 });
