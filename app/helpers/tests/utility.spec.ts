@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildConsumerJobsRoute,
   buildConsumerSalaryRoute,
@@ -11,7 +11,10 @@ import {
   getRawUncappedDiffPercentage,
   getUncappedPercentage,
   levenshteinDistance,
-  slugify
+  readBrowserStorage,
+  readStoredOption,
+  slugify,
+  writeBrowserStorage
 } from '../utility';
 
 describe('utility', () => {
@@ -234,5 +237,53 @@ describe('formatShortDate', () => {
   it('is empty for a missing or unreadable time', () => {
     expect(formatShortDate('', 'en-GB')).toBe('');
     expect(formatShortDate('not a date', 'en-GB')).toBe('');
+  });
+});
+
+describe('browser storage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stubStorage = (store: Map<string, string>, blocked = false): void => {
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => {
+          if (blocked) throw new Error('blocked');
+          return store.get(key) ?? null;
+        },
+        setItem: (key: string, value: string) => {
+          if (blocked) throw new Error('blocked');
+          store.set(key, value);
+        }
+      }
+    });
+  };
+
+  it('reads and writes a value', () => {
+    const store = new Map<string, string>();
+    stubStorage(store);
+    expect(readBrowserStorage('k')).toBeNull();
+    writeBrowserStorage('k', 'v');
+    expect(store.get('k')).toBe('v');
+    expect(readBrowserStorage('k')).toBe('v');
+  });
+
+  it('never throws when storage is blocked or missing', () => {
+    stubStorage(new Map(), true);
+    expect(readBrowserStorage('k')).toBeNull();
+    expect(() => writeBrowserStorage('k', 'v')).not.toThrow();
+    vi.stubGlobal('window', undefined);
+    expect(readBrowserStorage('k')).toBeNull();
+    expect(() => writeBrowserStorage('k', 'v')).not.toThrow();
+  });
+
+  it('reads a stored option only when it is allowed', () => {
+    const store = new Map([['mode', 'list']]);
+    stubStorage(store);
+    expect(readStoredOption('mode', ['web', 'list'] as const, 'web')).toBe('list');
+    store.set('mode', 'tree');
+    expect(readStoredOption('mode', ['web', 'list'] as const, 'web')).toBe('web');
+    expect(readStoredOption('missing', ['web', 'list'] as const, 'web')).toBe('web');
   });
 });

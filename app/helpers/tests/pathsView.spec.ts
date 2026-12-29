@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import type { CareerPathStepView, CareerPathView } from '~~/shared/utils/skills';
 import {
+  allowedNextNodeIds,
+  buildChosenPathView,
+  buildLockedWebPlaceholders,
+  buildPathWebLayout,
+  canStopChosenPath,
   carryOverKey,
+  chosenGraph,
   formatGain,
   formatPayChange,
+  highlightedGraphForNode,
+  isCloseMove,
   PATH_SHADES,
   pathReasonText,
   RATING_CLASSES,
-  routeSummary
+  routesThroughNode,
+  routeSummary,
+  sharedPrefixForNode,
+  WEB_GEOMETRY,
+  webEdgeId,
+  webNodeId,
+  YOU_NOW_ID
 } from '../pathsView';
 
 const t = (key: string, params?: Record<string, unknown>): string =>
@@ -63,5 +78,204 @@ describe('pathsView', () => {
       { kind: 'step', title: 'A', end: false },
       { kind: 'step', title: 'B', end: true }
     ]);
+  });
+});
+
+const step = (soc: string, overlap: number, typicalPay: number | null): CareerPathStepView => ({
+  soc,
+  title: `Job ${soc}`,
+  groupTitle: `Group ${soc}`,
+  overlap,
+  typicalPay,
+  typicalPayNational: false,
+  payChange: null,
+  payChangePct: null
+});
+
+const route = (
+  steps: CareerPathStepView[],
+  label: CareerPathView['label'] = 'good'
+): CareerPathView => ({
+  steps,
+  label,
+  weakestOverlap: Math.min(...steps.map((s) => s.overlap)),
+  endPay: steps.at(-1)!.typicalPay,
+  gainOverUserPct: null
+});
+
+// A shares move 1 with B and its first two moves with C; D goes its own way from move 1
+const A = step('A', 0.3, 50_000);
+const B = step('B', 0.29, 60_000);
+const C = step('C', 0.4, 70_000);
+const D = step('D', 0.1, 40_000);
+const E = step('E', 0.35, null);
+const paths: CareerPathView[] = [
+  route([A, B], 'strong'),
+  route([A, B, C], 'good'),
+  route([D, E, C], 'possible'),
+  route([A, E], 'good')
+];
+
+describe('pathsView web', () => {
+  it('reads a close move at 0.30 or more', () => {
+    expect(isCloseMove(0.3)).toBe(true);
+    expect(isCloseMove(0.299)).toBe(false);
+  });
+
+  it('draws a job reached at the same move once, with every route through it and its end', () => {
+    const layout = buildPathWebLayout(paths, 45_000, 'across');
+    expect(layout.jobs.map((node) => node.id)).toEqual(['1:A', '2:B', '3:C', '1:D', '2:E']);
+    const a = layout.jobs.find((node) => node.id === '1:A')!;
+    expect(a.pathIndices).toEqual([0, 1, 3]);
+    expect(a.isEnd).toBe(false);
+    const b = layout.jobs.find((node) => node.id === '2:B')!;
+    expect(b.isEnd).toBe(true);
+    expect(layout.jobs.find((node) => node.id === '2:E')!.pathIndices).toEqual([2, 3]);
+    expect(layout.columnSizes).toEqual([2, 2, 1]);
+  });
+
+  it('shades boxes by pay, from their own pay up to the best paid', () => {
+    const layout = buildPathWebLayout(paths, 45_000, 'across');
+    const shade = (id: string): number => layout.jobs.find((node) => node.id === id)!.shade;
+    expect(shade('3:C')).toBe(4);
+    expect(shade('1:D')).toBe(0);
+    expect(shade('2:E')).toBe(0);
+  });
+
+  it('draws one line per pair of boxes, solid for a close move and dashed for a bigger one', () => {
+    const layout = buildPathWebLayout(paths, 45_000, 'across');
+    const edge = (id: string) => layout.edges.find((e) => e.id === id)!;
+    expect(layout.edges).toHaveLength(7);
+    expect(edge(webEdgeId(YOU_NOW_ID, '1:A'))).toMatchObject({
+      kind: 'solid',
+      pathIndices: [0, 1, 3]
+    });
+    expect(edge('1:A->2:B').kind).toBe('dashed');
+    expect(edge('you-now->1:D').kind).toBe('dashed');
+  });
+
+  it('lays the columns out left to right across and the rows top to bottom down', () => {
+    const across = buildPathWebLayout(paths, 45_000, 'across');
+    const g = WEB_GEOMETRY.across;
+    const a = across.jobs.find((node) => node.id === '1:A')!;
+    const d = across.jobs.find((node) => node.id === '1:D')!;
+    const b = across.jobs.find((node) => node.id === '2:B')!;
+    expect(d.x).toBe(a.x);
+    expect(d.y - a.y).toBe(g.job.h + g.gap);
+    expect(b.x - a.x).toBe(g.pitch);
+    expect(a).toMatchObject({ width: g.job.w, height: g.job.h });
+    // "You now" sits level with the middle of move 1's two boxes
+    expect(across.you.y + across.you.height / 2).toBe(g.label + (2 * g.job.h + g.gap) / 2);
+    expect(across.labels.map((label) => label.move)).toEqual([0, 1, 2, 3]);
+
+    const down = buildPathWebLayout(paths, 45_000, 'down');
+    const gd = WEB_GEOMETRY.down;
+    const da = down.jobs.find((node) => node.id === '1:A')!;
+    const dd = down.jobs.find((node) => node.id === '1:D')!;
+    const db = down.jobs.find((node) => node.id === '2:B')!;
+    expect(dd.y).toBe(da.y);
+    expect(dd.x - da.x).toBe(gd.job.w + gd.gap);
+    expect(db.y - da.y).toBe(gd.pitch);
+    expect(down.you.x + down.you.width / 2).toBe((2 * gd.job.w + gd.gap) / 2);
+    expect(down.labels).toEqual([]);
+  });
+
+  it('copes with no paths', () => {
+    const layout = buildPathWebLayout([], null, 'down');
+    expect(layout.jobs).toEqual([]);
+    expect(layout.columnSizes).toEqual([]);
+    expect(layout.you.x).toBe((WEB_GEOMETRY.down.job.w - WEB_GEOMETRY.down.you.w) / 2);
+  });
+
+  it('adds blurred ghosts after the real boxes only when routes are locked', () => {
+    const layout = buildPathWebLayout(paths, 45_000, 'across');
+    expect(buildLockedWebPlaceholders(layout, 0)).toEqual({ nodes: [], edges: [] });
+    const ghosts = buildLockedWebPlaceholders(layout, 780);
+    expect(ghosts.nodes.map((node) => node.id)).toEqual([
+      'ghost-1-0',
+      'ghost-2-0',
+      'ghost-3-0',
+      'ghost-3-1'
+    ]);
+    const g = WEB_GEOMETRY.across;
+    // after move 1's two real boxes, and move 3's one
+    expect(ghosts.nodes[0]!.y).toBe(g.label + 2 * (g.job.h + g.gap));
+    expect(ghosts.nodes[2]!.y).toBe(g.label + 1 * (g.job.h + g.gap));
+    expect(ghosts.edges.map((edge) => edge.id)).toEqual([
+      'you-now->ghost-1-0',
+      'ghost-1-0->ghost-2-0',
+      'ghost-2-0->ghost-3-0',
+      'ghost-2-0->ghost-3-1'
+    ]);
+    expect(ghosts.edges.every((edge) => edge.kind === 'ghost')).toBe(true);
+    // nothing from a route: only shapes
+    expect(JSON.stringify(ghosts)).not.toContain('Job');
+  });
+
+  it('finds the routes through a tapped box, and none for You now or nothing', () => {
+    expect(routesThroughNode(paths, '1:A').matchingIndices).toEqual([0, 1, 3]);
+    expect(routesThroughNode(paths, '3:C').routes).toEqual([paths[1], paths[2]]);
+    expect(routesThroughNode(paths, null).matchingIndices).toEqual([]);
+    expect(routesThroughNode(paths, YOU_NOW_ID).matchingIndices).toEqual([]);
+    expect(routesThroughNode(paths, 'bad').matchingIndices).toEqual([]);
+  });
+
+  it('lights up every box and line of the routes through a tapped box', () => {
+    const lit = highlightedGraphForNode(paths, '2:E');
+    expect([...lit.nodeIds].sort()).toEqual(['1:A', '1:D', '2:E', '3:C', 'you-now']);
+    expect(lit.edgeIds).toContain('2:E->3:C');
+    expect(lit.edgeIds).not.toContain('1:A->2:B');
+    expect(highlightedGraphForNode(paths, YOU_NOW_ID).nodeIds.size).toBe(0);
+  });
+
+  it('fills in the moves every route through a box shares', () => {
+    // one route: its whole way there
+    expect(sharedPrefixForNode(paths, '2:B')).toEqual(['1:A', '2:B']);
+    // routes part at move 1
+    expect(sharedPrefixForNode(paths, '2:E')).toEqual([]);
+    expect(sharedPrefixForNode(paths, '3:C')).toEqual([]);
+    expect(sharedPrefixForNode(paths, '1:A')).toEqual(['1:A']);
+    expect(sharedPrefixForNode(paths, null)).toEqual([]);
+    expect(sharedPrefixForNode(paths, '9:Z')).toEqual([]);
+  });
+
+  it('allows only the next boxes along the free routes, and stops only where one ends', () => {
+    expect(allowedNextNodeIds(paths, []).sort()).toEqual(['1:A', '1:D']);
+    expect(allowedNextNodeIds(paths, ['1:A']).sort()).toEqual(['2:B', '2:E']);
+    expect(allowedNextNodeIds(paths, ['1:A', '2:B'])).toEqual(['3:C']);
+    expect(allowedNextNodeIds(paths, ['1:A', '2:B', '3:C'])).toEqual([]);
+    expect(allowedNextNodeIds(paths, ['1:D', '2:B'])).toEqual([]);
+    expect(canStopChosenPath(paths, [])).toBe(false);
+    expect(canStopChosenPath(paths, ['1:A'])).toBe(false);
+    expect(canStopChosenPath(paths, ['1:A', '2:B'])).toBe(true);
+    expect(canStopChosenPath(paths, ['1:D', '2:E'])).toBe(false);
+  });
+
+  it('lights up only the chosen part of the route', () => {
+    const lit = chosenGraph(paths, ['1:A', '2:B']);
+    expect([...lit.nodeIds].sort()).toEqual(['1:A', '2:B', 'you-now']);
+    expect([...lit.edgeIds]).toEqual(['you-now->1:A', '1:A->2:B']);
+    expect(chosenGraph(paths, ['1:D', '2:B']).nodeIds.size).toBe(0);
+  });
+
+  it('builds the chosen path as a list row, with whether it can stop or go on', () => {
+    expect(buildChosenPathView(paths, [], 45_000)).toBeNull();
+    expect(buildChosenPathView(paths, ['1:D', '2:B'], 45_000)).toBeNull();
+    const partway = buildChosenPathView(paths, ['1:A'], 45_000)!;
+    expect(partway.canStop).toBe(false);
+    expect(partway.hasNext).toBe(true);
+    expect(partway.path.steps).toEqual([A]);
+    const stop = buildChosenPathView(paths, ['1:A', '2:B'], 50_000)!;
+    expect(stop).toMatchObject({ canStop: true, hasNext: true });
+    expect(stop.path).toMatchObject({ label: 'strong', weakestOverlap: 0.29, endPay: 60_000 });
+    expect(stop.path.gainOverUserPct).toBeCloseTo(0.2);
+    const end = buildChosenPathView(paths, ['1:A', '2:E'], null)!;
+    expect(end).toMatchObject({ canStop: true, hasNext: false });
+    expect(end.path.gainOverUserPct).toBeNull();
+    expect(end.path.endPay).toBeNull();
+  });
+
+  it('names boxes by move and job', () => {
+    expect(webNodeId(2, '2136')).toBe('2:2136');
   });
 });

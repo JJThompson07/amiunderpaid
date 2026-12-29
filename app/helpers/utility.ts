@@ -187,3 +187,35 @@ export const formatShortDate = (
       })
     : '';
 };
+
+// Browser storage for choices a visitor asks the site to remember (CODE_STANDARDS §9.8: no consent
+// needed, listed in the privacy policy). Storage can be missing (SSR), blocked or throw (private
+// mode): a choice then starts at its default and just isn't remembered.
+
+/** A stored value, or null when there is none or storage can't be read. */
+export const readBrowserStorage = (key: string): string | null => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+/** Stores a value; does nothing when storage can't be written. */
+export const writeBrowserStorage = (key: string, value: string): void => {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // not remembered; the choice still holds for this visit
+  }
+};
+
+/** A stored choice when it is one of `allowed`, else `fallback`. */
+export const readStoredOption = <T extends string>(
+  key: string,
+  allowed: readonly T[],
+  fallback: T
+): T => {
+  const stored = readBrowserStorage(key);
+  return allowed.includes(stored as T) ? (stored as T) : fallback;
+};

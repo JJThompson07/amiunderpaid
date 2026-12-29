@@ -1,7 +1,16 @@
 // Display helpers for Define Your Path (openspec define-your-path, Phase 6b): the pay shading of
 // each step, the rating pill, the reason line and a long route's short form. The server returns
-// exact figures; money is rounded here for display only.
-import type { CareerPathStepView, CareerPathView, PathRatingLabel } from '~~/shared/utils/skills';
+// exact figures; money is rounded here for display only. 6c (openspec paths-web) adds the web: its
+// layout, the routes through a tapped job, and choosing your own path move by move, all worked out
+// from the free five the page already has.
+import {
+  type CareerPathStepView,
+  type CareerPathView,
+  CLOSE_OVERLAP,
+  maxFreePathPay,
+  type PathRatingLabel,
+  payShadeLevel
+} from '~~/shared/utils/skills';
 import { formatMoney } from './moneyAndPlaceView';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -52,7 +61,7 @@ export const RATING_CLASSES: Record<PathRatingLabel, string> = {
 
 /** How well the weakest move's skills carry over, as the reason line's first half. */
 export const carryOverKey = (weakestOverlap: number): 'well' | 'carry' | 'some' =>
-  weakestOverlap >= 0.3 ? 'well' : weakestOverlap >= 0.2 ? 'carry' : 'some';
+  weakestOverlap >= CLOSE_OVERLAP ? 'well' : weakestOverlap >= 0.2 ? 'carry' : 'some';
 
 /** "Skills carry over well · pay up 64%": the skills, then the end pay against theirs. */
 export const pathReasonText = (
@@ -117,4 +126,392 @@ export const routeSummary = (steps: readonly Pick<CareerPathStepView, 'title'>[]
     ];
   }
   return steps.map((step, index) => ({ kind: 'step', title: step.title, end: index === last }));
+};
+
+// ---------------------------------------------------------------------------------------------
+// The web (openspec paths-web, Phase 6c)
+
+/** A close move (the line is solid, the step reads "Close move"); otherwise a bigger change. */
+export const isCloseMove = (overlap: number): boolean => overlap >= CLOSE_OVERLAP;
+
+export type WebDirection = 'down' | 'across';
+
+export const YOU_NOW_ID = 'you-now';
+
+/** A job's box id: the same job reached at the same move by two routes is one box. */
+export const webNodeId = (move: number, soc: string): string => `${move}:${soc}`;
+
+/** A line's id, from one box to the next. */
+export const webEdgeId = (from: string, to: string): string => `${from}->${to}`;
+
+/**
+ * Box sizes and spacing, in px at zoom 1: sized so two lines of title, two of group and the pay
+ * always fit (the longest real titles, 72 characters UK and 112 US, clamp at two lines). On a
+ * phone (down) pay and gain sit on their own lines, so its boxes are taller.
+ */
+export const WEB_GEOMETRY = {
+  across: { you: { w: 176, h: 112 }, job: { w: 220, h: 148 }, pitch: 290, gap: 20, label: 32 },
+  down: { you: { w: 184, h: 104 }, job: { w: 184, h: 156 }, pitch: 224, gap: 18, label: 0 }
+} as const;
+
+export type WebJobNode = {
+  id: string;
+  kind: 'job';
+  move: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  step: CareerPathStepView;
+  shade: 0 | 1 | 2 | 3 | 4;
+  /** The free routes that pass through this box. */
+  pathIndices: number[];
+  /** One of the free routes ends here, so a chosen path may stop here. */
+  isEnd: boolean;
+};
+
+export type WebYouNode = {
+  id: typeof YOU_NOW_ID;
+  kind: 'you-now';
+  move: 0;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type WebGhostNode = {
+  id: string;
+  kind: 'ghost';
+  move: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type WebNode = WebYouNode | WebJobNode | WebGhostNode;
+
+export type WebEdge = {
+  id: string;
+  source: string;
+  target: string;
+  kind: 'solid' | 'dashed' | 'ghost';
+  pathIndices: number[];
+};
+
+export type PathWebLayout = {
+  direction: WebDirection;
+  you: WebYouNode;
+  jobs: WebJobNode[];
+  edges: WebEdge[];
+  /** Where each column's heading sits (across only: down shows the move inside each box). */
+  labels: { move: number; x: number; y: number }[];
+  /** How many real boxes each move has, 1 to 3. */
+  columnSizes: number[];
+};
+
+/** A box's place: its move's column (across) or row (down), and its slot within it. */
+const place = (direction: WebDirection, move: number, slot: number): { x: number; y: number } => {
+  const g = WEB_GEOMETRY[direction];
+  if (direction === 'across') {
+    return {
+      x: g.you.w + 70 + (move - 1) * g.pitch,
+      y: g.label + slot * (g.job.h + g.gap)
+    };
+  }
+  return {
+    x: slot * (g.job.w + g.gap),
+    y: g.you.h + 68 + (move - 1) * g.pitch
+  };
+};
+
+/**
+ * The free paths as boxes in columns by move ("You now", then moves 1 to 3), left to right across
+ * or top to bottom down. Boxes keep the order they first appear in, strongest path first, which
+ * keeps lines crossing least. Lines are solid for a close move and dashed for a bigger change.
+ */
+export const buildPathWebLayout = (
+  paths: readonly CareerPathView[],
+  userPay: number | null,
+  direction: WebDirection
+): PathWebLayout => {
+  const g = WEB_GEOMETRY[direction];
+  const maxPay = maxFreePathPay(paths, userPay);
+  const jobs = new Map<string, WebJobNode>();
+  const edges = new Map<string, WebEdge>();
+  const columnSizes = [0, 0, 0];
+
+  paths.forEach((path, pathIndex) => {
+    let from: string = YOU_NOW_ID;
+    path.steps.forEach((step, stepIndex) => {
+      const move = stepIndex + 1;
+      const id = webNodeId(move, step.soc);
+      let node = jobs.get(id);
+      if (!node) {
+        const slot = columnSizes[stepIndex] ?? 0;
+        columnSizes[stepIndex] = slot + 1;
+        node = {
+          id,
+          kind: 'job',
+          move,
+          ...place(direction, move, slot),
+          width: g.job.w,
+          height: g.job.h,
+          step,
+          shade: payShadeLevel(step.typicalPay, userPay, maxPay),
+          pathIndices: [],
+          isEnd: false
+        };
+        jobs.set(id, node);
+      }
+      node.pathIndices.push(pathIndex);
+      if (stepIndex === path.steps.length - 1) {
+        node.isEnd = true;
+      }
+      const edgeId = webEdgeId(from, id);
+      const edge = edges.get(edgeId);
+      if (edge) {
+        edge.pathIndices.push(pathIndex);
+      } else {
+        edges.set(edgeId, {
+          id: edgeId,
+          source: from,
+          target: id,
+          kind: isCloseMove(step.overlap) ? 'solid' : 'dashed',
+          pathIndices: [pathIndex]
+        });
+      }
+      from = id;
+    });
+  });
+
+  // "You now" sits level with the middle of move 1's boxes
+  const first = Math.max(columnSizes[0] ?? 0, 1);
+  const span = first * g.job[direction === 'across' ? 'h' : 'w'] + (first - 1) * g.gap;
+  const you: WebYouNode =
+    direction === 'across'
+      ? {
+          id: YOU_NOW_ID,
+          kind: 'you-now',
+          move: 0,
+          x: 0,
+          y: g.label + (span - g.you.h) / 2,
+          width: g.you.w,
+          height: g.you.h
+        }
+      : {
+          id: YOU_NOW_ID,
+          kind: 'you-now',
+          move: 0,
+          x: (span - g.you.w) / 2,
+          y: 0,
+          width: g.you.w,
+          height: g.you.h
+        };
+
+  const labels =
+    direction === 'across'
+      ? [0, 1, 2, 3].map((move) => ({ move, x: move === 0 ? 0 : place('across', move, 0).x, y: 0 }))
+      : [];
+
+  return {
+    direction,
+    you,
+    jobs: [...jobs.values()],
+    edges: [...edges.values()],
+    labels,
+    columnSizes: columnSizes.slice(0, Math.max(...paths.map((path) => path.steps.length), 0))
+  };
+};
+
+/** Where the locked ghosts go in each move: one in moves 1 and 2, two in move 3. */
+const GHOSTS_PER_MOVE = [1, 1, 2] as const;
+
+/**
+ * Blurred placeholder boxes after the real ones in each move, with faint lines between them, when
+ * more routes are locked. They are shapes only: nothing about a locked route reaches the browser.
+ */
+export const buildLockedWebPlaceholders = (
+  layout: PathWebLayout,
+  moreRoutes: number
+): { nodes: WebGhostNode[]; edges: WebEdge[] } => {
+  if (moreRoutes <= 0) {
+    return { nodes: [], edges: [] };
+  }
+  const g = WEB_GEOMETRY[layout.direction];
+  const nodes: WebGhostNode[] = [];
+  const edges: WebEdge[] = [];
+  let previous: string = YOU_NOW_ID;
+  GHOSTS_PER_MOVE.forEach((count, index) => {
+    const move = index + 1;
+    const start = layout.columnSizes[index] ?? 0;
+    for (let n = 0; n < count; n += 1) {
+      const id = `ghost-${move}-${n}`;
+      nodes.push({
+        id,
+        kind: 'ghost',
+        move,
+        ...place(layout.direction, move, start + n),
+        width: g.job.w,
+        height: g.job.h
+      });
+      edges.push({
+        id: webEdgeId(previous, id),
+        source: previous,
+        target: id,
+        kind: 'ghost',
+        pathIndices: []
+      });
+    }
+    previous = `ghost-${move}-0`;
+  });
+  return { nodes, edges };
+};
+
+const parseNodeId = (nodeId: string): { move: number; soc: string } | null => {
+  const at = nodeId.indexOf(':');
+  const move = Number(nodeId.slice(0, at));
+  return at > 0 && Number.isInteger(move) && move > 0 ? { move, soc: nodeId.slice(at + 1) } : null;
+};
+
+/** The free routes through a box (none for "You now" or nothing tapped), in their ranked order. */
+export const routesThroughNode = (
+  paths: readonly CareerPathView[],
+  nodeId: string | null
+): { matchingIndices: number[]; routes: CareerPathView[] } => {
+  const parsed = nodeId ? parseNodeId(nodeId) : null;
+  if (!parsed) {
+    return { matchingIndices: [], routes: [] };
+  }
+  const matchingIndices = paths.flatMap((path, index) =>
+    path.steps[parsed.move - 1]?.soc === parsed.soc ? [index] : []
+  );
+  return { matchingIndices, routes: matchingIndices.map((index) => paths[index]!) };
+};
+
+/** A route's box ids, move by move. */
+const routeNodeIds = (path: CareerPathView): string[] =>
+  path.steps.map((step, index) => webNodeId(index + 1, step.soc));
+
+/** The boxes and lines a set of routes runs through, "You now" included. */
+const graphOf = (
+  routes: readonly CareerPathView[],
+  steps?: number
+): { nodeIds: Set<string>; edgeIds: Set<string> } => {
+  const nodeIds = new Set<string>();
+  const edgeIds = new Set<string>();
+  for (const route of routes) {
+    nodeIds.add(YOU_NOW_ID);
+    let from: string = YOU_NOW_ID;
+    for (const id of routeNodeIds(route).slice(0, steps)) {
+      nodeIds.add(id);
+      edgeIds.add(webEdgeId(from, id));
+      from = id;
+    }
+  }
+  return { nodeIds, edgeIds };
+};
+
+/** What a tapped box lights up: every free route through it. Empty for none or "You now". */
+export const highlightedGraphForNode = (
+  paths: readonly CareerPathView[],
+  nodeId: string | null
+): { nodeIds: Set<string>; edgeIds: Set<string> } =>
+  graphOf(routesThroughNode(paths, nodeId).routes);
+
+/** The free routes that start with the chosen boxes. */
+const routesMatching = (
+  paths: readonly CareerPathView[],
+  chosen: readonly string[]
+): CareerPathView[] =>
+  paths.filter((path) => {
+    const ids = routeNodeIds(path);
+    return ids.length >= chosen.length && chosen.every((id, index) => ids[index] === id);
+  });
+
+/**
+ * The moves every route through a tapped box shares, from move 1, to fill in when they choose
+ * from it ("Choose one of these"): up to and including the box itself when they all agree on the
+ * way there, fewer where they part, none when they part at move 1.
+ */
+export const sharedPrefixForNode = (
+  paths: readonly CareerPathView[],
+  nodeId: string | null
+): string[] => {
+  const parsed = nodeId ? parseNodeId(nodeId) : null;
+  const routes = routesThroughNode(paths, nodeId).routes.map(routeNodeIds);
+  if (!parsed || !routes.length) {
+    return [];
+  }
+  const prefix: string[] = [];
+  for (let index = 0; index < parsed.move; index += 1) {
+    const id = routes[0]![index]!;
+    if (!routes.every((ids) => ids[index] === id)) {
+      break;
+    }
+    prefix.push(id);
+  }
+  return prefix;
+};
+
+/** The boxes the lines allow next after the chosen ones (none once every route has ended). */
+export const allowedNextNodeIds = (
+  paths: readonly CareerPathView[],
+  chosen: readonly string[]
+): string[] => [
+  ...new Set(
+    routesMatching(paths, chosen).flatMap((path) => {
+      const step = path.steps[chosen.length];
+      return step ? [webNodeId(chosen.length + 1, step.soc)] : [];
+    })
+  )
+];
+
+/** A chosen path may stop only where one of the free routes ends. */
+export const canStopChosenPath = (
+  paths: readonly CareerPathView[],
+  chosen: readonly string[]
+): boolean =>
+  chosen.length > 0 &&
+  routesMatching(paths, chosen).some((path) => path.steps.length === chosen.length);
+
+/** What a chosen path's lines and boxes light up. */
+export const chosenGraph = (
+  paths: readonly CareerPathView[],
+  chosen: readonly string[]
+): { nodeIds: Set<string>; edgeIds: Set<string> } => {
+  const route = routesMatching(paths, chosen)[0];
+  return route ? graphOf([route], chosen.length) : { nodeIds: new Set(), edgeIds: new Set() };
+};
+
+/**
+ * The chosen path as a list row, built from the free route it follows (steps, pay and change are
+ * that route's, cut where they stopped), with whether it may stop here and whether it can go on.
+ */
+export const buildChosenPathView = (
+  paths: readonly CareerPathView[],
+  chosen: readonly string[],
+  userPay: number | null
+): { path: CareerPathView; canStop: boolean; hasNext: boolean } | null => {
+  const routes = routesMatching(paths, chosen);
+  if (!chosen.length || !routes.length) {
+    return null;
+  }
+  const exact = routes.find((path) => path.steps.length === chosen.length);
+  const steps = routes[0]!.steps.slice(0, chosen.length);
+  const endPay = steps.at(-1)!.typicalPay;
+  const label: PathRatingLabel = (exact ?? routes[0]!).label;
+  return {
+    path: {
+      steps,
+      label,
+      weakestOverlap: Math.min(...steps.map((step) => step.overlap)),
+      endPay,
+      gainOverUserPct:
+        endPay !== null && userPay !== null && userPay > 0 ? (endPay - userPay) / userPay : null
+    },
+    canStop: Boolean(exact),
+    hasNext: allowedNextNodeIds(paths, chosen).length > 0
+  };
 };
