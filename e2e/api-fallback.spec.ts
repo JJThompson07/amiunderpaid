@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { navigateClientSide } from './support/navigate';
 
 test.describe('Dev provider override', () => {
   test('renders Reed listings when devProviderOverride is reed', async ({ page }) => {
@@ -38,24 +39,7 @@ test.describe('Dev provider override', () => {
     await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
 
     // Navigate via client-side router
-    await page.evaluate(() => {
-      const nuxtRoot = document.querySelector('#__nuxt');
-      // @ts-expect-error -- __vue_app__ is Vue's internal dev-only hook, not a typed DOM property
-      const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-      if (router) {
-        router.push('/salary/software-engineer/gb');
-      } else {
-        const input = document.querySelector('.ami-autocomplete-input input') as HTMLInputElement;
-        if (input) {
-          input.value = 'Software Engineer';
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          const btn = Array.from(document.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Check salary')
-          );
-          btn?.click();
-        }
-      }
-    });
+    await navigateClientSide(page, '/salary/software-engineer/gb');
 
     // 3. Wait for the results to load
     await expect(page.locator('h1').first()).toContainText('Software Engineer', {
@@ -103,24 +87,7 @@ test.describe('Dev provider override', () => {
     await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
 
     // Navigate via client-side router
-    await page.evaluate(() => {
-      const nuxtRoot = document.querySelector('#__nuxt');
-      // @ts-expect-error -- __vue_app__ is Vue's internal dev-only hook, not a typed DOM property
-      const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-      if (router) {
-        router.push('/salary/software-engineer/us/new-york');
-      } else {
-        const input = document.querySelector('.ami-autocomplete-input input') as HTMLInputElement;
-        if (input) {
-          input.value = 'Software Engineer';
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          const btn = Array.from(document.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Check salary')
-          );
-          btn?.click();
-        }
-      }
-    });
+    await navigateClientSide(page, '/salary/software-engineer/us/new-york');
 
     // 3. Wait for the results to load
     await expect(page.locator('h1').first()).toContainText('Software Engineer', {

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page, Request } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { mockAll, REGION_FIGURES, signInTo } from './support/consumerCv';
+import { blockAnalytics } from './support/analytics';
+import { expectNoSideScroll } from './support/layout';
 
 // "Where your job goes furthest" (openspec regions-ranking, task 6.2): the ranked GB regions for
 // the saved job, reached from /account/living. Every /api/account/** call, Firebase Auth,
@@ -27,13 +29,6 @@ const ORDER = [
 
 const row = (page: Page, gss: string): Locator => page.getByTestId(`regions-row-${gss}`);
 
-const noSideScroll = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
-
 for (const viewport of [
   { width: 1280, height: 900 },
   { width: 390, height: 844 }
@@ -44,12 +39,7 @@ for (const viewport of [
     test('How far your pay goes links to the regions, ranked by what typical pay leaves', async ({
       page
     }) => {
-      const analytics: Request[] = [];
-      page.on('request', (request) => {
-        if (/google-analytics\.com|googletagmanager\.com/.test(request.url())) {
-          analytics.push(request);
-        }
-      });
+      const analytics = await blockAnalytics(page);
       await mockAll(page);
       await signInTo(page, '/account/living');
       await page.getByTestId('living-regions-link').click();
@@ -131,7 +121,7 @@ for (const viewport of [
       await expect(page.getByRole('button', { name: /^(Bold|Light)$/ })).toHaveCount(0);
       await expect(table).not.toContainText(/house price/i);
 
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
       expect(analytics).toHaveLength(0);
     });
 
@@ -169,7 +159,7 @@ for (const viewport of [
         // the Region cell pins to the table's left edge instead of scrolling away with the rest
         expect((await cell.boundingBox())!.x).toBeCloseTo(left, 0);
         await expect(cell).toBeInViewport();
-        await noSideScroll(page);
+        await expectNoSideScroll(page);
       }
     });
   });

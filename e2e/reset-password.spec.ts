@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Request } from '@playwright/test';
+import { blockAnalytics } from './support/analytics';
 
 // Password reset (codebase audit C7, 2026-12-03): the Save button was a <div role="button"> that
 // ignored type="submit", so clicking it did nothing. Firebase Auth's REST calls are mocked, and any
@@ -11,7 +12,7 @@ const EMAIL = 'e2e-reset@example.com';
 // second sends a new password
 const mockResetPassword = async (page: Page, valid: boolean): Promise<Request[]> => {
   const confirms: Request[] = [];
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.route(/identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com/, (route) =>
     route.abort()
   );

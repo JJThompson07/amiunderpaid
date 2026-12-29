@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { ledgerEntry, mockAll, savedCv, signInTo, WELCOME_ENTRY } from './support/consumerCv';
 import type { MockSavedCv } from './support/consumerCv';
+import { expectNoSideScroll } from './support/layout';
 
 // 5b (openspec spend-credits, task 6.3): paid CV reads, the default depth, not enough credits with
 // a Top up that comes back to the CV, a failed read that takes nothing, spends in History and the
@@ -44,13 +45,6 @@ const WELCOME_AND_BUNDLE = [
 ];
 
 const viewer = (page: Page): Locator => page.getByTestId('saved-cvs-viewer');
-
-const noSideways = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
 
 test.use({ viewport: DESKTOP });
 
@@ -258,24 +252,27 @@ test.describe('not enough credits', () => {
       await expect(detail.getByTestId('cv-read-short')).toHaveCount(0);
       await expect(detail.getByTestId('cv-read-submit')).toBeEnabled();
       await detail.getByTestId('cv-depth-deepest').check();
-      await noSideways(page);
+      await expectNoSideScroll(page);
 
       await detail.getByTestId('cv-read-top-up').click();
       await expect(page).toHaveURL(/\/account\/credits\?returnTo=/);
       await page.getByTestId('credits-consent').check();
       await page.getByTestId('credits-buy-bundle_100').click();
 
-      await expect(page).toHaveURL(/\/account\/cvs\?cv=cv-new$/);
+      // the note shows once the page has read the address, after its profile and CVs load; only
+      // then does it take toppedUp and depth out, so check the address after the note (under a full
+      // parallel run that load can outlast the expect's 5s)
       const back = viewport === DESKTOP ? viewer(page) : page.locator('[data-cv-id="cv-new"]');
       await expect(back.getByTestId('cv-read-topped-up')).toHaveText(
         '100 credits added. You can read your CV now.'
       );
+      await expect(page).toHaveURL(/\/account\/cvs\?cv=cv-new$/);
       await expect(back.getByTestId('cv-depth-deepest')).toBeChecked();
       await expect(back.getByTestId('cv-read-submit')).toHaveText('Read with AI · 3 credits');
       expect(
         mocked.find(({ call }) => call === 'POST /api/account/credits/checkout')?.body
       ).toMatchObject({ returnTo: '/account/cvs?cv=cv-new&depth=deepest' });
-      await noSideways(page);
+      await expectNoSideScroll(page);
 
       // a refresh doesn't say it again
       await page.reload();

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { LiveBasis } from '../server/utils/liveCascade';
+import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
 
 // The Live market and Government benchmark cards side by side on a results page: their variance
 // boxes start on the same line, however many sample lines the live card shows above its figures.
@@ -67,17 +69,13 @@ const openResults = async (page: Page, liveBasis: LiveBasis): Promise<void> => {
     route.fulfill({ status: 200, json: { success: true } })
   );
   // CI runs e2e against a production build, so never let a test reach the real GA property
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
 
   await page.goto('/');
   await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
   // Decline still answers the banner and keeps analytics consent off for the run
   await page.getByRole('button', { name: 'Decline' }).click();
-  await page.evaluate((target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    nuxtRoot?.__vue_app__?.config?.globalProperties?.$router?.push(target);
-  }, '/salary/software-engineer/uk/manchester?compare=65000');
+  await navigateClientSide(page, '/salary/software-engineer/uk/manchester?compare=65000');
 };
 
 const verdictTop = async (page: Page, card: string): Promise<number> => {

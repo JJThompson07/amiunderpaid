@@ -12,6 +12,8 @@ import {
   signedMoney
 } from './support/jobComparisons';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
+import { expectNoSideScroll } from './support/layout';
 
 // openspec us-job-comparisons (10d): Jooble's US adverts compared with a signed-in user, as 9b does
 // for the UK, and adverts in the other country compared as a move there in the user's own
@@ -251,22 +253,6 @@ const expected = (
 
 const usAdvert = (id: number): Advert => US_ADVERTS.find((item) => item.id === id)!;
 
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
-};
-
-const noSideScroll = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
-
 const cardIds = async (page: Page): Promise<string[]> =>
   page
     .getByTestId('jobs-tier-exact')
@@ -340,7 +326,7 @@ for (const viewport of [
       });
       expect(JSON.stringify(mocks.bodies[0])).not.toContain('142000');
       await expect(page).toHaveURL(new RegExp(`${US_JOBS}$`));
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
 
     test('US adverts filter and sort as UK ones do', async ({ page }) => {
@@ -379,7 +365,7 @@ for (const viewport of [
       await page.getByTestId('jobs-filter-all').click();
       expect(await cardIds(page)).toHaveLength(8);
       await expect(page).toHaveURL(new RegExp(`${US_JOBS}$`));
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
 
     test('a US salary page compares its job cards with her saved salary', async ({ page }) => {
@@ -400,7 +386,7 @@ for (const viewport of [
       await expect.poll(() => mocks.bodies.at(-1)?.overrideSalary).toBe(200000);
       await expect(page.getByTestId('living-costs-take-home-yours')).toContainText('$200,000');
       expect(page.url()).not.toContain('200000');
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
   });
 }

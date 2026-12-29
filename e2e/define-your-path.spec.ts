@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request } from '@playwright/test';
 import { mockAll, pathsReady, pathView, PROFILE, signInTo } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { blockAnalytics } from './support/analytics';
 
 // Define Your Path (openspec define-your-path, task 5.2): the five strongest paths as compact rows
 // that open in place, one at a time, each step shaded by its pay, then the locked count with no
@@ -13,17 +13,6 @@ import { switchUsAccountsOff } from './support/usAccounts';
 // PROFILE: Liz, Senior Finance Analyst, £95,000, works in the South East.
 
 const US = 'http://ami-us.localhost:3000';
-
-const blockAnalytics = async (page: Page): Promise<Request[]> => {
-  const reached: Request[] = [];
-  page.on('request', (request) => {
-    if (/google-analytics\.com|googletagmanager\.com/.test(request.url())) {
-      reached.push(request);
-    }
-  });
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
-  return reached;
-};
 
 test('a UK user reaches their five paths from the dashboard and opens them one at a time', async ({
   page

@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { mockAll, savedVersion, signInTo } from './support/consumerCv';
 import type { MockVersion, PROFILE } from './support/consumerCv';
 import { scoredFields } from './support/cvScoreMock';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { blockAnalytics } from './support/analytics';
 
 // Other roles for you (openspec other-roles, task 6.2): the dashboard card of five job titles,
 // each in its own panel with its group, official typical pay where they work, the difference from
@@ -37,17 +38,6 @@ const CAREER: MockVersion['profile'] = {
   certifications: [],
   projects: [],
   languages: []
-};
-
-const blockAnalytics = async (page: Page): Promise<Request[]> => {
-  const reached: Request[] = [];
-  page.on('request', (request) => {
-    if (/google-analytics\.com|googletagmanager\.com/.test(request.url())) {
-      reached.push(request);
-    }
-  });
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
-  return reached;
 };
 
 const top = async (page: Page, testId: string): Promise<number> => {

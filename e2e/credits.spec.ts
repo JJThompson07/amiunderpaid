@@ -24,10 +24,11 @@ test.use({ viewport: DESKTOP });
 // page says the credits are taking longer than usual.
 const untilSlow = async (page: Page): Promise<void> => {
   const slow = page.getByTestId('credits-checkout-slow');
+  // retried every 50ms, not toPass's default back-off up to 1s: the 15 asks took about 20s that way
   await expect(async () => {
     await page.clock.runFor(1500);
-    await expect(slow).toBeVisible({ timeout: 250 });
-  }).toPass({ timeout: 30_000 });
+    await expect(slow).toBeVisible({ timeout: 100 });
+  }).toPass({ intervals: [50], timeout: 30_000 });
 };
 
 // bought 100 on top of the welcome 10, then spent down to 6 by a later tool

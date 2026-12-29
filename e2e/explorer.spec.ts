@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { builtSite } from './support/built';
 import type { Page } from '@playwright/test';
+import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
 
 const ALL_ROLES = {
   mode: 'all',
@@ -66,28 +69,7 @@ const mockRoutes = async (page: Page): Promise<void> => {
     });
   });
   // CI runs e2e against a production build, so never let a test reach the real GA property
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
-};
-
-// client-side navigation from a hydrated page, so the mocked fetches are used (SSR fetches
-// never pass through the browser, see e2e/job-search.spec.ts)
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  // Wait for the push itself to finish: on a cold server the router compiles /explorer and its
-  // map first, which can outlast the 5s expect that follows a fire-and-forget push (the flaky
-  // failure in BACKLOG.md). The waitForFunction covers a call made before hydration. Nothing is
-  // returned from evaluate, so Playwright never has to serialise a NavigationFailure.
-  await page.waitForFunction(() => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    return Boolean(nuxtRoot?.__vue_app__?.config?.globalProperties?.$router);
-  });
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router.isReady();
-    await router.push(target);
-  }, path);
+  await blockAnalytics(page);
 };
 
 test.describe('Regional pay explorer', () => {
@@ -123,7 +105,7 @@ test.describe('Regional pay explorer', () => {
       'href',
       // exactly production in CI (a production build), the local host locally (nuxt dev), so a
       // dev link leaking into a production build fails CI (shared/utils/crossBrand.ts)
-      `${process.env.CI ? 'https://www.benchmarkmyrole.com' : 'http://bmr.localhost:3000'}/playground?utm_source=amiunderpaid&utm_medium=explorer`
+      `${builtSite ? 'https://www.benchmarkmyrole.com' : 'http://bmr.localhost:3000'}/playground?utm_source=amiunderpaid&utm_medium=explorer`
     );
   });
 });

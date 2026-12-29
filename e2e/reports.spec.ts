@@ -6,6 +6,7 @@ import { mockAll, savedVersion, signInTo } from './support/consumerCv';
 import type { MockVersion } from './support/consumerCv';
 import { scoredFields, summaryFields } from './support/cvScoreMock';
 import { paidReport } from './support/reportsMock';
+import { expectNoSideScroll } from './support/layout';
 
 // Reports (openspec report-framework, task 6.2): the list, the CV score as a dashboard report in
 // Bold and Light, the PDF panel and file, sharing and the public link, a paid report's versions,
@@ -70,13 +71,6 @@ const PAID = paidReport(
   3
 );
 
-const noOverflow = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
-
 const total = async (page: Page): Promise<number> =>
   Number(await page.getByTestId('report-gauge-total').first().textContent());
 
@@ -121,7 +115,7 @@ test.describe('your reports', () => {
       {
         await expect(rows.first().getByTestId('reports-row-tag')).toHaveText('Private');
       }
-      await noOverflow(page);
+      await expectNoSideScroll(page);
       expect(mocks.map(({ call }) => call)).toContain('GET /api/account/reports');
     });
   }
@@ -167,7 +161,7 @@ test.describe('the CV score report', () => {
 
       await page.getByTestId('report-include-past').check();
       await expect(page.getByTestId('report-past')).toContainText('52');
-      await noOverflow(page);
+      await expectNoSideScroll(page);
     });
   }
 
@@ -327,7 +321,7 @@ test.describe('sharing', () => {
     ]) {
       expect(text).not.toContain(secret);
     }
-    await noOverflow(page);
+    await expectNoSideScroll(page);
 
     // scored again: the link shows the new score
     const latest = structuredClone(mocks.versions[0]!);

@@ -25,7 +25,7 @@
     "preview": "nuxt preview",
     "dev:clean": "rm -rf .nuxt node_modules && pnpm install && pnpm dev",
     "postinstall": "nuxt prepare",
-    "lint": "pnpm spellcheck && pnpm typecheck && prettier . --check && tsx scripts/structure-lint.ts && tsx scripts/check-standards.ts && eslint --max-warnings 0",
+    "lint": "bash scripts/lint.sh",
     "lint:fix": "prettier . --write && eslint . --fix --max-warnings 0",
     "lint:i18n": "tsx scripts/check-i18n.ts",
     "check-standards": "tsx scripts/check-standards.ts",
@@ -38,7 +38,7 @@
     "test:rules": "npx -y firebase-tools@latest emulators:exec \"vitest run tests/firestore.spec.ts tests/storage.spec.ts -c vitest.rules.config.ts\"",
     "test:e2e": "playwright test",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only firestore:rules,storage --project \"$FIREBASE_PROJECT_ID\" --token \"$FIREBASE_TOKEN\"",
-    "test:verify": "pnpm lint && pnpm test:coverage && pnpm test:e2e && pnpm test:rules"
+    "test:verify": "bash scripts/verify.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

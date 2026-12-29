@@ -56,6 +56,7 @@ import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
 import { createReportsServer } from './reportsMock';
 import type { ReportMockOptions, ReportsState } from './reportsMock';
+import { blockAnalytics } from './analytics';
 
 // Shared mocks for the CV e2e specs (cv-upload.spec.ts, saved-cvs.spec.ts): a signed-in consumer,
 // with Firebase Auth's REST endpoints, Firestore, Algolia and every /api/account/** call mocked,
@@ -917,7 +918,7 @@ export const mockAll = async (
   const store = calls.saved;
   let nextId = 1;
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.route(/firestore\.googleapis\.com/, (route) => route.abort());
   await page.route(/algolia\.net|algolianet\.com/, (route) => route.abort());
   await page.route(/identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com/, (route) =>

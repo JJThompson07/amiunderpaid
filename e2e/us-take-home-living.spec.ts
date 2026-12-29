@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { calculateUsTakeHome } from '../shared/utils/usTakeHomePay';
 import { mockAll, PROFILE, salaryEntry, signInTo, US_STATE_FIGURES } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
+import { expectNoSideScroll } from './support/layout';
 
 // openspec us-take-home-living (us-living.html): Maya works and lives in California on $142,000
 // with 5% into a 401(k), filing single. Her dashboard, How far your pay goes, settings, the
@@ -45,17 +48,6 @@ const VIEWPORTS = [
   { name: 'desktop', size: { width: 1280, height: 900 } },
   { name: 'phone', size: { width: 390, height: 844 } }
 ];
-
-// nothing reaches Google: mockAll aborts the requests, and this records any that were tried
-const watchAnalytics = (page: Page): Request[] => {
-  const tried: Request[] = [];
-  page.on('request', (request) => {
-    if (/google-analytics\.com|googletagmanager\.com/.test(request.url())) {
-      tried.push(request);
-    }
-  });
-  return tried;
-};
 
 // A US state page's engine answer: path-only figures at the role's typical pay in California
 const usEngine = {
@@ -148,13 +140,8 @@ const mockSalaryPage = async (page: Page, engine: unknown): Promise<void> => {
 
 // results pages are reached client-side so the engine mock applies (the SSR call never reaches
 // page.route)
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
+const openResultsPage = async (page: Page, path: string): Promise<void> => {
+  await navigateClientSide(page, path);
   await expect(page.locator('h1').first()).toContainText('Software', { ignoreCase: true });
 };
 
@@ -163,14 +150,7 @@ const openSignedOut = async (page: Page, origin: string, path: string): Promise<
   await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
   // waiting on the banner also waits for hydration, so the router exists
   await page.getByRole('button', { name: 'Decline' }).click();
-  await navigateClientSide(page, path);
-};
-
-const noSideScroll = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  await openResultsPage(page, path);
 };
 
 for (const viewport of VIEWPORTS) {
@@ -180,7 +160,7 @@ for (const viewport of VIEWPORTS) {
     test("Maya's dashboard and How far your pay goes are in dollars, with no lender line", async ({
       page
     }) => {
-      const analytics = watchAnalytics(page);
+      const analytics = await blockAnalytics(page);
       await mockAll(page, { profile: MAYA, salaryEntries: MAYA_HISTORY });
       await signInTo(page, '/account', US);
 
@@ -209,7 +189,7 @@ for (const viewport of VIEWPORTS) {
       );
       await expect(page.getByTestId('living-sources')).toBeVisible();
       await expect(page.getByTestId('living-best-estimate')).toContainText(BEST_ESTIMATE);
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
 
       // a 401(k) change, saved inline, takes effect at once
       await page.getByTestId('living-take-home-edit').click();
@@ -283,13 +263,13 @@ for (const viewport of VIEWPORTS) {
         // the State cell pins to the table's left edge instead of scrolling away with the rest
         expect((await cell.boundingBox())!.x).toBeCloseTo(left, 0);
       }
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
 
     test('a US state salary page shows Living costs, and her own figures once signed in', async ({
       page
     }) => {
-      const analytics = watchAnalytics(page);
+      const analytics = await blockAnalytics(page);
       const urls: string[] = [];
       page.on('request', (request) => urls.push(request.url()));
       await mockAll(page, { profile: MAYA });
@@ -310,7 +290,7 @@ for (const viewport of VIEWPORTS) {
 
       // signed in: her saved dollars and her 401(k), never in the URL
       await signInTo(page, '/account', US);
-      await navigateClientSide(page, SALARY_PATH);
+      await openResultsPage(page, SALARY_PATH);
       await expect(page.getByTestId('saved-salary-heading')).toContainText(
         'Using your saved salary: $142,000'
       );
@@ -327,7 +307,7 @@ for (const viewport of VIEWPORTS) {
       expect(page.url()).not.toContain('compare');
       // the salary never goes in a URL, the engine call's included
       expect(urls.join(' ')).not.toContain('142000');
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
       expect(analytics).toHaveLength(0);
     });
   });
@@ -356,7 +336,7 @@ test("on another state's page, Maya's own California figures go alongside", asyn
   };
   await mockSalaryPage(page, newYork);
   await signInTo(page, '/account', US);
-  await navigateClientSide(page, '/salary/software-developer/usa/new-york');
+  await openResultsPage(page, '/salary/software-developer/usa/new-york');
 
   await expect(page.getByTestId('living-costs')).toContainText('Living costs in New York');
   await expect(page.getByTestId('saved-salary')).toContainText('with yours (California) alongside');
@@ -386,7 +366,7 @@ test("a visitor living in the UK sees their pounds converted, with the page's ow
   await mockAll(page, { exchangeRate: { usdPerGbp: 1.27, date: '2026-12-24' } });
   await mockSalaryPage(page, usEngine);
   await signInTo(page, '/account', US);
-  await navigateClientSide(page, SALARY_PATH);
+  await openResultsPage(page, SALARY_PATH);
 
   const converted = usd(PROFILE.salary * 1.27);
   await expect(page.getByTestId('saved-salary-heading')).toContainText(
@@ -408,7 +388,7 @@ test('with no rate today, a visitor living in the UK gets no saved salary bar', 
   await mockAll(page, { exchangeRate: null });
   await mockSalaryPage(page, usEngine);
   await signInTo(page, '/account', US);
-  await navigateClientSide(page, SALARY_PATH);
+  await openResultsPage(page, SALARY_PATH);
   await expect(page.getByTestId('living-costs')).toBeVisible();
   await expect(page.getByTestId('saved-salary')).toHaveCount(0);
 });
@@ -421,7 +401,7 @@ test.describe('with US accounts switched off', () => {
     await switchUsAccountsOff(page);
     await mockSalaryPage(page, usEngine);
     await signInTo(page, '/account', US);
-    await navigateClientSide(page, SALARY_PATH);
+    await openResultsPage(page, SALARY_PATH);
     await expect(page.getByTestId('living-costs')).toBeVisible();
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('saved-salary')).toHaveCount(0);
@@ -440,7 +420,7 @@ test('the UK pages carry the best-estimate line too', async ({ page }) => {
   await expect(page.getByTestId('living-best-estimate')).toContainText(BEST_ESTIMATE);
   await page.goto('/account/regions');
   await expect(page.getByTestId('regions-best-estimate')).toContainText(BEST_ESTIMATE);
-  await navigateClientSide(page, '/salary/software-engineer/uk/manchester');
+  await openResultsPage(page, '/salary/software-engineer/uk/manchester');
   await expect(page.getByTestId('living-costs')).toBeVisible();
   await expect(page.getByTestId('living-costs-best-estimate')).toContainText(BEST_ESTIMATE);
 });
@@ -448,7 +428,7 @@ test('the UK pages carry the best-estimate line too', async ({ page }) => {
 test('the data sources page credits the Census Bureau, BLS CPI and the US tax rates', async ({
   page
 }) => {
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.goto(`${US}/data-sources`);
   for (const anchor of ['census-acs', 'bls-cpi', 'us-tax-rates']) {
     await expect(page.locator(`#${anchor}`)).toBeVisible();
@@ -458,7 +438,7 @@ test('the data sources page credits the Census Bureau, BLS CPI and the US tax ra
 test('the data sources page credits O*NET and ESCO for the US job skills (openspec us-cv-skills)', async ({
   page
 }) => {
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   await page.goto(`${US}/data-sources#onet-crosswalk`);
   await page.getByRole('button', { name: 'Decline' }).click();
   const card = page.locator('#onet-crosswalk');

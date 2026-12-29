@@ -14,6 +14,9 @@ import {
   signedMoney
 } from './support/jobComparisons';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
+import { expectNoSideScroll } from './support/layout';
 
 // Job adverts and salary pages compared with the signed-in user (openspec jobs-and-salary-pages,
 // task 7.1; living.html screens 4 and 5). Every endpoint is mocked: /api/account/** and Firebase
@@ -262,22 +265,6 @@ const benchmark = (): unknown => ({
   score: null
 });
 
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
-};
-
-const noSideScroll = async (page: Page): Promise<void> => {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-};
-
 const JOBS_PATH = '/jobs/finance-analyst/uk/london';
 const SALARY_PATH = '/salary/finance-analyst/uk/manchester';
 
@@ -354,7 +341,7 @@ for (const viewport of [
       expect(mocks.bodies[0]).toMatchObject({ country: 'UK', soc: null, socResolved: false });
       expect(JSON.stringify(mocks.bodies[0])).not.toContain('95000');
       await expect(page).toHaveURL(new RegExp(`${JOBS_PATH}$`));
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
 
     test('/jobs filters and sorts each group on its own', async ({ page }) => {
@@ -397,14 +384,14 @@ for (const viewport of [
       await page.getByTestId('jobs-filter-all').click();
       expect(await cardIds(page, 'exact')).toHaveLength(6);
       await expect(page).toHaveURL(new RegExp(`${JOBS_PATH}$`));
-      await noSideScroll(page);
+      await expectNoSideScroll(page);
     });
   });
 }
 
 test('/jobs looks as it does today signed out', async ({ page }) => {
   await page.route('**/api/market-data/jobs**', (route) => route.fulfill({ json: JOBS }));
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
+  await blockAnalytics(page);
   let compared = 0;
   await page.route('**/api/account/job-comparisons', (route) => {
     compared++;
@@ -482,7 +469,7 @@ for (const viewport of [
       'Using your saved salary: £95,000'
     );
     await expect(page).not.toHaveURL(/compare=/);
-    await noSideScroll(page);
+    await expectNoSideScroll(page);
   });
 }
 

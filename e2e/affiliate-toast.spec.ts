@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { navigateClientSide } from './support/navigate';
+import { blockAnalytics } from './support/analytics';
 
 const TOAST_DELAY_MS = 7000;
 
@@ -55,17 +57,7 @@ const mockRoutes = async (page: Page): Promise<void> => {
   });
 
   // CI runs e2e against a production build, so never let a test reach the real GA property
-  await page.route(/google-analytics\.com|googletagmanager\.com/, (route) => route.abort());
-};
-
-// client-side navigation from a hydrated page, so the mocked fetches are used
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate((target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    router?.push(target);
-  }, path);
+  await blockAnalytics(page);
 };
 
 const answerCookieBanner = async (page: Page): Promise<void> => {
