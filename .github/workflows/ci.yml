@@ -72,7 +72,14 @@ jobs:
     # Playwright's CI docs give it.
     container:
       image: mcr.microsoft.com/playwright:v1.62.1-noble
-      options: --user 1001
+      # the browsers resolve *.localhost themselves, but route.fetch (e2e/support/usAccounts.ts)
+      # asks the container's resolver, which doesn't know them: give it the test hosts
+      options: >-
+        --user 1001
+        --add-host=ami-uk.localhost:127.0.0.1
+        --add-host=ami-us.localhost:127.0.0.1
+        --add-host=api.localhost:127.0.0.1
+        --add-host=bmr.localhost:127.0.0.1
     # in a container, steps run under sh unless told otherwise; the test step uses bash's `source`
     defaults:
       run:
