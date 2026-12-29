@@ -31,8 +31,9 @@ export const PATH_SHADES: readonly { box: string; muted: string; mark: string }[
     muted: 'text-primary-800',
     mark: 'bg-primary-300'
   },
+  // primary-700, not 600: white and primary-100 text on 600 fall below WCAG AA (4.35:1)
   {
-    box: 'border-primary-600 bg-primary-600 text-white',
+    box: 'border-primary-700 bg-primary-700 text-white',
     muted: 'text-primary-100',
     mark: 'bg-primary-600'
   },
