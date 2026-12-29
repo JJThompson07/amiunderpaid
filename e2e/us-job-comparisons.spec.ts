@@ -12,6 +12,7 @@ import {
   signedMoney
 } from './support/jobComparisons';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
 
 // openspec us-job-comparisons (10d): Jooble's US adverts compared with a signed-in user, as 9b does
 // for the UK, and adverts in the other country compared as a move there in the user's own
@@ -250,15 +251,6 @@ const expected = (
   ).comparisons[String(item.id)]!;
 
 const usAdvert = (id: number): Advert => US_ADVERTS.find((item) => item.id === id)!;
-
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
-};
 
 const noSideScroll = async (page: Page): Promise<void> => {
   const overflow = await page.evaluate(

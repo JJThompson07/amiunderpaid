@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { builtSite } from './support/built';
 import type { Page, Route } from '@playwright/test';
 
 // BenchmarkMyRole portal (openspec api-keys-metering-billing, task 7.8): sign up → dashboard →
@@ -280,7 +281,7 @@ test('the playground shows the key for the endpoint it will call', async ({ page
 test('BenchmarkMyRole links back to amiunderpaid from its nav and footer', async ({ page }) => {
   await page.goto('/docs');
   // CI runs a production build; locally e2e runs `pnpm dev:live`, whose links stay local
-  const origin = process.env.CI ? 'https://www.amiunderpaid.co.uk' : 'http://ami-uk.localhost:3000';
+  const origin = builtSite ? 'https://www.amiunderpaid.co.uk' : 'http://ami-uk.localhost:3000';
   await expect(page.getByTestId('amiunderpaid-link-nav')).toHaveAttribute(
     'href',
     `${origin}/?utm_source=benchmarkmyrole&utm_medium=bmr-nav`

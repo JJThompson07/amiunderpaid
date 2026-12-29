@@ -14,6 +14,7 @@ import {
   signedMoney
 } from './support/jobComparisons';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
 
 // Job adverts and salary pages compared with the signed-in user (openspec jobs-and-salary-pages,
 // task 7.1; living.html screens 4 and 5). Every endpoint is mocked: /api/account/** and Firebase
@@ -261,15 +262,6 @@ const benchmark = (): unknown => ({
   live: null,
   score: null
 });
-
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
-};
 
 const noSideScroll = async (page: Page): Promise<void> => {
   const overflow = await page.evaluate(

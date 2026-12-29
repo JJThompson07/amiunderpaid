@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { navigateClientSide } from './support/navigate';
 
 // Analytics wait for consent (CODE_STANDARDS §9.8, codebase audit C2, 2026-12-03): no Google tag,
 // no Google Analytics request and no visit count before the banner is answered, or after Decline.
@@ -17,22 +18,6 @@ const recordTracking = async (page: Page): Promise<string[]> => {
   return seen;
 };
 
-// a client-side navigation, as a visitor clicking around would make
-const navigate = async (page: Page, path: string): Promise<void> => {
-  await page.waitForFunction(() => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    return Boolean(nuxtRoot?.__vue_app__?.config?.globalProperties?.$router);
-  });
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router.isReady();
-    await router.push(target);
-  }, path);
-};
-
 // the session count waits 2s after mount; give it the chance to fire
 const SESSION_WAIT_MS = 2500;
 
@@ -45,8 +30,8 @@ test.describe('Analytics consent', () => {
       const seen = await recordTracking(page);
       await page.goto(start);
       await expect(page.getByRole('button', { name: 'Decline' })).toBeVisible();
-      await navigate(page, next);
-      await navigate(page, start);
+      await navigateClientSide(page, next);
+      await navigateClientSide(page, start);
       await page.waitForTimeout(SESSION_WAIT_MS);
       expect(seen).toEqual([]);
     });
@@ -56,9 +41,9 @@ test.describe('Analytics consent', () => {
       await page.goto(start);
       await page.getByRole('button', { name: 'Decline' }).click();
       await expect(page.getByRole('button', { name: 'Decline' })).toBeHidden();
-      await navigate(page, next);
+      await navigateClientSide(page, next);
       await page.reload();
-      await navigate(page, start);
+      await navigateClientSide(page, start);
       await page.waitForTimeout(SESSION_WAIT_MS);
       expect(seen).toEqual([]);
     });

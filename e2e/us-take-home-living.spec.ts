@@ -3,6 +3,7 @@ import type { Page, Request } from '@playwright/test';
 import { calculateUsTakeHome } from '../shared/utils/usTakeHomePay';
 import { mockAll, PROFILE, salaryEntry, signInTo, US_STATE_FIGURES } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
 
 // openspec us-take-home-living (us-living.html): Maya works and lives in California on $142,000
 // with 5% into a 401(k), filing single. Her dashboard, How far your pay goes, settings, the
@@ -148,13 +149,8 @@ const mockSalaryPage = async (page: Page, engine: unknown): Promise<void> => {
 
 // results pages are reached client-side so the engine mock applies (the SSR call never reaches
 // page.route)
-const navigateClientSide = async (page: Page, path: string): Promise<void> => {
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
+const openResultsPage = async (page: Page, path: string): Promise<void> => {
+  await navigateClientSide(page, path);
   await expect(page.locator('h1').first()).toContainText('Software', { ignoreCase: true });
 };
 
@@ -163,7 +159,7 @@ const openSignedOut = async (page: Page, origin: string, path: string): Promise<
   await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
   // waiting on the banner also waits for hydration, so the router exists
   await page.getByRole('button', { name: 'Decline' }).click();
-  await navigateClientSide(page, path);
+  await openResultsPage(page, path);
 };
 
 const noSideScroll = async (page: Page): Promise<void> => {
@@ -310,7 +306,7 @@ for (const viewport of VIEWPORTS) {
 
       // signed in: her saved dollars and her 401(k), never in the URL
       await signInTo(page, '/account', US);
-      await navigateClientSide(page, SALARY_PATH);
+      await openResultsPage(page, SALARY_PATH);
       await expect(page.getByTestId('saved-salary-heading')).toContainText(
         'Using your saved salary: $142,000'
       );
@@ -356,7 +352,7 @@ test("on another state's page, Maya's own California figures go alongside", asyn
   };
   await mockSalaryPage(page, newYork);
   await signInTo(page, '/account', US);
-  await navigateClientSide(page, '/salary/software-developer/usa/new-york');
+  await openResultsPage(page, '/salary/software-developer/usa/new-york');
 
   await expect(page.getByTestId('living-costs')).toContainText('Living costs in New York');
   await expect(page.getByTestId('saved-salary')).toContainText('with yours (California) alongside');
@@ -386,7 +382,7 @@ test("a visitor living in the UK sees their pounds converted, with the page's ow
   await mockAll(page, { exchangeRate: { usdPerGbp: 1.27, date: '2026-12-24' } });
   await mockSalaryPage(page, usEngine);
   await signInTo(page, '/account', US);
-  await navigateClientSide(page, SALARY_PATH);
+  await openResultsPage(page, SALARY_PATH);
 
   const converted = usd(PROFILE.salary * 1.27);
   await expect(page.getByTestId('saved-salary-heading')).toContainText(
@@ -408,7 +404,7 @@ test('with no rate today, a visitor living in the UK gets no saved salary bar', 
   await mockAll(page, { exchangeRate: null });
   await mockSalaryPage(page, usEngine);
   await signInTo(page, '/account', US);
-  await navigateClientSide(page, SALARY_PATH);
+  await openResultsPage(page, SALARY_PATH);
   await expect(page.getByTestId('living-costs')).toBeVisible();
   await expect(page.getByTestId('saved-salary')).toHaveCount(0);
 });
@@ -421,7 +417,7 @@ test.describe('with US accounts switched off', () => {
     await switchUsAccountsOff(page);
     await mockSalaryPage(page, usEngine);
     await signInTo(page, '/account', US);
-    await navigateClientSide(page, SALARY_PATH);
+    await openResultsPage(page, SALARY_PATH);
     await expect(page.getByTestId('living-costs')).toBeVisible();
     await page.waitForLoadState('networkidle');
     await expect(page.getByTestId('saved-salary')).toHaveCount(0);
@@ -440,7 +436,7 @@ test('the UK pages carry the best-estimate line too', async ({ page }) => {
   await expect(page.getByTestId('living-best-estimate')).toContainText(BEST_ESTIMATE);
   await page.goto('/account/regions');
   await expect(page.getByTestId('regions-best-estimate')).toContainText(BEST_ESTIMATE);
-  await navigateClientSide(page, '/salary/software-engineer/uk/manchester');
+  await openResultsPage(page, '/salary/software-engineer/uk/manchester');
   await expect(page.getByTestId('living-costs')).toBeVisible();
   await expect(page.getByTestId('living-costs-best-estimate')).toContainText(BEST_ESTIMATE);
 });

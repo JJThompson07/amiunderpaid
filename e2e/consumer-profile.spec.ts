@@ -4,6 +4,7 @@ import { UK_REGIONS } from '../shared/utils/gbRegions';
 import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
 import { ukPayReady } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
+import { navigateClientSide } from './support/navigate';
 
 // Consumer profile (openspec consumer-profile, task 8.1): the "Now what?" call to action on UK
 // results, the header links, onboarding, settings and account deletion. Firebase Auth's REST
@@ -381,12 +382,7 @@ const openResults = async (page: Page, path: string): Promise<void> => {
   await expect(page.locator('h1').first()).toContainText('Am I Underpaid');
   // waiting on the banner also waits for hydration, so the router below exists
   await page.getByRole('button', { name: 'Decline' }).click();
-  await page.evaluate(async (target) => {
-    const nuxtRoot = document.querySelector('#__nuxt');
-    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
-    const router = nuxtRoot?.__vue_app__?.config?.globalProperties?.$router;
-    await router?.push(target);
-  }, path);
+  await navigateClientSide(page, path);
   await expect(page.locator('h1').first()).toContainText('Software Engineer', {
     ignoreCase: true
   });
