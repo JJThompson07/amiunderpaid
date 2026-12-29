@@ -282,6 +282,12 @@ test.describe('the web on a desktop', () => {
       expect(Math.abs(icon.x + icon.width / 2 - (button.x + button.width / 2))).toBeLessThan(2);
       expect(Math.abs(icon.y + icon.height / 2 - (button.y + button.height / 2))).toBeLessThan(2);
     }
+    // one line between buttons, none doubling the box's own border at the top or the bottom
+    const border = (id: string, side: 'Top' | 'Bottom'): Promise<string> =>
+      page.getByTestId(id).evaluate((el, edge) => getComputedStyle(el)[`border${edge}Width`], side);
+    expect(await border('web-zoom-in', 'Top')).toBe('0px');
+    expect(await border('web-zoom-out', 'Top')).toBe('1px');
+    expect(await border('web-full', 'Bottom')).toBe('0px');
     // dashed for a bigger change, solid for a close move
     const dashes = await page
       .locator('.vue-flow__edge-path')

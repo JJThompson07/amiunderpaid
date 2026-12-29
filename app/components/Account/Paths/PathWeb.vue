@@ -87,7 +87,7 @@
             class="!opacity-0 !pointer-events-none" />
           <button
             type="button"
-            class="pointer-events-auto flex flex-col items-start gap-0.5 p-3 text-left border rounded-2xl bg-slate-100 border-slate-300 text-slate-900 transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+            class="pointer-events-auto flex flex-col items-start gap-0.5 p-3 overflow-hidden text-left border rounded-2xl bg-slate-100 border-slate-300 text-slate-900 transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
             :class="data.ring"
             :style="{ width: `${data.width}px`, height: `${data.height}px` }"
             :aria-label="data.label"
@@ -206,7 +206,7 @@
           <ControlButton
             v-for="control in controls"
             :key="control.id"
-            class="!flex !items-center !justify-center !cursor-pointer !w-11 !h-11 !p-0 !box-border !bg-white hover:!bg-slate-50 !border-b !border-slate-200 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
+            class="!flex !items-center !justify-center !cursor-pointer !w-11 !h-11 !p-0 !box-border !bg-white hover:!bg-slate-50 !border-t !border-slate-200 first:!border-t-0 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
             :class="control.class"
             :aria-label="control.label"
             :aria-pressed="control.pressed"
