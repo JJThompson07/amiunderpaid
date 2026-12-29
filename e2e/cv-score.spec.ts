@@ -146,7 +146,10 @@ test.describe('results', () => {
       // the dashboard's other cards are still loading and move it, and on Firefox under load a
       // click on a moving link can be lost: the link is checked above, so try the click again
       await expect(async () => {
-        await link.click({ timeout: 2_000 });
+        // a click that worked but navigates slowly must not be followed by one on a gone link
+        if (!/\/account\/score$/.test(page.url())) {
+          await link.click({ timeout: 2_000 });
+        }
         await expect(page).toHaveURL(/\/account\/score$/, { timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
     });
