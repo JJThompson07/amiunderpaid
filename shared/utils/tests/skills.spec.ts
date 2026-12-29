@@ -926,6 +926,24 @@ describe('buildCareerPaths', () => {
     expect(paths.free.map((path) => path.steps[0]!.soc)).toEqual(['C', 'D', 'B', 'A']);
   });
 
+  it('ranks a route with no published end pay after a tied one with a known cut', () => {
+    // a 17.5% cut and an unknown end pay both score 0.4 at a full-fit 0.35 move
+    const nodes = nodeMap([
+      {
+        soc: 'S',
+        title: 'Start',
+        nationalPay: 30_000,
+        links: [link('N2', 0.35), link('P', 0.35), link('N1', 0.35)]
+      },
+      { soc: 'P', title: 'P', nationalPay: 24_750, links: [] },
+      { soc: 'N1', title: 'N1', nationalPay: null, links: [] },
+      { soc: 'N2', title: 'N2', nationalPay: null, links: [] }
+    ]);
+    const { free } = buildCareerPaths('S', nodes);
+    expect(free.map((path) => path.score)).toEqual([0.4, 0.4, 0.4]);
+    expect(free.map((path) => path.steps[0]!.soc)).toEqual(['P', 'N1', 'N2']);
+  });
+
   it('shows each step by its display title and group, from the shared cache', () => {
     const nodes = nodeMap([
       { soc: 'S', title: 'Start', nationalPay: 30_000, links: [link('P', 0.3)] },

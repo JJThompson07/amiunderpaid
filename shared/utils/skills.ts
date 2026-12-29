@@ -858,15 +858,28 @@ export type CareerPathNode = Pick<SocSkillsDoc, 'soc' | 'title'> &
 
 type Route = { socs: string[]; overlaps: number[]; rating: CareerPathRating };
 
+/** The bigger pay rise first; a route with no published end pay ranks after any known figure. */
+const byGainDesc = (a: Route, b: Route): number => {
+  const gainA = a.rating.nationalGainPct;
+  const gainB = b.rating.nationalGainPct;
+  if (gainA === gainB) {
+    return 0;
+  }
+  if (gainA === null) {
+    return 1;
+  }
+  return gainB === null ? -1 : gainB - gainA;
+};
+
 /**
  * Every route of 1 to `PATH_MAX_MOVES` moves from `startSoc` along the stored links, never back to
  * a job already on it and never through a US umbrella group, rated (`rateCareerPath`) best first.
  * On a tie the closer weakest move ranks first, then the bigger pay rise, then fewer moves (many
  * routes reach the top score, and the job code alone would otherwise decide). The free five allow
  * at most `PATH_MAX_PER_END_JOB` ending at one job and, while other first moves can fill them,
- * `PATH_MAX_PER_FIRST_STEP` starting with one move, so one close first move can't fill all five; the rest are counted, as routes and as the
- * different jobs they end at. `displayTitles` lets a caller
- * work each group's title out once for every job.
+ * `PATH_MAX_PER_FIRST_STEP` starting with one move, so one close first move can't fill all five.
+ * The rest are counted, as routes and as the different jobs they end at. `displayTitles` lets a
+ * caller work each group's title out once for every job.
  */
 export const buildCareerPaths = (
   startSoc: string,
@@ -906,7 +919,7 @@ export const buildCareerPaths = (
     (a, b) =>
       b.rating.score - a.rating.score ||
       b.rating.weakestOverlap - a.rating.weakestOverlap ||
-      (b.rating.nationalGainPct ?? -Infinity) - (a.rating.nationalGainPct ?? -Infinity) ||
+      byGainDesc(a, b) ||
       a.socs.length - b.socs.length ||
       a.socs.at(-1)!.localeCompare(b.socs.at(-1)!) ||
       a.socs.join('>').localeCompare(b.socs.join('>'))
