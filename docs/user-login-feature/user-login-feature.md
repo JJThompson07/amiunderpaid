@@ -54,7 +54,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
   1.  6a+: Other roles for you (free): roles whose skills overlap yours, each with ordinary Reed job results (see Idea: other roles for you). _Added 25 Dec 2026 (Josh): built straight after 6a, reusing its skill links._
   1.  6b: The tree: up to 3 moves from the current job (or, with no job yet, from the first jobs the CV fits), each path rated on skills fit and pay; the top 5 free, the rest blurred
   1.  6c: Interactive web (drag, zoom, select), the ranked list view, and the optional filters
-  1.  6d: The 1-credit unlock: every path and the filters (2 free filter changes, then 1 credit), path detail (more moves, skill gaps from their CV, short steps), as a 5c report
+  1.  6d: The 1-credit unlock: the whole tree, free filters, skill gaps, Keep going and a chosen path, as a 5c report; then a 1-credit AI "How do I get here?" dive per path (see 6d decisions; three PRs, 6d-1 to 6d-3)
   1.  6e: Save and compare paths (5 comparisons per credit)
   1.  6f: Affiliate course slots. _Blocked by: first affiliate partners_
 - **Phase 7: Make Your Case**
@@ -991,6 +991,51 @@ The interactive web and the switch between the web and the list. These replace t
 - **Proposal review changes** (Josh, 29 Dec 2026, after Antigravity's `paths-web` proposal): on a phone the web opens at the fitted zoom or 60%, whichever is larger, centred on "You now" (fitting up to 5 boxes side by side into 390 px would shrink text to about 40%; desktop still opens fully fitted, and Fit always shows the whole web); the web sits in a fixed-height box so the page always scrolls past it on a phone; Ctrl+scroll and pinch zoom only the web, not the page; the privacy policy's accounts paragraph replaces the current browser-storage paragraph while the switch is on; the locked count shows once, under the web.
 
 - **Left for 6d** (moved from 6c or raised while planning it): the filters, including the biggest pay cut on the way (10/20/30/40%, maybe also on the profile; the 6b note above that says "6c" now means 6d); the 1-credit unlock and the whole tree; saving a chosen path; and a weighting or filter so UK care workers' free 5 aren't all childcare and teaching (Josh, after the 6b rollout: pay's 40% weight lets those routes outrank Senior care worker).
+
+### 6d decisions (Josh, 29 Dec 2026)
+
+The unlock, the whole tree, the filters, the chosen path, the report and the AI dive. These replace the 6d lines in the Phase 6 and 6c decisions where they differ.
+
+- **Planned in detail** (Josh): questions, data checks, a mock-up, then the prompts.
+- **Two kinds of credit** (Josh: "a credit to open the whole tree path for their profile, then a credit for each detailed ai path dive"):
+  - **1 credit unlocks the whole tree** for their job group: every path, the filters, skill gaps on every path, Keep going, and choosing and saving a path. All of it is built from our own data, so it's instant.
+  - **1 credit per "How do I get here?" dive**, an AI read of one path. One flat price with no depth choice (Josh: depths would need to offer more, and it isn't clear what more they could). The mid model writes it (Opus 5.5, the harness's Deeper model). `TOOL_CREDIT_COSTS`' 1/2/3 by depth for `define_your_path` changes to the two flat prices, and the credits page shows them.
+  - As with every AI step, nothing is charged if the dive fails (credits spec).
+- **What a dive gives** (Josh): for each move, 3 to 5 practical steps (courses or qualifications, experience to get, how to show the skills they already have); a rough time for each move and the whole path, with a note that it varies; and honest watch-outs (a pay dip on the way, a required licence or degree, a move that's usually hard). The CV and interview angle is Climb the Ladder's (Phase 8), so a dive links there for its end job instead. It reads their CV skills when they have a confirmed profile, otherwise the jobs' own skills.
+- **Each dive has 2 free rewrites** (3 versions, a favourite), as every paid report.
+- **The unlock follows the job group, not the title** (Josh):
+  - a new title in the same group keeps the same tree, so nothing changes;
+  - moving to a group that was in their unlocked tree (they followed a path) unlocks the new group's tree free;
+  - a group outside it is a new unlock, 1 credit. The old tree stays readable in its report.
+- **Filters are free once unlocked** (Josh, replacing "2 free changes, then 1 credit"). They're instant and use no AI, and the dives now carry the extra cost. Five filters (Josh), each hiding paths that don't fit and undone as easily:
+  - **Biggest pay cut on the way:** 10%, 20%, 30%, 40% or any;
+  - **Same pay or more at the end;**
+  - **No managing people:** hides routes through a management job (UK SOC major group 1, US 11-xxxx);
+  - **Fewer big changes:** at most one bigger change (a dashed line) on the route. This replaces "open to retraining", because "close moves only" empties most trees (below);
+  - **No professional qualification needed** (Josh: "chartered accountants, lawyers, doctors etc"): hides routes through a job that needs one. US from BLS's typical education needed for entry (Employment Projections). UK from the government's Regulated Professions Register (281 entries, no ready download: the proposal confirms how to get it) matched to UK job groups at import, plus the groups where a professional body's qualification is expected even though the law doesn't require it (chartered accountancy isn't regulated by law; its SOC group is "Chartered and certified accountants"). Josh reviews a sample of the matches before they're used.
+- **Data checks for the filters** (29 Dec 2026 snapshot, each job's whole tree of up to 3 moves; UK median 171 routes, US 262):
+
+  | Filter                                            | Median routes left (UK / US)              | Jobs left with none (UK / US)      |
+  | ------------------------------------------------- | ----------------------------------------- | ---------------------------------- |
+  | Biggest pay cut on the way ≤10% / 20% / 30% / 40% | 60 / 61 · 93 / 98 · 130 / 140 · 153 / 193 | 20 / 61 · 10 / 31 · 7 / 11 · 3 / 3 |
+  | Same pay or more at the end                       | 94 / 155                                  | 30 / 21                            |
+  | No managing people                                | 123 / 244                                 | 10 / 1                             |
+  | Ends managing people (not offered)                | 6 / 0                                     | 76 / 407                           |
+  | Close moves only (not offered)                    | 0 / 2                                     | 217 / 221                          |
+  | Fewer big changes (at most one)                   | 14 / 51                                   | 0 / 0                              |
+
+  A filter set that leaves nothing says so and offers to loosen the last change. The US count here is 776 jobs that aren't umbrella groups; 276 umbrella groups also have stored paths.
+
+- **Skill gaps come free with the unlock** (Josh): on every path, the skills each move needs that they don't have, from their confirmed CV profile. Without one, the job-to-job gaps (skills the next job needs that their current job doesn't usually include), with a prompt to add their CV.
+- **Keep going from the end job** (Josh, replacing "more moves beyond the first three"). On any path, "Keep going" shows the end job's own top paths, already stored, so it's instant and adds no data; it can be chained. Storing 4-move routes was measured and dropped: a median job has about 1,350 (UK) and 1,100 (US) of them, 6 to 8 times its tree.
+- **One chosen path** (Josh): chosen from the whole tree and saved, shown on the dashboard's Your next move card. Choosing another replaces it. They can explore other paths and compare them with their chosen one, which is 6e.
+- **The report** (Josh): one Define Your Path report per unlocked tree, holding the chosen path with its skill gaps, its dive if they bought one, and their top 5 as a short list. The share image shows the chosen path's route and end pay. Dives on other paths are kept and readable on the page.
+- **A place in the free 5 for the closest move** (Josh). One of the free 5 is always the single move to their closest job (the highest skills overlap) that pays the same or more, when there is one. Found on UK care workers: senior care worker is home carers' closest job (overlap 0.43, pay up 9%), but the rating stops counting overlap above 0.35 (`PATH_FIT_CAP`), so a route through playworker (0.32) to au pair (an oddly high £38,698) wins and the free 5 are mostly childcare. Close first moves themselves aren't the problem: only 4 UK and 30 US jobs have one left out of their free 5. The rollout prints samples for Josh to check before anything is written.
+- **Three PRs** (Josh), each behind the accounts switch:
+  - **6d-1 data:** the whole tree stored on each job's doc (median 6 KB UK, 12 KB US, at most 25 KB), the closest-move place in the free 5, and the qualification data for both countries, with a dry run and a production re-import (Josh's go-ahead) after merge;
+  - **6d-2 unlock:** the 1-credit unlock, the whole tree on the web and the list, the free filters, skill gaps, Keep going, the chosen path and the report;
+  - **6d-3 the dive:** "How do I get here?", 1 credit, 2 free rewrites.
+- **Mock-up:** for 6d-2 and 6d-3 (to come).
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
