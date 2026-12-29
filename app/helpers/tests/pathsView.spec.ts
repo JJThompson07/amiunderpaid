@@ -19,6 +19,7 @@ import {
   routeSummary,
   sharedPrefixForNode,
   WEB_GEOMETRY,
+  type WebEdge,
   webEdgeId,
   webNodeId,
   YOU_NOW_ID
@@ -144,7 +145,7 @@ describe('pathsView web', () => {
 
   it('draws one line per pair of boxes, solid for a close move and dashed for a bigger one', () => {
     const layout = buildPathWebLayout(paths, 45_000, 'across');
-    const edge = (id: string) => layout.edges.find((e) => e.id === id)!;
+    const edge = (id: string): WebEdge => layout.edges.find((e) => e.id === id)!;
     expect(layout.edges).toHaveLength(7);
     expect(edge(webEdgeId(YOU_NOW_ID, '1:A'))).toMatchObject({
       kind: 'solid',

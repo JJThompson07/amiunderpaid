@@ -249,11 +249,15 @@ describe('browser storage', () => {
     vi.stubGlobal('window', {
       localStorage: {
         getItem: (key: string) => {
-          if (blocked) throw new Error('blocked');
+          if (blocked) {
+            throw new Error('blocked');
+          }
           return store.get(key) ?? null;
         },
         setItem: (key: string, value: string) => {
-          if (blocked) throw new Error('blocked');
+          if (blocked) {
+            throw new Error('blocked');
+          }
           store.set(key, value);
         }
       }

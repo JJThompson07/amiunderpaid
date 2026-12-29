@@ -25,11 +25,15 @@ const store = new Map<string, string>();
 let blocked = false;
 const storage = {
   getItem: vi.fn((key: string) => {
-    if (blocked) throw new Error('blocked');
+    if (blocked) {
+      throw new Error('blocked');
+    }
     return store.get(key) ?? null;
   }),
   setItem: vi.fn((key: string, value: string) => {
-    if (blocked) throw new Error('blocked');
+    if (blocked) {
+      throw new Error('blocked');
+    }
     store.set(key, value);
   })
 };
