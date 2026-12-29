@@ -988,6 +988,8 @@ The interactive web and the switch between the web and the list. These replace t
 - **The list's open row resets when its rows change** (6b review run 2, left for 6c): tapping a different job shows its routes with the first one open.
 - **Mock-up approved as a start** (Josh, 29 Dec 2026: "I like this as a start, we can always improve later"): [6c Define Your Path: the web](https://claude.ai/artifact/6wzwWMm8syFDT6gJq4Tc6x), a desktop and a phone screen (Play: tap a job, Web/List, zoom). It shows the look only; dragging and pinching come with Vue Flow.
 
+- **Left for 6d** (moved from 6c or raised while planning it): the filters, including the biggest pay cut on the way (10/20/30/40%, maybe also on the profile; the 6b note above that says "6c" now means 6d); the 1-credit unlock and the whole tree; saving a chosen path; and a weighting or filter so UK care workers' free 5 aren't all childcare and teaching (Josh, after the 6b rollout: pay's 40% weight lets those routes outrank Senior care worker).
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
