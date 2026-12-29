@@ -53,8 +53,8 @@ All pure helpers stay in `shared/utils/skills.ts` using relative imports only (`
   7. `fitGate = clamp((weakest - PATH_PAY_GATE_FLOOR) / (PATH_FIT_CAP - PATH_PAY_GATE_FLOOR), 0, 1)`
   8. `pay = gain === null ? (startPay !== null && startPay > 0 ? PATH_UNKNOWN_END_PAY_PENALTY : 0) : gain >= 0 ? Math.min(1, gain / PATH_POSITIVE_PAY_CAP) : Math.max(-1, gain / PATH_NEGATIVE_PAY_FLOOR)`
   9. `payTerm = pay >= 0 ? pay * fitGate : pay * fit`; if `wayDip < -PATH_WAY_DIP_TOLERANCE`, `payTerm = Math.min(payTerm, Math.max(-1, wayDip / PATH_NEGATIVE_PAY_FLOOR) * fit)`
-     9b. `score = clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1)`
-  10. `label = score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible'`
+  10. `score = clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1)`
+  11. `label = score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible'`
 - **Tree builder (`buildCareerPaths(startSoc, nodesBySoc)`):**
   - DFS over `links` up to depth `PATH_MAX_MOVES` (`3`), avoiding any `soc` already in `visited` (starting with `startSoc`). Skip any step where `nodesBySoc.get(step.soc)?.isUmbrella === true` as an invariant guard (6a already excludes them from `links`).
   - Rate every enumerated route with `rateCareerPath`, sort by `b.score - a.score || a.steps.length - b.steps.length || endSocA.localeCompare(endSocB) || chainA.localeCompare(chainB)`.
