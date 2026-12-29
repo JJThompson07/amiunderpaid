@@ -389,12 +389,17 @@ const onTap = (nodeId: string): void => {
     selectedId.value = nodeId === YOU_NOW_ID ? null : nodeId;
     return;
   }
-  chooser.done = false;
+  // once Done, only stepping back or starting again changes it (the amber rings are gone)
   if (nodeId === YOU_NOW_ID) {
     chooser.chosen = [];
+    chooser.done = false;
   } else if (nodeId === chooser.chosen.at(-1)) {
     chooser.chosen = chooser.chosen.slice(0, -1);
-  } else if (allowedNextNodeIds(freePaths.value, chooser.chosen).includes(nodeId)) {
+    chooser.done = false;
+  } else if (
+    !chooser.done &&
+    allowedNextNodeIds(freePaths.value, chooser.chosen).includes(nodeId)
+  ) {
     chooser.chosen = [...chooser.chosen, nodeId];
   }
 };

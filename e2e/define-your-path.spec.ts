@@ -386,6 +386,10 @@ test.describe('the web on a desktop', () => {
       'Technology director'
     ]);
     await expect(page.getByTestId('paths-chosen-note')).toHaveText(/For this visit only/);
+    // once Done, tapping another job changes nothing
+    await node(page, '1:2422').click();
+    await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Done/);
+    await expect(chosen.getByTestId('path-step-title')).toHaveCount(2);
     // You now starts again; Clear leaves choosing
     await page.getByTestId('web-you').click();
     await expect(chosen.getByTestId('path-step-title')).toHaveCount(0);
