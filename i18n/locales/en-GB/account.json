@@ -1919,7 +1919,7 @@
     "title": "[JOSH_WORDING: Define Your Path]",
     "intro": "[JOSH_WORDING: Where your skills could take you from {job}, with typical pay in {area}. Each path is up to three moves.]",
     "intro-no-area": "[JOSH_WORDING: Where your skills could take you from {job}. Each path is up to three moves.]",
-    "free-title": "[JOSH_WORDING: Your strongest path | Your {count} strongest paths]",
+    "free-title": "[JOSH_WORDING: Your strongest path] | [JOSH_WORDING: Your {count} strongest paths]",
     "free": "[JOSH_WORDING: Free]",
     "list-label": "[JOSH_WORDING: Your strongest paths]",
     "rating": {
@@ -1927,7 +1927,7 @@
       "good": "[JOSH_WORDING: Good]",
       "possible": "[JOSH_WORDING: Possible]"
     },
-    "moves": "[JOSH_WORDING: {count} move | {count} moves]",
+    "moves": "[JOSH_WORDING: {count} move] | [JOSH_WORDING: {count} moves]",
     "move-of": "[JOSH_WORDING: Move {n} of {count}]",
     "you-now": "[JOSH_WORDING: you now]",
     "row": {
@@ -1955,8 +1955,8 @@
     },
     "locked": {
       "count": "[JOSH_WORDING: {routes}, {jobs}]",
-      "routes": "[JOSH_WORDING: {count} more path | {count} more paths]",
-      "jobs": "[JOSH_WORDING: to {count} different job | to {count} different jobs]",
+      "routes": "[JOSH_WORDING: {count} more path] | [JOSH_WORDING: {count} more paths]",
+      "jobs": "[JOSH_WORDING: to {count} different job] | [JOSH_WORDING: to {count} different jobs]",
       "body": "[JOSH_WORDING: Every path, the filters, and the detail on each one: more moves and your own skill gaps.]",
       "soon": "[JOSH_WORDING: Unlock all paths · coming soon]"
     },

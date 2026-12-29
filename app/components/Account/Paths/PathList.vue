@@ -121,7 +121,7 @@
                     <ArrowRightIcon class="hidden w-4 h-4 md:block" />
                   </li>
                   <li
-                    class="flex items-start justify-between gap-3 px-4 py-2.5 border rounded-2xl md:flex-1 md:flex-col md:justify-between md:gap-2 md:px-3"
+                    class="flex flex-col justify-between gap-2 px-4 py-2.5 border rounded-2xl md:flex-1 md:max-w-xs md:px-3"
                     :class="PATH_SHADES[shadeOf(step)]!.box"
                     data-testid="path-step">
                     <div class="min-w-0">
@@ -135,7 +135,7 @@
                         {{ step.groupTitle }}
                       </p>
                     </div>
-                    <div class="text-right shrink-0 md:text-left" data-testid="path-step-pay">
+                    <div data-testid="path-step-pay">
                       <template v-if="step.typicalPay !== null">
                         <p class="font-black">
                           {{ money(step.typicalPay) }}

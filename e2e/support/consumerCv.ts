@@ -27,7 +27,12 @@ import {
   type RegionFigures,
   type StateFigures
 } from '../../shared/utils/regionsRanking';
-import type { OtherRolesResponse } from '../../shared/utils/skills';
+import type {
+  CareerPathsResponse,
+  CareerPathView,
+  OtherRolesResponse,
+  PathRatingLabel
+} from '../../shared/utils/skills';
 import type { PensionMethod, StudentLoanPlan } from '../../shared/utils/takeHomePay';
 import { divisionForState } from '../../shared/utils/usDivisions';
 import { US_STATES } from '../../shared/utils/usStates';
@@ -143,6 +148,124 @@ export const otherRolesReady = (
       typicalPayNational: false,
       payDifference: salary > 0 ? pay - salary : null
     }))
+  };
+};
+
+type PathStepMock = [title: string, soc: string, groupTitle: string, pay: number | null];
+
+/** A path as the server sends it: each step's change against the one before (their pay first). */
+export const pathView = (
+  label: PathRatingLabel,
+  weakestOverlap: number,
+  userPay: number | null,
+  steps: PathStepMock[]
+): CareerPathView => {
+  let previous = userPay;
+  const views = steps.map(([title, soc, groupTitle, pay]) => {
+    const payChange = pay !== null && previous !== null ? pay - previous : null;
+    const view = {
+      soc,
+      title,
+      groupTitle,
+      overlap: weakestOverlap,
+      typicalPay: pay,
+      typicalPayNational: false,
+      payChange,
+      payChangePct: payChange !== null && previous ? payChange / previous : null
+    };
+    previous = pay;
+    return view;
+  });
+  const endPay = views.at(-1)?.typicalPay ?? null;
+  return {
+    steps: views,
+    label,
+    weakestOverlap,
+    endPay,
+    gainOverUserPct: endPay !== null && userPay ? (endPay - userPay) / userPay : null
+  };
+};
+
+/**
+ * The default Define Your Path answer (openspec define-your-path): five paths for the account's
+ * country, in its work currency, compared with its salary, and the locked counts.
+ */
+export const pathsReady = (
+  profile: Pick<typeof PROFILE, 'country' | 'location' | 'salary' | 'paidSalary' | 'jobTitle'>
+): CareerPathsResponse => {
+  const us = profile.country === 'usa';
+  const salary = profile.paidSalary ?? profile.salary ?? null;
+  const pay = salary && salary > 0 ? salary : null;
+  const steps: [PathRatingLabel, number, PathStepMock[]][] = us
+    ? [
+        [
+          'strong',
+          0.34,
+          [['Computer Network Architect', '15-1241', 'Computer Network Architects', 170200]]
+        ],
+        [
+          'good',
+          0.26,
+          [
+            ['Database Architect', '15-1243', 'Database Architects', 177200],
+            [
+              'Information Systems Director',
+              '11-3021',
+              'Computer and Information Systems Managers',
+              233900
+            ]
+          ]
+        ],
+        ['good', 0.24, [['Web Developer', '15-1254', 'Web Developers', 117700]]],
+        ['possible', 0.18, [['Data Scientist', '15-2051', 'Data Scientists', 152400]]],
+        ['possible', 0.15, [['Actuary', '15-2011', 'Actuaries', 168800]]]
+      ]
+    : [
+        [
+          'strong',
+          0.33,
+          [['Financial manager', '1131', 'Financial managers and directors', 112000]]
+        ],
+        [
+          'good',
+          0.27,
+          [
+            ['Management accountant', '2421', 'Chartered and certified accountants', 58400],
+            ['Financial manager', '1131', 'Financial managers and directors', 112000]
+          ]
+        ],
+        [
+          'good',
+          0.22,
+          [
+            [
+              'Business analyst',
+              '2133',
+              'IT business analysts, architects and systems designers',
+              95300
+            ],
+            ['Technology director', '1137', 'Information technology directors', 120400],
+            ['Chief executive', '1111', 'Chief executives and senior officials', 150700]
+          ]
+        ],
+        [
+          'possible',
+          0.18,
+          [['Treasury analyst', '2422', 'Finance and investment analysts and advisers', 61200]]
+        ],
+        ['possible', 0.14, [['Tax adviser', '2423', 'Taxation experts', null]]]
+      ];
+  return {
+    status: 'ready',
+    country: us ? 'usa' : 'uk',
+    currency: us ? 'USD' : 'GBP',
+    workAreaName: profile.location,
+    jobTitle: profile.jobTitle ?? '',
+    jobGroupTitle: us ? 'Software Developers' : 'Finance and investment analysts and advisers',
+    userPay: pay,
+    paths: steps.map(([label, weakest, list]) => pathView(label, weakest, pay, list)),
+    moreRoutes: 780,
+    moreEndJobs: 34
   };
 };
 
@@ -482,6 +605,12 @@ type CvMocks = {
    * server's US switch off).
    */
   otherRoles?: (route: Route) => Promise<void>;
+  /**
+   * `GET /api/account/paths` (openspec define-your-path), to fail it or answer something set; by
+   * default `pathsReady` for the account as it stands (coming soon for a US one with the server's
+   * US switch off).
+   */
+  paths?: (route: Route) => Promise<void>;
   /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
   regionFigures?: RegionFigures[];
   /** Living in the US: the figures behind "How far your pay goes" (US_MONEY_FIGURES when not set). */
@@ -664,6 +793,7 @@ export const mockAll = async (
     moneyAndPlace,
     regionsRanking,
     otherRoles,
+    paths,
     regionFigures = REGION_FIGURES,
     usMoneyFigures = US_MONEY_FIGURES,
     stateFigures = US_STATE_FIGURES,
@@ -1149,6 +1279,17 @@ export const mockAll = async (
       }
       const scored = calls.versions[0]?.scoreStatus === 'scored';
       return route.fulfill({ json: otherRolesReady(profile, scored) });
+    }
+    // Define Your Path (openspec define-your-path): the free five and the locked counts
+    if (path === '/api/account/paths') {
+      if (paths) {
+        return paths(route);
+      }
+      const profile = currentProfile();
+      if (profile.country === 'usa' && usAccountsOff) {
+        return route.fulfill({ json: { status: 'coming_soon' } });
+      }
+      return route.fulfill({ json: pathsReady(profile) });
     }
     // "Where your job goes furthest" (openspec regions-ranking): the real ranking
     if (path === '/api/account/regions-ranking') {
