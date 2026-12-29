@@ -177,7 +177,9 @@ describe('getConsumerPaths', () => {
       workAreaName: null,
       jobTitle: 'Programmers'
     });
-    if (result.status !== 'ready') {throw new Error('not ready');}
+    if (result.status !== 'ready') {
+      throw new Error('not ready');
+    }
     expect(result.paths[0]!.steps[0]).toMatchObject({ typicalPay: null, payChange: null });
     expect(result.paths[0]!.gainOverUserPct).toBeNull();
   });
