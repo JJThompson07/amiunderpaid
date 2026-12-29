@@ -937,6 +937,11 @@ The tree and its ratings, with the free top 5. These replace the 6b line in the 
   - a "See where these roles lead" link on the Other roles card (6a+ decisions).
   - The account section's own switch covers it.
 - **Both countries**, from the links 6a stores. US umbrella groups are never a step, as with the links.
+- **Found while checking, for the proposal to settle:**
+  - **Drop a route that pays less at the end than at a step on the way.** Someone would stop earlier, so the route adds nothing. An example from the data is nurse → nurse anaesthetist ($237k) → physician assistant ($136k).
+  - **Choose each group's display title with care.** Use the title most like the group's own name, not simply the first title stored. The first stored title can be niche, e.g. "Pediatric Physician Assistant" standing for all physician assistants. Their own job's step shows their saved job title.
+  - **Show the locked count as routes and end jobs**, e.g. "780 more paths, to 34 different jobs". With routes as paths the count runs into the hundreds, which 6c's filters will need to narrow.
+- **Mock-up:** [6b Define Your Path](https://claude.ai/artifact/Rsd7KMFPZuRWWPWXPnyyzo) (four screens: a UK user's paths, a US user's, a job with no paths yet, and where it's reached from the dashboard).
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
