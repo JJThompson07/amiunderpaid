@@ -917,7 +917,7 @@ The tree and its ratings, with the free top 5. These replace the 6b line in the 
   - within 3 moves, the median job reaches 37 jobs in the UK and 48 in the US;
   - it gets there by about 440 routes in the UK and 760 in the US.
 - **At most 2 of the free 5 end at the same job** (Josh). So the free 5 always show at least 3 different end jobs. The other routes to a job are in the unlocked tree.
-- **6b shows the ranked list** (Josh). The 5 strongest paths come first, each with its moves as steps (job → job → job), its pay and its rating, then the blurred rest. 6c adds the interactive web and the switch between the two, reusing this list as its "show as list" view.
+- **6b shows the ranked list** (Josh). The 5 strongest paths come first, each with its moves as steps (job → job → job), its pay and its rating, then the blurred rest. The layout is under "The list's layout" below. 6c adds the interactive web and the switch between the two, reusing this list as its "show as list" view.
 - **Each step is a real job title with its group small underneath** (Josh), as in Other roles for you. The links and the pay stay the group's.
 - **The free tree comes from their saved job, not their CV** (Josh). Paths and ratings are worked out at import, so the page is instant and the same for everyone in that job. Their own skill gaps from their CV come with the paid path detail in 6d.
 - **The rating is a word label** (Josh): Strong, Good or Possible, with a short reason line such as "skills carry over well · pay up 64%".
@@ -941,8 +941,20 @@ The tree and its ratings, with the free top 5. These replace the 6b line in the 
   - **Drop a route that pays less at the end than at a step on the way.** Someone would stop earlier, so the route adds nothing. An example from the data is nurse → nurse anaesthetist ($237k) → physician assistant ($136k).
   - **Choose each group's display title with care.** Use the title most like the group's own name, not simply the first title stored. The first stored title can be niche, e.g. "Pediatric Physician Assistant" standing for all physician assistants. Their own job's step shows their saved job title.
   - **Show the locked count as routes and end jobs**, e.g. "780 more paths, to 34 different jobs". With routes as paths the count runs into the hundreds, which 6c's filters will need to narrow.
-- **Steps are shaded by pay (Josh, 29 Dec 2026).** Each step gets a darker primary the more it pays than they earn now, and stays plain at the same pay or less. Shading goes by pay, not seniority, because US jobs have no skill level. Every step still shows its pay figure, so colour is never the only signal. A small key sits above the list. 6c can shade the web's nodes the same way.
-- **Mock-up:** [6b Define Your Path](https://claude.ai/artifact/Rsd7KMFPZuRWWPWXPnyyzo) (four screens: a UK user's paths, a US user's, a job with no paths yet, and where it's reached from the dashboard).
+- **Steps are shaded by pay (Josh, 29 Dec 2026).** Each step gets a darker primary the more it pays, from their own pay (plain) up to the best-paid job among their free paths (darkest), so the climb shows however low or high they start. A step at the same pay or less stays plain. Shading goes by pay, not seniority, because US jobs have no skill level. Every step still shows its pay figure, so colour is never the only signal. A small key sits above the list. 6c can shade the web's nodes the same way.
+- **The list's layout (Josh, 29 Dec 2026).** Clean and easy to scan, because the list is also 6c's "show as list" view. A carousel was tried and dropped: it hid steps behind a swipe and made paths harder to compare.
+  - **One compact row per path:** the rating and number of moves, the route in one line with the end job in bold, the end job's typical pay and the gain on the right, and small markers shaded by pay. All five rows fit on one phone screen.
+  - **A route of more than 3 moves is shortened in its row** to the first move, "+N more" and the end job. Free paths stop at 3 moves; longer ones can come with the paid detail (6d).
+  - **Tap a row to open it in place** (the CSS grid technique, CODE_STANDARDS §5). One row is open at a time, and the first starts open. The row is a button with `aria-expanded`.
+  - **Opened, the route starts from their own job** ("you now", their pay), then each step with its move number, title, group, typical pay and the change on the step before, with arrows between. Steps run left to right on desktop, with a narrow "you now" box, and top to bottom on a phone.
+  - Motion is off for people who ask for reduced motion.
+- **Mock-up:** [6b Define Your Path](https://claude.ai/artifact/Rsd7KMFPZuRWWPWXPnyyzo). It has six screens:
+  - a UK user's paths;
+  - a US user's paths;
+  - the dropped carousel, kept to compare;
+  - a job with no paths yet;
+  - where it's reached from the dashboard;
+  - a longer five-move path.
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
