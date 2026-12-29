@@ -21,9 +21,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Locally, most of the machine's cores (the suite took 17 minutes on 1 worker, 4 on 8). CI's
-     runners are small and its 3 shards run side by side, so it stays at 1. */
-  workers: process.env.CI ? 1 : '80%',
+  /* Most of the machine's cores: the suite took 17 minutes locally on 1 worker, 4 on 8 (10 was
+     slower again). CI's runners have 4 cores (public repo): 3 workers, leaving one for the server. */
+  workers: process.env.CI ? 3 : '80%',
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   /* Locally the HTML report is written but never opened: opening it on a failure serves it and
      waits for Ctrl-C, so a run with a failure never ends (two left running for a day, 2026-12-29).
