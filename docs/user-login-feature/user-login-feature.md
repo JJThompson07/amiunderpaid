@@ -957,6 +957,25 @@ The tree and its ratings, with the free top 5. These replace the 6b line in the 
   - where it's reached from the dashboard;
   - a longer five-move path.
 
+### 6c decisions (Josh, 29 Dec 2026)
+
+The interactive web and the switch between the web and the list. These replace the 6c line in the Phase 6 decisions where they differ.
+
+- **Planned in detail** (Josh): questions, data checks, a mock-up, then the prompt.
+- **The filters move to 6d** (Josh). They only make sense over the whole tree, and the whole tree stays locked until the 1-credit unlock. So 6c ships the web and the web/list switch over the free 5, with the locked rest shown as blurred placeholders, and 6d adds the unlock, the whole tree and the filters together.
+- **The whole tree is small enough to store** (measured on the 29 Dec 2026 data, after #248):
+  - UK: 388 jobs with paths, a median of 171 routes (90% under 362, at most 570) to a median of 25 end jobs (at most 67);
+  - US: 1,052 jobs, a median of 263 routes (90% under 398, at most 555) to a median of 28 end jobs (at most 77);
+  - stored compactly (each route's job codes, score and pay change), a job's whole tree is a median of 6 KB UK and 12 KB US, at most 25 KB, so it fits on the job's own doc (largest docs today: 200 KB UK, 91 KB US; the limit is 900 KiB). That's for 6d: 6c still reads only the free 5.
+  - Most routes pay the same or more at the end: a median of 75% of a job's routes in the UK and 87% in the US, so the "same pay or more" filter (6d) will still leave plenty.
+
+- **Columns by move** (Josh). "You now" first, then a column for move 1, move 2 and move 3. Left to right on desktop, top to bottom on a phone, as the list's opened steps run. A job reached by two routes at the same move is drawn once. Each job is a box with its title, its group small underneath and its typical pay where they work, shaded by pay as in the list. The free 5 never need more than 12 boxes (UK and US).
+- **Tap a job to see its routes** (Josh). Tapping a box highlights every free route through it and fades the rest. Under the web, those routes show as the list's rows, the first opened. Tapping "You now" or empty space clears it. Comparing two paths is 6e.
+- **The locked rest as blurred ghost boxes** (Josh). A few blurred placeholder boxes and faint lines in each move column after the real ones, with the count on top ("780 more paths, to 34 different jobs") and "Unlock all paths – coming soon". As in the list, nothing real is sent: only the free 5 and the counts.
+- **Both views on every screen, the web first** (Josh: "the drag ability will be easier [on mobile] than on desktop and the user can pinch and expand to zoom"). A web/list switch on every screen, and their last choice is remembered on this device (a choice they made, so no consent needed, CODE_STANDARDS §9.8; the privacy policy lists it). The list stays the screen-reader view.
+- **Moving and zooming** (Josh). Phones: drag to move, pinch to zoom. Desktop: drag with the mouse, zoom in/out and "fit" buttons, and trackpad pinch or Ctrl+scroll; a plain mouse scroll still scrolls the page. It opens fitted to the screen. Motion is off for people who ask for reduced motion.
+- **Close moves and bigger changes** (Josh, from his 6a+ idea). A solid line for a close move (the move's skills overlap is 0.30 or more, the list's "skills carry over well") and a dashed line for a bigger change, with a small key. Nothing new is worked out: each step already has its overlap. The list's opened steps get the same words. On the free 5, 26% of UK moves and 53% of US moves are close; 85 UK and 77 US jobs have only bigger changes.
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
