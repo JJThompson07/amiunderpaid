@@ -36,7 +36,7 @@ for i in "${!CHECKS[@]}"; do
   # pnpm exec finds the local binaries, as a package.json script would
   (
     t=$(date +%s)
-    bash -c "PATH=\"$PWD/node_modules/.bin:\$PATH\" $cmd" > "$LOGS/$i.log" 2>&1
+    PATH="$PWD/node_modules/.bin:$PATH" bash -c "$cmd" > "$LOGS/$i.log" 2>&1
     rc=$?
     echo "$rc $(($(date +%s) - t))" > "$LOGS/$i.rc"
   ) &

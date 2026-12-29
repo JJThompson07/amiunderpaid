@@ -81,8 +81,9 @@ PIDS+=("$SIDE")
 main_ok=true
 run "lint" pnpm lint || main_ok=false
 if $main_ok; then
-  # the build's own output is long; it is shown only if the build fails
-  run "build for e2e" env E2E=true pnpm build > "$LOGS/build.log" 2>&1 || {
+  # the build's own output is long: it goes to a log, shown only if the build fails, while the
+  # step's start and end lines still print
+  run "build for e2e" bash -c 'E2E=true pnpm build > "$1" 2>&1' _ "$LOGS/build.log" || {
     main_ok=false
     tail -50 "$LOGS/build.log"
   }

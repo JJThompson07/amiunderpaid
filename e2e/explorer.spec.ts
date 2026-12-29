@@ -72,9 +72,6 @@ const mockRoutes = async (page: Page): Promise<void> => {
   await blockAnalytics(page);
 };
 
-// client-side navigation from a hydrated page, so the mocked fetches are used (SSR fetches
-// never pass through the browser, see e2e/job-search.spec.ts)
-
 test.describe('Regional pay explorer', () => {
   test.beforeEach(async ({ page }) => {
     await mockRoutes(page);
