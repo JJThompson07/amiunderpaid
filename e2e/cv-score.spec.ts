@@ -83,6 +83,11 @@ const openArea = async (page: Page, id: string): Promise<Locator> => {
   await found.getByRole('button').first().click();
   // a closed area's answers are inert, and a click that lands before it opens does nothing
   await expect(found.locator('[inert]')).toHaveCount(0);
+  // and while it grows the page moves, so a press and its release can land on different elements
+  // (seen on Firefox under load: the button focused, no click): wait for the opening to finish
+  await found
+    .locator(':scope > .grid')
+    .evaluate((grid) => Promise.all(grid.getAnimations().map((animation) => animation.finished)));
   return found;
 };
 
@@ -136,8 +141,17 @@ test.describe('results', () => {
       const card = page.getByTestId('cv-score-card');
       await expect(card.getByTestId('cv-score-card-total')).toBeVisible();
       await expect(page.getByTestId('account-home-metrics')).toContainText('/100');
-      await card.getByTestId('cv-score-card-link').click();
-      await expect(page).toHaveURL(/\/account\/score$/);
+      const link = card.getByTestId('cv-score-card-link');
+      await expect(link).toHaveAttribute('href', '/account/score');
+      // the dashboard's other cards are still loading and move it, and on Firefox under load a
+      // click on a moving link can be lost: the link is checked above, so try the click again
+      await expect(async () => {
+        // a click that worked but navigates slowly must not be followed by one on a gone link
+        if (!/\/account\/score$/.test(page.url())) {
+          await link.click({ timeout: 2_000 });
+        }
+        await expect(page).toHaveURL(/\/account\/score$/, { timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
     });
   }
 
