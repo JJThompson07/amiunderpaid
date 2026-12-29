@@ -978,6 +978,10 @@ The interactive web and the switch between the web and the list. These replace t
 
 - **Built with Vue Flow, suggested** (Josh pointed to [vueflow.dev](https://vueflow.dev/) as inspiration, "you don't have to use it"). `@vue-flow/core` (MIT, 1.48.2, updated December 2026, Vue 3) with `@vue-flow/controls` gives dragging, pinch zoom, the zoom and fit buttons, custom job boxes and dashed lines, so none of that is hand-written. Boxes are placed by our own column layout (no auto-layout), the web moves as a whole (single boxes don't drag), and scroll-wheel zoom stays off so the page scrolls. It renders in the browser only (`<ClientOnly>`), which is fine on the uncached account pages. The proposal confirms it (bundle size, keyboard access, reduced motion) before relying on it.
 
+- **No new data or endpoint.** The web draws the same free 5 and counts `GET /api/account/paths` already returns; nothing changes in the import or Firestore. The whole tree is stored only with 6d.
+- **The list's open row resets when its rows change** (6b review run 2, left for 6c): tapping a different job shows its routes with the first one open.
+- **Mock-up approved as a start** (Josh, 29 Dec 2026: "I like this as a start, we can always improve later"): [6c Define Your Path: the web](https://claude.ai/artifact/6wzwWMm8syFDT6gJq4Tc6x), a desktop and a phone screen (Play: tap a job, Web/List, zoom). It shows the look only; dragging and pinching come with Vue Flow.
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
