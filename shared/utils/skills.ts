@@ -1,3 +1,4 @@
+// cspell:ignore Pediatric
 // Skills data shared by the imports, the server read model and the features built on them
 // (openspec skills-data-import, us-cv-skills): ESCO v1.2.1 skills joined to UK SOC 2020 unit groups
 // and, through the ESCO–O*NET crosswalk, to US SOC 2018 job groups; the collections and doc ids

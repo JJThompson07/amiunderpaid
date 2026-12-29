@@ -1,4 +1,4 @@
-// cspell:ignore Payband
+// cspell:ignore Orthopedic Payband Pediatric
 import { describe, expect, it } from 'vitest';
 import {
   buildCareerPaths,
