@@ -73,6 +73,10 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.62.1-noble
       options: --user 1001
+    # in a container, steps run under sh unless told otherwise; the test step uses bash's `source`
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 30
     strategy:
       fail-fast: false
