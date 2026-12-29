@@ -63,7 +63,7 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 ### Requirement: Cached country-aware server skills read model
 
-`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getSocLinks(soc, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A CV score or job-links lookup MUST read only the job's doc (and, for CV scores, its country's summary doc), never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
+`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getSocLinks(soc, options?)`, `getSocSkillsBatch(socs, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A lookup MUST read only needed docs, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
 
 #### Scenario: Same SOC code returns maximum transfer factor without redundant overlap loss
 
@@ -89,9 +89,9 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 #### Scenario: A US code has no skills while the US switch is off
 
-- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, or `getSocScoringContext('15-1252')` is called
-- **THEN** `getSocSkills` and `getSocLinks` return `null` and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
-- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors, job links, and the CV score all follow it with no checks of their own
+- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, or `getSocScoringContext('15-1252')` is called
+- **THEN** `getSocSkills` and `getSocLinks` return `null`, `getSocSkillsBatch` leaves them out, and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
+- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors, job links, other roles, and the CV score all follow it with no checks of their own
 
 #### Scenario: Unrecognised SOC format returns null without hitting Firestore
 
@@ -100,13 +100,18 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 #### Scenario: Firestore read error propagates without caching
 
-- **WHEN** Firestore rejects during `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, or `getSocScoringContext('15-1252')`
+- **WHEN** Firestore rejects during `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, or `getSocScoringContext('15-1252')`
 - **THEN** the error propagates, nothing is cached, and a subsequent call retries Firestore
 
 #### Scenario: Cached job-links helper returns stored links and pay metadata from the shared cache
 
 - **WHEN** `getSocLinks('2134')` or `getSocLinks('15-1252')` is called
-- **THEN** it delegates to `getSocSkills`, returning `{ soc, country, title, nationalPay, payYear, skillLevel, isUmbrella, links }` (defaulting `links` to `[]` and `nationalPay`/`payYear` to `null` on pre-6a docs) and reusing the `2000`-entry 6-hour TTL cache without issuing a second Firestore read
+- **THEN** it delegates to `getSocSkills`, returning `{ soc, country, title, nationalPay, payYear, skillLevel, isUmbrella, links, titleGroups }` (defaulting `links` and `titleGroups` to `[]` and `nationalPay`/`payYear` to `null` on pre-6a/pre-6a+ docs) and reusing the `2000`-entry 6-hour TTL cache without issuing a second Firestore read
+
+#### Scenario: `getSocSkillsBatch` warms up to 10 linked groups in one `db.getAll` call and reuses the shared cache
+
+- **WHEN** `getSocSkillsBatch(['2133', '2137', '2139'])` is called with `'2133'` already cached and `'2137'`, `'2139'` uncached
+- **THEN** Firestore is called once via `db.getAll` for `'2137'` and `'2139'` only, `'2133'` is read from cache, and a subsequent `getSocLinks('2137')` hits cache with zero Firestore reads
 
 ### Requirement: European Commission ESCO attribution and modification notice
 
@@ -193,3 +198,32 @@ During both the UK and US (`--usa`) offline skills imports (`scripts/import-esco
 - **WHEN** `scripts/import-esco-skills.ts` runs without `--production`
 - **THEN** it reads `.emulator-seed/salary_benchmarks.ndjson` (failing clearly with a `pnpm seed:pull` prompt if missing) and performs zero Firestore reads or writes
 - **AND** when run with `--production` (with or without `--execute`), it queries `salary_benchmarks` read-only for the target country before building the payload, splits writes via `batchDocs` (`500` docs / `8 MiB`), and overwrites the deterministic `uk-<soc>-esco-v1.2.1` / `usa-<soc>-esco-v1.2.1` docs in place
+
+### Requirement: Cleaned UK and US job titles with collapsed ESCO-matched skill groups (`titleGroups`)
+
+UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titleGroups?: SocTitleGroup[]` onto non-umbrella `uk_soc_skills` / `usa_soc_skills` docs within `MAX_DOC_BYTES` (`900 KiB`). Titles MUST be cleaned (`cleanRoleTitle`) and collapsed by sorted ESCO occupation URI set (`semanticTitleMatcher >= 0.85`). US BLS Direct Match titles are joined the same way; US umbrella groups store `titleGroups: []`.
+
+#### Scenario: UK coding-index titles clean non-titles and collapse per ESCO occupation
+
+- **WHEN** `scripts/import-esco-skills.ts` processes `INDEXOCC-natural_word_order` from `soc2020volume2thecodingindexexcel03122025.xlsx`
+- **THEN** `"Analyst, business"` is already natural `"Business analyst"`, non-titles such as `"A1"`, `"Band 1b"`, `"Grade 6"`, `"Payband 2"`, `"1 technician"`, `"Higher (d) executive officer"`, and `"HEO"` are dropped, and titles matching the same ESCO occupation collapse into one `SocTitleGroup` with `essentialSkillIds` and `desirableSkillIds` (`skillImportanceOf`)
+- **AND** SOCs with zero matched titles (`15` `isco-fallback` units such as `3543` and `4124`, when `doc.skills.length > 0`) receive one fallback `SocTitleGroup` using `doc.skills` (omitting `essentialSkillIds`/`desirableSkillIds`), while matched SOCs (`397` units such as `2134`) exclude unmatched synonyms from `titleGroups`
+
+#### Scenario: US BLS 2018 SOC Direct Match titles populate leaf `titleGroups`
+
+- **WHEN** `scripts/import-esco-skills.ts --usa` runs with `~/amiunderpaid-data/bls/soc_2018_direct_match_title_file.xlsx`
+- **THEN** each non-umbrella US SOC matches its cleaned BLS titles by meaning (`>= 0.85`) against its crosswalk ESCO occupations (falling back to one group-skills `SocTitleGroup` when zero titles match and `doc.skills.length > 0`), while the `302` US umbrella groups store `titleGroups: []`
+
+### Requirement: Pure deterministic ranking of other roles (`rankOtherRoles` in `shared/utils/skills.ts`)
+
+`shared/utils/skills.ts` SHALL export `OTHER_ROLES_MAX` (`5`), `OTHER_ROLES_MAX_PER_GROUP` (`2`), `titleGroupWeightMap`, and `rankOtherRoles`, reusing `overlap` and `skillWeightMap` via relative imports. Scored CVs rank by `matchedSkillCount` descending, then `overlap` descending, `linkOverlap` descending, `soc`, and `title`; unscored profiles rank by `overlap` against `userGroupSkills` with `matchedSkillCount: null`, capped at `2` per group in pass 1.
+
+#### Scenario: Scored CV ranks by covered CV skills, breaks ties by weighted overlap, and spreads across groups
+
+- **WHEN** `rankOtherRoles` runs for a user with `8` unique `matchedSkillId`s across `10` linked groups where group `2133` has `4` strong matches (`8, 7, 6, 6` skills) and groups `2137` and `2141` have `6` and `5`
+- **THEN** at most `2` titles come from `2133` in pass 1, ties at `6` skills break by higher `overlap(userCvWeights, titleWeights)` then `linkOverlap`, and the returned `5` roles carry non-increasing `matchedSkillCount`
+
+#### Scenario: Unscored profile ranks by overlap with the user's own group and omits skill counts
+
+- **WHEN** `rankOtherRoles` runs with `cvSkills: null` (or zero matched CV skills)
+- **THEN** roles are ordered by `overlap(skillWeightMap(userGroupSkills), titleWeights)` descending (respecting the `2`-per-group cap) with `matchedSkillCount: null` on every item
