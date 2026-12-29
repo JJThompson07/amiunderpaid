@@ -54,9 +54,9 @@
 
 ## 6. Post-Merge Production Rollout & Archive (`CODE_STANDARDS.md` §10 & `AGENTS.md` Phase 3.5)
 
-- [ ] 6.1 Merge the implementation PR to `main` (code only; production `uk_soc_skills` and `usa_soc_skills` import waits for Josh's go-ahead).
-- [ ] 6.2 **Pre-flight before production writes (`CODE_STANDARDS.md` §10):** Run read-only `pnpm import:esco:production` and `pnpm import:esco:usa:production` (without `--execute`), re-check live doc counts, kept route/end-job counts, label distribution, largest doc size (`<= 900 KiB`), batch count (`<= 8 MiB`), and present the printed sample free-5 paths (software developer, chef, registered nurse, book-keeper/payroll clerk, care worker, no-links job) for Josh's go-ahead.
-- [ ] 6.3 **With Josh's go-ahead:** Execute `pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute`, verify updated `uk_soc_skills` / `usa_soc_skills` docs read-only, run `pnpm seed:pull` to refresh `.emulator-seed/`, and verify `pnpm seed:emulator` loads cleanly.
+- [x] 6.1 Merge the implementation PR to `main` (code only; production `uk_soc_skills` and `usa_soc_skills` import waits for Josh's go-ahead).
+- [x] 6.2 **Pre-flight before production writes (`CODE_STANDARDS.md` §10):** Run read-only `pnpm import:esco:production` and `pnpm import:esco:usa:production` (without `--execute`), re-check live doc counts, kept route/end-job counts, label distribution, largest doc size (`<= 900 KiB`), batch count (`<= 8 MiB`), and present the printed sample free-5 paths (software developer, chef, registered nurse, book-keeper/payroll clerk, care worker, no-links job) for Josh's go-ahead.
+- [x] 6.3 **With Josh's go-ahead:** Execute `pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute`, verify updated `uk_soc_skills` / `usa_soc_skills` docs read-only, run `pnpm seed:pull` to refresh `.emulator-seed/`, and verify `pnpm seed:emulator` loads cleanly.
 
 ## Workflow follow-up
 
