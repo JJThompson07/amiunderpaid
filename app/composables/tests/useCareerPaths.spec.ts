@@ -49,6 +49,22 @@ describe('useCareerPaths', () => {
     blocked = false;
   });
 
+  it('reads the stored choices over defaults a server render sent in the payload', () => {
+    // what a server render leaves: the defaults and an unset flag, with no init run here
+    states.set('paths-view-mode', ref('web'));
+    states.set('paths-web-direction', ref('down'));
+    states.set('paths-view-synced', ref(false));
+    store.set(PATH_VIEW_STORAGE_KEY, 'list');
+    store.set(PATH_DIRECTION_STORAGE_KEY, 'across');
+    const paths = useCareerPaths();
+    expect(paths.viewMode.value).toBe('list');
+    expect(paths.webDirection.value).toBe('across');
+    // read once: a later change in this visit isn't undone by the next call
+    paths.setViewMode('web');
+    store.set(PATH_VIEW_STORAGE_KEY, 'list');
+    expect(useCareerPaths().viewMode.value).toBe('web');
+  });
+
   it('is the shared account read of GET /api/account/paths, under its own key', () => {
     const paths = useCareerPaths();
     expect(useAccountRead).toHaveBeenCalledWith('consumer-career-paths', '/api/account/paths');

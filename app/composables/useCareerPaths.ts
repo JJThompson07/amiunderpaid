@@ -34,12 +34,19 @@ export type CareerPathsApi = {
 
 export const useCareerPaths = (): CareerPathsApi => {
   const read = useAccountRead<CareerPathsResponse>('consumer-career-paths', '/api/account/paths');
-  const viewMode = useState<PathViewMode>('paths-view-mode', () =>
-    readStoredOption(PATH_VIEW_STORAGE_KEY, PATH_VIEW_MODES, 'web')
-  );
-  const webDirection = useState<PathWebDirection>('paths-web-direction', () =>
-    readStoredOption(PATH_DIRECTION_STORAGE_KEY, PATH_WEB_DIRECTIONS, 'down')
-  );
+  const viewMode = useState<PathViewMode>('paths-view-mode', () => 'web');
+  const webDirection = useState<PathWebDirection>('paths-web-direction', () => 'down');
+  // The stored choices are read once in the browser, not in useState's init: the layout's header
+  // links call this during every server render, and a value made there (the default, as the server
+  // has no storage) comes to the browser in the page's payload, where useState skips its init. So
+  // a visitor who arrived on another page would lose their choice when moving to /account/paths.
+  // Only the browser sets the flag, so the payload always carries false.
+  const synced = useState<boolean>('paths-view-synced', () => false);
+  if (typeof window !== 'undefined' && !synced.value) {
+    synced.value = true;
+    viewMode.value = readStoredOption(PATH_VIEW_STORAGE_KEY, PATH_VIEW_MODES, 'web');
+    webDirection.value = readStoredOption(PATH_DIRECTION_STORAGE_KEY, PATH_WEB_DIRECTIONS, 'down');
+  }
   return {
     careerPaths: read.data,
     loaded: read.loaded,

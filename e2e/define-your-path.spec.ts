@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { mockAll, pathsReady, pathView, PROFILE, signInTo } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
 import { blockAnalytics } from './support/analytics';
+import { navigateClientSide } from './support/navigate';
 
 // Define Your Path (openspec define-your-path, task 5.2): the five strongest paths as compact rows
 // that open in place, one at a time, each step shaded by its pay, then the locked count with no
@@ -314,6 +315,11 @@ test.describe('the web on a desktop', () => {
     // close move or bigger change on each opened step
     await expect(page.getByTestId('path-step-fit').first()).toHaveText(/Close move/);
     await page.reload();
+    await expect(page.getByTestId('paths-view-list')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('path-row')).toHaveCount(5);
+    // and when arriving from a page the server rendered, whose header links send the defaults
+    await page.goto('/about');
+    await navigateClientSide(page, '/account/paths');
     await expect(page.getByTestId('paths-view-list')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('path-row')).toHaveCount(5);
     await page.getByTestId('paths-view-web').click();
