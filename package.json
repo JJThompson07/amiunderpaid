@@ -38,7 +38,7 @@
     "test:rules": "npx -y firebase-tools@latest emulators:exec \"vitest run tests/firestore.spec.ts tests/storage.spec.ts -c vitest.rules.config.ts\"",
     "test:e2e": "playwright test",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only firestore:rules,storage --project \"$FIREBASE_PROJECT_ID\" --token \"$FIREBASE_TOKEN\"",
-    "test:verify": "pnpm lint && pnpm test:coverage && pnpm test:e2e && pnpm test:rules"
+    "test:verify": "bash scripts/verify.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

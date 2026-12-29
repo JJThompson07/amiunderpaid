@@ -25,7 +25,10 @@ export default defineConfig({
      runners are small and its 3 shards run side by side, so it stays at 1. */
   workers: process.env.CI ? 1 : '80%',
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: process.env.CI ? 'list' : 'html',
+  /* Locally the HTML report is written but never opened: opening it on a failure serves it and
+     waits for Ctrl-C, so a run with a failure never ends (two left running for a day, 2026-12-29).
+     `pnpm exec playwright show-report` opens it. */
+  reporter: process.env.CI ? 'list' : [['line'], ['html', { open: 'never' }]],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
