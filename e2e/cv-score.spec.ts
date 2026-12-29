@@ -81,6 +81,8 @@ const area = (page: Page, id: string): Locator => page.getByTestId(`cv-score-are
 const openArea = async (page: Page, id: string): Promise<Locator> => {
   const found = area(page, id);
   await found.getByRole('button').first().click();
+  // a closed area's answers are inert, and a click that lands before it opens does nothing
+  await expect(found.locator('[inert]')).toHaveCount(0);
   return found;
 };
 
