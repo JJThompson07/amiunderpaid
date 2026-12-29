@@ -31,7 +31,7 @@ Phase **6b** (`define-your-path`) shipped `/account/paths` with `GET /api/accoun
   - Extend `app/components/Account/Paths/PathList.vue` to reset `openIndex` to `0` whenever `props.paths` changes (resolving the 6b review nitpick), accept an optional `showKey` prop (`true` default), and display the `"Close move"` / `"Bigger change"` fit indicator on opened steps (`overlap >= CLOSE_OVERLAP`).
   - Extend `app/components/Account/Paths/LockedPanel.vue` so its `3` blurred placeholder rows match real row shape with fixed filler text (`"Hidden job title"`, `"Hidden job group"`, `"£••,•••"` / `"$••,•••"`).
   - Extend `app/pages/account/paths.vue` with the `Web` / `List` switch (`aria-pressed`), `<ClientOnly>` `AccountPathsPathWeb`, tapped-job routes (`AccountPathsPathList` subset with first row open and `"Choose one of these"`), and `AccountPathsChosenPathPanel` (`"Your chosen path"`, visit-only).
-  - Extend `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json` (`cookies.body.4-accounts` behind `consumerAccountsEnabled`) to disclose the remembered Define Your Path view and direction choices (no tracking, no consent needed per `CODE_STANDARDS.md` §9.8).
+  - Extend `app/pages/privacy-policy.vue` and `i18n/locales/{en-GB,en-US}/privacy-policy.json` (`cookies.body.4-accounts`, which **replaces** `cookies.body.4` while `consumerAccountsEnabled` is on, the same swap `consumers.body.11` / `11-us` uses) to disclose the remembered Define Your Path view and direction choices (no tracking, no consent needed per `CODE_STANDARDS.md` §9.8).
   - Add all new `account.paths.*` i18n copy to `i18n/locales/{en-GB,en-US}/account.json` (`[JOSH_WORDING: ...]`, `{'@'}`).
 
 ## Scope

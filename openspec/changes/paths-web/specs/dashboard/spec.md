@@ -10,11 +10,11 @@
   - Renders deduplicated job boxes (`'${move}:${soc}'`) arranged in columns by move (`"You now"`, then moves `1`–`3`) using pure deterministic layout coordinates in `app/helpers/pathsView.ts`: **Across** (left to right) always on desktop; **Down** (default) or **Across** on phones via an in-web switch (`aria-pressed`, remembered in `localStorage`).
   - Boxes are native `<button type="button">` elements whose accessible names include the move, full title, full group, and typical pay/gain, with visible `focus-visible` focus rings and keyboard navigation. Visually, title and group each use `line-clamp-2` inside boxes sized for two lines of each plus pay (with pay and gain on separate lines in phone Down mode) so zero text overflows at `390px` phone width even for the longest UK and US titles and groups. Boxes are shaded via `payShadeLevel` / `maxFreePathPay` / `PATH_SHADES`.
   - Lines are soft Bezier curves entering and leaving level with the direction: **solid** for close moves (`overlap >= CLOSE_OVERLAP`, `0.30`) and **dashed** for bigger changes, with a key matching `PathList`'s step wording.
-  - Drag and pinch-zoom work on phones; mouse drag, zoom in/out/fit buttons, trackpad pinch, and `Ctrl`+scroll work on desktop while plain wheel scrolling still scrolls the page; single boxes cannot be dragged (`nodesDraggable: false`); opens fitted; respects `prefers-reduced-motion`.
+  - Drag and pinch-zoom work on phones; mouse drag, zoom in/out/fit buttons, trackpad pinch, and `Ctrl`+scroll work on desktop while plain wheel scrolling still scrolls the page; Ctrl+scroll and pinch zoom only the web, never the page; single boxes cannot be dragged (`nodesDraggable: false`); the web sits in a fixed-height box (about two-thirds of the screen) so the page always scrolls past it; it opens fitted on desktop and, on phones, at the fitted zoom or 60%, whichever is larger, centred on `"You now"` (`Fit` shows the whole web); respects `prefers-reduced-motion`.
   - **Tap a job:** highlights every free route through that box, fades the rest, and renders those matching routes in `AccountPathsPathList` below the web with row `0` open (`openIndex` resetting whenever the displayed rows change). Tapping `"You now"` or empty space clears the selection.
   - **Choose your own path:** initiated from `"Choose your own path"` or `"Choose one of these"` (pre-filling moves shared by all routes through the selected job). Chosen jobs carry a teal ring, allowed next jobs along free-5 lines carry an amber ring, non-matching boxes fade, and a path may stop only at an end node of one of the free 5. Supports tapping the last chosen job or `"Back a step"`, tapping `"You now"` or `"Start again"`, and `"Done"`, rendering `"Your chosen path"` below the web as an open list row with a next-move hint (`AccountPathsChosenPathPanel`) for the current visit only.
   - **Full screen:** opened from a button beside the zoom controls on desktop and phone using a fixed covering dialog (`role="dialog"`, `aria-modal="true"`, compatible with iOS Safari), trapping focus inside, showing a bottom bar for an active selection (`"See the routes"`) or path choosing (`"Back a step"`, `"Start again"`, `"Done"`), and exiting via the button, `Escape`, or phone back gesture (`popstate`) with focus returned to the toggle button.
-  - **Locked rest:** renders blurred, greyed ghost boxes in columns `1`–`3` after the real boxes with faint connecting lines and fixed non-real filler (`"Hidden job title"`, `"Hidden job group"`, `"£••,•••"` / `"$••,•••"`), plus the count (`"{routes} more paths, to {jobs} different jobs"`) and `"Unlock all paths – coming soon"`.
+  - **Locked rest:** renders blurred, greyed ghost boxes in columns `1`–`3` after the real boxes with faint connecting lines and fixed non-real filler (`"Hidden job title"`, `"Hidden job group"`, `"£••,•••"` / `"$••,•••"`); the page shows, once, under the web, the count (`"{routes} more paths, to {jobs} different jobs"`) and `"Unlock all paths – coming soon"`.
 - **Ranked list (`AccountPathsPathList`) & `AccountPathsLockedPanel`:**
   - `PathList` resets `openIndex` to `0` whenever `props.paths` changes, supports optional `showKey`, labels expanded steps as close moves vs bigger changes (`overlap >= 0.30`), and keeps CSS-grid expand, pay shading, and shortened `> 3`-move summaries.
   - `LockedPanel` renders `3` blurred job-shaped placeholder rows using the same fixed filler (`"Hidden job title"`, `"Hidden job group"`, `"£••,•••"` / `"$••,•••"`), the locked counts, and `"Unlock all paths – coming soon"` with no button and zero locked job data in the DOM.
@@ -60,6 +60,13 @@
 
 - **WHEN** a user opens full screen from the control button while inspecting a job or choosing a path
 - **THEN** the fixed covering dialog traps keyboard focus inside, displays the bottom action bar (`"See the routes"` or `"Back a step"` / `"Start again"` / `"Done"`), and closes on the button, `Escape`, or browser `popstate` while returning focus to the full-screen button
+
+#### Scenario: On a phone the web opens readable and never traps page scrolling
+
+- **WHEN** a user opens `/account/paths` at `390×844` in Web view
+- **THEN** the web opens at a zoom of at least 60% with `"You now"` in view, and a swipe that starts outside the web's box scrolls the page past it
+- **AND WHEN** a desktop user Ctrl+scrolls or pinches over the web
+- **THEN** only the web zooms, not the page
 
 #### Scenario: Longest real UK and US titles and groups fit boxes at 390px phone width without overflow
 

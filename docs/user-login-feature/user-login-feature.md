@@ -988,6 +988,8 @@ The interactive web and the switch between the web and the list. These replace t
 - **The list's open row resets when its rows change** (6b review run 2, left for 6c): tapping a different job shows its routes with the first one open.
 - **Mock-up approved as a start** (Josh, 29 Dec 2026: "I like this as a start, we can always improve later"): [6c Define Your Path: the web](https://claude.ai/artifact/6wzwWMm8syFDT6gJq4Tc6x), a desktop and a phone screen (Play: tap a job, Web/List, zoom). It shows the look only; dragging and pinching come with Vue Flow.
 
+- **Proposal review changes** (Josh, 29 Dec 2026, after Antigravity's `paths-web` proposal): on a phone the web opens at the fitted zoom or 60%, whichever is larger, centred on "You now" (fitting up to 5 boxes side by side into 390 px would shrink text to about 40%; desktop still opens fully fitted, and Fit always shows the whole web); the web sits in a fixed-height box so the page always scrolls past it on a phone; Ctrl+scroll and pinch zoom only the web, not the page; the privacy policy's accounts paragraph replaces the current browser-storage paragraph while the switch is on; the locked count shows once, under the web.
+
 - **Left for 6d** (moved from 6c or raised while planning it): the filters, including the biggest pay cut on the way (10/20/30/40%, maybe also on the profile; the 6b note above that says "6c" now means 6d); the 1-credit unlock and the whole tree; saving a chosen path; and a weighting or filter so UK care workers' free 5 aren't all childcare and teaching (Josh, after the 6b rollout: pay's 40% weight lets those routes outrank Senior care worker).
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)

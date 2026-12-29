@@ -12,6 +12,6 @@ The privacy policy MUST list, in every supported locale, each choice the site re
 #### Scenario: Define Your Path choices disclosed only when consumer switch is on
 
 - **WHEN** `consumerAccountsEnabled` is `true` and a visitor reads the privacy policy's browser storage section in `en-GB` or `en-US`
-- **THEN** it names the view and layout choices on Define Your Path alongside the living costs choices, and states they are not used for tracking
+- **THEN** one paragraph names the view and layout choices on Define Your Path alongside the living costs choices, dismissed offers and sign-in session (replacing the paragraph shown when the switch is off, so nothing is listed twice), and states they are not used for tracking
 - **AND WHEN** `consumerAccountsEnabled` is `false`
 - **THEN** it lists the living costs choices, dismissed offers, and sign-in session without Define Your Path wording or `[JOSH_WORDING]` placeholders
