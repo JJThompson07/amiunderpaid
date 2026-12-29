@@ -423,6 +423,16 @@ test.describe('the web on a desktop', () => {
     await expect(dialog).toHaveCount(0);
     await expect(full).toBeFocused();
 
+    // a click on empty canvas keeps focus in the layer: Tab stays inside, Escape still leaves
+    await full.click();
+    await page.locator('.vue-flow__pane').click({ position: { x: 8, y: 8 } });
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.locator('.vue-flow__pane').click({ position: { x: 8, y: 8 } });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
     await full.click();
     await expect(dialog).toBeVisible();
     await page.goBack();

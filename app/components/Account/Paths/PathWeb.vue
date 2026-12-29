@@ -3,10 +3,15 @@
        move, drawn with Vue Flow at our own coordinates (app/helpers/pathsView.ts). The page owns
        what is tapped and chosen; this draws it and says what was tapped. Full screen is a fixed
        layer over the page, not the Fullscreen API, which iPhone Safari keeps for video. -->
+  <!-- focusable while full screen, so a click on the canvas or the bar's text keeps focus (and
+       Escape and Tab) inside the layer instead of dropping it on the page behind -->
   <div
     ref="root"
+    :tabindex="isFull ? -1 : undefined"
     :class="
-      isFull ? 'fixed inset-0 z-50 flex flex-col gap-2 p-2 bg-slate-50 md:p-4' : 'flex flex-col'
+      isFull
+        ? 'fixed inset-0 z-50 flex flex-col gap-2 p-2 bg-slate-50 outline-none md:p-4'
+        : 'flex flex-col'
     "
     :role="isFull ? 'dialog' : undefined"
     :aria-modal="isFull ? 'true' : undefined"
@@ -618,7 +623,11 @@ const onKeydown = (event: KeyboardEvent): void => {
   if (!first || !last) {
     return;
   }
-  if (event.shiftKey && document.activeElement === first) {
+  if (!items.includes(document.activeElement as HTMLElement)) {
+    // focus on the layer itself (after a click on the canvas): Tab goes back into it
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && document.activeElement === first) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && document.activeElement === last) {
