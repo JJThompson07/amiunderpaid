@@ -909,6 +909,45 @@ Other roles for you: a free dashboard card of roles the user's skills fit, each 
 - **Groups as branches, for Define Your Path later** (Josh): because each title knows its group, the paths can offer a choice between a similar move (other titles in their own group or a close one) and a bigger career change (titles in groups further away). Not part of 6a+; to plan with 6b and 6c.
 - **Mock-up:** [6a+ Other roles for you](https://claude.ai/artifact/35QDhcQWVnvqideKuJHcsx) (four screens: UK with a CV score, no CV score yet, a job with no close roles, a US user).
 
+### 6b decisions (Josh, 29 Dec 2026)
+
+The tree and its ratings, with the free top 5. These replace the 6b line in the Phase 6 decisions where they differ.
+
+- **A path is a route** (Josh). Different routes to the same job are different paths, because there are fewer jobs at the top and more at entry and intermediate level, so routes funnel up. Measured on the 28 Dec 2026 data:
+  - within 3 moves, the median job reaches 37 jobs in the UK and 48 in the US;
+  - it gets there by about 440 routes in the UK and 760 in the US.
+- **At most 2 of the free 5 end at the same job** (Josh). So the free 5 always show at least 3 different end jobs. The other routes to a job are in the unlocked tree.
+- **6b shows the ranked list** (Josh). The 5 strongest paths come first, each with its moves as steps (job → job → job), its pay and its rating, then the blurred rest. 6c adds the interactive web and the switch between the two, reusing this list as its "show as list" view.
+- **Each step is a real job title with its group small underneath** (Josh), as in Other roles for you. The links and the pay stay the group's.
+- **The free tree comes from their saved job, not their CV** (Josh). Paths and ratings are worked out at import, so the page is instant and the same for everyone in that job. Their own skill gaps from their CV come with the paid path detail in 6d.
+- **The rating is a word label** (Josh): Strong, Good or Possible, with a short reason line such as "skills carry over well · pay up 64%".
+  - It's mostly how well skills carry over at each move, plus how pay changes (Phase 6 decisions).
+  - The data checks favour judging a route by its weakest move, so a route of good moves can beat a weak single one, with the fewest moves winning a tie. An earlier draft that multiplied the moves together gave odd routes, like chef → hotel manager → hairdressing → consultancy director.
+  - The proposal settles the exact weighting and the label cut-offs, and prints sample paths for review.
+- **Pay on screen is where they work; the rating uses national pay.** Each step shows its group's typical pay where they work (ASHE or BLS, as elsewhere in the account). The rating uses the national pay stored at import, so it can be worked out in advance.
+- **The blurred rest, before 6d** (Josh): blurred placeholder rows and the count ("34 more paths"), with an "Unlock all paths – coming soon" note and no button. 6d swaps in the 1-credit button. Only the free 5 and the count reach the browser.
+- **A job with no links** (24 UK, 59 US; Josh):
+  - an honest note that their job's skills are too specialised to map yet, and that skills are added to jobs over time;
+  - a link to keep their CV skills up to date, worded so it doesn't promise paths today: it improves their CV score now and helps us map their job later;
+  - no tree and no unlock.
+- **Someone with no job yet comes later, in its own change** (Josh). Today a profile can't be saved without a job and salary, so 6b covers every account. A later change adds a "not working yet" profile option together with the start-from-skills tree.
+- **Where it lives:**
+  - a `/account/paths` page;
+  - a "Define Your Path" card in "Your next move" on the dashboard;
+  - a "See where these roles lead" link on the Other roles card (6a+ decisions).
+  - The account section's own switch covers it.
+- **Both countries**, from the links 6a stores. US umbrella groups are never a step, as with the links.
+
+### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
+
+Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
+
+- anonymous totals only;
+- a minimum number of users before a skill counts;
+- a privacy policy line.
+
+Not part of 6b, which only says skills are added to jobs over time.
+
 ## Phase 7: Make Your Case
 
 Make Your Case (formerly Negotiation Strategy): preparation for any big conversation, from a pay rise or promotion to an interview, review or job offer. This section is the source of truth; it supersedes the earlier negotiation doc (Platform decision 5).
