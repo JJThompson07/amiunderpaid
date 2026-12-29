@@ -28,6 +28,7 @@ import {
   parseImportFlags,
   parseSalaryBenchmarksNdjson,
   parseUsJobGroupsNdjson,
+  pathSummaryLines,
   productionProblem,
   renderSummary,
   renderUsSummary,
@@ -771,6 +772,34 @@ describe('job links on the US docs', () => {
     });
   });
 
+  it('stores each job its free paths, never through an umbrella group (openspec define-your-path)', () => {
+    expect(doc('15-1252').paths).toEqual({
+      free: [
+        {
+          steps: [
+            {
+              soc: '15-1211',
+              title: 'Computer Systems Analyst',
+              groupTitle: 'Computer Systems Analysts',
+              overlap: doc('15-1252').links![0]!.overlap
+            }
+          ],
+          score: expect.any(Number),
+          label: expect.any(String),
+          weakestOverlap: doc('15-1252').links![0]!.overlap,
+          nationalGainPct: -0.2
+        }
+      ],
+      moreRoutes: 0,
+      moreEndJobs: 0
+    });
+    // an umbrella group with links of its own gets paths through jobs that aren't umbrellas
+    const umbrellaSteps = doc('15-1250').paths!.free.flatMap((path) => path.steps);
+    expect(umbrellaSteps.length).toBeGreaterThan(0);
+    expect(umbrellaSteps.every((step) => !doc(step.soc).isUmbrella)).toBe(true);
+    expect(doc('00-0000').paths).toEqual({ free: [], moreRoutes: 0, moreEndJobs: 0 });
+  });
+
   it('reports the umbrella count in the US summary', () => {
     const text = renderUsSummary(view, {
       links: 1,
@@ -794,6 +823,57 @@ describe('linkSummaryLines', () => {
     expect(payLine).toContain('0 with a figure (years none), 13 without');
     expect(linksLine).toContain('13 with none: 7000');
     expect(linksLine).toContain('7011, …');
+  });
+});
+
+describe('pathSummaryLines', () => {
+  const path = (
+    socs: string[],
+    label: string,
+    nationalGainPct: number | null
+  ): Record<string, unknown> => ({
+    steps: socs.map((soc) => ({ soc, title: `Job ${soc}`, groupTitle: soc, overlap: 0.3 })),
+    score: 0.5,
+    label,
+    weakestOverlap: 0.3,
+    nationalGainPct
+  });
+  const docs = [
+    {
+      soc: '2134',
+      title: 'Programmers',
+      paths: {
+        free: [path(['2133', '1137'], 'strong', 0.64), path(['2137'], 'good', -0.05)],
+        moreRoutes: 30,
+        moreEndJobs: 12
+      }
+    },
+    { soc: '2463', title: 'Clergy', paths: { free: [], moreRoutes: 0, moreEndJobs: 0 } },
+    { soc: '9999', title: 'Old import' },
+    {
+      soc: '3415',
+      title: 'Musicians',
+      paths: { free: [path(['3413'], 'possible', null)], moreRoutes: 0, moreEndJobs: 0 }
+    }
+  ] as unknown as SocSkillsDoc[];
+
+  it('counts routes and ratings and prints each sample job its free paths', () => {
+    expect(pathSummaryLines(docs, ['2134', '2463', '3415', '0000'])).toEqual([
+      '  paths: 2 jobs with paths, 2 without; routes median 1, max 32; 1 jobs with under 10',
+      '  free paths: 3 (strong 1, good 1, possible 1)',
+      '  paths for 2134 Programmers: 30 more, to 12 jobs',
+      '    0.50 strong   Job 2133 (2133) → Job 1137 (1137), pay +64%',
+      '    0.50 good     Job 2137 (2137), pay -5%',
+      '  paths for 2463 Clergy: none',
+      '  paths for 3415 Musicians: 0 more, to 0 jobs',
+      '    0.50 possible Job 3413 (3413)'
+    ]);
+  });
+
+  it('says so when no job has paths', () => {
+    expect(pathSummaryLines([], [])[0]).toBe(
+      '  paths: 0 jobs with paths, 0 without; routes median 0, max 0; 0 jobs with under 10'
+    );
   });
 });
 

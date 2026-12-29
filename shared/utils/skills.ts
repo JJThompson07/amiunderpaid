@@ -137,6 +137,8 @@ export type SocSkillsDoc = {
   links?: SocJobLink[];
   /** Worked out at import (openspec other-roles); missing on a doc imported before 6a+. */
   titleGroups?: SocTitleGroup[];
+  /** Worked out at import (openspec define-your-path); missing on a doc imported before 6b. */
+  paths?: SocCareerPathsSummary;
   /** The crosswalk match types used, on `crosswalk-close`/`crosswalk-broad` US docs. */
   matchTiers?: CrosswalkMatchTier[];
   importedAt: string;
@@ -598,3 +600,411 @@ export type OtherRolesResponse =
       hasCvScore: boolean;
       roles: OtherRole[];
     };
+
+// ---------------------------------------------------------------------------------------------
+// Define Your Path (openspec define-your-path, Phase 6b): each job's routes of up to three moves
+// along its links, rated and cut to the free five at import, so a request reads one stored doc.
+
+/** The most moves in one route. */
+export const PATH_MAX_MOVES = 3;
+/** The routes shown free. */
+export const PATH_FREE_MAX = 5;
+/** At most this many of the free routes end at the same job. */
+export const PATH_MAX_PER_END_JOB = 2;
+/** A weakest move this close (or closer) counts as a full skills fit. */
+export const PATH_FIT_CAP = 0.35;
+/** Below this weakest move, a pay rise adds nothing to the rating. */
+export const PATH_PAY_GATE_FLOOR = 0.12;
+/** A step on the way this far below their pay now ranks the route lower; it is never dropped. */
+export const PATH_WAY_DIP_TOLERANCE = 0.2;
+/** A pay rise this big (or bigger) counts in full. */
+export const PATH_POSITIVE_PAY_CAP = 0.5;
+/** A pay cut this big (or bigger) counts in full against the route. */
+export const PATH_NEGATIVE_PAY_FLOOR = 0.35;
+/** The pay term when the end job has no published figure but their job has. */
+export const PATH_UNKNOWN_END_PAY_PENALTY = -0.5;
+export const PATH_SKILLS_WEIGHT = 0.6;
+export const PATH_PAY_WEIGHT = 0.4;
+export const PATH_STRONG_SCORE = 0.65;
+export const PATH_GOOD_SCORE = 0.4;
+
+export type PathRatingLabel = 'strong' | 'good' | 'possible';
+
+/** One move of a stored route: the job moved to, and how close its skills are to the last job's. */
+export type StoredCareerPathStep = {
+  soc: string;
+  /** The group's display title (`pickGroupDisplayTitle`). */
+  title: string;
+  /** The group's own name, shown small. */
+  groupTitle: string;
+  overlap: number;
+};
+
+export type StoredCareerPath = {
+  steps: StoredCareerPathStep[];
+  score: number;
+  label: PathRatingLabel;
+  /** The least close move: what the rating's skills part goes by. */
+  weakestOverlap: number;
+  /** End job's national pay against the start job's, as a fraction; null without both. */
+  nationalGainPct: number | null;
+};
+
+/** What a job doc stores: the free five, and how many more routes (and end jobs) are locked. */
+export type SocCareerPathsSummary = {
+  free: StoredCareerPath[];
+  moreRoutes: number;
+  moreEndJobs: number;
+};
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+/** A route's step as the rating needs it. */
+export type RatedStepInput = { overlap: number; nationalPay: number | null };
+
+export type CareerPathRating = Pick<
+  StoredCareerPath,
+  'score' | 'label' | 'weakestOverlap' | 'nationalGainPct'
+>;
+
+/**
+ * Rates a route from a job paying `startPay` (national; null when none is published). A route that
+ * pays less at the end than at a step on the way is dropped (null): they'd stop earlier. Everything
+ * else is kept. The rating is 0.6 skills (the weakest move, full at `PATH_FIT_CAP`) and 0.4 pay
+ * (end against start): a rise counts only as far as the weakest move fits, a cut counts in full,
+ * and a step on the way more than `PATH_WAY_DIP_TOLERANCE` below their pay now caps the pay part,
+ * so such a route ranks lower but still counts among the locked paths (Josh, 29 Dec 2026).
+ */
+export const rateCareerPath = (
+  startPay: number | null,
+  steps: readonly RatedStepInput[]
+): CareerPathRating | null => {
+  const last = steps.at(-1);
+  if (!last) {
+    return null;
+  }
+  const endPay = last.nationalPay;
+  const wayPays = steps
+    .slice(0, -1)
+    .map((step) => step.nationalPay)
+    .filter((pay): pay is number => pay !== null);
+  if (endPay !== null && wayPays.some((pay) => pay > endPay)) {
+    return null;
+  }
+  const knownStart = startPay !== null && startPay > 0 ? startPay : null;
+  const weakest = Math.min(...steps.map((step) => step.overlap));
+  const gain =
+    knownStart !== null && endPay !== null && endPay > 0 ? endPay / knownStart - 1 : null;
+  const fit = Math.min(1, weakest / PATH_FIT_CAP);
+  const fitGate = clamp(
+    (weakest - PATH_PAY_GATE_FLOOR) / (PATH_FIT_CAP - PATH_PAY_GATE_FLOOR),
+    0,
+    1
+  );
+  const pay =
+    gain === null
+      ? knownStart === null
+        ? 0
+        : PATH_UNKNOWN_END_PAY_PENALTY
+      : gain >= 0
+        ? Math.min(1, gain / PATH_POSITIVE_PAY_CAP)
+        : Math.max(-1, gain / PATH_NEGATIVE_PAY_FLOOR);
+  let payTerm = pay >= 0 ? pay * fitGate : pay * fit;
+  const wayDip =
+    knownStart !== null && wayPays.length > 0 ? Math.min(...wayPays) / knownStart - 1 : 0;
+  if (wayDip < -PATH_WAY_DIP_TOLERANCE) {
+    payTerm = Math.min(payTerm, Math.max(-1, wayDip / PATH_NEGATIVE_PAY_FLOOR) * fit);
+  }
+  const score = clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1);
+  return {
+    score: Math.round(score * 1e4) / 1e4,
+    label: score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible',
+    weakestOverlap: weakest,
+    nationalGainPct: gain === null ? null : Math.round(gain * 1e4) / 1e4
+  };
+};
+
+/** A title's words, lower case, a final "s" dropped, for comparing titles. */
+export const roleTitleWords = (text: string): Set<string> =>
+  new Set(
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((word) => word.replace(/s$/, ''))
+  );
+
+// words that say nothing about the field: joining words, and role nouns any field has
+const TITLE_FILLER = new Set([
+  'and',
+  'of',
+  'in',
+  'the',
+  'for',
+  'other',
+  'nec',
+  'n',
+  'e',
+  'c',
+  'all'
+]);
+const ROLE_NOUNS = new Set([
+  'manager',
+  'director',
+  'officer',
+  'worker',
+  'clerk',
+  'assistant',
+  'specialist',
+  'supervisor',
+  'technician',
+  'operator',
+  'coordinator',
+  'representative',
+  'associate',
+  'aide',
+  'attendant',
+  'professional',
+  'official',
+  'proprietor',
+  'occupation',
+  'senior',
+  'head',
+  'chief',
+  'general'
+]);
+
+// a word's first five letters, so "biologist" matches "biological" and "chemist" "chemical"
+const titleStem = (word: string): string => word.slice(0, 5);
+
+const isLoneRoleNoun = (words: readonly string[]): boolean =>
+  words.length === 1 && ROLE_NOUNS.has(words[0]!);
+
+// up to three words, with no list ("Cooks, Restaurant", "Accountants and Auditors"), catch-all
+// or field ("Welding trades")
+const isPlainGroupName = (groupTitle: string): boolean =>
+  !/[,()]|\b(and|other|all)\b|\b(trades|occupations)$/i.test(groupTitle.trim()) &&
+  groupTitle.trim().split(/\s+/).length <= 3;
+
+/** The group's name for one person: "Physician Assistants" to "Physician Assistant". */
+export const singularTitle = (title: string): string =>
+  title
+    .trim()
+    .replace(/wives$/, 'wife')
+    .replace(/ies$/, 'y')
+    .replace(/(ch|sh|ss|x)es$/, '$1')
+    .replace(/([^s])s$/, '$1');
+
+/**
+ * The title to show for a job group: of its title groups' titles, the one most like the group's
+ * own name, so a niche first title ("Pediatric Physician Assistant") doesn't stand for the whole
+ * group. Field words (not joining words or role nouns like "manager") count first, then all shared
+ * words, then the fewest words the name doesn't have; on a tie the earlier title, as stored best
+ * first, stays. A lone role noun ("Director") never stands for a longer name. With no title
+ * sharing a field word, the first stored title that isn't a lone role noun, else the group's name
+ * (for one person when it's plain).
+ */
+export const pickGroupDisplayTitle = (
+  groupTitle: string,
+  titleGroups: readonly SocTitleGroup[] | undefined
+): string => {
+  const target = [...roleTitleWords(groupTitle)].filter((word) => !TITLE_FILLER.has(word));
+  const targetStems = new Set(target.map(titleStem));
+  const candidates = (titleGroups ?? [])
+    .flatMap((group) => group.titles)
+    .filter((title) => title.trim())
+    .map((title) => {
+      const own = [...roleTitleWords(title)].filter((word) => !TITLE_FILLER.has(word));
+      const shared = own.filter((word) => targetStems.has(titleStem(word)));
+      return {
+        title,
+        lone: isLoneRoleNoun(own) && target.length > 1,
+        field: shared.filter((word) => !ROLE_NOUNS.has(word)).length,
+        shared: shared.length,
+        extra: own.length - shared.length
+      };
+    })
+    .filter((candidate) => !candidate.lone);
+  let best: (typeof candidates)[number] | null = null;
+  for (const candidate of candidates) {
+    if (
+      candidate.field > 0 &&
+      (!best ||
+        candidate.field > best.field ||
+        (candidate.field === best.field &&
+          (candidate.shared > best.shared ||
+            (candidate.shared === best.shared && candidate.extra < best.extra))))
+    ) {
+      best = candidate;
+    }
+  }
+  // a plain group name ("Physician Assistants") says it better than a title with words it lacks
+  const plain = isPlainGroupName(groupTitle) ? singularTitle(groupTitle) : null;
+  if (best && best.extra > 0 && plain) {
+    return plain;
+  }
+  return best?.title ?? candidates[0]?.title ?? plain ?? groupTitle;
+};
+
+/** A job as the route builder reads it. */
+export type CareerPathNode = Pick<SocSkillsDoc, 'soc' | 'title'> &
+  Partial<Pick<SocSkillsDoc, 'nationalPay' | 'links' | 'isUmbrella' | 'titleGroups'>>;
+
+type Route = { socs: string[]; overlaps: number[]; rating: CareerPathRating };
+
+/**
+ * Every route of 1 to `PATH_MAX_MOVES` moves from `startSoc` along the stored links, never back to
+ * a job already on it and never through a US umbrella group, rated (`rateCareerPath`) best first,
+ * fewer moves on a tie. The free five allow at most `PATH_MAX_PER_END_JOB` ending at one job; the
+ * rest are counted, as routes and as the different jobs they end at. `displayTitles` lets a caller
+ * work each group's title out once for every job.
+ */
+export const buildCareerPaths = (
+  startSoc: string,
+  nodesBySoc: ReadonlyMap<string, CareerPathNode>,
+  displayTitles: Map<string, string> = new Map()
+): SocCareerPathsSummary => {
+  const start = nodesBySoc.get(startSoc);
+  const startPay = start?.nationalPay ?? null;
+  const routes: Route[] = [];
+  const walk = (soc: string, socs: string[], overlaps: number[], seen: Set<string>): void => {
+    for (const link of nodesBySoc.get(soc)?.links ?? []) {
+      const next = nodesBySoc.get(link.soc);
+      if (!next || seen.has(link.soc) || next.isUmbrella) {
+        continue;
+      }
+      const nextSocs = [...socs, link.soc];
+      const nextOverlaps = [...overlaps, link.overlap];
+      const rating = rateCareerPath(
+        startPay,
+        nextSocs.map((step, index) => ({
+          overlap: nextOverlaps[index]!,
+          nationalPay: nodesBySoc.get(step)?.nationalPay ?? null
+        }))
+      );
+      if (rating) {
+        routes.push({ socs: nextSocs, overlaps: nextOverlaps, rating });
+      }
+      if (nextSocs.length < PATH_MAX_MOVES) {
+        walk(link.soc, nextSocs, nextOverlaps, new Set([...seen, link.soc]));
+      }
+    }
+  };
+  if (start) {
+    walk(startSoc, [], [], new Set([startSoc]));
+  }
+  routes.sort(
+    (a, b) =>
+      b.rating.score - a.rating.score ||
+      a.socs.length - b.socs.length ||
+      a.socs.at(-1)!.localeCompare(b.socs.at(-1)!) ||
+      a.socs.join('>').localeCompare(b.socs.join('>'))
+  );
+  const free: Route[] = [];
+  const perEnd = new Map<string, number>();
+  for (const route of routes) {
+    if (free.length >= PATH_FREE_MAX) {
+      break;
+    }
+    const end = route.socs.at(-1)!;
+    if ((perEnd.get(end) ?? 0) < PATH_MAX_PER_END_JOB) {
+      free.push(route);
+      perEnd.set(end, (perEnd.get(end) ?? 0) + 1);
+    }
+  }
+  const picked = new Set(free);
+  const locked = routes.filter((route) => !picked.has(route));
+  const titleOf = (soc: string): string => {
+    const cached = displayTitles.get(soc);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const node = nodesBySoc.get(soc)!;
+    const title = pickGroupDisplayTitle(node.title, node.titleGroups);
+    displayTitles.set(soc, title);
+    return title;
+  };
+  return {
+    free: free.map((route) => ({
+      steps: route.socs.map((soc, index) => ({
+        soc,
+        title: titleOf(soc),
+        groupTitle: nodesBySoc.get(soc)!.title,
+        overlap: route.overlaps[index]!
+      })),
+      ...route.rating
+    })),
+    moreRoutes: locked.length,
+    moreEndJobs: new Set(locked.map((route) => route.socs.at(-1)!)).size
+  };
+};
+
+/** One move as the page shows it, with official typical pay where the user works. */
+export type CareerPathStepView = StoredCareerPathStep & {
+  typicalPay: number | null;
+  /** The figure is the country's, as the work area has none. */
+  typicalPayNational: boolean;
+  /** Against the step before (their own pay for the first move); null without both figures. */
+  payChange: number | null;
+  payChangePct: number | null;
+};
+
+export type CareerPathView = {
+  steps: CareerPathStepView[];
+  label: PathRatingLabel;
+  weakestOverlap: number;
+  endPay: number | null;
+  /** End pay against their own pay, as a fraction; null without both. */
+  gainOverUserPct: number | null;
+};
+
+/** `GET /api/account/paths`: the free five and the locked counts, never a locked route. */
+export type CareerPathsResponse =
+  | { status: 'missing_job_group' }
+  | { status: 'coming_soon' }
+  | { status: 'no_links'; country: ConsumerCountry; jobGroupTitle: string }
+  | {
+      status: 'ready';
+      country: ConsumerCountry;
+      currency: ConsumerCurrency;
+      workAreaName: string | null;
+      jobTitle: string;
+      jobGroupTitle: string;
+      userPay: number | null;
+      paths: CareerPathView[];
+      moreRoutes: number;
+      moreEndJobs: number;
+    };
+
+/** The best-paid step among the free paths, when it pays more than `basePay` (their own pay). */
+export const maxFreePathPay = (
+  paths: readonly Pick<CareerPathView, 'steps'>[],
+  basePay: number | null
+): number | null => {
+  const pays = paths.flatMap((path) =>
+    path.steps.flatMap((step) => (step.typicalPay === null ? [] : [step.typicalPay]))
+  );
+  const max = pays.length ? Math.max(...pays) : null;
+  return max !== null && max > (basePay ?? 0) ? max : null;
+};
+
+/**
+ * How dark a step is shaded: 0 (plain) at or below their own pay, or with no figure, up to 4 at the
+ * best-paid step among the free paths, in equal quarters between the two.
+ */
+export const payShadeLevel = (
+  pay: number | null,
+  basePay: number | null,
+  maxPay: number | null
+): 0 | 1 | 2 | 3 | 4 => {
+  if (pay === null || maxPay === null) {
+    return 0;
+  }
+  const floor = basePay ?? 0;
+  if (pay <= floor || maxPay <= floor) {
+    return 0;
+  }
+  const ratio = Math.min(1, (pay - floor) / (maxPay - floor));
+  return ratio <= 0.25 ? 1 : ratio <= 0.5 ? 2 : ratio <= 0.75 ? 3 : 4;
+};
