@@ -302,3 +302,23 @@ test('a chosen path saves from the web and the list, and shows on the dashboard'
   await navigateClientSide(page, '/account');
   await expect(page.getByTestId('what-next-paths-route')).toHaveCount(0);
 });
+
+test('a save that fails from the full-screen web says so in its bar', async ({ page }) => {
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, { pathsState: { unlocked: true } });
+  // registered after mockAll, so it answers first
+  await page.route('**/api/account/paths/chosen', (route) =>
+    route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } })
+  );
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+
+  await page.getByTestId('paths-choose-start-button').click();
+  await page.getByTestId('web-full').click();
+  const bar = page.getByTestId('web-bar');
+  await page.locator('[data-testid="web-node"][data-node-id="1:1131"]').click();
+  await bar.getByTestId('web-done').click();
+  await expect(bar.getByTestId('web-error')).toBeVisible();
+  await expect(bar.getByTestId('web-done')).toBeEnabled();
+  expect(mocked.paths.chosen).toBeNull();
+});

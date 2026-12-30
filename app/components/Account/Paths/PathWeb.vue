@@ -250,9 +250,17 @@
           </button>
         </template>
         <template v-else>
+          <!-- unlocked, Done saves: the overlay hides the panel below, so its answer shows here -->
+          <p
+            v-if="error"
+            class="text-sm font-semibold text-red-600 basis-full"
+            role="alert"
+            data-testid="web-error">
+            {{ error }}
+          </p>
           <button
             type="button"
-            :disabled="!canBack"
+            :disabled="!canBack || saving"
             class="px-3 text-sm font-bold bg-white border min-h-10 rounded-xl border-slate-300 text-slate-900 disabled:opacity-40"
             data-testid="web-back"
             @click="emit('back')">
@@ -260,7 +268,7 @@
           </button>
           <button
             type="button"
-            :disabled="!canBack"
+            :disabled="!canBack || saving"
             class="px-3 text-sm font-bold bg-white border min-h-10 rounded-xl border-slate-300 text-slate-900 disabled:opacity-40"
             data-testid="web-restart"
             @click="emit('restart')">
@@ -268,11 +276,11 @@
           </button>
           <button
             type="button"
-            :disabled="!canStop || chosenDone"
+            :disabled="!canStop || chosenDone || saving"
             class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-40"
             data-testid="web-done"
             @click="emit('done')">
-            {{ $t('account.paths.choose.done') }}
+            {{ saving ? $t('account.paths.choose.saving') : $t('account.paths.choose.done') }}
           </button>
         </template>
       </div>
@@ -334,7 +342,11 @@ const props = defineProps({
   chosenDone: { type: Boolean, default: false },
   chooseHint: { type: String, default: '' },
   canStop: { type: Boolean, default: false },
-  canBack: { type: Boolean, default: false }
+  canBack: { type: Boolean, default: false },
+  /** Done is saving the chosen path (openspec paths-unlock). */
+  saving: { type: Boolean, default: false },
+  /** Why saving it failed. */
+  error: { type: String, default: '' }
 });
 
 const emit = defineEmits<{

@@ -234,6 +234,8 @@
               :choose-hint="chooseHint"
               :can-stop="chosenView?.canStop ?? false"
               :can-back="chooser.chosen.length > 0"
+              :saving="saving"
+              :error="chooseError"
               @tap="onTap"
               @pane-click="onPaneClick"
               @set-direction="setWebDirection"
