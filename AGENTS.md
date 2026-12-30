@@ -81,7 +81,7 @@ When a change is fully verified and approved:
 
 1. Prefer executing `pnpm dlx @fission-ai/openspec archive <change-name> --yes` if the OpenSpec CLI is active.
 2. Otherwise, move the change folder into `openspec/archive/` and update `openspec/specs/` to reflect the newly implemented source of truth.
-3. **Check what the sync removed before committing.** Compare each synced `openspec/specs/**/spec.md` with `main` word by word (`git diff main --word-diff=plain -- openspec/specs`) and account for every removed span: each must be something the change meant to change or remove. Anything else is a rule the delta summarised away; put `main`'s text back and keep only the change's additions (CODE_STANDARDS.md §10).
+3. **Check what the sync removed before committing.** Compare each synced `openspec/specs/**/spec.md` with the PR's target branch (`<base>`, as for the review: usually `main`) word by word (`git diff <base> --word-diff=plain -- openspec/specs`) and account for every removed span: each must be something the change meant to change or remove. Anything else is a rule the delta summarised away; put `<base>`'s text back and keep only the change's additions (CODE_STANDARDS.md §10).
 
 ## 4. Commits
 
