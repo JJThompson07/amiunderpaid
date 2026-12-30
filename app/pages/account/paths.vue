@@ -549,8 +549,9 @@ const hiddenLines = computed(() => {
   }
   const reasons = chosenPathHiddenReasons(stored, filters.value, tree.j, tree.startPay);
   return hiddenReasonLines(reasons, chosen, t, {
-    hasStartPay: tree.startPay !== null,
-    hasPay: (soc) => tree.j[soc]?.p != null
+    // as evaluateTreeRoute reads them: a 0 compares as no figure
+    hasStartPay: (tree.startPay ?? 0) > 0,
+    hasPay: (soc) => (tree.j[soc]?.p ?? 0) > 0
   }).map((line) => ({
     ...line,
     filterName: filterLabel(line.filter, filters.value, t)
