@@ -40,6 +40,9 @@ vi.mock('../../../../utils/consumer/salaryHistory', () => ({
   recordSalaryFromNudge
 }));
 vi.mock('../../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
+const CHOSEN = { steps: [{ soc: '2133' }] };
+const getDashboardChosenPath = vi.fn();
+vi.mock('../../../../utils/consumer/paths', () => ({ getDashboardChosenPath }));
 
 type Handler = (e: H3Event) => Promise<unknown>;
 const getHandler = ((await import('../index.get')) as { default: Handler }).default;
@@ -55,6 +58,7 @@ beforeEach(() => {
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: true, email: 'a@b.test' });
   getSalaryHistory.mockResolvedValue(HISTORY);
   recordSalaryFromNudge.mockResolvedValue(WRITTEN);
+  getDashboardChosenPath.mockResolvedValue(null);
 });
 
 describe.each([
@@ -100,11 +104,25 @@ describe('GET /api/account/salary-history', () => {
 describe('POST /api/account/salary-history', () => {
   it('records a new salary and answers 201, never cached', async () => {
     const event = fakeEvent({ action: 'save', salary: 58000.2 });
-    await expect(postHandler(asEvent(event))).resolves.toEqual(WRITTEN);
+    await expect(postHandler(asEvent(event))).resolves.toEqual({
+      ...WRITTEN,
+      profile: { ...WRITTEN.profile, chosenPath: null }
+    });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'salaryHistoryWrite');
     expect(recordSalaryFromNudge).toHaveBeenCalledWith('u1', { action: 'save', salary: 58000 });
     expect(event.status).toBe(201);
     expect(event.headers['Cache-Control']).toBe('private, no-store');
+  });
+
+  // the dashboard replaces its profile with this one: dropping the chosen path would blank the
+  // next move card until a reload
+  it('answers the profile with its chosen path, as GET /api/account does', async () => {
+    getDashboardChosenPath.mockResolvedValueOnce(CHOSEN);
+    const result = (await postHandler(asEvent(fakeEvent({ action: 'unchanged' })))) as {
+      profile: { chosenPath: unknown };
+    };
+    expect(getDashboardChosenPath).toHaveBeenCalledWith(WRITTEN.profile);
+    expect(result.profile.chosenPath).toEqual(CHOSEN);
   });
 
   it('records an unchanged confirmation', async () => {
