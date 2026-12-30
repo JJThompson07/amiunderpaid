@@ -281,7 +281,7 @@ export const pathsReady = (
 /**
  * A UK whole tree for PROFILE's job group (openspec paths-unlock): 27 routes, more than the web's
  * first 25 and the list's first 20. Financial manager, Technology director and Chief executive
- * manage people; Secondary teacher and Chartered surveyor need a licence or a protected title;
+ * manage people; Primary teacher and Chartered surveyor need a licence or a protected title;
  * Chartered surveyor is only on the last two routes, so it's priced only once Show all reveals it.
  * Management consultant manages people too and Actuary needs a professional qualification, so
  * Same pay or more, No managing people and No hard requirements together leave none. National pay
@@ -363,8 +363,8 @@ export const PATHS_TREE_JOBS: Record<string, TreeJobMeta> = {
     h: false
   },
   '2314': {
-    t: 'Secondary teacher',
-    g: 'Secondary education teaching professionals',
+    t: 'Primary teacher',
+    g: 'Primary education teaching professionals',
     p: 43000,
     m: false,
     h: true,
