@@ -276,7 +276,7 @@ When `complete && profile?.socCode` (and `profile.country === 'uk' || usAccounts
 
 ### Requirement: Authenticated `GET /api/account/paths` endpoint returning only free 5 paths and counts
 
-`GET /api/account/paths` SHALL enforce `requireConsumerAccountsEnabled()`, `pathsRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading only `consumer_accounts/{uid}`, `1` cached job doc (`getSocSkills`), and `typicalPaysFor` for the distinct free-5 step SOCs (zero Reed/Jooble calls, zero live link traversal). It MUST never send locked paths and MUST handle `missing_job_group`, `coming_soon`, US umbrella sources, `no_links`, and missing user/step pay.
+`GET /api/account/paths` SHALL enforce `requireConsumerAccountsEnabled()`, `pathsRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading only `consumer_accounts/{uid}`, `1` cached job doc (`getSocSkills`), and `typicalPaysFor` for the distinct free-5 step SOCs (zero Reed/Jooble calls, zero live link traversal). It MUST never send `paths.tree` or any locked routes to un-unlocked users and MUST handle `missing_job_group`, `coming_soon`, US umbrella sources, `no_links`, and missing pay.
 
 #### Scenario: Signed-in UK or US consumer receives 5 rated paths with regional pay and locked counts
 
@@ -294,6 +294,11 @@ When `complete && profile?.socCode` (and `profile.country === 'uk' || usAccounts
 
 - **WHEN** `consumerAccountsEnabled` is `false`, the Bearer token is invalid, or Firestore fails
 - **THEN** `GET /api/account/paths` returns HTTP `404`, `401`, or an opaque `503` without revealing internal details
+
+#### Scenario: Un-unlocked request never exposes `paths.tree` or locked routes
+
+- **WHEN** a signed-in UK or US consumer calls `GET /api/account/paths` and the job's `uk_soc_skills` / `usa_soc_skills` doc carries `paths.tree` with hundreds of locked routes
+- **THEN** `getConsumerPaths` returns only the free `5` paths, `moreRoutes`, and `moreEndJobs` in `CareerPathsResponse`, omitting `paths.tree` and all locked routes from the payload
 
 ### Requirement: Free `/account/paths` page, reusable `PathList` component, locked preview, and no-links state
 
