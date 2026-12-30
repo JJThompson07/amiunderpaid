@@ -612,6 +612,13 @@ describe('pay for jobs that come into view', () => {
       statusCode: 400
     });
     await expect(getConsumerPathPays(ACCOUNT, [])).rejects.toMatchObject({ statusCode: 400 });
+    // names every object has are not jobs on the tree
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      await expect(getConsumerPathPays(ACCOUNT, [name])).rejects.toMatchObject({
+        statusCode: 400
+      });
+    }
+    expect(typicalPaysFor).toHaveBeenCalledTimes(1);
   });
 
   it('has no pay without a work place, and none for a job without a figure', async () => {

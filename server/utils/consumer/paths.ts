@@ -297,7 +297,8 @@ export const getConsumerPathPays = async (
 ): Promise<{ pays: PathPays }> => {
   const { own, tree } = await requireOwnTree(account);
   const wanted = [...new Set(socs)];
-  if (wanted.length === 0 || wanted.some((soc) => !tree.j[soc])) {
+  // own keys only: a plain object answers `constructor` and `toString` too
+  if (wanted.length === 0 || wanted.some((soc) => !Object.hasOwn(tree.j, soc))) {
     throw createError({ statusCode: 400, statusMessage: 'Choose jobs from your paths.' });
   }
   const state = await readUnlockState(db, account.uid, own.soc);
