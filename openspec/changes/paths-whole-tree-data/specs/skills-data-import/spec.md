@@ -36,14 +36,19 @@
 
 `scripts/import-esco-skills.ts` (`scripts/career-map/hardRequirements.ts`, `scripts/career-map/sources.ts`) SHALL compute `hasHardRequirement` and `requirementSources` (licences and required qualifications, trades included; typical degrees excluded) for both countries, updating `SEED_COLLECTIONS` in `scripts/emulator-seed.ts` with `uk_regulated_professions`:
 
-- **US:** Read `WID28LicenseSTallExport202410.mdb` via `mdb-reader` (no native deps), filtering out `inactive !== '0'`, `LicXInd` industry-restricted rows, and territories (`60`, `66`, `69`, `72`, `78`), mapping `occcode` via `onetToSoc2018Map`, flagging `>= 26` of `51` jurisdictions or federal (`stfips === '00'`), and aggregating umbrella groups via `widerPrefixes` + `DONOR_SHARE` (`0.5`).
-- **UK:** Write the `281` OGL v3.0 RPR entries (`--fetch-rpr` atomic snapshot under `~/amiunderpaid-data/govuk/regulated-professions/`) to `uk_regulated_professions` (`uk-${slug}-${dataYear}`), match UK/England `licensing` and `certification` entries (trades included, `6135` and `2133` protected), add hand-checked GOV.UK driving/taxi licences (`8211`, `8212`, `8213`) with source URLs, and include expected professional-body groups (`2224`, `2421`–`2423`, `2435`, `2452`–`2454`) listed separately from legal requirements in the dry run.
+- **US:** Read `WID28LicenseSTallExport202410.mdb` via `mdb-reader` (no native deps), filtering out `inactive !== '0'`, `LicXInd` industry-restricted rows, and territories (`60`, `66`, `69`, `72`, `78`), mapping `occcode` via `onetToSoc2018Map`, flagging `>= 26` of `51` jurisdictions or a federal (`stfips === '00'`) licence on the hand-checked `US_FEDERAL_LICENCES` list, and aggregating umbrella groups via `widerPrefixes` + `DONOR_SHARE` (`0.5`).
+- **UK:** Write the `281` OGL v3.0 RPR entries (`--fetch-rpr` atomic snapshot under `~/amiunderpaid-data/govuk/regulated-professions/`) to `uk_regulated_professions` (`uk-${slug}-${dataYear}`), match UK/England `licensing` entries (trades included, `6135` and `2133` protected) and `certification` (protected-title) entries only where the SOC unit group is defined by the title, add hand-checked GOV.UK driving/taxi licences (`8211`, `8212`, `8213`) with source URLs, and include expected professional-body groups (`2224`, `2421`–`2423`, `2435`, `2452`–`2454`) listed separately from legal requirements in the dry run.
 
 #### Scenario: US license rules flag required professions and skip industry-only noise
 
 - **WHEN** `resolveUsHardRequirements` processes `WID28LicenseSTallExport202410.mdb`
 - **THEN** `29-1215`, `29-1141`, `23-1011`, `29-1051`, `47-2111`, `47-2152`, `53-3032`, and `53-2011` receive `hasHardRequirement: true`
-- **AND** `15-1252`, `41-2031`, `11-2021`, and `11-2022` receive `hasHardRequirement: false`, while umbrella groups aggregate at `>= 50%` member share
+- **AND** `15-1252`, `41-2031`, `11-2021`, `11-2022`, `31-9092` and `11-3031` receive `hasHardRequirement: false` (unlisted federal rows never flag), while umbrella groups aggregate at `>= 50%` member share
+
+#### Scenario: A UK protected title flags only the group it defines
+
+- **WHEN** the RPR `certification` entry `Chartered Civil Engineer` is matched
+- **THEN** `2121` Civil engineers keeps `hasHardRequirement: false`, because the group isn't defined by the title, while a `certification` entry listed in `RPR_CERTIFICATION_DEFINES_GROUP` flags its group
 
 #### Scenario: UK dry run separates legal requirements from professional-body groups and prints every changed free `5`
 
