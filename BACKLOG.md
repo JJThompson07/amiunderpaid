@@ -140,7 +140,7 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 
 ## Resolved
 
-- **Three flaky e2e tests (`fix/e2e-flakes`, 31 Dec 2026).**
+- **Three flaky e2e tests (`fix/e2e-flakes`, 30 Dec 2026).**
   - `define-your-path.spec.ts:369`: a tap focused a box cut off by the web's edge, and `panTo` slid the web to centre it, taking the next box out of view (2 in 30 runs under load). `panTo` is now keyboard-only (`:focus-visible`), with a test that fails on the old code; 30/30 after.
   - `money-and-place.spec.ts:265`: `signInTo` missed the cookie banner, which then slid in after the reload between the press and the release on Save, so Save was focused but never clicked. `signInTo` now sets the declined cookie (CODE_STANDARDS §10).
   - `credits.spec.ts:49` (Firefox, phone): a lost click on the Deepest tab, most likely the same banner; not reproduced either way in 30 runs, so reopen it if it comes back.
