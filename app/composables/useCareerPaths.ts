@@ -71,8 +71,8 @@ export type CareerPathsApi = {
   /** Saves the chosen path on the unlocked tree, replacing any before it. */
   saveChosenPath: (socs: readonly string[]) => Promise<CareerPathView | null>;
   clearChosenPath: () => Promise<void>;
-  /** A translated message for an unlock, save or pay error. */
-  actionError: (error: unknown) => string;
+  /** A translated message for an unlock, save or pay error; a save's unknown error says so. */
+  actionError: (error: unknown, action?: 'save') => string;
 };
 
 export const useCareerPaths = (): CareerPathsApi => {
@@ -258,9 +258,19 @@ export const useCareerPaths = (): CareerPathsApi => {
     clearChosenPath: async (): Promise<void> => {
       await postChosen({ clear: true });
     },
-    actionError: (error): string => {
+    actionError: (error, action): string => {
       const reason = cvErrorReason(error);
-      return t((reason && ACTION_ERRORS[reason]) || cvErrorKey(error));
+      const known = reason && ACTION_ERRORS[reason];
+      if (known) {
+        return t(known);
+      }
+      // a save keeps the specific answers (too many tries, offline) and says what failed otherwise
+      const key = cvErrorKey(error);
+      return t(
+        action === 'save' && key === 'account.consumer.errors.unexpected'
+          ? 'account.paths.errors.save'
+          : key
+      );
     }
   };
 };

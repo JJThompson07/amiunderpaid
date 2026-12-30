@@ -319,5 +319,13 @@ describe('useCareerPaths', () => {
       't:account.paths.errors.paths-locked'
     );
     expect(paths.actionError(httpError(429))).toBe('t:account.consumer.errors.rate-limited');
+    // a save: its own words for an unexpected failure, the specific ones otherwise
+    expect(paths.actionError(new Error('boom'), 'save')).toBe('t:account.paths.errors.save');
+    expect(paths.actionError(httpError(429), 'save')).toBe(
+      't:account.consumer.errors.rate-limited'
+    );
+    expect(paths.actionError(httpError(402, 'insufficient-credits'), 'save')).toBe(
+      't:account.paths.errors.insufficient-credits'
+    );
   });
 });

@@ -624,7 +624,7 @@ const saveChosen = async (socs: string[], fromList = false): Promise<boolean> =>
     }
     return true;
   } catch (error) {
-    chooseError.value = actionError(error);
+    chooseError.value = actionError(error, 'save');
     return false;
   } finally {
     saving.value = false;
@@ -641,7 +641,7 @@ const clearSaved = async (): Promise<void> => {
       profile.value = { ...profile.value, chosenPath: null };
     }
   } catch (error) {
-    chooseError.value = actionError(error);
+    chooseError.value = actionError(error, 'save');
   } finally {
     saving.value = false;
   }
