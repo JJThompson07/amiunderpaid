@@ -95,7 +95,7 @@
         :hidden-lines="hiddenLines"
         unlocked
         :saving="saving"
-        :error="chooseError"
+        :error="errorFromList ? '' : chooseError"
         :user-job-title="ready.jobTitle"
         :user-pay="ready.userPay"
         :currency="ready.currency"
@@ -320,7 +320,7 @@
       </template>
       <template v-else>
         <p
-          v-if="chooseError && !savedChosen"
+          v-if="chooseError && errorFromList"
           class="text-sm font-semibold text-red-600"
           data-testid="paths-list-error">
           {{ chooseError }}
@@ -337,7 +337,13 @@
             :chosen-key="chosenKey"
             :saving-key="savingKey"
             @more="listCount += PATH_LIST_PAGE_SIZE"
-            @choose="(path) => saveChosen(path.steps.map((step) => step.soc))" />
+            @choose="
+              (path) =>
+                saveChosen(
+                  path.steps.map((step) => step.soc),
+                  true
+                )
+            " />
         </section>
         <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" @unlock="unlock" />
       </template>
@@ -599,7 +605,10 @@ watch(
 const saving = ref(false);
 const savingKey = ref<string | null>(null);
 const chooseError = ref('');
-const saveChosen = async (socs: string[]): Promise<boolean> => {
+// a failed Choose this path shows by the list, where they tapped, not at the top of the page
+const errorFromList = ref(false);
+const saveChosen = async (socs: string[], fromList = false): Promise<boolean> => {
+  errorFromList.value = fromList;
   saving.value = true;
   savingKey.value = routeKey(socs);
   chooseError.value = '';
@@ -619,6 +628,7 @@ const saveChosen = async (socs: string[]): Promise<boolean> => {
   }
 };
 const clearSaved = async (): Promise<void> => {
+  errorFromList.value = false;
   saving.value = true;
   chooseError.value = '';
   try {
