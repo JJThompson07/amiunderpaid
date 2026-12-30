@@ -82,7 +82,7 @@ When `consumerAccountsEnabled` is `true`, opening `/account` with a verified ema
 #### Scenario: Switch off returns 404 for /account/paths and GET /api/account/paths
 
 - **WHEN** `consumerAccountsEnabled` is `false`
-- **THEN** `/account/paths` and `GET /api/account/paths` return HTTP 404
+- **THEN** `/account/paths`, `GET /api/account/paths` and every other `/api/account/paths/*` endpoint (`unlock`, `chosen`, `pay`) return HTTP 404
 
 #### Scenario: US consumer views dashboard on amiunderpaid.com
 
@@ -422,12 +422,13 @@ When `status === 'ready'` and `unlocked === false` on `/account/paths` with `mor
 - **WHEN** an un-unlocked user with `0` credits clicks `"Top up"` on `/account/paths`, buys credits on `/account/credits`, and completes Stripe return polling
 - **THEN** `/account/credits` redirects to `/account/paths?toppedUp={credits}`, displays the positive top-up banner, and enables the 1-credit unlock CTA
 
-### Requirement: Unlocking and saving chosen career paths (`POST /api/account/paths/unlock`, `POST /api/account/paths/chosen`)
+### Requirement: Unlocking, saving chosen career paths and pricing jobs in view (`POST /api/account/paths/unlock`, `POST /api/account/paths/chosen`, `GET /api/account/paths/pay`)
 
 The server SHALL expose `POST /api/account/paths/unlock` (`requireConsumerAccountsEnabled`, `pathsUnlock` IP & user rate limits, `requireConsumer`, verified email `403`, `402` `'insufficient-credits'`) and `POST /api/account/paths/chosen` (`requireConsumerAccountsEnabled`, `pathsChosen` IP rate limit, `requireConsumer`, `403` `'paths-locked'` when unlocked check fails).
 
 - **`POST /api/account/paths/unlock`:** Runs inside one Firestore transaction checking `path_unlocks/{socCode}` first: already unlocked (`0` cost, no write), `free_from_tree` via a **paid** unlock's `treeSocs` (`0` cost; a free unlock never passes one on), or `1`-credit deduction via reused `writeCreditSpend` (`toolId: 'define_your_path'`, `depth: null`). Concurrent tabs, double-clicks, or retries MUST NOT double-charge.
 - **`POST /api/account/paths/chosen`:** Validates `{ socs: string[] }` against `own.paths.tree.r` (or `{ clear: true }`) and saves/replaces/clears `path_unlocks/{socCode}.chosenPath` (creating the `free_from_tree` doc in the same transaction when the job is free from a paid tree and has none yet), preserving any chosen path saved under other `path_unlocks/{otherSoc}` docs.
+- **`GET /api/account/paths/pay?socs=`:** Enforces `requireConsumerAccountsEnabled()`, the `pathsRead` IP rate limit, `requireConsumer`, and `Cache-Control: private, no-store`. Accepts `1`–`200` comma-separated job codes, refuses any that isn't a job on the caller's own tree (`own.paths.tree.j`, own keys only) with HTTP `400`, and a tree that isn't unlocked with HTTP `403` (`'paths-locked'`), and returns `{ pays }` (official typical pay where the caller works) for only the requested jobs. The page calls it for jobs that come into view (filters, **Show all**, **Show 20 more**), never for the whole tree at once, and it reads nothing from Reed or Jooble.
 
 #### Scenario: Concurrent unlock requests or double-clicks charge at most 1 credit
 
@@ -443,6 +444,13 @@ The server SHALL expose `POST /api/account/paths/unlock` (`requireConsumerAccoun
 
 - **WHEN** an unlocked consumer posts valid `{ socs }` in `own.paths.tree.r` to `POST /api/account/paths/chosen`
 - **THEN** `path_unlocks/{socCode}.chosenPath` stores that route and replaces any previous chosen path on that tree, while posting a route absent from `tree.r` fails with HTTP `400`
+
+#### Scenario: Pricing jobs that come into view reads only those jobs
+
+- **WHEN** an unlocked consumer's filters or **Show all** bring jobs without a price into view
+- **THEN** the page calls `GET /api/account/paths/pay` with only those job codes and shows their typical pay
+- **AND WHEN** the request names a job that isn't on their tree (or a name every object has, such as `constructor`), or their tree is locked
+- **THEN** the server answers HTTP `400` or `403` (`'paths-locked'`) respectively, and prices nothing
 
 ### Requirement: Unlocked `/account/paths` tree filters, top-25 web with Show all, paged list, and licence reason lines
 
