@@ -39,7 +39,7 @@ export type UkRegulatedProfessionDoc = {
   importedAt: string;
 };
 
-const REGISTER_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const REGISTER_SLUG = /^[a-z0-9]+(?:-+[a-z0-9]+)*$/;
 
 /** `uk-<slug>-<year>`: the register's slug, so a year's re-import overwrites its own docs. */
 export const ukRegulatedProfessionDocId = (slug: string, dataYear: number): string => {
