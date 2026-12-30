@@ -683,8 +683,14 @@ export const hiddenReasonLines = (
   reasons: readonly PathHiddenReason[],
   path: Pick<CareerPathView, 'steps'>,
   t: Translate,
-  /** Their own job has a national pay figure to compare with. */
-  hasStartPay = true
+  /**
+   * The national pay figures "Same pay or more" compares (the tree's, not the local pay a step
+   * shows, which is missing for everyone without a work area): their own job's, and a job's.
+   */
+  pay: { hasStartPay: boolean; hasPay: (soc: string) => boolean } = {
+    hasStartPay: true,
+    hasPay: (soc) => path.steps.find((step) => step.soc === soc)?.typicalPay != null
+  }
 ): { filter: PathFilterKey; text: string }[] =>
   reasons.map((reason) => {
     const titles = reason.socs
@@ -694,10 +700,7 @@ export const hiddenReasonLines = (
     // that it pays less
     const noPay =
       reason.filter === 'samePayOrMore' &&
-      (!hasStartPay ||
-        reason.socs.some(
-          (soc) => path.steps.find((step) => step.soc === soc)?.typicalPay === null
-        ));
+      (!pay.hasStartPay || reason.socs.some((soc) => !pay.hasPay(soc)));
     const key = `${FILTER_KEY_NAMES[reason.filter]}${noPay ? '-no-pay' : ''}`;
     return {
       filter: reason.filter,

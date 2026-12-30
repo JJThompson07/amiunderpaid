@@ -548,7 +548,10 @@ const hiddenLines = computed(() => {
     return [];
   }
   const reasons = chosenPathHiddenReasons(stored, filters.value, tree.j, tree.startPay);
-  return hiddenReasonLines(reasons, chosen, t, tree.startPay !== null).map((line) => ({
+  return hiddenReasonLines(reasons, chosen, t, {
+    hasStartPay: tree.startPay !== null,
+    hasPay: (soc) => tree.j[soc]?.p != null
+  }).map((line) => ({
     ...line,
     filterName: filterLabel(line.filter, filters.value, t)
   }));

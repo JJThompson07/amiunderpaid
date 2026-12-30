@@ -440,8 +440,19 @@ describe('pathsView unlocked tree (paths-unlock)', () => {
       'account.paths.hidden.same-pay-or-more({"job":"Tax adviser"})'
     );
     // their own job has no figure either
-    expect(hiddenReasonLines(reasons, path(40000), t, false)[0]!.text).toBe(
+    const national = (
+      hasStartPay: boolean,
+      endPay: number | null
+    ): { hasStartPay: boolean; hasPay: (soc: string) => boolean } => ({
+      hasStartPay,
+      hasPay: (soc) => soc === 'T' && endPay !== null
+    });
+    expect(hiddenReasonLines(reasons, path(40000), t, national(false, 40000))[0]!.text).toBe(
       'account.paths.hidden.same-pay-or-more-no-pay({"job":"Tax adviser"})'
+    );
+    // no work area: no local pay on the step, but the national figures compare, so it pays less
+    expect(hiddenReasonLines(reasons, path(null), t, national(true, 40000))[0]!.text).toBe(
+      'account.paths.hidden.same-pay-or-more({"job":"Tax adviser"})'
     );
   });
 });
