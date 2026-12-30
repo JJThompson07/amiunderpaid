@@ -1280,6 +1280,11 @@ export const treeRoutePath = (
   weakestOverlap: Math.min(...route.o)
 });
 
+/** The web first draws this many of the strongest routes that pass the filters (6d-2 decisions). */
+export const PATH_WEB_FIRST_ROUTES = 25;
+/** The list shows this many routes at a time. */
+export const PATH_LIST_PAGE_SIZE = 20;
+
 /** A route's key: its job codes in order, which identify it within one tree. */
 export const routeKey = (socs: readonly string[]): string => socs.join('>');
 

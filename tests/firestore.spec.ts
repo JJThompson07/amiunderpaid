@@ -287,6 +287,12 @@ describe('Firestore Security Rules', () => {
           .doc('cv_score');
         await report.set({ toolId: 'cv_score', cvVersionNumber: 1 });
         await report.collection('versions').doc('1').set({ version: 1 });
+        await db
+          .collection('consumer_accounts')
+          .doc('alice')
+          .collection('path_unlocks')
+          .doc('2134')
+          .set({ socCode: '2134', kind: 'paid', treeSocs: ['2133'], chosenPath: null });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -341,6 +347,15 @@ describe('Firestore Security Rules', () => {
         await assertFails(account.collection('reports').doc('r2').set({ toolId: 'cv_score' }));
         await assertFails(report.collection('versions').doc('1').get());
         await assertFails(report.collection('versions').doc('2').set({ version: 2 }));
+        // Define Your Path unlocks (openspec paths-unlock): nobody unlocks or edits a path from a
+        // client
+        const unlocks = account.collection('path_unlocks');
+        await assertFails(unlocks.doc('2134').get());
+        await assertFails(unlocks.get());
+        await assertFails(unlocks.where('kind', '==', 'paid').get());
+        await assertFails(unlocks.doc('2134').update({ chosenPath: { steps: [] } }));
+        await assertFails(unlocks.doc('2134').delete());
+        await assertFails(unlocks.doc('1137').set({ socCode: '1137', kind: 'paid' }));
       }
     });
 

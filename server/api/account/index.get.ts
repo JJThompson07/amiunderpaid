@@ -7,6 +7,7 @@ import {
   requireConsumer,
   requireConsumerAccountsEnabled
 } from '../../utils/consumer/account';
+import { getDashboardChosenPath } from '../../utils/consumer/paths';
 
 export default defineConsumerHandler(async (event) => {
   requireConsumerAccountsEnabled();
@@ -17,5 +18,6 @@ export default defineConsumerHandler(async (event) => {
   if (!profile) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }
-  return { profile };
+  // the dashboard's Your next move card (openspec paths-unlock): one doc read
+  return { profile: { ...profile, chosenPath: await getDashboardChosenPath(profile) } };
 });

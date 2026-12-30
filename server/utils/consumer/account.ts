@@ -85,8 +85,12 @@ export const CONSUMER_IP_LIMITS = {
   regionsRankingRead: 60,
   // Other roles for you (openspec other-roles): the same, for the job's linked groups
   otherRolesRead: 60,
-  // Define Your Path (openspec define-your-path): the same, for the stored routes
+  // Define Your Path (openspec define-your-path): the same, for the stored routes, and the pay
+  // for jobs that come into view (openspec paths-unlock)
   pathsRead: 60,
+  // the 1-credit unlock spends a credit; saving the chosen path is a free write
+  pathsUnlock: 10,
+  pathsChosen: 30,
   // the profile form's conversion preview (openspec us-accounts-profile)
   exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
@@ -124,7 +128,9 @@ export const CONSUMER_USER_LIMITS = {
   // each starts a Checkout Session (openspec credits)
   creditsCheckout: { limit: 10, windowSeconds: 15 * 60 },
   // each builds a PDF on the server (openspec report-framework)
-  reportPdf: { limit: 30, windowSeconds: 15 * 60 }
+  reportPdf: { limit: 30, windowSeconds: 15 * 60 },
+  // each may spend a credit (openspec paths-unlock); a retry of a done unlock spends nothing
+  pathsUnlock: { limit: 10, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */

@@ -33,17 +33,17 @@
 
 - [x] 3.1 Update `server/utils/engine/baselines.ts` and `server/utils/engine/tests/baselines.spec.ts` (`>= 80%` per-file coverage):
   - Raise `BASELINE_CACHE_MAX_ENTRIES` from `2000` to `10000` (UK job keys `4,944` + UK parent keys about `1,248` + US room) and cache each 3-digit parent's regional and national query under its own key, so siblings share one parent read (zero new composite indexes). Test that siblings read their parent once and that a parent failure isn't cached.
-- [ ] 3.2 Generalise `server/utils/consumer/credits.ts` (`CreditSpend.depth: AiDepth | null`) and `server/utils/consumer/account.ts` (`CONSUMER_IP_LIMITS.pathsUnlock`, `CONSUMER_IP_LIMITS.pathsChosen`, `CONSUMER_USER_LIMITS.pathsUnlock`, `toProfile` default `chosenPath: null`); update `server/utils/consumer/tests/{credits,account}.spec.ts` (`>= 80%`).
-- [ ] 3.3 Generalise `server/utils/consumer/paths.ts` and `server/utils/consumer/tests/paths.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.2 Generalise `server/utils/consumer/credits.ts` (`CreditSpend.depth: AiDepth | null`) and `server/utils/consumer/account.ts` (`CONSUMER_IP_LIMITS.pathsUnlock`, `CONSUMER_IP_LIMITS.pathsChosen`, `CONSUMER_USER_LIMITS.pathsUnlock`, `toProfile` default `chosenPath: null`); update `server/utils/consumer/tests/{credits,account}.spec.ts` (`>= 80%`).
+- [x] 3.3 Generalise `server/utils/consumer/paths.ts` and `server/utils/consumer/tests/paths.spec.ts` (`>= 80%` per-file coverage):
   - Implement `PATH_UNLOCKS_COLLECTION = 'path_unlocks'` under `consumer_accounts/{uid}`.
   - Extend `getConsumerPaths(uid, account)`: enforce `tree` + `chosenPath` omission when locked, treat the job as unlocked **without writing** when a `kind: 'paid'` unlock's `treeSocs` contains `account.socCode` (a free unlock never passes one on; test a job reached only through a free tree stays locked), and price only the strongest `25` default-filter routes + the chosen path with `typicalPaysFor` (test that a `77`-job tree prices only those jobs).
   - Implement `getConsumerPathPays(uid, account, socs)` for `GET /api/account/paths/pay` (`403` locked, `400` for a SOC outside the caller's tree).
   - Implement `unlockConsumerPaths(uid, { email, emailVerified })`: single Firestore transaction checking `unlockSnap.exists` (no double-charge on double-click/two tabs/retry), then `free_from_tree` from a paid unlock only, else charging `1` credit via reused `writeCreditSpend` (`402` `'insufficient-credits'` on short balance).
   - Implement `saveConsumerChosenPath(uid, input)` (validate `socs` against `own.paths.tree.r` or `{ clear: true }`; in one transaction create the `free_from_tree` doc first when the job is free from a paid tree and has none yet; save onto `path_unlocks/{socCode}.chosenPath`, keeping per-tree chosen paths across group switches) and `getDashboardChosenPath(uid, account)`.
-- [ ] 3.4 Wire handlers (`>= 80%` per-file coverage):
+- [x] 3.4 Wire handlers (`>= 80%` per-file coverage):
   - Update `server/api/account/paths.get.ts`, `server/api/account/index.get.ts`, `server/api/account/index.patch.ts`, and `server/api/account/tests/{paths,account}.spec.ts`.
   - Create `server/api/account/paths/unlock.post.ts`, `server/api/account/paths/chosen.post.ts` and `server/api/account/paths/pay.get.ts` (new route handler files — required by Nitro file-based routing, cannot live inside `paths.get.ts`) with full switch, rate-limit, verified-email/auth checks and unit tests in `server/api/account/tests/paths.spec.ts`.
-- [ ] 3.5 Add `path_unlocks` seed + deny-all assertions for `consumer_accounts/{uid}/path_unlocks/{socCode}` (owner, another user, admin, signed-out) in `tests/firestore.spec.ts`.
+- [x] 3.5 Add `path_unlocks` seed + deny-all assertions for `consumer_accounts/{uid}/path_unlocks/{socCode}` (owner, another user, admin, signed-out) in `tests/firestore.spec.ts`.
 
 ## 4. Client State, Credits Views, Generalised Web/List, Filters & Dashboard (`app/`, `i18n/`)
 
