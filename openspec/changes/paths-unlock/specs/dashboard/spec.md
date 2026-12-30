@@ -29,8 +29,8 @@ When `status === 'ready'` and `unlocked === false` on `/account/paths` with `mor
 
 The server SHALL expose `POST /api/account/paths/unlock` (`requireConsumerAccountsEnabled`, `pathsUnlock` IP & user rate limits, `requireConsumer`, verified email `403`, `402` `'insufficient-credits'`) and `POST /api/account/paths/chosen` (`requireConsumerAccountsEnabled`, `pathsChosen` IP rate limit, `requireConsumer`, `403` `'paths-locked'` when unlocked check fails).
 
-- **`POST /api/account/paths/unlock`:** Runs inside one Firestore transaction checking `path_unlocks/{socCode}` first: already unlocked (`0` cost, no write), `free_from_tree` via another unlock's `treeSocs` (`0` cost), or `1`-credit deduction via reused `writeCreditSpend` (`toolId: 'define_your_path'`, `depth: null`). Concurrent tabs, double-clicks, or retries MUST NOT double-charge.
-- **`POST /api/account/paths/chosen`:** Validates `{ socs: string[] }` against `own.paths.tree.r` (or `{ clear: true }`) and saves/replaces/clears `path_unlocks/{socCode}.chosenPath`, preserving any chosen path saved under other `path_unlocks/{otherSoc}` docs.
+- **`POST /api/account/paths/unlock`:** Runs inside one Firestore transaction checking `path_unlocks/{socCode}` first: already unlocked (`0` cost, no write), `free_from_tree` via a **paid** unlock's `treeSocs` (`0` cost; a free unlock never passes one on), or `1`-credit deduction via reused `writeCreditSpend` (`toolId: 'define_your_path'`, `depth: null`). Concurrent tabs, double-clicks, or retries MUST NOT double-charge.
+- **`POST /api/account/paths/chosen`:** Validates `{ socs: string[] }` against `own.paths.tree.r` (or `{ clear: true }`) and saves/replaces/clears `path_unlocks/{socCode}.chosenPath` (creating the `free_from_tree` doc in the same transaction when the job is free from a paid tree and has none yet), preserving any chosen path saved under other `path_unlocks/{otherSoc}` docs.
 
 #### Scenario: Concurrent unlock requests or double-clicks charge at most 1 credit
 
@@ -98,11 +98,11 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 
 ### Requirement: Authenticated `GET /api/account/paths` endpoint returning only free 5 paths and counts
 
-`GET /api/account/paths` SHALL enforce `requireConsumerAccountsEnabled()`, `pathsRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading `consumer_accounts/{uid}`, `1` cached job doc (`getSocSkills`), `consumer_accounts/{uid}/path_unlocks/{socCode}` (and `path_unlocks` collection only when checking `free_from_tree` for a job without its own unlock doc), and `typicalPaysFor` for only the needed distinct step SOCs (zero Reed/Jooble calls, zero live link traversal).
+`GET /api/account/paths` SHALL enforce `requireConsumerAccountsEnabled()`, `pathsRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading `consumer_accounts/{uid}`, `1` cached job doc (`getSocSkills`), `consumer_accounts/{uid}/path_unlocks/{socCode}` (and `path_unlocks` where `kind == 'paid'` only when the job has no unlock doc of its own), and `typicalPaysFor` for only the jobs drawn first (zero Reed/Jooble calls, zero live link traversal). It MUST NOT write to Firestore.
 
 - **Locked (`unlocked: false`):** MUST omit `paths.tree` (`tree` undefined) and `chosenPath`, returning only `paths` (the free `5`), `moreRoutes`, and `moreEndJobs`.
-- **Job-group inheritance (`free_from_tree`):** if `path_unlocks/{socCode}` does not exist yet, and any prior `path_unlocks` doc lists `socCode` in its `treeSocs`, `getConsumerPaths` MUST record `path_unlocks/{socCode}` (`kind: 'free_from_tree'`, `0` credits deducted) and treat the job group as unlocked.
-- **Unlocked (`unlocked: true`):** MUST return `tree` (each distinct step SOC in `stored.tree.j` enriched with regional `typicalPay` / `typicalPayNational` from `typicalPaysFor`, plus `stored.tree.r`), `chosenPath` (hydrated with live regional pay for the caller's work area, or `null`), and `moreRoutes: 0, moreEndJobs: 0`.
+- **Job-group inheritance (`free_from_tree`):** if `path_unlocks/{socCode}` does not exist yet, and a `kind: 'paid'` `path_unlocks` doc lists `socCode` in its `treeSocs`, `getConsumerPaths` MUST treat the job group as unlocked (`freeFromTree: true`) without writing. A `free_from_tree` doc MUST NOT pass on free unlocks.
+- **Unlocked (`unlocked: true`):** MUST return `tree` (`stored.tree.j` and `stored.tree.r`), `pays` (regional `typicalPay` / `typicalPayNational` for only the jobs in the strongest `25` routes under the default filters and the chosen path's steps), `chosenPath` (hydrated with live regional pay for the caller's work area, or `null`), and `moreRoutes: 0, moreEndJobs: 0`.
 
 #### Scenario: Signed-in UK or US consumer receives 5 rated paths with regional pay and locked counts
 
@@ -129,9 +129,16 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 #### Scenario: Moving to a job inside a previously unlocked tree unlocks it free
 
 - **WHEN** a consumer who previously unlocked `2134` switches their profile `socCode` to `2133` (present in `2134`'s `treeSocs`) and calls `GET /api/account/paths`
-- **THEN** `getConsumerPaths` creates `path_unlocks/2133` with `kind: 'free_from_tree'`, charges `0` credits, and returns `unlocked: true` with `2133`'s whole tree
+- **THEN** `getConsumerPaths` charges `0` credits, writes nothing, and returns `unlocked: true`, `freeFromTree: true` with `2133`'s whole tree
+- **AND WHEN** they save a chosen path on `2133`
+- **THEN** `POST /api/account/paths/chosen` creates `path_unlocks/2133` with `kind: 'free_from_tree'` and the chosen path in one transaction
+
+#### Scenario: A free tree doesn't pass on free unlocks
+
+- **WHEN** that consumer then switches to `2131`, which is in `2133`'s `treeSocs` but not in the paid `2134` doc's
+- **THEN** `GET /api/account/paths` returns `unlocked: false`, and unlocking `2131` costs `1` credit
 
 #### Scenario: Unlocked request returns hydrated whole tree and saved chosen path
 
 - **WHEN** a signed-in consumer with an unlocked `socCode` calls `GET /api/account/paths`
-- **THEN** the response includes `unlocked: true`, `tree` with regional `typicalPay` for each distinct tree job, and `chosenPath` hydrated with live regional pay (`null` when none is saved yet)
+- **THEN** the response includes `unlocked: true`, `tree`, `pays` for only the jobs drawn first (at most about `31`, never the whole tree), and `chosenPath` hydrated with live regional pay (`null` when none is saved yet)
