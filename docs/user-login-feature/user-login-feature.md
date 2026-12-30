@@ -1073,6 +1073,20 @@ Planned in detail after 6d-1 shipped (the whole tree, the closest move and the h
 - **Proposal prompt:** `~/projects/agy-prompts/agy-prompt-6d-2a.md` (change `paths-unlock`, on `docs/6d-2-decisions`).
 - **Open for 6d-2b:** when the report is made (at the unlock, or on Report) and whether it follows the chosen path as it changes or keeps the path it was made with.
 
+### 6d-2b decisions (Josh, 30 Dec 2026)
+
+Planned in a short session after 6d-2a shipped (the unlock, whole tree, filters, licence line and saved chosen path are live behind the accounts switch). These add to the 6d and 6d-2 decisions above and settle 6d-2's open questions.
+
+- **The report is made at the unlock** (Josh): paying the credit puts a Define Your Path report in Reports straight away, as the CV score's report appears when a CV is scored. It holds their top 5 as a short list and, once chosen, the chosen path with its skill gaps (the dive joins it in 6d-3). It's also how an old tree stays readable after they move to another job group. One report per unlocked tree.
+- **The report follows the chosen path** (Josh): it always shows the path chosen now, like the CV score report shows the latest score, and a shared link shows the new path too.
+  - **Earlier paths aren't kept unless they say so** (Josh: "remember the old path… let them know that we will forget this until they specifically say they want it to be saved"). When they choose a different path, the "Your chosen path" panel says the earlier one won't be kept and offers **Keep it**. Ignored, it's forgotten.
+  - **Kept paths** show in the report under "Paths you kept", below the current one, each removable, **at most 5 per tree** (Josh, so the report stays readable and the stored record small).
+  - **A path with a paid dive is kept automatically** once 6d-3 exists: they paid for it, so it's never quietly dropped.
+  - The privacy policy's unlock line gains "and any paths you chose to keep", deleted with the account as now.
+- **Skill gaps from a CV are instant and worded honestly** (Josh). The CV score matches each CV skill only against their current job's skills, so a skill their current job doesn't use has no match and could show as a gap on a later move. Gaps are the next job's essential skills their CV doesn't show, with "You may already have some of these"; no AI read at the unlock. The 6d-3 dive, which reads the CV with AI, gets it right for one path. Without a scored CV, the job-to-job gaps from the 6d decisions (skills the next job needs that the one before usually doesn't list) with Add your CV.
+- **Unchanged from 6d and 6d-2:** skill gaps on every path come free with the unlock; Keep going shows the end job's own stored top paths (instant, chainable, "this may be the top of this path" when they lead down); every job's essential skills are stored once per country at import (about 0.6 MB UK, 1.5 MB US, split over Firestore's 1 MiB), read once and cached; the share image shows the chosen path's route and end pay.
+- **Proposal prompt:** `~/projects/agy-prompts/agy-prompt-6d-2b.md` (change `paths-gaps-and-report`, on `docs/6d-2b-decisions`).
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
