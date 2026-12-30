@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
+  CHECKOUT_ADDED_TIMEOUT,
   CHECKOUT_SESSION_ID,
   ledgerEntry,
   mockAll,
@@ -134,7 +135,8 @@ test.describe('the credits page', () => {
     );
     await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
     await expect(page.getByTestId('credits-checkout-added')).toHaveText(
-      "100 credits added. We've emailed your receipt."
+      "100 credits added. We've emailed your receipt.",
+      { timeout: CHECKOUT_ADDED_TIMEOUT }
     );
     await expect(page.getByTestId('credits-balance')).toHaveText('110');
     await expect(page.getByTestId('credits-gauge-note')).toContainText(

@@ -434,6 +434,9 @@ test.describe('the web on a desktop', () => {
   test('full screen covers the page, keeps focus inside and leaves by button, Escape or back', async ({
     page
   }) => {
+    // See routes smooth-scrolls to them for up to a second, and a Choose click aimed at the moving
+    // button misses about 1 run in 15 in Firefox (30 Dec 2026); reduced motion makes it a jump
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await openWeb(page);
     const full = page.getByTestId('web-full');
     const dialog = page.getByRole('dialog', { name: 'Your paths, full screen' });
