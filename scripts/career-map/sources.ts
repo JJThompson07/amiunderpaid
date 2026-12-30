@@ -5,17 +5,20 @@
  * ESCO–O*NET crosswalk and O*NET's O*NET-SOC 2019 to 2018 SOC crosswalk (openspec us-cv-skills), and
  * BLS's 2018 SOC Direct Match Title File for the US job titles (openspec other-roles).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import MDBReader from 'mdb-reader';
 import * as XLSX from 'xlsx';
 import { csvObjects } from './csv';
+import { RPR_REGULATION_TYPES } from './hardRequirements';
+import type { UsLicenceTables } from './hardRequirements';
 import type { EscoOccupation, EscoRelation, IndexEntry, Unit } from './map';
 import { normaliseIsco } from './map';
 import { parseBlsDirectMatchTitles } from './onet';
 import type { BlsDirectMatchTitle } from './onet';
 import { extractEscoSkillId } from '../../shared/utils/skills';
-import type { EscoReuseLevel, EscoSkillType } from '../../shared/utils/skills';
+import type { EscoReuseLevel, EscoSkillType, RegulationType } from '../../shared/utils/skills';
 
 const DATA = join(homedir(), 'amiunderpaid-data');
 
@@ -47,6 +50,21 @@ export const BLS_SOURCE_FILES = {
     'bls/soc-2018-direct-match-titles/soc_2018_direct_match_title_file.xlsx'
   )
 };
+
+/**
+ * The Department of Labor's licensed-occupations data (CareerOneStop's License Finder), as ARC
+ * publishes it: https://data.widcenter.org/wfinfodb/License/, all states, October 2024 export,
+ * downloaded 30 Dec 2026 (openspec paths-whole-tree-data). US government open data.
+ */
+export const DOL_SOURCE_FILES = {
+  licensedOccupations: join(DATA, 'dol/licensed-occupations/WID28LicenseSTallExport202410.mdb')
+};
+
+/**
+ * The UK Regulated Professions Register's three search pages (OGL v3.0), saved by
+ * `pnpm import:esco -- --fetch-rpr` (openspec paths-whole-tree-data).
+ */
+export const RPR_SOURCE_DIR = join(DATA, 'govuk/regulated-professions');
 
 type Row = unknown[];
 
@@ -287,4 +305,59 @@ export const loadSources = (): Sources => {
   const ashe = XLSX.read(readFileSync(SOURCE_FILES.ashe));
   const medians = mediansFromAshe(sheetRows(ashe, 'Full-Time'));
   return { units, index, medians, occupations, relations, skillLabels };
+};
+
+const missing = (path: string, how: string): Error => new Error(`${path} is missing: ${how}`);
+
+/** The licence export's three tables the hard requirements read (`usHardRequirements`). */
+export const loadUsLicenceTables = (
+  path = DOL_SOURCE_FILES.licensedOccupations
+): UsLicenceTables => {
+  if (!existsSync(path)) {
+    throw missing(
+      path,
+      'download WID28LicenseSTallExport202410.zip from https://data.widcenter.org/wfinfodb/License/ and unzip it there.'
+    );
+  }
+  const reader = new MDBReader(readFileSync(path));
+  const rows = (name: string): Record<string, unknown>[] =>
+    reader.getTable(name).getData() as Record<string, unknown>[];
+  const text = (row: Record<string, unknown>, key: string): string => String(row[key] ?? '');
+  return {
+    license: rows('license').map((row) => ({
+      stfips: text(row, 'stfips'),
+      licenseid: text(row, 'licenseid'),
+      lictitle: text(row, 'lictitle'),
+      licensetype: text(row, 'licensetype'),
+      inactive: text(row, 'inactive')
+    })),
+    licxocc: rows('licxocc').map((row) => ({
+      stfips: text(row, 'stfips'),
+      licenseid: text(row, 'licenseid'),
+      occcode: text(row, 'occcode')
+    })),
+    licXInd: rows('LicXInd').map((row) => ({
+      stfips: text(row, 'stfips'),
+      licenseid: text(row, 'licenseid')
+    }))
+  };
+};
+
+/** Where the register's page for one kind of regulation is saved. */
+export const rprSnapshotPath = (type: RegulationType, dir = RPR_SOURCE_DIR): string =>
+  join(dir, `${type}.html`);
+
+/** The register's three saved search pages, never fetched here. */
+export const loadRegulatedProfessionsHtml = (
+  dir = RPR_SOURCE_DIR
+): Record<RegulationType, string> => {
+  const pages = {} as Record<RegulationType, string>;
+  for (const type of RPR_REGULATION_TYPES) {
+    const path = rprSnapshotPath(type, dir);
+    if (!existsSync(path)) {
+      throw missing(path, 'run `pnpm import:esco -- --fetch-rpr` first.');
+    }
+    pages[type] = readFileSync(path, 'utf8');
+  }
+  return pages;
 };

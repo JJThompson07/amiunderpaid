@@ -193,6 +193,7 @@ describe('Firestore Security Rules', () => {
       'esco_skills',
       'uk_soc_skills',
       'usa_soc_skills',
+      'uk_regulated_professions',
       'market_jobs_cache',
       'market_distribution_cache',
       'industry_trends',
@@ -216,7 +217,7 @@ describe('Firestore Security Rules', () => {
       await assertFails(admin.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
     });
 
-    it.each(['esco_skills', 'uk_soc_skills', 'usa_soc_skills'])(
+    it.each(['esco_skills', 'uk_soc_skills', 'usa_soc_skills', 'uk_regulated_professions'])(
       'denies signed-out reads and writes to %s',
       async (collectionName) => {
         const anon = testEnv.unauthenticatedContext();

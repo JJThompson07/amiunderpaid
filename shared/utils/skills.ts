@@ -19,6 +19,36 @@ export const SOC_SKILLS_COLLECTIONS: Record<ConsumerCountry, string> = {
   usa: USA_SOC_SKILLS_COLLECTION
 };
 
+/** The UK Regulated Professions Register, one doc per entry (openspec paths-whole-tree-data). */
+export const UK_REGULATED_PROFESSIONS_COLLECTION = 'uk_regulated_professions';
+
+export type RegulationType = 'licensing' | 'certification' | 'accreditation';
+
+/** One entry of the register as imported, with the UK job groups it was matched to. */
+export type UkRegulatedProfessionDoc = {
+  country: 'uk';
+  /** The register's own id for the entry (its URL slug). */
+  slug: string;
+  name: string;
+  nations: string[];
+  regulators: string[];
+  sectors: string[];
+  regulationType: RegulationType;
+  matchedSocs: string[];
+  dataYear: number;
+  importedAt: string;
+};
+
+const REGISTER_SLUG = /^[a-z0-9]+(?:-+[a-z0-9]+)*$/;
+
+/** `uk-<slug>-<year>`: the register's slug, so a year's re-import overwrites its own docs. */
+export const ukRegulatedProfessionDocId = (slug: string, dataYear: number): string => {
+  if (!REGISTER_SLUG.test(slug) || !Number.isInteger(dataYear) || dataYear < 2000) {
+    throw new Error(`Bad regulated profession id: ${slug} ${dataYear}`);
+  }
+  return `uk-${slug}-${dataYear}`;
+};
+
 export const socSkillsCollectionFor = (country: ConsumerCountry): string =>
   SOC_SKILLS_COLLECTIONS[country];
 
@@ -142,6 +172,13 @@ export type SocSkillsDoc = {
   paths?: SocCareerPathsSummary;
   /** The crosswalk match types used, on `crosswalk-close`/`crosswalk-broad` US docs. */
   matchTiers?: CrosswalkMatchTier[];
+  /**
+   * The job can't be done without a licence or a required qualification (openspec
+   * paths-whole-tree-data); missing on a doc imported before 6d-1.
+   */
+  hasHardRequirement?: boolean;
+  /** Why `hasHardRequirement` is set, one line per source. */
+  requirementSources?: string[];
   importedAt: string;
 };
 
@@ -653,12 +690,57 @@ export type StoredCareerPath = {
   nationalGainPct: number | null;
 };
 
+/**
+ * A job on a stored tree, once per job (openspec paths-whole-tree-data). Short keys, because the
+ * tree rides along on every read of the job's doc.
+ */
+export type TreeJobMeta = {
+  /** Display title (`pickGroupDisplayTitle`). */
+  t: string;
+  /** The group's own name. */
+  g: string;
+  /** Official national median pay, or null when none is published. */
+  p: number | null;
+  /** A management job: UK major group 1, US `11-` codes. */
+  m: boolean;
+  /** Needs a licence or a required qualification (`hasHardRequirement`). */
+  h: boolean;
+};
+
+/** One route on a stored tree: its label comes from `sc`, its weakest move from `o`. */
+export type StoredTreeRoute = {
+  /** The jobs moved to, in order (1 to `PATH_MAX_MOVES`). */
+  s: string[];
+  /** Each move's skills overlap, rounded down to `TREE_OVERLAP_DECIMALS`. */
+  o: number[];
+  /** The route's rating (`rateCareerPath`). */
+  sc: number;
+};
+
+/** Every route from a job, ranked as the free five are, with each job on it described once. */
+export type StoredCareerPathTree = {
+  j: Record<string, TreeJobMeta>;
+  r: StoredTreeRoute[];
+};
+
 /** What a job doc stores: the free five, and how many more routes (and end jobs) are locked. */
 export type SocCareerPathsSummary = {
   free: StoredCareerPath[];
   moreRoutes: number;
   moreEndJobs: number;
+  /** Every route, locked until unlocked (6d-2); never sent by `GET /api/account/paths`. */
+  tree?: StoredCareerPathTree;
 };
+
+/**
+ * Tree overlaps keep 4 decimals, rounded down so a move never crosses a threshold of 4 or fewer
+ * decimals, such as `CLOSE_OVERLAP`, by rounding.
+ */
+export const TREE_OVERLAP_DECIMALS = 1e4;
+
+/** A move's overlap as a tree stores it; the nudge stops 0.4321 flooring to 0.432 in floating point. */
+export const treeOverlap = (value: number): number =>
+  Math.floor(value * TREE_OVERLAP_DECIMALS + 1e-6) / TREE_OVERLAP_DECIMALS;
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -854,7 +936,53 @@ export const pickGroupDisplayTitle = (
 
 /** A job as the route builder reads it. */
 export type CareerPathNode = Pick<SocSkillsDoc, 'soc' | 'title'> &
-  Partial<Pick<SocSkillsDoc, 'nationalPay' | 'links' | 'isUmbrella' | 'titleGroups'>>;
+  Partial<
+    Pick<
+      SocSkillsDoc,
+      'nationalPay' | 'links' | 'isUmbrella' | 'titleGroups' | 'hasHardRequirement'
+    >
+  >;
+
+/** A management job: UK major group 1 (`1xxx`), US major group 11 (`11-xxxx`). */
+export const isManagementSoc = (soc: string): boolean => /^1\d{3}$|^11-/.test(soc);
+
+/**
+ * The single move to their closest job that pays the same or more, if any: the place it keeps in
+ * the free five (Josh, 29 Dec 2026). Closest is by overlap to 2 decimals, a near-tie going to the
+ * better-ranked route (Josh, 30 Dec: home carers get senior care worker at 0.43 and +9% over
+ * houseparents at 0.43 and +5%). Only a close move (`CLOSE_OVERLAP`) counts, and only when their
+ * job has a published pay.
+ */
+const closestSameOrMoreRoute = (
+  routes: readonly Route[],
+  startPay: number | null,
+  nodesBySoc: ReadonlyMap<string, CareerPathNode>
+): Route | undefined => {
+  if (startPay === null || startPay <= 0) {
+    return undefined;
+  }
+  let best: Route | undefined;
+  let bestCloseness = -1;
+  for (const route of routes) {
+    const overlap = route.overlaps[0]!;
+    const endPay = nodesBySoc.get(route.socs[0]!)?.nationalPay ?? null;
+    if (
+      route.socs.length !== 1 ||
+      overlap < CLOSE_OVERLAP ||
+      endPay === null ||
+      endPay < startPay
+    ) {
+      continue;
+    }
+    // routes are ranked, so the first at each closeness is the better route
+    const closeness = Math.round(overlap * 100);
+    if (closeness > bestCloseness) {
+      best = route;
+      bestCloseness = closeness;
+    }
+  }
+  return best;
+};
 
 type Route = { socs: string[]; overlaps: number[]; rating: CareerPathRating };
 
@@ -878,7 +1006,9 @@ const byGainDesc = (a: Route, b: Route): number => {
  * routes reach the top score, and the job code alone would otherwise decide). The free five allow
  * at most `PATH_MAX_PER_END_JOB` ending at one job and, while other first moves can fill them,
  * `PATH_MAX_PER_FIRST_STEP` starting with one move, so one close first move can't fill all five.
- * The rest are counted, as routes and as the different jobs they end at. `displayTitles` lets a
+ * One free place goes first to the single move to their closest job paying the same or more
+ * (`closestSameOrMoreRoute`). The rest are counted, as routes and as the different jobs they end
+ * at, and all of them are kept as the tree (openspec paths-whole-tree-data). `displayTitles` lets a
  * caller work each group's title out once for every job.
  */
 export const buildCareerPaths = (
@@ -927,6 +1057,12 @@ export const buildCareerPaths = (
   const free: Route[] = [];
   const perEnd = new Map<string, number>();
   const perFirst = new Map<string, number>();
+  const closest = closestSameOrMoreRoute(routes, startPay, nodesBySoc);
+  if (closest) {
+    free.push(closest);
+    perEnd.set(closest.socs[0]!, 1);
+    perFirst.set(closest.socs[0]!, 1);
+  }
   // first pass keeps the first-move cap; a job with too few first moves for five then fills up
   // from the routes it held back, so the cap never leaves a free place empty
   for (const capFirst of [true, false]) {
@@ -960,6 +1096,21 @@ export const buildCareerPaths = (
     displayTitles.set(soc, title);
     return title;
   };
+  const treeJobs: Record<string, TreeJobMeta> = {};
+  for (const route of routes) {
+    for (const soc of route.socs) {
+      if (!treeJobs[soc]) {
+        const node = nodesBySoc.get(soc)!;
+        treeJobs[soc] = {
+          t: titleOf(soc),
+          g: node.title,
+          p: node.nationalPay ?? null,
+          m: isManagementSoc(soc),
+          h: node.hasHardRequirement === true
+        };
+      }
+    }
+  }
   return {
     free: free.map((route) => ({
       steps: route.socs.map((soc, index) => ({
@@ -971,7 +1122,17 @@ export const buildCareerPaths = (
       ...route.rating
     })),
     moreRoutes: locked.length,
-    moreEndJobs: new Set(locked.map((route) => route.socs.at(-1)!)).size
+    moreEndJobs: new Set(locked.map((route) => route.socs.at(-1)!)).size,
+    ...(routes.length > 0 && {
+      tree: {
+        j: treeJobs,
+        r: routes.map((route) => ({
+          s: route.socs,
+          o: route.overlaps.map(treeOverlap),
+          sc: route.rating.score
+        }))
+      }
+    })
   };
 };
 

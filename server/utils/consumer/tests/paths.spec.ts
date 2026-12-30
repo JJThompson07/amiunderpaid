@@ -161,6 +161,35 @@ describe('getConsumerPaths', () => {
     expect(resolveWorkComparisonSalary).toHaveBeenCalledWith(ACCOUNT, 46000);
   });
 
+  it('never sends the stored tree or a locked route (openspec paths-whole-tree-data)', async () => {
+    const locked = Array.from({ length: 310 }, (_, index) => ({
+      s: ['9999', `L${String(index)}`],
+      o: [0.4, 0.3],
+      sc: 0.9
+    }));
+    getSocSkills.mockResolvedValue(
+      doc({
+        paths: {
+          ...PATHS,
+          tree: {
+            j: { '9999': { t: 'Locked job', g: 'Locked group', p: 99000, m: true, h: true } },
+            r: locked
+          }
+        }
+      })
+    );
+    const result = await getConsumerPaths(ACCOUNT);
+    const text = JSON.stringify(result);
+    expect(text).not.toContain('9999');
+    expect(text).not.toContain('Locked job');
+    expect(result).not.toHaveProperty('tree');
+    expect(result).toMatchObject({ status: 'ready', moreRoutes: 310, moreEndJobs: 24 });
+    expect(result.status === 'ready' && result.paths).toHaveLength(2);
+    // only the free five's jobs are priced: one cached doc, no tree reads
+    expect(getSocSkills).toHaveBeenCalledTimes(1);
+    expect(typicalPaysFor).toHaveBeenCalledWith('uk', expect.anything(), ['2133', '1137', '2137']);
+  });
+
   it('has no pay comparison without a salary, and no pay without a place', async () => {
     const result = await getConsumerPaths({
       ...ACCOUNT,
