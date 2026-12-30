@@ -1077,7 +1077,10 @@ describe('buildCareerPaths: the closest move keeps a free place', () => {
   // UK home carers (6135): the rating's skills part stops at PATH_FIT_CAP, so five moves to
   // better-paid jobs outrank the closest moves (the bug found 29 Dec 2026)
   const better = ['P1', 'P2', 'P3', 'P4', 'P5'];
-  const carers = (startPay: number | null, overrides: Partial<Record<string, number>> = {}) =>
+  const carers = (
+    startPay: number | null,
+    overrides: Partial<Record<string, number>> = {}
+  ): Map<string, CareerPathNode> =>
     nodeMap([
       {
         soc: '6135',
@@ -1094,7 +1097,7 @@ describe('buildCareerPaths: the closest move keeps a free place', () => {
       ...better.map((soc) => ({ soc, title: soc, nationalPay: 45_000, links: [] }))
     ]);
   /** The close moves that made the free five. */
-  const singles = (paths: ReturnType<typeof buildCareerPaths>) =>
+  const singles = (paths: ReturnType<typeof buildCareerPaths>): string[] =>
     paths.free
       .map((path) => path.steps.map((step) => step.soc).join('>'))
       .filter((chain) => chain === '6134' || chain === '6136');
@@ -1127,10 +1130,11 @@ describe('buildCareerPaths: the closest move keeps a free place', () => {
 
   it('reserves nothing without their pay, a close move, or one paying the same or more', () => {
     // with no place reserved, the free five are just the five best-ranked routes
-    const unreserved = (paths: ReturnType<typeof buildCareerPaths>) =>
+    const unreserved = (paths: ReturnType<typeof buildCareerPaths>): void => {
       expect(paths.free.map((path) => path.steps.map((step) => step.soc).join('>'))).toEqual(
         paths.tree!.r.slice(0, PATH_FREE_MAX).map((route) => route.s.join('>'))
       );
+    };
     unreserved(buildCareerPaths('6135', carers(null)));
     unreserved(buildCareerPaths('6135', carers(35_000)));
     const far = buildCareerPaths('6135', carers(28_738, { '6134': 0.29, '6136': 0.25 }));
