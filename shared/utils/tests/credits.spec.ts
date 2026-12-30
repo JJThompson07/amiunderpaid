@@ -17,10 +17,11 @@ import {
   sortLedgerEntries,
   stripeCurrencyOf,
   toCreditHistoryEntry,
-  TOOL_CREDIT_COSTS
+  TOOL_CREDIT_COSTS,
+  toolCostAtDepth
 } from '../credits';
 import { describe, expect, it } from 'vitest';
-import type { CreditLedgerEntry } from '../credits';
+import type { CreditLedgerEntry, CreditTool } from '../credits';
 
 const entry = (over: Partial<CreditLedgerEntry> & { id: string }): CreditLedgerEntry => ({
   kind: 'goodwill',
@@ -126,10 +127,11 @@ describe('bundles', () => {
 });
 
 describe('TOOL_CREDIT_COSTS', () => {
-  it('lists every tool at its agreed price per depth', () => {
+  it('lists every tool at its agreed price, flat or per depth', () => {
     expect(TOOL_CREDIT_COSTS.map((tool) => [tool.id, tool.costs, tool.comingSoon])).toEqual([
       ['cv_reread', { base: 1, deeper: 2, deepest: 3 }, false],
-      ['define_your_path', { base: 1, deeper: 2, deepest: 3 }, true],
+      ['define_your_path', 1, false],
+      ['define_your_path_dive', 1, true],
       ['climb_job_title', { base: 1, deeper: 2, deepest: 3 }, true],
       ['climb_job_advert', { base: 3, deeper: 4, deepest: 5 }, true],
       ['climb_interview_prep', { base: 3, deeper: 4, deepest: 5 }, true],
@@ -426,6 +428,25 @@ describe('creditCostFor and regenerationCostFor', () => {
 
   it('refuses a tool it does not know', () => {
     expect(() => creditCostFor('mystery' as 'cv_reread', 'base')).toThrow();
+  });
+
+  it('prices the Define Your Path unlock and dive at one flat credit, whatever the depth', () => {
+    expect(creditCostFor('define_your_path')).toBe(1);
+    expect(creditCostFor('define_your_path', null)).toBe(1);
+    expect(creditCostFor('define_your_path', 'deepest')).toBe(1);
+    expect(creditCostFor('define_your_path_dive')).toBe(1);
+  });
+
+  it('refuses a depth-priced tool without a valid depth', () => {
+    expect(() => creditCostFor('cv_reread')).toThrow();
+    expect(() => creditCostFor('cv_reread', null)).toThrow();
+    expect(() => creditCostFor('cv_reread', 'shallow' as 'base')).toThrow();
+  });
+
+  it('shows a flat price on every depth tab and a depth price at its depth', () => {
+    const tool = (id: string): CreditTool => TOOL_CREDIT_COSTS.find((entry) => entry.id === id)!;
+    expect(toolCostAtDepth(tool('define_your_path'), 'deeper')).toBe(1);
+    expect(toolCostAtDepth(tool('make_your_case'), 'deeper')).toBe(12);
   });
 
   it('charges nothing at the same or a weaker depth and the difference at a stronger one', () => {

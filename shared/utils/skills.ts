@@ -179,6 +179,11 @@ export type SocSkillsDoc = {
   hasHardRequirement?: boolean;
   /** Why `hasHardRequirement` is set, one line per source. */
   requirementSources?: string[];
+  /**
+   * The same reasons as data, worded by the page (openspec paths-unlock), the example licence that
+   * best matches the group's title first; missing on a doc imported before 6d-2a.
+   */
+  requirementDetails?: TreeRequirementReason[];
   importedAt: string;
 };
 
@@ -690,6 +695,31 @@ export type StoredCareerPath = {
   nationalGainPct: number | null;
 };
 
+/** Where a hard requirement comes from (openspec paths-unlock). */
+export const HARD_REQUIREMENT_KINDS = [
+  'state',
+  'federal',
+  'rpr_licence',
+  'rpr_title',
+  'govuk_licence',
+  'professional_body'
+] as const;
+export type HardRequirementKind = (typeof HARD_REQUIREMENT_KINDS)[number];
+
+/**
+ * One reason a job needs a licence or a required qualification, as data: the page words it from
+ * the language files (CODE_STANDARDS §6), never from stored English. Short keys, as on the tree.
+ */
+export type TreeRequirementReason = {
+  k: HardRequirementKind;
+  /** The licence, title or qualification's own name (the example one, for state licences). */
+  n: string;
+  /** How many states license it (`state` only). */
+  c?: number;
+  /** The official source. */
+  u?: string;
+};
+
 /**
  * A job on a stored tree, once per job (openspec paths-whole-tree-data). Short keys, because the
  * tree rides along on every read of the job's doc.
@@ -705,6 +735,8 @@ export type TreeJobMeta = {
   m: boolean;
   /** Needs a licence or a required qualification (`hasHardRequirement`). */
   h: boolean;
+  /** Why, on a flagged job only (openspec paths-unlock). */
+  q?: TreeRequirementReason[];
 };
 
 /** One route on a stored tree: its label comes from `sc`, its weakest move from `o`. */
@@ -752,6 +784,10 @@ export type CareerPathRating = Pick<
   StoredCareerPath,
   'score' | 'label' | 'weakestOverlap' | 'nationalGainPct'
 >;
+
+/** A route's label from its stored score. */
+export const pathLabelOf = (score: number): PathRatingLabel =>
+  score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible';
 
 /**
  * Rates a route from a job paying `startPay` (national; null when none is published). A route that
@@ -806,7 +842,7 @@ export const rateCareerPath = (
     Math.round(clamp(PATH_SKILLS_WEIGHT * fit + PATH_PAY_WEIGHT * payTerm, 0, 1) * 1e4) / 1e4;
   return {
     score,
-    label: score >= PATH_STRONG_SCORE ? 'strong' : score >= PATH_GOOD_SCORE ? 'good' : 'possible',
+    label: pathLabelOf(score),
     weakestOverlap: weakest,
     nationalGainPct: gain === null ? null : Math.round(gain * 1e4) / 1e4
   };
@@ -883,6 +919,36 @@ export const singularTitle = (title: string): string =>
     .replace(/(ch|sh|ss|x)es$/, '$1')
     .replace(/([^s])s$/, '$1');
 
+/** How a title matches a group's name: its field words, all shared words, and the words it adds. */
+export type TitleMatch = {
+  /** Shared words that say what the field is (not joining words or role nouns like "manager"). */
+  field: number;
+  shared: number;
+  /** The title's words the group's name doesn't have. */
+  extra: number;
+  /** A lone role noun ("Director") against a longer name. */
+  lone: boolean;
+};
+
+/**
+ * Matches titles against one group's name, by word stems (so "Cosmetologist" matches
+ * "Cosmetologists"): what picks a group's display title and, at import, its example licence.
+ */
+export const titleMatcher = (groupTitle: string): ((title: string) => TitleMatch) => {
+  const target = [...roleTitleWords(groupTitle)].filter((word) => !TITLE_FILLER.has(word));
+  const targetStems = new Set(target.map(titleStem));
+  return (title) => {
+    const own = [...roleTitleWords(title)].filter((word) => !TITLE_FILLER.has(word));
+    const shared = own.filter((word) => targetStems.has(titleStem(word)));
+    return {
+      field: shared.filter((word) => !ROLE_NOUNS.has(word)).length,
+      shared: shared.length,
+      extra: own.length - shared.length,
+      lone: isLoneRoleNoun(own) && target.length > 1
+    };
+  };
+};
+
 /**
  * The title to show for a job group: of its title groups' titles, the one most like the group's
  * own name, so a niche first title ("Pediatric Physician Assistant") doesn't stand for the whole
@@ -896,22 +962,11 @@ export const pickGroupDisplayTitle = (
   groupTitle: string,
   titleGroups: readonly SocTitleGroup[] | undefined
 ): string => {
-  const target = [...roleTitleWords(groupTitle)].filter((word) => !TITLE_FILLER.has(word));
-  const targetStems = new Set(target.map(titleStem));
+  const matchOf = titleMatcher(groupTitle);
   const candidates = (titleGroups ?? [])
     .flatMap((group) => group.titles)
     .filter((title) => title.trim())
-    .map((title) => {
-      const own = [...roleTitleWords(title)].filter((word) => !TITLE_FILLER.has(word));
-      const shared = own.filter((word) => targetStems.has(titleStem(word)));
-      return {
-        title,
-        lone: isLoneRoleNoun(own) && target.length > 1,
-        field: shared.filter((word) => !ROLE_NOUNS.has(word)).length,
-        shared: shared.length,
-        extra: own.length - shared.length
-      };
-    })
+    .map((title) => ({ title, ...matchOf(title) }))
     .filter((candidate) => !candidate.lone);
   let best: (typeof candidates)[number] | null = null;
   for (const candidate of candidates) {
@@ -939,7 +994,12 @@ export type CareerPathNode = Pick<SocSkillsDoc, 'soc' | 'title'> &
   Partial<
     Pick<
       SocSkillsDoc,
-      'nationalPay' | 'links' | 'isUmbrella' | 'titleGroups' | 'hasHardRequirement'
+      | 'nationalPay'
+      | 'links'
+      | 'isUmbrella'
+      | 'titleGroups'
+      | 'hasHardRequirement'
+      | 'requirementDetails'
     >
   >;
 
@@ -1106,7 +1166,10 @@ export const buildCareerPaths = (
           g: node.title,
           p: node.nationalPay ?? null,
           m: isManagementSoc(soc),
-          h: node.hasHardRequirement === true
+          h: node.hasHardRequirement === true,
+          // only a flagged job carries its reasons, so the tree barely grows
+          ...(node.hasHardRequirement === true &&
+            node.requirementDetails?.length && { q: node.requirementDetails })
         };
       }
     }
@@ -1144,6 +1207,8 @@ export type CareerPathStepView = StoredCareerPathStep & {
   /** Against the step before (their own pay for the first move); null without both figures. */
   payChange: number | null;
   payChangePct: number | null;
+  /** Why the job needs a licence or a required qualification, when it does (openspec paths-unlock). */
+  hardRequirements?: TreeRequirementReason[];
 };
 
 export type CareerPathView = {
@@ -1155,23 +1220,104 @@ export type CareerPathView = {
   gainOverUserPct: number | null;
 };
 
-/** `GET /api/account/paths`: the free five and the locked counts, never a locked route. */
+/** One job's official typical pay where the user works, as the paths endpoints send it. */
+export type PathJobPay = { typicalPay: number | null; national: boolean };
+/** Typical pay by job code, for the jobs a response prices. */
+export type PathPays = Record<string, PathJobPay>;
+
+/**
+ * A stored route as the page shows it: each step's typical pay (`pays`; a job not priced yet has
+ * none), its change against the step before (their own pay first), and each flagged step's reasons.
+ */
+export const careerPathView = (
+  path: Pick<StoredCareerPath, 'steps' | 'label' | 'weakestOverlap'>,
+  pays: Readonly<PathPays>,
+  userPay: number | null,
+  requirementsOf: (soc: string) => TreeRequirementReason[] | undefined = () => undefined
+): CareerPathView => {
+  let previous = userPay;
+  const steps = path.steps.map((step): CareerPathStepView => {
+    const pay = pays[step.soc];
+    const typicalPay = pay?.typicalPay ?? null;
+    const payChange = typicalPay !== null && previous !== null ? typicalPay - previous : null;
+    const payChangePct = payChange !== null && previous ? payChange / previous : null;
+    const reasons = requirementsOf(step.soc);
+    previous = typicalPay;
+    return {
+      soc: step.soc,
+      title: step.title,
+      groupTitle: step.groupTitle,
+      overlap: step.overlap,
+      typicalPay,
+      typicalPayNational: pay?.national ?? false,
+      payChange,
+      payChangePct,
+      ...(reasons?.length && { hardRequirements: reasons })
+    };
+  });
+  const endPay = steps.at(-1)?.typicalPay ?? null;
+  return {
+    steps,
+    label: path.label,
+    weakestOverlap: path.weakestOverlap,
+    endPay,
+    gainOverUserPct: endPay !== null && userPay ? (endPay - userPay) / userPay : null
+  };
+};
+
+/** A tree route as a stored path: titles from the tree's jobs, its label from its score. */
+export const treeRoutePath = (
+  route: StoredTreeRoute,
+  jobs: Readonly<Record<string, TreeJobMeta>>
+): Pick<StoredCareerPath, 'steps' | 'label' | 'weakestOverlap'> => ({
+  steps: route.s.map((soc, index) => ({
+    soc,
+    title: jobs[soc]?.t ?? soc,
+    groupTitle: jobs[soc]?.g ?? soc,
+    overlap: route.o[index] ?? 0
+  })),
+  label: pathLabelOf(route.sc),
+  weakestOverlap: Math.min(...route.o)
+});
+
+/** A route's key: its job codes in order, which identify it within one tree. */
+export const routeKey = (socs: readonly string[]): string => socs.join('>');
+
+/** The whole tree as an unlocked page gets it, with the start job's national pay for the filters. */
+export type UnlockedCareerPathTree = StoredCareerPathTree & { startPay: number | null };
+
+type ReadyPaths = {
+  status: 'ready';
+  country: ConsumerCountry;
+  currency: ConsumerCurrency;
+  workAreaName: string | null;
+  jobTitle: string;
+  jobGroupTitle: string;
+  userPay: number | null;
+  /** The free five, always. */
+  paths: CareerPathView[];
+  moreRoutes: number;
+  moreEndJobs: number;
+};
+
+/**
+ * `GET /api/account/paths`: the free five and the locked counts, never a locked route, until the
+ * job group is unlocked (openspec paths-unlock); then the whole tree, typical pay for the jobs it
+ * draws first, and their chosen path.
+ */
 export type CareerPathsResponse =
   | { status: 'missing_job_group' }
   | { status: 'coming_soon' }
   | { status: 'no_links'; country: ConsumerCountry; jobGroupTitle: string }
-  | {
-      status: 'ready';
-      country: ConsumerCountry;
-      currency: ConsumerCurrency;
-      workAreaName: string | null;
-      jobTitle: string;
-      jobGroupTitle: string;
-      userPay: number | null;
-      paths: CareerPathView[];
-      moreRoutes: number;
-      moreEndJobs: number;
-    };
+  | (ReadyPaths & { unlocked: false })
+  | (ReadyPaths & {
+      unlocked: true;
+      /** Free because a tree they paid for holds the job (6d decisions). */
+      freeFromTree: boolean;
+      tree: UnlockedCareerPathTree;
+      pays: PathPays;
+      chosenPath: CareerPathView | null;
+    });
 
 /** The best-paid step among the free paths, when it pays more than `basePay` (their own pay). */
 export const maxFreePathPay = (
@@ -1203,4 +1349,208 @@ export const payShadeLevel = (
   }
   const ratio = Math.min(1, (pay - floor) / (maxPay - floor));
   return ratio <= 0.25 ? 1 : ratio <= 0.5 ? 2 : ratio <= 0.75 ? 3 : 4;
+};
+
+// --- the five path filters (openspec paths-unlock, 6d decisions) --------------------------------
+
+/** Biggest pay cut allowed at any step on the way, as a fraction of the start job's pay. */
+export const PAY_CUT_LIMITS = ['any', 0.1, 0.2, 0.3, 0.4] as const;
+export type PayCutLimit = (typeof PAY_CUT_LIMITS)[number];
+
+export type PathTreeFilters = {
+  maxPayCut: PayCutLimit;
+  samePayOrMore: boolean;
+  noManagement: boolean;
+  fewerBigChanges: boolean;
+  noHardRequirements: boolean;
+};
+
+export type PathFilterKey = keyof PathTreeFilters;
+export const PATH_FILTER_KEYS: readonly PathFilterKey[] = [
+  'maxPayCut',
+  'samePayOrMore',
+  'noManagement',
+  'fewerBigChanges',
+  'noHardRequirements'
+];
+
+export const DEFAULT_PATH_FILTERS: Readonly<PathTreeFilters> = Object.freeze({
+  maxPayCut: 'any',
+  samePayOrMore: false,
+  noManagement: false,
+  fewerBigChanges: false,
+  noHardRequirements: false
+});
+
+/** Filters read back from the browser: anything unknown or malformed falls back to off. */
+export const parsePathFilters = (raw: unknown): PathTreeFilters => {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const flag = (key: Exclude<PathFilterKey, 'maxPayCut'>): boolean => value[key] === true;
+  return {
+    maxPayCut: (PAY_CUT_LIMITS as readonly unknown[]).includes(value.maxPayCut)
+      ? (value.maxPayCut as PayCutLimit)
+      : 'any',
+    samePayOrMore: flag('samePayOrMore'),
+    noManagement: flag('noManagement'),
+    fewerBigChanges: flag('fewerBigChanges'),
+    noHardRequirements: flag('noHardRequirements')
+  };
+};
+
+/** How many filters are on. */
+export const activePathFilterCount = (filters: PathTreeFilters): number =>
+  PATH_FILTER_KEYS.filter((key) => filters[key] !== DEFAULT_PATH_FILTERS[key]).length;
+
+/** What the filters read off one route: the import's dry run counts with the same facts. */
+export type TreeRouteFacts = {
+  /** The biggest drop below the start job's pay at any step, as a fraction (0 without figures). */
+  maxDip: number;
+  /** End pay against the start job's, as a fraction; null without both. */
+  gain: number | null;
+  managing: boolean;
+  /** Moves less close than `CLOSE_OVERLAP`. */
+  bigChanges: number;
+  hard: boolean;
+};
+
+/**
+ * A route's filter facts, from the tree's stored national pay (`p`), management (`m`) and hard
+ * requirement (`h`) flags and its overlaps, against the start job's national pay: no read, so the
+ * filters are instant.
+ */
+export const evaluateTreeRoute = (
+  route: Pick<StoredTreeRoute, 's' | 'o'>,
+  jobs: Readonly<Record<string, TreeJobMeta>>,
+  startPay: number | null
+): TreeRouteFacts => {
+  const steps = route.s.map((soc) => jobs[soc]);
+  const endPay = steps.at(-1)?.p ?? null;
+  let maxDip = 0;
+  for (const job of steps) {
+    if (startPay && job?.p) {
+      maxDip = Math.max(maxDip, (startPay - job.p) / startPay);
+    }
+  }
+  return {
+    maxDip,
+    gain: startPay && endPay ? endPay / startPay - 1 : null,
+    managing: steps.some((job) => job?.m === true),
+    bigChanges: route.o.filter((overlap) => overlap < CLOSE_OVERLAP).length,
+    hard: steps.some((job) => job?.h === true)
+  };
+};
+
+/** Whether a route's facts pass one filter at a value. */
+const passesFilter = (
+  facts: TreeRouteFacts,
+  key: PathFilterKey,
+  filters: PathTreeFilters
+): boolean => {
+  switch (key) {
+    case 'maxPayCut':
+      return filters.maxPayCut === 'any' || facts.maxDip <= filters.maxPayCut;
+    case 'samePayOrMore':
+      return !filters.samePayOrMore || (facts.gain !== null && facts.gain >= 0);
+    case 'noManagement':
+      return !filters.noManagement || !facts.managing;
+    case 'fewerBigChanges':
+      return !filters.fewerBigChanges || facts.bigChanges <= 1;
+    case 'noHardRequirements':
+      return !filters.noHardRequirements || !facts.hard;
+  }
+};
+
+export const factsPassFilters = (facts: TreeRouteFacts, filters: PathTreeFilters): boolean =>
+  PATH_FILTER_KEYS.every((key) => passesFilter(facts, key, filters));
+
+export const routePassesFilters = (
+  route: Pick<StoredTreeRoute, 's' | 'o'>,
+  filters: PathTreeFilters,
+  jobs: Readonly<Record<string, TreeJobMeta>>,
+  startPay: number | null
+): boolean => factsPassFilters(evaluateTreeRoute(route, jobs, startPay), filters);
+
+/** The routes that pass, in the tree's ranked order, and how many different jobs they end at. */
+export const filterCareerPathTree = (
+  tree: Pick<UnlockedCareerPathTree, 'j' | 'r' | 'startPay'>,
+  filters: PathTreeFilters
+): { routes: StoredTreeRoute[]; endJobs: number } => {
+  const routes = tree.r.filter((route) =>
+    routePassesFilters(route, filters, tree.j, tree.startPay)
+  );
+  return { routes, endJobs: new Set(routes.map((route) => route.s.at(-1)!)).size };
+};
+
+export type PathFilterPreviews = {
+  maxPayCut: Record<string, number>;
+  samePayOrMore: number;
+  noManagement: number;
+  fewerBigChanges: number;
+  noHardRequirements: number;
+};
+
+/**
+ * "Would leave N": how many routes each choice leaves with the other filters as they are. A
+ * switch's count is for turning it on; each pay-cut limit's for picking it.
+ */
+export const filterPreviewCounts = (
+  tree: Pick<UnlockedCareerPathTree, 'j' | 'r' | 'startPay'>,
+  filters: PathTreeFilters
+): PathFilterPreviews => {
+  const facts = tree.r.map((route) => evaluateTreeRoute(route, tree.j, tree.startPay));
+  const count = (next: PathTreeFilters): number =>
+    facts.filter((route) => factsPassFilters(route, next)).length;
+  return {
+    maxPayCut: Object.fromEntries(
+      PAY_CUT_LIMITS.map((limit) => [String(limit), count({ ...filters, maxPayCut: limit })])
+    ),
+    samePayOrMore: count({ ...filters, samePayOrMore: true }),
+    noManagement: count({ ...filters, noManagement: true }),
+    fewerBigChanges: count({ ...filters, fewerBigChanges: true }),
+    noHardRequirements: count({ ...filters, noHardRequirements: true })
+  };
+};
+
+/** A filter hiding a path, and the steps that trip it (none for "Fewer big changes" as a whole). */
+export type PathHiddenReason = { filter: PathFilterKey; socs: string[] };
+
+/**
+ * Why the filters hide a (chosen) path: each filter it fails and the steps behind it, so the pinned
+ * card can say "Technology director manages people" with a "Turn off" button (board 8, case 2).
+ */
+export const chosenPathHiddenReasons = (
+  route: Pick<StoredTreeRoute, 's' | 'o'>,
+  filters: PathTreeFilters,
+  jobs: Readonly<Record<string, TreeJobMeta>>,
+  startPay: number | null
+): PathHiddenReason[] => {
+  const facts = evaluateTreeRoute(route, jobs, startPay);
+  const reasons: PathHiddenReason[] = [];
+  for (const key of PATH_FILTER_KEYS) {
+    if (passesFilter(facts, key, filters)) {
+      continue;
+    }
+    const socs = route.s.filter((soc, index) => {
+      const job = jobs[soc];
+      switch (key) {
+        case 'maxPayCut':
+          return (
+            filters.maxPayCut !== 'any' &&
+            !!startPay &&
+            !!job?.p &&
+            (startPay - job.p) / startPay > filters.maxPayCut
+          );
+        case 'samePayOrMore':
+          return index === route.s.length - 1;
+        case 'noManagement':
+          return job?.m === true;
+        case 'fewerBigChanges':
+          return (route.o[index] ?? 1) < CLOSE_OVERLAP;
+        case 'noHardRequirements':
+          return job?.h === true;
+      }
+    });
+    reasons.push({ filter: key, socs });
+  }
+  return reasons;
 };

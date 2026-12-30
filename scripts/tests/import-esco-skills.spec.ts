@@ -1173,7 +1173,21 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
     ['11-3021', { nationalPay: 170000, payYear: 2025 }]
   ]);
   const requirements = new Map([['11-3021', ['Federal: a made-up licence']]]);
-  const view = buildUsImportPayload(groups, SKILLS, profiles, NOW, pay, undefined, requirements);
+  const reasons = new Map([
+    ['11-3021', [{ k: 'federal' as const, n: 'A made-up licence', u: 'https://example.test' }]],
+    // reasons without the flag are never stored
+    ['15-1211', [{ k: 'state' as const, n: 'Analyst', c: 30 }]]
+  ]);
+  const view = buildUsImportPayload(
+    groups,
+    SKILLS,
+    profiles,
+    NOW,
+    pay,
+    undefined,
+    requirements,
+    reasons
+  );
   const docs = view.socSkills.map((entry) => entry.data);
   const doc = (soc: string): SocSkillsDoc => docs.find((entry) => entry.soc === soc)!;
 
@@ -1188,6 +1202,14 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
     expect(tree.j['15-1211']).toMatchObject({ m: false, h: false });
   });
 
+  it('stores the reasons as data on flagged jobs and their trees (paths-unlock)', () => {
+    expect(doc('11-3021').requirementDetails).toEqual(reasons.get('11-3021'));
+    expect(doc('15-1211')).not.toHaveProperty('requirementDetails');
+    const tree = doc('15-1252').paths!.tree!;
+    expect(tree.j['11-3021']!.q).toEqual(reasons.get('11-3021'));
+    expect(tree.j['15-1211']).not.toHaveProperty('q');
+  });
+
   it('leaves the flag off when no requirements are given', () => {
     const bare = buildUsImportPayload(groups, SKILLS, profiles, NOW, pay);
     expect(bare.socSkills.every((entry) => !('hasHardRequirement' in entry.data))).toBe(true);
@@ -1197,7 +1219,8 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
     const lines = treeSummaryLines(docs);
     expect(lines[0]).toMatch(/^ {2}whole trees: \d+ jobs; tree median [\d.]+ KB/);
     expect(lines[1]).toBe('  hard requirements: 1 jobs flagged');
-    expect(lines.slice(2)).toHaveLength(TREE_FILTERS.length);
+    expect(lines[2]).toMatch(/^ {2}reasons on the trees: median [\d.]+ KB added/);
+    expect(lines.slice(3)).toHaveLength(TREE_FILTERS.length);
     const left = (name: string): string => lines.find((line) => line.includes(name))!;
     // the developers' only routes go through the flagged manager job or the analyst job
     expect(left('No hard requirements')).toMatch(/median +\d+ routes left/);
@@ -1253,7 +1276,9 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
         { id: '02', title: 'Pilot', socs: ['11-3021'], listed: true },
         { id: '05', title: 'Broker', socs: [], listed: false }
       ],
-      unmappedCodes: ['99999900']
+      unmappedCodes: ['99999900'],
+      details: new Map(),
+      changedExamples: [{ soc: '11-3021', before: 'Pilot', after: 'Manager Pilot' }]
     });
     expect(lines).toEqual([
       'US hard requirements: 1 groups (0 umbrella)',
@@ -1262,7 +1287,9 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
       '    counts  02 Pilot → 11-3021',
       '    ignored 05 Broker → no group',
       '  licensed in 20 or more states but not flagged: 15-1252 Software Developers (22)',
-      '  licence codes with no job group: 1'
+      '  licence codes with no job group: 1',
+      '  example licences changed by the title match: 1',
+      '    11-3021 Computer and Information Systems Managers: Pilot → Manager Pilot'
     ]);
   });
 
@@ -1282,7 +1309,9 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
       ]),
       unmatched: [{ ...entry, slug: 'new-one', name: 'New One' }],
       partial: [{ entry, match: { socs: ['5315'], coverage: 'part', note: 'gas work only' } }],
-      docs: []
+      docs: [],
+      details: new Map(),
+      changedExamples: []
     });
     expect(lines).toEqual([
       'UK hard requirements: 2 groups (1 legal, 1 professional body only); register: 0 entries',
@@ -1292,7 +1321,8 @@ describe('whole trees and hard requirements (openspec paths-whole-tree-data)', (
       '    2454 : Professional body: chartered surveyor (RICS)',
       "  covering only some of a group's jobs (not flagged): 1",
       '    Registered Gas Engineer [licensing] → 5315  (gas work only)',
-      '  register entries covering England with no match: New One (new-one)'
+      '  register entries covering England with no match: New One (new-one)',
+      '  example licences changed by the title match: 0'
     ]);
   });
 });

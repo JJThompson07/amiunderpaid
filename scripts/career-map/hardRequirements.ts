@@ -16,12 +16,68 @@
  * A group counts only when the requirement covers (nearly) the whole group's job. A requirement
  * that covers only some of a group's jobs (`part`) is listed in the dry run for Josh, not flagged.
  */
-import { isUsUmbrellaSoc, ukRegulatedProfessionDocId } from '../../shared/utils/skills';
-import type { RegulationType, UkRegulatedProfessionDoc } from '../../shared/utils/skills';
+import {
+  isUsUmbrellaSoc,
+  titleMatcher,
+  ukRegulatedProfessionDocId
+} from '../../shared/utils/skills';
+import type {
+  RegulationType,
+  TreeRequirementReason,
+  UkRegulatedProfessionDoc
+} from '../../shared/utils/skills';
 import { DONOR_SHARE, widerPrefixes } from './onet';
 
 // ---------------------------------------------------------------------------------------------
+// The example licence
+
+/** One changed example licence, for the dry run (openspec paths-unlock). */
+export type ChangedExample = { soc: string; before: string; after: string };
+
+const isAllCaps = (title: string): boolean => /[A-Z]/.test(title) && title === title.toUpperCase();
+
+/**
+ * The licence to name as a group's example (openspec paths-unlock): one whose name matches the
+ * group's title first (Physician Assistants: "Physician Assistant", not the commoner "Physician"),
+ * then the commonest. Among matching names, one held in more than one state wins over a one-off,
+ * and a mixed-case name over an ALL-CAPS one. With no name matching, the commonest, as before.
+ */
+export const pickExampleLicence = (
+  groupTitle: string,
+  counts: ReadonlyMap<string, number>
+): string => {
+  const matchOf = titleMatcher(groupTitle);
+  const all = [...counts].map(([title, count]) => ({ title, count, ...matchOf(title) }));
+  const commonest = [...all].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+  let matching = all.filter((entry) => entry.field > 0);
+  if (matching.some((entry) => entry.count >= 2)) {
+    matching = matching.filter((entry) => entry.count >= 2);
+  }
+  const best = matching.sort(
+    (a, b) =>
+      b.field - a.field ||
+      b.shared - a.shared ||
+      Number(isAllCaps(a.title)) - Number(isAllCaps(b.title)) ||
+      b.count - a.count ||
+      a.extra - b.extra ||
+      a.title.localeCompare(b.title)
+  )[0];
+  return (best ?? commonest[0])?.title ?? '';
+};
+
+const countsOf = (values: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return counts;
+};
+
+// ---------------------------------------------------------------------------------------------
 // US
+
+/** Where the US licence data comes from (scripts/career-map/sources.ts), linked from each reason. */
+export const US_LICENCE_SOURCE_URL = 'https://data.widcenter.org/wfinfodb/License/';
 
 /** More than half of the 50 states and DC. */
 export const US_MIN_STATES = 26;
@@ -82,7 +138,9 @@ export const US_STATE_LICENCE_EXCLUSIONS: Readonly<Record<string, string>> = {
   '13-1032': MISCODED,
   '13-1041': MISCODED,
   '13-2011': 'only certified public accountants need one',
+  '13-2052': 'only advisors who manage investments need one (Josh, 30 Dec 2026)',
   '13-2053': MISCODED,
+  '13-2072': 'only mortgage loan officers need one (Josh, 30 Dec 2026)',
   '17-2011': ENGINEERS,
   '17-2021': ENGINEERS,
   '17-2031': ENGINEERS,
@@ -115,6 +173,7 @@ export const US_STATE_LICENCE_EXCLUSIONS: Readonly<Record<string, string>> = {
   '29-9021': MISCODED,
   '29-9093': MISCODED,
   '29-9099': PART,
+  '31-1131': 'only nursing assistants in nursing homes need certification (Josh, 30 Dec 2026)',
   '31-9091': MISCODED,
   '31-9092': MISCODED,
   '39-9099': PART,
@@ -156,6 +215,10 @@ export const onetCodeOf = (occcode: string): string | null => {
 export type UsRequirementReport = {
   /** SOC → why it counts, for every flagged group (umbrella groups included). */
   sources: Map<string, string[]>;
+  /** The same reasons as data for the page (detailed groups only: umbrellas are never a step). */
+  details: Map<string, TreeRequirementReason[]>;
+  /** Groups whose example licence the title match changed. */
+  changedExamples: ChangedExample[];
   /** Licences in each state and DC per detailed SOC, before the threshold. */
   statesBySoc: Map<string, number>;
   /** Every federal licence in the export, and whether it counts. */
@@ -174,9 +237,10 @@ export type UsRequirementReport = {
 export const usHardRequirements = (
   tables: UsLicenceTables,
   onetToSoc: ReadonlyMap<string, string>,
-  groups: readonly { soc: string }[]
+  groups: readonly { soc: string; title?: string }[]
 ): UsRequirementReport => {
   const allSocs = new Set(groups.map((group) => group.soc));
+  const titleOf = new Map(groups.map((group) => [group.soc, group.title ?? '']));
   const key = (stfips: string, id: string): string => `${stfips.trim()}|${id.trim()}`;
   const industryOnly = new Set(tables.licXInd.map((row) => key(row.stfips, row.licenseid)));
   const licences = new Map(tables.license.map((row) => [key(row.stfips, row.licenseid), row]));
@@ -222,23 +286,34 @@ export const usHardRequirements = (
     }
   }
   const sources = new Map<string, string[]>();
-  for (const soc of allSocs) {
+  const details = new Map<string, TreeRequirementReason[]>();
+  const changedExamples: ChangedExample[] = [];
+  for (const soc of [...allSocs].sort()) {
     if (isUsUmbrellaSoc(soc, allSocs)) {
       continue;
     }
     const why: string[] = [];
+    const reasons: TreeRequirementReason[] = [];
     const inStates = states.get(soc);
     if (inStates && inStates.size >= US_MIN_STATES && !US_STATE_LICENCE_EXCLUSIONS[soc]) {
-      const example = mostCommon([...inStates.values()]);
+      const counts = countsOf([...inStates.values()]);
+      const before = mostCommon(counts);
+      const example = pickExampleLicence(titleOf.get(soc) ?? '', counts);
+      if (example !== before) {
+        changedExamples.push({ soc, before, after: example });
+      }
       why.push(
         `Licensed in ${String(inStates.size)} of 51 (the 50 states and DC), e.g. ${example}`
       );
+      reasons.push({ k: 'state', n: example, c: inStates.size, u: US_LICENCE_SOURCE_URL });
     }
     for (const id of [...(federalBySoc.get(soc) ?? [])].sort()) {
       why.push(`Federal: ${US_FEDERAL_LICENCES[id]!}`);
+      reasons.push({ k: 'federal', n: US_FEDERAL_LICENCES[id]!, u: US_LICENCE_SOURCE_URL });
     }
     if (why.length > 0) {
       sources.set(soc, why);
+      details.set(soc, reasons);
     }
   }
   const detailed = [...allSocs].filter((soc) => !isUsUmbrellaSoc(soc, allSocs)).sort();
@@ -262,6 +337,8 @@ export const usHardRequirements = (
   }
   return {
     sources,
+    details,
+    changedExamples,
     statesBySoc: new Map([...states].map(([soc, bySoc]) => [soc, bySoc.size])),
     federal: tables.license
       .filter((row) => row.stfips.trim() === FEDERAL_FIPS)
@@ -275,13 +352,8 @@ export const usHardRequirements = (
   };
 };
 
-const mostCommon = (values: readonly string[]): string => {
-  const counts = new Map<string, number>();
-  for (const value of values) {
-    counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
-};
+const mostCommon = (counts: ReadonlyMap<string, number>): string =>
+  [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
 
 // ---------------------------------------------------------------------------------------------
 // UK
@@ -557,27 +629,42 @@ export const RPR_ENTRY_SOCS: Readonly<Record<string, RprMatch>> = {
 };
 
 /** Required licences the register leaves out (driving licences are the DVLA's and councils'). */
-export const UK_EXTRA_REQUIREMENTS: Readonly<Record<string, string>> = {
-  '8211':
-    'HGV driving licence (category C or C+E) and Driver CPC: https://www.gov.uk/become-lorry-bus-driver',
-  '8212':
-    'Bus and coach driving licence (category D or D1) and Driver CPC: https://www.gov.uk/become-lorry-bus-driver',
-  '8213': 'Taxi or private hire driver licence: https://www.gov.uk/taxi-driver-licence'
+export const UK_EXTRA_REQUIREMENTS: Readonly<Record<string, { name: string; url: string }>> = {
+  '8211': {
+    name: 'HGV driving licence (category C or C+E) and Driver CPC',
+    url: 'https://www.gov.uk/become-lorry-bus-driver'
+  },
+  '8212': {
+    name: 'Bus and coach driving licence (category D or D1) and Driver CPC',
+    url: 'https://www.gov.uk/become-lorry-bus-driver'
+  },
+  '8213': {
+    name: 'Taxi or private hire driver licence',
+    url: 'https://www.gov.uk/taxi-driver-licence'
+  }
 };
+
+/** A register entry's own page, linked from its reason. */
+export const rprEntryUrl = (slug: string): string =>
+  `https://www.regulated-professions.service.gov.uk/professions/${slug}`;
 
 /**
  * Groups defined by a professional body's qualification, though the law doesn't require it (the
  * register's "accreditation" entries are voluntary otherwise). Listed apart in the dry run.
  */
 export const UK_PROFESSIONAL_BODY_GROUPS: Readonly<Record<string, string>> = {
-  '2421': 'Professional body: chartered or certified accountancy (ACA, ACCA, CIMA, CIPFA)',
-  '2435': 'Professional body: chartered company secretary (CGI)',
-  '2454': 'Professional body: chartered surveyor (RICS)'
+  '2421': 'chartered or certified accountancy (ACA, ACCA, CIMA, CIPFA)',
+  '2435': 'chartered company secretary (CGI)',
+  '2454': 'chartered surveyor (RICS)'
 };
 
 export type UkRequirementReport = {
-  /** SOC → why it counts. */
+  /** SOC → why it counts, the register entry best matching the group's title first. */
   sources: Map<string, string[]>;
+  /** The same reasons as data for the page, in the same order. */
+  details: Map<string, TreeRequirementReason[]>;
+  /** Groups whose first register entry the title match changed. */
+  changedExamples: ChangedExample[];
   /** Entries covering England with no row in `RPR_ENTRY_SOCS` (none expected). */
   unmatched: RprEntry[];
   /** Requirements that cover only some of a group's jobs, so don't flag it. */
@@ -595,18 +682,19 @@ export type UkRequirementReport = {
 export const ukHardRequirements = (
   entries: readonly RprEntry[],
   knownSocs: ReadonlySet<string>,
-  importedAt: string
+  importedAt: string,
+  titles: ReadonlyMap<string, string> = new Map()
 ): UkRequirementReport => {
-  const sources = new Map<string, string[]>();
-  const add = (soc: string, why: string): void => {
+  const found = new Map<string, { why: string; reason: TreeRequirementReason }[]>();
+  const add = (soc: string, why: string, reason: TreeRequirementReason): void => {
     if (!knownSocs.has(soc)) {
       throw new Error(`Hard requirement for unknown UK SOC ${soc}`);
     }
-    const list = sources.get(soc) ?? [];
-    if (!list.includes(why)) {
-      list.push(why);
+    const list = found.get(soc) ?? [];
+    if (!list.some((entry) => entry.why === why)) {
+      list.push({ why, reason });
     }
-    sources.set(soc, list);
+    found.set(soc, list);
   };
   const unmatched: RprEntry[] = [];
   const partial: UkRequirementReport['partial'] = [];
@@ -621,9 +709,17 @@ export const ukHardRequirements = (
         partial.push({ entry, match });
       }
     }
-    const kind = entry.regulationType === 'licensing' ? 'Licence' : 'Protected title';
+    const licence = entry.regulationType === 'licensing';
     for (const soc of flags) {
-      add(soc, `${kind}: ${entry.name} (Regulated Professions Register)`);
+      add(
+        soc,
+        `${licence ? 'Licence' : 'Protected title'}: ${entry.name} (Regulated Professions Register)`,
+        {
+          k: licence ? 'rpr_licence' : 'rpr_title',
+          n: entry.name,
+          u: rprEntryUrl(entry.slug)
+        }
+      );
     }
     docs.push({
       id: ukRegulatedProfessionDocId(entry.slug, RPR_DATA_YEAR),
@@ -641,15 +737,40 @@ export const ukHardRequirements = (
       }
     });
   }
-  for (const [soc, why] of Object.entries(UK_EXTRA_REQUIREMENTS)) {
-    add(soc, why);
+  for (const [soc, { name, url }] of Object.entries(UK_EXTRA_REQUIREMENTS)) {
+    add(soc, `${name}: ${url}`, { k: 'govuk_licence', n: name, u: url });
   }
-  for (const [soc, why] of Object.entries(UK_PROFESSIONAL_BODY_GROUPS)) {
-    add(soc, why);
+  for (const [soc, name] of Object.entries(UK_PROFESSIONAL_BODY_GROUPS)) {
+    add(soc, `Professional body: ${name}`, { k: 'professional_body', n: name });
   }
   const ids = new Set(docs.map((doc) => doc.id));
   if (ids.size !== docs.length) {
     throw new Error('The register lists the same profession twice');
   }
-  return { sources, unmatched, partial, docs };
+  // the entry best matching the group's title first (Security guards: Security Guard, not Cash and
+  // Valuables in Transit Operative), then in the register's order
+  const sources = new Map<string, string[]>();
+  const details = new Map<string, TreeRequirementReason[]>();
+  const changedExamples: ChangedExample[] = [];
+  for (const [soc, list] of found) {
+    const matchOf = titleMatcher(titles.get(soc) ?? '');
+    const ranked = list
+      .map((entry, index) => ({ ...entry, index, match: matchOf(entry.reason.n) }))
+      .sort(
+        (a, b) =>
+          b.match.field - a.match.field || b.match.shared - a.match.shared || a.index - b.index
+      );
+    if (ranked[0]!.index !== 0) {
+      changedExamples.push({ soc, before: list[0]!.reason.n, after: ranked[0]!.reason.n });
+    }
+    sources.set(
+      soc,
+      ranked.map((entry) => entry.why)
+    );
+    details.set(
+      soc,
+      ranked.map((entry) => entry.reason)
+    );
+  }
+  return { sources, details, changedExamples, unmatched, partial, docs };
 };

@@ -277,7 +277,8 @@ export const newCreditSpendId = (db: Firestore, uid: string): string =>
 
 export type CreditSpend = {
   toolId: CreditToolId;
-  depth: AiDepth;
+  /** `null` for a flat-priced tool (the Define Your Path unlock). */
+  depth: AiDepth | null;
   cost: number;
   /** What it was spent on (a saved CV's id) and its name then. */
   targetId: string;

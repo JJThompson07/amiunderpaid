@@ -34,6 +34,7 @@ const {
   BASELINE_CACHE_MAX_ENTRIES,
   BASELINE_CACHE_TTL_MS,
   baselineCacheSize,
+  baselineResultCount,
   clearBaselineCache,
   getAllRolesByArea,
   getMacroBaselines,
@@ -476,7 +477,7 @@ describe('engine baselines', () => {
         rows = [national()];
         await getMicroBaselines('UK', '2134', 'Manchester');
         await getMicroBaselines('UK', '2134', 'Liverpool');
-        expect(baselineCacheSize()).toBe(1);
+        expect(baselineResultCount()).toBe(1);
       });
 
       describe('getRegionalOccupationPay (by region GSS)', () => {
@@ -494,7 +495,7 @@ describe('engine baselines', () => {
           rows = [national()];
           await getRegionalOccupationPay(' 2134 ', 'E12000007');
           await getMicroBaselines('UK', '2134', 'London');
-          expect(baselineCacheSize()).toBe(1);
+          expect(baselineResultCount()).toBe(1);
         });
 
         it.each([['N92000002'], ['E06000001'], [null]])(
@@ -526,7 +527,7 @@ describe('engine baselines', () => {
             microRegional: { p50: 70000 },
             dataYear: 2026
           });
-          expect(baselineCacheSize()).toBe(2);
+          expect(baselineResultCount()).toBe(2);
         });
 
         it('has no figures for a year with no records', async () => {
@@ -534,6 +535,46 @@ describe('engine baselines', () => {
           await expect(getRegionalOccupationPay('2134', 'E12000007', 2024)).resolves.toMatchObject({
             microNational: null,
             dataYear: null
+          });
+        });
+
+        it('reads a parent group once for all its jobs priced together (paths-unlock)', async () => {
+          rows = [
+            national(),
+            national({ id_code: '2135' }),
+            national({ id_code: '213', salary: 50000 }),
+            t15({ id_code: '213', salary: 55000 })
+          ];
+          await Promise.all([
+            getRegionalOccupationPay('2134', 'E12000007'),
+            getRegionalOccupationPay('2135', 'E12000007'),
+            getRegionalOccupationPay('2134', 'E12000002')
+          ]);
+          const reads = (id: string): number =>
+            getCalls.mock.calls.filter(([, filters]) =>
+              (filters as [string, unknown][]).some(
+                ([field, value]) => field === 'id_code' && value === id
+              )
+            ).length;
+          // the parent's national records once, and its London records once for both jobs
+          expect(reads('213')).toBe(3);
+          // each job's national records once, whatever the region
+          expect(reads('2134')).toBe(3);
+          // 2134: national, London, North West; 2135: national, London; 213: national, London, North West
+          expect(getCalls).toHaveBeenCalledTimes(8);
+          getCalls.mockClear();
+          await getRegionalOccupationPay('2136', 'E12000007');
+          // a new sibling reads only its own records
+          expect(reads('213')).toBe(0);
+        });
+
+        it('keeps no failed shared read, so the next request tries again', async () => {
+          failWith = new Error('unavailable');
+          await expect(getRegionalOccupationPay('2134', 'E12000007')).rejects.toThrow();
+          failWith = null;
+          rows = [national()];
+          await expect(getRegionalOccupationPay('2134', 'E12000007')).resolves.toMatchObject({
+            microNational: { p50: expect.any(Number) }
           });
         });
 
@@ -693,7 +734,7 @@ describe('engine baselines', () => {
       await getMicroBaselines('UK', '2134', 'london');
       await getMicroBaselines('UK', '2134', 'leeds');
       await getMicroBaselines('UK', '2135', 'london');
-      expect(baselineCacheSize()).toBe(3);
+      expect(baselineResultCount()).toBe(3);
     });
 
     it('reloads after the TTL', async () => {
@@ -717,7 +758,7 @@ describe('engine baselines', () => {
       await getMicroBaselines('UK', '2');
       vi.advanceTimersByTime(BASELINE_CACHE_TTL_MS);
       await getMicroBaselines('UK', '3');
-      expect(baselineCacheSize()).toBe(1);
+      expect(baselineResultCount()).toBe(1);
     });
 
     it('never holds more than the maximum entry count, evicting the oldest first', async () => {

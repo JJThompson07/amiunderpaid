@@ -1,13 +1,20 @@
 // cspell:ignore Orthopedic Payband Pediatric
 import { describe, expect, it } from 'vitest';
 import {
+  activePathFilterCount,
   buildCareerPaths,
+  careerPathView,
+  chosenPathHiddenReasons,
   cleanRoleTitle,
   CLOSE_OVERLAP,
   DEFAULT_MEDIAN_CORE_SKILLS,
+  DEFAULT_PATH_FILTERS,
   escoSkillDocId,
   essentialCountOf,
+  evaluateTreeRoute,
   extractEscoSkillId,
+  filterCareerPathTree,
+  filterPreviewCounts,
   isManagementSoc,
   isUsUmbrellaSoc,
   JOB_LINKS_MAX,
@@ -17,14 +24,18 @@ import {
   neighbourSkillsFor,
   OTHER_ROLES_MAX,
   overlap,
+  parsePathFilters,
   PATH_FREE_MAX,
   PATH_MAX_PER_END_JOB,
   PATH_MAX_PER_FIRST_STEP,
+  pathLabelOf,
   payShadeLevel,
   pickGroupDisplayTitle,
   rankOtherRoles,
   rateCareerPath,
   roleTitleWords,
+  routeKey,
+  routePassesFilters,
   singularTitle,
   skillImportanceOf,
   skillWeightMap,
@@ -37,11 +48,19 @@ import {
   transferFactor,
   transferFactorBetween,
   treeOverlap,
+  treeRoutePath,
   UK_REGULATED_PROFESSIONS_COLLECTION,
   ukRegulatedProfessionDocId,
   usLinkExcluded
 } from '../skills';
-import type { CareerPathNode, OtherRolesGroupInput, SocJobLink, SocSkillEntry } from '../skills';
+import type {
+  CareerPathNode,
+  OtherRolesGroupInput,
+  SocJobLink,
+  SocSkillEntry,
+  TreeJobMeta,
+  UnlockedCareerPathTree
+} from '../skills';
 
 const entry = (skillId: string, weight: number): SocSkillEntry => ({
   skillId,
@@ -1160,5 +1179,214 @@ describe('ukRegulatedProfessionDocId', () => {
     expect(() => ukRegulatedProfessionDocId('a/b', 2026)).toThrow();
     expect(() => ukRegulatedProfessionDocId('gas', 26)).toThrow();
     expect(() => ukRegulatedProfessionDocId('gas', 2026.5)).toThrow();
+  });
+});
+
+describe('buildCareerPaths: hard-requirement reasons on the tree (paths-unlock)', () => {
+  const reason = { k: 'rpr_licence' as const, n: 'Door Supervisor', u: 'https://example.test/r' };
+  const nodes = nodeMap([
+    { soc: '9231', title: 'Security guards', nationalPay: 25_000, links: [link('9232', 0.5)] },
+    {
+      soc: '9232',
+      title: 'Door supervisors',
+      nationalPay: 26_000,
+      hasHardRequirement: true,
+      requirementDetails: [reason],
+      links: [link('9233', 0.4)]
+    },
+    // reasons without the flag never ride along
+    { soc: '9233', title: 'Wardens', nationalPay: 27_000, requirementDetails: [reason], links: [] }
+  ]);
+
+  it('carries reasons only on flagged jobs', () => {
+    const tree = buildCareerPaths('9231', nodes).tree!;
+    expect(tree.j['9232']!.q).toEqual([reason]);
+    expect(tree.j['9233']).not.toHaveProperty('q');
+  });
+
+  it('adds no q to a flagged job without reasons', () => {
+    const bare = nodeMap([
+      { soc: 'A', title: 'A', nationalPay: 1, links: [link('B', 0.5)] },
+      { soc: 'B', title: 'B', nationalPay: 2, hasHardRequirement: true, links: [] }
+    ]);
+    expect(buildCareerPaths('A', bare).tree!.j.B).not.toHaveProperty('q');
+  });
+});
+
+describe('path views (paths-unlock)', () => {
+  const jobs: Record<string, TreeJobMeta> = {
+    A: { t: 'Analyst', g: 'Analysts', p: 40_000, m: false, h: false },
+    B: { t: 'Director', g: 'Directors', p: 60_000, m: true, h: true }
+  };
+
+  it('labels a score as the rating does', () => {
+    expect(pathLabelOf(0.65)).toBe('strong');
+    expect(pathLabelOf(0.4)).toBe('good');
+    expect(pathLabelOf(0.39)).toBe('possible');
+  });
+
+  it('turns a tree route into a stored path and keys it by its job codes', () => {
+    const path = treeRoutePath({ s: ['A', 'B'], o: [0.5, 0.25], sc: 0.7 }, jobs);
+    expect(path).toEqual({
+      steps: [
+        { soc: 'A', title: 'Analyst', groupTitle: 'Analysts', overlap: 0.5 },
+        { soc: 'B', title: 'Director', groupTitle: 'Directors', overlap: 0.25 }
+      ],
+      label: 'strong',
+      weakestOverlap: 0.25
+    });
+    expect(treeRoutePath({ s: ['Z'], o: [0.3], sc: 0.1 }, jobs).steps[0]).toMatchObject({
+      title: 'Z',
+      groupTitle: 'Z'
+    });
+    expect(routeKey(['A', 'B'])).toBe('A>B');
+  });
+
+  it('prices each step against the one before, and their own pay first', () => {
+    const path = treeRoutePath({ s: ['A', 'B'], o: [0.5, 0.25], sc: 0.7 }, jobs);
+    const view = careerPathView(
+      path,
+      { A: { typicalPay: 44_000, national: false }, B: { typicalPay: 66_000, national: true } },
+      40_000,
+      (soc) => jobs[soc]?.q ?? (soc === 'B' ? [{ k: 'federal', n: 'Pilot' }] : undefined)
+    );
+    expect(view.steps[0]).toMatchObject({ payChange: 4_000, payChangePct: 0.1 });
+    expect(view.steps[0]).not.toHaveProperty('hardRequirements');
+    expect(view.steps[1]).toMatchObject({
+      typicalPayNational: true,
+      payChange: 22_000,
+      payChangePct: 0.5,
+      hardRequirements: [{ k: 'federal', n: 'Pilot' }]
+    });
+    expect(view).toMatchObject({ endPay: 66_000, gainOverUserPct: 0.65 });
+  });
+
+  it('leaves pay empty for a job not priced yet, or with no pay of their own', () => {
+    const view = careerPathView(treeRoutePath({ s: ['A'], o: [0.5], sc: 0.5 }, jobs), {}, null);
+    expect(view.steps[0]).toMatchObject({
+      typicalPay: null,
+      typicalPayNational: false,
+      payChange: null,
+      payChangePct: null
+    });
+    expect(view).toMatchObject({ endPay: null, gainOverUserPct: null });
+  });
+});
+
+describe('path filters (paths-unlock)', () => {
+  // start pays 50k: C dips 30% on the way, M manages, H needs a licence, L pays less at the end
+  const tree: UnlockedCareerPathTree = {
+    startPay: 50_000,
+    j: {
+      C: { t: 'C', g: 'C', p: 35_000, m: false, h: false },
+      E: { t: 'E', g: 'E', p: 60_000, m: false, h: false },
+      M: { t: 'M', g: 'M', p: 70_000, m: true, h: false },
+      H: { t: 'H', g: 'H', p: 55_000, m: false, h: true },
+      L: { t: 'L', g: 'L', p: 45_000, m: false, h: false },
+      N: { t: 'N', g: 'N', p: null, m: false, h: false }
+    },
+    r: [
+      { s: ['E'], o: [0.5], sc: 0.9 },
+      { s: ['C', 'E'], o: [0.5, 0.5], sc: 0.8 },
+      { s: ['M'], o: [0.2], sc: 0.7 },
+      { s: ['H', 'E'], o: [0.2, 0.25], sc: 0.6 },
+      { s: ['L'], o: [0.4], sc: 0.5 },
+      { s: ['N'], o: [0.4], sc: 0.4 }
+    ]
+  };
+  const keys = (filters: typeof DEFAULT_PATH_FILTERS): string[] =>
+    filterCareerPathTree(tree, filters).routes.map((route) => routeKey(route.s));
+
+  it('reads the same facts the import counts with', () => {
+    expect(evaluateTreeRoute(tree.r[1]!, tree.j, tree.startPay)).toEqual({
+      maxDip: expect.closeTo(0.3),
+      gain: expect.closeTo(0.2),
+      managing: false,
+      bigChanges: 0,
+      hard: false
+    });
+    expect(evaluateTreeRoute(tree.r[5]!, tree.j, null)).toMatchObject({ maxDip: 0, gain: null });
+    expect(evaluateTreeRoute({ s: ['?'], o: [0.1] }, tree.j, 50_000)).toMatchObject({
+      managing: false,
+      hard: false,
+      bigChanges: 1
+    });
+  });
+
+  it('keeps every route with the filters off, and counts end jobs', () => {
+    expect(keys(DEFAULT_PATH_FILTERS)).toEqual(['E', 'C>E', 'M', 'H>E', 'L', 'N']);
+    expect(filterCareerPathTree(tree, DEFAULT_PATH_FILTERS).endJobs).toBe(4);
+  });
+
+  it('applies each filter on its own', () => {
+    const on = (change: Partial<typeof DEFAULT_PATH_FILTERS>): string[] =>
+      keys({ ...DEFAULT_PATH_FILTERS, ...change });
+    expect(on({ maxPayCut: 0.2 })).toEqual(['E', 'M', 'H>E', 'L', 'N']);
+    expect(on({ maxPayCut: 0.3 })).toContain('C>E');
+    expect(on({ samePayOrMore: true })).toEqual(['E', 'C>E', 'M', 'H>E']);
+    expect(on({ noManagement: true })).not.toContain('M');
+    expect(on({ fewerBigChanges: true })).toEqual(['E', 'C>E', 'M', 'L', 'N']);
+    expect(on({ noHardRequirements: true })).not.toContain('H>E');
+    expect(
+      routePassesFilters(
+        tree.r[0]!,
+        { ...DEFAULT_PATH_FILTERS, samePayOrMore: true },
+        tree.j,
+        50_000
+      )
+    ).toBe(true);
+  });
+
+  it('previews what each choice would leave with the others as they are', () => {
+    const previews = filterPreviewCounts(tree, { ...DEFAULT_PATH_FILTERS, noManagement: true });
+    expect(previews).toEqual({
+      maxPayCut: { any: 5, '0.1': 4, '0.2': 4, '0.3': 5, '0.4': 5 },
+      samePayOrMore: 3,
+      noManagement: 5,
+      fewerBigChanges: 4,
+      noHardRequirements: 4
+    });
+  });
+
+  it('names each filter hiding a path and the steps behind it', () => {
+    const filters = {
+      maxPayCut: 0.1 as const,
+      samePayOrMore: true,
+      noManagement: true,
+      fewerBigChanges: true,
+      noHardRequirements: true
+    };
+    expect(chosenPathHiddenReasons(tree.r[1]!, filters, tree.j, 50_000)).toEqual([
+      { filter: 'maxPayCut', socs: ['C'] }
+    ]);
+    expect(chosenPathHiddenReasons(tree.r[3]!, filters, tree.j, 50_000)).toEqual([
+      { filter: 'fewerBigChanges', socs: ['H', 'E'] },
+      { filter: 'noHardRequirements', socs: ['H'] }
+    ]);
+    expect(chosenPathHiddenReasons(tree.r[2]!, filters, tree.j, 50_000)).toEqual([
+      { filter: 'noManagement', socs: ['M'] }
+    ]);
+    expect(chosenPathHiddenReasons(tree.r[4]!, filters, tree.j, 50_000)).toEqual([
+      { filter: 'samePayOrMore', socs: ['L'] }
+    ]);
+    expect(chosenPathHiddenReasons(tree.r[0]!, DEFAULT_PATH_FILTERS, tree.j, 50_000)).toEqual([]);
+    expect(
+      chosenPathHiddenReasons({ s: ['C'], o: [0.5] }, { ...filters, maxPayCut: 0.1 }, tree.j, null)
+    ).toEqual([{ filter: 'samePayOrMore', socs: ['C'] }]);
+  });
+
+  it('reads filters back from the browser safely and counts the ones on', () => {
+    expect(parsePathFilters(null)).toEqual(DEFAULT_PATH_FILTERS);
+    expect(parsePathFilters({ maxPayCut: 0.25, noManagement: 'yes', samePayOrMore: true })).toEqual(
+      { ...DEFAULT_PATH_FILTERS, samePayOrMore: true }
+    );
+    expect(parsePathFilters({ maxPayCut: 0.3, noHardRequirements: true })).toMatchObject({
+      maxPayCut: 0.3,
+      noHardRequirements: true
+    });
+    expect(activePathFilterCount(DEFAULT_PATH_FILTERS)).toBe(0);
+    expect(
+      activePathFilterCount({ ...DEFAULT_PATH_FILTERS, maxPayCut: 0.2, noManagement: true })
+    ).toBe(2);
   });
 });

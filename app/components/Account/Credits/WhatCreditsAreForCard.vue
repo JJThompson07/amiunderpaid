@@ -55,7 +55,13 @@
           </span>
         </span>
         <b class="shrink-0" data-testid="credits-tool-cost">
-          {{ $t('account.credits.tools.cost', { count: tool.costs[depth] }, tool.costs[depth]) }}
+          {{
+            $t(
+              'account.credits.tools.cost',
+              { count: toolCostAtDepth(tool, depth) },
+              toolCostAtDepth(tool, depth)
+            )
+          }}
         </b>
       </li>
     </ul>
@@ -66,7 +72,7 @@
 <script setup lang="ts">
 import { AI_DEPTHS } from '~~/shared/utils/cvRead';
 import type { AiDepth } from '~~/shared/utils/cvRead';
-import { TOOL_CREDIT_COSTS } from '~~/shared/utils/credits';
+import { TOOL_CREDIT_COSTS, toolCostAtDepth } from '~~/shared/utils/credits';
 
 const depth = ref<AiDepth>('base');
 

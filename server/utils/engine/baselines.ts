@@ -13,6 +13,7 @@ import { usStateByName } from '~~/shared/utils/usStates';
 import { pinToSingleYear } from '~~/shared/utils/benchmarkYear';
 import type { PercentileData } from '~~/shared/utils/types';
 import { useAdminFirestore } from '../firebase';
+import { singleFlight } from '../singleFlight';
 import type { EngineCountry, MacroBaselines, MicroBaselines, RegionalBasis } from './types';
 
 type BenchmarkDoc = {
@@ -48,7 +49,12 @@ const ALL_ROLES: Record<EngineCountry, { national: Filter[]; regional: Filter[] 
 };
 
 export const BASELINE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-export const BASELINE_CACHE_MAX_ENTRIES = 2000;
+/**
+ * Room for every UK job in every region at once (openspec paths-unlock: a whole Define Your Path
+ * tree is priced in one go): 412 jobs × 12 places is 4,944 results, plus their shared reads (412
+ * national and about 104 × 12 parent-group ones), with the rest for US jobs and states.
+ */
+export const BASELINE_CACHE_MAX_ENTRIES = 10_000;
 
 const cache = new Map<string, { value: unknown; expiresAt: number }>();
 
@@ -59,6 +65,10 @@ export const clearBaselineCache = (): void => {
 
 /** Test hook. */
 export const baselineCacheSize = (): number => cache.size;
+
+/** Test hook: cached results, leaving out the shared raw reads behind them. */
+export const baselineResultCount = (): number =>
+  [...cache.keys()].filter((key) => !key.startsWith('docs|')).length;
 
 const writeCache = (key: string, value: unknown, now: number): void => {
   for (const [entryKey, entry] of cache) {
@@ -85,6 +95,13 @@ const cached = async <T>(key: string, load: () => Promise<T>): Promise<T> => {
   writeCache(key, value, Date.now());
   return value;
 };
+
+/**
+ * One read shared by every caller: cached once it lands, and joined while in flight, so sibling
+ * jobs priced in the same wave read their parent group once (openspec paths-unlock).
+ */
+const sharedRead = <T>(key: string, load: () => Promise<T>): Promise<T> =>
+  cached(key, () => singleFlight(`baseline|${key}`, load));
 
 const toPercentiles = (doc: BenchmarkDoc): PercentileData => ({
   mean: doc.avg_salary || doc.salary || 0,
@@ -257,21 +274,29 @@ export const getRegionalOccupationPay = async (
   const region = regionGss && TABLE_15_REGIONS.has(regionGss) ? regionGss : null;
   // SOC 2020 is strictly hierarchical: a 4-digit code's first 3 digits are its parent group
   const parent = code.length === 4 ? code.slice(0, 3) : null;
+  // each query is shared: a parent group's records serve all its jobs, and a job's national
+  // records every region
   const atRegion = (occupation: string): Promise<BenchmarkDoc[]> =>
-    queryDocs(REGIONAL_OCCUPATION_COLLECTION, 'UK', [
-      ['id_code', occupation],
-      ['geo_code', region!]
-    ]);
+    sharedRead(`docs|UK|regional-occupation|${occupation}|${region!}`, () =>
+      queryDocs(REGIONAL_OCCUPATION_COLLECTION, 'UK', [
+        ['id_code', occupation],
+        ['geo_code', region!]
+      ])
+    );
+  const national = (occupation: string): Promise<BenchmarkDoc[]> =>
+    sharedRead(`docs|UK|national|${occupation}`, () =>
+      queryDocs(NATIONAL, 'UK', [['id_code', occupation]])
+    );
 
   return cached(
     `micro|UK|${code}|${region ?? ''}|${year ?? ''}`,
     async (): Promise<MicroBaselines> => {
       const [nationalDocs, regionalDocs, parentRegionalDocs, parentNationalDocs] =
         await Promise.all([
-          queryDocs(NATIONAL, 'UK', [['id_code', code]]),
+          national(code),
           region ? atRegion(code) : Promise.resolve([]),
           region && parent ? atRegion(parent) : Promise.resolve([]),
-          region && parent ? queryDocs(NATIONAL, 'UK', [['id_code', parent]]) : Promise.resolve([])
+          region && parent ? national(parent) : Promise.resolve([])
         ]);
 
       const nationalDoc = pickYear(nationalDocs, year);

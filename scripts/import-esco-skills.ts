@@ -33,12 +33,12 @@ import { isValidSocCode } from '../shared/utils/consumerAccount';
 import type { ConsumerCountry } from '../shared/utils/consumerAccount';
 import {
   buildCareerPaths,
-  CLOSE_OVERLAP,
   CORE_WEIGHT,
   ESCO_SKILLS_COLLECTION,
   ESCO_VERSION,
   escoSkillDocId,
   essentialCountOf,
+  evaluateTreeRoute,
   extractEscoSkillId,
   isUsUmbrellaSoc,
   medianCoreSkillCountOf,
@@ -60,6 +60,8 @@ import type {
   SocSkillsDoc,
   SocSkillsSummaryDoc,
   SocTitleGroup,
+  TreeRequirementReason,
+  TreeRouteFacts,
   UkRegulatedProfessionDoc
 } from '../shared/utils/skills';
 import { embedTexts } from './career-map/embed';
@@ -70,7 +72,11 @@ import {
   ukHardRequirements,
   usHardRequirements
 } from './career-map/hardRequirements';
-import type { UkRequirementReport, UsRequirementReport } from './career-map/hardRequirements';
+import type {
+  ChangedExample,
+  UkRequirementReport,
+  UsRequirementReport
+} from './career-map/hardRequirements';
 import {
   buildIscoProfiles,
   buildSocProfiles,
@@ -434,7 +440,8 @@ export const withScoringView = (
   country: ConsumerCountry,
   importedAt: string,
   nationalPay: ReadonlyMap<string, NationalPayInfo> = new Map(),
-  requirements?: ReadonlyMap<string, readonly string[]>
+  requirements?: ReadonlyMap<string, readonly string[]>,
+  requirementDetails?: ReadonlyMap<string, readonly TreeRequirementReason[]>
 ): ScoringView => {
   const socs = new Set(docs.map((doc) => doc.data.soc));
   // job links (openspec job-links) come from the same pass over every pair as neighbour skills
@@ -457,7 +464,12 @@ export const withScoringView = (
       ...(requirements && {
         hasHardRequirement: requirements.has(doc.data.soc),
         requirementSources: [...(requirements.get(doc.data.soc) ?? [])]
-      })
+      }),
+      // the reasons as data for the page (openspec paths-unlock); the tree copies them onto flagged jobs
+      ...(requirements?.has(doc.data.soc) &&
+        requirementDetails?.get(doc.data.soc)?.length && {
+          requirementDetails: [...requirementDetails.get(doc.data.soc)!]
+        })
     };
     return { id: doc.id, data };
   });
@@ -498,7 +510,8 @@ export const buildImportPayload = (
   importedAt: string,
   nationalPay?: ReadonlyMap<string, NationalPayInfo>,
   titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>,
-  requirements?: ReadonlyMap<string, readonly string[]>
+  requirements?: ReadonlyMap<string, readonly string[]>,
+  requirementDetails?: ReadonlyMap<string, readonly TreeRequirementReason[]>
 ): ImportPayload => {
   const skillsByUri = new Map<string, EscoSkillRecord>(
     sources.skills.map((skill) => [skill.conceptUri, skill])
@@ -553,7 +566,8 @@ export const buildImportPayload = (
       'uk',
       importedAt,
       nationalPay,
-      requirements
+      requirements,
+      requirementDetails
     )
   };
 };
@@ -654,7 +668,8 @@ export const buildUsImportPayload = (
   importedAt: string,
   nationalPay?: ReadonlyMap<string, NationalPayInfo>,
   titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>,
-  requirements?: ReadonlyMap<string, readonly string[]>
+  requirements?: ReadonlyMap<string, readonly string[]>,
+  requirementDetails?: ReadonlyMap<string, readonly TreeRequirementReason[]>
 ): ScoringView => {
   const skillsByUri = new Map(skills.map((skill) => [skill.conceptUri, skill]));
   const socs = new Set(groups.map((group) => group.soc));
@@ -689,7 +704,8 @@ export const buildUsImportPayload = (
     'usa',
     importedAt,
     nationalPay,
-    requirements
+    requirements,
+    requirementDetails
   );
 };
 
@@ -803,40 +819,16 @@ const percentile = (values: number[], share: number): number => {
     : 0;
 };
 
-/** What the 6d-2 filters read off one stored route. */
-type TreeRouteFacts = {
-  /** The biggest drop below their pay now at any step, as a fraction (0 without figures). */
-  maxDip: number;
-  /** End pay against theirs, as a fraction; null without both. */
-  gain: number | null;
-  managing: boolean;
-  bigChanges: number;
-  hard: boolean;
-};
-
+// the filters' facts come from the page's own helper, so the dry run counts what the page shows
 const routeFacts = (doc: SocSkillsDoc): TreeRouteFacts[] => {
   const tree = doc.paths?.tree;
-  const startPay = doc.nationalPay ?? null;
-  return (tree?.r ?? []).map((route) => {
-    const jobs = route.s.map((soc) => tree!.j[soc]!);
-    const endPay = jobs.at(-1)!.p;
-    let maxDip = 0;
-    for (const job of jobs) {
-      if (startPay && job.p) {
-        maxDip = Math.max(maxDip, (startPay - job.p) / startPay);
-      }
-    }
-    return {
-      maxDip,
-      gain: startPay && endPay ? endPay / startPay - 1 : null,
-      managing: jobs.some((job) => job.m),
-      bigChanges: route.o.filter((overlap) => overlap < CLOSE_OVERLAP).length,
-      hard: jobs.some((job) => job.h)
-    };
-  });
+  return (tree?.r ?? []).map((route) => evaluateTreeRoute(route, tree!.j, doc.nationalPay ?? null));
 };
 
-/** The 6d decisions' free filters, as 6d-2 will run them on a stored tree. */
+/**
+ * The 6d decisions' free filters, as the page runs them on a stored tree (`factsPassFilters` with
+ * one filter on), for the dry run's counts.
+ */
 export const TREE_FILTERS: readonly [string, (route: TreeRouteFacts) => boolean][] = [
   ['Biggest pay cut on the way <= 10%', (route: TreeRouteFacts): boolean => route.maxDip <= 0.1],
   ['Biggest pay cut on the way <= 20%', (route: TreeRouteFacts): boolean => route.maxDip <= 0.2],
@@ -861,10 +853,27 @@ export const treeSummaryLines = (docs: readonly SocSkillsDoc[]): string[] => {
   const treeBytes = docs
     .filter((doc) => doc.paths?.tree)
     .map((doc) => Buffer.byteLength(JSON.stringify(doc.paths!.tree)));
+  // what the requirement reasons (`q`) add to the trees (openspec paths-unlock)
+  const withoutReasons = docs
+    .filter((doc) => doc.paths?.tree)
+    .map((doc) =>
+      Buffer.byteLength(
+        JSON.stringify({
+          ...doc.paths!.tree,
+          j: Object.fromEntries(
+            Object.entries(doc.paths!.tree!.j).map(([soc, job]) => {
+              const { q: _, ...rest } = job;
+              return [soc, rest];
+            })
+          )
+        })
+      )
+    );
   const facts = withTree.map(routeFacts);
   return [
     `  whole trees: ${String(treeBytes.length)} jobs; tree median ${kilobytes(median(treeBytes))}, p90 ${kilobytes(percentile(treeBytes, 0.9))}, max ${kilobytes(Math.max(0, ...treeBytes))}; routes median ${String(median(facts.map((routes) => routes.length)))} over ${String(withTree.length)} jobs that aren't umbrella groups`,
     `  hard requirements: ${String(docs.filter((doc) => doc.hasHardRequirement).length)} jobs flagged`,
+    `  reasons on the trees: median ${kilobytes(median(treeBytes) - median(withoutReasons))} added (without them median ${kilobytes(median(withoutReasons))}, max ${kilobytes(Math.max(0, ...withoutReasons))})`,
     ...TREE_FILTERS.map(([name, keep]) => {
       const left = facts.map((routes) => routes.filter(keep).length);
       return `    ${name.padEnd(36)} median ${String(median(left)).padStart(4)} routes left, ${String(left.filter((count) => count === 0).length).padStart(4)} jobs with none`;
@@ -943,9 +952,21 @@ export const ukRequirementLines = (
       ({ entry, match }) =>
         `    ${entry.name} [${entry.regulationType}] → ${match.socs.map((soc) => `${soc} ${titles.get(soc) ?? ''}`).join(', ') || 'no group'}${match.note ? ` (${match.note})` : ''}`
     ),
-    `  register entries covering England with no match: ${report.unmatched.map((entry) => `${entry.name} (${entry.slug})`).join(', ') || 'none'}`
+    `  register entries covering England with no match: ${report.unmatched.map((entry) => `${entry.name} (${entry.slug})`).join(', ') || 'none'}`,
+    ...changedExampleLines(report.changedExamples, titles)
   ];
 };
+
+/** Every example licence the title match changed (openspec paths-unlock), for Josh to check. */
+const changedExampleLines = (
+  changed: readonly ChangedExample[],
+  titles: ReadonlyMap<string, string>
+): string[] => [
+  `  example licences changed by the title match: ${String(changed.length)}`,
+  ...changed.map(
+    ({ soc, before, after }) => `    ${soc} ${titles.get(soc) ?? ''}: ${before} → ${after}`
+  )
+];
 
 /** The US hard requirements' report: flagged groups and why, federal licences, and near misses. */
 export const usRequirementLines = (
@@ -966,7 +987,8 @@ export const usRequirementLines = (
         `    ${licence.listed ? 'counts ' : 'ignored'} ${licence.id} ${licence.title} → ${licence.socs.join(', ') || 'no group'}`
     ),
     `  licensed in 20 or more states but not flagged: ${near.map(([soc, states]) => `${soc} ${titles.get(soc) ?? ''} (${String(states)})`).join('; ') || 'none'}`,
-    `  licence codes with no job group: ${String(report.unmappedCodes.length)}`
+    `  licence codes with no job group: ${String(report.unmappedCodes.length)}`,
+    ...changedExampleLines(report.changedExamples, titles)
   ];
 };
 
@@ -1321,7 +1343,8 @@ const ukPayload = async (
   const requirements = ukHardRequirements(
     loadRprEntries(),
     new Set(sources.units.map((unit) => unit.soc)),
-    importedAt
+    importedAt,
+    new Map(sources.units.map((unit) => [unit.soc, unit.title]))
   );
   const occupations = withoutLabels(sources.occupations, IGNORED_ESCO_LABELS);
   const vectors = await embedTexts(
@@ -1338,7 +1361,8 @@ const ukPayload = async (
       importedAt,
       nationalPay,
       titleGroupsOfUnits(sources, occupations, vectors),
-      requirements.sources
+      requirements.sources,
+      requirements.details
     ),
     regulatedProfessions: requirements.docs
   };
@@ -1395,7 +1419,8 @@ const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promi
     new Date().toISOString(),
     await loadNationalPay(flags),
     usTitleGroupsOf(groups, titles, profiles, esco, vectors),
-    requirements.sources
+    requirements.sources,
+    requirements.details
   );
   const docs = view.socSkills.map((doc) => doc.data);
   log(

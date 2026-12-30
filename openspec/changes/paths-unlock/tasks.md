@@ -4,12 +4,12 @@
 
 ## 1. Flat Credit Pricing & Shared Filter Logic (`shared/utils/`)
 
-- [ ] 1.1 Generalise `shared/utils/credits.ts` (`CreditTool`, `CREDIT_TOOL_IDS`, `TOOL_CREDIT_COSTS`, `creditCostFor`):
+- [x] 1.1 Generalise `shared/utils/credits.ts` (`CreditTool`, `CREDIT_TOOL_IDS`, `TOOL_CREDIT_COSTS`, `creditCostFor`):
   - Add `'define_your_path_dive'` to `CREDIT_TOOL_IDS`; change `CreditTool.costs` to `number | Record<AiDepth, number>`.
   - Update `TOOL_CREDIT_COSTS`: `'define_your_path'` becomes `{ id: 'define_your_path', costs: 1, comingSoon: false }` and `'define_your_path_dive'` becomes `{ id: 'define_your_path_dive', costs: 1, comingSoon: true }`; keep all depth-priced tools untouched.
   - Update `creditCostFor(toolId: CreditToolId, depth?: AiDepth | null): number` so flat tools ignore `depth` and depth-priced tools require valid `isAiDepth(depth)`.
   - Update `shared/utils/tests/credits.spec.ts` (`>= 80%` per-file coverage) covering flat `creditCostFor`, depth-tool validation errors, `TOOL_CREDIT_COSTS`, and `regenerationCostFor`.
-- [ ] 1.2 Extend `shared/utils/skills.ts` and `shared/utils/consumerAccount.ts`:
+- [x] 1.2 Extend `shared/utils/skills.ts` and `shared/utils/consumerAccount.ts`:
   - Add `HardRequirementKind`, `TreeRequirementReason` (`{ k, n, c?, u? }`), `TreeJobMeta.q?: TreeRequirementReason[]`, `SocSkillsDoc.requirementDetails?: TreeRequirementReason[]`, `CareerPathStepView.hardRequirements?: TreeRequirementReason[]`, `TreeJobView`, `UnlockedCareerPathTree`, and `SavedChosenPath`.
   - Extend `buildCareerPaths` to copy `node.requirementDetails` onto `tree.j[soc].q` only when `node.hasHardRequirement === true` and `node.requirementDetails?.length` (zero growth on unflagged jobs).
   - Generalise `CareerPathsResponse`'s `'ready'` variant with `unlocked: boolean`, `tree?: UnlockedCareerPathTree`, and `chosenPath?: CareerPathView | null` (present only when `unlocked === true`).
@@ -19,19 +19,19 @@
 
 ## 2. Hard-Requirement Reason Data, Title-Matched Examples & US Exclusions (`scripts/`)
 
-- [ ] 2.1 Update `scripts/career-map/hardRequirements.ts`:
+- [x] 2.1 Update `scripts/career-map/hardRequirements.ts`:
   - Add `'13-2072'`, `'31-1131'`, and `'13-2052'` with clear reasons to `US_STATE_LICENCE_EXCLUSIONS`.
   - Add `pickExampleLicence(groupTitle, counts)` reusing `roleTitleWords` (`../../shared/utils/skills`) so title-word-matching candidates win (preferring multi-state `>= 2` and mixed-case when available in US) ahead of frequency/order; apply the same title-match ordering to each UK SOC's matched RPR entries in `ukHardRequirements`.
   - Return structured `details: Map<string, TreeRequirementReason[]>` alongside `sources` on both `UsRequirementReport` and `UkRequirementReport`, tracking `changedExamples` for the dry run.
   - Extend `scripts/career-map/tests/hardRequirements.spec.ts` covering the 3 US exclusions, `pickExampleLicence` (UK pilots/security guards, US physician assistants/hairdressers/truck drivers), and structured `TreeRequirementReason[]` across all 6 kinds.
-- [ ] 2.2 Update `scripts/import-esco-skills.ts`:
+- [x] 2.2 Update `scripts/import-esco-skills.ts`:
   - Replace duplicated `routeFacts` with `evaluateTreeRoute` from `../shared/utils/skills`.
   - Wire `requirements.details` into `withScoringView`, `buildImportPayload`, and `buildUsImportPayload`, printing the `q` tree-size growth, US exclusion effect, and **every changed example licence** in `ukRequirementLines` / `usRequirementLines`.
   - Update `scripts/tests/import-esco-skills.spec.ts` keeping `"runs under plain tsx"` relative-import verification passing.
 
 ## 3. Server Endpoints, Pay Caching & Firestore Security (`server/`, `tests/firestore.spec.ts`)
 
-- [ ] 3.1 Update `server/utils/engine/baselines.ts` and `server/utils/engine/tests/baselines.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.1 Update `server/utils/engine/baselines.ts` and `server/utils/engine/tests/baselines.spec.ts` (`>= 80%` per-file coverage):
   - Raise `BASELINE_CACHE_MAX_ENTRIES` from `2000` to `10000` (UK job keys `4,944` + UK parent keys about `1,248` + US room) and cache each 3-digit parent's regional and national query under its own key, so siblings share one parent read (zero new composite indexes). Test that siblings read their parent once and that a parent failure isn't cached.
 - [ ] 3.2 Generalise `server/utils/consumer/credits.ts` (`CreditSpend.depth: AiDepth | null`) and `server/utils/consumer/account.ts` (`CONSUMER_IP_LIMITS.pathsUnlock`, `CONSUMER_IP_LIMITS.pathsChosen`, `CONSUMER_USER_LIMITS.pathsUnlock`, `toProfile` default `chosenPath: null`); update `server/utils/consumer/tests/{credits,account}.spec.ts` (`>= 80%`).
 - [ ] 3.3 Generalise `server/utils/consumer/paths.ts` and `server/utils/consumer/tests/paths.spec.ts` (`>= 80%` per-file coverage):
