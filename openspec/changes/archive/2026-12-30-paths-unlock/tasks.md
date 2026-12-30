@@ -77,9 +77,9 @@
 
 ## 6. Post-Merge Production Rollout & Follow-Up Archive (`CODE_STANDARDS.md` §10)
 
-- [ ] 6.1 **Wait for Josh to merge the 6d-2a PR to `main`** (code only; production data stays untouched until Josh's sign-off).
-- [ ] 6.2 **Pre-flight read-only dry run against production:** Run `pnpm import:esco:production` and `pnpm import:esco:usa:production` (without `--execute`), printing `tree` byte growth from `q`, `batchDocs` counts (`<= 4 MiB` JSON per batch), **every changed example licence** (UK and US), the effect of the 3 US exclusions (`13-2072`, `31-1131`, `13-2052`, `13-2070`), any changed free `5`, and the five filters' counts against 6d-1's (5.2).
-- [ ] 6.3 **Josh's go-ahead:** Present the Section 6.2 dry-run output to Josh and obtain explicit approval before writing production.
-- [ ] 6.4 **Production re-import:** Run `pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute` (`batchDocs` at `4 MiB` JSON per batch).
-- [ ] 6.5 **Refresh emulator seed:** Run `pnpm seed:pull` to update `.emulator-seed/` with `requirementDetails` and `tree.j[soc].q`, and verify `pnpm seed:emulator`.
-- [ ] 6.6 **Follow-up archive PR:** Archive `paths-unlock` (`pnpm dlx @fission-ai/openspec archive paths-unlock --yes`), sync `openspec/specs/`, run `pnpm test:verify` and `agy-pr-review -p -b main`, and open the archive PR (`AGENTS.md` Phase 3 step 5).
+- [x] 6.1 **Wait for Josh to merge the 6d-2a PR to `main`** (code only; production data stays untouched until Josh's sign-off).
+- [x] 6.2 **Pre-flight read-only dry run against production:** Run `pnpm import:esco:production` and `pnpm import:esco:usa:production` (without `--execute`), printing `tree` byte growth from `q`, `batchDocs` counts (`<= 4 MiB` JSON per batch), **every changed example licence** (UK and US), the effect of the 3 US exclusions (`13-2072`, `31-1131`, `13-2052`, `13-2070`), any changed free `5`, and the five filters' counts against 6d-1's (5.2).
+- [x] 6.3 **Josh's go-ahead:** Present the Section 6.2 dry-run output to Josh and obtain explicit approval before writing production.
+- [x] 6.4 **Production re-import:** Run `pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute` (`batchDocs` at `4 MiB` JSON per batch).
+- [x] 6.5 **Refresh emulator seed:** Run `pnpm seed:pull` to update `.emulator-seed/` with `requirementDetails` and `tree.j[soc].q`, and verify `pnpm seed:emulator`.
+- [x] 6.6 **Follow-up archive PR:** Archive `paths-unlock` (`pnpm dlx @fission-ai/openspec archive paths-unlock --yes`), sync `openspec/specs/`, run `pnpm test:verify` and `agy-pr-review -p -b main`, and open the archive PR (`AGENTS.md` Phase 3 step 5).
