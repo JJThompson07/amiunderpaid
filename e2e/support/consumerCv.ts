@@ -541,6 +541,14 @@ export const WELCOME_ENTRY = ledgerEntry('welcome', 'welcome', 10, 10, '2026-12-
 /** The session id the mocked checkout "returns" with. */
 export const CHECKOUT_SESSION_ID = 'cs_test_e2e';
 
+/**
+ * How long a check waits for the credits a mocked checkout adds. The page asks every 1.5s and the
+ * mock adds them on the second ask (or `fulfilAfter + 1`), so the note lands 2-5s after the return
+ * page hydrates: under a full parallel run that outlasts the default 5s (two Firefox flakes,
+ * 30 Dec 2026).
+ */
+export const CHECKOUT_ADDED_TIMEOUT = 15_000;
+
 type CreditMocks = {
   /** The ledger to start with, any order; by default the welcome grant (none when unverified). */
   entries?: CreditLedgerEntry[];

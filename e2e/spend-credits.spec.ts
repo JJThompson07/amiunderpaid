@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { ledgerEntry, mockAll, savedCv, signInTo, WELCOME_ENTRY } from './support/consumerCv';
+import {
+  CHECKOUT_ADDED_TIMEOUT,
+  ledgerEntry,
+  mockAll,
+  savedCv,
+  signInTo,
+  WELCOME_ENTRY
+} from './support/consumerCv';
 import type { MockSavedCv } from './support/consumerCv';
 import { expectNoSideScroll } from './support/layout';
 
@@ -260,13 +267,11 @@ test.describe('not enough credits', () => {
       await page.getByTestId('credits-buy-bundle_100').click();
 
       // the note shows once the page has read the address, after its profile and CVs load; only
-      // then does it take toppedUp and depth out, so check the address after the note. Under a full
-      // parallel run the checkout return, the redirect back and that load can outlast the default
-      // 5s (it failed twice in Firefox on 30 Dec 2026, passing 45 of 45 on its own), so wait longer
+      // then does it take toppedUp and depth out, so check the address after the note
       const back = viewport === DESKTOP ? viewer(page) : page.locator('[data-cv-id="cv-new"]');
       await expect(back.getByTestId('cv-read-topped-up')).toHaveText(
         '100 credits added. You can read your CV now.',
-        { timeout: 15_000 }
+        { timeout: CHECKOUT_ADDED_TIMEOUT }
       );
       await expect(page).toHaveURL(/\/account\/cvs\?cv=cv-new$/);
       await expect(back.getByTestId('cv-depth-deepest')).toBeChecked();

@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { PROFILE } from './support/consumerCv';
-import { CHECKOUT_SESSION_ID, mockAll, signInTo } from './support/consumerCv';
+import {
+  CHECKOUT_ADDED_TIMEOUT,
+  CHECKOUT_SESSION_ID,
+  mockAll,
+  signInTo
+} from './support/consumerCv';
 import { switchCreditsTaxOff, switchOff } from './support/usAccounts';
 
 // openspec us-credits (10e): credits in dollars for people who live in the US, with US sales tax
@@ -40,7 +45,9 @@ const buy = async (page: Page, bundleId: 'bundle_30' | 'bundle_100'): Promise<vo
   await page.getByTestId('credits-consent').check();
   await page.getByTestId(`credits-buy-${bundleId}`).click();
   await expect(page).toHaveURL(new RegExp(`checkout=success&session_id=${CHECKOUT_SESSION_ID}$`));
-  await expect(page.getByTestId('credits-checkout-added')).toBeVisible();
+  await expect(page.getByTestId('credits-checkout-added')).toBeVisible({
+    timeout: CHECKOUT_ADDED_TIMEOUT
+  });
 };
 
 const noOverflow = async (page: Page, width: number): Promise<void> => {
