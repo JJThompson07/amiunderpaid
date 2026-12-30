@@ -761,18 +761,24 @@ describe('engine baselines', () => {
       expect(baselineResultCount()).toBe(1);
     });
 
-    it('never holds more than the maximum entry count, evicting the oldest first', async () => {
-      for (let i = 0; i < BASELINE_CACHE_MAX_ENTRIES + 25; i++) {
-        await getMicroBaselines('UK', String(i));
-      }
-      expect(baselineCacheSize()).toBe(BASELINE_CACHE_MAX_ENTRIES);
+    // 10,025 reads, each sweeping the cache for expired entries: under 1s alone, but past the
+    // default 5s under coverage beside lint and the build (pnpm test:verify)
+    it(
+      'never holds more than the maximum entry count, evicting the oldest first',
+      { timeout: 30_000 },
+      async () => {
+        for (let i = 0; i < BASELINE_CACHE_MAX_ENTRIES + 25; i++) {
+          await getMicroBaselines('UK', String(i));
+        }
+        expect(baselineCacheSize()).toBe(BASELINE_CACHE_MAX_ENTRIES);
 
-      // the newest entry is still cached, the oldest was evicted
-      getCalls.mockClear();
-      await getMicroBaselines('UK', String(BASELINE_CACHE_MAX_ENTRIES + 24));
-      expect(getCalls).not.toHaveBeenCalled();
-      await getMicroBaselines('UK', '0');
-      expect(getCalls).toHaveBeenCalled();
-    });
+        // the newest entry is still cached, the oldest was evicted
+        getCalls.mockClear();
+        await getMicroBaselines('UK', String(BASELINE_CACHE_MAX_ENTRIES + 24));
+        expect(getCalls).not.toHaveBeenCalled();
+        await getMicroBaselines('UK', '0');
+        expect(getCalls).toHaveBeenCalled();
+      }
+    );
   });
 });
