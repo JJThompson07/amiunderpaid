@@ -2,7 +2,9 @@
   <!-- Define Your Path's web (openspec paths-web, Phase 6c): the free five as boxes in columns by
        move, drawn with Vue Flow at our own coordinates (app/helpers/pathsView.ts). The page owns
        what is tapped and chosen; this draws it and says what was tapped. Full screen is a fixed
-       layer over the page, not the Fullscreen API, which iPhone Safari keeps for video. -->
+       layer over the page, not the Fullscreen API, which iPhone Safari keeps for video. Unlocked
+       (openspec paths-unlock), the page passes the routes it draws (the strongest 25, or all, and
+       the chosen path), and a box for a job that needs a licence carries a badge. -->
   <!-- focusable while full screen, so a click on the canvas or the bar's text keeps focus (and
        Escape and Tab) inside the layer instead of dropping it on the page behind -->
   <div
@@ -63,7 +65,7 @@
         :pan-on-scroll="false"
         :pan-on-drag="true"
         :prevent-scrolling="isFull"
-        :min-zoom="0.2"
+        :min-zoom="0.05"
         :max-zoom="2"
         class="touch-none"
         @pane-ready="openFitted"
@@ -119,7 +121,7 @@
             class="!opacity-0 !pointer-events-none" />
           <button
             type="button"
-            class="pointer-events-auto flex flex-col items-start gap-0.5 px-3 py-2.5 overflow-hidden text-left border rounded-2xl transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+            class="relative pointer-events-auto flex flex-col items-start gap-0.5 px-3 py-2.5 overflow-hidden text-left border rounded-2xl transition-opacity duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
             :class="[PATH_SHADES[data.node.shade]!.box, data.ring, data.dim ? 'opacity-30' : '']"
             :style="{ width: `${data.node.width}px`, height: `${data.node.height}px` }"
             :aria-label="data.label"
@@ -135,7 +137,15 @@
               {{ $t('account.paths.web.move', { n: data.node.move }) }}
             </span>
             <span
+              v-if="data.licence"
+              class="absolute grid w-6 h-6 rounded-lg top-2 right-2 place-items-center bg-warning-100 text-warning-800"
+              :title="$t('account.paths.web.licence')"
+              data-testid="web-node-licence">
+              <IdCardIcon class="w-4 h-4" aria-hidden="true" />
+            </span>
+            <span
               class="w-full text-sm font-extrabold leading-[18px] line-clamp-2"
+              :class="data.licence ? 'pr-6' : ''"
               data-testid="web-node-title">
               {{ data.node.step.title }}
             </span>
@@ -240,9 +250,17 @@
           </button>
         </template>
         <template v-else>
+          <!-- unlocked, Done saves: the overlay hides the panel below, so its answer shows here -->
+          <p
+            v-if="error"
+            class="text-sm font-semibold text-red-600 basis-full"
+            role="alert"
+            data-testid="web-error">
+            {{ error }}
+          </p>
           <button
             type="button"
-            :disabled="!canBack"
+            :disabled="!canBack || saving"
             class="px-3 text-sm font-bold bg-white border min-h-10 rounded-xl border-slate-300 text-slate-900 disabled:opacity-40"
             data-testid="web-back"
             @click="emit('back')">
@@ -250,7 +268,7 @@
           </button>
           <button
             type="button"
-            :disabled="!canBack"
+            :disabled="!canBack || saving"
             class="px-3 text-sm font-bold bg-white border min-h-10 rounded-xl border-slate-300 text-slate-900 disabled:opacity-40"
             data-testid="web-restart"
             @click="emit('restart')">
@@ -258,11 +276,11 @@
           </button>
           <button
             type="button"
-            :disabled="!canStop || chosenDone"
+            :disabled="!canStop || chosenDone || saving"
             class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-40"
             data-testid="web-done"
             @click="emit('done')">
-            {{ $t('account.paths.choose.done') }}
+            {{ saving ? $t('account.paths.choose.saving') : $t('account.paths.choose.done') }}
           </button>
         </template>
       </div>
@@ -281,6 +299,7 @@ import {
   ArrowDown as ArrowDownIcon,
   ArrowRight as ArrowRightIcon,
   Maximize2 as FitIcon,
+  IdCard as IdCardIcon,
   Maximize as MaximizeIcon,
   Minimize as MinimizeIcon,
   Minus as MinusIcon,
@@ -323,7 +342,11 @@ const props = defineProps({
   chosenDone: { type: Boolean, default: false },
   chooseHint: { type: String, default: '' },
   canStop: { type: Boolean, default: false },
-  canBack: { type: Boolean, default: false }
+  canBack: { type: Boolean, default: false },
+  /** Done is saving the chosen path (openspec paths-unlock). */
+  saving: { type: Boolean, default: false },
+  /** Why saving it failed. */
+  error: { type: String, default: '' }
 });
 
 const emit = defineEmits<{
@@ -393,10 +416,12 @@ const jobRing = (id: string): string => {
   return props.selectedId === id ? 'ring-2 ring-primary-700 ring-offset-2' : '';
 };
 
+const needsLicence = (node: WebJobNode): boolean => Boolean(node.step.hardRequirements?.length);
+
 const jobLabel = (node: WebJobNode): string => {
   const pay = node.step.typicalPay;
   const gain = formatGain(pay, props.userPay, props.currency, t);
-  return t('account.paths.web.node-label', {
+  const label = t('account.paths.web.node-label', {
     n: node.move,
     title: node.step.title,
     group: node.step.groupTitle,
@@ -405,6 +430,7 @@ const jobLabel = (node: WebJobNode): string => {
         ? t('account.paths.web.node-no-pay')
         : [money(pay), gain].filter(Boolean).join(' ')
   });
+  return needsLicence(node) ? `${label}. ${t('account.paths.web.licence')}` : label;
 };
 
 // boxes in reading order (column by column, top to bottom), so Tab follows what's drawn
@@ -467,6 +493,7 @@ const flowNodes = computed(() => {
           ring: jobRing(node.id),
           dim: highlighting.value && !lit.value.nodeIds.has(node.id) && !allowed.value.has(node.id),
           pressed: props.choosing ? undefined : props.selectedId === node.id,
+          licence: needsLicence(node),
           label: jobLabel(node)
         }
       };
@@ -540,12 +567,19 @@ const panTo = (box: Box): void => {
   }
 };
 
-watch(direction, async () => {
+const refit = async (): Promise<void> => {
   await nextTick();
   updateNodeInternals();
   await nextTick();
   await openFitted();
-});
+};
+
+watch(direction, refit);
+// other routes drawn (a filter, Show all, Back to the 25): fit the new web
+watch(
+  () => props.paths.map((path) => path.steps.map((step) => step.soc).join('>')).join('|'),
+  refit
+);
 
 // ---- full screen
 const root = ref<HTMLElement | null>(null);

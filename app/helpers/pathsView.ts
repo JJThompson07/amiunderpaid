@@ -6,10 +6,21 @@
 import {
   type CareerPathStepView,
   type CareerPathView,
+  careerPathView,
   CLOSE_OVERLAP,
   maxFreePathPay,
+  PATH_WEB_FIRST_ROUTES,
+  type PathFilterKey,
+  type PathHiddenReason,
+  type PathPays,
   type PathRatingLabel,
-  payShadeLevel
+  type PathTreeFilters,
+  payShadeLevel,
+  routeKey,
+  type StoredTreeRoute,
+  type TreeRequirementReason,
+  treeRoutePath,
+  type UnlockedCareerPathTree
 } from '~~/shared/utils/skills';
 import { formatMoney } from './moneyAndPlaceView';
 
@@ -553,3 +564,146 @@ export const buildChosenPathView = (
     hasNext: allowedNextNodeIds(paths, chosen).length > 0
   };
 };
+
+// ---------------------------------------------------------------------------------------------
+// The unlocked tree (openspec paths-unlock, Phase 6d-2a)
+
+/** A path's key: its job codes in order, the same as a stored route's. */
+export const pathKeyOf = (path: Pick<CareerPathView, 'steps'>): string =>
+  routeKey(path.steps.map((step) => step.soc));
+
+/** Tree routes as page rows, with whatever pay has been fetched so far (none yet: no figure). */
+export const treePathViews = (
+  tree: Pick<UnlockedCareerPathTree, 'j'>,
+  routes: readonly StoredTreeRoute[],
+  pays: Readonly<PathPays>,
+  userPay: number | null
+): CareerPathView[] =>
+  routes.map((route) =>
+    careerPathView(treeRoutePath(route, tree.j), pays, userPay, (soc) => tree.j[soc]?.q)
+  );
+
+export type WebRouteSelection = {
+  /** What the web draws: the strongest 25 (or all), and the chosen path when it isn't among them. */
+  paths: CareerPathView[];
+  /** How many routes pass the filters. */
+  total: number;
+  /** More pass than the web draws first, so Show all has something to add. */
+  capped: boolean;
+};
+
+/**
+ * The routes the web draws (6d-2 decisions): the strongest `PATH_WEB_FIRST_ROUTES` that pass the
+ * filters, or all of them, and the chosen path always, even when it ranks lower or a filter hides it.
+ */
+export const selectWebRoutes = (
+  paths: readonly CareerPathView[],
+  chosen: CareerPathView | null,
+  showAll: boolean
+): WebRouteSelection => {
+  const shown = showAll ? [...paths] : paths.slice(0, PATH_WEB_FIRST_ROUTES);
+  const chosenKey = chosen ? pathKeyOf(chosen) : null;
+  const drawn =
+    chosen && !shown.some((path) => pathKeyOf(path) === chosenKey) ? [...shown, chosen] : shown;
+  return { paths: drawn, total: paths.length, capped: paths.length > PATH_WEB_FIRST_ROUTES };
+};
+
+/** The jobs on these paths with no pay fetched yet, once each, for `GET /api/account/paths/pay`. */
+export const socsWithoutPay = (
+  paths: readonly Pick<CareerPathView, 'steps'>[],
+  pays: Readonly<PathPays>
+): string[] => [
+  ...new Set(
+    paths.flatMap((path) => path.steps.map((step) => step.soc)).filter((soc) => !pays[soc])
+  )
+];
+
+/** Where a hard requirement's official source is, worded for its kind (none for a professional body). */
+const REQUIREMENT_SOURCES: Readonly<Record<TreeRequirementReason['k'], string | null>> = {
+  state: 'us-licences',
+  federal: 'us-licences',
+  rpr_licence: 'rpr',
+  rpr_title: 'rpr',
+  govuk_licence: 'govuk',
+  professional_body: null
+};
+
+export type HardRequirementLine = {
+  /** "Needs a licence: School Teacher". */
+  text: string;
+  /** "Regulated Professions Register", for the link; null with no source link. */
+  source: string | null;
+  url: string | null;
+};
+
+/**
+ * A stored requirement reason as a short line (CODE_STANDARDS §6: the data names the licence, the
+ * language files word it). Only an http(s) source is linked.
+ */
+export const formatHardRequirementReason = (
+  reason: TreeRequirementReason,
+  t: Translate
+): HardRequirementLine => {
+  const source = REQUIREMENT_SOURCES[reason.k];
+  const url = reason.u && /^https?:\/\//.test(reason.u) ? reason.u : null;
+  return {
+    text: t(`account.paths.requirements.${reason.k}`, { name: reason.n, count: reason.c ?? 0 }),
+    source: source && url ? t(`account.paths.requirements.source.${source}`) : null,
+    url: source ? url : null
+  };
+};
+
+/** A filter's name, for chips, the Undo button and the pinned path's Turn off button. */
+export const filterLabel = (key: PathFilterKey, filters: PathTreeFilters, t: Translate): string =>
+  key === 'maxPayCut' && filters.maxPayCut !== 'any'
+    ? t('account.paths.filters.max-pay-cut-chip', { pct: Math.round(filters.maxPayCut * 100) })
+    : t(`account.paths.filters.${FILTER_KEY_NAMES[key]}`);
+
+const FILTER_KEY_NAMES: Readonly<Record<PathFilterKey, string>> = {
+  maxPayCut: 'max-pay-cut',
+  samePayOrMore: 'same-pay-or-more',
+  noManagement: 'no-management',
+  fewerBigChanges: 'fewer-big-changes',
+  noHardRequirements: 'no-hard-requirements'
+};
+
+/** The one filter that differs between two filter states (the last change, for Undo). */
+export const changedFilter = (
+  before: PathTreeFilters,
+  after: PathTreeFilters
+): PathFilterKey | null =>
+  (Object.keys(FILTER_KEY_NAMES) as PathFilterKey[]).find((key) => before[key] !== after[key]) ??
+  null;
+
+/**
+ * Why the filters hide the chosen path, as lines for its pinned card: "Technology director manages
+ * people". Steps come from the path itself, so the titles are the ones it shows.
+ */
+export const hiddenReasonLines = (
+  reasons: readonly PathHiddenReason[],
+  path: Pick<CareerPathView, 'steps'>,
+  t: Translate,
+  /**
+   * The national pay figures "Same pay or more" compares (the tree's, not the local pay a step
+   * shows, which is missing for everyone without a work area): their own job's, and a job's.
+   */
+  pay: { hasStartPay: boolean; hasPay: (soc: string) => boolean } = {
+    hasStartPay: true,
+    hasPay: (soc) => path.steps.find((step) => step.soc === soc)?.typicalPay != null
+  }
+): { filter: PathFilterKey; text: string }[] =>
+  reasons.map((reason) => {
+    const titles = reason.socs
+      .map((soc) => path.steps.find((step) => step.soc === soc)?.title)
+      .filter((title): title is string => Boolean(title));
+    // "Same pay or more" also hides a path when either end has no published pay: say that, not
+    // that it pays less
+    const noPay =
+      reason.filter === 'samePayOrMore' &&
+      (!pay.hasStartPay || reason.socs.some((soc) => !pay.hasPay(soc)));
+    const key = `${FILTER_KEY_NAMES[reason.filter]}${noPay ? '-no-pay' : ''}`;
+    return {
+      filter: reason.filter,
+      text: t(`account.paths.hidden.${key}`, { job: titles.join(', ') })
+    };
+  });

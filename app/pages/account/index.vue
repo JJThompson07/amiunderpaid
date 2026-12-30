@@ -272,7 +272,9 @@
           :score-meta="scoreMeta"
           :versions-ready="versionsLoaded && !versionsError"
           :check-pay-route="checkPayRoute"
-          :show-paths="showPaths" />
+          :show-paths="showPaths"
+          :chosen-path="showPaths ? (profile?.chosenPath ?? null) : null"
+          :currency="defaultCurrencyForCountry(profile?.country ?? 'uk')" />
 
         <!-- job titles the user's skills fit (openspec other-roles) -->
         <AccountDashboardOtherRolesCard v-if="complete" />
@@ -309,7 +311,11 @@ import {
   UserIcon
 } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
-import { homeCurrencyOf, isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
+import {
+  defaultCurrencyForCountry,
+  homeCurrencyOf,
+  isConsumerProfileComplete
+} from '~~/shared/utils/consumerAccount';
 import { buildConsumerSalaryRoute, formatCurrency, formatShortDate } from '~/helpers/utility';
 import { quickQuestionsOf } from '~~/shared/utils/cvScore';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';

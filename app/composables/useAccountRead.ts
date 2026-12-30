@@ -17,6 +17,8 @@ export type AccountReadApi<T> = {
   loading: Ref<boolean>;
   load: (force?: boolean) => Promise<T>;
   clear: () => void;
+  /** Keeps a newer answer for the signed-in user, from a write that returned one (paths-unlock). */
+  set: (data: T) => void;
   errorMessage: (error: unknown) => string;
 };
 
@@ -66,7 +68,13 @@ export const useAccountRead = <T>(key: string, url: string): AccountReadApi<T> =
     state.value = null;
   };
 
+  const set = (value: T): void => {
+    if (user.value) {
+      state.value = { uid: user.value.uid, data: value };
+    }
+  };
+
   const errorMessage = (error: unknown): string => t(cvErrorKey(error));
 
-  return { data, loaded, loading, load, clear, errorMessage };
+  return { data, loaded, loading, load, clear, set, errorMessage };
 };

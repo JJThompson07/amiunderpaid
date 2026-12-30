@@ -37,6 +37,15 @@ vi.mock('../../../utils/consumer/account', async (importOriginal) => ({
   updateConsumerProfile
 }));
 vi.mock('../../../utils/firebase', () => ({ useAdminFirestore: vi.fn() }));
+const CHOSEN = {
+  steps: [],
+  label: 'strong',
+  weakestOverlap: 0.4,
+  endPay: null,
+  gainOverUserPct: null
+};
+const getDashboardChosenPath = vi.fn();
+vi.mock('../../../utils/consumer/paths', () => ({ getDashboardChosenPath }));
 
 type Handler = (event: H3Event) => Promise<unknown>;
 const load = async (path: string): Promise<Handler> =>
@@ -67,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   enabled = true;
   requireConsumer.mockResolvedValue({ uid: 'u1', emailVerified: false, email: 'a@b.test' });
+  getDashboardChosenPath.mockResolvedValue(null);
 });
 
 describe('with the switch off', () => {
@@ -127,10 +137,29 @@ describe('POST /api/account', () => {
   });
 });
 
+describe('the dashboard chosen path (paths-unlock)', () => {
+  it('adds the current job group’s chosen path to GET and PATCH', async () => {
+    getDashboardChosenPath.mockResolvedValue(CHOSEN);
+    getConsumerAccount.mockResolvedValueOnce(PROFILE);
+    await expect(get(asEvent(fakeEvent()))).resolves.toEqual({
+      profile: { ...PROFILE, chosenPath: CHOSEN }
+    });
+    updateConsumerProfile.mockResolvedValueOnce({ ...PROFILE, socCode: '2133' });
+    await expect(patch(asEvent(fakeEvent({ socCode: '2133' })))).resolves.toMatchObject({
+      profile: { socCode: '2133', chosenPath: CHOSEN }
+    });
+    expect(getDashboardChosenPath).toHaveBeenLastCalledWith(
+      expect.objectContaining({ socCode: '2133' })
+    );
+  });
+});
+
 describe('GET /api/account', () => {
   it('returns the profile', async () => {
     getConsumerAccount.mockResolvedValueOnce(PROFILE);
-    await expect(get(asEvent(fakeEvent()))).resolves.toEqual({ profile: PROFILE });
+    await expect(get(asEvent(fakeEvent()))).resolves.toEqual({
+      profile: { ...PROFILE, chosenPath: null }
+    });
     // the email lets a free read used on a deleted account show as used (openspec credits)
     expect(getConsumerAccount).toHaveBeenCalledWith('u1', { email: 'a@b.test' });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'read');
@@ -146,7 +175,9 @@ describe('PATCH /api/account', () => {
   it('passes the body to the profile update and returns the saved profile', async () => {
     updateConsumerProfile.mockResolvedValueOnce(PROFILE);
     const body = { displayName: 'Alex', salary: 45_000, socCode: '2134', location: 'CV34' };
-    await expect(patch(asEvent(fakeEvent(body)))).resolves.toEqual({ profile: PROFILE });
+    await expect(patch(asEvent(fakeEvent(body)))).resolves.toEqual({
+      profile: { ...PROFILE, chosenPath: null }
+    });
     expect(updateConsumerProfile).toHaveBeenCalledWith('u1', body);
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'update');
   });

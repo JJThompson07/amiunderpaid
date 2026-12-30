@@ -8,11 +8,14 @@ import {
   requireConsumerAccountsEnabled,
   updateConsumerProfile
 } from '../../utils/consumer/account';
+import { getDashboardChosenPath } from '../../utils/consumer/paths';
 
 export default defineConsumerHandler(async (event) => {
   requireConsumerAccountsEnabled();
   await limitConsumerByIp(event, 'update');
   const { uid } = await requireConsumer(event);
   const body: unknown = (await readBody(event).catch(() => null)) ?? {};
-  return { profile: await updateConsumerProfile(uid, body) };
+  const profile = await updateConsumerProfile(uid, body);
+  // a new job group shows its own tree's chosen path, or none (openspec paths-unlock)
+  return { profile: { ...profile, chosenPath: await getDashboardChosenPath(profile) } };
 });

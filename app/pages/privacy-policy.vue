@@ -159,9 +159,23 @@
           <!-- 5: saved CVs (openspec saved-cvs); 6: career profile versions (cv-confirm-form);
                10: places and take-home settings (money-and-place); 11: their use on salary pages
                and job adverts (jobs-and-salary-pages), naming US pages and other-country adverts
-               while US accounts are on (us-job-comparisons) -->
+               while US accounts are on (us-job-comparisons); 12: Define Your Path unlocks and the
+               chosen path (paths-unlock) -->
           <p
-            v-for="(paragraph, index) in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']"
+            v-for="(paragraph, index) in [
+              '1',
+              '2',
+              '3',
+              '4',
+              '5',
+              '6',
+              '7',
+              '8',
+              '9',
+              '10',
+              '11',
+              '12'
+            ]"
             :key="paragraph"
             :class="{ 'mt-2': index > 0 }"
             :data-testid="paragraph === '11' ? 'privacy-consumers-11' : undefined">

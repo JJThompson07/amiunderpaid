@@ -96,6 +96,7 @@ export const bundleSavingPercent = (
 export const CREDIT_TOOL_IDS = [
   'cv_reread',
   'define_your_path',
+  'define_your_path_dive',
   'climb_job_title',
   'climb_job_advert',
   'climb_interview_prep',
@@ -105,29 +106,47 @@ export type CreditToolId = (typeof CREDIT_TOOL_IDS)[number];
 
 export type CreditTool = {
   id: CreditToolId;
-  costs: Record<AiDepth, number>;
+  /** A flat price, or one per AI depth. */
+  costs: number | Record<AiDepth, number>;
   /** The tool isn't built yet. */
   comingSoon: boolean;
 };
 
-/** "What credits are for", in the order the page lists them (prices agreed 16 and 22 Dec 2026). */
+/**
+ * "What credits are for", in the order the page lists them (prices agreed 16 and 22 Dec 2026).
+ * Define Your Path's unlock and its dive are each one flat credit, with no depth (6d decisions).
+ */
 export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
   { id: 'cv_reread', costs: { base: 1, deeper: 2, deepest: 3 }, comingSoon: false },
-  { id: 'define_your_path', costs: { base: 1, deeper: 2, deepest: 3 }, comingSoon: true },
+  { id: 'define_your_path', costs: 1, comingSoon: false },
+  { id: 'define_your_path_dive', costs: 1, comingSoon: true },
   { id: 'climb_job_title', costs: { base: 1, deeper: 2, deepest: 3 }, comingSoon: true },
   { id: 'climb_job_advert', costs: { base: 3, deeper: 4, deepest: 5 }, comingSoon: true },
   { id: 'climb_interview_prep', costs: { base: 3, deeper: 4, deepest: 5 }, comingSoon: true },
   { id: 'make_your_case', costs: { base: 10, deeper: 12, deepest: 15 }, comingSoon: true }
 ];
 
-/** What a tool costs at a depth (openspec spend-credits). The server never takes a price from a request. */
-export const creditCostFor = (toolId: CreditToolId, depth: AiDepth): number => {
+/**
+ * What a tool costs (openspec spend-credits): its flat price, whatever the depth, or its price at
+ * a depth, which a depth-priced tool must be given. The server never takes a price from a request.
+ */
+export const creditCostFor = (toolId: CreditToolId, depth?: AiDepth | null): number => {
   const tool = TOOL_CREDIT_COSTS.find((entry) => entry.id === toolId);
   if (!tool) {
     throw new Error('Unknown credit tool.');
   }
+  if (typeof tool.costs === 'number') {
+    return tool.costs;
+  }
+  if (!isAiDepth(depth)) {
+    throw new Error('This tool is priced by depth.');
+  }
   return tool.costs[depth];
 };
+
+/** A tool's price at a depth on the credits page: its flat price on every depth tab. */
+export const toolCostAtDepth = (tool: CreditTool, depth: AiDepth): number =>
+  typeof tool.costs === 'number' ? tool.costs : tool.costs[depth];
 
 /**
  * What regenerating a paid report costs (5b decisions, for Phases 6–8): nothing at the depth

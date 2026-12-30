@@ -1,7 +1,8 @@
 <template>
   <!-- "Your next move" (openspec dashboard): only what works today, plus one coming-soon card.
        Tool cards join as each ships: Define Your Path (openspec define-your-path) now, Climb the
-       Ladder and Make Your Case later. -->
+       Ladder and Make Your Case later. With a saved chosen path on the current job group's unlocked
+       tree (openspec paths-unlock, board 1), the Define Your Path card shows it instead. -->
   <section data-testid="what-next">
     <h2 class="mb-3 text-sm font-bold tracking-wider uppercase text-slate-500">
       {{ $t('account.consumer.home.next-move.title') }}
@@ -46,17 +47,41 @@
           </span>
           <span
             class="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase rounded-full bg-positive-100 text-positive-700">
-            {{ $t('account.consumer.home.next-move.paths.free') }}
+            {{
+              chosenPath
+                ? $t('account.consumer.home.next-move.paths.unlocked')
+                : $t('account.consumer.home.next-move.paths.free')
+            }}
           </span>
         </span>
         <span class="block mt-3 font-black text-slate-900">
           {{ $t('account.consumer.home.next-move.paths.title') }}
         </span>
-        <span class="block mt-1 text-sm text-slate-600">
+        <template v-if="chosenPath && nextStep">
+          <span class="block mt-2 text-xs font-extrabold text-primary-700">
+            {{ $t('account.consumer.home.next-move.paths.chosen-title') }}
+          </span>
+          <span class="block mt-1 text-sm text-slate-900" data-testid="what-next-paths-route">
+            <template v-for="(step, index) in chosenPath.steps" :key="step.soc">
+              <span v-if="index" class="text-slate-400" aria-hidden="true"> → </span>
+              <span :class="index === chosenPath.steps.length - 1 ? 'font-black' : 'font-bold'">
+                {{ step.title }}
+              </span>
+            </template>
+          </span>
+          <span class="block mt-1 text-sm text-slate-600" data-testid="what-next-paths-next">
+            {{ nextStepText }}
+          </span>
+        </template>
+        <span v-else class="block mt-1 text-sm text-slate-600">
           {{ $t('account.consumer.home.next-move.paths.body') }}
         </span>
         <span class="inline-flex items-center gap-1 mt-3 text-sm font-bold text-secondary-700">
-          {{ $t('account.consumer.home.next-move.paths.link') }}
+          {{
+            chosenPath
+              ? $t('account.consumer.home.next-move.paths.see')
+              : $t('account.consumer.home.next-move.paths.link')
+          }}
           <ChevronRightIcon class="w-4 h-4" aria-hidden="true" />
         </span>
       </NuxtLink>
@@ -92,10 +117,13 @@ import {
   Trophy as TrophyIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import { formatMoney } from '~/helpers/moneyAndPlaceView';
+import { formatPayChange, SAME_PAY } from '~/helpers/pathsView';
 import type { ConsumerSalaryRoute } from '~/helpers/utility';
 import { formatShortDate } from '~/helpers/utility';
 import type { CvScoreMeta, CvVersion } from '~~/shared/utils/cvConfirm';
 import { CV_SCORE_MONTHLY_CAP } from '~~/shared/utils/cvScore';
+import type { CareerPathView } from '~~/shared/utils/skills';
 
 const props = defineProps({
   versions: { type: Array as PropType<CvVersion[]>, required: true },
@@ -104,10 +132,35 @@ const props = defineProps({
   versionsReady: { type: Boolean, required: true },
   checkPayRoute: { type: Object as PropType<ConsumerSalaryRoute | null>, default: null },
   /** Define Your Path: a matched job group, in a country with accounts on. */
-  showPaths: { type: Boolean, default: false }
+  showPaths: { type: Boolean, default: false },
+  /** The chosen path saved on the current job group's unlocked tree, if any. */
+  chosenPath: { type: Object as PropType<CareerPathView | null>, default: null },
+  /** The work currency, for its pay. */
+  currency: { type: String as PropType<'GBP' | 'USD'>, default: 'GBP' }
 });
 
 const { t, locale } = useI18n();
+
+const nextStep = computed(() => props.chosenPath?.steps[0] ?? null);
+// "Next step: IT system analyst, typically £64,326 (+£18,326)"
+const nextStepText = computed(() => {
+  const step = nextStep.value;
+  if (!step) {
+    return '';
+  }
+  if (step.typicalPay === null) {
+    return t('account.consumer.home.next-move.paths.next-step-no-pay', { job: step.title });
+  }
+  const pay = formatMoney(step.typicalPay, 100, props.currency);
+  // within SAME_PAY of their pay the bracket would only say "about the same": leave it off
+  const gain =
+    step.payChange !== null && Math.abs(step.payChange) >= SAME_PAY
+      ? formatPayChange(step.payChange, props.currency, t)
+      : '';
+  return gain
+    ? t('account.consumer.home.next-move.paths.next-step-gain', { job: step.title, pay, gain })
+    : t('account.consumer.home.next-move.paths.next-step', { job: step.title, pay });
+});
 
 const cvAction = computed(() => {
   if (!props.versionsReady) {

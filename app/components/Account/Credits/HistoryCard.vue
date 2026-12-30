@@ -82,6 +82,12 @@ const spendTitle = (entry: CreditHistoryEntry): string => {
   if (entry.toolId === 'cv_reread') {
     return t('account.credits.history.spend', { depth });
   }
+  if (entry.toolId && !entry.depth) {
+    // a flat-priced tool (the Define Your Path unlock) has no depth to show
+    return t('account.credits.history.spend-flat', {
+      tool: t(`account.credits.tools.names.${entry.toolId}`)
+    });
+  }
   return entry.toolId
     ? t('account.credits.history.spend-other', {
         tool: t(`account.credits.tools.names.${entry.toolId}`),

@@ -7,13 +7,16 @@ import {
   coversEngland,
   onetCodeOf,
   parseRprSearchHtml,
+  pickExampleLicence,
   RPR_ENTRY_SOCS,
   RPR_REGULATION_TYPES,
+  rprEntryUrl,
   rprSearchUrl,
   UK_EXTRA_REQUIREMENTS,
   UK_PROFESSIONAL_BODY_GROUPS,
   ukHardRequirements,
   US_FEDERAL_LICENCES,
+  US_LICENCE_SOURCE_URL,
   US_MIN_STATES,
   US_STATE_LICENCE_EXCLUSIONS,
   usHardRequirements
@@ -433,5 +436,172 @@ describe('ukHardRequirements', () => {
       writeFileSync(rprSnapshotPath(type, dir), `<p>${type}</p>`);
     }
     expect(loadRegulatedProfessionsHtml(dir).certification).toBe('<p>certification</p>');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The example licence and structured reasons (openspec paths-unlock)
+
+describe('pickExampleLicence', () => {
+  const counts = (entries: [string, number][]): Map<string, number> => new Map(entries);
+
+  it('prefers a licence named like the group over a commoner one', () => {
+    expect(
+      pickExampleLicence(
+        'Physician Assistants',
+        counts([
+          ['Physician', 30],
+          ['Physician Assistant', 20]
+        ])
+      )
+    ).toBe('Physician Assistant');
+    expect(
+      pickExampleLicence(
+        'Hairdressers, Hairstylists, and Cosmetologists',
+        counts([
+          ['Barber', 40],
+          ['Cosmetologist', 35]
+        ])
+      )
+    ).toBe('Cosmetologist');
+    expect(
+      pickExampleLicence(
+        'Lawyers',
+        counts([
+          ['Attorney', 30],
+          ['Lawyer', 5]
+        ])
+      )
+    ).toBe('Lawyer');
+  });
+
+  it('keeps the commonest when no licence is named like the group', () => {
+    expect(
+      pickExampleLicence(
+        'Heavy and Tractor-Trailer Truck Drivers',
+        counts([
+          ['Commercial Drivers License (CDL)', 51],
+          ['Pilot', 1]
+        ])
+      )
+    ).toBe('Commercial Drivers License (CDL)');
+    expect(pickExampleLicence('Anything', new Map())).toBe('');
+  });
+
+  it('prefers a matching name held in several states, then mixed case over ALL CAPS', () => {
+    expect(
+      pickExampleLicence(
+        'Lawyers',
+        counts([
+          ['Lawyer Trainee Lawyer', 1],
+          ['Lawyer', 4]
+        ])
+      )
+    ).toBe('Lawyer');
+    expect(
+      pickExampleLicence(
+        'Lawyers',
+        counts([
+          ['LAWYER', 9],
+          ['Lawyer', 3]
+        ])
+      )
+    ).toBe('Lawyer');
+  });
+});
+
+describe('structured hard-requirement reasons', () => {
+  it('unflags loan officers, nursing assistants and financial advisors in the states', () => {
+    for (const soc of ['13-2072', '31-1131', '13-2052']) {
+      expect(US_STATE_LICENCE_EXCLUSIONS[soc]).toBeTruthy();
+    }
+    const report = usHardRequirements(
+      tablesOf([
+        { id: 'MLO', title: 'Mortgage Loan Originator', occcode: '13207200', states: STATES }
+      ]),
+      new Map([['13-2072.00', '13-2072']]),
+      [{ soc: '13-2072', title: 'Loan Officers' }]
+    );
+    expect(report.sources.has('13-2072')).toBe(false);
+    expect(report.details.has('13-2072')).toBe(false);
+  });
+
+  it('records US state and federal reasons as data, with the changed example', () => {
+    const report = usHardRequirements(
+      tablesOf([
+        { id: 'P', title: 'Physician', occcode: '29107100', states: STATES.slice(0, 30) },
+        {
+          id: 'PA',
+          title: 'Physician Assistant',
+          occcode: '29107100',
+          states: STATES.slice(10)
+        },
+        { id: '02', title: 'Airline pilot', occcode: '29107100', states: ['00'] }
+      ]),
+      new Map([['29-1071.00', '29-1071']]),
+      [{ soc: '29-1071', title: 'Physician Assistants' }]
+    );
+    expect(report.details.get('29-1071')).toEqual([
+      { k: 'state', n: 'Physician Assistant', c: 51, u: US_LICENCE_SOURCE_URL },
+      { k: 'federal', n: US_FEDERAL_LICENCES['02'], u: US_LICENCE_SOURCE_URL }
+    ]);
+    expect(report.sources.get('29-1071')?.[0]).toMatch(/e\.g\. Physician Assistant$/);
+    expect(report.changedExamples).toEqual([
+      { soc: '29-1071', before: 'Physician', after: 'Physician Assistant' }
+    ]);
+  });
+
+  it('orders a UK group’s register entries by its title, with each kind and link', () => {
+    const named = (slug: string, name: string, type: RprEntry['regulationType']): RprEntry => ({
+      ...entry(slug, type),
+      name
+    });
+    const report = ukHardRequirements(
+      [
+        named(
+          'cash-and-valuables-in-transit-operative',
+          'Cash and Valuables in Transit Operative',
+          'licensing'
+        ),
+        named('security-guard', 'Security Guard', 'licensing'),
+        named('physiotherapist', 'Physiotherapist', 'certification')
+      ],
+      KNOWN,
+      'now',
+      new Map([
+        ['9231', 'Security guards and related occupations'],
+        ['2221', 'Physiotherapists']
+      ])
+    );
+    expect(report.details.get('9231')).toEqual([
+      { k: 'rpr_licence', n: 'Security Guard', u: rprEntryUrl('security-guard') },
+      {
+        k: 'rpr_licence',
+        n: 'Cash and Valuables in Transit Operative',
+        u: rprEntryUrl('cash-and-valuables-in-transit-operative')
+      }
+    ]);
+    expect(report.sources.get('9231')?.[0]).toBe(
+      'Licence: Security Guard (Regulated Professions Register)'
+    );
+    expect(report.details.get('2221')).toEqual([
+      { k: 'rpr_title', n: 'Physiotherapist', u: rprEntryUrl('physiotherapist') }
+    ]);
+    expect(report.details.get('8211')).toEqual([
+      {
+        k: 'govuk_licence',
+        n: UK_EXTRA_REQUIREMENTS['8211']!.name,
+        u: UK_EXTRA_REQUIREMENTS['8211']!.url
+      }
+    ]);
+    expect(report.details.get('2421')).toEqual([
+      { k: 'professional_body', n: UK_PROFESSIONAL_BODY_GROUPS['2421'] }
+    ]);
+    expect(report.changedExamples).toEqual([
+      { soc: '9231', before: 'Cash and Valuables in Transit Operative', after: 'Security Guard' }
+    ]);
+    expect(rprEntryUrl('door-supervisor')).toBe(
+      'https://www.regulated-professions.service.gov.uk/professions/door-supervisor'
+    );
   });
 });

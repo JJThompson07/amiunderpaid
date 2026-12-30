@@ -78,8 +78,9 @@ test('a UK user reaches their five paths from the dashboard and opens them one a
   await expect(locked.getByTestId('paths-locked-count')).toHaveText(
     /780 more paths.*to 34 different jobs/
   );
-  await expect(locked.getByTestId('paths-locked-soon')).toHaveText(/coming soon/);
-  await expect(locked.getByRole('button')).toHaveCount(0);
+  // the unlock (openspec paths-unlock): one credit, from the welcome ten
+  await expect(locked.getByTestId('paths-unlock')).toHaveText(/Unlock all paths · 1 credit/);
+  await expect(locked.getByTestId('paths-unlock-balance')).toHaveText(/You have 10 credits/);
   await expect(page.getByTestId('paths-source')).toHaveText(/ONS Annual Survey/);
   expect(analytics).toEqual([]);
 });

@@ -1,0 +1,329 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  CHECKOUT_ADDED_TIMEOUT,
+  ledgerEntry,
+  mockAll,
+  signInTo,
+  WELCOME_ENTRY
+} from './support/consumerCv';
+import { blockAnalytics } from './support/analytics';
+import { navigateClientSide } from './support/navigate';
+
+// Define Your Path's unlock (openspec paths-unlock, task 5.1): one credit for the whole tree, the
+// filters worked out in the browser, the strongest 25 on the web with Show all, the list 20 at a
+// time, licence lines with their source, and a chosen path saved to the account and shown on the
+// dashboard. Every /api/account/** call, Firebase Auth and Firestore are mocked
+// (e2e/support/consumerCv.ts, whose PATHS_TREE_* is a 27-route UK tree). The banner is Declined
+// and Google Analytics is blocked and never reached (CODE_STANDARDS §10).
+
+const DESKTOP = { width: 1280, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const RPR = 'https://www.regulated-professions.service.gov.uk/';
+
+/** The banner slides in 500 ms after the page mounts: answer it before clicking near the bottom. */
+const declineBanner = async (page: Page): Promise<void> => {
+  const decline = page.getByRole('button', { name: 'Decline' });
+  if (
+    await decline.waitFor({ timeout: 2000 }).then(
+      () => true,
+      () => false
+    )
+  ) {
+    await decline.click();
+  }
+};
+
+const filtersOpen = async (page: Page, viewport: typeof DESKTOP): Promise<void> => {
+  if (viewport === PHONE) {
+    const toggle = page.getByTestId('paths-filters-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+      await toggle.click();
+    }
+  }
+};
+
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`one credit unlocks the whole tree, once, at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const analytics = await blockAnalytics(page);
+    const mocked = await mockAll(page);
+    await signInTo(page, '/account/paths');
+    await declineBanner(page);
+
+    await page.getByTestId('paths-view-list').click();
+    const locked = page.getByTestId('paths-locked');
+    await expect(locked.getByTestId('paths-unlock-balance')).toHaveText(/You have 10 credits/);
+    // a double tap is still one charge
+    await locked.getByTestId('paths-unlock').dblclick();
+
+    await expect(page.getByTestId('paths-unlocked')).toHaveText(/Unlocked/);
+    await expect(page.getByTestId('paths-locked')).toHaveCount(0);
+    await expect(page.getByTestId('paths-free-from-tree')).toHaveCount(0);
+    if (viewport === DESKTOP) {
+      await expect(page.getByTestId('header-credits')).toContainText('9');
+    }
+    expect(mocked.credits.filter((entry) => entry.toolId === 'define_your_path')).toHaveLength(1);
+
+    // the list: 20 at a time
+    // the list's rows, not the chosen path panel's
+    const rows = page.getByTestId('paths-free').getByTestId('path-row');
+    await expect(rows).toHaveCount(20);
+    await page.getByTestId('paths-list-more').click();
+    await expect(rows).toHaveCount(27);
+    await expect(page.getByTestId('paths-list-more')).toHaveCount(0);
+
+    // a licence says which, and where that comes from; a professional body has no link
+    await rows.nth(9).getByTestId('path-toggle').click();
+    const licence = rows.nth(9).getByTestId('path-step-requirement');
+    await expect(licence).toHaveText(/Needs a licence: School Teacher/);
+    await expect(licence.getByTestId('path-step-requirement-link')).toHaveAttribute('href', RPR);
+    await rows.nth(5).getByTestId('path-toggle').click();
+    const body = rows.nth(5).getByTestId('path-step-requirement');
+    await expect(body).toHaveText(/professional qualification: Fellow of the Institute/);
+    await expect(body.getByTestId('path-step-requirement-link')).toHaveCount(0);
+
+    // a reload keeps it unlocked, with no second charge
+    await page.reload();
+    await expect(page.getByTestId('paths-unlocked')).toBeVisible();
+    expect(mocked.credits.filter((entry) => entry.toolId === 'define_your_path')).toHaveLength(1);
+    expect(analytics).toEqual([]);
+  });
+}
+
+test('short of credits, Top up comes back to the paths with the credits added', async ({
+  page
+}) => {
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, {
+    credits: {
+      entries: [WELCOME_ENTRY, ledgerEntry('spend_0', 'spend', -10, 0, '2026-12-18T10:00:00Z')]
+    }
+  });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+  await page.getByTestId('paths-view-list').click();
+
+  const locked = page.getByTestId('paths-locked');
+  await expect(locked.getByTestId('paths-unlock-short')).toHaveText(
+    /You need 1 credit to unlock your paths/
+  );
+  await expect(locked.getByTestId('paths-unlock')).toBeDisabled();
+  await locked.getByTestId('paths-unlock-top-up').click();
+  await expect(page).toHaveURL(/\/account\/credits\?returnTo=/);
+  await page.getByTestId('credits-consent').check();
+  await page.getByTestId('credits-buy-bundle_30').click();
+
+  await expect(page.getByTestId('paths-topped-up')).toHaveText(
+    /30 credits added. You can unlock your paths now/,
+    { timeout: CHECKOUT_ADDED_TIMEOUT }
+  );
+  await expect(page).toHaveURL(/\/account\/paths$/);
+  expect(
+    mocked.find(({ call }) => call === 'POST /api/account/credits/checkout')?.body
+  ).toMatchObject({ returnTo: '/account/paths' });
+  await page.getByTestId('paths-unlock').click();
+  await expect(page.getByTestId('paths-unlocked')).toBeVisible();
+  await expect(page.getByTestId('paths-topped-up')).toHaveCount(0);
+});
+
+test('an unverified email is asked to confirm before it can unlock', async ({ page }) => {
+  await blockAnalytics(page);
+  await mockAll(page, { verified: false });
+  await signInTo(page, '/account/paths');
+  await page.getByTestId('paths-view-list').click();
+  await expect(page.getByTestId('paths-unlock-verify')).toHaveText(/Confirm your email address/);
+  await expect(page.getByTestId('paths-unlock')).toBeDisabled();
+});
+
+test('a job on a tree they paid for opens free', async ({ page }) => {
+  await blockAnalytics(page);
+  await mockAll(page, { pathsState: { unlocked: true, freeFromTree: true } });
+  await signInTo(page, '/account/paths');
+  await expect(page.getByTestId('paths-unlocked')).toBeVisible();
+  await expect(page.getByTestId('paths-free-from-tree')).toHaveText(
+    /this job is on paths you already unlocked/
+  );
+});
+
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`the filters narrow the tree, say what they'd leave, and are remembered at ${viewport.width}px`, async ({
+    page
+  }) => {
+    await page.setViewportSize(viewport);
+    await blockAnalytics(page);
+    const mocked = await mockAll(page, {
+      pathsState: { unlocked: true, chosen: ['2421', '1131'] }
+    });
+    const paySocs: string[][] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/account/paths/pay') {
+        paySocs.push((url.searchParams.get('socs') ?? '').split(','));
+      }
+    });
+    await signInTo(page, '/account/paths');
+    await declineBanner(page);
+    await page.getByTestId('paths-view-list').click();
+
+    const count = page.getByTestId('paths-filters-count');
+    await expect(count).toHaveText(/27 paths.*to 14 different jobs/);
+    await filtersOpen(page, viewport);
+    await expect(page.getByTestId('paths-filter-noManagement-leaves')).toHaveText(/leaves 12/);
+    await expect(page.getByTestId('paths-filter-noHardRequirements-leaves')).toHaveText(
+      /leaves 18/
+    );
+    await expect(page.getByTestId('paths-filter-cut-0.1')).toHaveAttribute(
+      'aria-label',
+      /would leave 15 paths/
+    );
+
+    // the saved path, pinned, says why the filters hide it and turns that filter off
+    await page.getByTestId('paths-filter-noManagement').click();
+    await expect(page.getByTestId('paths-filter-noManagement')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(count).toHaveText(/12 paths/);
+    await expect(page.getByTestId('paths-filters-chosen-hidden')).toBeVisible();
+    await expect(page.getByTestId('paths-free').getByTestId('path-row')).toHaveCount(12);
+    const hidden = page.getByTestId('paths-chosen-hidden');
+    await expect(hidden).toHaveText(/Financial manager manages people/);
+    await hidden.getByTestId('paths-chosen-turn-off-noManagement').click();
+    await expect(page.getByTestId('paths-chosen-hidden')).toHaveCount(0);
+    await expect(count).toHaveText(/27 paths/);
+
+    // nothing fits: Undo the last change, or clear them all
+    await filtersOpen(page, viewport);
+    await page.getByTestId('paths-filter-samePayOrMore').click();
+    await page.getByTestId('paths-filter-noManagement').click();
+    await expect(count).toHaveText(/5 paths/);
+    await page.getByTestId('paths-filter-noHardRequirements').click();
+    await expect(page.getByTestId('paths-filters-none')).toHaveText(
+      /No paths fit all your filters/
+    );
+    await page.getByTestId('paths-filters-undo').click();
+    await expect(count).toHaveText(/5 paths/);
+    await expect(page.getByTestId('paths-filter-noHardRequirements')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+
+    // remembered across a reload and arriving from a server-rendered page (CODE_STANDARDS §2)
+    await page.reload();
+    await expect(page.getByTestId('paths-filters-count')).toHaveText(/5 paths/);
+    await navigateClientSide(page, '/account');
+    await expect(page.getByTestId('what-next-paths')).toBeVisible();
+    await navigateClientSide(page, '/account/paths');
+    await expect(page.getByTestId('paths-filters-count')).toHaveText(/5 paths/);
+
+    await page.getByTestId('paths-filters-clear').click();
+    await expect(page.getByTestId('paths-filters-count')).toHaveText(/27 paths/);
+    // the filters read nothing themselves: the only reads price Chartered surveyor, which no
+    // Managing people brought into view from beyond the first 25 routes
+    expect(paySocs.length).toBeGreaterThan(0);
+    expect(new Set(paySocs.flat())).toEqual(new Set(['2451']));
+    expect(mocked.filter(({ call }) => call === 'GET /api/account/paths')).toHaveLength(3);
+  });
+}
+
+test('the web draws the strongest 25, all on request, and prices what comes into view', async ({
+  page
+}) => {
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, { pathsState: { unlocked: true } });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+
+  const web = page.getByTestId('paths-web-count');
+  await expect(web).toHaveText(/Showing the 25 strongest of 27 paths.*filters choose which/);
+  await expect(page.locator('[data-testid="web-node"][data-node-id="2:2451"]')).toHaveCount(0);
+  // a licensed job carries a badge
+  await expect(
+    page.locator('[data-testid="web-node"][data-node-id="1:2314"]').getByTestId('web-node-licence')
+  ).toHaveCount(1);
+
+  const priced = page.waitForRequest(
+    (request) => request.url().includes('/api/account/paths/pay') && request.url().includes('2451')
+  );
+  await page.getByTestId('paths-web-show-all').click();
+  await priced;
+  await expect(web).toHaveText(/Showing all 27 paths.*zoom in to read the jobs/);
+  await expect(page.locator('[data-testid="web-node"][data-node-id="2:2451"]')).toHaveCount(1);
+  await expect(
+    page.locator('[data-testid="web-node"][data-node-id="2:2451"]').getByTestId('web-node-title')
+  ).toHaveText('Chartered surveyor');
+  await page.getByTestId('paths-web-show-all').click();
+  await expect(web).toHaveText(/Showing the 25 strongest of 27 paths/);
+  expect(mocked.filter(({ call }) => call === 'GET /api/account/paths/pay')).toHaveLength(1);
+});
+
+test('a chosen path saves from the web and the list, and shows on the dashboard', async ({
+  page
+}) => {
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, { pathsState: { unlocked: true } });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+
+  // from the web: Done saves it
+  await page.getByTestId('paths-choose-start-button').click();
+  await expect(page.getByTestId('paths-chosen-note')).toHaveText(/Tap Done to save it/);
+  await page.locator('[data-testid="web-node"][data-node-id="1:2421"]').click();
+  await page.locator('[data-testid="web-node"][data-node-id="2:1131"]').click();
+  await page.getByTestId('paths-chosen-done').click();
+  await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Saved/);
+  await expect(page.getByTestId('paths-chosen-note')).toHaveText(/Saved to your account/);
+  await expect.poll(() => mocked.paths.chosen).toEqual(['2421', '1131']);
+  // the saved path is always drawn, and stays after a reload
+  await page.reload();
+  await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Saved/);
+
+  // a chooser left open on the web ends on the list, where the saved path shows again
+  await page.getByTestId('paths-chosen-change').click();
+  await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Choosing/);
+  await page.getByTestId('paths-view-list').click();
+  await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Saved/);
+
+  // from the list: Choose this path replaces it
+  const rows = page.getByTestId('paths-free').getByTestId('path-row');
+  await expect(rows.nth(1).getByTestId('path-chosen')).toHaveText(/Your chosen path/);
+  await rows.nth(0).getByTestId('path-choose').click();
+  await expect.poll(() => mocked.paths.chosen).toEqual(['1131']);
+  await expect(rows.nth(0).getByTestId('path-chosen')).toBeVisible();
+
+  // the dashboard's next move shows it
+  await navigateClientSide(page, '/account');
+  const card = page.getByTestId('what-next-paths');
+  await expect(card).toHaveText(/Unlocked/);
+  await expect(card.getByTestId('what-next-paths-route')).toHaveText(/Financial manager/);
+  await expect(card.getByTestId('what-next-paths-next')).toHaveText(
+    /Next step: Financial manager, typically £112,000 \(\+£17,000\)/
+  );
+
+  // Clear takes it off the dashboard too
+  await card.click();
+  await page.getByTestId('paths-chosen-clear').click();
+  await expect.poll(() => mocked.paths.chosen).toBeNull();
+  await navigateClientSide(page, '/account');
+  await expect(page.getByTestId('what-next-paths-route')).toHaveCount(0);
+});
+
+test('a save that fails from the full-screen web says so in its bar', async ({ page }) => {
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, { pathsState: { unlocked: true } });
+  // registered after mockAll, so it answers first
+  await page.route('**/api/account/paths/chosen', (route) =>
+    route.fulfill({ status: 503, json: { statusMessage: 'Unavailable.' } })
+  );
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+
+  await page.getByTestId('paths-choose-start-button').click();
+  await page.getByTestId('web-full').click();
+  const bar = page.getByTestId('web-bar');
+  await page.locator('[data-testid="web-node"][data-node-id="1:1131"]').click();
+  await bar.getByTestId('web-done').click();
+  await expect(bar.getByTestId('web-error')).toBeVisible();
+  await expect(bar.getByTestId('web-done')).toBeEnabled();
+  expect(mocked.paths.chosen).toBeNull();
+});

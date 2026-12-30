@@ -6,6 +6,7 @@ import type { PensionMethod, StudentLoanPlan } from './takeHomePay';
 import { US_FILING_STATUSES } from './usTakeHomePay';
 import type { UsFilingStatus } from './usTakeHomePay';
 import type { ReportStyle } from './reports';
+import type { CareerPathView } from './skills';
 import { CURRENCIES } from './exchangeRate';
 import type { Currency } from './exchangeRate';
 import { ukRegionByGss } from './gbRegions';
@@ -133,6 +134,11 @@ export type ConsumerAccountProfile = {
   aiProfileConsentAt: string | null;
   /** Scored saves this UTC month (`YYYY-MM`), counted by the server only. */
   scoreUsage: { month: string; count: number } | null;
+  /**
+   * Their saved Define Your Path route for the current job group's unlocked tree, with live pay
+   * (openspec paths-unlock): only on `GET`/`PATCH /api/account`, never stored on the account.
+   */
+  chosenPath?: CareerPathView | null;
   createdAt: string;
   updatedAt: string;
 };

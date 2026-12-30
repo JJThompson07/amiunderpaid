@@ -226,7 +226,12 @@ const describe = (entry: AdminEntry): string => {
     case 'goodwill':
       return `Goodwill: ${entry.reason ?? ''}`;
     case 'spend': {
-      const what = entry.toolId === 'cv_reread' ? 'CV read' : (entry.toolId ?? 'Spend');
+      const what =
+        entry.toolId === 'cv_reread'
+          ? 'CV read'
+          : entry.toolId === 'define_your_path'
+            ? 'Define Your Path unlock'
+            : (entry.toolId ?? 'Spend');
       return [what, entry.depth, entry.targetName].filter(Boolean).join(' · ');
     }
     default:
