@@ -32,11 +32,11 @@
         data-testid="path-row">
         <button
           type="button"
-          :aria-expanded="openIndex === index"
+          :aria-expanded="isOpen(path, index)"
           :aria-controls="`${idPrefix}-${index}`"
           class="flex items-center w-full gap-3 p-4 text-left rounded-3xl md:px-5"
           data-testid="path-toggle"
-          @click="toggle(index)">
+          @click="toggle(path, index)">
           <span class="flex-1 min-w-0">
             <span class="flex flex-wrap items-center gap-2">
               <span
@@ -87,15 +87,15 @@
           </span>
           <ChevronDownIcon
             class="w-5 h-5 transition-transform duration-300 shrink-0 text-slate-400 motion-reduce:transition-none"
-            :class="{ 'rotate-180': openIndex === index }"
+            :class="{ 'rotate-180': isOpen(path, index) }"
             aria-hidden="true" />
         </button>
         <!-- CSS grid open/close (CODE_STANDARDS §5): animates to the content's own height -->
         <div
           :id="`${idPrefix}-${index}`"
           class="grid transition-all duration-300 ease-in-out motion-reduce:transition-none"
-          :class="openIndex === index ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
-          :inert="openIndex !== index"
+          :class="isOpen(path, index) ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+          :inert="!isOpen(path, index)"
           data-testid="path-panel">
           <div class="overflow-hidden">
             <div class="px-4 pb-4 md:px-5">
@@ -291,17 +291,21 @@ const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();
 const { t } = useI18n();
 const idPrefix = useId();
 
-// the first path starts open; opening one closes the other, and tapping the open one closes it
-const openIndex = ref<number | null>(0);
-const toggle = (index: number): void => {
-  openIndex.value = openIndex.value === index ? null : index;
+// the first path starts open; opening one closes the other, and tapping the open one closes it.
+// The open row is remembered by its path, not its place, so rows that shift under a filter change
+// don't open another path (paths-unlock review run 3); `first` is "the first row", null is none
+const openKey = ref<string | null>('first');
+const isOpen = (path: CareerPathView, index: number): boolean =>
+  openKey.value === 'first' ? index === 0 : openKey.value === pathKeyOf(path);
+const toggle = (path: CareerPathView, index: number): void => {
+  openKey.value = isOpen(path, index) ? null : pathKeyOf(path);
 };
 // new rows (another job tapped in the web, a filter change) open at the first again (6b review run
 // 2); Show 20 more keeps the first row and whichever is open
 watch(
   () => (props.paths[0] ? pathKeyOf(props.paths[0]) : ''),
   () => {
-    openIndex.value = 0;
+    openKey.value = 'first';
   }
 );
 
