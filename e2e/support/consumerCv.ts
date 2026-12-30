@@ -27,11 +27,18 @@ import {
   type RegionFigures,
   type StateFigures
 } from '../../shared/utils/regionsRanking';
-import type {
-  CareerPathsResponse,
-  CareerPathView,
-  OtherRolesResponse,
-  PathRatingLabel
+import {
+  type CareerPathsResponse,
+  type CareerPathView,
+  careerPathView,
+  type OtherRolesResponse,
+  PATH_WEB_FIRST_ROUTES,
+  type PathPays,
+  type PathRatingLabel,
+  routeKey,
+  type StoredTreeRoute,
+  type TreeJobMeta,
+  treeRoutePath
 } from '../../shared/utils/skills';
 import type { PensionMethod, StudentLoanPlan } from '../../shared/utils/takeHomePay';
 import { divisionForState } from '../../shared/utils/usDivisions';
@@ -271,6 +278,182 @@ export const pathsReady = (
   };
 };
 
+/**
+ * A UK whole tree for PROFILE's job group (openspec paths-unlock): 27 routes, more than the web's
+ * first 25 and the list's first 20. Financial manager, Technology director and Chief executive
+ * manage people; Secondary teacher and Chartered surveyor need a licence or a protected title;
+ * Chartered surveyor is only on the last two routes, so it's priced only once Show all reveals it.
+ * Management consultant manages people too and Actuary needs a professional qualification, so
+ * Same pay or more, No managing people and No hard requirements together leave none. National pay
+ * for the start job is £62,000.
+ */
+export const PATHS_TREE_START_PAY = 62000;
+const RPR = 'https://www.regulated-professions.service.gov.uk/';
+export const PATHS_TREE_JOBS: Record<string, TreeJobMeta> = {
+  '1131': {
+    t: 'Financial manager',
+    g: 'Financial managers and directors',
+    p: 112000,
+    m: true,
+    h: false
+  },
+  '2421': {
+    t: 'Management accountant',
+    g: 'Chartered and certified accountants',
+    p: 58400,
+    m: false,
+    h: false
+  },
+  '2133': {
+    t: 'Business analyst',
+    g: 'IT business analysts, architects and systems designers',
+    p: 95300,
+    m: false,
+    h: false
+  },
+  '1137': {
+    t: 'Technology director',
+    g: 'Information technology directors',
+    p: 120400,
+    m: true,
+    h: false
+  },
+  '1111': {
+    t: 'Chief executive',
+    g: 'Chief executives and senior officials',
+    p: 150700,
+    m: true,
+    h: false
+  },
+  '2422': {
+    t: 'Treasury analyst',
+    g: 'Finance and investment analysts and advisers',
+    p: 61200,
+    m: false,
+    h: false
+  },
+  '2423': { t: 'Tax adviser', g: 'Taxation experts', p: null, m: false, h: false },
+  '2425': {
+    t: 'Actuary',
+    g: 'Actuaries, economists and statisticians',
+    p: 80000,
+    m: false,
+    h: true,
+    q: [{ k: 'professional_body', n: 'Fellow of the Institute and Faculty of Actuaries' }]
+  },
+  '2431': {
+    t: 'Management consultant',
+    g: 'Management consultants and business analysts',
+    p: 70000,
+    m: true,
+    h: false
+  },
+  '2134': {
+    t: 'Programmer',
+    g: 'Programmers and software development professionals',
+    p: 54000,
+    m: false,
+    h: false
+  },
+  '3556': {
+    t: 'Sales account manager',
+    g: 'Sales accounts and business development managers',
+    p: 50000,
+    m: false,
+    h: false
+  },
+  '2314': {
+    t: 'Secondary teacher',
+    g: 'Secondary education teaching professionals',
+    p: 43000,
+    m: false,
+    h: true,
+    q: [{ k: 'rpr_licence', n: 'School Teacher', u: RPR }]
+  },
+  '3534': {
+    t: 'Finance officer',
+    g: 'Finance and investment analysts',
+    p: 33000,
+    m: false,
+    h: false
+  },
+  '4122': {
+    t: 'Book-keeper',
+    g: 'Book-keepers, payroll managers and wages clerks',
+    p: 27000,
+    m: false,
+    h: false
+  },
+  '2451': {
+    t: 'Chartered surveyor',
+    g: 'Chartered surveyors',
+    p: 72000,
+    m: false,
+    h: true,
+    q: [{ k: 'rpr_title', n: 'Chartered Surveyor', u: RPR }]
+  }
+};
+const TREE_FILLERS = ['2425', '2431', '2134', '3556', '2314', '3534', '4122'];
+export const PATHS_TREE_ROUTES: StoredTreeRoute[] = [
+  { s: ['1131'], o: [0.33] },
+  { s: ['2421', '1131'], o: [0.4, 0.27] },
+  { s: ['2133', '1137', '1111'], o: [0.35, 0.25, 0.22] },
+  { s: ['2422'], o: [0.18] },
+  { s: ['2423'], o: [0.14] },
+  ...TREE_FILLERS.map((soc, index) => ({ s: [soc], o: [0.5 - index * 0.02] })),
+  ...TREE_FILLERS.map((soc) => ({ s: [soc, '1131'], o: [0.45, 0.32] })),
+  ...TREE_FILLERS.slice(0, 2).map((soc) => ({ s: [soc, '2133'], o: [0.42, 0.36] })),
+  { s: ['2134', '1137'], o: [0.41, 0.35] },
+  { s: ['3556', '1137'], o: [0.4, 0.35] },
+  { s: ['2421', '2425'], o: [0.39, 0.34] },
+  { s: ['2422', '2425'], o: [0.3, 0.33] },
+  { s: ['2425', '2451'], o: [0.38, 0.31] },
+  { s: ['2431', '2451'], o: [0.37, 0.31] }
+].map((route, index) => ({ ...route, sc: Math.round((0.9 - index * 0.02) * 100) / 100 }));
+
+const treePays = (socs: readonly string[]): PathPays =>
+  Object.fromEntries(
+    socs
+      .filter((soc) => PATHS_TREE_JOBS[soc])
+      .map((soc) => [soc, { typicalPay: PATHS_TREE_JOBS[soc]!.p, national: false }])
+  );
+
+/** A tree route as the server sends it, priced like the server prices it. */
+export const treePathView = (socs: readonly string[], userPay: number | null): CareerPathView => {
+  const route = PATHS_TREE_ROUTES.find((entry) => routeKey(entry.s) === routeKey(socs))!;
+  return careerPathView(
+    treeRoutePath(route, PATHS_TREE_JOBS),
+    treePays(route.s),
+    userPay,
+    (soc) => PATHS_TREE_JOBS[soc]?.q
+  );
+};
+
+/** The unlocked answer: the free five, the whole tree, pay for its first 25 routes and the chosen path. */
+export const pathsUnlocked = (
+  profile: Parameters<typeof pathsReady>[0],
+  { freeFromTree = false, chosen = null }: { freeFromTree?: boolean; chosen?: string[] | null } = {}
+): CareerPathsResponse => {
+  const ready = pathsReady(profile);
+  if (ready.status !== 'ready') {
+    return ready;
+  }
+  const priced = [
+    ...PATHS_TREE_ROUTES.slice(0, PATH_WEB_FIRST_ROUTES).flatMap((route) => route.s),
+    ...(chosen ?? [])
+  ];
+  return {
+    ...ready,
+    moreRoutes: 0,
+    moreEndJobs: 0,
+    unlocked: true,
+    freeFromTree,
+    tree: { j: PATHS_TREE_JOBS, r: PATHS_TREE_ROUTES, startPay: PATHS_TREE_START_PAY },
+    pays: treePays([...new Set(priced)]),
+    chosenPath: chosen ? treePathView(chosen, ready.userPay) : null
+  };
+};
+
 export const PROFILE = {
   uid: UID,
   displayName: 'Liz',
@@ -498,6 +681,8 @@ export type Mocked = Calls & {
   } & PlaceFields;
   /** The reports server's state (openspec report-framework). */
   reports: ReportsState;
+  /** Define Your Path's unlock and chosen path (openspec paths-unlock). */
+  paths: { unlocked: boolean; freeFromTree: boolean; chosen: string[] | null };
 };
 
 /** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
@@ -621,6 +806,11 @@ type CvMocks = {
    * US switch off).
    */
   paths?: (route: Route) => Promise<void>;
+  /**
+   * The unlock state (openspec paths-unlock): locked by default. Unlocked, `GET /api/account/paths`
+   * answers `pathsUnlocked`; the chosen path also reaches the dashboard's profile.
+   */
+  pathsState?: { unlocked?: boolean; freeFromTree?: boolean; chosen?: string[] | null };
   /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
   regionFigures?: RegionFigures[];
   /** Living in the US: the figures behind "How far your pay goes" (US_MONEY_FIGURES when not set). */
@@ -804,6 +994,7 @@ export const mockAll = async (
     regionsRanking,
     otherRoles,
     paths,
+    pathsState = {},
     regionFigures = REGION_FIGURES,
     usMoneyFigures = US_MONEY_FIGURES,
     stateFigures = US_STATE_FIGURES,
@@ -837,7 +1028,12 @@ export const mockAll = async (
       filingStatus: profile.filingStatus ?? null,
       retirement401kPct: profile.retirement401kPct ?? null
     },
-    reports: undefined as unknown as ReportsState
+    reports: undefined as unknown as ReportsState,
+    paths: {
+      unlocked: pathsState.unlocked ?? false,
+      freeFromTree: pathsState.freeFromTree ?? false,
+      chosen: pathsState.chosen ?? null
+    }
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
   // webhook" only after `fulfilAfter` polls, as the real one lands a moment after the return
@@ -900,13 +1096,18 @@ export const mockAll = async (
       ? 'GBP'
       : homeCurrencyOf(currentProfile() as Parameters<typeof homeCurrencyOf>[0]);
   // the profile as the server holds it now: a salary saved from the nudge changes it
-  const currentProfile = (): typeof PROFILE => ({
+  const currentProfile = (): typeof PROFILE & { chosenPath?: CareerPathView | null } => ({
     ...PROFILE,
     ...profile,
     ...calls.account,
     salary: calls.salary.salary as number,
     // paid in pounds where they live: the figure as paid is the salary
-    paidSalary: calls.salary.salary as number
+    paidSalary: calls.salary.salary as number,
+    // the dashboard's next move (openspec paths-unlock), on the unlocked tree only
+    chosenPath:
+      calls.paths.unlocked && calls.paths.chosen
+        ? treePathView(calls.paths.chosen, calls.salary.salary)
+        : null
   });
   const creditsBalance = (): number => calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
   const latestProfile = (): ConfirmedCvProfile | null =>
@@ -1290,7 +1491,12 @@ export const mockAll = async (
       const scored = calls.versions[0]?.scoreStatus === 'scored';
       return route.fulfill({ json: otherRolesReady(profile, scored) });
     }
-    // Define Your Path (openspec define-your-path): the free five and the locked counts
+    // Define Your Path (openspec define-your-path): the free five and the locked counts, or the
+    // whole tree once unlocked (openspec paths-unlock)
+    const pathsAnswer = (): CareerPathsResponse =>
+      calls.paths.unlocked
+        ? pathsUnlocked(currentProfile(), calls.paths)
+        : pathsReady(currentProfile());
     if (path === '/api/account/paths') {
       if (paths) {
         return paths(route);
@@ -1299,7 +1505,74 @@ export const mockAll = async (
       if (profile.country === 'usa' && usAccountsOff) {
         return route.fulfill({ json: { status: 'coming_soon' } });
       }
-      return route.fulfill({ json: pathsReady(profile) });
+      return route.fulfill({ json: pathsAnswer() });
+    }
+    // the unlock, charged like the server: once, from free credits first, refused when short
+    if (path === '/api/account/paths/unlock') {
+      if (!calls.verified) {
+        return fail(route, 403, 'email-verification-required');
+      }
+      if (calls.paths.unlocked) {
+        return route.fulfill({
+          json: { ...pathsAnswer(), creditsBalance: creditsBalance(), alreadyUnlocked: true }
+        });
+      }
+      const cost = creditCostFor('define_your_path');
+      const plan = planCreditSpend(creditsBalance(), calls.credits, cost);
+      if (!plan) {
+        return fail(route, 402, 'insufficient-credits');
+      }
+      for (const update of plan.bundleUpdates) {
+        const bundle = calls.credits.find((entry) => entry.id === update.id)!;
+        bundle.remainingCredits = update.remainingCredits;
+      }
+      calls.credits.push(
+        ledgerEntry(
+          `spend-${calls.credits.length}`,
+          'spend',
+          -cost,
+          plan.balanceAfter,
+          new Date().toISOString(),
+          {
+            actorType: 'user',
+            toolId: 'define_your_path',
+            depth: null,
+            targetId: currentProfile().socCode,
+            targetName: 'Finance and investment analysts and advisers',
+            allocations: plan.allocations
+          }
+        )
+      );
+      calls.paths.unlocked = true;
+      return route.fulfill({
+        json: { ...pathsAnswer(), creditsBalance: plan.balanceAfter, alreadyUnlocked: false }
+      });
+    }
+    if (path === '/api/account/paths/chosen') {
+      if (!calls.paths.unlocked) {
+        return fail(route, 403, 'paths-locked');
+      }
+      const chosen = body as { socs?: string[]; clear?: true };
+      const known =
+        chosen.socs &&
+        PATHS_TREE_ROUTES.some((entry) => routeKey(entry.s) === routeKey(chosen.socs!));
+      if (!chosen.clear && !known) {
+        return route.fulfill({ status: 400, json: { statusMessage: 'Choose one of your paths.' } });
+      }
+      calls.paths.chosen = chosen.clear ? null : chosen.socs!;
+      const view = calls.paths.chosen
+        ? treePathView(calls.paths.chosen, calls.salary.salary)
+        : null;
+      return route.fulfill({
+        json: { chosenPath: view, pays: treePays(calls.paths.chosen ?? []) }
+      });
+    }
+    if (path === '/api/account/paths/pay') {
+      if (!calls.paths.unlocked) {
+        return fail(route, 403, 'paths-locked');
+      }
+      const socs = (new URL(request.url()).searchParams.get('socs') ?? '').split(',');
+      return route.fulfill({ json: { pays: treePays(socs) } });
     }
     // "Where your job goes furthest" (openspec regions-ranking): the real ranking
     if (path === '/api/account/regions-ranking') {

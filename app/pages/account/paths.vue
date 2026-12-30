@@ -100,7 +100,7 @@
         :user-pay="ready.userPay"
         :currency="ready.currency"
         :country="ready.country"
-        @change="startChoosing(false)"
+        @change="chooseAnother"
         @clear="clearSaved"
         @turn-off="turnOffFilter" />
       <AccountPathsPathFilters
@@ -678,6 +678,12 @@ const startChoosing = (fromSelected: boolean): void => {
   chooser.done = false;
   chooser.active = true;
   selectedId.value = null;
+};
+
+// "Choose another": the chooser lives on the web
+const chooseAnother = (): void => {
+  setViewMode('web');
+  startChoosing(false);
 };
 
 const chooseBack = (): void => {

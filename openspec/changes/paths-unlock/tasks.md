@@ -47,27 +47,27 @@
 
 ## 4. Client State, Credits Views, Generalised Web/List, Filters & Dashboard (`app/`, `i18n/`)
 
-- [ ] 4.1 Extend `app/helpers/pathsView.ts` and `app/helpers/tests/pathsView.spec.ts` (`>= 80%` per-file coverage):
+- [x] 4.1 Extend `app/helpers/pathsView.ts` and `app/helpers/tests/pathsView.spec.ts` (`>= 80%` per-file coverage):
   - Add `selectWebRoutes` (top `25` + always-drawn `chosenPath` + `showAll`), `formatHardRequirementReason(reason, t)` using i18n keys (`CODE_STANDARDS.md` §6), and chosen/filter formatting helpers.
-- [ ] 4.2 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
+- [x] 4.2 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
   - Add `unlockPaths()`, `saveChosenPath(socs)`, `clearChosenPath()`, and a `pays` map that fetches only the SOCs it lacks via `GET /api/account/paths/pay` when filters, Show all or Show 20 more reveal new jobs syncing `useConsumerCredits().setBalance()` and `useConsumerAccount().profile`, plus `localStorage`-backed `filters` (`PATH_FILTERS_STORAGE_KEY`) read cleanly in the browser `synced` guard (`CODE_STANDARDS.md` §2 — outside `useState` init).
 - [x] 4.3 Update credits and admin displays:
   - `app/components/Account/Credits/WhatCreditsAreForCard.vue` (`1 credit` for `define_your_path` live and `define_your_path_dive` `"Coming soon"` across depth tabs).
   - `app/components/Account/Credits/HistoryCard.vue` (render flat tool spends without a trailing depth label).
   - `app/pages/admin/consumer-credits.vue` (clear label for `define_your_path` spends).
-- [ ] 4.4 Update `/account/paths` and create `PathFilters.vue`:
+- [x] 4.4 Update `/account/paths` and create `PathFilters.vue`:
   - `app/components/Account/Paths/LockedPanel.vue`: replace coming-soon badge with 1-credit Unlock CTA, live balance, email-verification warning, and `"Top up"` link carrying `returnTo: '/account/paths'`.
   - Create `app/components/Account/Paths/PathFilters.vue` (new component — justified to keep 422-line `app/pages/account/paths.vue` focused and handle responsive desktop bar vs board 4 phone filters drawer): 5 filters with `"would leave N"` previews, active chips, and empty-state undo/clear.
   - Generalise `app/components/Account/Paths/PathWeb.vue` (`:min-zoom="0.05"`, `"Showing the 25 strongest of N"` + `Show all` / `Top 25`, always-drawn `chosenPath`, licence badge on flagged boxes, unlocked chooser calling `saveChosenPath`).
   - Generalise `app/components/Account/Paths/PathList.vue` (`LIST_PAGE_SIZE = 20` + `"Show 20 more"`, `"Choose this path"` button on unlocked rows, structured `formatHardRequirementReason` line + official source link on flagged steps).
   - Generalise `app/components/Account/Paths/ChosenPathPanel.vue` (saved status, replace/clear actions, pinned hidden-by-filter banner with blocking reason + `"Turn off {filter}"` buttons).
   - Wire everything in `app/pages/account/paths.vue` including `?toppedUp=` success banner.
-- [ ] 4.5 Generalise `app/components/Account/Dashboard/NextMove.vue` and `app/pages/account/index.vue` (`Your next move` card shows `profile.chosenPath` when present on the active unlocked tree, board 1).
-- [ ] 4.6 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `'@'` written as `{'@'}`, US `"license"` vs UK `"licence"`).
+- [x] 4.5 Generalise `app/components/Account/Dashboard/NextMove.vue` and `app/pages/account/index.vue` (`Your next move` card shows `profile.chosenPath` when present on the active unlocked tree, board 1).
+- [x] 4.6 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `'@'` written as `{'@'}`, US `"license"` vs UK `"licence"`).
 
 ## 5. E2E & Local Verification (Pre-Merge)
 
-- [ ] 5.1 Extend `e2e/support/consumerCv.ts`, `e2e/define-your-path.spec.ts`, `e2e/credits.spec.ts`, and `e2e/spend-credits.spec.ts` (mocked endpoints only; Cookie banner answered `"Decline"` and awaited before bottom clicks; desktop & `390×844` phone in `chromium` & `firefox`):
+- [x] 5.1 Extend `e2e/support/consumerCv.ts`, `e2e/define-your-path.spec.ts`, `e2e/credits.spec.ts`, and `e2e/spend-credits.spec.ts` (mocked endpoints only; Cookie banner answered `"Decline"` and awaited before bottom clicks; desktop & `390×844` phone in `chromium` & `firefox`):
   - Before unlock CTA + balance, insufficient-credits top-up round trip from `/account/paths` to `/account/credits` and back with `?toppedUp=`, 1-credit unlock (no double charge on double-click), free-from-tree & same-group re-checks.
   - All 5 filters + previews + empty-state Undo, remembered filters across reload + client-side navigation (`navigateClientSide`, verifying `CODE_STANDARDS.md` §2), pinned hidden chosen path + turn-off button.
   - Web top-25 + Show all + Back to 25 + zoom/pan + always-drawn chosen path; List 20-item `"Show 20 more"`; hard-requirement reason line & link; saving/replacing chosen path on web/list and seeing it on `/account` dashboard (`NextMove`).
