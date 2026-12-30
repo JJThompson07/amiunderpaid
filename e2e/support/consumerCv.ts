@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { Document, Packer, Paragraph } from 'docx';
 import {
@@ -1795,13 +1795,16 @@ export const mockAll = async (
   return calls;
 };
 
-/** Signs in on the UK site, or the US one when `origin` is given (e.g. http://ami-us.localhost:3000). */
+/**
+ * Signs in on the UK site, or the US one when `origin` is given (e.g. http://ami-us.localhost:3000),
+ * as a visitor who has already declined analytics. The banner slides in 500 ms after the page
+ * mounts, so a check straight after `goto` finds nothing and the banner then covers the bottom of
+ * the screen, where a click can land on it while it slides in (CODE_STANDARDS §10).
+ */
 export const signInTo = async (page: Page, path: string, origin = ''): Promise<void> => {
+  const site = origin || test.info().project.use.baseURL || 'http://localhost:3000';
+  await page.context().addCookies([{ name: 'analytics_consent', value: 'denied', url: site }]);
   await page.goto(`${origin}/account/login?redirect=${encodeURIComponent(path)}`);
-  const decline = page.getByRole('button', { name: 'Decline' });
-  if (await decline.isVisible().catch(() => false)) {
-    await decline.click();
-  }
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
