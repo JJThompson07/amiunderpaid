@@ -486,26 +486,32 @@ describe('batchDocs', () => {
 });
 
 describe('renderSummary', () => {
-  it('reports counts with and without the ignore list, samples and the label report', () => {
-    const payload = buildImportPayload({ units: UNITS, skills: SKILLS }, profilesFor(), NOW);
-    const text = renderSummary(
-      payload,
-      { titleJoined: 2, iscoFallback: 410, withSkills: 411, withFiveEssential: 1 },
-      [
-        {
-          label: 'driver',
-          occupations: ['hearse driver'],
-          titles: [{ soc: '8214', title: 'Driver', before: ['hearse driver'], after: [] }]
-        }
-      ]
-    );
-    expect(text).toContain('ESCO v1.2.1: 5 skills, 412 SOC units');
-    expect(text).toContain('titleJoined           1   (without the ignore list: 2)');
-    expect(text).toContain('units with no skills: 5443');
-    expect(text).toContain('2134 Programmers [title]');
-    expect(text).toContain('2 essential, 3 desirable');
-    expect(text).toContain('8214 "Driver": hearse driver → no match');
-  });
+  // builds a whole import and its filter report: under 1s alone, but past the default 5s under
+  // coverage beside lint and the build (pnpm test:verify)
+  it(
+    'reports counts with and without the ignore list, samples and the label report',
+    { timeout: 30_000 },
+    () => {
+      const payload = buildImportPayload({ units: UNITS, skills: SKILLS }, profilesFor(), NOW);
+      const text = renderSummary(
+        payload,
+        { titleJoined: 2, iscoFallback: 410, withSkills: 411, withFiveEssential: 1 },
+        [
+          {
+            label: 'driver',
+            occupations: ['hearse driver'],
+            titles: [{ soc: '8214', title: 'Driver', before: ['hearse driver'], after: [] }]
+          }
+        ]
+      );
+      expect(text).toContain('ESCO v1.2.1: 5 skills, 412 SOC units');
+      expect(text).toContain('titleJoined           1   (without the ignore list: 2)');
+      expect(text).toContain('units with no skills: 5443');
+      expect(text).toContain('2134 Programmers [title]');
+      expect(text).toContain('2 essential, 3 desirable');
+      expect(text).toContain('8214 "Driver": hearse driver → no match');
+    }
+  );
 });
 
 describe('runs under plain tsx', () => {
