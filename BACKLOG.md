@@ -6,6 +6,8 @@ Issues from the logged-in consumer section (user-login feature) live in their ow
 
 ## Open
 
+- **`AGENTS.md` Phase 4 step 2 names the wrong archive folder.** It says to move a change into `openspec/archive/`, but archived changes live in `openspec/changes/archive/` (where the OpenSpec CLI puts them). Raised by the Antigravity review of the `paths-unlock` archive, 30 Dec 2026, as pre-existing.
+- **`openspec validate --type spec --strict` warns about requirement blocks over 500 characters** in `credits`, `dashboard`, `privacy-disclosures` and `skills-data-import`. Not a failure; splitting the long requirements into smaller ones would quiet it. Raised by the same review, as pre-existing.
 - **Fix these e2e tests that fail once under a full `pnpm test:verify` and pass alone (next branch, Josh 2026-12-30).** Seen on `feat/paths-unlock`, 30 Dec 2026, one per verify run, each passing 8/8 (or 12/12) when repeated alone:
   - `e2e/credits.spec.ts:49` (Firefox, 390px): a click on the Deepest depth tab didn't register, so the costs still showed Deeper's.
   - `e2e/define-your-path.spec.ts:369` (Chromium, the web on a desktop): clicking box `1:2133` after Start again timed out with the page's section intercepting the pointer, as if the canvas was still moving. This branch changed `PathWeb.vue` (a refit when the drawn routes change), though that watch shouldn't fire in this test: check it first.
