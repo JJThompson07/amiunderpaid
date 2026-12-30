@@ -73,7 +73,7 @@
       </div>
       <button
         type="button"
-        :disabled="!emailVerified || short || unlocking || balance === null"
+        :disabled="!emailVerified || short || unlocking"
         class="px-5 mt-4 text-sm font-extrabold text-white min-h-12 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50"
         data-testid="paths-unlock"
         @click="emit('unlock')">
@@ -114,7 +114,8 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
   /** What the unlock costs (`creditCostFor('define_your_path')`). */
   cost: { type: Number, required: true },
-  /** Their balance; null until loaded. */
+  /** Their balance; null until loaded, or when it couldn't be: Unlock stays open and the server
+   * still refuses a short balance. */
   balance: { type: Number as PropType<number | null>, default: null },
   emailVerified: { type: Boolean, default: false },
   unlocking: { type: Boolean, default: false },
