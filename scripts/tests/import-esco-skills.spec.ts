@@ -21,8 +21,8 @@ import {
   buildUsImportPayload,
   changedFreePathsLines,
   dryRunNote,
-  fetchRprSnapshots,
   emulatorProblem,
+  fetchRprSnapshots,
   joinCounts,
   joinUnits,
   labelReport,
@@ -1334,7 +1334,7 @@ describe('fetchRprSnapshots', () => {
         (url) =>
           Promise.resolve(
             url.endsWith('accreditation')
-              ? { ok: false, status: 503, text: () => Promise.resolve('') }
+              ? { ok: false, status: 503, text: (): Promise<string> => Promise.resolve('') }
               : ok(card('a'))
           ),
         dir
