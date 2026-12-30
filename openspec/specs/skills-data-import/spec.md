@@ -277,7 +277,7 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 
 ### Requirement: Precomputed compact whole-tree route data on `uk_soc_skills` and `usa_soc_skills`
 
-`buildCareerPaths` (`shared/utils/skills.ts`) and `scripts/import-esco-skills.ts` SHALL store `tree?: StoredCareerPathTree` inside `SocSkillsDoc.paths` (`SocCareerPathsSummary`) for every job with valid routes (`1`–`3` moves, cycle-free, ranked identically to `free`). `tree.j` MUST record short-key per-SOC filter facts once per distinct step SOC (`t`, `g`, `p`, `m`, `h` for `title`, `groupTitle`, `nationalPay`, `isManagement`, `hasHardRequirement`), and `tree.r` MUST record `{ s, o, sc }` (`socs`, `overlaps` rounded to `1e4`, `score`) under `MAX_DOC_BYTES` (`900 KiB`) and `<= 8 MiB` batches (`batchDocs`).
+`buildCareerPaths` (`shared/utils/skills.ts`) and `scripts/import-esco-skills.ts` SHALL store `tree?: StoredCareerPathTree` inside `SocSkillsDoc.paths` (`SocCareerPathsSummary`) for every job with valid routes (`1`–`3` moves, cycle-free, ranked identically to `free`). `tree.j` MUST record short-key per-SOC filter facts once per distinct step SOC (`t`, `g`, `p`, `m`, `h` for `title`, `groupTitle`, `nationalPay`, `isManagement`, `hasHardRequirement`), and `tree.r` MUST record `{ s, o, sc }` (`socs`, `overlaps` rounded down to 4 decimals by `treeOverlap`, `score`) under `MAX_DOC_BYTES` (`900 KiB`) and `<= 4 MiB` of JSON batches (`batchDocs`).
 
 #### Scenario: Whole tree stores every valid route with short keys and deduplicates per-job filter facts
 
