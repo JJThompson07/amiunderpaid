@@ -17,6 +17,7 @@ import {
   type CareerPathView,
   DEFAULT_PATH_FILTERS,
   parsePathFilters,
+  PATH_FILTER_KEYS,
   type PathPays,
   type PathTreeFilters
 } from '~~/shared/utils/skills';
@@ -233,6 +234,10 @@ export const useCareerPaths = (): CareerPathsApi => {
     filters,
     previousFilters,
     setFilters: (next): void => {
+      // a tap that changes nothing (the pay-cut already picked) keeps the Undo there is
+      if (PATH_FILTER_KEYS.every((key) => next[key] === filters.value[key])) {
+        return;
+      }
       previousFilters.value = { ...filters.value };
       storeFilters({ ...next });
     },

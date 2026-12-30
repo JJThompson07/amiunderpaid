@@ -185,6 +185,9 @@ describe('useCareerPaths', () => {
     expect(paths.filters.value).toEqual(DEFAULT_PATH_FILTERS);
     paths.setFilters({ ...DEFAULT_PATH_FILTERS, noManagement: true });
     paths.setFilters({ ...DEFAULT_PATH_FILTERS, noManagement: true, maxPayCut: 0.2 });
+    // tapping the pay cut already picked changes nothing, so the Undo stays
+    paths.setFilters({ ...DEFAULT_PATH_FILTERS, noManagement: true, maxPayCut: 0.2 });
+    expect(paths.previousFilters.value).toEqual({ ...DEFAULT_PATH_FILTERS, noManagement: true });
     expect(JSON.parse(store.get(PATH_FILTERS_STORAGE_KEY)!)).toMatchObject({ maxPayCut: 0.2 });
     paths.undoFilters();
     expect(paths.filters.value).toEqual({ ...DEFAULT_PATH_FILTERS, noManagement: true });
