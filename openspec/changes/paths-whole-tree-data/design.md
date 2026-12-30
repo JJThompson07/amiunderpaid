@@ -1,93 +1,113 @@
-<!-- cspell:ignore esco govuk isco oews onet -->
+<!-- cspell:ignore arcdata autocoder careeronestop Dosimetrists DVLA esco govuk isco licenseactivestatus licenseid lictitle licxocc mdbtools occcode oews onet stfips -->
 
-# Design: Define Your Path — Whole Tree, Qualifications & Closest Move (Phase 6d-1)
+# Design: Define Your Path — Whole Tree, Hard Requirements & Closest Move (Phase 6d-1)
 
 ## Context
 
 Measured baseline on `.emulator-seed/uk_soc_skills.ndjson` (`412` units, `388` with paths) and `.emulator-seed/usa_soc_skills.ndjson` (`1,111` groups, `776` non-umbrella + `276` umbrella with paths):
 
 - **Current doc sizes:** median `34.1 KB` (max `204.8 KB`) UK; median `19.7 KB` (max `92.9 KB`) US.
-- **Whole tree size (no essential skills duplicated):**
-  - Storing `jobs: Record<string, TreeJobMeta>` once per distinct step SOC (median `28` UK / `32` US, max `77` UK / `96` US) plus `routes: { socs, overlaps, score }[]` (median `171` UK / `262` US routes, max `570` / `555`) adds median `19.3 KB` (max `49.3 KB`) UK and median `27.3 KB` (max `54.3 KB`) US (or `15.2 KB` / `22.4 KB` median with 1-letter keys).
-  - Largest total doc stays `~254 KB` UK and `~147 KB` US — under `29%` of `MAX_DOC_BYTES` (`900 KiB`).
-- **Essential skills measurement (Requirement 3):**
-  - `2134 -> 2133`: `2133` has `13` essential skills, `2` are essential in `2134` -> `11` essential skills `2133` needs that `2134` lacks (matching `docs/user-login-feature/user-login-feature.md`).
-  - Duplicating `essentialSkillIds` + a `skillLabels` dictionary onto every doc's `tree` adds `+38.3 KB` median (`+127.6 KB` max) UK and `+44.2 KB` median (`+211.3 KB` max) US (`~70 MB` added across `.emulator-seed/`, inflating every `getSocSkills` call for CV score, Other roles, and un-unlocked Paths).
-  - Reading distinct tree SOCs on unlocked requests via `getSocSkillsBatch` (`server/utils/skills.ts`): **0** extra reads for un-unlocked users; on unlocked 6d-2 requests, **1 `db.getAll`** for median `28` UK / `32` US (max `77` / `96`) docs cold, and **0 Firestore reads warm** (`SKILLS_CACHE_MAX_ENTRIES = 2000` holds all `1,523` UK+US docs in memory).
+- **Whole tree size (short keys, no essential skills duplicated):**
+  - Storing `j: Record<string, TreeJobMeta>` once per distinct step SOC (median `28` UK / `32` US, max `77` UK / `96` US) plus `r: StoredTreeRoute[]` (`{ s, o, sc }`, median `171` UK / `262` US routes, max `570` / `555`) adds median **`15.2 KB`** (`p90` `26.3 KB`, max **`40.2 KB`**) UK and median **`22.4 KB`** (`p90` `33.5 KB`, max **`45.0 KB`**) US.
+  - Largest total doc is **`218.8 KB`** UK and **`113.4 KB`** US — under `24%` of `MAX_DOC_BYTES` (`900 KiB`).
+- **Essential skills measurement:**
+  - `2134 -> 2133`: `2133` has `13` essential skills, `2` are essential in `2134` -> `11` essential skills `2133` needs that `2134` lacks.
+  - Duplicating `essentialSkillIds` + `skillLabels` onto every doc's `tree` adds `+38.3 KB` median (`+127.6 KB` max) UK and `+44.2 KB` median (`+211.3 KB` max) US (`~70 MB` across `.emulator-seed/`).
+  - Reading distinct tree SOCs on unlocked 6d-2 requests via `getSocSkillsBatch` (`server/utils/skills.ts`): **0** extra reads for un-unlocked users; on unlocked requests, **1 `db.getAll`** for median `28` UK / `32` US (max `77` / `96`) docs cold, and **0 Firestore reads warm** (`SKILLS_CACHE_MAX_ENTRIES = 2000` holds all `1,523` UK+US docs).
 - **Pre-flight on UK Regulated Professions Register (29–30 Dec 2026):**
-  - `https://www.regulated-professions.service.gov.uk/professions/search` serves all `281` entries on one public HTML page under **Open Government Licence v3.0 (OGL v3.0), © Crown copyright** (`licensing` `156`, `certification` `42`, `accreditation` `83`).
-  - `https://www.gov.uk/government/publications/professions-regulated-by-law-in-the-uk-and-their-regulators/uk-regulated-professions-and-their-regulators` (`210` rows, `156` distinct statutory names, OGL v3.0) is a subset of `licensing` + `certification`.
-  - Naive matching against all `32,376` coding-index titles produces false positives (`"Architect"` in `2133` IT architects, `"Advocate"` in `3229` welfare advocates, `"Electro-Technical Officer"` in `8` unrelated SOCs, `"School Teacher"` in `3432` sports coaches, and Wales/NI care-worker registrations on `6135`).
+  - `https://www.regulated-professions.service.gov.uk/professions/search` serves all `281` entries on one HTML page under **Open Government Licence v3.0 (OGL v3.0)** across `licensing` (`156`), `certification` (`42`), and `accreditation` (`83`).
+  - GOV.UK driving/taxi URLs verified `HTTP 200`: `https://www.gov.uk/become-lorry-bus-driver` (DVLA Cat C/C1/C+E HGV and Cat D/D1 Bus & Coach + Driver CPC) and `https://www.gov.uk/taxi-driver-licence` (local council / TfL taxi and private hire licence).
+- **Pre-flight on US Occupational Licenses dataset (30 Dec 2026):**
+  - `www.careeronestop.org/Developers/Data/data-downloads.aspx` is gated behind Cloudflare Turnstile, and CareerOneStop's Web API requires a Bearer token.
+  - The Analyst Resource Center (ARC), which maintains and publishes CareerOneStop's USDOL/ETA licensing dataset, exposes the full download publicly with **no API key** at `https://data.widcenter.org/wfinfodb/License/`:
+    - `COSFlatExport.zip` (`7.76 MB` zip -> `144.7 MB` `COSFlatExport.mdb`, `2024-10-14`, `27,067` rows in `FlatExport`), and
+    - `WID28LicenseSTallExport202410.zip` (`3.33 MB` zip -> `28.8 MB` `WID28LicenseSTallExport202410.mdb`, `2024-10-14`).
+  - Neither file is distributed as bulk CSV; both are Microsoft Access `.mdb` databases.
+  - **`mdb-reader`** (MIT license, pure TypeScript/JavaScript using `browserify-aes`, `create-hash`, `fast-xml-parser`, `pako` — **zero native binary dependencies**) reads `.mdb` directly in Node / `pnpm tsx`.
+  - **`WID28LicenseSTallExport202410.mdb`** is chosen over `COSFlatExport.mdb` because it is `5×` smaller (`28.8 MB` vs `144.7 MB`) and includes `LicXInd` (`574` rows flagging industry-specific licences), alongside `license` (`11,752` rows: `stfips`, `licenseid`, `lictitle`, `inactive`), `licxocc` (`26,771` rows: `stfips`, `licenseid`, `occcode`), and `licenseactivestatus`.
 
 ## Decisions Layer by Layer
 
-### 1. Whole Tree & Closest-Move Rule (`shared/utils/skills.ts`)
+### 1. Whole Tree (`short keys`) & Closest-Move Rule (`shared/utils/skills.ts`)
 
-Extend existing types and functions rather than adding parallel ones:
+Extend existing types and functions rather than adding parallel ones (`CareerPathsResponse` remains untouched in 6d-1):
 
 - **Extended types on `SocSkillsDoc.paths` (`SocCareerPathsSummary`):**
   ```ts
+  /** Per-job filter metadata stored once per distinct step SOC in `tree.j` (short keys keep `getSocSkills` reads light). */
   export type TreeJobMeta = {
-    title: string;
-    groupTitle: string;
-    nationalPay: number | null;
-    isManagement: boolean;
-    needsQualification: boolean;
+    /** Display title (`pickGroupDisplayTitle`). */
+    t: string;
+    /** SOC group's full title (`node.title`). */
+    g: string;
+    /** Official national median pay, or null if unpublished. */
+    p: number | null;
+    /** Management job (`major === 1` UK; `11-xxxx` US). */
+    m: boolean;
+    /** Has a hard licence or required qualification (`node.hasHardRequirement === true`). */
+    h: boolean;
   };
 
+  /** Compact route entry in `tree.r` (`label` derives from `sc`, `weakestOverlap` from `Math.min(...o)`). */
   export type StoredTreeRoute = {
-    socs: string[];
-    overlaps: number[];
-    score: number;
+    /** Step SOC codes (1–3 moves). */
+    s: string[];
+    /** Weighted Jaccard overlap per move, rounded to 1e4. */
+    o: number[];
+    /** Route rating score [0, 1]. */
+    sc: number;
   };
 
   export type StoredCareerPathTree = {
-    jobs: Record<string, TreeJobMeta>;
-    routes: StoredTreeRoute[];
+    /** Job metadata keyed by distinct step SOC. */
+    j: Record<string, TreeJobMeta>;
+    /** All valid routes (1–3 moves), sorted identically to `free`. */
+    r: StoredTreeRoute[];
   };
   ```
-  `SocCareerPathsSummary` adds `tree?: StoredCareerPathTree`.
-  - `isManagement`: `node.major === 1` for UK (`1xxx`), `soc.startsWith('11-')` for US (`11-xxxx`).
-  - `needsQualification`: passed on `CareerPathNode` (`needsQualification?: boolean`, defaulting to `false`), populated at import from the qualification mapping below.
-  - `overlaps`: rounded to `1e4` (`Math.round(o * 1e4) / 1e4`), preserving `CLOSE_OVERLAP = 0.3` precision (`0.2999` vs `0.3000`).
-  - Why store `socs`, `overlaps`, `score` and omit `label` / `weakestOverlap` / `nationalGainPct`: `label` derives directly from `score >= PATH_STRONG_SCORE` / `PATH_GOOD_SCORE`, `weakestOverlap` is `Math.min(...overlaps)`, and `nationalGainPct` derives from `jobs[endSoc].nationalPay` vs `startPay` (or regional `typicalPay` vs `userPay` at request time in 6d-2).
-- **Extended `CareerPathsResponse` (`'ready'` variant):**
-  Add optional `unlocked?: boolean` and `tree?: ...` (or keep `tree` omitted whenever not unlocked) so 6d-2 reuses `CareerPathsResponse` without introducing a parallel response type.
+  `SocCareerPathsSummary` adds `tree?: StoredCareerPathTree`. `CareerPathNode` adds `hasHardRequirement?: boolean`. `SocSkillsDoc` adds `hasHardRequirement?: boolean` and `requirementSources?: string[]`.
 - **Closest-move reservation in `buildCareerPaths`:**
-  1. Walk and rate all `1`–`3`-move routes and sort `routes` identically to 6b (`score` desc, `weakestOverlap` desc, `byGainDesc`, `socs.length` asc, `endSoc` asc, `chain` asc).
-  2. Find the `closestSameOrMore` `1`-move route: among `routes` with `socs.length === 1`, `startPay !== null && startPay > 0`, `endPay !== null && endPay >= startPay`, and `overlaps[0] >= CLOSE_OVERLAP` (`0.30`), pick the highest overlap grouped at `2` decimal places (`Math.round(overlap * 100)`), breaking ties by `routes.indexOf` (i.e. `rating.score` desc, then `byGainDesc`, then `soc` asc).
-     - Why `>= CLOSE_OVERLAP` (`0.30`): avoids forcing weak `0.11`–`0.25` overlap moves (like `1150 -> 1134` at `0.1075`) into `103` UK free `5`s, and aligns with Josh's check ("only 4 UK and 30 US jobs leave a close first move out today").
-     - Why 2-decimal overlap tie-break: on `6135 Care workers and home carers`, `6134 Houseparents` (`0.4334`, `+5.1%`) and `6136 Senior care workers` (`0.4321`, `+9.1%`) are both `0.43`; breaking the `0.43` tie by `score` picks `6136 Senior care workers`, matching Josh's stated fix.
-  3. If `closestSameOrMore` exists, pick it first into `free` (incrementing `perEnd` and `perFirst` so `PATH_MAX_PER_END_JOB = 2` and `PATH_MAX_PER_FIRST_STEP = 2` remain strictly enforced), then run the existing two-pass selection loop until `free.length === PATH_FREE_MAX`, and sort `free` by `routes.indexOf`.
-  4. Build `tree: { jobs, routes }` whenever `routes.length > 0` (collecting `jobs` once per distinct `soc` across all `routes`).
+  1. Walk, rate, and sort all valid `1`–`3`-move routes identically to 6b.
+  2. Find the `closestSameOrMore` `1`-move route: among `routes` with `socs.length === 1`, `startPay !== null && startPay > 0`, `endPay !== null && endPay >= startPay`, and `overlaps[0] >= CLOSE_OVERLAP` (`0.30`), pick the highest `Math.round(overlaps[0] * 100)`, breaking 2-decimal ties by `routes.indexOf` (`score` desc, then `byGainDesc`, then `soc` asc).
+     - Note on counts: `"4 UK and 30 US"` in `docs/user-login-feature/user-login-feature.md` counted jobs where **no** free path started with any close move. Reserving the single `1`-move route with the 2-decimal near-tie rule changes **`21` UK** (including `6135` -> `6136 Senior care workers`, `0.43`, `+9.1%` over `6134` at `0.43`, `+5.1%`) and **`212` US** free `5`s — all printed in the dry run.
+  3. Pick `closestSameOrMore` first into `free` (counting toward `perEnd` and `perFirst` so `PATH_MAX_PER_END_JOB = 2` and `PATH_MAX_PER_FIRST_STEP = 2` stay enforced), fill remaining slots via the existing two-pass loop, and sort `free` by `routes.indexOf`.
+  4. Build `tree: { j, r }` whenever `routes.length > 0`.
 
-### 2. Qualification Data & Matching (`scripts/career-map/qualifications.ts`, `scripts/career-map/sources.ts`)
+### 2. Hard-Requirement Mapping (`scripts/career-map/hardRequirements.ts`, `scripts/career-map/sources.ts`)
 
-- **US (`occupation.xlsx` `Table 1.2`):**
-  - Parse `Table 1.2` (`code` col B `^\d{2}-\d{4}$`, `title` col A, `type` col C, `typicalEducation` col M).
-  - Map `needsQualification`: `true` when `typicalEducation` is in `US_QUALIFICATION_LEVELS = new Set(['Doctoral or professional degree', "Master's degree"])` (`113` detailed SOCs; missing `11-1031 Legislators` defaults to `false`).
-  - Aggregate `302` US umbrella groups (`'—'` in `Table 1.2`): find detailed member codes via `widerPrefixes(soc)` (matching `buildUsGroupProfiles` / `DONOR_SHARE = 0.5` in `scripts/career-map/onet.ts`); set `needsQualification = true` when `>= 50%` of detailed members have `needsQualification = true`, and record the modal `typicalEducation` among members.
-  - Store `typicalEducation?: string | null` and `needsQualification?: boolean` on `SocSkillsDoc` (`usa_soc_skills`).
+- **US (`WID28LicenseSTallExport202410.mdb`):**
+  - Read `license`, `licxocc`, and `LicXInd` via `mdb-reader` (MIT, zero native dependencies, `devDependencies` only).
+  - Filter to active (`inactive === '0'`), non-industry-restricted (`!LicXInd`) records in the `51` jurisdictions (`stfips` `01`–`56`, `50` states + `DC`, excluding territories `60`, `66`, `69`, `72`, `78`) plus federal (`stfips === '00'`).
+  - Map `8`-digit `occcode` (`'53201100'` -> `'53-2011.00'`) to `2018` SOC via `onetToSoc2018Map` (`scripts/career-map/onet.ts`, reused).
+  - Flag a non-umbrella US SOC (`hasHardRequirement: true`) when `states.size >= 26` (`> 50%` of `51`) or `federal.size > 0`, recording concise `requirementSources` (e.g. `Licensed in 51 states (e.g. Registered Nurse (RN))` or `Federal licence (e.g. Airline Transport Pilot)`).
+  - Aggregate `302` US umbrella groups from their detailed members using `widerPrefixes` (`scripts/career-map/onet.ts`, reused) and `DONOR_SHARE` (`0.5`, flagged when `>= 50%` of members have a hard requirement).
+  - **Measured US results on `.emulator-seed/usa_soc_skills.ndjson` (`2024-10` MDB):**
+    - **`155` of `809`** non-umbrella groups flagged + **`59` of `302`** umbrella groups flagged (`214` of `1,111` total).
+    - **Key checks passed:** Physicians (`29-1215`), Registered Nurses (`29-1141`), Lawyers (`23-1011`), Pharmacists (`29-1051`), Dentists (`29-1021`), Accountants/CPAs (`13-2011`), Architects (`17-1011`), Teachers (`25-2021`), Electricians (`47-2111`), Plumbers (`47-2152`), Heavy Truck Drivers (`53-3032`), Airline Pilots (`53-2011`) -> `true`; Software Developers (`15-1252`), Retail Salespersons (`41-2031`, `23` states after `LicXInd`), Marketing Managers (`11-2021`, `25` after `LicXInd`), Sales Managers (`11-2022`, `11` after `LicXInd`), Cooks (`35-2014`), Waiters (`35-3031`), Cashiers (`41-2011`), Receptionists (`43-4171`) -> `false`.
+    - **Data-quality protections & observed surprises:** The `>= 26`-state threshold drops single-state quirks, and excluding `LicXInd` drops industry-restricted licences (`41-2031` car dealers, `11-2021` boxing promoters, `11-2022` seed dealers/money transmitters). Remaining ARC legacy/autocoder quirks in the `2024-10` export (noted in `ARC Licenses Review and Processing.docx`): `31-9092 Medical Assistants` carries 3 federal USCG maritime rows (`occcode = '31909200'` typo), `29-9021 Health Information Technologists` carries `Midwife`, `29-2036 Medical Dosimetrists` carries `Respiratory Therapist`, `43-9041 Insurance Claims Clerks` carries `Insurance Producer`, and `11-3031` / `13-1082` / `13-1199` / `19-4099` / `49-2091` / `51-9199` carry 1–2 niche federal certificates (`Customs Broker`, `Weather Observer`, `Ship Radar Endorsement`, `Parachute Rigger`).
+    - **No separate US Firestore collection:** raw US state rows (`11,752` rows) are never queried at runtime; `hasHardRequirement` and `requirementSources` live directly on `usa_soc_skills` just like O\*NET crosswalk `occupations`.
 - **UK (`uk_regulated_professions` + `uk_soc_skills`):**
-  - **Source cache:** Save the three RPR search views (`licensing`, `certification`, `accreditation`) under `~/amiunderpaid-data/govuk/regulated-professions/{licensing,certification,accreditation}.html` (fetched via a helper `--fetch-rpr` flag in `scripts/import-esco-skills.ts`, never fetched during dry runs or tests).
-  - **Collection (`CODE_STANDARDS.md` §7):** Write `281` docs to `uk_regulated_professions` with deterministic IDs `uk-${slug}-${dataYear}` (`dataYear = 2026`), storing `{ country: 'uk', slug, name, nations, regulators, sectors, regulationType, matchedSocs, dataYear, importedAt }`. Add `match /uk_regulated_professions/{id} { allow read, write: if false; }` in `firestore.rules`, test it in `tests/firestore.spec.ts`, and add `'uk_regulated_professions'` to `SEED_COLLECTIONS` in `scripts/emulator-seed.ts`.
-  - **SOC 2020 matching:**
-    1. Filter RPR entries to those covering `United Kingdom` or `England` (excluding devolved-only care-worker/FE registrations so `6135` stays clean).
-    2. Keep all `licensing` and `certification` entries plus expected professional-body `accreditation` entries (`ACCREDITATION_KEEP`, e.g. `Chartered Accountant`, `Chartered Certified Accountant`, `Chartered Public Finance Accountant`, `Chartered Tax Adviser`, `Chartered Secretary`, `Chartered Governance Professional`, `Chartered Surveyor` / `Surveying` sector, `Chartered Architectural Technologist`, `Chartered Financial Planner`, `Chartered Insurance Broker`, `Chartered Insurance Underwriting Agent`, `Environmental Health Officer` — excluding optional post-nominals like `Chartered Manager`, `Chartered Director`, `Chartered Marketer`).
-    3. Match each kept RPR entry via `RPR_SOC_OVERRIDES` (exact slug/name map for grouped/multi-SOC professions: `2212`, `2224`, `2225`, `2226`, `2229`, `2232`–`2237`, `2253`, `2259`, `2313`–`2316`, `2321`, `2411`, `2412`, `2419`, `2421`–`2423`, `2435`, `2451`–`2454`, `3512`, `3520`), falling back to `bge-small` semantic matching (`>= 0.85`) against the `412` unit titles and unambiguous coding-index titles (titles mapping to `<= 2` SOCs in the same `2`-digit sub-major group).
-    4. Store `needsQualification?: boolean` and `qualificationSources?: string[]` on `uk_soc_skills`.
-- **Dry-run verification & Josh review (`scripts/import-esco-skills.ts`):**
-  - Extend `renderSummary` / `renderUsSummary` with:
-    - Tree size stats (median/max tree KB, largest total doc KB) and filter-table sanity counts (routes left per filter).
-    - **Every changed free `5`** (comparing `buildCareerPaths` with and without the closest-move reservation, showing before/after chains for Josh before `--production --execute`).
-    - **Qualification matches:** all matched UK SOCs (grouped/flagged so Major `5`–`9` operational licences and `2121` stand out) + sample unmatched RPR entries, and US education-level counts + sample flagged/umbrella groups.
+  - Fetch/save OGL v3.0 RPR views (`licensing`, `certification`, `accreditation`) via `--fetch-rpr` to `~/amiunderpaid-data/govuk/regulated-professions/`, writing atomically only after HTTP `200` and verifying expected profession markup (`rpr-listing__profession-title`), so failed/changed fetches leave existing snapshots untouched.
+  - Write `281` docs to `uk_regulated_professions` (`uk-${slug}-2026`), `allow read, write: if false;` in `firestore.rules`, tested in `tests/firestore.spec.ts`, added to `SEED_COLLECTIONS` in `scripts/emulator-seed.ts`.
+  - Match UK/England `licensing` & `certification` entries (`1241`, `2113`, `2114`, `2121`, `2211`–`2259`, `2313`–`2321`, `2411`–`2419`, `2451`, `2461`, `2483`, `3211`–`3240`, `3511`, `3512`, `3520`, `3581`, `3582`, `5212`, `5315`, `5319`, `5431`, `6132`, `6133`, `6213`, `8152`, `8215`, `8231`, `8232`, `9231`) without devolved-only care-worker false positives (`6135`) or `"Architect"` -> `2133` collisions.
+  - Add hand-checked GOV.UK statutory additions omitted by RPR (`8211` HGV Cat C/C+E + CPC, `8212` Bus/Coach Cat D/D1 + CPC via `https://www.gov.uk/become-lorry-bus-driver`; `8213` Taxi/private hire via `https://www.gov.uk/taxi-driver-licence`) plus expected professional-body groups (`2224`, `2421`, `2422`, `2423`, `2435`, `2452`, `2453`, `2454`), keeping legal requirements (`62` SOCs) and professional-body groups (`8` SOCs) clearly separated in `requirementSources` and the dry run (`70` UK SOCs total).
 
-### 3. Request Isolation (`server/utils/consumer/paths.ts`)
+### 3. Updated Filter Data Check (`No hard requirements`, `.emulator-seed/`, 30 Dec 2026)
 
-`getConsumerPaths(account)` continues to read `stored.free`, `stored.moreRoutes`, and `stored.moreEndJobs` only, returning the exact `CareerPathsResponse` shape today and **never** forwarding `stored.tree` to the client. Tested explicitly in `server/utils/consumer/tests/paths.spec.ts` with a `SocSkillsDoc` that carries a populated `paths.tree`.
+| Filter                                                | Median routes left (UK / US)              | Jobs left with none (UK / US)      |
+| ----------------------------------------------------- | ----------------------------------------- | ---------------------------------- |
+| Baseline (`paths.tree.r` total)                       | 171 / 262                                 | 0 / 0 (among 388 / 776 with paths) |
+| Biggest pay cut on the way `<= 10% / 20% / 30% / 40%` | 60 / 61 · 93 / 98 · 129 / 140 · 153 / 193 | 20 / 61 · 10 / 31 · 7 / 11 · 3 / 3 |
+| Same pay or more at the end                           | 93 / 155                                  | 30 / 21                            |
+| No managing people (`m === false`)                    | 123 / 244                                 | 10 / 1                             |
+| Fewer big changes (`<= 1` below `0.3`)                | 13 / 51                                   | 0 / 0                              |
+| **No hard requirements (`h === false`)**              | **97 / 105**                              | **10 / 11**                        |
+
+### 4. Request Isolation (`server/utils/consumer/paths.ts`)
+
+`getConsumerPaths(account)` continues to read `stored.free`, `stored.moreRoutes`, and `stored.moreEndJobs` only, never returning `stored.tree` or locked routes. Tested explicitly in `server/utils/consumer/tests/paths.spec.ts` with a `SocSkillsDoc` carrying a populated `paths.tree`.
 
 ## Risks / Trade-offs
 
-- **Closest-move `0.30` threshold & `6134`/`6136` tie-break:** Both `6134` (`0.4334`, `+5%`) and `6136` (`0.4321`, `+9%`) sit at `0.43` overlap for `6135`. Printing every changed free `5` in the dry run lets Josh verify both `6135` and every other changed UK/US job before production writes.
-- **UK Major `5`–`9` trade licences (`5315`, `8152`, `8215`, `8231`, `9231`) & `2121` Civil engineers:** RPR `licensing`/`certification` includes statutory trade licences (`Door Supervisor`, `Registered Gas Engineer`, `Approved Driving Instructor`, `Train Driver`) and protected title `Chartered Civil Engineer`. Printing all ~48–52 matched UK SOCs in the dry run lets Josh confirm whether to keep or exclude any of them before `--execute`.
-- **US `Master's degree` vs `Doctoral` only:** Highlighted with exact counts in the dry run (`113` vs `73` SOCs; median `138` vs `187` routes left) so Josh can confirm before `--execute`.
+- **ARC `WID28LicenseSTallExport202410.mdb` legacy O\*NET mappings:** A handful of codes (`31-9092`, `29-9021`, `29-2036`, `43-9041`) reflect ARC's 2010/autocoder O*NET assignments. Printing all flagged US federal entries and sample state-flagged entries in the dry run gives Josh full visibility before `--execute`.
+- **Closest-move `21` UK / `212` US live changes:** Printing every changed free `5` in the dry run lets Josh review `6135 -> 6136` and every other changed UK/US job before production writes.

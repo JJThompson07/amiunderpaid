@@ -1,16 +1,16 @@
-<!-- cspell:ignore esco govuk isco oews onet -->
+<!-- cspell:ignore arcdata DVLA esco govuk isco occcode oews onet stfips -->
 
 ## ADDED Requirements
 
-### Requirement: Precomputed whole-tree route data and filter metadata on `uk_soc_skills` and `usa_soc_skills`
+### Requirement: Precomputed compact whole-tree route data on `uk_soc_skills` and `usa_soc_skills`
 
-`buildCareerPaths` (`shared/utils/skills.ts`) and `scripts/import-esco-skills.ts` SHALL store `tree?: StoredCareerPathTree` inside `SocSkillsDoc.paths` (`SocCareerPathsSummary`) for every job with valid routes (`1`–`3` moves, cycle-free, ranked identically to `free`). `tree.jobs` MUST record per-SOC filter facts once per distinct step SOC (`title`, `groupTitle`, `nationalPay`, `isManagement`, `needsQualification`), and `tree.routes` MUST record `{ socs, overlaps, score }` under `MAX_DOC_BYTES` (`900 KiB`) and `<= 8 MiB` batches (`batchDocs`).
+`buildCareerPaths` (`shared/utils/skills.ts`) and `scripts/import-esco-skills.ts` SHALL store `tree?: StoredCareerPathTree` inside `SocSkillsDoc.paths` (`SocCareerPathsSummary`) for every job with valid routes (`1`–`3` moves, cycle-free, ranked identically to `free`). `tree.j` MUST record short-key per-SOC filter facts once per distinct step SOC (`t`, `g`, `p`, `m`, `h` for `title`, `groupTitle`, `nationalPay`, `isManagement`, `hasHardRequirement`), and `tree.r` MUST record `{ s, o, sc }` (`socs`, `overlaps` rounded to `1e4`, `score`) under `MAX_DOC_BYTES` (`900 KiB`) and `<= 8 MiB` batches (`batchDocs`).
 
-#### Scenario: Whole tree stores every valid route and deduplicates per-job filter facts
+#### Scenario: Whole tree stores every valid route with short keys and deduplicates per-job filter facts
 
 - **WHEN** `buildCareerPaths` runs for a UK or US job with valid routes of `1`–`3` moves
-- **THEN** `paths.tree.routes` contains every valid route in ranked order (`score` desc, `weakestOverlap` desc, `nationalGainPct` desc, fewest moves asc)
-- **AND** `paths.tree.jobs` contains exactly one entry per distinct step SOC appearing in `tree.routes`, carrying `title`, `groupTitle`, `nationalPay`, `isManagement` (`major === 1` UK / `11-xxxx` US), and `needsQualification`
+- **THEN** `paths.tree.r` contains every valid route `{ s, o, sc }` in ranked order (`sc` desc, `weakestOverlap` desc, `nationalGainPct` desc, fewest moves asc)
+- **AND** `paths.tree.j` contains one `{ t, g, p, m, h }` entry per distinct step SOC appearing in `tree.r`, with `m` true for UK major group `1` / US `11-xxxx` and `h` matching `node.hasHardRequirement === true`
 
 #### Scenario: Essential skills stay off tree documents and are read on demand in 6d-2
 
@@ -32,17 +32,20 @@
 - **WHEN** a starting job has `nationalPay: null`, or all `1`-move links with `overlap >= CLOSE_OVERLAP` pay less than `startPay`
 - **THEN** `buildCareerPaths` selects `paths.free` by route score and diversity caps alone
 
-### Requirement: US BLS and UK Regulated Professions qualification mapping and `uk_regulated_professions` dataset
+### Requirement: US and UK hard-requirement licence/qualification mapping and `uk_regulated_professions` dataset
 
-`scripts/import-esco-skills.ts` (`scripts/career-map/qualifications.ts`, `scripts/career-map/sources.ts`) SHALL map US BLS Employment Projections `Table 1.2` education levels (`Doctoral or professional degree`, `Master's degree`, umbrella aggregation via `widerPrefixes` at `>= 50%`) and UK Regulated Professions Register snapshots (`281` entries stored in `uk_regulated_professions` with deterministic IDs `uk-${slug}-${dataYear}`, matched with professional-body overrides to UK SOC 2020), updating `SEED_COLLECTIONS` in `scripts/emulator-seed.ts`.
+`scripts/import-esco-skills.ts` (`scripts/career-map/hardRequirements.ts`, `scripts/career-map/sources.ts`) SHALL compute `hasHardRequirement` and `requirementSources` (licences and required qualifications, trades included; typical degrees excluded) for both countries, updating `SEED_COLLECTIONS` in `scripts/emulator-seed.ts` with `uk_regulated_professions`:
 
-#### Scenario: US umbrella groups aggregate member qualification flags cleanly
+- **US:** Read `WID28LicenseSTallExport202410.mdb` via `mdb-reader` (no native deps), filtering out `inactive !== '0'`, `LicXInd` industry-restricted rows, and territories (`60`, `66`, `69`, `72`, `78`), mapping `occcode` via `onetToSoc2018Map`, flagging `>= 26` of `51` jurisdictions or federal (`stfips === '00'`), and aggregating umbrella groups via `widerPrefixes` + `DONOR_SHARE` (`0.5`).
+- **UK:** Write the `281` OGL v3.0 RPR entries (`--fetch-rpr` atomic snapshot under `~/amiunderpaid-data/govuk/regulated-professions/`) to `uk_regulated_professions` (`uk-${slug}-${dataYear}`), match UK/England `licensing` and `certification` entries (trades included, `6135` and `2133` protected), add hand-checked GOV.UK driving/taxi licences (`8211`, `8212`, `8213`) with source URLs, and include expected professional-body groups (`2224`, `2421`–`2423`, `2435`, `2452`–`2454`) listed separately from legal requirements in the dry run.
 
-- **WHEN** `resolveUsQualifications` evaluates a US umbrella group whose detailed members have `>= 50%` `Doctoral or professional degree` / `Master's degree` (e.g. `23-1000`) versus `< 50%` (e.g. `15-1250`)
-- **THEN** `23-1000` receives `needsQualification: true` and `15-1250` receives `needsQualification: false`
-- **AND** unmapped `11-1031` Legislators defaults to `needsQualification: false`
+#### Scenario: US license rules flag required professions and skip industry-only noise
 
-#### Scenario: UK dry run prints qualification matches and every changed free `5` without writing
+- **WHEN** `resolveUsHardRequirements` processes `WID28LicenseSTallExport202410.mdb`
+- **THEN** `29-1215`, `29-1141`, `23-1011`, `29-1051`, `47-2111`, `47-2152`, `53-3032`, and `53-2011` receive `hasHardRequirement: true`
+- **AND** `15-1252`, `41-2031`, `11-2021`, and `11-2022` receive `hasHardRequirement: false`, while umbrella groups aggregate at `>= 50%` member share
+
+#### Scenario: UK dry run separates legal requirements from professional-body groups and prints every changed free `5`
 
 - **WHEN** `scripts/import-esco-skills.ts` runs without `--execute`
-- **THEN** it prints tree size stats, filter-table sanity counts, every UK SOC with `needsQualification: true` and its matched RPR/body reasons (`2421`, `2411`, `2412`, `2211`–`2259`, `2451`–`2454` included; `6135` and `2133` excluded), sample unmatched RPR entries, and every job whose `paths.free` changed under the closest-move rule, performing zero Firestore writes
+- **THEN** it prints short-key tree byte stats, filter-table sanity counts, legal matches (`RPR` + `GOV.UK` DVLA/taxi URLs) separately from expected professional-body groups (`2421` etc.), sample unmatched RPR entries, and every job whose `paths.free` changed under the closest-move rule, performing zero Firestore writes
