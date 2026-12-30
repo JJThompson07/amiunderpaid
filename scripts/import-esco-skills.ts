@@ -13,20 +13,27 @@
  *   pnpm import:esco:production              dry run with .env loaded
  *   pnpm import:esco:production --execute    write to production
  *   pnpm import:esco:usa[:emulator|:production] [--execute]   the same for the US job groups
+ *   pnpm import:esco -- --fetch-rpr          save the UK Regulated Professions Register's pages
+ *                                            to ~/amiunderpaid-data (the only network step)
+ *
+ * Each job's doc also carries its whole tree of routes and whether it can't be done without a
+ * licence or required qualification (openspec paths-whole-tree-data): the US from the Department
+ * of Labor's licence data, the UK from the register (also written to `uk_regulated_professions`).
  *
  * Relative imports only: it runs under plain tsx (CODE_STANDARDS §8).
  */
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pinToSingleYear } from '../shared/utils/benchmarkYear';
 import { isValidSocCode } from '../shared/utils/consumerAccount';
 import type { ConsumerCountry } from '../shared/utils/consumerAccount';
 import {
   buildCareerPaths,
+  CLOSE_OVERLAP,
   CORE_WEIGHT,
   ESCO_SKILLS_COLLECTION,
   ESCO_VERSION,
@@ -41,6 +48,7 @@ import {
   socSkillsCollectionFor,
   socSkillsDocId,
   socSkillsSummaryDocId,
+  UK_REGULATED_PROFESSIONS_COLLECTION,
   usLinkExcluded
 } from '../shared/utils/skills';
 import type {
@@ -51,9 +59,18 @@ import type {
   SocSkillJoinMethod,
   SocSkillsDoc,
   SocSkillsSummaryDoc,
-  SocTitleGroup
+  SocTitleGroup,
+  UkRegulatedProfessionDoc
 } from '../shared/utils/skills';
 import { embedTexts } from './career-map/embed';
+import {
+  parseRprSearchHtml,
+  RPR_REGULATION_TYPES,
+  rprSearchUrl,
+  ukHardRequirements,
+  usHardRequirements
+} from './career-map/hardRequirements';
+import type { UkRequirementReport, UsRequirementReport } from './career-map/hardRequirements';
 import {
   buildIscoProfiles,
   buildSocProfiles,
@@ -84,7 +101,11 @@ import {
   loadBlsDirectMatchTitles,
   loadEscoBase,
   loadOnetFiles,
-  loadSkillsSources
+  loadRegulatedProfessionsHtml,
+  loadSkillsSources,
+  loadUsLicenceTables,
+  RPR_SOURCE_DIR,
+  rprSnapshotPath
 } from './career-map/sources';
 import type { EscoSkillRecord, SkillsSources } from './career-map/sources';
 import { runInEmulators } from './dev-emulated';
@@ -131,7 +152,13 @@ const SALARY_BENCHMARKS_COLLECTION = 'salary_benchmarks';
 const BENCHMARK_COUNTRY: Record<ConsumerCountry, 'UK' | 'USA'> = { uk: 'UK', usa: 'USA' };
 
 type Target = 'emulator' | 'production';
-export type ImportFlags = { execute: boolean; target: Target | null; country: ConsumerCountry };
+export type ImportFlags = {
+  execute: boolean;
+  target: Target | null;
+  country: ConsumerCountry;
+  /** Save the UK register's pages to ~/amiunderpaid-data, and do nothing else. */
+  fetchRpr: boolean;
+};
 
 const TARGET_NAMES: Record<Target, string> = { emulator: 'the emulator', production: 'production' };
 
@@ -147,7 +174,7 @@ export const dryRunNote = (flags: Pick<ImportFlags, 'execute' | 'target'>): stri
  */
 export const parseImportFlags = (rawArgv: string[]): ImportFlags => {
   const argv = rawArgv.filter((arg) => arg !== '--');
-  const known = new Set(['--execute', '--emulator', '--production', '--usa']);
+  const known = new Set(['--execute', '--emulator', '--production', '--usa', '--fetch-rpr']);
   const unknown = argv.filter((arg) => !known.has(arg));
   if (unknown.length > 0) {
     throw new Error(`Unknown argument: ${unknown.join(' ')}`);
@@ -162,7 +189,11 @@ export const parseImportFlags = (rawArgv: string[]): ImportFlags => {
   if (execute && !target) {
     throw new Error('--execute needs a target: --emulator or --production.');
   }
-  return { execute, target, country: argv.includes('--usa') ? 'usa' : 'uk' };
+  const fetchRpr = argv.includes('--fetch-rpr');
+  if (fetchRpr && argv.length > 1) {
+    throw new Error('--fetch-rpr runs on its own.');
+  }
+  return { execute, target, country: argv.includes('--usa') ? 'usa' : 'uk', fetchRpr };
 };
 
 /** Why an emulator write must not go ahead, or null for a `demo-` Firestore emulator. */
@@ -266,7 +297,11 @@ type DocOf<T> = { id: string; data: T };
 
 export type ScoringView = { socSkills: DocOf<SocSkillsDoc>[]; summary: DocOf<SocSkillsSummaryDoc> };
 
-export type ImportPayload = ScoringView & { escoSkills: DocOf<EscoSkillDoc>[] };
+export type ImportPayload = ScoringView & {
+  escoSkills: DocOf<EscoSkillDoc>[];
+  /** The UK register's entries (openspec paths-whole-tree-data). */
+  regulatedProfessions?: DocOf<UkRegulatedProfessionDoc>[];
+};
 
 type SkillsProfile = {
   skills: Map<string, number>;
@@ -389,13 +424,15 @@ const withTitleGroups = (
  * What a CV score needs from every job, worked out once here so a score reads two docs instead of
  * the whole collection (openspec us-cv-skills, CODE_STANDARDS §7): each job's neighbour skills,
  * within its own country, and the country's summary doc with the general rating's median. Checks
- * each finished doc against `MAX_DOC_BYTES`.
+ * each finished doc against `MAX_DOC_BYTES`. `requirements` (SOC → why) marks the jobs that need
+ * a licence or required qualification, before the paths are built from them.
  */
 export const withScoringView = (
   docs: DocOf<SocSkillsDoc>[],
   country: ConsumerCountry,
   importedAt: string,
-  nationalPay: ReadonlyMap<string, NationalPayInfo> = new Map()
+  nationalPay: ReadonlyMap<string, NationalPayInfo> = new Map(),
+  requirements?: ReadonlyMap<string, readonly string[]>
 ): ScoringView => {
   const socs = new Set(docs.map((doc) => doc.data.soc));
   // job links (openspec job-links) come from the same pass over every pair as neighbour skills
@@ -414,7 +451,11 @@ export const withScoringView = (
       payYear: pay?.payYear ?? null,
       ...(country === 'usa' && isUsUmbrellaSoc(doc.data.soc, socs) ? { isUmbrella: true } : {}),
       neighbourSkills: neighbours.get(doc.data.soc) ?? [],
-      links: links.get(doc.data.soc) ?? []
+      links: links.get(doc.data.soc) ?? [],
+      ...(requirements && {
+        hasHardRequirement: requirements.has(doc.data.soc),
+        requirementSources: [...(requirements.get(doc.data.soc) ?? [])]
+      })
     };
     return { id: doc.id, data };
   });
@@ -454,7 +495,8 @@ export const buildImportPayload = (
   profiles: Map<string, SocProfile>,
   importedAt: string,
   nationalPay?: ReadonlyMap<string, NationalPayInfo>,
-  titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>
+  titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>,
+  requirements?: ReadonlyMap<string, readonly string[]>
 ): ImportPayload => {
   const skillsByUri = new Map<string, EscoSkillRecord>(
     sources.skills.map((skill) => [skill.conceptUri, skill])
@@ -508,7 +550,8 @@ export const buildImportPayload = (
       withTitleGroups(docs, titleGroups, skillsByUri),
       'uk',
       importedAt,
-      nationalPay
+      nationalPay,
+      requirements
     )
   };
 };
@@ -608,7 +651,8 @@ export const buildUsImportPayload = (
   profiles: ReadonlyMap<string, UsSkillsProfile>,
   importedAt: string,
   nationalPay?: ReadonlyMap<string, NationalPayInfo>,
-  titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>
+  titleGroups?: ReadonlyMap<string, readonly TitleGroupProfile[]>,
+  requirements?: ReadonlyMap<string, readonly string[]>
 ): ScoringView => {
   const skillsByUri = new Map(skills.map((skill) => [skill.conceptUri, skill]));
   const socs = new Set(groups.map((group) => group.soc));
@@ -642,7 +686,8 @@ export const buildUsImportPayload = (
     withTitleGroups(docs, titleGroups, skillsByUri),
     'usa',
     importedAt,
-    nationalPay
+    nationalPay,
+    requirements
   );
 };
 
@@ -747,6 +792,182 @@ export const pathSummaryLines = (
   return lines;
 };
 
+const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`;
+
+const percentile = (values: number[], share: number): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length
+    ? sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]!
+    : 0;
+};
+
+/** What the 6d-2 filters read off one stored route. */
+type TreeRouteFacts = {
+  /** The biggest drop below their pay now at any step, as a fraction (0 without figures). */
+  maxDip: number;
+  /** End pay against theirs, as a fraction; null without both. */
+  gain: number | null;
+  managing: boolean;
+  bigChanges: number;
+  hard: boolean;
+};
+
+const routeFacts = (doc: SocSkillsDoc): TreeRouteFacts[] => {
+  const tree = doc.paths?.tree;
+  const startPay = doc.nationalPay ?? null;
+  return (tree?.r ?? []).map((route) => {
+    const jobs = route.s.map((soc) => tree!.j[soc]!);
+    const endPay = jobs.at(-1)!.p;
+    let maxDip = 0;
+    for (const job of jobs) {
+      if (startPay && job.p) {
+        maxDip = Math.max(maxDip, (startPay - job.p) / startPay);
+      }
+    }
+    return {
+      maxDip,
+      gain: startPay && endPay ? endPay / startPay - 1 : null,
+      managing: jobs.some((job) => job.m),
+      bigChanges: route.o.filter((overlap) => overlap < CLOSE_OVERLAP).length,
+      hard: jobs.some((job) => job.h)
+    };
+  });
+};
+
+/** The 6d decisions' free filters, as 6d-2 will run them on a stored tree. */
+export const TREE_FILTERS: readonly [string, (route: TreeRouteFacts) => boolean][] = [
+  ['Biggest pay cut on the way <= 10%', (route: TreeRouteFacts): boolean => route.maxDip <= 0.1],
+  ['Biggest pay cut on the way <= 20%', (route: TreeRouteFacts): boolean => route.maxDip <= 0.2],
+  ['Biggest pay cut on the way <= 30%', (route: TreeRouteFacts): boolean => route.maxDip <= 0.3],
+  ['Biggest pay cut on the way <= 40%', (route: TreeRouteFacts): boolean => route.maxDip <= 0.4],
+  [
+    'Same pay or more at the end',
+    (route: TreeRouteFacts): boolean => route.gain !== null && route.gain >= 0
+  ],
+  ['No managing people', (route: TreeRouteFacts): boolean => !route.managing],
+  ['Fewer big changes (at most one)', (route: TreeRouteFacts): boolean => route.bigChanges <= 1],
+  ['No hard requirements', (route: TreeRouteFacts): boolean => !route.hard]
+];
+
+/**
+ * The whole trees' report (openspec paths-whole-tree-data): their size, and how many routes each
+ * free filter leaves (median per job, and jobs left with none), over the jobs that aren't
+ * umbrella groups.
+ */
+export const treeSummaryLines = (docs: readonly SocSkillsDoc[]): string[] => {
+  const withTree = docs.filter((doc) => doc.paths?.tree && !doc.isUmbrella);
+  const treeBytes = docs
+    .filter((doc) => doc.paths?.tree)
+    .map((doc) => Buffer.byteLength(JSON.stringify(doc.paths!.tree)));
+  const facts = withTree.map(routeFacts);
+  return [
+    `  whole trees: ${String(treeBytes.length)} jobs; tree median ${kilobytes(median(treeBytes))}, p90 ${kilobytes(percentile(treeBytes, 0.9))}, max ${kilobytes(Math.max(0, ...treeBytes))}; routes median ${String(median(facts.map((routes) => routes.length)))} over ${String(withTree.length)} jobs that aren't umbrella groups`,
+    `  hard requirements: ${String(docs.filter((doc) => doc.hasHardRequirement).length)} jobs flagged`,
+    ...TREE_FILTERS.map(([name, keep]) => {
+      const left = facts.map((routes) => routes.filter(keep).length);
+      return `    ${name.padEnd(36)} median ${String(median(left)).padStart(4)} routes left, ${String(left.filter((count) => count === 0).length).padStart(4)} jobs with none`;
+    })
+  ];
+};
+
+/** A stored free path as the changed-paths report prints it. */
+const chainOf = (path: { steps: { title: string }[] }): string =>
+  path.steps.map((step) => step.title).join(' → ');
+
+/**
+ * Every job whose free five change against what's stored now (openspec paths-whole-tree-data:
+ * the closest move's place changes what live accounts see), each route taken out and put in,
+ * for Josh to check before production.
+ */
+export const changedFreePathsLines = (
+  docs: readonly SocSkillsDoc[],
+  stored: ReadonlyMap<string, readonly string[]> | null
+): string[] => {
+  if (!stored) {
+    return ['  changed free fives: no stored docs to compare against'];
+  }
+  const lines: string[] = [];
+  for (const doc of docs) {
+    const before = stored.get(doc.soc) ?? [];
+    const after = (doc.paths?.free ?? []).map(chainOf);
+    const out = before.filter((chain) => !after.includes(chain));
+    const added = after.filter((chain) => !before.includes(chain));
+    if (out.length || added.length) {
+      lines.push(
+        `    ${doc.soc} ${doc.title}`,
+        ...out.map((chain) => `      - ${chain}`),
+        ...added.map((chain) => `      + ${chain}`)
+      );
+    }
+  }
+  return [
+    `  changed free fives: ${String(lines.filter((line) => !line.startsWith('      ')).length)} jobs`,
+    ...lines
+  ];
+};
+
+/** The stored free fives of a seed file or a collection's docs, as chains of titles. */
+export const storedFreePaths = (
+  docs: readonly Pick<SocSkillsDoc, 'soc' | 'paths'>[]
+): Map<string, string[]> =>
+  new Map(docs.map((doc) => [doc.soc, (doc.paths?.free ?? []).map(chainOf)]));
+
+const titleOfSoc = (docs: readonly SocSkillsDoc[]): Map<string, string> =>
+  new Map(docs.map((doc) => [doc.soc, doc.title]));
+
+/**
+ * The UK hard requirements' report: every flagged group and why, legal requirements apart from
+ * professional bodies; the register entries that cover only some of a group's jobs; and any
+ * entry the hand-checked table doesn't know.
+ */
+export const ukRequirementLines = (
+  docs: readonly SocSkillsDoc[],
+  report: UkRequirementReport
+): string[] => {
+  const titles = titleOfSoc(docs);
+  const flagged = [...report.sources].sort(([a], [b]) => a.localeCompare(b));
+  const isBody = (why: readonly string[]): boolean =>
+    why.every((line) => line.startsWith('Professional body'));
+  const legal = flagged.filter(([, why]) => !isBody(why));
+  const bodies = flagged.filter(([, why]) => isBody(why));
+  return [
+    `UK hard requirements: ${String(flagged.length)} groups (${String(legal.length)} legal, ${String(bodies.length)} professional body only); register: ${String(report.docs.length)} entries`,
+    '  legal requirements:',
+    ...legal.map(([soc, why]) => `    ${soc} ${titles.get(soc) ?? ''}: ${why.join('; ')}`),
+    '  professional bodies (expected, not required by law):',
+    ...bodies.map(([soc, why]) => `    ${soc} ${titles.get(soc) ?? ''}: ${why.join('; ')}`),
+    `  covering only some of a group's jobs (not flagged): ${String(report.partial.length)}`,
+    ...report.partial.map(
+      ({ entry, match }) =>
+        `    ${entry.name} [${entry.regulationType}] → ${match.socs.map((soc) => `${soc} ${titles.get(soc) ?? ''}`).join(', ') || 'no group'}${match.note ? ` (${match.note})` : ''}`
+    ),
+    `  register entries covering England with no match: ${report.unmatched.map((entry) => `${entry.name} (${entry.slug})`).join(', ') || 'none'}`
+  ];
+};
+
+/** The US hard requirements' report: flagged groups and why, federal licences, and near misses. */
+export const usRequirementLines = (
+  docs: readonly SocSkillsDoc[],
+  report: UsRequirementReport
+): string[] => {
+  const titles = titleOfSoc(docs);
+  const flagged = [...report.sources].sort(([a], [b]) => a.localeCompare(b));
+  const near = [...report.statesBySoc]
+    .filter(([soc, states]) => states >= 20 && !report.sources.has(soc))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return [
+    `US hard requirements: ${String(flagged.length)} groups (${String(flagged.filter(([soc]) => docs.find((doc) => doc.soc === soc)?.isUmbrella).length)} umbrella)`,
+    ...flagged.map(([soc, why]) => `    ${soc} ${titles.get(soc) ?? ''}: ${why.join('; ')}`),
+    '  federal licences:',
+    ...report.federal.map(
+      (licence) =>
+        `    ${licence.listed ? 'counts ' : 'ignored'} ${licence.id} ${licence.title} → ${licence.socs.join(', ') || 'no group'}`
+    ),
+    `  licensed in 20 or more states but not flagged: ${near.map(([soc, states]) => `${soc} ${titles.get(soc) ?? ''} (${String(states)})`).join('; ') || 'none'}`,
+    `  licence codes with no job group: ${String(report.unmappedCodes.length)}`
+  ];
+};
+
 const linkSample = (doc: SocSkillsDoc): string =>
   `    links: ${
     (doc.links ?? [])
@@ -825,7 +1046,8 @@ const sampleLine = (doc: SocSkillsDoc): string => {
 export const renderSummary = (
   payload: ImportPayload,
   unfiltered: JoinCounts,
-  report: LabelReport
+  report: LabelReport,
+  extraLines: readonly string[] = []
 ): string => {
   const docs = payload.socSkills.map((doc) => doc.data);
   const counts = joinCounts(docs);
@@ -843,7 +1065,8 @@ export const renderSummary = (
     ...linkSummaryLines(docs),
     ...titleSummaryLines(docs, ROLE_SAMPLE_UNITS),
     ...pathSummaryLines(docs, PATH_SAMPLE_UNITS),
-    `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all, largest doc ${String(Math.round(sizeOf(payload.socSkills).largest / 1024))} KB`,
+    ...treeSummaryLines(docs),
+    `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all, largest doc ${String(Math.round(sizeOf(payload.socSkills).largest / 1024))} KB, ${String(batchDocs(payload.socSkills).length)} batches`,
     '',
     'Samples:',
     ...docs
@@ -858,7 +1081,8 @@ export const renderSummary = (
         (change) =>
           `      ${change.soc} "${change.title}": ${change.before.join(', ')} → ${change.after.join(', ') || 'no match'}`
       )
-    ])
+    ]),
+    ...(extraLines.length ? ['', ...extraLines] : [])
   ].join('\n');
 };
 
@@ -911,7 +1135,11 @@ export const titleSummaryLines = (
 };
 
 /** The US dry run's report: crosswalk counts, join methods, sizes and sample groups. */
-export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): string => {
+export const renderUsSummary = (
+  view: ScoringView,
+  counts: CrosswalkCounts,
+  extraLines: readonly string[] = []
+): string => {
   const docs = view.socSkills.map((doc) => doc.data);
   const by = (method: SocSkillJoinMethod): number =>
     docs.filter((doc) => doc.method === method).length;
@@ -934,7 +1162,8 @@ export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): str
     ...linkSummaryLines(docs),
     ...(docs.some((doc) => doc.titleGroups) ? titleSummaryLines(docs, US_ROLE_SAMPLE_GROUPS) : []),
     ...pathSummaryLines(docs, US_PATH_SAMPLE_GROUPS),
-    `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB`,
+    ...treeSummaryLines(docs),
+    `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB, ${String(batchDocs(view.socSkills).length)} batches`,
     '',
     'Samples:',
     ...docs
@@ -942,7 +1171,8 @@ export const renderUsSummary = (view: ScoringView, counts: CrosswalkCounts): str
       .map(
         (doc) =>
           `${sampleLine(doc)}\n    neighbour skills: ${String(doc.neighbourSkills?.length ?? 0)}\n${linkSample(doc)}`
-      )
+      ),
+    ...(extraLines.length ? ['', ...extraLines] : [])
   ].join('\n');
 };
 
@@ -1002,13 +1232,95 @@ const loadNationalPay = async (flags: ImportFlags): Promise<Map<string, National
   );
 };
 
+/** A seed file's docs (`pnpm seed:pull`'s ndjson: one `{ id, data }` per line). */
+export const parseSeedDocs = <T>(text: string): T[] =>
+  text
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => (JSON.parse(line) as { data: T }).data);
+
+/**
+ * The free fives stored now, to show what this import changes: production's own docs when the
+ * target is production (read-only), else the seed file's; null when there's no seed file.
+ */
+const loadStoredFreePaths = async (flags: ImportFlags): Promise<Map<string, string[]> | null> => {
+  const collection = socSkillsCollectionFor(flags.country);
+  if (flags.target === 'production') {
+    const snapshot = await initFirestore('production', process.env)
+      .collection(collection)
+      .select('soc', 'paths.free')
+      .get();
+    return storedFreePaths(
+      snapshot.docs
+        .map((doc) => doc.data() as Pick<SocSkillsDoc, 'soc' | 'paths'>)
+        .filter((doc) => doc.soc)
+    );
+  }
+  const seed = join(process.cwd(), `.emulator-seed/${collection}.ndjson`);
+  if (!existsSync(seed)) {
+    return null;
+  }
+  return storedFreePaths(
+    parseSeedDocs<Pick<SocSkillsDoc, 'soc' | 'paths'>>(readFileSync(seed, 'utf8')).filter(
+      (doc) => doc.soc
+    )
+  );
+};
+
+/** Every entry on the register's three saved pages. */
+const loadRprEntries = (): ReturnType<typeof parseRprSearchHtml> => {
+  const pages = loadRegulatedProfessionsHtml();
+  return RPR_REGULATION_TYPES.flatMap((type) => parseRprSearchHtml(pages[type], type));
+};
+
+/**
+ * Saves the register's three search pages to `dir` (`--fetch-rpr`). Each page must answer 200
+ * and parse (`parseRprSearchHtml`) before anything is written, and all three are written to
+ * temporary files first and then renamed, so a failed or changed page never replaces a good
+ * snapshot or leaves a partial one.
+ */
+export const fetchRprSnapshots = async (
+  log: (line: string) => void,
+  fetcher: (url: string) => Promise<Pick<Response, 'ok' | 'status' | 'text'>> = fetch,
+  dir: string = RPR_SOURCE_DIR
+): Promise<void> => {
+  const pages: [string, string][] = [];
+  for (const type of RPR_REGULATION_TYPES) {
+    const response = await fetcher(rprSearchUrl(type));
+    if (!response.ok) {
+      throw new Error(
+        `The register's ${type} page answered ${String(response.status)}; nothing saved.`
+      );
+    }
+    const html = await response.text();
+    const count = parseRprSearchHtml(html, type).length;
+    log(`register ${type}: ${String(count)} entries`);
+    pages.push([rprSnapshotPath(type, dir), html]);
+  }
+  mkdirSync(dir, { recursive: true });
+  for (const [path, html] of pages) {
+    writeFileSync(`${path}.tmp`, html);
+  }
+  for (const [path] of pages) {
+    renameSync(`${path}.tmp`, path);
+  }
+  log(`Saved to ${dirname(pages[0]![0])}`);
+};
+
 /** The UK import: the title join by meaning (a minute of local embedding), then ESCO's skills. */
 const ukPayload = async (
   flags: ImportFlags,
   log: (line: string) => void
 ): Promise<ImportPayload> => {
   const nationalPay = await loadNationalPay(flags);
+  const stored = await loadStoredFreePaths(flags);
   const sources = loadSkillsSources(new Set());
+  const importedAt = new Date().toISOString();
+  const requirements = ukHardRequirements(
+    loadRprEntries(),
+    new Set(sources.units.map((unit) => unit.soc)),
+    importedAt
+  );
   const occupations = withoutLabels(sources.occupations, IGNORED_ESCO_LABELS);
   const vectors = await embedTexts(
     [
@@ -1017,14 +1329,17 @@ const ukPayload = async (
     ],
     RESULTS_DIR
   );
-  const importedAt = new Date().toISOString();
-  const payload = buildImportPayload(
-    sources,
-    joinUnits(sources, occupations, vectors),
-    importedAt,
-    nationalPay,
-    titleGroupsOfUnits(sources, occupations, vectors)
-  );
+  const payload: ImportPayload = {
+    ...buildImportPayload(
+      sources,
+      joinUnits(sources, occupations, vectors),
+      importedAt,
+      nationalPay,
+      titleGroupsOfUnits(sources, occupations, vectors),
+      requirements.sources
+    ),
+    regulatedProfessions: requirements.docs
+  };
   const unfiltered = buildImportPayload(
     sources,
     joinUnits(sources, sources.occupations, vectors),
@@ -1037,7 +1352,14 @@ const ukPayload = async (
     semanticTitleMatcher(sources.occupations, vectors, SEMANTIC_THRESHOLD),
     semanticTitleMatcher(occupations, vectors, SEMANTIC_THRESHOLD)
   );
-  log(renderSummary(payload, joinCounts(unfiltered.socSkills.map((doc) => doc.data)), report));
+  const docs = payload.socSkills.map((doc) => doc.data);
+  log(
+    renderSummary(payload, joinCounts(unfiltered.socSkills.map((doc) => doc.data)), report, [
+      ...changedFreePathsLines(docs, stored),
+      '',
+      ...ukRequirementLines(docs, requirements)
+    ])
+  );
   return payload;
 };
 
@@ -1045,13 +1367,16 @@ const ukPayload = async (
 const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promise<ScoringView> => {
   const esco = loadEscoBase(IGNORED_ESCO_LABELS);
   const { crosswalkCsv, soc2019Rows } = loadOnetFiles();
+  const onetToSoc = onetToSoc2018Map(soc2019Rows);
   const { profiles, counts } = buildCrosswalkSocProfiles(
     parseOnetCrosswalkCsv(crosswalkCsv),
-    onetToSoc2018Map(soc2019Rows),
+    onetToSoc,
     esco.occupations,
     esco.relations
   );
   const groups = await loadUsJobGroups(flags);
+  const stored = await loadStoredFreePaths(flags);
+  const requirements = usHardRequirements(loadUsLicenceTables(), onetToSoc, groups);
   // the job titles, matched by meaning as the UK's are (a minute of local embedding, cached)
   const titles = loadBlsDirectMatchTitles();
   const vectors = await embedTexts(
@@ -1067,15 +1392,27 @@ const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promi
     buildUsGroupProfiles(groups, profiles),
     new Date().toISOString(),
     await loadNationalPay(flags),
-    usTitleGroupsOf(groups, titles, profiles, esco, vectors)
+    usTitleGroupsOf(groups, titles, profiles, esco, vectors),
+    requirements.sources
   );
-  log(renderUsSummary(view, counts));
+  const docs = view.socSkills.map((doc) => doc.data);
+  log(
+    renderUsSummary(view, counts, [
+      ...changedFreePathsLines(docs, stored),
+      '',
+      ...usRequirementLines(docs, requirements)
+    ])
+  );
   return view;
 };
 
 const main = async (): Promise<void> => {
   const flags = parseImportFlags(process.argv.slice(2));
   const log = (line: string): void => console.log(line);
+  if (flags.fetchRpr) {
+    await fetchRprSnapshots(log);
+    return;
+  }
 
   if (flags.execute && flags.target === 'emulator' && !process.env.FIRESTORE_EMULATOR_HOST) {
     // like `pnpm seed:emulator`: run inside the emulators, which export to .emulator-data on exit
@@ -1100,7 +1437,7 @@ const main = async (): Promise<void> => {
   }
 
   // only the UK import writes ESCO's skill docs: the US one shares them
-  const payload: ScoringView & Partial<Pick<ImportPayload, 'escoSkills'>> =
+  const payload: ScoringView & Partial<Pick<ImportPayload, 'escoSkills' | 'regulatedProfessions'>> =
     flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(flags, log);
 
   if (!flags.execute || !flags.target) {
@@ -1117,6 +1454,9 @@ const main = async (): Promise<void> => {
     await writeDocs(db, ESCO_SKILLS_COLLECTION, payload.escoSkills, log);
   }
   await writeDocs(db, collection, [...payload.socSkills, payload.summary], log);
+  if (payload.regulatedProfessions) {
+    await writeDocs(db, UK_REGULATED_PROFESSIONS_COLLECTION, payload.regulatedProfessions, log);
+  }
   log('Done.');
 };
 

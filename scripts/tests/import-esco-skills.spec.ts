@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 import type {
@@ -18,7 +19,9 @@ import {
   batchDocs,
   buildImportPayload,
   buildUsImportPayload,
+  changedFreePathsLines,
   dryRunNote,
+  fetchRprSnapshots,
   emulatorProblem,
   joinCounts,
   joinUnits,
@@ -27,15 +30,21 @@ import {
   nationalPayFromDocs,
   parseImportFlags,
   parseSalaryBenchmarksNdjson,
+  parseSeedDocs,
   parseUsJobGroupsNdjson,
   pathSummaryLines,
   productionProblem,
   renderSummary,
   renderUsSummary,
   socTitleGroupsOf,
+  storedFreePaths,
   titleGroupsOfUnits,
   titleSummaryLines,
+  TREE_FILTERS,
+  treeSummaryLines,
+  ukRequirementLines,
   UNIT_COUNT,
+  usRequirementLines,
   usTitleGroupsOf,
   withoutLabels,
   writeDocs
@@ -107,21 +116,33 @@ const NOW = '2026-12-18T12:00:00.000Z';
 
 describe('parseImportFlags', () => {
   it('is a dry run unless told to execute against one target', () => {
-    expect(parseImportFlags([])).toEqual({ execute: false, target: null, country: 'uk' });
+    expect(parseImportFlags([])).toEqual({
+      execute: false,
+      target: null,
+      country: 'uk',
+      fetchRpr: false
+    });
     expect(parseImportFlags(['--emulator'])).toEqual({
       execute: false,
       target: 'emulator',
-      country: 'uk'
+      country: 'uk',
+      fetchRpr: false
     });
     expect(parseImportFlags(['--production', '--execute'])).toEqual({
       execute: true,
       target: 'production',
-      country: 'uk'
+      country: 'uk',
+      fetchRpr: false
     });
   });
 
   it('imports the US job groups with --usa', () => {
-    expect(parseImportFlags(['--usa'])).toEqual({ execute: false, target: null, country: 'usa' });
+    expect(parseImportFlags(['--usa'])).toEqual({
+      execute: false,
+      target: null,
+      country: 'usa',
+      fetchRpr: false
+    });
     expect(parseImportFlags(['--usa', '--production', '--execute'])).toMatchObject({
       target: 'production',
       country: 'usa'
@@ -132,9 +153,20 @@ describe('parseImportFlags', () => {
     expect(parseImportFlags(['--', '--emulator', '--execute'])).toEqual({
       execute: true,
       target: 'emulator',
-      country: 'uk'
+      country: 'uk',
+      fetchRpr: false
     });
     expect(() => parseImportFlags(['--', '--bogus'])).toThrow('Unknown argument: --bogus');
+  });
+
+  it('runs --fetch-rpr on its own', () => {
+    expect(parseImportFlags(['--', '--fetch-rpr'])).toMatchObject({
+      fetchRpr: true,
+      execute: false
+    });
+    expect(() => parseImportFlags(['--fetch-rpr', '--usa'])).toThrow(
+      '--fetch-rpr runs on its own.'
+    );
   });
 
   it('refuses an execute with no target, both targets, or anything unknown', () => {
@@ -502,6 +534,7 @@ describe('runs under plain tsx', () => {
     visit(resolve(__dirname, '../import-esco-skills.ts'));
     expect(seen.size).toBeGreaterThan(5);
     expect(seen).toContain(resolve(__dirname, '../career-map/onet.ts'));
+    expect(seen).toContain(resolve(__dirname, '../career-map/hardRequirements.ts'));
     expect(aliased).toEqual([]);
   });
 });
@@ -791,7 +824,13 @@ describe('job links on the US docs', () => {
         }
       ],
       moreRoutes: 0,
-      moreEndJobs: 0
+      moreEndJobs: 0,
+      tree: {
+        j: {
+          '15-1211': expect.objectContaining({ t: 'Computer Systems Analyst', m: false, h: false })
+        },
+        r: [expect.objectContaining({ s: ['15-1211'] })]
+      }
     });
     // an umbrella group with links of its own gets paths through jobs that aren't umbrellas
     const umbrellaSteps = doc('15-1250').paths!.free.flatMap((path) => path.steps);
@@ -1111,5 +1150,199 @@ describe('title groups on the US docs (openspec other-roles)', () => {
     expect(
       renderUsSummary(buildUsImportPayload(groups, SKILLS, profiles, NOW), counts)
     ).not.toContain('title groups');
+  });
+});
+
+describe('whole trees and hard requirements (openspec paths-whole-tree-data)', () => {
+  const both: [string, number, number][] = [
+    ['code', 1, 1],
+    ['test', 0.5, 0]
+  ];
+  const groups = [
+    { soc: '15-1250', title: 'Software and Web Developers' },
+    { soc: '15-1252', title: 'Software Developers' },
+    { soc: '15-1211', title: 'Computer Systems Analysts' },
+    { soc: '11-3021', title: 'Computer and Information Systems Managers' }
+  ];
+  const profiles = new Map(
+    groups.map((group) => [group.soc, usProfile(group.soc, 'crosswalk-close', both)])
+  );
+  const pay = new Map([
+    ['15-1252', { nationalPay: 130000, payYear: 2025 }],
+    ['15-1211', { nationalPay: 104000, payYear: 2025 }],
+    ['11-3021', { nationalPay: 170000, payYear: 2025 }]
+  ]);
+  const requirements = new Map([['11-3021', ['Federal: a made-up licence']]]);
+  const view = buildUsImportPayload(groups, SKILLS, profiles, NOW, pay, undefined, requirements);
+  const docs = view.socSkills.map((entry) => entry.data);
+  const doc = (soc: string): SocSkillsDoc => docs.find((entry) => entry.soc === soc)!;
+
+  it('marks every job, flagged or not, before its tree is built', () => {
+    expect(doc('11-3021')).toMatchObject({
+      hasHardRequirement: true,
+      requirementSources: ['Federal: a made-up licence']
+    });
+    expect(doc('15-1252')).toMatchObject({ hasHardRequirement: false, requirementSources: [] });
+    const tree = doc('15-1252').paths!.tree!;
+    expect(tree.j['11-3021']).toMatchObject({ m: true, h: true, p: 170000 });
+    expect(tree.j['15-1211']).toMatchObject({ m: false, h: false });
+  });
+
+  it('leaves the flag off when no requirements are given', () => {
+    const bare = buildUsImportPayload(groups, SKILLS, profiles, NOW, pay);
+    expect(bare.socSkills.every((entry) => !('hasHardRequirement' in entry.data))).toBe(true);
+  });
+
+  it('reports tree sizes and what each free filter leaves', () => {
+    const lines = treeSummaryLines(docs);
+    expect(lines[0]).toMatch(/^ {2}whole trees: \d+ jobs; tree median [\d.]+ KB/);
+    expect(lines[1]).toBe('  hard requirements: 1 jobs flagged');
+    expect(lines.slice(2)).toHaveLength(TREE_FILTERS.length);
+    const left = (name: string): string => lines.find((line) => line.includes(name))!;
+    // the developers' only routes go through the flagged manager job or the analyst job
+    expect(left('No hard requirements')).toMatch(/median +\d+ routes left/);
+    expect(left('No managing people')).toMatch(/jobs with none/);
+  });
+
+  it('reads the filters off each route', () => {
+    const filter = (
+      name: string
+    ): ((route: Parameters<(typeof TREE_FILTERS)[number][1]>[0]) => boolean) =>
+      TREE_FILTERS.find(([label]) => label === name)![1];
+    const route = { maxDip: 0.15, gain: 0, managing: true, bigChanges: 2, hard: true };
+    expect(filter('Biggest pay cut on the way <= 10%')(route)).toBe(false);
+    expect(filter('Biggest pay cut on the way <= 20%')(route)).toBe(true);
+    expect(filter('Same pay or more at the end')(route)).toBe(true);
+    expect(filter('Same pay or more at the end')({ ...route, gain: null })).toBe(false);
+    expect(filter('No managing people')(route)).toBe(false);
+    expect(filter('Fewer big changes (at most one)')(route)).toBe(false);
+    expect(filter('No hard requirements')(route)).toBe(false);
+  });
+
+  it('lists every job whose free five change against what is stored', () => {
+    const stored = storedFreePaths(docs);
+    expect(changedFreePathsLines(docs, stored)).toEqual(['  changed free fives: 0 jobs']);
+    const before = new Map(stored);
+    before.set('15-1252', ['Old route']);
+    const lines = changedFreePathsLines(docs, before);
+    expect(lines[0]).toBe('  changed free fives: 1 jobs');
+    expect(lines[1]).toBe('    15-1252 Software Developers');
+    expect(lines[2]).toBe('      - Old route');
+    expect(lines.slice(3).every((line) => line.startsWith('      + '))).toBe(true);
+    expect(changedFreePathsLines(docs, null)).toEqual([
+      '  changed free fives: no stored docs to compare against'
+    ]);
+  });
+
+  it('reads a seed file’s docs', () => {
+    expect(
+      parseSeedDocs<{ soc: string }>(
+        '{"id":"a","data":{"soc":"1"}}\n\n{"id":"b","data":{"soc":"2"}}\n'
+      )
+    ).toEqual([{ soc: '1' }, { soc: '2' }]);
+  });
+
+  it('reports the US requirements, federal licences and near misses', () => {
+    const lines = usRequirementLines(docs, {
+      sources: requirements,
+      statesBySoc: new Map([
+        ['15-1252', 22],
+        ['15-1211', 3]
+      ]),
+      federal: [
+        { id: '02', title: 'Pilot', socs: ['11-3021'], listed: true },
+        { id: '05', title: 'Broker', socs: [], listed: false }
+      ],
+      unmappedCodes: ['99999900']
+    });
+    expect(lines).toEqual([
+      'US hard requirements: 1 groups (0 umbrella)',
+      '    11-3021 Computer and Information Systems Managers: Federal: a made-up licence',
+      '  federal licences:',
+      '    counts  02 Pilot → 11-3021',
+      '    ignored 05 Broker → no group',
+      '  licensed in 20 or more states but not flagged: 15-1252 Software Developers (22)',
+      '  licence codes with no job group: 1'
+    ]);
+  });
+
+  it('reports the UK requirements, legal apart from professional bodies', () => {
+    const entry = {
+      slug: 'registered-gas-engineer',
+      name: 'Registered Gas Engineer',
+      nations: ['England'],
+      regulators: [],
+      sectors: [],
+      regulationType: 'licensing' as const
+    };
+    const lines = ukRequirementLines([{ soc: '9231', title: 'Security guards' } as SocSkillsDoc], {
+      sources: new Map([
+        ['9231', ['Licence: Door Supervisor (Regulated Professions Register)']],
+        ['2454', ['Professional body: chartered surveyor (RICS)']]
+      ]),
+      unmatched: [{ ...entry, slug: 'new-one', name: 'New One' }],
+      partial: [{ entry, match: { socs: ['5315'], coverage: 'part', note: 'gas work only' } }],
+      docs: []
+    });
+    expect(lines).toEqual([
+      'UK hard requirements: 2 groups (1 legal, 1 professional body only); register: 0 entries',
+      '  legal requirements:',
+      '    9231 Security guards: Licence: Door Supervisor (Regulated Professions Register)',
+      '  professional bodies (expected, not required by law):',
+      '    2454 : Professional body: chartered surveyor (RICS)',
+      "  covering only some of a group's jobs (not flagged): 1",
+      '    Registered Gas Engineer [licensing] → 5315  (gas work only)',
+      '  register entries covering England with no match: New One (new-one)'
+    ]);
+  });
+});
+
+describe('fetchRprSnapshots', () => {
+  const card = (slug: string): string =>
+    `<a class="govuk-link govuk-heading-l rpr-listing__profession-title" href="/professions/${slug}">${slug}<br>
+       <span class="govuk-caption-l">United Kingdom</span></a>`;
+  const ok = (html: string): Pick<Response, 'ok' | 'status' | 'text'> => ({
+    ok: true,
+    status: 200,
+    text: () => Promise.resolve(html)
+  });
+
+  it('saves all three pages once each has answered and parsed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rpr-'));
+    const log = vi.fn();
+    const urls: string[] = [];
+    await fetchRprSnapshots(
+      log,
+      (url) => {
+        urls.push(url);
+        return Promise.resolve(ok(card('door-supervisor')));
+      },
+      dir
+    );
+    expect(urls).toHaveLength(3);
+    expect(readFileSync(join(dir, 'licensing.html'), 'utf8')).toContain('door-supervisor');
+    expect(existsSync(join(dir, 'accreditation.html.tmp'))).toBe(false);
+    expect(log).toHaveBeenCalledWith('register licensing: 1 entries');
+  });
+
+  it('keeps the old snapshot when a page fails or has changed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rpr-'));
+    writeFileSync(join(dir, 'licensing.html'), 'old');
+    await expect(
+      fetchRprSnapshots(
+        vi.fn(),
+        (url) =>
+          Promise.resolve(
+            url.endsWith('accreditation')
+              ? { ok: false, status: 503, text: () => Promise.resolve('') }
+              : ok(card('a'))
+          ),
+        dir
+      )
+    ).rejects.toThrow("The register's accreditation page answered 503; nothing saved.");
+    await expect(
+      fetchRprSnapshots(vi.fn(), () => Promise.resolve(ok('<p>maintenance</p>')), dir)
+    ).rejects.toThrow('lists no professions');
+    expect(readFileSync(join(dir, 'licensing.html'), 'utf8')).toBe('old');
   });
 });
