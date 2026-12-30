@@ -15,7 +15,10 @@ vi.stubGlobal('useRuntimeConfig', () => ({ public: { consumerAccountsEnabled: en
 vi.stubGlobal('setResponseHeader', (e: FakeEvent, name: string, value: string) => {
   e.headers[name] = value;
 });
-vi.stubGlobal('readBody', async (e: FakeEvent) => e.body);
+vi.stubGlobal(
+  'readBody',
+  vi.fn(async (e: FakeEvent) => e.body)
+);
 vi.stubGlobal('getQuery', (e: FakeEvent) => e.query ?? {});
 vi.stubGlobal('createError', (input: { statusCode: number; statusMessage: string }) =>
   Object.assign(new Error(input.statusMessage), input)
@@ -180,6 +183,12 @@ describe('POST /api/account/paths/chosen', () => {
     { clear: 'yes' }
   ])('answers 400 for body %j', async (body) => {
     await expect(chosen(asEvent(fakeEvent({ body })))).rejects.toMatchObject({ statusCode: 400 });
+    expect(saveConsumerChosenPath).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 for a body that is not JSON', async () => {
+    vi.mocked(readBody).mockRejectedValueOnce(new Error('Unexpected token'));
+    await expect(chosen(asEvent(fakeEvent({})))).rejects.toMatchObject({ statusCode: 400 });
     expect(saveConsumerChosenPath).not.toHaveBeenCalled();
   });
 
