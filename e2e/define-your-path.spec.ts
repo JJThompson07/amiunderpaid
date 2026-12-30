@@ -235,17 +235,6 @@ const openWeb = async (page: Page, ready = webPaths()): Promise<void> => {
   await mockAll(page, { paths: (route) => route.fulfill({ json: ready }) });
   await signInTo(page, '/account/paths');
   await expect(page.getByTestId('web-node').first()).toBeVisible();
-  // the banner slides in 500 ms after the page mounts, past signInTo's check: answer it, as a
-  // visitor would have, or it covers the bottom of the full-screen web
-  const decline = page.getByRole('button', { name: 'Decline' });
-  if (
-    await decline.waitFor({ timeout: 2000 }).then(
-      () => true,
-      () => false
-    )
-  ) {
-    await decline.click();
-  }
 };
 
 const node = (page: Page, id: string): Locator =>
@@ -525,6 +514,73 @@ test.describe('the web on a desktop', () => {
     expect(cancelled).toEqual({ plain: false, ctrl: true });
     await expect.poll(() => webZoom(page)).toBeGreaterThan(zoom);
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  });
+
+  test('Tab brings a box out of view into view; tapping a box at the edge leaves the web still', async ({
+    page
+  }) => {
+    // the pans are instant, so each check sees where the web ends up
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openWeb(page);
+    for (let n = 0; n < 3; n += 1) {
+      await page.getByTestId('web-zoom-in').click();
+    }
+    const transform = (): Promise<string> =>
+      page
+        .locator('.vue-flow__transformationpane')
+        .evaluate((el) => getComputedStyle(el).transform);
+    // zoomed in, some boxes are cut off by the web's edge or out of it altogether
+    const boxes = await page.getByTestId('web-box').evaluate((web) => {
+      const r = web.getBoundingClientRect();
+      const edge: { id: string; x: number; y: number }[] = [];
+      const away: string[] = [];
+      for (const el of web.querySelectorAll<HTMLElement>('[data-testid="web-node"]')) {
+        const b = el.getBoundingClientRect();
+        const [left, right] = [Math.max(b.left, r.left), Math.min(b.right, r.right)];
+        const [top, bottom] = [Math.max(b.top, r.top), Math.min(b.bottom, r.bottom)];
+        const whole =
+          b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom;
+        if (!whole) {
+          away.push(el.dataset.nodeId!);
+        }
+        if (right <= left || bottom <= top) {
+          continue;
+        }
+        const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+        // a cut-off box whose visible part takes the tap (not the zoom buttons over it)
+        if (!whole && right - left > 20 && bottom - top > 20) {
+          if (document.elementFromPoint(x, y)?.closest('[data-testid="web-node"]') === el) {
+            edge.push({ id: el.dataset.nodeId!, x: x - b.left, y: y - b.top });
+          }
+        }
+      }
+      return { edge, away };
+    });
+    expect(boxes.edge.length).toBeGreaterThan(0);
+    expect(boxes.away.length).toBeGreaterThan(1);
+
+    // a tap focuses the box, but the web doesn't slide away under the visitor's next tap
+    const [cut] = boxes.edge;
+    const before = await transform();
+    await node(page, cut!.id).click({ position: { x: cut!.x, y: cut!.y } });
+    await expect(node(page, cut!.id)).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await transform()).toBe(before);
+
+    // Tab to another box that isn't wholly in view: it comes to the middle
+    const target = node(
+      page,
+      boxes.away.find((id) => id !== cut!.id)!
+    );
+    for (
+      let n = 0;
+      n < 60 && !(await target.evaluate((el) => el === document.activeElement));
+      n += 1
+    ) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 1 });
   });
 });
 

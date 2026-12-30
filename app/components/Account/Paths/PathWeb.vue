@@ -95,7 +95,7 @@
             :aria-label="data.label"
             data-testid="web-you"
             @click="emit('tap', YOU_NOW_ID)"
-            @focus="panTo(data.box)">
+            @focus="panTo(data.box, $event)">
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-slate-500">
               {{ $t('account.paths.web.you-now') }}
             </span>
@@ -129,7 +129,7 @@
             :data-node-id="data.node.id"
             data-testid="web-node"
             @click="emit('tap', data.node.id)"
-            @focus="panTo(data.box)">
+            @focus="panTo(data.box, $event)">
             <span
               v-if="direction === 'down'"
               class="text-[10px] font-extrabold tracking-wider uppercase"
@@ -559,8 +559,12 @@ const openFitted = async (): Promise<void> => {
 };
 
 // Tab to a box that isn't wholly in view (cut off by an edge or under the zoom buttons): bring it
-// to the middle at the same zoom
-const panTo = (box: Box): void => {
+// to the middle at the same zoom. Only for the keyboard: a tap focuses the box too, and panning
+// then would slide the web away under the next tap (a box that was in view moves out of it)
+const panTo = (box: Box, event: FocusEvent): void => {
+  if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) {
+    return;
+  }
   if (!boxInView(box, viewport.value, dimensions.value)) {
     const centre = centreOf(box);
     void setCenter(centre.x, centre.y, { zoom: viewport.value.zoom, duration: duration.value });
