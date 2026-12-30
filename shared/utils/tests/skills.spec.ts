@@ -8,6 +8,7 @@ import {
   escoSkillDocId,
   essentialCountOf,
   extractEscoSkillId,
+  isManagementSoc,
   isUsUmbrellaSoc,
   JOB_LINKS_MAX,
   JOB_SKILLS_NEIGHBOUR_MAX,
@@ -17,6 +18,8 @@ import {
   OTHER_ROLES_MAX,
   overlap,
   PATH_FREE_MAX,
+  PATH_MAX_PER_END_JOB,
+  PATH_MAX_PER_FIRST_STEP,
   payShadeLevel,
   pickGroupDisplayTitle,
   rankOtherRoles,
@@ -33,6 +36,9 @@ import {
   titleGroupWeightMap,
   transferFactor,
   transferFactorBetween,
+  treeOverlap,
+  UK_REGULATED_PROFESSIONS_COLLECTION,
+  ukRegulatedProfessionDocId,
   usLinkExcluded
 } from '../skills';
 import type { CareerPathNode, OtherRolesGroupInput, SocJobLink, SocSkillEntry } from '../skills';
@@ -878,8 +884,9 @@ describe('buildCareerPaths', () => {
     ]);
     const paths = buildCareerPaths('S', nodes);
     const chains = paths.free.map((path) => path.steps.map((step) => step.soc).join('>'));
-    // F>E1 and F>E2 first, G beats the other F routes for a place, then F fills what's left
-    expect(chains).toEqual(['F>E1', 'F>E2', 'F>E3', 'F>E4', 'G']);
+    // F alone is their closest move paying more, so it keeps a place; F>E1 then reaches the
+    // first-move cap, G beats the other F routes for a place, then F>E2 and F>E3 fill what's left
+    expect(chains).toEqual(['F>E1', 'F>E2', 'F>E3', 'F', 'G']);
     expect(paths.moreRoutes).toBe(1);
   });
 
@@ -998,5 +1005,156 @@ describe('pay shading', () => {
     expect(payShadeLevel(70_000, 30_000, 70_000)).toBe(4);
     expect(payShadeLevel(15_000, null, 70_000)).toBe(1);
     expect(payShadeLevel(40_000, 80_000, 70_000)).toBe(0);
+  });
+});
+
+describe('buildCareerPaths: the whole tree (paths-whole-tree-data)', () => {
+  const nodes = nodeMap([
+    {
+      soc: '2134',
+      title: 'Programmers',
+      nationalPay: 40_000,
+      links: [link('2133', 0.5), link('1137', 0.2)]
+    },
+    {
+      soc: '2133',
+      title: 'IT business analysts',
+      nationalPay: 50_000,
+      hasHardRequirement: true,
+      links: [link('1137', 0.299_96)]
+    },
+    { soc: '1137', title: 'IT directors', nationalPay: 80_000, links: [] }
+  ]);
+
+  it('keeps every route, ranked as the free five are, with each job described once', () => {
+    const paths = buildCareerPaths('2134', nodes);
+    expect(paths.tree!.r.map((route) => route.s.join('>'))).toEqual(
+      [...paths.tree!.r].sort((a, b) => b.sc - a.sc).map((route) => route.s.join('>'))
+    );
+    expect(paths.tree!.r.map((route) => route.s.join('>')).sort()).toEqual([
+      '1137',
+      '2133',
+      '2133>1137'
+    ]);
+    expect(Object.keys(paths.tree!.j).sort()).toEqual(['1137', '2133']);
+    expect(paths.tree!.j['2133']).toEqual({
+      t: 'IT business analyst',
+      g: 'IT business analysts',
+      p: 50_000,
+      m: false,
+      h: true
+    });
+    expect(paths.tree!.j['1137']).toMatchObject({ m: true, h: false, p: 80_000 });
+    for (const route of paths.tree!.r) {
+      const free = paths.free.find(
+        (path) => path.steps.map((step) => step.soc).join('>') === route.s.join('>')
+      );
+      expect(free?.score).toBe(route.sc);
+    }
+  });
+
+  it('rounds overlaps down, so a move just under CLOSE_OVERLAP stays under it', () => {
+    const route = buildCareerPaths('2134', nodes).tree!.r.find((r) => r.s.length === 2)!;
+    expect(route.o).toEqual([0.5, 0.2999]);
+    expect(route.o[1]!).toBeLessThan(CLOSE_OVERLAP);
+    expect(treeOverlap(0.4321)).toBe(0.4321);
+    expect(treeOverlap(0.3)).toBe(0.3);
+    expect(treeOverlap(0.123_456)).toBe(0.1234);
+  });
+
+  it('stores no tree for a job with no routes', () => {
+    const lonely = nodeMap([{ soc: 'A', title: 'A', nationalPay: 1, links: [] }]);
+    expect(buildCareerPaths('A', lonely).tree).toBeUndefined();
+  });
+
+  it('tells management jobs apart in both countries', () => {
+    expect(['1137', '1150', '11-1021', '11-9199'].every(isManagementSoc)).toBe(true);
+    expect(['2134', '6135', '15-1252', '13-1111', '111'].some(isManagementSoc)).toBe(false);
+  });
+});
+
+describe('buildCareerPaths: the closest move keeps a free place', () => {
+  // UK home carers (6135): the rating's skills part stops at PATH_FIT_CAP, so five moves to
+  // better-paid jobs outrank the closest moves (the bug found 29 Dec 2026)
+  const better = ['P1', 'P2', 'P3', 'P4', 'P5'];
+  const carers = (startPay: number | null, overrides: Partial<Record<string, number>> = {}) =>
+    nodeMap([
+      {
+        soc: '6135',
+        title: 'Care workers and home carers',
+        nationalPay: startPay,
+        links: [
+          link('6134', overrides['6134'] ?? 0.4334),
+          link('6136', overrides['6136'] ?? 0.4321),
+          ...better.map((soc) => link(soc, 0.36))
+        ]
+      },
+      { soc: '6134', title: 'Houseparents', nationalPay: 30_211, links: [] },
+      { soc: '6136', title: 'Senior care workers', nationalPay: 31_341, links: [] },
+      ...better.map((soc) => ({ soc, title: soc, nationalPay: 45_000, links: [] }))
+    ]);
+  /** The close moves that made the free five. */
+  const singles = (paths: ReturnType<typeof buildCareerPaths>) =>
+    paths.free
+      .map((path) => path.steps.map((step) => step.soc).join('>'))
+      .filter((chain) => chain === '6134' || chain === '6136');
+
+  it('gives senior care worker the place: a near-tie goes to the better route', () => {
+    const paths = buildCareerPaths('6135', carers(28_738));
+    expect(singles(paths)).toEqual(['6136']);
+    expect(paths.free).toHaveLength(PATH_FREE_MAX);
+    // without the reserved place, the five better-paid moves would fill it
+    expect(paths.moreRoutes).toBe(2);
+  });
+
+  it('keeps the free five within the caps', () => {
+    const paths = buildCareerPaths('6135', carers(28_738));
+    const ends = new Map<string, number>();
+    const firsts = new Map<string, number>();
+    for (const path of paths.free) {
+      const end = path.steps.at(-1)!.soc;
+      const first = path.steps[0]!.soc;
+      ends.set(end, (ends.get(end) ?? 0) + 1);
+      firsts.set(first, (firsts.get(first) ?? 0) + 1);
+    }
+    expect(Math.max(...ends.values())).toBeLessThanOrEqual(PATH_MAX_PER_END_JOB);
+    expect(Math.max(...firsts.values())).toBeLessThanOrEqual(PATH_MAX_PER_FIRST_STEP);
+  });
+
+  it('picks the strictly closer job when it is closer to 2 decimals', () => {
+    expect(singles(buildCareerPaths('6135', carers(28_738, { '6134': 0.45 })))).toEqual(['6134']);
+  });
+
+  it('reserves nothing without their pay, a close move, or one paying the same or more', () => {
+    // with no place reserved, the free five are just the five best-ranked routes
+    const unreserved = (paths: ReturnType<typeof buildCareerPaths>) =>
+      expect(paths.free.map((path) => path.steps.map((step) => step.soc).join('>'))).toEqual(
+        paths.tree!.r.slice(0, PATH_FREE_MAX).map((route) => route.s.join('>'))
+      );
+    unreserved(buildCareerPaths('6135', carers(null)));
+    unreserved(buildCareerPaths('6135', carers(35_000)));
+    const far = buildCareerPaths('6135', carers(28_738, { '6134': 0.29, '6136': 0.25 }));
+    unreserved(far);
+    expect(singles(far)).toEqual([]);
+  });
+
+  it('counts a move paying exactly the same', () => {
+    expect(singles(buildCareerPaths('6135', carers(31_341)))).toEqual(['6136']);
+  });
+});
+
+describe('ukRegulatedProfessionDocId', () => {
+  it('builds a year-aware id from the register slug', () => {
+    expect(UK_REGULATED_PROFESSIONS_COLLECTION).toBe('uk_regulated_professions');
+    expect(ukRegulatedProfessionDocId('registered-gas-engineer', 2026)).toBe(
+      'uk-registered-gas-engineer-2026'
+    );
+  });
+
+  it('refuses a slug or year that would make a bad id', () => {
+    expect(() => ukRegulatedProfessionDocId('Gas Engineer', 2026)).toThrow();
+    expect(() => ukRegulatedProfessionDocId('a/b', 2026)).toThrow();
+    expect(() => ukRegulatedProfessionDocId('gas', 26)).toThrow();
+    expect(() => ukRegulatedProfessionDocId('gas', 2026.5)).toThrow();
   });
 });

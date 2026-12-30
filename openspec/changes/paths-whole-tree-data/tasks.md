@@ -4,14 +4,14 @@
 
 ## 1. Whole Tree (`short keys`), Filter Facts & Closest Move (`shared/utils/skills.ts`)
 
-- [ ] 1.1 Extend `shared/utils/skills.ts` using relative imports only (`CODE_STANDARDS.md` §8) and `T[]` array types (`CODE_STANDARDS.md` §11), leaving `CareerPathsResponse` untouched:
+- [x] 1.1 Extend `shared/utils/skills.ts` using relative imports only (`CODE_STANDARDS.md` §8) and `T[]` array types (`CODE_STANDARDS.md` §11), leaving `CareerPathsResponse` untouched:
   - Add types `TreeJobMeta` (`{ t, g, p, m, h }` with JSDoc comments mapping each short key to `title`, `groupTitle`, `nationalPay`, `isManagement`, `hasHardRequirement`), `StoredTreeRoute` (`{ s, o, sc }` mapped to `socs`, `overlaps`, `score`), `StoredCareerPathTree` (`{ j, r }`), and `UkRegulatedProfessionDoc` (`{ country, slug, name, nations, regulators, sectors, regulationType, matchedSocs, dataYear, importedAt }`).
   - Export `UK_REGULATED_PROFESSIONS_COLLECTION = 'uk_regulated_professions'` and deterministic doc-id helper `ukRegulatedProfessionDocId(slug, dataYear)` (`uk-${slug}-${dataYear}`).
   - Extend `SocCareerPathsSummary` with `tree?: StoredCareerPathTree`; extend `CareerPathNode` with `hasHardRequirement?: boolean`; extend `SocSkillsDoc` with `hasHardRequirement?: boolean` and `requirementSources?: string[]`.
   - Generalise `buildCareerPaths(startSoc, nodesBySoc, displayTitles?)` (extending the existing function, not adding a parallel one):
     - Reserve one slot in `free` for the single `1`-move route to the closest job (`overlap >= CLOSE_OVERLAP`, `0.30`) paying the same or more (`startPay > 0 && endPay >= startPay`), breaking 2-decimal overlap ties (`Math.round(overlap * 100)`) by `score` descending (so `6135` selects `6136 Senior care workers` over `6134`), before filling remaining slots under `PATH_MAX_PER_END_JOB` (`2`) and `PATH_MAX_PER_FIRST_STEP` (`2`) and keeping `free` sorted by `routes` rank.
     - Build `tree: { j, r }` whenever `routes.length > 0`, recording each distinct step SOC once in `j` (`m: startCountry === 'uk' ? node.major === 1 : soc.startsWith('11-')`, `h: node.hasHardRequirement === true`) and keeping `o` rounded to `1e4` on every route in `r`.
-- [ ] 1.2 Extend `shared/utils/tests/skills.spec.ts` (`>= 80%` per-file coverage across all 4 metrics) to cover:
+- [x] 1.2 Extend `shared/utils/tests/skills.spec.ts` (`>= 80%` per-file coverage across all 4 metrics) to cover:
   - Full `tree` short-key structure, route order, `j` deduplication, `m` (UK major `1` and US `11-xxxx`), `h`, and `o` precision for every filter fact.
   - Closest-move reservation: a `6135` care-worker fixture (`6136` at `0.4321`/`+9%` and `6134` at `0.4334`/`+5%` beating higher-pay `6117 -> 6116`), ties, no qualifying close same-or-more-pay move (`startPay === null`, all pay cuts, or `overlap < CLOSE_OVERLAP`), and strict adherence to `PATH_MAX_PER_END_JOB` and `PATH_MAX_PER_FIRST_STEP`.
   - `ukRegulatedProfessionDocId` validation and deterministic formatting.
