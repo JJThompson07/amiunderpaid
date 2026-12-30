@@ -501,6 +501,7 @@ describe('the chosen path', () => {
     expect(parseChosenPathInput({ clear: true })).toEqual({ clear: true });
     expect(parseChosenPathInput(null)).toBeNull();
     expect(parseChosenPathInput({ clear: false })).toBeNull();
+    expect(parseChosenPathInput({ socs: ['2133>1137'] })).toBeNull();
   });
 
   it('saves a route from the stored tree with live pay, and shows it on the paths', async () => {

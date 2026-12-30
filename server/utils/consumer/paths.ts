@@ -389,7 +389,10 @@ export const parseChosenPathInput = (body: unknown): ChosenPathInput | null => {
   return Array.isArray(value.socs) &&
     value.socs.length > 0 &&
     value.socs.length <= 3 &&
-    value.socs.every((soc) => typeof soc === 'string' && soc.length > 0 && soc.length <= 16)
+    // job codes only: '>' joins them into a route's key
+    value.socs.every(
+      (soc) => typeof soc === 'string' && soc.length > 0 && soc.length <= 16 && !soc.includes('>')
+    )
     ? { socs: value.socs as string[] }
     : null;
 };
