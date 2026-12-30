@@ -47,7 +47,7 @@
 
 - [x] 5.1 Run `pnpm import:esco -- --fetch-rpr`, place `WID28LicenseSTallExport202410.mdb` under `~/amiunderpaid-data/dol/licensed-occupations/`, run local dry runs (`pnpm import:esco` and `pnpm import:esco:usa`), and verify tree sizes, filter counts, changed free `5`s, and hard-requirement matches; run `pnpm import:esco:emulator --execute` and `pnpm import:esco:usa:emulator --execute`.
 - [x] 5.2 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage` with `>= 80%` per-file coverage across `coverage.include`, `pnpm test:e2e`, `pnpm test:rules`) and resolve every failure.
-- [ ] 5.3 Run `agy-pr-review -p -b main`, fix any real findings as separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`. (Do NOT archive yet: rollout tasks in Section 6 run post-merge per `AGENTS.md` Phase 3 step 5.)
+- [x] 5.3 Run `agy-pr-review -p -b main`, fix any real findings as separate commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`. (Do NOT archive yet: rollout tasks in Section 6 run post-merge per `AGENTS.md` Phase 3 step 5.)
 
 ## 6. Post-Merge Production Rollout & Follow-Up Archive (`CODE_STANDARDS.md` §10)
 
