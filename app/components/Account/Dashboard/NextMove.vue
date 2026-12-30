@@ -118,7 +118,7 @@ import {
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
-import { formatPayChange } from '~/helpers/pathsView';
+import { formatPayChange, SAME_PAY } from '~/helpers/pathsView';
 import type { ConsumerSalaryRoute } from '~/helpers/utility';
 import { formatShortDate } from '~/helpers/utility';
 import type { CvScoreMeta, CvVersion } from '~~/shared/utils/cvConfirm';
@@ -152,7 +152,11 @@ const nextStepText = computed(() => {
     return t('account.consumer.home.next-move.paths.next-step-no-pay', { job: step.title });
   }
   const pay = formatMoney(step.typicalPay, 100, props.currency);
-  const gain = formatPayChange(step.payChange, props.currency, t);
+  // within SAME_PAY of their pay the bracket would only say "about the same": leave it off
+  const gain =
+    step.payChange !== null && Math.abs(step.payChange) >= SAME_PAY
+      ? formatPayChange(step.payChange, props.currency, t)
+      : '';
   return gain
     ? t('account.consumer.home.next-move.paths.next-step-gain', { job: step.title, pay, gain })
     : t('account.consumer.home.next-move.paths.next-step', { job: step.title, pay });
