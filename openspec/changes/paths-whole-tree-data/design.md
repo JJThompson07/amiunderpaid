@@ -113,3 +113,34 @@ The implementation re-measures this table after the `certification` and federal 
 
 - **ARC `WID28LicenseSTallExport202410.mdb` legacy O\*NET mappings:** A handful of codes (`31-9092`, `29-9021`, `29-2036`, `43-9041`) reflect ARC's 2010/autocoder O*NET assignments. Printing all flagged US federal entries and sample state-flagged entries in the dry run gives Josh full visibility before `--execute`.
 - **Closest-move `21` UK / `212` US live changes:** Printing every changed free `5` in the dry run lets Josh review `6135 -> 6136` and every other changed UK/US job before production writes.
+
+## Implementation notes (Claude, 30 Dec 2026)
+
+What the build found and changed against the plan above, all in `scripts/career-map/hardRequirements.ts` unless named:
+
+- **UK matching is a hand-checked table, not embeddings.** `RPR_ENTRY_SOCS` matches every register entry covering England (203 licensing + certification entries in the snapshot) to SOC 2020 groups, checked against the ONS coding index, and marks each `whole` (the group's job needs it: flagged) or `part` (only some of the group's jobs need it: listed in the dry run, not flagged). An entry missing from the table is printed as unmatched, so a new register entry can't flag anything unseen. No `bge-small` fallback: a 0.85 title match can't tell a group's whole job from a niche role inside it.
+- **`part` examples:** Registered Gas Engineer on `5315` (plumbers in the same group need none), street works on `8152`, boatmasters on `8232`, early years qualifications (only staff counted in ratios), Appointed Doctor (a niche doctor role; Medical Practitioner flags `2211`/`2212`). The dry run lists all 67.
+- **Protected titles that define their group** (Josh's rule): the HCPC titles (`2221`, `2222`, `2223`, `2225`, `2226`, `2254`, `2255`, `2256`), Architect `2451`, Pharmacy Technician `3212`, Environmental Health Practitioner `2483`, Chartered Management Accountant `2421`. Chartered Civil Engineer leaves `2121` unflagged.
+- **Professional-body groups** reduced by the same rule to the groups whose title is the qualification: `2421` Chartered and certified accountants, `2435` Professional/Chartered company secretaries, `2454` Chartered surveyors. Dropped from the proposal's list: `2224`, `2422`, `2423`, `2453` (groups wider than the qualification) and `2452`, which isn't a SOC 2020 code.
+- **The register lists HGV/PSV drivers itself** (Driver CPC, `professional-driver-of-large-vehicles-hgvpsv`), so `8211`/`8212` carry both it and the DVLA licence line; `8213` comes from the GOV.UK taxi licence page only.
+- **US state exclusions are per group** (`US_STATE_LICENCE_EXCLUSIONS`, 45 groups with a reason each), not per licence id + occcode: reviewing every flagged group's commonest licences showed whole groups whose count comes from another job's licences (`29-2036` from respiratory therapists, `29-9021`/`29-9093` from midwives, `43-9041`/`13-2053`/`13-1032` from insurance agents, `31-9091` from dental hygienists, `53-3053` from CDLs) or from licences only some of the group need (the `17-2xxx` engineers, `13-2011` only for CPAs, `11-9111` only for nursing home administrators, "all other" groups). Federal licences still count for an excluded group.
+- **US licence types:** licence type 2 ("tied to business") is not a person's licence and is ignored, beside inactive and `LicXInd` rows.
+- **Federal list** (`US_FEDERAL_LICENCES`, 19 ids): FAA pilot and air traffic control certificates, USCG officer and merchant mariner credentials, the NRC reactor operator licence, and the medical and nursing rows. Ignored: the A&P mechanic certificate (a mechanic can work under a certificated one), radio operator permits, the securities principal exams, and every miscoded row.
+- **Tree overlaps are rounded down** to 4 decimals (`treeOverlap`), so no move crosses `CLOSE_OVERLAP` by rounding.
+- **`mdb-reader` 4.0.0** (MIT, the current release), a dev dependency read only by `scripts/career-map/sources.ts`.
+- **Wording:** a US source line reads `Licensed in 49 of 51 (the 50 states and DC), e.g. Physician`.
+
+### Measured on the local data (30 Dec 2026)
+
+| Filter                                            | Median routes left (UK / US)              | Jobs left with none (UK / US)      |
+| ------------------------------------------------- | ----------------------------------------- | ---------------------------------- |
+| Biggest pay cut on the way ≤10% / 20% / 30% / 40% | 60 / 61 · 93 / 98 · 129 / 140 · 153 / 187 | 20 / 61 · 10 / 31 · 7 / 11 · 3 / 3 |
+| Same pay or more at the end                       | 93 / 154                                  | 30 / 21                            |
+| No managing people                                | 123 / 244                                 | 10 / 1                             |
+| Fewer big changes (at most one)                   | 13 / 51                                   | 0 / 0                              |
+| No hard requirements                              | 117 / 147                                 | 2 / 3                              |
+
+- 45 UK groups flagged (43 legal, 2 professional body only), 133 US (94 jobs, 39 umbrella groups).
+- Trees: UK median 15.1 KB (max 40.2 KB), largest doc 219 KB; US median 22.4 KB (max 44.9 KB), largest doc 113 KB. UK writes in 3 batches, US in 6.
+- Changed free fives: 21 UK (6135 gains Senior care worker), 211 US.
+- The one-off differences from the decisions table (129 vs 130, 93 vs 94, 13 vs 14; US 187 vs 193) are the median: the import takes the lower middle value of an even count, the planning check took the mean of the two. The route counts themselves agree.

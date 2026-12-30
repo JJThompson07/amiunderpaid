@@ -2,6 +2,8 @@
 
 # Proposal: Define Your Path — Whole Tree, Hard Requirements & Closest Move (Phase 6d-1)
 
+> Built 30 Dec 2026: see design.md, "Implementation notes", for what changed against this plan (a hand-checked UK table instead of embedding matches, per-group US exclusions, `uk_regulated_professions` kept out of the emulator seed).
+
 ## Why
 
 Phase **6b** (`define-your-path`) stored only the free top `5` paths and locked counts (`moreRoutes`, `moreEndJobs`) on each `uk_soc_skills` / `usa_soc_skills` doc, and Phase **6c** (`paths-web`) built the interactive web over those `5` paths. Phase **6d-1** (`paths-whole-tree-data`, `docs/user-login-feature/user-login-feature.md`, "6d decisions (Josh, 29–30 Dec 2026)") is the **data-only** foundation for 6d-2 (1-credit unlock, free filters, skill gaps, Keep going, saved chosen path, report) and 6d-3 (the AI dive). It ships no new UI, keeps `GET /api/account/paths` returning the exact same `CareerPathsResponse` shape to un-unlocked users (zero locked routes ever sent), and fixes one live bug found on UK care workers (`6135`): reserving a place in the free `5` for the closest close move paying the same or more.
@@ -71,7 +73,6 @@ Data-only Phase **6d-1** across: `package.json`, `pnpm-lock.yaml`, `shared/utils
   - `shared/utils/skills.ts`, `shared/utils/tests/skills.spec.ts`
   - `scripts/career-map/sources.ts`
   - `scripts/import-esco-skills.ts`, `scripts/tests/import-esco-skills.spec.ts`
-  - `scripts/emulator-seed.ts`, `scripts/tests/emulator-seed.spec.ts`
   - `server/utils/consumer/paths.ts`, `server/utils/consumer/tests/paths.spec.ts`
   - `firestore.rules`, `tests/firestore.spec.ts`
 - **Untouched:** `app/**`, `i18n/**`, `server/api/account/paths.get.ts`, `server/utils/skills.ts`, `nuxt.config.ts`, `vitest.config.ts`.
