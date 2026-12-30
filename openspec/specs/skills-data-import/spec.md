@@ -24,7 +24,7 @@ The offline import pipeline (`scripts/import-esco-skills.ts`, reusing `scripts/c
 
 ### Requirement: Versioned Firestore dataset collections with deterministic IDs and safety gates
 
-The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST live in separate collections (`esco_skills`, `uk_soc_skills`, `usa_soc_skills`) with deterministic versioned IDs (`esco-v1.2.1-<skillId>`, `uk-<soc>-esco-v1.2.1`, `usa-<soc>-esco-v1.2.1`). `scripts/import-esco-skills.ts` MUST support UK (default) and US (`--usa`) imports, default to a read-only dry run, require `--execute` with `--emulator` or `--production`, enforce emulator/production target guards before writing, and split batches by count (`500`) and size (`8 MiB`).
+The ESCO skills taxonomy, UK SOC 2020 profiles, and US 2018 SOC profiles MUST live in separate collections (`esco_skills`, `uk_soc_skills`, `usa_soc_skills`) with deterministic versioned IDs (`esco-v1.2.1-<skillId>`, `uk-<soc>-esco-v1.2.1`, `usa-<soc>-esco-v1.2.1`). `scripts/import-esco-skills.ts` MUST support UK (default) and US (`--usa`) imports, default to a read-only dry run, require `--execute` with `--emulator` or `--production`, enforce emulator/production target guards before writing, and split batches by count (`500`) and size (`4 MiB` of JSON).
 
 #### Scenario: Default invocation performs a dry run without writing to Firestore
 
@@ -197,7 +197,7 @@ During both the UK and US (`--usa`) offline skills imports (`scripts/import-esco
 
 - **WHEN** `scripts/import-esco-skills.ts` runs without `--production`
 - **THEN** it reads `.emulator-seed/salary_benchmarks.ndjson` (failing clearly with a `pnpm seed:pull` prompt if missing) and performs zero Firestore reads or writes
-- **AND** when run with `--production` (with or without `--execute`), it queries `salary_benchmarks` read-only for the target country before building the payload, splits writes via `batchDocs` (`500` docs / `8 MiB`), and overwrites the deterministic `uk-<soc>-esco-v1.2.1` / `usa-<soc>-esco-v1.2.1` docs in place
+- **AND** when run with `--production` (with or without `--execute`), it queries `salary_benchmarks` read-only for the target country before building the payload, splits writes via `batchDocs` (`500` docs / `4 MiB` of JSON), and overwrites the deterministic `uk-<soc>-esco-v1.2.1` / `usa-<soc>-esco-v1.2.1` docs in place
 
 ### Requirement: Cleaned UK and US job titles with collapsed ESCO-matched skill groups (`titleGroups`)
 
