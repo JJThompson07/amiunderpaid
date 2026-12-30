@@ -278,8 +278,13 @@ test('a chosen path saves from the web and the list, and shows on the dashboard'
   await page.reload();
   await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Saved/);
 
-  // from the list: Choose this path replaces it
+  // a chooser left open on the web ends on the list, where the saved path shows again
+  await page.getByTestId('paths-chosen-change').click();
+  await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Choosing/);
   await page.getByTestId('paths-view-list').click();
+  await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Saved/);
+
+  // from the list: Choose this path replaces it
   const rows = page.getByTestId('paths-free').getByTestId('path-row');
   await expect(rows.nth(1).getByTestId('path-chosen')).toHaveText(/Your chosen path/);
   await rows.nth(0).getByTestId('path-choose').click();

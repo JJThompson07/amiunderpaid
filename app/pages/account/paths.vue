@@ -622,6 +622,8 @@ const saveChosen = async (socs: string[], fromList = false): Promise<boolean> =>
     if (profile.value) {
       profile.value = { ...profile.value, chosenPath: view };
     }
+    // saved, from the web or a list row: the saved path takes the chooser's place
+    chooseClear();
     return true;
   } catch (error) {
     chooseError.value = actionError(error, 'save');
@@ -723,12 +725,17 @@ const chooseDone = async (): Promise<void> => {
     chooser.done = true;
     return;
   }
-  // unlocked: Done saves it, and the saved path takes the chooser's place
-  const socs = chooser.chosen.map((id) => id.slice(id.indexOf(':') + 1));
-  if (await saveChosen(socs)) {
+  // unlocked: Done saves it (saveChosen ends the chooser)
+  await saveChosen(chooser.chosen.map((id) => id.slice(id.indexOf(':') + 1)));
+};
+
+// unlocked, the chooser lives on the web: leaving it for the list ends it, so the saved path shows
+// again (before the unlock, a path chosen for the visit stays)
+watch(viewMode, (mode) => {
+  if (mode === 'list' && unlocked.value) {
     chooseClear();
   }
-};
+});
 
 function chooseClear(): void {
   chooser.active = false;
