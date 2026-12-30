@@ -688,10 +688,14 @@ export const hiddenReasonLines = (
     const titles = reason.socs
       .map((soc) => path.steps.find((step) => step.soc === soc)?.title)
       .filter((title): title is string => Boolean(title));
+    // "Same pay or more" also hides a path whose last job has no published pay: say that, not
+    // that it pays less
+    const noPay =
+      reason.filter === 'samePayOrMore' &&
+      reason.socs.some((soc) => path.steps.find((step) => step.soc === soc)?.typicalPay === null);
+    const key = `${FILTER_KEY_NAMES[reason.filter]}${noPay ? '-no-pay' : ''}`;
     return {
       filter: reason.filter,
-      text: t(`account.paths.hidden.${FILTER_KEY_NAMES[reason.filter]}`, {
-        job: titles.join(', ')
-      })
+      text: t(`account.paths.hidden.${key}`, { job: titles.join(', ') })
     };
   });

@@ -427,4 +427,17 @@ describe('pathsView unlocked tree (paths-unlock)', () => {
       { filter: 'fewerBigChanges', text: 'account.paths.hidden.fewer-big-changes({"job":""})' }
     ]);
   });
+
+  it('says a last job with no published pay has no figure, not that it pays less', () => {
+    const path = (typicalPay: number | null): Pick<CareerPathView, 'steps'> => ({
+      steps: [{ ...views[0]!.steps[0]!, soc: 'T', title: 'Tax adviser', typicalPay }]
+    });
+    const reasons = [{ filter: 'samePayOrMore' as const, socs: ['T'] }];
+    expect(hiddenReasonLines(reasons, path(null), t)[0]!.text).toBe(
+      'account.paths.hidden.same-pay-or-more-no-pay({"job":"Tax adviser"})'
+    );
+    expect(hiddenReasonLines(reasons, path(40000), t)[0]!.text).toBe(
+      'account.paths.hidden.same-pay-or-more({"job":"Tax adviser"})'
+    );
+  });
 });

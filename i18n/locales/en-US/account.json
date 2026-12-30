@@ -2112,6 +2112,7 @@
       "turn-off": "[JOSH_WORDING: Turn off {filter}]",
       "max-pay-cut": "[JOSH_WORDING: {job} pays less than your pay-cut limit allows]",
       "same-pay-or-more": "[JOSH_WORDING: {job} pays less than your job now]",
+      "same-pay-or-more-no-pay": "[JOSH_WORDING: {job} has no typical pay figure to compare]",
       "no-management": "[JOSH_WORDING: {job} manages people]",
       "fewer-big-changes": "[JOSH_WORDING: It has more than one bigger change]",
       "no-hard-requirements": "[JOSH_WORDING: {job} needs a license or a required qualification]"
