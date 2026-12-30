@@ -115,11 +115,13 @@ export const SEMANTIC_THRESHOLD = 0.85;
 export const UNIT_COUNT = 412;
 export const BATCH_LIMIT = 500;
 /**
- * A batch also stays under 8 MB of JSON: Firestore refuses a commit over about 10 MiB with
+ * A batch also stays under 4 MB of JSON: Firestore refuses a commit over about 10 MiB with
  * "Transaction too big", and the 412 unit docs come to about 11 MB (the first production import,
- * 18 Dec 2026). The emulator doesn't enforce the limit.
+ * 18 Dec 2026). Firestore counts a doc bigger than its JSON (8 bytes a number, field names and
+ * overheads on every small field), so 8 MB of tree-heavy US docs failed (paths-whole-tree-data,
+ * 30 Dec 2026): keep the margin wide. The emulator doesn't enforce the limit.
  */
-export const BATCH_BYTES = 8 * 1024 * 1024;
+export const BATCH_BYTES = 4 * 1024 * 1024;
 /** Weights and shares keep 6 decimals: an ISCO-fallback unit's long tail sits around 1e-5. */
 const DECIMALS = 1e6;
 /** Firestore refuses a document over 1 MiB; stay well under it. */
