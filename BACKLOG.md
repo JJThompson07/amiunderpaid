@@ -155,3 +155,5 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 - **`server/utils/economicsSync.ts` kept its own `redactCredentials`.** Fixed on `fix/integration-review` (2026-12-01): it imports the shared helper, which now also covers `apikey`/`key` and the key BLS echoes in its errors (`The key:<key> provided…`, checked against api.bls.gov). Confirmed by `shared/utils/tests/sanitize.spec.ts`.
 
 - **Live Stripe webhook was registered on the apex domain, which redirects** (`https://amiunderpaid.com/api/stripe/webhook` → `307` to `www`). The owner repointed it to `https://www.amiunderpaid.com/api/stripe/webhook` on 2026-11-29. `curl -X POST` confirms the new URL reaches the handler with no redirect (`400` = no signature). _Found during `site-separation` task 1.3._
+
+- **Primary button contrast (found 30 Dec 2026, 6d planning):** white text on `primary-600` (#14868d) is 4.35:1, under the 4.5:1 WCAG AA needs for the bold 14px text our buttons use. Darken `primary-600` slightly (or use `primary-700` for filled buttons) and check every place that uses it.
