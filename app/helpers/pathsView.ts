@@ -682,17 +682,22 @@ export const changedFilter = (
 export const hiddenReasonLines = (
   reasons: readonly PathHiddenReason[],
   path: Pick<CareerPathView, 'steps'>,
-  t: Translate
+  t: Translate,
+  /** Their own job has a national pay figure to compare with. */
+  hasStartPay = true
 ): { filter: PathFilterKey; text: string }[] =>
   reasons.map((reason) => {
     const titles = reason.socs
       .map((soc) => path.steps.find((step) => step.soc === soc)?.title)
       .filter((title): title is string => Boolean(title));
-    // "Same pay or more" also hides a path whose last job has no published pay: say that, not
+    // "Same pay or more" also hides a path when either end has no published pay: say that, not
     // that it pays less
     const noPay =
       reason.filter === 'samePayOrMore' &&
-      reason.socs.some((soc) => path.steps.find((step) => step.soc === soc)?.typicalPay === null);
+      (!hasStartPay ||
+        reason.socs.some(
+          (soc) => path.steps.find((step) => step.soc === soc)?.typicalPay === null
+        ));
     const key = `${FILTER_KEY_NAMES[reason.filter]}${noPay ? '-no-pay' : ''}`;
     return {
       filter: reason.filter,

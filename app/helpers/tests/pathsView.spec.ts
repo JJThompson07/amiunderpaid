@@ -439,5 +439,9 @@ describe('pathsView unlocked tree (paths-unlock)', () => {
     expect(hiddenReasonLines(reasons, path(40000), t)[0]!.text).toBe(
       'account.paths.hidden.same-pay-or-more({"job":"Tax adviser"})'
     );
+    // their own job has no figure either
+    expect(hiddenReasonLines(reasons, path(40000), t, false)[0]!.text).toBe(
+      'account.paths.hidden.same-pay-or-more-no-pay({"job":"Tax adviser"})'
+    );
   });
 });

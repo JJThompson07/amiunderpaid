@@ -548,7 +548,7 @@ const hiddenLines = computed(() => {
     return [];
   }
   const reasons = chosenPathHiddenReasons(stored, filters.value, tree.j, tree.startPay);
-  return hiddenReasonLines(reasons, chosen, t).map((line) => ({
+  return hiddenReasonLines(reasons, chosen, t, tree.startPay !== null).map((line) => ({
     ...line,
     filterName: filterLabel(line.filter, filters.value, t)
   }));
@@ -590,7 +590,8 @@ watch(filters, () => {
 // pay for the jobs on screen that have none yet; the server priced the first web already
 watch(
   () =>
-    unlocked.value
+    // with no work area there's no local pay to fetch, so asking again would find none again
+    unlocked.value?.workAreaName
       ? socsWithoutPay(viewMode.value === 'web' ? webPaths.value : listPaths.value, pays.value)
       : [],
   (socs) => {
@@ -698,14 +699,17 @@ const chooseAnother = (): void => {
   startChoosing(false);
 };
 
+// a change to the path leaves an earlier save's error behind
 const chooseBack = (): void => {
   chooser.chosen = chooser.chosen.slice(0, -1);
   chooser.done = false;
+  chooseError.value = '';
 };
 
 const chooseRestart = (): void => {
   chooser.chosen = [];
   chooser.done = false;
+  chooseError.value = '';
 };
 
 const chooseDone = async (): Promise<void> => {
