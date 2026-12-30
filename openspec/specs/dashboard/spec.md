@@ -184,7 +184,7 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 
 1. **CV score action:** `"Improve your CV score"` linking to `/account/profile` with remaining monthly scored saves (`CV_SCORE_MONTHLY_CAP - used`) when scored or a previous score exists (or `"Get your free CV score"` linking to `/account/score` when `consent_required`, or `/account/cv` before a career profile exists).
 2. **`"Check your pay in full"`** linking via `buildConsumerSalaryRoute` to the full UK/US salary results page (which keeps live job adverts).
-3. **`"Define Your Path"`** linking to `/account/paths` whenever `profile.socCode` is present and `(profile.country === 'uk' || usAccountsOn)`: when `profile.chosenPath` is saved for the caller's current unlocked job group, the card displays their chosen path summary (steps, end job, end pay/gain in work currency); when `profile.chosenPath` is absent or the user changed to another job group outside that tree, the card shows the standard `"Define Your Path"` prompt without showing the old tree's path.
+3. **`"Define Your Path"`** linking to `/account/paths` whenever `profile.socCode` is present and `(profile.country === 'uk' || usAccountsOn)`: when `profile.chosenPath` is saved for the caller's current unlocked job group, the card displays their chosen path summary (the route's steps, and the next step's typical pay and change in work currency, the change left out when it's about the same); when `profile.chosenPath` is absent or the user changed to another job group outside that tree, the card shows the standard `"Define Your Path"` prompt without showing the old tree's path.
 4. **`"Jobs that match you"`** static card marked `"Coming soon"`, with no opt-in checkbox and storing nothing in Firestore.
 
 #### Scenario: Coming-soon matched-jobs card renders cleanly without opt-in state
@@ -200,7 +200,7 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 #### Scenario: Dashboard Your next move card displays the saved chosen path only while that tree is current
 
 - **WHEN** a signed-in UK or US consumer has saved a chosen path for their current unlocked `socCode` and opens `/account`
-- **THEN** `AccountDashboardNextMove` displays the saved chosen path's route summary and end pay inside the `"Define Your Path"` card linking to `/account/paths`
+- **THEN** `AccountDashboardNextMove` displays the saved chosen path's route and the next step's typical pay inside the `"Define Your Path"` card linking to `/account/paths`
 - **AND WHEN** they later update their profile `socCode` to a different job group without a saved chosen path for that group
 - **THEN** the old tree's chosen path stays stored on its own `path_unlocks/{oldSoc}` doc and `"Your next move"` reverts to the standard `"Define Your Path"` prompt
 
@@ -283,11 +283,11 @@ When `complete && profile?.socCode` (and `profile.country === 'uk' || usAccounts
 
 ### Requirement: Authenticated `GET /api/account/paths` endpoint returning only free 5 paths and counts
 
-`GET /api/account/paths` SHALL enforce `requireConsumerAccountsEnabled()`, `pathsRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading `consumer_accounts/{uid}`, `1` cached job doc (`getSocSkills`), `consumer_accounts/{uid}/path_unlocks/{socCode}` (and `path_unlocks` where `kind == 'paid'` only when the job has no unlock doc of its own), and `typicalPaysFor` for only the jobs drawn first (zero Reed/Jooble calls, zero live link traversal). It MUST NOT write to Firestore.
+`GET /api/account/paths` SHALL enforce `requireConsumerAccountsEnabled()`, `pathsRead` (`60/min`), `requireConsumer`, and `Cache-Control: private, no-store`, reading `consumer_accounts/{uid}`, `1` cached job doc (`getSocSkills`), `consumer_accounts/{uid}/path_unlocks/{socCode}` (and `path_unlocks` where `kind == 'paid'` only when the job has no unlock doc of its own), and `typicalPaysFor` for only the jobs drawn first (zero Reed/Jooble calls, zero live link traversal). It MUST NOT write to Firestore, and MUST handle `missing_job_group`, `coming_soon`, US umbrella sources, `no_links`, and missing pay.
 
 - **Locked (`unlocked: false`):** MUST omit `paths.tree` (`tree` undefined) and `chosenPath`, returning only `paths` (the free `5`), `moreRoutes`, and `moreEndJobs`.
 - **Job-group inheritance (`free_from_tree`):** if `path_unlocks/{socCode}` does not exist yet, and a `kind: 'paid'` `path_unlocks` doc lists `socCode` in its `treeSocs`, `getConsumerPaths` MUST treat the job group as unlocked (`freeFromTree: true`) without writing. A `free_from_tree` doc MUST NOT pass on free unlocks.
-- **Unlocked (`unlocked: true`):** MUST return `tree` (`stored.tree.j` and `stored.tree.r`), `pays` (regional `typicalPay` / `typicalPayNational` for only the jobs in the strongest `25` routes under the default filters and the chosen path's steps), `chosenPath` (hydrated with live regional pay for the caller's work area, or `null`), and `moreRoutes: 0, moreEndJobs: 0`.
+- **Unlocked (`unlocked: true`):** MUST return `tree` (`stored.tree.j` and `stored.tree.r`), `pays` (`{ typicalPay, national }` per job, regional where published and otherwise national, for only the jobs in the strongest `25` routes under the default filters and the chosen path's steps), `chosenPath` (hydrated with live regional pay for the caller's work area, or `null`), and `moreRoutes: 0, moreEndJobs: 0`.
 
 #### Scenario: Signed-in UK or US consumer receives 5 rated paths with regional pay and locked counts
 
