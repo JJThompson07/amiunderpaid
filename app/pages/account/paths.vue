@@ -16,11 +16,30 @@
         <h1 class="text-3xl font-black tracking-tight text-slate-900">
           {{ $t('account.paths.title') }}
         </h1>
+        <span
+          v-if="unlocked"
+          class="px-2.5 py-1 text-xs font-extrabold rounded-full bg-positive-100 text-positive-700"
+          data-testid="paths-unlocked">
+          {{ $t('account.paths.unlocked') }}
+        </span>
       </div>
       <p v-if="intro" class="max-w-2xl mt-3 text-slate-600" data-testid="paths-intro">
         {{ intro }}
       </p>
+      <p
+        v-if="unlocked?.freeFromTree"
+        class="max-w-2xl mt-1 text-sm text-slate-500"
+        data-testid="paths-free-from-tree">
+        {{ $t('account.paths.free-from-tree') }}
+      </p>
     </div>
+    <p
+      v-if="toppedUp && ready && !unlocked"
+      class="flex items-center gap-3 p-3 text-sm font-bold border rounded-xl bg-positive-50 border-positive-100 text-positive-700"
+      data-testid="paths-topped-up">
+      <CheckIcon class="w-5 h-5 shrink-0" aria-hidden="true" />
+      {{ $t('account.paths.topped-up', { count: toppedUp }) }}
+    </p>
 
     <div v-if="failed" class="space-y-2" data-testid="paths-error">
       <p class="text-sm font-semibold text-red-600">{{ $t('account.paths.load-error') }}</p>
@@ -68,15 +87,48 @@
     </section>
 
     <template v-else-if="ready">
+      <!-- unlocked (openspec paths-unlock): the saved path first, pinned whatever the filters say,
+           then the filters (board 3) -->
+      <AccountPathsChosenPathPanel
+        v-if="savedChosen && !chooser.active"
+        :saved="savedChosen"
+        :hidden-lines="hiddenLines"
+        unlocked
+        :saving="saving"
+        :error="chooseError"
+        :user-job-title="ready.jobTitle"
+        :user-pay="ready.userPay"
+        :currency="ready.currency"
+        :country="ready.country"
+        @change="startChoosing(false)"
+        @clear="clearSaved"
+        @turn-off="turnOffFilter" />
+      <AccountPathsPathFilters
+        v-if="unlocked && filtered && previews"
+        :filters="filters"
+        :previews="previews"
+        :routes="filtered.routes.length"
+        :end-jobs="filtered.endJobs"
+        :chosen-hidden="hiddenLines.length > 0"
+        @change="setFilters"
+        @clear="clearFilters" />
+
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-lg font-black text-slate-900">
-            {{ $t('account.paths.free-title', { count: ready.paths.length }, ready.paths.length) }}
+          <h2 v-if="unlocked" class="text-lg font-black text-slate-900">
+            {{ $t('account.paths.all-title') }}
           </h2>
-          <span
-            class="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase rounded-full bg-positive-100 text-positive-700">
-            {{ $t('account.paths.free') }}
-          </span>
+          <template v-else>
+            <h2 class="text-lg font-black text-slate-900">
+              {{
+                $t('account.paths.free-title', { count: ready.paths.length }, ready.paths.length)
+              }}
+            </h2>
+            <span
+              class="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase rounded-full bg-positive-100 text-positive-700">
+              {{ $t('account.paths.free') }}
+            </span>
+          </template>
         </div>
         <!-- the web first on every screen; the list stays the screen-reader view (6c) -->
         <div
@@ -106,15 +158,74 @@
         </div>
       </div>
 
+      <!-- no route passes: undo the last change or clear them all (board 4) -->
+      <section
+        v-if="unlocked && filtered && !filtered.routes.length"
+        class="p-4 bg-white border border-dashed rounded-3xl border-slate-400"
+        data-testid="paths-filters-none">
+        <p class="text-sm text-slate-700">{{ $t('account.paths.filters.none') }}</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button
+            v-if="undoLabel"
+            type="button"
+            class="px-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
+            data-testid="paths-filters-undo"
+            @click="undoFilters">
+            {{ $t('account.paths.filters.undo', { filter: undoLabel }) }}
+          </button>
+          <button
+            type="button"
+            class="px-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
+            data-testid="paths-filters-none-clear"
+            @click="clearFilters">
+            {{ $t('account.paths.filters.clear') }}
+          </button>
+        </div>
+      </section>
+
       <template v-if="viewMode === 'web'">
-        <section data-testid="paths-free">
+        <!-- the strongest 25 that pass the filters first, or all of them (board 8, case 4) -->
+        <div
+          v-if="web && web.total"
+          class="flex flex-wrap items-center gap-3 p-3 bg-white shadow-sm rounded-3xl md:px-5"
+          data-testid="paths-web-count">
+          <p class="flex-1 text-sm min-w-48">
+            <b>{{
+              showAll || !web.capped
+                ? $t('account.paths.web.showing-all', { total: web.total })
+                : $t('account.paths.web.showing', {
+                    shown: PATH_WEB_FIRST_ROUTES,
+                    total: web.total
+                  })
+            }}</b>
+            <span class="text-slate-600">
+              ·
+              {{
+                showAll ? $t('account.paths.web.zoom-hint') : $t('account.paths.web.filters-choose')
+              }}
+            </span>
+          </p>
+          <button
+            v-if="web.capped"
+            type="button"
+            class="px-4 text-sm font-extrabold bg-white border min-h-11 rounded-xl border-slate-300 text-primary-700 hover:bg-slate-50"
+            data-testid="paths-web-show-all"
+            @click="showAll = !showAll">
+            {{
+              showAll
+                ? $t('account.paths.web.top', { count: PATH_WEB_FIRST_ROUTES })
+                : $t('account.paths.web.show-all', { total: web.total })
+            }}
+          </button>
+        </div>
+        <section v-if="webPaths.length" data-testid="paths-free">
           <ClientOnly>
             <AccountPathsPathWeb
-              :paths="ready.paths"
+              :paths="webPaths"
               :user-job-title="ready.jobTitle"
               :user-pay="ready.userPay"
               :currency="ready.currency"
-              :more-routes="ready.moreRoutes"
+              :more-routes="unlocked ? 0 : ready.moreRoutes"
               :phone-direction="webDirection"
               :selected-id="selectedId"
               :choosing="chooser.active"
@@ -145,6 +256,9 @@
           :done="chooser.done"
           :hint="chooseHint"
           :can-back="chooser.chosen.length > 0"
+          :unlocked="Boolean(unlocked)"
+          :saving="saving"
+          :error="chooseError"
           :user-job-title="ready.jobTitle"
           :user-pay="ready.userPay"
           :currency="ready.currency"
@@ -186,7 +300,7 @@
             :show-key="false" />
         </section>
         <div
-          v-else
+          v-else-if="!savedChosen && webPaths.length"
           class="flex flex-wrap items-center gap-3 p-4 bg-white shadow-sm rounded-3xl md:px-5"
           data-testid="paths-choose-start">
           <p class="flex-1 text-sm text-slate-600 min-w-48">
@@ -200,25 +314,30 @@
             {{ $t('account.paths.choose.start') }}
           </button>
         </div>
-        <AccountPathsLockedPanel
-          :more-routes="ready.moreRoutes"
-          :more-end-jobs="ready.moreEndJobs"
-          :currency="ready.currency"
-          compact />
+        <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" compact @unlock="unlock" />
       </template>
       <template v-else>
-        <section data-testid="paths-free">
+        <p
+          v-if="chooseError && !savedChosen"
+          class="text-sm font-semibold text-red-600"
+          data-testid="paths-list-error">
+          {{ chooseError }}
+        </p>
+        <section v-if="listPaths.length" data-testid="paths-free">
           <AccountPathsPathList
-            :paths="ready.paths"
+            :paths="listPaths"
             :user-job-title="ready.jobTitle"
             :user-pay="ready.userPay"
             :currency="ready.currency"
-            :country="ready.country" />
+            :country="ready.country"
+            :more-count="listMore"
+            :choosable="Boolean(unlocked)"
+            :chosen-key="chosenKey"
+            :saving-key="savingKey"
+            @more="listCount += PATH_LIST_PAGE_SIZE"
+            @choose="(path) => saveChosen(path.steps.map((step) => step.soc))" />
         </section>
-        <AccountPathsLockedPanel
-          :more-routes="ready.moreRoutes"
-          :more-end-jobs="ready.moreEndJobs"
-          :currency="ready.currency" />
+        <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" @unlock="unlock" />
       </template>
       <p class="text-xs text-slate-500" data-testid="paths-source">
         {{ $t(`account.paths.source-${ready.country}`) }}
@@ -233,6 +352,7 @@
 // count. For the signed-in user only; nothing personal goes in the title or any analytics event.
 import {
   ArrowLeft as ArrowLeftIcon,
+  Check as CheckIcon,
   Info as InfoIcon,
   List as ListIcon,
   Pencil as PencilIcon,
@@ -243,11 +363,29 @@ import {
   allowedNextNodeIds,
   buildChosenPathView,
   canStopChosenPath,
+  changedFilter,
+  filterLabel,
+  hiddenReasonLines,
+  pathKeyOf,
   routesThroughNode,
+  selectWebRoutes,
   sharedPrefixForNode,
+  socsWithoutPay,
+  treePathViews,
   YOU_NOW_ID
 } from '~/helpers/pathsView';
 import { PATH_VIEW_MODES } from '~/composables/useCareerPaths';
+import { creditCostFor } from '~~/shared/utils/credits';
+import {
+  chosenPathHiddenReasons,
+  DEFAULT_PATH_FILTERS,
+  filterCareerPathTree,
+  filterPreviewCounts,
+  PATH_LIST_PAGE_SIZE,
+  PATH_WEB_FIRST_ROUTES,
+  type PathFilterKey,
+  routeKey
+} from '~~/shared/utils/skills';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
@@ -259,8 +397,23 @@ const {
   viewMode,
   setViewMode,
   webDirection,
-  setWebDirection
+  setWebDirection,
+  filters,
+  previousFilters,
+  setFilters,
+  undoFilters,
+  clearFilters,
+  pays,
+  loadPays,
+  unlockPaths,
+  saveChosenPath,
+  clearChosenPath,
+  actionError
 } = useCareerPaths();
+const { profile } = useConsumerAccount();
+const { balance, loadCredits } = useConsumerCredits();
+const route = useRoute();
+const router = useRouter();
 const failed = ref(false);
 // a retry after a failed read shows the loader, not the paths from an earlier visit
 const retrying = ref(false);
@@ -279,7 +432,22 @@ const load = async (): Promise<void> => {
 
 onMounted(() => {
   void load();
+  // the balance beside the unlock; a failure leaves it unknown and the button waits
+  loadCredits().catch(() => undefined);
+  readTopUp();
 });
+
+// back from a top-up (spend-credits): `?toppedUp=<credits>` says so once, then leaves the address
+const toppedUp = ref<number | null>(null);
+const readTopUp = (): void => {
+  const { toppedUp: added, ...rest } = route.query;
+  if (added === undefined) {
+    return;
+  }
+  const credits = typeof added === 'string' && /^\d{1,6}$/.test(added) ? Number(added) : 0;
+  toppedUp.value = credits > 0 ? credits : null;
+  router.replace({ query: rest }).catch(() => undefined);
+};
 
 // a profile or salary change clears it: read it again (not after signing out)
 const user = useCurrentUser();
@@ -290,6 +458,7 @@ watch(data, (value, previous) => {
 });
 
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
+const unlocked = computed(() => (ready.value?.unlocked ? ready.value : null));
 
 const missing = computed(() =>
   data.value?.status === 'coming_soon'
@@ -310,16 +479,164 @@ const intro = computed(() => {
   if (!value) {
     return '';
   }
+  const key = value.unlocked ? 'account.paths.intro-unlocked' : 'account.paths.intro';
   return value.workAreaName
-    ? t('account.paths.intro', { job: value.jobTitle, area: value.workAreaName })
-    : t('account.paths.intro-no-area', { job: value.jobTitle });
+    ? t(key, { job: value.jobTitle, area: value.workAreaName })
+    : t(`${key}-no-area`, { job: value.jobTitle });
 });
+
+// ---- 6d-2a (openspec paths-unlock): the unlock, the filters and the whole tree
+const unlocking = ref(false);
+const unlockError = ref('');
+const UNLOCK_COST = creditCostFor('define_your_path');
+const lockedProps = computed(() => ({
+  moreRoutes: ready.value?.moreRoutes ?? 0,
+  moreEndJobs: ready.value?.moreEndJobs ?? 0,
+  totalRoutes: (ready.value?.moreRoutes ?? 0) + (ready.value?.paths.length ?? 0),
+  currency: ready.value?.currency ?? 'GBP',
+  cost: UNLOCK_COST,
+  balance: balance.value,
+  emailVerified: user.value?.emailVerified === true,
+  unlocking: unlocking.value,
+  error: unlockError.value
+}));
+
+const unlock = async (): Promise<void> => {
+  unlocking.value = true;
+  unlockError.value = '';
+  try {
+    await unlockPaths();
+    toppedUp.value = null;
+  } catch (error) {
+    unlockError.value = actionError(error);
+  } finally {
+    unlocking.value = false;
+  }
+};
+
+// the filters work on the tree in the browser: no read
+const filtered = computed(() =>
+  unlocked.value ? filterCareerPathTree(unlocked.value.tree, filters.value) : null
+);
+const previews = computed(() =>
+  unlocked.value ? filterPreviewCounts(unlocked.value.tree, filters.value) : null
+);
+const filteredViews = computed(() =>
+  unlocked.value && filtered.value
+    ? treePathViews(unlocked.value.tree, filtered.value.routes, pays.value, unlocked.value.userPay)
+    : []
+);
+
+// the saved path, pinned, with why the filters hide it (board 8, case 2)
+const savedChosen = computed(() => unlocked.value?.chosenPath ?? null);
+const chosenKey = computed(() => (savedChosen.value ? pathKeyOf(savedChosen.value) : null));
+const hiddenLines = computed(() => {
+  const tree = unlocked.value?.tree;
+  const chosen = savedChosen.value;
+  // a saved route a later import dropped from the tree can't be checked, so it isn't flagged
+  const stored =
+    tree && chosen ? tree.r.find((entry) => routeKey(entry.s) === chosenKey.value) : null;
+  if (!tree || !chosen || !stored) {
+    return [];
+  }
+  const reasons = chosenPathHiddenReasons(stored, filters.value, tree.j, tree.startPay);
+  return hiddenReasonLines(reasons, chosen, t).map((line) => ({
+    ...line,
+    filterName: filterLabel(line.filter, filters.value, t)
+  }));
+});
+const turnOffFilter = (key: PathFilterKey): void => {
+  setFilters({ ...filters.value, [key]: DEFAULT_PATH_FILTERS[key] });
+};
+// "Undo “Pay cut up to 20%”": named as it was when on, so turning one off can be undone too
+const undoLabel = computed(() => {
+  const before = previousFilters.value;
+  const key = before ? changedFilter(before, filters.value) : null;
+  if (!before || !key) {
+    return '';
+  }
+  const on = filters.value[key] !== DEFAULT_PATH_FILTERS[key];
+  return filterLabel(key, on ? filters.value : before, t);
+});
+
+// the web: the strongest 25 that pass, or all, and the saved path always
+const showAll = ref(false);
+const web = computed(() =>
+  unlocked.value ? selectWebRoutes(filteredViews.value, savedChosen.value, showAll.value) : null
+);
+const webPaths = computed(() => web.value?.paths ?? ready.value?.paths ?? []);
+// the list: 20 at a time
+const listCount = ref(PATH_LIST_PAGE_SIZE);
+const listPaths = computed(() =>
+  unlocked.value ? filteredViews.value.slice(0, listCount.value) : (ready.value?.paths ?? [])
+);
+const listMore = computed(() =>
+  unlocked.value
+    ? Math.max(0, Math.min(PATH_LIST_PAGE_SIZE, filteredViews.value.length - listCount.value))
+    : 0
+);
+watch(filters, () => {
+  listCount.value = PATH_LIST_PAGE_SIZE;
+});
+
+// pay for the jobs on screen that have none yet; the server priced the first web already
+watch(
+  () =>
+    unlocked.value
+      ? socsWithoutPay(viewMode.value === 'web' ? webPaths.value : listPaths.value, pays.value)
+      : [],
+  (socs) => {
+    if (socs.length) {
+      void loadPays(socs);
+    }
+  },
+  { immediate: true }
+);
+
+// saving the chosen path (Done in the web, or Choose this path on a list row)
+const saving = ref(false);
+const savingKey = ref<string | null>(null);
+const chooseError = ref('');
+const saveChosen = async (socs: string[]): Promise<boolean> => {
+  saving.value = true;
+  savingKey.value = routeKey(socs);
+  chooseError.value = '';
+  try {
+    const view = await saveChosenPath(socs);
+    // the dashboard's Your next move shows it straight away
+    if (profile.value) {
+      profile.value = { ...profile.value, chosenPath: view };
+    }
+    return true;
+  } catch (error) {
+    chooseError.value = actionError(error);
+    return false;
+  } finally {
+    saving.value = false;
+    savingKey.value = null;
+  }
+};
+const clearSaved = async (): Promise<void> => {
+  saving.value = true;
+  chooseError.value = '';
+  try {
+    await clearChosenPath();
+    if (profile.value) {
+      profile.value = { ...profile.value, chosenPath: null };
+    }
+  } catch (error) {
+    chooseError.value = actionError(error);
+  } finally {
+    saving.value = false;
+  }
+};
 // ---- 6c (openspec paths-web): the web's tapped job and choosing your own path, for this visit
 const selectedId = ref<string | null>(null);
 const chooser = reactive({ active: false, chosen: [] as string[], done: false });
 const selectedSection = ref<HTMLElement | null>(null);
 
-const freePaths = computed(() => ready.value?.paths ?? []);
+// the chooser follows the routes the web draws: the free five, or the unlocked tree's
+const freePaths = computed(() => webPaths.value);
 const selectedRoutes = computed(() => routesThroughNode(freePaths.value, selectedId.value).routes);
 const selectedTitle = computed(() => {
   const parts = selectedId.value?.split(':');
@@ -347,11 +664,14 @@ const chooseHint = computed(() => {
   return t('account.paths.choose.hint-next-only');
 });
 
-// new paths (a profile change) start clean
-watch(freePaths, () => {
-  selectedId.value = null;
-  chooseClear();
-});
+// other routes (a profile change, a filter, Show all) start clean
+watch(
+  () => freePaths.value.map(pathKeyOf).join('|'),
+  () => {
+    selectedId.value = null;
+    chooseClear();
+  }
+);
 
 const startChoosing = (fromSelected: boolean): void => {
   chooser.chosen = fromSelected ? sharedPrefixForNode(freePaths.value, selectedId.value) : [];
@@ -370,9 +690,18 @@ const chooseRestart = (): void => {
   chooser.done = false;
 };
 
-const chooseDone = (): void => {
-  if (canStopChosenPath(freePaths.value, chooser.chosen)) {
+const chooseDone = async (): Promise<void> => {
+  if (!canStopChosenPath(freePaths.value, chooser.chosen)) {
+    return;
+  }
+  if (!unlocked.value) {
     chooser.done = true;
+    return;
+  }
+  // unlocked: Done saves it, and the saved path takes the chooser's place
+  const socs = chooser.chosen.map((id) => id.slice(id.indexOf(':') + 1));
+  if (await saveChosen(socs)) {
+    chooseClear();
   }
 };
 
@@ -380,6 +709,7 @@ function chooseClear(): void {
   chooser.active = false;
   chooser.chosen = [];
   chooser.done = false;
+  chooseError.value = '';
 }
 
 // a tap in the web: while choosing, follow the lines (the last chosen job steps back, You now

@@ -95,6 +95,17 @@ describe('useAccountRead', () => {
     await expect(pay.load()).resolves.toEqual(OTHER);
   });
 
+  it('keeps a newer answer a write returned, for the signed-in user only', () => {
+    const thing = useThing();
+    thing.set(READY);
+    expect(thing.data.value).toEqual(READY);
+    user.value = null;
+    thing.set(OTHER);
+    user.value = fakeUser();
+    expect(thing.data.value).toEqual(READY);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('clears what it holds', async () => {
     fetchMock.mockResolvedValueOnce(READY);
     const pay = useThing();

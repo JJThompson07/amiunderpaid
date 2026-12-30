@@ -285,7 +285,13 @@
           "title": "[JOSH_WORDING: Define Your Path]",
           "body": "[JOSH_WORDING: See where your skills could take you. Your 5 strongest paths are free.]",
           "free": "[JOSH_WORDING: Free]",
-          "link": "[JOSH_WORDING: See your paths]"
+          "link": "[JOSH_WORDING: See your paths]",
+          "unlocked": "[JOSH_WORDING: Unlocked]",
+          "chosen-title": "[JOSH_WORDING: Your chosen path]",
+          "next-step": "[JOSH_WORDING: Next step: {job}, typically {pay}]",
+          "next-step-gain": "[JOSH_WORDING: Next step: {job}, typically {pay} ({gain})]",
+          "see": "[JOSH_WORDING: See your paths]",
+          "next-step-no-pay": "[JOSH_WORDING: Next step: {job}]"
         }
       },
       "salary-nudge": {
@@ -1960,11 +1966,21 @@
       "routes": "[JOSH_WORDING: {count} more path] | [JOSH_WORDING: {count} more paths]",
       "jobs": "[JOSH_WORDING: to {count} different job] | [JOSH_WORDING: to {count} different jobs]",
       "body": "[JOSH_WORDING: Every path, the filters, and the detail on each one: more moves and your own skill gaps.]",
-      "soon": "[JOSH_WORDING: Unlock all paths · coming soon]",
       "hidden-title": "[JOSH_WORDING: Hidden job title]",
       "hidden-group": "[JOSH_WORDING: Hidden job group]",
       "hidden-pay-GBP": "[JOSH_WORDING: £••,•••]",
-      "hidden-pay-USD": "[JOSH_WORDING: $••,•••]"
+      "hidden-pay-USD": "[JOSH_WORDING: $••,•••]",
+      "title": "[JOSH_WORDING: Unlock your whole tree]",
+      "perk-all": "[JOSH_WORDING: All {count} paths, on the web and the list]",
+      "perk-filters": "[JOSH_WORDING: Filters, free to change: pay cuts, managing people, big changes, hard requirements]",
+      "perk-choose": "[JOSH_WORDING: Choose your path, saved to your account and shown on your dashboard]",
+      "unlock": "[JOSH_WORDING: Unlock all paths · {count} credit] | [JOSH_WORDING: Unlock all paths · {count} credits]",
+      "unlocking": "[JOSH_WORDING: Unlocking…]",
+      "balance": "[JOSH_WORDING: You have {count} credit.] | [JOSH_WORDING: You have {count} credits.]",
+      "keeps": "[JOSH_WORDING: Stays unlocked for your job group, and for any job you reach along these paths.]",
+      "short": "[JOSH_WORDING: You need {count} credit to unlock your paths.] | [JOSH_WORDING: You need {count} credits to unlock your paths.]",
+      "top-up": "[JOSH_WORDING: Top up]",
+      "verify": "[JOSH_WORDING: Confirm your email address to unlock your paths.]"
     },
     "none": {
       "title": "[JOSH_WORDING: We can’t map paths from your job yet]",
@@ -2020,7 +2036,14 @@
       "node-no-pay": "[JOSH_WORDING: no typical pay figure]",
       "selected": "[JOSH_WORDING: {count} route through {job}] | [JOSH_WORDING: {count} routes through {job}]",
       "cleared": "[JOSH_WORDING: Highlight cleared]",
-      "see-routes": "[JOSH_WORDING: See the routes]"
+      "see-routes": "[JOSH_WORDING: See the routes]",
+      "showing": "[JOSH_WORDING: Showing the {shown} strongest of {total} paths]",
+      "showing-all": "[JOSH_WORDING: Showing all {total} paths]",
+      "filters-choose": "[JOSH_WORDING: filters choose which]",
+      "zoom-hint": "[JOSH_WORDING: zoom in to read the jobs]",
+      "show-all": "[JOSH_WORDING: Show all {total}]",
+      "top": "[JOSH_WORDING: Back to the {count} strongest]",
+      "licence": "[JOSH_WORDING: Needs a licence]"
     },
     "selection": {
       "choose": "[JOSH_WORDING: Choose one of these]",
@@ -2041,7 +2064,77 @@
       "restart": "[JOSH_WORDING: Start again]",
       "done": "[JOSH_WORDING: Done]",
       "clear": "[JOSH_WORDING: Clear]",
-      "visit-only": "[JOSH_WORDING: For this visit only (saving comes soon)]"
+      "visit-only": "[JOSH_WORDING: For this visit only. Unlock your paths to save one to your account.]",
+      "saved-pill": "[JOSH_WORDING: Saved]",
+      "saving": "[JOSH_WORDING: Saving…]",
+      "saved-note": "[JOSH_WORDING: Saved to your account. It shows on your dashboard.]",
+      "save-note": "[JOSH_WORDING: Tap Done to save it to your account.]",
+      "change": "[JOSH_WORDING: Choose another]"
+    },
+    "intro-unlocked": "[JOSH_WORDING: Every path from {job}, with typical pay in {area}. Each path is up to three moves.]",
+    "intro-unlocked-no-area": "[JOSH_WORDING: Every path from {job}. Each path is up to three moves.]",
+    "unlocked": "[JOSH_WORDING: Unlocked]",
+    "free-from-tree": "[JOSH_WORDING: Free: this job is on paths you already unlocked.]",
+    "all-title": "[JOSH_WORDING: Your paths]",
+    "topped-up": "[JOSH_WORDING: {count} credits added. You can unlock your paths now.]",
+    "errors": {
+      "insufficient-credits": "[JOSH_WORDING: You don't have enough credits to unlock your paths. Top up to continue.]",
+      "email-verification-required": "[JOSH_WORDING: Confirm your email address to unlock your paths.]",
+      "paths-locked": "[JOSH_WORDING: Unlock your paths to choose one.]",
+      "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]"
+    },
+    "filters": {
+      "title": "[JOSH_WORDING: Narrow your paths]",
+      "body": "[JOSH_WORDING: Free while unlocked. Each one hides paths that don't fit, and can be undone.]",
+      "label": "[JOSH_WORDING: Filters]",
+      "toggle": "[JOSH_WORDING: Filters] | [JOSH_WORDING: Filters · {count}]",
+      "clear": "[JOSH_WORDING: Clear all]",
+      "max-pay-cut": "[JOSH_WORDING: Biggest pay cut on the way]",
+      "max-pay-cut-any": "[JOSH_WORDING: Any]",
+      "max-pay-cut-option": "[JOSH_WORDING: {pct}%]",
+      "max-pay-cut-chip": "[JOSH_WORDING: Pay cut up to {pct}%]",
+      "same-pay-or-more": "[JOSH_WORDING: Same pay or more at the end]",
+      "no-management": "[JOSH_WORDING: No managing people]",
+      "fewer-big-changes": "[JOSH_WORDING: Fewer big changes]",
+      "no-hard-requirements": "[JOSH_WORDING: No hard requirements]",
+      "leaves": "[JOSH_WORDING: leaves {count}]",
+      "would-leave": "[JOSH_WORDING: would leave {count} paths]",
+      "routes": "[JOSH_WORDING: {count} path] | [JOSH_WORDING: {count} paths]",
+      "jobs": "[JOSH_WORDING: to {count} different job] | [JOSH_WORDING: to {count} different jobs]",
+      "count": "[JOSH_WORDING: {routes}, {jobs}]",
+      "chosen-hidden": "[JOSH_WORDING: your chosen path is hidden by your filters]",
+      "none": "[JOSH_WORDING: No paths fit all your filters.]",
+      "undo": "[JOSH_WORDING: Undo “{filter}”]"
+    },
+    "hidden": {
+      "title": "[JOSH_WORDING: Your filters hide this path]",
+      "keeps": "[JOSH_WORDING: It stays your chosen path until you pick another.]",
+      "turn-off": "[JOSH_WORDING: Turn off {filter}]",
+      "max-pay-cut": "[JOSH_WORDING: {job} pays less than your pay-cut limit allows]",
+      "same-pay-or-more": "[JOSH_WORDING: {job} pays less than your job now]",
+      "no-management": "[JOSH_WORDING: {job} manages people]",
+      "fewer-big-changes": "[JOSH_WORDING: It has more than one bigger change]",
+      "no-hard-requirements": "[JOSH_WORDING: {job} needs a licence or a required qualification]"
+    },
+    "list": {
+      "more": "[JOSH_WORDING: Show {count} more]",
+      "choose": "[JOSH_WORDING: Choose this path]",
+      "chosen": "[JOSH_WORDING: Your chosen path]",
+      "saving": "[JOSH_WORDING: Saving…]"
+    },
+    "requirements": {
+      "state": "[JOSH_WORDING: Needs a state licence in {count} states, e.g. {name}]",
+      "federal": "[JOSH_WORDING: Needs a federal licence: {name}]",
+      "rpr_licence": "[JOSH_WORDING: Needs a licence: {name}]",
+      "rpr_title": "[JOSH_WORDING: A protected title: {name}]",
+      "govuk_licence": "[JOSH_WORDING: Needs a licence: {name}]",
+      "professional_body": "[JOSH_WORDING: Usually needs a professional qualification: {name}]",
+      "from": "[JOSH_WORDING: From]",
+      "source": {
+        "rpr": "[JOSH_WORDING: the government’s Regulated Professions Register]",
+        "govuk": "[JOSH_WORDING: GOV.UK]",
+        "us-licences": "[JOSH_WORDING: the Workforce Information Database’s licence list]"
+      }
     }
   }
 }

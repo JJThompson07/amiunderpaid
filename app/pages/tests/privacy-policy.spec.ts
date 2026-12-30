@@ -79,6 +79,10 @@ describe('privacy policy', () => {
     expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
       'privacy-policy.consumers.body.11'
     );
+    // Define Your Path unlocks and the chosen path, kept with the account (paths-unlock)
+    expect(wrapper.get('[data-testid="privacy-consumers"]').text()).toContain(
+      'privacy-policy.consumers.body.12'
+    );
     expect(wrapper.get('[data-testid="privacy-collection-intro"]').text()).toBe(
       'privacy-policy.collection.body.1-accounts'
     );

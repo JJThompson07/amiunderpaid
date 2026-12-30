@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { CareerPathStepView, CareerPathView } from '~~/shared/utils/skills';
+import type {
+  CareerPathStepView,
+  CareerPathView,
+  PathTreeFilters,
+  UnlockedCareerPathTree
+} from '~~/shared/utils/skills';
+import { DEFAULT_PATH_FILTERS } from '~~/shared/utils/skills';
 import {
   allowedNextNodeIds,
   boxInView,
@@ -8,17 +14,25 @@ import {
   buildPathWebLayout,
   canStopChosenPath,
   carryOverKey,
+  changedFilter,
   chosenGraph,
+  filterLabel,
   formatGain,
+  formatHardRequirementReason,
   formatPayChange,
+  hiddenReasonLines,
   highlightedGraphForNode,
   isCloseMove,
   PATH_SHADES,
+  pathKeyOf,
   pathReasonText,
   RATING_CLASSES,
   routesThroughNode,
   routeSummary,
+  selectWebRoutes,
   sharedPrefixForNode,
+  socsWithoutPay,
+  treePathViews,
   WEB_GEOMETRY,
   type WebEdge,
   webEdgeId,
@@ -308,5 +322,109 @@ describe('pathsView web', () => {
 
   it('names boxes by move and job', () => {
     expect(webNodeId(2, '2136')).toBe('2:2136');
+  });
+});
+
+describe('pathsView unlocked tree (paths-unlock)', () => {
+  const TREE: Pick<UnlockedCareerPathTree, 'j'> = {
+    j: {
+      A: { t: 'Analyst', g: 'Analysts', p: 50000, m: false, h: false },
+      B: {
+        t: 'Teacher',
+        g: 'Teachers',
+        p: 40000,
+        m: false,
+        h: true,
+        q: [{ k: 'rpr_licence', n: 'School Teacher', u: 'https://example.test/rpr' }]
+      },
+      C: { t: 'Director', g: 'Directors', p: 90000, m: true, h: false }
+    }
+  };
+  const ROUTES = Array.from({ length: 30 }, (_, index) => ({
+    s: index === 29 ? ['A', 'C'] : ['A'],
+    o: index === 29 ? [0.4, 0.2] : [0.4],
+    sc: 0.9
+  }));
+  const views = treePathViews(TREE, ROUTES, { A: { typicalPay: 52000, national: false } }, 46000);
+
+  it('turns tree routes into rows with the pay fetched so far and each step’s reasons', () => {
+    expect(views[0]).toMatchObject({
+      label: 'strong',
+      endPay: 52000,
+      steps: [{ soc: 'A', title: 'Analyst', typicalPay: 52000, payChange: 6000 }]
+    });
+    const [withB] = treePathViews(TREE, [{ s: ['B'], o: [0.3], sc: 0.4 }], {}, null);
+    expect(withB!.steps[0]!.hardRequirements).toEqual(TREE.j.B!.q);
+    expect(withB!.endPay).toBeNull();
+    expect(pathKeyOf(views[29]!)).toBe('A>C');
+  });
+
+  it('draws the strongest 25, all on Show all, and the chosen path always', () => {
+    const first = selectWebRoutes(views, null, false);
+    expect(first).toMatchObject({ total: 30, capped: true });
+    expect(first.paths).toHaveLength(25);
+    const chosen = views[29]!;
+    expect(selectWebRoutes(views, chosen, false).paths.at(-1)).toBe(chosen);
+    expect(selectWebRoutes(views, chosen, true).paths).toHaveLength(30);
+    expect(selectWebRoutes(views.slice(0, 3), views[0]!, false)).toMatchObject({
+      total: 3,
+      capped: false
+    });
+    expect(selectWebRoutes(views.slice(0, 3), views[0]!, false).paths).toHaveLength(3);
+  });
+
+  it('lists the jobs still without pay, once each', () => {
+    expect(socsWithoutPay(views, { A: { typicalPay: 1, national: false } })).toEqual(['C']);
+    expect(socsWithoutPay(views, {})).toEqual(['A', 'C']);
+  });
+
+  it('words each kind of requirement, linking only its official source', () => {
+    expect(
+      formatHardRequirementReason({ k: 'rpr_licence', n: 'School Teacher', u: 'https://x.test' }, t)
+    ).toEqual({
+      text: 'account.paths.requirements.rpr_licence({"name":"School Teacher","count":0})',
+      source: 'account.paths.requirements.source.rpr',
+      url: 'https://x.test'
+    });
+    expect(
+      formatHardRequirementReason({ k: 'state', n: 'Physician', c: 51, u: 'https://w.test' }, t)
+    ).toMatchObject({ source: 'account.paths.requirements.source.us-licences' });
+    expect(formatHardRequirementReason({ k: 'professional_body', n: 'RICS' }, t)).toMatchObject({
+      source: null,
+      url: null
+    });
+    // a link that isn't http(s) is never drawn
+    expect(
+      formatHardRequirementReason({ k: 'govuk_licence', n: 'HGV', u: 'javascript:alert(1)' }, t)
+    ).toMatchObject({ source: null, url: null });
+  });
+
+  it('names filters and the one that changed', () => {
+    const cut: PathTreeFilters = { ...DEFAULT_PATH_FILTERS, maxPayCut: 0.2 };
+    expect(filterLabel('maxPayCut', cut, t)).toBe(
+      'account.paths.filters.max-pay-cut-chip({"pct":20})'
+    );
+    expect(filterLabel('maxPayCut', DEFAULT_PATH_FILTERS, t)).toBe(
+      'account.paths.filters.max-pay-cut'
+    );
+    expect(filterLabel('noManagement', cut, t)).toBe('account.paths.filters.no-management');
+    expect(changedFilter(DEFAULT_PATH_FILTERS, cut)).toBe('maxPayCut');
+    expect(changedFilter(cut, cut)).toBeNull();
+  });
+
+  it('says why the filters hide a chosen path, by the steps that trip them', () => {
+    expect(
+      hiddenReasonLines(
+        [
+          { filter: 'noManagement', socs: ['C'] },
+          { filter: 'fewerBigChanges', socs: ['Z'] }
+        ],
+        views[29]!,
+        t
+      )
+    ).toEqual([
+      { filter: 'noManagement', text: 'account.paths.hidden.no-management({"job":"Director"})' },
+      { filter: 'fewerBigChanges', text: 'account.paths.hidden.fewer-big-changes({"job":""})' }
+    ]);
   });
 });

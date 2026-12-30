@@ -2,7 +2,9 @@
   <!-- Define Your Path's ranked list (openspec define-your-path, Phase 6b), also 6c's "show as list"
        view: one compact row per path that opens in place to its steps, one open at a time, the
        first open. Each step is shaded by its pay, from their own (plain) up to the best-paid step
-       here (darkest), and always shows its figure, so colour is never the only signal. -->
+       here (darkest), and always shows its figure, so colour is never the only signal. 6d-2a (openspec
+       paths-unlock): an unlocked tree's rows come 20 at a time, each with "Choose this path", and a
+       move into a job that needs a licence says which, and where that comes from. -->
   <div>
     <p
       v-if="showKey"
@@ -25,7 +27,7 @@
       data-testid="paths-list">
       <li
         v-for="(path, index) in paths"
-        :key="path.steps.map((step) => step.soc).join('>')"
+        :key="pathKeyOf(path)"
         class="min-w-0 bg-white shadow-sm rounded-3xl"
         data-testid="path-row">
         <button
@@ -170,14 +172,66 @@
                         {{ $t('account.paths.step.no-pay') }}
                       </p>
                     </div>
+                    <div
+                      v-for="(line, r) in requirementLines(step)"
+                      :key="r"
+                      class="flex items-start gap-2 px-2.5 py-2 text-xs leading-snug border rounded-xl border-warning-200 bg-warning-50 text-warning-900"
+                      data-testid="path-step-requirement">
+                      <IdCardIcon class="w-4 h-4 mt-px shrink-0" aria-hidden="true" />
+                      <p>
+                        <b>{{ line.text }}</b>
+                        <template v-if="line.source && line.url">
+                          <br />
+                          {{ $t('account.paths.requirements.from') }}
+                          <a
+                            :href="line.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="underline text-warning-900"
+                            data-testid="path-step-requirement-link">
+                            {{ line.source }}
+                          </a>
+                        </template>
+                      </p>
+                    </div>
                   </li>
                 </template>
               </ol>
+              <div v-if="choosable" class="flex flex-wrap gap-2 mt-4">
+                <p
+                  v-if="pathKeyOf(path) === chosenKey"
+                  class="inline-flex items-center gap-1.5 px-4 text-sm font-extrabold border-2 min-h-11 rounded-xl border-primary-600 bg-primary-50 text-primary-700"
+                  data-testid="path-chosen">
+                  <CheckIcon class="w-4 h-4" aria-hidden="true" />
+                  {{ $t('account.paths.list.chosen') }}
+                </p>
+                <button
+                  v-else
+                  type="button"
+                  :disabled="savingKey !== null"
+                  class="px-4 text-sm font-extrabold text-white min-h-11 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50"
+                  data-testid="path-choose"
+                  @click="emit('choose', path)">
+                  {{
+                    savingKey === pathKeyOf(path)
+                      ? $t('account.paths.list.saving')
+                      : $t('account.paths.list.choose')
+                  }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </li>
     </ol>
+    <button
+      v-if="moreCount > 0"
+      type="button"
+      class="px-4 mt-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
+      data-testid="paths-list-more"
+      @click="emit('more')">
+      {{ $t('account.paths.list.more', { count: moreCount }) }}
+    </button>
   </div>
 </template>
 
@@ -185,15 +239,20 @@
 import {
   ArrowDown as ArrowDownIcon,
   ArrowRight as ArrowRightIcon,
-  ChevronDown as ChevronDownIcon
+  Check as CheckIcon,
+  ChevronDown as ChevronDownIcon,
+  IdCard as IdCardIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import {
   formatGain,
+  formatHardRequirementReason,
   formatPayChange,
+  type HardRequirementLine,
   isCloseMove,
   PATH_SHADES,
+  pathKeyOf,
   pathReasonText,
   RATING_CLASSES,
   routeSummary,
@@ -216,8 +275,18 @@ const props = defineProps({
   currency: { type: String as PropType<'GBP' | 'USD'>, required: true },
   country: { type: String as PropType<ConsumerCountry>, required: true },
   /** The shading key above the rows; off where the web above already shows it. */
-  showKey: { type: Boolean, default: true }
+  showKey: { type: Boolean, default: true },
+  /** How many more rows "Show 20 more" adds; none hides it. */
+  moreCount: { type: Number, default: 0 },
+  /** Unlocked: each row can be chosen as their path. */
+  choosable: { type: Boolean, default: false },
+  /** The saved chosen path's key, marked on its row. */
+  chosenKey: { type: String as PropType<string | null>, default: null },
+  /** The row being saved; every Choose waits for it. */
+  savingKey: { type: String as PropType<string | null>, default: null }
 });
+
+const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();
 
 const { t } = useI18n();
 const idPrefix = useId();
@@ -227,13 +296,17 @@ const openIndex = ref<number | null>(0);
 const toggle = (index: number): void => {
   openIndex.value = openIndex.value === index ? null : index;
 };
-// new rows (another job tapped in the web) open at the first again (6b review run 2)
+// new rows (another job tapped in the web, a filter change) open at the first again (6b review run
+// 2); Show 20 more keeps the first row and whichever is open
 watch(
-  () => props.paths.map((path) => path.steps.map((step) => step.soc).join('>')).join('|'),
+  () => (props.paths[0] ? pathKeyOf(props.paths[0]) : ''),
   () => {
     openIndex.value = 0;
   }
 );
+
+const requirementLines = (step: CareerPathStepView): HardRequirementLine[] =>
+  (step.hardRequirements ?? []).map((reason) => formatHardRequirementReason(reason, t));
 
 const maxPay = computed(() => maxFreePathPay(props.paths, props.userPay));
 const shadeOf = (step: CareerPathStepView): number =>

@@ -69,9 +69,11 @@ test.describe('the credits page', () => {
       await page.getByTestId('credits-consent').check();
       await expect(page.getByTestId('credits-buy-bundle_30')).toBeEnabled();
 
-      // every price changes with the depth; only the CV re-read is live in 5a
+      // depth-priced tools change with the depth; Define Your Path's unlock and path plan are one
+      // credit on every tab (openspec paths-unlock)
       const costs = page.getByTestId('credits-tool-cost');
       await expect(costs).toHaveText([
+        '1 credit',
         '1 credit',
         '1 credit',
         '1 credit',
@@ -82,7 +84,8 @@ test.describe('the credits page', () => {
       await page.getByTestId('credits-depth-deeper').click();
       await expect(costs).toHaveText([
         '2 credits',
-        '2 credits',
+        '1 credit',
+        '1 credit',
         '2 credits',
         '4 credits',
         '4 credits',
@@ -91,7 +94,8 @@ test.describe('the credits page', () => {
       await page.getByTestId('credits-depth-deepest').click();
       await expect(costs).toHaveText([
         '3 credits',
-        '3 credits',
+        '1 credit',
+        '1 credit',
         '3 credits',
         '5 credits',
         '5 credits',
@@ -101,6 +105,12 @@ test.describe('the credits page', () => {
         'interview prep'
       );
       await expect(page.getByTestId('credits-tool-cv_reread')).not.toContainText('Coming soon');
+      await expect(page.getByTestId('credits-tool-define_your_path')).not.toContainText(
+        'Coming soon'
+      );
+      await expect(page.getByTestId('credits-tool-define_your_path_dive')).toContainText(
+        'Coming soon'
+      );
       await expect(page.getByTestId('credits-tools').getByText('Coming soon')).toHaveCount(5);
       await expect(page.getByTestId('credits-depth-note')).toHaveText(
         'Our strongest AI, for when it really matters.'

@@ -266,7 +266,8 @@ export const pathsReady = (
     userPay: pay,
     paths: steps.map(([label, weakest, list]) => pathView(label, weakest, pay, list)),
     moreRoutes: 780,
-    moreEndJobs: 34
+    moreEndJobs: 34,
+    unlocked: false
   };
 };
 

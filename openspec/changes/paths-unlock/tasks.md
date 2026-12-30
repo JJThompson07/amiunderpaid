@@ -51,7 +51,7 @@
   - Add `selectWebRoutes` (top `25` + always-drawn `chosenPath` + `showAll`), `formatHardRequirementReason(reason, t)` using i18n keys (`CODE_STANDARDS.md` §6), and chosen/filter formatting helpers.
 - [ ] 4.2 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
   - Add `unlockPaths()`, `saveChosenPath(socs)`, `clearChosenPath()`, and a `pays` map that fetches only the SOCs it lacks via `GET /api/account/paths/pay` when filters, Show all or Show 20 more reveal new jobs syncing `useConsumerCredits().setBalance()` and `useConsumerAccount().profile`, plus `localStorage`-backed `filters` (`PATH_FILTERS_STORAGE_KEY`) read cleanly in the browser `synced` guard (`CODE_STANDARDS.md` §2 — outside `useState` init).
-- [ ] 4.3 Update credits and admin displays:
+- [x] 4.3 Update credits and admin displays:
   - `app/components/Account/Credits/WhatCreditsAreForCard.vue` (`1 credit` for `define_your_path` live and `define_your_path_dive` `"Coming soon"` across depth tabs).
   - `app/components/Account/Credits/HistoryCard.vue` (render flat tool spends without a trailing depth label).
   - `app/pages/admin/consumer-credits.vue` (clear label for `define_your_path` spends).
