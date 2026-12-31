@@ -165,7 +165,6 @@ const mockAll = async (
   return mocks;
 };
 
-// Declining still answers the banner, and keeps analytics consent off for the run
 // Analytics declined before the first page loads (never accepted: CODE_STANDARDS §10).
 const declineCookies = (page: Page): Promise<void> =>
   declineAnalyticsFor(page, [test.info().project.use.baseURL || 'http://localhost:3000']);
