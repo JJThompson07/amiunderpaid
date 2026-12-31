@@ -772,6 +772,20 @@ describe('resolvePathDiveRoute', () => {
     });
   });
 
+  it('refuses a route back to the job it starts from, even one that is stored', async () => {
+    const back = hopDoc();
+    back.paths!.free[0]!.steps = [step('2134', 0.4)];
+    getSocSkills.mockImplementation(async (soc: string) =>
+      soc === '2134' ? ownDoc() : soc === '1137' ? back : null
+    );
+    await expect(
+      resolvePathDiveRoute(
+        ACCOUNT,
+        request({ socs: ['2133', '1137', '2134'], segmentLengths: [2, 1] })
+      )
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it('refuses an account with no job group', async () => {
     await expect(
       resolvePathDiveRoute({ ...ACCOUNT, socCode: null }, request())

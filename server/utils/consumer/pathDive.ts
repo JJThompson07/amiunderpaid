@@ -172,7 +172,12 @@ export const resolvePathDiveRoute = async (
     throw notAPath();
   }
   const country = socCountryOf(socCode);
-  if (!country || !request.socs.every((soc) => isValidSocCode(soc, country))) {
+  // a route never comes back to the job it starts from: its plan would count them already there
+  if (
+    !country ||
+    request.socs.includes(socCode) ||
+    !request.socs.every((soc) => isValidSocCode(soc, country))
+  ) {
     throw notAPath();
   }
   const own = await getSocSkills(socCode);
