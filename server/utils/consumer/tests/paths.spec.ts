@@ -140,6 +140,7 @@ describe('getConsumerPaths', () => {
   it('returns the free five with pay where they work, step on step, and the locked counts', async () => {
     await expect(getConsumerPaths(ACCOUNT)).resolves.toEqual({
       status: 'ready',
+      socCode: '2134',
       country: 'uk',
       currency: 'GBP',
       workAreaName: 'North West',

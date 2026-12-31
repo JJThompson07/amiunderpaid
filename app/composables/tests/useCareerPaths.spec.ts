@@ -152,6 +152,7 @@ describe('useCareerPaths', () => {
 
   const READY_BASE = {
     status: 'ready' as const,
+    socCode: '2134',
     country: 'uk' as const,
     currency: 'GBP' as const,
     workAreaName: 'Leeds',

@@ -203,7 +203,10 @@ export const pathView = (
  * country, in its work currency, compared with its salary, and the locked counts.
  */
 export const pathsReady = (
-  profile: Pick<typeof PROFILE, 'country' | 'location' | 'salary' | 'paidSalary' | 'jobTitle'>
+  profile: Pick<
+    typeof PROFILE,
+    'country' | 'location' | 'salary' | 'paidSalary' | 'jobTitle' | 'socCode'
+  >
 ): CareerPathsResponse => {
   const us = profile.country === 'usa';
   const salary = profile.paidSalary ?? profile.salary ?? null;
@@ -269,6 +272,7 @@ export const pathsReady = (
       ];
   return {
     status: 'ready',
+    socCode: profile.socCode ?? (us ? '15-1252' : '2422'),
     country: us ? 'usa' : 'uk',
     currency: us ? 'USD' : 'GBP',
     workAreaName: profile.location,

@@ -1376,6 +1376,8 @@ export type UnlockedCareerPathTree = StoredCareerPathTree & { startPay: number |
 
 type ReadyPaths = {
   status: 'ready';
+  /** The job group the paths start from, so the page needn't wait for the profile (6d-2b). */
+  socCode: string;
   country: ConsumerCountry;
   currency: ConsumerCurrency;
   workAreaName: string | null;

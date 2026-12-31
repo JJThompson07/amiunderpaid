@@ -87,6 +87,10 @@ test('without a scored CV, each move is measured against the job before, with Ad
   await blockAnalytics(page);
   await mockAll(page, { pathsState: { unlocked: true } });
   await openList(page);
+  // reloaded, nothing has loaded the profile: the first move still starts from their own job
+  await expect(listRows(page).first()).toBeVisible();
+  await page.reload();
+  await page.getByTestId('paths-view-list').click();
 
   // Financial manager against Treasury analyst's budgets, spreadsheets and models: six, five shown
   const first = listRows(page).first();
@@ -155,6 +159,9 @@ test('replacing a chosen path offers Keep it, up to five, and the report lists a
   await keepIt.getByTestId('paths-keep-it-keep').click();
   await expect(keepIt).toHaveCount(0);
   await expect.poll(() => mocked.paths.kept).toEqual([['1131']]);
+  await expect(page.getByTestId('paths-chosen-report')).toHaveAttribute('href', TREE_REPORT);
+  // and after a reload, before anything has loaded the profile
+  await page.reload();
   await expect(page.getByTestId('paths-chosen-report')).toHaveAttribute('href', TREE_REPORT);
 
   // the report: the chosen path, the kept one with Remove, the top five
@@ -309,6 +316,9 @@ test('a US account’s reports show US dates and dollars', async ({ page }) => {
     pathsState: { unlocked: true }
   });
   await signInTo(page, '/account/reports', US);
+  // reloaded straight onto the list, the dates still follow the account
+  await expect(page.getByTestId('reports-list')).toBeVisible();
+  await page.reload();
   const pathRow = page.locator('[data-testid="reports-row"][data-report="path_15-1252"]');
   await expect(pathRow).toContainText('Dec 30, 2026');
   const cvRow = page.locator('[data-testid="reports-row"][data-report="cv_score"]');

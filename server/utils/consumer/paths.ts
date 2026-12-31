@@ -318,6 +318,7 @@ export const getConsumerPaths = async (
   const requirementsOf = requirementsIn(tree);
   const base = {
     status: 'ready' as const,
+    socCode: own.soc,
     country: account.country,
     currency: defaultCurrencyForCountry(account.country),
     workAreaName: placeContextOf(account)?.work.name ?? null,

@@ -433,7 +433,7 @@ const {
   previousChosenPath,
   dismissPreviousChosenPath
 } = useCareerPaths();
-const { profile } = useConsumerAccount();
+const { loadProfile, profile } = useConsumerAccount();
 const { balance, loadCredits } = useConsumerCredits();
 const route = useRoute();
 const router = useRouter();
@@ -455,6 +455,11 @@ const load = async (): Promise<void> => {
 
 onMounted(() => {
   void load();
+  // opened straight from a link or reloaded, nothing has loaded the profile yet (6d-2b review):
+  // the dashboard's chosen path follows it
+  if (!profile.value) {
+    loadProfile().catch(() => undefined);
+  }
   // the balance beside the unlock; a failure leaves it unknown and the button waits
   loadCredits().catch(() => undefined);
   readTopUp();
@@ -669,16 +674,14 @@ const clearSaved = async (): Promise<void> => {
 const gapsContext = computed(() =>
   unlocked.value
     ? {
-        start: { soc: profile.value?.socCode ?? null, title: unlocked.value.jobGroupTitle },
+        start: { soc: unlocked.value.socCode, title: unlocked.value.jobGroupTitle },
         essentialSkills: unlocked.value.essentialSkills,
         cvMatchedSkillIds: unlocked.value.cvMatchedSkillIds
       }
     : null
 );
 const reportTo = computed(() =>
-  unlocked.value && profile.value?.socCode
-    ? `/account/reports/path_${encodeURIComponent(profile.value.socCode)}`
-    : null
+  unlocked.value ? `/account/reports/path_${encodeURIComponent(unlocked.value.socCode)}` : null
 );
 const keptFull = computed(() => (unlocked.value?.keptCount ?? 0) >= MAX_KEPT_PATHS);
 const keeping = ref(false);
