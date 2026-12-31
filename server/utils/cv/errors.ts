@@ -19,6 +19,7 @@ const MESSAGES: Record<CvErrorReason, [status: number, message: string]> = {
   'invalid-soc-code': [400, 'Choose a matched role.'],
   'no-extractable-text': [400, 'No text could be read from this file.'],
   'password-protected': [400, 'This file is password protected.'],
+  'price-changed': [409, 'The price has changed.'],
   'processing-timeout': [503, 'Could not process this file in time.'],
   'read-in-progress': [409, 'Your CV is already being read.'],
   'score-cap-reached': [429, "You have used this month's scored saves."],

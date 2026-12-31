@@ -185,6 +185,8 @@ describe('scoreProfile', () => {
     const result = await scoreProfile(args(), fakes);
     const input = fakes.readScoring.mock.calls[0]![0] as { jobSkills: { id: string }[] };
     expect(input.jobSkills.map((skill) => skill.id)).toEqual(['k8s', 'tf', 'go', 'aws', 'lin']);
+    // for the usage record: where the account lives, UK when it doesn't say
+    expect(fakes.readScoring.mock.calls[0]![1]).toEqual({ country: 'uk' });
     expect(fakes.writeCache).toHaveBeenCalledWith(
       [
         { skill: 'Kubernetes', matchedSkillId: 'k8s', relatedToJob: true },
@@ -297,7 +299,7 @@ describe('scoreProfile', () => {
     const base = args();
     await scoreProfile({ ...base, account: { ...base.account, country: 'usa' } });
     expect(getSocScoringContext).toHaveBeenCalledWith('2134', { country: 'usa' });
-    expect(scoreReadWithAi).toHaveBeenCalled();
+    expect(scoreReadWithAi).toHaveBeenCalledWith(expect.any(Object), { country: 'usa' });
   });
 });
 

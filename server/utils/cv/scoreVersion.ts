@@ -33,7 +33,10 @@ export const JOB_SKILLS_DESIRABLE_MAX = 100;
 
 export type ScoringDeps = {
   scoringContext?: (soc: string | null, country?: ConsumerCountry) => Promise<SocScoringContext>;
-  readScoring?: (input: CvScoringReadInput) => Promise<CvScoringReadData>;
+  readScoring?: (
+    input: CvScoringReadInput,
+    options: { country: ConsumerCountry }
+  ) => Promise<CvScoringReadData>;
   readCache?: typeof readSkillMatches;
   writeCache?: typeof writeSkillMatches;
 };
@@ -137,7 +140,7 @@ export const scoreProfile = async (
   {
     scoringContext = (soc, country): Promise<SocScoringContext> =>
       getSocScoringContext(soc, country ? { country } : {}),
-    readScoring = (input): Promise<CvScoringReadData> => scoreReadWithAi(input),
+    readScoring = (input, options): Promise<CvScoringReadData> => scoreReadWithAi(input, options),
     readCache = readSkillMatches,
     writeCache = writeSkillMatches
   }: ScoringDeps = {}
@@ -168,7 +171,11 @@ export const scoreProfile = async (
     })
   };
   const hash = hashOf({ ...scoringPayload(input), cachedSkillMappings: null, scope });
-  const fresh = args.previous?.hash === hash ? args.previous.read : await readScoring(input);
+  // an unchanged profile reuses its last read: no AI call, so nothing to record
+  const fresh =
+    args.previous?.hash === hash
+      ? args.previous.read
+      : await readScoring(input, { country: args.account.country ?? 'uk' });
 
   // a cached skill always keeps its cached mapping
   const read: CvScoringReadData = {

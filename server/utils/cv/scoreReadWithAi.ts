@@ -3,7 +3,8 @@
  * the user's name or any employer, read once at Base depth to say which of the job's skills each
  * of the user's skills means, which are shown in a role or project, which lines show an outcome
  * without a number, and which have spelling or grammar mistakes. Our rules (cvScore.ts) do the
- * scoring. Any failure is an opaque 503 with no partial answer.
+ * scoring. Any failure is an opaque 503 with no partial answer. It's free, but its AI cost is
+ * recorded like every other call's (openspec ai-usage-tracking, tool `cv_score`).
  *
  * Never logs the API key, the request or the profile text: failures log the error's class, status
  * and redacted message only (CODE_STANDARDS §9.6).
@@ -15,6 +16,8 @@ import Anthropic, {
   PermissionDeniedError,
   RequestTimeoutError
 } from '@anthropic-ai/sdk';
+import { callTrackedAi, NO_CHARGE } from '../aiUsage';
+import type { ConsumerCountry } from '../../../shared/utils/consumerAccount';
 import type { ConfirmedCvProfile } from '../../../shared/utils/cvConfirm';
 import { CV_SCORING_READ_SCHEMA, parseCvScoringReadData } from '../../../shared/utils/cvScoreRead';
 import type { CvScoringReadData } from '../../../shared/utils/cvScoreRead';
@@ -175,7 +178,7 @@ const parseJson = (text: string): unknown => {
  */
 export const scoreReadWithAi = async (
   input: CvScoringReadInput,
-  { client }: { client?: CvScoringClient } = {}
+  { client, country = 'uk' }: { client?: CvScoringClient; country?: ConsumerCountry } = {}
 ): Promise<CvScoringReadData> => {
   let reader = client;
   if (!reader) {
@@ -189,24 +192,35 @@ export const scoreReadWithAi = async (
   }
   const payload = scoringPayload(input);
 
-  let message: Anthropic.Message;
-  try {
-    message = await reader.messages.create({
-      model: AI_DEPTH_MODELS.base,
-      max_tokens: SCORING_READ_MAX_TOKENS,
-      system: [
-        { type: 'text', text: buildCvScoringPrompt(), cache_control: { type: 'ephemeral' } }
-      ],
-      messages: [{ role: 'user', content: JSON.stringify(payload) }],
-      output_config: {
-        effort: AI_EFFORT,
-        format: { type: 'json_schema', schema: CV_SCORING_READ_SCHEMA }
+  return callTrackedAi(
+    {
+      toolId: 'cv_score',
+      depth: 'base',
+      country,
+      client: reader,
+      mapProviderError: providerError,
+      params: {
+        model: AI_DEPTH_MODELS.base,
+        max_tokens: SCORING_READ_MAX_TOKENS,
+        system: [
+          { type: 'text', text: buildCvScoringPrompt(), cache_control: { type: 'ephemeral' } }
+        ],
+        messages: [{ role: 'user', content: JSON.stringify(payload) }],
+        output_config: {
+          effort: AI_EFFORT,
+          format: { type: 'json_schema', schema: CV_SCORING_READ_SCHEMA }
+        }
       }
-    });
-  } catch (error) {
-    throw providerError(error);
-  }
+    },
+    async (message) => ({ value: checkedScoringRead(message, input, payload), charge: NO_CHARGE })
+  );
+};
 
+const checkedScoringRead = (
+  message: Anthropic.Message,
+  input: CvScoringReadInput,
+  payload: ReturnType<typeof scoringPayload>
+): CvScoringReadData => {
   if (message.stop_reason !== 'end_turn') {
     throw invalidOutput(`stop reason ${String(message.stop_reason)}`);
   }

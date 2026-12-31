@@ -1,8 +1,9 @@
 /**
  * The AI CV read (openspec cv-ai-reading): sends the server-anonymised CV text, and nothing else
  * from the CV, to the depth's model, checks the answer against `CV_SCHEMA`, and puts employer
- * names back. Any failure is an opaque error with no fallback guess at the CV; the caller records
- * the free read only after this returns.
+ * names back. Any failure is an opaque error with no fallback guess at the CV. The caller saves
+ * the read and makes any charge in `commit`, which runs inside the tracked call, so the usage
+ * record knows what was charged (openspec ai-usage-tracking, design §3).
  *
  * Never logs the API key, the request or the CV text: failures log the error's class, status and
  * redacted message only (CODE_STANDARDS §9.6).
@@ -14,6 +15,9 @@ import Anthropic, {
   PermissionDeniedError,
   RequestTimeoutError
 } from '@anthropic-ai/sdk';
+import { callTrackedAi, NO_CHARGE } from '../aiUsage';
+import type { UsageCharge } from '../aiUsage';
+import type { ConsumerCountry } from '../../../shared/utils/consumerAccount';
 import { CV_SCHEMA, parseCvReadData } from '../../../shared/utils/cvRead';
 import type { AiDepth, CvReadData } from '../../../shared/utils/cvRead';
 import { restoreEmployerPlaceholders } from '../../../shared/utils/cvUpload';
@@ -57,7 +61,7 @@ const logFailure = (what: string, error: unknown): void => {
 };
 
 /** A provider error as one of our opaque errors. */
-const providerError = (error: unknown): Error => {
+export const providerError = (error: unknown): Error => {
   if (error instanceof AuthenticationError || error instanceof PermissionDeniedError) {
     logFailure('credentials', error);
     return misconfigured();
@@ -84,43 +88,28 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-export const readCvWithAi = async (
-  { anonymisedText, employerMap, depth }: CvReadInput,
-  { client, now = new Date() }: { client?: CvReadClient; now?: Date } = {}
-): Promise<CvReadData> => {
-  let reader = client;
-  if (!reader) {
-    const apiKey = String(useRuntimeConfig().anthropicApiKey ?? '').trim();
-    if (!apiKey) {
-      // eslint-disable-next-line no-console -- a missing secret must show in the function logs
-      console.error('CV read failed (credentials): the API key is not set');
-      throw misconfigured();
-    }
-    // always an explicit key: a client built without one would look in the environment itself
-    reader = new Anthropic({ apiKey, timeout: AI_TIMEOUT_MS, maxRetries: AI_MAX_RETRIES });
+/** The server's own Anthropic client, built from the private runtime config. */
+export const anthropicClient = (): CvReadClient => {
+  const apiKey = String(useRuntimeConfig().anthropicApiKey ?? '').trim();
+  if (!apiKey) {
+    // eslint-disable-next-line no-console -- a missing secret must show in the function logs
+    console.error('CV read failed (credentials): the API key is not set');
+    throw misconfigured();
   }
+  // always an explicit key: a client built without one would look in the environment itself
+  return new Anthropic({ apiKey, timeout: AI_TIMEOUT_MS, maxRetries: AI_MAX_RETRIES });
+};
 
-  let message: Anthropic.Message;
-  try {
-    message = await reader.messages.create({
-      model: AI_DEPTH_MODELS[depth],
-      max_tokens: AI_MAX_TOKENS,
-      // cached on the system block only: the prompt and schema are the same for every read, the
-      // CV text never is (pre-flight 1.3: 2,634 tokens, above every model's 512-token minimum)
-      system: [
-        {
-          type: 'text',
-          text: buildCvPrompt(formatPromptToday(now)),
-          cache_control: { type: 'ephemeral' }
-        }
-      ],
-      messages: [{ role: 'user', content: anonymisedText }],
-      output_config: { effort: AI_EFFORT, format: { type: 'json_schema', schema: CV_SCHEMA } }
-    });
-  } catch (error) {
-    throw providerError(error);
-  }
+export type CvReadOptions = {
+  client?: CvReadClient;
+  now?: Date;
+  /** Where the account lives, for the usage record. */
+  country?: ConsumerCountry;
+  /** Saves the read and makes any charge, once it has passed every check; what it charged. */
+  commit?: (cv: CvReadData) => Promise<UsageCharge>;
+};
 
+const checkedRead = (message: Anthropic.Message, employerMap: EmployerMap): CvReadData => {
   if (message.stop_reason !== 'end_turn') {
     throw invalidOutput(`stop reason ${String(message.stop_reason)}`);
   }
@@ -134,3 +123,41 @@ export const readCvWithAi = async (
   }
   return restoreEmployerPlaceholders(cv, employerMap);
 };
+
+export const readCvWithAi = async (
+  { anonymisedText, employerMap, depth }: CvReadInput,
+  {
+    client,
+    now = new Date(),
+    country = 'uk',
+    commit = (): Promise<UsageCharge> => Promise.resolve(NO_CHARGE)
+  }: CvReadOptions = {}
+): Promise<CvReadData> =>
+  callTrackedAi(
+    {
+      toolId: 'cv_reread',
+      depth,
+      country,
+      client: client ?? anthropicClient(),
+      mapProviderError: providerError,
+      params: {
+        model: AI_DEPTH_MODELS[depth],
+        max_tokens: AI_MAX_TOKENS,
+        // cached on the system block only: the prompt and schema are the same for every read, the
+        // CV text never is (pre-flight 1.3: 2,634 tokens, above every model's 512-token minimum)
+        system: [
+          {
+            type: 'text',
+            text: buildCvPrompt(formatPromptToday(now)),
+            cache_control: { type: 'ephemeral' }
+          }
+        ],
+        messages: [{ role: 'user', content: anonymisedText }],
+        output_config: { effort: AI_EFFORT, format: { type: 'json_schema', schema: CV_SCHEMA } }
+      }
+    },
+    async (message) => {
+      const cv = checkedRead(message, employerMap);
+      return { value: cv, charge: await commit(cv) };
+    }
+  );

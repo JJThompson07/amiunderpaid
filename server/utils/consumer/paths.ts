@@ -22,7 +22,6 @@ import type {
   QuerySnapshot,
   Transaction
 } from 'firebase-admin/firestore';
-import { creditCostFor } from '../../../shared/utils/credits';
 import {
   type ConsumerAccountProfile,
   type ConsumerCountry,
@@ -66,6 +65,8 @@ import {
 import { getCountryEssentialSkills, getSocSkills } from '../skills';
 import { CONSUMER_ACCOUNTS_COLLECTION } from './account';
 import { balanceOf, creditSpendRefs, writeCreditSpend } from './credits';
+import { getToolCreditCost, isPriceAboveExpected } from './creditPrices';
+import { NO_CHARGE, recordActionUsage } from '../aiUsage';
 import { typicalPaysFor } from './moneyAndPlace';
 import { resolveWorkComparisonSalary } from './pay';
 
@@ -128,7 +129,11 @@ const pathsError = (
   statusCode: number,
   statusMessage: string,
   reason:
-    'insufficient-credits' | 'email-verification-required' | 'paths-locked' | 'kept-paths-limit'
+    | 'insufficient-credits'
+    | 'email-verification-required'
+    | 'paths-locked'
+    | 'kept-paths-limit'
+    | 'price-changed'
 ): Error => createError({ statusCode, statusMessage, data: { reason } });
 
 /** The paid unlock whose tree holds `socCode`, if any. */
@@ -382,76 +387,100 @@ export type UnlockPathsResult = CareerPathsResponse & {
 /**
  * Unlocks the account's job group (POST /api/account/paths/unlock), in one transaction: already
  * unlocked spends nothing (a double click, two tabs, a retry); a job in a tree they paid for is
- * free; anything else spends `creditCostFor('define_your_path')` through the shared ledger code, or
- * a 402 with nothing written. `spendId` is made once before the transaction, as every spend's is.
+ * free; anything else spends the unlock's saved price through the shared ledger code, or a 402
+ * with nothing written. The price is worked out once, before the transaction, and a price above
+ * the one the page showed (`expectedCost`) is a 409 with nothing written (openspec
+ * ai-usage-tracking, design §8). `spendId` is made once before the transaction, as every spend's
+ * is. A first unlock, free or paid, is recorded for the usage page; a repeat isn't.
  */
 export const unlockConsumerPaths = async (
   account: PathsAccount,
   spendId: string,
-  { db = useAdminFirestore(), now = Date.now() }: Store = {}
+  {
+    db = useAdminFirestore(),
+    now = Date.now(),
+    expectedCost
+  }: Store & { expectedCost?: unknown } = {}
 ): Promise<UnlockPathsResult> => {
   const { own, tree } = await requireOwnTree(account);
   const at = new Date(now).toISOString();
   const refs = creditSpendRefs(db, account.uid, spendId);
-  const { creditsBalance, alreadyUnlocked } = await db.runTransaction(async (transaction) => {
-    // every read before any write
-    const [accountSnap, ledger, state, report] = await Promise.all([
-      transaction.get(refs.account),
-      transaction.get(refs.ledger),
-      readUnlockState(db, account.uid, own.soc, transaction),
-      transaction.get(pathsReportRef(db, account.uid, own.soc))
-    ]);
-    // the tree's report comes with the unlock (6d-2b decisions)
-    const makeReport = (): void => {
-      syncPathsReportInTx(transaction, report, {
-        socCode: own.soc,
-        title: own.title,
-        at,
-        create: true
-      });
-    };
-    if (!accountSnap.exists) {
-      throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
-    }
-    const balance = balanceOf(accountSnap.data());
-    if (state.stored) {
-      return { creditsBalance: balance, alreadyUnlocked: true };
-    }
-    if (state.from) {
-      transaction.create(state.ref, freeUnlockDoc(account, own.soc, tree, state.from, at, null));
-      makeReport();
-      return { creditsBalance: balance, alreadyUnlocked: false };
-    }
-    const balanceAfter = writeCreditSpend(
-      transaction,
-      refs,
-      { account: accountSnap, ledger },
-      {
-        toolId: 'define_your_path',
-        depth: null,
-        cost: creditCostFor('define_your_path'),
-        targetId: own.soc,
-        targetName: own.title,
-        at
+  const cost = await getToolCreditCost('define_your_path', null, { db, now: new Date(now) });
+  const { creditsBalance, alreadyUnlocked, charge } = await db.runTransaction(
+    async (transaction) => {
+      // every read before any write
+      const [accountSnap, ledger, state, report] = await Promise.all([
+        transaction.get(refs.account),
+        transaction.get(refs.ledger),
+        readUnlockState(db, account.uid, own.soc, transaction),
+        transaction.get(pathsReportRef(db, account.uid, own.soc))
+      ]);
+      // the tree's report comes with the unlock (6d-2b decisions)
+      const makeReport = (): void => {
+        syncPathsReportInTx(transaction, report, {
+          socCode: own.soc,
+          title: own.title,
+          at,
+          create: true
+        });
+      };
+      if (!accountSnap.exists) {
+        throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
       }
-    );
-    if (balanceAfter === null) {
-      throw pathsError(402, 'Not enough credits.', 'insufficient-credits');
+      const balance = balanceOf(accountSnap.data());
+      if (state.stored) {
+        return { creditsBalance: balance, alreadyUnlocked: true, charge: null };
+      }
+      if (state.from) {
+        transaction.create(state.ref, freeUnlockDoc(account, own.soc, tree, state.from, at, null));
+        makeReport();
+        return { creditsBalance: balance, alreadyUnlocked: false, charge: NO_CHARGE };
+      }
+      // only a paid unlock is priced, so a price rise never blocks a free one
+      if (isPriceAboveExpected(cost, expectedCost)) {
+        throw pathsError(409, 'The price has changed.', 'price-changed');
+      }
+      const spent = writeCreditSpend(
+        transaction,
+        refs,
+        { account: accountSnap, ledger },
+        {
+          toolId: 'define_your_path',
+          depth: null,
+          cost,
+          targetId: own.soc,
+          targetName: own.title,
+          at
+        }
+      );
+      if (spent === null) {
+        throw pathsError(402, 'Not enough credits.', 'insufficient-credits');
+      }
+      const doc: StoredPathUnlockDoc = {
+        socCode: own.soc,
+        country: account.country,
+        kind: 'paid',
+        spendId,
+        fromSocCode: null,
+        treeSocs: Object.keys(tree.j),
+        unlockedAt: at,
+        chosenPath: null
+      };
+      transaction.create(state.ref, doc);
+      makeReport();
+      return {
+        creditsBalance: spent.balanceAfter,
+        alreadyUnlocked: false,
+        charge: { creditsCharged: cost, ...spent.income }
+      };
     }
-    const doc: StoredPathUnlockDoc = {
-      socCode: own.soc,
-      country: account.country,
-      kind: 'paid',
-      spendId,
-      fromSocCode: null,
-      treeSocs: Object.keys(tree.j),
-      unlockedAt: at,
-      chosenPath: null
-    };
-    transaction.create(state.ref, doc);
-    makeReport();
-    return { creditsBalance: balanceAfter, alreadyUnlocked: false };
-  });
+  );
+  if (charge) {
+    await recordActionUsage(
+      { toolId: 'define_your_path', country: account.country, charge },
+      { db, now: new Date(now) }
+    );
+  }
   return { ...(await getConsumerPaths(account, { db })), creditsBalance, alreadyUnlocked };
 };
 

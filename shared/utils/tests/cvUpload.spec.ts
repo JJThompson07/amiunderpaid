@@ -40,6 +40,7 @@ describe('isCvErrorReason', () => {
       'free-read-already-used',
       // spend-credits
       'insufficient-credits',
+      'price-changed',
       'read-in-progress',
       'ai-unavailable',
       'ai-timeout',

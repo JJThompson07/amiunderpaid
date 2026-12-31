@@ -207,6 +207,7 @@ export const CV_ERROR_REASONS = [
   'invalid-soc-code',
   'no-extractable-text',
   'password-protected',
+  'price-changed',
   'processing-timeout',
   'read-in-progress',
   'score-cap-reached',

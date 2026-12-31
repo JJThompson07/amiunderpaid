@@ -131,7 +131,8 @@ describe('POST /api/account/paths/unlock', () => {
       unlocked: true,
       creditsBalance: 9
     });
-    const event = fakeEvent({ body: { cost: 0 } });
+    // only the price the page showed is taken from the body, never a price to charge
+    const event = fakeEvent({ body: { cost: 0, expectedCost: 1 } });
     await expect(unlock(asEvent(event))).resolves.toMatchObject({ creditsBalance: 9 });
     expect(limitConsumerByIp).toHaveBeenCalledWith(expect.anything(), 'pathsUnlock');
     expect(limitConsumerByUser).toHaveBeenCalledWith(expect.anything(), 'u1', 'pathsUnlock');
@@ -140,8 +141,19 @@ describe('POST /api/account/paths/unlock', () => {
       email: 'a@b.test',
       emailVerified: true
     });
-    expect(unlockConsumerPaths).toHaveBeenCalledWith(ACCOUNT, 'spend-1');
+    expect(unlockConsumerPaths).toHaveBeenCalledWith(ACCOUNT, 'spend-1', { expectedCost: 1 });
     expect(event.headers['Cache-Control']).toBe('private, no-store');
+  });
+
+  it('passes no price on when the body is missing or unreadable', async () => {
+    unlockConsumerPaths.mockResolvedValue({ status: 'ready', unlocked: true, creditsBalance: 9 });
+    await unlock(asEvent(fakeEvent()));
+    vi.mocked(readBody).mockRejectedValueOnce(new Error('Unexpected token'));
+    await unlock(asEvent(fakeEvent()));
+    expect(unlockConsumerPaths.mock.calls.map((call) => call[2])).toEqual([
+      { expectedCost: undefined },
+      { expectedCost: undefined }
+    ]);
   });
 
   it('refuses an unverified email before the user limit or any spend', async () => {

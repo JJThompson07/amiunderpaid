@@ -20,6 +20,7 @@ import { useAdminFirestore } from '../firebase';
 import type { AlertSender } from '../supportAlert';
 import { CONSUMER_ACCOUNTS_COLLECTION, creditsCurrencyOf, toProfile } from './account';
 import type { Currency } from '../../../shared/utils/exchangeRate';
+import { getToolCreditPrices } from './creditPrices';
 import { claimOf, emailClaimRef } from './emailClaim';
 import {
   computeCreditGauge,
@@ -29,6 +30,7 @@ import {
   planCreditSpend,
   refundableUntilOf,
   sortLedgerEntries,
+  spendIncomeOf,
   toCreditHistoryEntry,
   WELCOME_CREDITS
 } from '../../../shared/utils/credits';
@@ -37,6 +39,7 @@ import type {
   CreditBundle,
   CreditGauge,
   CreditLedgerEntry,
+  CreditSpendIncome,
   CreditToolId
 } from '../../../shared/utils/credits';
 import type { AiDepth } from '../../../shared/utils/cvRead';
@@ -172,8 +175,8 @@ export const ensureWelcomeCredits = async (
 const CHECKOUT_SESSION_ID = /^cs_[A-Za-z0-9_]{1,200}$/;
 
 /**
- * `GET /api/account/credits`: the balance, gauge and history, granting the welcome credits first
- * when they're due. With a Checkout Session id, whether the webhook has added that purchase yet.
+ * `GET /api/account/credits`: the balance, gauge, history and every tool's current price, granting
+ * the welcome credits first when they're due. With a Checkout Session id, whether the webhook has added that purchase yet.
  */
 export const getConsumerCredits = async (
   uid: string,
@@ -220,7 +223,9 @@ export const getConsumerCredits = async (
     entries: entries.map((entry) => toCreditHistoryEntry(entry, balance, now)),
     checkoutFulfilled: purchase ? { credits: purchase.amount } : null,
     // from the account just read: no extra read
-    currency: creditsCurrencyOf(toProfile(uid, after.data() as Parameters<typeof toProfile>[1]))
+    currency: creditsCurrencyOf(toProfile(uid, after.data() as Parameters<typeof toProfile>[1])),
+    // the prices in force, so the pages show what a step will charge (openspec ai-usage-tracking)
+    toolCosts: await getToolCreditPrices({ db, now: new Date(now) })
   };
 };
 
@@ -286,6 +291,9 @@ export type CreditSpend = {
   at: string;
 };
 
+/** A spend's balance after it, and what it drew from free and bought credits (ai-usage-tracking). */
+export type CreditSpendResult = { balanceAfter: number; income: CreditSpendIncome };
+
 /**
  * Write a spend inside the caller's transaction, after all its reads (spend-credits design §2):
  * the `spend` entry, each bundle it draws from (free credits first, then the oldest bundle), and
@@ -298,10 +306,11 @@ export const writeCreditSpend = (
   snapshots: { account: DocumentSnapshot; ledger: QuerySnapshot },
   spend: CreditSpend,
   changes: Record<string, unknown> = {}
-): number | null => {
+): CreditSpendResult | null => {
+  const entries = entriesOf(snapshots.ledger);
   const plan = planCreditSpend(
     balanceOf(snapshots.account.data() as StoredAccount | undefined),
-    entriesOf(snapshots.ledger),
+    entries,
     spend.cost
   );
   if (!plan) {
@@ -330,7 +339,19 @@ export const writeCreditSpend = (
     creditsBalance: plan.balanceAfter,
     updatedAt: spend.at
   });
-  return plan.balanceAfter;
+  return { balanceAfter: plan.balanceAfter, income: spendIncomeOf(plan.allocations, entries) };
+};
+
+/**
+ * What a spend already written earned (a retried request that finds its own spend), from its
+ * stored allocations; nothing when it has none.
+ */
+export const storedSpendIncome = (
+  spend: DocumentSnapshot,
+  ledger: QuerySnapshot
+): CreditSpendIncome => {
+  const entry = parseLedgerEntry(spend.id, spend.data());
+  return spendIncomeOf(entry?.allocations ?? [], entriesOf(ledger));
 };
 
 // --- purchases ----------------------------------------------------------------------------------

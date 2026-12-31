@@ -4,17 +4,23 @@ import {
   computeCreditGauge,
   consumerCurrencyOfStripe,
   CREDIT_BUNDLES,
+  CREDIT_TOOL_IDS,
   creditBundleById,
   creditCostFor,
   creditTotalMinor,
+  creditUnitPrices,
+  DEFAULT_TOOL_COSTS,
   formatCreditPrice,
   isPurchaseRefundable,
   parseLedgerEntry,
   planCreditSpend,
+  PRICED_CREDIT_TOOLS,
   refundableUntilOf,
   regenerationCostFor,
+  resolveToolCosts,
   safeConsumerReturnPath,
   sortLedgerEntries,
+  spendIncomeOf,
   stripeCurrencyOf,
   toCreditHistoryEntry,
   TOOL_CREDIT_COSTS,
@@ -128,15 +134,102 @@ describe('bundles', () => {
 
 describe('TOOL_CREDIT_COSTS', () => {
   it('lists every tool at its agreed price, flat or per depth', () => {
-    expect(TOOL_CREDIT_COSTS.map((tool) => [tool.id, tool.costs, tool.comingSoon])).toEqual([
-      ['cv_reread', { base: 1, deeper: 2, deepest: 3 }, false],
-      ['define_your_path', 1, false],
-      ['define_your_path_dive', 1, true],
-      ['climb_job_title', { base: 1, deeper: 2, deepest: 3 }, true],
-      ['climb_job_advert', { base: 3, deeper: 4, deepest: 5 }, true],
-      ['climb_interview_prep', { base: 3, deeper: 4, deepest: 5 }, true],
-      ['make_your_case', { base: 10, deeper: 12, deepest: 15 }, true]
+    expect(
+      TOOL_CREDIT_COSTS.map((tool) => [tool.id, tool.costs, tool.comingSoon, tool.usesAi])
+    ).toEqual([
+      ['cv_reread', { base: 1, deeper: 2, deepest: 3 }, false, true],
+      ['cv_score', 0, false, true],
+      ['define_your_path', 1, false, false],
+      ['define_your_path_dive', 1, true, true],
+      ['climb_job_title', { base: 1, deeper: 2, deepest: 3 }, true, true],
+      ['climb_job_advert', { base: 3, deeper: 4, deepest: 5 }, true, true],
+      ['climb_interview_prep', { base: 3, deeper: 4, deepest: 5 }, true, true],
+      ['make_your_case', { base: 10, deeper: 12, deepest: 15 }, true, true]
     ]);
+  });
+
+  it('is the one list: every tool id once, each with an admin label', () => {
+    expect(TOOL_CREDIT_COSTS.map((tool) => tool.id)).toEqual([...CREDIT_TOOL_IDS]);
+    expect(TOOL_CREDIT_COSTS.every((tool) => tool.label.length > 0)).toBe(true);
+  });
+
+  it('prices on the credits page everything but the free CV score read', () => {
+    expect(PRICED_CREDIT_TOOLS.map((tool) => tool.id)).not.toContain('cv_score');
+    expect(PRICED_CREDIT_TOOLS).toHaveLength(7);
+    expect(DEFAULT_TOOL_COSTS.cv_reread).toEqual({ base: 1, deeper: 2, deepest: 3 });
+  });
+});
+
+describe('resolveToolCosts', () => {
+  it('starts from the defaults', () => {
+    expect(resolveToolCosts()).toEqual(DEFAULT_TOOL_COSTS);
+    expect(resolveToolCosts(null)).toEqual(DEFAULT_TOOL_COSTS);
+  });
+
+  it('takes a saved price of the right shape and ignores any other', () => {
+    const costs = resolveToolCosts({
+      cv_reread: { base: 2, deeper: 3, deepest: 4 },
+      define_your_path: 2,
+      climb_job_title: 5,
+      climb_job_advert: { base: 1, deeper: 0, deepest: 2 },
+      make_your_case: { base: 1.5, deeper: 2, deepest: 3 },
+      define_your_path_dive: { base: 1, deeper: 1, deepest: 1 },
+      cv_score: 3
+    });
+    expect(costs.cv_reread).toEqual({ base: 2, deeper: 3, deepest: 4 });
+    expect(costs.define_your_path).toBe(2);
+    expect(costs.climb_job_title).toEqual({ base: 1, deeper: 2, deepest: 3 });
+    expect(costs.climb_job_advert).toEqual({ base: 3, deeper: 4, deepest: 5 });
+    expect(costs.make_your_case).toEqual({ base: 10, deeper: 12, deepest: 15 });
+    expect(costs.define_your_path_dive).toBe(1);
+    // a free action stays free
+    expect(costs.cv_score).toBe(0);
+  });
+});
+
+describe('creditUnitPrices', () => {
+  it('gives what a credit sells for in the biggest and the smallest bundle', () => {
+    expect(creditUnitPrices('GBP')).toEqual({ cheapestMinor: 10, dearestMinor: 500 / 30 });
+    expect(creditUnitPrices('USD')).toEqual({ cheapestMinor: 12.99, dearestMinor: 699 / 30 });
+  });
+});
+
+describe('spendIncomeOf', () => {
+  const bought = (
+    id: string,
+    bundleId: 'bundle_30' | 'bundle_100',
+    currency: 'GBP' | 'USD',
+    priceMinor: number
+  ): CreditLedgerEntry => purchase({ id, bundleId, currency, priceMinor });
+
+  it('earns nothing on free credits and each bought credit at its bundle price', () => {
+    const entries = [
+      bought('p100', 'bundle_100', 'GBP', 1000),
+      bought('p30', 'bundle_30', 'USD', 699)
+    ];
+    expect(
+      spendIncomeOf(
+        [
+          { sourceId: 'free', kind: 'free', amount: 1 },
+          { sourceId: 'p100', kind: 'purchase', amount: 2 },
+          { sourceId: 'p30', kind: 'purchase', amount: 3 }
+        ],
+        entries
+      )
+    ).toEqual({ creditsFromFree: 1, creditsBought: 5, incomeMinor: { GBP: 20, USD: 69.9 } });
+  });
+
+  it('counts a bought credit it cannot price as bought, earning nothing', () => {
+    expect(spendIncomeOf([{ sourceId: 'gone', kind: 'purchase', amount: 2 }], [])).toEqual({
+      creditsFromFree: 0,
+      creditsBought: 2,
+      incomeMinor: { GBP: 0, USD: 0 }
+    });
+    expect(spendIncomeOf([], [])).toEqual({
+      creditsFromFree: 0,
+      creditsBought: 0,
+      incomeMinor: { GBP: 0, USD: 0 }
+    });
   });
 });
 
@@ -447,6 +540,19 @@ describe('creditCostFor and regenerationCostFor', () => {
     const tool = (id: string): CreditTool => TOOL_CREDIT_COSTS.find((entry) => entry.id === id)!;
     expect(toolCostAtDepth(tool('define_your_path'), 'deeper')).toBe(1);
     expect(toolCostAtDepth(tool('make_your_case'), 'deeper')).toBe(12);
+    const saved = resolveToolCosts({ make_your_case: { base: 9, deeper: 11, deepest: 14 } });
+    expect(toolCostAtDepth(tool('make_your_case'), 'deeper', saved)).toBe(11);
+  });
+
+  it('charges the current prices when it is given them, and nothing for the free score read', () => {
+    const saved = resolveToolCosts({
+      cv_reread: { base: 2, deeper: 3, deepest: 4 },
+      define_your_path: 2
+    });
+    expect(creditCostFor('cv_reread', 'deeper', saved)).toBe(3);
+    expect(creditCostFor('define_your_path', null, saved)).toBe(2);
+    expect(creditCostFor('cv_score')).toBe(0);
+    expect(regenerationCostFor('cv_reread', 'base', 'deepest', saved)).toBe(2);
   });
 
   it('charges nothing at the same or a weaker depth and the difference at a stronger one', () => {

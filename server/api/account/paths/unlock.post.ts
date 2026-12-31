@@ -1,6 +1,7 @@
 // POST /api/account/paths/unlock (openspec paths-unlock): unlocks every path for the caller's job
-// group for one credit, or free when a tree they paid for holds it. Everything comes from the
-// account; the body is ignored. A retry, a double click or a second tab spends nothing more.
+// group for its saved price, or free when a tree they paid for holds it. Everything comes from the
+// account; the body carries only the price the page showed (`expectedCost`), and a higher price is
+// a 409 (openspec ai-usage-tracking). A retry, a double click or a second tab spends nothing more.
 import {
   defineConsumerHandler,
   getConsumerAccount,
@@ -33,5 +34,9 @@ export default defineConsumerHandler(async (event) => {
   await getCurrentCreditsBalance(uid, { email, emailVerified });
   setResponseHeader(event, 'Cache-Control', 'private, no-store');
   // made once, before the transaction, so a retried transaction can't spend twice
-  return unlockConsumerPaths(account, newCreditSpendId(useAdminFirestore(), uid));
+  const body: unknown = await readBody(event).catch(() => null);
+  const { expectedCost } = (body ?? {}) as { expectedCost?: unknown };
+  return unlockConsumerPaths(account, newCreditSpendId(useAdminFirestore(), uid), {
+    expectedCost
+  });
 });

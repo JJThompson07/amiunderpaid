@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConsumerCreditsResponse } from '../../../shared/utils/credits';
+import { DEFAULT_TOOL_COSTS } from '../../../shared/utils/credits';
 
 type FakeUser = {
   uid: string;
@@ -72,7 +73,8 @@ const CREDITS: ConsumerCreditsResponse = {
   gauge: GAUGE,
   entries: [ENTRY],
   checkoutFulfilled: null,
-  currency: 'USD'
+  currency: 'USD',
+  toolCosts: { ...DEFAULT_TOOL_COSTS, define_your_path: 2 }
 };
 
 beforeEach(() => {
@@ -93,6 +95,9 @@ describe('useConsumerCredits', () => {
     expect(credits.checkoutFulfilled.value).toBeNull();
     // pounds until the server says where the user lives (openspec us-credits)
     expect(credits.currency.value).toBe('GBP');
+    // the default prices until the server sends the current ones (openspec ai-usage-tracking)
+    expect(credits.toolCosts.value).toEqual(DEFAULT_TOOL_COSTS);
+    expect(credits.costFor('define_your_path')).toBe(1);
 
     await expect(credits.loadCredits()).resolves.toEqual(CREDITS);
     expect(fetchMock).toHaveBeenCalledWith('/api/account/credits', {
@@ -102,6 +107,8 @@ describe('useConsumerCredits', () => {
     expect(credits.gauge.value).toEqual(GAUGE);
     expect(credits.entries.value).toEqual([ENTRY]);
     expect(credits.currency.value).toBe('USD');
+    expect(credits.costFor('define_your_path')).toBe(2);
+    expect(credits.costFor('cv_reread', 'deepest')).toBe(3);
     expect(credits.loading.value).toBe(false);
 
     await credits.loadCredits();

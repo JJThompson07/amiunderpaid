@@ -71,7 +71,8 @@ const CREDITS = {
   gauge: { full: 10 },
   entries: [],
   checkoutFulfilled: null,
-  currency: 'GBP'
+  currency: 'GBP',
+  toolCosts: { define_your_path: 1 }
 };
 const LONDON = {
   uid: 'u1',

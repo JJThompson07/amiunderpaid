@@ -569,7 +569,10 @@ describe('spendCreditsAndSaveCvRead', () => {
     const { db, docs } = fakeDb(withCredits(12));
     await expect(
       spendCreditsAndSaveCvRead('u1', 'a', read, { db, cost: 2, spendId: 'spend_1' })
-    ).resolves.toBe(10);
+    ).resolves.toEqual({
+      balanceAfter: 10,
+      income: { creditsFromFree: 2, creditsBought: 0, incomeMinor: { GBP: 0, USD: 0 } }
+    });
     expect(docs.get(cvPath('a'))).toMatchObject({ read, updatedAt: at(2) });
     expect(docs.get(ACCOUNT)).toMatchObject({ creditsBalance: 10, updatedAt: at(2) });
     expect(docs.get(ACCOUNT)).not.toHaveProperty('defaultAiDepth');
@@ -609,11 +612,22 @@ describe('spendCreditsAndSaveCvRead', () => {
 
   it('adds nothing when its spend is already there (a retried transaction)', async () => {
     const docs = withCredits(10);
-    docs.set(`${LEDGER}/spend_1`, { kind: 'spend', amount: -2 });
+    docs.set(`${LEDGER}/spend_1`, {
+      kind: 'spend',
+      amount: -2,
+      balanceAfter: 10,
+      createdAt: at(1),
+      actorType: 'user',
+      allocations: [{ sourceId: 'free', kind: 'free', amount: 2 }]
+    });
     const { db } = fakeDb(docs);
+    // what it earned is read back from the spend already written
     await expect(
       spendCreditsAndSaveCvRead('u1', 'a', read, { db, cost: 2, spendId: 'spend_1' })
-    ).resolves.toBe(10);
+    ).resolves.toEqual({
+      balanceAfter: 10,
+      income: { creditsFromFree: 2, creditsBought: 0, incomeMinor: { GBP: 0, USD: 0 } }
+    });
     expect(docs.get(ACCOUNT)?.creditsBalance).toBe(10);
   });
 

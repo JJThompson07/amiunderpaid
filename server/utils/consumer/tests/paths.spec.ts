@@ -43,6 +43,7 @@ const {
   unlockConsumerPaths,
   updateConsumerKeptPaths
 } = await import('../paths');
+const { clearToolCreditPricesCache } = await import('../creditPrices');
 
 const step = (
   soc: string,
@@ -122,6 +123,7 @@ const ACCOUNT = {
 beforeEach(() => {
   vi.clearAllMocks();
   store = fakeDb();
+  clearToolCreditPricesCache();
   runtime.public.usAccountsEnabled = true;
   getSocSkills.mockResolvedValue(doc());
   getCountryEssentialSkills.mockResolvedValue({});
@@ -363,6 +365,8 @@ const unlockDoc = (soc: string, kind: 'paid' | 'free_from_tree', treeSocs: strin
   unlockedAt: AT,
   chosenPath: null
 });
+const usageRecords = (): Data[] =>
+  [...store.docs].filter(([path]) => path.startsWith('ai_usage_records/')).map(([, data]) => data);
 const spends = (): Data[] =>
   [...store.docs]
     .filter(([path, data]) => path.includes('/credit_ledger/') && data.kind === 'spend')
@@ -381,7 +385,7 @@ describe('the unlock', () => {
   });
 
   it('spends one credit, records the tree’s jobs and sends the whole tree', async () => {
-    const result = await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW });
+    const result = await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 });
     expect(result).toMatchObject({
       status: 'ready',
       unlocked: true,
@@ -415,7 +419,7 @@ describe('the unlock', () => {
   });
 
   it('prices only the free five, the strongest 25 and the chosen path, never the whole tree', async () => {
-    await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW });
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 });
     const priced = typicalPaysFor.mock.calls.at(-1)![2] as string[];
     expect(priced).toContain('J24');
     // J25 to J29 rank below the strongest 25, and 2133 is priced only as one of the free five
@@ -425,12 +429,14 @@ describe('the unlock', () => {
 
   it('spends nothing more on a retry, a double click or two tabs', async () => {
     const [first, second] = await Promise.all([
-      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW }),
-      unlockConsumerPaths(ACCOUNT, 'spend-2', { now: NOW })
+      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 }),
+      unlockConsumerPaths(ACCOUNT, 'spend-2', { now: NOW, expectedCost: 1 })
     ]);
     expect([first.creditsBalance, second.creditsBalance]).toEqual([2, 2]);
     expect([first.alreadyUnlocked, second.alreadyUnlocked].sort()).toEqual([false, true]);
-    await expect(unlockConsumerPaths(ACCOUNT, 'spend-3', { now: NOW })).resolves.toMatchObject({
+    await expect(
+      unlockConsumerPaths(ACCOUNT, 'spend-3', { now: NOW, expectedCost: 1 })
+    ).resolves.toMatchObject({
       alreadyUnlocked: true,
       creditsBalance: 2
     });
@@ -440,7 +446,9 @@ describe('the unlock', () => {
   it('answers 402 with nothing written when the balance is short', async () => {
     seed([[USER, { creditsBalance: 0 }]]);
     const before = new Map(store.docs);
-    await expect(unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW })).rejects.toMatchObject({
+    await expect(
+      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 })
+    ).rejects.toMatchObject({
       statusCode: 402,
       data: { reason: 'insufficient-credits' }
     });
@@ -470,7 +478,9 @@ describe('the unlock', () => {
       freeFromTree: true
     });
     expect(store.docs).toEqual(before);
-    await expect(unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW })).resolves.toMatchObject({
+    await expect(
+      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 })
+    ).resolves.toMatchObject({
       creditsBalance: 3,
       alreadyUnlocked: false,
       freeFromTree: true
@@ -483,10 +493,68 @@ describe('the unlock', () => {
     expect(spends()).toHaveLength(0);
   });
 
+  it('records a first unlock, paid or free, for the usage page, and never a repeat', async () => {
+    seed([[USER, { creditsBalance: 3 }]]);
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 });
+    await unlockConsumerPaths(ACCOUNT, 'spend-2', { now: NOW, expectedCost: 1 });
+    expect(usageRecords()).toEqual([
+      expect.objectContaining({
+        toolId: 'define_your_path',
+        usesAi: false,
+        model: null,
+        costUsd: null,
+        creditsCharged: 1,
+        creditsFromFree: 1,
+        country: 'uk'
+      })
+    ]);
+    expect(JSON.stringify(usageRecords())).not.toContain('2134');
+  });
+
+  it('records a free unlock from a paid tree as charging nothing', async () => {
+    seed([[`${UNLOCKS}/2136`, unlockDoc('2136', 'paid', ['2134', '2135'])]]);
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW });
+    expect(usageRecords()).toEqual([expect.objectContaining({ creditsCharged: 0 })]);
+  });
+
+  it('charges the saved price, worked out once before the transaction', async () => {
+    seed([
+      [USER, { creditsBalance: 5 }],
+      ['consumer_tool_settings/credit_prices', { prices: { define_your_path: { costs: 2 } } }]
+    ]);
+    await expect(
+      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 2 })
+    ).resolves.toMatchObject({ creditsBalance: 3 });
+    expect(spends()).toEqual([expect.objectContaining({ amount: -2 })]);
+  });
+
+  it.each([
+    ['above the price the page showed', 0],
+    ['with no price from the page', undefined]
+  ])('answers 409 with nothing written for a price %s', async (_label, expectedCost) => {
+    const before = new Map(store.docs);
+    await expect(
+      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed' } });
+    expect(store.docs).toEqual(before);
+  });
+
+  it('never blocks a free unlock or a repeat on the price', async () => {
+    seed([[`${UNLOCKS}/2136`, unlockDoc('2136', 'paid', ['2134', '2135'])]]);
+    await expect(unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW })).resolves.toMatchObject({
+      freeFromTree: true
+    });
+    await expect(unlockConsumerPaths(ACCOUNT, 'spend-2', { now: NOW })).resolves.toMatchObject({
+      alreadyUnlocked: true
+    });
+  });
+
   it('never passes a free unlock on (Josh, 30 Dec 2026)', async () => {
     seed([[`${UNLOCKS}/2133`, unlockDoc('2133', 'free_from_tree', ['2134'])]]);
     await expect(getConsumerPaths(ACCOUNT)).resolves.toMatchObject({ unlocked: false });
-    await expect(unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW })).resolves.toMatchObject({
+    await expect(
+      unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 })
+    ).resolves.toMatchObject({
       creditsBalance: 2,
       freeFromTree: false
     });
@@ -720,7 +788,7 @@ describe('the report made at the unlock, and by a new chosen path', () => {
   });
 
   it('makes the tree’s report with a paid unlock, once', async () => {
-    await unlockConsumerPaths(ACCOUNT, 'spend-1', { db: store.db, now: NOW });
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { db: store.db, now: NOW, expectedCost: 1 });
     expect(store.docs.get(REPORT)).toMatchObject({
       id: 'path_2134',
       toolId: 'define_your_path',
@@ -730,13 +798,17 @@ describe('the report made at the unlock, and by a new chosen path', () => {
       createdAt: AT,
       updatedAt: AT
     });
-    await unlockConsumerPaths(ACCOUNT, 'spend-2', { db: store.db, now: NOW + 1000 });
+    await unlockConsumerPaths(ACCOUNT, 'spend-2', {
+      db: store.db,
+      now: NOW + 1000,
+      expectedCost: 1
+    });
     expect(store.docs.get(REPORT)?.updatedAt).toBe(AT);
   });
 
   it('makes it with a free unlock too', async () => {
     seed([[`${UNLOCKS}/2136`, unlockDoc('2136', 'paid', ['2134'])]]);
-    await unlockConsumerPaths(ACCOUNT, 'spend-1', { db: store.db, now: NOW });
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { db: store.db, now: NOW, expectedCost: 1 });
     expect(store.docs.get(REPORT)?.toolId).toBe('define_your_path');
     expect(spends()).toHaveLength(0);
   });

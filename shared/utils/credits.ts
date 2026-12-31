@@ -1,4 +1,4 @@
-import { type AiDepth, isAiDepth } from './cvRead';
+import { AI_DEPTHS, type AiDepth, isAiDepth } from './cvRead';
 import { type Currency, formatCurrency, isCurrency } from './exchangeRate';
 
 /**
@@ -95,6 +95,7 @@ export const bundleSavingPercent = (
 
 export const CREDIT_TOOL_IDS = [
   'cv_reread',
+  'cv_score',
   'define_your_path',
   'define_your_path_dive',
   'climb_job_title',
@@ -104,49 +105,163 @@ export const CREDIT_TOOL_IDS = [
 ] as const;
 export type CreditToolId = (typeof CREDIT_TOOL_IDS)[number];
 
+/** A flat price, or one per AI depth; 0 for a free action (the CV score's read). */
+export type CreditCosts = number | Record<AiDepth, number>;
+
 export type CreditTool = {
   id: CreditToolId;
-  /** A flat price, or one per AI depth. */
-  costs: number | Record<AiDepth, number>;
+  /** It calls the AI, so its uses carry a token cost (openspec ai-usage-tracking). */
+  usesAi: boolean;
+  /** Its name on the admin page only (English is fine under /admin, CODE_STANDARDS §6). */
+  label: string;
+  /** The default price, used until a price is saved on the admin page. */
+  costs: CreditCosts;
   /** The tool isn't built yet. */
   comingSoon: boolean;
 };
 
 /**
- * "What credits are for", in the order the page lists them (prices agreed 16 and 22 Dec 2026).
+ * Every action that charges credits or calls the AI, in the order the credits page lists the
+ * priced ones (prices agreed 16 and 22 Dec 2026). One list drives the credits page, the admin
+ * page's rows and the editable prices (openspec ai-usage-tracking): a new tool goes here.
  * Define Your Path's unlock and its dive are each one flat credit, with no depth (6d decisions).
  */
 export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
-  { id: 'cv_reread', costs: { base: 1, deeper: 2, deepest: 3 }, comingSoon: false },
-  { id: 'define_your_path', costs: 1, comingSoon: false },
-  { id: 'define_your_path_dive', costs: 1, comingSoon: true },
-  { id: 'climb_job_title', costs: { base: 1, deeper: 2, deepest: 3 }, comingSoon: true },
-  { id: 'climb_job_advert', costs: { base: 3, deeper: 4, deepest: 5 }, comingSoon: true },
-  { id: 'climb_interview_prep', costs: { base: 3, deeper: 4, deepest: 5 }, comingSoon: true },
-  { id: 'make_your_case', costs: { base: 10, deeper: 12, deepest: 15 }, comingSoon: true }
+  {
+    id: 'cv_reread',
+    usesAi: true,
+    label: 'CV read',
+    costs: { base: 1, deeper: 2, deepest: 3 },
+    comingSoon: false
+  },
+  { id: 'cv_score', usesAi: true, label: 'CV score read', costs: 0, comingSoon: false },
+  {
+    id: 'define_your_path',
+    usesAi: false,
+    label: 'Define Your Path unlock',
+    costs: 1,
+    comingSoon: false
+  },
+  {
+    id: 'define_your_path_dive',
+    usesAi: true,
+    label: 'Define Your Path: path plan',
+    costs: 1,
+    comingSoon: true
+  },
+  {
+    id: 'climb_job_title',
+    usesAi: true,
+    label: 'Climb the Ladder: job title',
+    costs: { base: 1, deeper: 2, deepest: 3 },
+    comingSoon: true
+  },
+  {
+    id: 'climb_job_advert',
+    usesAi: true,
+    label: 'Climb the Ladder: job advert',
+    costs: { base: 3, deeper: 4, deepest: 5 },
+    comingSoon: true
+  },
+  {
+    id: 'climb_interview_prep',
+    usesAi: true,
+    label: 'Climb the Ladder: interview prep',
+    costs: { base: 3, deeper: 4, deepest: 5 },
+    comingSoon: true
+  },
+  {
+    id: 'make_your_case',
+    usesAi: true,
+    label: 'Make Your Case',
+    costs: { base: 10, deeper: 12, deepest: 15 },
+    comingSoon: true
+  }
 ];
+
+/** The tools the credits page prices: everything but a free action. */
+export const PRICED_CREDIT_TOOLS: readonly CreditTool[] = TOOL_CREDIT_COSTS.filter(
+  (tool) => tool.costs !== 0
+);
+
+/** Every tool's current price, from the admin page's saved prices or the defaults. */
+export type ToolCreditCostMap = Record<CreditToolId, CreditCosts>;
+
+/** The defaults, before any price is saved. */
+export const DEFAULT_TOOL_COSTS: ToolCreditCostMap = Object.fromEntries(
+  TOOL_CREDIT_COSTS.map((tool) => [tool.id, tool.costs])
+) as ToolCreditCostMap;
+
+/** Same shape as the default: flat for a flat tool, a whole number of at least 1 per depth. */
+const fitsShape = (value: unknown, fallback: CreditCosts): value is CreditCosts => {
+  const whole = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n >= 1;
+  if (typeof fallback === 'number') {
+    return fallback === 0 ? value === 0 : whole(value);
+  }
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    AI_DEPTHS.every((depth) => whole((value as Record<string, unknown>)[depth]))
+  );
+};
+
+/**
+ * Every tool's price: a saved one when it has the default's shape, else the default. A free
+ * action stays free: the admin page can't put a price on it.
+ */
+export const resolveToolCosts = (
+  overrides?: Partial<Record<string, unknown>> | null
+): ToolCreditCostMap =>
+  Object.fromEntries(
+    TOOL_CREDIT_COSTS.map((tool) => {
+      const saved = overrides?.[tool.id];
+      return [tool.id, fitsShape(saved, tool.costs) ? saved : tool.costs];
+    })
+  ) as ToolCreditCostMap;
+
+/** What a credit sells for, in pence or cents: in the biggest bundle and in the smallest. */
+export const creditUnitPrices = (
+  currency: Currency
+): { cheapestMinor: number; dearestMinor: number } => {
+  const perCredit = CREDIT_BUNDLES.map(
+    (bundle) => bundle.prices[currency].amountMinor / bundle.credits
+  );
+  return { cheapestMinor: Math.min(...perCredit), dearestMinor: Math.max(...perCredit) };
+};
 
 /**
  * What a tool costs (openspec spend-credits): its flat price, whatever the depth, or its price at
- * a depth, which a depth-priced tool must be given. The server never takes a price from a request.
+ * a depth, which a depth-priced tool must be given. `costs` is the current prices (the server's
+ * from `getToolCreditPrices`, the page's from `/api/account/credits`), the defaults without them.
+ * The server never takes a price from a request.
  */
-export const creditCostFor = (toolId: CreditToolId, depth?: AiDepth | null): number => {
-  const tool = TOOL_CREDIT_COSTS.find((entry) => entry.id === toolId);
-  if (!tool) {
+export const creditCostFor = (
+  toolId: CreditToolId,
+  depth?: AiDepth | null,
+  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
+): number => {
+  if (!TOOL_CREDIT_COSTS.some((entry) => entry.id === toolId)) {
     throw new Error('Unknown credit tool.');
   }
-  if (typeof tool.costs === 'number') {
-    return tool.costs;
+  const price = costs[toolId] ?? DEFAULT_TOOL_COSTS[toolId];
+  if (typeof price === 'number') {
+    return price;
   }
   if (!isAiDepth(depth)) {
     throw new Error('This tool is priced by depth.');
   }
-  return tool.costs[depth];
+  return price[depth];
 };
 
 /** A tool's price at a depth on the credits page: its flat price on every depth tab. */
-export const toolCostAtDepth = (tool: CreditTool, depth: AiDepth): number =>
-  typeof tool.costs === 'number' ? tool.costs : tool.costs[depth];
+export const toolCostAtDepth = (
+  tool: CreditTool,
+  depth: AiDepth,
+  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
+): number => {
+  const price = costs[tool.id] ?? tool.costs;
+  return typeof price === 'number' ? price : price[depth];
+};
 
 /**
  * What regenerating a paid report costs (5b decisions, for Phases 6–8): nothing at the depth
@@ -155,8 +270,13 @@ export const toolCostAtDepth = (tool: CreditTool, depth: AiDepth): number =>
 export const regenerationCostFor = (
   toolId: CreditToolId,
   paidDepth: AiDepth,
-  requestedDepth: AiDepth
-): number => Math.max(0, creditCostFor(toolId, requestedDepth) - creditCostFor(toolId, paidDepth));
+  requestedDepth: AiDepth,
+  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
+): number =>
+  Math.max(
+    0,
+    creditCostFor(toolId, requestedDepth, costs) - creditCostFor(toolId, paidDepth, costs)
+  );
 
 /** The kinds written today. Readers accept any other kind (a later referral) as it is. */
 export const KNOWN_CREDIT_KINDS = ['welcome', 'purchase', 'goodwill', 'refund', 'spend'] as const;
@@ -362,6 +482,48 @@ export const planCreditSpend = (
   return { balanceAfter: balance - cost, allocations, bundleUpdates };
 };
 
+/** What a spend drew from free credits and from bought ones, and what the bought ones earned. */
+export type CreditSpendIncome = {
+  creditsFromFree: number;
+  creditsBought: number;
+  /** Before tax, in pence and cents: each bought credit at its own bundle's price. */
+  incomeMinor: Record<Currency, number>;
+};
+
+/**
+ * A spend's income (openspec ai-usage-tracking, design §4), from its allocations and the ledger's
+ * purchase entries: a free credit (welcome, goodwill) earns nothing, a bought one its bundle's
+ * price before tax over the bundle's credits. A purchase it can't price counts as bought, earning 0.
+ */
+export const spendIncomeOf = (
+  allocations: readonly CreditSpendAllocation[],
+  entries: readonly CreditLedgerEntry[]
+): CreditSpendIncome => {
+  const income: CreditSpendIncome = {
+    creditsFromFree: 0,
+    creditsBought: 0,
+    incomeMinor: { GBP: 0, USD: 0 }
+  };
+  for (const allocation of allocations) {
+    if (allocation.kind === 'free') {
+      income.creditsFromFree += allocation.amount;
+      continue;
+    }
+    income.creditsBought += allocation.amount;
+    const purchase = entries.find((entry) => entry.id === allocation.sourceId);
+    const bundle = creditBundleById(purchase?.bundleId);
+    if (purchase?.currency && purchase.priceMinor !== null && bundle) {
+      income.incomeMinor[purchase.currency] +=
+        (purchase.priceMinor / bundle.credits) * allocation.amount;
+    }
+  }
+  income.incomeMinor = {
+    GBP: Math.round(income.incomeMinor.GBP * 100) / 100,
+    USD: Math.round(income.incomeMinor.USD * 100) / 100
+  };
+  return income;
+};
+
 const RETURN_PATH_MAX_LENGTH = 200;
 const RETURN_PATH_REFUSED = ['/account/login', '/account/signup', '/account/credits'];
 
@@ -489,6 +651,8 @@ export type ConsumerCreditsResponse = {
   checkoutFulfilled: { credits: number } | null;
   /** What new purchases are paid in: where the user lives (openspec us-credits). */
   currency: Currency;
+  /** Every tool's current price (openspec ai-usage-tracking), so the pages show what's charged. */
+  toolCosts: ToolCreditCostMap;
 };
 
 /** What a purchase or refund came to, tax included, in pence or cents. */
