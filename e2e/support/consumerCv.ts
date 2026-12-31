@@ -67,7 +67,7 @@ import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
 import { createReportsServer } from './reportsMock';
 import type { ReportMockOptions, ReportsState } from './reportsMock';
-import { blockAnalytics } from './analytics';
+import { blockAnalytics, declineAnalyticsFor } from './analytics';
 
 // Shared mocks for the CV e2e specs (cv-upload.spec.ts, saved-cvs.spec.ts): a signed-in consumer,
 // with Firebase Auth's REST endpoints, Firestore, Algolia and every /api/account/** call mocked,
@@ -2010,7 +2010,7 @@ export const mockAll = async (
  */
 export const signInTo = async (page: Page, path: string, origin = ''): Promise<void> => {
   const site = origin || test.info().project.use.baseURL || 'http://localhost:3000';
-  await page.context().addCookies([{ name: 'analytics_consent', value: 'denied', url: site }]);
+  await declineAnalyticsFor(page, [site]);
   await page.goto(`${origin}/account/login?redirect=${encodeURIComponent(path)}`);
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');

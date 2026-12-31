@@ -17,3 +17,13 @@ export const blockAnalytics = async (page: Page): Promise<Request[]> => {
   await page.route(ANALYTICS_HOSTS, (route) => route.abort());
   return reached;
 };
+
+// Visits the sites as a returning visitor who declined analytics, so the cookie banner never
+// mounts. It slides in 500 ms after a page mounts, so a check for Decline straight after `goto`
+// finds nothing, and the banner then takes a later click (CODE_STANDARDS.md §10). Call it before
+// the first `goto`; give every origin the test visits.
+export const declineAnalyticsFor = async (page: Page, origins: string[]): Promise<void> => {
+  await page
+    .context()
+    .addCookies(origins.map((url) => ({ name: 'analytics_consent', value: 'denied', url })));
+};

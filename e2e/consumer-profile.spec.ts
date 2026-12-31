@@ -5,7 +5,7 @@ import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
 import { ukPayReady } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
 import { navigateClientSide } from './support/navigate';
-import { blockAnalytics } from './support/analytics';
+import { blockAnalytics, declineAnalyticsFor } from './support/analytics';
 
 // Consumer profile (openspec consumer-profile, task 8.1): the "Now what?" call to action on UK
 // results, the header links, onboarding, settings and account deletion. Firebase Auth's REST
@@ -369,12 +369,9 @@ const mockAll = async (
   return mocks;
 };
 
-const declineCookies = async (page: Page): Promise<void> => {
-  const decline = page.getByRole('button', { name: 'Decline' });
-  if (await decline.isVisible().catch(() => false)) {
-    await decline.click();
-  }
-};
+// Analytics declined before the first page loads (never accepted: CODE_STANDARDS §10).
+const declineCookies = (page: Page): Promise<void> =>
+  declineAnalyticsFor(page, [test.info().project.use.baseURL || 'http://localhost:3000']);
 
 // results pages are reached client-side so the engine mock applies (the SSR call never reaches
 // page.route)
@@ -390,8 +387,8 @@ const openResults = async (page: Page, path: string): Promise<void> => {
 };
 
 const signIn = async (page: Page, path = '/account/login'): Promise<void> => {
-  await page.goto(path);
   await declineCookies(page);
+  await page.goto(path);
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -516,8 +513,8 @@ test('a US result shows neither "Now what?" nor the account links with US accoun
 
 test('the header offers Log in and Sign up, then My account and Sign out', async ({ page }) => {
   await mockAll(page, { existing: COMPLETE });
-  await page.goto('/');
   await declineCookies(page);
+  await page.goto('/');
   const links = page.getByTestId('consumer-header-links');
   await expect(links.getByTestId('header-log-in')).toHaveAttribute('href', '/account/login');
   await expect(links.getByTestId('header-sign-up')).toHaveAttribute('href', '/account/signup');
@@ -1066,8 +1063,8 @@ test.describe('the account pages at desktop and mobile widths', () => {
 
   test('the account tint stays on the account pages', async ({ page }) => {
     await mockAll(page);
-    await page.goto('/');
     await declineCookies(page);
+    await page.goto('/');
     await expect(page.getByTestId('account-page-shell')).toHaveCount(0);
     await page.goto('/account/login');
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
@@ -1114,8 +1111,8 @@ test.describe('the header at every width', () => {
     test(`${width}px shows the nav and the account links side by side`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await mockAll(page);
-      await page.goto('/');
       await declineCookies(page);
+      await page.goto('/');
       const nav = page.locator('header nav');
       const links = page.locator('header').getByTestId('consumer-header-links');
       await expect(links.getByTestId('header-sign-up')).toBeVisible();
@@ -1129,8 +1126,8 @@ test.describe('the header at every width', () => {
     test(`${width}px keeps every link in the menu button`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await mockAll(page);
-      await page.goto('/');
       await declineCookies(page);
+      await page.goto('/');
       await expect(page.locator('header').getByTestId('consumer-header-links')).toHaveCount(0);
       await page.getByTestId('menu-button').click();
       for (const name of ['Jobs', 'About', 'Log in', 'Sign up']) {
