@@ -25,7 +25,12 @@ import type {
   SavedCvRead
 } from '../../../shared/utils/cvUpload';
 import { CONSUMER_ACCOUNTS_COLLECTION } from '../consumer/account';
-import { balanceOf, creditSpendRefs, storedSpendIncome, writeCreditSpend } from '../consumer/credits';
+import {
+  balanceOf,
+  creditSpendRefs,
+  storedSpendIncome,
+  writeCreditSpend
+} from '../consumer/credits';
 import type { CreditSpendResult } from '../consumer/credits';
 import { claimOf, emailClaimRef } from '../consumer/emailClaim';
 import { useAdminFirestore } from '../firebase';
