@@ -82,6 +82,8 @@ export const fakeDb = (
   });
   const db = {
     collection: (name: string) => collectionRef(name),
+    getAll: async (...refs: { path: string }[]): Promise<object[]> =>
+      refs.map((ref) => snapshotOf(ref.path)),
     // a batch commits all its writes at once, with nothing read first
     batch: () => {
       const writes: Write[] = [];

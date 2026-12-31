@@ -203,6 +203,9 @@ describe('Firestore Security Rules', () => {
       'api_accounts',
       'api_usage_fallback',
       'api_billing_emails',
+      'ai_usage_records',
+      'ai_usage_summaries',
+      'consumer_tool_settings',
       'adzuna_categories',
       'adzuna_industry_trends',
       'adzuna_jobs_cache',
@@ -217,14 +220,34 @@ describe('Firestore Security Rules', () => {
       await assertFails(admin.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
     });
 
-    it.each(['esco_skills', 'uk_soc_skills', 'usa_soc_skills', 'uk_regulated_professions'])(
-      'denies signed-out reads and writes to %s',
-      async (collectionName) => {
-        const anon = testEnv.unauthenticatedContext();
-        await assertFails(anon.firestore().collection(collectionName).doc('1').get());
-        await assertFails(anon.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
+    it('denies everyone the saved credit prices and their history, admins included', async () => {
+      const anon = testEnv.unauthenticatedContext();
+      const alice = testEnv.authenticatedContext('alice');
+      const admin = testEnv.authenticatedContext('admin', { admin: true });
+      for (const context of [anon, alice, admin]) {
+        const prices = context
+          .firestore()
+          .collection('consumer_tool_settings')
+          .doc('credit_prices');
+        await assertFails(prices.get());
+        await assertFails(prices.set({ prices: {} }));
+        await assertFails(prices.collection('history').doc('h1').get());
+        await assertFails(prices.collection('history').doc('h1').set({ changes: [] }));
       }
-    );
+    });
+
+    it.each([
+      'esco_skills',
+      'uk_soc_skills',
+      'usa_soc_skills',
+      'uk_regulated_professions',
+      'ai_usage_records',
+      'ai_usage_summaries'
+    ])('denies signed-out reads and writes to %s', async (collectionName) => {
+      const anon = testEnv.unauthenticatedContext();
+      await assertFails(anon.firestore().collection(collectionName).doc('1').get());
+      await assertFails(anon.firestore().collection(collectionName).doc('1').set({ foo: 'bar' }));
+    });
 
     it('denies a developer their own API account, key and usage docs', async () => {
       await testEnv.withSecurityRulesDisabled(async (context) => {

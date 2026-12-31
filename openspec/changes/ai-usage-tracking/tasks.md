@@ -52,13 +52,13 @@
 
 ## 4. Admin API Endpoints, Security Rules & Rules Tests (`server/api/admin/ai-usage/`, `firestore.rules`, `tests/`)
 
-- [ ] 4.1 Create `server/api/admin/ai-usage/index.get.ts` (`await verifyAdmin(event)` first, `Cache-Control: no-store`):
+- [x] 4.1 Create `server/api/admin/ai-usage/index.get.ts` (`await verifyAdmin(event)` first, `Cache-Control: no-store`):
   - Reads `ai_usage_summaries` for `'total'` and current UTC month (never reads `ai_usage_records`), `getToolCreditPrices()`, recent `consumer_tool_settings/credit_prices/history` (`limit(50)`), and `getLatestExchangeRate()` (falling back to `usdPerGbp: null` if unavailable).
   - Builds rows dynamically from `TOOL_CREDIT_COSTS` (`AI_DEPTHS` for depth-priced tools, single row for flat/free tools) with sums, averages, median, p90, and `creditUnitPrices` from `CREDIT_BUNDLES`.
-- [ ] 4.2 Create `server/api/admin/ai-usage/prices.patch.ts` (`await verifyAdmin(event)` first, resolving admin email via `getAuth(useAdminApp()).getUser(uid)` with `null` fallback):
+- [x] 4.2 Create `server/api/admin/ai-usage/prices.patch.ts` (`await verifyAdmin(event)` first, resolving admin email via `getAuth(useAdminApp()).getUser(uid)` with `null` fallback):
   - Calls `updateToolCreditPrices(...)`, returning `400` on invalid values and opaque `503` on unexpected failures.
-- [ ] 4.3 Add unit tests in `server/api/admin/ai-usage/tests/ai-usage.spec.ts` (`>= 80%` per-file coverage) covering `verifyAdmin` gating, summary aggregation, ECB fallback, price update validation & history, and verify `server/api/admin/tests/handlers-verify-admin.spec.ts` passes.
-- [ ] 4.4 Update `firestore.rules` adding `allow read, write: if false;` for `ai_usage_records/{id}`, `ai_usage_summaries/{id}`, and `consumer_tool_settings/{id}` (with `{document=**}`), and add deny-all tests for signed-out, regular user, and admin contexts in `tests/firestore.spec.ts`.
+- [x] 4.3 Add unit tests in `server/api/admin/ai-usage/tests/ai-usage.spec.ts` (`>= 80%` per-file coverage) covering `verifyAdmin` gating, summary aggregation, ECB fallback, price update validation & history, and verify `server/api/admin/tests/handlers-verify-admin.spec.ts` passes.
+- [x] 4.4 Update `firestore.rules` adding `allow read, write: if false;` for `ai_usage_records/{id}`, `ai_usage_summaries/{id}`, and `consumer_tool_settings/{id}` (with `{document=**}`), and add deny-all tests for signed-out, regular user, and admin contexts in `tests/firestore.spec.ts`.
 
 ## 5. Client Price Display, Admin Page & Privacy Policy (`app/`, `i18n/`, `e2e/`)
 
