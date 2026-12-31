@@ -46,7 +46,7 @@
   - Update `updateConsumerKeptPaths` so `MAX_KEPT_PATHS = 5` counts only `!entry.dived` entries (`409` `'kept-paths-limit'` only on a 6th free-kept path, allowing free keeps alongside dived paths, and refusing free removal of `dived: true` entries).
   - Update `getConsumerPaths` to attach `dives` and `freeKeptCount` when unlocked, and expire any stale dive job if detected.
   - Update `getConsumerPathsReport` to attach `chosenPlan` (favourite version of chosen path's dive) and `keptPlans` (favourite version of other dived kept paths); keep `getPublicPathData` strictly free of any dive plan data.
-- [ ] 3.5 Create dive API handlers (new files justified by Nitro file-based routing, one route + method per file) + `server/api/account/tests/pathDive.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.5 Create dive API handlers (new files justified by Nitro file-based routing, one route + method per file) + `server/api/account/tests/pathDive.spec.ts` (`>= 80%` per-file coverage):
   - `server/api/account/paths/dive.post.ts` (`POST /api/account/paths/dive` — starts initial dive or free rewrite; runs via `waitUntil` if pre-flight Task 1 confirms it, otherwise documented fallback).
   - `server/api/account/paths/dive/status.get.ts` (`GET /api/account/paths/dive/status` — returns active job status + expires stale `'writing'` docs past `PATH_DIVE_TIMEOUT_MS`).
   - `server/api/account/paths/dive/dismiss.post.ts` (`POST /api/account/paths/dive/dismiss` — marks `dismissedAt` on ready/failed status doc).

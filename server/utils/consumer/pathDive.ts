@@ -279,7 +279,7 @@ export const startPathDive = async (
       transaction.set(ref, job);
     });
   }
-  return { job: toJobView(job), run: () => runPathDive(account, route, job, deps) };
+  return { job: toJobView(job), run: () => runPathDiveJob(account, route, job, deps) };
 };
 
 // --- running ----------------------------------------------------------------------------------
@@ -573,7 +573,7 @@ const commitPlan = async (
 };
 
 /** The dive's work, run after the start answered: never throws, failing the job instead. */
-export const runPathDive = async (
+export const runPathDiveJob = async (
   account: DiveAccount,
   route: PathDiveRoute,
   job: PathDiveJobDoc,
@@ -663,7 +663,7 @@ export const runPathDive = async (
 
 // --- reading a plan ---------------------------------------------------------------------------
 
-const isAnySoc = (value: unknown): value is string =>
+export const isAnySocCode = (value: unknown): value is string =>
   isValidSocCode(value, 'uk') || isValidSocCode(value, 'usa');
 
 const readDive = async (
@@ -671,7 +671,7 @@ const readDive = async (
   uid: string,
   diveId: unknown
 ): Promise<{ ref: DocumentReference; dive: StoredPathDiveDoc } | null> => {
-  const parsed = parsePathDiveId(diveId, isAnySoc);
+  const parsed = parsePathDiveId(diveId, isAnySocCode);
   if (!parsed) {
     return null;
   }

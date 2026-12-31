@@ -79,7 +79,7 @@ const {
   getPathDive,
   getPathDiveStatus,
   resolvePathDiveRoute,
-  runPathDive,
+  runPathDiveJob,
   setPathDiveFavourite,
   startPathDive
 } = await import('../pathDive');
@@ -296,7 +296,7 @@ afterEach(() => {
   delete process.env.E2E;
 });
 
-describe('startPathDive and runPathDive (openspec paths-dive)', () => {
+describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
   it('writes the plan, keeps the path outside the five, and charges the price only once it is ready', async () => {
     const client = clientAnswering(['2133', '1137']);
     const started = await startPathDive(ACCOUNT, CONSUMER, request(), { now: NOW, client });
@@ -481,7 +481,7 @@ describe('startPathDive and runPathDive (openspec paths-dive)', () => {
     const client = clientAnswering(['2133', '1137']);
     const started = await startPathDive(ACCOUNT, CONSUMER, request(), { now: NOW, client });
     const route = await resolvePathDiveRoute(ACCOUNT, request());
-    await runPathDive(
+    await runPathDiveJob(
       ACCOUNT,
       route,
       { ...(job() as never), lockedPrice: 2 },
