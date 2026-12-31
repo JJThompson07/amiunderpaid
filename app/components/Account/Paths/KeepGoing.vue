@@ -61,7 +61,9 @@
             cvMatchedSkillIds
           }"
           :keep-going="depth + 1 < KEEP_GOING_MAX_DEPTH"
-          :depth="depth + 1" />
+          :depth="depth + 1"
+          :dives="dives"
+          :dive-prefix="divePrefix" />
       </template>
     </div>
   </div>
@@ -70,6 +72,7 @@
 <script setup lang="ts">
 import { CornerDownRight as CornerDownRightIcon, Mountain as MountainIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import type { DivePrefix } from '~/helpers/pathsView';
 import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
 import { KEEP_GOING_MAX_DEPTH } from '~~/shared/utils/skills';
 import type { KeepGoingResponse } from '~~/shared/utils/skills';
@@ -79,7 +82,14 @@ const props = defineProps({
   currency: { type: String as PropType<'GBP' | 'USD'>, required: true },
   country: { type: String as PropType<ConsumerCountry>, required: true },
   cvMatchedSkillIds: { type: Array as PropType<string[] | null>, default: null },
-  depth: { type: Number, default: 0 }
+  depth: { type: Number, default: 0 },
+  /** Their plans by route, passed on so these paths offer theirs (openspec paths-dive). */
+  dives: {
+    type: Object as PropType<Record<string, { diveId: string }> | null>,
+    default: null
+  },
+  /** The route from their job to `from`, which these paths continue. */
+  divePrefix: { type: Object as PropType<DivePrefix | null>, default: null }
 });
 
 const { keepGoing, actionError } = useCareerPaths();

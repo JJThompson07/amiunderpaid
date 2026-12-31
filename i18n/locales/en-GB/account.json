@@ -2264,6 +2264,14 @@
         "failed-title": "[JOSH_WORDING: We couldn't write your plan]",
         "failed-message": "[JOSH_WORDING: Something went wrong on our side. You haven't been charged.]",
         "try-again": "[JOSH_WORDING: Try again]"
+      },
+      "button": "[JOSH_WORDING: How do I get here?]",
+      "cost": "{count} credit | {count} credits",
+      "writing": "[JOSH_WORDING: Writing your plan…]",
+      "busy": "[JOSH_WORDING: Another plan is being written]",
+      "notice": {
+        "writing": "[JOSH_WORDING: Writing your plan to {job}…]",
+        "ready": "[JOSH_WORDING: Your plan to get to {job} is ready.]"
       }
     }
   }

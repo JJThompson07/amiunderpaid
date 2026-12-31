@@ -6,7 +6,7 @@
        paths-unlock): an unlocked tree's rows come 20 at a time, each with "Choose this path", and a
        move into a job that needs a licence says which, and where that comes from. 6d-2b (openspec
        paths-gaps-and-report): unlocked, each step lists its skill gaps and each path can keep going
-       from its end job. -->
+       from its end job. 6d-3 (openspec paths-dive): and each path offers its plan. -->
   <div>
     <p
       v-if="showKey"
@@ -241,13 +241,21 @@
                   }}
                 </button>
               </div>
+              <!-- the whole route from their job, so a Keep going path's plan covers every move -->
+              <AccountPathsDiveButton
+                v-if="dives"
+                class="mt-4"
+                :route="diveRouteOf(divePrefix, path)"
+                :dives="dives" />
               <AccountPathsKeepGoing
                 v-if="keepGoing && isOpen(path, index) && keepGoingFrom(path)"
                 :from="keepGoingFrom(path)!"
                 :currency="currency"
                 :country="country"
                 :cv-matched-skill-ids="gaps?.cvMatchedSkillIds ?? null"
-                :depth="depth" />
+                :depth="depth"
+                :dives="dives"
+                :dive-prefix="diveRouteOf(divePrefix, path)" />
             </div>
           </div>
         </div>
@@ -275,6 +283,8 @@ import {
 import type { PropType } from 'vue';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import {
+  type DivePrefix,
+  diveRouteOf,
   formatGain,
   formatHardRequirementReason,
   formatPayChange,
@@ -331,7 +341,17 @@ const props = defineProps({
   /** How far down a Keep going chain this list is. */
   depth: { type: Number, default: 0 },
   /** The start box is where they are now: not on Keep going's end jobs or an older tree. */
-  youNow: { type: Boolean, default: true }
+  youNow: { type: Boolean, default: true },
+  /**
+   * Unlocked, on their current tree: their plans by route, and each path offers "How do I get
+   * here?" (openspec paths-dive). None shows no button.
+   */
+  dives: {
+    type: Object as PropType<Record<string, { diveId: string }> | null>,
+    default: null
+  },
+  /** On a Keep going list: the route from their job to where this list starts. */
+  divePrefix: { type: Object as PropType<DivePrefix | null>, default: null }
 });
 
 const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();
