@@ -840,6 +840,8 @@ const PLAN_TEXT = 9;
 const PLAN_LINE = PLAN_TEXT * 1.35;
 const PLAN_PAD = 10;
 const PLAN_INNER = CONTENT - 2 * PLAN_PAD;
+/** A move heading's further lines, at 11 pt. */
+const MOVE_LINE = 14;
 /** Between the action's pills, and between them and its summary. */
 const PILL_GAP = 6;
 /** A pill's width: its label in 7.5 pt bold, 6 pt either side. */
@@ -848,7 +850,7 @@ const pillWidth = (draw: Draw, label: string): number =>
 
 /** A plan item's lines, measured with the real font, so its height is known before it is drawn. */
 type PlanLines =
-  | { kind: 'move'; title: string; roughTime: string }
+  | { kind: 'move'; title: string[]; roughTime: string }
   | { kind: 'action'; summary: string[]; detail: string[]; meta: string; gaps: string[] }
   | { kind: 'watch-out'; title: string[]; detail: string[] };
 
@@ -856,7 +858,16 @@ type PlanLines =
 export const planLines = (draw: Draw, item: PdfPlanItem, continued: string): PlanLines => {
   if (item.kind === 'move') {
     const title = item.continued ? `${item.title} ${continued}` : item.title;
-    return { kind: 'move', title, roughTime: item.roughTime };
+    // a long job title wraps short of the rough time on the right of its first line
+    const timeWidth = draw.fonts.regular.widthOfTextAtSize(
+      toPdfWinAnsiText(item.roughTime, draw.fonts.regular),
+      9
+    );
+    return {
+      kind: 'move',
+      title: draw.wrap(title, 11, CONTENT - timeWidth - 12, true),
+      roughTime: item.roughTime
+    };
   }
   if (item.kind === 'watch-out') {
     return {
@@ -887,7 +898,7 @@ const PLAN_GAP = 8;
 
 const planLinesHeight = (lines: PlanLines): number => {
   if (lines.kind === 'move') {
-    return 30;
+    return 30 + Math.max(0, lines.title.length - 1) * MOVE_LINE;
   }
   if (lines.kind === 'watch-out') {
     return 2 * PLAN_PAD + (lines.title.length + lines.detail.length) * PLAN_LINE + 4;
@@ -916,14 +927,17 @@ const drawPill = (
 const drawPlanItem = (draw: Draw, item: PdfPlanItem, lines: PlanLines, top: number): void => {
   const height = planLinesHeight(lines);
   if (item.kind === 'move' && lines.kind === 'move') {
-    draw.text(lines.title, MARGIN, top + 6, { size: 11, bold: true, color: C.ink });
+    lines.title.forEach((line, index) => {
+      draw.text(line, MARGIN, top + 6 + index * MOVE_LINE, { size: 11, bold: true, color: C.ink });
+    });
     draw.text(lines.roughTime, MARGIN, top + 7, {
       size: 9,
       color: C.muted,
       align: 'right',
       width: CONTENT
     });
-    draw.box(MARGIN, top + 24, CONTENT, 0.75, { color: C.rule });
+    const extra = Math.max(0, lines.title.length - 1) * MOVE_LINE;
+    draw.box(MARGIN, top + 24 + extra, CONTENT, 0.75, { color: C.rule });
     return;
   }
   const left = MARGIN + PLAN_PAD;

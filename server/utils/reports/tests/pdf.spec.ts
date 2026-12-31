@@ -350,6 +350,24 @@ describe('the chosen path’s plan in the Define Your Path PDF (openspec paths-d
     expect(widthOf(first[0]!)).toBeLessThan(widthOf(plain[0]!));
   });
 
+  it('wraps a long move heading short of its rough time, and makes room for it', async () => {
+    const doc = await PDFDocument.create();
+    const draw = drawerFor(doc.addPage(), {
+      regular: await doc.embedFont(StandardFonts.Helvetica),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)
+    });
+    const move = {
+      kind: 'move' as const,
+      title: 'Move 12 of 15: Production managers and directors in manufacturing and engineering',
+      roughTime: 'About 2 to 3 years',
+      continued: true
+    };
+    const long = planLines(draw, move, '(continued)');
+    const short = planLines(draw, { ...move, title: 'Move 1 of 2: Analyst', continued: false }, '');
+    expect(long.kind === 'move' && long.title.length).toBeGreaterThan(1);
+    expect(short.kind === 'move' && short.title).toEqual(['Move 1 of 2: Analyst']);
+  });
+
   it('draws a US plan with en-US words', async () => {
     const bytes = await renderReportPdf(
       fixturePathDetail({
