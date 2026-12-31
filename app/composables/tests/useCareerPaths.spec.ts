@@ -191,12 +191,14 @@ describe('useCareerPaths', () => {
 
   it('marks a path dived when its plan is ready, on their current tree only (openspec paths-dive)', () => {
     const paths = useCareerPaths();
-    read.data.value = { ...UNLOCKED, keptPathKeys: ['A>B'], keptCount: 1 };
+    read.data.value = { ...UNLOCKED, keptPathKeys: ['A>B', 'E'], keptCount: 2 };
     paths.markDived('2134', ['A', 'B'], '2134__A_B', 'Job B');
     paths.markDived('2134', ['C'], '2134__C', 'Job C');
+    // a rewrite of a plan they have changes nothing
+    paths.markDived('2134', ['A', 'B'], '2134__A_B', 'Job B');
     expect(read.data.value).toMatchObject({
-      keptPathKeys: ['A>B', 'C'],
-      // the free count stays: a dived path is kept outside the five
+      keptPathKeys: ['A>B', 'E', 'C'],
+      // A>B was kept free and is kept by its plan now, outside the five; C was never in them
       keptCount: 1,
       dives: {
         'A>B': { diveId: '2134__A_B', endJobTitle: 'Job B' },

@@ -375,11 +375,14 @@ export const useCareerPaths = (): CareerPathsApi => {
         return;
       }
       const key = routeKey(socs);
+      // a path kept free is kept by its plan now, as the server moves it: a slot of the five frees
+      const freedSlot = data.keptPathKeys.includes(key) && !data.dives[key];
       read.set({
         ...data,
         keptPathKeys: data.keptPathKeys.includes(key)
           ? data.keptPathKeys
           : [...data.keptPathKeys, key],
+        keptCount: freedSlot ? Math.max(0, data.keptCount - 1) : data.keptCount,
         dives: { ...data.dives, [key]: { diveId, endJobTitle } }
       });
     },
