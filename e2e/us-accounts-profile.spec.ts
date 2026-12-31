@@ -11,7 +11,7 @@ import { computeMoneyAndPlace, computeUsMoneyAndPlace } from '../shared/utils/mo
 import { computeUsRegionsRanking } from '../shared/utils/regionsRanking';
 import { US_MONEY_FIGURES, US_STATE_FIGURES } from './support/consumerCv';
 import { switchUsAccountsOff } from './support/usAccounts';
-import { blockAnalytics } from './support/analytics';
+import { blockAnalytics, declineAnalyticsFor } from './support/analytics';
 
 // US accounts (openspec us-accounts-profile, task 8.2): a US-only account on amiunderpaid.com
 // (Jordan) and one that works in California but lives in the North West (Sam), from onboarding
@@ -459,13 +459,8 @@ const mockAll = async (
   return mocks;
 };
 
-/** Hydrated, with the cookie banner declined (never accepted: CODE_STANDARDS §10). */
-const declineCookies = async (page: Page): Promise<void> => {
-  const decline = page.getByRole('button', { name: 'Decline' });
-  if (await decline.isVisible().catch(() => false)) {
-    await decline.click();
-  }
-};
+/** Analytics declined on both sites before the first page loads (never accepted: CODE_STANDARDS §10). */
+const declineCookies = (page: Page): Promise<void> => declineAnalyticsFor(page, [UK, US]);
 
 const signUp = async (
   page: Page,
@@ -473,8 +468,8 @@ const signUp = async (
   name: string,
   residents = 'Paid features are only available to people who live in the UK or the US.'
 ): Promise<void> => {
-  await page.goto(`${origin}/account/signup`);
   await declineCookies(page);
+  await page.goto(`${origin}/account/signup`);
   // who the paid features are for (Josh, 26 Dec 2026)
   await expect(page.getByTestId('signup-residents-note')).toContainText(residents);
   await page.getByLabel('Display name').fill(name);
@@ -485,8 +480,8 @@ const signUp = async (
 };
 
 const signIn = async (page: Page, origin: string, path = '/account'): Promise<void> => {
-  await page.goto(`${origin}/account/login?redirect=${encodeURIComponent(path)}`);
   await declineCookies(page);
+  await page.goto(`${origin}/account/login?redirect=${encodeURIComponent(path)}`);
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();

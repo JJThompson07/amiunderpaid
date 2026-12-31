@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Request, Route } from '@playwright/test';
-import { blockAnalytics } from './support/analytics';
+import { blockAnalytics, declineAnalyticsFor } from './support/analytics';
 
 // Consumer accounts (openspec consumer-auth, task 9.1): sign-up, sign-in with a login made on
 // BenchmarkMyRole, the route guards, settings, and the /auth pages' continue links. Firebase Auth's
@@ -166,16 +166,13 @@ const mockAll = async (
 };
 
 // Declining still answers the banner, and keeps analytics consent off for the run
-const declineCookies = async (page: Page): Promise<void> => {
-  const decline = page.getByRole('button', { name: 'Decline' });
-  if (await decline.isVisible().catch(() => false)) {
-    await decline.click();
-  }
-};
+// Analytics declined before the first page loads (never accepted: CODE_STANDARDS §10).
+const declineCookies = (page: Page): Promise<void> =>
+  declineAnalyticsFor(page, [test.info().project.use.baseURL || 'http://localhost:3000']);
 
 const signIn = async (page: Page, path = '/account/login'): Promise<void> => {
-  await page.goto(path);
   await declineCookies(page);
+  await page.goto(path);
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -183,8 +180,8 @@ const signIn = async (page: Page, path = '/account/login'): Promise<void> => {
 
 test('a visitor signs up with a display name and lands on their account', async ({ page }) => {
   const mocks = await mockAll(page, { displayName: null });
-  await page.goto('/account/signup');
   await declineCookies(page);
+  await page.goto('/account/signup');
   await page.getByLabel('Display name').fill('  Alex  ');
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
@@ -234,9 +231,9 @@ test('an unverified login without a display name sees both prompts and no welcom
 
 test('a signed-out visit to settings goes to the login and comes back after', async ({ page }) => {
   await mockAll(page, { verified: true });
+  await declineCookies(page);
   await page.goto('/account/settings');
   await expect(page).toHaveURL(/\/account\/login\?redirect=(%2F|\/)account(%2F|\/)settings$/);
-  await declineCookies(page);
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
