@@ -331,13 +331,13 @@ describe('the chosen path’s plan in the Define Your Path PDF (openspec paths-d
       kind: 'action' as const,
       type: 'practise' as const,
       typeLabel: 'Practise',
-      start: null,
+      start: null as string | null,
       summary: 'ab '.repeat(80).trim(),
       detail: 'Detail.',
       meta: '4 to 8 weeks · Medium effort',
       gaps: null
     };
-    const summaryOf = (item: typeof action | (typeof action & { start: string })): string[] => {
+    const summaryOf = (item: typeof action): string[] => {
       const lines = planLines(draw, item, '');
       return lines.kind === 'action' ? lines.summary : [];
     };

@@ -806,7 +806,7 @@ describe('the dive job doc', () => {
     expect(job().dismissedAt).toBe('2026-12-31T12:00:00.000Z');
   });
 
-  it('leaves a dive started meanwhile, in another tab, undismissed', async () => {
+  it('leaves a dive started meanwhile, in another tab, still showing its toast', async () => {
     const started = await startPathDive(ACCOUNT, CONSUMER, request(), {
       now: NOW,
       client: asClient(clientAnswering(['2133', '1137']))
