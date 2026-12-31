@@ -316,6 +316,18 @@ describe('Firestore Security Rules', () => {
           .collection('path_unlocks')
           .doc('2134')
           .set({ socCode: '2134', kind: 'paid', treeSocs: ['2133'], chosenPath: null });
+        // the path dive's job, a dive and its version (openspec paths-dive)
+        const seeded = db.collection('consumer_accounts').doc('alice');
+        await seeded
+          .collection('path_dive_jobs')
+          .doc('current')
+          .set({ jobId: 'j1', status: 'ready', lockedPrice: 1 });
+        const dive = seeded.collection('path_unlocks').doc('2134').collection('dives').doc('d1');
+        await dive.set({ versionCount: 1, favouriteVersion: 1 });
+        await dive
+          .collection('versions')
+          .doc('1')
+          .set({ version: 1, plan: { moves: [] } });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -379,6 +391,22 @@ describe('Firestore Security Rules', () => {
         await assertFails(unlocks.doc('2134').update({ chosenPath: { steps: [] } }));
         await assertFails(unlocks.doc('2134').delete());
         await assertFails(unlocks.doc('1137').set({ socCode: '1137', kind: 'paid' }));
+        // path dives (openspec paths-dive): the job, the plans and their versions are server-only;
+        // a client can't start, finish, charge or rewrite one
+        const job = account.collection('path_dive_jobs').doc('current');
+        await assertFails(job.get());
+        await assertFails(job.set({ status: 'writing' }));
+        await assertFails(job.update({ status: 'ready' }));
+        await assertFails(job.delete());
+        await assertFails(account.collection('path_dive_jobs').get());
+        const dive = unlocks.doc('2134').collection('dives').doc('d1');
+        await assertFails(dive.get());
+        await assertFails(dive.set({ versionCount: 0 }));
+        await assertFails(dive.update({ favouriteVersion: 2 }));
+        await assertFails(dive.delete());
+        await assertFails(unlocks.doc('2134').collection('dives').get());
+        await assertFails(dive.collection('versions').doc('1').get());
+        await assertFails(dive.collection('versions').doc('2').set({ version: 2 }));
       }
     });
 

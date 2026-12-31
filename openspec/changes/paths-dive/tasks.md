@@ -56,7 +56,7 @@
 - [x] 3.6 Generalise `server/utils/reports/pdf.ts` (`drawPathReportPdf` + `REPORT_PDF_RENDERERS.define_your_path`) and `server/utils/reports/tests/{pdf,store}.spec.ts` (`>= 80%` per-file coverage):
   - Draw `chosenPlan` (total time + per-move actions and watch-outs) after the chosen path's skill gaps across overflowing A4 pages (`Page {page} of {total}`), **never** drawing `keptPlans`.
   - Add tests in `store.spec.ts` verifying `resolvePublicReport` for `define_your_path` returns zero plan actions/watch-outs even when `chosenPlan` exists.
-- [ ] 3.7 Update `tests/firestore.spec.ts` to assert `anon`, `alice`, `bob`, and `admin` are denied all reads/writes to `consumer_accounts/alice/path_dive_jobs/current` and `consumer_accounts/alice/path_unlocks/2134/dives/d1`.
+- [x] 3.7 Update `tests/firestore.spec.ts` to assert `anon`, `alice`, `bob`, and `admin` are denied all reads/writes to `consumer_accounts/alice/path_dive_jobs/current` and `consumer_accounts/alice/path_unlocks/2134/dives/d1`.
 - [ ] 3.8 **WAIT FOR JOSH'S APPROVAL BEFORE RUNNING:** With Josh's explicit go-ahead, run live test calls against Anthropic Opus 5.5 using `scripts/model-harness/` (or a one-off local check): a sample UK/US multi-move path for output quality and cost, **and** a longest-path dive (`15` moves) with the dive's real client settings. Record its output tokens and duration in `design.md` §2 and set `PATH_DIVE_STAGE_ETA_SECONDS` from the measured stage times. If it takes more than `200 s` or uses more than `75%` of `PATH_DIVE_MAX_TOKENS`, stop and bring it to Josh before shipping. Never run billed AI calls in automated tests.
 
 ## 4. Theme, Helpers, Composables, Toast & Pages (`app/`, `i18n/`)
