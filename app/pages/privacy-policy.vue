@@ -174,11 +174,16 @@
               '9',
               '10',
               '11',
-              '12'
+              '12',
+              '13'
             ]"
             :key="paragraph"
             :class="{ 'mt-2': index > 0 }"
-            :data-testid="paragraph === '11' ? 'privacy-consumers-11' : undefined">
+            :data-testid="
+              paragraph === '11' || paragraph === '13'
+                ? `privacy-consumers-${paragraph}`
+                : undefined
+            ">
             {{
               $t(
                 `privacy-policy.consumers.body.${paragraph === '11' && usAccountsOn ? '11-us' : paragraph}`

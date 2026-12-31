@@ -208,7 +208,8 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('saved-cv-row-meta').nth(1)).toContainText('AI read');
     expect(mocked.find(({ call }) => call === 'POST /api/account/cv/read')?.body).toEqual({
       cvId: 'cv-b',
-      depth: 'base'
+      depth: 'base',
+      expectedCost: 1
     });
     // the free read is used: another CV offers a paid read (spend-credits)
     await page.getByTestId('saved-cv-row').first().click();

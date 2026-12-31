@@ -23,7 +23,10 @@ vi.mock('vuefire', () => ({
 
 const fetchMock = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
-vi.stubGlobal('useI18n', () => ({ t: (key: string): string => `t:${key}` }));
+vi.stubGlobal('useI18n', () => ({
+  t: (key: string, params?: Record<string, unknown>): string =>
+    params && Object.keys(params).length ? `t:${key}:${JSON.stringify(params)}` : `t:${key}`
+}));
 // Nuxt's useState, shared by key like the real one, and a plain computed
 const states = new Map<string, { value: unknown }>();
 vi.stubGlobal('useState', (key: string, init: () => unknown) => {
@@ -44,7 +47,11 @@ const profile: { value: { defaultAiDepth: string | null } | null } = { value: nu
 vi.stubGlobal('useConsumerAccount', () => ({ profile }));
 const loadCredits = vi.fn();
 const setBalance = vi.fn();
-vi.stubGlobal('useConsumerCredits', () => ({ loadCredits, setBalance }));
+// the read's prices in force: 2 at Deeper, as the panel shows (openspec ai-usage-tracking)
+const costFor = vi.fn((_toolId: string, depth: string): number =>
+  depth === 'deeper' ? 2 : depth === 'deepest' ? 3 : 1
+);
+vi.stubGlobal('useConsumerCredits', () => ({ costFor, loadCredits, setBalance }));
 
 const { useCvUpload } = await import('../useCvUpload');
 
@@ -119,9 +126,10 @@ describe('readCv', () => {
   it('posts the saved CV’s id and the depth, and keeps the result on that CV', async () => {
     fetchMock.mockResolvedValueOnce(read);
     await expect(useCvUpload().readCv(request)).resolves.toBe(read);
+    // with the price the panel showed, so a higher one is refused before any charge
     expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/read', {
       method: 'POST',
-      body: request,
+      body: { ...request, expectedCost: 2 },
       headers: authed
     });
     expect(applyReadResult).toHaveBeenCalledWith(read);
@@ -136,7 +144,7 @@ describe('readCv', () => {
     expect(user.value!.getIdToken).toHaveBeenCalledWith(true);
     expect(fetchMock).toHaveBeenCalledWith('/api/account/cv/read', {
       method: 'POST',
-      body: request,
+      body: { ...request, expectedCost: 2 },
       headers: { Authorization: 'Bearer fresh-token' }
     });
   });
@@ -165,6 +173,16 @@ describe('readCv', () => {
     fetchMock.mockRejectedValueOnce({ data: { data: { reason: 'insufficient-credits' } } });
     await expect(useCvUpload().readCv(request)).rejects.toBeDefined();
     expect(loadCredits).toHaveBeenCalledWith(true);
+  });
+
+  it('reloads the prices when the price changed, and says the new one', async () => {
+    const changed = { data: { data: { reason: 'price-changed', cost: 4 } } };
+    fetchMock.mockRejectedValueOnce(changed);
+    await expect(useCvUpload().readCv(request)).rejects.toBe(changed);
+    expect(loadCredits).toHaveBeenCalledWith(true);
+    expect(useCvUpload().errorMessage(changed)).toBe(
+      't:account.cv.errors.price-changed:{"cost":4}'
+    );
   });
 
   it('makes the depth the default when ticked, and only then', async () => {

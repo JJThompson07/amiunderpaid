@@ -129,7 +129,13 @@ export type CvReadData = {
  * server reads the text and employer map it saved itself; the page never sends either.
  */
 /** `makeDefault`: the "Make this my default" checkbox, saved with the read when it works. */
-export type CvReadRequest = { cvId: string; depth: AiDepth; makeDefault?: boolean };
+export type CvReadRequest = {
+  cvId: string;
+  depth: AiDepth;
+  makeDefault?: boolean;
+  /** The price the page showed (openspec ai-usage-tracking): a higher one is a 409. */
+  expectedCost?: number;
+};
 
 /**
  * What `POST /api/account/cv/read` returns. The result is saved with the CV it read. A paid read

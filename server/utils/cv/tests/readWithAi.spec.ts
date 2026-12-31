@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APIConnectionError, APIConnectionTimeoutError, APIError } from '@anthropic-ai/sdk';
 import { CV_SCHEMA } from '../../../../shared/utils/cvRead';
 import type { CvReadData } from '../../../../shared/utils/cvRead';
+import { fakeDb } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
 
 const { constructed, mockCreate } = vi.hoisted(() => ({
   constructed: [] as unknown[],
@@ -19,6 +20,10 @@ vi.mock('@anthropic-ai/sdk', async (importOriginal) => {
   }
   return { ...actual, default: FakeAnthropic };
 });
+
+// every read records its usage (openspec ai-usage-tracking): into a fake, never Firestore
+const { usageStore } = vi.hoisted(() => ({ usageStore: { current: null as unknown } }));
+vi.mock('../../firebase', () => ({ useAdminFirestore: (): unknown => usageStore.current }));
 
 let apiKey: unknown = 'sk-ant-test-key';
 vi.stubGlobal('useRuntimeConfig', () => ({ anthropicApiKey: apiKey }));
@@ -85,7 +90,15 @@ const apiError = (status: number): APIError =>
 
 let logError: ReturnType<typeof vi.spyOn>;
 
+let usage: ReturnType<typeof fakeDb>;
+const usageRecords = (): Record<string, unknown>[] =>
+  [...usage.docs.entries()]
+    .filter(([path]) => path.startsWith('ai_usage_records/'))
+    .map(([, data]) => data);
+
 beforeEach(() => {
+  usage = fakeDb();
+  usageStore.current = usage.db;
   apiKey = 'sk-ant-test-key';
   constructed.length = 0;
   mockCreate.mockReset();
@@ -231,5 +244,77 @@ describe('readCvWithAi: failures', () => {
     expect(logged).not.toContain('[Candidate]');
     expect(logged).not.toContain('not json');
     expect(logged).toContain('AuthenticationError 401');
+  });
+});
+
+describe('readCvWithAi: the usage record', () => {
+  const billed = {
+    ...answer(JSON.stringify(CV)),
+    usage: { input_tokens: 1200, output_tokens: 800, cache_read_input_tokens: 2634 }
+  };
+
+  it('records a read that worked, with its tokens, cost and what commit charged', async () => {
+    mockCreate.mockResolvedValueOnce(billed);
+    const commit = vi.fn().mockResolvedValue({
+      creditsCharged: 3,
+      creditsFromFree: 0,
+      creditsBought: 3,
+      incomeMinor: { GBP: 30, USD: 0 }
+    });
+    const cv = await readCvWithAi(input, { country: 'usa', commit });
+    expect(commit).toHaveBeenCalledWith(cv);
+    expect(usageRecords()).toEqual([
+      expect.objectContaining({
+        toolId: 'cv_reread',
+        model: 'claude-fable-5-2',
+        depth: 'deepest',
+        inputTokens: 1200,
+        outputTokens: 800,
+        cacheReadTokens: 2634,
+        // (1200 * 8 + 800 * 40 + 2634 * 0.2) / 1M
+        costUsd: 0.0421268,
+        outcome: 'worked',
+        creditsCharged: 3,
+        incomeMinor: { GBP: 30, USD: 0 },
+        country: 'usa'
+      })
+    ]);
+  });
+
+  it('records a refused answer as failed with its tokens, charging nothing and never committing', async () => {
+    mockCreate.mockResolvedValueOnce({ ...billed, stop_reason: 'refusal' });
+    const commit = vi.fn();
+    await expect(readCvWithAi(input, { commit })).rejects.toMatchObject({
+      data: { reason: 'ai-output-invalid' }
+    });
+    expect(commit).not.toHaveBeenCalled();
+    expect(usageRecords()).toEqual([
+      expect.objectContaining({ outcome: 'failed', inputTokens: 1200, creditsCharged: 0 })
+    ]);
+  });
+
+  it('records a commit that fails as failed, keeping its error', async () => {
+    mockCreate.mockResolvedValueOnce(billed);
+    const refused = Object.assign(new Error('Not enough credits.'), { statusCode: 402 });
+    await expect(readCvWithAi(input, { commit: () => Promise.reject(refused) })).rejects.toBe(
+      refused
+    );
+    expect(usageRecords()).toEqual([
+      expect.objectContaining({ outcome: 'failed', costUsd: 0.0421268, creditsCharged: 0 })
+    ]);
+  });
+
+  it('records a timeout with an unknown cost', async () => {
+    mockCreate.mockRejectedValueOnce(new APIConnectionTimeoutError());
+    await expect(readCvWithAi(input)).rejects.toMatchObject({ data: { reason: 'ai-timeout' } });
+    expect(usageRecords()).toEqual([
+      expect.objectContaining({ outcome: 'timed_out', costUsd: null, country: 'uk' })
+    ]);
+  });
+
+  it('records nothing when the key is missing and nothing was called', async () => {
+    apiKey = '';
+    await expect(readCvWithAi(input)).rejects.toMatchObject({ statusCode: 500 });
+    expect(usageRecords()).toEqual([]);
   });
 });

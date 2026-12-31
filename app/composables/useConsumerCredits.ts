@@ -4,12 +4,16 @@
 // else's balance. Reactive user state comes from useCurrentUser() (CODE_STANDARDS §3).
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
+import { creditCostFor, DEFAULT_TOOL_COSTS } from '~~/shared/utils/credits';
 import type {
   ConsumerCreditsResponse,
   CreditBundleId,
   CreditGauge,
-  CreditHistoryEntry
+  CreditHistoryEntry,
+  CreditToolId,
+  ToolCreditCostMap
 } from '~~/shared/utils/credits';
+import type { AiDepth } from '~~/shared/utils/cvRead';
 import type { Currency } from '~~/shared/utils/exchangeRate';
 import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
@@ -32,6 +36,10 @@ export type ConsumerCreditsApi = {
   checkoutFulfilled: ComputedRef<{ credits: number } | null>;
   /** What new purchases are paid in, where the user lives (openspec us-credits); pounds until loaded. */
   currency: ComputedRef<Currency>;
+  /** Every tool's current price (openspec ai-usage-tracking); the defaults until loaded. */
+  toolCosts: ComputedRef<ToolCreditCostMap>;
+  /** A tool's current price, at a depth for a depth-priced tool. */
+  costFor: (toolId: CreditToolId, depth?: AiDepth | null) => number;
   loaded: ComputedRef<boolean>;
   loading: Ref<boolean>;
   /**
@@ -100,6 +108,9 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
   const entries = computed(() => data.value?.entries ?? []);
   const checkoutFulfilled = computed(() => data.value?.checkoutFulfilled ?? null);
   const currency = computed<Currency>(() => data.value?.currency ?? 'GBP');
+  const toolCosts = computed<ToolCreditCostMap>(() => data.value?.toolCosts ?? DEFAULT_TOOL_COSTS);
+  const costFor = (toolId: CreditToolId, depth?: AiDepth | null): number =>
+    creditCostFor(toolId, depth, toolCosts.value);
 
   const signedInUser = async (): Promise<NonNullable<typeof user.value>> => {
     await auth?.authStateReady();
@@ -190,6 +201,8 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
     entries,
     checkoutFulfilled,
     currency,
+    toolCosts,
+    costFor,
     loaded,
     loading,
     setBalance,

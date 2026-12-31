@@ -2,7 +2,8 @@
 // unlock, openspec paths-unlock): transactions read first and commit all or nothing, a create over
 // an existing doc or a change to anything the transaction read fails the commit, and a failed
 // commit retries the callback (as Firestore does on contention), so concurrent writes can be
-// tested for real. Collections answer `where(field, '==', value)` queries.
+// tested for real. Collections answer `where(field, '==', value)` queries, and `orderBy` with
+// `limit` (the AI usage admin page's price history).
 import type { Firestore } from 'firebase-admin/firestore';
 
 export type Data = Record<string, unknown>;
@@ -51,17 +52,51 @@ export const fakeDb = (
     },
     collection: (name: string) => collectionRef(`${path}/${name}`)
   });
-  const collectionRef = (path: string, filters: Filter[] = []): object => ({
+  type Order = { field: string; desc: boolean; limit?: number };
+  const ordered = (keys: string[], order?: Order): string[] => {
+    if (!order) {
+      return keys;
+    }
+    const value = (key: string): string => String(docs.get(key)?.[order.field] ?? '');
+    const sorted = [...keys].sort((a, b) =>
+      order.desc ? value(b).localeCompare(value(a)) : value(a).localeCompare(value(b))
+    );
+    return order.limit === undefined ? sorted : sorted.slice(0, order.limit);
+  };
+  const collectionRef = (path: string, filters: Filter[] = [], order?: Order): object => ({
     path,
     isCollection: true,
     filters,
     doc: (id?: string) => docRef(`${path}/${id ?? `auto${(state.auto += 1)}`}`),
     where: (field: string, _op: '==', value: unknown) =>
-      collectionRef(path, [...filters, [field, value]]),
-    get: async () => ({ docs: childrenOf(path, filters).map(snapshotOf) })
+      collectionRef(path, [...filters, [field, value]], order),
+    orderBy: (field: string, direction: 'asc' | 'desc' = 'asc') =>
+      collectionRef(path, filters, { field, desc: direction === 'desc' }),
+    limit: (count: number) =>
+      collectionRef(path, filters, {
+        field: order?.field ?? '',
+        desc: !!order?.desc,
+        limit: count
+      }),
+    get: async () => ({ docs: ordered(childrenOf(path, filters), order).map(snapshotOf) })
   });
   const db = {
     collection: (name: string) => collectionRef(name),
+    getAll: async (...refs: { path: string }[]): Promise<object[]> =>
+      refs.map((ref) => snapshotOf(ref.path)),
+    // a batch commits all its writes at once, with nothing read first
+    batch: () => {
+      const writes: Write[] = [];
+      return {
+        set: (ref: { path: string }, data: Data, options?: { merge?: boolean }): void => {
+          writes.push({ op: 'set', path: ref.path, data, merge: options?.merge });
+        },
+        commit: async (): Promise<void> => {
+          writes.forEach(apply);
+          state.commits += 1;
+        }
+      };
+    },
     runTransaction: async <T>(fn: (transaction: object) => Promise<T>): Promise<T> => {
       for (let attempt = 0; ; attempt += 1) {
         const writes: Write[] = [];

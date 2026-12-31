@@ -56,11 +56,13 @@ import {
   creditBundleById,
   creditCostFor,
   type CreditLedgerEntry,
+  DEFAULT_TOOL_COSTS,
   planCreditSpend,
   refundableUntilOf,
   safeConsumerReturnPath,
   sortLedgerEntries,
-  toCreditHistoryEntry
+  toCreditHistoryEntry,
+  type ToolCreditCostMap
 } from '../../shared/utils/credits';
 import type { AiDepth } from '../../shared/utils/cvRead';
 import { createScoreServer, unscored } from './cvScoreMock';
@@ -762,6 +764,11 @@ export type Mocked = Calls & {
   versions: MockVersion[];
   salary: SalaryState;
   credits: CreditLedgerEntry[];
+  /**
+   * Every tool's price in force (openspec ai-usage-tracking); change it mid-test to stand in for
+   * a new price starting at midnight while the page is open.
+   */
+  toolCosts: ToolCreditCostMap;
   /** Whether the email is verified; set it mid-test to verify, as the inbox link would. */
   verified: boolean;
   /**
@@ -792,6 +799,22 @@ export type Mocked = Calls & {
     reportUpdatedAt: string;
   };
 };
+
+/** As the server checks a charging request (openspec ai-usage-tracking, design §8). */
+const priceAboveShown = (cost: number, expectedCost: unknown): boolean =>
+  cost > 0 &&
+  !(typeof expectedCost === 'number' && Number.isFinite(expectedCost) && cost <= expectedCost);
+
+/** The server's 409 for a price above the one shown, with the new price for the message. */
+const priceChanged = (route: Route, cost: number): Promise<void> =>
+  route.fulfill({
+    status: 409,
+    json: {
+      statusCode: 409,
+      statusMessage: 'The price has changed.',
+      data: { reason: 'price-changed', cost }
+    }
+  });
 
 /** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
 export const ledgerEntry = (
@@ -857,6 +880,8 @@ type CreditMocks = {
   read?: (route: Route) => Promise<unknown>;
   /** The sales tax Stripe charges on a dollar checkout, in cents (openspec us-credits); none by default. */
   taxMinor?: number;
+  /** Prices saved on the admin page (openspec ai-usage-tracking); the defaults otherwise. */
+  toolCosts?: Partial<ToolCreditCostMap>;
 };
 type CvMocks = {
   upload?: (route: Route) => Promise<void>;
@@ -1129,6 +1154,7 @@ export const mockAll = async (
       salary: profile.salary === undefined ? PROFILE.salary : profile.salary
     } as SalaryState,
     credits: (credits.entries ?? (verified ? [WELCOME_ENTRY] : [])).map((entry) => ({ ...entry })),
+    toolCosts: { ...DEFAULT_TOOL_COSTS, ...credits.toolCosts } as ToolCreditCostMap,
     verified,
     account: {
       freeCvReadUsedAt: profile.freeCvReadUsedAt ?? null,
@@ -1209,7 +1235,8 @@ export const mockAll = async (
         toCreditHistoryEntry(entry, balance, Date.now())
       ),
       checkoutFulfilled: added ? { credits: added.amount } : null,
-      currency: purchaseCurrency()
+      currency: purchaseCurrency(),
+      toolCosts: calls.toolCosts
     };
   };
   // what new purchases are paid in (openspec us-credits): where the user lives, pounds while the
@@ -1430,17 +1457,22 @@ export const mockAll = async (
       if (read) {
         return read(route);
       }
-      const { cvId, depth, makeDefault } = body as {
+      const { cvId, depth, makeDefault, expectedCost } = body as {
         cvId: string;
         depth: AiDepth;
         makeDefault?: boolean;
+        expectedCost?: unknown;
       };
       const readAt = new Date().toISOString();
       const target = store.find((cv) => cv.id === cvId);
       // after the free read, priced and spent the way the server does (spend-credits)
       let paid: { creditsBalance: number } | null = null;
       if (calls.account.freeCvReadUsedAt) {
-        const cost = creditCostFor('cv_reread', depth);
+        const cost = creditCostFor('cv_reread', depth, calls.toolCosts);
+        // a price above the one the page showed is refused before anything is charged
+        if (priceAboveShown(cost, expectedCost)) {
+          return priceChanged(route, cost);
+        }
         const plan = planCreditSpend(creditsBalance(), calls.credits, cost);
         if (!plan) {
           return fail(route, 402, 'insufficient-credits');
@@ -1679,7 +1711,10 @@ export const mockAll = async (
           json: { ...pathsAnswer(), creditsBalance: creditsBalance(), alreadyUnlocked: true }
         });
       }
-      const cost = creditCostFor('define_your_path');
+      const cost = creditCostFor('define_your_path', null, calls.toolCosts);
+      if (priceAboveShown(cost, (body as { expectedCost?: unknown } | null)?.expectedCost)) {
+        return priceChanged(route, cost);
+      }
       const plan = planCreditSpend(creditsBalance(), calls.credits, cost);
       if (!plan) {
         return fail(route, 402, 'insufficient-credits');

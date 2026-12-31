@@ -4,6 +4,11 @@ import { APIConnectionTimeoutError, APIError } from '@anthropic-ai/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfirmedCvProfile } from '../../../../shared/utils/cvConfirm';
 import { CV_SCORING_READ_SCHEMA } from '../../../../shared/utils/cvScoreRead';
+import { fakeDb } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
+
+// every scoring read records its usage (openspec ai-usage-tracking): into a fake, never Firestore
+const { usageStore } = vi.hoisted(() => ({ usageStore: { current: null as unknown } }));
+vi.mock('../../firebase', () => ({ useAdminFirestore: (): unknown => usageStore.current }));
 
 const { constructed, mockCreate } = vi.hoisted(() => ({
   constructed: [] as unknown[],
@@ -120,8 +125,15 @@ const apiError = (status: number): APIError =>
   );
 
 let logError: ReturnType<typeof vi.spyOn>;
+let usage: ReturnType<typeof fakeDb>;
+const usageRecords = (): Record<string, unknown>[] =>
+  [...usage.docs.entries()]
+    .filter(([path]) => path.startsWith('ai_usage_records/'))
+    .map(([, data]) => data);
 
 beforeEach(() => {
+  usage = fakeDb();
+  usageStore.current = usage.db;
   apiKey = 'sk-ant-test-key';
   constructed.length = 0;
   mockCreate.mockReset();
@@ -317,5 +329,38 @@ describe('scoreReadWithAi', () => {
     expect(logged).not.toContain('Shift Manager');
     expect(logged).not.toContain('not json');
     expect(logged).toContain('AuthenticationError 401');
+  });
+});
+
+describe('scoreReadWithAi: the usage record', () => {
+  it('records a free scoring read at Base, with its tokens and cost', async () => {
+    mockCreate.mockResolvedValueOnce({
+      ...answer(JSON.stringify(READ)),
+      usage: { input_tokens: 3000, output_tokens: 1000, cache_read_input_tokens: 2000 }
+    });
+    await scoreReadWithAi(input, { country: 'usa' });
+    expect(usageRecords()).toEqual([
+      expect.objectContaining({
+        toolId: 'cv_score',
+        model: 'claude-sonnet-5-5',
+        depth: 'base',
+        // (3000 * 2 + 1000 * 10 + 2000 * 0.1) / 1M
+        costUsd: 0.0162,
+        outcome: 'worked',
+        creditsCharged: 0,
+        country: 'usa'
+      })
+    ]);
+  });
+
+  it('records a rejected answer as failed and a timeout as timed out', async () => {
+    mockCreate.mockResolvedValueOnce(answer('not json'));
+    await expect(scoreReadWithAi(input)).rejects.toMatchObject({ statusCode: 503 });
+    mockCreate.mockRejectedValueOnce(new APIConnectionTimeoutError());
+    await expect(scoreReadWithAi(input)).rejects.toMatchObject({ statusCode: 503 });
+    expect(usageRecords().map((record) => [record.outcome, record.country])).toEqual([
+      ['failed', 'uk'],
+      ['timed_out', 'uk']
+    ]);
   });
 });

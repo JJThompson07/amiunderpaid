@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { H3Event } from 'h3';
 import { APIError } from '@anthropic-ai/sdk';
 import type { CvReadData } from '../../../../../shared/utils/cvRead';
+import { creditCostFor } from '../../../../../shared/utils/credits';
 
 type FakeEvent = { body?: unknown };
 const asEvent = (e: FakeEvent): H3Event => e as unknown as H3Event;
@@ -65,6 +66,12 @@ vi.mock('../../../../utils/consumer/credits', () => ({
   getCurrentCreditsBalance,
   newCreditSpendId
 }));
+// the saved prices, as the admin page left them: the defaults unless a test changes them
+const getToolCreditCost = vi.fn();
+vi.mock('../../../../utils/consumer/creditPrices', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getToolCreditCost
+}));
 // no Redis: the lock uses this instance's memory
 vi.mock('../../../../utils/api/redis', () => ({ getRedis: (): null => null }));
 
@@ -87,9 +94,11 @@ const SAVED = {
   employerMap: { 'Employer 1': 'Thamesford Manufacturing Ltd' }
 };
 
+// the page sends the price it showed; 3 covers every default
 const body = (overrides: Record<string, unknown> = {}): FakeEvent => ({
-  body: { cvId: 'cv1', depth: 'base', ...overrides }
+  body: { cvId: 'cv1', depth: 'base', expectedCost: 3, ...overrides }
 });
+const INCOME = { creditsFromFree: 1, creditsBought: 1, incomeMinor: { GBP: 10, USD: 0 } };
 
 const CV: CvReadData = {
   summary: null,
@@ -139,7 +148,8 @@ beforeEach(() => {
   claimFreeCvReadAndSaveResult.mockResolvedValue(true);
   getCurrentCreditsBalance.mockResolvedValue(12);
   newCreditSpendId.mockReturnValue('spend_1');
-  spendCreditsAndSaveCvRead.mockResolvedValue(10);
+  spendCreditsAndSaveCvRead.mockResolvedValue({ balanceAfter: 10, income: INCOME });
+  getToolCreditCost.mockImplementation(async (toolId, depth) => creditCostFor(toolId, depth));
   mockCreate.mockResolvedValue(answer());
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -215,8 +225,9 @@ describe('POST /api/account/cv/read: the request', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('never charges the free read, at any depth', async () => {
-    await read(asEvent(body({ depth: 'deepest' })));
+  it('never charges the free read, at any depth, and needs no price from the page', async () => {
+    await read(asEvent(body({ depth: 'deepest', expectedCost: undefined })));
+    expect(getToolCreditCost).not.toHaveBeenCalled();
     expect(getCurrentCreditsBalance).not.toHaveBeenCalled();
     expect(spendCreditsAndSaveCvRead).not.toHaveBeenCalled();
     // checked with the email, so a free read used on a deleted account counts (openspec credits)
@@ -254,6 +265,40 @@ describe('POST /api/account/cv/read: paid reads (spend-credits)', () => {
   ])('prices %s at %i, whatever the page says', async (depth, cost) => {
     await read(asEvent(body({ depth, cost: 0, price: 0 })));
     expect(spendCreditsAndSaveCvRead.mock.calls[0]![3]).toMatchObject({ cost });
+  });
+
+  it('charges the saved price, worked out once before the AI is called', async () => {
+    getToolCreditCost.mockResolvedValueOnce(2).mockResolvedValue(9);
+    await read(asEvent(body({ depth: 'base' })));
+    expect(getToolCreditCost).toHaveBeenCalledOnce();
+    expect(getToolCreditCost).toHaveBeenCalledWith('cv_reread', 'base');
+    expect(getToolCreditCost.mock.invocationCallOrder[0]).toBeLessThan(
+      mockCreate.mock.invocationCallOrder[0]!
+    );
+    expect(spendCreditsAndSaveCvRead.mock.calls[0]![3]).toMatchObject({ cost: 2 });
+  });
+
+  it.each([
+    ['above the price the page showed', { expectedCost: 2 }],
+    ['with no price from the page', { expectedCost: undefined }],
+    ['with a price that is not a number', { expectedCost: '3' }]
+  ])('refuses a read priced %s with a 409, before the AI or any charge', async (_label, sent) => {
+    expect(await outcome(read(asEvent(body({ depth: 'deepest', ...sent }))))).toBe(
+      '409 price-changed'
+    );
+    // with the new price, for the message
+    await expect(read(asEvent(body({ depth: 'deepest', ...sent })))).rejects.toMatchObject({
+      data: { reason: 'price-changed', cost: 3 }
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(getCurrentCreditsBalance).not.toHaveBeenCalled();
+    expect(spendCreditsAndSaveCvRead).not.toHaveBeenCalled();
+  });
+
+  it('charges a lower price than the page showed at the lower price', async () => {
+    getToolCreditCost.mockResolvedValueOnce(1);
+    await read(asEvent(body({ depth: 'deeper', expectedCost: 2 })));
+    expect(spendCreditsAndSaveCvRead.mock.calls[0]![3]).toMatchObject({ cost: 1 });
   });
 
   it('refuses a read the balance cannot cover before calling the AI', async () => {

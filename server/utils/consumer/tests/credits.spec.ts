@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
-import { CREDIT_BUNDLES } from '../../../../shared/utils/credits';
+import { CREDIT_BUNDLES, DEFAULT_TOOL_COSTS } from '../../../../shared/utils/credits';
 import { fakeDb } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
 import type { Data, Docs } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
 
@@ -36,6 +36,8 @@ const {
   writeCreditSpend
 } = await import('../credits');
 const { hashConsumerEmail } = await import('../emailClaim');
+const { clearToolCreditPricesCache } = await import('../creditPrices');
+type CreditSpendResult = Awaited<ReturnType<typeof writeCreditSpend>>;
 
 const NOW = Date.UTC(2026, 11, 23, 10);
 const AT = new Date(NOW).toISOString();
@@ -93,6 +95,40 @@ describe('isStripeEventProcessed', () => {
     const fake = fakeDb(new Map([['consumer_stripe_events/evt_seen', { ignored: true }]]));
     await expect(isStripeEventProcessed('evt_seen', { db: fake.db })).resolves.toBe(true);
     await expect(isStripeEventProcessed('evt_new', { db: fake.db })).resolves.toBe(false);
+  });
+});
+
+describe('the prices on the credits page', () => {
+  it('sends the prices in force, with a saved price once it has started', async () => {
+    clearToolCreditPricesCache();
+    const fake = fakeDb(
+      new Map<string, Data>([
+        [ACCOUNT, { creditsBalance: 4, welcomeCreditsCheckedAt: 'x' }],
+        [
+          'consumer_tool_settings/credit_prices',
+          {
+            prices: {
+              define_your_path: { costs: 2 },
+              cv_reread: {
+                pending: {
+                  costs: { base: 2, deeper: 3, deepest: 4 },
+                  from: new Date(NOW + DAY).toISOString()
+                }
+              }
+            }
+          }
+        ]
+      ])
+    );
+    const view = await getConsumerCredits('u1', {
+      db: fake.db,
+      email: EMAIL,
+      emailVerified: true,
+      now: NOW
+    });
+    expect(view.toolCosts.define_your_path).toBe(2);
+    expect(view.toolCosts.cv_reread).toEqual({ base: 1, deeper: 2, deepest: 3 });
+    clearToolCreditPricesCache();
   });
 });
 
@@ -223,6 +259,8 @@ describe('welcome credits', () => {
     });
     expect(view.checkoutFulfilled).toEqual({ credits: 100 });
     expect(view.balance).toBe(110);
+    // never saved: every tool at its default price
+    expect(view.toolCosts).toEqual(DEFAULT_TOOL_COSTS);
     expect(view.gauge).toMatchObject({ balance: 110, full: 110, isLow: false });
   });
 
@@ -1019,7 +1057,7 @@ describe('writeCreditSpend', () => {
     fake: ReturnType<typeof fakeDb>,
     cost: number,
     spendId = 'spend_1'
-  ): Promise<number | null> =>
+  ): Promise<CreditSpendResult | null> =>
     fake.db.runTransaction(async (transaction) => {
       const refs = creditSpendRefs(fake.db, 'u1', spendId);
       const [account, ledger] = await Promise.all([
@@ -1039,7 +1077,10 @@ describe('writeCreditSpend', () => {
       [`${LEDGER}/goodwill_1`, { ...welcomeDoc(), kind: 'goodwill', amount: 5 }],
       [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()]
     ]);
-    await expect(run(fake, 2)).resolves.toBe(113);
+    await expect(run(fake, 2)).resolves.toEqual({
+      balanceAfter: 113,
+      income: { creditsFromFree: 2, creditsBought: 0, incomeMinor: { GBP: 0, USD: 0 } }
+    });
     expect(fake.docs.get(`${LEDGER}/spend_1`)).toEqual({
       kind: 'spend',
       amount: -2,
@@ -1078,7 +1119,11 @@ describe('writeCreditSpend', () => {
       [`${LEDGER}/purchase_cs_test_a`, purchaseDoc()],
       [`${LEDGER}/goodwill_1`, { ...welcomeDoc(), kind: 'goodwill', amount: 1 }]
     ]);
-    await expect(run(fake, 3)).resolves.toBe(98);
+    // one free credit, then two bought at 10p each (£10 for 100)
+    await expect(run(fake, 3)).resolves.toEqual({
+      balanceAfter: 98,
+      income: { creditsFromFree: 1, creditsBought: 2, incomeMinor: { GBP: 20, USD: 0 } }
+    });
     expect(fake.docs.get(`${LEDGER}/purchase_cs_test_a`)?.remainingCredits).toBe(98);
     await expect(
       refundConsumerPurchase('u1', 'purchase_cs_test_a', {
@@ -1106,7 +1151,7 @@ describe('writeCreditSpend', () => {
     // both read a balance of 3; the second's commit is refused because the first changed what it
     // read, and its retry sees 1 left, too little for 2
     const results = await Promise.all([run(fake, 2, 'spend_a'), run(fake, 2, 'spend_b')]);
-    expect(results.sort()).toEqual([1, null]);
+    expect(results.map((result) => result?.balanceAfter ?? null).sort()).toEqual([1, null]);
     expect(fake.docs.get(ACCOUNT)?.creditsBalance).toBe(1);
     expect([...fake.docs.keys()].filter((key) => key.includes('/spend_'))).toHaveLength(1);
   });

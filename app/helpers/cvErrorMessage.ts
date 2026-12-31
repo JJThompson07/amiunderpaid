@@ -26,6 +26,29 @@ export const cvErrorReason = (error: unknown): string | undefined => {
   return typeof reason === 'string' ? reason : undefined;
 };
 
+/**
+ * A read the server refused before calling the AI, rather than one that failed: the free read
+ * used meanwhile, too few credits, or a new price to show (openspec ai-usage-tracking). The panel
+ * offers no "Try again" for these.
+ */
+export const isReadRefusal = (reason: string | undefined): boolean =>
+  reason === 'free-read-already-used' ||
+  reason === 'insufficient-credits' ||
+  reason === 'price-changed';
+
+/** The figures a message needs, as the server sent them: a changed price's new `cost`. */
+export const cvErrorParams = (error: unknown): { cost?: number } => {
+  const value = error as { data?: { data?: { cost?: unknown } } } | null;
+  const cost = value?.data?.data?.cost;
+  return typeof cost === 'number' ? { cost } : {};
+};
+
+/**
+ * The plural count for an error's message: a changed price's new cost ("1 credit" or "3
+ * credits"), and 1 for every other message, which has one form.
+ */
+export const cvErrorCount = (error: unknown): number => cvErrorParams(error).cost ?? 1;
+
 /** The i18n key for any CV upload, confirm, save or read error. */
 export const cvErrorKey = (error: unknown): string => {
   const reason = cvErrorReason(error);

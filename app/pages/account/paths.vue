@@ -394,7 +394,6 @@ import {
   YOU_NOW_ID
 } from '~/helpers/pathsView';
 import { PATH_VIEW_MODES } from '~/composables/useCareerPaths';
-import { creditCostFor } from '~~/shared/utils/credits';
 import {
   chosenPathHiddenReasons,
   DEFAULT_PATH_FILTERS,
@@ -434,7 +433,7 @@ const {
   dismissPreviousChosenPath
 } = useCareerPaths();
 const { loadProfile, profile } = useConsumerAccount();
-const { balance, loadCredits } = useConsumerCredits();
+const { balance, costFor, loadCredits } = useConsumerCredits();
 const route = useRoute();
 const router = useRouter();
 const failed = ref(false);
@@ -461,7 +460,8 @@ onMounted(() => {
     loadProfile().catch(() => undefined);
   }
   // the balance beside the unlock; a failure leaves it unknown and the button waits
-  loadCredits().catch(() => undefined);
+  // forced, so the price shown is today's
+  loadCredits(true).catch(() => undefined);
   readTopUp();
 });
 
@@ -516,13 +516,14 @@ const intro = computed(() => {
 // ---- 6d-2a (openspec paths-unlock): the unlock, the filters and the whole tree
 const unlocking = ref(false);
 const unlockError = ref('');
-const UNLOCK_COST = creditCostFor('define_your_path');
+// the price in force (openspec ai-usage-tracking), sent with the unlock so a change is caught
+const unlockCost = computed(() => costFor('define_your_path'));
 const lockedProps = computed(() => ({
   moreRoutes: ready.value?.moreRoutes ?? 0,
   moreEndJobs: ready.value?.moreEndJobs ?? 0,
   totalRoutes: (ready.value?.moreRoutes ?? 0) + (ready.value?.paths.length ?? 0),
   currency: ready.value?.currency ?? 'GBP',
-  cost: UNLOCK_COST,
+  cost: unlockCost.value,
   balance: balance.value,
   emailVerified: user.value?.emailVerified === true,
   unlocking: unlocking.value,
@@ -533,7 +534,7 @@ const unlock = async (): Promise<void> => {
   unlocking.value = true;
   unlockError.value = '';
   try {
-    await unlockPaths();
+    await unlockPaths(unlockCost.value);
     toppedUp.value = null;
   } catch (error) {
     unlockError.value = actionError(error);

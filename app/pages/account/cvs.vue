@@ -177,7 +177,7 @@ import {
   Star as StarIcon,
   Upload as UploadIcon
 } from 'lucide-vue-next';
-import { cvErrorReason } from '~/helpers/cvErrorMessage';
+import { cvErrorReason, isReadRefusal } from '~/helpers/cvErrorMessage';
 import { formatShortDate } from '~/helpers/utility';
 import { isAiDepth } from '~~/shared/utils/cvRead';
 import type { AiDepth } from '~~/shared/utils/cvRead';
@@ -198,7 +198,12 @@ const { errorMessage: accountError, loadProfile, profile, user } = useConsumerAc
 const { cvs, deleteCv, errorMessage, inUseCv, isAtLimit, loadCvs, renameCv, setInUseCv } =
   useSavedCvs();
 const { readCv } = useCvUpload();
-const { balance: creditsBalance, loadCredits } = useConsumerCredits();
+const { balance: creditsBalance, loadCredits, toolCosts } = useConsumerCredits();
+// the read's prices in force (openspec ai-usage-tracking)
+const readCosts = computed(() => {
+  const costs = toolCosts.value.cv_reread;
+  return typeof costs === 'number' ? null : costs;
+});
 
 const loading = ref(true);
 const loadError = ref('');
@@ -313,9 +318,8 @@ const read = (cv: SavedCv, depth: AiDepth, makeDefault: boolean): Promise<void> 
     } catch (caught) {
       const reason = cvErrorReason(caught);
       // used in another tab meanwhile: the panel turns into a paid read rather than a retry
-      // a refusal isn't a failed read: drop an earlier one's "Try again"
-      readFailedId.value =
-        reason === 'free-read-already-used' || reason === 'insufficient-credits' ? null : cv.id;
+      // a refusal isn't a failed read (short, or a new price to show): drop an earlier "Try again"
+      readFailedId.value = isReadRefusal(reason) ? null : cv.id;
       if (reason === 'free-read-already-used') {
         usedHere.value = true;
       }
@@ -335,6 +339,7 @@ type DetailProps = {
   readFailed: boolean;
   displayName: string;
   creditsBalance: number | null;
+  costs: Record<AiDepth, number> | null;
   defaultDepth: AiDepth | null;
   initialDepth: AiDepth | null;
   toppedUp: number | null;
@@ -352,6 +357,7 @@ const detailProps = (cv: SavedCv): DetailProps => ({
   readFailed: readFailedId.value === cv.id,
   displayName: profile.value?.displayName ?? '',
   creditsBalance: creditsBalance.value,
+  costs: readCosts.value,
   defaultDepth: profile.value?.defaultAiDepth ?? null,
   initialDepth: returned.value?.cvId === cv.id ? returned.value.depth : null,
   toppedUp: returned.value?.cvId === cv.id ? returned.value.toppedUp : null
@@ -411,7 +417,8 @@ const takeReturn = (cvId: string | null): void => {
 
 onMounted(async () => {
   // paid reads are priced from the balance; the server checks it again anyway
-  loadCredits().catch(() => undefined);
+  // forced, so the prices shown are today's
+  loadCredits(true).catch(() => undefined);
   try {
     const [loaded] = await Promise.all([loadProfile(), loadCvs(true)]);
     if (loaded.displayName === null) {

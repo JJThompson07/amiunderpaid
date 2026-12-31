@@ -112,7 +112,7 @@ const props = defineProps({
   currency: { type: String as PropType<'GBP' | 'USD'>, default: 'GBP' },
   /** Under the web: no blurred rows, as the web's ghost boxes already show the shape. */
   compact: { type: Boolean, default: false },
-  /** What the unlock costs (`creditCostFor('define_your_path')`). */
+  /** What the unlock costs: its price in force, from the credits the page loaded. */
   cost: { type: Number, required: true },
   /** Their balance; null until loaded, or when it couldn't be: Unlock stays open and the server
    * still refuses a short balance. */

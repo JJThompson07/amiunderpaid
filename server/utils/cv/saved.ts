@@ -25,7 +25,13 @@ import type {
   SavedCvRead
 } from '../../../shared/utils/cvUpload';
 import { CONSUMER_ACCOUNTS_COLLECTION } from '../consumer/account';
-import { balanceOf, creditSpendRefs, writeCreditSpend } from '../consumer/credits';
+import {
+  balanceOf,
+  creditSpendRefs,
+  storedSpendIncome,
+  writeCreditSpend
+} from '../consumer/credits';
+import type { CreditSpendResult } from '../consumer/credits';
 import { claimOf, emailClaimRef } from '../consumer/emailClaim';
 import { useAdminFirestore } from '../firebase';
 import { cvError } from './errors';
@@ -378,7 +384,7 @@ export const claimFreeCvReadAndSaveResult = async (
  * being saved, or the reverse. The balance is checked again here: when it can no longer cover the
  * cost (a refund while the AI ran), nothing is saved or taken and it's a 402. `spendId` is made
  * once before the transaction, so a retried transaction finds its own spend and adds nothing.
- * Returns the balance after the spend.
+ * Returns the balance after the spend and what it drew from free and bought credits.
  */
 export const spendCreditsAndSaveCvRead = async (
   uid: string,
@@ -390,7 +396,7 @@ export const spendCreditsAndSaveCvRead = async (
     makeDefault = false,
     db = useAdminFirestore()
   }: Store & { cost: number; spendId: string; makeDefault?: boolean }
-): Promise<number> => {
+): Promise<CreditSpendResult> => {
   const refs = creditSpendRefs(db, uid, spendId);
   const cvRef = savedCvsRef(db, uid).doc(cvId);
   return db.runTransaction(async (transaction) => {
@@ -404,14 +410,17 @@ export const spendCreditsAndSaveCvRead = async (
       throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
     }
     if (spendSnapshot.exists) {
-      return balanceOf(account.data());
+      return {
+        balanceAfter: balanceOf(account.data()),
+        income: storedSpendIncome(spendSnapshot, ledger)
+      };
     }
     if (!cvSnapshot.exists) {
       throw cvError('cv-not-found');
     }
     const stored = toStored(cvSnapshot.data() as Partial<StoredSavedCv>);
     assertSavedCvFitsFirestoreLimit({ ...stored, read, updatedAt: read.readAt });
-    const balanceAfter = writeCreditSpend(
+    const spent = writeCreditSpend(
       transaction,
       refs,
       { account, ledger },
@@ -425,10 +434,10 @@ export const spendCreditsAndSaveCvRead = async (
       },
       makeDefault ? { defaultAiDepth: read.depth } : {}
     );
-    if (balanceAfter === null) {
+    if (spent === null) {
       throw cvError('insufficient-credits');
     }
     transaction.update(cvRef, { read, updatedAt: read.readAt });
-    return balanceAfter;
+    return spent;
   });
 };

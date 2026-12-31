@@ -168,6 +168,11 @@ const props = defineProps({
   toppedUp: {
     type: Number as PropType<number | null>,
     default: null
+  },
+  /** The read's current price at each depth (openspec ai-usage-tracking); the defaults if not given. */
+  costs: {
+    type: Object as PropType<Record<AiDepth, number> | null>,
+    default: null
   }
 });
 const emit = defineEmits<{ (e: 'read', depth: AiDepth, makeDefault: boolean): void }>();
@@ -189,7 +194,8 @@ watch(
   }
 );
 
-const costOf = (option: AiDepth): number => creditCostFor('cv_reread', option);
+const costOf = (option: AiDepth): number =>
+  props.costs?.[option] ?? creditCostFor('cv_reread', option);
 const cost = computed(() => (depth.value ? costOf(depth.value) : 0));
 const short = computed(
   () =>

@@ -78,7 +78,8 @@ test.describe('a paid CV read', () => {
     await expect(page.getByTestId('header-credits-balance')).toHaveText('38');
     expect(mocked.find(({ call }) => call === 'POST /api/account/cv/read')?.body).toEqual({
       cvId: 'cv-new',
-      depth: 'deeper'
+      depth: 'deeper',
+      expectedCost: 2
     });
 
     // History shows the spend, and the £5 bundle is still refundable: the 2 came from the welcome
@@ -100,6 +101,40 @@ test.describe('a paid CV read', () => {
     await detail.getByTestId('cv-read-submit').click();
     await expect(page.getByTestId('header-credits-balance')).toHaveText('9');
     await expect(page.getByTestId('saved-cv-meta')).toContainText('Base');
+  });
+
+  test('shows the prices saved on the admin page, and a change while the page is open takes nothing', async ({
+    page
+  }) => {
+    const mocked = await mockAll(page, {
+      cvs: CVS(),
+      profile: FREE_USED,
+      credits: {
+        entries: [WELCOME_ENTRY],
+        toolCosts: { cv_reread: { base: 1, deeper: 3, deepest: 4 } }
+      }
+    });
+    await signInTo(page, '/account/cvs?cv=cv-new');
+    const detail = viewer(page);
+    await expect(detail.getByTestId('cv-depth-cost-deeper')).toHaveText('3 credits');
+    await expect(detail.getByTestId('cv-depth-cost-deepest')).toHaveText('4 credits');
+
+    // a new price starts at midnight while the page is open
+    mocked.toolCosts = { ...mocked.toolCosts, cv_reread: { base: 1, deeper: 5, deepest: 6 } };
+    await detail.getByTestId('cv-depth-deeper').check();
+    await detail.getByTestId('cv-read-submit').click();
+    await expect(page.getByTestId('saved-cvs-error')).toContainText(
+      "The price has changed. It's now 5 credits."
+    );
+    // the panel shows the new prices, and nothing was taken
+    await expect(detail.getByTestId('cv-depth-cost-deeper')).toHaveText('5 credits');
+    await expect(detail.getByTestId('cv-read-submit')).toHaveText('Read with AI · 5 credits');
+    expect(mocked.credits.some(({ kind }) => kind === 'spend')).toBe(false);
+
+    // the next press pays the price it shows
+    await detail.getByTestId('cv-read-submit').click();
+    await expect(detail.getByTestId('cv-read-result')).toBeVisible();
+    await expect(page.getByTestId('header-credits-balance')).toHaveText('5');
   });
 
   test('a failed read takes nothing and offers Try again', async ({ page }) => {
@@ -203,7 +238,8 @@ test.describe('the default depth', () => {
     expect(mocked.find(({ call }) => call === 'POST /api/account/cv/read')?.body).toEqual({
       cvId: 'cv-new',
       depth: 'deeper',
-      makeDefault: true
+      makeDefault: true,
+      expectedCost: 2
     });
 
     await page.getByTestId('saved-cv-row').nth(1).click();

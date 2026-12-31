@@ -19,6 +19,7 @@ const MESSAGES: Record<CvErrorReason, [status: number, message: string]> = {
   'invalid-soc-code': [400, 'Choose a matched role.'],
   'no-extractable-text': [400, 'No text could be read from this file.'],
   'password-protected': [400, 'This file is password protected.'],
+  'price-changed': [409, 'The price has changed.'],
   'processing-timeout': [503, 'Could not process this file in time.'],
   'read-in-progress': [409, 'Your CV is already being read.'],
   'score-cap-reached': [429, "You have used this month's scored saves."],
@@ -32,11 +33,12 @@ const MESSAGES: Record<CvErrorReason, [status: number, message: string]> = {
 
 /**
  * The h3 error for a CV upload failure: an opaque message (CODE_STANDARDS §9.3) and the
- * machine-readable `reason` the page turns into a translated explanation.
+ * machine-readable `reason` the page turns into a translated explanation, with any figure that
+ * explanation needs (a changed price's new `cost`).
  */
-export const cvError = (reason: CvErrorReason): Error =>
+export const cvError = (reason: CvErrorReason, details: { cost?: number } = {}): Error =>
   createError({
     statusCode: MESSAGES[reason][0],
     statusMessage: MESSAGES[reason][1],
-    data: { reason }
+    data: { reason, ...details }
   });

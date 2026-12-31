@@ -149,6 +149,7 @@
         :busy="busy"
         :failed="readFailed"
         :credits-balance="creditsBalance"
+        :costs="costs"
         :default-depth="defaultDepth"
         :initial-depth="initialDepth"
         :return-to="`/account/cvs?cv=${cv.id}`"
@@ -220,6 +221,11 @@ const props = defineProps({
   },
   creditsBalance: {
     type: Number as PropType<number | null>,
+    default: null
+  },
+  /** The read's current price at each depth (openspec ai-usage-tracking); the defaults if not given. */
+  costs: {
+    type: Object as PropType<Record<AiDepth, number> | null>,
     default: null
   },
   defaultDepth: {
