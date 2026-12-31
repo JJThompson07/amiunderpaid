@@ -88,6 +88,6 @@
   - 2 free rewrites (`Write it again`), comparing versions, and marking a favourite; focus advances when job updates to the next step's job.
   - Dived path kept automatically outside the 5-path `Keep it` cap; plan shows in `/account/reports/path_{socCode}` (chosen plan + kept plans) and PDF preview/download (chosen plan only).
   - Signed-out `/r/[id]` and share image contain zero plan content.
-- [ ] 5.2 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
-- [ ] 5.3 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
-- [ ] 5.4 Archive `paths-dive` (`pnpm dlx @fission-ai/openspec archive paths-dive --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, and open the PR.
+- [x] 5.2 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
+- [x] 5.3 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 5.4 Archive `paths-dive` (`pnpm dlx @fission-ai/openspec archive paths-dive --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, and open the PR.
