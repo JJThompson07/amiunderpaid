@@ -130,6 +130,11 @@ describe('Toast/PathDive (openspec paths-dive)', () => {
     expect(wrapper.find('[data-testid="path-dive-time-left"]').text()).toBe(
       'account.paths.dive.toast.seconds-left:{"count":30}'
     );
+    secondsLeft.value = 57;
+    await nextTick();
+    expect(wrapper.find('[data-testid="path-dive-time-left"]').text()).toBe(
+      'account.paths.dive.toast.minutes-left:{"count":1}'
+    );
     secondsLeft.value = 5;
     await nextTick();
     expect(wrapper.find('[data-testid="path-dive-time-left"]').text()).toBe(

@@ -181,7 +181,8 @@ const timeLeft = computed(() => {
   if (seconds === null || seconds <= 10) {
     return t('account.paths.dive.toast.almost-done');
   }
-  if (seconds < 60) {
+  // 55 and up rounds to a minute, so it says one
+  if (seconds < 55) {
     // to the nearest 10, so it doesn't tick every poll
     const rounded = Math.round(seconds / 10) * 10;
     return t('account.paths.dive.toast.seconds-left', { count: rounded }, rounded);
