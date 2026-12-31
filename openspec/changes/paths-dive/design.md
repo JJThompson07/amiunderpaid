@@ -300,3 +300,15 @@ Add full `50–950` `violet` and `plum` scales inside `@theme` (alongside `posit
 - `PathReport.vue`: renders `chosenPlan` inline below the chosen path's skill gaps (and a `"See full plan & rewrites"` link to `/account/paths/plan/${diveId}`), and renders an expandable/readable plan summary + link on other dived kept paths (without a free `"Remove"` button on paid dived paths).
 - `pathReportPdfLayout` & `drawPathReportPdf`: renders `detail.chosenPlan` (its favourite version: per-move actions and watch-outs, plus total time) **after** the chosen path's skill gaps on the PDF, overflowing across pages cleanly (`Page {page} of {total}` computed from final page count), and **never** renders `detail.keptPlans` in the PDF. `PdfModal.vue` / `PathPdfPages.vue` renders tabs for all pages (`layout.pages.length`) so preview and downloaded PDF always match.
 - `toPublicPathView`, `buildPathShareImageModel`, `ShareModal.vue`, and `app/pages/r/[id].vue` never read or output `chosenPlan`, `keptPlans`, actions, or watch-outs.
+
+## 5. Implementation Notes (31 Dec 2026)
+
+Where the build differs from, or settles, what the sections above say:
+
+- **Dive id:** readable, `pathDiveId(socCode, socs)` = `<socCode>__<soc>_<soc>…`, so it reads back without a lookup (`parsePathDiveId`) and two routes never share one.
+- **`keptCount`:** keeps its name and now counts only paths kept for free (the ones `MAX_KEPT_PATHS` caps); there is no separate `freeKeptCount`. `keptPathKeys` still lists every kept path, dived ones included, and `dives` maps each dived route to its plan.
+- **Module split:** what `paths.ts` and `pathDive.ts` both need (collection names, doc types, refs, `expireStaleDiveJob`, `readFavouritePlan`) lives in `server/utils/consumer/pathDiveStore.ts`, so neither imports the other.
+- **Job runner name:** `runPathDiveJob` (started by `startPathDive`, run with `waitUntil` by `dive.post.ts`).
+- **Plan page versions:** "comparing versions" is a version switcher (each version's plan in the same layout, the favourite starred), not a side-by-side view. A rewrite, once written, is shown selected; the favourite changes only on "Make this your favourite".
+- **Report:** the chosen path's plan and each dived kept path's plan show as a summary (each move's rough time and action lines) linked to the plan page; a dived path has no Remove. The PDF draws only the chosen path's plan.
+- **e2e:** the dive server mock is its own file, `e2e/support/pathDiveMock.ts`, wired into `mockAll` beside the reports mock.
