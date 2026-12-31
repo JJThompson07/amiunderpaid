@@ -50,6 +50,13 @@ export const fakeDb = (
       afterGet(path);
       return snapshot;
     },
+    // a plain update, outside a transaction: fails on a missing doc, as Firestore's does
+    update: async (data: Data): Promise<void> => {
+      if (!docs.has(path)) {
+        throw new Error('no document to update');
+      }
+      apply({ op: 'update', path, data });
+    },
     collection: (name: string) => collectionRef(`${path}/${name}`)
   });
   type Order = { field: string; desc: boolean; limit?: number };

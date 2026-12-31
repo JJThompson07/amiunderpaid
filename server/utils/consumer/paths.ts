@@ -31,7 +31,7 @@ import {
   socCountryOf
 } from '../../../shared/utils/consumerAccount';
 import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
-import type { PublicPathJob } from '../../../shared/utils/reports';
+import type { PublicPathJob, ReportPathPlan } from '../../../shared/utils/reports';
 import {
   careerPathView,
   isKeepGoingTopOfPath,
@@ -64,6 +64,7 @@ import {
 } from '../reports/pathsReport';
 import { getCountryEssentialSkills, getSocSkills } from '../skills';
 import { CONSUMER_ACCOUNTS_COLLECTION } from './account';
+import { expireStaleDiveJob, readFavouritePlan } from './pathDiveStore';
 import { balanceOf, creditSpendRefs, writeCreditSpend } from './credits';
 import { getToolCreditCost, isPriceAboveExpected } from './creditPrices';
 import { NO_CHARGE, recordActionUsage } from '../aiUsage';
@@ -72,7 +73,7 @@ import { resolveWorkComparisonSalary } from './pay';
 
 export const PATH_UNLOCKS_COLLECTION = PATH_UNLOCKS_SUBCOLLECTION;
 
-type PathsAccount = Pick<
+export type PathsAccount = Pick<
   ConsumerAccountProfile,
   | 'uid'
   | 'country'
@@ -117,12 +118,23 @@ export type StoredPathUnlockDoc = {
   reportDeletedAt?: string | null;
 };
 
-/** A kept path: the route as it was when kept, like a chosen one. */
-export type StoredKeptPath = Omit<StoredChosenPath, 'chosenAt'> & { keptAt: string };
+/**
+ * A kept path: the route as it was when kept, like a chosen one. A dived path (openspec
+ * paths-dive) is kept by its dive, outside `MAX_KEPT_PATHS`, and can't be removed with Remove; a
+ * dived Keep going route (`joinedRoutePath`) also keeps its segments and its hop jobs' hard
+ * requirements, which the tree doesn't know.
+ */
+export type StoredKeptPath = Omit<StoredChosenPath, 'chosenAt'> & {
+  keptAt: string;
+  dived?: boolean;
+  diveId?: string | null;
+  segmentLengths?: number[];
+  requirements?: Record<string, TreeRequirementReason[]>;
+};
 
 type Store = { db?: Firestore; now?: number };
 
-const unlocksOf = (db: Firestore, uid: string): CollectionReference =>
+export const unlocksOf = (db: Firestore, uid: string): CollectionReference =>
   db.collection(CONSUMER_ACCOUNTS_COLLECTION).doc(uid).collection(PATH_UNLOCKS_COLLECTION);
 
 const pathsError = (
@@ -133,6 +145,7 @@ const pathsError = (
     | 'email-verification-required'
     | 'paths-locked'
     | 'kept-paths-limit'
+    | 'cannot-remove-dived-path'
     | 'price-changed',
   details: { cost?: number } = {}
 ): Error => createError({ statusCode, statusMessage, data: { reason, ...details } });
@@ -156,7 +169,7 @@ type UnlockState = {
  * Whether a job group is unlocked: its own unlock doc, else a paid unlock whose tree holds it.
  * Reads only; a free unlock is written by a POST (the unlock, or the first chosen path).
  */
-const readUnlockState = async (
+export const readUnlockState = async (
   db: Firestore,
   uid: string,
   socCode: string,
@@ -182,7 +195,7 @@ const readUnlockState = async (
   return { ref, unlocked: from !== null, freeFromTree: from !== null, stored: null, from };
 };
 
-const freeUnlockDoc = (
+export const freeUnlockDoc = (
   account: PathsAccount,
   socCode: string,
   tree: StoredCareerPathTree,
@@ -223,7 +236,7 @@ const userPayOf = async (account: PathsAccount): Promise<number | null> => {
 };
 
 /** Essential skills of `socs`, from the country's cached summary parts. */
-const essentialSkillsFor = async (
+export const essentialSkillsFor = async (
   country: ConsumerCountry,
   socs: readonly string[]
 ): Promise<EssentialSkillsSlice> =>
@@ -233,7 +246,7 @@ const essentialSkillsFor = async (
  * The skills their latest scored CV showed (no AI read: the score already matched them), or null
  * with no score or no match, which shows the job-to-job gaps instead.
  */
-const cvMatchedSkillIdsOf = async (uid: string): Promise<string[] | null> => {
+export const cvMatchedSkillIdsOf = async (uid: string): Promise<string[] | null> => {
   const skills = await readLatestCvMatchedSkills(uid);
   const ids = [
     ...new Set(
@@ -245,6 +258,27 @@ const cvMatchedSkillIdsOf = async (uid: string): Promise<string[] | null> => {
 
 const keptKeysOf = (stored: StoredPathUnlockDoc | null | undefined): string[] =>
   (stored?.keptPaths ?? []).map((path) => routeKey(path.steps.map((step) => step.soc)));
+
+/** Paths kept free with Keep it: the ones `MAX_KEPT_PATHS` caps (a dived path doesn't count). */
+const freeKeptCountOf = (kept: readonly StoredKeptPath[]): number =>
+  kept.filter((path) => !path.dived).length;
+
+/** Each dived path's plan, by `routeKey` of its whole route (openspec paths-dive). */
+const divesOf = (
+  stored: StoredPathUnlockDoc | null | undefined
+): Record<string, { diveId: string; endJobTitle: string }> =>
+  Object.fromEntries(
+    (stored?.keptPaths ?? []).flatMap((path) =>
+      path.dived && path.diveId
+        ? [
+            [
+              routeKey(path.steps.map((step) => step.soc)),
+              { diveId: path.diveId, endJobTitle: path.steps.at(-1)?.title ?? '' }
+            ]
+          ]
+        : []
+    )
+  );
 
 const requirementsIn =
   (tree: StoredCareerPathTree | undefined) =>
@@ -304,7 +338,9 @@ export const getConsumerPaths = async (
   const tree = stored.tree;
   const [state, userPay] = await Promise.all([
     tree ? readUnlockState(db, account.uid, own.soc) : Promise.resolve(null),
-    userPayOf(account)
+    userPayOf(account),
+    // a dive stuck past its limit is failed here too, so the page never waits on it
+    expireStaleDiveJob(account.uid, { db })
   ]);
   const unlocked = tree && state?.unlocked ? tree : null;
   const chosen = unlocked ? (state?.stored?.chosenPath ?? null) : null;
@@ -353,7 +389,8 @@ export const getConsumerPaths = async (
     essentialSkills: essentialSkills!,
     cvMatchedSkillIds,
     keptPathKeys: keptKeysOf(state?.stored),
-    keptCount: state?.stored?.keptPaths?.length ?? 0
+    keptCount: freeKeptCountOf(state?.stored?.keptPaths ?? []),
+    dives: divesOf(state?.stored)
   };
 };
 
@@ -738,20 +775,25 @@ export const updateConsumerKeptPaths = async (
     if (kept) {
       const key = keyOf(kept);
       if (!current.some((path) => keyOf(path) === key)) {
-        if (current.length >= MAX_KEPT_PATHS) {
+        // a dived path is kept by its dive, outside the free five (openspec paths-dive)
+        if (freeKeptCountOf(current) >= MAX_KEPT_PATHS) {
           throw pathsError(409, 'You can keep up to 5 paths.', 'kept-paths-limit');
         }
         next = [...current, kept];
       }
     } else if ('remove' in input) {
       const key = routeKey(input.remove);
+      // a bought plan's path stays kept: Remove is for paths kept free
+      if (current.some((path) => keyOf(path) === key && path.dived)) {
+        throw pathsError(409, 'A path with a plan stays kept.', 'cannot-remove-dived-path');
+      }
       next = current.filter((path) => keyOf(path) !== key);
     }
     if (next !== current) {
       transaction.update(ref, { keptPaths: next });
       syncPathsReportInTx(transaction, report, { socCode, title: '', at, create: false });
     }
-    return { socCode, keptPathKeys: next.map(keyOf), keptCount: next.length };
+    return { socCode, keptPathKeys: next.map(keyOf), keptCount: freeKeptCountOf(next) };
   });
 };
 
@@ -772,6 +814,10 @@ export type PathsReportData = {
   topPaths: CareerPathView[];
   essentialSkills: EssentialSkillsSlice;
   cvMatchedSkillIds: string[] | null;
+  /** The chosen path's plan, its favourite version, when they dived it (openspec paths-dive). */
+  chosenPlan: ReportPathPlan | null;
+  /** The other dived kept paths' plans, by `routeKey`: page only, never the PDF. */
+  keptPlans: Record<string, ReportPathPlan>;
 };
 
 /**
@@ -847,8 +893,30 @@ export const getConsumerPathsReport = async (
       cvMatchedSkillIdsOf(account.uid),
       endNationalPayOf(own, chosen)
     ]);
-  const view = (path: Parameters<typeof careerPathView>[0]): CareerPathView =>
-    careerPathView(path, pays, userPay, requirementsIn(tree));
+  // a dived Keep going route carries its hop jobs' requirements, which the tree doesn't know
+  const view = (
+    path: Parameters<typeof careerPathView>[0] & Pick<StoredKeptPath, 'requirements'>
+  ): CareerPathView =>
+    careerPathView(
+      path,
+      pays,
+      userPay,
+      (soc) => path.requirements?.[soc] ?? requirementsIn(tree)(soc)
+    );
+  const chosenKey = chosen ? routeKey(chosen.steps.map((step) => step.soc)) : null;
+  const dived = kept.filter((path) => path.dived && path.diveId);
+  const plans = await Promise.all(
+    dived.map(async (path) => ({
+      key: routeKey(path.steps.map((step) => step.soc)),
+      plan: await readFavouritePlan(db, account.uid, socCode, path.diveId!)
+    }))
+  );
+  const chosenPlan = plans.find((entry) => entry.key === chosenKey)?.plan ?? null;
+  const keptPlans = Object.fromEntries(
+    plans.flatMap((entry) =>
+      entry.key !== chosenKey && entry.plan ? [[entry.key, entry.plan]] : []
+    )
+  );
   return {
     socCode,
     country,
@@ -863,7 +931,9 @@ export const getConsumerPathsReport = async (
     keptPaths: kept.map(view),
     topPaths: free.map(view),
     essentialSkills,
-    cvMatchedSkillIds
+    cvMatchedSkillIds,
+    chosenPlan,
+    keptPlans
   };
 };
 
