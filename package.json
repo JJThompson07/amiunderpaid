@@ -44,6 +44,7 @@
     "@anthropic-ai/sdk": "^1.22.0",
     "@nuxtjs/algolia": "^1.11.2",
     "@upstash/redis": "1.41.0",
+    "@vercel/functions": "^4.0.10",
     "@vue-flow/controls": "^1.1.3",
     "@vue-flow/core": "^1.48.2",
     "algoliasearch": "^4.27.0",

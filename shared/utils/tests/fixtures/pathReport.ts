@@ -1,7 +1,8 @@
 // A Define Your Path report detail for the layout, view and component tests
 // (openspec paths-gaps-and-report).
+import type { PathDivePlan } from '../../pathDive';
 import type { CareerPathView } from '../../skills';
-import type { DefineYourPathReportDetail } from '../../reports';
+import type { DefineYourPathReportDetail, ReportPathPlan } from '../../reports';
 
 export const fixturePath = (socs: string[], endPay: number | null = 52000): CareerPathView => ({
   steps: socs.map((soc, index) => ({
@@ -19,6 +20,40 @@ export const fixturePath = (socs: string[], endPay: number | null = 52000): Care
   weakestOverlap: 0.4,
   endPay,
   gainOverUserPct: endPay === null ? null : 0.27
+});
+
+/** A dive's plan for `socs`, with `actions` actions per move (openspec paths-dive). */
+export const fixturePlan = (
+  socs: string[],
+  actions = 3,
+  detail = 'Do this, then that.'
+): PathDivePlan => ({
+  totalTime: '2 to 4 years',
+  totalTimeNote: 'Times vary with your experience.',
+  moves: socs.map((soc) => ({
+    soc,
+    roughTime: '6 to 12 months',
+    actions: Array.from({ length: actions }, (_, index) => ({
+      type: index === 0 ? 'learn' : index === 1 ? 'practise' : 'get_seen',
+      summary: `Action ${index + 1} for ${soc}`,
+      detail,
+      time: '4 to 8 weeks',
+      effort: 'medium',
+      skillGapsClosed: index === 0 ? ['Design'] : []
+    })),
+    watchOuts: [{ title: `Watch ${soc}`, detail: 'A pay dip on the way.' }]
+  }))
+});
+
+export const fixtureReportPlan = (
+  socs: string[],
+  actions = 3,
+  detail?: string
+): ReportPathPlan => ({
+  diveId: `2134__${socs.join('_')}`,
+  favouriteVersion: 2,
+  versionCount: 3,
+  plan: fixturePlan(socs, actions, detail)
 });
 
 export const fixturePathDetail = (
@@ -69,5 +104,7 @@ export const fixturePathDetail = (
     }
   },
   cvMatchedSkillIds: null,
+  chosenPlan: null,
+  keptPlans: {},
   ...overrides
 });

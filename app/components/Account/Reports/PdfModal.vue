@@ -27,11 +27,11 @@
       <div class="flex flex-col items-center gap-6 mt-4 sm:flex-row sm:items-start">
         <div class="shrink-0">
           <div
-            class="flex gap-1 p-1 mb-2 text-xs font-bold rounded-lg bg-slate-100"
+            class="flex flex-wrap gap-1 p-1 mb-2 text-xs font-bold rounded-lg bg-slate-100"
             role="tablist"
             :aria-label="$t('account.reports.pdf.preview-label')">
             <button
-              v-for="tab in [1, 2]"
+              v-for="tab in pageTabs"
               :key="tab"
               type="button"
               role="tab"
@@ -351,6 +351,16 @@ const pathLayout = computed(() => {
         t
       )
     : null;
+});
+// a CV score has two pages; a path report has as many as its plan needs (openspec paths-dive)
+const pageTabs = computed(() =>
+  Array.from({ length: pathLayout.value?.pages.length ?? 2 }, (_, index) => index + 1)
+);
+// a new style can make the plan shorter: stay on a page that's there
+watch(pageTabs, (tabs) => {
+  if (page.value > tabs.length) {
+    page.value = tabs.length;
+  }
 });
 const brand = computed(() => cvLayout.value?.brand ?? pathLayout.value?.brand ?? '');
 const summary = computed(() => cvLayout.value?.pages[0]);

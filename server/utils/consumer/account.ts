@@ -93,6 +93,12 @@ export const CONSUMER_IP_LIMITS = {
   pathsChosen: 30,
   // keeping or removing a kept path (openspec paths-gaps-and-report): a free write, like the above
   pathsKept: 30,
+  // starting a path dive or a free rewrite (openspec paths-dive): an AI call, like a CV read
+  pathsDive: 10,
+  // the dive toast polls every 2.5 s while a plan is being written (about a minute or two)
+  pathsDiveStatus: 120,
+  // reading a plan, choosing its favourite version, or closing its toast
+  pathsDiveRead: 60,
   // the profile form's conversion preview (openspec us-accounts-profile)
   exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
@@ -132,7 +138,9 @@ export const CONSUMER_USER_LIMITS = {
   // each builds a PDF on the server (openspec report-framework)
   reportPdf: { limit: 30, windowSeconds: 15 * 60 },
   // each may spend a credit (openspec paths-unlock); a retry of a done unlock spends nothing
-  pathsUnlock: { limit: 10, windowSeconds: 15 * 60 }
+  pathsUnlock: { limit: 10, windowSeconds: 15 * 60 },
+  // each calls the AI (openspec paths-dive); one runs at a time, so these are failed or quick ones
+  pathsDive: { limit: 10, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */

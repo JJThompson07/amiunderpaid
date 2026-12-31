@@ -47,6 +47,9 @@ const props = defineProps({
   duration: { type: Number, default: 0 },
   bgClasses: { type: String, default: 'bg-white/90 border-slate-200' },
   zIndexClass: { type: String, default: 'z-[100]' },
+  // where it sits, in place of the bottom-right default (the path dive's, which is full width on
+  // a phone and lifts over the cookie banner)
+  positionClasses: { type: String, default: '' },
   fullWidth: { type: Boolean, default: false },
   direction: {
     type: String,
@@ -63,6 +66,10 @@ const emit = defineEmits<{
 const containerClasses = computed(() => {
   // We use pointer-events-none on the wrapper so users can click the page *behind* the toast
   const base = `fixed ${props.zIndexClass} pointer-events-none flex`;
+
+  if (props.positionClasses) {
+    return `${base} ${props.positionClasses}`;
+  }
 
   if (props.fullWidth) {
     // Banner style: Spans the bottom of the screen with some padding

@@ -89,6 +89,7 @@
     <template v-else-if="ready">
       <!-- unlocked (openspec paths-unlock): the saved path first, pinned whatever the filters say,
            then the filters (board 3) -->
+      <AccountPathsDiveNotice v-if="unlocked" />
       <AccountPathsChosenPathPanel
         v-if="savedChosen && !chooser.active"
         :saved="savedChosen"
@@ -105,6 +106,7 @@
         :previous="previousChosenPath"
         :kept-full="keptFull"
         :keeping="keeping"
+        :dives="unlocked?.dives ?? null"
         @change="chooseAnother"
         @clear="clearSaved"
         @turn-off="turnOffFilter"
@@ -308,7 +310,8 @@
             :country="ready.country"
             :show-key="false"
             :gaps="gapsContext"
-            :keep-going="Boolean(unlocked)" />
+            :keep-going="Boolean(unlocked)"
+            :dives="unlocked?.dives ?? null" />
         </section>
         <div
           v-else-if="!savedChosen && webPaths.length"
@@ -347,6 +350,7 @@
             :saving-key="savingKey"
             :gaps="gapsContext"
             :keep-going="Boolean(unlocked)"
+            :dives="unlocked?.dives ?? null"
             @more="listCount += PATH_LIST_PAGE_SIZE"
             @choose="
               (path) =>

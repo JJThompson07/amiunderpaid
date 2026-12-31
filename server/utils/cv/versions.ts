@@ -513,6 +513,17 @@ export const readLatestCvMatchedSkills = async (
 };
 
 /**
+ * The latest version's confirmed career profile, read only (no recount, no write, no AI), for the
+ * path dive's plan (openspec paths-dive). Null when no version can be read. The caller checks the
+ * account's `aiProfileConsentAt` before sending it to the AI.
+ */
+export const readLatestConfirmedProfile = async (
+  uid: string,
+  { db = useAdminFirestore() }: Store = {}
+): Promise<ConfirmedCvProfile | null> =>
+  latestOf(entriesOf((await versionsRef(db, uid).get()).docs))?.stored?.version.profile ?? null;
+
+/**
  * Transfer factor from each other SOC code to the current one. A role in the current line of work
  * is counted at 1 by the band itself and never looked up. A failed read counts at the lowest
  * factor and says so, so the save still goes through.

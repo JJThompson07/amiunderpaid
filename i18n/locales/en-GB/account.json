@@ -1657,12 +1657,13 @@
       "kept-empty": "[JOSH_WORDING: You haven't kept any paths. Keep up to 5 on Define Your Path to compare them here.]",
       "pdf": {
         "filename": "define-your-path-report",
-        "page-label": "[JOSH_WORDING: Define Your Path report · Page {page} of 2]",
+        "page-label": "[JOSH_WORDING: Define Your Path report · Page {page} of {total}]",
         "no-pay": "[JOSH_WORDING: No typical pay figure]",
         "change": "{sign}{pct}%",
         "requirement": "[JOSH_WORDING: Needs a licence or a required qualification]",
         "footer-summary": "[JOSH_WORDING: amiunderpaid.co.uk · Typical pay is the official figure for each job group]",
-        "footer-kept": "[JOSH_WORDING: amiunderpaid.co.uk · Skills to build are the ones each job usually lists]"
+        "footer-kept": "[JOSH_WORDING: amiunderpaid.co.uk · Skills to build are the ones each job usually lists]",
+        "footer-plan": "[JOSH_WORDING: amiunderpaid.co.uk · Times are rough and vary with your experience and the hours you have]"
       },
       "gaps": {
         "none-listed": "[JOSH_WORDING: No skills are listed for this job]",
@@ -1679,7 +1680,17 @@
       "kept-count": "{count} / {max}",
       "remove": "[JOSH_WORDING: Remove]",
       "removing": "[JOSH_WORDING: Removing…]",
-      "kept-is-chosen": "[JOSH_WORDING: The path you kept is also your chosen path, so it's shown with that.]"
+      "kept-is-chosen": "[JOSH_WORDING: The path you kept is also your chosen path, so it's shown with that.]",
+      "plan": {
+        "title": "[JOSH_WORDING: Your plan for this path]",
+        "total-time": "[JOSH_WORDING: Rough time for the whole path: {time}]",
+        "move": "[JOSH_WORDING: Move {n} of {total}: {job}]",
+        "rough-time": "[JOSH_WORDING: About {time}]",
+        "meta": "{time} · {effort}",
+        "closes": "[JOSH_WORDING: Builds: {gaps}]",
+        "continued": "[JOSH_WORDING: (continued)]",
+        "link": "[JOSH_WORDING: See the full plan, rewrites and versions]"
+      }
     }
   },
   "money": {
@@ -2135,7 +2146,11 @@
       "paths-locked": "[JOSH_WORDING: Unlock your paths to choose one.]",
       "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]",
       "kept-paths-limit": "[JOSH_WORDING: You've kept 5 paths already. Remove one in your report to keep another.]",
-      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credit.] | [JOSH_WORDING: The price has changed. It's now {cost} credits.]"
+      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credit.] | [JOSH_WORDING: The price has changed. It's now {cost} credits.]",
+      "cannot-remove-dived-path": "[JOSH_WORDING: A path with a plan stays kept, so it can't be removed.]",
+      "dive-in-progress": "[JOSH_WORDING: Another plan is being written. Try again when it's ready.]",
+      "dive-already-exists": "[JOSH_WORDING: You already have a plan for this path.]",
+      "no-regenerations-left": "[JOSH_WORDING: You've used both free rewrites of this plan.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",
@@ -2213,6 +2228,88 @@
       "dismiss": "[JOSH_WORDING: No thanks]",
       "full": "[JOSH_WORDING: You've kept {count} paths already. Remove one in your report to keep this one.]",
       "report-link": "[JOSH_WORDING: See your report]"
+    },
+    "dive": {
+      "start-here": "[JOSH_WORDING: Start here]",
+      "watch-out": "[JOSH_WORDING: Watch out]",
+      "type": {
+        "learn": "[JOSH_WORDING: Learn]",
+        "practise": "[JOSH_WORDING: Practise]",
+        "lead": "[JOSH_WORDING: Lead]",
+        "get_seen": "[JOSH_WORDING: Get seen]"
+      },
+      "effort": {
+        "low": "[JOSH_WORDING: Low effort]",
+        "medium": "[JOSH_WORDING: Medium effort]",
+        "high": "[JOSH_WORDING: High effort]"
+      },
+      "see-plan": "[JOSH_WORDING: See your plan]",
+      "toast": {
+        "writing-title": "[JOSH_WORDING: Writing your plan to {job}]",
+        "progress": "[JOSH_WORDING: How far your plan has got]",
+        "stage": {
+          "reading_cv": "[JOSH_WORDING: Reading your career profile…]",
+          "reading_jobs": "[JOSH_WORDING: Reading the jobs on your path…]",
+          "checking_skills": "[JOSH_WORDING: Looking at the skills each move needs…]",
+          "writing_actions": "[JOSH_WORDING: Writing your actions…]",
+          "checking_over": "[JOSH_WORDING: Checking it over…]"
+        },
+        "step": "[JOSH_WORDING: Step {n} of {total}]",
+        "seconds-left": "[JOSH_WORDING: About {count} seconds left]",
+        "minutes-left": "[JOSH_WORDING: About {count} minute left] | [JOSH_WORDING: About {count} minutes left]",
+        "almost-done": "[JOSH_WORDING: Almost done]",
+        "keep-using": "[JOSH_WORDING: Keep using the site. We'll tell you when it's ready.]",
+        "hide": "[JOSH_WORDING: Hide]",
+        "ready-title": "[JOSH_WORDING: Your plan is ready]",
+        "ready-message": "[JOSH_WORDING: Your plan to get to {job} is written.]",
+        "failed-title": "[JOSH_WORDING: We couldn't write your plan]",
+        "failed-message": "[JOSH_WORDING: Something went wrong on our side. You haven't been charged.]",
+        "try-again": "[JOSH_WORDING: Try again]"
+      },
+      "button": "[JOSH_WORDING: How do I get here?]",
+      "cost": "{count} credit | {count} credits",
+      "writing": "[JOSH_WORDING: Writing your plan…]",
+      "busy": "[JOSH_WORDING: Another plan is being written]",
+      "notice": {
+        "writing": "[JOSH_WORDING: Writing your plan to {job}…]",
+        "ready": "[JOSH_WORDING: Your plan to get to {job} is ready.]"
+      },
+      "plan": {
+        "meta-title": "[JOSH_WORDING: Your path plan]",
+        "back": "[JOSH_WORDING: Your paths]",
+        "retry": "[JOSH_WORDING: Try again]",
+        "kicker": "[JOSH_WORDING: How do I get here?]",
+        "title": "[JOSH_WORDING: Your plan to {job}]",
+        "route": "[JOSH_WORDING: Your route]",
+        "you-now": "[JOSH_WORDING: {job} (you now)]",
+        "total": "[JOSH_WORDING: About {time} in all]",
+        "next-step": "[JOSH_WORDING: Your next step]",
+        "about": "[JOSH_WORDING: about {time}]",
+        "reached": "[JOSH_WORDING: You've got there: {job}. Well done.]",
+        "actions": "[JOSH_WORDING: What to do for this move]",
+        "time": "[JOSH_WORDING: Time: {time}]",
+        "closes": "[JOSH_WORDING: Closes: {skill}]",
+        "watch-out": "[JOSH_WORDING: Watch out: {title}]",
+        "later": "[JOSH_WORDING: Then, later on]",
+        "your-moves": "[JOSH_WORDING: Your moves]",
+        "done": "[JOSH_WORDING: Done]",
+        "show-detail": "[JOSH_WORDING: Show the full detail for this move]",
+        "hide-detail": "[JOSH_WORDING: Hide the detail]",
+        "climb": {
+          "title": "[JOSH_WORDING: Ready to apply for a step?]",
+          "body": "[JOSH_WORDING: Climb the Ladder will check your CV against a job like {job} and get you ready for the interview.]",
+          "soon": "[JOSH_WORDING: Coming soon]"
+        },
+        "not-right": "[JOSH_WORDING: Not quite right?]",
+        "rewrite": "[JOSH_WORDING: Write it again · {count} free left]",
+        "versions": "[JOSH_WORDING: Versions]",
+        "version": "[JOSH_WORDING: Version {n}]",
+        "favourite": "[JOSH_WORDING: Favourite]",
+        "make-favourite": "[JOSH_WORDING: Make this your favourite]",
+        "is-favourite": "[JOSH_WORDING: This is your favourite: your report and its PDF show it.]",
+        "written-cv": "[JOSH_WORDING: Written by AI from your career profile and our job data. Times and effort are rough guides. Check course and qualification details with the provider.]",
+        "written-jobs": "[JOSH_WORDING: Written by AI from our job data. Times and effort are rough guides. Check course and qualification details with the provider.]"
+      }
     }
   }
 }

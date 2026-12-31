@@ -176,7 +176,8 @@ describe('useCareerPaths', () => {
     essentialSkills: { labels: {}, jobs: {} },
     cvMatchedSkillIds: null,
     keptPathKeys: [],
-    keptCount: 0
+    keptCount: 0,
+    dives: {}
   };
   const CHOSEN = {
     steps: [],
@@ -187,6 +188,49 @@ describe('useCareerPaths', () => {
   };
   const httpError = (statusCode: number, reason?: string): Error =>
     Object.assign(new Error('x'), { statusCode, data: { data: { reason } } });
+
+  it('marks a path dived when its plan is ready, on their current tree only (openspec paths-dive)', () => {
+    const paths = useCareerPaths();
+    read.data.value = { ...UNLOCKED, keptPathKeys: ['A>B', 'E'], keptCount: 2 };
+    paths.markDived('2134', ['A', 'B'], '2134__A_B', 'Job B');
+    paths.markDived('2134', ['C'], '2134__C', 'Job C');
+    // a rewrite of a plan they have changes nothing
+    paths.markDived('2134', ['A', 'B'], '2134__A_B', 'Job B');
+    expect(read.data.value).toMatchObject({
+      keptPathKeys: ['A>B', 'E', 'C'],
+      // A>B was kept free and is kept by its plan now, outside the five; C was never in them
+      keptCount: 1,
+      dives: {
+        'A>B': { diveId: '2134__A_B', endJobTitle: 'Job B' },
+        C: { diveId: '2134__C', endJobTitle: 'Job C' }
+      }
+    });
+    read.set.mockClear();
+    paths.markDived('2136', ['D'], '2136__D', 'Job D');
+    read.data.value = { ...READY_BASE, unlocked: false };
+    paths.markDived('2134', ['D'], '2134__D', 'Job D');
+    expect(read.set).not.toHaveBeenCalled();
+  });
+
+  it('drops Keep it for a replaced path that gets a plan, not for another', () => {
+    const paths = useCareerPaths();
+    read.data.value = { ...UNLOCKED };
+    states.get('consumer-career-paths-previous-chosen')!.value = {
+      ...CHOSEN,
+      steps: [{ soc: 'A' }]
+    };
+    paths.markDived('2134', ['B'], '2134__B', 'Job B');
+    expect(paths.previousChosenPath.value).not.toBeNull();
+    paths.markDived('2134', ['A'], '2134__A', 'Job A');
+    expect(paths.previousChosenPath.value).toBeNull();
+  });
+
+  it('words the dive’s refusals on the paths page', () => {
+    const paths = useCareerPaths();
+    expect(paths.actionError(httpError(409, 'cannot-remove-dived-path'))).toBe(
+      't:account.paths.errors.cannot-remove-dived-path'
+    );
+  });
 
   it('remembers the filters, reads them back once in the browser, and undoes the last change', () => {
     const paths = useCareerPaths();

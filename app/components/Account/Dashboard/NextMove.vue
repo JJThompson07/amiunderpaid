@@ -7,6 +7,8 @@
     <h2 class="mb-3 text-sm font-bold tracking-wider uppercase text-slate-500">
       {{ $t('account.consumer.home.next-move.title') }}
     </h2>
+    <!-- a plan being written, or ready after they left (openspec paths-dive) -->
+    <AccountPathsDiveNotice v-if="showPaths" class="mb-4" />
     <div
       class="grid gap-4"
       :class="showPaths ? 'min-[900px]:grid-cols-2 lg:grid-cols-4' : 'min-[900px]:grid-cols-3'">

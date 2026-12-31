@@ -1270,9 +1270,13 @@ describe('the free AI CV read', () => {
       pathsRead: 60,
       pathsUnlock: 10,
       pathsChosen: 30,
-      pathsKept: 30
+      pathsKept: 30,
+      pathsDive: 10,
+      pathsDiveStatus: 120,
+      pathsDiveRead: 60
     });
     expect(CONSUMER_USER_LIMITS.pathsUnlock).toEqual({ limit: 10, windowSeconds: 900 });
+    expect(CONSUMER_USER_LIMITS.pathsDive).toEqual({ limit: 10, windowSeconds: 900 });
     expect(CONSUMER_IP_LIMITS.cvRead).toBe(10);
     expect(CONSUMER_USER_LIMITS.cvRead).toEqual({ limit: 5, windowSeconds: 900 });
   });

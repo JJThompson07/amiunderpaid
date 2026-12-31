@@ -12,10 +12,13 @@ import {
   buildChosenPathView,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
+  canDiveRoute,
   canStopChosenPath,
   carryOverKey,
   changedFilter,
   chosenGraph,
+  diveButtonState,
+  diveRouteOf,
   filterLabel,
   formatGain,
   formatHardRequirementReason,
@@ -24,6 +27,7 @@ import {
   highlightedGraphForNode,
   isCloseMove,
   keepGoingFrom,
+  PATH_ACTION_STYLES,
   PATH_SHADES,
   pathKeyOf,
   pathReasonText,
@@ -508,5 +512,58 @@ describe('skill gaps and Keep going (openspec paths-gaps-and-report)', () => {
       })
     ).toEqual({ soc: '2136', title: 'Engineers' });
     expect(keepGoingFrom({ steps: [] })).toBeNull();
+  });
+});
+
+describe('the path dive (openspec paths-dive)', () => {
+  it('offers a plan only on a route that never comes back to a job on it', () => {
+    expect(canDiveRoute(['2133', '1137'], '2134')).toBe(true);
+    expect(canDiveRoute(['2133', '1137', '2133'], '2134')).toBe(false);
+    expect(canDiveRoute(['2133', '2134'], '2134')).toBe(false);
+    expect(canDiveRoute(['2133', '2134'], null)).toBe(true);
+  });
+
+  const path = (socs: string[]): Pick<CareerPathView, 'steps'> => ({
+    steps: socs.map((soc) => ({ soc }) as CareerPathStepView)
+  });
+
+  it('gives each action type its own tile, label, badge and icon', () => {
+    expect(Object.keys(PATH_ACTION_STYLES)).toEqual(['learn', 'practise', 'lead', 'get_seen']);
+    expect(PATH_ACTION_STYLES.learn).toMatchObject({
+      tile: 'bg-violet-600',
+      badge: 'bg-violet-50 text-violet-700'
+    });
+    expect(PATH_ACTION_STYLES.lead.tile).toBe('bg-plum-600');
+    expect(PATH_ACTION_STYLES.get_seen.badge).toBe('bg-slate-100 text-slate-700');
+    for (const style of Object.values(PATH_ACTION_STYLES)) {
+      expect(style.icon).toBeTruthy();
+    }
+  });
+
+  it('asks for a tree path alone, and a Keep going path joined to the moves before it', () => {
+    expect(diveRouteOf(null, path(['2133', '1137']))).toEqual({
+      socs: ['2133', '1137'],
+      segmentLengths: [2]
+    });
+    expect(diveRouteOf({ socs: ['2133', '1137'], segmentLengths: [2] }, path(['1150']))).toEqual({
+      socs: ['2133', '1137', '1150'],
+      segmentLengths: [2, 1]
+    });
+  });
+
+  it('shows the plan, the writing state, the one-at-a-time state or the offer', () => {
+    const dives = { '2133>1137': { diveId: '2134__2133_1137' } };
+    const writing = { socs: ['2133', '1137'], status: 'writing' as const };
+    expect(diveButtonState(['2133', '1137'], dives, null)).toEqual({
+      kind: 'ready',
+      diveId: '2134__2133_1137'
+    });
+    // a rewrite running on a path with a plan shows that it is writing
+    expect(diveButtonState(['2133', '1137'], dives, writing)).toEqual({ kind: 'writing' });
+    expect(diveButtonState(['2133'], dives, writing)).toEqual({ kind: 'busy' });
+    expect(diveButtonState(['2133'], dives, { ...writing, status: 'failed' })).toEqual({
+      kind: 'start'
+    });
+    expect(diveButtonState(['2133'], {}, null)).toEqual({ kind: 'start' });
   });
 });

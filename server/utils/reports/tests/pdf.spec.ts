@@ -1,11 +1,22 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureDetail, fixtureScore } from '../../../../shared/utils/tests/fixtures/cvScoreReport';
-import { renderReportPdf, REPORT_PDF_RENDERERS, toPdfWinAnsiText } from '../pdf';
+import {
+  drawerFor,
+  planLines,
+  renderReportPdf,
+  REPORT_PDF_RENDERERS,
+  toPdfWinAnsiText
+} from '../pdf';
 import type { ReportDetailResponse } from '../../../../shared/utils/reports';
 import type { CareerPathView } from '../../../../shared/utils/skills';
 import type { ReportPdfOptions } from '../../../../shared/utils/reportPdfLayout';
-import { fixturePath, fixturePathDetail } from '../../../../shared/utils/tests/fixtures/pathReport';
+import {
+  fixturePath,
+  fixturePathDetail,
+  fixtureReportPlan
+} from '../../../../shared/utils/tests/fixtures/pathReport';
+import { pathReportPdfLayout } from '../../../../shared/utils/reportPdfLayout';
 import { serverTranslate, serverTranslateFor } from '../translate';
 
 vi.stubGlobal(
@@ -250,6 +261,125 @@ describe('the Define Your Path PDF (openspec paths-gaps-and-report)', () => {
       serverTranslateFor('usa')
     );
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+  });
+});
+
+describe('the chosen path’s plan in the Define Your Path PDF (openspec paths-dive)', () => {
+  const SOCS = ['2133', '2136'];
+
+  it.each(['bold', 'light'] as const)(
+    'adds the plan’s pages after page 1 in the %s style',
+    async (style) => {
+      const detail = fixturePathDetail({ chosenPlan: fixtureReportPlan(SOCS) });
+      const bytes = await renderReportPdf(detail, { ...OPTIONS, style }, serverTranslate);
+      expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
+    }
+  );
+
+  it('never draws the other kept paths’ plans', async () => {
+    const plain = await renderReportPdf(
+      fixturePathDetail({ chosenPlan: fixtureReportPlan(SOCS) }),
+      OPTIONS,
+      serverTranslate
+    );
+    const withKept = await renderReportPdf(
+      fixturePathDetail({
+        chosenPlan: fixtureReportPlan(SOCS),
+        keptPlans: { '2135': fixtureReportPlan(['2135'], 5, 'A long detail. '.repeat(40)) }
+      }),
+      OPTIONS,
+      serverTranslate
+    );
+    expect((await PDFDocument.load(withKept)).getPageCount()).toBe(
+      (await PDFDocument.load(plain)).getPageCount()
+    );
+  });
+
+  it('runs the longest plan over as many pages as the layout planned', async () => {
+    const socs = Array.from({ length: 15 }, (_, index) => String(2100 + index));
+    const detail = fixturePathDetail({
+      chosenPath: fixturePath(socs),
+      chosenPlan: fixtureReportPlan(
+        socs,
+        5,
+        'Take a short course and practise it at work. '.repeat(6)
+      )
+    });
+    const layout = pathReportPdfLayout(detail, OPTIONS, serverTranslate);
+    const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
+    expect(layout.pages.length).toBeGreaterThan(8);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(layout.pages.length);
+  });
+
+  it('starts a further page, its move’s heading repeated, when wide text beats the estimate', async () => {
+    // Helvetica's W is about twice an average letter, so these lines wrap far sooner than planned
+    const wide = 'WWWWWW WWWWWWW WWWWW '.repeat(30);
+    const detail = fixturePathDetail({ chosenPlan: fixtureReportPlan(SOCS, 5, wide) });
+    const layout = pathReportPdfLayout(detail, OPTIONS, serverTranslate);
+    const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(layout.pages.length);
+  });
+
+  it('wraps an action’s summary short of its pills, both of them on the first action', async () => {
+    const doc = await PDFDocument.create();
+    const fonts = {
+      regular: await doc.embedFont(StandardFonts.Helvetica),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)
+    };
+    const draw = drawerFor(doc.addPage(), fonts);
+    const action = {
+      kind: 'action' as const,
+      type: 'practise' as const,
+      typeLabel: 'Practise',
+      start: null as string | null,
+      summary: 'ab '.repeat(80).trim(),
+      detail: 'Detail.',
+      meta: '4 to 8 weeks · Medium effort',
+      gaps: null
+    };
+    const summaryOf = (item: typeof action): string[] => {
+      const lines = planLines(draw, item, '');
+      return lines.kind === 'action' ? lines.summary : [];
+    };
+    const plain = summaryOf(action);
+    const first = summaryOf({ ...action, start: 'Start here' });
+    // Start here takes room from the summary's first line, so the same words need more lines
+    // or a shorter first one, never one running under the pills
+    const widthOf = (line: string): number =>
+      fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(line, fonts.bold), 9.5);
+    expect(widthOf(first[0]!)).toBeLessThan(widthOf(plain[0]!));
+  });
+
+  it('wraps a long move heading short of its rough time, and makes room for it', async () => {
+    const doc = await PDFDocument.create();
+    const draw = drawerFor(doc.addPage(), {
+      regular: await doc.embedFont(StandardFonts.Helvetica),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)
+    });
+    const move = {
+      kind: 'move' as const,
+      title: 'Move 12 of 15: Production managers and directors in manufacturing and engineering',
+      roughTime: 'About 2 to 3 years',
+      continued: true
+    };
+    const long = planLines(draw, move, '(continued)');
+    const short = planLines(draw, { ...move, title: 'Move 1 of 2: Analyst', continued: false }, '');
+    expect(long.kind === 'move' && long.title.length).toBeGreaterThan(1);
+    expect(short.kind === 'move' && short.title).toEqual(['Move 1 of 2: Analyst']);
+  });
+
+  it('draws a US plan with en-US words', async () => {
+    const bytes = await renderReportPdf(
+      fixturePathDetail({
+        country: 'usa',
+        currency: 'USD',
+        socCode: '15-1252',
+        chosenPlan: fixtureReportPlan(SOCS)
+      }),
+      { ...OPTIONS, formatPay: (amount) => `$${String(amount)}` },
+      serverTranslateFor('usa')
+    );
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
   });
 });
 

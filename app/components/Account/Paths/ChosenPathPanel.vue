@@ -173,7 +173,8 @@
         :currency="currency"
         :country="country"
         :show-key="false"
-        :gaps="saved ? gaps : null" />
+        :gaps="saved ? gaps : null"
+        :dives="saved ? dives : null" />
     </div>
   </section>
 </template>
@@ -228,7 +229,12 @@ const props = defineProps({
   previous: { type: Object as PropType<CareerPathView | null>, default: null },
   /** They've kept `MAX_KEPT_PATHS` already: "Keep it" says so instead. */
   keptFull: { type: Boolean, default: false },
-  keeping: { type: Boolean, default: false }
+  keeping: { type: Boolean, default: false },
+  /** The saved path's plan or its "How do I get here?" (openspec paths-dive). */
+  dives: {
+    type: Object as PropType<Record<string, { diveId: string }> | null>,
+    default: null
+  }
 });
 
 const previousRoute = computed(() =>

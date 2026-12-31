@@ -74,6 +74,8 @@ const creditsLoaded = { value: true };
 vi.stubGlobal('useConsumerCredits', () => ({ clearCredits, loadCredits, loaded: creditsLoaded }));
 const clearReports = vi.fn();
 vi.stubGlobal('useConsumerReports', () => ({ clearReports }));
+const clearPathDive = vi.fn();
+vi.stubGlobal('usePathDive', () => ({ clearPathDive }));
 
 const { useConsumerAccount } = await import('../useConsumerAccount');
 
@@ -162,6 +164,7 @@ describe('useConsumerAccount', () => {
     expect(clearSalaryHistory).toHaveBeenCalled();
     expect(clearCredits).toHaveBeenCalled();
     expect(clearReports).toHaveBeenCalled();
+    expect(clearPathDive).toHaveBeenCalled();
   });
 
   it('holds a pre-fill in shared state until cleared', () => {
@@ -282,6 +285,7 @@ describe('useConsumerAccount', () => {
       expect(clearSalaryHistory).toHaveBeenCalled();
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();
+      expect(clearPathDive).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {

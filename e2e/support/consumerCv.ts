@@ -65,8 +65,16 @@ import {
   type ToolCreditCostMap
 } from '../../shared/utils/credits';
 import type { AiDepth } from '../../shared/utils/cvRead';
+import type { PathDiveJobView } from '../../shared/utils/pathDive';
+import type { ReportPathPlan } from '../../shared/utils/reports';
 import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
+import {
+  createPathDiveServer,
+  divesByRoute,
+  type MockDive,
+  type PathDiveMockState
+} from './pathDiveMock';
 import { createReportsServer } from './reportsMock';
 import type { ReportMockOptions, ReportsState } from './reportsMock';
 import { blockAnalytics, declineAnalyticsFor } from './analytics';
@@ -519,12 +527,16 @@ export const pathsUnlocked = (
     freeFromTree = false,
     chosen = null,
     kept = [],
-    cvSkills = null
+    cvSkills = null,
+    dives = []
   }: {
     freeFromTree?: boolean;
     chosen?: string[] | null;
+    /** Paths kept free with Keep it. */
     kept?: string[][];
     cvSkills?: string[] | null;
+    /** Paths with a plan (openspec paths-dive): kept by it, outside the five. */
+    dives?: readonly MockDive[];
   } = {}
 ): CareerPathsResponse => {
   const ready = pathsReady(profile);
@@ -546,8 +558,11 @@ export const pathsUnlocked = (
     chosenPath: chosen ? treePathView(chosen, ready.userPay) : null,
     essentialSkills: PATHS_TREE_SKILLS,
     cvMatchedSkillIds: cvSkills,
-    keptPathKeys: kept.map(routeKey),
-    keptCount: kept.length
+    keptPathKeys: [
+      ...new Set([...kept.map(routeKey), ...dives.map((dive) => routeKey(dive.socs))])
+    ],
+    keptCount: kept.length,
+    dives: divesByRoute(dives)
   };
 };
 
@@ -798,6 +813,8 @@ export type Mocked = Calls & {
     reportDeleted: boolean;
     reportUpdatedAt: string;
   };
+  /** The path dive's server (openspec paths-dive): set `hold` or `outcome` mid-test. */
+  dive: PathDiveMockState;
 };
 
 /** As the server checks a charging request (openspec ai-usage-tracking, design §8). */
@@ -953,6 +970,16 @@ type CvMocks = {
     /** The unlocked tree is this job group's, not the account's now (an older tree). */
     treeSoc?: string;
     reportDeleted?: boolean;
+  };
+  /**
+   * "How do I get here?" (openspec paths-dive): plans they have, a job already running (from
+   * another tab), and how the next one ends (ready unless set).
+   */
+  pathsDive?: {
+    dives?: MockDive[];
+    job?: PathDiveJobView | null;
+    outcome?: 'ready' | 'failed';
+    hold?: boolean;
   };
   /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
   regionFigures?: RegionFigures[];
@@ -1138,6 +1165,7 @@ export const mockAll = async (
     otherRoles,
     paths,
     pathsState = {},
+    pathsDive = {},
     regionFigures = REGION_FIGURES,
     usMoneyFigures = US_MONEY_FIGURES,
     stateFigures = US_STATE_FIGURES,
@@ -1182,6 +1210,13 @@ export const mockAll = async (
       treeSoc: pathsState.treeSoc ?? null,
       reportDeleted: pathsState.reportDeleted ?? false,
       reportUpdatedAt: '2026-12-30T10:00:00.000Z'
+    },
+    dive: {
+      job: pathsDive.job ?? null,
+      dives: structuredClone(pathsDive.dives ?? []),
+      hold: pathsDive.hold ?? false,
+      outcome: pathsDive.outcome ?? 'ready',
+      starts: []
     }
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
@@ -1266,11 +1301,69 @@ export const mockAll = async (
         : null
   });
   const creditsBalance = (): number => calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
+  /** Spends credits as the server does, free ones first; the balance after, or null when short. */
+  const spendCredits = (
+    toolId: 'define_your_path' | 'define_your_path_dive',
+    cost: number,
+    targetId: string | null,
+    targetName: string
+  ): number | null => {
+    const plan = planCreditSpend(creditsBalance(), calls.credits, cost);
+    if (!plan) {
+      return null;
+    }
+    for (const update of plan.bundleUpdates) {
+      const bundle = calls.credits.find((entry) => entry.id === update.id)!;
+      bundle.remainingCredits = update.remainingCredits;
+    }
+    calls.credits.push(
+      ledgerEntry(
+        `spend-${calls.credits.length}`,
+        'spend',
+        -cost,
+        plan.balanceAfter,
+        new Date().toISOString(),
+        {
+          actorType: 'user',
+          toolId,
+          depth: null,
+          targetId,
+          targetName,
+          allocations: plan.allocations
+        }
+      )
+    );
+    return plan.balanceAfter;
+  };
   const latestProfile = (): ConfirmedCvProfile | null =>
     (calls.versions[0]?.profile as unknown as ConfirmedCvProfile | undefined) ?? null;
   let nextSalaryId = 1;
   const scorer = createScoreServer(calls.versions as never, score);
   // the reports server reads the same versions, so a new score shows on the report and its link
+  // a dived path's plan in its report (openspec paths-dive): the chosen path's, and the others'
+  const planOfDive = (dive: MockDive): ReportPathPlan => ({
+    diveId: dive.id,
+    favouriteVersion: dive.favouriteVersion,
+    versionCount: dive.versions.length,
+    plan: (
+      dive.versions.find((entry) => entry.version === dive.favouriteVersion) ?? dive.versions[0]!
+    ).plan
+  });
+  const reportPlans = (
+    chosen: string[] | null
+  ): { chosenPlan: ReportPathPlan | null; keptPlans: Record<string, ReportPathPlan> } => {
+    const chosenDive = chosen
+      ? calls.dive.dives.find((dive) => routeKey(dive.socs) === routeKey(chosen))
+      : undefined;
+    return {
+      chosenPlan: chosenDive ? planOfDive(chosenDive) : null,
+      keptPlans: Object.fromEntries(
+        calls.dive.dives
+          .filter((dive) => dive !== chosenDive)
+          .map((dive) => [routeKey(dive.socs), planOfDive(dive)])
+      )
+    };
+  };
   const reportsServer = createReportsServer(
     calls.versions as never,
     () => ({
@@ -1303,7 +1396,13 @@ export const mockAll = async (
           isCurrentJobGroup: soc === profile.socCode,
           chosenPath: chosen ? treePathView(chosen, userPay) : null,
           chosenEndNationalPay: chosen ? (PATHS_TREE_JOBS[chosen.at(-1)!]?.p ?? null) : null,
-          keptPaths: calls.paths.kept.map((socs) => treePathView(socs, userPay)),
+          keptPaths: [
+            ...calls.paths.kept,
+            ...calls.dive.dives
+              .map((dive) => dive.socs)
+              .filter((socs) => !calls.paths.kept.some((kept) => routeKey(kept) === routeKey(socs)))
+          ].map((socs) => treePathView(socs, userPay)),
+          ...reportPlans(chosen),
           topPaths: ready.status === 'ready' ? ready.paths : [],
           essentialSkills: PATHS_TREE_SKILLS,
           cvMatchedSkillIds: calls.paths.cvSkills,
@@ -1316,6 +1415,29 @@ export const mockAll = async (
     }
   );
   calls.reports = reportsServer.state;
+  const diveServer = createPathDiveServer(calls.dive, {
+    tree: () => (treeIsCurrent() ? treeSocOf() : null),
+    startTitle: () => currentProfile().jobTitle ?? '',
+    stepOf: (soc) => ({
+      soc,
+      title: PATHS_TREE_JOBS[soc]?.t ?? soc,
+      groupTitle: PATHS_TREE_JOBS[soc]?.g ?? soc,
+      overlap: 0.3
+    }),
+    isTreeRoute: (socs) => PATHS_TREE_ROUTES.some((entry) => routeKey(entry.s) === routeKey(socs)),
+    cost: () => creditCostFor('define_your_path_dive', null, calls.toolCosts),
+    balance: creditsBalance,
+    charge: (cost, diveId, title) =>
+      spendCredits('define_your_path_dive', cost, diveId, title) !== null,
+    // a path kept free and then dived is kept by its plan now, outside the five
+    onReady: (dive) => {
+      calls.paths.kept = calls.paths.kept.filter((socs) => routeKey(socs) !== routeKey(dive.socs));
+      if (!calls.paths.reportDeleted) {
+        calls.paths.reportUpdatedAt = new Date().toISOString();
+      }
+    },
+    priceAboveShown
+  });
   const store = calls.saved;
   let nextId = 1;
   // CI runs a production build pointed at the live GA property (CODE_STANDARDS §10)
@@ -1690,7 +1812,9 @@ export const mockAll = async (
     // Define Your Path (openspec define-your-path): the free five and the locked counts, or the
     // whole tree once unlocked (openspec paths-unlock)
     const pathsAnswer = (): CareerPathsResponse =>
-      treeIsCurrent() ? pathsUnlocked(currentProfile(), calls.paths) : pathsReady(currentProfile());
+      treeIsCurrent()
+        ? pathsUnlocked(currentProfile(), { ...calls.paths, dives: calls.dive.dives })
+        : pathsReady(currentProfile());
     if (path === '/api/account/paths') {
       if (paths) {
         return paths(route);
@@ -1700,6 +1824,15 @@ export const mockAll = async (
         return route.fulfill({ json: { status: 'coming_soon' } });
       }
       return route.fulfill({ json: pathsAnswer() });
+    }
+    // "How do I get here?" (openspec paths-dive)
+    if (path.startsWith('/api/account/paths/dive')) {
+      if (!calls.verified) {
+        return fail(route, 403, 'email-verification-required');
+      }
+      if (await diveServer.handle(route, path, method, body)) {
+        return;
+      }
     }
     // the unlock, charged like the server: once, from free credits first, refused when short
     if (path === '/api/account/paths/unlock') {
@@ -1715,34 +1848,18 @@ export const mockAll = async (
       if (priceAboveShown(cost, (body as { expectedCost?: unknown } | null)?.expectedCost)) {
         return priceChanged(route, cost);
       }
-      const plan = planCreditSpend(creditsBalance(), calls.credits, cost);
-      if (!plan) {
+      const balanceAfter = spendCredits(
+        'define_your_path',
+        cost,
+        currentProfile().socCode,
+        'Finance and investment analysts and advisers'
+      );
+      if (balanceAfter === null) {
         return fail(route, 402, 'insufficient-credits');
       }
-      for (const update of plan.bundleUpdates) {
-        const bundle = calls.credits.find((entry) => entry.id === update.id)!;
-        bundle.remainingCredits = update.remainingCredits;
-      }
-      calls.credits.push(
-        ledgerEntry(
-          `spend-${calls.credits.length}`,
-          'spend',
-          -cost,
-          plan.balanceAfter,
-          new Date().toISOString(),
-          {
-            actorType: 'user',
-            toolId: 'define_your_path',
-            depth: null,
-            targetId: currentProfile().socCode,
-            targetName: 'Finance and investment analysts and advisers',
-            allocations: plan.allocations
-          }
-        )
-      );
       calls.paths.unlocked = true;
       return route.fulfill({
-        json: { ...pathsAnswer(), creditsBalance: plan.balanceAfter, alreadyUnlocked: false }
+        json: { ...pathsAnswer(), creditsBalance: balanceAfter, alreadyUnlocked: false }
       });
     }
     if (path === '/api/account/paths/chosen') {
@@ -1796,6 +1913,9 @@ export const mockAll = async (
         }
         calls.paths.kept = [...kept, wanted];
       } else if (input.remove) {
+        if (calls.dive.dives.some((dive) => routeKey(dive.socs) === routeKey(wanted))) {
+          return fail(route, 409, 'cannot-remove-dived-path');
+        }
         calls.paths.kept = kept.filter((socs) => routeKey(socs) !== routeKey(wanted));
       }
       if (!calls.paths.reportDeleted) {
@@ -1804,7 +1924,12 @@ export const mockAll = async (
       return route.fulfill({
         json: {
           socCode,
-          keptPathKeys: calls.paths.kept.map(routeKey),
+          keptPathKeys: [
+            ...new Set([
+              ...calls.paths.kept.map(routeKey),
+              ...calls.dive.dives.map((dive) => routeKey(dive.socs))
+            ])
+          ],
           keptCount: calls.paths.kept.length
         }
       });

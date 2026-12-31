@@ -147,7 +147,7 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     usesAi: true,
     label: 'Define Your Path: path plan',
     costs: 1,
-    comingSoon: true
+    comingSoon: false
   },
   {
     id: 'climb_job_title',

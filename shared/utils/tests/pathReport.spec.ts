@@ -1,15 +1,24 @@
 // The Define Your Path report's shared pieces: its id, sharing, public view and PDF layout
 // (openspec paths-gaps-and-report).
 import { describe, expect, it } from 'vitest';
-import { fixturePath, fixturePathDetail } from './fixtures/pathReport';
+import { fixturePath, fixturePathDetail, fixtureReportPlan } from './fixtures/pathReport';
 import type { Translate } from '../cvScoreMessages';
 import {
   keptPathsBesidesChosen,
+  paginatePlanItems,
   PATH_PDF_GAPS_MAX,
   PATH_PDF_KEPT_GAPS_MAX,
-  pathReportPdfLayout
+  PATH_PLAN_PDF,
+  pathReportPdfLayout,
+  planItemHeight
 } from '../reportPdfLayout';
-import type { PathReportPdfOptions } from '../reportPdfLayout';
+import type {
+  PathReportPdfLayout,
+  PathReportPdfOptions,
+  PdfPathKeptPage,
+  PdfPathPlanPage,
+  PdfPlanItem
+} from '../reportPdfLayout';
 import {
   LIVE_REPORT_TOOLS,
   parseReportSharingPatch,
@@ -19,6 +28,10 @@ import {
   sharingShowsPay,
   toPublicPathView
 } from '../reports';
+
+/** The kept paths' page: always the last, after any plan pages. */
+const keptOf = (pages: PathReportPdfLayout['pages']): PdfPathKeptPage =>
+  pages.at(-1) as PdfPathKeptPage;
 
 const t: Translate = (key, named = {}, plural) =>
   `${key}${JSON.stringify(named)}${plural === undefined ? '' : `#${plural}`}`;
@@ -110,7 +123,8 @@ describe('keptPathsBesidesChosen', () => {
 describe('pathReportPdfLayout', () => {
   it('lays out the chosen path and top five, then the kept paths', () => {
     const layout = pathReportPdfLayout(fixturePathDetail(), OPTIONS, t);
-    const [summary, kept] = layout.pages;
+    const [summary] = layout.pages;
+    const kept = keptOf(layout.pages);
 
     expect(layout.pages.map((page) => page.kind)).toEqual(['path-summary', 'path-kept']);
     expect(summary.preparedFor).toBe(
@@ -151,7 +165,9 @@ describe('pathReportPdfLayout', () => {
       essentialSkills: { labels: many, jobs: { '2133': Object.keys(many), '2136': ['s0'] } },
       keptPaths: [fixturePath(['2133'])]
     });
-    const [summary, kept] = pathReportPdfLayout(detail, OPTIONS, t).pages;
+    const { pages } = pathReportPdfLayout(detail, OPTIONS, t);
+    const [summary] = pages;
+    const kept = keptOf(pages);
 
     expect(summary.chosen!.gapsNote).toBe('account.reports.path.gaps.cv-note{}');
     expect(summary.chosen!.steps[0]!.gaps).toHaveLength(PATH_PDF_GAPS_MAX);
@@ -168,11 +184,13 @@ describe('pathReportPdfLayout', () => {
       keptPaths: [],
       workAreaName: null
     });
-    const [summary, kept] = pathReportPdfLayout(
+    const { pages } = pathReportPdfLayout(
       { ...detail, name: null } as never,
       { ...OPTIONS, name: null },
       t
-    ).pages;
+    );
+    const [summary] = pages;
+    const kept = keptOf(pages);
 
     expect(summary.chosen).toBeNull();
     expect(summary.preparedFor).toBe('account.reports.pdf.prepared-on{"date":"31 Dec 2026"}');
@@ -180,11 +198,13 @@ describe('pathReportPdfLayout', () => {
     expect(kept.kept).toEqual([]);
     expect(kept.empty).toBe('account.reports.path.kept-empty{}');
     // the only kept path is the chosen one: page 2 says so, not "none kept"
-    const keptIsChosen = pathReportPdfLayout(
-      fixturePathDetail({ keptPaths: [fixturePath(['2133', '2136'])] }),
-      OPTIONS,
-      t
-    ).pages[1];
+    const keptIsChosen = keptOf(
+      pathReportPdfLayout(
+        fixturePathDetail({ keptPaths: [fixturePath(['2133', '2136'])] }),
+        OPTIONS,
+        t
+      ).pages
+    );
     expect(keptIsChosen.kept).toEqual([]);
     expect(keptIsChosen.empty).toBe('account.reports.path.kept-is-chosen{}');
     const noSkills = pathReportPdfLayout(
@@ -215,5 +235,135 @@ describe('pathReportPdfLayout', () => {
     const chosen = pathReportPdfLayout(detail, OPTIONS, t).pages[0].chosen!;
 
     expect(chosen.steps[1]!.gaps).toEqual(['account.reports.path.gaps.none-job{"job":"Job 2133"}']);
+  });
+});
+
+describe("pathReportPdfLayout: the chosen path's plan (openspec paths-dive)", () => {
+  const planPagesOf = (pages: readonly { kind: string }[]): PdfPathPlanPage[] =>
+    pages.filter((page): page is PdfPathPlanPage => page.kind === 'path-plan');
+
+  it('puts the plan after page 1 and before the kept paths, numbering every page', () => {
+    const detail = fixturePathDetail({ chosenPlan: fixtureReportPlan(['2133', '2136']) });
+    const { pages } = pathReportPdfLayout(detail, OPTIONS, t);
+
+    expect(pages.map((page) => page.kind)).toEqual(['path-summary', 'path-plan', 'path-kept']);
+    expect(pages.map((page) => page.pageLabel)).toEqual(
+      [1, 2, 3].map((page) => `account.reports.path.pdf.page-label{"page":${page},"total":3}`)
+    );
+    const [plan] = planPagesOf(pages);
+    expect(plan!.intro).toEqual({
+      title: 'account.reports.path.plan.title{}',
+      totalTime: 'account.reports.path.plan.total-time{"time":"2 to 4 years"}',
+      note: 'Times vary with your experience.'
+    });
+    const moves = plan!.items.filter((item) => item.kind === 'move');
+    expect(moves.map((item) => item.title)).toEqual([
+      'account.reports.path.plan.move{"n":1,"total":2,"job":"Job 2133"}',
+      'account.reports.path.plan.move{"n":2,"total":2,"job":"Job 2136"}'
+    ]);
+    const actions = plan!.items.filter(
+      (item): item is Extract<PdfPlanItem, { kind: 'action' }> => item.kind === 'action'
+    );
+    expect(actions).toHaveLength(6);
+    expect(actions.map((item) => item.start !== null)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]);
+    expect(actions[0]).toMatchObject({
+      type: 'learn',
+      typeLabel: 'account.paths.dive.type.learn{}',
+      meta: 'account.reports.path.plan.meta{"time":"4 to 8 weeks","effort":"account.paths.dive.effort.medium{}"}',
+      gaps: 'account.reports.path.plan.closes{"gaps":"Design"}'
+    });
+    expect(actions[1]!.gaps).toBeNull();
+    expect(plan!.items.filter((item) => item.kind === 'watch-out')).toHaveLength(2);
+  });
+
+  it('never puts the plans on other kept paths in the PDF', () => {
+    const detail = fixturePathDetail({
+      keptPlans: { '2135': fixtureReportPlan(['2135']) }
+    });
+    const layout = pathReportPdfLayout(detail, OPTIONS, t);
+
+    expect(layout.pages.map((page) => page.kind)).toEqual(['path-summary', 'path-kept']);
+    expect(JSON.stringify(layout)).not.toContain('Action 1 for 2135');
+    expect(JSON.stringify(layout)).not.toContain('Watch 2135');
+  });
+
+  it('leaves the plan out when no path is chosen', () => {
+    const detail = fixturePathDetail({
+      chosenPath: null,
+      chosenPlan: fixtureReportPlan(['2133', '2136'])
+    });
+
+    expect(pathReportPdfLayout(detail, OPTIONS, t).pages).toHaveLength(2);
+  });
+
+  it("spreads a long plan over pages, repeating a split move's heading", () => {
+    const socs = Array.from({ length: 15 }, (_, index) => `${2140 + index}`);
+    const chosenPath = fixturePath(socs);
+    const detail = fixturePathDetail({
+      chosenPath,
+      chosenPlan: fixtureReportPlan(socs, 5, 'x'.repeat(400))
+    });
+    const { pages } = pathReportPdfLayout(detail, OPTIONS, t);
+    const plans = planPagesOf(pages);
+
+    expect(plans.length).toBeGreaterThan(3);
+    expect(pages.at(-1)!.kind).toBe('path-kept');
+    expect(plans.slice(1).every((page) => page.intro === null)).toBe(true);
+    // every move and action is drawn once, in order
+    const items = plans.flatMap((page) => page.items);
+    expect(items.filter((item) => item.kind === 'move' && !item.continued)).toHaveLength(15);
+    expect(items.filter((item) => item.kind === 'action')).toHaveLength(75);
+    for (const [index, page] of plans.entries()) {
+      const room = PATH_PLAN_PDF.pageHeight - (index === 0 ? PATH_PLAN_PDF.introHeight : 0);
+      expect(page.items.reduce((sum, item) => sum + planItemHeight(item), 0)).toBeLessThanOrEqual(
+        room
+      );
+      expect(page.items.at(-1)!.kind).not.toBe('move');
+      if (index > 0) {
+        expect(page.items[0]!.kind).toBe('move');
+      }
+    }
+    expect(items.some((item) => item.kind === 'move' && item.continued)).toBe(true);
+  });
+});
+
+describe('paginatePlanItems', () => {
+  const action = (summary: string): PdfPlanItem => ({
+    kind: 'action',
+    type: 'lead',
+    typeLabel: 'Lead',
+    start: null,
+    summary,
+    detail: 'x'.repeat(PATH_PLAN_PDF.lineChars * 3),
+    meta: '1 month · Low effort',
+    gaps: 'Builds: a'
+  });
+
+  it('keeps a short plan on one page', () => {
+    const items: PdfPlanItem[] = [
+      { kind: 'move', title: 'Move 1', roughTime: 'About a year', continued: false },
+      action('a')
+    ];
+    expect(paginatePlanItems(items)).toEqual([items]);
+  });
+
+  it('counts the lines a wrapped action takes', () => {
+    expect(planItemHeight(action('a'))).toBe(
+      PATH_PLAN_PDF.actionBase + (0 + 3 + 1) * PATH_PLAN_PDF.lineHeight + PATH_PLAN_PDF.gap
+    );
+    expect(planItemHeight({ kind: 'watch-out', label: 'Watch out', title: 't', detail: 'd' })).toBe(
+      PATH_PLAN_PDF.watchOutBase + PATH_PLAN_PDF.lineHeight + PATH_PLAN_PDF.gap
+    );
+  });
+
+  it('returns no pages for no items', () => {
+    expect(paginatePlanItems([])).toEqual([]);
   });
 });

@@ -40,6 +40,7 @@ const {
   answerCvScore,
   CV_VERSIONS_COLLECTION,
   listCvVersions,
+  readLatestConfirmedProfile,
   readLatestCvMatchedSkills,
   readLatestCvScore,
   saveCvVersion,
@@ -1235,6 +1236,33 @@ describe('the CV score report (openspec report-framework)', () => {
     await saveCvVersion('u1', request(), { db, now: NOW });
     // the newest version wasn't scored: no CV score to rank by
     await expect(readLatestCvMatchedSkills('u1', { db })).resolves.toBeNull();
+  });
+
+  it("reads the latest version's confirmed profile, without writing (openspec paths-dive)", async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await expect(readLatestConfirmedProfile('u1', { db })).resolves.toBeNull();
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    await saveCvVersion('u1', request({ profile: profile([role({ title: 'Newest' })]) }), {
+      db,
+      now: NOW
+    });
+    const before = JSON.stringify([...docs.entries()]);
+    const latest = await readLatestConfirmedProfile('u1', { db });
+    expect(latest?.roles.map((entry) => entry.title)).toEqual(['Newest']);
+    expect(JSON.stringify([...docs.entries()])).toBe(before);
+  });
+
+  it('skips a damaged version for the one before it, and gives null when none can be read', async () => {
+    realLookups();
+    const { db, docs } = fakeDb(withAccount([], { aiProfileConsentAt: at(60) }));
+    await saveCvVersion('u1', request(), { db, now: NOW });
+    docs.set(`${ACCOUNT}/cv_versions/2`, { version: 2, profile: { roles: 'broken' } });
+    await expect(readLatestConfirmedProfile('u1', { db })).resolves.toMatchObject({
+      roles: [expect.objectContaining({ title: expect.any(String) })]
+    });
+    docs.delete(`${ACCOUNT}/cv_versions/1`);
+    await expect(readLatestConfirmedProfile('u1', { db })).resolves.toBeNull();
   });
 });
 

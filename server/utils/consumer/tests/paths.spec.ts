@@ -1041,6 +1041,133 @@ describe('kept paths', () => {
   });
 });
 
+describe('dived paths (openspec paths-dive)', () => {
+  const dived = (socs: string[], diveId: string): Data => ({
+    steps: socs.map((soc) => step(soc)),
+    score: 0.3,
+    label: 'possible',
+    weakestOverlap: 0.3,
+    keptAt: AT,
+    dived: true,
+    diveId
+  });
+
+  beforeEach(() => {
+    getSocSkills.mockResolvedValue(treeDoc());
+    getCountryEssentialSkills.mockResolvedValue(ESSENTIAL);
+  });
+
+  it('keeps five free paths beside any number with a plan, and never removes one with a plan', async () => {
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          keptPaths: [dived(['J8'], '2134__J8'), dived(['J9'], '2134__J9')]
+        }
+      ]
+    ]);
+    for (const index of [0, 1, 2, 3]) {
+      await updateConsumerKeptPaths(
+        ACCOUNT,
+        { socs: [`J${String(index)}`] },
+        { db: store.db, now: NOW }
+      );
+    }
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['J4'] }, { db: store.db, now: NOW })
+    ).resolves.toMatchObject({ keptCount: 5 });
+    expect(store.docs.get(`${UNLOCKS}/2134`)?.keptPaths).toHaveLength(7);
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['J5'] }, { db: store.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'kept-paths-limit' } });
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { remove: ['J8'] }, { db: store.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'cannot-remove-dived-path' } });
+    expect(store.docs.get(`${UNLOCKS}/2134`)?.keptPaths).toHaveLength(7);
+  });
+
+  it('sends the page each dived path’s plan and counts only the free ones', async () => {
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          keptPaths: [dived(['J29', '2133'], '2134__J29_2133'), { steps: [step('J0')] }]
+        }
+      ]
+    ]);
+    await expect(getConsumerPaths(ACCOUNT, { db: store.db })).resolves.toMatchObject({
+      keptPathKeys: ['J29>2133', 'J0'],
+      keptCount: 1,
+      dives: { 'J29>2133': { diveId: '2134__J29_2133', endJobTitle: 'Job 2133' } }
+    });
+  });
+
+  it('fails a dive stuck past its limit when the page is read', async () => {
+    seed([
+      [`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])],
+      [
+        `${USER}/path_dive_jobs/current`,
+        { jobId: 'j1', status: 'writing', startedAt: '2026-01-01T00:00:00.000Z' }
+      ]
+    ]);
+    await getConsumerPaths(ACCOUNT, { db: store.db });
+    expect(store.docs.get(`${USER}/path_dive_jobs/current`)).toMatchObject({
+      status: 'failed',
+      errorReason: 'timed-out'
+    });
+  });
+
+  it('puts the chosen path’s favourite plan in the report, and the other plans apart', async () => {
+    const plan = { totalTime: '2 years', totalTimeNote: null, moves: [] };
+    const chosenSteps = [step('J29'), step('2133')];
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          chosenPath: {
+            steps: chosenSteps,
+            score: 0.3,
+            label: 'possible',
+            weakestOverlap: 0.3,
+            chosenAt: AT
+          },
+          keptPaths: [
+            dived(['J29', '2133'], '2134__J29_2133'),
+            dived(['J0'], '2134__J0'),
+            dived(['J1'], '2134__J1'),
+            {
+              ...dived(['J2', 'X9'], '2134__J2_X9'),
+              requirements: { X9: [{ k: 'professional_body', n: 'Chartered' }] }
+            }
+          ]
+        }
+      ],
+      [`${UNLOCKS}/2134/dives/2134__J29_2133`, { favouriteVersion: 2, versionCount: 2 }],
+      [`${UNLOCKS}/2134/dives/2134__J29_2133/versions/2`, { plan }],
+      [`${UNLOCKS}/2134/dives/2134__J0`, { favouriteVersion: 1, versionCount: 1 }],
+      [`${UNLOCKS}/2134/dives/2134__J0/versions/1`, { plan }]
+    ]);
+    const data = await getConsumerPathsReport(ACCOUNT, '2134', { db: store.db });
+    expect(data?.chosenPlan).toEqual({
+      diveId: '2134__J29_2133',
+      favouriteVersion: 2,
+      versionCount: 2,
+      plan
+    });
+    // a plan that can't be read is left out, never shown broken
+    expect(data?.keptPlans).toEqual({
+      J0: { diveId: '2134__J0', favouriteVersion: 1, versionCount: 1, plan }
+    });
+    expect(data?.keptPaths.at(-1)?.steps.at(-1)).toMatchObject({
+      soc: 'X9',
+      hardRequirements: [{ k: 'professional_body', n: 'Chartered' }]
+    });
+  });
+});
+
 describe('the Define Your Path report’s content', () => {
   beforeEach(() => {
     getSocSkills.mockResolvedValue(treeDoc());
@@ -1157,6 +1284,40 @@ describe('the Define Your Path report’s content', () => {
       endNationalPay: 50000
     });
     expect(typicalPaysFor).not.toHaveBeenCalled();
+  });
+
+  it('shares no plan, even when the chosen path has one (openspec paths-dive)', async () => {
+    const plan = {
+      totalTime: '2 years',
+      totalTimeNote: 'Private plan note',
+      moves: [{ soc: '2133', roughTime: '1 year', actions: [], watchOuts: [] }]
+    };
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          chosenPath: chosen,
+          keptPaths: [{ ...chosen, keptAt: AT, dived: true, diveId: '2134__J29_2133' }]
+        }
+      ],
+      [`${UNLOCKS}/2134/dives/2134__J29_2133`, { favouriteVersion: 1, versionCount: 1 }],
+      [`${UNLOCKS}/2134/dives/2134__J29_2133/versions/1`, { plan }]
+    ]);
+    const shared = await getPublicPathData('u1', '2134', { db: store.db });
+    expect(shared).toEqual({
+      country: 'uk',
+      start: { title: 'Programmers', groupTitle: 'Programmers' },
+      path: {
+        steps: [
+          { title: 'Job 29', groupTitle: 'Group 29' },
+          { title: 'Analyst', groupTitle: 'Analysts' }
+        ],
+        label: 'possible'
+      },
+      endNationalPay: 50000
+    });
+    expect(JSON.stringify(shared)).not.toContain('Private plan note');
   });
 
   it('shares the start with no path, falls back to the end job’s doc, and has nothing when locked', async () => {

@@ -133,6 +133,8 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
   const { clearCredits, loadCredits, loaded: creditsLoaded } = useConsumerCredits();
   // and the reports (openspec report-framework)
   const { clearReports } = useConsumerReports();
+  // and the path dive's job and its toast (openspec paths-dive)
+  const { clearPathDive } = usePathDive();
   const setProfilePrefill = (prefill: ConsumerProfilePrefill): void => {
     profilePrefill.value = { ...prefill };
   };
@@ -233,6 +235,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearSalaryHistory();
     clearCredits();
     clearReports();
+    clearPathDive();
   };
 
   /** The profile, created on the spot if sign-up was cut off before it was. */
@@ -330,6 +333,7 @@ export const useConsumerAccount = (): ConsumerAccountApi => {
     clearSalaryHistory();
     clearCredits();
     clearReports();
+    clearPathDive();
     return { authDeleted: result.authDeleted };
   };
 

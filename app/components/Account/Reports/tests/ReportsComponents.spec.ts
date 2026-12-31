@@ -1,16 +1,21 @@
 // The report building blocks (openspec report-framework): the area card in both styles, the PDF
 // panel's preview and style choice, the share panel and the versions view.
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
 import { fixtureDetail, fixtureScore } from '~~/shared/utils/tests/fixtures/cvScoreReport';
-import { fixturePathDetail } from '~~/shared/utils/tests/fixtures/pathReport';
+import {
+  fixturePath,
+  fixturePathDetail,
+  fixtureReportPlan
+} from '~~/shared/utils/tests/fixtures/pathReport';
 import type { PaidReportDetail } from '~~/shared/utils/reports';
 
 vi.stubGlobal('ref', ref);
 vi.stubGlobal('computed', computed);
 vi.stubGlobal('onBeforeUnmount', onBeforeUnmount);
+vi.stubGlobal('watch', watch);
 const translate = (key: string, params?: Record<string, unknown>, plural?: number): string =>
   `${key}${params ? JSON.stringify(params) : ''}${plural === undefined ? '' : `#${plural}`}`;
 vi.stubGlobal('useI18n', () => ({ t: translate }));
@@ -39,6 +44,8 @@ const { default: deleteModal } = await import('../DeleteModal.vue');
 const { default: versionsView } = await import('../VersionsView.vue');
 const { default: pathPdfPages } = await import('../PathPdfPages.vue');
 const { default: pathPdfBlock } = await import('../PathPdfBlock.vue');
+const { default: pathReport } = await import('../PathReport.vue');
+const { default: pathPlanSummary } = await import('../PathPlanSummary.vue');
 
 const global = {
   mocks: { $t: translate },
@@ -48,6 +55,8 @@ const global = {
     AccountReportsGauge: gauge,
     AccountReportsPathPdfPages: pathPdfPages,
     AccountReportsPathPdfBlock: pathPdfBlock,
+    AccountReportsPathPlanSummary: pathPlanSummary,
+    AccountPathsPathList: { props: ['paths'], template: '<div data-testid="path-list-stub" />' },
     NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
     'i18n-t': {
       props: ['keypath'],
@@ -529,6 +538,63 @@ describe('the Define Your Path report in the modals', () => {
     await flushPromises();
     expect((showPay.element as HTMLInputElement).checked).toBe(true);
     expect(testId(wrapper, 'report-share-error').text()).toBe('Nope');
+  });
+
+  it('previews the chosen path’s plan on as many pages as it needs, kept paths last', async () => {
+    const wrapper = mount(pdfModal, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPlan: fixtureReportPlan(['2133', '2136']),
+          keptPlans: { '2135': fixtureReportPlan(['2135']) }
+        })
+      },
+      global
+    });
+    const tabs = wrapper.findAll('[role="tab"]');
+    expect(tabs.length).toBeGreaterThanOrEqual(3);
+    await tabs[1]!.trigger('click');
+    const plan = testId(wrapper, 'report-pdf-plan');
+    expect(plan.text()).toContain('Action 1 for 2133');
+    expect(plan.text()).toContain('account.paths.dive.start-here');
+    expect(plan.text()).toContain('Watch 2133');
+    await tabs.at(-1)!.trigger('click');
+    expect(testId(wrapper, `report-pdf-page-${tabs.length}`).text()).toContain(
+      'account.reports.path.kept-title'
+    );
+    // a kept path's plan stays on the page: never in the PDF
+    expect(wrapper.text()).not.toContain('Action 1 for 2135');
+
+    // a shorter layout keeps the preview on a page that's there
+    await wrapper.setProps({ detail: fixturePathDetail() });
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(2);
+    expect(testId(wrapper, 'report-pdf-page-2').exists()).toBe(true);
+  });
+
+  it('shows the chosen and kept plans on the report, with no Remove on a path that has one', () => {
+    const chosenPath = fixturePath(['2133', '2136']);
+    const wrapper = mount(pathReport, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPath,
+          keptPaths: [fixturePath(['2135']), fixturePath(['2137']), chosenPath],
+          chosenPlan: fixtureReportPlan(['2133', '2136']),
+          keptPlans: { '2135': fixtureReportPlan(['2135']) }
+        })
+      },
+      global
+    });
+    const plans = all(wrapper, 'report-path-plan');
+    expect(plans).toHaveLength(2);
+    expect(plans[0]!.text()).toContain('"job":"Job 2133"');
+    expect(plans[0]!.text()).toContain('Action 1 for 2133');
+    expect(all(wrapper, 'report-path-plan-link')[0]!.attributes('href')).toBe(
+      '/account/paths/plan/2134__2133_2136'
+    );
+    // the dived chosen path is kept by its plan: no Also kept / Remove under it
+    expect(testId(wrapper, 'report-path-chosen-kept').exists()).toBe(false);
+    // of the kept paths, only the one without a plan has Remove, and only it counts
+    expect(all(wrapper, 'report-path-remove')).toHaveLength(1);
+    expect(testId(wrapper, 'report-path-kept').text()).toContain('"count":1');
   });
 
   it('says deleting a path report keeps the tree unlocked', () => {

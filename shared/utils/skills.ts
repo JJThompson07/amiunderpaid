@@ -733,6 +733,11 @@ export type OtherRolesResponse =
 
 /** The most moves in one route. */
 export const PATH_MAX_MOVES = 3;
+/**
+ * How many times a chain can keep going from the page's own paths (6d-2b): the page's Keep going
+ * and the dive's route check both go by it (openspec paths-dive).
+ */
+export const KEEP_GOING_MAX_DEPTH = 4;
 /** The routes shown free. */
 export const PATH_FREE_MAX = 5;
 /** At most this many of the free routes end at the same job. */
@@ -1411,9 +1416,12 @@ export type CareerPathsResponse =
       essentialSkills: EssentialSkillsSlice;
       /** Skills their latest scored CV showed; null with no score or no matched skill. */
       cvMatchedSkillIds: string[] | null;
-      /** `routeKey`s of the paths they kept on this tree. */
+      /** `routeKey`s of the paths they kept on this tree, dived ones included. */
       keptPathKeys: string[];
+      /** Paths kept free with Keep it: the ones `MAX_KEPT_PATHS` caps (dived paths don't count). */
       keptCount: number;
+      /** Each dived route's plan, by `routeKey` of the whole route (openspec paths-dive). */
+      dives: Record<string, { diveId: string; endJobTitle: string }>;
     });
 
 /** The best-paid step among the free paths, when it pays more than `basePay` (their own pay). */
