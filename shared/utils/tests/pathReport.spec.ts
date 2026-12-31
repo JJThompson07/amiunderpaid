@@ -179,6 +179,14 @@ describe('pathReportPdfLayout', () => {
     expect(summary.subtitle).toBe('account.reports.path.subtitle-no-area{"job":"Programmers"}');
     expect(kept.kept).toEqual([]);
     expect(kept.empty).toBe('account.reports.path.kept-empty{}');
+    // the only kept path is the chosen one: page 2 says so, not "none kept"
+    const keptIsChosen = pathReportPdfLayout(
+      fixturePathDetail({ keptPaths: [fixturePath(['2133', '2136'])] }),
+      OPTIONS,
+      t
+    ).pages[1];
+    expect(keptIsChosen.kept).toEqual([]);
+    expect(keptIsChosen.empty).toBe('account.reports.path.kept-is-chosen{}');
     const noSkills = pathReportPdfLayout(
       fixturePathDetail({ chosenPath: fixturePath(['2135']) }),
       OPTIONS,

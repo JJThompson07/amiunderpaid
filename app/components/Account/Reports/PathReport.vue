@@ -110,7 +110,11 @@
         v-if="!kept.length"
         class="mt-2 text-sm text-slate-600"
         data-testid="report-path-kept-empty">
-        {{ $t('account.reports.path.kept-empty') }}
+        {{
+          detail.keptPaths.length
+            ? $t('account.reports.path.kept-is-chosen')
+            : $t('account.reports.path.kept-empty')
+        }}
       </p>
       <div
         v-for="path in kept"

@@ -382,7 +382,10 @@ export const pathReportPdfLayout = (
     pageLabel: pageLabel(2),
     title: t(`${P}.kept-title`),
     kept: kept.map((path) => block(path, PATH_PDF_KEPT_GAPS_MAX)),
-    empty: kept.length ? null : t(`${P}.kept-empty`),
+    // a kept path that is also the chosen one is on page 1: say so, rather than "none kept"
+    empty: kept.length
+      ? null
+      : t(detail.keptPaths.length ? `${P}.kept-is-chosen` : `${P}.kept-empty`),
     footer: t(`${P}.pdf.footer-kept`)
   };
   return { style: options.style, brand: t(`${R}.brand`), pages: [summary, keptPage] };

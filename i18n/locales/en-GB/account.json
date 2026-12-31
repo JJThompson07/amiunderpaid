@@ -1677,7 +1677,8 @@
       "also-kept": "[JOSH_WORDING: Also in your kept paths]",
       "kept-count": "{count} / {max}",
       "remove": "[JOSH_WORDING: Remove]",
-      "removing": "[JOSH_WORDING: Removing…]"
+      "removing": "[JOSH_WORDING: Removing…]",
+      "kept-is-chosen": "[JOSH_WORDING: The path you kept is also your chosen path, so it's shown with that.]"
     }
   },
   "money": {
