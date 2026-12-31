@@ -5,6 +5,7 @@ import type { ConsumerCountry, ConsumerCurrency } from './consumerAccount';
 import type { CvScoreArea, CvScoreAreaId, CvScoreReason, CvScoreResult } from './cvScore';
 import type { AiDepth } from './cvRead';
 import type { ExperienceBand } from './experienceBand';
+import type { PathDivePlan } from './pathDive';
 import type { CareerPathView, EssentialSkillsSlice, PathRatingLabel } from './skills';
 
 /** Every tool that makes a report: `cv_score` (5c) and `define_your_path` (6d-2b); the rest in 7–8. */
@@ -193,6 +194,14 @@ export type PaidReportDetail = {
   regenerationsLeft: number;
 };
 
+/** A dived path's favourite plan on its report (openspec paths-dive). */
+export type ReportPathPlan = {
+  diveId: string;
+  favouriteVersion: number;
+  versionCount: number;
+  plan: PathDivePlan;
+};
+
 /** A Define Your Path report, read live from the tree's unlock and the job's stored paths. */
 export type DefineYourPathReportDetail = {
   kind: 'define_your_path';
@@ -217,6 +226,16 @@ export type DefineYourPathReportDetail = {
   topPaths: CareerPathView[];
   essentialSkills: EssentialSkillsSlice;
   cvMatchedSkillIds: string[] | null;
+  /**
+   * The chosen path's plan, its favourite version, when they dived it: on the page and in the
+   * PDF. Owner only: never on the public page or share image.
+   */
+  chosenPlan: ReportPathPlan | null;
+  /**
+   * The other dived kept paths' plans, by `routeKey`: readable on the page only, never in the PDF.
+   * Owner only, like `chosenPlan`.
+   */
+  keptPlans: Record<string, ReportPathPlan>;
 };
 
 export type ReportDetailResponse =

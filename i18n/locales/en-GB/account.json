@@ -1657,12 +1657,13 @@
       "kept-empty": "[JOSH_WORDING: You haven't kept any paths. Keep up to 5 on Define Your Path to compare them here.]",
       "pdf": {
         "filename": "define-your-path-report",
-        "page-label": "[JOSH_WORDING: Define Your Path report · Page {page} of 2]",
+        "page-label": "[JOSH_WORDING: Define Your Path report · Page {page} of {total}]",
         "no-pay": "[JOSH_WORDING: No typical pay figure]",
         "change": "{sign}{pct}%",
         "requirement": "[JOSH_WORDING: Needs a licence or a required qualification]",
         "footer-summary": "[JOSH_WORDING: amiunderpaid.co.uk · Typical pay is the official figure for each job group]",
-        "footer-kept": "[JOSH_WORDING: amiunderpaid.co.uk · Skills to build are the ones each job usually lists]"
+        "footer-kept": "[JOSH_WORDING: amiunderpaid.co.uk · Skills to build are the ones each job usually lists]",
+        "footer-plan": "[JOSH_WORDING: amiunderpaid.co.uk · Times are rough and vary with your experience and the hours you have]"
       },
       "gaps": {
         "none-listed": "[JOSH_WORDING: No skills are listed for this job]",
@@ -1679,7 +1680,15 @@
       "kept-count": "{count} / {max}",
       "remove": "[JOSH_WORDING: Remove]",
       "removing": "[JOSH_WORDING: Removing…]",
-      "kept-is-chosen": "[JOSH_WORDING: The path you kept is also your chosen path, so it's shown with that.]"
+      "kept-is-chosen": "[JOSH_WORDING: The path you kept is also your chosen path, so it's shown with that.]",
+      "plan": {
+        "title": "[JOSH_WORDING: Your plan for this path]",
+        "total-time": "[JOSH_WORDING: Rough time for the whole path: {time}]",
+        "move": "[JOSH_WORDING: Move {n} of {total}: {job}]",
+        "rough-time": "[JOSH_WORDING: About {time}]",
+        "meta": "{time} · {effort}",
+        "closes": "[JOSH_WORDING: Builds: {gaps}]"
+      }
     }
   },
   "money": {
@@ -2213,6 +2222,21 @@
       "dismiss": "[JOSH_WORDING: No thanks]",
       "full": "[JOSH_WORDING: You've kept {count} paths already. Remove one in your report to keep this one.]",
       "report-link": "[JOSH_WORDING: See your report]"
+    },
+    "dive": {
+      "start-here": "[JOSH_WORDING: Start here]",
+      "watch-out": "[JOSH_WORDING: Watch out]",
+      "type": {
+        "learn": "[JOSH_WORDING: Learn]",
+        "practise": "[JOSH_WORDING: Practise]",
+        "lead": "[JOSH_WORDING: Lead]",
+        "get_seen": "[JOSH_WORDING: Get seen]"
+      },
+      "effort": {
+        "low": "[JOSH_WORDING: Low effort]",
+        "medium": "[JOSH_WORDING: Medium effort]",
+        "high": "[JOSH_WORDING: High effort]"
+      }
     }
   }
 }

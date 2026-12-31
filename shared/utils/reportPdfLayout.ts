@@ -22,6 +22,7 @@ import type {
   ReportStyle,
   SplitBarSegment
 } from './reports';
+import type { PathActionType, PathDivePlan } from './pathDive';
 import { pathSkillGaps } from './skills';
 import type { CareerPathView, PathRatingLabel } from './skills';
 
@@ -276,10 +277,128 @@ export type PdfPathKeptPage = {
   footer: string;
 };
 
+/** One line of the chosen path's plan in the PDF (openspec paths-dive). */
+export type PdfPlanItem =
+  | {
+      kind: 'move';
+      /** "Move 2 of 4: Lead analyst". */
+      title: string;
+      roughTime: string;
+      /** The move started on an earlier page. */
+      continued: boolean;
+    }
+  | {
+      kind: 'action';
+      type: PathActionType;
+      typeLabel: string;
+      /** "Start here" on the path's first action. */
+      start: string | null;
+      summary: string;
+      detail: string;
+      /** "4 to 8 weeks · Medium effort". */
+      meta: string;
+      /** "Closes: budgeting, stakeholder management", or null. */
+      gaps: string | null;
+    }
+  | { kind: 'watch-out'; label: string; title: string; detail: string };
+
+export type PdfPathPlanPage = {
+  kind: 'path-plan';
+  pageLabel: string;
+  /** The plan's title and rough total time, on its first page only. */
+  intro: { title: string; totalTime: string; note: string } | null;
+  items: PdfPlanItem[];
+  footer: string;
+};
+
 export type PathReportPdfLayout = {
   style: ReportStyle;
   brand: string;
-  pages: [PdfPathSummaryPage, PdfPathKeptPage];
+  /** The chosen path and top five, then the chosen path's plan (if dived), then kept paths. */
+  pages: [PdfPathSummaryPage, ...PdfPathPlanPage[], PdfPathKeptPage];
+};
+
+/**
+ * How the plan pages are filled: the room between the header and the footer, and a generous guess
+ * at each item's height, so the drawn page (`server/utils/reports/pdf.ts`, which wraps by real text
+ * widths) and the preview never run past the footer. Points, on A4.
+ */
+export const PATH_PLAN_PDF = {
+  /** Room for items between the page header and the footer. */
+  pageHeight: 690,
+  /** The plan's title and total time, on its first page. */
+  introHeight: 74,
+  moveHeight: 34,
+  /** Characters a line holds, kept low: Helvetica 9pt fits about 100 across the card. */
+  lineChars: 85,
+  lineHeight: 12,
+  /** An item's fixed parts: its padding, the summary or title line, the time and effort line. */
+  actionBase: 46,
+  watchOutBase: 30,
+  /** Between items. */
+  gap: 8
+} as const;
+
+const linesOf = (text: string): number =>
+  Math.max(1, Math.ceil([...text].length / PATH_PLAN_PDF.lineChars));
+
+/** The height a plan item is given on the page (a generous guess, see `PATH_PLAN_PDF`). */
+export const planItemHeight = (item: PdfPlanItem): number => {
+  const { lineHeight, gap } = PATH_PLAN_PDF;
+  if (item.kind === 'move') {
+    return PATH_PLAN_PDF.moveHeight + gap;
+  }
+  if (item.kind === 'watch-out') {
+    return (
+      PATH_PLAN_PDF.watchOutBase +
+      (linesOf(item.title) - 1 + linesOf(item.detail)) * lineHeight +
+      gap
+    );
+  }
+  return (
+    PATH_PLAN_PDF.actionBase +
+    (linesOf(item.summary) - 1 + linesOf(item.detail) + (item.gaps ? linesOf(item.gaps) : 0)) *
+      lineHeight +
+    gap
+  );
+};
+
+/**
+ * The plan's items split into pages. A page never ends on a move's heading, and a page that
+ * starts part-way through a move repeats its heading, marked continued.
+ */
+export const paginatePlanItems = (items: readonly PdfPlanItem[]): PdfPlanItem[][] => {
+  const pages: PdfPlanItem[][] = [];
+  let page: PdfPlanItem[] = [];
+  let room = PATH_PLAN_PDF.pageHeight - PATH_PLAN_PDF.introHeight;
+  let move: Extract<PdfPlanItem, { kind: 'move' }> | null = null;
+  const newPage = (): void => {
+    pages.push(page);
+    page = [];
+    room = PATH_PLAN_PDF.pageHeight;
+  };
+  items.forEach((item, index) => {
+    const next = items[index + 1];
+    // a heading travels with the item after it
+    const height = planItemHeight(item) + (item.kind === 'move' && next ? planItemHeight(next) : 0);
+    if (height > room && page.some((entry) => entry.kind !== 'move')) {
+      newPage();
+      if (item.kind !== 'move' && move) {
+        const heading: PdfPlanItem = { ...move, continued: true };
+        page.push(heading);
+        room -= planItemHeight(heading);
+      }
+    }
+    if (item.kind === 'move') {
+      move = item;
+    }
+    page.push(item);
+    room -= planItemHeight(item);
+  });
+  if (page.length) {
+    pages.push(page);
+  }
+  return pages;
 };
 
 export type PathReportPdfOptions = Omit<ReportPdfOptions, 'includePast' | 'formatDate'> & {
@@ -296,14 +415,72 @@ export const keptPathsBesidesChosen = (
   return kept.filter((path) => path.steps.map((step) => step.soc).join('>') !== chosenKey);
 };
 
-/** The two pages of a Define Your Path report's PDF: the chosen path and top five, then kept paths. */
+/** The chosen path's plan as PDF items, every move in order (openspec paths-dive). */
+const planItems = (plan: PathDivePlan, titles: readonly string[], t: Translate): PdfPlanItem[] => {
+  const D = 'account.paths.dive';
+  let first = true;
+  return plan.moves.flatMap((move, index): PdfPlanItem[] => [
+    {
+      kind: 'move',
+      title: t(`${R}.path.plan.move`, {
+        n: index + 1,
+        total: plan.moves.length,
+        job: titles[index] ?? move.soc
+      }),
+      roughTime: t(`${R}.path.plan.rough-time`, { time: move.roughTime }),
+      continued: false
+    },
+    ...move.actions.map((action): PdfPlanItem => {
+      const start = first ? t(`${D}.start-here`) : null;
+      first = false;
+      return {
+        kind: 'action',
+        type: action.type,
+        typeLabel: t(`${D}.type.${action.type}`),
+        start,
+        summary: action.summary,
+        detail: action.detail,
+        meta: t(`${R}.path.plan.meta`, {
+          time: action.time,
+          effort: t(`${D}.effort.${action.effort}`)
+        }),
+        gaps: action.skillGapsClosed.length
+          ? t(`${R}.path.plan.closes`, { gaps: action.skillGapsClosed.join(', ') })
+          : null
+      };
+    }),
+    ...move.watchOuts.map((watchOut): PdfPlanItem => ({
+      kind: 'watch-out',
+      label: t(`${D}.watch-out`),
+      title: watchOut.title,
+      detail: watchOut.detail
+    }))
+  ]);
+};
+
+/**
+ * A Define Your Path report's PDF: the chosen path and top five; then the chosen path's plan, on
+ * as many pages as it needs, when they dived it; then the paths they kept. Plans on other kept
+ * paths stay on the report page only (openspec paths-dive).
+ */
 export const pathReportPdfLayout = (
   detail: DefineYourPathReportDetail,
   options: PathReportPdfOptions,
   t: Translate
 ): PathReportPdfLayout => {
   const P = `${R}.path`;
-  const pageLabel = (page: number): string => t(`${P}.pdf.page-label`, { page });
+  const chosenPlan = detail.chosenPath ? detail.chosenPlan : null;
+  const planPages = chosenPlan
+    ? paginatePlanItems(
+        planItems(
+          chosenPlan.plan,
+          detail.chosenPath!.steps.map((step) => step.title),
+          t
+        )
+      )
+    : [];
+  const total = 2 + planPages.length;
+  const pageLabel = (page: number): string => t(`${P}.pdf.page-label`, { page, total });
   const pay = (amount: number | null): string =>
     amount === null ? t(`${P}.pdf.no-pay`) : options.formatPay(amount);
   const route = (path: CareerPathView): string =>
@@ -377,9 +554,23 @@ export const pathReportPdfLayout = (
     })),
     footer: t(`${P}.pdf.footer-summary`)
   };
+  const plans = planPages.map((items, index): PdfPathPlanPage => ({
+    kind: 'path-plan',
+    pageLabel: pageLabel(2 + index),
+    intro:
+      index === 0
+        ? {
+            title: t(`${P}.plan.title`),
+            totalTime: t(`${P}.plan.total-time`, { time: chosenPlan!.plan.totalTime }),
+            note: chosenPlan!.plan.totalTimeNote
+          }
+        : null,
+    items,
+    footer: t(`${P}.pdf.footer-plan`)
+  }));
   const keptPage: PdfPathKeptPage = {
     kind: 'path-kept',
-    pageLabel: pageLabel(2),
+    pageLabel: pageLabel(total),
     title: t(`${P}.kept-title`),
     kept: kept.map((path) => block(path, PATH_PDF_KEPT_GAPS_MAX)),
     // a kept path that is also the chosen one is on page 1: say so, rather than "none kept"
@@ -388,5 +579,5 @@ export const pathReportPdfLayout = (
       : t(detail.keptPaths.length ? `${P}.kept-is-chosen` : `${P}.kept-empty`),
     footer: t(`${P}.pdf.footer-kept`)
   };
-  return { style: options.style, brand: t(`${R}.brand`), pages: [summary, keptPage] };
+  return { style: options.style, brand: t(`${R}.brand`), pages: [summary, ...plans, keptPage] };
 };

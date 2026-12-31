@@ -22,7 +22,7 @@
 - [x] 2.3 Generalise `shared/utils/skills.ts` (`CareerPathKeptEntry` / `dives` summary on unlocked `CareerPathsResponse`) and `shared/utils/tests/skills.spec.ts`:
   - Move `KEEP_GOING_MAX_DEPTH` (`4`) from `app/components/Account/Paths/KeepGoing.vue:77` into `shared/utils/skills.ts` beside `PATH_MAX_MOVES`, exported, and import it in `KeepGoing.vue` (same value, so no behaviour change on the page).
   - Add optional `dives?: Record<string, { diveId: string; endJobTitle: string }>` and `freeKeptCount?: number` on unlocked `CareerPathsResponse` so every path on screen knows its dive state and free-kept cap cleanly.
-- [ ] 2.4 Generalise `shared/utils/reports.ts` (`DefineYourPathReportDetail` + optional `chosenPlan` and `keptPlans`), `shared/utils/reportPdfLayout.ts` (`pathReportPdfLayout`, `PdfPathPlanMove`, adding `chosenPlan` after the chosen path's skill gaps while **excluding** `keptPlans`), and `shared/utils/tests/{reports,reportPdfLayout}.spec.ts` (`>= 80%` per-file coverage):
+- [x] 2.4 Generalise `shared/utils/reports.ts` (`DefineYourPathReportDetail` + optional `chosenPlan` and `keptPlans`), `shared/utils/reportPdfLayout.ts` (`pathReportPdfLayout`, `PdfPathPlanMove`, adding `chosenPlan` after the chosen path's skill gaps while **excluding** `keptPlans`), and `shared/utils/tests/{reports,reportPdfLayout}.spec.ts` (`>= 80%` per-file coverage):
   - Assert `pathReportPdfLayout` includes `chosenPlan` moves/actions/watch-outs after skill gaps, and assert other kept paths' plans in `keptPlans` never appear in any PDF page layout.
 
 ## 3. Server Prompt, Stripping, Background Job, Endpoints, Report & PDF (`server/`, `firestore.rules`)
