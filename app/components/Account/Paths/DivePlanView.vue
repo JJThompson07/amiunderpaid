@@ -174,7 +174,7 @@
                 <li
                   v-for="(action, a) in other.move.actions"
                   :key="a"
-                  class="flex items-center gap-2 text-sm text-slate-700">
+                  class="flex items-start gap-2 text-sm text-slate-700">
                   <span
                     class="px-2 py-0.5 text-[11px] font-bold rounded-full shrink-0"
                     :class="PATH_ACTION_STYLES[action.type].badge">
