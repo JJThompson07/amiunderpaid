@@ -79,7 +79,7 @@
 
 ## 5. Mocked E2E Tests & Final Verification Gate
 
-- [ ] 5.1 Update `e2e/support/{consumerCv,reportsMock}.ts` and add `e2e/paths-dive.spec.ts` (mocked endpoints only, desktop `1280×900` & phone `390×844` in `chromium` & `firefox`, signing in via `signInTo`, which declines analytics consent):
+- [x] 5.1 Update `e2e/support/{consumerCv,reportsMock}.ts` and add `e2e/paths-dive.spec.ts` (mocked endpoints only, desktop `1280×900` & phone `390×844` in `chromium` & `firefox`, signing in via `signInTo`, which declines analytics consent):
   - Start a dive (including a Keep going multi-hop path > 3 moves, posting its `segmentLengths`) and watch the real-stage toast follow across pages (e.g. `/account/paths` → `/account`).
   - Complete (`ready`) → `"See your plan"` → Version C plan page (focus move, `"Start here"`, action colours, warning watch-outs, later moves `"Show the full detail"`).
   - Failure (`failed`) → `"You haven't been charged"` → `"Try again"`.
