@@ -133,9 +133,19 @@ export const toUsageStats = (data: unknown): AiUsageStats => {
   };
 };
 
-/** `{toolId}__{depth or flat}__{month or total}`: one summary doc each. */
-export const summaryDocId = (toolId: CreditToolId, depth: AiDepth | null, period: string): string =>
-  `${toolId}__${depth ?? 'flat'}__${period}`;
+/**
+ * `{toolId}__{depth or flat}__{month or total}`: one summary doc for each of the admin page's rows.
+ * A tool with one price has one row, so its uses are filed under `flat` whatever depth the AI
+ * ran at (the free CV score reads at Base); the record itself keeps the depth.
+ */
+export const summaryDocId = (
+  toolId: CreditToolId,
+  depth: AiDepth | null,
+  period: string
+): string => {
+  const flat = typeof TOOL_CREDIT_COSTS.find((tool) => tool.id === toolId)?.costs === 'number';
+  return `${toolId}__${flat ? 'flat' : (depth ?? 'flat')}__${period}`;
+};
 
 // --- saved credit prices ------------------------------------------------------------------------
 

@@ -25,6 +25,10 @@ describe('monthUtc and summaryDocId', () => {
   it('names one summary per tool, depth and period', () => {
     expect(summaryDocId('cv_reread', 'deeper', '2026-12')).toBe('cv_reread__deeper__2026-12');
     expect(summaryDocId('define_your_path', null, 'total')).toBe('define_your_path__flat__total');
+    // a one-price tool has one row, whatever depth its AI ran at
+    expect(summaryDocId('cv_score', 'base', '2026-12')).toBe('cv_score__flat__2026-12');
+    // a depth-priced tool with no depth (never sent) still lands somewhere
+    expect(summaryDocId('cv_reread', null, 'total')).toBe('cv_reread__flat__total');
   });
 });
 
