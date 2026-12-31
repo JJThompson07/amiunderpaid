@@ -203,6 +203,19 @@ describe('liveSearch', () => {
       });
     });
 
+    it('writes nothing in an e2e run, and still returns the data', async () => {
+      const writes: unknown[] = [];
+      vi.stubEnv('E2E', 'true');
+      try {
+        await expect(refreshLiveEntry(fakeDb({}, writes as never), search)).resolves.toMatchObject({
+          count: 5
+        });
+        expect(writes).toEqual([]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('still returns the data when both writes fail', async () => {
       await expect(refreshLiveEntry(fakeDb({}, [], true), search)).resolves.toMatchObject({
         count: 5
