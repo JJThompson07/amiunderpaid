@@ -10,7 +10,7 @@ Defines the shared Phase 5c consumer report framework (`consumer_accounts/{uid}/
 
 ### Requirement: Feature switch, UK-only gating, and route access for `/account/reports` and `/r/[id]`
 
-All consumer report pages (`/account/reports`, `/account/reports/[id]`) and authenticated endpoints (`GET /api/account/reports`, `GET /api/account/reports/[id]`, `PATCH /api/account/reports/[id]`, `DELETE /api/account/reports/[id]`, `GET /api/account/reports/[id]/pdf`) as well as the public link page (`/r/[id]`) and endpoint (`GET /api/reports/public/[id]`) MUST stay behind `consumerAccountsEnabled` (`404` when off via `requireConsumerAccountsEnabled()` and `server/middleware/consumer-account-gate.ts`), MUST serve UK profiles only (`country: 'uk'`), and MUST return opaque errors (`CODE_STANDARDS.md` §9.3–§9.4). Authenticated endpoints MUST verify the caller's Firebase ID token via `requireConsumer(event)` and enforce per-IP rate limits.
+All consumer report pages (`/account/reports`, `/account/reports/[id]`) and authenticated endpoints (`GET /api/account/reports`, `GET /api/account/reports/[id]`, `PATCH /api/account/reports/[id]`, `DELETE /api/account/reports/[id]`, `GET /api/account/reports/[id]/pdf`) as well as the public link page (`/r/[id]`) and endpoint (`GET /api/reports/public/[id]`) MUST stay behind `consumerAccountsEnabled` (`404` when off via `requireConsumerAccountsEnabled()` and `server/middleware/consumer-account-gate.ts`), MUST serve UK accounts and (when `usAccountsEnabled` is `true`) US accounts cleanly in their own locale/currency (`en-GB` / `GBP` or `en-US` / `USD`), and MUST return opaque errors (`CODE_STANDARDS.md` §9.3–§9.4). Authenticated endpoints MUST verify the caller's Firebase ID token via `requireConsumer(event)` and enforce per-IP rate limits.
 
 #### Scenario: Report routes and endpoints return 404 when the feature switch is off
 
@@ -38,12 +38,12 @@ Reports MUST be stored in `consumer_accounts/{uid}/reports/{reportId}` (and paid
 
 ### Requirement: `/account/reports` list with newest-first sorting and tool filters
 
-`/account/reports` (`country: 'uk'`, `middleware: ['consumer-enabled', 'consumer']`, inside `AccountPageShell`) SHALL list every report owned by the signed-in user newest first by the date each row shows (`updatedAt`: when its content last changed — made, a new version, a new score; sharing and favourite changes don't move it), with filter chips for `"All"` and each tool (`"CV score"`, and disabled chips for unbuilt `"Define Your Path"`, `"Climb the Ladder"`, `"Make Your Case"`). Each row MUST show the tool icon/colour, title, date, cost/depth/version summary, `"Shared"` or `"Private"` badge, and open `/account/reports/[id]`.
+`/account/reports` (`middleware: ['consumer-enabled', 'consumer']`, inside `AccountPageShell`) SHALL list every report owned by the signed-in user newest first by the date each row shows (`updatedAt`: when its content last changed — made, a new version, a new score, a chosen/kept path update; sharing and favourite changes don't move it), with filter chips for `"All"` and each tool (`"CV score"`, `"Define Your Path"` now live in `LIVE_REPORT_TOOLS`, and disabled chips for unbuilt `"Climb the Ladder"`, `"Make Your Case"`). Each row MUST show the tool icon/colour, title (for `define_your_path`, `"Define Your Path · {jobGroupTitle}"`), date, cost/depth/version/kept-path summary, `"Shared"` or `"Private"` badge, and open `/account/reports/[id]`.
 
 #### Scenario: Reports list renders newest first and filters by tool
 
-- **WHEN** a consumer with a `cv_score` report opens `/account/reports`
-- **THEN** `/account/reports` displays `"Your reports"`, active `"All"` and `"CV score"` filter chips, disabled chips for unbuilt Phase 6–8 tools, and the CV score report row showing its `"Shared"` or `"Private"` state and linking to `/account/reports/cv_score`
+- **WHEN** a consumer with a `cv_score` report and a `define_your_path` report (`path_2134`) opens `/account/reports`
+- **THEN** `/account/reports` displays `"Your reports"`, active `"All"`, `"CV score"`, and `"Define Your Path"` filter chips, disabled chips for unbuilt Phase 7–8 tools, and both rows newest first with their `"Shared"` or `"Private"` state and links to `/account/reports/cv_score` and `/account/reports/path_2134`
 
 ### Requirement: Dashboard-style report detail view, split bars, strength labels, and past-scores toggle
 
@@ -71,12 +71,21 @@ Reports MUST be stored in `consumer_accounts/{uid}/reports/{reportId}` (and paid
 
 ### Requirement: Live PDF preview modal and on-demand server-built A4 PDF export
 
-Clicking `"Download PDF"` on a report SHALL open a preview modal (`"Download your report as a PDF"`) showing a live scaled preview of both pages (`Page 1` / `Page 2` tabs) alongside a `Bold` / `Light` radio selector starting on the style currently viewed on screen (`Light` noting it uses less ink when printed) and updating the preview immediately when switched. The preview MUST match the downloaded file: both are drawn from one layout model (`reportPdfLayout`), with solid area colours in `Bold` (the PDF uses solid fills, not gradients). `GET /api/account/reports/[id]/pdf` MUST accept `?style=bold|light` (defaulting to the account's `reportStyle`, and rejecting invalid values with HTTP `400`), and MUST build a finished 2-page A4 PDF on demand with `pdf-lib` in the requested style (never persisted to disk or Cloud Storage), using a pluggable per-tool renderer registry (`REPORT_PDF_RENDERERS`). For `cv_score`, the layout MUST follow the card style of the report on screen. Page 1 MUST display `"Am I Underpaid?"` branding (solid primary header band in `Bold`, white header with teal rule in `Light`), `"Prepared for {pdfName || displayName}"` with date, score headline, role/band subtitle, the vector half-circle gauge with verdict and change since the last score, the three at-a-glance tiles, a row of five small area tiles (`"Your areas at a glance"`), `"Your three best fixes"`, optional past-scores summary (the newest eight, in the preview and the file alike) when `?includePast=1` is passed and 2+ scored versions exist, and footer. Page 2 (`"Where you earned and lost points"`) MUST display the five area cards with icon, strength label, score, split bar, `✓` highlights and `−n` reasons (solid area colours with white text in `Bold`, white bordered cards in `Light`). The endpoint MUST be rate-limited per user and per IP (`reportPdf`), returning an opaque `429` when exceeded. Responses MUST include `Content-Type: application/pdf`, `Content-Disposition: attachment`, `Cache-Control: private, no-store`, and `X-Content-Type-Options: nosniff`.
+Clicking `"Download PDF"` on a report SHALL open a preview modal (`"Download your report as a PDF"`) showing a live scaled preview of both pages (`Page 1` / `Page 2` tabs) alongside a `Bold` / `Light` radio selector starting on the style currently viewed on screen (`Light` noting it uses less ink when printed) and updating the preview immediately when switched. The preview MUST match the downloaded file: both are drawn from one layout model (`reportPdfLayout`), with solid area colours in `Bold` (the PDF uses solid fills, not gradients). `GET /api/account/reports/[id]/pdf` MUST accept `?style=bold|light` (defaulting to the account's `reportStyle`, and rejecting invalid values with HTTP `400`), and MUST build a finished 2-page A4 PDF on demand with `pdf-lib` in the requested style and the account's locale/currency (`en-GB` / `GBP` or `en-US` / `USD` via `serverTranslate`, never persisted to disk or Cloud Storage), using a pluggable per-tool renderer registry (`REPORT_PDF_RENDERERS`).
+
+- For `cv_score`, the layout MUST follow the card style of the report on screen. Page 1 MUST display `"Am I Underpaid?"` branding (solid primary header band in `Bold`, white header with teal rule in `Light`), `"Prepared for {pdfName || displayName}"` with date, score headline, role/band subtitle, the vector half-circle gauge with verdict and change since the last score, the three at-a-glance tiles, a row of five small area tiles (`"Your areas at a glance"`), `"Your three best fixes"`, optional past-scores summary (the newest eight, in the preview and the file alike) when `?includePast=1` is passed and 2+ scored versions exist, and footer. Page 2 (`"Where you earned and lost points"`) MUST display the five area cards with icon, strength label, score, split bar, `✓` highlights and `−n` reasons (solid area colours with white text in `Bold`, white bordered cards in `Light`).
+- For `define_your_path`, Page 1 MUST display branding, `"Prepared for {pdfName || displayName}"` with date, job group title, `"Your chosen path"` (steps, pay in work currency, hard-requirement notices, and skill gaps — or a prompt if none is chosen yet), and `"Your top 5 paths"` short list; Page 2 MUST display `"Paths you kept"` (steps, pay, skill gaps, or an empty note) and footer.
+- The endpoint MUST be rate-limited per user and per IP (`reportPdf`), returning an opaque `429` when exceeded. Responses MUST include `Content-Type: application/pdf`, `Content-Disposition: attachment`, `Cache-Control: private, no-store`, and `X-Content-Type-Options: nosniff`.
 
 #### Scenario: PDF preview opens on the viewed style, updates live, and downloads in either style
 
 - **WHEN** a consumer viewing a report in `Bold` with `displayName: "Sam"` and `pdfName: "Sam Taylor"` (or `pdfName: null`) clicks `"Download PDF"`, sees the `Bold` preview of both pages, switches to `Light`, and clicks `"Download PDF"` in the modal
 - **THEN** the preview updates immediately from solid coloured header/cards to white header/cards on both pages, and `GET /api/account/reports/cv_score/pdf?style=light` returns HTTP 200 with `Content-Type: application/pdf` and a valid 2-page `%PDF-` binary containing `"Prepared for Sam Taylor"` (or `"Prepared for Sam"` when `pdfName` is null), the gauge, area bars, and top three fixes, with zero stored files created
+
+#### Scenario: Define Your Path report PDF previews and downloads with chosen path, gaps, kept paths, and top 5
+
+- **WHEN** a UK or US consumer opens `"Download PDF"` on `/account/reports/path_2134` (or `path_15-1252`)
+- **THEN** the modal previews both pages matching `GET /api/account/reports/path_2134/pdf`, and downloading returns a valid 2-page `%PDF-` binary in their currency (`£` / `$`) containing their chosen path with skill gaps, top 5 short list, and kept paths
 
 #### Scenario: Invalid PDF style query parameter is rejected
 
@@ -90,22 +99,27 @@ Clicking `"Download PDF"` on a report SHALL open a preview modal (`"Download you
 
 ### Requirement: On-demand 1200×630 share image with "Show my name" off by default
 
-Clicking `"Share"` SHALL open the Share modal showing a live preview of the `1200 × 630` share card, `"Show my name"` unticked by default (`"A CV scored {total} / 100"`), and `"Share image"` / `"Download image"` buttons. When `"Show my name"` is ticked, the image displays `{displayName}'s CV scored` (NEVER `pdfName`). Generating/downloading the PNG MUST build a `1200 × 630` PNG on demand via Canvas 2D without storing files, and `"Share image"` MUST invoke `navigator.share({ files })` when `navigator.canShare` supports it, falling back cleanly to browser download otherwise.
+Clicking `"Share"` SHALL open the Share modal showing a live preview of the `1200 × 630` share card, `"Show my name"` unticked by default, and `"Share image"` / `"Download image"` buttons. For `cv_score`, the anonymous card reads `"A CV scored {total} / 100"` and ticking `"Show my name"` displays `{displayName}'s CV scored` (NEVER `pdfName`). For `define_your_path` with a chosen path, the Share modal also shows `"Show typical end pay"` **ticked by default** (`sharing.showPay`, defaulting to `true`): while ticked, the card shows the chosen path's route (start job → end job, official job-group names, never the user's own `jobTitle`), rating, and the end job's **official national typical pay** (`"Typically £X"` / `"Typically $X"`: the UK-wide or US-wide figure, never the work-area figure, so a shared card doesn't hint where the user works; never the user's own salary or personal gain); when unticked, it hides all pay figures; and `"Show my name"` adds `displayName` only when ticked (never `pdfName`). Generating/downloading the PNG MUST build a `1200 × 630` PNG on demand via Canvas 2D without storing files, and `"Share image"` MUST invoke `navigator.share({ files })` when `navigator.canShare` supports it, falling back cleanly to browser download otherwise.
 
 #### Scenario: Share modal defaults to anonymous and toggles display name without leaking pdfName
 
-- **WHEN** a consumer with `displayName: "Sam"` and `pdfName: "Sam Taylor"` opens the Share modal
+- **WHEN** a consumer with `displayName: "Sam"` and `pdfName: "Sam Taylor"` opens the Share modal on a CV score report
 - **THEN** `"Show my name"` starts unchecked and the preview reads `"A CV scored"`, ticking `"Show my name"` updates it to `"Sam's CV scored"` (never `"Sam Taylor"`), and clicking `"Download image"` or `"Share image"` generates a `1200 × 630` PNG on demand
+
+#### Scenario: Define Your Path share image includes typical end pay by default and hides it when unticked
+
+- **WHEN** a consumer with a saved chosen path opens the Share modal on `/account/reports/path_2134`
+- **THEN** `"Show typical end pay"` starts checked (`true`) and `"Show my name"` starts unchecked (`false`), the `1200 × 630` share card preview and PNG display the chosen path's route and the end job's official national typical pay without exposing the user's personal salary or `pdfName`, and unchecking `"Show typical end pay"` hides pay from both the preview/PNG and the public link
 
 ### Requirement: Controllable public link `/r/[id]` with headline-only projection, `noindex`, and zero enumeration
 
 The Share modal MUST allow toggling a public link on/off (`PATCH /api/account/reports/[id]`):
 
-- Off by default (`enabled: false`, `publicId: null`, `showName: false`, `version: null`).
-- The link always shows the report's **latest** state: for `cv_score`, the current score (an old post at 77 opens a page showing 82 after the profile is scored again). For a paid report, it shows the version recorded on the link (`sharing.version`), which starts on the favourite and can be changed in the Share modal to any existing version. A version picked while the link is off is kept, so turning the link on shares it; switching the link off clears it.
+- Off by default (`enabled: false`, `publicId: null`, `showName: false`, `showPay: true` on `define_your_path`, `version: null`).
+- The link always shows the report's **latest** state: for `cv_score`, the current score (an old post at 77 opens a page showing 82 after the profile is scored again). For `define_your_path`, it follows the current `chosenPath` on `path_unlocks/{socCode}` (so changing the chosen path updates `/r/[id]` automatically). For a paid report, it shows the version recorded on the link (`sharing.version`), which starts on the favourite and can be changed in the Share modal to any existing version. A version picked while the link is off is kept, so turning the link on shares it; switching the link off clears it.
 - Turning on generates a fresh 128-bit random URL-safe id (`public_report_links/{publicId}`, `allow read, write: if false;` in `firestore.rules`).
 - Turning off deletes `public_report_links/{oldPublicId}` and clears `sharing.publicId` immediately; turning it back on mints a brand-new `publicId`.
-- Signed-out requests to `GET /api/reports/public/[id]` and `/r/[id]` MUST set `noindex, nofollow` (`X-Robots-Tag` and `<meta name="robots">`), set `Cache-Control: private, no-store`, enforce per-IP rate limits (`429` on excess), NEVER expose reasons, tips, CV details, `jobTitle`, `matchedRole`, `band`, `salary`, or `pdfName`, and show `displayName` ONLY when `showName === true`.
+- Signed-out requests to `GET /api/reports/public/[id]` and `/r/[id]` MUST set `noindex, nofollow` (`X-Robots-Tag` and `<meta name="robots">`), set `Cache-Control: private, no-store`, enforce per-IP rate limits (`429` on excess), NEVER expose reasons, tips, CV details, skill gaps, kept paths, the user's own `salary`, pay gain over their salary, `jobTitle`, `matchedRole`, `band`, or `pdfName` (for `define_your_path`, `/r/[id]` shows the chosen path's route in official job-group names, its rating, and the end job's official national typical pay when `sharing.showPay !== false`, never the work-area figure, and omits pay completely when `sharing.showPay === false`), and show `displayName` ONLY when `showName === true`.
 - Unknown, malformed, deleted, or switched-off IDs MUST return the identical opaque `404` and render `"This report isn't shared any more"` alongside the sign-up prompt (`[JOSH_WORDING: ...]`) linking to `/account/signup` and `/account/login`.
 - Analytics (`useAnalyticsConsent.ts`) MUST redact `/r/<id>` (and `/account/reports/<id>`) paths and MUST NOT include scores, salaries, or public link ids in any analytics event or `document.title`.
 
@@ -118,6 +132,11 @@ The Share modal MUST allow toggling a public link on/off (`PATCH /api/account/re
 
 - **WHEN** a consumer turns the public link on at a score of 77 and later scores a new career profile version at 82
 - **THEN** a signed-out visit to the same `/r/[id]` shows 82 with the new area bars, and the link id is unchanged
+
+#### Scenario: A shared Define Your Path link follows the chosen path and respects "Show typical end pay"
+
+- **WHEN** a consumer turns on the public link for `path_2134` with chosen path `P1` (`showPay: true` by default), later changes their chosen path to `P2`, and then unticks `"Show typical end pay"`
+- **THEN** `/r/<id>` updates from `P1` to `P2` with the end job's official national typical pay (and zero CV skills, skill gaps, kept paths, personal salary, or `pdfName`), and once `"Show typical end pay"` is unticked, `/r/<id>` omits pay figures completely while keeping the route and rating
 
 #### Scenario: A paid report link shares a chosen version
 
@@ -145,9 +164,47 @@ The framework MUST provide server helpers (`createPaidReport`, `addReportVersion
 
 ### Requirement: Deleting a report removes all versions and public links
 
-`DELETE /api/account/reports/[id]` MUST verify ownership, delete `public_report_links/{publicId}` (if active), recursively delete any `versions` sub-collection, delete `reports/{id}`, and (for `cv_score`) record `cvScoreReportDeletedAt` without deleting `cv_versions`. The delete confirmation modal MUST warn that every version and its public link are permanently removed, and for paid reports MUST include the warning that the credits it cost do not come back.
+`DELETE /api/account/reports/[id]` MUST verify ownership, delete `public_report_links/{publicId}` (if active), recursively delete any `versions` sub-collection, delete `reports/{id}`, and (for `cv_score`) record `cvScoreReportDeletedAt` without deleting `cv_versions`, or (for `define_your_path`) record `reportDeletedAt` on `path_unlocks/{socCode}` without deleting or re-locking `path_unlocks/{socCode}`. The delete confirmation modal MUST warn that every version and its public link are permanently removed, and for paid reports MUST include the warning that the credits it cost do not come back.
 
 #### Scenario: Deleting a shared report removes the report, versions, and public link
 
 - **WHEN** a consumer opens `"Delete this report"` on a report with an active public link `/r/<id>` (and warns on non-refundable credits when `isPaid` is true) and confirms deletion
 - **THEN** `DELETE /api/account/reports/[id]` deletes the report, all `versions/*` docs, and `public_report_links/<id>`, leaving `/r/<id>` returning opaque `404` (`"This report isn't shared any more"`)
+- **AND WHEN** the deleted report is a `define_your_path` report (`path_2134`)
+- **THEN** `path_unlocks/2134` remains unlocked with its `chosenPath` and `keptPaths`, and `reportDeletedAt` prevents automatic backfill recreation on future `GET /api/account/reports` calls
+
+### Requirement: Define Your Path report created at unlock, one-off backfill, and live pointer to `path_unlocks`
+
+Each unlocked tree (`consumer_accounts/{uid}/path_unlocks/{socCode}`) SHALL have at most one free Define Your Path report (`reports/path_{socCode}`, `isPaid: false`, `maxRegenerations: 0`, `pathSocCode: socCode`) created atomically at unlock and NEVER copying `chosenPath`, `keptPaths`, or top `5` routes into `reports/`. Accounts unlocked in 6d-2a before this change MUST receive their `reports/path_{socCode}` docs once on `GET /api/account/reports` via `pathReportsBackfilledAt` (`PATH_REPORTS_BACKFILLED_AT` on `consumer_accounts/{uid}`, skipping any unlock whose `reportDeletedAt` is set), and opening `/account/reports/path_{socCode}` directly when `path_unlocks/{socCode}` exists MUST create/recreate the pointer if absent. Choosing a new path (`POST /api/account/paths/chosen`) brings a deleted `reports/path_{socCode}` back and clears `reportDeletedAt`, as a new CV score brings back a deleted CV score report (`syncCvScoreReport`): a new chosen path is a new report to see. Keeping or removing a kept path only updates `updatedAt` when the report exists, and never recreates it. The creation, backfill and recreation helpers live in `server/utils/reports/pathsReport.ts`, beside `cvScoreReport.ts`.
+
+#### Scenario: Pre-6d-2b unlocked trees receive a one-off backfill without duplicates
+
+- **WHEN** a consumer who unlocked `2134` in 6d-2a calls `GET /api/account/reports` twice (including concurrently)
+- **THEN** `reports/path_2134` is created once, `pathReportsBackfilledAt` prevents duplicate creation, and the report reads `chosenPath` and `keptPaths` directly from `path_unlocks/2134`
+
+#### Scenario: Report follows chosenPath changes dynamically without copying
+
+- **WHEN** a consumer unlocks `2134` (`reports/path_2134` exists with no chosen path), later picks path `P1`, and later replaces `P1` with `P2`
+- **THEN** `reports/path_2134` holds only `pathSocCode: '2134'` and its live `GET /api/account/reports/path_2134` response returns `P2`
+
+#### Scenario: A new chosen path brings a deleted report back; a kept path doesn't
+
+- **WHEN** a consumer deletes `reports/path_2134` and then keeps a path on `2134`
+- **THEN** `reports/path_2134` stays deleted and `reportDeletedAt` stays set
+- **AND WHEN** they then choose a different path on `2134`
+- **THEN** `reports/path_2134` is created again pointing at `path_unlocks/2134`, and `reportDeletedAt` is cleared
+
+### Requirement: Define Your Path report detail view with chosen path, skill gaps, "Paths you kept" (max 5), and top 5 short list
+
+`/account/reports/path_{socCode}` MUST render:
+
+- Header (`Define Your Path`, job group title, date, `"Download PDF"`, `"Share"`, link to `/account/paths` or note when viewing an older tree after moving job group),
+- **Your chosen path:** live `chosenPath` with pay in work currency, hard-requirement notices, and step skill gaps (`stepSkillGaps` — CV mode `"You may already have some of these"` or job-to-job with `"Add your CV"`), or an empty prompt if none is chosen yet,
+- **Paths you kept:** up to `5` kept paths from `path_unlocks/{socCode}.keptPaths` with skill gaps and a **"Remove"** button (`POST /api/account/paths/kept` with `{ socCode, remove }`) on each. A kept path that is also the current chosen path shows once, under **Your chosen path**, and still counts toward the `5`,
+- **Your top 5 paths:** short list from `getSocSkills(socCode).paths.free` with pay & rating,
+- **Delete this report** action.
+
+#### Scenario: Older unlocked tree stays readable in its report with removable kept paths
+
+- **WHEN** a consumer unlocks `2134`, keeps `P1`, moves their profile `socCode` to `9231`, opens `/account/reports/path_2134`, and clicks `"Remove"` on `P1`
+- **THEN** `/account/reports/path_2134` still displays `2134`'s chosen path, kept paths, skill gaps, and top 5, and removing `P1` calls `POST /api/account/paths/kept` with `{ socCode: '2134', remove: ... }` and removes `P1` from `"Paths you kept"`

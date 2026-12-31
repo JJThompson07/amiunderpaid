@@ -84,9 +84,9 @@
 
 ## 6. Post-Merge Production Rollout & Follow-Up Archive (`CODE_STANDARDS.md` §10)
 
-- [ ] 6.1 **Wait for Josh to merge the 6d-2b PR to `main`** (code only; production data stays untouched until Josh's sign-off).
-- [ ] 6.2 **Pre-flight read-only dry run against production:** Run `pnpm import:esco:production` and `pnpm import:esco:usa:production` (without `--execute`), printing the split essential-skills summary doc sizes (`<= 300 KB` JSON per part), part counts (`3` UK, `6` US), `batchDocs` counts (`<= 4 MiB` JSON per batch), and verifying zero unexpected changes to existing `uk_soc_skills` / `usa_soc_skills` docs.
-- [ ] 6.3 **Josh's go-ahead:** Present the Section 6.2 dry-run output to Josh and obtain explicit approval before writing production.
-- [ ] 6.4 **Production re-import:** Run `pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute` (`batchDocs` at `4 MiB` JSON per batch).
-- [ ] 6.5 **Refresh emulator seed:** Run `pnpm seed:pull` to update `.emulator-seed/` with the split essential-skills summary part docs, and verify `pnpm seed:emulator`.
+- [x] 6.1 **Wait for Josh to merge the 6d-2b PR to `main`** (code only; production data stays untouched until Josh's sign-off).
+- [x] 6.2 **Pre-flight read-only dry run against production:** Run `pnpm import:esco:production` and `pnpm import:esco:usa:production` (without `--execute`), printing the split essential-skills summary doc sizes (`<= 300 KB` JSON per part), part counts (`3` UK, `6` US), `batchDocs` counts (`<= 4 MiB` JSON per batch), and verifying zero unexpected changes to existing `uk_soc_skills` / `usa_soc_skills` docs.
+- [x] 6.3 **Josh's go-ahead:** Present the Section 6.2 dry-run output to Josh and obtain explicit approval before writing production.
+- [x] 6.4 **Production re-import:** Run `pnpm import:esco:production --execute` and `pnpm import:esco:usa:production --execute` (`batchDocs` at `4 MiB` JSON per batch).
+- [x] 6.5 **Refresh emulator seed:** Run `pnpm seed:pull` to update `.emulator-seed/` with the split essential-skills summary part docs, and verify `pnpm seed:emulator`.
 - [ ] 6.6 **Follow-up archive PR:** Archive `paths-gaps-and-report` (`pnpm dlx @fission-ai/openspec archive paths-gaps-and-report --yes`), run `git diff main --word-diff=plain -- openspec/specs` to confirm zero unintended rule deletions (`AGENTS.md` Phase 4 step 3), run `pnpm test:verify` and `agy-pr-review -p -b main`, and open the archive PR (`AGENTS.md` Phase 3 step 5).
