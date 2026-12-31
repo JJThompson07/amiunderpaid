@@ -140,7 +140,7 @@ describe('TOOL_CREDIT_COSTS', () => {
       ['cv_reread', { base: 1, deeper: 2, deepest: 3 }, false, true],
       ['cv_score', 0, false, true],
       ['define_your_path', 1, false, false],
-      ['define_your_path_dive', 1, true, true],
+      ['define_your_path_dive', 1, false, true],
       ['climb_job_title', { base: 1, deeper: 2, deepest: 3 }, true, true],
       ['climb_job_advert', { base: 3, deeper: 4, deepest: 5 }, true, true],
       ['climb_interview_prep', { base: 3, deeper: 4, deepest: 5 }, true, true],

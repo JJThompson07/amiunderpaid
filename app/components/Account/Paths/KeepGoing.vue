@@ -71,10 +71,8 @@
 import { CornerDownRight as CornerDownRightIcon, Mountain as MountainIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
+import { KEEP_GOING_MAX_DEPTH } from '~~/shared/utils/skills';
 import type { KeepGoingResponse } from '~~/shared/utils/skills';
-
-/** How many times a chain can keep going from the page's own paths. */
-const KEEP_GOING_MAX_DEPTH = 4;
 
 const props = defineProps({
   from: { type: Object as PropType<{ soc: string; title: string }>, required: true },

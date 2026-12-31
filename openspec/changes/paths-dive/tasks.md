@@ -4,22 +4,22 @@
 
 ## 1. Pre-Flight Verification (`CODE_STANDARDS.md` §10) — Complete Before Building on `waitUntil`
 
-- [ ] 1.1 **Vercel `waitUntil` & `maxDuration` pre-flight:**
+- [x] 1.1 **Vercel `waitUntil` & `maxDuration` pre-flight:**
   - Verify whether `@vercel/functions`'s `waitUntil` keeps a Nitro Node function running on a **Vercel preview deployment** after returning HTTP `202` and after the browser disconnects/navigates away, up to `300 s`, and confirm `NITRO_PRESET=vercel pnpm build` traces `@vercel/functions` cleanly under `.vercel/output/functions/__fallback.func/node_modules/`.
   - Record the verified preview-deploy result (and measured `maxDuration`) in `openspec/changes/paths-dive/design.md` §1 **before** implementing Task 3. If `waitUntil` fails or terminates early, switch Task 3.3 to the documented fallback (keeping the request open in `usePathDive()` while writing the same real-stage status doc).
 
 ## 2. Shared Pricing, Dive Schema, Report & PDF Models (`shared/utils/`)
 
-- [ ] 2.1 Generalise `shared/utils/credits.ts` (`TOOL_CREDIT_COSTS`) and `shared/utils/tests/credits.spec.ts` (`>= 80%` per-file coverage):
+- [x] 2.1 Generalise `shared/utils/credits.ts` (`TOOL_CREDIT_COSTS`) and `shared/utils/tests/credits.spec.ts` (`>= 80%` per-file coverage):
   - Flip `'define_your_path_dive'` from `comingSoon: true` to `comingSoon: false` (`usesAi: true`, `costs: 1`; do not add a second entry).
   - Update `credits.spec.ts` assertions for `'define_your_path_dive'` being live.
-- [ ] 2.2 Create `shared/utils/pathDive.ts` (new file justified: `shared/utils/skills.ts` is `1,782` lines imported by offline `tsx` scripts; isolating the AI schema, parser, stage constants, and validation in `pathDive.ts` mirrors `cvRead.ts` / `cvScoreRead.ts`) + `shared/utils/tests/pathDive.spec.ts` (`>= 80%` per-file coverage):
+- [x] 2.2 Create `shared/utils/pathDive.ts` (new file justified: `shared/utils/skills.ts` is `1,782` lines imported by offline `tsx` scripts; isolating the AI schema, parser, stage constants, and validation in `pathDive.ts` mirrors `cvRead.ts` / `cvScoreRead.ts`) + `shared/utils/tests/pathDive.spec.ts` (`>= 80%` per-file coverage):
   - Define `PATH_ACTION_TYPES` (`'learn' | 'practise' | 'lead' | 'get_seen'`), `PATH_ACTION_EFFORTS` (`'low' | 'medium' | 'high'`), `PATH_DIVE_STAGES` (`'reading_cv' | 'checking_skills' | 'writing_actions' | 'checking_over'`), `PATH_DIVE_STAGE_ETA_SECONDS`, `PATH_DIVE_TIMEOUT_MS = 300_000`, `PATH_DIVE_AI_TIMEOUT_MS = 240_000`, `PATH_DIVE_MAX_TOKENS` (proposed `32_000`, checked against Opus 5.5's output limit in the Claude API docs), `PATH_DIVE_MAX_STEPS = PATH_MAX_MOVES * (1 + KEEP_GOING_MAX_DEPTH)` (`15`), `PATH_DIVE_SCHEMA`, `PathDivePlan`, `PathDiveJobView`, `PathDiveDetailResponse`.
   - Implement `parsePathDiveRoute(body)` (`socs` + `segmentLengths`: `1..1 + KEEP_GOING_MAX_DEPTH` segments, each `1..PATH_MAX_MOVES`, summing to `socs.length`) and `joinedRoutePath(segments)` (design §2.4: tree route steps then each hop's stored steps, lowest segment score, `pathLabelOf`, lowest overlap, hop requirements snapshot).
   - Implement `pathDiveId(socCode, socs)` (`${socCode}__${shortHash}`), `parsePathDiveId(id)`, `parsePathDivePlan(raw, expectedSocs)` (enforcing exact move count & `soc` order, `3..5` actions per move, valid enum types/efforts, non-empty strings, `skillGapsClosed: string[]`, at least 1 watch-out across the plan), and `focusMoveIndexFor(steps, currentSocCode)` (promoting the next move when the user updates their job to a step's job).
   - Unit test `parsePathDiveRoute` (bad lengths, sums, too many segments, 15-move maximum accepted, 16 refused) and `joinedRoutePath` (single tree route matches `treeRoutePath`; joined route takes the lowest score and overlap and keeps hop requirements).
   - Unit test `parsePathDivePlan` thoroughly (valid multi-move & Keep going paths, missing moves, wrong SOC order, `<3` or `>5` actions, invalid action type/effort, empty strings, malformed input) and `focusMoveIndexFor`.
-- [ ] 2.3 Generalise `shared/utils/skills.ts` (`CareerPathKeptEntry` / `dives` summary on unlocked `CareerPathsResponse`) and `shared/utils/tests/skills.spec.ts`:
+- [x] 2.3 Generalise `shared/utils/skills.ts` (`CareerPathKeptEntry` / `dives` summary on unlocked `CareerPathsResponse`) and `shared/utils/tests/skills.spec.ts`:
   - Move `KEEP_GOING_MAX_DEPTH` (`4`) from `app/components/Account/Paths/KeepGoing.vue:77` into `shared/utils/skills.ts` beside `PATH_MAX_MOVES`, exported, and import it in `KeepGoing.vue` (same value, so no behaviour change on the page).
   - Add optional `dives?: Record<string, { diveId: string; endJobTitle: string }>` and `freeKeptCount?: number` on unlocked `CareerPathsResponse` so every path on screen knows its dive state and free-kept cap cleanly.
 - [ ] 2.4 Generalise `shared/utils/reports.ts` (`DefineYourPathReportDetail` + optional `chosenPlan` and `keptPlans`), `shared/utils/reportPdfLayout.ts` (`pathReportPdfLayout`, `PdfPathPlanMove`, adding `chosenPlan` after the chosen path's skill gaps while **excluding** `keptPlans`), and `shared/utils/tests/{reports,reportPdfLayout}.spec.ts` (`>= 80%` per-file coverage):

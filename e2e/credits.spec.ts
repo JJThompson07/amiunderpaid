@@ -108,10 +108,10 @@ test.describe('the credits page', () => {
       await expect(page.getByTestId('credits-tool-define_your_path')).not.toContainText(
         'Coming soon'
       );
-      await expect(page.getByTestId('credits-tool-define_your_path_dive')).toContainText(
+      await expect(page.getByTestId('credits-tool-define_your_path_dive')).not.toContainText(
         'Coming soon'
       );
-      await expect(page.getByTestId('credits-tools').getByText('Coming soon')).toHaveCount(5);
+      await expect(page.getByTestId('credits-tools').getByText('Coming soon')).toHaveCount(4);
       await expect(page.getByTestId('credits-depth-note')).toHaveText(
         'Our strongest AI, for when it really matters.'
       );

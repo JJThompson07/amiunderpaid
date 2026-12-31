@@ -18,6 +18,13 @@
    - Confirm from Vercel function logs and the Firestore doc that `waitUntil` finishes after client disconnect and inspect the configured `maxDuration` (`300 s`).
 3. **Record the measured result in this section** before implementing Task 3+.
 
+### Pre-Flight Result (31 Dec 2026): `waitUntil` works, no fallback needed
+
+- `@vercel/functions` `^4.0.10`. Its `waitUntil` doesn't depend on Nitro: it reads the request context Vercel's Node runtime sets on `globalThis[Symbol.for('@vercel/request-context')]`, so it works although Nitro never wires `event.waitUntil`. Outside Vercel (dev, e2e, Vitest) the context is missing and `waitUntil` does nothing, so the promise just runs on in the long-lived Node process.
+- `NITRO_PRESET=vercel pnpm build` traced it to `.vercel/output/functions/__fallback.func/node_modules/@vercel/functions/` (`nodejs22.x`, no per-function `maxDuration`). The project runs Fluid Compute with `functionDefaultTimeout: 300` (read from the Vercel project settings), so `PATH_DIVE_TIMEOUT_MS = 300_000` matches the real limit.
+- Probe on a preview (`preflight/wait-until`, deployment `dpl_8JyNyRPzoppF44dt5wxR69BVS54V`, `iad1`): a route that answered `202` straight away and logged from inside `waitUntil` every 30 s, called with `curl`, which closed each connection on the `202` (answered in 0.26–0.36 s, `hasContext: true` every time). In the Vercel runtime logs, the 15 s, 120 s and 280 s runs each logged every step and `done` at 15 s, 120 s and 280 s, long after their requests had closed. The probe touched no Firestore and no secrets. Its branch was deleted after the test.
+- So `POST /api/account/paths/dive` returns `202` and runs `runPathDiveJob` under `waitUntil`. The fallback below stays documented but isn't built.
+
 ### Fallback Architecture if `waitUntil` Fails or Has Insufficient Duration
 
 - If `waitUntil` does not keep the Nitro Vercel function alive after HTTP `202` returns, `POST /api/account/paths/dive` **keeps the HTTP request open** (`await runPathDiveJob(...)` before returning HTTP `200`), while **still writing every real stage** (`reading_cv` → `checking_skills` → `writing_actions` → `checking_over` → `ready`/`failed`) to `consumer_accounts/{uid}/path_dive_jobs/current` in Firestore.
