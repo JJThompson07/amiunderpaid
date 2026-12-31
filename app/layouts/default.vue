@@ -78,6 +78,11 @@
     </footer>
 
     <SectionSharedCookieBanner />
+    <!-- the path dive's progress, on every page while a plan is written (openspec paths-dive);
+         per visitor, so after hydration only -->
+    <ClientOnly>
+      <ToastPathDive />
+    </ClientOnly>
     <ToastNotification
       v-model="toastState.isOpen"
       :title="toastState.title"

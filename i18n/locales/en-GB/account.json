@@ -2145,7 +2145,11 @@
       "paths-locked": "[JOSH_WORDING: Unlock your paths to choose one.]",
       "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]",
       "kept-paths-limit": "[JOSH_WORDING: You've kept 5 paths already. Remove one in your report to keep another.]",
-      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credit.] | [JOSH_WORDING: The price has changed. It's now {cost} credits.]"
+      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credit.] | [JOSH_WORDING: The price has changed. It's now {cost} credits.]",
+      "cannot-remove-dived-path": "[JOSH_WORDING: A path with a plan stays kept, so it can't be removed.]",
+      "dive-in-progress": "[JOSH_WORDING: Another plan is being written. Try again when it's ready.]",
+      "dive-already-exists": "[JOSH_WORDING: You already have a plan for this path.]",
+      "no-regenerations-left": "[JOSH_WORDING: You've used both free rewrites of this plan.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",
@@ -2237,6 +2241,29 @@
         "low": "[JOSH_WORDING: Low effort]",
         "medium": "[JOSH_WORDING: Medium effort]",
         "high": "[JOSH_WORDING: High effort]"
+      },
+      "see-plan": "[JOSH_WORDING: See your plan]",
+      "toast": {
+        "writing-title": "[JOSH_WORDING: Writing your plan to {job}]",
+        "progress": "[JOSH_WORDING: How far your plan has got]",
+        "stage": {
+          "reading_cv": "[JOSH_WORDING: Reading your career profile…]",
+          "reading_jobs": "[JOSH_WORDING: Reading the jobs on your path…]",
+          "checking_skills": "[JOSH_WORDING: Looking at the skills each move needs…]",
+          "writing_actions": "[JOSH_WORDING: Writing your actions…]",
+          "checking_over": "[JOSH_WORDING: Checking it over…]"
+        },
+        "step": "[JOSH_WORDING: Step {n} of {total}]",
+        "seconds-left": "[JOSH_WORDING: About {count} seconds left]",
+        "minutes-left": "[JOSH_WORDING: About {count} minute left] | [JOSH_WORDING: About {count} minutes left]",
+        "almost-done": "[JOSH_WORDING: Almost done]",
+        "keep-using": "[JOSH_WORDING: Keep using the site. We'll tell you when it's ready.]",
+        "hide": "[JOSH_WORDING: Hide]",
+        "ready-title": "[JOSH_WORDING: Your plan is ready]",
+        "ready-message": "[JOSH_WORDING: Your plan to get to {job} is written.]",
+        "failed-title": "[JOSH_WORDING: We couldn't write your plan]",
+        "failed-message": "[JOSH_WORDING: Something went wrong on our side. You haven't been charged.]",
+        "try-again": "[JOSH_WORDING: Try again]"
       }
     }
   }
