@@ -73,7 +73,7 @@
 - [x] 4.7 Generalise `app/components/Account/Reports/{PathReport,PathPdfPages,PdfModal}.vue` and `app/components/Account/Reports/tests/ReportsComponents.spec.ts`:
   - Show `chosenPlan` (favourite version) in `PathReport.vue` after skill gaps, and make `keptPlans` readable/expandable on other kept paths (never offering free `"Remove"` on dived paths).
   - Support dynamic page tabs (`1..pages.length`) in `PdfModal.vue` and `chosenPlan` rendering in `PathPdfPages.vue`.
-- [ ] 4.8 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):
+- [x] 4.8 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):
   - All dive buttons, toast stages/states, Version C plan page labels, effort/action types, Climb the Ladder coming-soon copy, rewrite/favourite controls, report/PDF plan strings, and privacy policy disclosures (`processors.list.anthropic.desc`, `consumers.body.3`, `consumers.body.9`, `consumers.body.12`).
   - Confirm `usAccountsEnabled` stays `false` in production while all dive UI, currency/locale formatting, and links work for both `uk` and `usa`.
 
