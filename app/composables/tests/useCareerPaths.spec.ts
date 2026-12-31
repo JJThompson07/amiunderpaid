@@ -215,7 +215,10 @@ describe('useCareerPaths', () => {
   it('drops Keep it for a replaced path that gets a plan, not for another', () => {
     const paths = useCareerPaths();
     read.data.value = { ...UNLOCKED };
-    states.get('consumer-career-paths-previous-chosen')!.value = { ...CHOSEN, steps: [{ soc: 'A' }] };
+    states.get('consumer-career-paths-previous-chosen')!.value = {
+      ...CHOSEN,
+      steps: [{ soc: 'A' }]
+    };
     paths.markDived('2134', ['B'], '2134__B', 'Job B');
     expect(paths.previousChosenPath.value).not.toBeNull();
     paths.markDived('2134', ['A'], '2134__A', 'Job A');
