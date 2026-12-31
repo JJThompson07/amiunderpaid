@@ -270,12 +270,13 @@ const GLANCE_TONES = {
   primary: { bg: C.primary50, fg: C.primary700 }
 } as const;
 
-const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage): void => {
-  const bold = layout.style === 'bold';
-  let top = drawBand(draw, layout, page.pageLabel);
-  // the PDF name can be 80 characters: the line wraps at its spaces (three lines at most, which
-  // an 80-character name never passes, so the date stays), and a line with no space shrinks to fit
-  const prepared = draw.wrap(page.preparedFor, 9, CONTENT).slice(0, 3);
+/**
+ * "Prepared for …", returning the height its extra lines take. The PDF name can be 80 characters:
+ * the line wraps at its spaces (three lines at most, which an 80-character name never passes, so
+ * the date stays), and a line with no space shrinks to fit.
+ */
+const drawPreparedFor = (draw: Draw, text: string, top: number): number => {
+  const prepared = draw.wrap(text, 9, CONTENT).slice(0, 3);
   prepared.forEach((line, index) => {
     const width = draw.fonts.regular.widthOfTextAtSize(
       toPdfWinAnsiText(line, draw.fonts.regular),
@@ -284,7 +285,13 @@ const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage):
     const size = width > CONTENT ? (9 * CONTENT) / width : 9;
     draw.text(line, MARGIN, top + index * 12, { size, color: C.muted });
   });
-  top += Math.max(0, prepared.length - 1) * 12;
+  return Math.max(0, prepared.length - 1) * 12;
+};
+
+const drawSummary = (draw: Draw, layout: ReportPdfLayout, page: PdfSummaryPage): void => {
+  const bold = layout.style === 'bold';
+  let top = drawBand(draw, layout, page.pageLabel);
+  top += drawPreparedFor(draw, page.preparedFor, top);
   draw.text(page.headline, MARGIN, top + 16, { size: 20, bold: true, color: C.ink });
   // a long job title wraps (it can be 100 characters): two lines at most, the rest moves down
   const subtitle = draw.wrap(page.subtitle, 10, CONTENT).slice(0, 2);
@@ -714,13 +721,8 @@ const drawPathSummary = (
   page: PdfPathSummaryPage
 ): void => {
   let top = drawBand(draw, layout, page.pageLabel);
-  draw
-    .wrap(page.preparedFor, 9, CONTENT)
-    .slice(0, 3)
-    .forEach((line, index) => {
-      draw.text(line, MARGIN, top + index * 12, { size: 9, color: C.muted });
-    });
-  top += 14;
+  // a long PDF name pushes the headline down rather than under it (6d-2b review)
+  top += drawPreparedFor(draw, page.preparedFor, top) + 14;
   draw.text(page.headline, MARGIN, top + 4, { size: 20, bold: true, color: C.ink });
   const subtitle = draw.wrap(page.subtitle, 10, CONTENT).slice(0, 2);
   subtitle.forEach((line, index) =>
