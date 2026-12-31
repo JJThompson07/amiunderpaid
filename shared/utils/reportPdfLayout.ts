@@ -22,7 +22,7 @@ import type {
   ReportStyle,
   SplitBarSegment
 } from './reports';
-import { stepSkillGaps } from './skills';
+import { pathSkillGaps } from './skills';
 import type { CareerPathView, PathRatingLabel } from './skills';
 
 const R = 'account.reports';
@@ -310,19 +310,17 @@ export const pathReportPdfLayout = (
     [detail.jobGroupTitle, ...path.steps.map((step) => step.title)].join(' → ');
 
   const block = (path: CareerPathView, gapsMax: number): PdfPathBlock => {
-    let fromSoc: string | null = detail.socCode;
-    let fromTitle = detail.jobGroupTitle;
-    // the same test stepSkillGaps makes, for the block's note
+    const gapsAlong = pathSkillGaps(
+      { soc: detail.socCode, title: detail.jobGroupTitle },
+      path.steps,
+      detail.essentialSkills,
+      detail.cvMatchedSkillIds
+    );
     const mode = detail.cvMatchedSkillIds?.length ? 'cv' : 'job';
-    const steps = path.steps.map((step): PdfPathStep => {
-      const result = stepSkillGaps(
-        fromSoc,
-        step.soc,
-        detail.essentialSkills,
-        detail.cvMatchedSkillIds
-      );
+    const steps = path.steps.map((step, index): PdfPathStep => {
+      const result = gapsAlong[index]!;
       const gaps = result.gaps.map((gap) => gap.l);
-      const line: PdfPathStep = {
+      return {
         title: step.title,
         groupTitle: step.groupTitle,
         pay: pay(step.typicalPay),
@@ -340,15 +338,12 @@ export const pathReportPdfLayout = (
             ? gaps.slice(0, gapsMax)
             : [
                 t(result.mode === 'cv' ? `${P}.gaps.none-cv` : `${P}.gaps.none-job`, {
-                  job: fromTitle
+                  job: result.fromTitle
                 })
               ],
         gapsMore:
           gaps.length > gapsMax ? t(`${P}.gaps.more`, { count: gaps.length - gapsMax }) : null
       };
-      fromSoc = step.soc;
-      fromTitle = step.title;
-      return line;
     });
     return {
       tone: path.label,

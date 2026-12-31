@@ -42,7 +42,9 @@
           {{ $t('account.consumer.home.reports-card.newest') }}
         </span>
         <span class="block font-bold truncate text-slate-900">{{ reportRowTitle(newest, t) }}</span>
-        <span class="block text-xs text-slate-500">{{ reportDate(newest.updatedAt) }}</span>
+        <span class="block text-xs text-slate-500">{{
+          reportDate(newest.updatedAt, country)
+        }}</span>
       </span>
       <span
         class="px-2 py-1 text-xs font-bold rounded-full shrink-0"
@@ -64,13 +66,16 @@ import {
   FileChartColumn as FileChartColumnIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
 import type { ReportListItem } from '~~/shared/utils/reports';
 import { reportDate, reportRowTitle } from '~/helpers/reportView';
 
 const props = defineProps({
   reports: { type: Array as PropType<ReportListItem[]>, required: true },
   loaded: { type: Boolean, required: true },
-  failed: { type: Boolean, required: true }
+  failed: { type: Boolean, required: true },
+  /** The account's country, for the date (openspec paths-gaps-and-report). */
+  country: { type: String as PropType<ConsumerCountry>, default: 'uk' }
 });
 defineEmits<{ retry: [] }>();
 

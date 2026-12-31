@@ -1,7 +1,9 @@
 <template>
   <!-- "Share" (openspec report-framework, design 4): a share image drawn in the browser, and the
        public link. The image says "A CV scored" unless "Show my name" is ticked, and then only
-       the display name, never the PDF name. -->
+       the display name, never the PDF name. A Define Your Path image (openspec paths-gaps-and-report)
+       shows the chosen route by official names, its rating and, with "Show typical end pay", the
+       end job's national typical pay. -->
   <div
     class="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto bg-slate-900/60 backdrop-blur-sm"
     role="dialog"
@@ -39,27 +41,82 @@
         </select>
       </label>
 
-      <template v-if="total !== null">
+      <template v-if="pathModel">
         <div
           class="relative mt-4 overflow-hidden text-white aspect-[1200/630] rounded-2xl bg-gradient-to-br from-primary-600 to-primary-900"
           role="img"
-          :aria-label="$t('account.reports.share.image-alt', { headline: model.headline, total })"
+          :aria-label="
+            $t('account.reports.share.path-image-alt', {
+              headline: pathModel.headline,
+              route: pathModel.route.join(' → ') || pathModel.empty
+            })
+          "
           data-testid="report-share-image">
           <div class="absolute inset-0 flex flex-col justify-between p-5">
             <p class="text-xs font-black tracking-wide uppercase text-primary-100">
-              {{ model.brand }}
+              {{ pathModel.brand }}
+            </p>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-primary-100" data-testid="report-share-who">
+                {{ pathModel.headline }}
+              </p>
+              <p v-if="pathModel.empty" class="mt-1 text-base font-bold">{{ pathModel.empty }}</p>
+              <p
+                v-else
+                class="mt-1 text-sm font-black leading-snug"
+                data-testid="report-share-route">
+                {{ pathModel.route.join(' → ') }}
+              </p>
+              <p
+                v-if="pathModel.label || pathModel.endPay"
+                class="mt-1 text-xs text-primary-100"
+                data-testid="report-share-path-extras">
+                {{ [pathModel.label, pathModel.endPay].filter(Boolean).join('  ·  ') }}
+              </p>
+            </div>
+            <p class="text-xs text-primary-100">{{ pathModel.footer }}</p>
+          </div>
+        </div>
+      </template>
+      <template v-else-if="scoreModel">
+        <div
+          class="relative mt-4 overflow-hidden text-white aspect-[1200/630] rounded-2xl bg-gradient-to-br from-primary-600 to-primary-900"
+          role="img"
+          :aria-label="
+            $t('account.reports.share.image-alt', { headline: scoreModel.headline, total })
+          "
+          data-testid="report-share-image">
+          <div class="absolute inset-0 flex flex-col justify-between p-5">
+            <p class="text-xs font-black tracking-wide uppercase text-primary-100">
+              {{ scoreModel.brand }}
             </p>
             <div>
               <p class="text-sm font-bold text-primary-100" data-testid="report-share-who">
-                {{ model.headline }}
+                {{ scoreModel.headline }}
               </p>
               <p class="text-5xl font-black leading-none">
-                {{ model.total }}<span class="text-xl text-primary-200"> {{ model.outOf }}</span>
+                {{ scoreModel.total
+                }}<span class="text-xl text-primary-200"> {{ scoreModel.outOf }}</span>
               </p>
             </div>
-            <p class="text-xs text-primary-100">{{ model.footer }}</p>
+            <p class="text-xs text-primary-100">{{ scoreModel.footer }}</p>
           </div>
         </div>
+      </template>
+      <template v-if="imageModel">
+        <label v-if="pathModel" class="flex items-center gap-3 mt-4 text-sm">
+          <input
+            type="checkbox"
+            class="accent-primary-600"
+            :checked="sharingShowsPay(sharing)"
+            :disabled="busy"
+            data-testid="report-share-show-pay"
+            @change="toggle('showPay', $event.target as HTMLInputElement)" />
+          <span>
+            <b>{{ $t('account.reports.share.show-pay') }}</b>
+            <span class="text-slate-500">{{ $t('account.reports.share.show-pay-detail') }}</span>
+          </span>
+        </label>
         <label class="flex items-center gap-3 mt-4 text-sm">
           <input
             type="checkbox"
@@ -157,8 +214,11 @@ import {
   X as XIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import { sharingShowsPay } from '~~/shared/utils/reports';
 import type { ReportDetailResponse, ReportSharingPatch } from '~~/shared/utils/reports';
+import { formatCurrency } from '~~/shared/utils/exchangeRate';
 import {
+  buildPathShareImageModel,
   buildShareImageModel,
   renderShareImageBlob,
   shareOrDownloadImage
@@ -198,12 +258,38 @@ const total = computed((): number | null => {
   if (props.detail.kind === 'cv_score') {
     return props.detail.score.total;
   }
+  if (props.detail.kind !== 'paid') {
+    return null;
+  }
   const shown = props.detail.versions.find((entry) => entry.version === selectedVersion.value);
   return shown?.headline.total ?? null;
 });
-const model = computed(() =>
-  buildShareImageModel({ total: total.value ?? 0 }, sharing.value.showName, props.displayName, t)
+const scoreModel = computed(() =>
+  total.value === null
+    ? null
+    : buildShareImageModel({ total: total.value }, sharing.value.showName, props.displayName, t)
 );
+const pathModel = computed(() => {
+  const detail = props.detail;
+  if (detail.kind !== 'define_your_path') {
+    return null;
+  }
+  return buildPathShareImageModel(
+    {
+      startTitle: detail.jobGroupTitle,
+      path: detail.chosenPath
+        ? { steps: detail.chosenPath.steps, label: detail.chosenPath.label }
+        : null,
+      endNationalPay: detail.chosenEndNationalPay,
+      showPay: sharingShowsPay(sharing.value)
+    },
+    sharing.value.showName,
+    props.displayName,
+    (amount) => formatCurrency(amount, detail.currency),
+    t
+  );
+});
+const imageModel = computed(() => pathModel.value ?? scoreModel.value);
 const link = computed(() =>
   sharing.value.enabled && sharing.value.publicId
     ? `${props.origin}/r/${sharing.value.publicId}`
@@ -231,12 +317,17 @@ const run = async (patch: ReportSharingPatch): Promise<boolean> => {
 // The inputs only follow the saved sharing, so a failed save puts them back to it: otherwise
 // the switch would stay flipped with nothing saved.
 const toggle = async (
-  key: 'showName' | 'publicEnabled',
+  key: 'showName' | 'publicEnabled' | 'showPay',
   input: HTMLInputElement
 ): Promise<void> => {
   const value = input.checked;
   if (!(await run({ [key]: value }))) {
-    input.checked = key === 'showName' ? sharing.value.showName : sharing.value.enabled;
+    input.checked =
+      key === 'showName'
+        ? sharing.value.showName
+        : key === 'showPay'
+          ? sharingShowsPay(sharing.value)
+          : sharing.value.enabled;
     return;
   }
   if (key === 'publicEnabled' && value) {
@@ -251,13 +342,17 @@ const pickVersion = async (select: HTMLSelectElement): Promise<void> => {
 };
 
 const shareImage = async (useSheet: boolean): Promise<void> => {
+  const model = imageModel.value;
+  if (!model) {
+    return;
+  }
   imageBusy.value = true;
   error.value = null;
   try {
-    const blob = await renderShareImageBlob(model.value);
+    const blob = await renderShareImageBlob(model);
     const filename = `${t('account.reports.share.image-filename')}.png`;
     if (useSheet) {
-      await shareOrDownloadImage(blob, filename, model.value.headline, triggerBlobDownload);
+      await shareOrDownloadImage(blob, filename, model.headline, triggerBlobDownload);
     } else {
       triggerBlobDownload(blob, filename);
     }

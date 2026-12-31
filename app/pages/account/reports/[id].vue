@@ -35,11 +35,11 @@
                 ? $t('account.reports.cv.page-subtitle', {
                     job: cv.jobTitle,
                     band: bandName,
-                    date: reportDate(cv.score.scoredAt)
+                    date: reportDate(cv.score.scoredAt, country)
                   })
                 : $t('account.reports.cv.page-subtitle-band', {
                     band: bandName,
-                    date: reportDate(cv.score.scoredAt)
+                    date: reportDate(cv.score.scoredAt, country)
                   })
             }}
           </p>
@@ -208,6 +208,17 @@
       </div>
     </template>
 
+    <!-- Define Your Path: read live from its tree (openspec paths-gaps-and-report) -->
+    <AccountReportsPathReport
+      v-else-if="path"
+      :detail="path"
+      :removing-key="removingKey"
+      :remove-error="removeError"
+      @download="openPdf"
+      @share="shareOpen = true"
+      @delete="deleteOpen = true"
+      @remove="removeKept" />
+
     <!-- a paid report: its versions -->
     <template v-else-if="paid">
       <div>
@@ -249,8 +260,9 @@
     </template>
 
     <AccountReportsPdfModal
-      v-if="pdfOpen && cv"
-      :detail="cv"
+      v-if="pdfOpen && (cv || path)"
+      :detail="(cv ?? path)!"
+      :country="country"
       :initial-style="reportStyle"
       :include-past="includePast"
       :name="profile?.pdfName ?? profile?.displayName ?? null"
@@ -268,6 +280,7 @@
     <AccountReportsDeleteModal
       v-if="deleteOpen && detail"
       :is-paid="detail.report.isPaid"
+      :tool-id="detail.report.toolId"
       :deleting="deleting"
       :error="deleteError"
       @cancel="deleteOpen = false"
@@ -278,7 +291,7 @@
 <script setup lang="ts">
 // One report (openspec report-framework): the CV score as a dashboard, in Bold or Light (the
 // choice saved on the account), with Download PDF, Share and Delete; a paid report shows its
-// versions instead.
+// versions instead, and a Define Your Path report its chosen, kept and top paths.
 import {
   ArrowLeft as ArrowLeftIcon,
   ChevronRight as ChevronRightIcon,
@@ -294,12 +307,15 @@ import {
 } from '~~/shared/utils/reports';
 import type {
   CvScoreReportDetail,
+  DefineYourPathReportDetail,
   PaidReportDetail,
   ReportDetailResponse,
   ReportSharingPatch,
   ReportStyle
 } from '~~/shared/utils/reports';
+import { pathKeyOf } from '~/helpers/pathsView';
 import { pastChartPoints, reportDate } from '~/helpers/reportView';
+import type { CareerPathView } from '~~/shared/utils/skills';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();
@@ -314,6 +330,7 @@ const {
   downloadPdf,
   errorMessage,
   loadReport,
+  removeKeptPath,
   setFavouriteVersion,
   updateSharing
 } = useConsumerReports();
@@ -340,6 +357,33 @@ const cv = computed((): CvScoreReportDetail | null =>
 const paid = computed((): PaidReportDetail | null =>
   detail.value?.kind === 'paid' ? detail.value : null
 );
+const path = computed((): DefineYourPathReportDetail | null =>
+  detail.value?.kind === 'define_your_path' ? detail.value : null
+);
+// dates in the account's country (openspec paths-gaps-and-report)
+const country = computed(() => profile.value?.country ?? 'uk');
+
+const removingKey = ref<string | null>(null);
+const removeError = ref<string | null>(null);
+const removeKept = async (kept: CareerPathView): Promise<void> => {
+  if (!path.value) {
+    return;
+  }
+  removingKey.value = pathKeyOf(kept);
+  removeError.value = null;
+  try {
+    await removeKeptPath(
+      id.value,
+      path.value.socCode,
+      kept.steps.map((step) => step.soc)
+    );
+    detail.value = cachedReport(id.value) ?? detail.value;
+  } catch (error) {
+    removeError.value = errorMessage(error);
+  } finally {
+    removingKey.value = null;
+  }
+};
 const reportStyle = computed<ReportStyle>(
   () => styleChoice.value ?? profile.value?.reportStyle ?? DEFAULT_REPORT_STYLE
 );
@@ -356,7 +400,7 @@ const change = computed(() => {
   return t(`account.reports.change.${direction}`, {
     points: Math.abs(found.change),
     previous: found.previous.total,
-    date: reportDate(found.previous.scoredAt)
+    date: reportDate(found.previous.scoredAt, country.value)
   });
 });
 

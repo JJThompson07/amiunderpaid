@@ -1440,7 +1440,9 @@
       "free": "Free",
       "paid": "{versions} versions · {depth} · {credits} credits",
       "shared": "Shared",
-      "private": "Private"
+      "private": "Private",
+      "row-title-path": "{tool} · {title}",
+      "free-kept": "[JOSH_WORDING: Free · {count} kept path] | [JOSH_WORDING: Free · {count} kept paths]"
     },
     "filters": {
       "all": "All",
@@ -1579,7 +1581,15 @@
       "copied": "[JOSH_WORDING: Copied]",
       "version-label": "[JOSH_WORDING: Version to share]",
       "version-option": "[JOSH_WORDING: Version {version}]",
-      "update-error": "[JOSH_WORDING: That didn't save. Try again.]"
+      "update-error": "[JOSH_WORDING: That didn't save. Try again.]",
+      "path-image-named": "[JOSH_WORDING: {name}'s career path]",
+      "path-image-anonymous": "[JOSH_WORDING: A career path]",
+      "path-image-empty": "[JOSH_WORDING: No path chosen yet]",
+      "path-image-pay": "[JOSH_WORDING: Typical end pay {pay}]",
+      "path-image-alt": "[JOSH_WORDING: Share image: {headline}, {route}]",
+      "show-pay": "[JOSH_WORDING: Show typical end pay]",
+      "show-pay-detail": "[JOSH_WORDING: (the official national figure for the last job)]",
+      "path-image-footer": "[JOSH_WORDING: Find your next move at amiunderpaid.co.uk]"
     },
     "public": {
       "anonymous": "A CV",
@@ -1593,7 +1603,12 @@
       "cta-body": "[JOSH_WORDING: New users get a free CV score, with the fixes worth the most points, and a free AI read of their CV.]",
       "cta-button": "[JOSH_WORDING: Get my free CV score]",
       "cta-login-prompt": "Already have an account?",
-      "cta-login": "Log in"
+      "cta-login": "Log in",
+      "path-named": "[JOSH_WORDING: {name}'s career path]",
+      "path-anonymous": "[JOSH_WORDING: A career path]",
+      "path-empty": "[JOSH_WORDING: No path has been chosen from {job} yet.]",
+      "path-start": "[JOSH_WORDING: Where it starts]",
+      "updated-on": "[JOSH_WORDING: Updated {date}]"
     },
     "versions": {
       "paid-summary": "{credits} credits at {depth} · {left} free regenerations left",
@@ -1618,7 +1633,8 @@
       "keep": "Keep it",
       "confirm": "Delete report",
       "deleting": "[JOSH_WORDING: Deleting]",
-      "error": "[JOSH_WORDING: The report couldn't be deleted. Try again.]"
+      "error": "[JOSH_WORDING: The report couldn't be deleted. Try again.]",
+      "path-note": "[JOSH_WORDING: Your paths stay unlocked, with your chosen path and any you kept. You can open the report again from Define Your Path.]"
     },
     "errors": {
       "generic": "[JOSH_WORDING: Something went wrong. Try again in a moment.]",
@@ -1654,7 +1670,14 @@
         "more": "[JOSH_WORDING: and {count} more]",
         "cv-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that your CV doesn't show yet.]",
         "job-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that the job before it doesn't. Add your CV to see the ones you may already have.]"
-      }
+      },
+      "current-note": "[JOSH_WORDING: This report follows your paths as they are now.]",
+      "open-paths": "[JOSH_WORDING: Open Define Your Path]",
+      "older-note": "[JOSH_WORDING: This report is for {job}, a job group you had before. You can still read it and remove kept paths.]",
+      "also-kept": "[JOSH_WORDING: Also in your kept paths]",
+      "kept-count": "{count} / {max}",
+      "remove": "[JOSH_WORDING: Remove]",
+      "removing": "[JOSH_WORDING: Removing…]"
     }
   },
   "money": {
@@ -2108,7 +2131,8 @@
       "insufficient-credits": "[JOSH_WORDING: You don't have enough credits to unlock your paths. Top up to continue.]",
       "email-verification-required": "[JOSH_WORDING: Confirm your email address to unlock your paths.]",
       "paths-locked": "[JOSH_WORDING: Unlock your paths to choose one.]",
-      "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]"
+      "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]",
+      "kept-paths-limit": "[JOSH_WORDING: You've kept 5 paths already. Remove one in your report to keep another.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",
@@ -2163,6 +2187,29 @@
         "govuk": "[JOSH_WORDING: GOV.UK]",
         "us-licences": "[JOSH_WORDING: the Workforce Information Database’s licence list]"
       }
+    },
+    "gaps": {
+      "cv-title": "[JOSH_WORDING: Skills to build]",
+      "job-title": "[JOSH_WORDING: Skills this job needs that {job} usually don't list]",
+      "cv-note": "[JOSH_WORDING: You may already have some of these: your CV score only checked the skills your own job usually lists.]",
+      "job-note": "[JOSH_WORDING: These are the skills each job usually lists that the job before it doesn't.]",
+      "add-cv": "[JOSH_WORDING: Add your CV to see which you may already have]"
+    },
+    "keep-going": {
+      "button": "[JOSH_WORDING: Keep going from {job}]",
+      "title": "[JOSH_WORDING: Where you could go from {job}]",
+      "hide": "[JOSH_WORDING: Hide]",
+      "loading": "[JOSH_WORDING: Finding paths…]",
+      "none": "[JOSH_WORDING: We don't have paths from {job} yet.]",
+      "top": "[JOSH_WORDING: This may be the top of this path: none of the moves from {job} usually pays more.]"
+    },
+    "keep-it": {
+      "body": "[JOSH_WORDING: Your earlier path ({route}) won't be kept unless you keep it.]",
+      "keep": "[JOSH_WORDING: Keep it]",
+      "keeping": "[JOSH_WORDING: Keeping…]",
+      "dismiss": "[JOSH_WORDING: No thanks]",
+      "full": "[JOSH_WORDING: You've kept {count} paths already. Remove one in your report to keep this one.]",
+      "report-link": "[JOSH_WORDING: See your report]"
     }
   }
 }

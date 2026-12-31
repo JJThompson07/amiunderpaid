@@ -836,6 +836,7 @@ const PATH_DATA = {
   userPay: 41000,
   isCurrentJobGroup: true,
   chosenPath: null,
+  chosenEndNationalPay: null,
   keptPaths: [{}, {}],
   topPaths: [],
   essentialSkills: { labels: {}, jobs: {} },

@@ -14,6 +14,7 @@ import {
   type PathHiddenReason,
   type PathPays,
   type PathRatingLabel,
+  type PathStepGaps,
   type PathTreeFilters,
   payShadeLevel,
   routeKey,
@@ -707,3 +708,54 @@ export const hiddenReasonLines = (
       text: t(`account.paths.hidden.${key}`, { job: titles.join(', ') })
     };
   });
+
+// ---- 6d-2b (openspec paths-gaps-and-report): skill gaps and Keep going ----
+
+/** How many of a step's skill gaps the page lists before "and N more". */
+export const STEP_GAPS_SHOWN = 5;
+
+export type StepGapsLine = {
+  /** The skills to build, at most `STEP_GAPS_SHOWN` unless `all`. */
+  items: string[];
+  /** "and 4 more", or null when every one is listed. */
+  more: string | null;
+  /** Said instead of a list: none listed for the job, or nothing new. */
+  empty: string | null;
+};
+
+/** A step's skill gaps as the page words them, the PDF's words (`account.reports.path.gaps`). */
+export const stepGapsLine = (gaps: PathStepGaps, t: Translate, all = false): StepGapsLine => {
+  const labels = gaps.gaps.map((gap) => gap.l);
+  if (gaps.noListedSkills) {
+    return { items: [], more: null, empty: t('account.reports.path.gaps.none-listed') };
+  }
+  if (!labels.length) {
+    return {
+      items: [],
+      more: null,
+      empty: t(
+        gaps.mode === 'cv'
+          ? 'account.reports.path.gaps.none-cv'
+          : 'account.reports.path.gaps.none-job',
+        { job: gaps.fromTitle }
+      )
+    };
+  }
+  const shown = all ? labels : labels.slice(0, STEP_GAPS_SHOWN);
+  return {
+    items: shown,
+    more:
+      shown.length < labels.length
+        ? t('account.reports.path.gaps.more', { count: labels.length - shown.length })
+        : null,
+    empty: null
+  };
+};
+
+/** Where Keep going starts from a path: its end job, or null for an empty one. */
+export const keepGoingFrom = (
+  path: Pick<CareerPathView, 'steps'>
+): Pick<CareerPathStepView, 'soc' | 'title'> | null => {
+  const end = path.steps.at(-1);
+  return end ? { soc: end.soc, title: end.title } : null;
+};

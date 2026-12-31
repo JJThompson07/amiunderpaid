@@ -14,6 +14,7 @@ import type {
 import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import { triggerBlobDownload } from '~/helpers/reportView';
+import { useCareerPaths } from './useCareerPaths';
 
 type ReportsState = {
   uid: string;
@@ -39,6 +40,11 @@ export type ConsumerReportsApi = {
   ) => Promise<ReportSharing & { favouriteVersion: number }>;
   setFavouriteVersion: (id: string, version: number) => Promise<void>;
   deleteReport: (id: string) => Promise<void>;
+  /**
+   * Removes a kept path from a Define Your Path report's tree (openspec paths-gaps-and-report),
+   * then shows the report and the list as they are now.
+   */
+  removeKeptPath: (id: string, socCode: string, socs: readonly string[]) => Promise<void>;
   /** Makes the PDF on the server and saves it. */
   downloadPdf: (id: string, options: PdfDownloadOptions) => Promise<void>;
   clearReports: () => void;
@@ -203,6 +209,16 @@ export const useConsumerReports = (): ConsumerReportsApi => {
     }
   };
 
+  const careerPaths = useCareerPaths();
+  const removeKeptPath = async (
+    id: string,
+    socCode: string,
+    socs: readonly string[]
+  ): Promise<void> => {
+    await careerPaths.removeKeptPath(socCode, socs);
+    await Promise.all([loadReport(id), loaded.value ? loadReports(true) : Promise.resolve([])]);
+  };
+
   const downloadPdf = async (id: string, options: PdfDownloadOptions): Promise<void> => {
     const { token } = await signedIn();
     const query = new URLSearchParams({ style: options.style });
@@ -242,6 +258,7 @@ export const useConsumerReports = (): ConsumerReportsApi => {
     loadReports,
     loadReport,
     cachedReport,
+    removeKeptPath,
     updateSharing,
     setFavouriteVersion,
     deleteReport,

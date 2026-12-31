@@ -50,23 +50,23 @@
 
 ## 4. Client State, UI Components, Pages & i18n (`app/`, `i18n/`)
 
-- [ ] 4.1 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
+- [x] 4.1 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
   - Add cached `keepGoing(soc)` (`GET /api/account/paths/keep-going?soc=`, cleared in `clearCareerPaths`), `keepPath(socs)` / `removeKeptPath(socCode, socs)` (`POST /api/account/paths/kept`, syncing `keptPathKeys` & `keptCount` on `careerPaths`), and `previousChosenPath` state for the `"Keep it"` banner after replacing a chosen path.
-- [ ] 4.2 Generalise `app/composables/useConsumerReports.ts` and `app/composables/tests/useConsumerReports.spec.ts` (`>= 80%` per-file coverage) to remove a kept path from a report (`removeKeptPath(socCode, socs)` refreshing the cached detail and list).
-- [ ] 4.3 Generalise `app/helpers/{pathsView,reportView,shareImage}.ts` and `app/helpers/tests/{pathsView,reportView,shareImage}.spec.ts` (`>= 80%` per-file coverage):
+- [x] 4.2 Generalise `app/composables/useConsumerReports.ts` and `app/composables/tests/useConsumerReports.spec.ts` (`>= 80%` per-file coverage) to remove a kept path from a report (`removeKeptPath(socCode, socs)` refreshing the cached detail and list).
+- [x] 4.3 Generalise `app/helpers/{pathsView,reportView,shareImage}.ts` and `app/helpers/tests/{pathsView,reportView,shareImage}.spec.ts` (`>= 80%` per-file coverage):
   - `pathsView.ts`: add skill-gap formatting/summary helpers for `stepSkillGaps` and Keep going chains.
   - `reportView.ts`: format dates by the account's country (today hardcoded `en-GB` / `Europe/London`, which US `cv_score` rows also use), and handle `define_your_path` row titles/meta (`"Define Your Path · {title}"`, `"Free"` / kept count) and public headlines.
   - `shareImage.ts`: generalise `buildShareImageModel` and `renderShareImageBlob` (`1200 × 630` PNG) to support `define_your_path` (route in official job-group names + rating + the end job's official national typical pay when `showPay` is true, omitted when `showPay` is false, `displayName` only when `"Show my name"` is ticked, never `pdfName` or personal salary, US `.com` vs UK `.co.uk` footer).
-- [ ] 4.4 Generalise `app/components/Account/Paths/PathList.vue`, `app/components/Account/Paths/ChosenPathPanel.vue`, and `app/pages/account/paths.vue`:
+- [x] 4.4 Generalise `app/components/Account/Paths/PathList.vue`, `app/components/Account/Paths/ChosenPathPanel.vue`, and `app/pages/account/paths.vue`:
   - `PathList.vue`: when unlocked (`essentialSkills` present), render per-step skill gaps (CV-based with `"You may already have some of these"` vs job-to-job `"Skills this job needs that {previousJob} usually don't list"` + `"Add your CV"` link to `/account/cv`), and render `"Keep going from {endJob}"` + inline chainable Keep going paths with `"this may be the top of this path"` when `mayBeTopOfPath` is true (board 3).
   - `ChosenPathPanel.vue`: show skill gaps on the saved chosen path, show `"Keep it"` banner when a previous chosen path was replaced (forgotten if ignored; disabled/noted at `5` kept paths), never offer `"Keep it"` for a path already kept, and link to the report (`/account/reports/path_{socCode}`).
-- [ ] 4.5 Generalise `app/pages/account/reports/index.vue`, `app/pages/account/reports/[id].vue`, `app/components/Account/Reports/{PdfModal,ShareModal,DeleteModal}.vue`, and `app/pages/r/[id].vue`:
+- [x] 4.5 Generalise `app/pages/account/reports/index.vue`, `app/pages/account/reports/[id].vue`, `app/components/Account/Reports/{PdfModal,ShareModal,DeleteModal}.vue`, and `app/pages/r/[id].vue`:
   - `reports/index.vue`: `"Define Your Path"` filter chip active; distinct route icon & title/meta for `define_your_path`.
   - `reports/[id].vue`: render `DefineYourPathReportDetail` (chosen path with pay, licences, and skill gaps; `"Paths you kept"` up to `5` with per-item **"Remove"**, showing a kept path that is also the chosen path only once, under the chosen path; top `5` short list; link to `/account/paths` or older-tree note; `"Download PDF"`, `"Share"`, `"Delete this report"`).
   - `PdfModal.vue`, `ShareModal.vue`, `DeleteModal.vue`: support both `cv_score` and `define_your_path` (including `DeleteModal` note explaining `define_your_path` deletion keeps their tree unlocked, and `ShareModal` showing `"Show typical end pay"` checked by default for `define_your_path`, handling no-chosen-path state cleanly).
   - `app/pages/r/[id].vue`: render `define_your_path` public view (showing route, rating, and official typical end pay when `showPay` is true, omitting pay when unticked, never exposing CV skills, skill gaps, kept paths, personal salary, or `pdfName`).
   - Update `app/components/Account/Reports/tests/ReportsComponents.spec.ts` (move paid-version fixture `toolId` to `'climb_job_title'` and add tests for `define_your_path` modal/preview props).
-- [ ] 4.6 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `'@'` written as `{'@'}`, US `"license"` vs UK `"licence"`):
+- [x] 4.6 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `'@'` written as `{'@'}`, US `"license"` vs UK `"licence"`):
   - All new strings for skill gaps (CV & job-to-job, `"You may already have some of these"`, `"Add your CV"`), Keep going (`"this may be the top of this path"`), `"Keep it"` & cap of 5, Define Your Path report/PDF/share/public link, and privacy policy (`consumers.body.3`, `consumers.body.12` `"and any paths you chose to keep"`, `consumers.body.9`).
   - Check US accounts remain off in production (`usAccountsEnabled`) while all new paths, Keep going, and report flows work for both `uk` and `usa`.
 

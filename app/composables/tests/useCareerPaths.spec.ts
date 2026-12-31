@@ -168,7 +168,11 @@ describe('useCareerPaths', () => {
     freeFromTree: false,
     tree: { j: {}, r: [], startPay: 45000 },
     pays: { A: { typicalPay: 50000, national: false } },
-    chosenPath: null
+    chosenPath: null,
+    essentialSkills: { labels: {}, jobs: {} },
+    cvMatchedSkillIds: null,
+    keptPathKeys: [],
+    keptCount: 0
   };
   const CHOSEN = {
     steps: [],
@@ -326,6 +330,125 @@ describe('useCareerPaths', () => {
     );
     expect(paths.actionError(httpError(402, 'insufficient-credits'), 'save')).toBe(
       't:account.paths.errors.insufficient-credits'
+    );
+  });
+
+  // --- 6d-2b (openspec paths-gaps-and-report) ---------------------------------------------------
+
+  const pathOf = (socs: string[]): typeof CHOSEN & { steps: { soc: string }[] } =>
+    ({ ...CHOSEN, steps: socs.map((soc) => ({ soc })) }) as never;
+
+  it('asks Keep going once per job, per user, until a clear', async () => {
+    const paths = useCareerPaths();
+    const answer = { status: 'no_links', soc: '2133', title: 'Analysts' };
+    fetchMock.mockResolvedValue(answer);
+    await expect(paths.keepGoing('2133')).resolves.toEqual(answer);
+    await paths.keepGoing('2133');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/keep-going', {
+      query: { soc: '2133' },
+      headers: { Authorization: 'Bearer id-token' }
+    });
+    await paths.keepGoing('2135');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    user.value = { uid: 'u2' };
+    await paths.keepGoing('2133');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    paths.clearCareerPaths();
+    await paths.keepGoing('2133');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('drops a Keep going answer that arrives after a clear, and keeps none signed out', async () => {
+    const paths = useCareerPaths();
+    let resolve: (value: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise((done) => (resolve = done)));
+    const asked = paths.keepGoing('2133');
+    await Promise.resolve();
+    paths.clearCareerPaths();
+    resolve({ status: 'no_links', soc: '2133', title: 'A' });
+    await asked;
+    fetchMock.mockResolvedValue({ status: 'no_links', soc: '2133', title: 'B' });
+    await expect(paths.keepGoing('2133')).resolves.toMatchObject({ title: 'B' });
+    user.value = null;
+    await expect(paths.keepGoing('2133')).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it('keeps and removes paths on the current tree, keeping the page in step', async () => {
+    read.data.value = UNLOCKED;
+    const paths = useCareerPaths();
+    fetchMock.mockResolvedValueOnce({ socCode: '2134', keptPathKeys: ['Z'], keptCount: 1 });
+    await paths.keepPath(['Z']);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/kept', {
+      method: 'POST',
+      body: { socs: ['Z'] },
+      headers: { Authorization: 'Bearer id-token' }
+    });
+    expect(read.data.value).toMatchObject({ keptPathKeys: ['Z'], keptCount: 1 });
+    fetchMock.mockResolvedValueOnce({ socCode: '2134', keptPathKeys: [], keptCount: 0 });
+    await paths.removeKeptPath(null, ['Z']);
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/kept', {
+      method: 'POST',
+      body: { remove: ['Z'] },
+      headers: { Authorization: 'Bearer id-token' }
+    });
+    expect(read.data.value).toMatchObject({ keptCount: 0 });
+    read.data.value = { status: 'missing_job_group' };
+    fetchMock.mockResolvedValueOnce({ socCode: '2134', keptPathKeys: ['Z'], keptCount: 1 });
+    await paths.keepPath(['Z']);
+    expect(read.data.value).toEqual({ status: 'missing_job_group' });
+  });
+
+  it('loads the paths again after a removal from a report, which names its tree', async () => {
+    read.data.value = UNLOCKED;
+    const paths = useCareerPaths();
+    fetchMock.mockResolvedValueOnce({ socCode: '2136', keptPathKeys: [], keptCount: 0 });
+    await paths.removeKeptPath('2136', ['Z']);
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/kept', {
+      method: 'POST',
+      body: { socCode: '2136', remove: ['Z'] },
+      headers: { Authorization: 'Bearer id-token' }
+    });
+    expect(read.clear).toHaveBeenCalled();
+  });
+
+  it('offers Keep it for a replaced chosen path, unless it is kept, and forgets it', async () => {
+    read.data.value = { ...UNLOCKED, chosenPath: pathOf(['A']) };
+    const paths = useCareerPaths();
+    fetchMock.mockResolvedValueOnce({ chosenPath: pathOf(['B']), pays: {} });
+    await paths.saveChosenPath(['B']);
+    expect(paths.previousChosenPath.value?.steps).toEqual([{ soc: 'A' }]);
+    // keeping it takes the offer away
+    fetchMock.mockResolvedValueOnce({ socCode: '2134', keptPathKeys: ['A'], keptCount: 1 });
+    await paths.keepPath(['A']);
+    expect(paths.previousChosenPath.value).toBeNull();
+    // a kept path isn't offered again; choosing the same path offers nothing
+    fetchMock.mockResolvedValueOnce({ chosenPath: pathOf(['C']), pays: {} });
+    read.data.value = { ...UNLOCKED, chosenPath: pathOf(['A']), keptPathKeys: ['A'] };
+    await paths.saveChosenPath(['C']);
+    expect(paths.previousChosenPath.value).toBeNull();
+    fetchMock.mockResolvedValueOnce({ chosenPath: pathOf(['C']), pays: {} });
+    await paths.saveChosenPath(['C']);
+    expect(paths.previousChosenPath.value).toBeNull();
+    // keeping another path leaves the offer; dismissing and clearing forget it
+    read.data.value = { ...UNLOCKED, chosenPath: pathOf(['D']) };
+    fetchMock.mockResolvedValueOnce({ chosenPath: pathOf(['E']), pays: {} });
+    await paths.saveChosenPath(['E']);
+    fetchMock.mockResolvedValueOnce({ socCode: '2134', keptPathKeys: ['X'], keptCount: 1 });
+    await paths.keepPath(['X']);
+    expect(paths.previousChosenPath.value).not.toBeNull();
+    paths.dismissPreviousChosenPath();
+    expect(paths.previousChosenPath.value).toBeNull();
+    read.data.value = { ...UNLOCKED, chosenPath: pathOf(['D']) };
+    fetchMock.mockResolvedValueOnce({ chosenPath: pathOf(['E']), pays: {} });
+    await paths.saveChosenPath(['E']);
+    paths.clearCareerPaths();
+    expect(paths.previousChosenPath.value).toBeNull();
+  });
+
+  it('words the cap on kept paths', () => {
+    expect(useCareerPaths().actionError(httpError(409, 'kept-paths-limit'))).toBe(
+      't:account.paths.errors.kept-paths-limit'
     );
   });
 });

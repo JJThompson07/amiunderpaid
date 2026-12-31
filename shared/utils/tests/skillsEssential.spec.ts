@@ -5,6 +5,7 @@ import {
   isKeepGoingTopOfPath,
   MAX_KEPT_PATHS,
   mergeEssentialSkills,
+  pathSkillGaps,
   sliceEssentialSkills,
   type SocSkillEntry,
   socSkillsEssentialPartDocId,
@@ -201,5 +202,31 @@ describe('isKeepGoingTopOfPath', () => {
 describe('MAX_KEPT_PATHS', () => {
   it('is 5 per tree', () => {
     expect(MAX_KEPT_PATHS).toBe(5);
+  });
+});
+
+describe('pathSkillGaps', () => {
+  const skills = {
+    labels: { a: 'A', b: 'B', c: 'C' },
+    jobs: { '2134': ['a'], '2133': ['a', 'b'], '2136': ['b', 'c'] }
+  };
+  const steps = [
+    { soc: '2133', title: 'Analysts' },
+    { soc: '2136', title: 'Engineers' }
+  ];
+
+  it('measures each move from the job before it, starting from their own', () => {
+    expect(pathSkillGaps({ soc: '2134', title: 'Programmers' }, steps, skills, null)).toEqual([
+      { mode: 'job', gaps: [{ id: 'b', l: 'B' }], noListedSkills: false, fromTitle: 'Programmers' },
+      { mode: 'job', gaps: [{ id: 'c', l: 'C' }], noListedSkills: false, fromTitle: 'Analysts' }
+    ]);
+  });
+
+  it('measures every move against their CV when it showed skills', () => {
+    expect(
+      pathSkillGaps({ soc: '2134', title: 'Programmers' }, steps, skills, ['b']).map((step) =>
+        step.gaps.map((gap) => gap.id)
+      )
+    ).toEqual([['a'], ['c']]);
   });
 });

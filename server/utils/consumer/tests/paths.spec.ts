@@ -1008,6 +1008,7 @@ describe('the Define Your Path report’s content', () => {
       userPay: 40000,
       isCurrentJobGroup: true,
       chosenPath: { endPay: 52000 },
+      chosenEndNationalPay: 50000,
       cvMatchedSkillIds: null
     });
     expect(data?.keptPaths).toHaveLength(1);

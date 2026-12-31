@@ -1721,6 +1721,30 @@ export const stepSkillGaps = (
   };
 };
 
+/** One step of a path with its skill gaps, and the job they're measured from. */
+export type PathStepGaps = StepSkillGapsResult & { fromTitle: string };
+
+/**
+ * Every step's skill gaps along a path, each move measured from the job before it (the start job
+ * for the first). One walk for the page, the report and its PDF.
+ */
+export const pathSkillGaps = (
+  start: { soc: string | null; title: string },
+  steps: readonly Pick<CareerPathStepView, 'soc' | 'title'>[],
+  skills: Readonly<EssentialSkillsSlice>,
+  cvMatchedSkillIds: readonly string[] | null
+): PathStepGaps[] => {
+  let from = start;
+  return steps.map((step) => {
+    const result = {
+      ...stepSkillGaps(from.soc, step.soc, skills, cvMatchedSkillIds),
+      fromTitle: from.title
+    };
+    from = { soc: step.soc, title: step.title };
+    return result;
+  });
+};
+
 /**
  * "This may be the top of this path" (6d decisions): none of a job's own top paths pays more than
  * it does and at least one pays less. A route's change is its end pay against `basePay` when both

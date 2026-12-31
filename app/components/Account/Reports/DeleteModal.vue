@@ -1,6 +1,6 @@
 <template>
   <!-- "Delete this report?" (openspec report-framework): every version and the public link go;
-       a paid report's credits don't come back. -->
+       a paid report's credits don't come back; a Define Your Path report's tree stays unlocked. -->
   <div
     class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
     role="dialog"
@@ -22,6 +22,12 @@
         class="p-3 mt-3 text-sm border rounded-xl bg-warning-50 border-warning-100 text-warning-800"
         data-testid="report-delete-credits">
         {{ $t('account.reports.delete.credits') }}
+      </p>
+      <p
+        v-else-if="toolId === 'define_your_path'"
+        class="p-3 mt-3 text-sm border rounded-xl bg-slate-50 border-slate-200 text-slate-600"
+        data-testid="report-delete-path-note">
+        {{ $t('account.reports.delete.path-note') }}
       </p>
       <p
         v-else
@@ -63,9 +69,12 @@
 <script setup lang="ts">
 import { Trash2 as TrashIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import type { ReportToolId } from '~~/shared/utils/reports';
 
 defineProps({
   isPaid: { type: Boolean, default: false },
+  /** Which tool's report: a Define Your Path one says the tree stays unlocked. */
+  toolId: { type: String as PropType<ReportToolId>, default: 'cv_score' },
   deleting: { type: Boolean, default: false },
   error: { type: String as PropType<string | null>, default: null }
 });

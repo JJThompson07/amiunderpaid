@@ -48,15 +48,15 @@
             style="width: 298px; height: 421px"
             data-testid="report-pdf-preview"
             :data-style="style">
-            <!-- page 1: the summary -->
+            <!-- a CV score's page 1: the summary -->
             <div
-              v-if="page === 1"
+              v-if="summary && page === 1"
               class="flex flex-col p-10 bg-white origin-top-left"
               style="width: 595px; height: 842px; transform: scale(0.5)"
               data-testid="report-pdf-page-1">
               <div :class="bandClass">
                 <p class="text-sm font-black" :class="bold ? 'text-white' : 'text-primary-700'">
-                  {{ layout.brand }}
+                  {{ brand }}
                 </p>
                 <p class="text-xs" :class="bold ? 'text-primary-100' : 'text-slate-500'">
                   {{ summary.pageLabel }}
@@ -143,13 +143,13 @@
             </div>
             <!-- page 2: the area cards -->
             <div
-              v-else
+              v-else-if="cards"
               class="flex flex-col p-10 bg-white origin-top-left"
               style="width: 595px; height: 842px; transform: scale(0.5)"
               data-testid="report-pdf-page-2">
               <div :class="bandClass">
                 <p class="text-sm font-black" :class="bold ? 'text-white' : 'text-primary-700'">
-                  {{ layout.brand }}
+                  {{ brand }}
                 </p>
                 <p class="text-xs" :class="bold ? 'text-primary-100' : 'text-slate-500'">
                   {{ cards.pageLabel }}
@@ -213,6 +213,7 @@
                 {{ cards.footer }}
               </p>
             </div>
+            <AccountReportsPathPdfPages v-else-if="pathLayout" :layout="pathLayout" :page="page" />
           </div>
         </div>
         <div class="flex-1 w-full min-w-0">
@@ -284,12 +285,24 @@
 import { Download as DownloadIcon, X as XIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { REPORT_STYLES } from '~~/shared/utils/reports';
-import type { AreaStrength, CvScoreReportDetail, ReportStyle } from '~~/shared/utils/reports';
-import { reportPdfLayout } from '~~/shared/utils/reportPdfLayout';
+import type {
+  AreaStrength,
+  CvScoreReportDetail,
+  DefineYourPathReportDetail,
+  ReportStyle
+} from '~~/shared/utils/reports';
+import { pathReportPdfLayout, reportPdfLayout } from '~~/shared/utils/reportPdfLayout';
+import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
+import { formatCurrency } from '~~/shared/utils/exchangeRate';
 import { reportDate } from '~/helpers/reportView';
 
 const props = defineProps({
-  detail: { type: Object as PropType<CvScoreReportDetail>, required: true },
+  detail: {
+    type: Object as PropType<CvScoreReportDetail | DefineYourPathReportDetail>,
+    required: true
+  },
+  /** The account's country, for the date; a path report carries its own. */
+  country: { type: String as PropType<ConsumerCountry>, default: 'uk' },
   initialStyle: { type: String as PropType<ReportStyle>, default: 'bold' },
   includePast: { type: Boolean, default: false },
   /** The PDF name, else the display name, else none. */
@@ -304,21 +317,44 @@ const style = ref<ReportStyle>(props.initialStyle);
 const page = ref(1);
 const bold = computed(() => style.value === 'bold');
 
-const layout = computed(() =>
-  reportPdfLayout(
-    props.detail,
-    {
-      style: style.value,
-      includePast: props.includePast,
-      name: props.name,
-      date: reportDate(new Date().toISOString()),
-      formatDate: reportDate
-    },
-    t
-  )
+// one layout per kind of report (openspec paths-gaps-and-report), dated in the report's country
+const dateCountry = computed(() =>
+  props.detail.kind === 'define_your_path' ? props.detail.country : props.country
 );
-const summary = computed(() => layout.value.pages[0]);
-const cards = computed(() => layout.value.pages[1]);
+const formatDate = (iso: string): string => reportDate(iso, dateCountry.value);
+const cvLayout = computed(() =>
+  props.detail.kind === 'cv_score'
+    ? reportPdfLayout(
+        props.detail,
+        {
+          style: style.value,
+          includePast: props.includePast,
+          name: props.name,
+          date: formatDate(new Date().toISOString()),
+          formatDate
+        },
+        t
+      )
+    : null
+);
+const pathLayout = computed(() => {
+  const detail = props.detail;
+  return detail.kind === 'define_your_path'
+    ? pathReportPdfLayout(
+        detail,
+        {
+          style: style.value,
+          name: props.name,
+          date: formatDate(new Date().toISOString()),
+          formatPay: (amount) => formatCurrency(amount, detail.currency)
+        },
+        t
+      )
+    : null;
+});
+const brand = computed(() => cvLayout.value?.brand ?? pathLayout.value?.brand ?? '');
+const summary = computed(() => cvLayout.value?.pages[0]);
+const cards = computed(() => cvLayout.value?.pages[1]);
 const bandClass = computed(() =>
   bold.value
     ? 'flex items-center justify-between px-10 py-4 -mx-10 -mt-10 bg-primary-700'

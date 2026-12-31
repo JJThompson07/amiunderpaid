@@ -735,10 +735,27 @@ export type PathsReportData = {
   userPay: number | null;
   isCurrentJobGroup: boolean;
   chosenPath: CareerPathView | null;
+  /** The chosen end job's national typical pay: what the share image may show. */
+  chosenEndNationalPay: number | null;
   keptPaths: CareerPathView[];
   topPaths: CareerPathView[];
   essentialSkills: EssentialSkillsSlice;
   cvMatchedSkillIds: string[] | null;
+};
+
+/**
+ * The official national typical pay of a chosen path's end job, for anything shared (6d-2b
+ * decisions): from the tree, else the end job's own doc. Never the work area's figure.
+ */
+const endNationalPayOf = async (
+  own: SocSkillsDoc,
+  chosen: StoredChosenPath | null
+): Promise<number | null> => {
+  const end = chosen?.steps.at(-1)?.soc;
+  if (!end) {
+    return null;
+  }
+  return own.paths?.tree?.j[end]?.p ?? (await getSocSkills(end))?.nationalPay ?? null;
 };
 
 /** The tree's unlock doc, or null when it was never unlocked (or the code isn't a job). */
@@ -781,12 +798,14 @@ export const getConsumerPathsReport = async (
     ...kept.flatMap((path) => path.steps),
     ...free.flatMap((path) => path.steps)
   ].map((step) => step.soc);
-  const [pays, userPay, essentialSkills, cvMatchedSkillIds] = await Promise.all([
-    paysFor(account, [...new Set(socs)]),
-    userPayOf(account),
-    essentialSkillsFor(country, [socCode, ...socs]),
-    cvMatchedSkillIdsOf(account.uid)
-  ]);
+  const [pays, userPay, essentialSkills, cvMatchedSkillIds, chosenEndNationalPay] =
+    await Promise.all([
+      paysFor(account, [...new Set(socs)]),
+      userPayOf(account),
+      essentialSkillsFor(country, [socCode, ...socs]),
+      cvMatchedSkillIdsOf(account.uid),
+      endNationalPayOf(own, chosen)
+    ]);
   const view = (path: Parameters<typeof careerPathView>[0]): CareerPathView =>
     careerPathView(path, pays, userPay, requirementsIn(tree));
   return {
@@ -799,6 +818,7 @@ export const getConsumerPathsReport = async (
     userPay,
     isCurrentJobGroup: account.socCode === socCode,
     chosenPath: chosen ? view(chosen) : null,
+    chosenEndNationalPay,
     keptPaths: kept.map(view),
     topPaths: free.map(view),
     essentialSkills,
@@ -830,10 +850,7 @@ export const getPublicPathData = async (
     return null;
   }
   const chosen = unlock.chosenPath ?? null;
-  const end = chosen?.steps.at(-1)?.soc;
-  const endNationalPay = end
-    ? (own.paths?.tree?.j[end]?.p ?? (await getSocSkills(end))?.nationalPay ?? null)
-    : null;
+  const endNationalPay = await endNationalPayOf(own, chosen);
   return {
     country,
     start: { title: own.title, groupTitle: own.title },

@@ -209,6 +209,8 @@ export type DefineYourPathReportDetail = {
   /** The report's tree is their job group now; false once they've moved to another. */
   isCurrentJobGroup: boolean;
   chosenPath: CareerPathView | null;
+  /** The chosen end job's official national typical pay, the only pay a share may show. */
+  chosenEndNationalPay: number | null;
   /** Kept paths, oldest first (at most `MAX_KEPT_PATHS`). */
   keptPaths: CareerPathView[];
   /** The job's free five, as a short list. */

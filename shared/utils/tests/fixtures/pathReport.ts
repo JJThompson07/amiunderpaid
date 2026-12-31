@@ -56,6 +56,7 @@ export const fixturePathDetail = (
   userPay: 41000,
   isCurrentJobGroup: true,
   chosenPath: fixturePath(['2133', '2136']),
+  chosenEndNationalPay: 55000,
   keptPaths: [fixturePath(['2135']), fixturePath(['2133', '2136'])],
   topPaths: [fixturePath(['2133']), fixturePath(['2135'], null)],
   essentialSkills: {
