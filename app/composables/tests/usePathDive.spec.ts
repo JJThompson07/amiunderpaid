@@ -212,6 +212,32 @@ describe('usePathDive (openspec paths-dive)', () => {
     });
   });
 
+  it('keeps a plan started while a close or a status read was still answering', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job({ status: 'ready', stage: null }) });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    // they close the finished toast and start another plan before the close answers
+    let answerClose: (value: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerClose = resolve)));
+    const closing = dive.dismiss();
+    await vi.advanceTimersByTimeAsync(0);
+    fetchMock.mockResolvedValueOnce({ job: job({ jobId: 'j2' }) });
+    await dive.startDive({ socs: ['2133'], segmentLengths: [1] });
+    answerClose({ job: job({ status: 'ready', stage: null, dismissed: true }) });
+    await closing;
+    expect(dive.job.value).toMatchObject({ jobId: 'j2', status: 'writing' });
+
+    // a status read that was asked before a new start is out of date when it answers
+    let answerStatus: (value: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerStatus = resolve)));
+    const reading = dive.loadStatus();
+    await vi.advanceTimersByTimeAsync(0);
+    dive.clearPathDive();
+    answerStatus({ job: job({ jobId: 'j1', status: 'ready', stage: null }) });
+    await reading;
+    expect(dive.job.value).toBeNull();
+  });
+
   it('never dismisses a job still writing, or none', async () => {
     const dive = usePathDive();
     await dive.dismiss();

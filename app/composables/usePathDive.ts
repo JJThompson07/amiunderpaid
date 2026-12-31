@@ -89,6 +89,9 @@ export const usePathDive = (): PathDiveApi => {
   const hiddenJobId = useState<string | null>('path-dive-hidden', () => null);
   // when the last status came, for the time left (the server sends only when it started)
   const now = useState<number>('path-dive-now', () => Date.now());
+  // bumped by every start, close and clear: an answer to a read made before one is out of date
+  // and dropped, so a slow status or close can't put back the job a new start replaced
+  const changes = useState<number>('path-dive-changes', () => 0);
 
   const job = computed(() =>
     state.value && state.value.uid === user.value?.uid ? state.value.job : null
@@ -124,10 +127,13 @@ export const usePathDive = (): PathDiveApi => {
   };
 
   const loadStatus = async (): Promise<void> => {
+    const asked = changes.value;
     const result = await $fetch<PathDiveStatusResponse>('/api/account/paths/dive/status', {
       headers: { Authorization: `Bearer ${await token()}` }
     });
-    setJob(result.job);
+    if (changes.value === asked) {
+      setJob(result.job);
+    }
   };
 
   function schedulePoll(): void {
@@ -159,6 +165,7 @@ export const usePathDive = (): PathDiveApi => {
         headers: { Authorization: `Bearer ${await token()}` }
       });
       hiddenJobId.value = null;
+      changes.value += 1;
       setJob(result.job);
       return result.job;
     } catch (error) {
@@ -240,14 +247,18 @@ export const usePathDive = (): PathDiveApi => {
         return;
       }
       // closed at once; the server remembers it for the next page
+      const asked = (changes.value += 1);
       setJob({ ...current, dismissed: true });
       const result = await $fetch<PathDiveStatusResponse>('/api/account/paths/dive/dismiss', {
         method: 'POST',
         headers: { Authorization: `Bearer ${await token()}` }
       });
-      setJob(result.job);
+      if (changes.value === asked) {
+        setJob(result.job);
+      }
     },
     clearPathDive: (): void => {
+      changes.value += 1;
       stopPolling();
       state.value = null;
       hiddenJobId.value = null;
