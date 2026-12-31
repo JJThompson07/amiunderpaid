@@ -133,7 +133,7 @@ const { t } = useI18n();
 useSeoMeta({ title: () => t('account.reports.meta.title'), robots: 'noindex, nofollow' });
 
 const { reports, loaded, loadReports } = useConsumerReports();
-const { profile } = useConsumerAccount();
+const { loadProfile, profile } = useConsumerAccount();
 // dates in the account's country (openspec paths-gaps-and-report)
 const country = computed(() => profile.value?.country ?? 'uk');
 const iconOf = (report: ReportListItem): Component =>
@@ -165,5 +165,9 @@ const load = async (): Promise<void> => {
 
 onMounted(() => {
   void load();
+  // the dates follow the account's country: a reload or a link straight here has no profile yet
+  if (!profile.value) {
+    loadProfile().catch(() => undefined);
+  }
 });
 </script>
