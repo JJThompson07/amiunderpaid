@@ -64,7 +64,11 @@ const load = async (): Promise<void> => {
 };
 
 const writing = computed(() => job.value?.status === 'writing');
-const rewriting = computed(() => writing.value && job.value?.diveId === id.value);
+// set from the click, before the job answers: a second click can't send a second start
+const starting = ref(false);
+const rewriting = computed(
+  () => starting.value || (writing.value && job.value?.diveId === id.value)
+);
 const busy = computed(() => writing.value && job.value?.diveId !== id.value);
 
 // the rewrite is saved: show its new version
@@ -78,9 +82,10 @@ watch(
 );
 
 const rewrite = async (): Promise<void> => {
-  if (!dive.value) {
+  if (!dive.value || starting.value) {
     return;
   }
+  starting.value = true;
   actionError.value = '';
   try {
     await startDive({
@@ -91,6 +96,8 @@ const rewrite = async (): Promise<void> => {
     });
   } catch (error) {
     actionError.value = errorMessage(error);
+  } finally {
+    starting.value = false;
   }
 };
 
@@ -106,6 +113,8 @@ const favourite = async (version: number): Promise<void> => {
   }
 };
 
+// no watch on the id: NuxtPage keys a page by its route's params, so another plan's address
+// mounts this page afresh rather than reusing it
 onMounted(() => {
   void load();
   // the focus move follows their saved job

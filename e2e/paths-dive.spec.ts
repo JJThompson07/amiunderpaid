@@ -273,8 +273,11 @@ test('writes a plan again for free twice, picks a favourite, and moves on with t
   const rewrite = page.getByTestId('dive-plan-rewrite');
   await expect(rewrite).toContainText('2 free left');
 
-  await rewrite.click();
+  // a double click starts one rewrite, without a refusal for the second
+  await rewrite.dblclick();
   await expect(rewrite).toHaveText(/Writing your plan/);
+  expect(mocked.dive.starts).toHaveLength(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByTestId('dive-plan-action').first()).toContainText('(v2, 2421)', WRITTEN);
   await expect(rewrite).toContainText('1 free left');
   const versions = page.getByTestId('dive-plan-version');
