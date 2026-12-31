@@ -3,6 +3,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { APIConnectionTimeoutError, AuthenticationError } from '@anthropic-ai/sdk';
 import type { ConfirmedCvProfile } from '../../../../shared/utils/cvConfirm';
 import type { PathDiveRequest } from '../../../../shared/utils/pathDive';
+import type { DiveClient } from '../pathDive';
+import type { PathDiveJobDoc } from '../pathDiveStore';
 import type { SocCareerPathsSummary, SocSkillsDoc } from '../../../../shared/utils/skills';
 import { fakeDb } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
 import type { Data } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
@@ -251,6 +253,8 @@ const unlocked = (extra: Data = {}): [string, Data] => [
 ];
 
 const job = (): Data => store.docs.get(JOB)!;
+/** A fake client as the dive takes one: only `messages.create` is called. */
+const asClient = (client: object): DiveClient => client as unknown as DiveClient;
 const spends = (): Data[] =>
   [...store.docs.entries()]
     .filter(([path, data]) => path.includes('/credit_ledger/') && data.kind === 'spend')
@@ -263,7 +267,7 @@ const diveAndRun = async (
 ): Promise<Awaited<ReturnType<typeof startPathDive>>> => {
   const started = await startPathDive(account, CONSUMER, request(overrides), {
     now: NOW,
-    client
+    client: asClient(client)
   });
   await started.run();
   return started;
@@ -299,7 +303,10 @@ afterEach(() => {
 describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
   it('writes the plan, keeps the path outside the five, and charges the price only once it is ready', async () => {
     const client = clientAnswering(['2133', '1137']);
-    const started = await startPathDive(ACCOUNT, CONSUMER, request(), { now: NOW, client });
+    const started = await startPathDive(ACCOUNT, CONSUMER, request(), {
+      now: NOW,
+      client: asClient(client)
+    });
 
     expect(started.job).toMatchObject({
       status: 'writing',
@@ -479,13 +486,16 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
 
   it('charges the price read at the start, whatever the price is by the time it is ready', async () => {
     const client = clientAnswering(['2133', '1137']);
-    const started = await startPathDive(ACCOUNT, CONSUMER, request(), { now: NOW, client });
+    const started = await startPathDive(ACCOUNT, CONSUMER, request(), {
+      now: NOW,
+      client: asClient(client)
+    });
     const route = await resolvePathDiveRoute(ACCOUNT, request());
     await runPathDiveJob(
       ACCOUNT,
       route,
-      { ...(job() as never), lockedPrice: 2 },
-      { now: NOW, client }
+      { ...(job() as unknown as PathDiveJobDoc), lockedPrice: 2 },
+      { now: NOW, client: asClient(client) }
     );
 
     expect(started.job.status).toBe('writing');
@@ -779,7 +789,7 @@ describe('the dive job doc', () => {
   it('dismisses a finished job, but not one still writing', async () => {
     const started = await startPathDive(ACCOUNT, CONSUMER, request(), {
       now: NOW,
-      client: clientAnswering(['2133', '1137'])
+      client: asClient(clientAnswering(['2133', '1137']))
     });
     await expect(dismissPathDiveJob('u1', { now: NOW })).resolves.toMatchObject({
       job: { status: 'writing', dismissed: false }

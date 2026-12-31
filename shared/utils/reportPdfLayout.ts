@@ -308,6 +308,8 @@ export type PdfPathPlanPage = {
   /** The plan's title and rough total time, on its first page only. */
   intro: { title: string; totalTime: string; note: string } | null;
   items: PdfPlanItem[];
+  /** Added to a move's heading repeated at the top of a page: "(continued)". */
+  continued: string;
   footer: string;
 };
 
@@ -566,6 +568,7 @@ export const pathReportPdfLayout = (
           }
         : null,
     items,
+    continued: t(`${P}.plan.continued`),
     footer: t(`${P}.pdf.footer-plan`)
   }));
   const keptPage: PdfPathKeptPage = {

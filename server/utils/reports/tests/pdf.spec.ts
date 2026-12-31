@@ -5,7 +5,12 @@ import { renderReportPdf, REPORT_PDF_RENDERERS, toPdfWinAnsiText } from '../pdf'
 import type { ReportDetailResponse } from '../../../../shared/utils/reports';
 import type { CareerPathView } from '../../../../shared/utils/skills';
 import type { ReportPdfOptions } from '../../../../shared/utils/reportPdfLayout';
-import { fixturePath, fixturePathDetail } from '../../../../shared/utils/tests/fixtures/pathReport';
+import {
+  fixturePath,
+  fixturePathDetail,
+  fixtureReportPlan
+} from '../../../../shared/utils/tests/fixtures/pathReport';
+import { pathReportPdfLayout } from '../../../../shared/utils/reportPdfLayout';
 import { serverTranslate, serverTranslateFor } from '../translate';
 
 vi.stubGlobal(
@@ -250,6 +255,77 @@ describe('the Define Your Path PDF (openspec paths-gaps-and-report)', () => {
       serverTranslateFor('usa')
     );
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+  });
+});
+
+describe('the chosen path’s plan in the Define Your Path PDF (openspec paths-dive)', () => {
+  const SOCS = ['2133', '2136'];
+
+  it.each(['bold', 'light'] as const)(
+    'adds the plan’s pages after page 1 in the %s style',
+    async (style) => {
+      const detail = fixturePathDetail({ chosenPlan: fixtureReportPlan(SOCS) });
+      const bytes = await renderReportPdf(detail, { ...OPTIONS, style }, serverTranslate);
+      expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
+    }
+  );
+
+  it('never draws the other kept paths’ plans', async () => {
+    const plain = await renderReportPdf(
+      fixturePathDetail({ chosenPlan: fixtureReportPlan(SOCS) }),
+      OPTIONS,
+      serverTranslate
+    );
+    const withKept = await renderReportPdf(
+      fixturePathDetail({
+        chosenPlan: fixtureReportPlan(SOCS),
+        keptPlans: { '2135': fixtureReportPlan(['2135'], 5, 'A long detail. '.repeat(40)) }
+      }),
+      OPTIONS,
+      serverTranslate
+    );
+    expect((await PDFDocument.load(withKept)).getPageCount()).toBe(
+      (await PDFDocument.load(plain)).getPageCount()
+    );
+  });
+
+  it('runs the longest plan over as many pages as the layout planned', async () => {
+    const socs = Array.from({ length: 15 }, (_, index) => String(2100 + index));
+    const detail = fixturePathDetail({
+      chosenPath: fixturePath(socs),
+      chosenPlan: fixtureReportPlan(
+        socs,
+        5,
+        'Take a short course and practise it at work. '.repeat(6)
+      )
+    });
+    const layout = pathReportPdfLayout(detail, OPTIONS, serverTranslate);
+    const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
+    expect(layout.pages.length).toBeGreaterThan(8);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(layout.pages.length);
+  });
+
+  it('starts a further page, its move’s heading repeated, when wide text beats the estimate', async () => {
+    // Helvetica's W is about twice an average letter, so these lines wrap far sooner than planned
+    const wide = 'WWWWWW WWWWWWW WWWWW '.repeat(30);
+    const detail = fixturePathDetail({ chosenPlan: fixtureReportPlan(SOCS, 5, wide) });
+    const layout = pathReportPdfLayout(detail, OPTIONS, serverTranslate);
+    const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(layout.pages.length);
+  });
+
+  it('draws a US plan with en-US words', async () => {
+    const bytes = await renderReportPdf(
+      fixturePathDetail({
+        country: 'usa',
+        currency: 'USD',
+        socCode: '15-1252',
+        chosenPlan: fixtureReportPlan(SOCS)
+      }),
+      { ...OPTIONS, formatPay: (amount) => `$${String(amount)}` },
+      serverTranslateFor('usa')
+    );
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
   });
 });
 

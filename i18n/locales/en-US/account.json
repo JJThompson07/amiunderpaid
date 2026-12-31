@@ -1687,7 +1687,8 @@
         "move": "[JOSH_WORDING: Move {n} of {total}: {job}]",
         "rough-time": "[JOSH_WORDING: About {time}]",
         "meta": "{time} · {effort}",
-        "closes": "[JOSH_WORDING: Builds: {gaps}]"
+        "closes": "[JOSH_WORDING: Builds: {gaps}]",
+        "continued": "[JOSH_WORDING: (continued)]"
       }
     }
   },

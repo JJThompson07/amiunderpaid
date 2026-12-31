@@ -53,7 +53,7 @@
   - `server/api/account/paths/dive/[id].get.ts` (`GET /api/account/paths/dive/[id]` — reads dive + versions `1..3` in O(1)).
   - `server/api/account/paths/dive/[id].patch.ts` (`PATCH /api/account/paths/dive/[id]` — updates `favouriteVersion`).
   - Verify `server/utils/tests/aiUsageEnforcement.spec.ts` passes with `'define_your_path_dive'` live.
-- [ ] 3.6 Generalise `server/utils/reports/pdf.ts` (`drawPathReportPdf` + `REPORT_PDF_RENDERERS.define_your_path`) and `server/utils/reports/tests/{pdf,store}.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.6 Generalise `server/utils/reports/pdf.ts` (`drawPathReportPdf` + `REPORT_PDF_RENDERERS.define_your_path`) and `server/utils/reports/tests/{pdf,store}.spec.ts` (`>= 80%` per-file coverage):
   - Draw `chosenPlan` (total time + per-move actions and watch-outs) after the chosen path's skill gaps across overflowing A4 pages (`Page {page} of {total}`), **never** drawing `keptPlans`.
   - Add tests in `store.spec.ts` verifying `resolvePublicReport` for `define_your_path` returns zero plan actions/watch-outs even when `chosenPlan` exists.
 - [ ] 3.7 Update `tests/firestore.spec.ts` to assert `anon`, `alice`, `bob`, and `admin` are denied all reads/writes to `consumer_accounts/alice/path_dive_jobs/current` and `consumer_accounts/alice/path_unlocks/2134/dives/d1`.

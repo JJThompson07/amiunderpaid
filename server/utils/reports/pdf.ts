@@ -4,8 +4,8 @@
  * (`shared/utils/reportPdfLayout.ts`). `pdf-lib` with its built-in Helvetica, so nothing is loaded
  * from disk at runtime (CODE_STANDARDS §10). Solid fills only: Bold uses each area's own colour.
  * One renderer per tool in `REPORT_PDF_RENDERERS`: the CV score's (5c) and Define Your Path's
- * (openspec paths-gaps-and-report), whose two pages are the chosen path and top five, then the
- * paths they kept.
+ * (openspec paths-gaps-and-report), whose pages are the chosen path and top five, then the chosen
+ * path's plan when they dived it (openspec paths-dive), then the paths they kept.
  */
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import type { PDFFont, PDFPage, RGB } from 'pdf-lib';
@@ -18,11 +18,14 @@ import type {
   PdfCardsPage,
   PdfPathBlock,
   PdfPathKeptPage,
+  PdfPathPlanPage,
   PdfPathSummaryPage,
+  PdfPlanItem,
   PdfSummaryPage,
   ReportPdfLayout,
   ReportPdfOptions
 } from '../../../shared/utils/reportPdfLayout';
+import type { PathActionType } from '../../../shared/utils/pathDive';
 import type { PathRatingLabel } from '../../../shared/utils/skills';
 import type { Translate } from '../../../shared/utils/cvScoreMessages';
 import type { ReportDetailResponse, ReportToolId } from '../../../shared/utils/reports';
@@ -55,7 +58,16 @@ const C = {
   warning50: hex('#fcf8ea'),
   warning500: hex('#d38e1f'),
   warning800: hex('#793f1a'),
-  missedLight: hex('#f2da96')
+  missedLight: hex('#f2da96'),
+  // the plan's action types (openspec paths-dive design §4): violet, secondary, plum and slate
+  violet50: hex('#f7f5fc'),
+  violet700: hex('#6b55a2'),
+  secondary50: hex('#f3f7fc'),
+  secondary700: hex('#245480'),
+  plum50: hex('#fbf4f8'),
+  plum700: hex('#91467a'),
+  slate100: hex('#f1f5f9'),
+  slate700: hex('#334155')
 };
 
 /** Lucide's 24×24 icons as single paths (circles and rects written out), stroked. */
@@ -813,6 +825,189 @@ const drawPathKept = (
   drawFooter(draw, page.footer);
 };
 
+// ---- the chosen path's plan (openspec paths-dive) ----
+
+/** Each action type's badge colours, the plan page's own (design §4). */
+const ACTION_TONES: Record<PathActionType, { bg: RGB; fg: RGB }> = {
+  learn: { bg: C.violet50, fg: C.violet700 },
+  practise: { bg: C.secondary50, fg: C.secondary700 },
+  lead: { bg: C.plum50, fg: C.plum700 },
+  get_seen: { bg: C.slate100, fg: C.slate700 }
+};
+
+const PLAN_TEXT = 9;
+const PLAN_LINE = PLAN_TEXT * 1.35;
+const PLAN_PAD = 10;
+const PLAN_INNER = CONTENT - 2 * PLAN_PAD;
+
+/** A plan item's lines, measured with the real font, so its height is known before it is drawn. */
+type PlanLines =
+  | { kind: 'move'; title: string; roughTime: string }
+  | { kind: 'action'; summary: string[]; detail: string[]; meta: string; gaps: string[] }
+  | { kind: 'watch-out'; title: string[]; detail: string[] };
+
+const planLines = (draw: Draw, item: PdfPlanItem, continued: string): PlanLines => {
+  if (item.kind === 'move') {
+    const title = item.continued ? `${item.title} ${continued}` : item.title;
+    return { kind: 'move', title, roughTime: item.roughTime };
+  }
+  if (item.kind === 'watch-out') {
+    return {
+      kind: 'watch-out',
+      title: draw.wrap(item.title, PLAN_TEXT + 0.5, PLAN_INNER - 70, true),
+      detail: draw.wrap(item.detail, PLAN_TEXT, PLAN_INNER)
+    };
+  }
+  return {
+    kind: 'action',
+    summary: draw.wrap(item.summary, PLAN_TEXT + 0.5, PLAN_INNER - 90, true),
+    detail: draw.wrap(item.detail, PLAN_TEXT, PLAN_INNER),
+    meta: item.meta,
+    gaps: item.gaps ? draw.wrap(item.gaps, PLAN_TEXT - 0.5, PLAN_INNER) : []
+  };
+};
+
+const PLAN_GAP = 8;
+
+const planLinesHeight = (lines: PlanLines): number => {
+  if (lines.kind === 'move') {
+    return 30;
+  }
+  if (lines.kind === 'watch-out') {
+    return 2 * PLAN_PAD + (lines.title.length + lines.detail.length) * PLAN_LINE + 4;
+  }
+  return (
+    2 * PLAN_PAD +
+    (lines.summary.length + lines.detail.length + 1 + lines.gaps.length) * PLAN_LINE +
+    6
+  );
+};
+
+/** A pill ("Learn", "Watch out") at the card's top right; its width. */
+const drawPill = (
+  draw: Draw,
+  label: string,
+  right: number,
+  top: number,
+  tone: { bg: RGB; fg: RGB }
+): number => {
+  const width =
+    draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(label, draw.fonts.bold), 7.5) + 12;
+  draw.box(right - width, top, width, 13, { color: tone.bg, radius: 6.5 });
+  draw.text(label, right - width + 6, top + 3, { size: 7.5, bold: true, color: tone.fg });
+  return width;
+};
+
+const drawPlanItem = (draw: Draw, item: PdfPlanItem, lines: PlanLines, top: number): void => {
+  const height = planLinesHeight(lines);
+  if (item.kind === 'move' && lines.kind === 'move') {
+    draw.text(lines.title, MARGIN, top + 6, { size: 11, bold: true, color: C.ink });
+    draw.text(lines.roughTime, MARGIN, top + 7, {
+      size: 9,
+      color: C.muted,
+      align: 'right',
+      width: CONTENT
+    });
+    draw.box(MARGIN, top + 24, CONTENT, 0.75, { color: C.rule });
+    return;
+  }
+  const left = MARGIN + PLAN_PAD;
+  let y = top + PLAN_PAD;
+  if (item.kind === 'watch-out' && lines.kind === 'watch-out') {
+    draw.box(MARGIN, top, CONTENT, height, { color: C.warning50, border: C.warning500, radius: 8 });
+    drawPill(draw, item.label, MARGIN + CONTENT - PLAN_PAD, y - 1, GLANCE_TONES.warning);
+    for (const text of lines.title) {
+      draw.text(text, left, y, { size: PLAN_TEXT + 0.5, bold: true, color: C.warning800 });
+      y += PLAN_LINE;
+    }
+    for (const text of lines.detail) {
+      draw.text(text, left, y, { size: PLAN_TEXT, color: C.body });
+      y += PLAN_LINE;
+    }
+    return;
+  }
+  if (item.kind !== 'action' || lines.kind !== 'action') {
+    return;
+  }
+  draw.box(MARGIN, top, CONTENT, height, { color: C.white, border: C.rule, radius: 8 });
+  const right = MARGIN + CONTENT - PLAN_PAD;
+  const typeWidth = drawPill(draw, item.typeLabel, right, y - 1, ACTION_TONES[item.type]);
+  if (item.start) {
+    drawPill(draw, item.start, right - typeWidth - 6, y - 1, { bg: C.primary700, fg: C.white });
+  }
+  for (const text of lines.summary) {
+    draw.text(text, left, y, { size: PLAN_TEXT + 0.5, bold: true, color: C.ink });
+    y += PLAN_LINE;
+  }
+  for (const text of lines.detail) {
+    draw.text(text, left, y, { size: PLAN_TEXT, color: C.body });
+    y += PLAN_LINE;
+  }
+  draw.text(lines.meta, left, y + 2, { size: PLAN_TEXT - 0.5, bold: true, color: C.muted });
+  y += PLAN_LINE;
+  for (const text of lines.gaps) {
+    draw.text(text, left, y + 2, { size: PLAN_TEXT - 0.5, color: C.primary700 });
+    y += PLAN_LINE;
+  }
+};
+
+/**
+ * One plan page as the layout split it. The layout's split is an estimate, so an item that would
+ * still run into the footer starts a further page, its move's heading repeated, rather than draw
+ * over it.
+ */
+const drawPathPlan = (
+  first: Draw,
+  layout: PathReportPdfLayout,
+  page: PdfPathPlanPage,
+  newPage: () => Draw
+): void => {
+  let draw = first;
+  let top = drawBand(draw, layout, page.pageLabel);
+  if (page.intro) {
+    draw.text(page.intro.title, MARGIN, top, { size: 16, bold: true, color: C.ink });
+    draw.text(page.intro.totalTime, MARGIN, top + 26, {
+      size: 10,
+      bold: true,
+      color: C.primary700
+    });
+    top += 42;
+    for (const line of draw.wrap(page.intro.note, 9, CONTENT).slice(0, 2)) {
+      draw.text(line, MARGIN, top, { size: 9, color: C.muted });
+      top += 12;
+    }
+    top += 10;
+  }
+  const pageTop = top;
+  let move: Extract<PdfPlanItem, { kind: 'move' }> | null = null;
+  page.items.forEach((item, index) => {
+    let lines = planLines(draw, item, page.continued);
+    const next = page.items[index + 1];
+    // a heading travels with the item after it
+    const height =
+      planLinesHeight(lines) +
+      (item.kind === 'move' && next ? planLinesHeight(planLines(draw, next, page.continued)) : 0);
+    if (top > pageTop && top + height > FOOTER_TOP) {
+      drawFooter(draw, page.footer);
+      draw = newPage();
+      top = drawBand(draw, layout, page.pageLabel);
+      if (item.kind !== 'move' && move) {
+        const heading = { ...move, continued: true };
+        const headingLines = planLines(draw, heading, page.continued);
+        drawPlanItem(draw, heading, headingLines, top);
+        top += planLinesHeight(headingLines) + PLAN_GAP;
+      }
+      lines = planLines(draw, item, page.continued);
+    }
+    if (item.kind === 'move') {
+      move = item;
+    }
+    drawPlanItem(draw, item, lines, top);
+    top += planLinesHeight(lines) + PLAN_GAP;
+  });
+  drawFooter(draw, page.footer);
+};
+
 /** The finished PDF for a Define Your Path layout. */
 export const drawPathReportPdf = async (
   layout: PathReportPdfLayout,
@@ -827,10 +1022,17 @@ export const drawPathReportPdf = async (
     regular: await doc.embedFont(StandardFonts.Helvetica),
     bold: await doc.embedFont(StandardFonts.HelveticaBold)
   };
-  const [summary, kept] = layout.pages;
+  const [summary, ...rest] = layout.pages;
   drawPathSummary(drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts), layout, summary);
   const newPage = (): Draw => drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts);
-  drawPathKept(newPage(), layout, kept, newPage);
+  // only the chosen path's plan is drawn: the layout never carries the kept paths' plans
+  for (const page of rest) {
+    if (page.kind === 'path-plan') {
+      drawPathPlan(newPage(), layout, page, newPage);
+    } else {
+      drawPathKept(newPage(), layout, page, newPage);
+    }
+  }
   return doc.save();
 };
 

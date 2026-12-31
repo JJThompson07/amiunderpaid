@@ -975,4 +975,34 @@ describe('Define Your Path reports', () => {
     getPublicPathData.mockResolvedValue(null);
     await expect(resolvePublicReport('abcdefghijklmnopqrstuv', { db })).resolves.toBeNull();
   });
+
+  it('shares no plan when the chosen path has one (openspec paths-dive)', async () => {
+    const shared = { ...SHARING, enabled: true, publicId: 'abcdefghijklmnopqrstuv' };
+    const { db } = fakeDb(
+      new Map([
+        account(),
+        pathReport({ sharing: shared }),
+        ['public_report_links/abcdefghijklmnopqrstuv', { uid: 'u1', reportId: 'path_2134' }],
+        [
+          'consumer_accounts/u1/path_unlocks/2134/dives/2134__2133',
+          { favouriteVersion: 1, versionCount: 1 }
+        ],
+        [
+          'consumer_accounts/u1/path_unlocks/2134/dives/2134__2133/versions/1',
+          { plan: { totalTime: '2 years', totalTimeNote: 'Private', moves: [] } }
+        ]
+      ])
+    );
+    getPublicPathData.mockResolvedValue({
+      country: 'uk',
+      start: { title: 'Programmers', groupTitle: 'Programmers' },
+      path: { steps: [{ title: 'Analyst', groupTitle: 'Analysts' }], label: 'good' },
+      endNationalPay: 52000
+    });
+    const view = await resolvePublicReport('abcdefghijklmnopqrstuv', { db });
+    expect(Object.keys(view ?? {}).sort()).toEqual(
+      ['country', 'currency', 'endPay', 'path', 'scoredAt', 'start', 'toolId', 'who'].sort()
+    );
+    expect(JSON.stringify(view)).not.toMatch(/plan|actions|watchOuts|Private/);
+  });
 });

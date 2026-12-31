@@ -1286,6 +1286,40 @@ describe('the Define Your Path report’s content', () => {
     expect(typicalPaysFor).not.toHaveBeenCalled();
   });
 
+  it('shares no plan, even when the chosen path has one (openspec paths-dive)', async () => {
+    const plan = {
+      totalTime: '2 years',
+      totalTimeNote: 'Private plan note',
+      moves: [{ soc: '2133', roughTime: '1 year', actions: [], watchOuts: [] }]
+    };
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          chosenPath: chosen,
+          keptPaths: [{ ...chosen, keptAt: AT, dived: true, diveId: '2134__J29_2133' }]
+        }
+      ],
+      [`${UNLOCKS}/2134/dives/2134__J29_2133`, { favouriteVersion: 1, versionCount: 1 }],
+      [`${UNLOCKS}/2134/dives/2134__J29_2133/versions/1`, { plan }]
+    ]);
+    const shared = await getPublicPathData('u1', '2134', { db: store.db });
+    expect(shared).toEqual({
+      country: 'uk',
+      start: { title: 'Programmers', groupTitle: 'Programmers' },
+      path: {
+        steps: [
+          { title: 'Job 29', groupTitle: 'Group 29' },
+          { title: 'Analyst', groupTitle: 'Analysts' }
+        ],
+        label: 'possible'
+      },
+      endNationalPay: 50000
+    });
+    expect(JSON.stringify(shared)).not.toContain('Private plan note');
+  });
+
   it('shares the start with no path, falls back to the end job’s doc, and has nothing when locked', async () => {
     await expect(getPublicPathData('u1', '2134', { db: store.db })).resolves.toBeNull();
     seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
