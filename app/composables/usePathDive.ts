@@ -1,0 +1,235 @@
+// The path dive's job in the browser (openspec paths-dive, design §4): "How do I get here?" starts
+// it, and the toast in the layout follows it from page to page. The job lives in Firestore, so a
+// reload or another device sees it: this reads `GET /api/account/paths/dive/status` once on load
+// and every 2.5 s only while a plan is being written. When it turns ready, the paths page marks
+// the path dived and the credits and reports load again, so nothing shows the old state.
+import type { ComputedRef } from 'vue';
+import { useCurrentUser, useFirebaseAuth } from 'vuefire';
+import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
+import { freshIdToken } from '~/helpers/idToken';
+import {
+  PATH_DIVE_STAGE_ETA_SECONDS,
+  type PathDiveJobView,
+  type PathDiveStatusResponse
+} from '~~/shared/utils/pathDive';
+import { useCareerPaths } from './useCareerPaths';
+import { useConsumerCredits } from './useConsumerCredits';
+import { useConsumerReports } from './useConsumerReports';
+
+export const PATH_DIVE_POLL_MS = 2500;
+/** The least time left the toast shows: a stage that runs over says "almost done", not zero. */
+export const PATH_DIVE_MIN_SECONDS_LEFT = 5;
+
+/** What starting a dive failed on, as the page words it. */
+const DIVE_ERRORS: Record<string, string> = {
+  'insufficient-credits': 'account.paths.errors.insufficient-credits',
+  'email-verification-required': 'account.paths.errors.email-verification-required',
+  'paths-locked': 'account.paths.errors.paths-locked',
+  'price-changed': 'account.paths.errors.price-changed',
+  'dive-in-progress': 'account.paths.errors.dive-in-progress',
+  'dive-already-exists': 'account.paths.errors.dive-already-exists',
+  'no-regenerations-left': 'account.paths.errors.no-regenerations-left'
+};
+
+export type StartDiveInput = {
+  /** A tree from an older job group (its report); their current one when left out. */
+  socCode?: string | null;
+  socs: readonly string[];
+  segmentLengths: readonly number[];
+  /** A free rewrite of the plan they have; a first dive is paid. */
+  rewrite?: boolean;
+};
+
+type JobState = { uid: string; job: PathDiveJobView | null } | null;
+
+export type PathDiveApi = {
+  /** Their dive job, the last one read; null before any, or for anyone but the user it was read for. */
+  job: ComputedRef<PathDiveJobView | null>;
+  /** The toast shows: a job not yet opened or closed, unless they hid it while it is written. */
+  visible: ComputedRef<boolean>;
+  /** Rough seconds left while writing, from the stage and the time since it started. */
+  secondsLeft: ComputedRef<number | null>;
+  loadStatus: () => Promise<void>;
+  /** Starts a dive; a first one at the price shown, which the server checks again. */
+  startDive: (input: StartDiveInput) => Promise<PathDiveJobView>;
+  /** Starts the failed job's dive again: the same route, a rewrite if it was one. */
+  retry: () => Promise<PathDiveJobView | null>;
+  /** Hides the toast while the plan is written; the plan still finishes. */
+  hide: () => void;
+  /** The finished job's toast was opened or closed: it doesn't come back. */
+  dismiss: () => Promise<void>;
+  clearPathDive: () => void;
+  /** A translated message for a start that was refused or failed. */
+  errorMessage: (error: unknown) => string;
+};
+
+// one poll for the whole app, however many components use this (browser only)
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+const stopPolling = (): void => {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+};
+
+export const usePathDive = (): PathDiveApi => {
+  const auth = useFirebaseAuth();
+  const user = useCurrentUser();
+  const { t } = useI18n();
+  const { costFor, loadCredits } = useConsumerCredits();
+  const { markDived } = useCareerPaths();
+  const { clearReports } = useConsumerReports();
+  const state = useState<JobState>('path-dive-job', () => null);
+  // the job hidden while writing, for this visit only
+  const hiddenJobId = useState<string | null>('path-dive-hidden', () => null);
+  // when the last status came, for the time left (the server sends only when it started)
+  const now = useState<number>('path-dive-now', () => Date.now());
+
+  const job = computed(() =>
+    state.value && state.value.uid === user.value?.uid ? state.value.job : null
+  );
+
+  const token = async (): Promise<string> => {
+    await auth?.authStateReady();
+    if (!user.value) {
+      throw Object.assign(new Error('signed out'), { statusCode: 401 });
+    }
+    return freshIdToken(user.value);
+  };
+
+  const setJob = (next: PathDiveJobView | null): void => {
+    const uid = user.value?.uid;
+    if (!uid) {
+      return;
+    }
+    const before = job.value;
+    state.value = { uid, job: next };
+    now.value = Date.now();
+    // the plan is saved and charged: show it everywhere at once
+    if (next?.status === 'ready' && before?.jobId === next.jobId && before.status === 'writing') {
+      markDived(next.socCode, next.socs, next.diveId, next.endJobTitle);
+      clearReports();
+      loadCredits(true).catch(() => undefined);
+    }
+    if (next?.status === 'writing') {
+      schedulePoll();
+    } else {
+      stopPolling();
+    }
+  };
+
+  const loadStatus = async (): Promise<void> => {
+    const result = await $fetch<PathDiveStatusResponse>('/api/account/paths/dive/status', {
+      headers: { Authorization: `Bearer ${await token()}` }
+    });
+    setJob(result.job);
+  };
+
+  function schedulePoll(): void {
+    if (pollTimer || typeof window === 'undefined') {
+      return;
+    }
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      // a failed read tries again at the next tick; signing out stops it
+      loadStatus().catch(() => {
+        if (job.value?.status === 'writing') {
+          schedulePoll();
+        }
+      });
+    }, PATH_DIVE_POLL_MS);
+  }
+
+  const startDive = async (input: StartDiveInput): Promise<PathDiveJobView> => {
+    try {
+      const result = await $fetch<{ job: PathDiveJobView }>('/api/account/paths/dive', {
+        method: 'POST',
+        body: {
+          ...(input.socCode && { socCode: input.socCode }),
+          socs: [...input.socs],
+          segmentLengths: [...input.segmentLengths],
+          rewrite: input.rewrite === true,
+          expectedCost: costFor('define_your_path_dive')
+        },
+        headers: { Authorization: `Bearer ${await token()}` }
+      });
+      hiddenJobId.value = null;
+      setJob(result.job);
+      return result.job;
+    } catch (error) {
+      const reason = cvErrorReason(error);
+      // short of credits: show the real balance so the page offers Top up; a new price: show it
+      if (reason === 'insufficient-credits' || reason === 'price-changed') {
+        loadCredits(true).catch(() => undefined);
+      }
+      // another dive is running (a second tab): show it
+      if (reason === 'dive-in-progress') {
+        loadStatus().catch(() => undefined);
+      }
+      throw error;
+    }
+  };
+
+  return {
+    job,
+    visible: computed(() => {
+      const current = job.value;
+      if (!current || current.dismissed) {
+        return false;
+      }
+      return !(current.status === 'writing' && hiddenJobId.value === current.jobId);
+    }),
+    secondsLeft: computed(() => {
+      const current = job.value;
+      if (current?.status !== 'writing' || !current.stage) {
+        return null;
+      }
+      const elapsed = (now.value - Date.parse(current.startedAt)) / 1000;
+      const total = PATH_DIVE_STAGE_ETA_SECONDS.reading_cv;
+      return Math.max(
+        PATH_DIVE_MIN_SECONDS_LEFT,
+        Math.round(Math.min(PATH_DIVE_STAGE_ETA_SECONDS[current.stage], total - elapsed))
+      );
+    }),
+    loadStatus,
+    startDive,
+    retry: async (): Promise<PathDiveJobView | null> => {
+      const current = job.value;
+      if (current?.status !== 'failed') {
+        return null;
+      }
+      return startDive({
+        socCode: current.socCode,
+        socs: current.socs,
+        segmentLengths: current.segmentLengths,
+        rewrite: current.isRewrite
+      });
+    },
+    hide: (): void => {
+      hiddenJobId.value = job.value?.jobId ?? null;
+    },
+    dismiss: async (): Promise<void> => {
+      const current = job.value;
+      if (!current || current.status === 'writing') {
+        return;
+      }
+      // closed at once; the server remembers it for the next page
+      setJob({ ...current, dismissed: true });
+      const result = await $fetch<PathDiveStatusResponse>('/api/account/paths/dive/dismiss', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await token()}` }
+      });
+      setJob(result.job);
+    },
+    clearPathDive: (): void => {
+      stopPolling();
+      state.value = null;
+      hiddenJobId.value = null;
+    },
+    errorMessage: (error): string => {
+      const reason = cvErrorReason(error);
+      const known = reason && DIVE_ERRORS[reason];
+      return known ? t(known, cvErrorParams(error), cvErrorCount(error)) : t(cvErrorKey(error));
+    }
+  };
+};

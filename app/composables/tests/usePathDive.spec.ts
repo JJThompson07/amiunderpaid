@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { computed, ref, type Ref } from 'vue';
+import type { PathDiveJobView } from '~~/shared/utils/pathDive';
+
+const credits = {
+  costFor: vi.fn(() => 1),
+  loadCredits: vi.fn(async (): Promise<undefined> => undefined)
+};
+vi.mock('../useConsumerCredits', () => ({
+  useConsumerCredits: (): typeof credits => credits
+}));
+const markDived = vi.fn();
+vi.mock('../useCareerPaths', () => ({
+  useCareerPaths: (): { markDived: typeof markDived } => ({ markDived })
+}));
+const clearReports = vi.fn();
+vi.mock('../useConsumerReports', () => ({
+  useConsumerReports: (): { clearReports: typeof clearReports } => ({ clearReports })
+}));
+const user = ref<{ uid: string } | null>({ uid: 'u1' });
+vi.mock('vuefire', () => ({
+  useCurrentUser: (): typeof user => user,
+  useFirebaseAuth: (): { authStateReady: () => Promise<undefined> } => ({
+    authStateReady: async (): Promise<undefined> => undefined
+  })
+}));
+vi.mock('~/helpers/idToken', () => ({ freshIdToken: async (): Promise<string> => 'id-token' }));
+vi.stubGlobal('useI18n', () => ({
+  t: (key: string, params?: Record<string, unknown>): string =>
+    params && Object.keys(params).length ? `t:${key}:${JSON.stringify(params)}` : `t:${key}`
+}));
+vi.stubGlobal('computed', computed);
+const fetchMock = vi.fn();
+vi.stubGlobal('$fetch', fetchMock);
+const states = new Map<string, Ref<unknown>>();
+vi.stubGlobal('useState', (key: string, init: () => unknown) => {
+  if (!states.has(key)) {
+    states.set(key, ref(init()));
+  }
+  return states.get(key);
+});
+
+const { PATH_DIVE_MIN_SECONDS_LEFT, PATH_DIVE_POLL_MS, usePathDive } =
+  await import('../usePathDive');
+
+const NOW = Date.parse('2026-12-31T12:00:00.000Z');
+const job = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView => ({
+  jobId: 'j1',
+  socCode: '2134',
+  socs: ['2133', '1137'],
+  segmentLengths: [2],
+  diveId: '2134__2133_1137',
+  endJobTitle: 'Job 1137',
+  isRewrite: false,
+  status: 'writing',
+  stage: 'reading_cv',
+  usesCvProfile: null,
+  errorReason: null,
+  startedAt: new Date(NOW).toISOString(),
+  dismissed: false,
+  ...extra
+});
+const auth = { headers: { Authorization: 'Bearer id-token' } };
+const httpError = (reason: string, extra: Record<string, unknown> = {}): Error =>
+  Object.assign(new Error(reason), { data: { data: { reason, ...extra } } });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  states.clear();
+  vi.clearAllMocks();
+  // queued answers a test left unused don't reach the next
+  fetchMock.mockReset();
+  user.value = { uid: 'u1' };
+  credits.costFor.mockReturnValue(1);
+});
+
+afterEach(() => {
+  usePathDive().clearPathDive();
+  vi.useRealTimers();
+});
+
+describe('usePathDive (openspec paths-dive)', () => {
+  it('reads the job once, and polls only while the plan is written', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/dive/status', auth);
+    expect(dive.job.value?.status).toBe('writing');
+    expect(dive.visible.value).toBe(true);
+
+    fetchMock.mockResolvedValueOnce({ job: job({ stage: 'writing_actions' }) });
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(dive.job.value?.stage).toBe('writing_actions');
+
+    fetchMock.mockResolvedValueOnce({ job: job({ status: 'ready', stage: null }) });
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(dive.job.value?.status).toBe('ready');
+    // ready: the path is dived on the page, and the balance and reports load again
+    expect(markDived).toHaveBeenCalledWith('2134', ['2133', '1137'], '2134__2133_1137', 'Job 1137');
+    expect(clearReports).toHaveBeenCalled();
+    expect(credits.loadCredits).toHaveBeenCalledWith(true);
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS * 3);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('marks nothing for a plan that was ready before it was read', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job({ status: 'ready', stage: null }) });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    expect(markDived).not.toHaveBeenCalled();
+    expect(dive.visible.value).toBe(true);
+  });
+
+  it('keeps polling after a failed read while the plan is written', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    fetchMock.mockResolvedValueOnce({ job: job({ status: 'failed', stage: null }) });
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(dive.job.value?.status).toBe('failed');
+  });
+
+  it('starts a dive at the price shown, sending the whole route', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    const dive = usePathDive();
+    await expect(
+      dive.startDive({ socs: ['2133', '1137', '1150'], segmentLengths: [2, 1] })
+    ).resolves.toMatchObject({ jobId: 'j1' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/dive', {
+      method: 'POST',
+      body: {
+        socs: ['2133', '1137', '1150'],
+        segmentLengths: [2, 1],
+        rewrite: false,
+        expectedCost: 1
+      },
+      ...auth
+    });
+    expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive');
+  });
+
+  it('sends an older tree’s job group and a rewrite when asked', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job({ isRewrite: true }) });
+    await usePathDive().startDive({
+      socCode: '2136',
+      socs: ['2133'],
+      segmentLengths: [1],
+      rewrite: true
+    });
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+      body: { socCode: '2136', rewrite: true }
+    });
+  });
+
+  it.each([
+    ['insufficient-credits', 'credits'],
+    ['price-changed', 'credits'],
+    ['dive-in-progress', 'status'],
+    ['paths-locked', 'nothing']
+  ])('on a %s refusal, loads the %s again and passes the error on', async (reason, reloads) => {
+    fetchMock.mockRejectedValueOnce(httpError(reason));
+    fetchMock.mockResolvedValueOnce({ job: job({ jobId: 'other' }) });
+    const dive = usePathDive();
+    await expect(dive.startDive({ socs: ['2133'], segmentLengths: [1] })).rejects.toThrow(reason);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(credits.loadCredits).toHaveBeenCalledTimes(reloads === 'credits' ? 1 : 0);
+    expect(fetchMock).toHaveBeenCalledTimes(reloads === 'status' ? 2 : 1);
+  });
+
+  it('words each refusal, a new price with its count, and anything else by status', () => {
+    const dive = usePathDive();
+    expect(dive.errorMessage(httpError('price-changed', { cost: 2 }))).toBe(
+      't:account.paths.errors.price-changed:{"cost":2}'
+    );
+    expect(dive.errorMessage(httpError('dive-in-progress'))).toBe(
+      't:account.paths.errors.dive-in-progress'
+    );
+    expect(dive.errorMessage(Object.assign(new Error('x'), { statusCode: 429 }))).toBe(
+      't:account.consumer.errors.rate-limited'
+    );
+  });
+
+  it('hides the toast while writing without stopping it, and shows it again when ready', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    dive.hide();
+    expect(dive.visible.value).toBe(false);
+    fetchMock.mockResolvedValueOnce({ job: job({ status: 'ready', stage: null }) });
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(dive.visible.value).toBe(true);
+  });
+
+  it('closes a finished job at once and lets the server remember it', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job({ status: 'ready', stage: null }) });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    let answer: (value: unknown) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const closing = dive.dismiss();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dive.visible.value).toBe(false);
+    answer({ job: job({ status: 'ready', stage: null, dismissed: true }) });
+    await closing;
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/dive/dismiss', {
+      method: 'POST',
+      ...auth
+    });
+  });
+
+  it('never dismisses a job still writing, or none', async () => {
+    const dive = usePathDive();
+    await dive.dismiss();
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    await dive.loadStatus();
+    await dive.dismiss();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries a failed dive again on the same route, a rewrite as a rewrite', async () => {
+    const dive = usePathDive();
+    await expect(dive.retry()).resolves.toBeNull();
+    fetchMock.mockResolvedValueOnce({
+      job: job({ status: 'failed', stage: null, isRewrite: true, socCode: '2136' })
+    });
+    await dive.loadStatus();
+    fetchMock.mockResolvedValueOnce({ job: job({ jobId: 'j2' }) });
+    await expect(dive.retry()).resolves.toMatchObject({ jobId: 'j2' });
+    expect(fetchMock.mock.calls[1]![1]).toMatchObject({
+      body: { socCode: '2136', socs: ['2133', '1137'], segmentLengths: [2], rewrite: true }
+    });
+  });
+
+  it('counts the time left down from the start, never past the stage’s own, never to zero', async () => {
+    const dive = usePathDive();
+    expect(dive.secondsLeft.value).toBeNull();
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    await dive.loadStatus();
+    expect(dive.secondsLeft.value).toBe(120);
+    vi.setSystemTime(NOW + 30_000);
+    fetchMock.mockResolvedValueOnce({ job: job({ stage: 'writing_actions' }) });
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(dive.secondsLeft.value).toBe(88);
+    vi.setSystemTime(NOW + 600_000);
+    fetchMock.mockResolvedValueOnce({ job: job({ stage: 'checking_over' }) });
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(dive.secondsLeft.value).toBe(PATH_DIVE_MIN_SECONDS_LEFT);
+  });
+
+  it('shows another user nothing, and is cleared on sign-out', async () => {
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    user.value = { uid: 'u2' };
+    expect(dive.job.value).toBeNull();
+    user.value = { uid: 'u1' };
+    dive.clearPathDive();
+    expect(dive.job.value).toBeNull();
+    await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs a signed-in user', async () => {
+    user.value = null;
+    await expect(usePathDive().loadStatus()).rejects.toMatchObject({ statusCode: 401 });
+  });
+});

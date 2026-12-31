@@ -10,6 +10,8 @@
 // 6d-2b (openspec paths-gaps-and-report) adds Keep going from an end job (asked once per job and
 // kept until the next clear), keeping up to 5 paths, and the chosen path a new one replaced, for
 // the "Keep it" offer.
+// 6d-3 (openspec paths-dive) adds each dived path's plan, kept outside the free five, and marks a
+// path dived as soon as its plan is ready, without reloading the tree.
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
@@ -23,7 +25,8 @@ import {
   parsePathFilters,
   PATH_FILTER_KEYS,
   type PathPays,
-  type PathTreeFilters
+  type PathTreeFilters,
+  routeKey
 } from '~~/shared/utils/skills';
 import { useAccountRead } from './useAccountRead';
 import { useConsumerCredits } from './useConsumerCredits';
@@ -42,7 +45,12 @@ const ACTION_ERRORS: Record<string, string> = {
   'email-verification-required': 'account.paths.errors.email-verification-required',
   'paths-locked': 'account.paths.errors.paths-locked',
   'kept-paths-limit': 'account.paths.errors.kept-paths-limit',
-  'price-changed': 'account.paths.errors.price-changed'
+  'price-changed': 'account.paths.errors.price-changed',
+  // the path dive (openspec paths-dive)
+  'cannot-remove-dived-path': 'account.paths.errors.cannot-remove-dived-path',
+  'dive-in-progress': 'account.paths.errors.dive-in-progress',
+  'dive-already-exists': 'account.paths.errors.dive-already-exists',
+  'no-regenerations-left': 'account.paths.errors.no-regenerations-left'
 };
 
 type KeptResult = { socCode: string; keptPathKeys: string[]; keptCount: number };
@@ -94,6 +102,13 @@ export type CareerPathsApi = {
   /** The chosen path a new choice just replaced, for "Keep it"; forgotten when dismissed. */
   previousChosenPath: Readonly<Ref<CareerPathView | null>>;
   dismissPreviousChosenPath: () => void;
+  /** A plan just finished for this whole route on their current tree: it is kept and dived now. */
+  markDived: (
+    socCode: string,
+    socs: readonly string[],
+    diveId: string,
+    endJobTitle: string
+  ) => void;
 };
 
 export const useCareerPaths = (): CareerPathsApi => {
@@ -352,6 +367,21 @@ export const useCareerPaths = (): CareerPathsApi => {
     previousChosenPath,
     dismissPreviousChosenPath: (): void => {
       previousChosenPath.value = null;
+    },
+    markDived: (socCode, socs, diveId, endJobTitle): void => {
+      const data = read.data.value;
+      // another tree's plan (from an older report) leaves this page as it is
+      if (data?.status !== 'ready' || !data.unlocked || data.socCode !== socCode) {
+        return;
+      }
+      const key = routeKey(socs);
+      read.set({
+        ...data,
+        keptPathKeys: data.keptPathKeys.includes(key)
+          ? data.keptPathKeys
+          : [...data.keptPathKeys, key],
+        dives: { ...data.dives, [key]: { diveId, endJobTitle } }
+      });
     },
     actionError: (error, action): string => {
       const reason = cvErrorReason(error);

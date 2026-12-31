@@ -5,14 +5,20 @@ import { fixturePath, fixturePathDetail, fixtureReportPlan } from './fixtures/pa
 import type { Translate } from '../cvScoreMessages';
 import {
   keptPathsBesidesChosen,
+  paginatePlanItems,
   PATH_PDF_GAPS_MAX,
   PATH_PDF_KEPT_GAPS_MAX,
   PATH_PLAN_PDF,
-  paginatePlanItems,
   pathReportPdfLayout,
   planItemHeight
 } from '../reportPdfLayout';
-import type { PathReportPdfOptions, PdfPathPlanPage, PdfPlanItem } from '../reportPdfLayout';
+import type {
+  PathReportPdfLayout,
+  PathReportPdfOptions,
+  PdfPathKeptPage,
+  PdfPathPlanPage,
+  PdfPlanItem
+} from '../reportPdfLayout';
 import {
   LIVE_REPORT_TOOLS,
   parseReportSharingPatch,
@@ -22,6 +28,10 @@ import {
   sharingShowsPay,
   toPublicPathView
 } from '../reports';
+
+/** The kept paths' page: always the last, after any plan pages. */
+const keptOf = (pages: PathReportPdfLayout['pages']): PdfPathKeptPage =>
+  pages.at(-1) as PdfPathKeptPage;
 
 const t: Translate = (key, named = {}, plural) =>
   `${key}${JSON.stringify(named)}${plural === undefined ? '' : `#${plural}`}`;
@@ -113,7 +123,8 @@ describe('keptPathsBesidesChosen', () => {
 describe('pathReportPdfLayout', () => {
   it('lays out the chosen path and top five, then the kept paths', () => {
     const layout = pathReportPdfLayout(fixturePathDetail(), OPTIONS, t);
-    const [summary, kept] = layout.pages;
+    const [summary] = layout.pages;
+    const kept = keptOf(layout.pages);
 
     expect(layout.pages.map((page) => page.kind)).toEqual(['path-summary', 'path-kept']);
     expect(summary.preparedFor).toBe(
@@ -154,7 +165,9 @@ describe('pathReportPdfLayout', () => {
       essentialSkills: { labels: many, jobs: { '2133': Object.keys(many), '2136': ['s0'] } },
       keptPaths: [fixturePath(['2133'])]
     });
-    const [summary, kept] = pathReportPdfLayout(detail, OPTIONS, t).pages;
+    const { pages } = pathReportPdfLayout(detail, OPTIONS, t);
+    const [summary] = pages;
+    const kept = keptOf(pages);
 
     expect(summary.chosen!.gapsNote).toBe('account.reports.path.gaps.cv-note{}');
     expect(summary.chosen!.steps[0]!.gaps).toHaveLength(PATH_PDF_GAPS_MAX);
@@ -171,11 +184,13 @@ describe('pathReportPdfLayout', () => {
       keptPaths: [],
       workAreaName: null
     });
-    const [summary, kept] = pathReportPdfLayout(
+    const { pages } = pathReportPdfLayout(
       { ...detail, name: null } as never,
       { ...OPTIONS, name: null },
       t
-    ).pages;
+    );
+    const [summary] = pages;
+    const kept = keptOf(pages);
 
     expect(summary.chosen).toBeNull();
     expect(summary.preparedFor).toBe('account.reports.pdf.prepared-on{"date":"31 Dec 2026"}');
@@ -183,11 +198,13 @@ describe('pathReportPdfLayout', () => {
     expect(kept.kept).toEqual([]);
     expect(kept.empty).toBe('account.reports.path.kept-empty{}');
     // the only kept path is the chosen one: page 2 says so, not "none kept"
-    const keptIsChosen = pathReportPdfLayout(
-      fixturePathDetail({ keptPaths: [fixturePath(['2133', '2136'])] }),
-      OPTIONS,
-      t
-    ).pages[1];
+    const keptIsChosen = keptOf(
+      pathReportPdfLayout(
+        fixturePathDetail({ keptPaths: [fixturePath(['2133', '2136'])] }),
+        OPTIONS,
+        t
+      ).pages
+    );
     expect(keptIsChosen.kept).toEqual([]);
     expect(keptIsChosen.empty).toBe('account.reports.path.kept-is-chosen{}');
     const noSkills = pathReportPdfLayout(

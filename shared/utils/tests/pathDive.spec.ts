@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { isValidSocCode } from '../consumerAccount';
 import {
-  PATH_DIVE_MAX_STEPS,
-  PATH_DIVE_SCHEMA,
   focusMoveIndexFor,
   joinedRoutePath,
   parsePathDiveId,
   parsePathDivePlan,
   parsePathDiveRequest,
+  PATH_DIVE_MAX_STEPS,
+  PATH_DIVE_SCHEMA,
   pathDiveId,
   pathDiveSegments
 } from '../pathDive';
