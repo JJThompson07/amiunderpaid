@@ -263,7 +263,7 @@ const spends = (): Data[] =>
 const diveAndRun = async (
   overrides: Partial<PathDiveRequest> = {},
   client = clientAnswering(overrides.socs ?? ['2133', '1137']),
-  account = ACCOUNT
+  account: Parameters<typeof startPathDive>[0] = ACCOUNT
 ): Promise<Awaited<ReturnType<typeof startPathDive>>> => {
   const started = await startPathDive(account, CONSUMER, request(overrides), {
     now: NOW,
@@ -400,6 +400,18 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
     for (const personal of ['46000', 'North West', 'Sam', 'Software developer', 'u1']) {
       expect(sent).not.toContain(personal);
     }
+  });
+
+  it('files a plan of an older UK tree as UK, after they have moved to the US', async () => {
+    await diveAndRun({}, clientAnswering(['2133', '1137']), { ...ACCOUNT, country: 'usa' });
+    expect(store.docs.get(`${UNLOCKS}/2134/dives/2134__2133_1137`)).toMatchObject({
+      country: 'uk'
+    });
+    expect(callTrackedAi).toHaveBeenCalledWith(
+      expect.objectContaining({ country: 'uk' }),
+      expect.any(Function),
+      expect.anything()
+    );
   });
 
   it('keeps a Keep going route whole, with its hop jobs’ requirements', async () => {

@@ -528,7 +528,8 @@ const commitPlan = async (
       const doc: StoredPathDiveDoc = {
         id: route.diveId,
         socCode: route.socCode,
-        country: account.country,
+        // the tree's country: an older tree keeps its own if they've moved since
+        country: socCountryOf(route.socCode) ?? account.country,
         socs: route.socs,
         segmentLengths: route.segmentLengths,
         steps: route.kept.steps,
@@ -630,7 +631,7 @@ export const runPathDiveJob = async (
       {
         toolId: 'define_your_path_dive',
         depth: 'deeper',
-        country: account.country,
+        country,
         client: deps.client ?? diveClient(),
         mapProviderError: providerError,
         params: {
