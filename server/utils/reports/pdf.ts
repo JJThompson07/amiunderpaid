@@ -758,7 +758,8 @@ const drawPathSummary = (
     top += 22;
     for (const row of page.top) {
       const tone = RATING_TONES[row.tone];
-      const pillWidth = draw.fonts.bold.widthOfTextAtSize(row.label, 7.5) + 12;
+      const pillWidth =
+        draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(row.label, draw.fonts.bold), 7.5) + 12;
       draw.box(MARGIN, top - 2, pillWidth, 13, { color: tone.bg, radius: 6.5 });
       draw.text(row.label, MARGIN + 6, top + 1, { size: 7.5, bold: true, color: tone.fg });
       const routeLeft = MARGIN + pillWidth + 8;
