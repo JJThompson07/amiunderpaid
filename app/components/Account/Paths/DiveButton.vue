@@ -2,7 +2,7 @@
   <!-- "How do I get here?" on one path (openspec paths-dive): starts its plan for the price shown,
        or opens the plan it has. One plan is written at a time, so while one runs every other
        path's button says so, and this path's can't be bought twice. -->
-  <div v-if="divable" class="flex flex-wrap items-center gap-2" data-testid="path-dive">
+  <div v-if="offered" class="flex flex-wrap items-center gap-2" data-testid="path-dive">
     <NuxtLink
       v-if="state.kind === 'ready'"
       :to="`/account/paths/plan/${state.diveId}`"
@@ -66,7 +66,7 @@ const { costFor } = useConsumerCredits();
 const { profile } = useConsumerAccount();
 
 // a Keep going hop that comes back to a job on the route has no plan to offer
-const divable = computed(() => canDiveRoute(props.route.socs, profile.value?.socCode ?? null));
+const offered = computed(() => canDiveRoute(props.route.socs, profile.value?.socCode ?? null));
 
 const state = computed(() => diveButtonState(props.route.socs, props.dives, job.value));
 const cost = computed(() => costFor('define_your_path_dive'));
