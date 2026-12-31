@@ -61,11 +61,11 @@ const C = {
   missedLight: hex('#f2da96'),
   // the plan's action types (openspec paths-dive design §4): violet, secondary, plum and slate
   violet50: hex('#f7f5fc'),
-  violet700: hex('#6b55a2'),
+  violet700: hex('#564483'),
   secondary50: hex('#f3f7fc'),
   secondary700: hex('#245480'),
   plum50: hex('#fbf4f8'),
-  plum700: hex('#91467a'),
+  plum700: hex('#753863'),
   slate100: hex('#f1f5f9'),
   slate700: hex('#334155')
 };

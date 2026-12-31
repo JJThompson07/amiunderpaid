@@ -73,6 +73,31 @@
   --color-neutral-900: #183b62;
   --color-neutral-950: #102641;
 
+  /* the path plan's action types (openspec paths-dive): replaces Tailwind's own violet */
+  --color-violet-50: #f7f5fc;
+  --color-violet-100: #eeecf9;
+  --color-violet-200: #dbd5f2;
+  --color-violet-300: #bdb2e6;
+  --color-violet-400: #9680d2;
+  --color-violet-500: #836cc1;
+  --color-violet-600: #6b55a2;
+  --color-violet-700: #564483;
+  --color-violet-800: #493b6d;
+  --color-violet-900: #3e345b;
+  --color-violet-950: #28213c;
+
+  --color-plum-50: #fbf4f8;
+  --color-plum-100: #f7e9f2;
+  --color-plum-200: #ecd1e2;
+  --color-plum-300: #dca9ca;
+  --color-plum-400: #c071a7;
+  --color-plum-500: #ae5c95;
+  --color-plum-600: #91467a;
+  --color-plum-700: #753863;
+  --color-plum-800: #623253;
+  --color-plum-900: #532d47;
+  --color-plum-950: #361c2e;
+
   /* affiliates */
   --color-purple-cv-50: #fdf3ff;
   --color-purple-cv-100: #f9e6ff;
