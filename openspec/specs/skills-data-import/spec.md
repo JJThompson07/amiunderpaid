@@ -63,7 +63,7 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 ### Requirement: Cached country-aware server skills read model
 
-`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getSocLinks(soc, options?)`, `getSocSkillsBatch(socs, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, and `getSocScoringContext(soc, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A lookup MUST read only needed docs, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
+`server/utils/skills.ts` SHALL expose `getSocSkills(soc, options?)`, `getSocLinks(soc, options?)`, `getSocSkillsBatch(socs, options?)`, `getTransferFactorForSocs(fromSoc, toSoc, options?)`, `getSocScoringContext(soc, options?)`, and `getCountryEssentialSkills(country, options?)` reading `uk_soc_skills` and `usa_soc_skills` with bounded TTL caching (`SKILLS_CACHE_MAX_ENTRIES = 2000`). A lookup MUST read only needed docs, never a whole collection. Invalid codes MUST return `null` without querying Firestore, missing/empty profiles MUST yield `MIN_TRANSFER` (`0.1`), and Firestore errors MUST propagate uncached.
 
 #### Scenario: Same SOC code returns maximum transfer factor without redundant overlap loss
 
@@ -89,9 +89,9 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 #### Scenario: A US code has no skills while the US switch is off
 
-- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, or `getSocScoringContext('15-1252')` is called
-- **THEN** `getSocSkills` and `getSocLinks` return `null`, `getSocSkillsBatch` leaves them out, and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
-- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors, job links, other roles, and the CV score all follow it with no checks of their own
+- **WHEN** `usAccountsActive` is `false` and `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, `getSocScoringContext('15-1252')`, or `getCountryEssentialSkills('usa')` is called
+- **THEN** `getSocSkills` and `getSocLinks` return `null`, `getSocSkillsBatch` leaves them out, `getCountryEssentialSkills('usa')` returns `{}` without querying `usa_soc_skills`, and `getSocScoringContext` gives no usable list (the general rating) without querying `usa_soc_skills`
+- **AND** this is the only place skills lookups check the US switch, so skill suggestions, transfer factors, job links, other roles, skill gaps, and the CV score all follow it with no checks of their own
 
 #### Scenario: Unrecognised SOC format returns null without hitting Firestore
 
@@ -100,7 +100,7 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 #### Scenario: Firestore read error propagates without caching
 
-- **WHEN** Firestore rejects during `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, or `getSocScoringContext('15-1252')`
+- **WHEN** Firestore rejects during `getSocSkills('15-1252')`, `getSocLinks('15-1252')`, `getSocSkillsBatch(['15-1252'])`, `getSocScoringContext('15-1252')`, or `getCountryEssentialSkills('uk')`
 - **THEN** the error propagates, nothing is cached, and a subsequent call retries Firestore
 
 #### Scenario: Cached job-links helper returns stored links and pay metadata from the shared cache
@@ -112,6 +112,12 @@ Each skill on a `uk_soc_skills` document SHALL record its blended `weight` (`(0,
 
 - **WHEN** `getSocSkillsBatch(['2133', '2137', '2139'])` is called with `'2133'` already cached and `'2137'`, `'2139'` uncached
 - **THEN** Firestore is called once via `db.getAll` for `'2137'` and `'2139'` only, `'2133'` is read from cache, and a subsequent `getSocLinks('2137')` hits cache with zero Firestore reads
+
+#### Scenario: `getCountryEssentialSkills` reads split summary part docs once and serves from cache
+
+- **WHEN** `getCountryEssentialSkills('uk')` or `getCountryEssentialSkills('usa')` is called on a cold cache and again within 6 hours
+- **THEN** the cold call reads `<country>-summary-esco-v1.2.1` (`essentialSkillsParts`) plus all `<country>-summary-esco-v1.2.1-skills-<0..N-1>` part docs in one `db.getAll` call and caches the merged map (`0` Firestore reads on the warm call)
+- **AND** when `summary` is missing or `essentialSkillsParts` is absent (pre-re-import production window), it returns `{}` cleanly without throwing
 
 ### Requirement: European Commission ESCO attribution and modification notice
 
@@ -288,7 +294,7 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 #### Scenario: Essential skills stay off tree documents and are read on demand in 6d-2
 
 - **WHEN** `scripts/import-esco-skills.ts` writes `uk_soc_skills` and `usa_soc_skills`
-- **THEN** `paths.tree` omits essential-skill lists from every job's tree payload (avoiding `~70 MB` of cross-job duplication), while `getSocSkillsBatch` (`server/utils/skills.ts`) remains the cached read path for unlocked skill-gap requests
+- **THEN** `paths.tree` omits essential-skill lists from every job's tree payload (avoiding `~70 MB` of cross-job duplication), while every job's essential skill IDs and labels are stored once per country in `<country>-summary-esco-<version>-skills-<index>` part docs and cached by `getCountryEssentialSkills` (`server/utils/skills.ts`)
 
 #### Scenario: Flagged tree jobs carry structured `q` reasons without bloating unflagged jobs
 
@@ -341,3 +347,25 @@ UK and US (`--usa`) imports (`scripts/import-esco-skills.ts`) SHALL attach `titl
 - **THEN** `13-2072`, `31-1131`, `13-2052` (and umbrella `13-2070`) receive `hasHardRequirement: false`
 - **AND** `29-1071` picks `"Physician Assistant"`, `39-5012` picks `"Cosmetologist"`, `23-1011` picks `"Lawyer"`, UK `3511` promotes a title-matching aviation role ahead of `"Aerobatic Pilot"`, UK `9231` picks `"Security Guard"` ahead of `"Cash and Valuables in Transit Operative"`, and `53-3032` keeps `"Commercial Drivers License (CDL)"`
 - **AND** `ukRequirementLines` / `usRequirementLines` print every changed example licence during the dry run
+
+### Requirement: Split country essential-skills summary docs and pure step skill-gap helpers
+
+`scripts/import-esco-skills.ts` (`withScoringView`, `renderSummary`, `renderUsSummary`, `main`) and `shared/utils/skills.ts` SHALL store every job's essential skills (`importance === 'essential'`) once per country across deterministic split summary part docs (`socSkillsEssentialPartDocId(country, part, version)`) generated by `splitEssentialSkillsParts` (`SUMMARY_SKILLS_PART_MAX_BYTES = 300_000` bytes of JSON per part) with `essentialSkillsParts` recorded on `<country>-summary-esco-<version>` (`SocSkillsSummaryDoc`), written via `batchDocs` (`<= 4 MiB` JSON per batch), and measured in dry-run output. `shared/utils/skills.ts` SHALL also provide pure `sliceEssentialSkills`, `stepSkillGaps`, and `isKeepGoingTopOfPath` helpers (relative imports only, plain `tsx` safe).
+
+#### Scenario: Essential skills split cleanly within Firestore doc and batch size limits
+
+- **WHEN** `splitEssentialSkillsParts` runs for UK (`412` jobs, `~0.66 MB` JSON) and US (`1,111` jobs, `~1.75 MB` JSON)
+- **THEN** each part document `<country>-summary-esco-v1.2.1-skills-<part>` stays at or below `300,000` bytes of JSON (`~3` parts UK, `~6` parts US, well under Firestore's `1 MiB` doc limit and `batchDocs`' `4 MiB` batch cap)
+- **AND** `summary.data.essentialSkillsParts` records the exact part count while keeping `<country>-summary-esco-v1.2.1` itself lightweight for `getSocScoringContext`
+
+#### Scenario: Pure `stepSkillGaps` works out CV-based and job-to-job gaps
+
+- **WHEN** `stepSkillGaps` evaluates UK `2134 -> 2133` with `cvMatchedSkillIds: null` (or empty `[]`)
+- **THEN** it returns `mode: 'job'` with the `11` essential skills of `2133` absent from `2134`'s essential skills
+- **AND WHEN** `cvMatchedSkillIds` holds matched ESCO skill IDs from a scored CV
+- **THEN** it returns `mode: 'cv'` with the target job's essential skills absent from `cvMatchedSkillIds`
+
+#### Scenario: `isKeepGoingTopOfPath` detects downward-paying end-job paths
+
+- **WHEN** `isKeepGoingTopOfPath` evaluates `1137` Information technology directors (`basePay: 98127`) whose stored top paths all pay less or have `null` end pay
+- **THEN** it returns `true`, whereas a job with at least one stored top path paying more returns `false`
