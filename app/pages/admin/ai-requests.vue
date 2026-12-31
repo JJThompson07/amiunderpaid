@@ -362,7 +362,7 @@ const send = async (body: object, done: (from: string | null) => string): Promis
 
 const save = (): Promise<void> =>
   send({ prices: changedPrices.value ?? {} }, (from) =>
-    from ? `Saved. The new prices start ${when(from)}.` : 'Saved: no price changes.'
+    from ? `Saved. The new prices start ${when(from)}.` : 'Saved. No new price is waiting to start.'
   );
 
 const cancel = (toolId: CreditToolId): Promise<void> =>

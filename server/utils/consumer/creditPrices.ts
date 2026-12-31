@@ -141,16 +141,20 @@ export const updateToolCreditPrices = async (
       }
     }
     const changes: CreditPriceChange[] = [];
+    const cancelled: CreditPriceChange[] = [];
     let scheduled = false;
     for (const [toolId, costs] of Object.entries(update.prices) as [CreditToolId, CreditCosts][]) {
       const found = changesBetween(toolId, inForce[toolId], costs);
       const entry = prices[toolId] ?? {};
+      // set back to the price in force: a cancel of the pending one, and recorded as one
+      if (!found.length && entry.pending) {
+        cancelled.push(...changesBetween(toolId, inForce[toolId], entry.pending.costs));
+      }
       entry.pending = found.length ? ({ costs, from } satisfies PendingCreditPrice) : null;
       prices[toolId] = entry;
       changes.push(...found);
       scheduled ||= found.length > 0;
     }
-    const cancelled: CreditPriceChange[] = [];
     for (const toolId of update.cancel) {
       const entry = prices[toolId];
       if (entry?.pending) {

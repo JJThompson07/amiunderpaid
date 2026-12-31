@@ -217,7 +217,11 @@ describe('updateToolCreditPrices', () => {
       expect.objectContaining({
         kind: 'cancelled',
         effectiveFrom: null,
-        changes: [{ toolId: 'define_your_path', depth: null, previousCost: 1, newCost: 3 }]
+        changes: [
+          // the price set back to the one in force is a cancel, recorded with the Cancel button's
+          { toolId: 'cv_reread', depth: 'base', previousCost: 1, newCost: 2 },
+          { toolId: 'define_your_path', depth: null, previousCost: 1, newCost: 3 }
+        ]
       })
     ]);
   });
