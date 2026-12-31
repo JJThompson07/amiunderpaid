@@ -3,6 +3,9 @@
 // exact figures; money is rounded here for display only. 6c (openspec paths-web) adds the web: its
 // layout, the routes through a tapped job, and choosing your own path move by move, all worked out
 // from the free five the page already has.
+import type { Component } from 'vue';
+import { Eye, GraduationCap, Users, Wrench } from 'lucide-vue-next';
+import type { PathActionType, PathDiveJobView } from '~~/shared/utils/pathDive';
 import {
   type CareerPathStepView,
   type CareerPathView,
@@ -758,4 +761,88 @@ export const keepGoingFrom = (
 ): Pick<CareerPathStepView, 'soc' | 'title'> | null => {
   const end = path.steps.at(-1);
   return end ? { soc: end.soc, title: end.title } : null;
+};
+
+// ---------------------------------------------------------------------------------------------
+// The path dive (openspec paths-dive, Phase 6d-3)
+
+/**
+ * Each action type's look, wherever actions appear in the account section (design §4, Version C):
+ * a solid icon tile in the 600 shade, the type's name in 700, and a faint corner tint in 50.
+ */
+export const PATH_ACTION_STYLES: Record<
+  PathActionType,
+  { icon: Component; tile: string; label: string; badge: string; tint: string }
+> = {
+  learn: {
+    icon: GraduationCap,
+    tile: 'bg-violet-600',
+    label: 'text-violet-700',
+    badge: 'bg-violet-50 text-violet-700',
+    tint: 'from-violet-50'
+  },
+  practise: {
+    icon: Wrench,
+    tile: 'bg-secondary-600',
+    label: 'text-secondary-700',
+    badge: 'bg-secondary-50 text-secondary-700',
+    tint: 'from-secondary-50'
+  },
+  lead: {
+    icon: Users,
+    tile: 'bg-plum-600',
+    label: 'text-plum-700',
+    badge: 'bg-plum-50 text-plum-700',
+    tint: 'from-plum-50'
+  },
+  get_seen: {
+    icon: Eye,
+    tile: 'bg-slate-600',
+    label: 'text-slate-700',
+    badge: 'bg-slate-100 text-slate-700',
+    tint: 'from-slate-100'
+  }
+};
+
+/** The moves before a Keep going list: the path it continues from the starting job, and its parts. */
+export type DivePrefix = { socs: readonly string[]; segmentLengths: readonly number[] };
+
+/**
+ * The whole route a dive is asked for: a Keep going path joined to the moves before it, each part
+ * a segment, so the server can check every part against the stored paths.
+ */
+export const diveRouteOf = (
+  prefix: DivePrefix | null,
+  path: Pick<CareerPathView, 'steps'>
+): { socs: string[]; segmentLengths: number[] } => {
+  const socs = path.steps.map((step) => step.soc);
+  return {
+    socs: [...(prefix?.socs ?? []), ...socs],
+    segmentLengths: [...(prefix?.segmentLengths ?? []), socs.length]
+  };
+};
+
+/** What a path's "How do I get here?" button shows. */
+export type DiveButtonState =
+  { kind: 'start' } | { kind: 'writing' } | { kind: 'busy' } | { kind: 'ready'; diveId: string };
+
+/**
+ * The button for one route: its plan when it has one, "Writing your plan…" while its own dive
+ * runs, "Another plan is being written" while another does (one at a time), else the offer.
+ */
+export const diveButtonState = (
+  socs: readonly string[],
+  dives: Readonly<Record<string, { diveId: string }>>,
+  job: Pick<PathDiveJobView, 'socs' | 'status'> | null
+): DiveButtonState => {
+  const key = routeKey(socs);
+  const writing = job?.status === 'writing';
+  if (writing && routeKey(job.socs) === key) {
+    return { kind: 'writing' };
+  }
+  const dive = dives[key];
+  if (dive) {
+    return { kind: 'ready', diveId: dive.diveId };
+  }
+  return writing ? { kind: 'busy' } : { kind: 'start' };
 };
