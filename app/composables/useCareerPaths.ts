@@ -12,7 +12,7 @@
 // the "Keep it" offer.
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
-import { cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
+import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import { readBrowserStorage, readStoredOption, writeBrowserStorage } from '~/helpers/utility';
 import {
@@ -357,7 +357,7 @@ export const useCareerPaths = (): CareerPathsApi => {
       const reason = cvErrorReason(error);
       const known = reason && ACTION_ERRORS[reason];
       if (known) {
-        return t(known, cvErrorParams(error));
+        return t(known, cvErrorParams(error), cvErrorCount(error));
       }
       // a save keeps the specific answers (too many tries, offline) and says what failed otherwise
       const key = cvErrorKey(error);

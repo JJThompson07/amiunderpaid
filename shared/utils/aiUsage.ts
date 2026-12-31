@@ -408,6 +408,10 @@ export const marginMinor = (
   if (costUsd === null) {
     return null;
   }
+  // an action with no AI costs nothing, so it needs no exchange rate
+  if (costUsd === 0) {
+    return credits * pricePerCreditMinor;
+  }
   const costMinor =
     currency === 'USD' ? costUsd * 100 : usdPerGbp ? (costUsd / usdPerGbp) * 100 : null;
   return costMinor === null ? null : credits * pricePerCreditMinor - costMinor;

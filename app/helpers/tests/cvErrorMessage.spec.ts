@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cvErrorKey, cvErrorParams, cvErrorReason, isReadRefusal } from '../cvErrorMessage';
+import {
+  cvErrorCount,
+  cvErrorKey,
+  cvErrorParams,
+  cvErrorReason,
+  isReadRefusal
+} from '../cvErrorMessage';
 
 describe('cvErrorReason', () => {
   it('reads the reason from an h3 error or a local one', () => {
@@ -47,5 +53,12 @@ describe('isReadRefusal', () => {
     ).toEqual([true, true, true]);
     expect(isReadRefusal('ai-unavailable')).toBe(false);
     expect(isReadRefusal(undefined)).toBe(false);
+  });
+});
+
+describe('cvErrorCount', () => {
+  it("counts by a changed price's cost, and 1 for a one-form message", () => {
+    expect(cvErrorCount({ data: { data: { reason: 'price-changed', cost: 3 } } })).toBe(3);
+    expect(cvErrorCount({ data: { data: { reason: 'cv-not-found' } } })).toBe(1);
   });
 });

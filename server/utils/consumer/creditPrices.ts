@@ -39,9 +39,12 @@ const HISTORY_LIMIT = 50;
 type Deps = { db?: Firestore; now?: Date };
 
 let cached: { doc: StoredCreditPricesDoc | null; at: number } | null = null;
+// a read that started before a clear must not cache the doc it read from before the save
+let cacheVersion = 0;
 
 export const clearToolCreditPricesCache = (): void => {
   cached = null;
+  cacheVersion += 1;
 };
 
 const pricesRef = (db: Firestore): FirebaseFirestore.DocumentReference =>
@@ -68,10 +71,13 @@ export const getCreditPricesDoc = async ({
   if (cached && now.getTime() - cached.at < CREDIT_PRICES_CACHE_TTL_MS) {
     return cached.doc;
   }
+  const version = cacheVersion;
   const doc = await singleFlight('consumer-credit-prices', () =>
     readDoc(db ?? useAdminFirestore())
   );
-  cached = { doc, at: now.getTime() };
+  if (version === cacheVersion) {
+    cached = { doc, at: now.getTime() };
+  }
   return doc;
 };
 

@@ -43,6 +43,12 @@ export const cvErrorParams = (error: unknown): { cost?: number } => {
   return typeof cost === 'number' ? { cost } : {};
 };
 
+/**
+ * The plural count for an error's message: a changed price's new cost ("1 credit" or "3
+ * credits"), and 1 for every other message, which has one form.
+ */
+export const cvErrorCount = (error: unknown): number => cvErrorParams(error).cost ?? 1;
+
 /** The i18n key for any CV upload, confirm, save or read error. */
 export const cvErrorKey = (error: unknown): string => {
   const reason = cvErrorReason(error);

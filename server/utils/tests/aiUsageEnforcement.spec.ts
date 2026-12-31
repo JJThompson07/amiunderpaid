@@ -66,6 +66,15 @@ describe('AI usage enforcement', () => {
     }
   });
 
+  it('records the use of every tool that is live, not coming soon', () => {
+    const recorded = new Set(
+      files.flatMap((file) => [...file.source.matchAll(/toolId: '([a-z_]+)'/g)].map(([, id]) => id))
+    );
+    const live = TOOL_CREDIT_COSTS.filter((tool) => !tool.comingSoon).map((tool) => tool.id);
+    expect(live.length).toBeGreaterThan(0);
+    expect(live.filter((id) => !recorded.has(id))).toEqual([]);
+  });
+
   it('keeps the tool ids and the tool list in step', () => {
     expect(TOOL_CREDIT_COSTS.map((tool) => tool.id).sort()).toEqual([...CREDIT_TOOL_IDS].sort());
   });

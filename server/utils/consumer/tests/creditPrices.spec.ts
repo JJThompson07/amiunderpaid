@@ -42,6 +42,29 @@ afterEach(() => {
 });
 
 describe('reading the prices', () => {
+  it("doesn't cache a read that started before the cache was cleared", async () => {
+    const { promise: gate, resolve: release } = Promise.withResolvers<undefined>();
+    const docs = [{ prices: { define_your_path: { costs: 2 } } }, { prices: {} }];
+    const get = vi.fn(async () => {
+      const data = docs.shift();
+      if (get.mock.calls.length === 1) {
+        await gate;
+      }
+      return { exists: true, data: (): unknown => data };
+    });
+    const db = {
+      collection: (): unknown => ({ doc: (): unknown => ({ get }) })
+    } as unknown as Firestore;
+    // a read in flight while an admin saves and clears the cache
+    const before = getToolCreditPrices({ db, now: NOW });
+    clearToolCreditPricesCache();
+    release(undefined);
+    expect((await before).define_your_path).toBe(2);
+    // the next read goes back to the store rather than the old doc
+    expect((await getToolCreditPrices({ db, now: NOW })).define_your_path).toBe(1);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   it('uses the defaults when nothing is saved', async () => {
     const { db } = fakeDb();
     expect(await getToolCreditPrices({ db, now: NOW })).toEqual(DEFAULT_TOOL_COSTS);

@@ -704,7 +704,7 @@
       "free-read-already-used": "[JOSH_WORDING: You've already used your free CV read.]",
       "no-extractable-text": "We couldn't find any text in this file. If it's a scan or a photo, upload the original Word or PDF for now. We're adding scans and photos soon.",
       "password-protected": "This file is password protected. Remove the password and try again.",
-      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credits.]",
+      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credit.] | [JOSH_WORDING: The price has changed. It's now {cost} credits.]",
       "processing-timeout": "This file took too long to read. Please try again, or try a simpler file.",
       "read-in-progress": "[JOSH_WORDING: Your CV is already being read. Wait a moment, then refresh the page.]",
       "text-too-long": "This file has more text than a CV usually does. Try a shorter version.",
@@ -2135,7 +2135,7 @@
       "paths-locked": "[JOSH_WORDING: Unlock your paths to choose one.]",
       "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]",
       "kept-paths-limit": "[JOSH_WORDING: You've kept 5 paths already. Remove one in your report to keep another.]",
-      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credits.]"
+      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credit.] | [JOSH_WORDING: The price has changed. It's now {cost} credits.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",

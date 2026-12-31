@@ -281,6 +281,8 @@ describe('marginMinor', () => {
     expect(marginMinor(2, 12.99, 0.026, 'USD', null)).toBeCloseTo(23.38, 6);
     // no AI cost: the whole price
     expect(marginMinor(1, 10, 0, 'GBP', 1.3)).toBe(10);
+    // and so it needs no rate
+    expect(marginMinor(1, 10, 0, 'GBP', null)).toBe(10);
   });
 
   it('is unknown without a cost, or without a rate for pounds', () => {

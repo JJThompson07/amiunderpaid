@@ -99,7 +99,7 @@
                       :data-testid="`ai-requests-price-${rowKey(row)}`" />
                     <p class="mt-1 text-xs text-slate-500">now {{ row.currentCost }}</p>
                     <p
-                      v-if="row.pending"
+                      v-if="row.pending && row.pending.cost !== row.currentCost"
                       class="mt-1 text-xs font-semibold text-amber-700"
                       :data-testid="`ai-requests-pending-${rowKey(row)}`">
                       {{ row.pending.cost }} from {{ when(row.pending.from) }}

@@ -4,7 +4,7 @@
 // useSavedCvs), and a read's result is kept with the CV it read. Reactive user state comes from
 // useCurrentUser() (CODE_STANDARDS §3); useFirebaseAuth() is only used to wait for it.
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
-import { cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
+import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import type { CvReadRequest, CvReadResponse } from '~~/shared/utils/cvRead';
 import { validateCvFileClient } from '~~/shared/utils/cvUpload';
@@ -98,7 +98,8 @@ export const useCvUpload = (): CvUploadApi => {
   };
 
   /** A translated message for any upload, confirm or read error. */
-  const errorMessage = (error: unknown): string => t(cvErrorKey(error), cvErrorParams(error));
+  const errorMessage = (error: unknown): string =>
+    t(cvErrorKey(error), cvErrorParams(error), cvErrorCount(error));
 
   return { uploadCv, confirmCv, readCv, errorMessage };
 };
