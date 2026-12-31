@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
 import { fixtureDetail, fixtureScore } from '~~/shared/utils/tests/fixtures/cvScoreReport';
+import { fixturePathDetail } from '~~/shared/utils/tests/fixtures/pathReport';
 import type { PaidReportDetail } from '~~/shared/utils/reports';
 
 vi.stubGlobal('ref', ref);
@@ -36,6 +37,8 @@ const { default: pdfModal } = await import('../PdfModal.vue');
 const { default: shareModal } = await import('../ShareModal.vue');
 const { default: deleteModal } = await import('../DeleteModal.vue');
 const { default: versionsView } = await import('../VersionsView.vue');
+const { default: pathPdfPages } = await import('../PathPdfPages.vue');
+const { default: pathPdfBlock } = await import('../PathPdfBlock.vue');
 
 const global = {
   mocks: { $t: translate },
@@ -43,6 +46,8 @@ const global = {
     AccountReportsAreaIcon: areaIcon,
     AccountReportsSplitBar: splitBar,
     AccountReportsGauge: gauge,
+    AccountReportsPathPdfPages: pathPdfPages,
+    AccountReportsPathPdfBlock: pathPdfBlock,
     NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
     'i18n-t': {
       props: ['keypath'],
@@ -352,7 +357,7 @@ const PAID = {
   kind: 'paid',
   report: {
     id: 'r1',
-    toolId: 'define_your_path',
+    toolId: 'climb_job_title',
     title: 'Data analyst to product analyst',
     isPaid: true,
     paidCredits: 4,
@@ -382,6 +387,13 @@ describe('VersionsView', () => {
     expect(wrapper.emitted('favourite')).toEqual([[1]]);
     await testId(wrapper, 'report-versions-share').trigger('click');
     expect(wrapper.emitted('share')).toHaveLength(1);
+  });
+
+  it('dates the versions the US way for a US account', () => {
+    const uk = mount(versionsView, { props: { detail: PAID }, global });
+    const us = mount(versionsView, { props: { detail: PAID, country: 'usa' }, global });
+    expect(uk.text()).toContain('21 Dec 2026');
+    expect(us.text()).toContain('Dec 21, 2026');
   });
 
   it('shows one card when both sides pick the same version, and the regenerations left', async () => {
@@ -426,5 +438,102 @@ describe('DeleteModal', () => {
     const free = mount(deleteModal, { props: { deleting: true }, global });
     expect(testId(free, 'report-delete-cv-note').exists()).toBe(true);
     expect(testId(free, 'report-delete-confirm').attributes('disabled')).toBeDefined();
+  });
+});
+
+// ---- Define Your Path (openspec paths-gaps-and-report) ----
+
+describe('the Define Your Path report in the modals', () => {
+  it('previews the path PDF’s two pages, in the report’s currency, with its gaps and kept paths', async () => {
+    const wrapper = mount(pdfModal, {
+      props: { detail: fixturePathDetail(), name: 'Sam Taylor' },
+      global
+    });
+    const first = testId(wrapper, 'report-pdf-page-1');
+    expect(first.text()).toContain('account.reports.path.headline');
+    expect(first.text()).toContain('£');
+    expect(all(wrapper, 'report-pdf-path-block')).toHaveLength(1);
+    await testId(wrapper, 'report-pdf-tab-2').trigger('click');
+    expect(testId(wrapper, 'report-pdf-page-2').text()).toContain(
+      'account.reports.path.kept-title'
+    );
+    // the kept path that is also the chosen path shows once, under the chosen path
+    expect(all(wrapper, 'report-pdf-path-block')).toHaveLength(1);
+    await testId(wrapper, 'report-pdf-download').trigger('click');
+    expect(wrapper.emitted('download')).toEqual([['bold']]);
+  });
+
+  it('previews a path PDF with nothing chosen or kept, in dollars for a US tree', async () => {
+    const wrapper = mount(pdfModal, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPath: null,
+          keptPaths: [],
+          topPaths: [],
+          country: 'usa',
+          currency: 'USD'
+        }),
+        initialStyle: 'light'
+      },
+      global
+    });
+    expect(testId(wrapper, 'report-pdf-page-1').text()).toContain(
+      'account.reports.path.chosen-empty'
+    );
+    await testId(wrapper, 'report-pdf-tab-2').trigger('click');
+    expect(testId(wrapper, 'report-pdf-page-2').text()).toContain(
+      'account.reports.path.kept-empty'
+    );
+  });
+
+  it('shares the route by official names, with the national end pay until unticked', async () => {
+    const update = vi.fn(async () => undefined);
+    const detail = fixturePathDetail();
+    const wrapper = mount(shareModal, {
+      props: { detail, displayName: 'Sam', origin: 'https://www.amiunderpaid.co.uk', update },
+      global
+    });
+    expect(testId(wrapper, 'report-share-route').text()).toBe('Programmers → Job 2133 → Job 2136');
+    expect(testId(wrapper, 'report-share-path-extras').text()).toContain('£55,000');
+    expect(wrapper.text()).not.toContain('Senior developer');
+    const showPay = testId(wrapper, 'report-share-show-pay');
+    expect((showPay.element as HTMLInputElement).checked).toBe(true);
+    (showPay.element as HTMLInputElement).checked = false;
+    await showPay.trigger('change');
+    expect(update).toHaveBeenCalledWith({ showPay: false });
+    await wrapper.setProps({
+      detail: { ...detail, sharing: { ...detail.sharing, showPay: false } }
+    });
+    expect(testId(wrapper, 'report-share-path-extras').text()).not.toContain('£');
+    await testId(wrapper, 'report-share-image-download').trigger('click');
+    await flushPromises();
+    expect(renderShareImageBlob).toHaveBeenCalledWith(expect.objectContaining({ kind: 'path' }));
+  });
+
+  it('puts the switch back when a pay change fails, and says when no path is chosen', async () => {
+    const update = vi.fn(async () => {
+      throw new Error('Nope');
+    });
+    const wrapper = mount(shareModal, {
+      props: {
+        detail: fixturePathDetail({ chosenPath: null }),
+        origin: 'https://www.amiunderpaid.co.uk',
+        update
+      },
+      global
+    });
+    expect(wrapper.text()).toContain('account.reports.share.path-image-empty');
+    const showPay = testId(wrapper, 'report-share-show-pay');
+    (showPay.element as HTMLInputElement).checked = false;
+    await showPay.trigger('change');
+    await flushPromises();
+    expect((showPay.element as HTMLInputElement).checked).toBe(true);
+    expect(testId(wrapper, 'report-share-error').text()).toBe('Nope');
+  });
+
+  it('says deleting a path report keeps the tree unlocked', () => {
+    const wrapper = mount(deleteModal, { props: { toolId: 'define_your_path' }, global });
+    expect(testId(wrapper, 'report-delete-path-note').exists()).toBe(true);
+    expect(testId(wrapper, 'report-delete-cv-note').exists()).toBe(false);
   });
 });

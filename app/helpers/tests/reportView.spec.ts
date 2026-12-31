@@ -91,6 +91,49 @@ describe('reportView', () => {
     );
   });
 
+  it('formats dates in US time for a US account', () => {
+    expect(reportDate('2026-12-24T02:00:00.000Z', 'usa')).toBe('Dec 23, 2026');
+    expect(reportMonth('2026-07-01T02:00:00.000Z', 'usa')).toBe('Jun');
+    expect(reportDate('', 'usa')).toBe('');
+  });
+
+  it('titles and describes a Define Your Path row with its job group and kept paths', () => {
+    const path = row({
+      id: 'path_2134',
+      toolId: 'define_your_path',
+      title: 'Programmers',
+      total: null
+    });
+    expect(reportRowTitle(path, t)).toBe(
+      'account.reports.list.row-title-path{"tool":"account.reports.tools.define_your_path{}","title":"Programmers"}'
+    );
+    expect(reportRowTitle({ ...path, title: '' }, t)).toBe(
+      'account.reports.tools.define_your_path{}'
+    );
+    expect(reportRowMeta(path, t)).toBe('account.reports.list.free{}');
+    expect(reportRowMeta({ ...path, keptCount: 2 }, t)).toBe(
+      'account.reports.list.free-kept{"count":2}'
+    );
+  });
+
+  it('heads a shared path with its own words', () => {
+    const view = {
+      toolId: 'define_your_path' as const,
+      scoredAt: '',
+      country: 'uk' as const,
+      currency: 'GBP' as const,
+      start: { title: 'A', groupTitle: 'A' },
+      path: null,
+      endPay: null
+    };
+    expect(publicHeadline({ ...view, who: { showName: true, displayName: 'Sam' } }, t)).toBe(
+      'account.reports.public.path-named{"name":"Sam"}'
+    );
+    expect(publicHeadline({ ...view, who: { showName: false, displayName: null } }, t)).toBe(
+      'account.reports.public.path-anonymous{}'
+    );
+  });
+
   it('downloads a blob through a link it removes, then lets the address go', () => {
     vi.useFakeTimers();
     const create = vi.fn(() => 'blob:report');
@@ -126,6 +169,15 @@ describe('pastChartPoints', () => {
     ]);
     expect(points[2]!.y).toBeLessThan(points[0]!.y);
     expect(points[0]!.label).toBe('account.reports.cv.past-point:Jan 40');
+  });
+
+  it('names the month in the account’s time zone', () => {
+    // 00:30 on 1 Feb in London is still 31 Jan in New York
+    const late = [{ total: 50, scoredAt: '2026-02-01T00:30:00.000Z' }];
+    expect(pastChartPoints(late, label)[0]!.label).toBe('account.reports.cv.past-point:Feb 50');
+    expect(pastChartPoints(late, label, 'usa')[0]!.label).toBe(
+      'account.reports.cv.past-point:Jan 50'
+    );
   });
 
   it.each([2, 3, 4, 5, 6, 7, 8, 9, 10])(

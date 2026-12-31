@@ -193,8 +193,34 @@ export type SocSkillsSummaryDoc = {
   escoVersion: string;
   medianCoreSkillCount: number;
   unitCount: number;
+  /**
+   * How many `-skills-<n>` part docs hold every job's essential skills (openspec
+   * paths-gaps-and-report); missing on a summary imported before 6d-2b.
+   */
+  essentialSkillsParts?: number;
   importedAt: string;
 };
+
+/** One essential skill of a job, short keys as on the tree: its ESCO id and label. */
+export type SocEssentialSkill = { id: string; l: string };
+
+/** One part of a country's essential skills: some jobs' essential skills, by job code. */
+export type SocEssentialSkillsPartDoc = {
+  country: ConsumerCountry;
+  escoVersion: string;
+  part: number;
+  jobs: Record<string, SocEssentialSkill[]>;
+  importedAt: string;
+};
+
+/** Every job's essential skills in a country, by job code (the parts merged). */
+export type CountryEssentialSkills = Record<string, SocEssentialSkill[]>;
+
+/**
+ * The most JSON a part doc holds. Firestore counts a doc of many small fields at up to about twice
+ * its JSON (CODE_STANDARDS §10), so 300 KB keeps each part well under its 1 MiB limit.
+ */
+export const SUMMARY_SKILLS_PART_MAX_BYTES = 300_000;
 
 const ESCO_SKILL_URI = /^http:\/\/data\.europa\.eu\/esco\/skill\/([^/\s]+)$/;
 
@@ -241,6 +267,63 @@ export const socSkillsSummaryDocId = (
 ): string => {
   checkVersion(version);
   return `${country}-summary-esco-${version}`;
+};
+
+/** `uk-summary-esco-v1.2.1-skills-0`: one part of the country's essential skills. */
+export const socSkillsEssentialPartDocId = (
+  country: ConsumerCountry,
+  part: number,
+  version: string = ESCO_VERSION
+): string => {
+  if (!Number.isInteger(part) || part < 0) {
+    throw new Error(`Invalid essential skills part: "${String(part)}"`);
+  }
+  return `${socSkillsSummaryDocId(country, version)}-skills-${String(part)}`;
+};
+
+const jsonBytes = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+/**
+ * Every job's essential skills, once per country, split into part docs of at most
+ * `SUMMARY_SKILLS_PART_MAX_BYTES` of JSON (openspec paths-gaps-and-report). Jobs go in code order,
+ * so a re-import of the same data writes the same parts. Throws if one job alone is over the cap.
+ */
+export const splitEssentialSkillsParts = (
+  docs: readonly Pick<SocSkillsDoc, 'soc' | 'skills'>[],
+  country: ConsumerCountry,
+  importedAt: string,
+  version: string = ESCO_VERSION,
+  maxBytes: number = SUMMARY_SKILLS_PART_MAX_BYTES
+): { id: string; data: SocEssentialSkillsPartDoc }[] => {
+  const parts: Record<string, SocEssentialSkill[]>[] = [];
+  let current: Record<string, SocEssentialSkill[]> = {};
+  let bytes = 0;
+  for (const doc of [...docs].sort((a, b) => a.soc.localeCompare(b.soc))) {
+    const skills = doc.skills
+      .filter((skill) => skill.importance === 'essential')
+      .map((skill) => ({ id: skill.skillId, l: skill.label }));
+    const size = jsonBytes({ [doc.soc]: skills });
+    if (size > maxBytes) {
+      throw new Error(
+        `SOC ${doc.soc}'s essential skills are ${String(size)} bytes, over the limit`
+      );
+    }
+    if (bytes > 0 && bytes + size > maxBytes) {
+      parts.push(current);
+      current = {};
+      bytes = 0;
+    }
+    current[doc.soc] = skills;
+    bytes += size;
+  }
+  if (bytes > 0) {
+    parts.push(current);
+  }
+  return parts.map((jobs, part) => ({
+    id: socSkillsEssentialPartDocId(country, part, version),
+    data: { country, escoVersion: version, part, jobs, importedAt }
+  }));
 };
 
 /**
@@ -1293,6 +1376,8 @@ export type UnlockedCareerPathTree = StoredCareerPathTree & { startPay: number |
 
 type ReadyPaths = {
   status: 'ready';
+  /** The job group the paths start from, so the page needn't wait for the profile (6d-2b). */
+  socCode: string;
   country: ConsumerCountry;
   currency: ConsumerCurrency;
   workAreaName: string | null;
@@ -1322,6 +1407,13 @@ export type CareerPathsResponse =
       tree: UnlockedCareerPathTree;
       pays: PathPays;
       chosenPath: CareerPathView | null;
+      /** Essential skills of their job and every job on the tree, for the skill gaps (6d-2b). */
+      essentialSkills: EssentialSkillsSlice;
+      /** Skills their latest scored CV showed; null with no score or no matched skill. */
+      cvMatchedSkillIds: string[] | null;
+      /** `routeKey`s of the paths they kept on this tree. */
+      keptPathKeys: string[];
+      keptCount: number;
     });
 
 /** The best-paid step among the free paths, when it pays more than `basePay` (their own pay). */
@@ -1559,3 +1651,132 @@ export const chosenPathHiddenReasons = (
   }
   return reasons;
 };
+
+/** At most this many kept paths per tree (6d-2b decisions). */
+export const MAX_KEPT_PATHS = 5;
+
+/**
+ * Some jobs' essential skills as a response carries them: each label once, and each job's skill
+ * ids, because the same skill turns up on many jobs of one tree.
+ */
+export type EssentialSkillsSlice = {
+  labels: Record<string, string>;
+  jobs: Record<string, string[]>;
+};
+
+/** The slice of `all` for `socs` (each once); a job with no skills listed gets none. */
+export const sliceEssentialSkills = (
+  all: Readonly<CountryEssentialSkills>,
+  socs: readonly string[]
+): EssentialSkillsSlice => {
+  const slice: EssentialSkillsSlice = { labels: {}, jobs: {} };
+  for (const soc of new Set(socs)) {
+    const skills = all[soc];
+    if (!skills) {
+      continue;
+    }
+    slice.jobs[soc] = skills.map((skill) => skill.id);
+    for (const skill of skills) {
+      slice.labels[skill.id] = skill.l;
+    }
+  }
+  return slice;
+};
+
+/** Merges a second slice into a first (Keep going's slices into the tree's), returning a new one. */
+export const mergeEssentialSkills = (
+  a: Readonly<EssentialSkillsSlice>,
+  b: Readonly<EssentialSkillsSlice>
+): EssentialSkillsSlice => ({
+  labels: { ...a.labels, ...b.labels },
+  jobs: { ...a.jobs, ...b.jobs }
+});
+
+export type StepSkillGapsResult = {
+  /** `cv`: against the skills their scored CV showed; `job`: against the job before's. */
+  mode: 'cv' | 'job';
+  /** The step's essential skills missing from the CV (`cv`) or the job before (`job`). */
+  gaps: SocEssentialSkill[];
+  /** The step's job has no essential skills in the data, so there's nothing to compare. */
+  noListedSkills: boolean;
+};
+
+/**
+ * One move's skill gaps, instant and in the browser (6d-2b decisions). With a scored CV: the
+ * job's essential skills the CV didn't show. The CV score matched CV skills only against their
+ * current job's skills, so the page says some may be there already. Without one: the job's
+ * essential skills the job before (`fromSoc`, their own job for the first move) doesn't list.
+ */
+export const stepSkillGaps = (
+  fromSoc: string | null,
+  toSoc: string,
+  skills: Readonly<EssentialSkillsSlice>,
+  cvMatchedSkillIds: readonly string[] | null
+): StepSkillGapsResult => {
+  const toIds = skills.jobs[toSoc] ?? [];
+  const mode = cvMatchedSkillIds?.length ? 'cv' : 'job';
+  const have = new Set(mode === 'cv' ? cvMatchedSkillIds : fromSoc ? skills.jobs[fromSoc] : []);
+  return {
+    mode,
+    gaps: toIds.filter((id) => !have.has(id)).map((id) => ({ id, l: skills.labels[id] ?? id })),
+    noListedSkills: toIds.length === 0
+  };
+};
+
+/** One step of a path with its skill gaps, and the job they're measured from. */
+export type PathStepGaps = StepSkillGapsResult & { fromTitle: string };
+
+/**
+ * Every step's skill gaps along a path, each move measured from the job before it (the start job
+ * for the first). One walk for the page, the report and its PDF.
+ */
+export const pathSkillGaps = (
+  start: { soc: string | null; title: string },
+  steps: readonly Pick<CareerPathStepView, 'soc' | 'title'>[],
+  skills: Readonly<EssentialSkillsSlice>,
+  cvMatchedSkillIds: readonly string[] | null
+): PathStepGaps[] => {
+  let from = start;
+  return steps.map((step) => {
+    const result = {
+      ...stepSkillGaps(from.soc, step.soc, skills, cvMatchedSkillIds),
+      fromTitle: from.title
+    };
+    from = { soc: step.soc, title: step.title };
+    return result;
+  });
+};
+
+/**
+ * "This may be the top of this path" (6d decisions): none of a job's own top paths pays more than
+ * it does and at least one pays less. A route's change is its end pay against `basePay` when both
+ * are known, otherwise its stored national change; a route with neither counts for nothing.
+ */
+export const isKeepGoingTopOfPath = (
+  basePay: number | null,
+  paths: readonly { endPay: number | null; nationalGainPct: number | null }[]
+): boolean => {
+  const changes = paths.map((path) =>
+    path.endPay !== null && basePay !== null ? path.endPay - basePay : path.nationalGainPct
+  );
+  return (
+    changes.every((change) => change === null || change <= 0) && changes.some((c) => (c ?? 0) < 0)
+  );
+};
+
+/**
+ * `GET /api/account/paths/keep-going`: a job's own top paths, priced against its own typical pay,
+ * so a path can carry on from any end job (6d decisions).
+ */
+export type KeepGoingResponse =
+  | { status: 'no_links'; soc: string; title: string }
+  | {
+      status: 'ready';
+      soc: string;
+      title: string;
+      /** The job's typical pay where the user works, else its national pay. */
+      basePay: number | null;
+      mayBeTopOfPath: boolean;
+      paths: CareerPathView[];
+      essentialSkills: EssentialSkillsSlice;
+    };

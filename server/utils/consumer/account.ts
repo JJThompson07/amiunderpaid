@@ -91,6 +91,8 @@ export const CONSUMER_IP_LIMITS = {
   // the 1-credit unlock spends a credit; saving the chosen path is a free write
   pathsUnlock: 10,
   pathsChosen: 30,
+  // keeping or removing a kept path (openspec paths-gaps-and-report): a free write, like the above
+  pathsKept: 30,
   // the profile form's conversion preview (openspec us-accounts-profile)
   exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary

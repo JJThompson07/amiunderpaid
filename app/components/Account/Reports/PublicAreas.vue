@@ -23,14 +23,14 @@
 <script setup lang="ts">
 import type { PropType } from 'vue';
 import { areaStrength } from '~~/shared/utils/reports';
-import type { PublicReportView, SplitBarSegment } from '~~/shared/utils/reports';
+import type { PublicHeadlineView, SplitBarSegment } from '~~/shared/utils/reports';
 
 defineProps({
-  areas: { type: Array as PropType<PublicReportView['areas']>, required: true }
+  areas: { type: Array as PropType<PublicHeadlineView['areas']>, required: true }
 });
 
 // the public view has no reasons, so the missed points are one block
-const barOf = (area: PublicReportView['areas'][number]): SplitBarSegment[] => {
+const barOf = (area: PublicHeadlineView['areas'][number]): SplitBarSegment[] => {
   const missed = Math.max(0, area.maxScore - area.score);
   return [
     { kind: 'earned', points: area.score },

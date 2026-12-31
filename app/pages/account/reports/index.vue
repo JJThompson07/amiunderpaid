@@ -73,12 +73,12 @@
                   ? 'bg-secondary-100 text-secondary-700'
                   : 'bg-primary-100 text-primary-700'
               ">
-              <component :is="report.isPaid ? CompassIcon : AwardIcon" class="w-5 h-5" />
+              <component :is="iconOf(report)" class="w-5 h-5" />
             </span>
             <span class="flex-1 min-w-0">
               <span class="block font-bold truncate">{{ reportRowTitle(report, t) }}</span>
               <span class="block text-xs truncate text-slate-500">
-                {{ reportDate(report.updatedAt) }} · {{ reportRowMeta(report, t) }}
+                {{ reportDate(report.updatedAt, country) }} · {{ reportRowMeta(report, t) }}
               </span>
             </span>
             <span
@@ -120,10 +120,12 @@ import {
   ChevronRight as ChevronRightIcon,
   Compass as CompassIcon,
   Globe as GlobeIcon,
-  Lock as LockIcon
+  Lock as LockIcon,
+  Route as RouteIcon
 } from 'lucide-vue-next';
 import { isReportFilterLive, REPORT_FILTERS, reportMatchesFilter } from '~~/shared/utils/reports';
-import type { ReportFilterId } from '~~/shared/utils/reports';
+import type { ReportFilterId, ReportListItem } from '~~/shared/utils/reports';
+import type { Component } from 'vue';
 import { reportDate, reportRowMeta, reportRowTitle } from '~/helpers/reportView';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
@@ -131,6 +133,11 @@ const { t } = useI18n();
 useSeoMeta({ title: () => t('account.reports.meta.title'), robots: 'noindex, nofollow' });
 
 const { reports, loaded, loadReports } = useConsumerReports();
+const { loadProfile, profile } = useConsumerAccount();
+// dates in the account's country (openspec paths-gaps-and-report)
+const country = computed(() => profile.value?.country ?? 'uk');
+const iconOf = (report: ReportListItem): Component =>
+  report.toolId === 'define_your_path' ? RouteIcon : report.isPaid ? CompassIcon : AwardIcon;
 const loadError = ref(false);
 const active = ref<ReportFilterId>('all');
 
@@ -158,5 +165,9 @@ const load = async (): Promise<void> => {
 
 onMounted(() => {
   void load();
+  // the dates follow the account's country: a reload or a link straight here has no profile yet
+  if (!profile.value) {
+    loadProfile().catch(() => undefined);
+  }
 });
 </script>

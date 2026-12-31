@@ -97,11 +97,14 @@ import {
   Star as StarIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
 import type { PaidReportDetail, ReportVersion } from '~~/shared/utils/reports';
 import { reportDate } from '~/helpers/reportView';
 
 const props = defineProps({
   detail: { type: Object as PropType<PaidReportDetail>, required: true },
+  /** The account's country, for the dates. */
+  country: { type: String as PropType<ConsumerCountry>, default: 'uk' },
   busy: { type: Boolean, default: false }
 });
 defineEmits<{ favourite: [version: number]; share: [] }>();
@@ -133,7 +136,7 @@ const optionLabel = (entry: ReportVersion): string => {
 };
 const metaLabel = (entry: ReportVersion): string => {
   const depth = depthLabel(entry);
-  const date = reportDate(entry.createdAt);
+  const date = reportDate(entry.createdAt, props.country);
   return depth ? t('account.reports.versions.version-meta', { depth, date }) : date;
 };
 </script>

@@ -7,6 +7,9 @@
 // 6d-2a (openspec paths-unlock) adds the 1-credit unlock, saving the chosen path, the five filters
 // (remembered on this device like the view) and pay for the jobs that come into view, fetched only
 // for the jobs that have none yet, so the page never prices the whole tree at once.
+// 6d-2b (openspec paths-gaps-and-report) adds Keep going from an end job (asked once per job and
+// kept until the next clear), keeping up to 5 paths, and the chosen path a new one replaced, for
+// the "Keep it" offer.
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { cvErrorKey, cvErrorReason } from '~/helpers/cvErrorMessage';
@@ -16,6 +19,7 @@ import {
   type CareerPathsResponse,
   type CareerPathView,
   DEFAULT_PATH_FILTERS,
+  type KeepGoingResponse,
   parsePathFilters,
   PATH_FILTER_KEYS,
   type PathPays,
@@ -36,8 +40,12 @@ export type PathWebDirection = (typeof PATH_WEB_DIRECTIONS)[number];
 const ACTION_ERRORS: Record<string, string> = {
   'insufficient-credits': 'account.paths.errors.insufficient-credits',
   'email-verification-required': 'account.paths.errors.email-verification-required',
-  'paths-locked': 'account.paths.errors.paths-locked'
+  'paths-locked': 'account.paths.errors.paths-locked',
+  'kept-paths-limit': 'account.paths.errors.kept-paths-limit'
 };
+
+type KeptResult = { socCode: string; keptPathKeys: string[]; keptCount: number };
+type KeepGoingCache = { uid: string; generation: number; bySoc: Record<string, KeepGoingResponse> };
 
 type ExtraPays = { uid: string; generation: number; pays: PathPays } | null;
 
@@ -73,6 +81,15 @@ export type CareerPathsApi = {
   clearChosenPath: () => Promise<void>;
   /** A translated message for an unlock, save or pay error; a save's unknown error says so. */
   actionError: (error: unknown, action?: 'save') => string;
+  /** Keep going from an end job: its own top paths, asked once per job until the next clear. */
+  keepGoing: (soc: string) => Promise<KeepGoingResponse>;
+  /** Keeps a path on their current tree (up to 5); keeping one twice changes nothing. */
+  keepPath: (socs: readonly string[]) => Promise<KeptResult>;
+  /** Removes a kept path, from their current tree or the older one `socCode` names. */
+  removeKeptPath: (socCode: string | null, socs: readonly string[]) => Promise<KeptResult>;
+  /** The chosen path a new choice just replaced, for "Keep it"; forgotten when dismissed. */
+  previousChosenPath: Readonly<Ref<CareerPathView | null>>;
+  dismissPreviousChosenPath: () => void;
 };
 
 export const useCareerPaths = (): CareerPathsApi => {
@@ -86,6 +103,14 @@ export const useCareerPaths = (): CareerPathsApi => {
   const filters = useState<PathTreeFilters>('paths-filters', () => ({ ...DEFAULT_PATH_FILTERS }));
   const previousFilters = useState<PathTreeFilters | null>('paths-filters-previous', () => null);
   const extra = useState<ExtraPays>('consumer-career-paths-pays', () => null);
+  const keepGoingCache = useState<KeepGoingCache | null>(
+    'consumer-career-paths-keep-going',
+    () => null
+  );
+  const previousChosenPath = useState<CareerPathView | null>(
+    'consumer-career-paths-previous-chosen',
+    () => null
+  );
   // counts clears, so pay asked for before one is never kept after it
   const generation = useState<number>('consumer-career-paths-pays-generation', () => 0);
   // The stored choices are read once in the browser, not in useState's init: the layout's header
@@ -147,7 +172,47 @@ export const useCareerPaths = (): CareerPathsApi => {
   const clearCareerPaths = (): void => {
     generation.value += 1;
     extra.value = null;
+    keepGoingCache.value = null;
+    previousChosenPath.value = null;
     read.clear();
+  };
+
+  const keepGoing = async (soc: string): Promise<KeepGoingResponse> => {
+    const uid = user.value?.uid;
+    const cache = keepGoingCache.value;
+    const fresh = cache && cache.uid === uid && cache.generation === generation.value;
+    if (fresh && cache.bySoc[soc]) {
+      return cache.bySoc[soc];
+    }
+    const asked = generation.value;
+    const result = await $fetch<KeepGoingResponse>('/api/account/paths/keep-going', {
+      query: { soc },
+      headers: { Authorization: `Bearer ${await token()}` }
+    });
+    if (uid && generation.value === asked) {
+      const keep = keepGoingCache.value;
+      const bySoc = keep && keep.uid === uid && keep.generation === asked ? keep.bySoc : {};
+      keepGoingCache.value = { uid, generation: asked, bySoc: { ...bySoc, [soc]: result } };
+    }
+    return result;
+  };
+
+  const postKept = async (
+    body: { socs: string[] } | { socCode?: string; remove: string[] }
+  ): Promise<KeptResult> => {
+    const result = await $fetch<KeptResult>('/api/account/paths/kept', {
+      method: 'POST',
+      body,
+      headers: { Authorization: `Bearer ${await token()}` }
+    });
+    const data = read.data.value;
+    if ('socCode' in body) {
+      // from a report, which names its tree: it may be this one, so the paths load again
+      read.clear();
+    } else if (data?.status === 'ready' && data.unlocked) {
+      read.set({ ...data, keptPathKeys: result.keptPathKeys, keptCount: result.keptCount });
+    }
+    return result;
   };
 
   // jobs being fetched now, so a second reveal of the same jobs doesn't ask twice
@@ -208,6 +273,16 @@ export const useCareerPaths = (): CareerPathsApi => {
     );
     const data = read.data.value;
     if (data?.status === 'ready' && data.unlocked) {
+      const before = data.chosenPath;
+      const key = (path: CareerPathView | null): string =>
+        path?.steps.map((step) => step.soc).join('>') ?? '';
+      // "Keep it" for the path a new choice replaced, unless it is kept already
+      previousChosenPath.value =
+        before && result.chosenPath && key(before) !== key(result.chosenPath)
+          ? data.keptPathKeys.includes(key(before))
+            ? null
+            : before
+          : null;
       read.set({ ...data, chosenPath: result.chosenPath });
     }
     addPays(result.pays);
@@ -257,6 +332,20 @@ export const useCareerPaths = (): CareerPathsApi => {
     saveChosenPath: (socs) => postChosen({ socs: [...socs] }),
     clearChosenPath: async (): Promise<void> => {
       await postChosen({ clear: true });
+    },
+    keepGoing,
+    keepPath: async (socs): Promise<KeptResult> => {
+      const result = await postKept({ socs: [...socs] });
+      const kept = previousChosenPath.value?.steps.map((step) => step.soc).join('>');
+      if (kept && result.keptPathKeys.includes(kept)) {
+        previousChosenPath.value = null;
+      }
+      return result;
+    },
+    removeKeptPath: (socCode, socs) => postKept({ ...(socCode && { socCode }), remove: [...socs] }),
+    previousChosenPath,
+    dismissPreviousChosenPath: (): void => {
+      previousChosenPath.value = null;
     },
     actionError: (error, action): string => {
       const reason = cvErrorReason(error);

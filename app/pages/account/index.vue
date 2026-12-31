@@ -294,6 +294,7 @@
           :reports="reports"
           :loaded="reportsLoaded"
           :failed="reportsFailed"
+          :country="profile?.country ?? 'uk'"
           @retry="loadReportList" />
       </template>
     </template>

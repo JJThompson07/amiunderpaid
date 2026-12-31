@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildPathShareImageModel,
   buildShareImageModel,
   renderShareImageBlob,
   SHARE_IMAGE_HEIGHT,
@@ -77,6 +78,70 @@ describe('renderShareImageBlob', () => {
       toBlob: (done: (blob: Blob | null) => void): void => done(null)
     } as unknown as HTMLElement);
     await expect(renderShareImageBlob(model)).rejects.toThrow('no image');
+  });
+});
+
+describe('the Define Your Path share image (openspec paths-gaps-and-report)', () => {
+  const PATH = {
+    startTitle: 'Programmers',
+    path: { steps: [{ title: 'Analysts' }, { title: 'Engineers' }], label: 'good' as const },
+    endNationalPay: 52000,
+    showPay: true
+  };
+  const pay = (amount: number): string => `£${String(amount)}`;
+
+  it('shows the route by official names, the rating and the national end pay', () => {
+    expect(buildPathShareImageModel(PATH, false, 'Sam', pay, t)).toEqual({
+      kind: 'path',
+      width: 1200,
+      height: 630,
+      brand: 'account.reports.brand{}',
+      headline: 'account.reports.share.path-image-anonymous{}',
+      route: ['Programmers', 'Analysts', 'Engineers'],
+      label: 'account.paths.rating.good{}',
+      endPay: 'account.reports.share.path-image-pay{"pay":"£52000"}',
+      empty: null,
+      footer: 'account.reports.share.path-image-footer{}'
+    });
+  });
+
+  it('leaves the pay off when unticked or unknown, names them only when asked', () => {
+    expect(
+      buildPathShareImageModel({ ...PATH, showPay: false }, true, 'Sam', pay, t)
+    ).toMatchObject({
+      endPay: null,
+      headline: 'account.reports.share.path-image-named{"name":"Sam"}'
+    });
+    expect(
+      buildPathShareImageModel({ ...PATH, endNationalPay: null }, true, null, pay, t)
+    ).toMatchObject({
+      endPay: null,
+      headline: 'account.reports.share.path-image-anonymous{}'
+    });
+  });
+
+  it('says so when no path is chosen', () => {
+    expect(buildPathShareImageModel({ ...PATH, path: null }, false, null, pay, t)).toMatchObject({
+      route: [],
+      label: null,
+      endPay: null,
+      empty: 'account.reports.share.path-image-empty{}'
+    });
+  });
+
+  it.each([
+    ['a route', buildPathShareImageModel(PATH, false, null, pay, t)],
+    ['no pay', buildPathShareImageModel({ ...PATH, showPay: false }, false, null, pay, t)],
+    ['no path', buildPathShareImageModel({ ...PATH, path: null }, false, null, pay, t)]
+  ])('draws %s on the canvas', async (_name, model) => {
+    vi.spyOn(document, 'createElement').mockReturnValue({
+      width: 0,
+      height: 0,
+      getContext: (): object => fakeContext(),
+      toBlob: (done: (blob: Blob | null) => void, type: string): void =>
+        done(new Blob(['png'], { type }))
+    } as unknown as HTMLElement);
+    await expect(renderShareImageBlob(model)).resolves.toBeInstanceOf(Blob);
   });
 });
 

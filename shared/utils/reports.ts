@@ -1,11 +1,13 @@
 // The consumer report framework's shared shapes and rules (openspec report-framework): the
 // stored report, what the pages get, the public link's view, and the pure maths the report
 // dashboard, the PDF and the public page all draw from.
+import type { ConsumerCountry, ConsumerCurrency } from './consumerAccount';
 import type { CvScoreArea, CvScoreAreaId, CvScoreReason, CvScoreResult } from './cvScore';
 import type { AiDepth } from './cvRead';
 import type { ExperienceBand } from './experienceBand';
+import type { CareerPathView, EssentialSkillsSlice, PathRatingLabel } from './skills';
 
-/** Every tool that makes a report. Only `cv_score` is live in 5c; the rest come in Phases 6–8. */
+/** Every tool that makes a report: `cv_score` (5c) and `define_your_path` (6d-2b); the rest in 7–8. */
 export const REPORT_TOOL_IDS = [
   'cv_score',
   'define_your_path',
@@ -17,7 +19,7 @@ export const REPORT_TOOL_IDS = [
 export type ReportToolId = (typeof REPORT_TOOL_IDS)[number];
 
 /** The tools a user can make a report with today. */
-export const LIVE_REPORT_TOOLS: readonly ReportToolId[] = ['cv_score'];
+export const LIVE_REPORT_TOOLS: readonly ReportToolId[] = ['cv_score', 'define_your_path'];
 
 /** The filter chips on `/account/reports`: one per tool family, unbuilt ones disabled. */
 export const REPORT_FILTERS = [
@@ -46,6 +48,16 @@ export const reportMatchesFilter = (toolId: ReportToolId, filter: ReportFilterId
 /** The CV score report's fixed id: one per account (design 1). */
 export const CV_SCORE_REPORT_ID = 'cv_score';
 
+/** A Define Your Path report's id: one per unlocked tree (openspec paths-gaps-and-report). */
+export const PATHS_REPORT_PREFIX = 'path_';
+export const pathsReportId = (socCode: string): string => `${PATHS_REPORT_PREFIX}${socCode}`;
+
+/** The job code a Define Your Path report id is for, or null for any other id. */
+export const pathsReportSocCode = (id: string): string | null =>
+  id.startsWith(PATHS_REPORT_PREFIX) && id.length > PATHS_REPORT_PREFIX.length
+    ? id.slice(PATHS_REPORT_PREFIX.length)
+    : null;
+
 /** Bold: deep coloured cards with white text. Light: white cards with coloured icons. */
 export const REPORT_STYLES = ['bold', 'light'] as const;
 export type ReportStyle = (typeof REPORT_STYLES)[number];
@@ -73,7 +85,16 @@ export type ReportSharing = {
   enabledAt: string | null;
   /** The paid-report version the link shows; starts on the favourite. Always null for cv_score. */
   version: number | null;
+  /**
+   * Define Your Path: "Show typical end pay" on the share image and public page. Missing means
+   * on (the default); only `false` hides it.
+   */
+  showPay?: boolean;
 };
+
+/** The share image and public page show the end job's typical pay unless it's turned off. */
+export const sharingShowsPay = (sharing: Pick<ReportSharing, 'showPay'>): boolean =>
+  sharing.showPay !== false;
 
 export const defaultReportSharing = (): ReportSharing => ({
   enabled: false,
@@ -98,6 +119,11 @@ export type ConsumerReport = {
   favouriteVersion: number;
   /** cv_score only: the career profile version it shows. The score itself stays there. */
   cvVersionNumber: number | null;
+  /**
+   * define_your_path only: the unlocked tree it shows (`path_unlocks/{pathSocCode}`). The chosen
+   * and kept paths stay there, never copied here.
+   */
+  pathSocCode?: string | null;
   sharing: ReportSharing;
   createdAt: string;
   updatedAt: string;
@@ -133,6 +159,8 @@ export type ReportListItem = {
   /** The headline total the list shows (the favourite's, for a paid report), or null. */
   total: number | null;
   shared: boolean;
+  /** define_your_path only: how many paths they kept on the tree. */
+  keptCount?: number;
   createdAt: string;
   /**
    * When the content last changed (made, a new version, a new score): the date the list shows
@@ -165,7 +193,34 @@ export type PaidReportDetail = {
   regenerationsLeft: number;
 };
 
-export type ReportDetailResponse = CvScoreReportDetail | PaidReportDetail;
+/** A Define Your Path report, read live from the tree's unlock and the job's stored paths. */
+export type DefineYourPathReportDetail = {
+  kind: 'define_your_path';
+  report: ReportListItem;
+  sharing: ReportSharing;
+  socCode: string;
+  country: ConsumerCountry;
+  currency: ConsumerCurrency;
+  workAreaName: string | null;
+  /** The saved job title. Owner only: never on the public page or share image. */
+  jobTitle: string | null;
+  jobGroupTitle: string;
+  userPay: number | null;
+  /** The report's tree is their job group now; false once they've moved to another. */
+  isCurrentJobGroup: boolean;
+  chosenPath: CareerPathView | null;
+  /** The chosen end job's official national typical pay, the only pay a share may show. */
+  chosenEndNationalPay: number | null;
+  /** Kept paths, oldest first (at most `MAX_KEPT_PATHS`). */
+  keptPaths: CareerPathView[];
+  /** The job's free five, as a short list. */
+  topPaths: CareerPathView[];
+  essentialSkills: EssentialSkillsSlice;
+  cvMatchedSkillIds: string[] | null;
+};
+
+export type ReportDetailResponse =
+  CvScoreReportDetail | PaidReportDetail | DefineYourPathReportDetail;
 
 /** What `PATCH /api/account/reports/[id]` takes. */
 export type ReportSharingPatch = {
@@ -173,6 +228,8 @@ export type ReportSharingPatch = {
   showName?: boolean;
   favouriteVersion?: number;
   sharedVersion?: number;
+  /** define_your_path only: "Show typical end pay". */
+  showPay?: boolean;
 };
 
 /** A body for `PATCH /api/account/reports/[id]`, or null when it isn't one. */
@@ -181,7 +238,7 @@ export const parseReportSharingPatch = (value: unknown): ReportSharingPatch | nu
     return null;
   }
   const body = value as Record<string, unknown>;
-  const known = ['publicEnabled', 'showName', 'favouriteVersion', 'sharedVersion'];
+  const known = ['publicEnabled', 'showName', 'favouriteVersion', 'sharedVersion', 'showPay'];
   const keys = Object.keys(body);
   if (keys.length === 0 || keys.some((key) => !known.includes(key))) {
     return null;
@@ -189,7 +246,7 @@ export const parseReportSharingPatch = (value: unknown): ReportSharingPatch | nu
   const isVersion = (entry: unknown): entry is number =>
     typeof entry === 'number' && Number.isInteger(entry) && entry >= 1 && entry <= 10;
   const patch: ReportSharingPatch = {};
-  for (const key of ['publicEnabled', 'showName'] as const) {
+  for (const key of ['publicEnabled', 'showName', 'showPay'] as const) {
     if (key in body) {
       if (typeof body[key] !== 'boolean') {
         return null;
@@ -209,26 +266,50 @@ export const parseReportSharingPatch = (value: unknown): ReportSharingPatch | nu
 };
 
 /** The signed-out public page's whole payload: headline results only (5c decisions). */
-export type PublicReportView = {
-  toolId: ReportToolId;
+export type PublicHeadlineView = {
+  toolId: Exclude<ReportToolId, 'define_your_path'>;
   scoredAt: string;
   who: { showName: boolean; displayName: string | null };
   total: number;
   areas: { id: string; score: number; maxScore: number }[];
 };
 
+/** One job on a shared route: its official job-group names only, never the user's own title. */
+export type PublicPathJob = { title: string; groupTitle: string };
+
+/**
+ * A shared Define Your Path report: the chosen path's route, rating and, unless turned off, the
+ * end job's official national typical pay (6d-2b decisions). Never the user's own salary, pay
+ * gain, job title, CV skills, skill gaps, kept paths or PDF name.
+ */
+export type PublicPathView = {
+  toolId: 'define_your_path';
+  scoredAt: string;
+  who: { showName: boolean; displayName: string | null };
+  country: ConsumerCountry;
+  currency: ConsumerCurrency;
+  /** Where the route starts: their job group, by its official name. */
+  start: PublicPathJob;
+  /** The chosen path, or null when none is chosen yet. */
+  path: { steps: PublicPathJob[]; label: PathRatingLabel } | null;
+  /** The end job's national typical pay; null when hidden or not published. */
+  endPay: number | null;
+};
+
+export type PublicReportView = PublicHeadlineView | PublicPathView;
+
 /**
  * The public view, built field by field so nothing else can slip through: no reasons, tips,
  * CV details, job title, band, pay, PDF name, uid or report id.
  */
 export const toPublicReportView = (input: {
-  toolId: ReportToolId;
+  toolId: Exclude<ReportToolId, 'define_your_path'>;
   scoredAt: string;
   showName: boolean;
   displayName: string | null;
   total: number;
   areas: readonly { id: string; score: number; maxScore: number }[];
-}): PublicReportView => ({
+}): PublicHeadlineView => ({
   toolId: input.toolId,
   scoredAt: input.scoredAt,
   who: {
@@ -237,6 +318,33 @@ export const toPublicReportView = (input: {
   },
   total: input.total,
   areas: input.areas.map((area) => ({ id: area.id, score: area.score, maxScore: area.maxScore }))
+});
+
+/** A shared Define Your Path report's view, built field by field like `toPublicReportView`. */
+export const toPublicPathView = (input: {
+  scoredAt: string;
+  showName: boolean;
+  displayName: string | null;
+  showPay: boolean;
+  country: ConsumerCountry;
+  currency: ConsumerCurrency;
+  start: PublicPathJob;
+  path: { steps: readonly PublicPathJob[]; label: PathRatingLabel } | null;
+  endNationalPay: number | null;
+}): PublicPathView => ({
+  toolId: 'define_your_path',
+  scoredAt: input.scoredAt,
+  who: { showName: input.showName, displayName: input.showName ? input.displayName : null },
+  country: input.country,
+  currency: input.currency,
+  start: { title: input.start.title, groupTitle: input.start.groupTitle },
+  path: input.path
+    ? {
+        steps: input.path.steps.map((step) => ({ title: step.title, groupTitle: step.groupTitle })),
+        label: input.path.label
+      }
+    : null,
+  endPay: input.showPay && input.path ? input.endNationalPay : null
 });
 
 /** The list headline of a CV score. */

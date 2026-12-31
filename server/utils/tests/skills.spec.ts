@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  SocEssentialSkillsPartDoc,
   SocSkillEntry,
   SocSkillsDoc,
   SocSkillsSummaryDoc
 } from '../../../shared/utils/skills';
 
 // Docs by "collection/id", read one at a time like Firestore's doc().get()
-let docs: Record<string, SocSkillsDoc | SocSkillsSummaryDoc> = {};
+let docs: Record<string, SocSkillsDoc | SocSkillsSummaryDoc | SocEssentialSkillsPartDoc> = {};
 let failWith: unknown = null;
 const get = vi.fn(async (path: string): Promise<unknown> => {
   if (failWith) {
@@ -45,6 +46,7 @@ const {
   getSocScoringContext,
   getSocSkills,
   getSocSkillsBatch,
+  getCountryEssentialSkills,
   getSocSkillsSummary,
   getTransferFactorForSocs,
   skillsCacheSize
@@ -501,6 +503,115 @@ describe('getSocSkillsBatch', () => {
     await expect(getSocSkillsBatch(['2133'])).rejects.toThrow('unavailable');
     failWith = null;
     await expect(getSocSkillsBatch(['2133'])).resolves.toHaveProperty('size', 1);
+    expect(getAll).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('getCountryEssentialSkills (openspec paths-gaps-and-report)', () => {
+  const summary = (country: 'uk' | 'usa', parts?: number): SocSkillsSummaryDoc => ({
+    country,
+    escoVersion: 'v1.2.1',
+    medianCoreSkillCount: 10,
+    unitCount: 2,
+    ...(parts !== undefined && { essentialSkillsParts: parts }),
+    importedAt: '2026-12-31T00:00:00.000Z'
+  });
+  const part = (
+    country: 'uk' | 'usa',
+    index: number,
+    jobs: SocEssentialSkillsPartDoc['jobs']
+  ): SocEssentialSkillsPartDoc => ({
+    country,
+    escoVersion: 'v1.2.1',
+    part: index,
+    jobs,
+    importedAt: '2026-12-31T00:00:00.000Z'
+  });
+
+  beforeEach(() => {
+    usAccountsEnabled = true;
+    docs = {
+      'uk_soc_skills/uk-summary-esco-v1.2.1': summary('uk', 2),
+      'uk_soc_skills/uk-summary-esco-v1.2.1-skills-0': part('uk', 0, {
+        '2133': [{ id: 'a', l: 'A' }]
+      }),
+      'uk_soc_skills/uk-summary-esco-v1.2.1-skills-1': part('uk', 1, {
+        '2134': [{ id: 'b', l: 'B' }]
+      }),
+      'usa_soc_skills/usa-summary-esco-v1.2.1': summary('usa', 1),
+      'usa_soc_skills/usa-summary-esco-v1.2.1-skills-0': part('usa', 0, {
+        '15-1252': [{ id: 'c', l: 'C' }]
+      })
+    };
+    failWith = null;
+    clearSkillsCache();
+    get.mockClear();
+    getAll.mockClear();
+  });
+
+  it('reads the summary and every part in one getAll, then serves from the cache', async () => {
+    await expect(getCountryEssentialSkills('uk')).resolves.toEqual({
+      '2133': [{ id: 'a', l: 'A' }],
+      '2134': [{ id: 'b', l: 'B' }]
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(getAll).toHaveBeenCalledTimes(1);
+    expect(getAll.mock.calls[0]!.map((ref) => ref.path)).toEqual([
+      'uk_soc_skills/uk-summary-esco-v1.2.1-skills-0',
+      'uk_soc_skills/uk-summary-esco-v1.2.1-skills-1'
+    ]);
+
+    await getCountryEssentialSkills('uk');
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(getAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the US parts while US accounts are on, and nothing while they are off', async () => {
+    await expect(getCountryEssentialSkills('usa')).resolves.toEqual({
+      '15-1252': [{ id: 'c', l: 'C' }]
+    });
+    clearSkillsCache();
+    get.mockClear();
+    getAll.mockClear();
+    usAccountsEnabled = false;
+
+    await expect(getCountryEssentialSkills('usa')).resolves.toEqual({});
+    expect(get).not.toHaveBeenCalled();
+    expect(getAll).not.toHaveBeenCalled();
+  });
+
+  it('is empty, uncached, before the import has written the parts', async () => {
+    docs['uk_soc_skills/uk-summary-esco-v1.2.1'] = summary('uk');
+
+    await expect(getCountryEssentialSkills('uk')).resolves.toEqual({});
+    expect(getAll).not.toHaveBeenCalled();
+
+    delete docs['uk_soc_skills/uk-summary-esco-v1.2.1'];
+    clearSkillsCache();
+    await expect(getCountryEssentialSkills('uk')).resolves.toEqual({});
+  });
+
+  it('skips a part doc that is missing', async () => {
+    delete docs['uk_soc_skills/uk-summary-esco-v1.2.1-skills-1'];
+
+    await expect(getCountryEssentialSkills('uk')).resolves.toEqual({
+      '2133': [{ id: 'a', l: 'A' }]
+    });
+  });
+
+  it('throws on a Firestore failure without caching, and a later call reads again', async () => {
+    failWith = new Error('firestore down');
+    await expect(getCountryEssentialSkills('uk')).rejects.toThrow('firestore down');
+
+    failWith = null;
+    await expect(getCountryEssentialSkills('uk')).resolves.toHaveProperty('2134');
+  });
+
+  it('reads again once the cache entry has expired', async () => {
+    const now = Date.now();
+    await getCountryEssentialSkills('uk', { now });
+    await getCountryEssentialSkills('uk', { now: now + SKILLS_CACHE_TTL_MS + 1 });
+
     expect(getAll).toHaveBeenCalledTimes(2);
   });
 });

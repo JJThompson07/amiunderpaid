@@ -4,7 +4,9 @@
        first open. Each step is shaded by its pay, from their own (plain) up to the best-paid step
        here (darkest), and always shows its figure, so colour is never the only signal. 6d-2a (openspec
        paths-unlock): an unlocked tree's rows come 20 at a time, each with "Choose this path", and a
-       move into a job that needs a licence says which, and where that comes from. -->
+       move into a job that needs a licence says which, and where that comes from. 6d-2b (openspec
+       paths-gaps-and-report): unlocked, each step lists its skill gaps and each path can keep going
+       from its end job. -->
   <div>
     <p
       v-if="showKey"
@@ -110,7 +112,9 @@
                   data-testid="path-you-now">
                   <p class="text-sm">
                     <span class="font-bold text-slate-900">{{ userJobTitle }}</span>
-                    <span class="text-slate-500"> · {{ $t('account.paths.you-now') }}</span>
+                    <span v-if="youNow && depth === 0" class="text-slate-500">
+                      · {{ $t('account.paths.you-now') }}</span
+                    >
                   </p>
                   <p v-if="userPay !== null" class="text-sm font-bold text-slate-500">
                     {{ money(userPay) }}
@@ -194,9 +198,27 @@
                         </template>
                       </p>
                     </div>
+                    <AccountPathsStepGaps v-if="gapsOf(path)[s]" :gaps="gapsOf(path)[s]!" />
                   </li>
                 </template>
               </ol>
+              <p
+                v-if="gaps && path.steps.length"
+                class="mt-3 text-xs text-slate-500"
+                data-testid="path-gaps-note">
+                <template v-if="gaps.cvMatchedSkillIds?.length">
+                  {{ $t('account.paths.gaps.cv-note') }}
+                </template>
+                <template v-else>
+                  {{ $t('account.paths.gaps.job-note') }}
+                  <NuxtLink
+                    to="/account/cv"
+                    class="font-bold underline text-primary-700 hover:text-primary-800"
+                    data-testid="path-gaps-add-cv">
+                    {{ $t('account.paths.gaps.add-cv') }}
+                  </NuxtLink>
+                </template>
+              </p>
               <div v-if="choosable" class="flex flex-wrap gap-2 mt-4">
                 <p
                   v-if="pathKeyOf(path) === chosenKey"
@@ -219,6 +241,13 @@
                   }}
                 </button>
               </div>
+              <AccountPathsKeepGoing
+                v-if="keepGoing && isOpen(path, index) && keepGoingFrom(path)"
+                :from="keepGoingFrom(path)!"
+                :currency="currency"
+                :country="country"
+                :cv-matched-skill-ids="gaps?.cvMatchedSkillIds ?? null"
+                :depth="depth" />
             </div>
           </div>
         </div>
@@ -251,6 +280,7 @@ import {
   formatPayChange,
   type HardRequirementLine,
   isCloseMove,
+  keepGoingFrom,
   PATH_SHADES,
   pathKeyOf,
   pathReasonText,
@@ -262,7 +292,10 @@ import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
 import {
   type CareerPathStepView,
   type CareerPathView,
+  type EssentialSkillsSlice,
   maxFreePathPay,
+  pathSkillGaps,
+  type PathStepGaps,
   payShadeLevel
 } from '~~/shared/utils/skills';
 
@@ -283,7 +316,22 @@ const props = defineProps({
   /** The saved chosen path's key, marked on its row. */
   chosenKey: { type: String as PropType<string | null>, default: null },
   /** The row being saved; every Choose waits for it. */
-  savingKey: { type: String as PropType<string | null>, default: null }
+  savingKey: { type: String as PropType<string | null>, default: null },
+  /** Unlocked: what each step's skill gaps are worked out from; none shows no gaps. */
+  gaps: {
+    type: Object as PropType<{
+      start: { soc: string | null; title: string };
+      essentialSkills: EssentialSkillsSlice;
+      cvMatchedSkillIds: string[] | null;
+    } | null>,
+    default: null
+  },
+  /** Unlocked: each open path offers Keep going from its end job. */
+  keepGoing: { type: Boolean, default: false },
+  /** How far down a Keep going chain this list is. */
+  depth: { type: Number, default: 0 },
+  /** The start box is where they are now: not on Keep going's end jobs or an older tree. */
+  youNow: { type: Boolean, default: true }
 });
 
 const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();
@@ -308,6 +356,26 @@ watch(
     openKey.value = 'first';
   }
 );
+
+// each path's walk is worked out once per render of its row
+const gapsByPath = computed(
+  () =>
+    new Map(
+      props.gaps
+        ? props.paths.map((path) => [
+            pathKeyOf(path),
+            pathSkillGaps(
+              props.gaps!.start,
+              path.steps,
+              props.gaps!.essentialSkills,
+              props.gaps!.cvMatchedSkillIds
+            )
+          ])
+        : []
+    )
+);
+const gapsOf = (path: CareerPathView): PathStepGaps[] =>
+  gapsByPath.value.get(pathKeyOf(path)) ?? [];
 
 const requirementLines = (step: CareerPathStepView): HardRequirementLine[] =>
   (step.hardRequirements ?? []).map((reason) => formatHardRequirementReason(reason, t));

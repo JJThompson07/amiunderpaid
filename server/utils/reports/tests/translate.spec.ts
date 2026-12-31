@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serverTranslate } from '../translate';
+import { serverTranslate, serverTranslateFor } from '../translate';
 
 describe('serverTranslate', () => {
   it('reads the en-GB account strings and fills in named values', () => {
@@ -25,5 +25,12 @@ describe('serverTranslate', () => {
     expect(serverTranslate('account.reports.nope')).toBe('account.reports.nope');
     expect(serverTranslate('account.reports.pdf')).toBe('account.reports.pdf');
     expect(serverTranslate('account.reports.brand.deeper')).toBe('account.reports.brand.deeper');
+  });
+
+  it('reads the en-US strings for a US account, and en-GB for a UK one', () => {
+    expect(serverTranslateFor('usa')('account.reports.path.pdf.requirement')).toContain('license');
+    expect(serverTranslateFor('uk')('account.reports.path.pdf.requirement')).toContain('licence');
+    expect(serverTranslateFor('usa')('account.reports.pdf.footer-summary')).toContain('.com');
+    expect(serverTranslate('account.reports.pdf.footer-summary')).toContain('.co.uk');
   });
 });

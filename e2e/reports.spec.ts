@@ -106,7 +106,9 @@ test.describe('your reports', () => {
       await expect(rows.nth(0)).toHaveAttribute('data-report', 'cv_score');
       await expect(rows.nth(1)).toHaveAttribute('data-report', 'paid-1');
       await expect(page.getByTestId('reports-filter-all')).toHaveAttribute('aria-pressed', 'true');
-      for (const id of ['define_your_path', 'climb_the_ladder', 'make_your_case']) {
+      // Define Your Path is live (openspec paths-gaps-and-report); the paid tools aren't yet
+      await expect(page.getByTestId('reports-filter-define_your_path')).toBeEnabled();
+      for (const id of ['climb_the_ladder', 'make_your_case']) {
         await expect(page.getByTestId(`reports-filter-${id}`)).toBeDisabled();
       }
       await page.getByTestId('reports-filter-cv_score').click();

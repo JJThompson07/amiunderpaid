@@ -21,6 +21,10 @@ vi.mock('vuefire', () => ({
 }));
 const triggerBlobDownload = vi.fn();
 vi.mock('~/helpers/reportView', () => ({ triggerBlobDownload }));
+const removeKeptPath = vi.fn(async () => ({ socCode: '2134', keptPathKeys: [], keptCount: 0 }));
+vi.mock('../useCareerPaths', () => ({
+  useCareerPaths: (): { removeKeptPath: typeof removeKeptPath } => ({ removeKeptPath })
+}));
 
 const fetchMock = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
@@ -173,6 +177,17 @@ describe('useConsumerReports', () => {
     await reports.loadReports();
     fetchMock.mockClear();
     await reports.setFavouriteVersion('r2', 1);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/account/reports');
+  });
+
+  it('removes a kept path through the paths, then reloads the report and a loaded list', async () => {
+    const reports = useConsumerReports();
+    await reports.removeKeptPath('path_2134', '2134', ['2133']);
+    expect(removeKeptPath).toHaveBeenCalledWith('2134', ['2133']);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/account/reports/path_2134']);
+    await reports.loadReports();
+    fetchMock.mockClear();
+    await reports.removeKeptPath('path_2134', '2134', ['2133']);
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/account/reports');
   });
 

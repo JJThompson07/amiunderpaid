@@ -293,9 +293,20 @@ describe('buildImportPayload', () => {
         // no unit has five essential skills here: the default target
         medianCoreSkillCount: 10,
         unitCount: UNIT_COUNT,
+        essentialSkillsParts: 1,
         importedAt: NOW
       }
     });
+    // every job's essential skills, once, in the part docs the summary counts (6d-2b)
+    expect(payload.essentialSkillParts.map((part) => part.id)).toEqual([
+      'uk-summary-esco-v1.2.1-skills-0'
+    ]);
+    expect(Object.keys(payload.essentialSkillParts[0]!.data.jobs)).toHaveLength(UNIT_COUNT);
+    expect(payload.essentialSkillParts[0]!.data.jobs['2134']).toEqual(
+      programmers.skills
+        .filter((skill) => skill.importance === 'essential')
+        .map((skill) => ({ id: skill.skillId, l: skill.label }))
+    );
     // the filler units all share `code`, so each is the others' close neighbour, and 2134's
     // other skills reach them
     const filler = payload.socSkills.find((doc) => doc.data.soc === '6000')!.data;
@@ -510,6 +521,9 @@ describe('renderSummary', () => {
       expect(text).toContain('2134 Programmers [title]');
       expect(text).toContain('2 essential, 3 desirable');
       expect(text).toContain('8214 "Driver": hearse driver → no match');
+      expect(text).toMatch(
+        /essential skills: \d+ entries, \d+ bytes of JSON in 1 parts, largest part \d+ bytes, 1 batches/
+      );
     }
   );
 });
@@ -628,9 +642,16 @@ describe('US job groups', () => {
         escoVersion: 'v1.2.1',
         medianCoreSkillCount: 10,
         unitCount: 3,
+        essentialSkillsParts: 1,
         importedAt: NOW
       }
     });
+    expect(view.essentialSkillParts[0]!.data).toMatchObject({ country: 'usa', part: 0 });
+    expect(Object.keys(view.essentialSkillParts[0]!.data.jobs).sort()).toEqual([
+      '00-0000',
+      '15-1250',
+      '15-1252'
+    ]);
   });
 
   it('refuses a group with no profile, or the same group twice', () => {

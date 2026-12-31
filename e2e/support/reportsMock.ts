@@ -2,8 +2,16 @@ import type { Route } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { fullCvScore } from '../../shared/utils/cvScore';
 import type { CvScoreResult, CvScoreSummary } from '../../shared/utils/cvScore';
-import { CV_SCORE_REPORT_ID, isReportStyle, toPublicReportView } from '../../shared/utils/reports';
+import {
+  CV_SCORE_REPORT_ID,
+  isReportStyle,
+  pathsReportId,
+  sharingShowsPay,
+  toPublicPathView,
+  toPublicReportView
+} from '../../shared/utils/reports';
 import type {
+  DefineYourPathReportDetail,
   ReportListItem,
   ReportSharing,
   ReportSharingPatch,
@@ -14,7 +22,9 @@ import type {
 // /api/account/reports** and /api/reports/public/** routes: the CV score report follows the
 // latest scored career profile version (so a public link always shows the newest score), paid
 // reports come from the test's fixtures, and the PDF is a real two-page file whose metadata says
-// which style, name and past scores it was made with. Playwright runs only *.spec.ts files.
+// which style, name and past scores it was made with. A Define Your Path report (openspec
+// paths-gaps-and-report) is read live from the paths mock, as the server reads its tree.
+// Playwright runs only *.spec.ts files.
 
 type MockScoreVersion = {
   version: number;
@@ -28,6 +38,14 @@ export type MockPaidReport = {
   regenerationsLeft: number;
 };
 
+/** The Define Your Path report as the paths mock holds it: null while there's none. */
+export type MockPathsReport = {
+  read: () =>
+    | (Omit<DefineYourPathReportDetail, 'kind' | 'report' | 'sharing'> & { updatedAt: string })
+    | null;
+  delete: () => void;
+};
+
 export type ReportMockOptions = {
   paid?: MockPaidReport[];
   /** The PDF endpoint answers 429, as the per-user limit would. */
@@ -39,7 +57,9 @@ export type ReportsState = {
   paid: MockPaidReport[];
   /** Public link id to report id: the `public_report_links` collection. */
   links: Map<string, string>;
-  pdfs: { style: string; name: string | null; includePast: boolean }[];
+  pdfs: { style: string; name: string | null; includePast: boolean; tool?: string }[];
+  /** The Define Your Path report's sharing, kept across deletes as the link's own doc is not. */
+  pathSharing: ReportSharing;
 };
 
 const offSharing = (): ReportSharing => ({
@@ -66,7 +86,7 @@ export const paidReport = (
 ): MockPaidReport => ({
   item: {
     id,
-    toolId: 'define_your_path',
+    toolId: 'climb_job_title',
     title,
     isPaid: true,
     paidCredits: 4,
@@ -93,7 +113,8 @@ export const paidReport = (
 export const createReportsServer = (
   versions: MockScoreVersion[],
   account: () => { displayName: string | null; pdfName: string | null; jobTitle: string | null },
-  options: ReportMockOptions = {}
+  options: ReportMockOptions = {},
+  paths: MockPathsReport | null = null
 ): {
   state: ReportsState;
   handle: (route: Route, path: string, method: string, body: unknown) => Promise<boolean>;
@@ -104,7 +125,8 @@ export const createReportsServer = (
     cv: { sharing: offSharing(), createdAt: new Date().toISOString(), deletedAfter: null },
     paid: (options.paid ?? []).map((report) => structuredClone(report)),
     links: new Map(),
-    pdfs: []
+    pdfs: [],
+    pathSharing: offSharing()
   };
   let nextLink = 1;
   const mint = (): string => `e2eLink${String(nextLink++).padStart(2, '0')}${'x'.repeat(10)}`;
@@ -158,10 +180,41 @@ export const createReportsServer = (
       pastScores: pastScores()
     };
   };
+  const pathItem = (): ReportListItem | null => {
+    const live = paths?.read();
+    return live
+      ? {
+          id: pathsReportId(live.socCode),
+          toolId: 'define_your_path',
+          title: live.jobGroupTitle,
+          isPaid: false,
+          paidCredits: 0,
+          paidDepth: null,
+          versionCount: 1,
+          favouriteVersion: 1,
+          total: null,
+          shared: state.pathSharing.enabled,
+          keptCount: live.keptPaths.length,
+          createdAt: '2026-12-29T10:00:00.000Z',
+          updatedAt: live.updatedAt
+        }
+      : null;
+  };
+  const pathDetail = (): DefineYourPathReportDetail | null => {
+    const live = paths?.read();
+    const item = pathItem();
+    if (!live || !item) {
+      return null;
+    }
+    const { updatedAt: _, ...rest } = live;
+    return { kind: 'define_your_path', report: item, sharing: state.pathSharing, ...rest };
+  };
   const list = (): ReportListItem[] =>
-    [...(cvLive() ? [cvItem()] : []), ...state.paid.map((report) => report.item)].sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt)
-    );
+    [
+      ...(cvLive() ? [cvItem()] : []),
+      ...state.paid.map((report) => report.item),
+      ...(pathItem() ? [pathItem()!] : [])
+    ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   const sharingOf = (
     id: string
@@ -169,7 +222,17 @@ export const createReportsServer = (
     sharing: ReportSharing;
     set: (next: ReportSharing) => void;
     paid?: MockPaidReport;
+    path?: true;
   } | null => {
+    if (pathItem()?.id === id) {
+      return {
+        sharing: state.pathSharing,
+        set: (next): void => {
+          state.pathSharing = next;
+        },
+        path: true
+      };
+    }
     if (id === CV_SCORE_REPORT_ID) {
       return cvLive()
         ? { sharing: state.cv.sharing, set: (next) => (state.cv.sharing = next) }
@@ -222,6 +285,29 @@ export const createReportsServer = (
         return true;
       }
       const id = decodeURIComponent(pdfPath[1]!);
+      const pathPdf = pathDetail();
+      if (pathPdf && pathPdf.report.id === id) {
+        const style = new URL(route.request().url()).searchParams.get('style') ?? 'bold';
+        const name = account().pdfName ?? account().displayName;
+        state.pdfs.push({ style, name, includePast: false, tool: 'define_your_path' });
+        const doc = await PDFDocument.create();
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        doc.setTitle('Define Your Path');
+        doc.setSubject(JSON.stringify({ style, name }));
+        for (const label of ['Page 1', 'Page 2']) {
+          doc.addPage([595.28, 841.89]).drawText(label, { x: 40, y: 800, size: 12, font });
+        }
+        await route.fulfill({
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="define-your-path-report-${new Date().toISOString().slice(0, 10)}.pdf"`,
+            'Cache-Control': 'private, no-store'
+          },
+          body: Buffer.from(await doc.save())
+        });
+        return true;
+      }
       if (id !== CV_SCORE_REPORT_ID) {
         await fail(route, sharingOf(id) ? 409 : 404, 'pdf-not-available');
         return true;
@@ -259,8 +345,9 @@ export const createReportsServer = (
     }
     if (method === 'GET') {
       await route.fulfill({
-        json:
-          id === CV_SCORE_REPORT_ID
+        json: found.path
+          ? pathDetail()
+          : id === CV_SCORE_REPORT_ID
             ? cvDetail()
             : {
                 kind: 'paid',
@@ -276,7 +363,11 @@ export const createReportsServer = (
       if (found.sharing.publicId) {
         state.links.delete(found.sharing.publicId);
       }
-      if (id === CV_SCORE_REPORT_ID) {
+      if (found.path) {
+        // the tree stays unlocked; only the report and its link go
+        state.pathSharing = offSharing();
+        paths!.delete();
+      } else if (id === CV_SCORE_REPORT_ID) {
         state.cv = {
           sharing: offSharing(),
           createdAt: state.cv.createdAt,
@@ -291,6 +382,10 @@ export const createReportsServer = (
     // PATCH: sharing and the favourite, in the order the server applies them
     // (updateConsumerReportSharing in server/utils/reports/store.ts)
     const patch = (body ?? {}) as ReportSharingPatch;
+    if (patch.showPay !== undefined && !found.path) {
+      await fail(route, 400, 'no-pay');
+      return true;
+    }
     const versionsOf = found.paid?.versions.map((entry) => entry.version) ?? [];
     for (const key of ['favouriteVersion', 'sharedVersion'] as const) {
       const wanted = patch[key];
@@ -312,6 +407,9 @@ export const createReportsServer = (
     const next = { ...found.sharing };
     if (patch.showName !== undefined) {
       next.showName = patch.showName;
+    }
+    if (patch.showPay !== undefined) {
+      next.showPay = patch.showPay;
     }
     // kept while the link is off too, so the version can be picked first
     if (patch.sharedVersion !== undefined) {
@@ -353,6 +451,23 @@ export const createReportsServer = (
       return fail(route, 404);
     }
     const who = { showName: found.sharing.showName, displayName: account().displayName };
+    const pathView = found.path ? pathDetail() : null;
+    if (pathView) {
+      const chosen = pathView.chosenPath;
+      return route.fulfill({
+        headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+        json: toPublicPathView({
+          scoredAt: pathView.report.updatedAt,
+          ...who,
+          showPay: sharingShowsPay(found.sharing),
+          country: pathView.country,
+          currency: pathView.currency,
+          start: { title: pathView.jobGroupTitle, groupTitle: pathView.jobGroupTitle },
+          path: chosen ? { steps: chosen.steps, label: chosen.label } : null,
+          endNationalPay: pathView.chosenEndNationalPay
+        })
+      });
+    }
     if (reportId === CV_SCORE_REPORT_ID) {
       const current = latest()!;
       return route.fulfill({
@@ -384,6 +499,7 @@ export const createReportsServer = (
   const forgetAll = (): void => {
     state.links.clear();
     state.cv.sharing = offSharing();
+    state.pathSharing = offSharing();
     state.paid = [];
   };
 

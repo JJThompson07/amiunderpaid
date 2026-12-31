@@ -223,6 +223,34 @@ describe('GET /api/account/reports/[id]/pdf', () => {
     expect(getConsumerReport).not.toHaveBeenCalled();
   });
 
+  it('writes a US account’s CV score PDF in en-US words, New York dates and dollars', async () => {
+    getConsumerAccount.mockResolvedValue({ displayName: 'Sam', country: 'usa' });
+    await pdf(asEvent(fakeEvent({ id: 'cv_score' })));
+    const [, options, t] = renderReportPdf.mock.calls[0]!;
+    expect(options.formatDate('2026-06-12T02:00:00.000Z')).toBe('Jun 11, 2026');
+    expect(options.formatPay(142000)).toBe('$142,000');
+    expect(t('account.reports.pdf.footer-summary')).toContain('amiunderpaid.com');
+  });
+
+  it('writes a path report in its tree’s country and currency, with its own file name', async () => {
+    getConsumerReport.mockResolvedValue({
+      kind: 'define_your_path',
+      report: { id: 'path_2134', toolId: 'define_your_path' },
+      country: 'uk',
+      currency: 'GBP'
+    });
+    getConsumerAccount.mockResolvedValue({ displayName: 'Sam', country: 'usa' });
+    const event = fakeEvent({ id: 'path_2134' });
+    await pdf(asEvent(event));
+    const [, options, t] = renderReportPdf.mock.calls[0]!;
+    expect(options.formatPay(41000)).toBe('£41,000');
+    expect(options.formatDate('2026-06-12T23:30:00.000Z')).toBe('13 Jun 2026');
+    expect(t('account.reports.path.pdf.requirement')).toContain('licence');
+    expect(event.headers['Content-Disposition']).toMatch(
+      /^attachment; filename="define-your-path-report-\d{4}-\d{2}-\d{2}\.pdf"$/
+    );
+  });
+
   it('stops at the per-user limit before any work', async () => {
     limitConsumerByUser.mockRejectedValue(Object.assign(new Error('x'), { statusCode: 429 }));
     await expect(pdf(asEvent(fakeEvent({ id: 'cv_score' })))).rejects.toMatchObject({

@@ -23,6 +23,7 @@ import {
   hiddenReasonLines,
   highlightedGraphForNode,
   isCloseMove,
+  keepGoingFrom,
   PATH_SHADES,
   pathKeyOf,
   pathReasonText,
@@ -32,6 +33,8 @@ import {
   selectWebRoutes,
   sharedPrefixForNode,
   socsWithoutPay,
+  STEP_GAPS_SHOWN,
+  stepGapsLine,
   treePathViews,
   WEB_GEOMETRY,
   type WebEdge,
@@ -454,5 +457,56 @@ describe('pathsView unlocked tree (paths-unlock)', () => {
     expect(hiddenReasonLines(reasons, path(null), t, national(true, 40000))[0]!.text).toBe(
       'account.paths.hidden.same-pay-or-more({"job":"Tax adviser"})'
     );
+  });
+});
+
+describe('skill gaps and Keep going (openspec paths-gaps-and-report)', () => {
+  const tt = (key: string, params: Record<string, unknown> = {}): string =>
+    `${key}${JSON.stringify(params)}`;
+  type Gaps = Parameters<typeof stepGapsLine>[0];
+  const gaps = (labels: string[], extra: Partial<Gaps> = {}): Gaps => ({
+    mode: 'job' as const,
+    gaps: labels.map((l, index) => ({ id: String(index), l })),
+    noListedSkills: false,
+    fromTitle: 'Programmers',
+    ...extra
+  });
+
+  it('lists the first few skills to build, then how many more', () => {
+    const labels = Array.from({ length: STEP_GAPS_SHOWN + 2 }, (_, index) => `S${String(index)}`);
+    expect(stepGapsLine(gaps(labels), tt)).toEqual({
+      items: labels.slice(0, STEP_GAPS_SHOWN),
+      more: 'account.reports.path.gaps.more{"count":2}',
+      empty: null
+    });
+    expect(stepGapsLine(gaps(labels), tt, true)).toEqual({
+      items: labels,
+      more: null,
+      empty: null
+    });
+  });
+
+  it('says when a job lists no skills, or there is nothing new against the CV or the job before', () => {
+    expect(stepGapsLine(gaps([], { noListedSkills: true }), tt).empty).toBe(
+      'account.reports.path.gaps.none-listed{}'
+    );
+    expect(stepGapsLine(gaps([]), tt).empty).toBe(
+      'account.reports.path.gaps.none-job{"job":"Programmers"}'
+    );
+    expect(stepGapsLine(gaps([], { mode: 'cv' }), tt).empty).toBe(
+      'account.reports.path.gaps.none-cv{"job":"Programmers"}'
+    );
+  });
+
+  it('keeps going from a path’s end job', () => {
+    expect(
+      keepGoingFrom({
+        steps: [
+          { soc: '2133', title: 'Analysts' },
+          { soc: '2136', title: 'Engineers' }
+        ] as CareerPathStepView[]
+      })
+    ).toEqual({ soc: '2136', title: 'Engineers' });
+    expect(keepGoingFrom({ steps: [] })).toBeNull();
   });
 });

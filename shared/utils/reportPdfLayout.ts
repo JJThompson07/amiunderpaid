@@ -1,6 +1,7 @@
-// The CV score report's PDF layout (openspec report-framework, design 3): one pure model that the
-// server draws into the PDF and the "Download PDF" panel draws as its preview, so the preview
-// always matches the file. All text arrives finished (translated); the drawers only draw.
+// The reports' PDF layouts (openspec report-framework, design 3; Define Your Path in
+// paths-gaps-and-report): one pure model per tool that the server draws into the PDF and the
+// "Download PDF" panel draws as its preview, so the preview always matches the file. All text
+// arrives finished (translated and formatted); the drawers only draw.
 import type { CvScoreAreaId } from './cvScore';
 import { areaHighlightLines, reasonMessages } from './cvScoreMessages';
 import type { Translate } from './cvScoreMessages';
@@ -16,10 +17,13 @@ import {
 import type {
   AreaStrength,
   CvScoreReportDetail,
+  DefineYourPathReportDetail,
   ReportAreaStyle,
   ReportStyle,
   SplitBarSegment
 } from './reports';
+import { pathSkillGaps } from './skills';
+import type { CareerPathView, PathRatingLabel } from './skills';
 
 const R = 'account.reports';
 
@@ -218,4 +222,171 @@ export const reportPdfLayout = (
   };
 
   return { style: options.style, brand: t(`${R}.brand`), pages: [summary, cards] };
+};
+
+// ---- Define Your Path ----
+
+/** A step's skill gaps the PDF has room for: the chosen path's, and each kept path's. */
+export const PATH_PDF_GAPS_MAX = 6;
+export const PATH_PDF_KEPT_GAPS_MAX = 3;
+
+export type PdfPathStep = {
+  title: string;
+  groupTitle: string;
+  /** Typical pay, formatted, or the no-figure line. */
+  pay: string;
+  /** Against the step before ("+12%"), or null without both figures. */
+  change: string | null;
+  /** The job needs a licence or a required qualification. */
+  requirement: string | null;
+  /** The step's skill gaps, at most the cap, then how many more there are. */
+  gaps: string[];
+  gapsMore: string | null;
+};
+
+export type PdfPathBlock = {
+  tone: PathRatingLabel;
+  label: string;
+  moves: string;
+  /** What the gaps are against: their CV, or the job before. */
+  gapsNote: string;
+  steps: PdfPathStep[];
+};
+
+export type PdfPathSummaryPage = {
+  kind: 'path-summary';
+  pageLabel: string;
+  preparedFor: string;
+  headline: string;
+  subtitle: string;
+  chosenTitle: string;
+  chosen: PdfPathBlock | null;
+  chosenEmpty: string;
+  topTitle: string;
+  top: { route: string; tone: PathRatingLabel; label: string; endPay: string }[];
+  footer: string;
+};
+
+export type PdfPathKeptPage = {
+  kind: 'path-kept';
+  pageLabel: string;
+  title: string;
+  kept: PdfPathBlock[];
+  empty: string | null;
+  footer: string;
+};
+
+export type PathReportPdfLayout = {
+  style: ReportStyle;
+  brand: string;
+  pages: [PdfPathSummaryPage, PdfPathKeptPage];
+};
+
+export type PathReportPdfOptions = Omit<ReportPdfOptions, 'includePast' | 'formatDate'> & {
+  /** Pay in the report's currency ("£41,000"). */
+  formatPay: (amount: number) => string;
+};
+
+/** A kept path that is also the chosen path shows once, under the chosen path. */
+export const keptPathsBesidesChosen = (
+  kept: readonly CareerPathView[],
+  chosen: CareerPathView | null
+): CareerPathView[] => {
+  const chosenKey = chosen?.steps.map((step) => step.soc).join('>');
+  return kept.filter((path) => path.steps.map((step) => step.soc).join('>') !== chosenKey);
+};
+
+/** The two pages of a Define Your Path report's PDF: the chosen path and top five, then kept paths. */
+export const pathReportPdfLayout = (
+  detail: DefineYourPathReportDetail,
+  options: PathReportPdfOptions,
+  t: Translate
+): PathReportPdfLayout => {
+  const P = `${R}.path`;
+  const pageLabel = (page: number): string => t(`${P}.pdf.page-label`, { page });
+  const pay = (amount: number | null): string =>
+    amount === null ? t(`${P}.pdf.no-pay`) : options.formatPay(amount);
+  const route = (path: CareerPathView): string =>
+    [detail.jobGroupTitle, ...path.steps.map((step) => step.title)].join(' → ');
+
+  const block = (path: CareerPathView, gapsMax: number): PdfPathBlock => {
+    const gapsAlong = pathSkillGaps(
+      { soc: detail.socCode, title: detail.jobGroupTitle },
+      path.steps,
+      detail.essentialSkills,
+      detail.cvMatchedSkillIds
+    );
+    const mode = detail.cvMatchedSkillIds?.length ? 'cv' : 'job';
+    const steps = path.steps.map((step, index): PdfPathStep => {
+      const result = gapsAlong[index]!;
+      const gaps = result.gaps.map((gap) => gap.l);
+      return {
+        title: step.title,
+        groupTitle: step.groupTitle,
+        pay: pay(step.typicalPay),
+        change:
+          step.payChangePct === null
+            ? null
+            : t(`${P}.pdf.change`, {
+                sign: step.payChangePct > 0 ? '+' : step.payChangePct < 0 ? '−' : '',
+                pct: Math.round(Math.abs(step.payChangePct) * 100)
+              }),
+        requirement: step.hardRequirements?.length ? t(`${P}.pdf.requirement`) : null,
+        gaps: result.noListedSkills
+          ? [t(`${P}.gaps.none-listed`)]
+          : gaps.length
+            ? gaps.slice(0, gapsMax)
+            : [
+                t(result.mode === 'cv' ? `${P}.gaps.none-cv` : `${P}.gaps.none-job`, {
+                  job: result.fromTitle
+                })
+              ],
+        gapsMore:
+          gaps.length > gapsMax ? t(`${P}.gaps.more`, { count: gaps.length - gapsMax }) : null
+      };
+    });
+    return {
+      tone: path.label,
+      label: t(`account.paths.rating.${path.label}`),
+      moves: t(`account.paths.moves`, { count: path.steps.length }, path.steps.length),
+      gapsNote: t(mode === 'cv' ? `${P}.gaps.cv-note` : `${P}.gaps.job-note`),
+      steps
+    };
+  };
+
+  const kept = keptPathsBesidesChosen(detail.keptPaths, detail.chosenPath);
+  const summary: PdfPathSummaryPage = {
+    kind: 'path-summary',
+    pageLabel: pageLabel(1),
+    preparedFor: options.name
+      ? t(`${R}.pdf.prepared-for`, { name: options.name, date: options.date })
+      : t(`${R}.pdf.prepared-on`, { date: options.date }),
+    headline: t(`${P}.headline`),
+    subtitle: detail.workAreaName
+      ? t(`${P}.subtitle`, { job: detail.jobGroupTitle, area: detail.workAreaName })
+      : t(`${P}.subtitle-no-area`, { job: detail.jobGroupTitle }),
+    chosenTitle: t(`${P}.chosen-title`),
+    chosen: detail.chosenPath ? block(detail.chosenPath, PATH_PDF_GAPS_MAX) : null,
+    chosenEmpty: t(`${P}.chosen-empty`),
+    topTitle: t(`${P}.top-title`),
+    top: detail.topPaths.map((path) => ({
+      route: route(path),
+      tone: path.label,
+      label: t(`account.paths.rating.${path.label}`),
+      endPay: pay(path.endPay)
+    })),
+    footer: t(`${P}.pdf.footer-summary`)
+  };
+  const keptPage: PdfPathKeptPage = {
+    kind: 'path-kept',
+    pageLabel: pageLabel(2),
+    title: t(`${P}.kept-title`),
+    kept: kept.map((path) => block(path, PATH_PDF_KEPT_GAPS_MAX)),
+    // a kept path that is also the chosen one is on page 1: say so, rather than "none kept"
+    empty: kept.length
+      ? null
+      : t(detail.keptPaths.length ? `${P}.kept-is-chosen` : `${P}.kept-empty`),
+    footer: t(`${P}.pdf.footer-kept`)
+  };
+  return { style: options.style, brand: t(`${R}.brand`), pages: [summary, keptPage] };
 };

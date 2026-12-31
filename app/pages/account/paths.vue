@@ -100,9 +100,16 @@
         :user-pay="ready.userPay"
         :currency="ready.currency"
         :country="ready.country"
+        :gaps="gapsContext"
+        :report-to="reportTo"
+        :previous="previousChosenPath"
+        :kept-full="keptFull"
+        :keeping="keeping"
         @change="chooseAnother"
         @clear="clearSaved"
-        @turn-off="turnOffFilter" />
+        @turn-off="turnOffFilter"
+        @keep="keepPrevious"
+        @dismiss="dismissPreviousChosenPath" />
       <AccountPathsPathFilters
         v-if="unlocked && filtered && previews"
         :filters="filters"
@@ -299,7 +306,9 @@
             :user-pay="ready.userPay"
             :currency="ready.currency"
             :country="ready.country"
-            :show-key="false" />
+            :show-key="false"
+            :gaps="gapsContext"
+            :keep-going="Boolean(unlocked)" />
         </section>
         <div
           v-else-if="!savedChosen && webPaths.length"
@@ -336,6 +345,8 @@
             :choosable="Boolean(unlocked)"
             :chosen-key="chosenKey"
             :saving-key="savingKey"
+            :gaps="gapsContext"
+            :keep-going="Boolean(unlocked)"
             @more="listCount += PATH_LIST_PAGE_SIZE"
             @choose="
               (path) =>
@@ -389,6 +400,7 @@ import {
   DEFAULT_PATH_FILTERS,
   filterCareerPathTree,
   filterPreviewCounts,
+  MAX_KEPT_PATHS,
   PATH_LIST_PAGE_SIZE,
   PATH_WEB_FIRST_ROUTES,
   type PathFilterKey,
@@ -416,9 +428,12 @@ const {
   unlockPaths,
   saveChosenPath,
   clearChosenPath,
-  actionError
+  actionError,
+  keepPath,
+  previousChosenPath,
+  dismissPreviousChosenPath
 } = useCareerPaths();
-const { profile } = useConsumerAccount();
+const { loadProfile, profile } = useConsumerAccount();
 const { balance, loadCredits } = useConsumerCredits();
 const route = useRoute();
 const router = useRouter();
@@ -440,6 +455,11 @@ const load = async (): Promise<void> => {
 
 onMounted(() => {
   void load();
+  // opened straight from a link or reloaded, nothing has loaded the profile yet (6d-2b review):
+  // the dashboard's chosen path follows it
+  if (!profile.value) {
+    loadProfile().catch(() => undefined);
+  }
   // the balance beside the unlock; a failure leaves it unknown and the button waits
   loadCredits().catch(() => undefined);
   readTopUp();
@@ -649,6 +669,39 @@ const clearSaved = async (): Promise<void> => {
     saving.value = false;
   }
 };
+// ---- 6d-2b (openspec paths-gaps-and-report): skill gaps, the report and "Keep it"
+// each step's gaps start from their own job; only an unlocked tree sends the skills to work them out
+const gapsContext = computed(() =>
+  unlocked.value
+    ? {
+        start: { soc: unlocked.value.socCode, title: unlocked.value.jobGroupTitle },
+        essentialSkills: unlocked.value.essentialSkills,
+        cvMatchedSkillIds: unlocked.value.cvMatchedSkillIds
+      }
+    : null
+);
+const reportTo = computed(() =>
+  unlocked.value ? `/account/reports/path_${encodeURIComponent(unlocked.value.socCode)}` : null
+);
+const keptFull = computed(() => (unlocked.value?.keptCount ?? 0) >= MAX_KEPT_PATHS);
+const keeping = ref(false);
+const keepPrevious = async (): Promise<void> => {
+  const previous = previousChosenPath.value;
+  if (!previous) {
+    return;
+  }
+  errorFromList.value = false;
+  keeping.value = true;
+  chooseError.value = '';
+  try {
+    await keepPath(previous.steps.map((step) => step.soc));
+  } catch (error) {
+    chooseError.value = actionError(error);
+  } finally {
+    keeping.value = false;
+  }
+};
+
 // ---- 6c (openspec paths-web): the web's tapped job and choosing your own path, for this visit
 const selectedId = ref<string | null>(null);
 const chooser = reactive({ active: false, chosen: [] as string[], done: false });

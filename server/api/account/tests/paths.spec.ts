@@ -41,9 +41,14 @@ const getConsumerPaths = vi.fn();
 const unlockConsumerPaths = vi.fn();
 const saveConsumerChosenPath = vi.fn();
 const getConsumerPathPays = vi.fn();
+const getConsumerPathKeepGoing = vi.fn();
+const updateConsumerKeptPaths = vi.fn();
 vi.mock('../../../utils/consumer/paths', async (importOriginal) => ({
   parseChosenPathInput: (await importOriginal<Record<string, unknown>>()).parseChosenPathInput,
+  parseKeptPathInput: (await importOriginal<Record<string, unknown>>()).parseKeptPathInput,
+  getConsumerPathKeepGoing,
   getConsumerPathPays,
+  updateConsumerKeptPaths,
   getConsumerPaths,
   saveConsumerChosenPath,
   unlockConsumerPaths
@@ -62,6 +67,8 @@ const handler = await load('../paths.get');
 const unlock = await load('../paths/unlock.post');
 const chosen = await load('../paths/chosen.post');
 const pay = await load('../paths/pay.get');
+const keepGoing = await load('../paths/keep-going.get');
+const kept = await load('../paths/kept.post');
 
 const ACCOUNT = { uid: 'u1', salary: 58000, socCode: '2134', location: 'Leeds' };
 const READY = { status: 'ready', paths: [] };
@@ -222,6 +229,76 @@ describe('GET /api/account/paths/pay', () => {
     getConsumerAccount.mockResolvedValueOnce(null);
     await expect(pay(asEvent(fakeEvent({ query: { socs: '2133' } })))).rejects.toMatchObject({
       statusCode: 404
+    });
+  });
+});
+
+describe('GET /api/account/paths/keep-going', () => {
+  it('sends Keep going from the asked job for the stored account, never cached', async () => {
+    getConsumerPathKeepGoing.mockResolvedValue({ status: 'no_links', soc: '2133', title: 'X' });
+    const e = fakeEvent({ query: { soc: '2133' } });
+    await expect(keepGoing(asEvent(e))).resolves.toMatchObject({ status: 'no_links' });
+    expect(limitConsumerByIp).toHaveBeenCalledWith(e, 'pathsRead');
+    expect(getConsumerPathKeepGoing).toHaveBeenCalledWith(ACCOUNT, '2133');
+    expect(e.headers['Cache-Control']).toBe('private, no-store');
+  });
+
+  it('answers 400 with no job, 404 with no account, and 404 with the switch off', async () => {
+    await expect(
+      keepGoing(asEvent(fakeEvent({ query: { soc: ['a', 'b'] } })))
+    ).rejects.toMatchObject({
+      statusCode: 400
+    });
+    await expect(keepGoing(asEvent(fakeEvent()))).rejects.toMatchObject({ statusCode: 400 });
+    getConsumerAccount.mockResolvedValue(null);
+    await expect(keepGoing(asEvent(fakeEvent({ query: { soc: '2133' } })))).rejects.toMatchObject({
+      statusCode: 404
+    });
+    enabled = false;
+    await expect(keepGoing(asEvent(fakeEvent({ query: { soc: '2133' } })))).rejects.toMatchObject({
+      statusCode: 404
+    });
+    expect(getConsumerPathKeepGoing).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/account/paths/kept', () => {
+  it('keeps or removes a path for the stored account, on its own rate limit', async () => {
+    updateConsumerKeptPaths.mockResolvedValue({
+      socCode: '2134',
+      keptPathKeys: ['2133'],
+      keptCount: 1
+    });
+    const e = fakeEvent({ body: { socs: ['2133'] } });
+    await expect(kept(asEvent(e))).resolves.toMatchObject({ keptCount: 1 });
+    expect(limitConsumerByIp).toHaveBeenCalledWith(e, 'pathsKept');
+    expect(updateConsumerKeptPaths).toHaveBeenCalledWith(ACCOUNT, { socs: ['2133'] });
+    expect(e.headers['Cache-Control']).toBe('private, no-store');
+    await kept(asEvent(fakeEvent({ body: { socCode: '2136', remove: ['2133'] } })));
+    expect(updateConsumerKeptPaths).toHaveBeenLastCalledWith(ACCOUNT, {
+      socCode: '2136',
+      remove: ['2133']
+    });
+  });
+
+  it('answers 400 for a bad body, and 404 with no account', async () => {
+    await expect(kept(asEvent(fakeEvent({ body: { socs: 'x' } })))).rejects.toMatchObject({
+      statusCode: 400
+    });
+    // a body that isn't JSON reads as no body
+    vi.mocked(readBody).mockRejectedValueOnce(new Error('Unexpected token'));
+    await expect(kept(asEvent(fakeEvent({})))).rejects.toMatchObject({ statusCode: 400 });
+    getConsumerAccount.mockResolvedValue(null);
+    await expect(kept(asEvent(fakeEvent({ body: { socs: ['2133'] } })))).rejects.toMatchObject({
+      statusCode: 404
+    });
+    expect(updateConsumerKeptPaths).not.toHaveBeenCalled();
+  });
+
+  it('passes a 409 for a sixth kept path through', async () => {
+    updateConsumerKeptPaths.mockRejectedValue(httpError(409));
+    await expect(kept(asEvent(fakeEvent({ body: { socs: ['2133'] } })))).rejects.toMatchObject({
+      statusCode: 409
     });
   });
 });
