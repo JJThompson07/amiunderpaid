@@ -112,7 +112,9 @@
                   data-testid="path-you-now">
                   <p class="text-sm">
                     <span class="font-bold text-slate-900">{{ userJobTitle }}</span>
-                    <span class="text-slate-500"> · {{ $t('account.paths.you-now') }}</span>
+                    <span v-if="youNow && depth === 0" class="text-slate-500">
+                      · {{ $t('account.paths.you-now') }}</span
+                    >
                   </p>
                   <p v-if="userPay !== null" class="text-sm font-bold text-slate-500">
                     {{ money(userPay) }}
@@ -327,7 +329,9 @@ const props = defineProps({
   /** Unlocked: each open path offers Keep going from its end job. */
   keepGoing: { type: Boolean, default: false },
   /** How far down a Keep going chain this list is. */
-  depth: { type: Number, default: 0 }
+  depth: { type: Number, default: 0 },
+  /** The start box is where they are now: not on Keep going's end jobs or an older tree. */
+  youNow: { type: Boolean, default: true }
 });
 
 const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();

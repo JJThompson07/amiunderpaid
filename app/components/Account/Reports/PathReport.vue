@@ -65,7 +65,8 @@
       <template v-if="detail.chosenPath">
         <AccountPathsPathList
           :paths="[detail.chosenPath]"
-          :user-job-title="detail.jobTitle || detail.jobGroupTitle"
+          :user-job-title="startTitle"
+          :you-now="detail.isCurrentJobGroup"
           :user-pay="detail.userPay"
           :currency="detail.currency"
           :country="detail.country"
@@ -85,7 +86,11 @@
             class="font-bold underline text-red-600 hover:text-red-700 disabled:opacity-40"
             data-testid="report-path-remove"
             @click="emit('remove', detail.chosenPath)">
-            {{ $t('account.reports.path.remove') }}
+            {{
+              removingKey === pathKeyOf(detail.chosenPath)
+                ? $t('account.reports.path.removing')
+                : $t('account.reports.path.remove')
+            }}
           </button>
         </div>
       </template>
@@ -123,7 +128,8 @@
         data-testid="report-path-kept-item">
         <AccountPathsPathList
           :paths="[path]"
-          :user-job-title="detail.jobTitle || detail.jobGroupTitle"
+          :user-job-title="startTitle"
+          :you-now="detail.isCurrentJobGroup"
           :user-pay="detail.userPay"
           :currency="detail.currency"
           :country="detail.country"
@@ -153,7 +159,8 @@
       </h2>
       <AccountPathsPathList
         :paths="detail.topPaths"
-        :user-job-title="detail.jobTitle || detail.jobGroupTitle"
+        :user-job-title="startTitle"
+        :you-now="detail.isCurrentJobGroup"
         :user-pay="detail.userPay"
         :currency="detail.currency"
         :country="detail.country"
@@ -201,6 +208,12 @@ const emit = defineEmits<{
   remove: [path: CareerPathView];
 }>();
 
+// an older tree starts from that job group, not the job title they have now (6d-2b review)
+const startTitle = computed(() =>
+  props.detail.isCurrentJobGroup
+    ? props.detail.jobTitle || props.detail.jobGroupTitle
+    : props.detail.jobGroupTitle
+);
 const gaps = computed(() => ({
   start: { soc: props.detail.socCode, title: props.detail.jobGroupTitle },
   essentialSkills: props.detail.essentialSkills,

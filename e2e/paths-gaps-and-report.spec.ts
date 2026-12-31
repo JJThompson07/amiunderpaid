@@ -206,6 +206,11 @@ test('an older tree’s report still removes its kept paths after a job group ch
     'Chartered and certified accountants'
   );
   await expect(page.getByTestId('report-path-open')).toHaveCount(0);
+  // its routes start from that job group, not the job they have now
+  const start = page.getByTestId('report-path-kept-item').first().getByTestId('path-you-now');
+  await expect(start).toContainText('Chartered and certified accountants');
+  await expect(start).not.toContainText('Senior Finance Analyst');
+  await expect(start).not.toContainText('You now');
   const kept = page.getByTestId('report-path-kept-item');
   await expect(kept).toHaveCount(2);
   await kept.first().getByTestId('report-path-remove').click();
