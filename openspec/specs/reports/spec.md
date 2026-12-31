@@ -8,7 +8,7 @@ Defines the shared Phase 5c consumer report framework (`consumer_accounts/{uid}/
 
 ## Requirements
 
-### Requirement: Feature switch, UK-only gating, and route access for `/account/reports` and `/r/[id]`
+### Requirement: Feature switch, country gating, and route access for `/account/reports` and `/r/[id]`
 
 All consumer report pages (`/account/reports`, `/account/reports/[id]`) and authenticated endpoints (`GET /api/account/reports`, `GET /api/account/reports/[id]`, `PATCH /api/account/reports/[id]`, `DELETE /api/account/reports/[id]`, `GET /api/account/reports/[id]/pdf`) as well as the public link page (`/r/[id]`) and endpoint (`GET /api/reports/public/[id]`) MUST stay behind `consumerAccountsEnabled` (`404` when off via `requireConsumerAccountsEnabled()` and `server/middleware/consumer-account-gate.ts`), MUST serve UK accounts and (when `usAccountsEnabled` is `true`) US accounts cleanly in their own locale/currency (`en-GB` / `GBP` or `en-US` / `USD`), and MUST return opaque errors (`CODE_STANDARDS.md` §9.3–§9.4). Authenticated endpoints MUST verify the caller's Firebase ID token via `requireConsumer(event)` and enforce per-IP rate limits.
 
@@ -160,7 +160,7 @@ The framework MUST provide server helpers (`createPaidReport`, `addReportVersion
 #### Scenario: Paid tools remain unreachable to users in 5c
 
 - **WHEN** a real consumer uses `/account/reports` or calls `/api/account/reports` in 5c
-- **THEN** paid tool filters (`Define Your Path`, `Climb the Ladder`, `Make Your Case`) are disabled and no endpoint creates or regenerates a paid report
+- **THEN** paid tool filters (`Climb the Ladder`, `Make Your Case`) are disabled and no endpoint creates or regenerates a paid report
 
 ### Requirement: Deleting a report removes all versions and public links
 
