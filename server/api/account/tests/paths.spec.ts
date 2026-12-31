@@ -285,6 +285,9 @@ describe('POST /api/account/paths/kept', () => {
     await expect(kept(asEvent(fakeEvent({ body: { socs: 'x' } })))).rejects.toMatchObject({
       statusCode: 400
     });
+    // a body that isn't JSON reads as no body
+    vi.mocked(readBody).mockRejectedValueOnce(new Error('Unexpected token'));
+    await expect(kept(asEvent(fakeEvent({})))).rejects.toMatchObject({ statusCode: 400 });
     getConsumerAccount.mockResolvedValue(null);
     await expect(kept(asEvent(fakeEvent({ body: { socs: ['2133'] } })))).rejects.toMatchObject({
       statusCode: 404
