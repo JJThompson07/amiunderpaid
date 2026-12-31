@@ -1668,7 +1668,7 @@
         "none-cv": "[JOSH_WORDING: Your CV already shows the skills this job usually lists]",
         "none-job": "[JOSH_WORDING: No new skills beyond what {job} usually list]",
         "more": "[JOSH_WORDING: and {count} more]",
-        "cv-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that your CV doesn't show yet.]",
+        "cv-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that your CV doesn't show yet. You may already have some of these: your CV score only checked the skills your own job usually lists.]",
         "job-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that the job before it doesn't. Add your CV to see the ones you may already have.]"
       },
       "current-note": "[JOSH_WORDING: This report follows your paths as they are now.]",

@@ -665,7 +665,8 @@ const drawBlock = (draw: Draw, block: PdfPathBlock, top: number, size: number): 
   const height = blockHeight(lines, size);
   const tone = RATING_TONES[block.tone];
   draw.box(MARGIN, top, CONTENT, height, { color: C.white, border: C.rule, radius: 8 });
-  const pillWidth = draw.fonts.bold.widthOfTextAtSize(block.label, 8) + 14;
+  const pillWidth =
+    draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(block.label, draw.fonts.bold), 8) + 14;
   draw.box(MARGIN + 12, top + 10, pillWidth, 14, { color: tone.bg, radius: 7 });
   draw.text(block.label, MARGIN + 19, top + 13, { size: 8, bold: true, color: tone.fg });
   draw.text(block.moves, MARGIN + 12 + pillWidth + 8, top + 13, { size: 8, color: C.muted });
