@@ -72,7 +72,7 @@
 
 ## 5. E2E, Local Emulator Import & Pre-Merge Verification
 
-- [ ] 5.1 Update `e2e/support/{consumerCv,reportsMock}.ts`, `e2e/reports.spec.ts` (move 5c paid fixture to `'climb_job_title'`, verify `'define_your_path'` filter chip is live), and add/extend mocked e2e tests in `e2e/paths-gaps-and-report.spec.ts` (new file justified to keep `paths-unlock.spec.ts` and `reports.spec.ts` focused while reusing `e2e/support/consumerCv.ts` and `e2e/support/reportsMock.ts`), running desktop (`1280×900`) and phone (`390×844`) in `chromium` & `firefox`, signing in via `signInTo` (already sets `analytics_consent=denied`, `CODE_STANDARDS.md` §10) and mocking all endpoints:
+- [x] 5.1 Update `e2e/support/{consumerCv,reportsMock}.ts`, `e2e/reports.spec.ts` (move 5c paid fixture to `'climb_job_title'`, verify `'define_your_path'` filter chip is live), and add/extend mocked e2e tests in `e2e/paths-gaps-and-report.spec.ts` (new file justified to keep `paths-unlock.spec.ts` and `reports.spec.ts` focused while reusing `e2e/support/consumerCv.ts` and `e2e/support/reportsMock.ts`), running desktop (`1280×900`) and phone (`390×844`) in `chromium` & `firefox`, signing in via `signInTo` (already sets `analytics_consent=denied`, `CODE_STANDARDS.md` §10) and mocking all endpoints:
   - Skill gaps with a scored CV (`"You may already have some of these"`) and without a CV (job-to-job + `"Add your CV"`).
   - Keep going and chaining it, including `"this may be the top of this path"`.
   - Replacing a chosen path -> `"Keep it"` -> cap of 5 -> report in `/account/reports` with `"Paths you kept"` and removing one (including after switching job group).

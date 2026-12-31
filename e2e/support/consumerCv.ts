@@ -31,6 +31,10 @@ import {
   type CareerPathsResponse,
   type CareerPathView,
   careerPathView,
+  type EssentialSkillsSlice,
+  isKeepGoingTopOfPath,
+  type KeepGoingResponse,
+  MAX_KEPT_PATHS,
   type OtherRolesResponse,
   PATH_WEB_FIRST_ROUTES,
   type PathPays,
@@ -429,10 +433,93 @@ export const treePathView = (socs: readonly string[], userPay: number | null): C
   );
 };
 
+/**
+ * Essential skills for the tree's jobs and PROFILE's own (2422), for the skill gaps (openspec
+ * paths-gaps-and-report). Chartered surveyor lists none. `PATHS_CV_SKILLS` is what a scored CV
+ * showed.
+ */
+export const PATHS_TREE_SKILLS: EssentialSkillsSlice = {
+  labels: {
+    budget: 'manage budgets',
+    excel: 'use spreadsheets software',
+    model: 'build financial models',
+    lead: 'lead a team',
+    strategy: 'develop company strategies',
+    people: 'manage staff',
+    audit: 'audit accounts',
+    sql: 'use query languages',
+    stakeholders: 'liaise with stakeholders',
+    tech: 'plan technology roadmaps',
+    board: 'report to the board',
+    stats: 'apply statistical methods',
+    risk: 'assess financial risk'
+  },
+  jobs: {
+    '2422': ['budget', 'excel', 'model'],
+    '1131': ['budget', 'lead', 'strategy', 'people', 'audit', 'risk', 'board'],
+    '2421': ['budget', 'audit', 'excel'],
+    '2133': ['model', 'sql', 'stakeholders'],
+    '1137': ['lead', 'tech', 'strategy'],
+    '1111': ['lead', 'board', 'strategy'],
+    '2425': ['model', 'stats', 'risk'],
+    '2451': []
+  }
+};
+export const PATHS_CV_SKILLS = ['budget', 'excel', 'lead'];
+
+/** Keep going from a tree job: Chief executive is the top of its paths, the rest carry on to it. */
+export const keepGoingFrom = (soc: string, userPay: number | null): KeepGoingResponse => {
+  const job = PATHS_TREE_JOBS[soc];
+  if (!job) {
+    return { status: 'no_links', soc, title: soc };
+  }
+  const routes: StoredTreeRoute[] =
+    soc === '1111'
+      ? [
+          { s: ['1137'], o: [0.3], sc: 0.6 },
+          { s: ['1131'], o: [0.28], sc: 0.55 }
+        ]
+      : [
+          { s: ['1111'], o: [0.31], sc: 0.6 },
+          { s: ['1137', '1111'], o: [0.3, 0.26], sc: 0.5 }
+        ];
+  const basePay = job.p ?? userPay;
+  const paths = routes.map((route) =>
+    careerPathView(
+      treeRoutePath(route, PATHS_TREE_JOBS),
+      treePays(route.s),
+      basePay,
+      (step) => PATHS_TREE_JOBS[step]?.q
+    )
+  );
+  return {
+    status: 'ready',
+    soc,
+    title: job.t,
+    basePay,
+    mayBeTopOfPath: isKeepGoingTopOfPath(
+      basePay,
+      paths.map((path) => ({ endPay: path.endPay, nationalGainPct: null }))
+    ),
+    paths,
+    essentialSkills: PATHS_TREE_SKILLS
+  };
+};
+
 /** The unlocked answer: the free five, the whole tree, pay for its first 25 routes and the chosen path. */
 export const pathsUnlocked = (
   profile: Parameters<typeof pathsReady>[0],
-  { freeFromTree = false, chosen = null }: { freeFromTree?: boolean; chosen?: string[] | null } = {}
+  {
+    freeFromTree = false,
+    chosen = null,
+    kept = [],
+    cvSkills = null
+  }: {
+    freeFromTree?: boolean;
+    chosen?: string[] | null;
+    kept?: string[][];
+    cvSkills?: string[] | null;
+  } = {}
 ): CareerPathsResponse => {
   const ready = pathsReady(profile);
   if (ready.status !== 'ready') {
@@ -450,7 +537,11 @@ export const pathsUnlocked = (
     freeFromTree,
     tree: { j: PATHS_TREE_JOBS, r: PATHS_TREE_ROUTES, startPay: PATHS_TREE_START_PAY },
     pays: treePays([...new Set(priced)]),
-    chosenPath: chosen ? treePathView(chosen, ready.userPay) : null
+    chosenPath: chosen ? treePathView(chosen, ready.userPay) : null,
+    essentialSkills: PATHS_TREE_SKILLS,
+    cvMatchedSkillIds: cvSkills,
+    keptPathKeys: kept.map(routeKey),
+    keptCount: kept.length
   };
 };
 
@@ -681,8 +772,21 @@ export type Mocked = Calls & {
   } & PlaceFields;
   /** The reports server's state (openspec report-framework). */
   reports: ReportsState;
-  /** Define Your Path's unlock and chosen path (openspec paths-unlock). */
-  paths: { unlocked: boolean; freeFromTree: boolean; chosen: string[] | null };
+  /**
+   * Define Your Path's unlock and chosen path (openspec paths-unlock), the kept paths and the
+   * tree's report (openspec paths-gaps-and-report). `treeSoc` is the unlocked tree's job group,
+   * null for whichever is the account's now.
+   */
+  paths: {
+    unlocked: boolean;
+    freeFromTree: boolean;
+    chosen: string[] | null;
+    kept: string[][];
+    cvSkills: string[] | null;
+    treeSoc: string | null;
+    reportDeleted: boolean;
+    reportUpdatedAt: string;
+  };
 };
 
 /** A credit ledger entry for a test's starting state (openspec credits); `day` is in Dec 2026. */
@@ -810,7 +914,17 @@ type CvMocks = {
    * The unlock state (openspec paths-unlock): locked by default. Unlocked, `GET /api/account/paths`
    * answers `pathsUnlocked`; the chosen path also reaches the dashboard's profile.
    */
-  pathsState?: { unlocked?: boolean; freeFromTree?: boolean; chosen?: string[] | null };
+  pathsState?: {
+    unlocked?: boolean;
+    freeFromTree?: boolean;
+    chosen?: string[] | null;
+    kept?: string[][];
+    /** Skills the latest scored CV showed (PATHS_CV_SKILLS), or none. */
+    cvSkills?: string[] | null;
+    /** The unlocked tree is this job group's, not the account's now (an older tree). */
+    treeSoc?: string;
+    reportDeleted?: boolean;
+  };
   /** The figures behind the default regions ranking (REGION_FIGURES when not set). */
   regionFigures?: RegionFigures[];
   /** Living in the US: the figures behind "How far your pay goes" (US_MONEY_FIGURES when not set). */
@@ -1032,7 +1146,12 @@ export const mockAll = async (
     paths: {
       unlocked: pathsState.unlocked ?? false,
       freeFromTree: pathsState.freeFromTree ?? false,
-      chosen: pathsState.chosen ?? null
+      chosen: pathsState.chosen ?? null,
+      kept: pathsState.kept ?? [],
+      cvSkills: pathsState.cvSkills ?? null,
+      treeSoc: pathsState.treeSoc ?? null,
+      reportDeleted: pathsState.reportDeleted ?? false,
+      reportUpdatedAt: '2026-12-30T10:00:00.000Z'
     }
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
@@ -1096,6 +1215,12 @@ export const mockAll = async (
       ? 'GBP'
       : homeCurrencyOf(currentProfile() as Parameters<typeof homeCurrencyOf>[0]);
   // the profile as the server holds it now: a salary saved from the nudge changes it
+  // the unlocked tree's job group, and whether it is the account's now (openspec
+  // paths-gaps-and-report): an older tree keeps its report but the paths page is locked again
+  const socNow = (): string | null =>
+    (calls.account as Partial<typeof PROFILE>).socCode ?? profile.socCode ?? PROFILE.socCode;
+  const treeSocOf = (): string | null => calls.paths.treeSoc ?? socNow();
+  const treeIsCurrent = (): boolean => calls.paths.unlocked && treeSocOf() === socNow();
   const currentProfile = (): typeof PROFILE & { chosenPath?: CareerPathView | null } => ({
     ...PROFILE,
     ...profile,
@@ -1105,7 +1230,7 @@ export const mockAll = async (
     paidSalary: calls.salary.salary as number,
     // the dashboard's next move (openspec paths-unlock), on the unlocked tree only
     chosenPath:
-      calls.paths.unlocked && calls.paths.chosen
+      treeIsCurrent() && calls.paths.chosen
         ? treePathView(calls.paths.chosen, calls.salary.salary)
         : null
   });
@@ -1122,7 +1247,42 @@ export const mockAll = async (
       pdfName: calls.account.pdfName,
       jobTitle: currentProfile().jobTitle
     }),
-    reports
+    reports,
+    {
+      read: () => {
+        const soc = treeSocOf();
+        if (!calls.paths.unlocked || calls.paths.reportDeleted || !soc) {
+          return null;
+        }
+        const profile = currentProfile();
+        const ready = pathsReady(profile);
+        const userPay = calls.salary.salary;
+        const chosen = calls.paths.chosen;
+        return {
+          socCode: soc,
+          country: profile.country === 'usa' ? 'usa' : 'uk',
+          currency: profile.payCurrency,
+          workAreaName: profile.location ?? null,
+          jobTitle: profile.jobTitle,
+          jobGroupTitle:
+            soc === profile.socCode && ready.status === 'ready'
+              ? ready.jobGroupTitle
+              : (PATHS_TREE_JOBS[soc]?.g ?? soc),
+          userPay,
+          isCurrentJobGroup: soc === profile.socCode,
+          chosenPath: chosen ? treePathView(chosen, userPay) : null,
+          chosenEndNationalPay: chosen ? (PATHS_TREE_JOBS[chosen.at(-1)!]?.p ?? null) : null,
+          keptPaths: calls.paths.kept.map((socs) => treePathView(socs, userPay)),
+          topPaths: ready.status === 'ready' ? ready.paths : [],
+          essentialSkills: PATHS_TREE_SKILLS,
+          cvMatchedSkillIds: calls.paths.cvSkills,
+          updatedAt: calls.paths.reportUpdatedAt
+        };
+      },
+      delete: (): void => {
+        calls.paths.reportDeleted = true;
+      }
+    }
   );
   calls.reports = reportsServer.state;
   const store = calls.saved;
@@ -1494,9 +1654,7 @@ export const mockAll = async (
     // Define Your Path (openspec define-your-path): the free five and the locked counts, or the
     // whole tree once unlocked (openspec paths-unlock)
     const pathsAnswer = (): CareerPathsResponse =>
-      calls.paths.unlocked
-        ? pathsUnlocked(currentProfile(), calls.paths)
-        : pathsReady(currentProfile());
+      treeIsCurrent() ? pathsUnlocked(currentProfile(), calls.paths) : pathsReady(currentProfile());
     if (path === '/api/account/paths') {
       if (paths) {
         return paths(route);
@@ -1512,7 +1670,7 @@ export const mockAll = async (
       if (!calls.verified) {
         return fail(route, 403, 'email-verification-required');
       }
-      if (calls.paths.unlocked) {
+      if (treeIsCurrent()) {
         return route.fulfill({
           json: { ...pathsAnswer(), creditsBalance: creditsBalance(), alreadyUnlocked: true }
         });
@@ -1549,7 +1707,7 @@ export const mockAll = async (
       });
     }
     if (path === '/api/account/paths/chosen') {
-      if (!calls.paths.unlocked) {
+      if (!treeIsCurrent()) {
         return fail(route, 403, 'paths-locked');
       }
       const chosen = body as { socs?: string[]; clear?: true };
@@ -1560,6 +1718,11 @@ export const mockAll = async (
         return route.fulfill({ status: 400, json: { statusMessage: 'Choose one of your paths.' } });
       }
       calls.paths.chosen = chosen.clear ? null : chosen.socs!;
+      // a new chosen path brings a deleted report back; clearing only moves its date
+      if (!chosen.clear) {
+        calls.paths.reportDeleted = false;
+      }
+      calls.paths.reportUpdatedAt = new Date().toISOString();
       const view = calls.paths.chosen
         ? treePathView(calls.paths.chosen, calls.salary.salary)
         : null;
@@ -1567,8 +1730,48 @@ export const mockAll = async (
         json: { chosenPath: view, pays: treePays(calls.paths.chosen ?? []) }
       });
     }
+    // Keep going and kept paths (openspec paths-gaps-and-report)
+    if (path === '/api/account/paths/keep-going') {
+      if (!treeIsCurrent()) {
+        return fail(route, 403, 'paths-locked');
+      }
+      const soc = new URL(request.url()).searchParams.get('soc') ?? '';
+      return route.fulfill({ json: keepGoingFrom(soc, calls.salary.salary) });
+    }
+    if (path === '/api/account/paths/kept') {
+      const input = body as { socCode?: string; socs?: string[]; remove?: string[] };
+      const socCode = input.socCode ?? currentProfile().socCode;
+      if (!calls.paths.unlocked || socCode !== treeSocOf()) {
+        return fail(route, 403, 'paths-locked');
+      }
+      const wanted = input.socs ?? input.remove ?? [];
+      const known = PATHS_TREE_ROUTES.some((entry) => routeKey(entry.s) === routeKey(wanted));
+      if (!known) {
+        return route.fulfill({ status: 400, json: { statusMessage: 'Choose one of your paths.' } });
+      }
+      const kept = calls.paths.kept;
+      const already = kept.some((socs) => routeKey(socs) === routeKey(wanted));
+      if (input.socs && !already) {
+        if (kept.length >= MAX_KEPT_PATHS) {
+          return fail(route, 409, 'kept-paths-limit');
+        }
+        calls.paths.kept = [...kept, wanted];
+      } else if (input.remove) {
+        calls.paths.kept = kept.filter((socs) => routeKey(socs) !== routeKey(wanted));
+      }
+      if (!calls.paths.reportDeleted) {
+        calls.paths.reportUpdatedAt = new Date().toISOString();
+      }
+      return route.fulfill({
+        json: {
+          socCode,
+          keptPathKeys: calls.paths.kept.map(routeKey),
+          keptCount: calls.paths.kept.length
+        }
+      });
+    }
     if (path === '/api/account/paths/pay') {
-      if (!calls.paths.unlocked) {
+      if (!treeIsCurrent()) {
         return fail(route, 403, 'paths-locked');
       }
       const socs = (new URL(request.url()).searchParams.get('socs') ?? '').split(',');
