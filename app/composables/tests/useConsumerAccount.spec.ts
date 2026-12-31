@@ -286,7 +286,6 @@ describe('useConsumerAccount', () => {
       expect(clearCredits).toHaveBeenCalled();
       expect(clearReports).toHaveBeenCalled();
       expect(clearPathDive).toHaveBeenCalled();
-      expect(clearPathDive).toHaveBeenCalled();
     });
 
     it('reports a kept login', async () => {
