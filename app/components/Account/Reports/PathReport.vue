@@ -1,7 +1,8 @@
 <template>
   <!-- A Define Your Path report (openspec paths-gaps-and-report), read live from its tree: the
        chosen path with pay, licence lines and skill gaps, the paths they kept (each with Remove;
-       one that is also the chosen path shows once, under it), and the job's top five. -->
+       one that is also the chosen path shows once, under it), and the job's top five. A dived
+       path shows its plan instead of Remove (openspec paths-dive). -->
   <div class="space-y-6" data-testid="report-path">
     <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div class="min-w-0">
@@ -72,8 +73,12 @@
           :country="detail.country"
           :show-key="false"
           :gaps="gaps" />
+        <AccountReportsPathPlanSummary
+          v-if="detail.chosenPlan"
+          :plan="detail.chosenPlan"
+          :steps="detail.chosenPath.steps" />
         <div
-          v-if="chosenIsKept"
+          v-if="chosenIsKept && !detail.chosenPlan"
           class="flex flex-wrap items-center gap-3 mt-2 text-sm text-slate-600"
           data-testid="report-path-chosen-kept">
           <span class="inline-flex items-center gap-1.5 font-bold text-primary-700">
@@ -105,7 +110,7 @@
         <span class="text-sm font-bold text-slate-500">
           {{
             $t('account.reports.path.kept-count', {
-              count: detail.keptPaths.length,
+              count: freeKeptCount,
               max: MAX_KEPT_PATHS
             })
           }}
@@ -135,7 +140,13 @@
           :country="detail.country"
           :show-key="false"
           :gaps="gaps" />
+        <!-- a path with a plan stays kept: it was paid for, so there is no Remove -->
+        <AccountReportsPathPlanSummary
+          v-if="planOf(path)"
+          :plan="planOf(path)!"
+          :steps="path.steps" />
         <button
+          v-else
           type="button"
           :disabled="removingKey !== null"
           class="mt-2 text-sm font-bold underline text-red-600 hover:text-red-700 disabled:opacity-40"
@@ -190,9 +201,9 @@ import {
 import type { PropType } from 'vue';
 import { pathKeyOf } from '~/helpers/pathsView';
 import { reportDate } from '~/helpers/reportView';
-import type { DefineYourPathReportDetail } from '~~/shared/utils/reports';
+import type { DefineYourPathReportDetail, ReportPathPlan } from '~~/shared/utils/reports';
 import { keptPathsBesidesChosen } from '~~/shared/utils/reportPdfLayout';
-import { type CareerPathView, MAX_KEPT_PATHS } from '~~/shared/utils/skills';
+import { type CareerPathView, MAX_KEPT_PATHS, routeKey } from '~~/shared/utils/skills';
 
 const props = defineProps({
   detail: { type: Object as PropType<DefineYourPathReportDetail>, required: true },
@@ -221,6 +232,21 @@ const gaps = computed(() => ({
 }));
 const kept = computed(() =>
   keptPathsBesidesChosen(props.detail.keptPaths, props.detail.chosenPath)
+);
+// openspec paths-dive: a dived kept path's plan, and the five counts only the ones kept for free
+const planOf = (path: CareerPathView): ReportPathPlan | null =>
+  props.detail.keptPlans[routeKey(path.steps.map((step) => step.soc))] ?? null;
+const chosenRoute = computed(() =>
+  props.detail.chosenPath ? routeKey(props.detail.chosenPath.steps.map((step) => step.soc)) : null
+);
+const freeKeptCount = computed(
+  () =>
+    props.detail.keptPaths.filter((path) => {
+      const key = routeKey(path.steps.map((step) => step.soc));
+      return (
+        !props.detail.keptPlans[key] && !(props.detail.chosenPlan && key === chosenRoute.value)
+      );
+    }).length
 );
 const chosenIsKept = computed(
   () => props.detail.chosenPath !== null && kept.value.length < props.detail.keptPaths.length

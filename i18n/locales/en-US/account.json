@@ -1688,7 +1688,8 @@
         "rough-time": "[JOSH_WORDING: About {time}]",
         "meta": "{time} · {effort}",
         "closes": "[JOSH_WORDING: Builds: {gaps}]",
-        "continued": "[JOSH_WORDING: (continued)]"
+        "continued": "[JOSH_WORDING: (continued)]",
+        "link": "[JOSH_WORDING: See the full plan, rewrites and versions]"
       }
     }
   },
