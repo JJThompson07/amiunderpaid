@@ -577,11 +577,12 @@ const commitPlan = async (
         keptPaths: nextKept
       } satisfies StoredPathUnlockDoc);
     }
+    // the tree's report comes with its unlock (6d-2b): a plan that makes the unlock makes it too
     syncPathsReportInTx(transaction, report, {
       socCode: route.socCode,
       title: route.own.title,
       at,
-      create: false
+      create: !state.stored
     });
     transaction.update(jobRef, { status: 'ready', stage: null, updatedAt: at });
     return charge;

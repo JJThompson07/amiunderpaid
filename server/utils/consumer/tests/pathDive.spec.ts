@@ -485,6 +485,15 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
       fromSocCode: '9999',
       keptPaths: [expect.objectContaining({ dived: true })]
     });
+    // its report comes with the unlock, so the paid plan is on their reports list
+    expect(store.docs.get(`${USER}/reports/path_2134`)).toMatchObject({
+      updatedAt: '2026-12-31T12:00:00.000Z'
+    });
+  });
+
+  it('leaves a report they deleted deleted, on a tree already unlocked', async () => {
+    await diveAndRun();
+    expect(store.docs.has(`${USER}/reports/path_2134`)).toBe(false);
   });
 
   it('touches the tree’s report when it has one', async () => {
