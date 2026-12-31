@@ -123,10 +123,20 @@ export const dismissPathDiveJob = async (
     return { job: job ? toJobView(job) : null };
   }
   const dismissedAt = new Date(now).toISOString();
-  if (writesAllowed()) {
-    await pathDiveJobRef(db, uid).update({ dismissedAt });
+  if (!writesAllowed()) {
+    return { job: toJobView({ ...job, dismissedAt }) };
   }
-  return { job: toJobView({ ...job, dismissedAt }) };
+  // only the job just read: a dive started meanwhile (another tab) keeps its toast
+  const ref = pathDiveJobRef(db, uid);
+  const after = await db.runTransaction(async (transaction) => {
+    const current = (await transaction.get(ref)).data() as PathDiveJobDoc | undefined;
+    if (current?.jobId !== job.jobId || current.status === 'writing') {
+      return current ?? null;
+    }
+    transaction.update(ref, { dismissedAt });
+    return { ...current, dismissedAt };
+  });
+  return { job: after ? toJobView(after) : null };
 };
 
 // --- the route --------------------------------------------------------------------------------

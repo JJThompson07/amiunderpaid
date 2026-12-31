@@ -806,6 +806,26 @@ describe('the dive job doc', () => {
     expect(job().dismissedAt).toBe('2026-12-31T12:00:00.000Z');
   });
 
+  it('leaves a dive started meanwhile, in another tab, undismissed', async () => {
+    const started = await startPathDive(ACCOUNT, CONSUMER, request(), {
+      now: NOW,
+      client: asClient(clientAnswering(['2133', '1137']))
+    });
+    await started.run();
+    // between the dismiss's read and its write, another tab starts a new dive
+    const db = store.db as unknown as { runTransaction: (fn: unknown) => Promise<unknown> };
+    const runTransaction = db.runTransaction.bind(db);
+    db.runTransaction = async (fn): Promise<unknown> => {
+      db.runTransaction = runTransaction;
+      store.docs.set(JOB, { ...job(), jobId: 'job-new', status: 'writing', stage: 'reading_cv' });
+      return runTransaction(fn);
+    };
+    await expect(dismissPathDiveJob('u1', { now: NOW })).resolves.toMatchObject({
+      job: { jobId: 'job-new', status: 'writing', dismissed: false }
+    });
+    expect(job().dismissedAt).toBeNull();
+  });
+
   it('reports a stale job as failed under e2e without writing it', async () => {
     seed([
       [
