@@ -305,10 +305,10 @@
             data-testid="dive-plan-version"
             @click="selected = version.version">
             {{ $t('account.paths.dive.plan.version', { n: version.version }) }}
-            <StarIcon
-              v-if="version.version === dive.favouriteVersion"
-              class="w-4 h-4 fill-current"
-              :aria-label="$t('account.paths.dive.plan.favourite')" />
+            <template v-if="version.version === dive.favouriteVersion">
+              <StarIcon class="w-4 h-4 fill-current" aria-hidden="true" />
+              <span class="sr-only">{{ $t('account.paths.dive.plan.favourite') }}</span>
+            </template>
           </button>
         </div>
         <button
