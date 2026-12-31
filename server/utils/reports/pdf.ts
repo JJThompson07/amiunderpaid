@@ -627,7 +627,15 @@ const blockLines = (draw: Draw, block: PdfPathBlock, size: number): BlockLines =
   const width = CONTENT - 2 * 12 - STEP_INDENT;
   return {
     steps: block.steps.map((step) => ({
-      title: draw.wrap(step.title, size + 1, width - 90, true),
+      // the title leaves room for this step's own pay line, "No typical pay figure" included
+      title: draw.wrap(
+        step.title,
+        size + 1,
+        width -
+          draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(step.pay, draw.fonts.bold), size + 1) -
+          12,
+        true
+      ),
       meta: draw.wrap([step.groupTitle, step.change].filter(Boolean).join('  ·  '), size, width),
       requirement: step.requirement ? draw.wrap(step.requirement, size, width) : [],
       gaps: step.gaps.length
