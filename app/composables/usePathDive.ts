@@ -8,10 +8,10 @@ import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import {
-  PATH_DIVE_STAGE_ETA_SECONDS,
   type PathDiveDetailResponse,
   type PathDiveJobView,
-  type PathDiveStatusResponse
+  type PathDiveStatusResponse,
+  pathDiveSecondsLeft
 } from '~~/shared/utils/pathDive';
 import { useCareerPaths } from './useCareerPaths';
 import { useConsumerCredits } from './useConsumerCredits';
@@ -190,10 +190,11 @@ export const usePathDive = (): PathDiveApi => {
         return null;
       }
       const elapsed = (now.value - Date.parse(current.startedAt)) / 1000;
-      const total = PATH_DIVE_STAGE_ETA_SECONDS.reading_cv;
+      const moves = current.socs.length;
+      const total = pathDiveSecondsLeft('reading_cv', moves);
       return Math.max(
         PATH_DIVE_MIN_SECONDS_LEFT,
-        Math.round(Math.min(PATH_DIVE_STAGE_ETA_SECONDS[current.stage], total - elapsed))
+        Math.round(Math.min(pathDiveSecondsLeft(current.stage, moves), total - elapsed))
       );
     }),
     loadStatus,

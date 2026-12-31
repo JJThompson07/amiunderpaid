@@ -238,17 +238,27 @@ describe('usePathDive (openspec paths-dive)', () => {
   it('counts the time left down from the start, never past the stage’s own, never to zero', async () => {
     const dive = usePathDive();
     expect(dive.secondsLeft.value).toBeNull();
+    // two moves: 20 s + 4 s a move to write, and a little to read first
     fetchMock.mockResolvedValueOnce({ job: job() });
     await dive.loadStatus();
-    expect(dive.secondsLeft.value).toBe(120);
-    vi.setSystemTime(NOW + 30_000);
+    expect(dive.secondsLeft.value).toBe(33);
+    vi.setSystemTime(NOW + 10_000);
     fetchMock.mockResolvedValueOnce({ job: job({ stage: 'writing_actions' }) });
     await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
-    expect(dive.secondsLeft.value).toBe(88);
+    expect(dive.secondsLeft.value).toBe(21);
     vi.setSystemTime(NOW + 600_000);
     fetchMock.mockResolvedValueOnce({ job: job({ stage: 'checking_over' }) });
     await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
     expect(dive.secondsLeft.value).toBe(PATH_DIVE_MIN_SECONDS_LEFT);
+  });
+
+  it('gives a longer route longer to write', async () => {
+    fetchMock.mockResolvedValueOnce({
+      job: job({ socs: Array.from({ length: 15 }, (_, index) => `${2100 + index}`) })
+    });
+    const dive = usePathDive();
+    await dive.loadStatus();
+    expect(dive.secondsLeft.value).toBe(85);
   });
 
   it('shows another user nothing, and is cleared on sign-out', async () => {

@@ -38,14 +38,19 @@ export const PATH_DIVE_STAGE_PROGRESS: Readonly<Record<PathDiveStage, number>> =
 };
 
 /**
- * Rough seconds left at the start of each stage, for the toast. Placeholders until the live run
- * (tasks.md 3.8) measures the real stage times; the AI's writing is most of the wait.
+ * Rough seconds left at the start of each stage, for the toast, for a route of `moves` moves. From
+ * the live run (tasks.md 3.8, 31 Dec 2026, Opus 5.5 with the job's own settings): the AI's
+ * writing is almost all the wait and grows with the route, about 30 s for 3 moves and 78 s for
+ * 15, so about 20 s plus 4 s a move. Reading the profile and the skills takes a second or two.
  */
-export const PATH_DIVE_STAGE_ETA_SECONDS: Readonly<Record<PathDiveStage, number>> = {
-  reading_cv: 120,
-  checking_skills: 115,
-  writing_actions: 110,
-  checking_over: 5
+export const pathDiveSecondsLeft = (stage: PathDiveStage, moves: number): number => {
+  const writing = 20 + 4 * Math.max(1, moves);
+  return {
+    reading_cv: writing + 5,
+    checking_skills: writing + 3,
+    writing_actions: writing,
+    checking_over: 3
+  }[stage];
 };
 
 export type PathDiveJobStatus = 'writing' | 'ready' | 'failed';

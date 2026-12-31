@@ -163,6 +163,18 @@ All new docs sit under `consumer_accounts/{uid}`, inheriting `allow read, write:
   5. On any error caught outside `callTrackedAi`: mark `path_dive_jobs/current` as `{ status: 'failed', stage: null, errorReason: reason, updatedAt: now }` (only if `job.jobId === thisJobId`) with **zero** credit charge.
 - **E2E skip (`CODE_STANDARDS.md` §10):** Every Firestore write helper in `server/utils/consumer/pathDive.ts` checks `if (process.env.E2E === 'true')` and skips writing to Firestore (and `callTrackedAi` already skips `ai_usage_records` / `ai_usage_summaries` under `E2E === 'true'`).
 
+### Live Run (tasks.md 3.8, 31 Dec 2026)
+
+Three live calls to `claude-opus-5-5` with the job's own settings (`max_tokens` 32,000, cached system prompt, `json_schema` output, `effort: medium`, 240 s timeout, no retries), approved by Josh. Every plan ended `end_turn` and passed `parsePathDivePlan`:
+
+| Route                   | Moves | Time | Output tokens (of 32,000) | Cost   |
+| ----------------------- | ----- | ---- | ------------------------- | ------ |
+| UK, with career profile | 3     | 29 s | 2,665 (8%)                | $0.064 |
+| US, no profile          | 3     | 31 s | 3,104 (10%)               | $0.072 |
+| UK, longest route       | 15    | 78 s | 8,457 (26%)               | $0.183 |
+
+Both stop rules hold with room to spare (under 200 s, under 75% of `PATH_DIVE_MAX_TOKENS`). Writing grows with the route, so the toast's time left is `pathDiveSecondsLeft(stage, moves)` (about 20 s plus 4 s a move) rather than one fixed table. The system prompt (1,589 tokens) was written to the cache on each call; a second dive within five minutes reads it instead.
+
 ## 3. AI Prompt & Fixed Output Schema
 
 ### Personal Details Stripping
