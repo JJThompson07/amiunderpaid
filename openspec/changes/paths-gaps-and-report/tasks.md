@@ -79,7 +79,7 @@
   - Deleting the report, keeping a path (it stays deleted), then choosing a new path (it comes back).
   - A US account's Define Your Path and CV score reports show `en-US` dates and `$`.
   - PDF preview & download, Share modal (`"Show my name"` off by default, `"Show typical end pay"` on by default and switched on/off), and signed-out `/r/[id]` with and without typical end pay.
-- [ ] 5.2 Re-import locally into the emulators (`pnpm import:esco:emulator --execute` and `pnpm import:esco:usa:emulator --execute`), confirm the split summary part docs and dry-run sizes, and run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`).
+- [x] 5.2 Re-import locally into the emulators (`pnpm import:esco:emulator --execute` and `pnpm import:esco:usa:emulator --execute`), confirm the split summary part docs and dry-run sizes, and run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`).
 - [ ] 5.3 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`. (Do NOT archive yet: rollout tasks in Section 6 run post-merge per `AGENTS.md` Phase 3 step 5.)
 
 ## 6. Post-Merge Production Rollout & Follow-Up Archive (`CODE_STANDARDS.md` §10)
