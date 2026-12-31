@@ -212,6 +212,16 @@ describe('useCareerPaths', () => {
     expect(read.set).not.toHaveBeenCalled();
   });
 
+  it('drops Keep it for a replaced path that gets a plan, not for another', () => {
+    const paths = useCareerPaths();
+    read.data.value = { ...UNLOCKED };
+    states.get('consumer-career-paths-previous-chosen')!.value = { ...CHOSEN, steps: [{ soc: 'A' }] };
+    paths.markDived('2134', ['B'], '2134__B', 'Job B');
+    expect(paths.previousChosenPath.value).not.toBeNull();
+    paths.markDived('2134', ['A'], '2134__A', 'Job A');
+    expect(paths.previousChosenPath.value).toBeNull();
+  });
+
   it('words the dive’s refusals on the paths page', () => {
     const paths = useCareerPaths();
     expect(paths.actionError(httpError(409, 'cannot-remove-dived-path'))).toBe(

@@ -385,6 +385,13 @@ export const useCareerPaths = (): CareerPathsApi => {
         keptCount: freedSlot ? Math.max(0, data.keptCount - 1) : data.keptCount,
         dives: { ...data.dives, [key]: { diveId, endJobTitle } }
       });
+      // the path they replaced is kept by its plan now: Keep it has nothing left to do
+      if (
+        previousChosenPath.value &&
+        routeKey(previousChosenPath.value.steps.map((s) => s.soc)) === key
+      ) {
+        previousChosenPath.value = null;
+      }
     },
     actionError: (error, action): string => {
       const reason = cvErrorReason(error);
