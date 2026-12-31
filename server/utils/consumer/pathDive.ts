@@ -28,7 +28,7 @@ import type {
   Transaction
 } from 'firebase-admin/firestore';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
-import { isValidSocCode, socCountryOf } from '../../../shared/utils/consumerAccount';
+import { isAnySocCode, isValidSocCode, socCountryOf } from '../../../shared/utils/consumerAccount';
 import type { ConfirmedCvProfile } from '../../../shared/utils/cvConfirm';
 import {
   joinedRoutePath,
@@ -662,9 +662,6 @@ export const runPathDiveJob = async (
 };
 
 // --- reading a plan ---------------------------------------------------------------------------
-
-export const isAnySocCode = (value: unknown): value is string =>
-  isValidSocCode(value, 'uk') || isValidSocCode(value, 'usa');
 
 const readDive = async (
   db: Firestore,

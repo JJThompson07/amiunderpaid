@@ -14,7 +14,8 @@ import {
   requireConsumerAccountsEnabled
 } from '../../../utils/consumer/account';
 import { getCurrentCreditsBalance } from '../../../utils/consumer/credits';
-import { isAnySocCode, startPathDive } from '../../../utils/consumer/pathDive';
+import { isAnySocCode } from '../../../../shared/utils/consumerAccount';
+import { startPathDive } from '../../../utils/consumer/pathDive';
 
 export default defineConsumerHandler(async (event) => {
   requireConsumerAccountsEnabled();

@@ -57,7 +57,6 @@ vi.mock('../../../utils/consumer/pathDive', () => ({
   dismissPathDiveJob,
   getPathDive,
   getPathDiveStatus,
-  isAnySocCode: (value: unknown): boolean => typeof value === 'string' && /^\d{4}$/.test(value),
   setPathDiveFavourite,
   startPathDive
 }));
