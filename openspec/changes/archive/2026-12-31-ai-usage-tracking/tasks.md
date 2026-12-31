@@ -75,6 +75,6 @@
 
 ## 6. Verification & Archive (`AGENTS.md` Phase 3 & Phase 4)
 
-- [ ] 6.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm all checks pass.
-- [ ] 6.2 Run `agy-pr-review -p -b main`, address any real findings as their own commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
-- [ ] 6.3 Archive `ai-usage-tracking` (`pnpm dlx @fission-ai/openspec archive ai-usage-tracking --yes`), diff `openspec/specs/` word-for-word against `main`, re-run `pnpm test:verify`, commit, and open the PR (no production data changes, so archive ships in this PR).
+- [x] 6.1 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm all checks pass.
+- [x] 6.2 Run `agy-pr-review -p -b main`, address any real findings as their own commits, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 6.3 Archive `ai-usage-tracking` (`pnpm dlx @fission-ai/openspec archive ai-usage-tracking --yes`), diff `openspec/specs/` word-for-word against `main`, re-run `pnpm test:verify`, commit, and open the PR (no production data changes, so archive ships in this PR).
