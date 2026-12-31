@@ -822,6 +822,13 @@ export const diveRouteOf = (
   };
 };
 
+/**
+ * Whether a route can have a plan: never one that goes back to a job it has passed, or to the job
+ * it starts from (the server refuses both). `startSoc` is their job group, when it's known.
+ */
+export const canDiveRoute = (socs: readonly string[], startSoc: string | null): boolean =>
+  new Set(socs).size === socs.length && (!startSoc || !socs.includes(startSoc));
+
 /** What a path's "How do I get here?" button shows. */
 export type DiveButtonState =
   { kind: 'start' } | { kind: 'writing' } | { kind: 'busy' } | { kind: 'ready'; diveId: string };

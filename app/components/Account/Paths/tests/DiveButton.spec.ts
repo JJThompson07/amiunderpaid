@@ -12,15 +12,17 @@ const errorMessage = vi.fn(() => 'The price has changed to 2 credits.');
 vi.stubGlobal('usePathDive', () => ({ job, startDive, errorMessage }));
 const cost = ref(1);
 vi.stubGlobal('useConsumerCredits', () => ({ costFor: (): number => cost.value }));
+const profile = ref<{ socCode: string } | null>({ socCode: '2134' });
+vi.stubGlobal('useConsumerAccount', () => ({ profile }));
 
 const { default: diveButton } = await import('../DiveButton.vue');
 enableAutoUnmount(afterEach);
 
 const ROUTE = { socs: ['2133', '1137'], segmentLengths: [2] };
 
-const mountButton = (dives: Record<string, { diveId: string }> = {}): VueWrapper =>
+const mountButton = (dives: Record<string, { diveId: string }> = {}, route = ROUTE): VueWrapper =>
   mount(diveButton, {
-    props: { route: ROUTE, dives },
+    props: { route, dives },
     global: {
       mocks: {
         $t: (key: string, params?: Record<string, unknown>): string =>
@@ -34,6 +36,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   job.value = null;
   cost.value = 1;
+  profile.value = { socCode: '2134' };
   startDive.mockResolvedValue({});
 });
 
@@ -47,6 +50,18 @@ describe('Account/Paths/DiveButton (openspec paths-dive)', () => {
     );
     await button.trigger('click');
     expect(startDive).toHaveBeenCalledWith(ROUTE);
+  });
+
+  it('offers no plan on a Keep going route that comes back to a job on it, or to their own', () => {
+    const offered = (socs: string[]): boolean =>
+      mountButton({}, { socs, segmentLengths: [socs.length] })
+        .find('[data-testid="path-dive"]')
+        .exists();
+    expect(offered(['2133', '1137', '2133'])).toBe(false);
+    expect(offered(['2133', '2134'])).toBe(false);
+    // before their profile has loaded, the server is left to judge
+    profile.value = null;
+    expect(offered(['2133', '2134'])).toBe(true);
   });
 
   it('opens the plan the path has', () => {

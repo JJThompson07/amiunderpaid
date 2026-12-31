@@ -12,6 +12,7 @@ import {
   buildChosenPathView,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
+  canDiveRoute,
   canStopChosenPath,
   carryOverKey,
   changedFilter,
@@ -515,6 +516,13 @@ describe('skill gaps and Keep going (openspec paths-gaps-and-report)', () => {
 });
 
 describe('the path dive (openspec paths-dive)', () => {
+  it('offers a plan only on a route that never comes back to a job on it', () => {
+    expect(canDiveRoute(['2133', '1137'], '2134')).toBe(true);
+    expect(canDiveRoute(['2133', '1137', '2133'], '2134')).toBe(false);
+    expect(canDiveRoute(['2133', '2134'], '2134')).toBe(false);
+    expect(canDiveRoute(['2133', '2134'], null)).toBe(true);
+  });
+
   const path = (socs: string[]): Pick<CareerPathView, 'steps'> => ({
     steps: socs.map((soc) => ({ soc }) as CareerPathStepView)
   });
