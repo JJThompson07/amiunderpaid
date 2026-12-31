@@ -266,9 +266,11 @@ test('choose a depth, have the saved CV read, and see what was read', async ({ p
     '/account/profile?cv=new-1'
   );
   // only the saved CV's id goes: the server reads the text it stored itself
+  // the price shown goes with it, though the free read is never charged (ai-usage-tracking)
   expect(calls.find(({ call }) => call === 'POST /api/account/cv/read')?.body).toEqual({
     cvId: 'new-1',
-    depth: 'deeper'
+    depth: 'deeper',
+    expectedCost: 2
   });
 
   // a second CV is a paid read now the free one is used (spend-credits)
@@ -361,6 +363,13 @@ test('the privacy policy explains saved CVs and names Anthropic for the AI read'
   await expect(consumers).toContainText('You can keep up to 10.');
   await expect(consumers).not.toContainText(/nothing from your CV is saved/i);
   await expect(consumers).toContainText('does not use it to train its models');
+  // the anonymous usage figures (openspec ai-usage-tracking)
+  await expect(page.getByTestId('privacy-consumers-13')).toContainText(
+    'we keep an anonymous record of it'
+  );
+  await expect(page.getByTestId('privacy-consumers-13')).toContainText(
+    'no CV text, name, email address or account id, and no exact date'
+  );
   // the confirmed career profile (openspec cv-confirm-form)
   await expect(consumers).toContainText('If you confirm your career profile');
   await expect(consumers).toContainText('we keep your last 10');

@@ -4,7 +4,7 @@
 // someone else's CVs. Reactive user state comes from useCurrentUser() (CODE_STANDARDS §3).
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
-import { cvErrorKey } from '~/helpers/cvErrorMessage';
+import { cvErrorKey, cvErrorParams } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import type { CvReadResponse } from '~~/shared/utils/cvRead';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
@@ -152,7 +152,7 @@ export const useSavedCvs = (): SavedCvsApi => {
     state.value = null;
   };
 
-  const errorMessage = (error: unknown): string => t(cvErrorKey(error));
+  const errorMessage = (error: unknown): string => t(cvErrorKey(error), cvErrorParams(error));
 
   return {
     cvs,

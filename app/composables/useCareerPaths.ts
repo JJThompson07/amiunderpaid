@@ -12,7 +12,7 @@
 // the "Keep it" offer.
 import type { ComputedRef, Ref } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
-import { cvErrorKey, cvErrorReason } from '~/helpers/cvErrorMessage';
+import { cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import { readBrowserStorage, readStoredOption, writeBrowserStorage } from '~/helpers/utility';
 import {
@@ -41,7 +41,8 @@ const ACTION_ERRORS: Record<string, string> = {
   'insufficient-credits': 'account.paths.errors.insufficient-credits',
   'email-verification-required': 'account.paths.errors.email-verification-required',
   'paths-locked': 'account.paths.errors.paths-locked',
-  'kept-paths-limit': 'account.paths.errors.kept-paths-limit'
+  'kept-paths-limit': 'account.paths.errors.kept-paths-limit',
+  'price-changed': 'account.paths.errors.price-changed'
 };
 
 type KeptResult = { socCode: string; keptPathKeys: string[]; keptCount: number };
@@ -74,8 +75,11 @@ export type CareerPathsApi = {
   pays: ComputedRef<PathPays>;
   /** Fetches pay for jobs on the unlocked tree that have none yet; a failure leaves them without. */
   loadPays: (socs: readonly string[]) => Promise<void>;
-  /** Unlocks the job group's paths (1 credit, or free from a tree they paid for). */
-  unlockPaths: () => Promise<void>;
+  /**
+   * Unlocks the job group's paths at the price the page showed (`expectedCost`), or free from a
+   * tree they paid for. A higher price is refused (openspec ai-usage-tracking).
+   */
+  unlockPaths: (expectedCost: number) => Promise<void>;
   /** Saves the chosen path on the unlocked tree, replacing any before it. */
   saveChosenPath: (socs: readonly string[]) => Promise<CareerPathView | null>;
   clearChosenPath: () => Promise<void>;
@@ -239,19 +243,21 @@ export const useCareerPaths = (): CareerPathsApi => {
     }
   };
 
-  const unlockPaths = async (): Promise<void> => {
+  const unlockPaths = async (expectedCost: number): Promise<void> => {
     let result: CareerPathsResponse & { creditsBalance?: number; alreadyUnlocked?: boolean };
     try {
-      // the body is ignored: the server reads the job group from the account. An unknown
-      // result: comparing Nitro's typed routes with the response type overflows
+      // the server reads the job group from the account; the body is only the price shown. An
+      // unknown result: comparing Nitro's typed routes with the response type overflows
       const answer: unknown = await $fetch('/api/account/paths/unlock', {
         method: 'POST',
+        body: { expectedCost },
         headers: { Authorization: `Bearer ${await token()}` }
       });
       result = answer as typeof result;
     } catch (error) {
-      // short of credits: show the real balance so the panel offers Top up
-      if (cvErrorReason(error) === 'insufficient-credits') {
+      const reason = cvErrorReason(error);
+      // short of credits: show the real balance so the panel offers Top up; a new price: show it
+      if (reason === 'insufficient-credits' || reason === 'price-changed') {
         refreshCredits();
       }
       throw error;
@@ -351,7 +357,7 @@ export const useCareerPaths = (): CareerPathsApi => {
       const reason = cvErrorReason(error);
       const known = reason && ACTION_ERRORS[reason];
       if (known) {
-        return t(known);
+        return t(known, cvErrorParams(error));
       }
       // a save keeps the specific answers (too many tries, offline) and says what failed otherwise
       const key = cvErrorKey(error);

@@ -69,7 +69,7 @@ export default defineConsumerHandler(async (event): Promise<CvReadResponse> => {
     // worked out once: a price that starts while the AI runs doesn't change this read's
     const cost = isFreeRead ? 0 : await getToolCreditCost('cv_reread', depth);
     if (isPriceAboveExpected(cost, expectedCost)) {
-      throw cvError('price-changed');
+      throw cvError('price-changed', { cost });
     }
     // a paid read the balance can't cover is refused before the AI is called
     if (!isFreeRead && (await getCurrentCreditsBalance(uid, { email, emailVerified })) < cost) {

@@ -126,6 +126,30 @@ test('short of credits, Top up comes back to the paths with the credits added', 
   await expect(page.getByTestId('paths-topped-up')).toHaveCount(0);
 });
 
+test('a new price while the page is open is shown before anything is charged', async ({ page }) => {
+  const mocked = await mockAll(page, { credits: { toolCosts: { define_your_path: 2 } } });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+  await page.getByTestId('paths-view-list').click();
+  const locked = page.getByTestId('paths-locked');
+  // the price saved on the admin page
+  await expect(locked.getByTestId('paths-unlock')).toHaveText(/Unlock all paths · 2 credits/);
+
+  // a new price starts at midnight while the page is open
+  mocked.toolCosts = { ...mocked.toolCosts, define_your_path: 3 };
+  await locked.getByTestId('paths-unlock').click();
+  await expect(locked.getByTestId('paths-unlock-error')).toContainText(
+    "The price has changed. It's now 3 credits."
+  );
+  await expect(locked.getByTestId('paths-unlock')).toHaveText(/Unlock all paths · 3 credits/);
+  expect(mocked.credits.some((entry) => entry.toolId === 'define_your_path')).toBe(false);
+
+  // the next press pays the price it shows
+  await locked.getByTestId('paths-unlock').click();
+  await expect(page.getByTestId('paths-unlocked')).toBeVisible();
+  expect(mocked.credits.find((entry) => entry.toolId === 'define_your_path')?.amount).toBe(-3);
+});
+
 test('an unverified email is asked to confirm before it can unlock', async ({ page }) => {
   await blockAnalytics(page);
   await mockAll(page, { verified: false });

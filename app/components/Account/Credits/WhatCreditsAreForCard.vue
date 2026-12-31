@@ -44,7 +44,7 @@
       :aria-labelledby="`credits-depth-${depth}`"
       class="grid gap-2 mt-4 text-sm sm:grid-cols-2">
       <li
-        v-for="tool in TOOL_CREDIT_COSTS"
+        v-for="tool in PRICED_CREDIT_TOOLS"
         :key="tool.id"
         class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50"
         :data-testid="`credits-tool-${tool.id}`">
@@ -58,8 +58,8 @@
           {{
             $t(
               'account.credits.tools.cost',
-              { count: toolCostAtDepth(tool, depth) },
-              toolCostAtDepth(tool, depth)
+              { count: toolCostAtDepth(tool, depth, toolCosts) },
+              toolCostAtDepth(tool, depth, toolCosts)
             )
           }}
         </b>
@@ -72,8 +72,10 @@
 <script setup lang="ts">
 import { AI_DEPTHS } from '~~/shared/utils/cvRead';
 import type { AiDepth } from '~~/shared/utils/cvRead';
-import { TOOL_CREDIT_COSTS, toolCostAtDepth } from '~~/shared/utils/credits';
+import { PRICED_CREDIT_TOOLS, toolCostAtDepth } from '~~/shared/utils/credits';
 
+// the prices in force, from the credits the page loaded (openspec ai-usage-tracking)
+const { toolCosts } = useConsumerCredits();
 const depth = ref<AiDepth>('base');
 
 // arrow keys move between the tabs, as a tablist does

@@ -31,7 +31,10 @@ vi.mock('vuefire', () => ({
   })
 }));
 vi.mock('~/helpers/idToken', () => ({ freshIdToken: async (): Promise<string> => 'id-token' }));
-vi.stubGlobal('useI18n', () => ({ t: (key: string): string => `t:${key}` }));
+vi.stubGlobal('useI18n', () => ({
+  t: (key: string, params?: Record<string, unknown>): string =>
+    params && Object.keys(params).length ? `t:${key}:${JSON.stringify(params)}` : `t:${key}`
+}));
 vi.stubGlobal('computed', computed);
 const fetchMock = vi.fn();
 vi.stubGlobal('$fetch', fetchMock);
@@ -259,9 +262,11 @@ describe('useCareerPaths', () => {
   it('unlocks, keeps the new paths and shows the new balance at once', async () => {
     const paths = useCareerPaths();
     fetchMock.mockResolvedValueOnce({ ...UNLOCKED, creditsBalance: 9, alreadyUnlocked: false });
-    await paths.unlockPaths();
+    await paths.unlockPaths(1);
+    // only the price the page showed: the server reads everything else from the account
     expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/unlock', {
       method: 'POST',
+      body: { expectedCost: 1 },
       headers: { Authorization: 'Bearer id-token' }
     });
     expect(read.set).toHaveBeenCalledWith(UNLOCKED);
@@ -272,17 +277,22 @@ describe('useCareerPaths', () => {
   it('refreshes the balance when short of credits, and passes other errors on', async () => {
     const paths = useCareerPaths();
     fetchMock.mockRejectedValueOnce(httpError(402, 'insufficient-credits'));
-    await expect(paths.unlockPaths()).rejects.toMatchObject({ statusCode: 402 });
+    await expect(paths.unlockPaths(1)).rejects.toMatchObject({ statusCode: 402 });
+    expect(credits.loadCredits).toHaveBeenCalledWith(true);
+    credits.loadCredits.mockClear();
+    // a new price: reloaded, so the panel shows it
+    fetchMock.mockRejectedValueOnce(httpError(409, 'price-changed'));
+    await expect(paths.unlockPaths(1)).rejects.toMatchObject({ statusCode: 409 });
     expect(credits.loadCredits).toHaveBeenCalledWith(true);
     credits.loadCredits.mockClear();
     fetchMock.mockRejectedValueOnce(httpError(503));
-    await expect(paths.unlockPaths()).rejects.toMatchObject({ statusCode: 503 });
+    await expect(paths.unlockPaths(1)).rejects.toMatchObject({ statusCode: 503 });
     expect(credits.loadCredits).not.toHaveBeenCalled();
     fetchMock.mockResolvedValueOnce({ ...UNLOCKED });
-    await paths.unlockPaths();
+    await paths.unlockPaths(1);
     expect(credits.setBalance).not.toHaveBeenCalled();
     user.value = null;
-    await expect(paths.unlockPaths()).rejects.toMatchObject({ statusCode: 401 });
+    await expect(paths.unlockPaths(1)).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it('saves and clears the chosen path on the unlocked paths, keeping its pay', async () => {
@@ -324,6 +334,9 @@ describe('useCareerPaths', () => {
       't:account.paths.errors.paths-locked'
     );
     expect(paths.actionError(httpError(429))).toBe('t:account.consumer.errors.rate-limited');
+    expect(
+      paths.actionError({ statusCode: 409, data: { data: { reason: 'price-changed', cost: 2 } } })
+    ).toBe('t:account.paths.errors.price-changed:{"cost":2}');
     // a save: its own words for an unexpected failure, the specific ones otherwise
     expect(paths.actionError(new Error('boom'), 'save')).toBe('t:account.paths.errors.save');
     expect(paths.actionError(httpError(429), 'save')).toBe(

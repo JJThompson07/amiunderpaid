@@ -4,7 +4,7 @@
 // useSavedCvs), and a read's result is kept with the CV it read. Reactive user state comes from
 // useCurrentUser() (CODE_STANDARDS §3); useFirebaseAuth() is only used to wait for it.
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
-import { cvErrorKey, cvErrorReason } from '~/helpers/cvErrorMessage';
+import { cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import type { CvReadRequest, CvReadResponse } from '~~/shared/utils/cvRead';
 import { validateCvFileClient } from '~~/shared/utils/cvUpload';
@@ -31,7 +31,7 @@ export const useCvUpload = (): CvUploadApi => {
   const { t } = useI18n();
   const { applyReadResult } = useSavedCvs();
   const { profile } = useConsumerAccount();
-  const { loadCredits, setBalance } = useConsumerCredits();
+  const { costFor, loadCredits, setBalance } = useConsumerCredits();
   // the header pill, the panel and History follow the balance (spend-credits); a failed refresh
   // leaves the old figure, and the server checks the balance itself anyway
   const refreshCredits = (): void => {
@@ -73,12 +73,14 @@ export const useCvUpload = (): CvUploadApi => {
     try {
       read = await $fetch<CvReadResponse>('/api/account/cv/read', {
         method: 'POST',
-        body: request,
+        // the price the panel showed: a higher one is refused before anything is charged
+        body: { expectedCost: costFor('cv_reread', request.depth), ...request },
         headers: { Authorization: `Bearer ${await token()}` }
       });
     } catch (error) {
-      // short of credits: show the real balance so the panel offers Top up
-      if (cvErrorReason(error) === 'insufficient-credits') {
+      const reason = cvErrorReason(error);
+      // short of credits: show the real balance so the panel offers Top up; a new price: show it
+      if (reason === 'insufficient-credits' || reason === 'price-changed') {
         refreshCredits();
       }
       throw error;
@@ -96,7 +98,7 @@ export const useCvUpload = (): CvUploadApi => {
   };
 
   /** A translated message for any upload, confirm or read error. */
-  const errorMessage = (error: unknown): string => t(cvErrorKey(error));
+  const errorMessage = (error: unknown): string => t(cvErrorKey(error), cvErrorParams(error));
 
   return { uploadCv, confirmCv, readCv, errorMessage };
 };

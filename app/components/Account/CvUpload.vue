@@ -430,6 +430,7 @@
               :busy="busy"
               :failed="readFailed"
               :credits-balance="creditsBalance"
+              :costs="readCosts"
               :default-depth="profile?.defaultAiDepth ?? null"
               :return-to="`/account/cvs?cv=${savedCv.id}`"
               @read="readWithAi" />
@@ -497,7 +498,7 @@ import {
   Sparkles as SparklesIcon,
   Star as StarIcon
 } from 'lucide-vue-next';
-import { cvErrorReason } from '~/helpers/cvErrorMessage';
+import { cvErrorReason, isReadRefusal } from '~/helpers/cvErrorMessage';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import {
   CV_MAX_NAME_LENGTH,
@@ -557,10 +558,16 @@ type Step = (typeof STEPS)[number]['step'];
 const { confirmCv, errorMessage, readCv, uploadCv } = useCvUpload();
 const { count, cvs, inUseCv, isAtLimit, saveCv } = useSavedCvs();
 const { profile } = useConsumerAccount();
-const { balance: creditsBalance, loadCredits } = useConsumerCredits();
+const { balance: creditsBalance, loadCredits, toolCosts } = useConsumerCredits();
+// the read's prices in force (openspec ai-usage-tracking)
+const readCosts = computed(() => {
+  const costs = toolCosts.value.cv_reread;
+  return typeof costs === 'number' ? null : costs;
+});
 // the read step prices paid reads from the balance; the server checks it again anyway
 onMounted(() => {
-  loadCredits().catch(() => undefined);
+  // forced, so the prices shown are today's
+  loadCredits(true).catch(() => undefined);
 });
 
 const step = ref<Step>('upload');
@@ -706,8 +713,8 @@ const readWithAi = async (depth: AiDepth, makeDefault: boolean): Promise<void> =
     error.value = errorMessage(caught);
     const reason = cvErrorReason(caught);
     // used in another tab meanwhile: the panel turns into a paid read rather than a retry
-    // a refusal isn't a failed read: drop an earlier one's "Try again"
-    readFailed.value = reason !== 'free-read-already-used' && reason !== 'insufficient-credits';
+    // a refusal isn't a failed read (short, or a new price to show): drop an earlier "Try again"
+    readFailed.value = !isReadRefusal(reason);
     if (reason === 'free-read-already-used') {
       usedHere.value = true;
     }

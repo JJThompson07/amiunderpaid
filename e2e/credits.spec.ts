@@ -133,6 +133,31 @@ test.describe('the credits page', () => {
     });
   }
 
+  test('lists the prices saved on the admin page, and never the free CV score read', async ({
+    page
+  }) => {
+    await mockAll(page, {
+      credits: {
+        toolCosts: {
+          cv_reread: { base: 2, deeper: 3, deepest: 4 },
+          define_your_path: 2
+        }
+      }
+    });
+    await signInTo(page, '/account/credits');
+    await expect(
+      page.getByTestId('credits-tool-cv_reread').getByTestId('credits-tool-cost')
+    ).toHaveText('2 credits');
+    await expect(
+      page.getByTestId('credits-tool-define_your_path').getByTestId('credits-tool-cost')
+    ).toHaveText('2 credits');
+    await page.getByTestId('credits-depth-deepest').click();
+    await expect(
+      page.getByTestId('credits-tool-cv_reread').getByTestId('credits-tool-cost')
+    ).toHaveText('4 credits');
+    await expect(page.getByTestId('credits-tool-cv_score')).toHaveCount(0);
+  });
+
   test('buys a bundle and waits for the credits to arrive', async ({ page }) => {
     const calls = await mockAll(page, { credits: { fulfilAfter: 2 } });
     await signInTo(page, '/account/credits');

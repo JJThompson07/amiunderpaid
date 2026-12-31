@@ -2134,7 +2134,8 @@
       "email-verification-required": "[JOSH_WORDING: Confirm your email address to unlock your paths.]",
       "paths-locked": "[JOSH_WORDING: Unlock your paths to choose one.]",
       "save": "[JOSH_WORDING: We couldn't save your chosen path just now. Try again.]",
-      "kept-paths-limit": "[JOSH_WORDING: You've kept 5 paths already. Remove one in your report to keep another.]"
+      "kept-paths-limit": "[JOSH_WORDING: You've kept 5 paths already. Remove one in your report to keep another.]",
+      "price-changed": "[JOSH_WORDING: The price has changed. It's now {cost} credits.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",

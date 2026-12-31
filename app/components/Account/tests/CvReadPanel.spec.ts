@@ -27,6 +27,7 @@ type Props = Partial<{
   initialDepth: 'base' | 'deeper' | 'deepest' | null;
   returnTo: string | null;
   toppedUp: number | null;
+  costs: Record<'base' | 'deeper' | 'deepest', number> | null;
 }>;
 
 const mountPanel = (props: Props = {}): VueWrapper =>
@@ -89,6 +90,24 @@ describe('CvReadPanel', () => {
     );
     await wrapper.find('form').trigger('submit');
     expect(wrapper.emitted('read')).toEqual([['deeper', false]]);
+  });
+
+  it('shows the prices in force when it is given them (openspec ai-usage-tracking)', async () => {
+    const wrapper = mountPanel({
+      freeReadUsed: true,
+      creditsBalance: 3,
+      costs: { base: 2, deeper: 4, deepest: 5 }
+    });
+    expect(testId(wrapper, 'cv-depth-cost-deeper').text()).toBe(
+      'account.cv.read.cost{"count":4}#4'
+    );
+    await pick(wrapper, 'base');
+    expect(testId(wrapper, 'cv-read-submit').text()).toBe(
+      'account.cv.read.submit-paid{"count":2}#2'
+    );
+    // 4 is more than the balance of 3: Top up instead
+    await pick(wrapper, 'deeper');
+    expect(testId(wrapper, 'cv-read-submit').attributes('disabled')).toBeDefined();
   });
 
   it('picks the default with its tag, and offers the checkbox only for another depth', async () => {

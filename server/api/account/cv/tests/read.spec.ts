@@ -286,6 +286,10 @@ describe('POST /api/account/cv/read: paid reads (spend-credits)', () => {
     expect(await outcome(read(asEvent(body({ depth: 'deepest', ...sent }))))).toBe(
       '409 price-changed'
     );
+    // with the new price, for the message
+    await expect(read(asEvent(body({ depth: 'deepest', ...sent })))).rejects.toMatchObject({
+      data: { reason: 'price-changed', cost: 3 }
+    });
     expect(mockCreate).not.toHaveBeenCalled();
     expect(getCurrentCreditsBalance).not.toHaveBeenCalled();
     expect(spendCreditsAndSaveCvRead).not.toHaveBeenCalled();

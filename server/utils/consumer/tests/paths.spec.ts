@@ -535,7 +535,7 @@ describe('the unlock', () => {
     const before = new Map(store.docs);
     await expect(
       unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost })
-    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed' } });
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed', cost: 1 } });
     expect(store.docs).toEqual(before);
   });
 

@@ -133,8 +133,9 @@ const pathsError = (
     | 'email-verification-required'
     | 'paths-locked'
     | 'kept-paths-limit'
-    | 'price-changed'
-): Error => createError({ statusCode, statusMessage, data: { reason } });
+    | 'price-changed',
+  details: { cost?: number } = {}
+): Error => createError({ statusCode, statusMessage, data: { reason, ...details } });
 
 /** The paid unlock whose tree holds `socCode`, if any. */
 const paidTreeHolding = (paid: QuerySnapshot, socCode: string): StoredPathUnlockDoc | null =>
@@ -438,7 +439,7 @@ export const unlockConsumerPaths = async (
       }
       // only a paid unlock is priced, so a price rise never blocks a free one
       if (isPriceAboveExpected(cost, expectedCost)) {
-        throw pathsError(409, 'The price has changed.', 'price-changed');
+        throw pathsError(409, 'The price has changed.', 'price-changed', { cost });
       }
       const spent = writeCreditSpend(
         transaction,
