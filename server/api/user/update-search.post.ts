@@ -15,6 +15,13 @@ type UpdateSearchBody = {
 };
 
 export default defineEventHandler(async (event) => {
+  // Never record a search from local dev or an e2e run: e2e runs a production build whose `.env`
+  // holds the production service account, so without this every test search landed in the live
+  // `search_history` (404 in two days after #247), skewing the admin logs and the prewarm ranking.
+  if (import.meta.dev || process.env.E2E === 'true') {
+    return { success: false };
+  }
+
   const body = await readBody<UpdateSearchBody>(event);
 
   if (!body.id || !body.token) {

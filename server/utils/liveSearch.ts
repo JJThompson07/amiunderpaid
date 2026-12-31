@@ -146,13 +146,18 @@ export const fetchLiveSearch = (
  * write owns, so an admin's title → SOC match on it survives. Not `merge: true`: that deep-merges
  * the `data.histogram` map, and bucket boundaries move between fetches, so old buckets would pile
  * up on every pre-warm refresh. A failed write never fails the caller, which already has its
- * data; a failed fetch writes nothing, so an existing entry is left as it was.
+ * data; a failed fetch writes nothing, so an existing entry is left as it was. An e2e run writes
+ * nothing either: it runs a production build against production Firestore, and its provider data can
+ * be the mock fixture (a mocked Reed listing reached the live cache on 29 Dec 2026).
  */
 export const refreshLiveEntry = async (
   db: Firestore,
   search: LiveSearch
 ): Promise<JobSearchResponse> => {
   const data = await fetchLiveSearch(search);
+  if (process.env.E2E === 'true') {
+    return data;
+  }
   const key = liveCacheKey(search);
   const common = {
     categoryTag: search.category || 'unknown',
