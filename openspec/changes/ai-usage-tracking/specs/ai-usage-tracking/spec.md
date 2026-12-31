@@ -82,7 +82,7 @@
 
 ### Requirement: Editable server-side tool credit prices with caching and audit history
 
-Server-side credit prices SHALL live in `consumer_tool_settings/credit_prices` (`{ prices: Partial<Record<CreditToolId, { costs, promo? }>> }`, defaulting any missing doc, tool, or depth field to `TOOL_CREDIT_COSTS`), cached on the server for `60` seconds via `singleFlight` (`server/utils/consumer/creditPrices.ts`), and editable by admins via `PATCH /api/admin/ai-usage/prices` (`verifyAdmin(event)` first).
+Server-side credit prices SHALL live in `consumer_tool_settings/credit_prices` (`{ prices: Partial<Record<CreditToolId, { costs, pending?, promo? }>> }`, a save becoming `pending` until the next UK midnight (below), defaulting any missing doc, tool, or depth field to `TOOL_CREDIT_COSTS`), cached on the server for `60` seconds via `singleFlight` (`server/utils/consumer/creditPrices.ts`), and editable by admins via `PATCH /api/admin/ai-usage/prices` (`verifyAdmin(event)` first).
 
 - Allowed values MUST be whole integers `>= 1` (flat for flat-priced tools, per depth for depth-priced tools); free tools (`costs === 0`) and invalid values MUST be rejected with HTTP `400`, and failed saves MUST display an error message on `/admin/ai-requests`.
 - Every price update MUST preserve any existing `promo` field per tool, clear the server price cache immediately, and atomically append a `consumer_tool_settings/credit_prices/history/{id}` entry recording `changedAt`, `adminUid`, `adminEmail`, and `{ toolId, depth, previousCost, newCost }[]`.
@@ -90,7 +90,7 @@ Server-side credit prices SHALL live in `consumer_tool_settings/credit_prices` (
 #### Scenario: Admin updates a credit price, records history, and failed saves report errors
 
 - **WHEN** an admin submits `{ prices: { cv_reread: { base: 1, deeper: 3, deepest: 3 } } }` to `PATCH /api/admin/ai-usage/prices`
-- **THEN** `consumer_tool_settings/credit_prices` updates `cv_reread.costs.deeper` to `3` (preserving any `promo`), clears the server cache, and writes a history doc naming the admin and `{ toolId: 'cv_reread', depth: 'deeper', previousCost: 2, newCost: 3 }`
+- **THEN** `consumer_tool_settings/credit_prices` sets `cv_reread.pending` to `{ costs: { base: 1, deeper: 3, deepest: 3 }, from: <next UK midnight> }` (preserving `costs` and any `promo`), clears the server cache, and writes a history doc naming the admin and `{ toolId: 'cv_reread', depth: 'deeper', previousCost: 2, newCost: 3 }`
 - **AND WHEN** a non-integer, `0`, negative number, or free tool id is submitted, or the save fails
 - **THEN** the server returns `400` (or `503` on failure) without writing history, and `/admin/ai-requests` displays an alert error
 
@@ -107,3 +107,22 @@ Every credit-charging request (`POST /api/account/cv/read`, `POST /api/account/p
 
 - **WHEN** the page showed `define_your_path` at `2` credits and an admin lowers it to `1` before the click
 - **THEN** the unlock charges `1` credit
+
+### Requirement: A price change starts the next day at midnight UK time
+
+A price saved on `/admin/ai-requests` (Josh, 31 Dec 2026) MUST NOT apply straight away. It is stored as the tool's **pending** price (`pending: { costs, from }`), where `from` is the next midnight in `Europe/London` after the save (`00:00` UK time, either side of the clock change), and applies on both sites from then. Until `from`, everyone sees and pays the current price.
+
+- **Resolving a price:** the server compares `now` with `from` every time it resolves a price, so nothing has to run at midnight. The 60 s cache holds the stored doc, not the resolved price, so a cached doc still switches at midnight.
+- **Editing or cancelling:** until `from`, the admin page shows the pending price beside the current one (`"3 credits from 1 Jan"`), and it can be edited (same `from`) or cancelled. Saving again on a later day replaces any pending price with a new one from the next midnight.
+- **History:** each save, edit and cancel is kept in `history` with `effectiveFrom`.
+- **The `409` check stays** as the safety net for a page loaded before midnight and clicked after it (the requirement above).
+
+#### Scenario: A price saved today applies from midnight UK time
+
+- **WHEN** an admin saves `cv_reread` Deeper at `3` credits at `15:00` UK time on 31 Dec 2026
+- **THEN** reads before `00:00` UK time on 1 Jan 2027 charge `2` and the pages show `2`, the admin page shows `3 credits from 1 Jan`, and from `00:00` UK time reads charge `3` with no job run
+
+#### Scenario: A pending price can be cancelled before it starts
+
+- **WHEN** an admin cancels a pending price before its `from`
+- **THEN** the current price stays, the pending price is removed, and the cancel is kept in `history`

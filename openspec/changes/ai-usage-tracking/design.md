@@ -103,6 +103,8 @@ Inspecting `node_modules/@anthropic-ai/sdk/client.mjs` (`retryRequest`, lines 68
   ```ts
   type StoredToolCreditPrice = {
     costs: number | Record<AiDepth, number>;
+    /** A saved change, from the next midnight UK time after the save (Josh, 31 Dec 2026). */
+    pending?: { costs: number | Record<AiDepth, number>; from: string } | null;
     promo?: { costs: number | Record<AiDepth, number>; endsAt: string } | null;
   };
   type StoredCreditPricesDoc = {
@@ -139,4 +141,8 @@ Walks all non-test `.ts` files under `server/` (skipping `tests/` directories an
 
 ## 8. Never Charging More Than the Page Showed
 
-Prices can change while a page is open (an admin edit, and each server's 60 s cache). Every charging request sends `expectedCost`, the price the page showed. The server works the price out itself as before and compares: a current price above `expectedCost` is refused with `409` (`"The price has changed."`) before the AI call or the charge; the same or lower is charged at the current price. A missing `expectedCost` is refused the same way, so an old open page can't be charged a raised price. The pages (`CvReadPanel.vue` through `CvUpload.vue` / `SavedCvDetail.vue`, and `app/pages/account/paths.vue`) send it, and on `409` reload prices with `loadCredits(true)` and show the new figure. `expectedCost` is only compared, never charged (CODE_STANDARDS §9: the server never takes a price from a request).
+A price can still change while a page is open: one loaded before midnight UK time and clicked after a pending price starts (§9). Every charging request sends `expectedCost`, the price the page showed. The server works the price out itself as before and compares: a current price above `expectedCost` is refused with `409` (`"The price has changed."`) before the AI call or the charge; the same or lower is charged at the current price. A missing `expectedCost` is refused the same way, so an old open page can't be charged a raised price. The pages (`CvReadPanel.vue` through `CvUpload.vue` / `SavedCvDetail.vue`, and `app/pages/account/paths.vue`) send it, and on `409` reload prices with `loadCredits(true)` and show the new figure. `expectedCost` is only compared, never charged (CODE_STANDARDS §9: the server never takes a price from a request).
+
+## 9. Price Changes Start the Next Day
+
+A save writes the tool's `pending` price with `from` set to the next `00:00` in `Europe/London` after the save (computed with `Intl`, so it's right either side of the clock change); `costs` stays as it is. `resolveToolCosts(doc, now)` uses `pending.costs` once `now >= pending.from`, so the switch needs no cron, and the 60 s cache keeps the raw doc so a cached copy still switches on time. The next save after `from` folds the old `pending` into `costs` in the same transaction. Until `from` the admin page shows both prices and offers Cancel. History entries carry `effectiveFrom`. The `409` check (§8) remains for a page loaded before midnight and clicked after it. The same `{ costs, from }` shape is what a later promotional price (`BACKLOG.md`) can add an end date to.
