@@ -1087,6 +1087,22 @@ Planned in a short session after 6d-2a shipped (the unlock, whole tree, filters,
 - **Unchanged from 6d and 6d-2:** skill gaps on every path come free with the unlock; Keep going shows the end job's own stored top paths (instant, chainable, "this may be the top of this path" when they lead down); every job's essential skills are stored once per country at import (about 0.6 MB UK, 1.5 MB US, split over Firestore's 1 MiB), read once and cached; the share image shows the chosen path's route and end pay.
 - **Proposal prompt:** `~/projects/agy-prompts/agy-prompt-6d-2b.md` (change `paths-gaps-and-report`, on `docs/6d-2b-decisions`).
 
+### 6d-3 decisions (Josh, 31 Dec 2026)
+
+Planned in a short session after 6d-2b shipped. The "6d decisions" above still hold for the dive (1 credit, 2 free rewrites, version C, the four action types and their violet and plum scales, the background job and its toast, no done ticks); these add to them.
+
+- **AI cost tracking comes first, as its own small PR** (Josh: "we need it to be affordable so people make requests, but we also need to make a profit from each request"):
+  - One record per AI call, for every AI tool: the CV read (all three depths), the CV score read, and the dive from the day it exists. Each holds the tool, the model and depth, tokens in, out and from cache, the cost worked out from the model's price, how long it took, whether it worked, the credits it charged and the country.
+  - No CV text, no names and no user id: the averages don't need to know who. The privacy policy says anonymous usage figures are kept.
+  - An admin page shows, per tool and depth, the average and spread of the cost beside what the credits charged earn (a credit sells for 10p to 16.7p, 13¢ to 23¢), so prices can be set from real figures.
+  - It goes before 6d-3, so the CV reads start building up data now.
+- **The dive's price is reviewed from that data.** It starts at 1 credit. A longer path may cost more once the figures show what dives really cost (Josh).
+- **A dive covers the whole path** (Josh): every move, Keep going hops included, never cut to the first three. Any path on screen can be dived.
+- **Dived paths are always kept and don't count towards the 5** (Josh). The cap of 5 is for paths kept for free with Keep it, so nothing they paid for is dropped and buying is never blocked.
+- **One dive is written at a time per account** (Josh). While one is being written, every other path's How do I get here? says another plan is being written. The toast follows one plan.
+- **The PDF includes the chosen path's plan** (Josh): after its skill gaps, each move's actions and watch-outs, from the favourite version. Plans on other kept paths stay on the page. The share image and the public link never show a plan.
+- **Pre-flight for the background job (31 Dec):** Vercel's `waitUntil` from `@vercel/functions` keeps a Node function running after it has answered, up to the function's limit (300 s), and a browser leaving doesn't stop it, because cancelling on disconnect is opt-in (`supportsCancellation`). The package isn't installed, and Nitro's Vercel entry doesn't pass a `waitUntil` to h3, so `event.waitUntil` alone may not keep the job alive. The proposal checks it on a preview deployment before building on it. The status doc in Firestore (writing, then ready or failed) is what the toast reads. A doc still writing after the limit counts as failed, with no charge.
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
