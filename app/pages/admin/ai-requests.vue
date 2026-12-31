@@ -23,8 +23,8 @@
               A credit sells for
             </p>
             <p class="mt-1 text-sm text-slate-900">
-              UK: <b>{{ pence(data.unitPrices.GBP.cheapestMinor, 'GBP') }}</b> (100 for £10) to
-              <b>{{ pence(data.unitPrices.GBP.dearestMinor, 'GBP') }}</b> (30 for £5)
+              UK: <b>{{ pence(data.unitPrices.GBP.cheapestMinor, 'GBP') }}</b> to
+              <b>{{ pence(data.unitPrices.GBP.dearestMinor, 'GBP') }}</b>
             </p>
             <p class="mt-1 text-sm text-slate-900">
               US: <b>{{ pence(data.unitPrices.USD.cheapestMinor, 'USD') }}</b> to
@@ -240,7 +240,8 @@ const rowKey = (row: Pick<AdminAiUsageRow, 'toolId' | 'depth'>): string =>
   `${row.toolId}-${row.depth ?? 'flat'}`;
 const labelOf = (toolId: CreditToolId): string =>
   TOOL_CREDIT_COSTS.find((tool) => tool.id === toolId)?.label ?? toolId;
-const day = (iso: string): string => formatShortDate(iso, 'en-GB');
+// a bare date (the pricing check) is a UTC day, so it reads the same in any time zone
+const day = (iso: string): string => formatShortDate(iso, 'en-GB', { timeZone: 'UTC' });
 const when = (iso: string): string =>
   iso
     ? new Date(iso).toLocaleString('en-GB', {
