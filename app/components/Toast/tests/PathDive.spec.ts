@@ -186,6 +186,11 @@ describe('Toast/PathDive (openspec paths-dive)', () => {
     await wrapper.find('[data-testid="path-dive-retry"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[role="alert"]').text()).toBe('No credits left');
+
+    // a later plan that fails starts without the old refusal
+    job.value = writing({ jobId: 'j2', status: 'failed', stage: null });
+    await nextTick();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 
   it.each([

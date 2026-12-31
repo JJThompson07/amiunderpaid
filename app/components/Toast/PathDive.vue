@@ -192,6 +192,13 @@ const timeLeft = computed(() => {
 
 const retrying = ref(false);
 const retryError = ref<string | null>(null);
+// the toast stays mounted from page to page: a refused retry belongs to its own job only
+watch(
+  () => [job.value?.jobId, job.value?.status] as const,
+  () => {
+    retryError.value = null;
+  }
+);
 const onRetry = async (): Promise<void> => {
   retrying.value = true;
   retryError.value = null;
