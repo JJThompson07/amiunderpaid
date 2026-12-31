@@ -872,7 +872,12 @@ export const planLines = (draw: Draw, item: PdfPlanItem, continued: string): Pla
   if (item.kind === 'watch-out') {
     return {
       kind: 'watch-out',
-      title: draw.wrap(item.title, PLAN_TEXT + 0.5, PLAN_INNER - 70, true),
+      title: draw.wrap(
+        item.title,
+        PLAN_TEXT + 0.5,
+        PLAN_INNER - pillWidth(draw, item.label) - PILL_GAP,
+        true
+      ),
       detail: draw.wrap(item.detail, PLAN_TEXT, PLAN_INNER)
     };
   }
