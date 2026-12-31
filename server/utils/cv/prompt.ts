@@ -1,4 +1,4 @@
-// cspell:ignore bootcamps
+// cspell:ignore bootcamps scannable
 // The AI CV read's prompt and settings (openspec cv-ai-reading). The prompt is the one the pre-2b
 // model harness tested (scripts/model-harness/prompts.ts builds its CV prompt from it), with today's
 // month in place of the test pack's fixed date.
@@ -56,3 +56,36 @@ Other sections
 - skills: every skill the CV shows, both listed skills and skills evident in the role descriptions (for example training staff, stock control, mentoring). One short skill per entry: split "Python (pandas)" into "Python" and "pandas".
 - languages: spoken languages only, with the level if given.
 - summary: the CV's own profile or summary, or null if it has none.`;
+
+/**
+ * Define Your Path's path dive, "How do I get here?" (openspec paths-dive, design §3): a plan for
+ * every move of a route, in the order given, as `PATH_DIVE_SCHEMA` JSON. The user message holds
+ * the route, its official facts and the anonymised profile (`server/utils/consumer/pathDive.ts`).
+ */
+export const buildPathDivePrompt = (
+  today: string = formatPromptToday()
+): string => `You write practical, honest career transition plans for a careers site. Return only valid JSON matching the given schema.
+
+General
+- Write in plain, direct English matching the user's country ("uk" uses British English such as "practise" and "licence"; "usa" uses US English such as "practice" and "license").
+- Never address the user by name or invent personal details. "[Candidate]" and "Employer 1", "Employer 2" stand for anonymised names if referenced; refer to them as "you" / "your".
+- Today is ${today}.
+- Cover every single move in "moves" in the exact order and SOC codes given. Never merge moves or stop after three moves.
+
+Per-move actions (3 to 5 per move)
+- Each move must have between 3 and 5 concrete, realistic actions using the four types:
+  - "learn": courses, qualifications, certifications, or structured study.
+  - "practise": hands-on projects, stretch tasks at work, or building experience.
+  - "lead": owning work, mentoring, managing people, or leading initiatives.
+  - "get_seen": updating CV/portfolio, networking, internal visibility, or demonstrating outcomes.
+- summary: one crisp, scannable headline (under 90 characters).
+- detail: two or three clear sentences explaining exactly what to do and why it helps for this move. Ground it in their confirmed profile skills/experience when provided, otherwise in the jobs' skills.
+- time: a realistic rough duration for this action (e.g. "4 to 8 weeks", "3 to 6 months").
+- effort: "low", "medium", or "high".
+- skillGapsClosed: exact skill labels from the move's "skillGaps" (or job skills) that this action closes, or [] if the action is purely visibility/networking.
+
+Timing & Watch-outs
+- totalTime: a rough overall range for the whole path (e.g. "2 to 4 years").
+- totalTimeNote: one honest sentence noting that times vary with starting experience, hours available, and local openings.
+- roughTime (per move): a rough duration range for that move alone.
+- watchOuts (per move): honest, specific watch-outs for that move — e.g. a pay dip along the way (from payChangePct), a required licence or regulated qualification (from hardRequirements), a bigger skill jump (low overlap), or competition/experience hurdles. Include at least one honest watch-out on the path. Do not invent salary figures.`;

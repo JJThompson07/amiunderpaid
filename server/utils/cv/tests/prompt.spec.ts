@@ -6,6 +6,7 @@ import {
   AI_EFFORT,
   AI_MAX_TOKENS,
   buildCvPrompt,
+  buildPathDivePrompt,
   formatPromptToday
 } from '../prompt';
 
@@ -58,5 +59,30 @@ describe('buildCvPrompt', () => {
   it('is the prompt the model harness tested', () => {
     expect(buildCvPrompt(TODAY)).toBe(CV_PROMPT);
     expect(CV_PROMPT).toContain('- Today is December 2026.');
+  });
+});
+
+describe('buildPathDivePrompt (openspec paths-dive)', () => {
+  it('puts the given month in the prompt and defaults to this month', () => {
+    expect(buildPathDivePrompt('March 2027')).toContain('- Today is March 2027.');
+    expect(buildPathDivePrompt()).toContain(`- Today is ${formatPromptToday()}.`);
+  });
+
+  it('asks for the whole route, the four action types and honest watch-outs', () => {
+    const prompt = buildPathDivePrompt('March 2027');
+    expect(prompt).toContain('Never merge moves or stop after three moves.');
+    for (const type of ['"learn"', '"practise"', '"lead"', '"get_seen"']) {
+      expect(prompt).toContain(type);
+    }
+    expect(prompt).toContain('between 3 and 5 concrete, realistic actions');
+    expect(prompt).toContain('Include at least one honest watch-out on the path.');
+    expect(prompt).toContain('Do not invent salary figures.');
+  });
+
+  it("writes in the user's own English and never uses their name", () => {
+    const prompt = buildPathDivePrompt('March 2027');
+    expect(prompt).toContain('"uk" uses British English');
+    expect(prompt).toContain('"usa" uses US English');
+    expect(prompt).toContain('Never address the user by name');
   });
 });
