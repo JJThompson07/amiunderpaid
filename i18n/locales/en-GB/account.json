@@ -2272,6 +2272,42 @@
       "notice": {
         "writing": "[JOSH_WORDING: Writing your plan to {job}…]",
         "ready": "[JOSH_WORDING: Your plan to get to {job} is ready.]"
+      },
+      "plan": {
+        "meta-title": "[JOSH_WORDING: Your path plan]",
+        "back": "[JOSH_WORDING: Your paths]",
+        "retry": "[JOSH_WORDING: Try again]",
+        "kicker": "[JOSH_WORDING: How do I get here?]",
+        "title": "[JOSH_WORDING: Your plan to {job}]",
+        "route": "[JOSH_WORDING: Your route]",
+        "you-now": "[JOSH_WORDING: {job} (you now)]",
+        "total": "[JOSH_WORDING: About {time} in all]",
+        "next-step": "[JOSH_WORDING: Your next step]",
+        "about": "[JOSH_WORDING: about {time}]",
+        "reached": "[JOSH_WORDING: You've got there: {job}. Well done.]",
+        "actions": "[JOSH_WORDING: What to do for this move]",
+        "time": "[JOSH_WORDING: Time: {time}]",
+        "closes": "[JOSH_WORDING: Closes: {skill}]",
+        "watch-out": "[JOSH_WORDING: Watch out: {title}]",
+        "later": "[JOSH_WORDING: Then, later on]",
+        "your-moves": "[JOSH_WORDING: Your moves]",
+        "done": "[JOSH_WORDING: Done]",
+        "show-detail": "[JOSH_WORDING: Show the full detail for this move]",
+        "hide-detail": "[JOSH_WORDING: Hide the detail]",
+        "climb": {
+          "title": "[JOSH_WORDING: Ready to apply for a step?]",
+          "body": "[JOSH_WORDING: Climb the Ladder will check your CV against a job like {job} and get you ready for the interview.]",
+          "soon": "[JOSH_WORDING: Coming soon]"
+        },
+        "not-right": "[JOSH_WORDING: Not quite right?]",
+        "rewrite": "[JOSH_WORDING: Write it again · {count} free left]",
+        "versions": "[JOSH_WORDING: Versions]",
+        "version": "[JOSH_WORDING: Version {n}]",
+        "favourite": "[JOSH_WORDING: Favourite]",
+        "make-favourite": "[JOSH_WORDING: Make this your favourite]",
+        "is-favourite": "[JOSH_WORDING: This is your favourite: your report and its PDF show it.]",
+        "written-cv": "[JOSH_WORDING: Written by AI from your career profile and our job data. Times and effort are rough guides. Check course and qualification details with the provider.]",
+        "written-jobs": "[JOSH_WORDING: Written by AI from our job data. Times and effort are rough guides. Check course and qualification details with the provider.]"
       }
     }
   }

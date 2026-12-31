@@ -9,6 +9,7 @@ import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helper
 import { freshIdToken } from '~/helpers/idToken';
 import {
   PATH_DIVE_STAGE_ETA_SECONDS,
+  type PathDiveDetailResponse,
   type PathDiveJobView,
   type PathDiveStatusResponse
 } from '~~/shared/utils/pathDive';
@@ -59,6 +60,10 @@ export type PathDiveApi = {
   /** The finished job's toast was opened or closed: it doesn't come back. */
   dismiss: () => Promise<void>;
   clearPathDive: () => void;
+  /** One plan with every version, for the plan page. */
+  loadDive: (diveId: string) => Promise<PathDiveDetailResponse>;
+  /** The version the plan page, the report and its PDF show. */
+  setFavourite: (diveId: string, favouriteVersion: number) => Promise<PathDiveDetailResponse>;
   /** A translated message for a start that was refused or failed. */
   errorMessage: (error: unknown) => string;
 };
@@ -193,6 +198,26 @@ export const usePathDive = (): PathDiveApi => {
     }),
     loadStatus,
     startDive,
+    loadDive: async (diveId: string): Promise<PathDiveDetailResponse> =>
+      $fetch<PathDiveDetailResponse>(`/api/account/paths/dive/${encodeURIComponent(diveId)}`, {
+        headers: { Authorization: `Bearer ${await token()}` }
+      }),
+    setFavourite: async (
+      diveId: string,
+      favouriteVersion: number
+    ): Promise<PathDiveDetailResponse> => {
+      const result = await $fetch<PathDiveDetailResponse>(
+        `/api/account/paths/dive/${encodeURIComponent(diveId)}`,
+        {
+          method: 'PATCH',
+          body: { favouriteVersion },
+          headers: { Authorization: `Bearer ${await token()}` }
+        }
+      );
+      // the report shows the favourite: read it again next time
+      clearReports();
+      return result;
+    },
     retry: async (): Promise<PathDiveJobView | null> => {
       const current = job.value;
       if (current?.status !== 'failed') {

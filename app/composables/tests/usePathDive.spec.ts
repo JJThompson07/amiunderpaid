@@ -264,6 +264,22 @@ describe('usePathDive (openspec paths-dive)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('reads one plan, and saves its favourite version for the report too', async () => {
+    const detail = { id: '2134__2133_1137', favouriteVersion: 2 };
+    fetchMock.mockResolvedValueOnce(detail).mockResolvedValueOnce(detail);
+    const dive = usePathDive();
+    await expect(dive.loadDive('2134__2133_1137')).resolves.toBe(detail);
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/dive/2134__2133_1137', auth);
+    expect(clearReports).not.toHaveBeenCalled();
+    await expect(dive.setFavourite('2134__2133_1137', 2)).resolves.toBe(detail);
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/dive/2134__2133_1137', {
+      method: 'PATCH',
+      body: { favouriteVersion: 2 },
+      ...auth
+    });
+    expect(clearReports).toHaveBeenCalledOnce();
+  });
+
   it('needs a signed-in user', async () => {
     user.value = null;
     await expect(usePathDive().loadStatus()).rejects.toMatchObject({ statusCode: 401 });
