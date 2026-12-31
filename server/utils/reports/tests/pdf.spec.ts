@@ -172,7 +172,7 @@ describe('the Define Your Path PDF (openspec paths-gaps-and-report)', () => {
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
   });
 
-  it('shrinks five long kept paths and a long chosen path to stay on their pages', async () => {
+  it('fits a long chosen path on page 1, and runs five long kept paths on past page 2, not over its footer', async () => {
     const long = (socs: string[]): CareerPathView => ({
       ...fixturePath(socs),
       steps: fixturePath(socs).steps.map((step) => ({
@@ -201,7 +201,46 @@ describe('the Define Your Path PDF (openspec paths-gaps-and-report)', () => {
       }
     });
     const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
-    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
+  });
+
+  it('carries kept paths that cannot fit at the smallest size onto another page, and wraps a long name', async () => {
+    const huge = (socs: string[]): CareerPathView => ({
+      ...fixturePath(socs),
+      steps: fixturePath(socs).steps.map((step) => ({
+        ...step,
+        title: `${step.title} ${'and associated professionals '.repeat(10)}`,
+        groupTitle: `${step.groupTitle} ${'and related occupations '.repeat(8)}`
+      }))
+    });
+    const many = Object.fromEntries(
+      Array.from({ length: 12 }, (_, index) => [
+        `k${String(index)}`,
+        `A rather long essential skill number ${String(index)}`
+      ])
+    );
+    const jobs = {
+      '2133': Object.keys(many),
+      '2135': Object.keys(many),
+      '2136': Object.keys(many)
+    };
+    const detail = fixturePathDetail({
+      chosenPath: null,
+      keptPaths: [
+        huge(['2135', '2133', '2136']),
+        huge(['2136', '2133', '2135']),
+        huge(['2133', '2135', '2136']),
+        huge(['2135', '2136', '2133']),
+        huge(['2136', '2135', '2133'])
+      ],
+      essentialSkills: { labels: many, jobs }
+    });
+    const bytes = await renderReportPdf(
+      detail,
+      { ...OPTIONS, name: `${'Alexandra '.repeat(4)}${'X'.repeat(40)}` },
+      serverTranslate
+    );
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(2);
   });
 
   it('builds a US report in dollars with en-US words', async () => {

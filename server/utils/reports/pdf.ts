@@ -768,7 +768,17 @@ const drawPathSummary = (
   drawFooter(draw, page.footer);
 };
 
-const drawPathKept = (draw: Draw, layout: PathReportPdfLayout, page: PdfPathKeptPage): void => {
+/**
+ * The kept paths, shrunk to fit one page where they can. Five long paths can't fit even at the
+ * smallest size, so a path that would run into the footer starts a new page (6d-2b review).
+ */
+const drawPathKept = (
+  first: Draw,
+  layout: PathReportPdfLayout,
+  page: PdfPathKeptPage,
+  newPage: () => Draw
+): void => {
+  let draw = first;
   let top = drawBand(draw, layout, page.pageLabel);
   draw.text(page.title, MARGIN, top, { size: 16, bold: true, color: C.ink });
   top += 30;
@@ -780,7 +790,14 @@ const drawPathKept = (draw: Draw, layout: PathReportPdfLayout, page: PdfPathKept
   }
   const gap = 10;
   const size = blocksTextSize(draw, page.kept, FOOTER_TOP - top, gap);
+  const pageTop = top;
   for (const block of page.kept) {
+    const height = blockHeight(blockLines(draw, block, size), size);
+    if (top > pageTop && top + height > FOOTER_TOP) {
+      drawFooter(draw, page.footer);
+      draw = newPage();
+      top = drawBand(draw, layout, page.pageLabel);
+    }
     top += drawBlock(draw, block, top, size) + gap;
   }
   drawFooter(draw, page.footer);
@@ -802,7 +819,8 @@ export const drawPathReportPdf = async (
   };
   const [summary, kept] = layout.pages;
   drawPathSummary(drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts), layout, summary);
-  drawPathKept(drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts), layout, kept);
+  const newPage = (): Draw => drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts);
+  drawPathKept(newPage(), layout, kept, newPage);
   return doc.save();
 };
 
