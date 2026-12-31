@@ -44,6 +44,19 @@ describe('track-search endpoint', () => {
     mockReadBody.mockResolvedValue({ title: 'Engineer', country: 'GB' });
   });
 
+  it('records nothing in an e2e run', async () => {
+    vi.stubEnv('E2E', 'true');
+    try {
+      const res = await handler({} as unknown as H3Event);
+
+      expect(res).toEqual({ success: false });
+      expect(mockReadBody).not.toHaveBeenCalled();
+      expect(mockAdd).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('fails closed with a 500 when searchTokenSecret is not configured', async () => {
     mockConfig = {};
     const event = {} as unknown as H3Event;

@@ -43,6 +43,19 @@ describe('update-search endpoint', () => {
     mockReadBody.mockResolvedValue({ id: 'doc_123', token: 'valid-token', mcaScore: 42 });
   });
 
+  it('records nothing in an e2e run', async () => {
+    vi.stubEnv('E2E', 'true');
+    try {
+      const res = await handler({} as unknown as H3Event);
+
+      expect(res).toEqual({ success: false });
+      expect(mockReadBody).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('returns success: false when id or token is missing', async () => {
     mockReadBody.mockResolvedValue({ id: 'doc_123' });
     const event = {} as unknown as H3Event;
