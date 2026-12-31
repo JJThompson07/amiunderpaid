@@ -1094,7 +1094,12 @@ Planned in a short session after 6d-2b shipped. The "6d decisions" above still h
 - **AI cost tracking comes first, as its own small PR** (Josh: "we need it to be affordable so people make requests, but we also need to make a profit from each request"):
   - One record per AI call, for every AI tool: the CV read (all three depths), the CV score read, and the dive from the day it exists. Each holds the tool, the model and depth, tokens in, out and from cache, the cost worked out from the model's price, how long it took, whether it worked, the credits it charged and the country.
   - No CV text, no names and no user id: the averages don't need to know who. The privacy policy says anonymous usage figures are kept.
-  - An admin page shows, per tool and depth, the average and spread of the cost beside what the credits charged earn (a credit sells for 10p to 16.7p, 13¢ to 23¢), so prices can be set from real figures.
+  - **The admin page for AI requests** (Josh, 31 Dec), per tool and depth:
+    - how many requests there have been this month and in total;
+    - the average cost of a request;
+    - what a credit sells for in each bundle: 10p in the £10 bundle (100 credits) and 16.7p, about 17p, in the £5 bundle (30 credits); 13¢ and 23¢ in the US;
+    - so the margin of each request at those prices;
+    - **and the credit cost of each request, which Josh can change there.** Prices move from code into one server-side settings doc, so a change needs no deploy. A change applies to requests made after it; one already running keeps the price it started with. The credits page and every tool's button show the current price. Each change is kept with who made it and when.
   - It goes before 6d-3, so the CV reads start building up data now.
 - **The dive's price is reviewed from that data.** It starts at 1 credit. A longer path may cost more once the figures show what dives really cost (Josh).
 - **A dive covers the whole path** (Josh): every move, Keep going hops included, never cut to the first three. Any path on screen can be dived.
