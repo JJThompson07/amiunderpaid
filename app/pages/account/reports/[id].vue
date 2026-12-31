@@ -242,6 +242,7 @@
       </div>
       <AccountReportsVersionsView
         :detail="paid"
+        :country="country"
         :busy="favouriteBusy"
         @favourite="makeFavourite"
         @share="shareOpen = true" />

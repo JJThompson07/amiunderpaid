@@ -74,7 +74,11 @@
             {{ $t('account.reports.public.scored', { total: scoreView.total }) }}
           </h1>
           <p class="text-sm text-primary-100">
-            {{ $t('account.reports.public.scored-on', { date: reportDate(scoreView.scoredAt) }) }}
+            {{
+              $t('account.reports.public.scored-on', {
+                date: reportDate(scoreView.scoredAt, siteCountry)
+              })
+            }}
           </p>
           <div class="grid items-center gap-4 mt-4 md:grid-cols-2">
             <div class="w-full mx-auto max-w-56">
@@ -132,7 +136,10 @@ import { formatCurrency } from '~~/shared/utils/exchangeRate';
 import { publicHeadline, reportDate } from '~/helpers/reportView';
 
 definePageMeta({ middleware: ['consumer-enabled'] });
-const { t } = useI18n();
+const { locale, t } = useI18n();
+// a CV score's view carries no country: date it the way the site it's opened on does (this page
+// is loaded in the browser and never cached, so the host's locale is safe to use)
+const siteCountry = computed(() => (locale.value === 'en-US' ? 'usa' : 'uk'));
 useSeoMeta({ title: () => t('account.reports.meta.public-title'), robots: 'noindex, nofollow' });
 
 const route = useRoute();

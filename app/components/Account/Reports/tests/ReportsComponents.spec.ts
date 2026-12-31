@@ -389,6 +389,13 @@ describe('VersionsView', () => {
     expect(wrapper.emitted('share')).toHaveLength(1);
   });
 
+  it('dates the versions the US way for a US account', () => {
+    const uk = mount(versionsView, { props: { detail: PAID }, global });
+    const us = mount(versionsView, { props: { detail: PAID, country: 'usa' }, global });
+    expect(uk.text()).toContain('21 Dec 2026');
+    expect(us.text()).toContain('Dec 21, 2026');
+  });
+
   it('shows one card when both sides pick the same version, and the regenerations left', async () => {
     const wrapper = mount(versionsView, {
       props: {
