@@ -50,28 +50,28 @@ Inspecting `node_modules/@anthropic-ai/sdk/client.mjs` (`retryRequest`, lines 68
 - `server/utils/aiUsage.ts` exports:
   1. `callTrackedAi<T>(options, parseAndCommit)`:
      - The **only** function in `server/**` allowed to invoke `client.messages.create(params)`.
-     - Requires `toolId: CreditToolId`, `model: string`, `depth: AiDepth | null`, `country: ConsumerCountry`, `client: Pick<Anthropic, 'messages'>`, `params: MessageCreateParamsNonStreaming`, optional `now`, and optional `waitUntil`.
+     - Requires `toolId: CreditToolId`, `model: string`, `depth: AiDepth | null`, `country: ConsumerCountry`, `client: Pick<Anthropic, 'messages'>`, `params: MessageCreateParamsNonStreaming`, and optional `now`.
      - Measures `durationMs = Math.max(0, Date.now() - startedAt)`.
-     - On `messages.create` error: classifies `APIConnectionTimeoutError` / `RequestTimeoutError` as `'timed_out'`, all other errors as `'failed'`, records `creditsCharged: 0`, token counts `0`, `costUsd: 0`, and rethrows via the caller's error mapper (or lets caller catch).
+     - On `messages.create` error: classifies `APIConnectionTimeoutError` / `RequestTimeoutError` as `'timed_out'`, all other errors as `'failed'`, records `creditsCharged: 0`, `null` token counts and `costUsd: null` (unknown, not free), and rethrows via the caller's error mapper (or lets caller catch).
      - On `messages.create` success: extracts token counts and `costUsd = computeAiCostUsd(model, message.usage)`. Calls `parseAndCommit(message)` which validates output (`stop_reason === 'end_turn'`, schema check) and executes any atomic persistence / credit spend, returning `{ value: T, creditsCharged: number }`.
      - If `parseAndCommit` throws (invalid output, `402`, `403`, or DB failure), records `outcome: 'failed'`, `creditsCharged: 0`, **preserving the real `usage` tokens and `costUsd`** Anthropic billed, and rethrows.
      - If `parseAndCommit` returns `{ value, creditsCharged }`, records `outcome: 'worked'`, `creditsCharged`, tokens, and `costUsd`.
-  2. `recordToolUsageQuietly(record, { db?, waitUntil? })`:
+  2. `recordToolUsageQuietly(record, { db? })`:
      - **E2E skip (`CODE_STANDARDS.md` §10):** `if (process.env.E2E === 'true') return;` at the top so e2e builds (which carry production credentials) never write to production `ai_usage_records` or `ai_usage_summaries`.
      - **Non-blocking & non-failing:** builds a Firestore `WriteBatch` committing:
        - `ai_usage_records/{autoId}` (random doc id)
        - `ai_usage_summaries/{summaryId(toolId, depth, month)}` (`set(..., { merge: true })` with `FieldValue.increment`)
        - `ai_usage_summaries/{summaryId(toolId, depth, 'total')}` (`set(..., { merge: true })` with `FieldValue.increment`)
      - Runs inside `try { ... } catch (err) { console.error('AI usage record failed:', redactCredentials(...)); }`.
-     - When `waitUntil` is provided (`event?.waitUntil?.bind(event)`), registers the promise with `waitUntil` so it adds **0 ms** to the HTTP response while keeping serverless execution alive until commit; otherwise awaits with a short safety cap (`1500 ms`) or resolves in unit tests.
+     - **Awaited with a cap, not `waitUntil`:** the batch is awaited with a `1500 ms` cap (`Promise.race`), after which the request carries on and the late write is left to finish or fail on its own. `event.waitUntil` is not used: Nitro's Vercel entry (`nitropack/dist/presets/vercel/runtime/vercel.mjs`) passes no `waitUntil` to h3, so a promise left after the response can be frozen with the function (31 Dec 2026 pre-flight; the 6d-3 dive will check `@vercel/functions` on a preview deploy). One small batch after an AI call of several seconds adds little.
 
 ### Call-site wiring
 
 1. `readCvWithAi` (`server/utils/cv/readWithAi.ts`):
-   - Accepts optional `{ client, now, country, waitUntil, commit }` in its options argument.
-   - `server/api/account/cv/read.post.ts` resolves `cost = isFreeRead ? 0 : await getToolCreditCost('cv_reread', depth)` **before** the balance check and passes `country: profile.country`, `waitUntil: event.waitUntil?.bind(event)`, and `commit` (running `claimFreeCvReadAndSaveResult` or `spendCreditsAndSaveCvRead` with that exact `cost` and returning `creditsCharged`).
+   - Accepts optional `{ client, now, country, commit }` in its options argument.
+   - `server/api/account/cv/read.post.ts` resolves `cost = isFreeRead ? 0 : await getToolCreditCost('cv_reread', depth)` **before** the balance check and refuses with `409` when `cost` is above the body's `expectedCost` (§8), and passes `country: profile.country` and `commit` (running `claimFreeCvReadAndSaveResult` or `spendCreditsAndSaveCvRead` with that exact `cost` and returning `creditsCharged`).
 2. `scoreReadWithAi` (`server/utils/cv/scoreReadWithAi.ts`):
-   - Accepts optional `{ client, now, country, waitUntil }` and calls `callTrackedAi` with `toolId: 'cv_score'`, `depth: 'base'`, `creditsCharged: 0`.
+   - Accepts optional `{ client, now, country }` and calls `callTrackedAi` with `toolId: 'cv_score'`, `depth: 'base'`, `creditsCharged: 0`.
    - `scoreProfile` (`server/utils/cv/scoreVersion.ts`) passes `country: args.account.country ?? 'uk'` when calling `readScoring` (and skips `scoreReadWithAi` when `args.previous?.hash === hash`, so unchanged-hash cache hits write no AI record).
 3. `unlockConsumerPaths` (`server/utils/consumer/paths.ts`):
    - Resolves `const cost = await getToolCreditCost('define_your_path', null, { db, now })` **before** `db.runTransaction(...)`.
@@ -82,8 +82,9 @@ Inspecting `node_modules/@anthropic-ai/sdk/client.mjs` (`retryRequest`, lines 68
 ### `ai_usage_records/{autoId}`
 
 - Contains **no** `uid`, `email`, `displayName`, `targetId`, `cvId`, `socCode`, `ip`, or CV/profile text.
-- `hourUtc` truncates `now` to `'YYYY-MM-DDTHH:00:00Z'` (no minutes/seconds/ms), preventing correlation with millisecond timestamps in `credit_ledger` or `saved_cvs`.
-- `month` = `hourUtc.slice(0, 7)` (`YYYY-MM`).
+- **Month only:** `month` (`YYYY-MM`, UTC) is the only time stored. With few users an hour or a day could be matched to a `credit_ledger` or `saved_cvs` timestamp, which would make the figures linkable to a person.
+- **Free or bought:** `creditsFromFree`, `creditsBought` and `incomeMinor` (`{ GBP, USD }`) come from the spend's `allocations` (`writeCreditSpend` in `server/utils/consumer/credits.ts` already writes them on the ledger entry): each `purchase` allocation earns its bundle's `amountMinor / credits` in the bundle's currency, and a `free` one (welcome, goodwill) earns nothing. The summaries add them up, so the admin page shows what requests actually earned beside the bundle-price margins.
+- **Unknown cost:** a call that failed or timed out before `usage` came back stores `null` tokens and `costUsd`, so it adds to `count` and the outcome counts but not to `costCount`, the averages or `costBuckets`.
 - Non-AI records (`usesAi: false`) omit/null `model`, `depth`, `inputTokens`, `outputTokens`, `cacheWriteTokens`, `cacheReadTokens`, `costUsd`, and `pricingCheckedAt`.
 
 ### `ai_usage_summaries/{toolId}__{depthOrFlat}__{period}`
@@ -91,7 +92,7 @@ Inspecting `node_modules/@anthropic-ai/sdk/client.mjs` (`retryRequest`, lines 68
 - `period` is either `'total'` or `'YYYY-MM'` (UTC).
 - Updated atomically via `FieldValue.increment(...)` in the same `WriteBatch` as `ai_usage_records` (zero reads before write, zero transaction contention):
   - `toolId`, `depth` (`AiDepth | null`), `period`, `month` (`string | null`)
-  - `count`, `workedCount`, `failedCount`, `timedOutCount`, `paidCount`, `creditsSum`, `durationSumMs`
+  - `count`, `workedCount`, `failedCount`, `timedOutCount`, `paidCount`, `creditsSum`, `creditsFromFreeSum`, `creditsBoughtSum`, `incomeMinorSum.GBP`, `incomeMinorSum.USD`, `durationSumMs`
   - For AI uses with known price: `costCount`, `costSumUsd`, `inputTokensSum`, `outputTokensSum`, `cacheWriteTokensSum`, `cacheReadTokensSum`
   - **Sparse cost histogram (`costBuckets`):** fixed `COST_BUCKET_BOUNDS_USD` (~47 edges from `$0` to `$5+`: `$0.001` steps up to `$0.01`, `$0.005` up to `$0.05`, `$0.01` up to `$0.20`, `$0.05` up to `$0.50`, then `$0.60, $0.80, $1.00, $1.50, $2.00, $5.00, +Inf`). Each record increments `costBuckets.<index>` by `1`.
 - Pure helper `percentileFromCostBuckets(buckets, quantile)` in `shared/utils/aiUsage.ts` computes median (`0.5`) and `p90` (`0.9`) directly from the ~47-bucket summary with zero `ai_usage_records` reads!
@@ -135,3 +136,7 @@ Walks all non-test `.ts` files under `server/` (skipping `tests/` directories an
 - Fetches `GET /api/admin/ai-usage` via `useAdminFetch()`.
 - Dynamically renders rows from `response.rows` (generated server-side from `TOOL_CREDIT_COSTS` + `AI_DEPTHS`): changing `TOOL_CREDIT_COSTS` updates the admin table, editor, and totals with zero page edits.
 - Displays: summary totals (this month / all time requests & AI spend, pricing verified date, bundle sale prices `10p` / `16.7p` and `13¢` / `23.3¢`), per-tool/depth table (requests, outcomes, avg / median / p90 AI cost in USD or `"No AI cost"`, UK & US margins at cheapest & dearest bundle prices, inline integer `>= 1` price inputs for priced tools), Save button (`PATCH /api/admin/ai-usage/prices`) with explicit error alert on failure, and recent price-change history table.
+
+## 8. Never Charging More Than the Page Showed
+
+Prices can change while a page is open (an admin edit, and each server's 60 s cache). Every charging request sends `expectedCost`, the price the page showed. The server works the price out itself as before and compares: a current price above `expectedCost` is refused with `409` (`"The price has changed."`) before the AI call or the charge; the same or lower is charged at the current price. A missing `expectedCost` is refused the same way, so an old open page can't be charged a raised price. The pages (`CvReadPanel.vue` through `CvUpload.vue` / `SavedCvDetail.vue`, and `app/pages/account/paths.vue`) send it, and on `409` reload prices with `loadCredits(true)` and show the new figure. `expectedCost` is only compared, never charged (CODE_STANDARDS §9: the server never takes a price from a request).

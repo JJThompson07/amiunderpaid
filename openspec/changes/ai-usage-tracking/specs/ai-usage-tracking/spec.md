@@ -34,9 +34,10 @@
 
 `server/utils/aiUsage.ts` MUST be the sole module in `server/**` invoking Anthropic `messages.create`, via `callTrackedAi(...)`, and MUST record every AI and non-AI tool use via `recordToolUsageQuietly(...)` into server-only Firestore collections `ai_usage_records` and `ai_usage_summaries` (both `allow read, write: if false;` in `firestore.rules`, verified by `tests/firestore.spec.ts`).
 
-- **Fields per record:** `toolId`, `usesAi`, `model` (`null` when `!usesAi`), `depth` (`AiDepth | null`), `inputTokens`, `outputTokens`, `cacheWriteTokens`, `cacheReadTokens` (all `null` when `!usesAi`, `0` on pre-response AI errors), `costUsd` (`null` when `!usesAi` or unknown model), `pricingCheckedAt` (`null` when `!usesAi` or unknown model), `durationMs`, `outcome` (`'worked' | 'failed' | 'timed_out'`), `creditsCharged` (`0` for free reads, `cv_score`, `free_from_tree`, or any failed/timed-out call), `country` (`'uk' | 'usa'`), `month` (`YYYY-MM` UTC), and `hourUtc` (`YYYY-MM-DDTHH:00:00Z` truncated to the UTC hour).
-- **Unlinkability:** Records MUST NOT store CV text, profile text, display/real names, email, `uid`, `targetId`/`cvId`, `socCode`, IP address, or timestamps finer than the UTC hour.
-- **Non-blocking & non-failing:** Writing MUST skip immediately when `process.env.E2E === 'true'`, MUST schedule via `waitUntil` when provided, and MUST catch and log any Firestore error with `redactCredentials` so a failed write never fails or delays the user's request.
+- **Fields per record:** `toolId`, `usesAi`, `model` (`null` when `!usesAi`), `depth` (`AiDepth | null`), `inputTokens`, `outputTokens`, `cacheWriteTokens`, `cacheReadTokens` (all `null` when `!usesAi`, `0` on pre-response AI errors), `costUsd` (`null` when `!usesAi` or unknown model), `pricingCheckedAt` (`null` when `!usesAi` or unknown model), `durationMs`, `outcome` (`'worked' | 'failed' | 'timed_out'`), `creditsCharged` (`0` for free reads, `cv_score`, `free_from_tree`, or any failed/timed-out call), `creditsFromFree` and `creditsBought` (how the charged credits split between the free pool and bought bundles, from the spend's ledger `allocations`), `incomeMinor` (`{ GBP, USD }`: what the bought credits actually earned, each allocation's bundle price per credit, before tax; `0` when all were free), `country` (`'uk' | 'usa'`), and `month` (`YYYY-MM` UTC).
+- **Unknown cost is null, not zero:** a call that failed or timed out before Anthropic returned `usage` stores `null` tokens, `costUsd` and `pricingCheckedAt`. It counts as a request and in the outcome counts, never in the average, median or 90th-percentile cost.
+- **Unlinkability:** Records MUST NOT store CV text, profile text, display/real names, email, `uid`, `targetId`/`cvId`, `socCode`, IP address, or any time finer than the UTC month (`month` only): with few users an hour or a day can be matched to a `credit_ledger` entry, and the privacy policy calls these figures anonymous.
+- **Non-blocking & non-failing:** Writing MUST skip immediately when `process.env.E2E === 'true'`, MUST be awaited with a short cap (`1500 ms`, after which the request goes on without it), and MUST catch and log any Firestore error with `redactCredentials` so a failed or slow write never fails the user's request. It MUST NOT rely on `event.waitUntil`: Nitro's Vercel entry doesn't pass a `waitUntil` to h3 (checked 31 Dec 2026, `nitropack/dist/presets/vercel/runtime/vercel.mjs`), so work left after the response can be cut off.
 
 #### Scenario: Tracked AI call records every outcome without failing on write errors
 
@@ -72,7 +73,7 @@
 
 `/admin/ai-requests` (linked from `AmI/NavBar.vue`, backed by `GET /api/admin/ai-usage`) SHALL require `verifyAdmin(event)` first (`Cache-Control: no-store`) and MUST compute figures from `ai_usage_summaries` (`'total'` and current UTC month) without reading `ai_usage_records` on page visits.
 
-- For every tool (and each `depth` of depth-priced tools) in `TOOL_CREDIT_COSTS`, `/admin/ai-requests` SHALL display this-month and total request counts, average cost, median and 90th-percentile cost (estimated from `costBuckets` on `ai_usage_summaries`), `"No AI cost"` for non-AI tools (`usesAi: false`), credit sale prices derived from `CREDIT_BUNDLES` (`10p` / `16.7p` in GBP; `13¢` / `23.3¢` in USD), and margin per request at cheapest and dearest credit prices (converting USD AI cost to GBP using `getLatestExchangeRate()` when available, or gracefully omitting GBP margin while preserving USD costs and US margins when ECB rates are unavailable).
+- For every tool (and each `depth` of depth-priced tools) in `TOOL_CREDIT_COSTS`, `/admin/ai-requests` SHALL display this-month and total request counts, the share of charged credits that were free (welcome, goodwill) or bought, the average actual income per request (`incomeMinor`) and the margin on it, average cost, median and 90th-percentile cost (estimated from `costBuckets` on `ai_usage_summaries`), `"No AI cost"` for non-AI tools (`usesAi: false`), credit sale prices derived from `CREDIT_BUNDLES` (`10p` / `16.7p` in GBP; `13¢` / `23.3¢` in USD), and margin per request at cheapest and dearest credit prices (converting USD AI cost to GBP using `getLatestExchangeRate()` when available, or gracefully omitting GBP margin while preserving USD costs and US margins when ECB rates are unavailable).
 
 #### Scenario: Admin overview aggregates running totals, percentiles, and margins without reading raw records
 
@@ -92,3 +93,17 @@ Server-side credit prices SHALL live in `consumer_tool_settings/credit_prices` (
 - **THEN** `consumer_tool_settings/credit_prices` updates `cv_reread.costs.deeper` to `3` (preserving any `promo`), clears the server cache, and writes a history doc naming the admin and `{ toolId: 'cv_reread', depth: 'deeper', previousCost: 2, newCost: 3 }`
 - **AND WHEN** a non-integer, `0`, negative number, or free tool id is submitted, or the save fails
 - **THEN** the server returns `400` (or `503` on failure) without writing history, and `/admin/ai-requests` displays an alert error
+
+### Requirement: A request is never charged more than the price the page showed
+
+Every credit-charging request (`POST /api/account/cv/read`, `POST /api/account/paths/unlock`, and every later tool) MUST send the price its page showed (`expectedCost`). The server still decides the price itself (`getToolCreditCost`, never the request's figure, CODE_STANDARDS §9). When the current price is higher than `expectedCost`, it MUST refuse with HTTP `409` (`"The price has changed."`) before calling the AI or charging, and the page MUST reload the prices and show the new one, so the person chooses again. When the current price is the same or lower, it charges the current price. A request with no `expectedCost` (an old open page) is refused with `409` the same way.
+
+#### Scenario: A price raised while the page was open is not charged
+
+- **WHEN** the page showed `cv_reread` Deeper at `2` credits, an admin then raises it to `3`, and the person clicks Read
+- **THEN** `POST /api/account/cv/read` with `expectedCost: 2` returns `409` without calling Anthropic or charging, and the panel shows `3 credits` after reloading the prices
+
+#### Scenario: A price lowered while the page was open charges the lower price
+
+- **WHEN** the page showed `define_your_path` at `2` credits and an admin lowers it to `1` before the click
+- **THEN** the unlock charges `1` credit
