@@ -108,7 +108,8 @@ export type PastChartPoint = { x: number; y: number; showLabel: boolean; label: 
  */
 export const pastChartPoints = (
   scores: readonly { total: number; scoredAt: string }[],
-  t: Translate
+  t: Translate,
+  country: ConsumerCountry = 'uk'
 ): PastChartPoint[] => {
   const last = scores.length - 1;
   const step = last > 0 ? PAST_CHART_WIDTH / last : 0;
@@ -127,7 +128,7 @@ export const pastChartPoints = (
       y: 70 - (entry.total / 100) * 60,
       showLabel,
       label: t('account.reports.cv.past-point', {
-        month: reportMonth(entry.scoredAt),
+        month: reportMonth(entry.scoredAt, country),
         total: entry.total
       })
     };

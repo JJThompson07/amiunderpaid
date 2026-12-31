@@ -171,6 +171,15 @@ describe('pastChartPoints', () => {
     expect(points[0]!.label).toBe('account.reports.cv.past-point:Jan 40');
   });
 
+  it('names the month in the account’s time zone', () => {
+    // 00:30 on 1 Feb in London is still 31 Jan in New York
+    const late = [{ total: 50, scoredAt: '2026-02-01T00:30:00.000Z' }];
+    expect(pastChartPoints(late, label)[0]!.label).toBe('account.reports.cv.past-point:Feb 50');
+    expect(pastChartPoints(late, label, 'usa')[0]!.label).toBe(
+      'account.reports.cv.past-point:Jan 50'
+    );
+  });
+
   it.each([2, 3, 4, 5, 6, 7, 8, 9, 10])(
     'labels the first and last of %i scores and keeps every label a label apart',
     (count) => {

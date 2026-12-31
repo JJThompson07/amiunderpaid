@@ -404,7 +404,7 @@ const change = computed(() => {
   });
 });
 
-const pastPoints = computed(() => pastChartPoints(cv.value?.pastScores ?? [], t));
+const pastPoints = computed(() => pastChartPoints(cv.value?.pastScores ?? [], t, country.value));
 const pastLabel = computed(() => pastPoints.value.map((point) => point.label).join(', '));
 
 const load = async (): Promise<void> => {
