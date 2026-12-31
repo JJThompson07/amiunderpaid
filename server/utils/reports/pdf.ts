@@ -159,7 +159,8 @@ const roundedPath = (width: number, height: number, radius: number): string => {
   ].join(' ');
 };
 
-const drawerFor = (page: PDFPage, fonts: Fonts): Draw => {
+/** Exported for its tests. */
+export const drawerFor = (page: PDFPage, fonts: Fonts): Draw => {
   const fontOf = (bold?: boolean): PDFFont => (bold ? fonts.bold : fonts.regular);
   const clean = (value: string, bold?: boolean): string => toPdfWinAnsiText(value, fontOf(bold));
   return {
@@ -839,6 +840,11 @@ const PLAN_TEXT = 9;
 const PLAN_LINE = PLAN_TEXT * 1.35;
 const PLAN_PAD = 10;
 const PLAN_INNER = CONTENT - 2 * PLAN_PAD;
+/** Between the action's pills, and between them and its summary. */
+const PILL_GAP = 6;
+/** A pill's width: its label in 7.5 pt bold, 6 pt either side. */
+const pillWidth = (draw: Draw, label: string): number =>
+  draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(label, draw.fonts.bold), 7.5) + 12;
 
 /** A plan item's lines, measured with the real font, so its height is known before it is drawn. */
 type PlanLines =
@@ -846,7 +852,8 @@ type PlanLines =
   | { kind: 'action'; summary: string[]; detail: string[]; meta: string; gaps: string[] }
   | { kind: 'watch-out'; title: string[]; detail: string[] };
 
-const planLines = (draw: Draw, item: PdfPlanItem, continued: string): PlanLines => {
+/** Exported for its tests. */
+export const planLines = (draw: Draw, item: PdfPlanItem, continued: string): PlanLines => {
   if (item.kind === 'move') {
     const title = item.continued ? `${item.title} ${continued}` : item.title;
     return { kind: 'move', title, roughTime: item.roughTime };
@@ -860,7 +867,16 @@ const planLines = (draw: Draw, item: PdfPlanItem, continued: string): PlanLines 
   }
   return {
     kind: 'action',
-    summary: draw.wrap(item.summary, PLAN_TEXT + 0.5, PLAN_INNER - 90, true),
+    // the summary wraps short of the pills on its first line: the type, and Start here on the first
+    summary: draw.wrap(
+      item.summary,
+      PLAN_TEXT + 0.5,
+      PLAN_INNER -
+        pillWidth(draw, item.typeLabel) -
+        (item.start ? pillWidth(draw, item.start) + PILL_GAP : 0) -
+        PILL_GAP,
+      true
+    ),
     detail: draw.wrap(item.detail, PLAN_TEXT, PLAN_INNER),
     meta: item.meta,
     gaps: item.gaps ? draw.wrap(item.gaps, PLAN_TEXT - 0.5, PLAN_INNER) : []
@@ -891,8 +907,7 @@ const drawPill = (
   top: number,
   tone: { bg: RGB; fg: RGB }
 ): number => {
-  const width =
-    draw.fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(label, draw.fonts.bold), 7.5) + 12;
+  const width = pillWidth(draw, label);
   draw.box(right - width, top, width, 13, { color: tone.bg, radius: 6.5 });
   draw.text(label, right - width + 6, top + 3, { size: 7.5, bold: true, color: tone.fg });
   return width;
@@ -933,7 +948,10 @@ const drawPlanItem = (draw: Draw, item: PdfPlanItem, lines: PlanLines, top: numb
   const right = MARGIN + CONTENT - PLAN_PAD;
   const typeWidth = drawPill(draw, item.typeLabel, right, y - 1, ACTION_TONES[item.type]);
   if (item.start) {
-    drawPill(draw, item.start, right - typeWidth - 6, y - 1, { bg: C.primary700, fg: C.white });
+    drawPill(draw, item.start, right - typeWidth - PILL_GAP, y - 1, {
+      bg: C.primary700,
+      fg: C.white
+    });
   }
   for (const text of lines.summary) {
     draw.text(text, left, y, { size: PLAN_TEXT + 0.5, bold: true, color: C.ink });

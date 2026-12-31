@@ -1,7 +1,13 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureDetail, fixtureScore } from '../../../../shared/utils/tests/fixtures/cvScoreReport';
-import { renderReportPdf, REPORT_PDF_RENDERERS, toPdfWinAnsiText } from '../pdf';
+import {
+  drawerFor,
+  planLines,
+  renderReportPdf,
+  REPORT_PDF_RENDERERS,
+  toPdfWinAnsiText
+} from '../pdf';
 import type { ReportDetailResponse } from '../../../../shared/utils/reports';
 import type { CareerPathView } from '../../../../shared/utils/skills';
 import type { ReportPdfOptions } from '../../../../shared/utils/reportPdfLayout';
@@ -312,6 +318,36 @@ describe('the chosen path’s plan in the Define Your Path PDF (openspec paths-d
     const layout = pathReportPdfLayout(detail, OPTIONS, serverTranslate);
     const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
     expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(layout.pages.length);
+  });
+
+  it('wraps an action’s summary short of its pills, both of them on the first action', async () => {
+    const doc = await PDFDocument.create();
+    const fonts = {
+      regular: await doc.embedFont(StandardFonts.Helvetica),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)
+    };
+    const draw = drawerFor(doc.addPage(), fonts);
+    const action = {
+      kind: 'action' as const,
+      type: 'practise' as const,
+      typeLabel: 'Practise',
+      start: null,
+      summary: 'ab '.repeat(80).trim(),
+      detail: 'Detail.',
+      meta: '4 to 8 weeks · Medium effort',
+      gaps: null
+    };
+    const summaryOf = (item: typeof action | (typeof action & { start: string })): string[] => {
+      const lines = planLines(draw, item, '');
+      return lines.kind === 'action' ? lines.summary : [];
+    };
+    const plain = summaryOf(action);
+    const first = summaryOf({ ...action, start: 'Start here' });
+    // Start here takes room from the summary's first line, so the same words need more lines
+    // or a shorter first one, never one running under the pills
+    const widthOf = (line: string): number =>
+      fonts.bold.widthOfTextAtSize(toPdfWinAnsiText(line, fonts.bold), 9.5);
+    expect(widthOf(first[0]!)).toBeLessThan(widthOf(plain[0]!));
   });
 
   it('draws a US plan with en-US words', async () => {
