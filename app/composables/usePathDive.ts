@@ -10,8 +10,8 @@ import { freshIdToken } from '~/helpers/idToken';
 import {
   type PathDiveDetailResponse,
   type PathDiveJobView,
-  type PathDiveStatusResponse,
-  pathDiveSecondsLeft
+  pathDiveSecondsLeft,
+  type PathDiveStatusResponse
 } from '~~/shared/utils/pathDive';
 import { useCareerPaths } from './useCareerPaths';
 import { useConsumerCredits } from './useConsumerCredits';
