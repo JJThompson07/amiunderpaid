@@ -48,6 +48,7 @@ import {
   socSkillsCollectionFor,
   socSkillsDocId,
   socSkillsSummaryDocId,
+  splitEssentialSkillsParts,
   UK_REGULATED_PROFESSIONS_COLLECTION,
   usLinkExcluded
 } from '../shared/utils/skills';
@@ -55,6 +56,7 @@ import type {
   CrosswalkMatchTier,
   EscoSkillDoc,
   NationalPayInfo,
+  SocEssentialSkillsPartDoc,
   SocSkillEntry,
   SocSkillJoinMethod,
   SocSkillsDoc,
@@ -303,7 +305,12 @@ const essentialCount = (doc: SocSkillsDoc): number => essentialCountOf(doc.skill
 
 type DocOf<T> = { id: string; data: T };
 
-export type ScoringView = { socSkills: DocOf<SocSkillsDoc>[]; summary: DocOf<SocSkillsSummaryDoc> };
+export type ScoringView = {
+  socSkills: DocOf<SocSkillsDoc>[];
+  summary: DocOf<SocSkillsSummaryDoc>;
+  /** Every job's essential skills, once, split into part docs (openspec paths-gaps-and-report). */
+  essentialSkillParts: DocOf<SocEssentialSkillsPartDoc>[];
+};
 
 export type ImportPayload = ScoringView & {
   escoSkills: DocOf<EscoSkillDoc>[];
@@ -431,7 +438,8 @@ const withTitleGroups = (
 /**
  * What a CV score needs from every job, worked out once here so a score reads two docs instead of
  * the whole collection (openspec us-cv-skills, CODE_STANDARDS §7): each job's neighbour skills,
- * within its own country, and the country's summary doc with the general rating's median. Checks
+ * within its own country, and the country's summary doc with the general rating's median, plus
+ * every job's essential skills once in split part docs for the skill gaps (6d-2b). Checks
  * each finished doc against `MAX_DOC_BYTES`. `requirements` (SOC → why) marks the jobs that need
  * a licence or required qualification, before the paths are built from them.
  */
@@ -488,6 +496,11 @@ export const withScoringView = (
     }
     return { id: doc.id, data };
   });
+  const essentialSkillParts = splitEssentialSkillsParts(
+    docs.map((doc) => doc.data),
+    country,
+    importedAt
+  );
   return {
     socSkills,
     summary: {
@@ -497,9 +510,11 @@ export const withScoringView = (
         escoVersion: ESCO_VERSION,
         medianCoreSkillCount: medianCoreSkillCountOf(docs.map((doc) => doc.data)),
         unitCount: docs.length,
+        essentialSkillsParts: essentialSkillParts.length,
         importedAt
       }
-    }
+    },
+    essentialSkillParts
   };
 };
 
@@ -1010,6 +1025,21 @@ const sizeOf = (docs: DocOf<object>[]): { total: number; largest: number } => {
 
 const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 
+/** The essential-skills parts' report: entries, size, parts, the largest part and its batches. */
+export const essentialSkillsSummaryLines = (
+  view: Pick<ScoringView, 'essentialSkillParts'>
+): string[] => {
+  const size = sizeOf(view.essentialSkillParts);
+  const entries = view.essentialSkillParts.reduce(
+    (sum, part) =>
+      sum + Object.values(part.data.jobs).reduce((count, skills) => count + skills.length, 0),
+    0
+  );
+  return [
+    `  essential skills: ${String(entries)} entries, ${String(size.total)} bytes of JSON in ${String(view.essentialSkillParts.length)} parts, largest part ${String(size.largest)} bytes, ${String(batchDocs(view.essentialSkillParts).length)} batches`
+  ];
+};
+
 type DocToWrite = { id: string; data: object };
 
 /** Splits docs into batches of at most `BATCH_LIMIT` docs and `BATCH_BYTES` of JSON. */
@@ -1090,6 +1120,7 @@ export const renderSummary = (
     ...titleSummaryLines(docs, ROLE_SAMPLE_UNITS),
     ...pathSummaryLines(docs, PATH_SAMPLE_UNITS),
     ...treeSummaryLines(docs),
+    ...essentialSkillsSummaryLines(payload),
     `  size: ${megabytes(sizeOf(payload.socSkills).total)} in all, largest doc ${String(Math.round(sizeOf(payload.socSkills).largest / 1024))} KB, ${String(batchDocs(payload.socSkills).length)} batches`,
     '',
     'Samples:',
@@ -1187,6 +1218,7 @@ export const renderUsSummary = (
     ...(docs.some((doc) => doc.titleGroups) ? titleSummaryLines(docs, US_ROLE_SAMPLE_GROUPS) : []),
     ...pathSummaryLines(docs, US_PATH_SAMPLE_GROUPS),
     ...treeSummaryLines(docs),
+    ...essentialSkillsSummaryLines(view),
     `  size: ${megabytes(size.total)} in all, largest doc ${String(Math.round(size.largest / 1024))} KB, ${String(batchDocs(view.socSkills).length)} batches`,
     '',
     'Samples:',
@@ -1480,7 +1512,12 @@ const main = async (): Promise<void> => {
   if (payload.escoSkills) {
     await writeDocs(db, ESCO_SKILLS_COLLECTION, payload.escoSkills, log);
   }
-  await writeDocs(db, collection, [...payload.socSkills, payload.summary], log);
+  await writeDocs(
+    db,
+    collection,
+    [...payload.socSkills, payload.summary, ...payload.essentialSkillParts],
+    log
+  );
   if (payload.regulatedProfessions) {
     await writeDocs(db, UK_REGULATED_PROFESSIONS_COLLECTION, payload.regulatedProfessions, log);
   }

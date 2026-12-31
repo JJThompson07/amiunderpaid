@@ -20,7 +20,12 @@ export const fakeDb = (
   const snapshotOf = (path: string): object => {
     const value = docs.get(path);
     const copy = value === undefined ? undefined : structuredClone(value);
-    return { id: idOf(path), exists: value !== undefined, data: (): Data | undefined => copy };
+    return {
+      id: idOf(path),
+      ref: docRef(path),
+      exists: value !== undefined,
+      data: (): Data | undefined => copy
+    };
   };
   type Filter = [field: string, value: unknown];
   const childrenOf = (path: string, filters: readonly Filter[] = []): string[] =>
@@ -35,6 +40,7 @@ export const fakeDb = (
       write.op === 'create' || (write.op === 'set' && !write.merge) ? {} : docs.get(write.path);
     docs.set(write.path, { ...base, ...write.data });
   };
+  // a snapshot carries its ref, as Firestore's does (defined below, called only after)
   const docRef = (path: string): object => ({
     id: idOf(path),
     path,
@@ -70,8 +76,14 @@ export const fakeDb = (
                 ? childrenOf(path, filters).map((key) => [key, docs.get(key)])
                 : docs.get(path)
             );
-        const result = await fn({
-          get: async (ref: { path: string; isCollection?: boolean; filters?: Filter[] }) => {
+        const transaction = {
+          getAll: async (...refs: { path: string }[]): Promise<object[]> =>
+            Promise.all(refs.map((ref) => transaction.get(ref))),
+          get: async (ref: {
+            path: string;
+            isCollection?: boolean;
+            filters?: Filter[];
+          }): Promise<object> => {
             // yields, so two transactions started together both read before either commits
             await Promise.resolve();
             const read = stateOf(target(ref), ref.isCollection, ref.filters);
@@ -83,13 +95,14 @@ export const fakeDb = (
               ? { docs: childrenOf(target(ref), ref.filters).map(snapshotOf) }
               : snapshotOf(target(ref));
           },
-          create: (ref: { path: string }, data: Data) =>
+          create: (ref: { path: string }, data: Data): number =>
             writes.push({ op: 'create', path: target(ref), data }),
-          set: (ref: { path: string }, data: Data, options?: { merge?: boolean }) =>
+          set: (ref: { path: string }, data: Data, options?: { merge?: boolean }): number =>
             writes.push({ op: 'set', path: target(ref), data, merge: options?.merge }),
-          update: (ref: { path: string }, data: Data) =>
+          update: (ref: { path: string }, data: Data): number =>
             writes.push({ op: 'update', path: target(ref), data })
-        });
+        };
+        const result = await fn(transaction);
         const conflicted =
           (writes.length > 0 && [...seen.values()].some((changed) => changed() !== '')) ||
           writes.some(

@@ -15,11 +15,14 @@ import {
   MIN_TRANSFER,
   socSkillsCollectionFor,
   socSkillsDocId,
+  socSkillsEssentialPartDocId,
   socSkillsSummaryDocId,
   transferFactorBetween,
   USABLE_CORE_SKILLS
 } from '../../shared/utils/skills';
 import type {
+  CountryEssentialSkills,
+  SocEssentialSkillsPartDoc,
   SocJobLink,
   SocSkillsDoc,
   SocSkillsSummaryDoc,
@@ -30,13 +33,13 @@ import { useAdminFirestore } from './firebase';
 import { usAccountsActive } from '../../shared/utils/usAccounts';
 
 export const SKILLS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-// 412 UK and 1,111 US job groups per ESCO version, plus a summary doc each: the cap bounds
-// memory, not the working set
+// 412 UK and 1,111 US job groups per ESCO version, plus a summary doc and the merged essential
+// skills each: the cap bounds memory, not the working set
 export const SKILLS_CACHE_MAX_ENTRIES = 2000;
 
 export type SkillsOptions = { version?: string; now?: number };
 
-type Cached = SocSkillsDoc | SocSkillsSummaryDoc | null;
+type Cached = SocSkillsDoc | SocSkillsSummaryDoc | CountryEssentialSkills | null;
 
 const cache = new Map<string, { value: Cached; expiresAt: number }>();
 
@@ -295,4 +298,49 @@ export const getSocScoringContext = async (
       (doc.neighbourSkills ?? []).map((skill) => [skill.skillId, skill.label])
     )
   };
+};
+
+/**
+ * Every job's essential skills in a country, by job code (openspec paths-gaps-and-report): the
+ * summary doc says how many part docs there are, and one `getAll` reads them all; the merged map
+ * is cached like any doc, so a warm read costs nothing. Empty while US accounts are off for the
+ * US, and before the 6d-2b import has written the parts (that empty answer isn't cached, so the
+ * gaps appear once the summary's own cache turns over). A Firestore failure throws, uncached.
+ */
+export const getCountryEssentialSkills = async (
+  country: ConsumerCountry,
+  options: SkillsOptions = {}
+): Promise<CountryEssentialSkills> => {
+  if (country === 'usa' && !usAccountsOn()) {
+    return {};
+  }
+  const version = options.version ?? ESCO_VERSION;
+  const now = options.now ?? Date.now();
+  const key = `essential:${socSkillsSummaryDocId(country, version)}`;
+  const hit = cache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return hit.value as CountryEssentialSkills;
+  }
+  return singleFlight(`skills:${key}`, async () => {
+    const parts = (await getSocSkillsSummary(country, options))?.essentialSkillsParts ?? 0;
+    if (parts <= 0) {
+      return {};
+    }
+    const db = useAdminFirestore();
+    const snaps = await db.getAll(
+      ...Array.from({ length: parts }, (_, part) =>
+        db
+          .collection(socSkillsCollectionFor(country))
+          .doc(socSkillsEssentialPartDocId(country, part, version))
+      )
+    );
+    const merged: CountryEssentialSkills = {};
+    for (const snap of snaps) {
+      if (snap.exists) {
+        Object.assign(merged, (snap.data() as SocEssentialSkillsPartDoc).jobs);
+      }
+    }
+    writeCache(key, merged, now);
+    return merged;
+  });
 };

@@ -18,7 +18,10 @@ vi.stubGlobal(
 );
 
 const getSocSkills = vi.fn();
-vi.mock('../../skills', () => ({ getSocSkills }));
+const getCountryEssentialSkills = vi.fn();
+vi.mock('../../skills', () => ({ getCountryEssentialSkills, getSocSkills }));
+const readLatestCvMatchedSkills = vi.fn();
+vi.mock('../../cv/versions', () => ({ readLatestCvMatchedSkills }));
 const typicalPaysFor = vi.fn();
 vi.mock('../moneyAndPlace', () => ({ typicalPaysFor }));
 const resolveWorkComparisonSalary = vi.fn();
@@ -27,12 +30,18 @@ const runtime = { public: { consumerAccountsEnabled: true, usAccountsEnabled: tr
 vi.stubGlobal('useRuntimeConfig', () => runtime);
 
 const {
+  getConsumerPathKeepGoing,
   getConsumerPathPays,
   getConsumerPaths,
+  getConsumerPathsReport,
   getDashboardChosenPath,
+  getPublicPathData,
   parseChosenPathInput,
+  parseKeptPathInput,
+  readPathUnlock,
   saveConsumerChosenPath,
-  unlockConsumerPaths
+  unlockConsumerPaths,
+  updateConsumerKeptPaths
 } = await import('../paths');
 
 const step = (
@@ -115,6 +124,8 @@ beforeEach(() => {
   store = fakeDb();
   runtime.public.usAccountsEnabled = true;
   getSocSkills.mockResolvedValue(doc());
+  getCountryEssentialSkills.mockResolvedValue({});
+  readLatestCvMatchedSkills.mockResolvedValue(null);
   typicalPaysFor.mockResolvedValue(
     new Map([
       ['2133', { annualPay: 50000, national: false }],
@@ -630,6 +641,443 @@ describe('pay for jobs that come into view', () => {
     typicalPaysFor.mockResolvedValueOnce(new Map([['J29', null]]));
     await expect(getConsumerPathPays(ACCOUNT, ['J29'])).resolves.toEqual({
       pays: { J29: { typicalPay: null, national: false } }
+    });
+  });
+});
+
+// ---- 6d-2b (openspec paths-gaps-and-report) ----
+
+const REPORT = `${USER}/reports/path_2134`;
+const ESSENTIAL = {
+  '2134': [
+    { id: 's1', l: 'Code' },
+    { id: 's2', l: 'Test' }
+  ],
+  '2133': [
+    { id: 's1', l: 'Code' },
+    { id: 's3', l: 'Model' }
+  ],
+  J29: [{ id: 's4', l: 'Plan' }],
+  '9999': [{ id: 's9', l: 'Never sent' }]
+};
+
+describe('the skill gaps and kept paths on the unlocked page', () => {
+  beforeEach(() => {
+    getSocSkills.mockResolvedValue(treeDoc());
+    getCountryEssentialSkills.mockResolvedValue(ESSENTIAL);
+  });
+
+  it('sends the essential skills of their job and the tree only, with what their CV showed', async () => {
+    seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
+    readLatestCvMatchedSkills.mockResolvedValue([
+      { matchedSkillId: 's1' },
+      { matchedSkillId: null },
+      { matchedSkillId: 's1' },
+      { matchedSkillId: 's3' }
+    ]);
+    const result = await getConsumerPaths(ACCOUNT, { db: store.db });
+    expect(result).toMatchObject({
+      unlocked: true,
+      essentialSkills: {
+        labels: { s1: 'Code', s2: 'Test', s3: 'Model', s4: 'Plan' },
+        jobs: { '2134': ['s1', 's2'], '2133': ['s1', 's3'], J29: ['s4'] }
+      },
+      cvMatchedSkillIds: ['s1', 's3'],
+      keptPathKeys: [],
+      keptCount: 0
+    });
+    expect(JSON.stringify(result)).not.toContain('Never sent');
+    expect(getCountryEssentialSkills).toHaveBeenCalledWith('uk');
+  });
+
+  it('has no CV skills without a scored CV or a matched skill, and sends no gaps while locked', async () => {
+    readLatestCvMatchedSkills.mockResolvedValue([{ matchedSkillId: null }]);
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        { ...unlockDoc('2134', 'paid', []), keptPaths: [{ steps: [step('J29')] }] }
+      ]
+    ]);
+    await expect(getConsumerPaths(ACCOUNT, { db: store.db })).resolves.toMatchObject({
+      cvMatchedSkillIds: null,
+      keptPathKeys: ['J29'],
+      keptCount: 1
+    });
+    store.docs.delete(`${UNLOCKS}/2134`);
+    vi.clearAllMocks();
+    const locked = await getConsumerPaths(ACCOUNT, { db: store.db });
+    expect(locked).not.toHaveProperty('essentialSkills');
+    expect(getCountryEssentialSkills).not.toHaveBeenCalled();
+    expect(readLatestCvMatchedSkills).not.toHaveBeenCalled();
+  });
+});
+
+describe('the report made at the unlock, and by a new chosen path', () => {
+  beforeEach(() => {
+    getSocSkills.mockResolvedValue(treeDoc());
+    seed([[USER, { creditsBalance: 3 }]]);
+  });
+
+  it('makes the tree’s report with a paid unlock, once', async () => {
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { db: store.db, now: NOW });
+    expect(store.docs.get(REPORT)).toMatchObject({
+      id: 'path_2134',
+      toolId: 'define_your_path',
+      title: 'Programmers',
+      isPaid: false,
+      pathSocCode: '2134',
+      createdAt: AT,
+      updatedAt: AT
+    });
+    await unlockConsumerPaths(ACCOUNT, 'spend-2', { db: store.db, now: NOW + 1000 });
+    expect(store.docs.get(REPORT)?.updatedAt).toBe(AT);
+  });
+
+  it('makes it with a free unlock too', async () => {
+    seed([[`${UNLOCKS}/2136`, unlockDoc('2136', 'paid', ['2134'])]]);
+    await unlockConsumerPaths(ACCOUNT, 'spend-1', { db: store.db, now: NOW });
+    expect(store.docs.get(REPORT)?.toolId).toBe('define_your_path');
+    expect(spends()).toHaveLength(0);
+  });
+
+  it('brings a deleted report back with a new chosen path, and clears the mark', async () => {
+    seed([[`${UNLOCKS}/2134`, { ...unlockDoc('2134', 'paid', []), reportDeletedAt: AT }]]);
+    await saveConsumerChosenPath(ACCOUNT, { socs: ['J0'] }, { db: store.db, now: NOW });
+    expect(store.docs.get(REPORT)?.toolId).toBe('define_your_path');
+    expect(store.docs.get(`${UNLOCKS}/2134`)?.reportDeletedAt).toBeNull();
+  });
+
+  it('moves an existing report up with a new chosen path, and makes none when clearing', async () => {
+    seed([
+      [`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])],
+      [REPORT, { toolId: 'define_your_path', updatedAt: AT }]
+    ]);
+    await saveConsumerChosenPath(ACCOUNT, { socs: ['J0'] }, { db: store.db, now: NOW + 5000 });
+    expect(store.docs.get(REPORT)?.updatedAt).toBe(new Date(NOW + 5000).toISOString());
+    expect(store.docs.get(`${UNLOCKS}/2134`)).not.toHaveProperty('reportDeletedAt');
+    store.docs.delete(REPORT);
+    await saveConsumerChosenPath(ACCOUNT, { clear: true }, { db: store.db, now: NOW });
+    expect(store.docs.has(REPORT)).toBe(false);
+  });
+
+  it('makes a free job’s report with its first chosen path', async () => {
+    seed([[`${UNLOCKS}/2136`, unlockDoc('2136', 'paid', ['2134'])]]);
+    await saveConsumerChosenPath(ACCOUNT, { socs: ['J0'] }, { db: store.db, now: NOW });
+    expect(store.docs.get(REPORT)?.toolId).toBe('define_your_path');
+  });
+});
+
+const KEEP_GOING_DOC = doc({
+  soc: '2133',
+  title: 'Analysts',
+  nationalPay: 50000,
+  paths: {
+    free: [
+      {
+        steps: [step('1137')],
+        score: 0.6,
+        label: 'good',
+        weakestOverlap: 0.3,
+        nationalGainPct: -0.1
+      },
+      {
+        steps: [step('2137')],
+        score: 0.5,
+        label: 'good',
+        weakestOverlap: 0.3,
+        nationalGainPct: null
+      }
+    ],
+    moreRoutes: 0,
+    moreEndJobs: 0
+  }
+});
+
+describe('Keep going', () => {
+  beforeEach(() => {
+    getSocSkills.mockImplementation(async (soc: string) =>
+      soc === '2134' ? treeDoc() : soc === '2133' ? KEEP_GOING_DOC : null
+    );
+    getCountryEssentialSkills.mockResolvedValue(ESSENTIAL);
+    typicalPaysFor.mockResolvedValue(
+      new Map([
+        ['2133', { annualPay: 52000, national: false }],
+        ['1137', { annualPay: 48000, national: false }],
+        ['2137', null]
+      ])
+    );
+    seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
+  });
+
+  it('sends the end job’s own top paths, priced against its pay, and flags the top of a path', async () => {
+    const result = await getConsumerPathKeepGoing(ACCOUNT, '2133', { db: store.db });
+    expect(result).toMatchObject({
+      status: 'ready',
+      soc: '2133',
+      title: 'Analysts',
+      basePay: 52000,
+      mayBeTopOfPath: true,
+      essentialSkills: { jobs: { '2133': ['s1', 's3'] } }
+    });
+    expect(result.status === 'ready' && result.paths.map((path) => path.endPay)).toEqual([
+      48000,
+      null
+    ]);
+  });
+
+  it('falls back to national pay, and answers no_links for a job with no paths', async () => {
+    typicalPaysFor.mockResolvedValue(new Map());
+    await expect(
+      getConsumerPathKeepGoing(ACCOUNT, '2133', { db: store.db })
+    ).resolves.toMatchObject({
+      basePay: 50000
+    });
+    getSocSkills.mockImplementation(async (soc: string) =>
+      soc === '2134' ? treeDoc() : doc({ soc, title: 'Leaf', paths: undefined })
+    );
+    await expect(getConsumerPathKeepGoing(ACCOUNT, '2133', { db: store.db })).resolves.toEqual({
+      status: 'no_links',
+      soc: '2133',
+      title: 'Leaf'
+    });
+  });
+
+  it('refuses a code from another country or with no doc, and a locked job group', async () => {
+    await expect(
+      getConsumerPathKeepGoing(ACCOUNT, '15-1252', { db: store.db })
+    ).rejects.toMatchObject({
+      statusCode: 400
+    });
+    await expect(getConsumerPathKeepGoing(ACCOUNT, '9998', { db: store.db })).rejects.toMatchObject(
+      {
+        statusCode: 400
+      }
+    );
+    store.docs.delete(`${UNLOCKS}/2134`);
+    await expect(getConsumerPathKeepGoing(ACCOUNT, '2133', { db: store.db })).rejects.toMatchObject(
+      {
+        statusCode: 403,
+        data: { reason: 'paths-locked' }
+      }
+    );
+  });
+});
+
+describe('kept paths', () => {
+  beforeEach(() => {
+    getSocSkills.mockResolvedValue(treeDoc());
+    seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
+  });
+
+  it('reads the body: keep or remove one route, on an optional job group', () => {
+    expect(parseKeptPathInput({ socs: ['J0'] })).toEqual({ socs: ['J0'] });
+    expect(parseKeptPathInput({ socCode: '2136', remove: ['J0', '2133'] })).toEqual({
+      socCode: '2136',
+      remove: ['J0', '2133']
+    });
+    expect(parseKeptPathInput({ socCode: '15-1252', socs: ['J0'] })).toEqual({
+      socCode: '15-1252',
+      socs: ['J0']
+    });
+    for (const bad of [
+      null,
+      {},
+      { socs: [] },
+      { socs: ['a', 'b', 'c', 'd'] },
+      { socs: ['a>b'] },
+      { socs: ['J0'], remove: ['J0'] },
+      { socCode: 'nope', socs: ['J0'] },
+      { remove: 'J0' }
+    ]) {
+      expect(parseKeptPathInput(bad)).toBeNull();
+    }
+  });
+
+  it('keeps a route from the stored tree once, and removes it', async () => {
+    const first = await updateConsumerKeptPaths(
+      ACCOUNT,
+      { socs: ['J29', '2133'] },
+      { db: store.db, now: NOW }
+    );
+    expect(first).toEqual({ socCode: '2134', keptPathKeys: ['J29>2133'], keptCount: 1 });
+    expect(store.docs.get(`${UNLOCKS}/2134`)?.keptPaths).toEqual([
+      expect.objectContaining({
+        score: 0.3,
+        keptAt: AT,
+        steps: [
+          expect.objectContaining({ soc: 'J29' }),
+          expect.objectContaining({ soc: '2133', groupTitle: 'Analysts' })
+        ]
+      })
+    ]);
+    const commits = store.commits;
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['J29', '2133'] }, { db: store.db, now: NOW })
+    ).resolves.toMatchObject({ keptCount: 1 });
+    expect(store.commits).toBe(commits);
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { remove: ['J29', '2133'] }, { db: store.db, now: NOW })
+    ).resolves.toEqual({ socCode: '2134', keptPathKeys: [], keptCount: 0 });
+  });
+
+  it('refuses a sixth, a route off the tree, a locked tree and an account with no job group', async () => {
+    for (const index of [0, 1, 2, 3, 4]) {
+      await updateConsumerKeptPaths(
+        ACCOUNT,
+        { socs: [`J${String(index)}`] },
+        { db: store.db, now: NOW }
+      );
+    }
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['J5'] }, { db: store.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'kept-paths-limit' } });
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['NOPE'] }, { db: store.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    getSocSkills.mockResolvedValue(null);
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['J0'] }, { db: store.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      updateConsumerKeptPaths(
+        ACCOUNT,
+        { socCode: '2136', remove: ['J0'] },
+        { db: store.db, now: NOW }
+      )
+    ).rejects.toMatchObject({ statusCode: 403, data: { reason: 'paths-locked' } });
+    await expect(
+      updateConsumerKeptPaths({ ...ACCOUNT, socCode: null }, { remove: ['J0'] }, { db: store.db })
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('moves an existing report up, never makes a deleted one again, and works on an older tree', async () => {
+    seed([[REPORT, { toolId: 'define_your_path', updatedAt: AT }]]);
+    await updateConsumerKeptPaths(ACCOUNT, { socs: ['J0'] }, { db: store.db, now: NOW + 1000 });
+    expect(store.docs.get(REPORT)?.updatedAt).toBe(new Date(NOW + 1000).toISOString());
+    store.docs.delete(REPORT);
+    await updateConsumerKeptPaths(ACCOUNT, { socs: ['J1'] }, { db: store.db, now: NOW });
+    expect(store.docs.has(REPORT)).toBe(false);
+    seed([[`${UNLOCKS}/2136`, unlockDoc('2136', 'paid', [])]]);
+    await expect(
+      updateConsumerKeptPaths(
+        ACCOUNT,
+        { socCode: '2136', socs: ['J0'] },
+        { db: store.db, now: NOW }
+      )
+    ).resolves.toMatchObject({ socCode: '2136', keptCount: 1 });
+  });
+});
+
+describe('the Define Your Path report’s content', () => {
+  beforeEach(() => {
+    getSocSkills.mockResolvedValue(treeDoc());
+    getCountryEssentialSkills.mockResolvedValue(ESSENTIAL);
+    typicalPaysFor.mockResolvedValue(new Map([['2133', { annualPay: 52000, national: false }]]));
+  });
+
+  const chosen = {
+    steps: [
+      { soc: 'J29', title: 'Job 29', groupTitle: 'Group 29', overlap: 0.4 },
+      { soc: '2133', title: 'Analyst', groupTitle: 'Analysts', overlap: 0.2 }
+    ],
+    score: 0.3,
+    label: 'possible',
+    weakestOverlap: 0.2,
+    chosenAt: AT
+  };
+
+  it('reads the chosen and kept paths and the free five live, with skills for every step', async () => {
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          chosenPath: chosen,
+          keptPaths: [{ ...chosen, keptAt: AT }]
+        }
+      ]
+    ]);
+    const data = await getConsumerPathsReport(ACCOUNT, '2134', { db: store.db });
+    expect(data).toMatchObject({
+      socCode: '2134',
+      country: 'uk',
+      currency: 'GBP',
+      workAreaName: 'North West',
+      jobTitle: 'Software developer',
+      jobGroupTitle: 'Programmers',
+      userPay: 40000,
+      isCurrentJobGroup: true,
+      chosenPath: { endPay: 52000 },
+      cvMatchedSkillIds: null
+    });
+    expect(data?.keptPaths).toHaveLength(1);
+    expect(data?.topPaths).toHaveLength(2);
+    expect(data?.essentialSkills.jobs).toMatchObject({
+      '2134': ['s1', 's2'],
+      '2133': ['s1', 's3']
+    });
+    await expect(
+      getConsumerPathsReport({ ...ACCOUNT, socCode: '2136', jobTitle: '  ' }, '2134', {
+        db: store.db
+      })
+    ).resolves.toMatchObject({
+      isCurrentJobGroup: false,
+      jobTitle: null,
+      chosenPath: { label: 'possible' }
+    });
+  });
+
+  it('has nothing for a tree that isn’t unlocked, a job with no doc, or a code that isn’t a job', async () => {
+    await expect(getConsumerPathsReport(ACCOUNT, '2134', { db: store.db })).resolves.toBeNull();
+    seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
+    getSocSkills.mockResolvedValue(null);
+    await expect(getConsumerPathsReport(ACCOUNT, '2134', { db: store.db })).resolves.toBeNull();
+    await expect(readPathUnlock(store.db, 'u1', 'nope')).resolves.toBeNull();
+    getSocSkills.mockResolvedValue(treeDoc());
+    await expect(getConsumerPathsReport(ACCOUNT, '2134', { db: store.db })).resolves.toMatchObject({
+      chosenPath: null,
+      keptPaths: []
+    });
+  });
+
+  it('shares only official names and the end job’s national pay', async () => {
+    seed([[`${UNLOCKS}/2134`, { ...unlockDoc('2134', 'paid', []), chosenPath: chosen }]]);
+    await expect(getPublicPathData('u1', '2134', { db: store.db })).resolves.toEqual({
+      country: 'uk',
+      start: { title: 'Programmers', groupTitle: 'Programmers' },
+      path: {
+        steps: [
+          { title: 'Job 29', groupTitle: 'Group 29' },
+          { title: 'Analyst', groupTitle: 'Analysts' }
+        ],
+        label: 'possible'
+      },
+      endNationalPay: 50000
+    });
+    expect(typicalPaysFor).not.toHaveBeenCalled();
+  });
+
+  it('shares the start with no path, falls back to the end job’s doc, and has nothing when locked', async () => {
+    await expect(getPublicPathData('u1', '2134', { db: store.db })).resolves.toBeNull();
+    seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
+    await expect(getPublicPathData('u1', '2134', { db: store.db })).resolves.toMatchObject({
+      path: null,
+      endNationalPay: null
+    });
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          chosenPath: { ...chosen, steps: [{ ...chosen.steps[0], soc: '2136' }] }
+        }
+      ]
+    ]);
+    getSocSkills.mockImplementation(async (soc: string) =>
+      soc === '2134' ? treeDoc() : doc({ soc, nationalPay: 61000 })
+    );
+    await expect(getPublicPathData('u1', '2134', { db: store.db })).resolves.toMatchObject({
+      endNationalPay: 61000
     });
   });
 });

@@ -11,7 +11,23 @@ vi.stubGlobal(
     Object.assign(new Error(input.statusMessage), input)
 );
 vi.mock('../../firebase', () => ({ useAdminFirestore: (): never => undefined as never }));
-vi.mock('../../consumer/account', () => ({ CONSUMER_ACCOUNTS_COLLECTION: 'consumer_accounts' }));
+vi.mock('../../consumer/account', () => ({
+  CONSUMER_ACCOUNTS_COLLECTION: 'consumer_accounts',
+  toProfile: (uid: string, data: Record<string, unknown>): Record<string, unknown> => ({
+    uid,
+    ...data
+  })
+}));
+const getConsumerPathsReport = vi.fn();
+const getPublicPathData = vi.fn();
+const readPathUnlock = vi.fn();
+vi.mock('../../consumer/paths', () => ({
+  getConsumerPathsReport,
+  getPublicPathData,
+  readPathUnlock
+}));
+const getSocSkills = vi.fn();
+vi.mock('../../skills', () => ({ getSocSkills }));
 const listCvVersions = vi.fn();
 const readLatestCvScore = vi.fn();
 vi.mock('../../cv/versions', () => ({ listCvVersions, readLatestCvScore }));
@@ -39,7 +55,12 @@ const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs } => {
   const snapshotOf = (path: string): Data => {
     const value = docs.get(path);
     const copy = value === undefined ? undefined : structuredClone(value);
-    return { id: idOf(path), exists: value !== undefined, data: (): Data | undefined => copy };
+    return {
+      id: idOf(path),
+      ref: docRef(path),
+      exists: value !== undefined,
+      data: (): Data | undefined => copy
+    };
   };
   const childrenOf = (path: string): string[] =>
     [...docs.keys()].filter(
@@ -80,13 +101,15 @@ const fakeDb = (docs: Docs = new Map()): { db: Firestore; docs: Docs } => {
         const writes: (() => void)[] = [];
         const seen = new Map<string, string>();
         const at = (ref: Data): string => ref.path as string;
+        const get = async (ref: Data): Promise<Data> => {
+          // yields, so two transactions started together both read before either commits
+          await Promise.resolve();
+          seen.set(at(ref), JSON.stringify(docs.get(at(ref)) ?? null));
+          return snapshotOf(at(ref));
+        };
         const result = await fn({
-          get: async (ref: Data) => {
-            // yields, so two transactions started together both read before either commits
-            await Promise.resolve();
-            seen.set(at(ref), JSON.stringify(docs.get(at(ref)) ?? null));
-            return snapshotOf(at(ref));
-          },
+          get,
+          getAll: async (...refs: Data[]): Promise<Data[]> => Promise.all(refs.map(get)),
           create: (ref: Data, data: Data) => writes.push(() => put(at(ref), 'create', data)),
           update: (ref: Data, data: Data) => writes.push(() => put(at(ref), 'update', data)),
           delete: (ref: Data) => writes.push(() => put(at(ref), 'delete'))
@@ -778,5 +801,177 @@ describe('deletePublicLinksOf', () => {
       }
     } as unknown as Firestore;
     await expect(deletePublicLinksOf(withWhere, 'u1')).resolves.toBe(0);
+  });
+});
+
+// ---- Define Your Path (openspec paths-gaps-and-report) ----
+
+const PATH_REPORT = `${ACCOUNT}/reports/path_2134`;
+const UNLOCK = `${ACCOUNT}/path_unlocks/2134`;
+const SHARING = { enabled: false, publicId: null, showName: false, enabledAt: null, version: null };
+const pathReport = (extra: Data = {}): [string, Data] => [
+  PATH_REPORT,
+  {
+    id: 'path_2134',
+    toolId: 'define_your_path',
+    title: 'Programmers',
+    isPaid: false,
+    versionCount: 1,
+    favouriteVersion: 1,
+    cvVersionNumber: null,
+    pathSocCode: '2134',
+    sharing: SHARING,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-02T00:00:00.000Z',
+    ...extra
+  }
+];
+const PATH_DATA = {
+  socCode: '2134',
+  country: 'uk',
+  currency: 'GBP',
+  workAreaName: 'Leeds',
+  jobTitle: 'Data analyst',
+  jobGroupTitle: 'Programmers',
+  userPay: 41000,
+  isCurrentJobGroup: true,
+  chosenPath: null,
+  keptPaths: [{}, {}],
+  topPaths: [],
+  essentialSkills: { labels: {}, jobs: {} },
+  cvMatchedSkillIds: null
+};
+
+describe('Define Your Path reports', () => {
+  beforeEach(() => {
+    withLatest(null);
+    getConsumerPathsReport.mockReset().mockResolvedValue(PATH_DATA);
+    getPublicPathData.mockReset();
+    readPathUnlock.mockReset().mockResolvedValue({ socCode: '2134' });
+    getSocSkills.mockReset().mockResolvedValue({ title: 'Programmers' });
+  });
+
+  it('backfills trees unlocked before 6d-2b once, and lists each with its kept count', async () => {
+    const { db, docs } = fakeDb(
+      new Map([
+        account(),
+        [UNLOCK, { socCode: '2134', keptPaths: [{}, {}, {}] }],
+        [`${ACCOUNT}/path_unlocks/2133`, { socCode: '2133' }]
+      ])
+    );
+    getSocSkills.mockRejectedValueOnce(new Error('down'));
+    const items = await listConsumerReports('u1', { db, now: NOW });
+    expect(items.map((item) => [item.id, item.keptCount, item.total])).toEqual([
+      ['path_2133', 0, null],
+      ['path_2134', 3, null]
+    ]);
+    expect(docs.get(PATH_REPORT)?.title).toBe('2134');
+    expect(docs.get(`${ACCOUNT}/reports/path_2133`)?.title).toBe('Programmers');
+    expect(docs.get(ACCOUNT)?.pathReportsBackfilledAt).toBe(AT);
+    docs.delete(PATH_REPORT);
+    await expect(listConsumerReports('u1', { db, now: NOW })).resolves.toHaveLength(1);
+  });
+
+  it('opens a report live from its tree, with its kept count', async () => {
+    const { db } = fakeDb(new Map([account(), pathReport()]));
+    const detail = await getConsumerReport('u1', 'path_2134', { db, now: NOW });
+    expect(detail).toMatchObject({
+      kind: 'define_your_path',
+      report: { id: 'path_2134', toolId: 'define_your_path', keptCount: 2 },
+      sharing: SHARING,
+      socCode: '2134',
+      jobTitle: 'Data analyst'
+    });
+    expect(getConsumerPathsReport).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: 'u1', jobTitle: 'Data analyst' }),
+      '2134',
+      { db }
+    );
+  });
+
+  it('makes a missing report on opening an unlocked tree, and clears its delete mark', async () => {
+    const { db, docs } = fakeDb(
+      new Map([account(), [UNLOCK, { socCode: '2134', reportDeletedAt: AT }]])
+    );
+    await expect(getConsumerReport('u1', 'path_2134', { db, now: NOW })).resolves.toMatchObject({
+      report: { id: 'path_2134', createdAt: AT }
+    });
+    expect(docs.get(UNLOCK)?.reportDeletedAt).toBeNull();
+    const { db: noMark, docs: noMarkDocs } = fakeDb(
+      new Map([account(), [UNLOCK, { socCode: '2134' }]])
+    );
+    await getConsumerReport('u1', 'path_2134', { db: noMark, now: NOW });
+    expect(noMarkDocs.get(UNLOCK)).not.toHaveProperty('reportDeletedAt');
+  });
+
+  it('answers 404 for a tree that isn’t unlocked, or whose unlock went before the write', async () => {
+    getConsumerPathsReport.mockResolvedValue(null);
+    const { db } = fakeDb(new Map([account()]));
+    await expect(getConsumerReport('u1', 'path_2134', { db, now: NOW })).rejects.toMatchObject({
+      statusCode: 404
+    });
+    getConsumerPathsReport.mockResolvedValue(PATH_DATA);
+    await expect(getConsumerReport('u1', 'path_2134', { db, now: NOW })).rejects.toMatchObject({
+      statusCode: 404
+    });
+  });
+
+  it('turns the shared pay on and off, for a Define Your Path report only', async () => {
+    const { db, docs } = fakeDb(new Map([account(), pathReport(), cvReport()]));
+    await expect(
+      updateConsumerReportSharing('u1', 'path_2134', { showPay: false }, { db, now: NOW })
+    ).resolves.toMatchObject({ showPay: false });
+    expect((docs.get(PATH_REPORT)?.sharing as Data).showPay).toBe(false);
+    expect(toConsumerReport('path_2134', docs.get(PATH_REPORT))?.sharing.showPay).toBe(false);
+    await expect(
+      updateConsumerReportSharing('u1', 'cv_score', { showPay: true }, { db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'no-pay' } });
+  });
+
+  it('deletes the report and marks its unlock, which stays', async () => {
+    const { db, docs } = fakeDb(new Map([account(), pathReport(), [UNLOCK, { socCode: '2134' }]]));
+    await deleteConsumerReport('u1', 'path_2134', { db, now: NOW });
+    expect(docs.has(PATH_REPORT)).toBe(false);
+    expect(docs.get(UNLOCK)).toEqual({ socCode: '2134', reportDeletedAt: AT });
+    readPathUnlock.mockResolvedValue(null);
+    const { db: gone, docs: goneDocs } = fakeDb(
+      new Map([account(), pathReport({ pathSocCode: null })])
+    );
+    await deleteConsumerReport('u1', 'path_2134', { db: gone, now: NOW });
+    expect(goneDocs.has(UNLOCK)).toBe(false);
+  });
+
+  it('shares the route by official names and the national pay, with the name only when asked', async () => {
+    const shared = {
+      ...SHARING,
+      enabled: true,
+      publicId: 'abcdefghijklmnopqrstuv',
+      showName: true
+    };
+    const { db } = fakeDb(
+      new Map([
+        account(),
+        pathReport({ sharing: shared }),
+        ['public_report_links/abcdefghijklmnopqrstuv', { uid: 'u1', reportId: 'path_2134' }]
+      ])
+    );
+    getPublicPathData.mockResolvedValue({
+      country: 'uk',
+      start: { title: 'Programmers', groupTitle: 'Programmers' },
+      path: { steps: [{ title: 'Analyst', groupTitle: 'Analysts' }], label: 'good' },
+      endNationalPay: 52000
+    });
+    await expect(resolvePublicReport('abcdefghijklmnopqrstuv', { db })).resolves.toEqual({
+      toolId: 'define_your_path',
+      scoredAt: '2026-12-02T00:00:00.000Z',
+      who: { showName: true, displayName: 'Sam' },
+      country: 'uk',
+      currency: 'GBP',
+      start: { title: 'Programmers', groupTitle: 'Programmers' },
+      path: { steps: [{ title: 'Analyst', groupTitle: 'Analysts' }], label: 'good' },
+      endPay: 52000
+    });
+    getPublicPathData.mockResolvedValue(null);
+    await expect(resolvePublicReport('abcdefghijklmnopqrstuv', { db })).resolves.toBeNull();
   });
 });

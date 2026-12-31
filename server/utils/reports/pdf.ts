@@ -3,19 +3,27 @@
  * stored, drawn from the same layout model the "Download PDF" panel previews
  * (`shared/utils/reportPdfLayout.ts`). `pdf-lib` with its built-in Helvetica, so nothing is loaded
  * from disk at runtime (CODE_STANDARDS §10). Solid fills only: Bold uses each area's own colour.
- * One renderer per tool in `REPORT_PDF_RENDERERS`; 5c has the CV score's.
+ * One renderer per tool in `REPORT_PDF_RENDERERS`: the CV score's (5c) and Define Your Path's
+ * (openspec paths-gaps-and-report), whose two pages are the chosen path and top five, then the
+ * paths they kept.
  */
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import type { PDFFont, PDFPage, RGB } from 'pdf-lib';
-import { reportPdfLayout } from '../../../shared/utils/reportPdfLayout';
+import { pathReportPdfLayout, reportPdfLayout } from '../../../shared/utils/reportPdfLayout';
 import type {
+  PathReportPdfLayout,
+  PathReportPdfOptions,
   PdfAreaCard,
   PdfAreaTile,
   PdfCardsPage,
+  PdfPathBlock,
+  PdfPathKeptPage,
+  PdfPathSummaryPage,
   PdfSummaryPage,
   ReportPdfLayout,
   ReportPdfOptions
 } from '../../../shared/utils/reportPdfLayout';
+import type { PathRatingLabel } from '../../../shared/utils/skills';
 import type { Translate } from '../../../shared/utils/cvScoreMessages';
 import type { ReportDetailResponse, ReportToolId } from '../../../shared/utils/reports';
 
@@ -213,7 +221,11 @@ const drawerFor = (page: PDFPage, fonts: Fonts): Draw => {
   };
 };
 
-const drawBand = (draw: Draw, layout: ReportPdfLayout, label: string): number => {
+const drawBand = (
+  draw: Draw,
+  layout: Pick<ReportPdfLayout, 'style' | 'brand'>,
+  label: string
+): number => {
   if (layout.style === 'bold') {
     draw.box(0, 0, WIDTH, 56, { color: C.primary700 });
     draw.text(layout.brand, MARGIN, 21, { size: 14, bold: true, color: C.white });
@@ -588,22 +600,236 @@ export const drawReportPdf = async (
 const drawLayout = (layout: ReportPdfLayout): Promise<Uint8Array> =>
   drawReportPdf(layout, layout.pages[0].headline);
 
+// ---- Define Your Path (openspec paths-gaps-and-report) ----
+
+const RATING_TONES: Record<PathRatingLabel, { bg: RGB; fg: RGB }> = {
+  strong: GLANCE_TONES.positive,
+  good: GLANCE_TONES.primary,
+  possible: GLANCE_TONES.warning
+};
+
+/** The lines a path block draws at `size`, so its height is known before it is drawn. */
+type BlockLines = {
+  steps: { title: string[]; meta: string[]; requirement: string[]; gaps: string[] }[];
+  note: string[];
+};
+
+const STEP_INDENT = 14;
+
+const blockLines = (draw: Draw, block: PdfPathBlock, size: number): BlockLines => {
+  const width = CONTENT - 2 * 12 - STEP_INDENT;
+  return {
+    steps: block.steps.map((step) => ({
+      title: draw.wrap(step.title, size + 1, width - 90, true),
+      meta: draw.wrap([step.groupTitle, step.change].filter(Boolean).join('  ·  '), size, width),
+      requirement: step.requirement ? draw.wrap(step.requirement, size, width) : [],
+      gaps: step.gaps.length
+        ? draw.wrap([step.gaps.join(', '), step.gapsMore].filter(Boolean).join(' '), size, width)
+        : []
+    })),
+    note: draw.wrap(block.gapsNote, size - 1, CONTENT - 24)
+  };
+};
+
+const BLOCK_HEAD = 30;
+
+const blockHeight = (lines: BlockLines, size: number): number => {
+  const line = size * 1.35;
+  const steps = lines.steps.reduce(
+    (sum, step) =>
+      sum +
+      (step.title.length + step.meta.length + step.requirement.length + step.gaps.length) * line +
+      8,
+    0
+  );
+  return BLOCK_HEAD + steps + lines.note.length * (size - 1) * 1.35 + 10;
+};
+
+const drawBlock = (draw: Draw, block: PdfPathBlock, top: number, size: number): number => {
+  const lines = blockLines(draw, block, size);
+  const height = blockHeight(lines, size);
+  const tone = RATING_TONES[block.tone];
+  draw.box(MARGIN, top, CONTENT, height, { color: C.white, border: C.rule, radius: 8 });
+  const pillWidth = draw.fonts.bold.widthOfTextAtSize(block.label, 8) + 14;
+  draw.box(MARGIN + 12, top + 10, pillWidth, 14, { color: tone.bg, radius: 7 });
+  draw.text(block.label, MARGIN + 19, top + 13, { size: 8, bold: true, color: tone.fg });
+  draw.text(block.moves, MARGIN + 12 + pillWidth + 8, top + 13, { size: 8, color: C.muted });
+  const line = size * 1.35;
+  let y = top + BLOCK_HEAD;
+  const left = MARGIN + 12 + STEP_INDENT;
+  lines.steps.forEach((step, index) => {
+    const source = block.steps[index]!;
+    draw.box(MARGIN + 12, y + 2, 6, 6, { color: tone.fg, radius: 3 });
+    draw.text(source.pay, left, y, {
+      size: size + 1,
+      bold: true,
+      color: C.ink,
+      align: 'right',
+      width: CONTENT - 24 - STEP_INDENT
+    });
+    for (const text of step.title) {
+      draw.text(text, left, y, { size: size + 1, bold: true, color: C.ink });
+      y += line;
+    }
+    for (const text of step.meta) {
+      draw.text(text, left, y, { size, color: C.muted });
+      y += line;
+    }
+    for (const text of step.requirement) {
+      draw.text(text, left, y, { size, color: C.warning800 });
+      y += line;
+    }
+    for (const text of step.gaps) {
+      draw.text(text, left, y, { size, color: C.body });
+      y += line;
+    }
+    y += 8;
+  });
+  for (const text of lines.note) {
+    draw.text(text, MARGIN + 12, y, { size: size - 1, color: C.faint });
+    y += (size - 1) * 1.35;
+  }
+  return height;
+};
+
+/** The largest text size, from 9 down to 6.5, at which the blocks fit in `room`. */
+const blocksTextSize = (draw: Draw, blocks: PdfPathBlock[], room: number, gap: number): number => {
+  for (let size = 9; size > 6.5; size -= 0.5) {
+    const total = blocks.reduce(
+      (sum, block) => sum + blockHeight(blockLines(draw, block, size), size) + gap,
+      0
+    );
+    if (total <= room) {
+      return size;
+    }
+  }
+  return 6.5;
+};
+
+const FOOTER_TOP = HEIGHT - 64;
+
+const drawPathSummary = (
+  draw: Draw,
+  layout: PathReportPdfLayout,
+  page: PdfPathSummaryPage
+): void => {
+  let top = drawBand(draw, layout, page.pageLabel);
+  draw
+    .wrap(page.preparedFor, 9, CONTENT)
+    .slice(0, 3)
+    .forEach((line, index) => {
+      draw.text(line, MARGIN, top + index * 12, { size: 9, color: C.muted });
+    });
+  top += 14;
+  draw.text(page.headline, MARGIN, top + 4, { size: 20, bold: true, color: C.ink });
+  const subtitle = draw.wrap(page.subtitle, 10, CONTENT).slice(0, 2);
+  subtitle.forEach((line, index) =>
+    draw.text(line, MARGIN, top + 30 + index * 13, { size: 10, color: C.muted })
+  );
+  top += 56 + Math.max(0, subtitle.length - 1) * 13;
+  draw.text(page.chosenTitle, MARGIN, top, { size: 12, bold: true, color: C.ink });
+  top += 20;
+  // the top five take a fixed room at the bottom; the chosen path shrinks to fit above it
+  const topRows = page.top.length;
+  const topRoom = topRows ? 30 + topRows * 22 : 0;
+  if (page.chosen) {
+    const size = blocksTextSize(draw, [page.chosen], FOOTER_TOP - topRoom - top - 16, 0);
+    top += drawBlock(draw, page.chosen, top, size) + 16;
+  } else {
+    for (const line of draw.wrap(page.chosenEmpty, 10, CONTENT)) {
+      draw.text(line, MARGIN, top, { size: 10, color: C.muted });
+      top += 14;
+    }
+    top += 12;
+  }
+  if (topRows) {
+    draw.text(page.topTitle, MARGIN, top, { size: 12, bold: true, color: C.ink });
+    top += 22;
+    for (const row of page.top) {
+      const tone = RATING_TONES[row.tone];
+      const pillWidth = draw.fonts.bold.widthOfTextAtSize(row.label, 7.5) + 12;
+      draw.box(MARGIN, top - 2, pillWidth, 13, { color: tone.bg, radius: 6.5 });
+      draw.text(row.label, MARGIN + 6, top + 1, { size: 7.5, bold: true, color: tone.fg });
+      const routeLeft = MARGIN + pillWidth + 8;
+      const route = draw.wrap(row.route, 9, CONTENT - pillWidth - 100)[0] ?? '';
+      draw.text(route, routeLeft, top, { size: 9, color: C.body });
+      draw.text(row.endPay, MARGIN, top, {
+        size: 9,
+        bold: true,
+        color: C.ink,
+        align: 'right',
+        width: CONTENT
+      });
+      top += 22;
+    }
+  }
+  drawFooter(draw, page.footer);
+};
+
+const drawPathKept = (draw: Draw, layout: PathReportPdfLayout, page: PdfPathKeptPage): void => {
+  let top = drawBand(draw, layout, page.pageLabel);
+  draw.text(page.title, MARGIN, top, { size: 16, bold: true, color: C.ink });
+  top += 30;
+  if (page.empty) {
+    for (const line of draw.wrap(page.empty, 10, CONTENT)) {
+      draw.text(line, MARGIN, top, { size: 10, color: C.muted });
+      top += 14;
+    }
+  }
+  const gap = 10;
+  const size = blocksTextSize(draw, page.kept, FOOTER_TOP - top, gap);
+  for (const block of page.kept) {
+    top += drawBlock(draw, block, top, size) + gap;
+  }
+  drawFooter(draw, page.footer);
+};
+
+/** The finished PDF for a Define Your Path layout. */
+export const drawPathReportPdf = async (
+  layout: PathReportPdfLayout,
+  title: string
+): Promise<Uint8Array> => {
+  const doc = await PDFDocument.create();
+  doc.setTitle(title);
+  doc.setAuthor(layout.brand);
+  doc.setCreator(layout.brand);
+  doc.setProducer(layout.brand);
+  const fonts: Fonts = {
+    regular: await doc.embedFont(StandardFonts.Helvetica),
+    bold: await doc.embedFont(StandardFonts.HelveticaBold)
+  };
+  const [summary, kept] = layout.pages;
+  drawPathSummary(drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts), layout, summary);
+  drawPathKept(drawerFor(doc.addPage([WIDTH, HEIGHT]), fonts), layout, kept);
+  return doc.save();
+};
+
+/** What every renderer is given: the CV score's options, plus pay in the report's currency. */
+export type AnyReportPdfOptions = ReportPdfOptions & Pick<PathReportPdfOptions, 'formatPay'>;
+
 type ReportPdfRenderer = (
   detail: ReportDetailResponse,
-  options: ReportPdfOptions,
+  options: AnyReportPdfOptions,
   t: Translate
 ) => Promise<Uint8Array> | null;
 
 /** One renderer per tool; a tool without one has no PDF yet. */
 export const REPORT_PDF_RENDERERS: Partial<Record<ReportToolId, ReportPdfRenderer>> = {
   cv_score: (detail, options, t) =>
-    detail.kind === 'cv_score' ? drawLayout(reportPdfLayout(detail, options, t)) : null
+    detail.kind === 'cv_score' ? drawLayout(reportPdfLayout(detail, options, t)) : null,
+  define_your_path: (detail, options, t) => {
+    if (detail.kind !== 'define_your_path') {
+      return null;
+    }
+    const layout = pathReportPdfLayout(detail, options, t);
+    return drawPathReportPdf(layout, layout.pages[0].headline);
+  }
 };
 
 /** A report's PDF, or a 409 for a tool whose PDF hasn't been built. */
 export const renderReportPdf = async (
   detail: ReportDetailResponse,
-  options: ReportPdfOptions,
+  options: AnyReportPdfOptions,
   t: Translate
 ): Promise<Uint8Array> => {
   const bytes = REPORT_PDF_RENDERERS[detail.report.toolId]?.(detail, options, t);

@@ -249,11 +249,11 @@ describe('sharing and parsing', () => {
 });
 
 describe('filters and looks', () => {
-  it('has a live filter for the CV score and disabled ones for unbuilt tools', () => {
+  it('has live filters for the CV score and Define Your Path, disabled ones for unbuilt tools', () => {
     expect(REPORT_FILTERS.map((filter) => [filter.id, isReportFilterLive(filter.id)])).toEqual([
       ['all', true],
       ['cv_score', true],
-      ['define_your_path', false],
+      ['define_your_path', true],
       ['climb_the_ladder', false],
       ['make_your_case', false]
     ]);

@@ -4,7 +4,7 @@
 
 ## 1. Shared Summary Split, Skill Gaps, Keep Going & Report Models (`shared/utils/`)
 
-- [ ] 1.1 Generalise `shared/utils/skills.ts` (relative imports only — `scripts/import-esco-skills.ts` runs under plain `tsx`, `CODE_STANDARDS.md` §8):
+- [x] 1.1 Generalise `shared/utils/skills.ts` (relative imports only — `scripts/import-esco-skills.ts` runs under plain `tsx`, `CODE_STANDARDS.md` §8):
   - Add `SocEssentialSkill = { id: string; l: string }`, `SocEssentialSkillsPartDoc`, `SUMMARY_SKILLS_PART_MAX_BYTES = 300_000`, `EssentialSkillsSlice = { labels: Record<string, string>; jobs: Record<string, string[]> }`, `MAX_KEPT_PATHS = 5`, `StepSkillGapsResult`, and `KeepGoingResponse`.
   - Extend `SocSkillsSummaryDoc` with `essentialSkillsParts?: number`.
   - Add `socSkillsEssentialPartDocId(country, part, version = ESCO_VERSION)`, `splitEssentialSkillsParts(docs, country, importedAt, version = ESCO_VERSION)` (keeping each part `<= 300_000` bytes JSON so Firestore doc size stays well under `1 MiB`), and `sliceEssentialSkills(all, socs)`.
@@ -12,7 +12,7 @@
   - Add `isKeepGoingTopOfPath(basePay, paths)` returning `true` when none of the stored top paths pays more than `basePay` and at least one pays less.
   - Generalise `CareerPathsResponse`'s unlocked variant with `essentialSkills: EssentialSkillsSlice`, `cvMatchedSkillIds: string[] | null`, `keptPathKeys: string[]`, and `keptCount: number`.
   - Extend `shared/utils/tests/skills.spec.ts` (`>= 80%` per-file coverage) covering part splitting & byte caps, `sliceEssentialSkills`, both `stepSkillGaps` modes (including UK `2134 -> 2133 = 11` and empty lists), and `isKeepGoingTopOfPath` (`1137` downward paths vs upward paths).
-- [ ] 1.2 Generalise `shared/utils/reports.ts` and `shared/utils/reportPdfLayout.ts`:
+- [x] 1.2 Generalise `shared/utils/reports.ts` and `shared/utils/reportPdfLayout.ts`:
   - Add `'define_your_path'` to `LIVE_REPORT_TOOLS` in `shared/utils/reports.ts`.
   - Add `pathsReportId(socCode)` (`path_${socCode}` matching `REPORT_ID_PATTERN`), `pathSocCode?: string | null` on `ConsumerReport`, `showPay?: boolean` on `ReportSharing` / `ReportSharingPatch` / `parseReportSharingPatch` (defaulting to `true` for `define_your_path`), `DefineYourPathReportDetail` (`kind: 'define_your_path'`, `socCode`, `country`, `currency`, `workAreaName`, `jobTitle`, `jobGroupTitle`, `userPay`, `isCurrentJobGroup`, `chosenPath`, `keptPaths`, `topPaths`, `essentialSkills`, `cvMatchedSkillIds`) in `ReportDetailResponse`, and `define_your_path` fields on `PublicReportView` (with optional `endPay: number | null` when `showPay !== false` and `currency`; zero personal salary, skill gaps, kept paths, or `pdfName`).
   - Generalise `shared/utils/reportPdfLayout.ts` (extracting/sharing layout types for both `cv_score` and `define_your_path` so the PDF modal preview and server PDF stay identical, in `GBP` / `USD` and `en-GB` / `en-US`).
@@ -20,7 +20,7 @@
 
 ## 2. Offline Skills Import Split Summary & Dry-Run Reporting (`scripts/`)
 
-- [ ] 2.1 Generalise `withScoringView`, `renderSummary`, `renderUsSummary`, and `main` in `scripts/import-esco-skills.ts`:
+- [x] 2.1 Generalise `withScoringView`, `renderSummary`, `renderUsSummary`, and `main` in `scripts/import-esco-skills.ts`:
   - Have `withScoringView` call `splitEssentialSkillsParts` to produce `essentialSkillParts` and record `essentialSkillsParts` on `summary.data` (both UK and `--usa`).
   - Print essential-skills total entries, total JSON size, part count, largest part JSON size, and `batchDocs` (`<= 4 MiB` JSON) batch count in `renderSummary` and `renderUsSummary`.
   - Have `main()` write `[...payload.socSkills, payload.summary, ...payload.essentialSkillParts]` through `writeDocs` / `batchDocs`.
@@ -28,19 +28,19 @@
 
 ## 3. Server Skills Cache, Paths Endpoints, Report Store & PDF (`server/`)
 
-- [ ] 3.1 Generalise `server/utils/skills.ts` and `server/utils/tests/skills.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.1 Generalise `server/utils/skills.ts` and `server/utils/tests/skills.spec.ts` (`>= 80%` per-file coverage):
   - Add `getCountryEssentialSkills(country, options?)` reading `<country>-summary-esco-<version>` (`getSocSkillsSummary`) + one `db.getAll` over its `-skills-<0..N-1>` part docs, cached in the `2000`-entry 6-hour TTL cache (`0` reads warm, `{}` when `usAccountsActive` is `false` for `'usa'` or before re-import when `essentialSkillsParts` is absent, propagating Firestore errors uncached). Keep `getSocScoringContext` reading only the small main summary doc.
-- [ ] 3.2 Extend `server/utils/consumer/account.ts` (`CONSUMER_IP_LIMITS.pathsKept: 30`) and `server/utils/consumer/tests/account.spec.ts` (`>= 80%` per-file coverage).
-- [ ] 3.3 Generalise `server/utils/consumer/paths.ts` and `server/utils/consumer/tests/paths.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.2 Extend `server/utils/consumer/account.ts` (`CONSUMER_IP_LIMITS.pathsKept: 30`) and `server/utils/consumer/tests/account.spec.ts` (`>= 80%` per-file coverage).
+- [x] 3.3 Generalise `server/utils/consumer/paths.ts` and `server/utils/consumer/tests/paths.spec.ts` (`>= 80%` per-file coverage):
   - Extend `StoredPathUnlockDoc` with `keptPaths?: StoredChosenPath[]` and `reportDeletedAt?: string | null` (covered by `consumer_accounts/{uid}/{document=**}` `allow read, write: if false;` in `firestore.rules`).
   - Generalise `getConsumerPaths`: when unlocked, read `getCountryEssentialSkills(account.country)` (cached) and `readLatestCvMatchedSkills(uid)` (`server/utils/cv/versions.ts`, reused from `otherRoles.ts`), returning `essentialSkills` (`sliceEssentialSkills` over `[own.soc, ...Object.keys(tree.j)]`), `cvMatchedSkillIds` (`null` when unscored or zero matched skills, no AI call), `keptPathKeys`, and `keptCount`; omit all of them when locked.
   - Generalise `unlockConsumerPaths` and `saveConsumerChosenPath`: atomically create `reports/path_{socCode}` (`syncPathsReportInTx` from task 3.5's `pathsReport.ts`, never copying tree/chosen/kept data) inside the unlock / free-unlock transaction, and touch `reports/path_{socCode}.updatedAt` when `chosenPath` updates (creating if absent and clearing `reportDeletedAt`, as `syncCvScoreReport` does for a new CV score).
   - Add `getConsumerPathKeepGoing(account, soc)` reading **1** cached `getSocSkills(soc)` doc (`CODE_STANDARDS.md` §7), cached `getCountryEssentialSkills`, and `typicalPaysFor` for `paths.free` steps (zero Reed/Jooble calls), returning `mayBeTopOfPath` (`isKeepGoingTopOfPath`) and `essentialSkills` slice; return `403` `'paths-locked'` when locked.
   - Add `updateConsumerKeptPaths(account, input)` (`{ socCode?, socs }` to keep or `{ socCode?, remove: socs }` to remove) inside one Firestore transaction: verify unlock (`403` `'paths-locked'`), validate route against that `socCode`'s `own.paths.tree.r` (`400` otherwise), keep without duplicates, enforce `MAX_KEPT_PATHS = 5` (`409` `'kept-paths-limit'`), allow removing from an older unlocked tree (`socCode` differs from `account.socCode`), and update `reports/path_{socCode}.updatedAt` only when the report exists (never recreating a deleted one). Choosing a path that is already kept leaves it kept.
-- [ ] 3.4 Create new Nitro endpoint handlers (justified: Nitro file-based routing requires one handler file per HTTP route+method alongside `paths.get.ts`, `unlock.post.ts`, `chosen.post.ts`, `pay.get.ts`) and extend `server/api/account/tests/paths.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.4 Create new Nitro endpoint handlers (justified: Nitro file-based routing requires one handler file per HTTP route+method alongside `paths.get.ts`, `unlock.post.ts`, `chosen.post.ts`, `pay.get.ts`) and extend `server/api/account/tests/paths.spec.ts` (`>= 80%` per-file coverage):
   - `server/api/account/paths/keep-going.get.ts` (`requireConsumerAccountsEnabled()`, `pathsRead` IP limit, `requireConsumer`, `Cache-Control: private, no-store`).
   - `server/api/account/paths/kept.post.ts` (`requireConsumerAccountsEnabled()`, `pathsKept` IP limit, `requireConsumer`, `Cache-Control: private, no-store`).
-- [ ] 3.5 Generalise `server/utils/reports/{store,pdf,translate}.ts` and `server/api/account/reports/[id]/pdf.get.ts`, plus `server/utils/reports/tests/{store,pdf,translate}.spec.ts` and `server/api/account/reports/tests/reports.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.5 Generalise `server/utils/reports/{store,pdf,translate}.ts` and `server/api/account/reports/[id]/pdf.get.ts`, plus `server/utils/reports/tests/{store,pdf,translate}.spec.ts` and `server/api/account/reports/tests/reports.spec.ts` (`>= 80%` per-file coverage):
   - Create `server/utils/reports/pathsReport.ts` + `server/utils/reports/tests/pathsReport.spec.ts` (`>= 80%` per-file coverage), mirroring `cvScoreReport.ts`: `PATH_REPORTS_BACKFILLED_AT`, `pathsReportId`'s report shape (`newPathsReport`), `syncPathsReportInTx`, and the backfill, with tests for a deleted report staying deleted on backfill and on keep, and coming back on a new chosen path.
   - Support `PATH_REPORTS_BACKFILLED_AT` one-off backfill in `listConsumerReports` (creating `reports/path_{socCode}` once for 6d-2a unlocks lacking `reportDeletedAt`) and direct-visit creation in `getConsumerReport('path_<soc>')`.
   - Resolve `DefineYourPathReportDetail` live from `path_unlocks/{socCode}` (`chosenPath`, `keptPaths`) + `getSocSkills(socCode)` (`paths.free`) + cached `getCountryEssentialSkills` + `readLatestCvMatchedSkills(uid)` + `typicalPaysFor`, working cleanly even after the user switches `account.socCode` (`isCurrentJobGroup`).

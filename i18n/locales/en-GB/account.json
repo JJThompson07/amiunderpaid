@@ -1628,6 +1628,33 @@
       "invalid-version": "[JOSH_WORDING: That version isn't available.]",
       "pdf-not-available": "[JOSH_WORDING: This report has no PDF yet.]",
       "invalid-style": "[JOSH_WORDING: Pick Bold or Light.]"
+    },
+    "path": {
+      "headline": "[JOSH_WORDING: Your career paths]",
+      "subtitle": "[JOSH_WORDING: From {job}, with typical pay in {area}]",
+      "subtitle-no-area": "[JOSH_WORDING: From {job}]",
+      "chosen-title": "[JOSH_WORDING: Your chosen path]",
+      "chosen-empty": "[JOSH_WORDING: You haven't chosen a path yet. Choose one on Define Your Path and it shows here.]",
+      "top-title": "[JOSH_WORDING: Your top paths]",
+      "kept-title": "[JOSH_WORDING: Paths you kept]",
+      "kept-empty": "[JOSH_WORDING: You haven't kept any paths. Keep up to 5 on Define Your Path to compare them here.]",
+      "pdf": {
+        "filename": "define-your-path-report",
+        "page-label": "[JOSH_WORDING: Define Your Path report · Page {page} of 2]",
+        "no-pay": "[JOSH_WORDING: No typical pay figure]",
+        "change": "{sign}{pct}%",
+        "requirement": "[JOSH_WORDING: Needs a licence or a required qualification]",
+        "footer-summary": "[JOSH_WORDING: amiunderpaid.co.uk · Typical pay is the official figure for each job group]",
+        "footer-kept": "[JOSH_WORDING: amiunderpaid.co.uk · Skills to build are the ones each job usually lists]"
+      },
+      "gaps": {
+        "none-listed": "[JOSH_WORDING: No skills are listed for this job]",
+        "none-cv": "[JOSH_WORDING: Your CV already shows the skills this job usually lists]",
+        "none-job": "[JOSH_WORDING: No new skills beyond what {job} usually list]",
+        "more": "[JOSH_WORDING: and {count} more]",
+        "cv-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that your CV doesn't show yet.]",
+        "job-note": "[JOSH_WORDING: Skills to build are the ones each job usually lists that the job before it doesn't. Add your CV to see the ones you may already have.]"
+      }
     }
   },
   "money": {

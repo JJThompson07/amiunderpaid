@@ -7,6 +7,10 @@
  * shows, and every read resolves the score from `cv_versions`, so the report always shows the
  * latest score (a public link shared at 77 shows 82 once they improve; Josh, 23 Dec 2026).
  *
+ * A Define Your Path report (openspec paths-gaps-and-report) holds nothing of its own either: it
+ * points at the tree's unlock (`path_unlocks/{socCode}`), and every read resolves the chosen and
+ * kept paths from there (server/utils/consumer/paths.ts).
+ *
  * Paid reports (Phases 6–8) are modelled and tested here, but no endpoint creates one in 5c.
  */
 import { randomBytes } from 'node:crypto';
@@ -16,14 +20,18 @@ import {
   cvScoreHeadline,
   defaultReportSharing,
   PAID_REPORT_MAX_REGENERATIONS,
+  pathsReportSocCode,
   PUBLIC_REPORT_ID_PATTERN,
   REPORT_ID_PATTERN,
   REPORT_TOOL_IDS,
+  sharingShowsPay,
+  toPublicPathView,
   toPublicReportView
 } from '../../../shared/utils/reports';
 import type {
   ConsumerReport,
   CvScoreReportDetail,
+  DefineYourPathReportDetail,
   PaidReportDetail,
   PublicReportView,
   ReportDetailResponse,
@@ -37,7 +45,10 @@ import type {
 } from '../../../shared/utils/reports';
 import { fullCvScore } from '../../../shared/utils/cvScore';
 import type { AiDepth } from '../../../shared/utils/cvRead';
-import { CONSUMER_ACCOUNTS_COLLECTION } from '../consumer/account';
+import { defaultCurrencyForCountry } from '../../../shared/utils/consumerAccount';
+import { CONSUMER_ACCOUNTS_COLLECTION, toProfile } from '../consumer/account';
+import { getConsumerPathsReport, getPublicPathData, readPathUnlock } from '../consumer/paths';
+import { getSocSkills } from '../skills';
 import { useAdminFirestore } from '../firebase';
 import { listCvVersions, readLatestCvScore } from '../cv/versions';
 import {
@@ -46,6 +57,14 @@ import {
   newCvScoreReport
 } from './cvScoreReport';
 import { PUBLIC_REPORT_LINKS_COLLECTION, REPORTS_SUBCOLLECTION } from './links';
+import {
+  backfillPathsReports,
+  newPathsReport,
+  PATH_REPORT_DELETED_AT,
+  PATH_REPORTS_BACKFILLED_AT,
+  PATH_UNLOCKS_SUBCOLLECTION,
+  pathUnlockRef
+} from './pathsReport';
 import type { PublicReportLink } from './links';
 
 type Store = { db?: Firestore; now?: number };
@@ -84,7 +103,8 @@ const sharingOf = (value: unknown): ReportSharing => {
     publicId: stringOrNull(value.publicId),
     showName: value.showName === true,
     enabledAt: stringOrNull(value.enabledAt),
-    version: Number.isInteger(value.version) ? (value.version as number) : null
+    version: Number.isInteger(value.version) ? (value.version as number) : null,
+    ...(typeof value.showPay === 'boolean' && { showPay: value.showPay })
   };
 };
 
@@ -108,6 +128,7 @@ export const toConsumerReport = (id: string, data: unknown): ConsumerReport | nu
     cvVersionNumber: Number.isInteger(data.cvVersionNumber)
       ? (data.cvVersionNumber as number)
       : null,
+    ...(data.toolId === 'define_your_path' && { pathSocCode: stringOrNull(data.pathSocCode) }),
     sharing: sharingOf(data.sharing),
     createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
     updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : ''
@@ -141,7 +162,11 @@ const toReportVersion = (data: unknown): ReportVersion | null => {
   };
 };
 
-const listItemOf = (report: ConsumerReport, total: number | null): ReportListItem => ({
+const listItemOf = (
+  report: ConsumerReport,
+  total: number | null,
+  keptCount?: number
+): ReportListItem => ({
   id: report.id,
   toolId: report.toolId,
   title: report.title,
@@ -152,9 +177,18 @@ const listItemOf = (report: ConsumerReport, total: number | null): ReportListIte
   favouriteVersion: report.favouriteVersion,
   total,
   shared: report.sharing.enabled && report.sharing.publicId !== null,
+  ...(keptCount !== undefined && { keptCount }),
   createdAt: report.createdAt,
   updatedAt: report.updatedAt
 });
+
+/** A Define Your Path report's tree: its pointer, else the id's job code. */
+const pathSocCodeOf = (report: ConsumerReport): string | null =>
+  report.pathSocCode ?? pathsReportSocCode(report.id);
+
+/** The job group's name for a backfilled report, or its code when its doc can't be read. */
+const pathsReportTitle = async (socCode: string): Promise<string> =>
+  (await getSocSkills(socCode).catch(() => null))?.title ?? socCode;
 
 const readVersions = async (
   db: Firestore,
@@ -209,14 +243,27 @@ export const listConsumerReports = async (
   { db = useAdminFirestore(), now = Date.now() }: Store = {}
 ): Promise<ReportListItem[]> => {
   const at = new Date(now).toISOString();
-  const [account, snapshot, latest] = await Promise.all([
+  const [account, firstSnapshot, latest, unlocks] = await Promise.all([
     accountRef(db, uid).get(),
     accountRef(db, uid).collection(REPORTS_SUBCOLLECTION).get(),
-    readLatestCvScore(uid, { db })
+    readLatestCvScore(uid, { db }),
+    accountRef(db, uid).collection(PATH_UNLOCKS_SUBCOLLECTION).get()
   ]);
   if (!account.exists) {
     throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
   }
+  let snapshot = firstSnapshot;
+  // trees unlocked before 6d-2b get their report once (openspec paths-gaps-and-report)
+  if (!account.data()?.[PATH_REPORTS_BACKFILLED_AT] && !unlocks.empty) {
+    await backfillPathsReports(db, uid, at, pathsReportTitle);
+    snapshot = await accountRef(db, uid).collection(REPORTS_SUBCOLLECTION).get();
+  }
+  const keptCounts = new Map(
+    unlocks.docs.map((doc) => {
+      const kept: unknown = doc.data().keptPaths;
+      return [doc.id, Array.isArray(kept) ? kept.length : 0] as const;
+    })
+  );
   const reports = snapshot.docs.flatMap((doc) => toConsumerReport(doc.id, doc.data()) ?? []);
   let cvReport = reports.find((report) => report.id === CV_SCORE_REPORT_ID) ?? null;
   const accountData = account.data() ?? {};
@@ -244,6 +291,9 @@ export const listConsumerReports = async (
   }
   const items = await Promise.all(
     reports.map(async (report): Promise<ReportListItem> => {
+      if (report.toolId === 'define_your_path') {
+        return listItemOf(report, null, keptCounts.get(pathSocCodeOf(report) ?? '') ?? 0);
+      }
       if (!report.isPaid) {
         return listItemOf(
           report,
@@ -285,6 +335,10 @@ export const getConsumerReport = async (
   }
   if (reportId === CV_SCORE_REPORT_ID) {
     return cvScoreDetail(db, uid, account.data() ?? {}, now);
+  }
+  const pathSocCode = pathsReportSocCode(reportId);
+  if (pathSocCode) {
+    return pathsDetail(db, uid, account.data() ?? {}, pathSocCode, now);
   }
   const snapshot = await reportRef(db, uid, reportId).get();
   const report = snapshot.exists ? toConsumerReport(reportId, snapshot.data()) : null;
@@ -363,6 +417,53 @@ const cvScoreDetail = async (
   };
 };
 
+/**
+ * A Define Your Path report, read live from its tree's unlock. Opening it is asking for it, as with
+ * the CV score report: a missing pointer is made (clearing a delete mark) when the tree is
+ * unlocked. A tree that isn't unlocked, or whose job can't be read, is a 404.
+ */
+const pathsDetail = async (
+  db: Firestore,
+  uid: string,
+  accountData: Record<string, unknown>,
+  socCode: string,
+  now: number
+): Promise<DefineYourPathReportDetail> => {
+  const data = await getConsumerPathsReport(toProfile(uid, accountData), socCode, { db });
+  if (!data) {
+    throw notFound();
+  }
+  const ref = reportRef(db, uid, `path_${socCode}`);
+  let snapshot = await ref.get();
+  if (!snapshot.exists) {
+    const at = new Date(now).toISOString();
+    await db.runTransaction(async (transaction) => {
+      const [fresh, unlock] = await Promise.all([
+        transaction.get(ref),
+        transaction.get(pathUnlockRef(db, uid, socCode))
+      ]);
+      if (fresh.exists || !unlock.exists) {
+        return;
+      }
+      transaction.create(ref, newPathsReport(socCode, data.jobGroupTitle, at));
+      if (unlock.data()?.[PATH_REPORT_DELETED_AT]) {
+        transaction.update(unlock.ref, { [PATH_REPORT_DELETED_AT]: null });
+      }
+    });
+    snapshot = await ref.get();
+  }
+  const report = snapshot.exists ? toConsumerReport(snapshot.id, snapshot.data()) : null;
+  if (!report) {
+    throw notFound();
+  }
+  return {
+    kind: 'define_your_path',
+    report: listItemOf(report, null, data.keptPaths.length),
+    sharing: report.sharing,
+    ...data
+  };
+};
+
 const newPublicId = (): string => randomBytes(16).toString('base64url');
 
 /**
@@ -404,8 +505,14 @@ export const updateConsumerReportSharing = async (
         }
       }
     }
+    if (patch.showPay !== undefined && report.toolId !== 'define_your_path') {
+      throw invalid('no-pay');
+    }
     const sharing = { ...report.sharing };
     const favouriteVersion = patch.favouriteVersion ?? report.favouriteVersion;
+    if (patch.showPay !== undefined) {
+      sharing.showPay = patch.showPay;
+    }
     if (patch.showName !== undefined) {
       sharing.showName = patch.showName;
     }
@@ -470,6 +577,14 @@ export const deleteConsumerReport = async (
       [CV_SCORE_REPORT_DELETED_AT]: new Date(now).toISOString()
     });
   }
+  // a Define Your Path report goes, but its tree stays unlocked with its chosen and kept paths;
+  // the mark stops the backfill making the report again
+  const pathSocCode = report.toolId === 'define_your_path' ? pathSocCodeOf(report) : null;
+  if (pathSocCode && (await readPathUnlock(db, uid, pathSocCode))) {
+    await pathUnlockRef(db, uid, pathSocCode).update({
+      [PATH_REPORT_DELETED_AT]: new Date(now).toISOString()
+    });
+  }
 };
 
 /**
@@ -499,6 +614,29 @@ export const resolvePublicReport = async (
   if (!report || !report.sharing.enabled || report.sharing.publicId !== publicId) {
     return null;
   }
+  // the account is read for the display name only, and only when they chose to show it
+  const displayNameOf = async (): Promise<string | null> =>
+    report.sharing.showName
+      ? stringOrNull((await accountRef(db, uid).get()).data()?.displayName)
+      : null;
+  if (report.toolId === 'define_your_path') {
+    const socCode = pathSocCodeOf(report);
+    const path = socCode ? await getPublicPathData(uid, socCode, { db }) : null;
+    if (!path) {
+      return null;
+    }
+    return toPublicPathView({
+      scoredAt: report.updatedAt,
+      showName: report.sharing.showName,
+      displayName: await displayNameOf(),
+      showPay: sharingShowsPay(report.sharing),
+      country: path.country,
+      currency: defaultCurrencyForCountry(path.country),
+      start: path.start,
+      path: path.path,
+      endNationalPay: path.endNationalPay
+    });
+  }
   let headline: ReportHeadline;
   let scoredAt: string;
   if (report.id === CV_SCORE_REPORT_ID) {
@@ -521,17 +659,11 @@ export const resolvePublicReport = async (
     headline = stored.headline;
     scoredAt = stored.createdAt;
   }
-  // the account is read for the display name only, and only when they chose to show it
-  let displayName: string | null = null;
-  if (report.sharing.showName) {
-    const account = await accountRef(db, uid).get();
-    displayName = stringOrNull(account.data()?.displayName);
-  }
   return toPublicReportView({
     toolId: report.toolId,
     scoredAt,
     showName: report.sharing.showName,
-    displayName,
+    displayName: await displayNameOf(),
     total: headline.total,
     areas: headline.areas
   });

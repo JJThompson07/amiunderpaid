@@ -6,6 +6,11 @@
 // jobs it shows (CODE_STANDARDS §7). Until the job group is unlocked the tree never leaves the
 // server: only the free five and the counts do.
 //
+// 6d-2b (openspec paths-gaps-and-report) adds each step's skill gaps (every job's essential skills,
+// stored once per country and cached), Keep going from any end job (that job's own stored top
+// paths), up to `MAX_KEPT_PATHS` kept paths per tree, and the Define Your Path report, made at the
+// unlock and read live from the unlock (server/utils/reports/pathsReport.ts).
+//
 // An unlock is kept per job group under `consumer_accounts/{uid}/path_unlocks/{socCode}`, which
 // only the server can read or write (firestore.rules) and which goes with the account. It follows
 // the job group (6d decisions): a job in a tree they paid for unlocks free, and a free tree passes
@@ -21,18 +26,27 @@ import { creditCostFor } from '../../../shared/utils/credits';
 import {
   type ConsumerAccountProfile,
   type ConsumerCountry,
-  defaultCurrencyForCountry
+  defaultCurrencyForCountry,
+  isAnySocCode,
+  isValidSocCode,
+  socCountryOf
 } from '../../../shared/utils/consumerAccount';
 import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
+import type { PublicPathJob } from '../../../shared/utils/reports';
 import {
   careerPathView,
+  isKeepGoingTopOfPath,
+  MAX_KEPT_PATHS,
   PATH_WEB_FIRST_ROUTES,
   routeKey,
+  sliceEssentialSkills,
   treeRoutePath
 } from '../../../shared/utils/skills';
 import type {
   CareerPathsResponse,
   CareerPathView,
+  EssentialSkillsSlice,
+  KeepGoingResponse,
   PathPays,
   PathRatingLabel,
   SocSkillsDoc,
@@ -41,14 +55,21 @@ import type {
   TreeRequirementReason
 } from '../../../shared/utils/skills';
 import { usAccountsActive } from '../../../shared/utils/usAccounts';
+import { readLatestCvMatchedSkills } from '../cv/versions';
 import { useAdminFirestore } from '../firebase';
-import { getSocSkills } from '../skills';
+import {
+  PATH_REPORT_DELETED_AT,
+  PATH_UNLOCKS_SUBCOLLECTION,
+  pathsReportRef,
+  syncPathsReportInTx
+} from '../reports/pathsReport';
+import { getCountryEssentialSkills, getSocSkills } from '../skills';
 import { CONSUMER_ACCOUNTS_COLLECTION } from './account';
 import { balanceOf, creditSpendRefs, writeCreditSpend } from './credits';
 import { typicalPaysFor } from './moneyAndPlace';
 import { resolveWorkComparisonSalary } from './pay';
 
-export const PATH_UNLOCKS_COLLECTION = 'path_unlocks';
+export const PATH_UNLOCKS_COLLECTION = PATH_UNLOCKS_SUBCOLLECTION;
 
 type PathsAccount = Pick<
   ConsumerAccountProfile,
@@ -89,7 +110,14 @@ export type StoredPathUnlockDoc = {
   treeSocs: string[];
   unlockedAt: string;
   chosenPath: StoredChosenPath | null;
+  /** Paths they chose to keep (6d-2b), oldest first, at most `MAX_KEPT_PATHS`. */
+  keptPaths?: StoredKeptPath[];
+  /** When they deleted the tree's report, so the backfill doesn't make it again. */
+  reportDeletedAt?: string | null;
 };
+
+/** A kept path: the route as it was when kept, like a chosen one. */
+export type StoredKeptPath = Omit<StoredChosenPath, 'chosenAt'> & { keptAt: string };
 
 type Store = { db?: Firestore; now?: number };
 
@@ -99,7 +127,8 @@ const unlocksOf = (db: Firestore, uid: string): CollectionReference =>
 const pathsError = (
   statusCode: number,
   statusMessage: string,
-  reason: 'insufficient-credits' | 'email-verification-required' | 'paths-locked'
+  reason:
+    'insufficient-credits' | 'email-verification-required' | 'paths-locked' | 'kept-paths-limit'
 ): Error => createError({ statusCode, statusMessage, data: { reason } });
 
 /** The paid unlock whose tree holds `socCode`, if any. */
@@ -187,6 +216,30 @@ const userPayOf = async (account: PathsAccount): Promise<number | null> => {
     : ((await resolveWorkComparisonSalary(account, salary))?.compared ?? null);
 };
 
+/** Essential skills of `socs`, from the country's cached summary parts. */
+const essentialSkillsFor = async (
+  country: ConsumerCountry,
+  socs: readonly string[]
+): Promise<EssentialSkillsSlice> =>
+  sliceEssentialSkills(await getCountryEssentialSkills(country), socs);
+
+/**
+ * The skills their latest scored CV showed (no AI read: the score already matched them), or null
+ * with no score or no match, which shows the job-to-job gaps instead.
+ */
+const cvMatchedSkillIdsOf = async (uid: string): Promise<string[] | null> => {
+  const skills = await readLatestCvMatchedSkills(uid);
+  const ids = [
+    ...new Set(
+      (skills ?? []).flatMap((skill) => (skill.matchedSkillId ? [skill.matchedSkillId] : []))
+    )
+  ];
+  return ids.length ? ids : null;
+};
+
+const keptKeysOf = (stored: StoredPathUnlockDoc | null | undefined): string[] =>
+  (stored?.keptPaths ?? []).map((path) => routeKey(path.steps.map((step) => step.soc)));
+
 const requirementsIn =
   (tree: StoredCareerPathTree | undefined) =>
   (soc: string): TreeRequirementReason[] | undefined =>
@@ -254,7 +307,14 @@ export const getConsumerPaths = async (
     ...(unlocked?.r.slice(0, PATH_WEB_FIRST_ROUTES).flatMap((route) => route.s) ?? []),
     ...(chosen?.steps.map((step) => step.soc) ?? [])
   ];
-  const pays = await paysFor(account, [...new Set(priced)]);
+  const [pays, essentialSkills, cvMatchedSkillIds] = await Promise.all([
+    paysFor(account, [...new Set(priced)]),
+    // the skill gaps' data comes with the unlock only (6d-2b): never sent for a locked tree
+    unlocked
+      ? essentialSkillsFor(account.country, [own.soc, ...Object.keys(unlocked.j)])
+      : Promise.resolve(null),
+    unlocked ? cvMatchedSkillIdsOf(account.uid) : Promise.resolve(null)
+  ]);
   const requirementsOf = requirementsIn(tree);
   const base = {
     status: 'ready' as const,
@@ -282,7 +342,11 @@ export const getConsumerPaths = async (
     freeFromTree: state!.freeFromTree,
     tree: { ...unlocked, startPay: own.nationalPay ?? null },
     pays,
-    chosenPath: chosen ? careerPathView(chosen, pays, userPay, requirementsOf) : null
+    chosenPath: chosen ? careerPathView(chosen, pays, userPay, requirementsOf) : null,
+    essentialSkills: essentialSkills!,
+    cvMatchedSkillIds,
+    keptPathKeys: keptKeysOf(state?.stored),
+    keptCount: state?.stored?.keptPaths?.length ?? 0
   };
 };
 
@@ -330,11 +394,21 @@ export const unlockConsumerPaths = async (
   const refs = creditSpendRefs(db, account.uid, spendId);
   const { creditsBalance, alreadyUnlocked } = await db.runTransaction(async (transaction) => {
     // every read before any write
-    const [accountSnap, ledger, state] = await Promise.all([
+    const [accountSnap, ledger, state, report] = await Promise.all([
       transaction.get(refs.account),
       transaction.get(refs.ledger),
-      readUnlockState(db, account.uid, own.soc, transaction)
+      readUnlockState(db, account.uid, own.soc, transaction),
+      transaction.get(pathsReportRef(db, account.uid, own.soc))
     ]);
+    // the tree's report comes with the unlock (6d-2b decisions)
+    const makeReport = (): void => {
+      syncPathsReportInTx(transaction, report, {
+        socCode: own.soc,
+        title: own.title,
+        at,
+        create: true
+      });
+    };
     if (!accountSnap.exists) {
       throw createError({ statusCode: 404, statusMessage: 'Account not found.' });
     }
@@ -344,6 +418,7 @@ export const unlockConsumerPaths = async (
     }
     if (state.from) {
       transaction.create(state.ref, freeUnlockDoc(account, own.soc, tree, state.from, at, null));
+      makeReport();
       return { creditsBalance: balance, alreadyUnlocked: false };
     }
     const balanceAfter = writeCreditSpend(
@@ -373,6 +448,7 @@ export const unlockConsumerPaths = async (
       chosenPath: null
     };
     transaction.create(state.ref, doc);
+    makeReport();
     return { creditsBalance: balanceAfter, alreadyUnlocked: false };
   });
   return { ...(await getConsumerPaths(account, { db })), creditsBalance, alreadyUnlocked };
@@ -420,9 +496,25 @@ export const saveConsumerChosenPath = async (
     chosen = { ...treeRoutePath(route, tree.j), score: route.sc, chosenAt: at };
   }
   await db.runTransaction(async (transaction) => {
-    const state = await readUnlockState(db, account.uid, own.soc, transaction);
+    const [state, report] = await Promise.all([
+      readUnlockState(db, account.uid, own.soc, transaction),
+      transaction.get(pathsReportRef(db, account.uid, own.soc))
+    ]);
+    // a new chosen path is a new report to see: it brings a deleted report back (6d-2b), as a new
+    // CV score does; clearing the path only moves an existing report's date
+    const syncReport = (): boolean =>
+      syncPathsReportInTx(transaction, report, {
+        socCode: own.soc,
+        title: own.title,
+        at,
+        create: chosen !== null
+      });
     if (state.stored) {
-      transaction.update(state.ref, { chosenPath: chosen });
+      const made = syncReport();
+      transaction.update(state.ref, {
+        chosenPath: chosen,
+        ...(made && { [PATH_REPORT_DELETED_AT]: null })
+      });
     } else if (state.from) {
       // nothing to clear on a tree with no doc yet
       if (chosen) {
@@ -430,6 +522,7 @@ export const saveConsumerChosenPath = async (
           state.ref,
           freeUnlockDoc(account, own.soc, tree, state.from, at, chosen)
         );
+        syncReport();
       }
     } else {
       throw pathsError(403, 'Unlock your paths first.', 'paths-locked');
@@ -489,4 +582,267 @@ export const getDashboardChosenPath = async (
     );
     return null;
   }
+};
+
+/**
+ * Keep going from any path's end job (GET /api/account/paths/keep-going, 6d decisions): that job's
+ * own stored top paths, priced against its typical pay where they work, with its essential skills
+ * for the gaps. Reads one cached skills doc and the cached pay for at most 16 jobs; no job board.
+ * Only for a caller whose current job group is unlocked (403); a code that isn't a job in their
+ * country is a 400.
+ */
+export const getConsumerPathKeepGoing = async (
+  account: PathsAccount,
+  soc: string,
+  { db = useAdminFirestore() }: Store = {}
+): Promise<KeepGoingResponse> => {
+  if (!isValidSocCode(soc, account.country)) {
+    throw createError({ statusCode: 400, statusMessage: 'Choose a job from your paths.' });
+  }
+  const { own } = await requireOwnTree(account);
+  const state = await readUnlockState(db, account.uid, own.soc);
+  if (!state.unlocked) {
+    throw pathsError(403, 'Unlock your paths first.', 'paths-locked');
+  }
+  const target = await getSocSkills(soc);
+  if (!target) {
+    throw createError({ statusCode: 400, statusMessage: 'Choose a job from your paths.' });
+  }
+  const free = target.paths?.free ?? [];
+  if (!free.length) {
+    return { status: 'no_links', soc, title: target.title };
+  }
+  const stepSocs = free.flatMap((path) => path.steps.map((step) => step.soc));
+  const [pays, essentialSkills] = await Promise.all([
+    paysFor(account, [...new Set([soc, ...stepSocs])]),
+    essentialSkillsFor(account.country, [soc, ...stepSocs])
+  ]);
+  const basePay = pays[soc]?.typicalPay ?? target.nationalPay ?? null;
+  const paths = free.map((path) =>
+    careerPathView(path, pays, basePay, requirementsIn(target.paths?.tree))
+  );
+  return {
+    status: 'ready',
+    soc,
+    title: target.title,
+    basePay,
+    mayBeTopOfPath: isKeepGoingTopOfPath(
+      basePay,
+      free.map((path, index) => ({
+        endPay: paths[index]!.endPay,
+        nationalGainPct: path.nationalGainPct
+      }))
+    ),
+    paths,
+    essentialSkills
+  };
+};
+
+export type KeptPathInput =
+  { socCode?: string; socs: string[] } | { socCode?: string; remove: string[] };
+
+const isRouteSocs = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.length <= 3 &&
+  value.every(
+    (soc) => typeof soc === 'string' && soc.length > 0 && soc.length <= 16 && !soc.includes('>')
+  );
+
+/** A kept-path request body (`{ socCode?, socs }` keeps, `{ socCode?, remove }` removes), or null. */
+export const parseKeptPathInput = (body: unknown): KeptPathInput | null => {
+  const value = (body ?? {}) as { socCode?: unknown; socs?: unknown; remove?: unknown };
+  if (value.socCode !== undefined && !isAnySocCode(value.socCode)) {
+    return null;
+  }
+  const socCode = value.socCode as string | undefined;
+  if (value.socs !== undefined && value.remove === undefined && isRouteSocs(value.socs)) {
+    return { ...(socCode && { socCode }), socs: value.socs };
+  }
+  if (value.remove !== undefined && value.socs === undefined && isRouteSocs(value.remove)) {
+    return { ...(socCode && { socCode }), remove: value.remove };
+  }
+  return null;
+};
+
+/**
+ * Keeps or removes a path on an unlocked tree (POST /api/account/paths/kept): their current job
+ * group's by default, or an older tree's from its report. A kept route must be one of the tree's
+ * (400); keeping it twice changes nothing; a sixth is a 409. One transaction, which also moves the
+ * tree's report up the list when it exists (it never makes a deleted one again).
+ */
+export const updateConsumerKeptPaths = async (
+  account: PathsAccount,
+  input: KeptPathInput,
+  { db = useAdminFirestore(), now = Date.now() }: Store = {}
+): Promise<{ socCode: string; keptPathKeys: string[]; keptCount: number }> => {
+  const socCode = input.socCode ?? account.socCode;
+  if (!socCode) {
+    throw createError({ statusCode: 400, statusMessage: 'Choose one of your paths.' });
+  }
+  const at = new Date(now).toISOString();
+  let kept: StoredKeptPath | null = null;
+  if ('socs' in input) {
+    const tree = (await getSocSkills(socCode))?.paths?.tree;
+    const key = routeKey(input.socs);
+    const route = tree?.r.find((entry) => routeKey(entry.s) === key);
+    if (!tree || !route) {
+      throw createError({ statusCode: 400, statusMessage: 'Choose one of your paths.' });
+    }
+    kept = { ...treeRoutePath(route, tree.j), score: route.sc, keptAt: at };
+  }
+  const ref = unlocksOf(db, account.uid).doc(socCode);
+  return db.runTransaction(async (transaction) => {
+    const [unlock, report] = await Promise.all([
+      transaction.get(ref),
+      transaction.get(pathsReportRef(db, account.uid, socCode))
+    ]);
+    if (!unlock.exists) {
+      throw pathsError(403, 'Unlock your paths first.', 'paths-locked');
+    }
+    const stored = unlock.data() as StoredPathUnlockDoc;
+    const current = stored.keptPaths ?? [];
+    const keyOf = (path: StoredKeptPath): string => routeKey(path.steps.map((step) => step.soc));
+    let next = current;
+    if (kept) {
+      const key = keyOf(kept);
+      if (!current.some((path) => keyOf(path) === key)) {
+        if (current.length >= MAX_KEPT_PATHS) {
+          throw pathsError(409, 'You can keep up to 5 paths.', 'kept-paths-limit');
+        }
+        next = [...current, kept];
+      }
+    } else if ('remove' in input) {
+      const key = routeKey(input.remove);
+      next = current.filter((path) => keyOf(path) !== key);
+    }
+    if (next !== current) {
+      transaction.update(ref, { keptPaths: next });
+      syncPathsReportInTx(transaction, report, { socCode, title: '', at, create: false });
+    }
+    return { socCode, keptPathKeys: next.map(keyOf), keptCount: next.length };
+  });
+};
+
+/** What a Define Your Path report shows, read live; the report store adds the report's own fields. */
+export type PathsReportData = {
+  socCode: string;
+  country: ConsumerCountry;
+  currency: ReturnType<typeof defaultCurrencyForCountry>;
+  workAreaName: string | null;
+  jobTitle: string | null;
+  jobGroupTitle: string;
+  userPay: number | null;
+  isCurrentJobGroup: boolean;
+  chosenPath: CareerPathView | null;
+  keptPaths: CareerPathView[];
+  topPaths: CareerPathView[];
+  essentialSkills: EssentialSkillsSlice;
+  cvMatchedSkillIds: string[] | null;
+};
+
+/** The tree's unlock doc, or null when it was never unlocked (or the code isn't a job). */
+export const readPathUnlock = async (
+  db: Firestore,
+  uid: string,
+  socCode: string
+): Promise<StoredPathUnlockDoc | null> => {
+  if (!isAnySocCode(socCode)) {
+    return null;
+  }
+  const snapshot = await unlocksOf(db, uid).doc(socCode).get();
+  return snapshot.exists ? (snapshot.data() as StoredPathUnlockDoc) : null;
+};
+
+/**
+ * A Define Your Path report's live content (6d-2b decisions): the unlock's chosen and kept paths
+ * and the job's free five, with typical pay where they work now and every step's skill data. Null
+ * when the tree isn't unlocked, or its job has no doc (a US tree while US accounts are off).
+ */
+export const getConsumerPathsReport = async (
+  account: PathsAccount,
+  socCode: string,
+  { db = useAdminFirestore() }: Store = {}
+): Promise<PathsReportData | null> => {
+  const [unlock, own] = await Promise.all([
+    readPathUnlock(db, account.uid, socCode),
+    getSocSkills(socCode)
+  ]);
+  const country = socCountryOf(socCode);
+  if (!unlock || !own || !country) {
+    return null;
+  }
+  const tree = own.paths?.tree;
+  const free = own.paths?.free ?? [];
+  const chosen = unlock.chosenPath ?? null;
+  const kept = unlock.keptPaths ?? [];
+  const socs = [
+    ...(chosen?.steps ?? []),
+    ...kept.flatMap((path) => path.steps),
+    ...free.flatMap((path) => path.steps)
+  ].map((step) => step.soc);
+  const [pays, userPay, essentialSkills, cvMatchedSkillIds] = await Promise.all([
+    paysFor(account, [...new Set(socs)]),
+    userPayOf(account),
+    essentialSkillsFor(country, [socCode, ...socs]),
+    cvMatchedSkillIdsOf(account.uid)
+  ]);
+  const view = (path: Parameters<typeof careerPathView>[0]): CareerPathView =>
+    careerPathView(path, pays, userPay, requirementsIn(tree));
+  return {
+    socCode,
+    country,
+    currency: defaultCurrencyForCountry(country),
+    workAreaName: placeContextOf(account)?.work.name ?? null,
+    jobTitle: account.jobTitle?.trim() || null,
+    jobGroupTitle: own.title,
+    userPay,
+    isCurrentJobGroup: account.socCode === socCode,
+    chosenPath: chosen ? view(chosen) : null,
+    keptPaths: kept.map(view),
+    topPaths: free.map(view),
+    essentialSkills,
+    cvMatchedSkillIds
+  };
+};
+
+/**
+ * What a shared Define Your Path report may show (6d-2b decisions): where the route starts and the
+ * chosen path, by official job-group names, and the end job's national typical pay (never the
+ * work area's, which would hint where they work). Null when the tree's job has no doc.
+ */
+export const getPublicPathData = async (
+  uid: string,
+  socCode: string,
+  { db = useAdminFirestore() }: Store = {}
+): Promise<{
+  country: ConsumerCountry;
+  start: PublicPathJob;
+  path: { steps: PublicPathJob[]; label: PathRatingLabel } | null;
+  endNationalPay: number | null;
+} | null> => {
+  const [unlock, own] = await Promise.all([
+    readPathUnlock(db, uid, socCode),
+    getSocSkills(socCode)
+  ]);
+  const country = socCountryOf(socCode);
+  if (!unlock || !own || !country) {
+    return null;
+  }
+  const chosen = unlock.chosenPath ?? null;
+  const end = chosen?.steps.at(-1)?.soc;
+  const endNationalPay = end
+    ? (own.paths?.tree?.j[end]?.p ?? (await getSocSkills(end))?.nationalPay ?? null)
+    : null;
+  return {
+    country,
+    start: { title: own.title, groupTitle: own.title },
+    path: chosen
+      ? {
+          steps: chosen.steps.map((step) => ({ title: step.title, groupTitle: step.groupTitle })),
+          label: chosen.label
+        }
+      : null,
+    endNationalPay
+  };
 };
