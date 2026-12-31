@@ -143,7 +143,7 @@ describe('Toast/PathDive (openspec paths-dive)', () => {
     const toast = (): string => wrapper.find('.toast').attributes('data-position') ?? '';
     expect(wrapper.find('.toast').attributes('data-z')).toBe('z-[110]');
     expect(toast()).toContain('left-4 right-4 sm:left-auto sm:right-6');
-    expect(toast()).toContain('bottom-28 sm:bottom-6');
+    expect(toast()).toContain('bottom-28 sm:bottom-36');
     analyticsConsent.value = 'denied';
     await nextTick();
     expect(toast()).toContain('bottom-4 sm:bottom-6');

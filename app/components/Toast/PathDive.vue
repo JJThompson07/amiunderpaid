@@ -146,12 +146,12 @@ watch(
   { immediate: true }
 );
 
-// the cookie banner sits at the bottom of a phone's screen until it is answered
+// the cookie banner sits along the bottom of every screen until it is answered, taller from sm up
 const positionClasses = computed(() =>
   [
     'left-4 right-4 sm:left-auto sm:right-6 sm:w-full sm:max-w-sm',
     analyticsConsent.value === null || analyticsConsent.value === undefined
-      ? 'bottom-28 sm:bottom-6'
+      ? 'bottom-28 sm:bottom-36'
       : 'bottom-4 sm:bottom-6'
   ].join(' ')
 );
