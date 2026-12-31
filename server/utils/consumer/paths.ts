@@ -798,10 +798,20 @@ export const getConsumerPathsReport = async (
     ...kept.flatMap((path) => path.steps),
     ...free.flatMap((path) => path.steps)
   ].map((step) => step.soc);
+  // a tree from the country they lived in before (6d-2b review): its own national pay, and no
+  // salary or work area of theirs, which are in the other country's currency and places
+  const sameCountry = account.country === country;
+  const nationalPays = (): PathPays =>
+    Object.fromEntries(
+      [...new Set(socs)].map((soc) => {
+        const pay = tree?.j[soc]?.p ?? null;
+        return [soc, { typicalPay: pay, national: pay !== null }];
+      })
+    );
   const [pays, userPay, essentialSkills, cvMatchedSkillIds, chosenEndNationalPay] =
     await Promise.all([
-      paysFor(account, [...new Set(socs)]),
-      userPayOf(account),
+      sameCountry ? paysFor(account, [...new Set(socs)]) : nationalPays(),
+      sameCountry ? userPayOf(account) : null,
       essentialSkillsFor(country, [socCode, ...socs]),
       cvMatchedSkillIdsOf(account.uid),
       endNationalPayOf(own, chosen)
@@ -812,7 +822,7 @@ export const getConsumerPathsReport = async (
     socCode,
     country,
     currency: defaultCurrencyForCountry(country),
-    workAreaName: placeContextOf(account)?.work.name ?? null,
+    workAreaName: sameCountry ? (placeContextOf(account)?.work.name ?? null) : null,
     jobTitle: account.jobTitle?.trim() || null,
     jobGroupTitle: own.title,
     userPay,

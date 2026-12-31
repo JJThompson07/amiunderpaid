@@ -1028,6 +1028,34 @@ describe('the Define Your Path report’s content', () => {
     });
   });
 
+  it('prices a tree from the country they lived in before nationally, without their salary or area', async () => {
+    seed([[`${UNLOCKS}/2134`, { ...unlockDoc('2134', 'paid', []), chosenPath: chosen }]]);
+    typicalPaysFor.mockClear();
+    resolveWorkComparisonSalary.mockClear();
+    const data = await getConsumerPathsReport(
+      {
+        ...ACCOUNT,
+        country: 'usa',
+        payCurrency: 'USD',
+        salary: 142000,
+        location: 'California',
+        locationGss: 'US-CA'
+      },
+      '2134',
+      { db: store.db }
+    );
+    expect(data).toMatchObject({
+      country: 'uk',
+      currency: 'GBP',
+      workAreaName: null,
+      userPay: null,
+      chosenPath: { endPay: 50000, gainOverUserPct: null }
+    });
+    expect(data?.chosenPath?.steps.at(-1)).toMatchObject({ typicalPayNational: true });
+    expect(typicalPaysFor).not.toHaveBeenCalled();
+    expect(resolveWorkComparisonSalary).not.toHaveBeenCalled();
+  });
+
   it('has nothing for a tree that isn’t unlocked, a job with no doc, or a code that isn’t a job', async () => {
     await expect(getConsumerPathsReport(ACCOUNT, '2134', { db: store.db })).resolves.toBeNull();
     seed([[`${UNLOCKS}/2134`, unlockDoc('2134', 'paid', [])]]);
