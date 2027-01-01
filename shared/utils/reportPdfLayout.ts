@@ -19,6 +19,7 @@ import type {
   CvScoreReportDetail,
   DefineYourPathReportDetail,
   ReportAreaStyle,
+  ReportPathPlan,
   ReportStyle,
   SplitBarSegment
 } from './reports';
@@ -410,6 +411,22 @@ export type PathReportPdfOptions = Omit<ReportPdfOptions, 'includePast' | 'forma
   formatPay: (amount: number) => string;
 };
 
+/**
+ * A plan's rough time in its report and PDF: for the whole path, or on a part plan (openspec
+ * paths-dive-length) for the moves planned and how many of the route's moves those are, in the
+ * plan page's own words.
+ */
+export const pathPlanTotalTime = (
+  t: Translate,
+  plan: Pick<ReportPathPlan, 'plan' | 'plannedMoves' | 'totalMoves'>
+): string =>
+  plan.plannedMoves < plan.totalMoves
+    ? `${t('account.paths.dive.plan.total-part', { time: plan.plan.totalTime })} · ${t(
+        'account.paths.dive.plan.covers',
+        { planned: plan.plannedMoves, total: plan.totalMoves }
+      )}`
+    : t('account.reports.path.plan.total-time', { time: plan.plan.totalTime });
+
 /** A kept path that is also the chosen path shows once, under the chosen path. */
 export const keptPathsBesidesChosen = (
   kept: readonly CareerPathView[],
@@ -583,7 +600,7 @@ export const pathReportPdfLayout = (
       index === 0
         ? {
             title: t(`${P}.plan.title`),
-            totalTime: t(`${P}.plan.total-time`, { time: chosenPlan!.plan.totalTime }),
+            totalTime: pathPlanTotalTime(t, chosenPlan!),
             note: chosenPlan!.plan.totalTimeNote
           }
         : null,

@@ -10,7 +10,7 @@
         {{ $t('account.reports.path.plan.title') }}
       </h3>
       <span class="text-xs text-slate-500">
-        {{ $t('account.reports.path.plan.total-time', { time: plan.plan.totalTime }) }}
+        {{ pathPlanTotalTime($t, plan) }}
       </span>
     </div>
     <ol class="mt-3 space-y-3">
@@ -75,6 +75,7 @@ import { Map as MapIcon } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { PATH_ACTION_STYLES } from '~/helpers/pathsView';
 import type { ReportPathPlan } from '~~/shared/utils/reports';
+import { pathPlanTotalTime } from '~~/shared/utils/reportPdfLayout';
 import type { CareerPathStepView } from '~~/shared/utils/skills';
 
 const props = defineProps({

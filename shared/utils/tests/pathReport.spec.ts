@@ -9,6 +9,7 @@ import {
   PATH_PDF_GAPS_MAX,
   PATH_PDF_KEPT_GAPS_MAX,
   PATH_PLAN_PDF,
+  pathPlanTotalTime,
   pathReportPdfLayout,
   planItemHeight
 } from '../reportPdfLayout';
@@ -235,6 +236,21 @@ describe('pathReportPdfLayout', () => {
     const chosen = pathReportPdfLayout(detail, OPTIONS, t).pages[0].chosen!;
 
     expect(chosen.steps[1]!.gaps).toEqual(['account.reports.path.gaps.none-job{"job":"Job 2133"}']);
+  });
+});
+
+describe('pathPlanTotalTime (openspec paths-dive-length)', () => {
+  it("is the whole path's time on a full plan", () => {
+    expect(pathPlanTotalTime(t, fixtureReportPlan(['2133', '2136']))).toBe(
+      'account.reports.path.plan.total-time{"time":"2 to 4 years"}'
+    );
+  });
+
+  it("is the time for the moves planned, and how many of the route's those are, on a part plan", () => {
+    const plan = { ...fixtureReportPlan(['2133', '2136']), totalMoves: 7 };
+    expect(pathPlanTotalTime(t, plan)).toBe(
+      'account.paths.dive.plan.total-part{"time":"2 to 4 years"} · account.paths.dive.plan.covers{"planned":2,"total":7}'
+    );
   });
 });
 
