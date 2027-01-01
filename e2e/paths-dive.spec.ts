@@ -224,6 +224,9 @@ test('a Keep going route of 6 moves offers how far to plan, each length at its p
 });
 
 test('a plan that fails costs nothing and can be tried again', async ({ page }) => {
+  // waits out the page's 2.5 s poll more than once: about 13 s alone, so a loaded run could
+  // reach the 30 s limit
+  test.slow();
   await page.setViewportSize(DESKTOP);
   await blockAnalytics(page);
   const mocked = await mockAll(page, {
@@ -387,6 +390,8 @@ for (const viewport of [DESKTOP, PHONE]) {
   test(`extends a part plan for the gap in price, then rewrites it whole at its price, at ${viewport.width}px`, async ({
     page
   }) => {
+    // two plans written, each waiting out the 2.5 s poll: about 14 s alone
+    test.slow();
     await page.setViewportSize(viewport);
     await blockAnalytics(page);
     const mocked = await mockAll(page, {

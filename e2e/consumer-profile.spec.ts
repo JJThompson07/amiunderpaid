@@ -1067,7 +1067,9 @@ test.describe('the account pages at desktop and mobile widths', () => {
     await page.goto('/');
     await expect(page.getByTestId('account-page-shell')).toHaveCount(0);
     await page.goto('/account/login');
-    await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+    // waitFor, not expect: the page renders only in the browser, which can take over 5 s on a
+    // loaded run
+    await page.getByLabel('Email', { exact: true }).waitFor();
     await expect(page.getByTestId('account-page-shell')).toHaveCount(0);
   });
 });

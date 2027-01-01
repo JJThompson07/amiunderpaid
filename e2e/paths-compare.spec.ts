@@ -247,6 +247,9 @@ test('from the chosen path panel, with B to pick', async ({ page }) => {
 test('buys a detailed comparison, keeps both paths, rewrites it, and reopens it free the other way round', async ({
   page
 }) => {
+  // a comparison and its rewrite, each waiting out the 2.5 s poll: about 17 s alone, and it timed
+  // out at 30 s on a loaded Firefox run (BACKLOG, 1 Jan 2027)
+  test.slow();
   await page.setViewportSize(DESKTOP);
   await blockAnalytics(page);
   const mocked = await mockAll(page, {
