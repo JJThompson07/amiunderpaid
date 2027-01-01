@@ -143,6 +143,8 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 
 - **Path PDF overflow pages repeat their page label (agy, 31 Dec 2026, `paths-dive` review run 3):** when real Helvetica widths push a kept-paths or plan page past the layout's estimate, `drawPathKept` and `drawPathPlan` (`server/utils/reports/pdf.ts`) start an extra page with the same `pageLabel`, so "Page 3 of 4" can appear twice and the total is short. Pre-existing in `drawPathKept` from `paths-gaps-and-report`; the plan pages copied it. Fix by counting drawn pages and labelling after the draw (pdf-lib can draw the band last).
 
+- **`dives` props typed narrower than DiveButton needs (agy, 1 Jan 2027, `paths-dive-length` run 3):** `PathList.vue`, `ChosenPathPanel.vue` and `KeepGoing.vue` type `dives` as `Record<string, { diveId: string }> | null`, while `DiveButton.vue` takes `Record<string, DiveSummaryView>` (`app/helpers/pathsView.ts`). Type them as `DiveSummaryView` when the paths components are next touched. Since paths-dive.
+
 ## Resolved
 
 - **`search.spec.ts:4`: the homepage search box emptied after `fill` (`fix/e2e-search-hydration`, 1 Jan 2027).** The test typed as soon as the input was visible, which on a server-rendered page can be before hydration, and hydration then put the input back to empty. It now waits for Nuxt to finish hydrating (`waitForHydration` in `e2e/support/navigate.ts`, which reads `isHydrating`) before typing. 50/50 after across Chromium and Firefox.
