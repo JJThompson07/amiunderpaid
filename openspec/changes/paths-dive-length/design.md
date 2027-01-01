@@ -220,3 +220,20 @@ Validation in `parsePathDiveRequest`:
   - When `plannedMoves < totalMoves`, `PathPlanSummary.vue` displays `"Covers moves 1 to {planned} of {total}"` and `"Moves {from} to {total} are not planned yet"` + `"Extend your plan"` link to `/account/paths/plan/${plan.diveId}`.
   - `pathReportPdfLayout` adds `PdfPlanItem` `{ kind: 'unplanned', title, detail }` after the last planned move when `chosenPlan.plan.moves.length < detail.chosenPath.steps.length`, drawn cleanly by `drawPathPlan` in `pdf.ts` and `PathPdfPages.vue`.
   - `buildPathShareImageModel`, `getPublicPathData`, `resolvePublicReport`, `ShareModal.vue`, and `/r/[id]` never read or render `chosenPlan`, `keptPlans`, `plannedMoves`, or any plan state.
+
+## 6. Live Run (tasks.md 5.2, 1 Jan 2027)
+
+Eight live calls to `claude-opus-5-5` with the job's own settings (`max_tokens` 32,000, cached system prompt, `json_schema` output, `effort: medium`, 240 s timeout, no retries), approved by Josh. The route is the 15-move UK finance route from paths-dive's live run, with no profile: each band plans its first moves and sends the rest as `laterMoves`, and the extension sends the 3-move plan as `existingMoves` and asks for moves 4 to 8 with the extension rules in the prompt. Every plan ended `end_turn` and passed `parsePathDivePlan`, and the extension wrote only the new moves, building on the first three. The eight calls cost $1.006 in all.
+
+| Band       | Moves written | Price   | Time | Output tokens (of 32,000) | Cost   | Pence at $1.2707 |
+| ---------- | ------------- | ------- | ---- | ------------------------- | ------ | ---------------- |
+| 1–3        | 3             | 2       | 28 s | 2,793 (9%)                | $0.067 | 5.2p             |
+| 4–5        | 5             | 3       | 42 s | 4,352 (14%)               | $0.098 | 7.7p             |
+| 6–7        | 7             | 4       | 49 s | 5,195 (16%)               | $0.116 | 9.1p             |
+| 8–9        | 9             | 5       | 52 s | 5,925 (19%)               | $0.131 | 10.3p            |
+| 10–11      | 11            | 6       | 57 s | 6,698 (21%)               | $0.147 | 11.6p            |
+| 12–13      | 13            | 7       | 64 s | 7,289 (23%)               | $0.160 | 12.6p            |
+| 14–15      | 15            | 8       | 77 s | 8,738 (27%)               | $0.189 | 14.9p            |
+| Extend 3→8 | 5 (new)       | 3 (gap) | 44 s | 4,137 (13%)               | $0.097 | 7.7p             |
+
+Pence use the ECB reference rates for 31 Dec 2026 (USD 1.0585, GBP 0.8330 to the euro). The system prompt was 1,643 tokens (1,758 with the extension rules), written to the cache on each call. The stop rules from paths-dive still hold with room to spare: the longest plan took 77 s and used 27% of `PATH_DIVE_MAX_TOKENS`.
