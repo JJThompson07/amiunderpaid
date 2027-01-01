@@ -48,7 +48,7 @@
   - **Favourite version:** In `setPathDiveFavourite`, refuse setting `favouriteVersion` to a version whose `plannedMoves !== dive.plannedMoves` (`400`).
   - **Paths & report reads (`paths.ts`):** Update `divesOf` to include `plannedMoves` and `totalMoves`; ensure `readFavouritePlan` attaches `plannedMoves` and `totalMoves` to `ReportPathPlan`; ensure `getPublicPathData` remains completely free of dive/length fields.
   - **Unit tests:** Cover initial partial dives (3 of 8), `409 price-changed` on start and extend, extend writing only new moves + combining versions + preserving `rewritesUsed` + setting favourite, `0`-credit rewrite after extend covering full new length, refusing shorter version as favourite (`400`), grandfathered pre-change dive doc without `plannedMoves`/`rewritesUsed`, and zero charge on extension AI failure/timeout.
-- [ ] 3.5 Generalise `server/utils/reports/pdf.ts` (`drawPathPlan`, `planLines`, `planLinesHeight`) and `server/utils/reports/tests/{pdf,store}.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.5 Generalise `server/utils/reports/pdf.ts` (`drawPathPlan`, `planLines`, `planLinesHeight`) and `server/utils/reports/tests/{pdf,store}.spec.ts` (`>= 80%` per-file coverage):
   - Render the `PdfPlanItem` `'unplanned'` notice cleanly in `drawPathPlan` when `chosenPlan` is part-planned; verify `resolvePublicReport` exposes zero plan or `plannedMoves` fields.
 
 ## 4. Admin UI, Consumer UI, Toast & i18n (`app/`, `i18n/`)
