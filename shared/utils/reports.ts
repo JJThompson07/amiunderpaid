@@ -200,6 +200,9 @@ export type ReportPathPlan = {
   favouriteVersion: number;
   versionCount: number;
   plan: PathDivePlan;
+  /** The moves the plan covers, and the route's (openspec paths-dive-length). */
+  plannedMoves: number;
+  totalMoves: number;
 };
 
 /** A Define Your Path report, read live from the tree's unlock and the job's stored paths. */

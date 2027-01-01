@@ -79,6 +79,21 @@ describe('buildPathDivePrompt (openspec paths-dive)', () => {
     expect(prompt).toContain('Do not invent salary figures.');
   });
 
+  it('plans only the moves sent, with the later ones for context (paths-dive-length)', () => {
+    const prompt = buildPathDivePrompt('March 2027');
+    expect(prompt).toContain('"laterMoves" lists the jobs after them, for context only');
+    expect(prompt).toContain('all the planned moves together');
+    expect(prompt).not.toContain('Extending a plan');
+  });
+
+  it('asks an extension for the new moves only, building on the plan they have', () => {
+    const prompt = buildPathDivePrompt('March 2027', { extending: true });
+    expect(prompt).toContain('Extending a plan');
+    expect(prompt).toContain('"existingMoves"');
+    expect(prompt).toContain('never repeat or rewrite an existing move');
+    expect(prompt).toContain('totalTime covers the existing moves and the new ones together');
+  });
+
   it("writes in the user's own English and never uses their name", () => {
     const prompt = buildPathDivePrompt('March 2027');
     expect(prompt).toContain('"uk" uses British English');

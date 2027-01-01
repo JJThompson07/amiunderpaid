@@ -1689,7 +1689,9 @@
         "meta": "{time} · {effort}",
         "closes": "[JOSH_WORDING: Builds: {gaps}]",
         "continued": "[JOSH_WORDING: (continued)]",
-        "link": "[JOSH_WORDING: See the full plan, rewrites and versions]"
+        "link": "[JOSH_WORDING: See the full plan, rewrites and versions]",
+        "unplanned-title": "[JOSH_WORDING: Move {from} isn't planned yet] | [JOSH_WORDING: Moves {from} to {total} aren't planned yet]",
+        "unplanned-detail": "[JOSH_WORDING: Still to plan: {jobs}. Extend your plan in your account to add these moves.]"
       }
     }
   },

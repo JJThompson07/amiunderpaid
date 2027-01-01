@@ -3,6 +3,7 @@
 // asked for (the tree route plus any Keep going hops), and the shapes the pages read. Kept out of
 // `skills.ts`, which offline import scripts load under plain tsx.
 
+import { isOfferedDiveLength } from './credits';
 import { KEEP_GOING_MAX_DEPTH, PATH_MAX_MOVES, pathLabelOf, treeRoutePath } from './skills';
 import type {
   StoredCareerPath,
@@ -239,15 +240,25 @@ export type PathDiveRequest = {
   socs: string[];
   /** Moves per segment: the tree route, then each Keep going hop. */
   segmentLengths: number[];
+  /**
+   * How many moves from the start the plan covers (openspec paths-dive-length): one of the lengths
+   * the buttons offer (`isOfferedDiveLength`). For an extension, the length it grows to; a rewrite
+   * keeps the plan's own length whatever this says.
+   */
+  plannedMoves: number;
   expectedCost: unknown;
   rewrite: boolean;
+  /** Lengthen a part-planned plan to `plannedMoves`, paying the gap between the two prices. */
+  extend: boolean;
 };
 
 /**
  * The body's route, checked for shape only (the server then checks each segment against the
  * stored paths): `segmentLengths` splits `socs` into 1 to `PATH_DIVE_MAX_SEGMENTS` segments of 1
  * to `PATH_MAX_MOVES` moves each. A flat list alone can't be split safely, because a shorter tree
- * route can be the start of a longer one. Null when anything is off.
+ * route can be the start of a longer one. `plannedMoves` is a length the buttons offer, the whole
+ * route when it's left out; an extension must say it, and can't also be a rewrite. Null when
+ * anything is off.
  */
 export const parsePathDiveRequest = (
   body: unknown,
@@ -256,7 +267,7 @@ export const parsePathDiveRequest = (
   if (!isRecord(body)) {
     return null;
   }
-  const { socCode, socs, segmentLengths, expectedCost, rewrite } = body;
+  const { socCode, socs, segmentLengths, plannedMoves, expectedCost, rewrite, extend } = body;
   if (
     !Array.isArray(socs) ||
     !socs.length ||
@@ -271,7 +282,20 @@ export const parsePathDiveRequest = (
     ) ||
     (segmentLengths as number[]).reduce((sum, length) => sum + length, 0) !== socs.length ||
     (socCode !== undefined && socCode !== null && !isSoc(socCode)) ||
-    (rewrite !== undefined && typeof rewrite !== 'boolean')
+    (rewrite !== undefined && typeof rewrite !== 'boolean') ||
+    (extend !== undefined && typeof extend !== 'boolean') ||
+    (rewrite === true && extend === true) ||
+    (extend === true && plannedMoves === undefined)
+  ) {
+    return null;
+  }
+  const moves = plannedMoves === undefined ? socs.length : plannedMoves;
+  if (
+    typeof moves !== 'number' ||
+    !Number.isInteger(moves) ||
+    moves < 1 ||
+    moves > socs.length ||
+    !isOfferedDiveLength(socs.length, moves)
   ) {
     return null;
   }
@@ -279,8 +303,10 @@ export const parsePathDiveRequest = (
     socCode: typeof socCode === 'string' ? socCode : null,
     socs: [...socs],
     segmentLengths: [...(segmentLengths as number[])],
+    plannedMoves: moves,
     expectedCost,
-    rewrite: rewrite === true
+    rewrite: rewrite === true,
+    extend: extend === true
   };
 };
 
@@ -377,19 +403,22 @@ export const joinedRoutePath = (
 /**
  * Which move the plan page puts first: the one after the job they're in now, once they've moved
  * along the path, so updating their job promotes the next move. `reached` once they're in the end
- * job; the first move when their job isn't on the path.
+ * job; the first move when their job isn't on the path. On a part-planned path (`plannedMoves`
+ * short of the route, openspec paths-dive-length), `needsExtension` once that next move is past
+ * the plan: they've done the planned moves, and the plan page offers to extend it.
  */
 export const focusMoveIndexFor = (
   socs: readonly string[],
-  currentSocCode: string | null | undefined
-): { index: number; reached: boolean } => {
+  currentSocCode: string | null | undefined,
+  plannedMoves: number = socs.length
+): { index: number; reached: boolean; needsExtension: boolean } => {
   const at = currentSocCode ? socs.lastIndexOf(currentSocCode) : -1;
   if (at === -1) {
-    return { index: 0, reached: false };
+    return { index: 0, reached: false, needsExtension: false };
   }
   return at === socs.length - 1
-    ? { index: socs.length - 1, reached: true }
-    : { index: at + 1, reached: false };
+    ? { index: socs.length - 1, reached: true, needsExtension: false }
+    : { index: at + 1, reached: false, needsExtension: at + 1 >= plannedMoves };
 };
 
 /** The job doc as the toast reads it: never the price or the user's details. */
@@ -401,6 +430,14 @@ export type PathDiveJobView = {
   diveId: string;
   endJobTitle: string;
   isRewrite: boolean;
+  /** An extension, lengthening a part-planned plan (openspec paths-dive-length). */
+  isExtend: boolean;
+  /** The plan's moves once this job is done. */
+  plannedMoves: number;
+  /** The plan's moves before an extension; null for any other job. */
+  previousPlannedMoves: number | null;
+  /** The moves the AI writes in this job, for the toast's time left. */
+  movesToWrite: number;
   status: PathDiveJobStatus;
   stage: PathDiveStage | null;
   usesCvProfile: boolean | null;
@@ -414,6 +451,10 @@ export type PathDiveStatusResponse = { job: PathDiveJobView | null };
 /** One version of a dive's plan, as the plan page reads it. */
 export type PathDiveVersionView = {
   version: number;
+  /** How many moves this version covers. */
+  plannedMoves: number;
+  /** The moves the plan had before the extension that made this version; null otherwise. */
+  extendedFrom: number | null;
   usedCvProfile: boolean;
   plan: PathDivePlan;
   createdAt: string;
@@ -428,12 +469,22 @@ export type PathDiveDetailResponse = {
   startTitle: string;
   versionCount: number;
   favouriteVersion: number;
-  /** Free rewrites left (`PAID_REPORT_MAX_REGENERATIONS` less those used). */
+  /** How many moves from the start the plan covers now; `steps.length` when it's whole. */
+  plannedMoves: number;
+  /** Free rewrites left (`PAID_REPORT_MAX_REGENERATIONS` less those used; an extension uses none). */
   rewritesLeft: number;
   versions: PathDiveVersionView[];
   createdAt: string;
   updatedAt: string;
 };
 
-/** A dive's state on the paths page, keyed by `routeKey` of its whole route. */
-export type PathDiveSummary = { diveId: string; endJobTitle: string };
+/**
+ * A dive's state on the paths page, keyed by `routeKey` of its whole route: how many of its moves
+ * the plan covers (openspec paths-dive-length).
+ */
+export type PathDiveSummary = {
+  diveId: string;
+  endJobTitle: string;
+  plannedMoves: number;
+  totalMoves: number;
+};

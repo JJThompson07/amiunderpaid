@@ -30,6 +30,7 @@ import {
   isValidSocCode,
   socCountryOf
 } from '../../../shared/utils/consumerAccount';
+import type { PathDiveSummary } from '../../../shared/utils/pathDive';
 import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
 import type { PublicPathJob, ReportPathPlan } from '../../../shared/utils/reports';
 import {
@@ -128,6 +129,9 @@ export type StoredKeptPath = Omit<StoredChosenPath, 'chosenAt'> & {
   keptAt: string;
   dived?: boolean;
   diveId?: string | null;
+  /** A dived path's planned moves and its route's (openspec paths-dive-length); missing: whole. */
+  plannedMoves?: number;
+  totalMoves?: number;
   segmentLengths?: number[];
   requirements?: Record<string, TreeRequirementReason[]>;
 };
@@ -263,17 +267,23 @@ const keptKeysOf = (stored: StoredPathUnlockDoc | null | undefined): string[] =>
 const freeKeptCountOf = (kept: readonly StoredKeptPath[]): number =>
   kept.filter((path) => !path.dived).length;
 
-/** Each dived path's plan, by `routeKey` of its whole route (openspec paths-dive). */
-const divesOf = (
-  stored: StoredPathUnlockDoc | null | undefined
-): Record<string, { diveId: string; endJobTitle: string }> =>
+/**
+ * Each dived path's plan, by `routeKey` of its whole route (openspec paths-dive), with how many of
+ * its moves the plan covers (paths-dive-length).
+ */
+const divesOf = (stored: StoredPathUnlockDoc | null | undefined): Record<string, PathDiveSummary> =>
   Object.fromEntries(
     (stored?.keptPaths ?? []).flatMap((path) =>
       path.dived && path.diveId
         ? [
             [
               routeKey(path.steps.map((step) => step.soc)),
-              { diveId: path.diveId, endJobTitle: path.steps.at(-1)?.title ?? '' }
+              {
+                diveId: path.diveId,
+                endJobTitle: path.steps.at(-1)?.title ?? '',
+                plannedMoves: path.plannedMoves ?? path.steps.length,
+                totalMoves: path.totalMoves ?? path.steps.length
+              }
             ]
           ]
         : []

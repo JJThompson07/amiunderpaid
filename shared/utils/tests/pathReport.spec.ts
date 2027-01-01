@@ -283,6 +283,28 @@ describe("pathReportPdfLayout: the chosen path's plan (openspec paths-dive)", ()
     expect(plan!.items.filter((item) => item.kind === 'watch-out')).toHaveLength(2);
   });
 
+  it('counts a part-planned plan against the whole route and ends with the moves still to plan (paths-dive-length)', () => {
+    const route = ['2133', '2136', '2137', '2138'];
+    const detail = fixturePathDetail({
+      chosenPath: fixturePath(route),
+      chosenPlan: { ...fixtureReportPlan(['2133', '2136']), totalMoves: 4 }
+    });
+    const items = planPagesOf(pathReportPdfLayout(detail, OPTIONS, t).pages).flatMap(
+      (page) => page.items
+    );
+    const moves = items.filter((item) => item.kind === 'move' && !item.continued);
+    expect(moves.map((item) => (item as { title: string }).title)).toEqual([
+      'account.reports.path.plan.move{"n":1,"total":4,"job":"Job 2133"}',
+      'account.reports.path.plan.move{"n":2,"total":4,"job":"Job 2136"}'
+    ]);
+    expect(items.at(-1)).toEqual({
+      kind: 'unplanned',
+      title: 'account.reports.path.plan.unplanned-title{"from":3,"total":4}#2',
+      detail: 'account.reports.path.plan.unplanned-detail{"jobs":"Job 2137 → Job 2138"}'
+    });
+    expect(planItemHeight(items.at(-1)!)).toBeGreaterThan(0);
+  });
+
   it('never puts the plans on other kept paths in the PDF', () => {
     const detail = fixturePathDetail({
       keptPlans: { '2135': fixtureReportPlan(['2135']) }

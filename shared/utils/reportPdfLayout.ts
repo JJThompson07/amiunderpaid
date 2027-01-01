@@ -300,7 +300,9 @@ export type PdfPlanItem =
       /** "Closes: budgeting, stakeholder management", or null. */
       gaps: string | null;
     }
-  | { kind: 'watch-out'; label: string; title: string; detail: string };
+  | { kind: 'watch-out'; label: string; title: string; detail: string }
+  /** The route's moves a part-planned plan doesn't cover yet (openspec paths-dive-length). */
+  | { kind: 'unplanned'; title: string; detail: string };
 
 export type PdfPathPlanPage = {
   kind: 'path-plan';
@@ -350,7 +352,7 @@ export const planItemHeight = (item: PdfPlanItem): number => {
   if (item.kind === 'move') {
     return PATH_PLAN_PDF.moveHeight + gap;
   }
-  if (item.kind === 'watch-out') {
+  if (item.kind === 'watch-out' || item.kind === 'unplanned') {
     return (
       PATH_PLAN_PDF.watchOutBase +
       (linesOf(item.title) - 1 + linesOf(item.detail)) * lineHeight +
@@ -417,16 +419,21 @@ export const keptPathsBesidesChosen = (
   return kept.filter((path) => path.steps.map((step) => step.soc).join('>') !== chosenKey);
 };
 
-/** The chosen path's plan as PDF items, every move in order (openspec paths-dive). */
+/**
+ * The chosen path's plan as PDF items, every move in order (openspec paths-dive). `titles` is the
+ * whole route's jobs, so a part-planned plan counts its moves against the route, and ends with
+ * the moves it doesn't cover yet (openspec paths-dive-length).
+ */
 const planItems = (plan: PathDivePlan, titles: readonly string[], t: Translate): PdfPlanItem[] => {
   const D = 'account.paths.dive';
   let first = true;
-  return plan.moves.flatMap((move, index): PdfPlanItem[] => [
+  const total = Math.max(titles.length, plan.moves.length);
+  const planned = plan.moves.flatMap((move, index): PdfPlanItem[] => [
     {
       kind: 'move',
       title: t(`${R}.path.plan.move`, {
         n: index + 1,
-        total: plan.moves.length,
+        total,
         job: titles[index] ?? move.soc
       }),
       roughTime: t(`${R}.path.plan.rough-time`, { time: move.roughTime }),
@@ -458,6 +465,19 @@ const planItems = (plan: PathDivePlan, titles: readonly string[], t: Translate):
       detail: watchOut.detail
     }))
   ]);
+  const unplanned = titles.slice(plan.moves.length);
+  if (!unplanned.length) {
+    return planned;
+  }
+  const from = plan.moves.length + 1;
+  return [
+    ...planned,
+    {
+      kind: 'unplanned',
+      title: t(`${R}.path.plan.unplanned-title`, { from, total }, unplanned.length),
+      detail: t(`${R}.path.plan.unplanned-detail`, { jobs: unplanned.join(' → ') })
+    }
+  ];
 };
 
 /**

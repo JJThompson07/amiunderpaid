@@ -170,13 +170,29 @@ describe('parsePathDiveRequest', () => {
       socCode: '1234',
       socs: ['2134', '2135', '2136', '3111', '3112'],
       segmentLengths: [3, 2],
+      plannedMoves: 5,
       expectedCost: 1,
-      rewrite: true
+      rewrite: true,
+      extend: false
     });
   });
 
-  it('defaults the tree to their own job and the dive to a first one', () => {
-    expect(parsePathDiveRequest(body(), ukSoc)).toMatchObject({ socCode: null, rewrite: false });
+  it('defaults the tree to their own job and the dive to a first one of the whole route', () => {
+    expect(parsePathDiveRequest(body(), ukSoc)).toMatchObject({
+      socCode: null,
+      rewrite: false,
+      extend: false,
+      plannedMoves: 5
+    });
+  });
+
+  it('plans the first moves the user chose, or extends to them (paths-dive-length)', () => {
+    expect(parsePathDiveRequest(body({ plannedMoves: 3 }), ukSoc)?.plannedMoves).toBe(3);
+    expect(parsePathDiveRequest(body({ plannedMoves: 5, extend: true }), ukSoc)).toMatchObject({
+      plannedMoves: 5,
+      extend: true,
+      rewrite: false
+    });
   });
 
   it('accepts US SOC codes', () => {
@@ -216,6 +232,15 @@ describe('parsePathDiveRequest', () => {
     ['an invalid SOC code', body({ socs: ['2134', 'abc', '2136', '3111', '3112'] })],
     ['an invalid tree job', body({ socCode: 'x' })],
     ['a rewrite flag that is not a boolean', body({ rewrite: 'yes' })],
+    ['an extend flag that is not a boolean', body({ extend: 1 })],
+    ['a rewrite that is also an extension', body({ rewrite: true, extend: true, plannedMoves: 5 })],
+    ['an extension that does not say how far', body({ extend: true })],
+    ['no moves planned', body({ plannedMoves: 0 })],
+    ['more moves than the route', body({ plannedMoves: 6 })],
+    ['a fractional number of moves', body({ plannedMoves: 3.5 })],
+    ['moves that are not a number', body({ plannedMoves: '3' })],
+    // 4 costs what 5 does, so it's never offered: extending 4 to 5 would be free
+    ['a length the buttons do not offer', body({ plannedMoves: 4 })],
     ['lengths that are not a list', body({ segmentLengths: 5 })]
   ])('refuses %s', (_, raw) => {
     expect(parsePathDiveRequest(raw, ukSoc)).toBeNull();
@@ -324,16 +349,52 @@ describe('focusMoveIndexFor', () => {
   const socs = ['2135', '2136', '1150'];
 
   it('starts at the first move when their job is not on the path', () => {
-    expect(focusMoveIndexFor(socs, '9999')).toEqual({ index: 0, reached: false });
-    expect(focusMoveIndexFor(socs, null)).toEqual({ index: 0, reached: false });
+    expect(focusMoveIndexFor(socs, '9999')).toEqual({
+      index: 0,
+      reached: false,
+      needsExtension: false
+    });
+    expect(focusMoveIndexFor(socs, null)).toEqual({
+      index: 0,
+      reached: false,
+      needsExtension: false
+    });
   });
 
   it('promotes the next move once they are in a step’s job', () => {
-    expect(focusMoveIndexFor(socs, '2135')).toEqual({ index: 1, reached: false });
-    expect(focusMoveIndexFor(socs, '2136')).toEqual({ index: 2, reached: false });
+    expect(focusMoveIndexFor(socs, '2135')).toMatchObject({ index: 1, reached: false });
+    expect(focusMoveIndexFor(socs, '2136')).toMatchObject({ index: 2, reached: false });
   });
 
   it('marks the path reached in the end job', () => {
-    expect(focusMoveIndexFor(socs, '1150')).toEqual({ index: 2, reached: true });
+    expect(focusMoveIndexFor(socs, '1150')).toEqual({
+      index: 2,
+      reached: true,
+      needsExtension: false
+    });
+  });
+
+  it('asks to extend once the next move is past a part-planned plan (paths-dive-length)', () => {
+    const long = ['2135', '2136', '1150', '1151', '1152'];
+    // planned 3 of 5: in move 2's job, move 3 is still planned
+    expect(focusMoveIndexFor(long, '2136', 3)).toEqual({
+      index: 2,
+      reached: false,
+      needsExtension: false
+    });
+    // in move 3's job, the next move isn't planned yet
+    expect(focusMoveIndexFor(long, '1150', 3)).toEqual({
+      index: 3,
+      reached: false,
+      needsExtension: true
+    });
+    expect(focusMoveIndexFor(long, '1151', 3)).toMatchObject({ index: 4, needsExtension: true });
+    // the end job is reached whatever was planned
+    expect(focusMoveIndexFor(long, '1152', 3)).toMatchObject({
+      reached: true,
+      needsExtension: false
+    });
+    // a whole plan never asks
+    expect(focusMoveIndexFor(long, '1151')).toMatchObject({ needsExtension: false });
   });
 });

@@ -53,7 +53,9 @@ export const fixtureReportPlan = (
   diveId: `2134__${socs.join('_')}`,
   favouriteVersion: 2,
   versionCount: 3,
-  plan: fixturePlan(socs, actions, detail)
+  plan: fixturePlan(socs, actions, detail),
+  plannedMoves: socs.length,
+  totalMoves: socs.length
 });
 
 export const fixturePathDetail = (

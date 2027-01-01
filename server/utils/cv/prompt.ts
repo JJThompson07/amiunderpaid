@@ -57,13 +57,24 @@ Other sections
 - languages: spoken languages only, with the level if given.
 - summary: the CV's own profile or summary, or null if it has none.`;
 
+/** What an extension adds to the dive prompt (openspec paths-dive-length, design §4). */
+const PATH_DIVE_EXTENSION_RULES = `
+Extending a plan
+- The user already has a plan for the moves in "existingMoves". Write only the new moves in "moves", continuing from the existing ones: build on what they will already have done, and never repeat or rewrite an existing move or its actions.
+- totalTime covers the existing moves and the new ones together. Include at least one honest watch-out across the new moves.
+`;
+
 /**
  * Define Your Path's path dive, "How do I get here?" (openspec paths-dive, design §3): a plan for
  * every move of a route, in the order given, as `PATH_DIVE_SCHEMA` JSON. The user message holds
  * the route, its official facts and the anonymised profile (`server/utils/consumer/pathDive.ts`).
+ * A plan may cover only the first moves of a longer route; an extension (`extending`) sends the
+ * moves already planned as `existingMoves` and asks for the next ones only (openspec
+ * paths-dive-length).
  */
 export const buildPathDivePrompt = (
-  today: string = formatPromptToday()
+  today: string = formatPromptToday(),
+  { extending = false }: { extending?: boolean } = {}
 ): string => `You write practical, honest career transition plans for a careers site. Return only valid JSON matching the given schema.
 
 General
@@ -71,7 +82,8 @@ General
 - Never address the user by name or invent personal details. "[Candidate]" and "Employer 1", "Employer 2" stand for anonymised names if referenced; refer to them as "you" / "your".
 - Today is ${today}.
 - Cover every single move in "moves" in the exact order and SOC codes given. Never merge moves or stop after three moves.
-
+- "moves" may be only the first moves of a longer route ("laterMoves" lists the jobs after them, for context only). Plan only the moves in "moves".
+${extending ? PATH_DIVE_EXTENSION_RULES : ''}
 Per-move actions (3 to 5 per move)
 - Each move must have between 3 and 5 concrete, realistic actions using the four types:
   - "learn": courses, qualifications, certifications, or structured study.
@@ -85,7 +97,7 @@ Per-move actions (3 to 5 per move)
 - skillGapsClosed: exact skill labels from the move's "skillGaps" (or job skills) that this action closes, or [] if the action is purely visibility/networking.
 
 Timing & Watch-outs
-- totalTime: a rough overall range for the whole path (e.g. "2 to 4 years").
+- totalTime: a rough overall range for all the planned moves together (e.g. "2 to 4 years").
 - totalTimeNote: one honest sentence noting that times vary with starting experience, hours available, and local openings.
 - roughTime (per move): a rough duration range for that move alone.
 - watchOuts (per move): honest, specific watch-outs for that move — e.g. a pay dip along the way (from payChangePct), a required licence or regulated qualification (from hardRequirements), a bigger skill jump (low overlap), or competition/experience hurdles. Include at least one honest watch-out on the path. Do not invent salary figures.`;
