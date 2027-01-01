@@ -31,12 +31,13 @@
 
 ## 2. Shared Side Menu, Phone Drawer & Breadcrumbs (`app/components/Account/` & `app/pages/account/`)
 
+- [ ] 2.0 Create `app/helpers/focusTrap.ts` (`wrapFocus(event: KeyboardEvent, container: HTMLElement): void`), lifting the Tab-wrap part of `PathWeb.vue`'s `onKeydown` unchanged (visible `button:not([disabled])`, `a[href]`, `[tabindex="0"]`; focus outside the list goes back in; `Shift+Tab` on the first wraps to the last and `Tab` on the last to the first). Switch `PathWeb.vue` to it (its Escape handling stays in `PathWeb.vue`) and add `app/helpers/tests/focusTrap.spec.ts` (`>= 80%` per file: each wrap direction, focus outside the list, hidden and disabled items skipped, no focusable items, non-Tab keys ignored). `e2e/define-your-path.spec.ts`'s full-screen keyboard checks must still pass unchanged.
 - [ ] 2.1 Create `app/components/Account/SideMenu.vue` and `app/components/Account/tests/SideMenu.spec.ts` (`CODE_STANDARDS.md` §8):
   - Render `<nav :aria-label="$t('account.nav.menu-label')">` with the 5 groups, Settings, and Sign out (`data-testid="account-nav-sign-out"`, calling `useConsumerAccount().signOut()` and `navigateTo('/account/login')`, keeping `data-testid="sign-out"` unique on `Banner.vue` and `settings.vue`).
   - Display top summary: display name (`profile.value?.displayName ?? user.value?.displayName ?? null`, zero new `GET /api/account` read) and credits balance (`useConsumerCredits().balance`, calling `loadCredits()` without `force` only when client + signed-in so desktop reuses `HeaderLinks.vue` with zero duplicate requests and phones load once).
   - Mark current item (including nested pages) with `aria-current="page"`, `bg-primary-50 text-primary-800` (>= 4.5:1 contrast), and `min-h-11` (>= 44px touch target) on every link/button.
   - Desktop (`min-[900px]:`): non-sticky left column (`self-start`).
-  - Phone (`< 900px`): menu button (`min-h-11`, `aria-expanded`, `aria-controls`, `data-testid="account-menu-button"`) opening a left slide-in dialog (`role="dialog"`, `aria-modal="true"`), moving focus into the drawer close button (`min-w-11 min-h-11`), trapping `Tab`/`Shift+Tab` inside while open, closing on `Escape`, close button, backdrop tap (`@click.self`), and picking any page, and returning focus to `account-menu-button` on close.
+  - Phone (`< 900px`): menu button (`min-h-11`, `aria-expanded`, `aria-controls`, `data-testid="account-menu-button"`) opening a left slide-in dialog (`role="dialog"`, `aria-modal="true"`), moving focus into the drawer close button (`min-w-11 min-h-11`), trapping `Tab`/`Shift+Tab` inside while open with `wrapFocus` from `app/helpers/focusTrap.ts` (task 2.0), closing on `Escape`, close button, backdrop tap (`@click.self`), and picking any page, and returning focus to `account-menu-button` on close.
 - [ ] 2.2 Extend `app/components/Account/PageShell.vue`:
   - Accept optional `breadcrumbTail?: string | null` prop.
   - Widen container from `max-w-6xl` to `max-w-7xl` with desktop grid `min-[900px]:grid-cols-[15rem_minmax(0,1fr)]` (`gap-6 items-start`).
@@ -59,6 +60,7 @@
   - Remove `cvAction` (`what-next-cv`) and unused `versions`, `scoreMeta`, `versionsReady`, `useSavedCvs()`, and `savedCvScoreLink` references from `NextMove.vue`.
   - Adjust grid classes (`min-[900px]:grid-cols-3` when `showPaths`, `min-[900px]:grid-cols-2` otherwise) so `"What next"` shows `"Check your pay in full"`, `"Define Your Path"` (when eligible), and `"Jobs that match you"` (`Coming soon`) cleanly in every profile/score state.
   - Confirm `ScoreCard.vue` keeps `<AccountCvStartChoice testid-prefix="cv-score-card" />` in the empty state and pay stays in both `PayCard.vue` and `NextMove.vue`.
+- [ ] 3.4 Move the free scored-saves line into `app/components/Account/Dashboard/ScoreCard.vue` (Josh, 1 Jan 2027; design Decision 6): `data-testid="cv-score-card-saves"` when the latest version has been scored at least once, showing the count left this month from the `scoreMeta` it already receives (`limit ?? CV_SCORE_MONTHLY_CAP` − `used`, floored at 0) or, at 0, the UTC reset date; hidden when the `cap_reached` status notice already gives the date. If the count/date logic is more than a line, put it in `app/helpers/cvScoreView.ts` with a unit test in `app/helpers/tests/cvScoreView.spec.ts`. Remove the now-unused `CV_SCORE_MONTHLY_CAP` / `formatShortDate` imports from `NextMove.vue`.
 
 ## 4. Titled Sections on CV Upload & Define Your Path
 
@@ -67,6 +69,7 @@
   - Add a mobile (`sm:hidden`) progress bar (`role="progressbar"`, `aria-valuenow`, `aria-valuemin="1"`, `aria-valuemax="4"`, `data-testid="cv-steps-mobile"`) displaying `"[JOSH_WORDING: Step {n} of {total}]"` and the active step's title.
   - Render all 4 steps (`upload`, `check`, `save`, `read`) in order as titled `rounded-3xl` section cards:
     - Completed steps (`index < stepIndex`) fold to one line with green check badge, step title, brief summary, and a way back where valid (`startOver()` on Step 1 when past upload; returning to `'review'` from Step 3 without losing `preview` or edits; Step 3 keeps `cv-saved-toggle` expandable text once saved).
+    - **New behaviour, Step 3 → Step 2 (`data-testid="cv-back-to-check"`):** today `'preview'` can only start over. Going back sets `step` to `'review'`, keeps `preview` and every edit in the form, and clears `result` and `confirmed` so a stale confirmed payload can't be saved; the next Confirm calls `POST /api/account/cv/confirm` again (no AI, no credits, IP limit `cvConfirm: 20`/min). Not offered once saved (`'saved'`): from there the way back is `"Upload a different CV"` (`startOver()`). Covered in `e2e/account-navigation.spec.ts` (task 6.2): back from Confirm and save, the edited field still holds its edit, and confirming again shows the new preview.
     - Current step (`index === stepIndex`) renders highlighted (`ring-2 ring-primary-500`) with its titled header and active form/panel (Step 4 wraps `AccountCvReadPanel.vue`, `cv-read-not-now`, `cv-extracted`, and `cv-confirm-profile`, keeping all existing `data-testid`s intact).
     - Later steps (`index > stepIndex`) render quietly (`bg-white/75 border-slate-200`) with step number and title only.
 - [ ] 4.2 Update `app/pages/account/paths/index.vue` and `app/components/Account/Paths/PathFilters.vue`:
@@ -82,6 +85,8 @@
   - `account.nav.*`: `menu-label`, `menu-button`, `menu-close`, `breadcrumbs-label`, `root`, `credits-balance`, `sign-out`, `groups.{home,you,money,future,reports-credits}`, `pages.{dashboard,profile,cvs,cv,score,living,regions,paths,path-plan,progress,reports,report,credits,settings}`.
   - `account.consumer.home.career.version-only`: `"Version {version}"` (for the band-free strip).
   - `account.cv.steps.progress`: `"[JOSH_WORDING: Step {n} of {total}]"`, plus folded-step summary/change button labels (`account.cv.steps.change`, `account.cv.steps.done-label`).
+  - `account.consumer.home.score-card.saves-left` (plural, `{count}`) and `account.consumer.home.score-card.saves-none` (`{date}`), carrying over the current `next-move.improve.body` / `body-none` wording.
+  - `account.cv.back-to-check` (`[JOSH_WORDING: ...]`) for the Step 3 → Step 2 way back.
   - `account.paths.filters.section-title`: `"[JOSH_WORDING: Narrow it down]"` and `account.paths.explorer-title` (if needed for the web/list section heading).
 - [ ] 5.2 Remove the 10 unused page-level back i18n keys from both `en-GB/account.json` and `en-US/account.json`:
   - `account.consumer.settings.back`
@@ -95,6 +100,7 @@
   - `account.reports.back`
   - `account.reports.back-to-list`
   - Keep `account.paths.choose.back` and `account.cv.back`.
+  - Also remove the `NextMove.vue` CV-action keys left unused by task 3.3 (`account.consumer.home.next-move.get-score.*` and `account.consumer.home.next-move.improve.*`), after grepping `app/`, `server/`, `shared/` and `e2e/` to confirm nothing else reads them.
 
 ## 6. E2E Tests, Accessibility/Multi-Tenant Checks & Verification (`e2e/`)
 
@@ -103,7 +109,7 @@
   - `e2e/regions-ranking.spec.ts` (`regions-back` -> breadcrumb check)
   - `e2e/money-and-place.spec.ts` (`living-back` -> breadcrumb `Account` click)
   - `e2e/credits.spec.ts` (`credits-back` -> breadcrumb `Account` click)
-  - `e2e/dashboard.spec.ts` (remove `CV score`/`/100`/`—`/`60/100` from `account-home-metrics` assertions; remove `what-next-cv` assertions while verifying `CvStartChoice` in banner + score card)
+  - `e2e/dashboard.spec.ts` (remove `CV score`/`/100`/`—`/`60/100` from `account-home-metrics` assertions; remove `what-next-cv` assertions while verifying `CvStartChoice` in banner + score card; move any scored-saves-left assertion from `what-next-cv` to `cv-score-card-saves`, including the 0-left reset date)
   - `e2e/cv-score.spec.ts` (remove `/100` assertion on `account-home-metrics`)
   - `e2e/cv-confirm-form.spec.ts` (check band in `account-home-summary` and `Version N` in `career-profile-version`)
   - `e2e/consumer-profile.spec.ts` (`what-next` link count `2` without `what-next-cv`)
@@ -115,7 +121,8 @@
   - Verify `usAccountsEnabled: false` hides US-gated items on a US profile, while UK and US (`usAccountsEnabled: true`) show all 5 groups cleanly.
   - Verify dashboard shows band once and CV score once (including empty-state `CvStartChoice`).
   - Verify CV upload's 4 titled steps (folded done step with way back, marked current step, quiet upcoming steps, and phone `"Step N of 4"` progress bar) and Define Your Path's titled sections + `paths-selected` beside `PathWeb` on desktop.
-  - Verify zero Firestore writes occur on page load across account navigation (`CODE_STANDARDS.md` §10).
-- [ ] 6.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
-- [ ] 6.4 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
-- [ ] 6.5 Archive `account-navigation` (`pnpm dlx @fission-ai/openspec archive account-navigation --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR.
+  - Verify the menu adds no API calls: record `page.on('request')` for `/api/**` while moving between account pages through the side menu, and assert each page makes the same requests as today's version of it (no extra `GET /api/account`, at most one `/api/account/credits` per full load). The e2e endpoints are mocked, so Firestore itself can't be observed here; the request count is the check.
+- [ ] 6.3 Update `FEATURE_STEPS.md` for the account-navigation step (what shipped, what follows: the grouped paths web, then the wording pass).
+- [ ] 6.4 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
+- [ ] 6.5 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [ ] 6.6 Archive `account-navigation` (`pnpm dlx @fission-ai/openspec archive account-navigation --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR.

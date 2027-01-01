@@ -20,9 +20,9 @@ Implement the decisions recorded in `docs/user-login-feature/user-login-feature.
    - Breadcrumbs (`<nav aria-label>`) render on every page below `/account`, ending in the page's own dynamic name where applicable (saved CV name on `/account/cvs?cv=<id>`, report title on `/account/reports/[id]`, plan end job on `/account/paths/plan/[id]`) using data each page already fetches, and replacing all 13 page-level `"Back to ..."` links (dropping the 10 unused `.back` / `.back-to-list` i18n keys from both locales while preserving flow-internal `account.paths.choose.back` and `account.cv.back`).
 3. **Remove dashboard repeats (`/account`):**
    - Remove the band from `app/pages/account/index.vue`'s `career-profile-band` strip (keeping version number and `"Open career profile"` link; `Account/Dashboard/Banner.vue` keeps job group and band).
-   - Remove `CV score` (`scoreTotal`) from `Banner.vue`'s `account-home-metrics` (leaving `Effective years` and `Skills`) and remove `cvAction` from `Account/Dashboard/NextMove.vue` (`Account/Dashboard/ScoreCard.vue` keeps the CV score). Verify empty/unscored states keep `Account/CvStartChoice.vue` in both `Banner.vue` and `ScoreCard.vue`, and `"What next"` shows `"Check your pay in full"`, `"Define Your Path"` (when applicable), and `"Jobs that match you"` (`Coming soon`). Pay remains in both `"Your pay"` and `"What next"`.
+   - Remove `CV score` (`scoreTotal`) from `Banner.vue`'s `account-home-metrics` (leaving `Effective years` and `Skills`) and remove `cvAction` from `Account/Dashboard/NextMove.vue` (`Account/Dashboard/ScoreCard.vue` keeps the CV score). The free scored saves left this month (or the date they come back), today only in `cvAction`'s `"Improve your CV score"` body, moves into `ScoreCard.vue` (Josh, 1 Jan 2027), so no information leaves the dashboard. Verify empty/unscored states keep `Account/CvStartChoice.vue` in both `Banner.vue` and `ScoreCard.vue`, and `"What next"` shows `"Check your pay in full"`, `"Define Your Path"` (when applicable), and `"Jobs that match you"` (`Coming soon`). Pay remains in both `"Your pay"` and `"What next"`.
 4. **Titled sections on CV upload and Define Your Path (plus style check on the other account pages):**
-   - **CV upload (`app/pages/account/cv.vue`, `Account/CvUpload.vue`, `Account/CvReadPanel.vue`):** persistent step row on desktop and `"Step N of 4"` progress bar on phones; each of the 4 steps (`upload`, `check`, `save`, `read`) rendered as its own titled section (done steps folded to one line with a way back, current step marked, quiet future step cards; Step 4 wraps `CvReadPanel.vue`).
+   - **CV upload (`app/pages/account/cv.vue`, `Account/CvUpload.vue`, `Account/CvReadPanel.vue`):** persistent step row on desktop and `"Step N of 4"` progress bar on phones; each of the 4 steps (`upload`, `check`, `save`, `read`) rendered as its own titled section (done steps folded to one line with a way back, current step marked, quiet future step cards; Step 4 wraps `CvReadPanel.vue`). **One new behaviour:** today Confirm and save can only start over, so going back from Step 3 to Check details (keeping the upload preview and the user's edits) is new. Confirming again re-runs `POST /api/account/cv/confirm`, which uses no AI and no credits (IP limit `cvConfirm: 20` a minute in `server/utils/consumer/account.ts`).
    - **Define Your Path (`app/pages/account/paths/index.vue`):** clean titled sections for chosen path, filters (`[JOSH_WORDING: Narrow it down]`), and web/list explorer, placing the selected job's `paths-selected` card beside `PathWeb` on desktop (stacking below on phones) with zero behaviour change.
    - **Other account pages:** audit `living.vue`, `regions.vue`, `progress.vue`, `reports/index.vue`, `reports/[id].vue`, `credits.vue`, `settings.vue`, `profile.vue`, `cvs.vue`, `score.vue`, and `paths/plan/[id].vue` — all already use clean `rounded-3xl` section cards and need only the side menu, breadcrumbs, and back-link removal.
 5. **i18n, accessibility, multi-country & mocked tests:**
@@ -60,13 +60,16 @@ Implement the decisions recorded in `docs/user-login-feature/user-login-feature.
 
 - **New files:**
   - `app/helpers/accountNav.ts` & `app/helpers/tests/accountNav.spec.ts`
+  - `app/helpers/focusTrap.ts` & `app/helpers/tests/focusTrap.spec.ts` (the Tab wrap lifted out of `PathWeb.vue`, shared with the phone menu)
   - `app/components/Account/SideMenu.vue` & `app/components/Account/tests/SideMenu.spec.ts`
   - `e2e/account-navigation.spec.ts`
 - **Modified files:**
   - `app/components/Account/PageShell.vue`
   - All 13 below-dashboard pages under `app/pages/account/` (`cv.vue`, `cvs.vue`, `profile.vue`, `score.vue`, `living.vue`, `regions.vue`, `paths/index.vue`, `paths/plan/[id].vue`, `progress.vue`, `reports/index.vue`, `reports/[id].vue`, `credits.vue`, `settings.vue`) plus `app/pages/account/index.vue`
-  - `app/components/Account/Dashboard/Banner.vue`, `app/components/Account/Dashboard/NextMove.vue`
+  - `app/components/Account/Dashboard/Banner.vue`, `app/components/Account/Dashboard/NextMove.vue`, `app/components/Account/Dashboard/ScoreCard.vue`
+  - `app/components/Account/Paths/PathWeb.vue` (uses the shared `focusTrap.ts`, no behaviour change)
   - `app/components/Account/CvUpload.vue`, `app/components/Account/Paths/PathFilters.vue`
   - `i18n/locales/en-GB/account.json` & `i18n/locales/en-US/account.json`
+  - `FEATURE_STEPS.md`
   - Existing e2e specs: `e2e/dashboard-history.spec.ts`, `e2e/regions-ranking.spec.ts`, `e2e/money-and-place.spec.ts`, `e2e/credits.spec.ts`, `e2e/dashboard.spec.ts`, `e2e/cv-score.spec.ts`, `e2e/cv-confirm-form.spec.ts`, `e2e/consumer-profile.spec.ts`
 - **APIs / Firestore / Rules / Costs:** None.

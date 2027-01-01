@@ -8,7 +8,7 @@ When `consumerAccountsEnabled` is `true` and the signed-in consumer (`country: '
 
 1. **Greeting and `"Here's how we see you"` banner** (`"Hi, {name}"`, Account settings, Sign out): when a career profile (`latestVersion`) exists, shows the `"Here's how we see you"` badge, the matched job group and experience band (band only when no role has a matched job group), and two headline metrics (`Effective years` to 1 decimal place, and `Skills` count — CV score is shown only in the CV score card, not in the banner). Before a career profile exists, shows a prompt with `"Upload a CV"` (`/account/cv`) (plus `"Score a saved CV"` when a saved CV exists) and `"Fill it in myself"` (`/account/profile?mode=manual`). While versions are loading, shows a loading indicator rather than flashing the no-career-profile prompt.
 2. **Salary update nudge strip (conditional):** directly beneath the banner, shown ONLY when `evaluateSalaryNudge` returns `due: true` (12+ calendar months since the last salary entry or a different current role in `latestVersion`), allowing the user to type and save a new salary, press `"It hasn't changed"`, or dismiss (`×`). The strip MUST NOT be decided until salary history has loaded and the career profile versions have finished loading or failed, so it never appears, disappears or changes reason as the requests complete; when the versions fail, only the 12-month reason can apply, and when salary history fails, no strip is shown.
-3. **CV score and Your pay** side by side (`min-[900px]:grid-cols-2`).
+3. **CV score and Your pay** side by side (`min-[900px]:grid-cols-2`). Once the latest career profile version has been scored at least once, the CV score card also shows the free scored saves left this month (`CV_SCORE_MONTHLY_CAP` less those used), or, when none are left, the date they come back (shown as that day in UTC); it leaves this out when its `cap_reached` notice already gives the date. This moved here from `"Your next move"`'s former CV score action, so the dashboard still says it once.
 4. **How far your pay goes** card (`AccountDashboardMoneyCard`), directly after `"Your pay"`, linking to `/account/living`.
 5. **Quick questions** on its own full-width row, omitted completely when no open quick questions exist or when the latest version is unscored.
 6. **Your profile and Your CVs** side by side (`min-[900px]:grid-cols-5`, 3/5 and 2/5). When a career profile exists, the `Your profile` career strip (`career-profile-band`) displays `"Career profile · Version {version}"` and `"Open career profile"` linking to `/account/profile`, without repeating the experience band.
@@ -98,6 +98,11 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 - **WHEN** a signed-in consumer with a complete profile opens `/account`
 - **THEN** `"Your next move"` renders `"Check your pay in full"` (and `"Define Your Path"` when eligible) alongside `"Jobs that match you"` with a `"Coming soon"` badge, no duplicate CV score card, no checkbox, and no profile/API write
 
+#### Scenario: The CV score card shows the free scored saves left
+
+- **WHEN** a signed-in user whose latest version has been scored opens `/account`, with 1 of its 20 scored saves used this month, and later with all 20 used
+- **THEN** the CV score card shows `19` free scored saves left this month, and then the date they come back, and `"Your next move"` shows neither
+
 #### Scenario: Define Your Path card renders in Your next move for matched UK and US profiles
 
 - **WHEN** a signed-in consumer with a complete profile (`socCode` present, UK or US with `usAccountsEnabled: true`) opens `/account`
@@ -150,7 +155,7 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 - **AND WHEN** the user switches to **List** (or toggles **Down / Across** on a `390px` phone) and reloads `/account/paths`
 - **THEN** the remembered choice is restored directly from `localStorage` without blocking or throwing when storage is unavailable
 
-#### Scenario: Tapping a job highlights its routes, resets row 0 open beside the web, and clears on You now or empty space
+#### Scenario: Tapping a job highlights its routes, resets row 0 open below, and clears on You now or empty space
 
 - **WHEN** a user taps a job box in the web
 - **THEN** all free routes through that job are highlighted, unrelated nodes/edges fade, and those routes render in `PathList` (`paths-selected`, beside the web on desktop and below on phones) with row `0` expanded (`aria-expanded="true"`)
