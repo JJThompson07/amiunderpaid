@@ -151,6 +151,8 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 
 ## Resolved
 
+- **Define Your Path's web sometimes opened unfitted, its far boxes past the edge (`fix/e2e-firefox-flakes`, 1 Jan 2027).** `PathWeb` fitted on `pane-ready`, which can come before Vue Flow has measured the boxes; the fit then found nothing to fit and the web stayed at full size (about 1 load in 12 with 8 workers, seen as two Chromium e2e clicks landing outside the web after #266 narrowed it beside the side column). It now fits again on the first `nodes-initialized`, once every box is measured, and never again on later ones so a path being chosen can't move the web. 40/40 fitted after, and the web specs 312/312 on both browsers.
+
 - **`us-accounts-profile.spec.ts:538` (Firefox): the sign-up page's residents note wasn't found (`fix/e2e-firefox-flakes`, 1 Jan 2027).** Sign-up renders only in the browser, and on a loaded run (e2e 582 s instead of ~370 s) its first render took over the 5 s an `expect` waits. `signUp` now fills Display name first, which waits for the page, then checks the note. `consumer-profile.spec.ts`'s login check had the same shape and now waits with `waitFor`. 12/12 on Firefox with 8 workers.
 
 - **`paths-compare.spec.ts:247` (Firefox): the bought comparison timed out at 30 s (`fix/e2e-firefox-flakes`, 1 Jan 2027).** It waits out the page's 2.5 s poll for a comparison and again for its rewrite: 16.5 s alone, up to 26.7 s with 8 copies at once. It and the two other tests that wait out the poll more than once (`paths-dive.spec.ts` "a plan that fails…", 13 s, and "extends a part plan…", 14 s) are marked `test.slow()`. 30/30 of paths-dive and 20/20 of the two with 8 workers.
