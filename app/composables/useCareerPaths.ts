@@ -108,7 +108,9 @@ export type CareerPathsApi = {
     diveId: string,
     endJobTitle: string,
     /** The moves its plan covers now (openspec paths-dive-length); the whole route when left out. */
-    plannedMoves?: number
+    plannedMoves?: number,
+    /** Its favourite's rough time, when this plan became the favourite (openspec paths-compare). */
+    totalTime?: string | null
   ) => void;
 };
 
@@ -369,7 +371,14 @@ export const useCareerPaths = (): CareerPathsApi => {
     dismissPreviousChosenPath: (): void => {
       previousChosenPath.value = null;
     },
-    markDived: (socCode, socs, diveId, endJobTitle, plannedMoves = socs.length): void => {
+    markDived: (
+      socCode,
+      socs,
+      diveId,
+      endJobTitle,
+      plannedMoves = socs.length,
+      totalTime = null
+    ): void => {
       const data = read.data.value;
       // another tree's plan (from an older report) leaves this page as it is
       if (data?.status !== 'ready' || !data.unlocked || data.socCode !== socCode) {
@@ -377,16 +386,26 @@ export const useCareerPaths = (): CareerPathsApi => {
       }
       const key = routeKey(socs);
       // a path kept free is kept by its plan now, as the server moves it: a slot of the five frees
-      const freedSlot = data.keptPathKeys.includes(key) && !data.dives[key];
+      const freedSlot = data.keptPathKeys.includes(key) && !data.paidKeptKeys.includes(key);
       read.set({
         ...data,
         keptPathKeys: data.keptPathKeys.includes(key)
           ? data.keptPathKeys
           : [...data.keptPathKeys, key],
         keptCount: freedSlot ? Math.max(0, data.keptCount - 1) : data.keptCount,
+        paidKeptKeys: data.paidKeptKeys.includes(key)
+          ? data.paidKeptKeys
+          : [...data.paidKeptKeys, key],
         dives: {
           ...data.dives,
-          [key]: { diveId, endJobTitle, plannedMoves, totalMoves: socs.length }
+          [key]: {
+            diveId,
+            endJobTitle,
+            plannedMoves,
+            totalMoves: socs.length,
+            // a rewrite that isn't the favourite keeps the time shown
+            totalTime: totalTime ?? data.dives[key]?.totalTime ?? null
+          }
         }
       });
       // the path they replaced is kept by its plan now: Keep it has nothing left to do

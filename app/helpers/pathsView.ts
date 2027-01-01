@@ -806,8 +806,17 @@ export const PATH_ACTION_STYLES: Record<
   }
 };
 
-/** The moves before a Keep going list: the path it continues from the starting job, and its parts. */
-export type DivePrefix = { socs: readonly string[]; segmentLengths: readonly number[] };
+/**
+ * The moves before a Keep going list: the path it continues from the starting job, and its parts.
+ * With the moves as the page shows them and the weakest rating so far, a Keep going path can be
+ * compared whole, from their job (openspec paths-compare).
+ */
+export type DivePrefix = {
+  socs: readonly string[];
+  segmentLengths: readonly number[];
+  steps?: readonly CareerPathStepView[];
+  label?: PathRatingLabel;
+};
 
 /**
  * The whole route a dive is asked for: a Keep going path joined to the moves before it, each part
@@ -852,11 +861,12 @@ export type DiveSummaryView = Pick<PathDiveSummary, 'diveId'> &
 export const diveButtonState = (
   socs: readonly string[],
   dives: Readonly<Record<string, DiveSummaryView>>,
-  job: Pick<PathDiveJobView, 'socs' | 'status'> | null
+  job: (Pick<PathDiveJobView, 'socs' | 'status'> & Partial<Pick<PathDiveJobView, 'kind'>>) | null
 ): DiveButtonState => {
   const key = routeKey(socs);
   const writing = job?.status === 'writing';
-  if (writing && routeKey(job.socs) === key) {
+  // a comparison being written holds the one slot too (openspec paths-compare), for every path
+  if (writing && job.kind !== 'compare' && routeKey(job.socs) === key) {
     return { kind: 'writing' };
   }
   const dive = dives[key];

@@ -5,6 +5,7 @@ import type { ConsumerCountry, ConsumerCurrency } from './consumerAccount';
 import type { CvScoreArea, CvScoreAreaId, CvScoreReason, CvScoreResult } from './cvScore';
 import type { AiDepth } from './cvRead';
 import type { ExperienceBand } from './experienceBand';
+import type { PathCompareResult } from './pathCompare';
 import type { PathDivePlan } from './pathDive';
 import type { CareerPathView, EssentialSkillsSlice, PathRatingLabel } from './skills';
 
@@ -205,6 +206,22 @@ export type ReportPathPlan = {
   totalMoves: number;
 };
 
+/**
+ * A detailed comparison summary on its tree's report (openspec paths-compare): its favourite
+ * version, in the order it was first asked for. On the report page only: never in the PDF, the
+ * share image or the public link.
+ */
+export type ReportPathComparison = {
+  compareId: string;
+  routeAKey: string;
+  routeBKey: string;
+  endTitleA: string;
+  endTitleB: string;
+  favouriteVersion: number;
+  versionCount: number;
+  result: PathCompareResult;
+};
+
 /** A Define Your Path report, read live from the tree's unlock and the job's stored paths. */
 export type DefineYourPathReportDetail = {
   kind: 'define_your_path';
@@ -239,6 +256,10 @@ export type DefineYourPathReportDetail = {
    * Owner only, like `chosenPlan`.
    */
   keptPlans: Record<string, ReportPathPlan>;
+  /** `routeKey`s of kept paths kept by a plan or a comparison: they have no Remove. */
+  paidKeptKeys: string[];
+  /** Saved detailed comparison summaries, newest first. Page only, owner only. */
+  comparisons: ReportPathComparison[];
 };
 
 export type ReportDetailResponse =

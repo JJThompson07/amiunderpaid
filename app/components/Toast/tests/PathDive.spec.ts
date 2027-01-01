@@ -57,6 +57,9 @@ const writing = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView => ({
   errorReason: null,
   startedAt: '2026-12-31T12:00:00.000Z',
   dismissed: false,
+  kind: 'dive',
+  compare: null,
+  totalTime: null,
   ...extra
 });
 

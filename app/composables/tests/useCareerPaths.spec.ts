@@ -177,7 +177,10 @@ describe('useCareerPaths', () => {
     cvMatchedSkillIds: null,
     keptPathKeys: [],
     keptCount: 0,
-    dives: {}
+    dives: {},
+    paidKeptKeys: [],
+    extraKeptPaths: [],
+    comparisons: {}
   };
   const CHOSEN = {
     steps: [],
@@ -215,6 +218,17 @@ describe('useCareerPaths', () => {
       keptCount: 1,
       dives: { 'F>G>H>I': { plannedMoves: 4, totalMoves: 4 } }
     });
+    // its favourite's rough time shows at once (openspec paths-compare); a rewrite that isn't the
+    // favourite keeps the time shown; a path kept for a comparison is already outside the five
+    paths.markDived('2134', ['C'], '2134__C', 'Job C', 1, '1 to 2 years');
+    paths.markDived('2134', ['C'], '2134__C', 'Job C', 1, null);
+    expect(read.data.value).toMatchObject({
+      paidKeptKeys: ['A>B', 'C', 'F>G>H>I'],
+      dives: { C: { totalTime: '1 to 2 years' } }
+    });
+    read.data.value = { ...UNLOCKED, keptPathKeys: ['K'], keptCount: 0, paidKeptKeys: ['K'] };
+    paths.markDived('2134', ['K'], '2134__K', 'Job K');
+    expect(read.data.value).toMatchObject({ keptCount: 0, paidKeptKeys: ['K'] });
     read.set.mockClear();
     paths.markDived('2136', ['D'], '2136__D', 'Job D');
     read.data.value = { ...READY_BASE, unlocked: false };

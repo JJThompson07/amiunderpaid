@@ -98,6 +98,7 @@ export const CREDIT_TOOL_IDS = [
   'cv_score',
   'define_your_path',
   'define_your_path_dive',
+  'define_your_path_compare',
   'climb_job_title',
   'climb_job_advert',
   'climb_interview_prep',
@@ -214,6 +215,17 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     where:
       '/account/paths (How do I get here? on a path) and /account/paths/plan/[id] (Write it again, Extend)',
     costs: { base: 2, baseMoves: 5, stepMoves: 5, step: 1 },
+    comingSoon: false
+  },
+  {
+    id: 'define_your_path_compare',
+    usesAi: true,
+    label: 'Define Your Path: detailed comparison',
+    purpose:
+      'Writes a detailed comparison of two paths from their career profile: which suits them better and why, what they give up on each, and the risks to check. 1 credit each time, rewrites included.',
+    where:
+      '/account/paths (Compare in detail on the comparison panel); listed on the Define Your Path report',
+    costs: 1,
     comingSoon: false
   },
   {

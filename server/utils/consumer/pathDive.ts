@@ -103,7 +103,7 @@ export type DiveAccount = PathsAccount &
 
 type Store = { db?: Firestore; now?: number };
 
-const diveError = (
+export const diveError = (
   statusCode: number,
   statusMessage: string,
   reason: string,
@@ -318,19 +318,33 @@ export const startPathDive = async (
     updatedAt: at,
     dismissedAt: null
   };
-  if (writesAllowed()) {
-    const ref = pathDiveJobRef(db, account.uid);
-    await db.runTransaction(async (transaction) => {
-      const current = await transaction.get(ref);
-      const existing = current.data() as PathDiveJobDoc | undefined;
-      // a job stuck past the limit has failed, so it doesn't hold the slot
-      if (existing?.status === 'writing' && !isStale(existing, now)) {
-        throw diveError(409, 'Another plan is being written.', 'dive-in-progress');
-      }
-      transaction.set(ref, job);
-    });
-  }
+  await claimPathJobSlot(db, account.uid, job, now);
   return { job: toJobView(job), run: () => runPathDiveJob(account, route, job, deps) };
+};
+
+/**
+ * Takes the account's one AI job slot for `job`, a plan or a comparison (Josh, 1 Jan 2027: one at
+ * a time): a 409 while another is being written. A job stuck past the limit has failed, so it
+ * doesn't hold the slot. Nothing is written under e2e.
+ */
+export const claimPathJobSlot = async (
+  db: Firestore,
+  uid: string,
+  job: PathDiveJobDoc,
+  now: number
+): Promise<void> => {
+  if (!writesAllowed()) {
+    return;
+  }
+  const ref = pathDiveJobRef(db, uid);
+  await db.runTransaction(async (transaction) => {
+    const current = await transaction.get(ref);
+    const existing = current.data() as PathDiveJobDoc | undefined;
+    if (existing?.status === 'writing' && !isStale(existing, now)) {
+      throw diveError(409, 'Another plan is being written.', 'dive-in-progress');
+    }
+    transaction.set(ref, job);
+  });
 };
 
 // --- running ----------------------------------------------------------------------------------
@@ -338,46 +352,64 @@ export const startPathDive = async (
 export type DiveClient = Pick<Anthropic, 'messages'>;
 
 /** Why a dive failed, as the job doc records it (never shown raw: the page words it). */
-class DiveFailure extends Error {
+export class DiveFailure extends Error {
   constructor(readonly reason: string) {
     super(reason);
   }
 }
 
-const logFailure = (what: string, error: unknown): void => {
+/** What a log line names: a plan, or a comparison (openspec paths-compare). */
+export type PathJobLabel = 'Path dive' | 'Path comparison';
+
+export const logFailure = (
+  what: string,
+  error: unknown,
+  label: PathJobLabel = 'Path dive'
+): void => {
   const status = error instanceof APIError ? ` ${String(error.status)}` : '';
   const name = error instanceof Error ? error.constructor.name : typeof error;
   const message = error instanceof Error ? redactCredentials(error.message) : '';
-  // eslint-disable-next-line no-console -- a failed dive must show in the function logs
-  console.error(`Path dive failed (${what}): ${name}${status}`, message);
+  // eslint-disable-next-line no-console -- a failed job must show in the function logs
+  console.error(`${label} failed (${what}): ${name}${status}`, message);
 };
 
-const providerError = (error: unknown): Error => {
-  if (error instanceof AuthenticationError || error instanceof PermissionDeniedError) {
-    logFailure('credentials', error);
-    return new DiveFailure('ai-misconfigured');
-  }
-  logFailure('provider', error);
-  return new DiveFailure(
-    error instanceof APIConnectionTimeoutError || error instanceof RequestTimeoutError
-      ? 'ai-timeout'
-      : 'ai-unavailable'
-  );
-};
+/** A provider error as the job records it, for a plan or a comparison. */
+export const providerErrorFor =
+  (label: PathJobLabel) =>
+  (error: unknown): Error => {
+    if (error instanceof AuthenticationError || error instanceof PermissionDeniedError) {
+      logFailure('credentials', error, label);
+      return new DiveFailure('ai-misconfigured');
+    }
+    logFailure('provider', error, label);
+    return new DiveFailure(
+      error instanceof APIConnectionTimeoutError || error instanceof RequestTimeoutError
+        ? 'ai-timeout'
+        : 'ai-unavailable'
+    );
+  };
 
-/** The dive's own client: one long attempt and no retry, inside Vercel's limit (design §2). */
-const diveClient = (): DiveClient => {
+const providerError = providerErrorFor('Path dive');
+
+/**
+ * A job's own client: one attempt and no retry, inside Vercel's limit (design §2). The plan's is
+ * long; a comparison's is shorter (openspec paths-compare).
+ */
+export const pathJobClient = (
+  timeout: number = PATH_DIVE_AI_TIMEOUT_MS,
+  label: PathJobLabel = 'Path dive'
+): DiveClient => {
   const apiKey = String(useRuntimeConfig().anthropicApiKey ?? '').trim();
   if (!apiKey) {
     // eslint-disable-next-line no-console -- a missing secret must show in the function logs
-    console.error('Path dive failed (credentials): the API key is not set');
+    console.error(`${label} failed (credentials): the API key is not set`);
     throw new DiveFailure('ai-misconfigured');
   }
-  return new Anthropic({ apiKey, timeout: PATH_DIVE_AI_TIMEOUT_MS, maxRetries: 0 });
+  return new Anthropic({ apiKey, timeout, maxRetries: 0 });
 };
 
 /** Moves the job on, only while it is still this job and still writing. */
-const updateJob = async (
+export const updateJob = async (
   db: Firestore,
   uid: string,
   jobId: string,
@@ -475,22 +507,33 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-const invalidOutput = (detail: string): Error => {
+export const invalidOutput = (detail: string, label: PathJobLabel = 'Path dive'): Error => {
   // eslint-disable-next-line no-console -- a rejected answer must show in the function logs
-  console.error(`Path dive failed (output): ${detail}`);
+  console.error(`${label} failed (output): ${detail}`);
   return new DiveFailure('ai-output-invalid');
+};
+
+/**
+ * The AI's answer as JSON, when it finished and wrote text; throws (no charge) otherwise. A plan's
+ * and a comparison's answers are then checked against their own schemas.
+ */
+export const answerJsonOf = (
+  message: Anthropic.Message,
+  label: PathJobLabel = 'Path dive'
+): unknown => {
+  if (message.stop_reason !== 'end_turn') {
+    throw invalidOutput(`stop reason ${String(message.stop_reason)}`, label);
+  }
+  const block = message.content.find((item) => item.type === 'text');
+  if (!block || block.type !== 'text') {
+    throw invalidOutput('no text block', label);
+  }
+  return parseJson(block.text);
 };
 
 /** The AI's plan, checked; throws (no charge) when it doesn't match the route. */
 const checkedPlan = (message: Anthropic.Message, socs: readonly string[]): PathDivePlan => {
-  if (message.stop_reason !== 'end_turn') {
-    throw invalidOutput(`stop reason ${String(message.stop_reason)}`);
-  }
-  const block = message.content.find((item) => item.type === 'text');
-  if (!block || block.type !== 'text') {
-    throw invalidOutput('no text block');
-  }
-  const plan = parsePathDivePlan(parseJson(block.text), socs);
+  const plan = parsePathDivePlan(answerJsonOf(message), socs);
   if (!plan) {
     throw invalidOutput('answer does not match the schema or the route');
   }
@@ -622,11 +665,15 @@ const commitPlan = async (
     const key = routeKey(route.socs);
     const keptPaths = unlock.keptPaths ?? [];
     const existing = keptPaths.find((path) => keyOfKept(path) === key);
+    // the favourite's rough time, for the comparison (openspec paths-compare): a first plan and
+    // an extension become the favourite, a rewrite doesn't
+    const becomesFavourite = !dive || job.isExtend === true;
     const dived = {
       dived: true,
       diveId: route.diveId,
       plannedMoves,
-      totalMoves: route.socs.length
+      totalMoves: route.socs.length,
+      ...(becomesFavourite && { totalTime: plan.totalTime })
     };
     const nextKept: StoredKeptPath[] = existing
       ? keptPaths.map((path) => (path === existing ? { ...path, ...dived } : path))
@@ -646,7 +693,13 @@ const commitPlan = async (
       at,
       create: !state.stored
     });
-    transaction.update(jobRef, { status: 'ready', stage: null, updatedAt: at });
+    transaction.update(jobRef, {
+      status: 'ready',
+      stage: null,
+      updatedAt: at,
+      // the page shows it on the path at once (openspec paths-compare)
+      totalTime: becomesFavourite ? plan.totalTime : null
+    });
     return charge;
   });
 };
@@ -748,7 +801,7 @@ export const runPathDiveJob = async (
         moves: planned - from,
         lengthBand: job.isExtend ? 'extend' : lengthBandFor(planned),
         country,
-        client: deps.client ?? diveClient(),
+        client: deps.client ?? pathJobClient(),
         mapProviderError: providerError,
         params: {
           model: AI_DEPTH_MODELS.deeper,
@@ -889,7 +942,22 @@ export const setPathDiveFavourite = async (
     throw createError({ statusCode: 400, statusMessage: 'Choose one of your versions.' });
   }
   if (writesAllowed()) {
-    await found.ref.update({ favouriteVersion, updatedAt: new Date(now).toISOString() });
+    const at = new Date(now).toISOString();
+    const unlockRef = unlocksOf(db, uid).doc(found.dive.socCode);
+    const key = routeKey(found.dive.socs);
+    // the kept path carries the favourite's rough time, for the comparison (openspec paths-compare)
+    await db.runTransaction(async (transaction) => {
+      const unlock = (await transaction.get(unlockRef)).data() as StoredPathUnlockDoc | undefined;
+      transaction.update(found.ref, { favouriteVersion, updatedAt: at });
+      const keptPaths = unlock?.keptPaths ?? [];
+      if (keptPaths.some((path) => keyOfKept(path) === key)) {
+        transaction.update(unlockRef, {
+          keptPaths: keptPaths.map((path) =>
+            keyOfKept(path) === key ? { ...path, totalTime: chosen.plan.totalTime } : path
+          )
+        });
+      }
+    });
   }
   return getPathDive(uid, diveId, { db });
 };

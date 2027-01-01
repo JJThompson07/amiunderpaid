@@ -99,6 +99,10 @@ export const CONSUMER_IP_LIMITS = {
   pathsDiveStatus: 120,
   // reading a plan, choosing its favourite version, or closing its toast
   pathsDiveRead: 60,
+  // a detailed comparison summary (openspec paths-compare): an AI call, like a dive, and reading
+  // one or choosing its favourite version
+  pathsCompare: 10,
+  pathsCompareRead: 60,
   // the profile form's conversion preview (openspec us-accounts-profile)
   exchangeRateRead: 60,
   // job adverts compared with the account (openspec jobs-and-salary-pages): once per /jobs or salary
@@ -140,7 +144,9 @@ export const CONSUMER_USER_LIMITS = {
   // each may spend a credit (openspec paths-unlock); a retry of a done unlock spends nothing
   pathsUnlock: { limit: 10, windowSeconds: 15 * 60 },
   // each calls the AI (openspec paths-dive); one runs at a time, so these are failed or quick ones
-  pathsDive: { limit: 10, windowSeconds: 15 * 60 }
+  pathsDive: { limit: 10, windowSeconds: 15 * 60 },
+  // each calls the AI (openspec paths-compare), sharing the one job slot with the dive
+  pathsCompare: { limit: 10, windowSeconds: 15 * 60 }
 } as const;
 
 /** How fresh a sign-in must be to delete the account: the password was re-entered just now. */

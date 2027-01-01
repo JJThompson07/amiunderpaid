@@ -307,6 +307,22 @@ afterEach(() => {
 });
 
 describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
+  it('saves the favourite plan’s rough time on its kept path, for the comparison (paths-compare)', async () => {
+    seed([[USER, { creditsBalance: 6 }]]);
+    await diveAndRun();
+    const kept = (): Data => (store.docs.get(`${UNLOCKS}/2134`)?.keptPaths as Data[])[0]!;
+    expect(kept()).toMatchObject({ totalTime: '2 to 4 years' });
+    // a rewrite isn't the favourite until it's chosen
+    const rewritten = { ...planFor(['2133', '1137']), totalTime: '3 to 5 years' };
+    await diveAndRun(
+      { rewrite: true },
+      { messages: { create: vi.fn().mockResolvedValue(message(JSON.stringify(rewritten))) } }
+    );
+    expect(kept()).toMatchObject({ totalTime: '2 to 4 years' });
+    await setPathDiveFavourite('u1', '2134__2133_1137', { favouriteVersion: 2 }, { now: NOW });
+    expect(kept()).toMatchObject({ totalTime: '3 to 5 years' });
+  });
+
   it('writes the plan, keeps the path outside the five, and charges the price only once it is ready', async () => {
     const client = clientAnswering(['2133', '1137']);
     const started = await startPathDive(ACCOUNT, CONSUMER, request(), {

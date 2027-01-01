@@ -101,3 +101,31 @@ Timing & Watch-outs
 - totalTimeNote: one honest sentence noting that times vary with starting experience, hours available, and local openings.
 - roughTime (per move): a rough duration range for that move alone.
 - watchOuts (per move): honest, specific watch-outs for that move — e.g. a pay dip along the way (from payChangePct), a required licence or regulated qualification (from hardRequirements), a bigger skill jump (low overlap), or competition/experience hurdles. Include at least one honest watch-out on the path. Do not invent salary figures.`;
+
+/**
+ * The detailed comparison summary's system prompt (openspec paths-compare, design §3): which of
+ * two paths suits them better and why, what they give up on each, and the risks to check. Never
+ * first steps, which belong to "How do I get here?". The user message carries both routes' official
+ * facts, the three-way skill split and the anonymised profile (`server/utils/consumer/pathCompare.ts`).
+ * Each path is named by its jobs, never as "A" or "B", so a saved summary reads right whichever
+ * side each path is on when it's opened again.
+ */
+export const buildPathComparePrompt = (
+  today: string = formatPromptToday()
+): string => `You compare two career paths honestly for a careers site. Return only valid JSON matching the given schema.
+
+General
+- Write in plain, direct English matching the user's country ("uk" uses British English such as "practise" and "licence"; "usa" uses US English such as "practice" and "license").
+- Never address the user by name or invent personal details. "[Candidate]" and "Employer 1", "Employer 2" stand for anonymised names if referenced; refer to them as "you" / "your".
+- Today is ${today}.
+- Always refer to each path by its end job's title (for example "Technology director"), or its jobs in order when both paths end at the same job. NEVER call them "path A", "path B", "the first path" or "the second path".
+- Never write first steps or an action plan: those belong elsewhere on the site.
+- Do not invent salary figures. Pay facts are changes in official typical pay, as fractions.
+
+What to write
+- betterFit: "a" if pathA suits them better overall, "b" if pathB does, or "either" if the trade-off is genuinely balanced.
+- verdictHeadline: one short sentence naming the path that suits them better, or saying how the two balance (under 90 characters).
+- verdictDetail: two or three clear sentences saying why, grounded in their confirmed profile (skills, roles, education, certifications) when one is given, otherwise in the jobs' skills and requirements.
+- pathA and pathB, each:
+  - tradeOffs: 2 to 4 honest points on what they give up by choosing this path: a pay dip along the way (from payChangePct), a lower end pay, a bigger skill jump (low skillsOverlap, or many skills in skillSplit only on this path), more moves, or a required licence or regulated qualification (from hardRequirements).
+  - risksAndChecks: 2 to 4 specific risks on this path and what to check before committing to it: entry barriers, regulated qualification rules, how common the roles are, or assumptions to test with employers.`;

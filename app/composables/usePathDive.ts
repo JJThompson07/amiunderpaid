@@ -3,15 +3,23 @@
 // reload or another device sees it: this reads `GET /api/account/paths/dive/status` once on load
 // and every 2.5 s only while a plan is being written. When it turns ready, the paths page marks
 // the path dived and the credits and reports load again, so nothing shows the old state.
+// A detailed comparison summary (openspec paths-compare) runs in the same job slot and toast:
+// when it's ready, the paths load again so both paths show as kept and the pair as bought.
 import type { ComputedRef } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
 import { extendDiveCostFor } from '~~/shared/utils/credits';
 import {
+  type PathCompareDetailResponse,
+  type PathCompareRoute,
+  pathCompareSecondsLeft
+} from '~~/shared/utils/pathCompare';
+import {
   type PathDiveDetailResponse,
   type PathDiveJobView,
   pathDiveSecondsLeft,
+  type PathDiveStage,
   type PathDiveStatusResponse
 } from '~~/shared/utils/pathDive';
 import { useCareerPaths } from './useCareerPaths';
@@ -30,7 +38,17 @@ const DIVE_ERRORS: Record<string, string> = {
   'price-changed': 'account.paths.errors.price-changed',
   'dive-in-progress': 'account.paths.errors.dive-in-progress',
   'dive-already-exists': 'account.paths.errors.dive-already-exists',
-  'invalid-extension': 'account.paths.errors.invalid-extension'
+  'invalid-extension': 'account.paths.errors.invalid-extension',
+  'compare-already-exists': 'account.paths.errors.compare-already-exists',
+  'compare-not-found': 'account.paths.errors.compare-not-found'
+};
+
+export type StartCompareInput = {
+  socCode?: string | null;
+  a: PathCompareRoute;
+  b: PathCompareRoute;
+  /** A new version of the summary they have, at today's full price. */
+  rewrite?: boolean;
 };
 
 export type StartDiveInput = {
@@ -63,7 +81,19 @@ export type PathDiveApi = {
   loadStatus: () => Promise<void>;
   /** Starts a dive; a first one at the price shown, which the server checks again. */
   startDive: (input: StartDiveInput) => Promise<PathDiveJobView>;
-  /** Starts the failed job's dive again: the same route, a rewrite if it was one. */
+  /**
+   * Starts a detailed comparison summary of two paths (openspec paths-compare) at the price shown,
+   * which the server checks again; the same toast follows it.
+   */
+  startCompare: (input: StartCompareInput) => Promise<PathDiveJobView>;
+  /** One comparison with every version, free to open again. */
+  loadComparison: (compareId: string) => Promise<PathCompareDetailResponse>;
+  /** The version the comparison panel and the report show. */
+  setCompareFavourite: (
+    compareId: string,
+    favouriteVersion: number
+  ) => Promise<PathCompareDetailResponse>;
+  /** Starts the failed job again: the same route (or pair), a rewrite if it was one. */
   retry: () => Promise<PathDiveJobView | null>;
   /** Hides the toast while the plan is written; the plan still finishes. */
   hide: () => void;
@@ -92,7 +122,7 @@ export const usePathDive = (): PathDiveApi => {
   const user = useCurrentUser();
   const { t } = useI18n();
   const { costFor, loadCredits, toolCosts } = useConsumerCredits();
-  const { markDived } = useCareerPaths();
+  const { markDived, loadCareerPaths } = useCareerPaths();
   const { clearReports } = useConsumerReports();
   const state = useState<JobState>('path-dive-job', () => null);
   // the job hidden while writing, for this visit only
@@ -125,7 +155,19 @@ export const usePathDive = (): PathDiveApi => {
     now.value = Date.now();
     // the plan is saved and charged: show it everywhere at once
     if (next?.status === 'ready' && before?.jobId === next.jobId && before.status === 'writing') {
-      markDived(next.socCode, next.socs, next.diveId, next.endJobTitle, next.plannedMoves);
+      if (next.kind === 'compare') {
+        // both paths are kept now and the pair is bought: read the paths again, in the background
+        loadCareerPaths(true).catch(() => undefined);
+      } else {
+        markDived(
+          next.socCode,
+          next.socs,
+          next.diveId,
+          next.endJobTitle,
+          next.plannedMoves,
+          next.totalTime
+        );
+      }
       clearReports();
       loadCredits(true).catch(() => undefined);
     }
@@ -167,6 +209,46 @@ export const usePathDive = (): PathDiveApi => {
       ? extendDiveCostFor(input.currentPlannedMoves ?? 0, plannedMoves, toolCosts.value)
       : costFor('define_your_path_dive', plannedMoves);
 
+  /** What a refused start does on the page, for a plan or a comparison. */
+  const afterRefusal = (error: unknown): void => {
+    const reason = cvErrorReason(error);
+    // short of credits: show the real balance so the page offers Top up; a new price: show it
+    if (reason === 'insufficient-credits' || reason === 'price-changed') {
+      loadCredits(true).catch(() => undefined);
+    }
+    // another job is running (a second tab): show it
+    if (reason === 'dive-in-progress') {
+      loadStatus().catch(() => undefined);
+    }
+  };
+
+  const started = (next: PathDiveJobView): PathDiveJobView => {
+    hiddenJobId.value = null;
+    changes.value += 1;
+    setJob(next);
+    return next;
+  };
+
+  const startCompare = async (input: StartCompareInput): Promise<PathDiveJobView> => {
+    try {
+      const result = await $fetch<{ job: PathDiveJobView }>('/api/account/paths/compare', {
+        method: 'POST',
+        body: {
+          ...(input.socCode && { socCode: input.socCode }),
+          a: { socs: [...input.a.socs], segmentLengths: [...input.a.segmentLengths] },
+          b: { socs: [...input.b.socs], segmentLengths: [...input.b.segmentLengths] },
+          rewrite: input.rewrite === true,
+          expectedCost: costFor('define_your_path_compare')
+        },
+        headers: { Authorization: `Bearer ${await token()}` }
+      });
+      return started(result.job);
+    } catch (error) {
+      afterRefusal(error);
+      throw error;
+    }
+  };
+
   const startDive = async (input: StartDiveInput): Promise<PathDiveJobView> => {
     try {
       const plannedMoves = input.plannedMoves ?? input.socs.length;
@@ -184,20 +266,9 @@ export const usePathDive = (): PathDiveApi => {
         },
         headers: { Authorization: `Bearer ${await token()}` }
       });
-      hiddenJobId.value = null;
-      changes.value += 1;
-      setJob(result.job);
-      return result.job;
+      return started(result.job);
     } catch (error) {
-      const reason = cvErrorReason(error);
-      // short of credits: show the real balance so the page offers Top up; a new price: show it
-      if (reason === 'insufficient-credits' || reason === 'price-changed') {
-        loadCredits(true).catch(() => undefined);
-      }
-      // another dive is running (a second tab): show it
-      if (reason === 'dive-in-progress') {
-        loadStatus().catch(() => undefined);
-      }
+      afterRefusal(error);
       throw error;
     }
   };
@@ -217,16 +288,42 @@ export const usePathDive = (): PathDiveApi => {
         return null;
       }
       const elapsed = (now.value - Date.parse(current.startedAt)) / 1000;
-      // only the moves this job writes: a part plan's, or an extension's new ones
+      // a comparison's own times; a plan's, only the moves this job writes (a part plan's, or an
+      // extension's new ones)
       const moves = current.movesToWrite;
-      const total = pathDiveSecondsLeft('reading_cv', moves);
+      const at = (stage: PathDiveStage): number =>
+        current.kind === 'compare'
+          ? pathCompareSecondsLeft(stage)
+          : pathDiveSecondsLeft(stage, moves);
       return Math.max(
         PATH_DIVE_MIN_SECONDS_LEFT,
-        Math.round(Math.min(pathDiveSecondsLeft(current.stage, moves), total - elapsed))
+        Math.round(Math.min(at(current.stage), at('reading_cv') - elapsed))
       );
     }),
     loadStatus,
     startDive,
+    startCompare,
+    loadComparison: async (compareId: string): Promise<PathCompareDetailResponse> =>
+      $fetch<PathCompareDetailResponse>(
+        `/api/account/paths/compare/${encodeURIComponent(compareId)}`,
+        { headers: { Authorization: `Bearer ${await token()}` } }
+      ),
+    setCompareFavourite: async (
+      compareId: string,
+      favouriteVersion: number
+    ): Promise<PathCompareDetailResponse> => {
+      const result = await $fetch<PathCompareDetailResponse>(
+        `/api/account/paths/compare/${encodeURIComponent(compareId)}`,
+        {
+          method: 'PATCH',
+          body: { favouriteVersion },
+          headers: { Authorization: `Bearer ${await token()}` }
+        }
+      );
+      // the report shows the favourite: read it again next time
+      clearReports();
+      return result;
+    },
     loadDive: async (diveId: string): Promise<PathDiveDetailResponse> =>
       $fetch<PathDiveDetailResponse>(`/api/account/paths/dive/${encodeURIComponent(diveId)}`, {
         headers: { Authorization: `Bearer ${await token()}` }
@@ -251,6 +348,14 @@ export const usePathDive = (): PathDiveApi => {
       const current = job.value;
       if (current?.status !== 'failed') {
         return null;
+      }
+      if (current.kind === 'compare' && current.compare) {
+        return startCompare({
+          socCode: current.socCode,
+          a: { socs: current.compare.socsA, segmentLengths: current.compare.segmentLengthsA },
+          b: { socs: current.compare.socsB, segmentLengths: current.compare.segmentLengthsB },
+          rewrite: current.isRewrite
+        });
       }
       return startDive({
         socCode: current.socCode,
