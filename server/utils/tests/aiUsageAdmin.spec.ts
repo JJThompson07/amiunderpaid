@@ -62,14 +62,14 @@ describe('getAdminAiUsage', () => {
   it('reads a path plan summary per length band and for extensions (paths-dive-length)', async () => {
     const { db } = fakeDb(
       new Map<string, Data>([
-        [`${SUMMARIES}/define_your_path_dive__6-7__2026-12`, { count: 3, workedCount: 3 }],
+        [`${SUMMARIES}/define_your_path_dive__11-15__2026-12`, { count: 3, workedCount: 3 }],
         [`${SUMMARIES}/define_your_path_dive__extend__total`, { count: 4 }]
       ])
     );
     const rows = (await getAdminAiUsage({ db, now: NOW })).rows.filter(
       (row) => row.toolId === 'define_your_path_dive'
     );
-    expect(rows.find((row) => row.lengthBand === '6-7')).toMatchObject({
+    expect(rows.find((row) => row.lengthBand === '11-15')).toMatchObject({
       currentCost: 4,
       month: { count: 3 }
     });

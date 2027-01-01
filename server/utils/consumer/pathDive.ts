@@ -53,7 +53,6 @@ import type {
   PathDivePlan,
   PathDiveRequest
 } from '../../../shared/utils/pathDive';
-import { PAID_REPORT_MAX_REGENERATIONS } from '../../../shared/utils/reports';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { pathSkillGaps, routeKey } from '../../../shared/utils/skills';
 import type {
@@ -83,7 +82,6 @@ import {
   pathDiveJobRef,
   pathDiveRef,
   plannedMovesOf,
-  rewritesUsedOf,
   toJobView,
   versionPlannedMovesOf,
   versionRef,
@@ -234,9 +232,9 @@ export type StartedPathDive = {
 };
 
 /**
- * `POST /api/account/paths/dive`: checks the route, then the price and the balance (a first dive,
- * for the moves chosen), the gap and the balance (an extension), or the rewrites left (a free
- * rewrite), then claims the account's one job slot. The AI runs in `run`.
+ * `POST /api/account/paths/dive`: checks the route, then the price and the balance: a first dive
+ * for the moves chosen, a rewrite for the moves the plan covers, each at full price (Josh, 1 Jan
+ * 2027), or an extension for the gap. Then claims the account's one job slot. The AI runs in `run`.
  */
 export const startPathDive = async (
   account: DiveAccount,
@@ -268,11 +266,13 @@ export const startPathDive = async (
     if (!dive) {
       throw diveError(404, 'Plan not found.', 'dive-not-found');
     }
-    if (rewritesUsedOf(dive) >= PAID_REPORT_MAX_REGENERATIONS) {
-      throw diveError(409, 'No rewrites left.', 'no-regenerations-left');
-    }
-    // a rewrite is of the plan as it is, however long
+    // a rewrite is of the plan as it is, however long, at that length's full price
     plannedMoves = plannedMovesOf(dive);
+    cost = await getToolCreditCost('define_your_path_dive', plannedMoves, {
+      db,
+      now: new Date(now)
+    });
+    await checkPrice();
   } else if (request.extend) {
     if (!dive) {
       throw diveError(404, 'Plan not found.', 'dive-not-found');
@@ -504,7 +504,7 @@ const keyOfKept = (path: StoredKeptPath): string => routeKey(path.steps.map((ste
  * job is still this one and still writing, so a timed-out or replaced dive charges nothing. A
  * first dive's or an extension's balance is checked again here; too few credits now fails it,
  * uncharged. An extension's `plan` is the whole plan, the earlier moves and the new ones, and
- * becomes the favourite; a rewrite uses a free rewrite, an extension doesn't.
+ * becomes the favourite; a rewrite is a new version of the plan at the length it covers.
  */
 const commitPlan = async (
   db: Firestore,
@@ -539,7 +539,7 @@ const commitPlan = async (
     }
     const dive = diveSnap.exists ? (diveSnap.data() as StoredPathDiveDoc) : null;
     const changed = job.isRewrite
-      ? !dive || rewritesUsedOf(dive) >= PAID_REPORT_MAX_REGENERATIONS
+      ? !dive || plannedMovesOf(dive) !== job.plannedMoves
       : job.isExtend
         ? !dive || plannedMovesOf(dive) !== job.previousPlannedMoves
         : dive !== null;
@@ -576,14 +576,13 @@ const commitPlan = async (
         versionCount: version,
         favouriteVersion: version,
         plannedMoves,
-        rewritesUsed: rewritesUsedOf(dive),
         paidCredits: dive.paidCredits + job.lockedPrice,
         updatedAt: at
       });
     } else if (dive) {
       transaction.update(diveDocRef, {
         versionCount: version,
-        rewritesUsed: rewritesUsedOf(dive) + 1,
+        paidCredits: dive.paidCredits + job.lockedPrice,
         updatedAt: at
       });
     } else {
@@ -598,11 +597,9 @@ const commitPlan = async (
         startTitle: route.own.title,
         isPaid: true,
         paidCredits: job.lockedPrice,
-        maxRegenerations: PAID_REPORT_MAX_REGENERATIONS,
         versionCount: 1,
         favouriteVersion: 1,
         plannedMoves,
-        rewritesUsed: 0,
         createdAt: at,
         updatedAt: at
       };
@@ -843,7 +840,6 @@ export const getPathDive = async (
     versionCount: dive.versionCount,
     favouriteVersion: dive.favouriteVersion,
     plannedMoves: plannedMovesOf(dive),
-    rewritesLeft: Math.max(0, PAID_REPORT_MAX_REGENERATIONS - rewritesUsedOf(dive)),
     versions: versions.flatMap((snapshot) => {
       const stored = snapshot.data() as StoredPathDiveVersion | undefined;
       return stored

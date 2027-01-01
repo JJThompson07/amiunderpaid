@@ -167,7 +167,8 @@ export type CreditTool = {
  * priced ones (prices agreed 16 and 22 Dec 2026). One list drives the credits page, the admin
  * page's rows and the editable prices (openspec ai-usage-tracking): a new tool goes here.
  * Define Your Path's unlock is one flat credit, with no depth (6d decisions); its path plan is
- * priced by how many moves it covers (openspec paths-dive-length, Josh 31 Dec 2026).
+ * priced by how many moves it covers, each new version at full price (openspec paths-dive-length,
+ * Josh 31 Dec 2026 and 1 Jan 2027).
  */
 export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
   {
@@ -189,7 +190,7 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'define_your_path_dive',
     usesAi: true,
     label: 'Define Your Path: path plan',
-    costs: { base: 2, baseMoves: 3, stepMoves: 2, step: 1 },
+    costs: { base: 2, baseMoves: 5, stepMoves: 5, step: 1 },
     comingSoon: false
   },
   {

@@ -257,7 +257,7 @@ const rowKey = (row: Pick<AdminAiUsageRow, 'toolId' | 'depth' | 'lengthBand'>): 
   `${row.toolId}-${row.depth ?? row.lengthBand ?? 'flat'}`;
 const labelOf = (toolId: CreditToolId): string =>
   TOOL_CREDIT_COSTS.find((tool) => tool.id === toolId)?.label ?? toolId;
-/** A row's depth, or its length band ("4–5 moves", "extend"). */
+/** A row's depth, or its length band ("6–10 moves", "extend"). */
 const sliceLabel = (row: AdminAiUsageRow): string =>
   row.depth ??
   (row.lengthBand === 'extend'

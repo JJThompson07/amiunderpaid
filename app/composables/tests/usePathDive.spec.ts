@@ -168,24 +168,27 @@ describe('usePathDive (openspec paths-dive)', () => {
     expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive', 3);
   });
 
-  it('extends a plan for the gap in price, and rewrites one for nothing at its length', async () => {
+  it('extends a plan for the gap in price, and rewrites one at its length’s full price', async () => {
     fetchMock.mockResolvedValue({ job: job() });
-    const socs = Array.from({ length: 9 }, (_, index) => `${2100 + index}`);
+    const socs = Array.from({ length: 12 }, (_, index) => `${2100 + index}`);
     const dive = usePathDive();
-    // 3 moves cost 2, 9 cost 5: the gap is 3
+    // 5 moves cost 2, 12 cost 4: the gap is 2
     await dive.startDive({
       socs,
-      segmentLengths: [3, 3, 3],
-      plannedMoves: 9,
+      segmentLengths: [3, 3, 3, 3],
+      plannedMoves: 12,
       extend: true,
-      currentPlannedMoves: 3
+      currentPlannedMoves: 5
     });
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({
-      body: { plannedMoves: 9, extend: true, rewrite: false, expectedCost: 3 }
+      body: { plannedMoves: 12, extend: true, rewrite: false, expectedCost: 2 }
     });
-    await dive.startDive({ socs, segmentLengths: [3, 3, 3], rewrite: true });
+    credits.costFor.mockReturnValue(3);
+    await dive.startDive({ socs, segmentLengths: [3, 3, 3, 3], rewrite: true, plannedMoves: 10 });
     const rewrite = fetchMock.mock.calls[1]![1].body as Record<string, unknown>;
-    expect(rewrite).toMatchObject({ rewrite: true, expectedCost: 0 });
+    expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive', 10);
+    expect(rewrite).toMatchObject({ rewrite: true, expectedCost: 3 });
+    // the server keeps the plan's own length
     expect(rewrite).not.toHaveProperty('plannedMoves');
   });
 
@@ -308,26 +311,26 @@ describe('usePathDive (openspec paths-dive)', () => {
   });
 
   it('tries a failed extension again as an extension, for the same gap', async () => {
-    const socs = ['2133', '1137', '1150', '1151'];
+    const socs = Array.from({ length: 6 }, (_, index) => `${2100 + index}`);
     const dive = usePathDive();
     fetchMock.mockResolvedValueOnce({
       job: job({
         status: 'failed',
         stage: null,
         socs,
-        segmentLengths: [2, 2],
+        segmentLengths: [3, 3],
         isExtend: true,
-        plannedMoves: 4,
-        previousPlannedMoves: 3,
+        plannedMoves: 6,
+        previousPlannedMoves: 5,
         movesToWrite: 1
       })
     });
     await dive.loadStatus();
     fetchMock.mockResolvedValueOnce({ job: job({ jobId: 'j2' }) });
     await dive.retry();
-    // 3 moves cost 2, 4 cost 3
+    // 5 moves cost 2, 6 cost 3
     expect(fetchMock.mock.calls[1]![1]).toMatchObject({
-      body: { socs, plannedMoves: 4, extend: true, expectedCost: 1 }
+      body: { socs, plannedMoves: 6, extend: true, expectedCost: 1 }
     });
   });
 

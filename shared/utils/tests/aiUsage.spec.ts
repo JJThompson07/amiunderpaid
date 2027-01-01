@@ -34,12 +34,12 @@ describe('monthUtc and summaryDocId', () => {
     expect(summaryDocId('cv_score', 'base', '2026-12')).toBe('cv_score__flat__2026-12');
     // a depth-priced tool with no depth (never sent) still lands somewhere
     expect(summaryDocId('cv_reread', null, 'total')).toBe('cv_reread__flat__total');
-    expect(summaryDocId('cv_reread', '4-5', 'total')).toBe('cv_reread__flat__total');
+    expect(summaryDocId('cv_reread', '6-10', 'total')).toBe('cv_reread__flat__total');
   });
 
   it('files a path plan under its length band or extend, never its depth (paths-dive-length)', () => {
-    expect(summaryDocId('define_your_path_dive', '4-5', '2027-01')).toBe(
-      'define_your_path_dive__4-5__2027-01'
+    expect(summaryDocId('define_your_path_dive', '6-10', '2027-01')).toBe(
+      'define_your_path_dive__6-10__2027-01'
     );
     expect(summaryDocId('define_your_path_dive', 'extend', 'total')).toBe(
       'define_your_path_dive__extend__total'
@@ -57,15 +57,14 @@ describe('path plan length bands', () => {
   });
 
   it('puts each number of moves in its band', () => {
-    expect([1, 3, 4, 5, 6, 14, 15, 16].map(lengthBandFor)).toEqual([
-      '1-3',
-      '1-3',
-      '4-5',
-      '4-5',
-      '6-7',
-      '14-15',
-      '14-15',
-      '14-15'
+    expect([1, 5, 6, 10, 11, 15, 16].map(lengthBandFor)).toEqual([
+      '1-5',
+      '1-5',
+      '6-10',
+      '6-10',
+      '11-15',
+      '11-15',
+      '11-15'
     ]);
   });
 
@@ -252,15 +251,15 @@ describe('validateCreditPriceUpdate', () => {
     expect(
       validateCreditPriceUpdate({ prices: { define_your_path_dive: { base: 3, step: 2 } } })
     ).toEqual({
-      prices: { define_your_path_dive: { base: 3, baseMoves: 3, stepMoves: 2, step: 2 } },
+      prices: { define_your_path_dive: { base: 3, baseMoves: 5, stepMoves: 5, step: 2 } },
       cancel: []
     });
     // the moves may come back as they are, but not changed
     expect(
       validateCreditPriceUpdate({
-        prices: { define_your_path_dive: { base: 2, baseMoves: 3, stepMoves: 2, step: 1 } }
+        prices: { define_your_path_dive: { base: 2, baseMoves: 5, stepMoves: 5, step: 1 } }
       })?.prices.define_your_path_dive
-    ).toEqual({ base: 2, baseMoves: 3, stepMoves: 2, step: 1 });
+    ).toEqual({ base: 2, baseMoves: 5, stepMoves: 5, step: 1 });
     expect(validateCreditPriceUpdate({ cancel: ['define_your_path'] })).toEqual({
       prices: {},
       cancel: ['define_your_path']
@@ -344,7 +343,7 @@ describe('the admin rows', () => {
       DEFAULT_TOOL_COSTS,
       {
         define_your_path_dive: {
-          costs: { base: 3, baseMoves: 3, stepMoves: 2, step: 2 },
+          costs: { base: 3, baseMoves: 5, stepMoves: 5, step: 2 },
           from: '2027-01-02T00:00:00.000Z'
         }
       },
@@ -354,23 +353,14 @@ describe('the admin rows', () => {
       }
     ).filter((row) => row.toolId === 'define_your_path_dive');
     expect(rows.map((row) => row.lengthBand)).toEqual([...PATH_DIVE_LENGTH_BANDS, 'extend']);
-    expect(rows.map((row) => row.currentCost)).toEqual([2, 3, 4, 5, 6, 7, 8, null]);
-    expect(rows.map((row) => row.pending?.cost ?? null)).toEqual([3, 5, 7, 9, 11, 13, 15, null]);
+    expect(rows.map((row) => row.currentCost)).toEqual([2, 3, 4, null]);
+    expect(rows.map((row) => row.pending?.cost ?? null)).toEqual([3, 5, 7, null]);
     // the base on the first band, the step on the second, nothing to edit on the rest
-    expect(rows.map((row) => row.editable)).toEqual([
-      'length_base',
-      'length_step',
-      null,
-      null,
-      null,
-      null,
-      null,
-      null
-    ]);
+    expect(rows.map((row) => row.editable)).toEqual(['length_base', 'length_step', null, null]);
     expect(rows.every((row) => row.depth === null)).toBe(true);
     expect(rows.at(-1)!.total.count).toBe(2);
     expect(asked).toContain('define_your_path_dive:extend:total');
-    expect(asked).toContain('define_your_path_dive:6-7:month');
+    expect(asked).toContain('define_your_path_dive:11-15:month');
   });
 
   it('gives what a credit sells for in each currency', () => {

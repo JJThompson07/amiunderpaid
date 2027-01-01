@@ -26,11 +26,11 @@ describe('Account/Credits/WhatCreditsAreForCard', () => {
     const wrapper = mountCard();
     // 2 credits for up to 3 moves, then 1 more for each 2: 15 moves cost 8 (paths-dive-length)
     expect(costOf(wrapper, 'define_your_path_dive')).toBe(
-      'account.credits.tools.cost-range:{"min":2,"max":8}'
+      'account.credits.tools.cost-range:{"min":2,"max":4}'
     );
     await wrapper.find('[data-testid="credits-depth-deepest"]').trigger('click');
     expect(costOf(wrapper, 'define_your_path_dive')).toBe(
-      'account.credits.tools.cost-range:{"min":2,"max":8}'
+      'account.credits.tools.cost-range:{"min":2,"max":4}'
     );
   });
 
@@ -39,11 +39,11 @@ describe('Account/Credits/WhatCreditsAreForCard', () => {
     expect(costOf(wrapper, 'define_your_path')).toBe('account.credits.tools.cost:{"count":1}');
     toolCosts.value = {
       ...DEFAULT_TOOL_COSTS,
-      define_your_path_dive: { base: 3, baseMoves: 3, stepMoves: 2, step: 2 }
+      define_your_path_dive: { base: 3, baseMoves: 5, stepMoves: 5, step: 2 }
     };
     await wrapper.vm.$nextTick();
     expect(costOf(wrapper, 'define_your_path_dive')).toBe(
-      'account.credits.tools.cost-range:{"min":3,"max":15}'
+      'account.credits.tools.cost-range:{"min":3,"max":7}'
     );
   });
 });

@@ -471,8 +471,6 @@ export type PathDiveDetailResponse = {
   favouriteVersion: number;
   /** How many moves from the start the plan covers now; `steps.length` when it's whole. */
   plannedMoves: number;
-  /** Free rewrites left (`PAID_REPORT_MAX_REGENERATIONS` less those used; an extension uses none). */
-  rewritesLeft: number;
   versions: PathDiveVersionView[];
   createdAt: string;
   updatedAt: string;

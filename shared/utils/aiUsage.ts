@@ -25,15 +25,7 @@ export type AiUsageOutcome = 'worked' | 'failed' | 'timed_out';
  * the longest route. They follow the plan's price by length, whose moves are fixed
  * (`diveLengthOptions`); a test keeps the two in step.
  */
-export const PATH_DIVE_LENGTH_BANDS = [
-  '1-3',
-  '4-5',
-  '6-7',
-  '8-9',
-  '10-11',
-  '12-13',
-  '14-15'
-] as const;
+export const PATH_DIVE_LENGTH_BANDS = ['1-5', '6-10', '11-15'] as const;
 export type PathDiveLengthBand = (typeof PATH_DIVE_LENGTH_BANDS)[number];
 /** The band of a plan's moves, or `extend` for a call that lengthens a plan. */
 export type AiUsageLengthBand = PathDiveLengthBand | 'extend';

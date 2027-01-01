@@ -2153,7 +2153,6 @@
       "cannot-remove-dived-path": "[JOSH_WORDING: A path with a plan stays kept, so it can't be removed.]",
       "dive-in-progress": "[JOSH_WORDING: Another plan is being written. Try again when it's ready.]",
       "dive-already-exists": "[JOSH_WORDING: You already have a plan for this path.]",
-      "no-regenerations-left": "[JOSH_WORDING: You've used both free rewrites of this plan.]",
       "invalid-extension": "[JOSH_WORDING: That plan can't be made longer. Reload the page and try again.]"
     },
     "filters": {
@@ -2310,7 +2309,7 @@
           "soon": "[JOSH_WORDING: Coming soon]"
         },
         "not-right": "[JOSH_WORDING: Not quite right?]",
-        "rewrite": "[JOSH_WORDING: Write it again · {count} free left]",
+        "rewrite": "[JOSH_WORDING: Write it again · {count} credit] | [JOSH_WORDING: Write it again · {count} credits]",
         "versions": "[JOSH_WORDING: Versions]",
         "version": "[JOSH_WORDING: Version {n}]",
         "total-part": "[JOSH_WORDING: About {time} for the moves planned]",
@@ -2319,7 +2318,7 @@
         "extend-link": "[JOSH_WORDING: Extend your plan]",
         "not-planned": "[JOSH_WORDING: Not planned yet]",
         "extend-title": "[JOSH_WORDING: Extend your plan]",
-        "extend-body": "[JOSH_WORDING: Your plan covers the first {planned} moves. Add more and pay only the difference. Your free rewrites stay as they are.]",
+        "extend-body": "[JOSH_WORDING: Your plan covers the first {planned} moves. Add more and pay only the difference.]",
         "extend-to": "[JOSH_WORDING: First {moves} moves · {cost}]",
         "extend-all": "[JOSH_WORDING: All {moves} moves · {cost}]",
         "extend-button": "[JOSH_WORDING: Extend my plan]",

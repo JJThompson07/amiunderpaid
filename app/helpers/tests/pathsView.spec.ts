@@ -583,13 +583,12 @@ describe('the path dive (openspec paths-dive)', () => {
 
 describe('extendDiveOptions (openspec paths-dive-length)', () => {
   it('offers each longer length at the gap between its price and the plan’s', () => {
-    // 9 moves: 3 (2 credits), 5 (3), 7 (4), all 9 (5); planned 3 so far
-    expect(extendDiveOptions(9, 3, DEFAULT_TOOL_COSTS)).toEqual([
-      { moves: 5, credits: 1 },
-      { moves: 7, credits: 2 },
-      { moves: 9, credits: 3 }
+    // 14 moves: 5 (2 credits), 10 (3), all 14 (4); planned 5 so far
+    expect(extendDiveOptions(14, 5, DEFAULT_TOOL_COSTS)).toEqual([
+      { moves: 10, credits: 1 },
+      { moves: 14, credits: 2 }
     ]);
-    expect(extendDiveOptions(9, 7, DEFAULT_TOOL_COSTS)).toEqual([{ moves: 9, credits: 1 }]);
+    expect(extendDiveOptions(14, 10, DEFAULT_TOOL_COSTS)).toEqual([{ moves: 14, credits: 1 }]);
   });
 
   it('offers nothing once the plan covers the whole route', () => {

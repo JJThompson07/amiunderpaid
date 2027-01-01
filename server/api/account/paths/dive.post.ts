@@ -1,5 +1,5 @@
 // POST /api/account/paths/dive (openspec paths-dive): starts "How do I get here?" for one of their
-// paths, a first dive for its saved price or a free rewrite, and answers 202 with the job straight
+// paths, a first dive or a rewrite for its saved price, and answers 202 with the job straight
 // away. The AI runs after the answer under Vercel's `waitUntil` (design §1: checked on a preview,
 // it runs to the function's 300 s limit after the connection closes); outside Vercel the promise
 // just runs on. The toast follows the job through `GET /api/account/paths/dive/status`.

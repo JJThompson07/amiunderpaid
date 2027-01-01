@@ -65,51 +65,55 @@ describe('Account/Paths/DiveButton (openspec paths-dive)', () => {
   });
 
   it('offers how far to plan a longer route, each at its price (openspec paths-dive-length)', async () => {
-    const socs = ['2133', '1137', '1150', '1151', '1152', '1153'];
-    const wrapper = mountButton({}, { socs, segmentLengths: [2, 2, 2] });
+    const socs = Array.from({ length: 12 }, (_, index) => `${2100 + index}`);
+    const wrapper = mountButton({}, { socs, segmentLengths: [3, 3, 3, 3] });
     const choices = wrapper.findAll('[data-testid^="path-dive-length-"]');
     expect(choices.map((choice) => choice.text())).toEqual([
-      'account.paths.dive.length-first:{"moves":3,"cost":"account.paths.dive.cost:{\\"count\\":2}"}',
-      'account.paths.dive.length-first:{"moves":5,"cost":"account.paths.dive.cost:{\\"count\\":3}"}',
-      'account.paths.dive.length-all:{"moves":6,"cost":"account.paths.dive.cost:{\\"count\\":4}"}'
+      'account.paths.dive.length-first:{"moves":5,"cost":"account.paths.dive.cost:{\\"count\\":2}"}',
+      'account.paths.dive.length-first:{"moves":10,"cost":"account.paths.dive.cost:{\\"count\\":3}"}',
+      'account.paths.dive.length-all:{"moves":12,"cost":"account.paths.dive.cost:{\\"count\\":4}"}'
     ]);
     const cost = (): string => wrapper.find('[data-testid="path-dive-cost"]').text();
     // the first price step by default
     expect(cost()).toBe('account.paths.dive.cost:{"count":2}');
-    await wrapper.find('[data-testid="path-dive-length-6"] input').setValue(true);
+    await wrapper.find('[data-testid="path-dive-length-12"] input').setValue(true);
     expect(cost()).toBe('account.paths.dive.cost:{"count":4}');
     await wrapper.find('[data-testid="path-dive-start"]').trigger('click');
-    expect(startDive).toHaveBeenCalledWith({ socs, segmentLengths: [2, 2, 2], plannedMoves: 6 });
+    expect(startDive).toHaveBeenCalledWith({
+      socs,
+      segmentLengths: [3, 3, 3, 3],
+      plannedMoves: 12
+    });
   });
 
   it('keeps a choice the new prices still offer, and falls back to the first when not', async () => {
-    const socs = ['2133', '1137', '1150', '1151', '1152', '1153'];
-    const wrapper = mountButton({}, { socs, segmentLengths: [2, 2, 2] });
-    await wrapper.find('[data-testid="path-dive-length-5"] input').setValue(true);
+    const socs = Array.from({ length: 12 }, (_, index) => `${2100 + index}`);
+    const wrapper = mountButton({}, { socs, segmentLengths: [3, 3, 3, 3] });
+    await wrapper.find('[data-testid="path-dive-length-10"] input').setValue(true);
     toolCosts.value = {
       ...DEFAULT_TOOL_COSTS,
-      define_your_path_dive: { base: 3, baseMoves: 3, stepMoves: 2, step: 1 }
+      define_your_path_dive: { base: 3, baseMoves: 5, stepMoves: 5, step: 1 }
     };
     await nextTick();
     expect(wrapper.find('[data-testid="path-dive-cost"]').text()).toBe(
       'account.paths.dive.cost:{"count":4}'
     );
     // a route that grew (a page reload can bring one) drops a length it no longer offers
-    await wrapper.setProps({ route: { socs: socs.slice(0, 4), segmentLengths: [2, 2] } });
+    await wrapper.setProps({ route: { socs: socs.slice(0, 7), segmentLengths: [3, 3, 1] } });
     expect(wrapper.find('[data-testid="path-dive-cost"]').text()).toBe(
       'account.paths.dive.cost:{"count":3}'
     );
   });
 
   it('says how much of the route a part plan covers', () => {
-    const socs = ['2133', '1137', '1150', '1151'];
+    const socs = ['2133', '1137', '1150', '1151', '1152', '1153', '1154'];
     const part = mountButton(
-      { '2133>1137>1150>1151': { diveId: 'x', plannedMoves: 3, totalMoves: 4 } },
-      { socs, segmentLengths: [2, 2] }
+      { [socs.join('>')]: { diveId: 'x', plannedMoves: 5, totalMoves: 7 } },
+      { socs, segmentLengths: [3, 3, 1] }
     );
     expect(part.find('[data-testid="path-dive-open"]').exists()).toBe(true);
     expect(part.find('[data-testid="path-dive-planned"]').text()).toBe(
-      'account.paths.dive.planned-part:{"planned":3,"total":4}'
+      'account.paths.dive.planned-part:{"planned":5,"total":7}'
     );
     expect(part.find('[data-testid="path-dive-lengths"]').exists()).toBe(false);
     const whole = mountButton({ '2133>1137': { diveId: 'y' } });

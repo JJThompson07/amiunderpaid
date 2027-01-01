@@ -26,6 +26,7 @@
       :rewriting="rewriting"
       :extending="extending"
       :extend-options="extendOptions"
+      :rewrite-cost="rewriteCost"
       :top-up="topUp"
       :busy="busy"
       :saving="saving"
@@ -37,8 +38,8 @@
 </template>
 
 <script setup lang="ts">
-// One path's plan (openspec paths-dive): read with its versions, rewritten for free up to
-// `PAID_REPORT_MAX_REGENERATIONS` times, and a favourite picked for the report and its PDF. A
+// One path's plan (openspec paths-dive): read with its versions, written again at the full price
+// of the moves it covers (paths-dive-length), and a favourite picked for the report and its PDF. A
 // rewrite runs as the same job as a first dive, so the toast follows it, and this page reads the
 // plan again once it's ready. A part plan (paths-dive-length) is extended the same way, for the gap
 // in price; a new price (409) shows at once, as the credits load again.
@@ -54,13 +55,14 @@ useSeoMeta({ title: () => t('account.paths.dive.plan.meta-title'), robots: 'noin
 const route = useRoute();
 const { job, loadDive, setFavourite, startDive, errorMessage } = usePathDive();
 const { loadProfile, profile } = useConsumerAccount();
-const { toolCosts } = useConsumerCredits();
+const { costFor, toolCosts } = useConsumerCredits();
 
 const id = computed(() => String(route.params.id ?? ''));
 const dive = ref<PathDiveDetailResponse | null>(null);
 const loadError = ref<string | null>(null);
 const actionError = ref('');
-const topUp = ref(false);
+// the action they were short of credits for: it offers Top up
+const topUp = ref<'rewrite' | 'extend' | ''>('');
 const saving = ref(false);
 
 const load = async (): Promise<void> => {
@@ -83,6 +85,10 @@ const extending = computed(
   () => starting.value === 'extend' || (writingThis.value && job.value?.isExtend === true)
 );
 const busy = computed(() => writing.value && job.value?.diveId !== id.value);
+
+const rewriteCost = computed(() =>
+  dive.value ? costFor('define_your_path_dive', dive.value.plannedMoves) : 0
+);
 
 const extendOptions = computed(() =>
   dive.value
@@ -109,7 +115,7 @@ const begin = async (
   }
   starting.value = kind;
   actionError.value = '';
-  topUp.value = false;
+  topUp.value = '';
   try {
     await startDive({
       socCode: dive.value.socCode,
@@ -119,13 +125,14 @@ const begin = async (
     });
   } catch (error) {
     actionError.value = errorMessage(error);
-    topUp.value = cvErrorReason(error) === 'insufficient-credits';
+    topUp.value = cvErrorReason(error) === 'insufficient-credits' ? kind : '';
   } finally {
     starting.value = null;
   }
 };
 
-const rewrite = (): Promise<void> => begin('rewrite', { rewrite: true });
+const rewrite = (): Promise<void> =>
+  begin('rewrite', { rewrite: true, plannedMoves: dive.value?.plannedMoves });
 
 const extend = (plannedMoves: number): Promise<void> =>
   begin('extend', {

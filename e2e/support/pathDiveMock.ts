@@ -7,18 +7,15 @@ import {
   type PathDiveSummary,
   type PathDiveVersionView
 } from '../../shared/utils/pathDive';
-import { PAID_REPORT_MAX_REGENERATIONS } from '../../shared/utils/reports';
 import { routeKey, type StoredCareerPathStep } from '../../shared/utils/skills';
 
 // The path dive's server for e2e (openspec paths-dive): POST /api/account/paths/dive starts a job,
 // each status read moves it on (reading → writing the actions → ready, or failed), and a ready
 // plan is charged, saved as a version and kept, as the real job commits it. A plan covers the
-// moves chosen, and an extension adds more for the gap in price (paths-dive-length), using no
-// free rewrite. Nothing calls an AI.
+// moves chosen, an extension adds more for the gap in price, and a rewrite costs the full price
+// of the moves the plan covers (paths-dive-length). Nothing calls an AI.
 
-export type MockDive = Omit<PathDiveDetailResponse, 'versionCount' | 'rewritesLeft'> & {
-  rewritesUsed: number;
-};
+export type MockDive = Omit<PathDiveDetailResponse, 'versionCount'>;
 
 export type PathDiveMockState = {
   job: PathDiveJobView | null;
@@ -100,16 +97,14 @@ export const mockDive = (
   startTitle,
   favouriteVersion: 1,
   plannedMoves,
-  rewritesUsed: 0,
   versions: [versionOf(socs, 1, plannedMoves)],
   createdAt: '2026-12-31T09:00:00.000Z',
   updatedAt: '2026-12-31T09:00:00.000Z'
 });
 
-export const detailOf = ({ rewritesUsed, ...dive }: MockDive): PathDiveDetailResponse => ({
+export const detailOf = (dive: MockDive): PathDiveDetailResponse => ({
   ...dive,
-  versionCount: dive.versions.length,
-  rewritesLeft: Math.max(0, PAID_REPORT_MAX_REGENERATIONS - rewritesUsed)
+  versionCount: dive.versions.length
 });
 
 const fail = (route: Route, status: number, reason?: string, extra = {}): Promise<void> =>
@@ -172,8 +167,6 @@ export const createPathDiveServer = (
         // the longer plan is the one they have now
         existing.plannedMoves = job.plannedMoves;
         existing.favouriteVersion = version;
-      } else {
-        existing.rewritesUsed += 1;
       }
       existing.updatedAt = now;
       dive = existing;
@@ -187,7 +180,6 @@ export const createPathDiveServer = (
         startTitle: deps.startTitle(),
         favouriteVersion: 1,
         plannedMoves: job.plannedMoves,
-        rewritesUsed: 0,
         versions: [versionOf(job.socs, 1, job.plannedMoves)],
         createdAt: now,
         updatedAt: now
@@ -282,11 +274,11 @@ export const createPathDiveServer = (
           await fail(route, 404, 'dive-not-found');
           return true;
         }
-        if (detailOf(existing).rewritesLeft === 0) {
-          await fail(route, 409, 'no-regenerations-left');
+        plannedMoves = existing.plannedMoves;
+        cost = deps.cost(plannedMoves);
+        if (!(await checkPrice())) {
           return true;
         }
-        plannedMoves = existing.plannedMoves;
       } else if (input.extend) {
         if (!existing) {
           await fail(route, 404, 'dive-not-found');

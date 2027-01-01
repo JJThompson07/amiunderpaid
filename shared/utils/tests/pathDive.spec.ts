@@ -187,9 +187,15 @@ describe('parsePathDiveRequest', () => {
   });
 
   it('plans the first moves the user chose, or extends to them (paths-dive-length)', () => {
-    expect(parsePathDiveRequest(body({ plannedMoves: 3 }), ukSoc)?.plannedMoves).toBe(3);
-    expect(parsePathDiveRequest(body({ plannedMoves: 5, extend: true }), ukSoc)).toMatchObject({
-      plannedMoves: 5,
+    const seven = {
+      socs: [...(body().socs as string[]), '3113', '3114'],
+      segmentLengths: [3, 3, 1]
+    };
+    expect(parsePathDiveRequest(body({ ...seven, plannedMoves: 5 }), ukSoc)?.plannedMoves).toBe(5);
+    expect(
+      parsePathDiveRequest(body({ ...seven, plannedMoves: 7, extend: true }), ukSoc)
+    ).toMatchObject({
+      plannedMoves: 7,
       extend: true,
       rewrite: false
     });
@@ -239,8 +245,8 @@ describe('parsePathDiveRequest', () => {
     ['more moves than the route', body({ plannedMoves: 6 })],
     ['a fractional number of moves', body({ plannedMoves: 3.5 })],
     ['moves that are not a number', body({ plannedMoves: '3' })],
-    // 4 costs what 5 does, so it's never offered: extending 4 to 5 would be free
-    ['a length the buttons do not offer', body({ plannedMoves: 4 })],
+    // 3 costs what 5 does, so it's never offered: extending 3 to 5 would be free
+    ['a length the buttons do not offer', body({ plannedMoves: 3 })],
     ['lengths that are not a list', body({ segmentLengths: 5 })]
   ])('refuses %s', (_, raw) => {
     expect(parsePathDiveRequest(raw, ukSoc)).toBeNull();

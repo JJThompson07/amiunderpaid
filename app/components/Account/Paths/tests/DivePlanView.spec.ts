@@ -71,7 +71,6 @@ const diveOf = (extra: Partial<PathDiveDetailResponse> = {}): PathDiveDetailResp
   versionCount: 1,
   favouriteVersion: 1,
   plannedMoves: 2,
-  rewritesLeft: 2,
   versions: [version(1, true, planOf('v1'))],
   createdAt: '',
   updatedAt: '',
@@ -80,7 +79,7 @@ const diveOf = (extra: Partial<PathDiveDetailResponse> = {}): PathDiveDetailResp
 
 const mountView = (props: Record<string, unknown> = {}): VueWrapper =>
   mount(divePlanView, {
-    props: { dive: diveOf(), ...props },
+    props: { dive: diveOf(), rewriteCost: 2, ...props },
     global: {
       mocks: {
         $t: (key: string, params?: Record<string, unknown>): string =>
@@ -134,7 +133,7 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
     expect(wrapper.findAll('[data-testid="dive-plan-later-move"]')).toHaveLength(2);
   });
 
-  it('writes it again while rewrites are left and nothing else is being written', async () => {
+  it('writes it again at its price while nothing else is being written, with a top-up', async () => {
     const wrapper = mountView();
     const button = (): ReturnType<VueWrapper['find']> => find(wrapper, 'dive-plan-rewrite');
     expect(button().text()).toBe('account.paths.dive.plan.rewrite:{"count":2}');
@@ -145,8 +144,12 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
     await wrapper.setProps({ busy: false, rewriting: true });
     expect(button().text()).toBe('account.paths.dive.writing');
     expect(button().attributes('disabled')).toBeDefined();
-    await wrapper.setProps({ rewriting: false, dive: diveOf({ rewritesLeft: 0 }) });
-    expect(button().attributes('disabled')).toBeDefined();
+    await wrapper.setProps({ rewriting: false, rewriteCost: 3 });
+    expect(button().text()).toBe('account.paths.dive.plan.rewrite:{"count":3}');
+    expect(button().attributes('disabled')).toBeUndefined();
+    expect(find(wrapper, 'dive-plan-rewrite-top-up').exists()).toBe(false);
+    await wrapper.setProps({ topUp: 'rewrite' });
+    expect(find(wrapper, 'dive-plan-rewrite-top-up').attributes('href')).toContain('#buy');
   });
 
   it('shows a new version once written, compares versions and picks a favourite', async () => {
@@ -157,7 +160,6 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
     await wrapper.setProps({
       dive: diveOf({
         versionCount: 2,
-        rewritesLeft: 1,
         versions: [version(1, true, planOf('v1')), version(2, false, planOf('v2'))]
       }),
       error: 'Something went wrong.'
@@ -259,7 +261,7 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
     it('keeps a choice new prices still offer, picks the first when not, and offers a top-up', async () => {
       const wrapper = mountView({ dive: partDive(), extendOptions: OPTIONS });
       expect(find(wrapper, 'dive-plan-top-up').exists()).toBe(false);
-      await wrapper.setProps({ extendOptions: [{ moves: 4, credits: 2 }], topUp: true });
+      await wrapper.setProps({ extendOptions: [{ moves: 4, credits: 2 }], topUp: 'extend' });
       expect(find(wrapper, 'dive-plan-extend-start').attributes('disabled')).toBeUndefined();
       expect(find(wrapper, 'dive-plan-top-up').attributes('href')).toContain(
         '/account/paths/plan/2134__2133_1137_1150_1151'

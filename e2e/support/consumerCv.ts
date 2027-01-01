@@ -487,7 +487,11 @@ export const PATHS_TREE_SKILLS: EssentialSkillsSlice = {
 };
 export const PATHS_CV_SKILLS = ['budget', 'excel', 'lead'];
 
-/** Keep going from a tree job: Chief executive is the top of its paths, the rest carry on to it. */
+/**
+ * Keep going from a tree job: Chief executive is the top of its paths, the rest carry on to it.
+ * From Chief executive, a three-move hop to jobs not on the tree route makes a 6-move route, long
+ * enough to choose how far to plan (openspec paths-dive-length).
+ */
 export const keepGoingFrom = (soc: string, userPay: number | null): KeepGoingResponse => {
   const job = PATHS_TREE_JOBS[soc];
   if (!job) {
@@ -497,7 +501,8 @@ export const keepGoingFrom = (soc: string, userPay: number | null): KeepGoingRes
     soc === '1111'
       ? [
           { s: ['1137'], o: [0.3], sc: 0.6 },
-          { s: ['1131'], o: [0.28], sc: 0.55 }
+          { s: ['1131'], o: [0.28], sc: 0.55 },
+          { s: ['2425', '2431', '2134'], o: [0.3, 0.28, 0.26], sc: 0.4 }
         ]
       : [
           { s: ['1111'], o: [0.31], sc: 0.6 },

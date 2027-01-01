@@ -30,7 +30,6 @@ const DIVE_ERRORS: Record<string, string> = {
   'price-changed': 'account.paths.errors.price-changed',
   'dive-in-progress': 'account.paths.errors.dive-in-progress',
   'dive-already-exists': 'account.paths.errors.dive-already-exists',
-  'no-regenerations-left': 'account.paths.errors.no-regenerations-left',
   'invalid-extension': 'account.paths.errors.invalid-extension'
 };
 
@@ -39,11 +38,12 @@ export type StartDiveInput = {
   socCode?: string | null;
   socs: readonly string[];
   segmentLengths: readonly number[];
-  /** A free rewrite of the plan they have; a first dive is paid. */
+  /** A new version of the plan they have, at the full price of the moves it covers. */
   rewrite?: boolean;
   /**
    * How many moves from the start to plan (openspec paths-dive-length): the whole route when left
-   * out. With `extend`, the longer plan the one they have grows to, for the gap in price.
+   * out. With `extend`, the longer plan the one they have grows to, for the gap in price; with
+   * `rewrite`, the moves the plan covers, for its price.
    */
   plannedMoves?: number;
   extend?: boolean;
@@ -161,15 +161,11 @@ export const usePathDive = (): PathDiveApi => {
     }, PATH_DIVE_POLL_MS);
   }
 
-  /** The price the page showed: nothing for a rewrite, the gap for an extension. */
-  const expectedCostOf = (input: StartDiveInput, plannedMoves: number): number => {
-    if (input.rewrite) {
-      return 0;
-    }
-    return input.extend
+  /** The price the page showed: the gap for an extension, else the full price of the moves. */
+  const expectedCostOf = (input: StartDiveInput, plannedMoves: number): number =>
+    input.extend
       ? extendDiveCostFor(input.currentPlannedMoves ?? 0, plannedMoves, toolCosts.value)
       : costFor('define_your_path_dive', plannedMoves);
-  };
 
   const startDive = async (input: StartDiveInput): Promise<PathDiveJobView> => {
     try {

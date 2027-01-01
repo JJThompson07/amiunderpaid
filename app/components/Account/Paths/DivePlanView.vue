@@ -1,7 +1,7 @@
 <template>
   <!-- "How do I get here?", Version C (openspec paths-dive, design §4): the move they're on next in
        the gradient panel with its actions in full, the rest after it on slate with their summaries,
-       and at the bottom the free rewrites and the versions. The focus follows their saved job: once
+       and at the bottom a paid rewrite and the versions. The focus follows their saved job: once
        it is a move's job, the next move takes the panel. A part plan (paths-dive-length) lists the
        moves it doesn't cover yet and offers to extend it for the gap in price. -->
   <div class="flex flex-col gap-6" data-testid="dive-plan">
@@ -344,7 +344,7 @@
           }}
         </button>
         <NuxtLink
-          v-if="topUp"
+          v-if="topUp === 'extend'"
           :to="topUpLink"
           class="text-sm font-bold underline text-primary-700"
           data-testid="dive-plan-top-up">
@@ -376,7 +376,7 @@
       <div class="flex flex-wrap items-center gap-3 mt-3">
         <button
           type="button"
-          :disabled="dive.rewritesLeft === 0 || rewriting || extending || busy"
+          :disabled="rewriting || extending || busy"
           class="inline-flex items-center gap-2 px-4 text-sm font-extrabold text-white min-h-11 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50"
           data-testid="dive-plan-rewrite"
           @click="emit('rewrite')">
@@ -388,13 +388,16 @@
           {{
             rewriting
               ? $t('account.paths.dive.writing')
-              : $t(
-                  'account.paths.dive.plan.rewrite',
-                  { count: dive.rewritesLeft },
-                  dive.rewritesLeft
-                )
+              : $t('account.paths.dive.plan.rewrite', { count: rewriteCost }, rewriteCost)
           }}
         </button>
+        <NuxtLink
+          v-if="topUp === 'rewrite'"
+          :to="topUpLink"
+          class="text-sm font-bold underline text-primary-700"
+          data-testid="dive-plan-rewrite-top-up">
+          {{ $t('account.paths.locked.top-up') }}
+        </NuxtLink>
         <p v-if="busy && !rewriting" class="text-sm text-slate-500">
           {{ $t('account.paths.dive.busy') }}
         </p>
@@ -506,8 +509,10 @@ const props = defineProps({
     type: Array as PropType<{ moves: number; credits: number }[]>,
     default: () => []
   },
-  /** Too few credits for the extension: offer to top up. */
-  topUp: { type: Boolean, default: false },
+  /** What a new version costs: the full price of the moves the plan covers. */
+  rewriteCost: { type: Number, required: true },
+  /** The action they had too few credits for: it offers to top up beside it. */
+  topUp: { type: String as PropType<'rewrite' | 'extend' | ''>, default: '' },
   error: { type: String, default: '' }
 });
 

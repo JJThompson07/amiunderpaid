@@ -49,8 +49,7 @@ const ACTION_ERRORS: Record<string, string> = {
   // the path dive (openspec paths-dive)
   'cannot-remove-dived-path': 'account.paths.errors.cannot-remove-dived-path',
   'dive-in-progress': 'account.paths.errors.dive-in-progress',
-  'dive-already-exists': 'account.paths.errors.dive-already-exists',
-  'no-regenerations-left': 'account.paths.errors.no-regenerations-left'
+  'dive-already-exists': 'account.paths.errors.dive-already-exists'
 };
 
 type KeptResult = { socCode: string; keptPathKeys: string[]; keptCount: number };

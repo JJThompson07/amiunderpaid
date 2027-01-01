@@ -42,8 +42,8 @@ export type PathDiveJobDoc = {
   stage: PathDiveStage | null;
   usesCvProfile: boolean | null;
   /**
-   * Read when the dive started (`0` for a rewrite, the gap for an extension) and charged only when
-   * it turns `ready`.
+   * Read when the dive started (the full price for a first dive or a rewrite, the gap for an
+   * extension) and charged only when it turns `ready`.
    */
   lockedPrice: number;
   errorReason: string | null;
@@ -62,17 +62,15 @@ export type StoredPathDiveDoc = {
   steps: StoredCareerPathStep[];
   startTitle: string;
   isPaid: true;
+  /** Every credit paid for the plan: its first version, each rewrite and each extension. */
   paidCredits: number;
-  maxRegenerations: number;
   versionCount: number;
   favouriteVersion: number;
   /**
-   * The moves from the start the plan covers, and the free rewrites used (openspec
-   * paths-dive-length): an extension adds a version without using one. Missing on a plan from
-   * before length pricing, which covers its whole route (`plannedMovesOf`, `rewritesUsedOf`).
+   * The moves from the start the plan covers (openspec paths-dive-length). Missing on a plan from
+   * before length pricing, which covers its whole route (`plannedMovesOf`).
    */
   plannedMoves?: number;
-  rewritesUsed?: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -95,11 +93,6 @@ type Store = { db?: Firestore; now?: number };
 /** How many moves a plan covers: the whole route for one from before length pricing. */
 export const plannedMovesOf = (dive: Pick<StoredPathDiveDoc, 'plannedMoves' | 'socs'>): number =>
   dive.plannedMoves ?? dive.socs.length;
-
-/** Free rewrites a plan has used: every version after the first, before extensions existed. */
-export const rewritesUsedOf = (
-  dive: Pick<StoredPathDiveDoc, 'rewritesUsed' | 'versionCount'>
-): number => dive.rewritesUsed ?? Math.max(0, dive.versionCount - 1);
 
 /** How many moves a version covers. */
 export const versionPlannedMovesOf = (version: StoredPathDiveVersion): number =>
