@@ -6,7 +6,7 @@
     <template v-if="state === 'current'">
       <h2 class="flex items-center gap-2.5 text-lg font-black text-slate-900">
         <span
-          class="grid text-sm font-black text-white rounded-full w-7 h-7 shrink-0 place-items-center bg-primary-600">
+          class="grid text-sm font-black text-white rounded-full w-7 h-7 shrink-0 place-items-center bg-primary-700">
           {{ number }}
         </span>
         {{ title }}

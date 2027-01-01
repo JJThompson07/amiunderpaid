@@ -21,7 +21,10 @@
                 v-for="(crumb, index) in breadcrumbs"
                 :key="index"
                 class="items-center min-w-0 gap-1.5"
-                :class="crumb.to || crumb.current ? 'flex' : 'hidden sm:flex'">
+                :class="[
+                  crumb.to || crumb.current ? 'flex' : 'hidden sm:flex',
+                  index === 0 ? 'shrink-0' : ''
+                ]">
                 <ChevronRightIcon
                   v-if="index > 0"
                   class="w-4 h-4 shrink-0 text-slate-500"

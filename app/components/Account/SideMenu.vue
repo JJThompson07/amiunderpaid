@@ -9,7 +9,7 @@
       type="button"
       class="inline-flex items-center gap-2 px-4 text-sm font-bold bg-white border shadow-sm min-h-11 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50"
       :aria-expanded="open ? 'true' : 'false'"
-      aria-controls="account-side-menu"
+      :aria-controls="open ? 'account-side-menu' : undefined"
       data-testid="account-menu-button"
       @click="openMenu">
       <MenuIcon class="w-5 h-5" aria-hidden="true" />
@@ -54,7 +54,7 @@
           <!-- who's signed in and their balance: both already loaded for the header -->
           <div class="flex items-center gap-2.5 px-2" data-testid="account-nav-summary">
             <span
-              class="grid text-base font-black text-white w-9 h-9 shrink-0 rounded-xl place-items-center bg-primary-600"
+              class="grid text-base font-black text-white w-9 h-9 shrink-0 rounded-xl place-items-center bg-primary-700"
               aria-hidden="true">
               {{ initial }}
             </span>
