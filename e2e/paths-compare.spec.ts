@@ -198,6 +198,7 @@ test('with no chosen path, the path asked about is A and they pick B', async ({ 
   await row.getByTestId('path-compare').first().click();
   const panel = page.getByTestId('path-compare-panel');
   await expect(panel.getByTestId('path-compare-picker')).toContainText('Choose path B');
+  await expect(panel.getByTestId('path-compare-picker-search')).toBeFocused();
   await pickBySearch(panel, 'tax', /Tax adviser/);
   await expect(panel.getByTestId('path-compare-head-a')).toContainText('Chief executive');
   await expect(panel.getByTestId('path-compare-head-b')).toContainText('Tax adviser');

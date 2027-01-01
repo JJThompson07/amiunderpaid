@@ -565,7 +565,10 @@ watch(
     if (open) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       await nextTick();
-      closeButton.value?.focus();
+      // opened straight into picking B, the picker's search already has focus (agy run 4)
+      if (!picking.value) {
+        closeButton.value?.focus();
+      }
       return;
     }
     // the page is as they left it, so the button is still there (unless they navigated away)
