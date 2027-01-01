@@ -311,6 +311,38 @@ describe('the chosen path’s plan in the Define Your Path PDF (openspec paths-d
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(layout.pages.length);
   });
 
+  it('draws a part plan with its later moves noted as not planned yet (paths-dive-length)', async () => {
+    const socs = ['2133', '2136', '2137'];
+    const detail = fixturePathDetail({
+      chosenPath: fixturePath(socs),
+      chosenPlan: { ...fixtureReportPlan(socs.slice(0, 1)), plannedMoves: 1, totalMoves: 3 }
+    });
+    const layout = pathReportPdfLayout(detail, OPTIONS, serverTranslate);
+    const items = layout.pages.flatMap((page) => (page.kind === 'path-plan' ? page.items : []));
+    expect(items.at(-1)).toMatchObject({ kind: 'unplanned' });
+    const bytes = await renderReportPdf(detail, OPTIONS, serverTranslate);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(layout.pages.length);
+  });
+
+  it('wraps the not-planned-yet note to the card', async () => {
+    const doc = await PDFDocument.create();
+    const draw = drawerFor(doc.addPage(), {
+      regular: await doc.embedFont(StandardFonts.Helvetica),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)
+    });
+    const lines = planLines(
+      draw,
+      {
+        kind: 'unplanned',
+        title: 'Moves 2 to 3 are not planned yet',
+        detail: 'Still to plan. '.repeat(30)
+      },
+      ''
+    );
+    expect(lines).toMatchObject({ kind: 'unplanned', title: ['Moves 2 to 3 are not planned yet'] });
+    expect(lines.kind === 'unplanned' && lines.detail.length).toBeGreaterThan(1);
+  });
+
   it('starts a further page, its move’s heading repeated, when wide text beats the estimate', async () => {
     // Helvetica's W is about twice an average letter, so these lines wrap far sooner than planned
     const wide = 'WWWWWW WWWWWWW WWWWW '.repeat(30);

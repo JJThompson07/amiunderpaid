@@ -7,11 +7,49 @@
 import type { AiDepth } from './cvRead';
 import { AI_DEPTHS, isAiDepth } from './cvRead';
 import type { ConsumerCountry } from './consumerAccount';
-import type { CreditCosts, CreditToolId, ToolCreditCostMap } from './credits';
-import { creditUnitPrices, resolveToolCosts, TOOL_CREDIT_COSTS } from './credits';
+import type { CreditCosts, CreditToolId, LengthCreditCosts, ToolCreditCostMap } from './credits';
+import {
+  creditUnitPrices,
+  isLengthCreditCosts,
+  lengthCostFor,
+  resolveToolCosts,
+  TOOL_CREDIT_COSTS
+} from './credits';
 import type { Currency } from './exchangeRate';
+import { PATH_DIVE_MAX_STEPS } from './pathDive';
 
 export type AiUsageOutcome = 'worked' | 'failed' | 'timed_out';
+
+/**
+ * A path plan's length bands (openspec paths-dive-length): the moves each price step covers, up to
+ * the longest route. They follow the plan's price by length, whose moves are fixed
+ * (`diveLengthOptions`); a test keeps the two in step.
+ */
+export const PATH_DIVE_LENGTH_BANDS = ['1-5', '6-10', '11-15'] as const;
+export type PathDiveLengthBand = (typeof PATH_DIVE_LENGTH_BANDS)[number];
+/** The band of a plan's moves, or `extend` for a call that lengthens a plan. */
+export type AiUsageLengthBand = PathDiveLengthBand | 'extend';
+
+const bandRange = (band: PathDiveLengthBand): [number, number] =>
+  band.split('-').map(Number) as [number, number];
+
+/** The band a plan of `moves` moves falls in; the last one past the longest route. */
+export const lengthBandFor = (moves: number): PathDiveLengthBand =>
+  PATH_DIVE_LENGTH_BANDS.find((band) => moves <= bandRange(band)[1]) ??
+  PATH_DIVE_LENGTH_BANDS[PATH_DIVE_LENGTH_BANDS.length - 1]!;
+
+/** The most moves a band covers: what its price is worked out at. */
+export const lengthBandMaxMoves = (band: PathDiveLengthBand): number =>
+  Math.min(bandRange(band)[1], PATH_DIVE_MAX_STEPS);
+
+const isLengthBand = (value: unknown): value is PathDiveLengthBand =>
+  (PATH_DIVE_LENGTH_BANDS as readonly unknown[]).includes(value);
+
+/**
+ * What the admin page has a row for within a tool: a depth for a depth-priced tool, a length band
+ * or `extend` for a length-priced one, null for one price.
+ */
+export type AiUsageSlice = AiDepth | AiUsageLengthBand | null;
 
 /**
  * One use, as stored in `ai_usage_records`: never CV text, a name, an email, a user id, what it
@@ -22,6 +60,10 @@ export type AiUsageRecord = {
   usesAi: boolean;
   model: string | null;
   depth: AiDepth | null;
+  /** A path plan's moves written in this call (the new ones for an extension); null otherwise. */
+  moves?: number | null;
+  /** A path plan's length band, or `extend`; null for any other tool. */
+  lengthBand?: AiUsageLengthBand | null;
   /** Null for an action with no AI, or a call that failed before the API reported usage. */
   inputTokens: number | null;
   outputTokens: number | null;
@@ -134,18 +176,31 @@ export const toUsageStats = (data: unknown): AiUsageStats => {
 };
 
 /**
- * `{toolId}__{depth or flat}__{month or total}`: one summary doc for each of the admin page's rows.
- * A tool with one price has one row, so its uses are filed under `flat` whatever depth the AI
- * ran at (the free CV score reads at Base); the record itself keeps the depth.
+ * `{toolId}__{slice}__{month or total}`: one summary doc for each of the admin page's rows. A tool
+ * with one price has one row, so its uses are filed under `flat` whatever depth the AI ran at (the
+ * free CV score reads at Base); the record itself keeps the depth. A depth-priced tool files under
+ * the depth; a length-priced one under the plan's length band or `extend` (openspec
+ * paths-dive-length), never its depth, which is always the same.
  */
-export const summaryDocId = (
-  toolId: CreditToolId,
-  depth: AiDepth | null,
-  period: string
-): string => {
-  const flat = typeof TOOL_CREDIT_COSTS.find((tool) => tool.id === toolId)?.costs === 'number';
-  return `${toolId}__${flat ? 'flat' : (depth ?? 'flat')}__${period}`;
+export const summaryDocId = (toolId: CreditToolId, slice: AiUsageSlice, period: string): string => {
+  const costs = TOOL_CREDIT_COSTS.find((tool) => tool.id === toolId)?.costs;
+  if (typeof costs === 'number') {
+    return `${toolId}__flat__${period}`;
+  }
+  if (isLengthCreditCosts(costs)) {
+    const band = slice === 'extend' || isLengthBand(slice) ? slice : 'flat';
+    return `${toolId}__${band}__${period}`;
+  }
+  return `${toolId}__${isAiDepth(slice) ? slice : 'flat'}__${period}`;
 };
+
+/** The rows a tool has on the admin page: one, one per depth, or one per length band and extend. */
+export const toolSlices = (costs: CreditCosts): AiUsageSlice[] =>
+  typeof costs === 'number'
+    ? [null]
+    : isLengthCreditCosts(costs)
+      ? [...PATH_DIVE_LENGTH_BANDS, 'extend']
+      : [...AI_DEPTHS];
 
 // --- saved credit prices ------------------------------------------------------------------------
 
@@ -238,8 +293,41 @@ const isWholePrice = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 1000;
 
 /**
+ * A length tool's new price from `{ base, step }` (the moves they cover may be sent too, but only
+ * as they are), or null when it isn't valid.
+ */
+const lengthPriceUpdate = (
+  costs: unknown,
+  fallback: LengthCreditCosts
+): LengthCreditCosts | null => {
+  if (typeof costs !== 'object' || costs === null) {
+    return null;
+  }
+  const value = costs as Record<string, unknown>;
+  const keys = Object.keys(value);
+  const fixed = (key: 'baseMoves' | 'stepMoves'): boolean =>
+    value[key] === undefined || value[key] === fallback[key];
+  if (
+    keys.some((key) => !['base', 'step', 'baseMoves', 'stepMoves'].includes(key)) ||
+    !isWholePrice(value.base) ||
+    !isWholePrice(value.step) ||
+    !fixed('baseMoves') ||
+    !fixed('stepMoves')
+  ) {
+    return null;
+  }
+  return {
+    base: value.base,
+    baseMoves: fallback.baseMoves,
+    stepMoves: fallback.stepMoves,
+    step: value.step
+  };
+};
+
+/**
  * A price update, or null when any part of it isn't valid: only known, priced tools; a flat tool
- * a whole number of at least 1, a depth tool one for every depth; and something to do.
+ * a whole number of at least 1, a depth tool one for every depth, a length tool a base and a step;
+ * and something to do.
  */
 export const validateCreditPriceUpdate = (body: unknown): CreditPriceUpdate | null => {
   const value = (body ?? {}) as { prices?: unknown; cancel?: unknown };
@@ -258,6 +346,14 @@ export const validateCreditPriceUpdate = (body: unknown): CreditPriceUpdate | nu
           return null;
         }
         prices[tool.id] = costs;
+        continue;
+      }
+      if (isLengthCreditCosts(tool.costs)) {
+        const update = lengthPriceUpdate(costs, tool.costs);
+        if (!update) {
+          return null;
+        }
+        prices[tool.id] = update;
         continue;
       }
       const byDepth = (costs ?? {}) as Record<string, unknown>;
@@ -296,6 +392,8 @@ export const validateCreditPriceUpdate = (body: unknown): CreditPriceUpdate | nu
 export type CreditPriceChange = {
   toolId: CreditToolId;
   depth: AiDepth | null;
+  /** Which part of a price by length changed; absent for any other price. */
+  part?: 'base' | 'step' | null;
   previousCost: number;
   newCost: number;
 };
@@ -334,17 +432,28 @@ export const toPeriodView = (stats: AiUsageStats): AiUsagePeriodView => ({
   }
 });
 
-/** One row of the admin page: a tool, at one depth when it's priced by depth. */
+/**
+ * One row of the admin page: a tool, at one depth when it's priced by depth, or one length band
+ * (or its extensions) when it's priced by length.
+ */
 export type AdminAiUsageRow = {
   toolId: CreditToolId;
   label: string;
   usesAi: boolean;
   comingSoon: boolean;
   depth: AiDepth | null;
+  /** A length-priced tool's band, or `extend`; null otherwise. */
+  lengthBand: AiUsageLengthBand | null;
   /** It can be given a price (not a free action). */
   priced: boolean;
-  currentCost: number;
-  /** A saved price still to start, at this depth. */
+  /**
+   * What the row's price input edits: the flat price, its depth's, a length price's base (the
+   * first band) or step (the second); null where there's nothing to edit here.
+   */
+  editable: 'flat' | 'depth' | 'length_base' | 'length_step' | null;
+  /** Null for extensions, which cost the gap between two lengths. */
+  currentCost: number | null;
+  /** A saved price still to start, at this depth or band. */
   pending: { cost: number; from: string } | null;
   month: AiUsagePeriodView;
   total: AiUsagePeriodView;
@@ -360,33 +469,64 @@ export type AdminAiUsageResponse = {
   history: CreditPriceHistoryEntry[];
 };
 
-const costAt = (costs: CreditCosts, depth: AiDepth | null): number =>
-  typeof costs === 'number' ? costs : costs[depth ?? 'base'];
+/** A row's price: flat, at its depth, or at its band's longest plan; none for extensions. */
+const costAt = (costs: CreditCosts, slice: AiUsageSlice): number | null => {
+  if (typeof costs === 'number') {
+    return costs;
+  }
+  if (isLengthCreditCosts(costs)) {
+    return isLengthBand(slice) ? lengthCostFor(costs, lengthBandMaxMoves(slice)) : null;
+  }
+  return costs[isAiDepth(slice) ? slice : 'base'];
+};
+
+/** What a row's price input edits: see `AdminAiUsageRow.editable`. */
+const editableOf = (
+  tool: (typeof TOOL_CREDIT_COSTS)[number],
+  slice: AiUsageSlice
+): AdminAiUsageRow['editable'] => {
+  if (tool.costs === 0) {
+    return null;
+  }
+  if (typeof tool.costs === 'number') {
+    return 'flat';
+  }
+  if (isLengthCreditCosts(tool.costs)) {
+    return slice === PATH_DIVE_LENGTH_BANDS[0]
+      ? 'length_base'
+      : slice === PATH_DIVE_LENGTH_BANDS[1]
+        ? 'length_step'
+        : null;
+  }
+  return 'depth';
+};
 
 /** The admin page's rows, built from the one tool list: a new tool shows with no page change. */
 export const buildAdminAiUsageRows = (
   costs: ToolCreditCostMap,
   upcoming: Partial<Record<CreditToolId, PendingCreditPrice>>,
-  stats: (toolId: CreditToolId, depth: AiDepth | null, period: 'month' | 'total') => AiUsageStats
+  stats: (toolId: CreditToolId, slice: AiUsageSlice, period: 'month' | 'total') => AiUsageStats
 ): AdminAiUsageRow[] =>
-  TOOL_CREDIT_COSTS.flatMap((tool) => {
-    const depths: (AiDepth | null)[] = typeof tool.costs === 'number' ? [null] : [...AI_DEPTHS];
-    return depths.map((depth) => {
+  TOOL_CREDIT_COSTS.flatMap((tool) =>
+    toolSlices(tool.costs).map((slice) => {
       const pending = upcoming[tool.id];
+      const pendingCost = pending ? costAt(pending.costs, slice) : null;
       return {
         toolId: tool.id,
         label: tool.label,
         usesAi: tool.usesAi,
         comingSoon: tool.comingSoon,
-        depth,
+        depth: isAiDepth(slice) ? slice : null,
+        lengthBand: slice === 'extend' || isLengthBand(slice) ? slice : null,
         priced: tool.costs !== 0,
-        currentCost: costAt(costs[tool.id], depth),
-        pending: pending ? { cost: costAt(pending.costs, depth), from: pending.from } : null,
-        month: toPeriodView(stats(tool.id, depth, 'month')),
-        total: toPeriodView(stats(tool.id, depth, 'total'))
+        editable: editableOf(tool, slice),
+        currentCost: costAt(costs[tool.id], slice),
+        pending: pending && pendingCost !== null ? { cost: pendingCost, from: pending.from } : null,
+        month: toPeriodView(stats(tool.id, slice, 'month')),
+        total: toPeriodView(stats(tool.id, slice, 'total'))
       };
-    });
-  });
+    })
+  );
 
 /** What a credit sells for in each currency, for the admin page. */
 export const adminUnitPrices = (): AdminAiUsageResponse['unitPrices'] => ({

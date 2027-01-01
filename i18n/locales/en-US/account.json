@@ -1378,8 +1378,9 @@
       "title": "What credits are for",
       "tabs-label": "[JOSH_WORDING: Depth]",
       "cost": "{count} credit | {count} credits",
+      "cost-range": "{min}–{max} credits",
       "coming-soon": "Coming soon",
-      "footer": "[JOSH_WORDING: You choose the depth each time an AI tool reads for you, and see the price before you spend. Define Your Path is one credit, whatever the depth. Your CV score, manual edits and saved CVs are always free.]",
+      "footer": "[JOSH_WORDING: You choose the depth each time an AI tool reads for you, and see the price before you spend. Define Your Path is one credit, whatever the depth, and a path plan is priced by how many moves you plan. Your CV score, manual edits and saved CVs are always free.]",
       "names": {
         "cv_reread": "Read an updated CV with AI",
         "define_your_path": "Define Your Path",
@@ -1689,7 +1690,9 @@
         "meta": "{time} · {effort}",
         "closes": "[JOSH_WORDING: Builds: {gaps}]",
         "continued": "[JOSH_WORDING: (continued)]",
-        "link": "[JOSH_WORDING: See the full plan, rewrites and versions]"
+        "link": "[JOSH_WORDING: See the full plan, rewrites and versions]",
+        "unplanned-title": "[JOSH_WORDING: Move {from} isn't planned yet] | [JOSH_WORDING: Moves {from} to {total} aren't planned yet]",
+        "unplanned-detail": "[JOSH_WORDING: Still to plan: {jobs}. Extend your plan in your account to add these moves.]"
       }
     }
   },
@@ -2150,7 +2153,7 @@
       "cannot-remove-dived-path": "[JOSH_WORDING: A path with a plan stays kept, so it can't be removed.]",
       "dive-in-progress": "[JOSH_WORDING: Another plan is being written. Try again when it's ready.]",
       "dive-already-exists": "[JOSH_WORDING: You already have a plan for this path.]",
-      "no-regenerations-left": "[JOSH_WORDING: You've used both free rewrites of this plan.]"
+      "invalid-extension": "[JOSH_WORDING: That plan can't be made longer. Reload the page and try again.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",
@@ -2246,6 +2249,7 @@
       "see-plan": "[JOSH_WORDING: See your plan]",
       "toast": {
         "writing-title": "[JOSH_WORDING: Writing your plan to {job}]",
+        "extending-title": "[JOSH_WORDING: Adding moves to your plan to {job}]",
         "progress": "[JOSH_WORDING: How far your plan has got]",
         "stage": {
           "reading_cv": "[JOSH_WORDING: Reading your career profile…]",
@@ -2270,6 +2274,10 @@
       "cost": "{count} credit | {count} credits",
       "writing": "[JOSH_WORDING: Writing your plan…]",
       "busy": "[JOSH_WORDING: Another plan is being written]",
+      "length-label": "[JOSH_WORDING: How far to plan]",
+      "length-first": "[JOSH_WORDING: First {moves} moves · {cost}]",
+      "length-all": "[JOSH_WORDING: All {moves} moves · {cost}]",
+      "planned-part": "[JOSH_WORDING: Planned: first {planned} of {total} moves]",
       "notice": {
         "writing": "[JOSH_WORDING: Writing your plan to {job}…]",
         "ready": "[JOSH_WORDING: Your plan to get to {job} is ready.]"
@@ -2301,9 +2309,22 @@
           "soon": "[JOSH_WORDING: Coming soon]"
         },
         "not-right": "[JOSH_WORDING: Not quite right?]",
-        "rewrite": "[JOSH_WORDING: Write it again · {count} free left]",
+        "rewrite": "[JOSH_WORDING: Write it again · {count} credit] | [JOSH_WORDING: Write it again · {count} credits]",
         "versions": "[JOSH_WORDING: Versions]",
         "version": "[JOSH_WORDING: Version {n}]",
+        "total-part": "[JOSH_WORDING: About {time} for the moves planned]",
+        "covers": "[JOSH_WORDING: Covers moves 1 to {planned} of {total}]",
+        "needs-extension": "[JOSH_WORDING: You've got as far as your plan goes. This move isn't planned yet.]",
+        "extend-link": "[JOSH_WORDING: Extend your plan]",
+        "not-planned": "[JOSH_WORDING: Not planned yet]",
+        "extend-title": "[JOSH_WORDING: Extend your plan]",
+        "extend-body": "[JOSH_WORDING: Your plan covers the first {planned} moves. Add more and pay only the difference.]",
+        "extend-to": "[JOSH_WORDING: First {moves} moves · {cost}]",
+        "extend-all": "[JOSH_WORDING: All {moves} moves · {cost}]",
+        "extend-button": "[JOSH_WORDING: Extend my plan]",
+        "extending": "[JOSH_WORDING: Adding moves…]",
+        "version-moves": "[JOSH_WORDING: Version {n} · {moves} moves]",
+        "shorter-version": "[JOSH_WORDING: An earlier, shorter version. You can read it, but your report shows a version that covers all {planned} moves.]",
         "favourite": "[JOSH_WORDING: Favourite]",
         "make-favourite": "[JOSH_WORDING: Make this your favourite]",
         "is-favourite": "[JOSH_WORDING: This is your favourite: your report and its PDF show it.]",

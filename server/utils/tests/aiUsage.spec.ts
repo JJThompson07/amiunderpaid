@@ -173,6 +173,35 @@ describe('callTrackedAi', () => {
     );
   });
 
+  it('files a path plan under its length band with its moves, still with nothing about the person', async () => {
+    const store = fakeDb();
+    await callTrackedAi(
+      {
+        ...call(vi.fn().mockResolvedValue(message)),
+        toolId: 'define_your_path_dive',
+        depth: 'deeper',
+        moves: 5,
+        lengthBand: 'extend'
+      },
+      async () => ({ value: 'the plan', charge: charged }),
+      { db: store.db, now: NOW }
+    );
+    expect(recordOf(store.writes)).toMatchObject({
+      toolId: 'define_your_path_dive',
+      depth: 'deeper',
+      moves: 5,
+      lengthBand: 'extend'
+    });
+    expect(
+      store.writes
+        .filter((write) => write.collection === AI_USAGE_SUMMARIES_COLLECTION)
+        .map((write) => write.id)
+    ).toEqual(['define_your_path_dive__extend__2026-12', 'define_your_path_dive__extend__total']);
+    expect(
+      store.writes.find((write) => write.id === 'define_your_path_dive__extend__total')!.data
+    ).toMatchObject({ lengthBand: 'extend', depth: 'deeper' });
+  });
+
   it('records a timeout with an unknown cost and no charge, then throws the caller’s error', async () => {
     const store = fakeDb();
     const timeout = new APIConnectionTimeoutError();

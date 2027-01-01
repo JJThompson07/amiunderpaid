@@ -1420,8 +1420,15 @@ export type CareerPathsResponse =
       keptPathKeys: string[];
       /** Paths kept free with Keep it: the ones `MAX_KEPT_PATHS` caps (dived paths don't count). */
       keptCount: number;
-      /** Each dived route's plan, by `routeKey` of the whole route (openspec paths-dive). */
-      dives: Record<string, { diveId: string; endJobTitle: string }>;
+      /**
+       * Each dived route's plan, by `routeKey` of the whole route (openspec paths-dive), with how
+       * many of its moves the plan covers (paths-dive-length). `PathDiveSummary` in `pathDive.ts`,
+       * which can't be imported here (it imports this file).
+       */
+      dives: Record<
+        string,
+        { diveId: string; endJobTitle: string; plannedMoves: number; totalMoves: number }
+      >;
     });
 
 /** The best-paid step among the free paths, when it pays more than `basePay` (their own pay). */

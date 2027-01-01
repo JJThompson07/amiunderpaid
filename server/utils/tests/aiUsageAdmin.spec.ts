@@ -59,6 +59,26 @@ describe('getAdminAiUsage', () => {
     expect(result.history.map((entry) => entry.id)).toEqual(['h1']);
   });
 
+  it('reads a path plan summary per length band and for extensions (paths-dive-length)', async () => {
+    const { db } = fakeDb(
+      new Map<string, Data>([
+        [`${SUMMARIES}/define_your_path_dive__11-15__2026-12`, { count: 3, workedCount: 3 }],
+        [`${SUMMARIES}/define_your_path_dive__extend__total`, { count: 4 }]
+      ])
+    );
+    const rows = (await getAdminAiUsage({ db, now: NOW })).rows.filter(
+      (row) => row.toolId === 'define_your_path_dive'
+    );
+    expect(rows.find((row) => row.lengthBand === '11-15')).toMatchObject({
+      currentCost: 4,
+      month: { count: 3 }
+    });
+    expect(rows.find((row) => row.lengthBand === 'extend')).toMatchObject({
+      currentCost: null,
+      total: { count: 4 }
+    });
+  });
+
   it('shows dollars only when no exchange rate can be had', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { db } = fakeDb();

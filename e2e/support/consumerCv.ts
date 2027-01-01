@@ -57,6 +57,7 @@ import {
   creditCostFor,
   type CreditLedgerEntry,
   DEFAULT_TOOL_COSTS,
+  isOfferedDiveLength,
   planCreditSpend,
   refundableUntilOf,
   safeConsumerReturnPath,
@@ -438,7 +439,12 @@ const treePays = (socs: readonly string[]): PathPays =>
 
 /** A tree route as the server sends it, priced like the server prices it. */
 export const treePathView = (socs: readonly string[], userPay: number | null): CareerPathView => {
-  const route = PATHS_TREE_ROUTES.find((entry) => routeKey(entry.s) === routeKey(socs))!;
+  // a dived Keep going chain isn't one of the tree's routes: priced the same way, from its jobs
+  const route = PATHS_TREE_ROUTES.find((entry) => routeKey(entry.s) === routeKey(socs)) ?? {
+    s: [...socs],
+    o: socs.map(() => 0.3),
+    sc: 0.5
+  };
   return careerPathView(
     treeRoutePath(route, PATHS_TREE_JOBS),
     treePays(route.s),
@@ -481,7 +487,11 @@ export const PATHS_TREE_SKILLS: EssentialSkillsSlice = {
 };
 export const PATHS_CV_SKILLS = ['budget', 'excel', 'lead'];
 
-/** Keep going from a tree job: Chief executive is the top of its paths, the rest carry on to it. */
+/**
+ * Keep going from a tree job: Chief executive is the top of its paths, the rest carry on to it.
+ * From Chief executive, a three-move hop to jobs not on the tree route makes a 6-move route, long
+ * enough to choose how far to plan (openspec paths-dive-length).
+ */
 export const keepGoingFrom = (soc: string, userPay: number | null): KeepGoingResponse => {
   const job = PATHS_TREE_JOBS[soc];
   if (!job) {
@@ -491,7 +501,8 @@ export const keepGoingFrom = (soc: string, userPay: number | null): KeepGoingRes
     soc === '1111'
       ? [
           { s: ['1137'], o: [0.3], sc: 0.6 },
-          { s: ['1131'], o: [0.28], sc: 0.55 }
+          { s: ['1131'], o: [0.28], sc: 0.55 },
+          { s: ['2425', '2431', '2134'], o: [0.3, 0.28, 0.26], sc: 0.4 }
         ]
       : [
           { s: ['1111'], o: [0.31], sc: 0.6 },
@@ -1347,7 +1358,9 @@ export const mockAll = async (
     versionCount: dive.versions.length,
     plan: (
       dive.versions.find((entry) => entry.version === dive.favouriteVersion) ?? dive.versions[0]!
-    ).plan
+    ).plan,
+    plannedMoves: dive.plannedMoves,
+    totalMoves: dive.socs.length
   });
   const reportPlans = (
     chosen: string[] | null
@@ -1425,7 +1438,8 @@ export const mockAll = async (
       overlap: 0.3
     }),
     isTreeRoute: (socs) => PATHS_TREE_ROUTES.some((entry) => routeKey(entry.s) === routeKey(socs)),
-    cost: () => creditCostFor('define_your_path_dive', null, calls.toolCosts),
+    cost: (moves) => creditCostFor('define_your_path_dive', moves, calls.toolCosts),
+    isOffered: isOfferedDiveLength,
     balance: creditsBalance,
     charge: (cost, diveId, title) =>
       spendCredits('define_your_path_dive', cost, diveId, title) !== null,

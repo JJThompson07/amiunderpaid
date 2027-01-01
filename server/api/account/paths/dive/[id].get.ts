@@ -1,5 +1,5 @@
-// GET /api/account/paths/dive/[id] (openspec paths-dive): one of their plans, with every version
-// (at most three) and the rewrites left. Only their own: the id is read under their account.
+// GET /api/account/paths/dive/[id] (openspec paths-dive): one of their plans, with every version.
+// Only their own: the id is read under their account.
 import {
   defineConsumerHandler,
   limitConsumerByIp,

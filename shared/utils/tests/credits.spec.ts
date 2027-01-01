@@ -10,8 +10,15 @@ import {
   creditTotalMinor,
   creditUnitPrices,
   DEFAULT_TOOL_COSTS,
+  depthCostsOf,
+  diveLengthOptions,
+  extendDiveCostFor,
   formatCreditPrice,
+  isLengthCreditCosts,
+  isOfferedDiveLength,
   isPurchaseRefundable,
+  lengthCostBounds,
+  lengthCostFor,
   parseLedgerEntry,
   planCreditSpend,
   PRICED_CREDIT_TOOLS,
@@ -27,7 +34,7 @@ import {
   toolCostAtDepth
 } from '../credits';
 import { describe, expect, it } from 'vitest';
-import type { CreditLedgerEntry, CreditTool } from '../credits';
+import type { CreditLedgerEntry, CreditTool, LengthCreditCosts } from '../credits';
 
 const entry = (over: Partial<CreditLedgerEntry> & { id: string }): CreditLedgerEntry => ({
   kind: 'goodwill',
@@ -133,14 +140,14 @@ describe('bundles', () => {
 });
 
 describe('TOOL_CREDIT_COSTS', () => {
-  it('lists every tool at its agreed price, flat or per depth', () => {
+  it('lists every tool at its agreed price, flat, per depth or by length', () => {
     expect(
       TOOL_CREDIT_COSTS.map((tool) => [tool.id, tool.costs, tool.comingSoon, tool.usesAi])
     ).toEqual([
       ['cv_reread', { base: 1, deeper: 2, deepest: 3 }, false, true],
       ['cv_score', 0, false, true],
       ['define_your_path', 1, false, false],
-      ['define_your_path_dive', 1, false, true],
+      ['define_your_path_dive', { base: 2, baseMoves: 5, stepMoves: 5, step: 1 }, false, true],
       ['climb_job_title', { base: 1, deeper: 2, deepest: 3 }, true, true],
       ['climb_job_advert', { base: 3, deeper: 4, deepest: 5 }, true, true],
       ['climb_interview_prep', { base: 3, deeper: 4, deepest: 5 }, true, true],
@@ -176,14 +183,35 @@ describe('resolveToolCosts', () => {
       define_your_path_dive: { base: 1, deeper: 1, deepest: 1 },
       cv_score: 3
     });
+    expect(
+      resolveToolCosts({ define_your_path_dive: { base: 3, baseMoves: 5, stepMoves: 5, step: 2 } })
+        .define_your_path_dive
+    ).toEqual({ base: 3, baseMoves: 5, stepMoves: 5, step: 2 });
     expect(costs.cv_reread).toEqual({ base: 2, deeper: 3, deepest: 4 });
     expect(costs.define_your_path).toBe(2);
     expect(costs.climb_job_title).toEqual({ base: 1, deeper: 2, deepest: 3 });
     expect(costs.climb_job_advert).toEqual({ base: 3, deeper: 4, deepest: 5 });
     expect(costs.make_your_case).toEqual({ base: 10, deeper: 12, deepest: 15 });
-    expect(costs.define_your_path_dive).toBe(1);
+    expect(costs.define_your_path_dive).toEqual({ base: 2, baseMoves: 5, stepMoves: 5, step: 1 });
     // a free action stays free
     expect(costs.cv_score).toBe(0);
+  });
+
+  it("keeps the moves a length price covers: only its base and step are the admin's", () => {
+    const dive = (saved: unknown): unknown =>
+      resolveToolCosts({ define_your_path_dive: saved }).define_your_path_dive;
+    const fallback = DEFAULT_TOOL_COSTS.define_your_path_dive;
+    expect(dive({ base: 3, baseMoves: 3, stepMoves: 5, step: 1 })).toEqual(fallback);
+    expect(dive({ base: 3, baseMoves: 5, stepMoves: 2, step: 1 })).toEqual(fallback);
+    expect(dive({ base: 0, baseMoves: 5, stepMoves: 5, step: 1 })).toEqual(fallback);
+    expect(dive({ base: 2, baseMoves: 5, stepMoves: 5, step: 1.5 })).toEqual(fallback);
+    expect(dive(4)).toEqual(fallback);
+    // a length price isn't a depth price, though both have a base
+    expect(
+      resolveToolCosts({
+        cv_reread: { base: 1, baseMoves: 3, stepMoves: 2, step: 1, deeper: 2, deepest: 3 }
+      }).cv_reread
+    ).toEqual({ base: 1, deeper: 2, deepest: 3 });
   });
 });
 
@@ -523,11 +551,20 @@ describe('creditCostFor and regenerationCostFor', () => {
     expect(() => creditCostFor('mystery' as 'cv_reread', 'base')).toThrow();
   });
 
-  it('prices the Define Your Path unlock and dive at one flat credit, whatever the depth', () => {
+  it('prices the Define Your Path unlock at one flat credit, whatever the depth', () => {
     expect(creditCostFor('define_your_path')).toBe(1);
     expect(creditCostFor('define_your_path', null)).toBe(1);
     expect(creditCostFor('define_your_path', 'deepest')).toBe(1);
-    expect(creditCostFor('define_your_path_dive')).toBe(1);
+  });
+
+  it('prices a path plan by its moves, and refuses one without a whole number of moves', () => {
+    expect(creditCostFor('define_your_path_dive', 3)).toBe(2);
+    expect(creditCostFor('define_your_path_dive', 8)).toBe(3);
+    expect(creditCostFor('define_your_path_dive', 15)).toBe(4);
+    expect(() => creditCostFor('define_your_path_dive')).toThrow('priced by length');
+    expect(() => creditCostFor('define_your_path_dive', 'base')).toThrow('priced by length');
+    expect(() => creditCostFor('define_your_path_dive', 0)).toThrow('priced by length');
+    expect(() => creditCostFor('define_your_path_dive', 2.5)).toThrow('priced by length');
   });
 
   it('refuses a depth-priced tool without a valid depth', () => {
@@ -536,12 +573,27 @@ describe('creditCostFor and regenerationCostFor', () => {
     expect(() => creditCostFor('cv_reread', 'shallow' as 'base')).toThrow();
   });
 
-  it('shows a flat price on every depth tab and a depth price at its depth', () => {
+  it('shows a flat price on every depth tab, a depth price at its depth, a length price as a range', () => {
     const tool = (id: string): CreditTool => TOOL_CREDIT_COSTS.find((entry) => entry.id === id)!;
-    expect(toolCostAtDepth(tool('define_your_path'), 'deeper')).toBe(1);
-    expect(toolCostAtDepth(tool('make_your_case'), 'deeper')).toBe(12);
+    expect(toolCostAtDepth(tool('define_your_path'), 'deeper')).toEqual({ min: 1, max: 1 });
+    expect(toolCostAtDepth(tool('make_your_case'), 'deeper')).toEqual({ min: 12, max: 12 });
     const saved = resolveToolCosts({ make_your_case: { base: 9, deeper: 11, deepest: 14 } });
-    expect(toolCostAtDepth(tool('make_your_case'), 'deeper', saved)).toBe(11);
+    expect(toolCostAtDepth(tool('make_your_case'), 'deeper', saved)).toEqual({ min: 11, max: 11 });
+    expect(
+      toolCostAtDepth(tool('define_your_path_dive'), 'deepest', DEFAULT_TOOL_COSTS, 15)
+    ).toEqual({ min: 2, max: 4 });
+    // without the longest route, the cheapest price only
+    expect(toolCostAtDepth(tool('define_your_path_dive'), 'base')).toEqual({ min: 2, max: 2 });
+  });
+
+  it('keeps a per-depth price and nothing else for the depth choice', () => {
+    expect(depthCostsOf({ base: 1, deeper: 2, deepest: 3 })).toEqual({
+      base: 1,
+      deeper: 2,
+      deepest: 3
+    });
+    expect(depthCostsOf(1)).toBeNull();
+    expect(depthCostsOf({ base: 2, baseMoves: 3, stepMoves: 2, step: 1 })).toBeNull();
   });
 
   it('charges the current prices when it is given them, and nothing for the free score read', () => {
@@ -688,5 +740,85 @@ describe('safeConsumerReturnPath', () => {
     ]) {
       expect(safeConsumerReturnPath(value)).toBeNull();
     }
+  });
+});
+
+describe('path plan prices by length (openspec paths-dive-length)', () => {
+  const price: LengthCreditCosts = { base: 2, baseMoves: 5, stepMoves: 5, step: 1 };
+
+  it('charges 2 up to 5 moves, then 1 more for every 5 moves (Josh, 1 Jan 2027)', () => {
+    expect(Array.from({ length: 15 }, (_, index) => lengthCostFor(price, index + 1))).toEqual([
+      2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4
+    ]);
+    expect(lengthCostFor({ base: 3, baseMoves: 3, stepMoves: 2, step: 2 }, 6)).toBe(7);
+  });
+
+  it('refuses a length that is not a whole number of moves', () => {
+    expect(() => lengthCostFor(price, 0)).toThrow();
+    expect(() => lengthCostFor(price, 1.5)).toThrow();
+  });
+
+  it('tells a length price from a depth price or a broken one', () => {
+    expect(isLengthCreditCosts(price)).toBe(true);
+    expect(isLengthCreditCosts({ base: 1, deeper: 2, deepest: 3 })).toBe(false);
+    expect(isLengthCreditCosts({ ...price, step: 0 })).toBe(false);
+    expect(isLengthCreditCosts(null)).toBe(false);
+    expect(isLengthCreditCosts(2)).toBe(false);
+  });
+
+  it('gives the cheapest and dearest price for the longest route', () => {
+    expect(lengthCostBounds(price, 15)).toEqual({ min: 2, max: 4 });
+    expect(lengthCostBounds(price, 5)).toEqual({ min: 2, max: 2 });
+  });
+
+  it('offers one choice per price step, then the whole route', () => {
+    expect(diveLengthOptions(1)).toEqual([{ moves: 1, credits: 2 }]);
+    expect(diveLengthOptions(3)).toEqual([{ moves: 3, credits: 2 }]);
+    expect(diveLengthOptions(5)).toEqual([{ moves: 5, credits: 2 }]);
+    expect(diveLengthOptions(6)).toEqual([
+      { moves: 5, credits: 2 },
+      { moves: 6, credits: 3 }
+    ]);
+    expect(diveLengthOptions(12)).toEqual([
+      { moves: 5, credits: 2 },
+      { moves: 10, credits: 3 },
+      { moves: 12, credits: 4 }
+    ]);
+    expect(diveLengthOptions(15).map((option) => option.moves)).toEqual([5, 10, 15]);
+    expect(diveLengthOptions(15).at(-1)).toEqual({ moves: 15, credits: 4 });
+  });
+
+  it('prices the choices at the saved prices', () => {
+    const saved = resolveToolCosts({ define_your_path_dive: { ...price, base: 3, step: 2 } });
+    expect(diveLengthOptions(11, saved)).toEqual([
+      { moves: 5, credits: 3 },
+      { moves: 10, credits: 5 },
+      { moves: 11, credits: 7 }
+    ]);
+  });
+
+  it('accepts only the lengths it offers', () => {
+    expect(
+      Array.from({ length: 12 }, (_, index) => index + 1).filter((moves) =>
+        isOfferedDiveLength(12, moves)
+      )
+    ).toEqual([5, 10, 12]);
+    expect(isOfferedDiveLength(2, 2)).toBe(true);
+    expect(isOfferedDiveLength(2, 1)).toBe(false);
+  });
+
+  it('charges the gap to extend a plan, and never less than nothing', () => {
+    expect(extendDiveCostFor(5, 15)).toBe(2);
+    expect(extendDiveCostFor(10, 15)).toBe(1);
+    // a longer plan that costs the same today: nothing more
+    expect(extendDiveCostFor(3, 5)).toBe(0);
+    const cheaper = resolveToolCosts({ define_your_path_dive: { ...price, base: 1 } });
+    expect(extendDiveCostFor(5, 10, cheaper)).toBe(1);
+    expect(extendDiveCostFor(8, 3)).toBe(0);
+  });
+
+  it('refuses a length choice for a tool not priced by length', () => {
+    const broken = { ...DEFAULT_TOOL_COSTS, define_your_path_dive: 1 };
+    expect(() => diveLengthOptions(4, broken)).toThrow('not priced by length');
   });
 });

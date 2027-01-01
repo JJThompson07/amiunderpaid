@@ -194,14 +194,20 @@ const ACCOUNT = {
 };
 const CONSUMER = { email: null, emailVerified: false };
 
-const request = (overrides: Partial<PathDiveRequest> = {}): PathDiveRequest => ({
-  socCode: null,
-  socs: ['2133', '1137'],
-  segmentLengths: [2],
-  expectedCost: 1,
-  rewrite: false,
-  ...overrides
-});
+const request = (overrides: Partial<PathDiveRequest> = {}): PathDiveRequest => {
+  const socs = overrides.socs ?? ['2133', '1137'];
+  return {
+    socCode: null,
+    socs,
+    segmentLengths: [2],
+    plannedMoves: socs.length,
+    // up to 3 moves cost 2 credits (paths-dive-length)
+    expectedCost: 2,
+    rewrite: false,
+    extend: false,
+    ...overrides
+  };
+};
 
 const planFor = (socs: string[]): Data => ({
   totalTime: '2 to 4 years',
@@ -315,35 +321,44 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
       endJobTitle: 'Job 1137',
       dismissed: false
     });
-    expect(job()).toMatchObject({ status: 'writing', lockedPrice: 1 });
+    expect(job()).toMatchObject({
+      status: 'writing',
+      lockedPrice: 2,
+      plannedMoves: 2,
+      previousPlannedMoves: null,
+      isExtend: false
+    });
     // nothing is charged while the plan is being written
     expect(spends()).toEqual([]);
 
     await started.run();
 
     expect(job()).toMatchObject({ status: 'ready', stage: null, usesCvProfile: false });
-    expect(store.docs.get(`${USER}`)).toMatchObject({ creditsBalance: 2 });
+    expect(store.docs.get(`${USER}`)).toMatchObject({ creditsBalance: 1 });
     expect(spends()).toEqual([
       expect.objectContaining({
         toolId: 'define_your_path_dive',
         depth: null,
-        amount: -1,
+        amount: -2,
         targetId: '2134__2133_1137',
         targetName: 'Job 1137'
       })
     ]);
-    expect(charges).toEqual([expect.objectContaining({ creditsCharged: 1 })]);
+    expect(charges).toEqual([expect.objectContaining({ creditsCharged: 2 })]);
     expect(store.docs.get(`${UNLOCKS}/2134/dives/2134__2133_1137`)).toMatchObject({
       versionCount: 1,
       favouriteVersion: 1,
-      paidCredits: 1,
+      plannedMoves: 2,
+      paidCredits: 2,
       startTitle: 'Programmers',
       segmentLengths: [2]
     });
     expect(store.docs.get(`${UNLOCKS}/2134/dives/2134__2133_1137/versions/1`)).toMatchObject({
       version: 1,
       model: 'claude-opus-5-5',
-      creditsSpent: 1,
+      creditsSpent: 2,
+      plannedMoves: 2,
+      extendedFrom: null,
       usedCvProfile: false,
       plan: { moves: [{ soc: '2133' }, { soc: '1137' }] }
     });
@@ -351,6 +366,8 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
       expect.objectContaining({
         dived: true,
         diveId: '2134__2133_1137',
+        plannedMoves: 2,
+        totalMoves: 2,
         score: 0.61,
         steps: [expect.objectContaining({ soc: '2133' }), expect.objectContaining({ soc: '1137' })]
       })
@@ -417,7 +434,8 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
   it('keeps a Keep going route whole, with its hop jobs’ requirements', async () => {
     const socs = ['2133', '1137', '1150', '1151'];
     const client = clientAnswering(socs);
-    await diveAndRun({ socs, segmentLengths: [2, 2] }, client);
+    // 4 moves cost 3 credits
+    await diveAndRun({ socs, segmentLengths: [2, 2], expectedCost: 3 }, client);
 
     const kept = (store.docs.get(`${UNLOCKS}/2134`)?.keptPaths as Data[])[0]!;
     expect(kept).toMatchObject({
@@ -557,6 +575,8 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
       languages: []
     };
     readLatestConfirmedProfile.mockResolvedValue(profile);
+    // two plans at 2 credits each
+    seed([[USER, { creditsBalance: 4 }]]);
 
     const without = clientAnswering(['2133', '1137']);
     await diveAndRun({}, without);
@@ -586,29 +606,41 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
     });
   });
 
-  it('writes a free rewrite as the next version, charging nothing', async () => {
+  it('writes a rewrite as the next version, at the full price of its moves (Josh, 1 Jan 2027)', async () => {
+    seed([[USER, { creditsBalance: 4 }]]);
     await diveAndRun();
-    await diveAndRun({ rewrite: true, expectedCost: undefined });
+    await diveAndRun({ rewrite: true });
 
     expect(store.docs.get(`${UNLOCKS}/2134/dives/2134__2133_1137`)).toMatchObject({
       versionCount: 2,
-      favouriteVersion: 1
+      favouriteVersion: 1,
+      paidCredits: 4
     });
     expect(store.docs.get(`${UNLOCKS}/2134/dives/2134__2133_1137/versions/2`)).toMatchObject({
-      creditsSpent: 0
+      creditsSpent: 2
     });
-    expect(spends()).toHaveLength(1);
-    expect(charges.at(-1)).toEqual(NO_CHARGE);
-    expect(job()).toMatchObject({ status: 'ready', isRewrite: true, lockedPrice: 0 });
+    expect(spends().map((spend) => spend.amount)).toEqual([-2, -2]);
+    expect(charges.at(-1)).toEqual(expect.objectContaining({ creditsCharged: 2 }));
+    expect(job()).toMatchObject({ status: 'ready', isRewrite: true, lockedPrice: 2 });
+    expect(callTrackedAi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ moves: 2, lengthBand: '1-5' }),
+      expect.any(Function),
+      expect.anything()
+    );
   });
 
-  it('allows two free rewrites and refuses a third', async () => {
+  it('has no limit on rewrites, but checks the price shown and the balance each time', async () => {
+    seed([[USER, { creditsBalance: 6 }]]);
     await diveAndRun();
     await diveAndRun({ rewrite: true });
+    await expect(
+      startPathDive(ACCOUNT, CONSUMER, request({ rewrite: true, expectedCost: 0 }), { now: NOW })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed', cost: 2 } });
     await diveAndRun({ rewrite: true });
     await expect(
       startPathDive(ACCOUNT, CONSUMER, request({ rewrite: true }), { now: NOW })
-    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'no-regenerations-left' } });
+    ).rejects.toMatchObject({ statusCode: 402, data: { reason: 'insufficient-credits' } });
+    expect(store.docs.get(`${UNLOCKS}/2134/dives/2134__2133_1137`)?.versionCount).toBe(3);
   });
 
   it('refuses a rewrite of a plan that does not exist, and a second first dive', async () => {
@@ -625,7 +657,7 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
   it('refuses a price above the one the page showed, before writing or calling the AI', async () => {
     await expect(
       startPathDive(ACCOUNT, CONSUMER, request({ expectedCost: 0 }), { now: NOW })
-    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed', cost: 1 } });
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed', cost: 2 } });
     expect(store.docs.has(JOB)).toBe(false);
     expect(callTrackedAi).not.toHaveBeenCalled();
   });
@@ -765,6 +797,302 @@ describe('startPathDive and runPathDiveJob (openspec paths-dive)', () => {
   });
 });
 
+describe('plans by length and extensions (openspec paths-dive-length)', () => {
+  // the tree route and two Keep going hops: 7 moves, offered as the first 5 (2 credits) or all 7 (3)
+  const SOCS = ['2133', '1137', '1150', '1151', '1160', '1161', '1162'];
+  const DIVE = `${UNLOCKS}/2134/dives/2134__${SOCS.join('_')}`;
+  const route = (overrides: Partial<PathDiveRequest> = {}): Partial<PathDiveRequest> => ({
+    socs: SOCS,
+    segmentLengths: [2, 2, 3],
+    ...overrides
+  });
+  /** 1151's own doc: its free path is the second hop. */
+  const secondHopDoc = (): SocSkillsDoc => ({
+    ...hopDoc(),
+    soc: '1151',
+    title: 'Job 1151',
+    paths: {
+      moreRoutes: 0,
+      moreEndJobs: 0,
+      tree: { j: {}, r: [] },
+      free: [
+        {
+          steps: [step('1160', 0.4), step('1161', 0.3), step('1162', 0.2)],
+          score: 0.4,
+          label: 'good',
+          weakestOverlap: 0.2,
+          nationalGainPct: 0.2
+        }
+      ]
+    }
+  });
+  const sent = (client: ReturnType<typeof clientAnswering>): Record<string, Data[]> =>
+    JSON.parse(
+      (client.messages.create.mock.calls[0]![0] as { messages: { content: string }[] }).messages[0]!
+        .content
+    ) as Record<string, Data[]>;
+  const systemOf = (client: ReturnType<typeof clientAnswering>): string =>
+    (client.messages.create.mock.calls[0]![0] as { system: { text: string }[] }).system[0]!.text;
+  const planFirstFive = (): Promise<unknown> =>
+    diveAndRun(route({ plannedMoves: 5, expectedCost: 2 }), clientAnswering(SOCS.slice(0, 5)));
+  const extendToSeven = (
+    client = clientAnswering(SOCS.slice(5)),
+    overrides: Partial<PathDiveRequest> = {}
+  ): Promise<unknown> =>
+    diveAndRun(route({ plannedMoves: 7, extend: true, expectedCost: 1, ...overrides }), client);
+
+  beforeEach(() => {
+    seed([[USER, { creditsBalance: 10 }]]);
+    getSocSkills.mockImplementation(async (soc: string) =>
+      soc === '2134' ? ownDoc() : soc === '1137' ? hopDoc() : soc === '1151' ? secondHopDoc() : null
+    );
+  });
+
+  it('plans only the moves chosen, charging their price, and keeps the whole route', async () => {
+    const client = clientAnswering(SOCS.slice(0, 5));
+    await diveAndRun(route({ plannedMoves: 5, expectedCost: 2 }), client);
+
+    const payload = sent(client);
+    expect(payload.moves!.map((move) => move.soc)).toEqual(SOCS.slice(0, 5));
+    expect(payload.laterMoves).toEqual([
+      { soc: '1161', title: 'Job 1161' },
+      { soc: '1162', title: 'Job 1162' }
+    ]);
+    expect(payload.existingMoves).toBeUndefined();
+    expect(systemOf(client)).not.toContain('Extending a plan');
+    expect(callTrackedAi).toHaveBeenCalledWith(
+      expect.objectContaining({ moves: 5, lengthBand: '1-5' }),
+      expect.any(Function),
+      expect.anything()
+    );
+    expect(job()).toMatchObject({ status: 'ready', plannedMoves: 5, lockedPrice: 2 });
+    expect(store.docs.get(DIVE)).toMatchObject({ plannedMoves: 5, paidCredits: 2 });
+    expect(store.docs.get(`${DIVE}/versions/1`)).toMatchObject({ plannedMoves: 5 });
+    expect((store.docs.get(`${UNLOCKS}/2134`)?.keptPaths as Data[])[0]).toMatchObject({
+      dived: true,
+      plannedMoves: 5,
+      totalMoves: 7
+    });
+    expect(spends()).toEqual([expect.objectContaining({ amount: -2 })]);
+  });
+
+  it('charges the whole route its own price', async () => {
+    await diveAndRun(route({ expectedCost: 3 }), clientAnswering(SOCS));
+    expect(spends()).toEqual([expect.objectContaining({ amount: -3 })]);
+    expect(callTrackedAi).toHaveBeenCalledWith(
+      expect.objectContaining({ moves: 7, lengthBand: '6-10' }),
+      expect.any(Function),
+      expect.anything()
+    );
+  });
+
+  it('extends a plan for the gap: the new moves only, built on the ones they have', async () => {
+    await planFirstFive();
+    vi.clearAllMocks();
+    const client = clientAnswering(SOCS.slice(5));
+    const started = (await extendToSeven(client)) as { job: Data };
+
+    expect(started.job).toMatchObject({
+      isExtend: true,
+      plannedMoves: 7,
+      previousPlannedMoves: 5,
+      movesToWrite: 2
+    });
+    const payload = sent(client);
+    expect(payload.moves!.map((move) => move.soc)).toEqual(['1161', '1162']);
+    expect(payload.existingMoves!.map((move) => move.soc)).toEqual(SOCS.slice(0, 5));
+    expect(payload.existingMoves![0]).toMatchObject({
+      title: 'Job 2133',
+      roughTime: '1 year',
+      actions: [{ type: 'learn', summary: 'learn for 2133', time: '2 months' }, {}, {}]
+    });
+    expect(payload.laterMoves).toEqual([]);
+    expect(systemOf(client)).toContain('Extending a plan');
+    expect(callTrackedAi).toHaveBeenCalledWith(
+      expect.objectContaining({ moves: 2, lengthBand: 'extend' }),
+      expect.any(Function),
+      expect.anything()
+    );
+    // 3 credits for 7 moves less the 2 paid for 5
+    expect(spends().map((spend) => spend.amount)).toEqual([-2, -1]);
+    expect(store.docs.get(DIVE)).toMatchObject({
+      versionCount: 2,
+      favouriteVersion: 2,
+      plannedMoves: 7,
+      paidCredits: 3
+    });
+    const extended = store.docs.get(`${DIVE}/versions/2`)!;
+    expect(extended).toMatchObject({ plannedMoves: 7, extendedFrom: 5, creditsSpent: 1 });
+    expect((extended.plan as { moves: Data[] }).moves.map((move) => move.soc)).toEqual(SOCS);
+    expect((store.docs.get(`${UNLOCKS}/2134`)?.keptPaths as Data[])[0]).toMatchObject({
+      plannedMoves: 7,
+      totalMoves: 7
+    });
+  });
+
+  it('rewrites an extended plan whole, at the price of its new length', async () => {
+    await planFirstFive();
+    await extendToSeven();
+    const client = clientAnswering(SOCS);
+    await diveAndRun(route({ rewrite: true, expectedCost: 3 }), client);
+
+    expect(sent(client).moves!.map((move) => move.soc)).toEqual(SOCS);
+    expect(spends().map((spend) => spend.amount)).toEqual([-2, -1, -3]);
+    expect(callTrackedAi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ moves: 7, lengthBand: '6-10' }),
+      expect.any(Function),
+      expect.anything()
+    );
+    expect(store.docs.get(DIVE)).toMatchObject({
+      versionCount: 3,
+      favouriteVersion: 2,
+      paidCredits: 6
+    });
+    const detail = await getPathDive('u1', `2134__${SOCS.join('_')}`);
+    expect(detail).toMatchObject({ plannedMoves: 7 });
+    expect(detail).not.toHaveProperty('rewritesLeft');
+    expect(detail.versions.map((version) => [version.plannedMoves, version.extendedFrom])).toEqual([
+      [5, null],
+      [7, 5],
+      [7, null]
+    ]);
+  });
+
+  it('fails a rewrite uncharged when the plan grew while it was written', async () => {
+    await planFirstFive();
+    const started = await startPathDive(
+      ACCOUNT,
+      CONSUMER,
+      request(route({ rewrite: true, expectedCost: 2 })),
+      { now: NOW, client: asClient(clientAnswering(SOCS.slice(0, 5))) }
+    );
+    seed([[DIVE, { ...store.docs.get(DIVE)!, plannedMoves: 7 }]]);
+    await started.run();
+
+    expect(job()).toMatchObject({ status: 'failed', errorReason: 'dive-changed' });
+    expect(spends()).toHaveLength(1);
+  });
+
+  it('keeps an older, shorter version to read but never as the favourite', async () => {
+    await planFirstFive();
+    await extendToSeven();
+    const id = `2134__${SOCS.join('_')}`;
+    await expect(
+      setPathDiveFavourite('u1', id, { favouriteVersion: 1 }, { now: NOW })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      setPathDiveFavourite('u1', id, { favouriteVersion: 2 }, { now: NOW })
+    ).resolves.toMatchObject({ favouriteVersion: 2 });
+  });
+
+  it('refuses an extension priced above the one shown, before writing or calling the AI', async () => {
+    await planFirstFive();
+    vi.clearAllMocks();
+    store.docs.delete(JOB);
+    await expect(
+      startPathDive(
+        ACCOUNT,
+        CONSUMER,
+        request(route({ plannedMoves: 7, extend: true, expectedCost: 0 })),
+        { now: NOW }
+      )
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'price-changed', cost: 1 } });
+    expect(store.docs.has(JOB)).toBe(false);
+    expect(callTrackedAi).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no plan yet', false, route({ plannedMoves: 7, extend: true }), 404, 'dive-not-found'],
+    [
+      'no longer than the plan',
+      true,
+      route({ plannedMoves: 5, extend: true }),
+      400,
+      'invalid-extension'
+    ]
+  ])('refuses an extension with %s', async (_, planned, body, statusCode, reason) => {
+    if (planned) {
+      await planFirstFive();
+    }
+    await expect(
+      startPathDive(ACCOUNT, CONSUMER, request({ expectedCost: 5, ...body }), { now: NOW })
+    ).rejects.toMatchObject({ statusCode, data: { reason } });
+  });
+
+  it('refuses an extension of the same jobs split another way', async () => {
+    await planFirstFive();
+    // the same jobs reached by another split: a different route, the same id
+    seed([[DIVE, { ...store.docs.get(DIVE)!, segmentLengths: [2, 3, 2] }]]);
+    await expect(
+      startPathDive(
+        ACCOUNT,
+        CONSUMER,
+        request(route({ plannedMoves: 7, extend: true, expectedCost: 5 })),
+        { now: NOW }
+      )
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-extension' } });
+  });
+
+  it('charges nothing and keeps the plan as it was when an extension fails', async () => {
+    await planFirstFive();
+    const client = { messages: { create: vi.fn().mockResolvedValue(message('not json')) } };
+    await extendToSeven(client as unknown as ReturnType<typeof clientAnswering>);
+
+    expect(job()).toMatchObject({ status: 'failed', errorReason: 'ai-output-invalid' });
+    expect(spends()).toHaveLength(1);
+    expect(store.docs.get(DIVE)).toMatchObject({ versionCount: 1, plannedMoves: 5 });
+  });
+
+  it('fails an extension whose plan changed under it, charging nothing', async () => {
+    await planFirstFive();
+    // the favourite no longer covers the 5 moves the extension started from
+    seed([[`${DIVE}/versions/1`, { ...store.docs.get(`${DIVE}/versions/1`)!, plannedMoves: 4 }]]);
+    const client = clientAnswering(SOCS.slice(5));
+    await extendToSeven(client);
+
+    expect(job()).toMatchObject({ status: 'failed', errorReason: 'dive-changed' });
+    expect(client.messages.create).not.toHaveBeenCalled();
+    expect(spends()).toHaveLength(1);
+  });
+
+  it('treats a plan from before length pricing as covering its whole route', async () => {
+    seed([
+      [
+        DIVE,
+        {
+          id: `2134__${SOCS.join('_')}`,
+          socCode: '2134',
+          socs: SOCS,
+          segmentLengths: [2, 2, 3],
+          steps: [],
+          startTitle: 'Programmers',
+          versionCount: 2,
+          favouriteVersion: 1,
+          createdAt: 'x',
+          updatedAt: 'x'
+        }
+      ],
+      [
+        `${DIVE}/versions/1`,
+        { version: 1, usedCvProfile: false, plan: planFor(SOCS), createdAt: 'x' }
+      ],
+      [
+        `${DIVE}/versions/2`,
+        { version: 2, usedCvProfile: false, plan: planFor(SOCS), createdAt: 'x' }
+      ]
+    ]);
+    const detail = await getPathDive('u1', `2134__${SOCS.join('_')}`);
+    expect(detail).toMatchObject({ plannedMoves: 7 });
+    expect(detail.versions.map((version) => version.plannedMoves)).toEqual([7, 7]);
+    // whole already: nothing to extend
+    await expect(
+      startPathDive(ACCOUNT, CONSUMER, request(route({ plannedMoves: 7, extend: true })), {
+        now: NOW
+      })
+    ).rejects.toMatchObject({ statusCode: 400, data: { reason: 'invalid-extension' } });
+  });
+});
+
 describe('resolvePathDiveRoute', () => {
   it.each([
     ['a tree route that is not stored', { socs: ['1137'], segmentLengths: [1] }],
@@ -883,7 +1211,11 @@ describe('the dive job doc', () => {
 });
 
 describe('reading a plan', () => {
-  it('reads the dive and every version, with the rewrites left', async () => {
+  beforeEach(() => {
+    seed([[USER, { creditsBalance: 4 }]]);
+  });
+
+  it('reads the dive and every version', async () => {
     await diveAndRun();
     await diveAndRun({ rewrite: true });
 
@@ -893,7 +1225,7 @@ describe('reading a plan', () => {
       socs: ['2133', '1137'],
       versionCount: 2,
       favouriteVersion: 1,
-      rewritesLeft: 1,
+      plannedMoves: 2,
       versions: [{ version: 1 }, { version: 2 }]
     });
   });
@@ -927,7 +1259,13 @@ describe('reading a plan', () => {
     await diveAndRun();
     await expect(
       readFavouritePlan(store.db, 'u1', '2134', '2134__2133_1137')
-    ).resolves.toMatchObject({ diveId: '2134__2133_1137', favouriteVersion: 1, versionCount: 1 });
+    ).resolves.toMatchObject({
+      diveId: '2134__2133_1137',
+      favouriteVersion: 1,
+      versionCount: 1,
+      plannedMoves: 2,
+      totalMoves: 2
+    });
     await expect(readFavouritePlan(store.db, 'u1', '2134', '2134__9999')).resolves.toBeNull();
     store.docs.delete(`${UNLOCKS}/2134/dives/2134__2133_1137/versions/1`);
     await expect(readFavouritePlan(store.db, 'u1', '2134', '2134__2133_1137')).resolves.toBeNull();

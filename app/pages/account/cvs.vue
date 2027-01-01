@@ -179,6 +179,7 @@ import {
 } from 'lucide-vue-next';
 import { cvErrorReason, isReadRefusal } from '~/helpers/cvErrorMessage';
 import { formatShortDate } from '~/helpers/utility';
+import { depthCostsOf } from '~~/shared/utils/credits';
 import { isAiDepth } from '~~/shared/utils/cvRead';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { CV_MAX_SAVED, normalizeSavedCvName } from '~~/shared/utils/cvUpload';
@@ -200,10 +201,7 @@ const { cvs, deleteCv, errorMessage, inUseCv, isAtLimit, loadCvs, renameCv, setI
 const { readCv } = useCvUpload();
 const { balance: creditsBalance, loadCredits, toolCosts } = useConsumerCredits();
 // the read's prices in force (openspec ai-usage-tracking)
-const readCosts = computed(() => {
-  const costs = toolCosts.value.cv_reread;
-  return typeof costs === 'number' ? null : costs;
-});
+const readCosts = computed(() => depthCostsOf(toolCosts.value.cv_reread));
 
 const loading = ref(true);
 const loadError = ref('');

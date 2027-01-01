@@ -976,7 +976,7 @@ describe('Define Your Path reports', () => {
     await expect(resolvePublicReport('abcdefghijklmnopqrstuv', { db })).resolves.toBeNull();
   });
 
-  it('shares no plan when the chosen path has one (openspec paths-dive)', async () => {
+  it('shares no plan, nor how much of it is planned, when the chosen path has one', async () => {
     const shared = { ...SHARING, enabled: true, publicId: 'abcdefghijklmnopqrstuv' };
     const { db } = fakeDb(
       new Map([
@@ -985,7 +985,8 @@ describe('Define Your Path reports', () => {
         ['public_report_links/abcdefghijklmnopqrstuv', { uid: 'u1', reportId: 'path_2134' }],
         [
           'consumer_accounts/u1/path_unlocks/2134/dives/2134__2133',
-          { favouriteVersion: 1, versionCount: 1 }
+          // part planned (paths-dive-length): its length is private too
+          { socs: ['2133', '2136'], plannedMoves: 1, favouriteVersion: 1, versionCount: 1 }
         ],
         [
           'consumer_accounts/u1/path_unlocks/2134/dives/2134__2133/versions/1',

@@ -28,7 +28,14 @@
       <div class="flex-1 min-w-0">
         <template v-if="job.status === 'writing'">
           <h3 class="text-sm font-bold text-slate-900">
-            {{ $t('account.paths.dive.toast.writing-title', { job: job.endJobTitle }) }}
+            {{
+              $t(
+                job.isExtend
+                  ? 'account.paths.dive.toast.extending-title'
+                  : 'account.paths.dive.toast.writing-title',
+                { job: job.endJobTitle }
+              )
+            }}
           </h3>
           <p class="mt-0.5 text-sm text-slate-600" data-testid="path-dive-stage">
             {{ stageLabel }}

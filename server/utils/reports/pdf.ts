@@ -852,7 +852,8 @@ const pillWidth = (draw: Draw, label: string): number =>
 type PlanLines =
   | { kind: 'move'; title: string[]; roughTime: string }
   | { kind: 'action'; summary: string[]; detail: string[]; meta: string; gaps: string[] }
-  | { kind: 'watch-out'; title: string[]; detail: string[] };
+  | { kind: 'watch-out'; title: string[]; detail: string[] }
+  | { kind: 'unplanned'; title: string[]; detail: string[] };
 
 /** Exported for its tests. */
 export const planLines = (draw: Draw, item: PdfPlanItem, continued: string): PlanLines => {
@@ -881,6 +882,13 @@ export const planLines = (draw: Draw, item: PdfPlanItem, continued: string): Pla
       detail: draw.wrap(item.detail, PLAN_TEXT, PLAN_INNER)
     };
   }
+  if (item.kind === 'unplanned') {
+    return {
+      kind: 'unplanned',
+      title: draw.wrap(item.title, PLAN_TEXT + 0.5, PLAN_INNER, true),
+      detail: draw.wrap(item.detail, PLAN_TEXT, PLAN_INNER)
+    };
+  }
   return {
     kind: 'action',
     // the summary wraps short of the pills on its first line: the type, and Start here on the first
@@ -905,7 +913,7 @@ const planLinesHeight = (lines: PlanLines): number => {
   if (lines.kind === 'move') {
     return 30 + Math.max(0, lines.title.length - 1) * MOVE_LINE;
   }
-  if (lines.kind === 'watch-out') {
+  if (lines.kind === 'watch-out' || lines.kind === 'unplanned') {
     return 2 * PLAN_PAD + (lines.title.length + lines.detail.length) * PLAN_LINE + 4;
   }
   return (
@@ -952,6 +960,19 @@ const drawPlanItem = (draw: Draw, item: PdfPlanItem, lines: PlanLines, top: numb
     drawPill(draw, item.label, MARGIN + CONTENT - PLAN_PAD, y - 1, GLANCE_TONES.warning);
     for (const text of lines.title) {
       draw.text(text, left, y, { size: PLAN_TEXT + 0.5, bold: true, color: C.warning800 });
+      y += PLAN_LINE;
+    }
+    for (const text of lines.detail) {
+      draw.text(text, left, y, { size: PLAN_TEXT, color: C.body });
+      y += PLAN_LINE;
+    }
+    return;
+  }
+  // a part plan's later moves (openspec paths-dive-length): quiet, not a warning
+  if (item.kind === 'unplanned' && lines.kind === 'unplanned') {
+    draw.box(MARGIN, top, CONTENT, height, { color: C.slate100, border: C.rule, radius: 8 });
+    for (const text of lines.title) {
+      draw.text(text, left, y, { size: PLAN_TEXT + 0.5, bold: true, color: C.slate700 });
       y += PLAN_LINE;
     }
     for (const text of lines.detail) {
@@ -1028,7 +1049,7 @@ const drawPathPlan = (
       drawFooter(draw, page.footer);
       draw = newPage();
       top = drawBand(draw, layout, page.pageLabel);
-      if (item.kind !== 'move' && move) {
+      if (item.kind !== 'move' && item.kind !== 'unplanned' && move) {
         const heading = { ...move, continued: true };
         const headingLines = planLines(draw, heading, page.continued);
         drawPlanItem(draw, heading, headingLines, top);

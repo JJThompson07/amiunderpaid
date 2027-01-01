@@ -3,6 +3,9 @@
  * plan for a whole route, written by the AI in the background while the toast follows the job doc
  * `consumer_accounts/{uid}/path_dive_jobs/current` through its real stages.
  *
+ * A plan covers the first moves of the route the user chose, priced by how many, and can be
+ * extended later for the gap between the two prices (openspec paths-dive-length).
+ *
  * The price is read once when the dive starts and charged only when a checked plan is saved, in
  * the same transaction; any failure, timeout or invalid answer charges nothing. One dive runs at a
  * time per account, and a job still writing after `PATH_DIVE_TIMEOUT_MS` is failed wherever it is
@@ -29,7 +32,9 @@ import type {
 } from 'firebase-admin/firestore';
 import type { ConsumerAccountProfile } from '../../../shared/utils/consumerAccount';
 import { isAnySocCode, isValidSocCode, socCountryOf } from '../../../shared/utils/consumerAccount';
+import { extendDiveCostFor } from '../../../shared/utils/credits';
 import type { ConfirmedCvProfile } from '../../../shared/utils/cvConfirm';
+import { lengthBandFor } from '../../../shared/utils/aiUsage';
 import {
   joinedRoutePath,
   parsePathDiveId,
@@ -48,7 +53,6 @@ import type {
   PathDivePlan,
   PathDiveRequest
 } from '../../../shared/utils/pathDive';
-import { PAID_REPORT_MAX_REGENERATIONS } from '../../../shared/utils/reports';
 import { redactCredentials } from '../../../shared/utils/sanitize';
 import { pathSkillGaps, routeKey } from '../../../shared/utils/skills';
 import type {
@@ -71,13 +75,15 @@ import {
   newCreditSpendId,
   writeCreditSpend
 } from './credits';
-import { getToolCreditCost, isPriceAboveExpected } from './creditPrices';
+import { getToolCreditCost, getToolCreditPrices, isPriceAboveExpected } from './creditPrices';
 import {
   expireStaleDiveJob,
   isStale,
   pathDiveJobRef,
   pathDiveRef,
+  plannedMovesOf,
   toJobView,
+  versionPlannedMovesOf,
   versionRef,
   writesAllowed
 } from './pathDiveStore';
@@ -226,8 +232,9 @@ export type StartedPathDive = {
 };
 
 /**
- * `POST /api/account/paths/dive`: checks the route, the price and the balance (a first dive) or the
- * rewrites left (a free rewrite), then claims the account's one job slot. The AI runs in `run`.
+ * `POST /api/account/paths/dive`: checks the route, then the price and the balance: a first dive
+ * for the moves chosen, a rewrite for the moves the plan covers, each at full price (Josh, 1 Jan
+ * 2027), or an extension for the gap. Then claims the account's one job slot. The AI runs in `run`.
  */
 export const startPathDive = async (
   account: DiveAccount,
@@ -244,18 +251,9 @@ export const startPathDive = async (
   const diveSnap = await pathDiveRef(db, account.uid, route.socCode, route.diveId).get();
   const dive = diveSnap.exists ? (diveSnap.data() as StoredPathDiveDoc) : null;
   let cost = 0;
-  if (request.rewrite) {
-    if (!dive) {
-      throw diveError(404, 'Plan not found.', 'dive-not-found');
-    }
-    if (dive.versionCount >= 1 + PAID_REPORT_MAX_REGENERATIONS) {
-      throw diveError(409, 'No rewrites left.', 'no-regenerations-left');
-    }
-  } else {
-    if (dive) {
-      throw diveError(409, 'You already have a plan for this path.', 'dive-already-exists');
-    }
-    cost = await getToolCreditCost('define_your_path_dive', null, { db, now: new Date(now) });
+  let plannedMoves = request.plannedMoves;
+  let previousPlannedMoves: number | null = null;
+  const checkPrice = async (): Promise<void> => {
     if (isPriceAboveExpected(cost, request.expectedCost)) {
       throw diveError(409, 'The price has changed.', 'price-changed', { cost });
     }
@@ -263,6 +261,41 @@ export const startPathDive = async (
     if (balance < cost) {
       throw diveError(402, 'Not enough credits.', 'insufficient-credits');
     }
+  };
+  if (request.rewrite) {
+    if (!dive) {
+      throw diveError(404, 'Plan not found.', 'dive-not-found');
+    }
+    // a rewrite is of the plan as it is, however long, at that length's full price
+    plannedMoves = plannedMovesOf(dive);
+    cost = await getToolCreditCost('define_your_path_dive', plannedMoves, {
+      db,
+      now: new Date(now)
+    });
+    await checkPrice();
+  } else if (request.extend) {
+    if (!dive) {
+      throw diveError(404, 'Plan not found.', 'dive-not-found');
+    }
+    previousPlannedMoves = plannedMovesOf(dive);
+    if (
+      dive.segmentLengths.join() !== request.segmentLengths.join() ||
+      plannedMoves <= previousPlannedMoves
+    ) {
+      throw diveError(400, 'Choose a longer plan.', 'invalid-extension');
+    }
+    const prices = await getToolCreditPrices({ db, now: new Date(now) });
+    cost = extendDiveCostFor(previousPlannedMoves, plannedMoves, prices);
+    await checkPrice();
+  } else {
+    if (dive) {
+      throw diveError(409, 'You already have a plan for this path.', 'dive-already-exists');
+    }
+    cost = await getToolCreditCost('define_your_path_dive', plannedMoves, {
+      db,
+      now: new Date(now)
+    });
+    await checkPrice();
   }
   const at = new Date(now).toISOString();
   const job: PathDiveJobDoc = {
@@ -273,6 +306,9 @@ export const startPathDive = async (
     diveId: route.diveId,
     endJobTitle: route.endJobTitle,
     isRewrite: request.rewrite,
+    isExtend: request.extend,
+    plannedMoves,
+    previousPlannedMoves,
     status: 'writing',
     stage: 'reading_cv',
     usesCvProfile: null,
@@ -466,7 +502,9 @@ const keyOfKept = (path: StoredKeptPath): string => routeKey(path.steps.map((ste
 /**
  * Saves a checked plan and charges for it, in one transaction (every read first): only while the
  * job is still this one and still writing, so a timed-out or replaced dive charges nothing. A
- * first dive's balance is checked again here; too few credits now fails it, uncharged.
+ * first dive's or an extension's balance is checked again here; too few credits now fails it,
+ * uncharged. An extension's `plan` is the whole plan, the earlier moves and the new ones, and
+ * becomes the favourite; a rewrite is a new version of the plan at the length it covers.
  */
 const commitPlan = async (
   db: Firestore,
@@ -500,7 +538,12 @@ const commitPlan = async (
       throw new DiveFailure('superseded');
     }
     const dive = diveSnap.exists ? (diveSnap.data() as StoredPathDiveDoc) : null;
-    if (job.isRewrite ? !dive || dive.versionCount >= 1 + PAID_REPORT_MAX_REGENERATIONS : dive) {
+    const changed = job.isRewrite
+      ? !dive || plannedMovesOf(dive) !== job.plannedMoves
+      : job.isExtend
+        ? !dive || plannedMovesOf(dive) !== job.previousPlannedMoves
+        : dive !== null;
+    if (changed) {
       throw new DiveFailure('dive-changed');
     }
     if (!state.unlocked) {
@@ -527,8 +570,21 @@ const commitPlan = async (
       charge = { creditsCharged: job.lockedPrice, ...spent.income };
     }
     const version = dive ? dive.versionCount + 1 : 1;
-    if (dive) {
-      transaction.update(diveDocRef, { versionCount: version, updatedAt: at });
+    const plannedMoves = job.plannedMoves ?? route.socs.length;
+    if (dive && job.isExtend) {
+      transaction.update(diveDocRef, {
+        versionCount: version,
+        favouriteVersion: version,
+        plannedMoves,
+        paidCredits: dive.paidCredits + job.lockedPrice,
+        updatedAt: at
+      });
+    } else if (dive) {
+      transaction.update(diveDocRef, {
+        versionCount: version,
+        paidCredits: dive.paidCredits + job.lockedPrice,
+        updatedAt: at
+      });
     } else {
       const doc: StoredPathDiveDoc = {
         id: route.diveId,
@@ -541,9 +597,9 @@ const commitPlan = async (
         startTitle: route.own.title,
         isPaid: true,
         paidCredits: job.lockedPrice,
-        maxRegenerations: PAID_REPORT_MAX_REGENERATIONS,
         versionCount: 1,
         favouriteVersion: 1,
+        plannedMoves,
         createdAt: at,
         updatedAt: at
       };
@@ -551,6 +607,8 @@ const commitPlan = async (
     }
     const stored: StoredPathDiveVersion = {
       version,
+      plannedMoves,
+      extendedFrom: job.isExtend ? (job.previousPlannedMoves ?? null) : null,
       model: AI_DEPTH_MODELS.deeper,
       creditsSpent: job.lockedPrice,
       usedCvProfile,
@@ -564,11 +622,15 @@ const commitPlan = async (
     const key = routeKey(route.socs);
     const keptPaths = unlock.keptPaths ?? [];
     const existing = keptPaths.find((path) => keyOfKept(path) === key);
+    const dived = {
+      dived: true,
+      diveId: route.diveId,
+      plannedMoves,
+      totalMoves: route.socs.length
+    };
     const nextKept: StoredKeptPath[] = existing
-      ? keptPaths.map((path) =>
-          path === existing ? { ...path, dived: true, diveId: route.diveId } : path
-        )
-      : [...keptPaths, { ...route.kept, keptAt: at, dived: true, diveId: route.diveId }];
+      ? keptPaths.map((path) => (path === existing ? { ...path, ...dived } : path))
+      : [...keptPaths, { ...route.kept, keptAt: at, ...dived }];
     if (state.stored) {
       transaction.update(unlockRef, { keptPaths: nextKept });
     } else {
@@ -588,6 +650,44 @@ const commitPlan = async (
     return charge;
   });
 };
+
+/**
+ * An extension's earlier moves: the favourite version's (the plan they have), which must cover
+ * exactly the moves planned when it started. Throws `dive-changed` otherwise.
+ */
+const existingMovesOf = async (
+  db: Firestore,
+  account: DiveAccount,
+  route: PathDiveRoute,
+  planned: number
+): Promise<PathDivePlan['moves']> => {
+  const ref = pathDiveRef(db, account.uid, route.socCode, route.diveId);
+  const dive = (await ref.get()).data() as StoredPathDiveDoc | undefined;
+  const version = dive
+    ? ((await versionRef(ref, dive.favouriteVersion).get()).data() as
+        StoredPathDiveVersion | undefined)
+    : undefined;
+  if (!version || versionPlannedMovesOf(version) !== planned) {
+    throw new DiveFailure('dive-changed');
+  }
+  return version.plan.moves.slice(0, planned);
+};
+
+/** What an extension tells the AI about the moves already planned: enough to build on. */
+const existingMovesPayload = (
+  moves: PathDivePlan['moves'],
+  route: PathDiveRoute
+): Record<string, unknown>[] =>
+  moves.map((move, index) => ({
+    soc: move.soc,
+    title: route.kept.steps[index]?.title ?? move.soc,
+    roughTime: move.roughTime,
+    actions: move.actions.map((action) => ({
+      type: action.type,
+      summary: action.summary,
+      time: action.time
+    }))
+  }));
 
 /** The dive's work, run after the start answered: never throws, failing the job instead. */
 export const runPathDiveJob = async (
@@ -623,10 +723,18 @@ export const runPathDiveJob = async (
       essentialSkills,
       cvMatchedSkillIds
     );
+    // the moves this job writes: the first ones chosen, or an extension's new ones
+    const planned = job.plannedMoves ?? route.socs.length;
+    const from = job.isExtend ? (job.previousPlannedMoves ?? 0) : 0;
+    const existing = job.isExtend ? await existingMovesOf(db, account, route, from) : [];
     const payload = {
       country,
       startJob: { soc: route.socCode, title: route.own.title },
-      moves: diveRoutePayload(route, gaps),
+      ...(job.isExtend && { existingMoves: existingMovesPayload(existing, route) }),
+      moves: diveRoutePayload(route, gaps).slice(from, planned),
+      laterMoves: route.kept.steps
+        .slice(planned)
+        .map((step) => ({ soc: step.soc, title: step.title })),
       profile: profile ? anonymisedDiveProfile(profile, account.displayName) : null
     };
     await updateJob(db, account.uid, job.jobId, {
@@ -637,6 +745,8 @@ export const runPathDiveJob = async (
       {
         toolId: 'define_your_path_dive',
         depth: 'deeper',
+        moves: planned - from,
+        lengthBand: job.isExtend ? 'extend' : lengthBandFor(planned),
         country,
         client: deps.client ?? diveClient(),
         mapProviderError: providerError,
@@ -644,7 +754,11 @@ export const runPathDiveJob = async (
           model: AI_DEPTH_MODELS.deeper,
           max_tokens: PATH_DIVE_MAX_TOKENS,
           system: [
-            { type: 'text', text: buildPathDivePrompt(), cache_control: { type: 'ephemeral' } }
+            {
+              type: 'text',
+              text: buildPathDivePrompt(undefined, { extending: job.isExtend === true }),
+              cache_control: { type: 'ephemeral' }
+            }
           ],
           messages: [{ role: 'user', content: JSON.stringify(payload) }],
           output_config: {
@@ -658,7 +772,9 @@ export const runPathDiveJob = async (
           stage: 'checking_over',
           updatedAt: new Date(now()).toISOString()
         });
-        const plan = checkedPlan(message, route.socs);
+        const written = checkedPlan(message, route.socs.slice(from, planned));
+        // an extension's new moves follow the ones they have, as one plan
+        const plan: PathDivePlan = { ...written, moves: [...existing, ...written.moves] };
         const charge = await commitPlan(db, account, route, job, plan, profile !== null, now());
         return { value: plan, charge };
       },
@@ -697,7 +813,10 @@ const readDive = async (
 const planNotFound = (): Error =>
   createError({ statusCode: 404, statusMessage: 'Plan not found.' });
 
-/** `GET /api/account/paths/dive/[id]`: the dive and its versions (at most four reads). */
+/**
+ * `GET /api/account/paths/dive/[id]`: the dive and its versions (one read each: at most four, or
+ * more once a plan has been extended).
+ */
 export const getPathDive = async (
   uid: string,
   diveId: unknown,
@@ -720,13 +839,15 @@ export const getPathDive = async (
     startTitle: dive.startTitle,
     versionCount: dive.versionCount,
     favouriteVersion: dive.favouriteVersion,
-    rewritesLeft: Math.max(0, 1 + PAID_REPORT_MAX_REGENERATIONS - dive.versionCount),
+    plannedMoves: plannedMovesOf(dive),
     versions: versions.flatMap((snapshot) => {
       const stored = snapshot.data() as StoredPathDiveVersion | undefined;
       return stored
         ? [
             {
               version: stored.version,
+              plannedMoves: versionPlannedMovesOf(stored),
+              extendedFrom: stored.extendedFrom ?? null,
               usedCvProfile: stored.usedCvProfile,
               plan: stored.plan,
               createdAt: stored.createdAt
@@ -739,7 +860,11 @@ export const getPathDive = async (
   };
 };
 
-/** `PATCH /api/account/paths/dive/[id]`: which version the plan page, report and PDF show. */
+/**
+ * `PATCH /api/account/paths/dive/[id]`: which version the plan page, report and PDF show. Only a
+ * version covering the plan's moves: one from before an extension is kept to read, never to show
+ * on the report (openspec paths-dive-length).
+ */
 export const setPathDiveFavourite = async (
   uid: string,
   diveId: unknown,
@@ -756,6 +881,11 @@ export const setPathDiveFavourite = async (
     (favouriteVersion as number) < 1 ||
     (favouriteVersion as number) > found.dive.versionCount
   ) {
+    throw createError({ statusCode: 400, statusMessage: 'Choose one of your versions.' });
+  }
+  const chosen = (await versionRef(found.ref, favouriteVersion as number).get()).data() as
+    StoredPathDiveVersion | undefined;
+  if (!chosen || versionPlannedMovesOf(chosen) !== plannedMovesOf(found.dive)) {
     throw createError({ statusCode: 400, statusMessage: 'Choose one of your versions.' });
   }
   if (writesAllowed()) {

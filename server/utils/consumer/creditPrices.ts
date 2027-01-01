@@ -23,7 +23,11 @@ import type {
   StoredCreditPricesDoc,
   StoredToolCreditPrice
 } from '../../../shared/utils/aiUsage';
-import { creditCostFor, TOOL_CREDIT_COSTS } from '../../../shared/utils/credits';
+import {
+  creditCostFor,
+  isLengthCreditCosts,
+  TOOL_CREDIT_COSTS
+} from '../../../shared/utils/credits';
 import type { CreditCosts, CreditToolId, ToolCreditCostMap } from '../../../shared/utils/credits';
 import { AI_DEPTHS } from '../../../shared/utils/cvRead';
 import type { AiDepth } from '../../../shared/utils/cvRead';
@@ -85,20 +89,36 @@ export const getCreditPricesDoc = async ({
 export const getToolCreditPrices = async (deps: Deps = {}): Promise<ToolCreditCostMap> =>
   effectiveToolCosts(await getCreditPricesDoc(deps), deps.now ?? new Date());
 
-/** One tool's price in force now, at a depth for a depth-priced tool. */
+/**
+ * One tool's price in force now: at a depth for a depth-priced tool, for a number of moves for a
+ * length-priced one (openspec paths-dive-length).
+ */
 export const getToolCreditCost = async (
   toolId: CreditToolId,
-  depth?: AiDepth | null,
+  option?: AiDepth | number | null,
   deps: Deps = {}
-): Promise<number> => creditCostFor(toolId, depth, await getToolCreditPrices(deps));
+): Promise<number> => creditCostFor(toolId, option, await getToolCreditPrices(deps));
 
-/** The price changes from one price to another: one per depth that differs, or one flat. */
+/**
+ * The price changes from one price to another: one per depth that differs, one per part of a
+ * price by length (`base`, `step`) that differs, or one flat.
+ */
 const changesBetween = (
   toolId: CreditToolId,
   from: CreditCosts,
   to: CreditCosts
 ): CreditPriceChange[] => {
-  if (typeof from === 'number' || typeof to === 'number') {
+  if (isLengthCreditCosts(from) && isLengthCreditCosts(to)) {
+    return (['base', 'step'] as const)
+      .filter((part) => from[part] !== to[part])
+      .map((part) => ({ toolId, depth: null, part, previousCost: from[part], newCost: to[part] }));
+  }
+  if (
+    typeof from === 'number' ||
+    typeof to === 'number' ||
+    isLengthCreditCosts(from) ||
+    isLengthCreditCosts(to)
+  ) {
     const previousCost = typeof from === 'number' ? from : from.base;
     const newCost = typeof to === 'number' ? to : to.base;
     return previousCost === newCost ? [] : [{ toolId, depth: null, previousCost, newCost }];

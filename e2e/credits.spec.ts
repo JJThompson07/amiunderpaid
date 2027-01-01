@@ -69,13 +69,13 @@ test.describe('the credits page', () => {
       await page.getByTestId('credits-consent').check();
       await expect(page.getByTestId('credits-buy-bundle_30')).toBeEnabled();
 
-      // depth-priced tools change with the depth; Define Your Path's unlock and path plan are one
-      // credit on every tab (openspec paths-unlock)
+      // depth-priced tools change with the depth; Define Your Path's unlock is one credit on every
+      // tab (openspec paths-unlock), and a path plan 2 to 4 by its moves (paths-dive-length)
       const costs = page.getByTestId('credits-tool-cost');
       await expect(costs).toHaveText([
         '1 credit',
         '1 credit',
-        '1 credit',
+        '2–4 credits',
         '1 credit',
         '3 credits',
         '3 credits',
@@ -85,7 +85,7 @@ test.describe('the credits page', () => {
       await expect(costs).toHaveText([
         '2 credits',
         '1 credit',
-        '1 credit',
+        '2–4 credits',
         '2 credits',
         '4 credits',
         '4 credits',
@@ -95,7 +95,7 @@ test.describe('the credits page', () => {
       await expect(costs).toHaveText([
         '3 credits',
         '1 credit',
-        '1 credit',
+        '2–4 credits',
         '3 credits',
         '5 credits',
         '5 credits',

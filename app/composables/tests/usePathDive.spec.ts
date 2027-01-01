@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, ref, type Ref } from 'vue';
+import { DEFAULT_TOOL_COSTS } from '~~/shared/utils/credits';
 import type { PathDiveJobView } from '~~/shared/utils/pathDive';
 
 const credits = {
-  costFor: vi.fn(() => 1),
-  loadCredits: vi.fn(async (): Promise<undefined> => undefined)
+  costFor: vi.fn((): number => 1),
+  loadCredits: vi.fn(async (): Promise<undefined> => undefined),
+  toolCosts: computed(() => DEFAULT_TOOL_COSTS)
 };
 vi.mock('../useConsumerCredits', () => ({
   useConsumerCredits: (): typeof credits => credits
@@ -52,6 +54,10 @@ const job = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView => ({
   diveId: '2134__2133_1137',
   endJobTitle: 'Job 1137',
   isRewrite: false,
+  isExtend: false,
+  plannedMoves: 2,
+  previousPlannedMoves: null,
+  movesToWrite: 2,
   status: 'writing',
   stage: 'reading_cv',
   usesCvProfile: null,
@@ -98,7 +104,13 @@ describe('usePathDive (openspec paths-dive)', () => {
     await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
     expect(dive.job.value?.status).toBe('ready');
     // ready: the path is dived on the page, and the balance and reports load again
-    expect(markDived).toHaveBeenCalledWith('2134', ['2133', '1137'], '2134__2133_1137', 'Job 1137');
+    expect(markDived).toHaveBeenCalledWith(
+      '2134',
+      ['2133', '1137'],
+      '2134__2133_1137',
+      'Job 1137',
+      2
+    );
     expect(clearReports).toHaveBeenCalled();
     expect(credits.loadCredits).toHaveBeenCalledWith(true);
     await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS * 3);
@@ -136,11 +148,48 @@ describe('usePathDive (openspec paths-dive)', () => {
         socs: ['2133', '1137', '1150'],
         segmentLengths: [2, 1],
         rewrite: false,
+        plannedMoves: 3,
         expectedCost: 1
       },
       ...auth
     });
-    expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive');
+    expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive', 3);
+  });
+
+  it('plans the first moves chosen at their price (openspec paths-dive-length)', async () => {
+    credits.costFor.mockReturnValue(2);
+    fetchMock.mockResolvedValueOnce({ job: job() });
+    const socs = ['2133', '1137', '1150', '1151', '1152'];
+    await usePathDive().startDive({ socs, segmentLengths: [2, 3], plannedMoves: 3 });
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+      body: { socs, plannedMoves: 3, expectedCost: 2 }
+    });
+    expect(fetchMock.mock.calls[0]![1].body).not.toHaveProperty('extend');
+    expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive', 3);
+  });
+
+  it('extends a plan for the gap in price, and rewrites one at its length’s full price', async () => {
+    fetchMock.mockResolvedValue({ job: job() });
+    const socs = Array.from({ length: 12 }, (_, index) => `${2100 + index}`);
+    const dive = usePathDive();
+    // 5 moves cost 2, 12 cost 4: the gap is 2
+    await dive.startDive({
+      socs,
+      segmentLengths: [3, 3, 3, 3],
+      plannedMoves: 12,
+      extend: true,
+      currentPlannedMoves: 5
+    });
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+      body: { plannedMoves: 12, extend: true, rewrite: false, expectedCost: 2 }
+    });
+    credits.costFor.mockReturnValue(3);
+    await dive.startDive({ socs, segmentLengths: [3, 3, 3, 3], rewrite: true, plannedMoves: 10 });
+    const rewrite = fetchMock.mock.calls[1]![1].body as Record<string, unknown>;
+    expect(credits.costFor).toHaveBeenCalledWith('define_your_path_dive', 10);
+    expect(rewrite).toMatchObject({ rewrite: true, expectedCost: 3 });
+    // the server keeps the plan's own length
+    expect(rewrite).not.toHaveProperty('plannedMoves');
   });
 
   it('sends an older tree’s job group and a rewrite when asked', async () => {
@@ -261,6 +310,30 @@ describe('usePathDive (openspec paths-dive)', () => {
     });
   });
 
+  it('tries a failed extension again as an extension, for the same gap', async () => {
+    const socs = Array.from({ length: 6 }, (_, index) => `${2100 + index}`);
+    const dive = usePathDive();
+    fetchMock.mockResolvedValueOnce({
+      job: job({
+        status: 'failed',
+        stage: null,
+        socs,
+        segmentLengths: [3, 3],
+        isExtend: true,
+        plannedMoves: 6,
+        previousPlannedMoves: 5,
+        movesToWrite: 1
+      })
+    });
+    await dive.loadStatus();
+    fetchMock.mockResolvedValueOnce({ job: job({ jobId: 'j2' }) });
+    await dive.retry();
+    // 5 moves cost 2, 6 cost 3
+    expect(fetchMock.mock.calls[1]![1]).toMatchObject({
+      body: { socs, plannedMoves: 6, extend: true, expectedCost: 1 }
+    });
+  });
+
   it('counts the time left down from the start, never past the stage’s own, never to zero', async () => {
     const dive = usePathDive();
     expect(dive.secondsLeft.value).toBeNull();
@@ -278,13 +351,18 @@ describe('usePathDive (openspec paths-dive)', () => {
     expect(dive.secondsLeft.value).toBe(PATH_DIVE_MIN_SECONDS_LEFT);
   });
 
-  it('gives a longer route longer to write', async () => {
-    fetchMock.mockResolvedValueOnce({
-      job: job({ socs: Array.from({ length: 15 }, (_, index) => `${2100 + index}`) })
-    });
+  it('gives a longer plan longer to write, counting only the moves it writes', async () => {
+    const socs = Array.from({ length: 15 }, (_, index) => `${2100 + index}`);
+    fetchMock.mockResolvedValueOnce({ job: job({ socs, plannedMoves: 15, movesToWrite: 15 }) });
     const dive = usePathDive();
     await dive.loadStatus();
     expect(dive.secondsLeft.value).toBe(85);
+    // an extension from 13 to 15 moves writes 2: as long as a 2-move plan
+    fetchMock.mockResolvedValueOnce({
+      job: job({ jobId: 'j2', socs, isExtend: true, previousPlannedMoves: 13, movesToWrite: 2 })
+    });
+    await dive.loadStatus();
+    expect(dive.secondsLeft.value).toBe(33);
   });
 
   it('shows another user nothing, and is cleared on sign-out', async () => {

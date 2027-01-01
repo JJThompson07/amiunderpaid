@@ -81,7 +81,9 @@
                 <td class="px-3 py-2">
                   <p class="font-bold text-slate-900">
                     {{ row.label
-                    }}<span v-if="row.depth" class="text-slate-500"> · {{ row.depth }}</span>
+                    }}<span v-if="sliceLabel(row)" class="text-slate-500">
+                      · {{ sliceLabel(row) }}</span
+                    >
                   </p>
                   <p class="text-xs text-slate-500">
                     {{ row.usesAi ? 'AI' : 'No AI' }}{{ row.comingSoon ? ' · not built yet' : '' }}
@@ -89,15 +91,25 @@
                 </td>
                 <td class="px-3 py-2">
                   <template v-if="row.priced">
-                    <input
-                      v-model.number="drafts[rowKey(row)]"
-                      type="number"
-                      min="1"
-                      step="1"
-                      :aria-label="`Credits for ${row.label}${row.depth ? ` ${row.depth}` : ''}`"
-                      class="w-16 px-2 py-1 border rounded-lg border-slate-200 text-slate-900"
-                      :data-testid="`ai-requests-price-${rowKey(row)}`" />
-                    <p class="mt-1 text-xs text-slate-500">now {{ row.currentCost }}</p>
+                    <template v-if="row.editable">
+                      <input
+                        v-model.number="drafts[rowKey(row)]"
+                        type="number"
+                        min="1"
+                        step="1"
+                        :aria-label="editorLabel(row)"
+                        class="w-16 px-2 py-1 border rounded-lg border-slate-200 text-slate-900"
+                        :data-testid="`ai-requests-price-${rowKey(row)}`" />
+                      <p
+                        v-if="row.editable === 'length_base' || row.editable === 'length_step'"
+                        class="mt-1 text-xs text-slate-500">
+                        {{ row.editable === 'length_base' ? 'base' : `+ per ${stepMoves} moves` }}
+                      </p>
+                    </template>
+                    <p v-if="row.currentCost === null" class="text-xs text-slate-500">
+                      the gap between the two lengths
+                    </p>
+                    <p v-else class="mt-1 text-xs text-slate-500">now {{ row.currentCost }}</p>
                     <p
                       v-if="row.pending && row.pending.cost !== row.currentCost"
                       class="mt-1 text-xs font-semibold text-amber-700"
@@ -107,6 +119,7 @@
                         type="button"
                         class="ml-1 underline disabled:opacity-50"
                         :disabled="saving"
+                        :data-testid="`ai-requests-cancel-${rowKey(row)}`"
                         @click="cancel(row.toolId)">
                         Cancel
                       </button>
@@ -197,9 +210,13 @@
                     : `from ${when(entry.effectiveFrom ?? '')}`
                 }}
               </p>
-              <p v-for="change in entry.changes" :key="`${change.toolId}-${change.depth}`">
-                {{ labelOf(change.toolId) }}{{ change.depth ? ` · ${change.depth}` : '' }}:
-                {{ change.previousCost }} → {{ change.newCost }}
+              <p
+                v-for="change in entry.changes"
+                :key="`${change.toolId}-${change.depth}-${change.part ?? ''}`">
+                {{ labelOf(change.toolId)
+                }}{{
+                  change.depth ? ` · ${change.depth}` : change.part ? ` · ${change.part}` : ''
+                }}: {{ change.previousCost }} → {{ change.newCost }}
               </p>
             </li>
           </ul>
@@ -217,8 +234,8 @@
 import { definePageMeta } from '#imports';
 import { marginMinor } from '~~/shared/utils/aiUsage';
 import type { AdminAiUsageResponse, AdminAiUsageRow } from '~~/shared/utils/aiUsage';
-import { TOOL_CREDIT_COSTS } from '~~/shared/utils/credits';
-import type { CreditCosts, CreditToolId } from '~~/shared/utils/credits';
+import { isLengthCreditCosts, TOOL_CREDIT_COSTS } from '~~/shared/utils/credits';
+import type { CreditToolId } from '~~/shared/utils/credits';
 import { AI_DEPTHS } from '~~/shared/utils/cvRead';
 import { formatCurrency } from '~~/shared/utils/exchangeRate';
 import type { Currency } from '~~/shared/utils/exchangeRate';
@@ -236,10 +253,29 @@ const saving = ref(false);
 const saveError = ref('');
 const saved = ref('');
 
-const rowKey = (row: Pick<AdminAiUsageRow, 'toolId' | 'depth'>): string =>
-  `${row.toolId}-${row.depth ?? 'flat'}`;
+const rowKey = (row: Pick<AdminAiUsageRow, 'toolId' | 'depth' | 'lengthBand'>): string =>
+  `${row.toolId}-${row.depth ?? row.lengthBand ?? 'flat'}`;
 const labelOf = (toolId: CreditToolId): string =>
   TOOL_CREDIT_COSTS.find((tool) => tool.id === toolId)?.label ?? toolId;
+/** A row's depth, or its length band ("6–10 moves", "extend"). */
+const sliceLabel = (row: AdminAiUsageRow): string =>
+  row.depth ??
+  (row.lengthBand === 'extend'
+    ? 'extend'
+    : row.lengthBand
+      ? `${row.lengthBand.replace('-', '–')} moves`
+      : '');
+const editorLabel = (row: AdminAiUsageRow): string =>
+  row.editable === 'length_base'
+    ? `Base credits for ${row.label}`
+    : row.editable === 'length_step'
+      ? `Credits for each ${stepMoves} more moves of ${row.label}`
+      : `Credits for ${row.label}${row.depth ? ` ${row.depth}` : ''}`;
+// a price by length is edited in its own two parts (openspec paths-dive-length): its base, on its
+// first band, and its step for each few more moves, on its second
+const lengthTool = TOOL_CREDIT_COSTS.find((tool) => isLengthCreditCosts(tool.costs));
+const stepMoves =
+  lengthTool && isLengthCreditCosts(lengthTool.costs) ? lengthTool.costs.stepMoves : 0;
 // a bare date (the pricing check) is a UTC day, so it reads the same in any time zone
 const day = (iso: string): string => formatShortDate(iso, 'en-GB', { timeZone: 'UTC' });
 const when = (iso: string): string =>
@@ -270,12 +306,14 @@ const margins = (
   currency: Currency
 ): { cheapest: string; dearest: string } | null => {
   const prices = data.value?.unitPrices[currency];
-  if (!prices || !row.priced) {
+  const credits = row.currentCost;
+  // an extension's credits are the gap between two lengths, so it has no one margin
+  if (!prices || !row.priced || credits === null) {
     return null;
   }
   const at = (perCredit: number): string | null => {
     const margin = marginMinor(
-      row.currentCost,
+      credits,
       perCredit,
       row.usesAi ? row.total.avgCostUsd : 0,
       currency,
@@ -288,12 +326,29 @@ const margins = (
   return cheapest && dearest ? { cheapest, dearest } : null;
 };
 
-/** What each priced row will charge once saved: its pending price, else the current one. */
+/** A row's price once saved: its pending price, else the current one. */
+const chargeOf = (row: AdminAiUsageRow | undefined): number =>
+  row ? (row.pending?.cost ?? row.currentCost ?? 0) : 0;
+const rowOf = (
+  toolId: CreditToolId,
+  editable: AdminAiUsageRow['editable']
+): AdminAiUsageRow | undefined =>
+  data.value?.rows.find((row) => row.toolId === toolId && row.editable === editable);
+
+/**
+ * What each editor holds once saved: the row's price, or for a price by length its step, the
+ * second band's price less the first's.
+ */
+const savedValueOf = (row: AdminAiUsageRow): number =>
+  row.editable === 'length_step'
+    ? chargeOf(row) - chargeOf(rowOf(row.toolId, 'length_base'))
+    : chargeOf(row);
+
 const resetDrafts = (): void => {
   drafts.value = Object.fromEntries(
     (data.value?.rows ?? [])
-      .filter((row) => row.priced)
-      .map((row) => [rowKey(row), row.pending?.cost ?? row.currentCost])
+      .filter((row) => row.priced && row.editable)
+      .map((row) => [rowKey(row), savedValueOf(row)])
   );
 };
 
@@ -307,30 +362,34 @@ const load = async (): Promise<void> => {
   }
 };
 
-/** The tools whose drafts differ from what they'll charge, each as a whole price. */
-const changedPrices = computed<Partial<Record<CreditToolId, CreditCosts>> | null>(() => {
+/**
+ * The tools whose drafts differ from what they'll charge, each as a whole price: a number, one
+ * per depth, or a price by length's `{ base, step }`.
+ */
+const changedPrices = computed<Partial<Record<CreditToolId, unknown>> | null>(() => {
   const rows = data.value?.rows ?? [];
-  const prices: Partial<Record<CreditToolId, CreditCosts>> = {};
+  const prices: Partial<Record<CreditToolId, unknown>> = {};
+  const draftOf = (row: AdminAiUsageRow | undefined): number =>
+    row ? Number(drafts.value[rowKey(row)]) : 0;
   for (const tool of TOOL_CREDIT_COSTS) {
-    const toolRows = rows.filter((row) => row.toolId === tool.id && row.priced);
-    if (!toolRows.length) {
-      continue;
-    }
-    const changed = toolRows.some(
-      (row) => drafts.value[rowKey(row)] !== (row.pending?.cost ?? row.currentCost)
-    );
-    if (!changed) {
+    const toolRows = rows.filter((row) => row.toolId === tool.id && row.priced && row.editable);
+    if (!toolRows.some((row) => drafts.value[rowKey(row)] !== savedValueOf(row))) {
       continue;
     }
     prices[tool.id] =
       typeof tool.costs === 'number'
-        ? Number(drafts.value[rowKey({ toolId: tool.id, depth: null })])
-        : (Object.fromEntries(
-            AI_DEPTHS.map((depth) => [
-              depth,
-              Number(drafts.value[rowKey({ toolId: tool.id, depth })])
-            ])
-          ) as CreditCosts);
+        ? draftOf(toolRows[0])
+        : isLengthCreditCosts(tool.costs)
+          ? {
+              base: draftOf(rowOf(tool.id, 'length_base')),
+              step: draftOf(rowOf(tool.id, 'length_step'))
+            }
+          : Object.fromEntries(
+              AI_DEPTHS.map((depth) => [
+                depth,
+                draftOf(toolRows.find((row) => row.depth === depth))
+              ])
+            );
   }
   return Object.keys(prices).length ? prices : null;
 });

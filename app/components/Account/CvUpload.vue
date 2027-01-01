@@ -500,6 +500,7 @@ import {
 } from 'lucide-vue-next';
 import { cvErrorReason, isReadRefusal } from '~/helpers/cvErrorMessage';
 import type { AiDepth } from '~~/shared/utils/cvRead';
+import { depthCostsOf } from '~~/shared/utils/credits';
 import {
   CV_MAX_NAME_LENGTH,
   CV_MAX_SAVED,
@@ -560,10 +561,7 @@ const { count, cvs, inUseCv, isAtLimit, saveCv } = useSavedCvs();
 const { profile } = useConsumerAccount();
 const { balance: creditsBalance, loadCredits, toolCosts } = useConsumerCredits();
 // the read's prices in force (openspec ai-usage-tracking)
-const readCosts = computed(() => {
-  const costs = toolCosts.value.cv_reread;
-  return typeof costs === 'number' ? null : costs;
-});
+const readCosts = computed(() => depthCostsOf(toolCosts.value.cv_reread));
 // the read step prices paid reads from the balance; the server checks it again anyway
 onMounted(() => {
   // forced, so the prices shown are today's

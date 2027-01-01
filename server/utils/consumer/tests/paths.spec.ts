@@ -1093,14 +1093,26 @@ describe('dived paths (openspec paths-dive)', () => {
         `${UNLOCKS}/2134`,
         {
           ...unlockDoc('2134', 'paid', []),
-          keptPaths: [dived(['J29', '2133'], '2134__J29_2133'), { steps: [step('J0')] }]
+          keptPaths: [
+            dived(['J29', '2133'], '2134__J29_2133'),
+            { steps: [step('J0')] },
+            // part planned (paths-dive-length): 1 of its 2 moves
+            { ...dived(['J5', 'J6'], '2134__J5_J6'), plannedMoves: 1, totalMoves: 2 }
+          ]
         }
       ]
     ]);
-    await expect(getConsumerPaths(ACCOUNT, { db: store.db })).resolves.toMatchObject({
-      keptPathKeys: ['J29>2133', 'J0'],
-      keptCount: 1,
-      dives: { 'J29>2133': { diveId: '2134__J29_2133', endJobTitle: 'Job 2133' } }
+    const paths = await getConsumerPaths(ACCOUNT, { db: store.db });
+    expect(paths).toMatchObject({ keptPathKeys: ['J29>2133', 'J0', 'J5>J6'], keptCount: 1 });
+    expect((paths as { dives?: unknown }).dives).toEqual({
+      // one from before length pricing covers its whole route
+      'J29>2133': {
+        diveId: '2134__J29_2133',
+        endJobTitle: 'Job 2133',
+        plannedMoves: 2,
+        totalMoves: 2
+      },
+      'J5>J6': { diveId: '2134__J5_J6', endJobTitle: 'Job J6', plannedMoves: 1, totalMoves: 2 }
     });
   });
 
@@ -1145,9 +1157,16 @@ describe('dived paths (openspec paths-dive)', () => {
           ]
         }
       ],
-      [`${UNLOCKS}/2134/dives/2134__J29_2133`, { favouriteVersion: 2, versionCount: 2 }],
+      [
+        `${UNLOCKS}/2134/dives/2134__J29_2133`,
+        { socs: ['J29', '2133'], favouriteVersion: 2, versionCount: 2 }
+      ],
       [`${UNLOCKS}/2134/dives/2134__J29_2133/versions/2`, { plan }],
-      [`${UNLOCKS}/2134/dives/2134__J0`, { favouriteVersion: 1, versionCount: 1 }],
+      [
+        `${UNLOCKS}/2134/dives/2134__J0`,
+        // part planned: 1 of its 2 moves (paths-dive-length)
+        { socs: ['J0', 'J1'], plannedMoves: 1, favouriteVersion: 1, versionCount: 1 }
+      ],
       [`${UNLOCKS}/2134/dives/2134__J0/versions/1`, { plan }]
     ]);
     const data = await getConsumerPathsReport(ACCOUNT, '2134', { db: store.db });
@@ -1155,11 +1174,20 @@ describe('dived paths (openspec paths-dive)', () => {
       diveId: '2134__J29_2133',
       favouriteVersion: 2,
       versionCount: 2,
-      plan
+      plan,
+      plannedMoves: 2,
+      totalMoves: 2
     });
     // a plan that can't be read is left out, never shown broken
     expect(data?.keptPlans).toEqual({
-      J0: { diveId: '2134__J0', favouriteVersion: 1, versionCount: 1, plan }
+      J0: {
+        diveId: '2134__J0',
+        favouriteVersion: 1,
+        versionCount: 1,
+        plan,
+        plannedMoves: 1,
+        totalMoves: 2
+      }
     });
     expect(data?.keptPaths.at(-1)?.steps.at(-1)).toMatchObject({
       soc: 'X9',

@@ -165,6 +165,38 @@ describe('updateToolCreditPrices', () => {
     ]);
   });
 
+  it('saves a path plan price by length, each changed part in the history (paths-dive-length)', async () => {
+    const { db, docs } = fakeDb();
+    expect(await getToolCreditCost('define_your_path_dive', 12, { db, now: NOW })).toBe(4);
+    await updateToolCreditPrices(
+      {
+        prices: { define_your_path_dive: { base: 3, baseMoves: 5, stepMoves: 5, step: 2 } },
+        cancel: []
+      },
+      ADMIN,
+      { db, now: NOW }
+    );
+    expect(await getToolCreditCost('define_your_path_dive', 12, { db, now: NOW })).toBe(4);
+    expect(await getToolCreditCost('define_your_path_dive', 12, { db, now: AFTER })).toBe(7);
+    expect(history(docs)[0]!.changes).toEqual([
+      { toolId: 'define_your_path_dive', depth: null, part: 'base', previousCost: 2, newCost: 3 },
+      { toolId: 'define_your_path_dive', depth: null, part: 'step', previousCost: 1, newCost: 2 }
+    ]);
+    clearToolCreditPricesCache();
+    // only the step changes: one entry
+    await updateToolCreditPrices(
+      {
+        prices: { define_your_path_dive: { base: 2, baseMoves: 5, stepMoves: 5, step: 3 } },
+        cancel: []
+      },
+      ADMIN,
+      { db, now: NOW }
+    );
+    expect(history(docs).map((entry) => entry.changes)).toContainEqual([
+      { toolId: 'define_your_path_dive', depth: null, part: 'step', previousCost: 1, newCost: 3 }
+    ]);
+  });
+
   it('starts a summer save at 23:00 UTC, midnight UK time', async () => {
     const { db } = fakeDb();
     const result = await updateToolCreditPrices(

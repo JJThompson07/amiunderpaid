@@ -201,9 +201,19 @@ describe('useCareerPaths', () => {
       // A>B was kept free and is kept by its plan now, outside the five; C was never in them
       keptCount: 1,
       dives: {
-        'A>B': { diveId: '2134__A_B', endJobTitle: 'Job B' },
-        C: { diveId: '2134__C', endJobTitle: 'Job C' }
+        'A>B': { diveId: '2134__A_B', endJobTitle: 'Job B', plannedMoves: 2, totalMoves: 2 },
+        C: { diveId: '2134__C', endJobTitle: 'Job C', plannedMoves: 1, totalMoves: 1 }
       }
+    });
+    // a part plan, then extended (openspec paths-dive-length): how much it covers follows it
+    paths.markDived('2134', ['F', 'G', 'H', 'I'], '2134__F_G_H_I', 'Job I', 3);
+    expect(read.data.value).toMatchObject({
+      dives: { 'F>G>H>I': { plannedMoves: 3, totalMoves: 4 } }
+    });
+    paths.markDived('2134', ['F', 'G', 'H', 'I'], '2134__F_G_H_I', 'Job I', 4);
+    expect(read.data.value).toMatchObject({
+      keptCount: 1,
+      dives: { 'F>G>H>I': { plannedMoves: 4, totalMoves: 4 } }
     });
     read.set.mockClear();
     paths.markDived('2136', ['D'], '2136__D', 'Job D');

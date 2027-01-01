@@ -7,6 +7,7 @@ import type { ComputedRef } from 'vue';
 import { useCurrentUser, useFirebaseAuth } from 'vuefire';
 import { cvErrorCount, cvErrorKey, cvErrorParams, cvErrorReason } from '~/helpers/cvErrorMessage';
 import { freshIdToken } from '~/helpers/idToken';
+import { extendDiveCostFor } from '~~/shared/utils/credits';
 import {
   type PathDiveDetailResponse,
   type PathDiveJobView,
@@ -29,7 +30,7 @@ const DIVE_ERRORS: Record<string, string> = {
   'price-changed': 'account.paths.errors.price-changed',
   'dive-in-progress': 'account.paths.errors.dive-in-progress',
   'dive-already-exists': 'account.paths.errors.dive-already-exists',
-  'no-regenerations-left': 'account.paths.errors.no-regenerations-left'
+  'invalid-extension': 'account.paths.errors.invalid-extension'
 };
 
 export type StartDiveInput = {
@@ -37,8 +38,17 @@ export type StartDiveInput = {
   socCode?: string | null;
   socs: readonly string[];
   segmentLengths: readonly number[];
-  /** A free rewrite of the plan they have; a first dive is paid. */
+  /** A new version of the plan they have, at the full price of the moves it covers. */
   rewrite?: boolean;
+  /**
+   * How many moves from the start to plan (openspec paths-dive-length): the whole route when left
+   * out. With `extend`, the longer plan the one they have grows to, for the gap in price; with
+   * `rewrite`, the moves the plan covers, for its price.
+   */
+  plannedMoves?: number;
+  extend?: boolean;
+  /** An extension's moves planned now, for its gap price. */
+  currentPlannedMoves?: number;
 };
 
 type JobState = { uid: string; job: PathDiveJobView | null } | null;
@@ -81,7 +91,7 @@ export const usePathDive = (): PathDiveApi => {
   const auth = useFirebaseAuth();
   const user = useCurrentUser();
   const { t } = useI18n();
-  const { costFor, loadCredits } = useConsumerCredits();
+  const { costFor, loadCredits, toolCosts } = useConsumerCredits();
   const { markDived } = useCareerPaths();
   const { clearReports } = useConsumerReports();
   const state = useState<JobState>('path-dive-job', () => null);
@@ -115,7 +125,7 @@ export const usePathDive = (): PathDiveApi => {
     now.value = Date.now();
     // the plan is saved and charged: show it everywhere at once
     if (next?.status === 'ready' && before?.jobId === next.jobId && before.status === 'writing') {
-      markDived(next.socCode, next.socs, next.diveId, next.endJobTitle);
+      markDived(next.socCode, next.socs, next.diveId, next.endJobTitle, next.plannedMoves);
       clearReports();
       loadCredits(true).catch(() => undefined);
     }
@@ -151,8 +161,15 @@ export const usePathDive = (): PathDiveApi => {
     }, PATH_DIVE_POLL_MS);
   }
 
+  /** The price the page showed: the gap for an extension, else the full price of the moves. */
+  const expectedCostOf = (input: StartDiveInput, plannedMoves: number): number =>
+    input.extend
+      ? extendDiveCostFor(input.currentPlannedMoves ?? 0, plannedMoves, toolCosts.value)
+      : costFor('define_your_path_dive', plannedMoves);
+
   const startDive = async (input: StartDiveInput): Promise<PathDiveJobView> => {
     try {
+      const plannedMoves = input.plannedMoves ?? input.socs.length;
       const result = await $fetch<{ job: PathDiveJobView }>('/api/account/paths/dive', {
         method: 'POST',
         body: {
@@ -160,7 +177,10 @@ export const usePathDive = (): PathDiveApi => {
           socs: [...input.socs],
           segmentLengths: [...input.segmentLengths],
           rewrite: input.rewrite === true,
-          expectedCost: costFor('define_your_path_dive')
+          // a rewrite is of the plan as it is: the server keeps its length
+          ...(!input.rewrite && { plannedMoves }),
+          ...(input.extend && { extend: true }),
+          expectedCost: expectedCostOf(input, plannedMoves)
         },
         headers: { Authorization: `Bearer ${await token()}` }
       });
@@ -197,7 +217,8 @@ export const usePathDive = (): PathDiveApi => {
         return null;
       }
       const elapsed = (now.value - Date.parse(current.startedAt)) / 1000;
-      const moves = current.socs.length;
+      // only the moves this job writes: a part plan's, or an extension's new ones
+      const moves = current.movesToWrite;
       const total = pathDiveSecondsLeft('reading_cv', moves);
       return Math.max(
         PATH_DIVE_MIN_SECONDS_LEFT,
@@ -235,7 +256,10 @@ export const usePathDive = (): PathDiveApi => {
         socCode: current.socCode,
         socs: current.socs,
         segmentLengths: current.segmentLengths,
-        rewrite: current.isRewrite
+        rewrite: current.isRewrite,
+        plannedMoves: current.plannedMoves,
+        extend: current.isExtend,
+        currentPlannedMoves: current.previousPlannedMoves ?? undefined
       });
     },
     hide: (): void => {

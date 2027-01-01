@@ -31,10 +31,20 @@ export type PathDiveJobDoc = {
   diveId: string;
   endJobTitle: string;
   isRewrite: boolean;
+  /**
+   * An extension (openspec paths-dive-length), with the plan's moves before it; and the plan's
+   * moves once the job is done. Missing on a job from before length pricing: a whole route.
+   */
+  isExtend?: boolean;
+  previousPlannedMoves?: number | null;
+  plannedMoves?: number;
   status: PathDiveJobStatus;
   stage: PathDiveStage | null;
   usesCvProfile: boolean | null;
-  /** Read when the dive started (`0` for a rewrite) and charged only when it turns `ready`. */
+  /**
+   * Read when the dive started (the full price for a first dive or a rewrite, the gap for an
+   * extension) and charged only when it turns `ready`.
+   */
   lockedPrice: number;
   errorReason: string | null;
   startedAt: string;
@@ -52,16 +62,24 @@ export type StoredPathDiveDoc = {
   steps: StoredCareerPathStep[];
   startTitle: string;
   isPaid: true;
+  /** Every credit paid for the plan: its first version, each rewrite and each extension. */
   paidCredits: number;
-  maxRegenerations: number;
   versionCount: number;
   favouriteVersion: number;
+  /**
+   * The moves from the start the plan covers (openspec paths-dive-length). Missing on a plan from
+   * before length pricing, which covers its whole route (`plannedMovesOf`).
+   */
+  plannedMoves?: number;
   createdAt: string;
   updatedAt: string;
 };
 
 export type StoredPathDiveVersion = {
   version: number;
+  /** The moves it covers (missing: all of them), and where an extension grew it from. */
+  plannedMoves?: number;
+  extendedFrom?: number | null;
   model: string;
   creditsSpent: number;
   /** Whether the AI was sent their confirmed profile, or only the jobs' own skills. */
@@ -71,6 +89,14 @@ export type StoredPathDiveVersion = {
 };
 
 type Store = { db?: Firestore; now?: number };
+
+/** How many moves a plan covers: the whole route for one from before length pricing. */
+export const plannedMovesOf = (dive: Pick<StoredPathDiveDoc, 'plannedMoves' | 'socs'>): number =>
+  dive.plannedMoves ?? dive.socs.length;
+
+/** How many moves a version covers. */
+export const versionPlannedMovesOf = (version: StoredPathDiveVersion): number =>
+  version.plannedMoves ?? version.plan.moves.length;
 
 /** Dive writes stop under e2e, where the server writes to production (CODE_STANDARDS §10). */
 export const writesAllowed = (): boolean => process.env.E2E !== 'true';
@@ -96,21 +122,29 @@ export const isStale = (job: PathDiveJobDoc, now: number): boolean =>
   job.status === 'writing' && now - Date.parse(job.startedAt) >= PATH_DIVE_TIMEOUT_MS;
 
 /** What the toast is sent: never the price. */
-export const toJobView = (job: PathDiveJobDoc): PathDiveJobView => ({
-  jobId: job.jobId,
-  socCode: job.socCode,
-  socs: job.socs,
-  segmentLengths: job.segmentLengths,
-  diveId: job.diveId,
-  endJobTitle: job.endJobTitle,
-  isRewrite: job.isRewrite,
-  status: job.status,
-  stage: job.stage,
-  usesCvProfile: job.usesCvProfile,
-  errorReason: job.errorReason,
-  startedAt: job.startedAt,
-  dismissed: job.dismissedAt !== null
-});
+export const toJobView = (job: PathDiveJobDoc): PathDiveJobView => {
+  const plannedMoves = job.plannedMoves ?? job.socs.length;
+  const previousPlannedMoves = job.previousPlannedMoves ?? null;
+  return {
+    jobId: job.jobId,
+    socCode: job.socCode,
+    socs: job.socs,
+    segmentLengths: job.segmentLengths,
+    diveId: job.diveId,
+    endJobTitle: job.endJobTitle,
+    isRewrite: job.isRewrite,
+    isExtend: job.isExtend === true,
+    plannedMoves,
+    previousPlannedMoves,
+    movesToWrite: plannedMoves - (previousPlannedMoves ?? 0),
+    status: job.status,
+    stage: job.stage,
+    usesCvProfile: job.usesCvProfile,
+    errorReason: job.errorReason,
+    startedAt: job.startedAt,
+    dismissed: job.dismissedAt !== null
+  };
+};
 
 const timedOut = (job: PathDiveJobDoc, at: string): PathDiveJobDoc => ({
   ...job,
@@ -179,7 +213,9 @@ export const readFavouritePlan = async (
         diveId,
         favouriteVersion: dive.favouriteVersion,
         versionCount: dive.versionCount,
-        plan: version.plan
+        plan: version.plan,
+        plannedMoves: plannedMovesOf(dive),
+        totalMoves: dive.socs.length
       }
     : null;
 };

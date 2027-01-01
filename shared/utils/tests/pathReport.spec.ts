@@ -9,6 +9,7 @@ import {
   PATH_PDF_GAPS_MAX,
   PATH_PDF_KEPT_GAPS_MAX,
   PATH_PLAN_PDF,
+  pathPlanTotalTime,
   pathReportPdfLayout,
   planItemHeight
 } from '../reportPdfLayout';
@@ -238,6 +239,21 @@ describe('pathReportPdfLayout', () => {
   });
 });
 
+describe('pathPlanTotalTime (openspec paths-dive-length)', () => {
+  it("is the whole path's time on a full plan", () => {
+    expect(pathPlanTotalTime(t, fixtureReportPlan(['2133', '2136']))).toBe(
+      'account.reports.path.plan.total-time{"time":"2 to 4 years"}'
+    );
+  });
+
+  it("is the time for the moves planned, and how many of the route's those are, on a part plan", () => {
+    const plan = { ...fixtureReportPlan(['2133', '2136']), totalMoves: 7 };
+    expect(pathPlanTotalTime(t, plan)).toBe(
+      'account.paths.dive.plan.total-part{"time":"2 to 4 years"} · account.paths.dive.plan.covers{"planned":2,"total":7}'
+    );
+  });
+});
+
 describe("pathReportPdfLayout: the chosen path's plan (openspec paths-dive)", () => {
   const planPagesOf = (pages: readonly { kind: string }[]): PdfPathPlanPage[] =>
     pages.filter((page): page is PdfPathPlanPage => page.kind === 'path-plan');
@@ -281,6 +297,28 @@ describe("pathReportPdfLayout: the chosen path's plan (openspec paths-dive)", ()
     });
     expect(actions[1]!.gaps).toBeNull();
     expect(plan!.items.filter((item) => item.kind === 'watch-out')).toHaveLength(2);
+  });
+
+  it('counts a part-planned plan against the whole route and ends with the moves still to plan (paths-dive-length)', () => {
+    const route = ['2133', '2136', '2137', '2138'];
+    const detail = fixturePathDetail({
+      chosenPath: fixturePath(route),
+      chosenPlan: { ...fixtureReportPlan(['2133', '2136']), totalMoves: 4 }
+    });
+    const items = planPagesOf(pathReportPdfLayout(detail, OPTIONS, t).pages).flatMap(
+      (page) => page.items
+    );
+    const moves = items.filter((item) => item.kind === 'move' && !item.continued);
+    expect(moves.map((item) => (item as { title: string }).title)).toEqual([
+      'account.reports.path.plan.move{"n":1,"total":4,"job":"Job 2133"}',
+      'account.reports.path.plan.move{"n":2,"total":4,"job":"Job 2136"}'
+    ]);
+    expect(items.at(-1)).toEqual({
+      kind: 'unplanned',
+      title: 'account.reports.path.plan.unplanned-title{"from":3,"total":4}#2',
+      detail: 'account.reports.path.plan.unplanned-detail{"jobs":"Job 2137 → Job 2138"}'
+    });
+    expect(planItemHeight(items.at(-1)!)).toBeGreaterThan(0);
   });
 
   it('never puts the plans on other kept paths in the PDF', () => {
@@ -365,5 +403,25 @@ describe('paginatePlanItems', () => {
 
   it('returns no pages for no items', () => {
     expect(paginatePlanItems([])).toEqual([]);
+  });
+
+  it('starts a page with the moves not planned yet, under no repeated move heading (paths-dive-length)', () => {
+    const move: PdfPlanItem = {
+      kind: 'move',
+      title: 'Move 1',
+      roughTime: 'About a year',
+      continued: false
+    };
+    const unplanned: PdfPlanItem = { kind: 'unplanned', title: 'Moves 2 to 3', detail: 'B → C' };
+    // as many actions as fill the page, so the notice is the one that moves to the next
+    const lastPages = Array.from({ length: 40 }, (_, n) =>
+      paginatePlanItems([
+        move,
+        ...Array.from({ length: n + 1 }, (_, a) => action(`${a}`)),
+        unplanned
+      ]).at(-1)!
+    );
+    const alone = lastPages.find((page) => page[0]!.kind !== 'action' && page.length <= 2);
+    expect(alone).toEqual([unplanned]);
   });
 });

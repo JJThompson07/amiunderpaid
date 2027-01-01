@@ -597,6 +597,66 @@ describe('the Define Your Path report in the modals', () => {
     expect(testId(wrapper, 'report-path-kept').text()).toContain('"count":1');
   });
 
+  it('shows a part plan’s moves still to plan, with a link to extend it (paths-dive-length)', async () => {
+    const socs = ['2133', '2136', '2137'];
+    const chosenPath = fixturePath(socs);
+    const wrapper = mount(pathReport, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPath,
+          chosenPlan: { ...fixtureReportPlan(socs.slice(0, 1)), plannedMoves: 1, totalMoves: 3 }
+        })
+      },
+      global
+    });
+    const plan = testId(wrapper, 'report-path-plan');
+    // moves count the whole route, not just the ones planned
+    expect(plan.text()).toContain('"n":1,"total":3');
+    expect(testId(wrapper, 'report-path-plan-unplanned').text()).toContain(
+      'account.reports.path.plan.unplanned-title{"from":2,"total":3}#2'
+    );
+    expect(testId(wrapper, 'report-path-plan-unplanned').text()).toContain('Job 2136 → Job 2137');
+    expect(testId(wrapper, 'report-path-plan-extend').attributes('href')).toBe(
+      '/account/paths/plan/2134__2133#extend'
+    );
+  });
+
+  it('notes a part plan’s moves still to plan in the PDF preview, as the PDF does', async () => {
+    const socs = ['2133', '2136', '2137'];
+    const wrapper = mount(pdfModal, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPath: fixturePath(socs),
+          chosenPlan: { ...fixtureReportPlan(socs.slice(0, 1)), plannedMoves: 1, totalMoves: 3 }
+        })
+      },
+      global
+    });
+    const tabs = wrapper.findAll('[role="tab"]');
+    for (const tab of tabs.slice(1)) {
+      await tab.trigger('click');
+      if (testId(wrapper, 'report-pdf-plan-unplanned').exists()) {
+        break;
+      }
+    }
+    expect(testId(wrapper, 'report-pdf-plan-unplanned').text()).toContain(
+      'account.reports.path.plan.unplanned-title'
+    );
+  });
+
+  it('shows no moves still to plan for a whole plan', () => {
+    const wrapper = mount(pathReport, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPath: fixturePath(['2133', '2136']),
+          chosenPlan: fixtureReportPlan(['2133', '2136'])
+        })
+      },
+      global
+    });
+    expect(testId(wrapper, 'report-path-plan-unplanned').exists()).toBe(false);
+  });
+
   it('says deleting a path report keeps the tree unlocked', () => {
     const wrapper = mount(deleteModal, { props: { toolId: 'define_your_path' }, global });
     expect(testId(wrapper, 'report-delete-path-note').exists()).toBe(true);

@@ -1,8 +1,9 @@
 <template>
   <!-- "How do I get here?", Version C (openspec paths-dive, design §4): the move they're on next in
        the gradient panel with its actions in full, the rest after it on slate with their summaries,
-       and at the bottom the free rewrites and the versions. The focus follows their saved job: once
-       it is a move's job, the next move takes the panel. -->
+       and at the bottom a paid rewrite and the versions. The focus follows their saved job: once
+       it is a move's job, the next move takes the panel. A part plan (paths-dive-length) lists the
+       moves it doesn't cover yet and offers to extend it for the gap in price. -->
   <div class="flex flex-col gap-6" data-testid="dive-plan">
     <section
       class="relative p-6 overflow-hidden text-white shadow-xl md:p-8 rounded-3xl bg-linear-to-br from-primary-600 via-primary-700 to-secondary-700"
@@ -31,14 +32,37 @@
             class="flex items-center gap-1.5"
             :aria-current="!focus.reached && s === focus.index ? 'step' : undefined">
             <span aria-hidden="true">→</span>
-            <span :class="!focus.reached && s === focus.index ? 'font-black text-white' : ''">
+            <span
+              :class="
+                !focus.reached && s === focus.index
+                  ? 'font-black text-white'
+                  : s >= plan.moves.length
+                    ? 'text-primary-200'
+                    : ''
+              "
+              :data-unplanned="s >= plan.moves.length || undefined">
               {{ step.title }}
             </span>
           </li>
         </ol>
         <p class="mt-2 text-sm text-primary-100" data-testid="dive-plan-total">
-          {{ $t('account.paths.dive.plan.total', { time: plan.totalTime }) }}
+          {{
+            partPlanned
+              ? $t('account.paths.dive.plan.total-part', { time: plan.totalTime })
+              : $t('account.paths.dive.plan.total', { time: plan.totalTime })
+          }}
           <template v-if="plan.totalTimeNote"> · {{ plan.totalTimeNote }}</template>
+        </p>
+        <p
+          v-if="partPlanned"
+          class="mt-1 text-sm font-bold text-white"
+          data-testid="dive-plan-coverage">
+          {{
+            $t('account.paths.dive.plan.covers', {
+              planned: plan.moves.length,
+              total: dive.steps.length
+            })
+          }}
         </p>
         <div class="p-4 mt-5 rounded-2xl bg-white/10">
           <template v-if="focus.reached">
@@ -58,6 +82,16 @@
               <template v-if="focusMove?.roughTime">
                 · {{ $t('account.paths.dive.plan.about', { time: focusMove.roughTime }) }}
               </template>
+            </p>
+            <!-- they've got as far as the plan goes: the next move is still to plan -->
+            <p
+              v-if="!focusMove"
+              class="mt-3 text-sm font-bold text-white"
+              data-testid="dive-plan-needs-extension">
+              {{ $t('account.paths.dive.plan.needs-extension') }}
+              <a v-if="extendOptions.length" href="#extend" class="underline hover:no-underline">
+                {{ $t('account.paths.dive.plan.extend-link') }}
+              </a>
             </p>
           </template>
         </div>
@@ -238,6 +272,96 @@
     </section>
 
     <section
+      v-if="unplannedMoves.length"
+      class="p-5 border border-dashed md:p-6 rounded-3xl border-slate-300"
+      data-testid="dive-plan-unplanned">
+      <h2 class="text-sm font-bold tracking-wider uppercase text-slate-500">
+        {{ $t('account.paths.dive.plan.not-planned') }}
+      </h2>
+      <ol class="flex flex-col gap-2 mt-3">
+        <li
+          v-for="other in unplannedMoves"
+          :key="other.step.soc"
+          class="flex items-center gap-3 text-sm text-slate-600"
+          data-testid="dive-plan-unplanned-move">
+          <span
+            class="grid w-8 h-8 text-sm font-black rounded-full place-items-center shrink-0 bg-slate-100 text-slate-500">
+            {{ other.index + 1 }}
+          </span>
+          <span class="font-bold">{{ other.step.title }}</span>
+        </li>
+      </ol>
+    </section>
+
+    <section
+      v-if="extendOptions.length"
+      id="extend"
+      class="p-5 bg-white shadow-sm scroll-mt-28 rounded-3xl md:p-6"
+      data-testid="dive-plan-extend">
+      <h2 class="font-black text-slate-900">{{ $t('account.paths.dive.plan.extend-title') }}</h2>
+      <p class="mt-1 text-sm text-slate-600">
+        {{ $t('account.paths.dive.plan.extend-body', { planned: dive.plannedMoves }) }}
+      </p>
+      <fieldset class="flex flex-wrap gap-2 mt-3">
+        <legend class="sr-only">{{ $t('account.paths.dive.length-label') }}</legend>
+        <label
+          v-for="option in extendOptions"
+          :key="option.moves"
+          :class="[
+            'inline-flex items-center gap-2 px-3 py-1.5 text-xs font-bold border rounded-lg cursor-pointer min-h-9',
+            extendTo === option.moves
+              ? 'border-primary-600 bg-primary-50 text-primary-800'
+              : 'border-slate-200 text-slate-600 hover:border-slate-300'
+          ]"
+          :data-testid="`dive-plan-extend-${option.moves}`">
+          <input
+            v-model="extendTo"
+            type="radio"
+            class="sr-only"
+            :name="`${idPrefix}-extend-to`"
+            :value="option.moves" />
+          {{
+            $t(
+              option.moves === dive.steps.length
+                ? 'account.paths.dive.plan.extend-all'
+                : 'account.paths.dive.plan.extend-to',
+              {
+                moves: option.moves,
+                cost: $t('account.paths.dive.cost', { count: option.credits }, option.credits)
+              }
+            )
+          }}
+        </label>
+      </fieldset>
+      <div class="flex flex-wrap items-center gap-3 mt-3">
+        <button
+          type="button"
+          :disabled="extendTo === null || extending || rewriting || busy"
+          class="inline-flex items-center gap-2 px-4 text-sm font-extrabold text-white min-h-11 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50"
+          data-testid="dive-plan-extend-start"
+          @click="extendTo !== null && emit('extend', extendTo)">
+          <LoaderCircle
+            v-if="extending"
+            class="w-4 h-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true" />
+          <MapIcon v-else class="w-4 h-4" aria-hidden="true" />
+          {{
+            extending
+              ? $t('account.paths.dive.plan.extending')
+              : $t('account.paths.dive.plan.extend-button')
+          }}
+        </button>
+        <NuxtLink
+          v-if="topUp === 'extend'"
+          :to="topUpLink"
+          class="text-sm font-bold underline text-primary-700"
+          data-testid="dive-plan-top-up">
+          {{ $t('account.paths.locked.top-up') }}
+        </NuxtLink>
+      </div>
+    </section>
+
+    <section
       class="flex flex-wrap items-center gap-3 p-5 border border-dashed rounded-3xl border-slate-300 bg-white/60"
       data-testid="dive-plan-climb">
       <span class="grid w-10 h-10 rounded-xl place-items-center bg-slate-100 text-slate-500">
@@ -260,7 +384,7 @@
       <div class="flex flex-wrap items-center gap-3 mt-3">
         <button
           type="button"
-          :disabled="dive.rewritesLeft === 0 || rewriting || busy"
+          :disabled="rewriting || extending || busy"
           class="inline-flex items-center gap-2 px-4 text-sm font-extrabold text-white min-h-11 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50"
           data-testid="dive-plan-rewrite"
           @click="emit('rewrite')">
@@ -272,13 +396,16 @@
           {{
             rewriting
               ? $t('account.paths.dive.writing')
-              : $t(
-                  'account.paths.dive.plan.rewrite',
-                  { count: dive.rewritesLeft },
-                  dive.rewritesLeft
-                )
+              : $t('account.paths.dive.plan.rewrite', { count: rewriteCost }, rewriteCost)
           }}
         </button>
+        <NuxtLink
+          v-if="topUp === 'rewrite'"
+          :to="topUpLink"
+          class="text-sm font-bold underline text-primary-700"
+          data-testid="dive-plan-rewrite-top-up">
+          {{ $t('account.paths.locked.top-up') }}
+        </NuxtLink>
         <p v-if="busy && !rewriting" class="text-sm text-slate-500">
           {{ $t('account.paths.dive.busy') }}
         </p>
@@ -304,15 +431,28 @@
             "
             data-testid="dive-plan-version"
             @click="selected = version.version">
-            {{ $t('account.paths.dive.plan.version', { n: version.version }) }}
+            {{
+              versionsDiffer
+                ? $t('account.paths.dive.plan.version-moves', {
+                    n: version.version,
+                    moves: version.plannedMoves
+                  })
+                : $t('account.paths.dive.plan.version', { n: version.version })
+            }}
             <template v-if="version.version === dive.favouriteVersion">
               <StarIcon class="w-4 h-4 fill-current" aria-hidden="true" />
               <span class="sr-only">{{ $t('account.paths.dive.plan.favourite') }}</span>
             </template>
           </button>
         </div>
+        <p
+          v-if="selectedShorter"
+          class="mt-3 text-sm text-slate-500"
+          data-testid="dive-plan-shorter-version">
+          {{ $t('account.paths.dive.plan.shorter-version', { planned: dive.plannedMoves }) }}
+        </p>
         <button
-          v-if="selected !== dive.favouriteVersion"
+          v-else-if="selected !== dive.favouriteVersion"
           type="button"
           :disabled="saving"
           class="inline-flex items-center gap-1.5 px-4 mt-3 text-sm font-extrabold border-2 min-h-11 rounded-xl border-primary-600 text-primary-700 hover:bg-primary-50 disabled:opacity-50"
@@ -325,7 +465,11 @@
           {{ $t('account.paths.dive.plan.is-favourite') }}
         </p>
       </div>
-      <p v-if="error" class="mt-3 text-sm font-semibold text-red-600" role="alert">
+      <p
+        v-if="error"
+        class="mt-3 text-sm font-semibold text-red-600"
+        role="alert"
+        data-testid="dive-plan-error-message">
         {{ error }}
       </p>
       <p class="mt-4 text-xs text-slate-500" data-testid="dive-plan-disclaimer">
@@ -343,6 +487,7 @@
 import {
   TrendingUp as ClimbIcon,
   LoaderCircle,
+  Map as MapIcon,
   RefreshCw as RefreshCwIcon,
   Star as StarIcon,
   TriangleAlert as TriangleAlertIcon
@@ -365,10 +510,42 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   /** The favourite is being saved. */
   saving: { type: Boolean, default: false },
+  /** This plan is being extended (openspec paths-dive-length). */
+  extending: { type: Boolean, default: false },
+  /** How far it can be extended, each at the gap in price; none once it covers the route. */
+  extendOptions: {
+    type: Array as PropType<{ moves: number; credits: number }[]>,
+    default: () => []
+  },
+  /** What a new version costs: the full price of the moves the plan covers. */
+  rewriteCost: { type: Number, required: true },
+  /** The action they had too few credits for: it offers to top up beside it. */
+  topUp: { type: String as PropType<'rewrite' | 'extend' | ''>, default: '' },
   error: { type: String, default: '' }
 });
 
-const emit = defineEmits<{ rewrite: []; favourite: [version: number] }>();
+const emit = defineEmits<{
+  rewrite: [];
+  favourite: [version: number];
+  extend: [plannedMoves: number];
+}>();
+
+const topUpLink = computed(() => ({
+  path: '/account/credits',
+  query: { returnTo: `/account/paths/plan/${props.dive.id}` },
+  hash: '#buy'
+}));
+
+// the extension chosen: the next length up by default, kept while the prices still offer it
+const extendTo = ref<number | null>(props.extendOptions[0]?.moves ?? null);
+watch(
+  () => props.extendOptions,
+  (options) => {
+    if (!options.some((option) => option.moves === extendTo.value)) {
+      extendTo.value = options[0]?.moves ?? null;
+    }
+  }
+);
 
 const idPrefix = useId();
 
@@ -393,11 +570,21 @@ const plan = computed<PathDivePlan>(
   () => selectedVersion.value?.plan ?? { totalTime: '', totalTimeNote: '', moves: [] }
 );
 const endTitle = computed(() => props.dive.steps.at(-1)?.title ?? '');
+// the version shown covers fewer moves than the route: a part plan, or an older, shorter version
+const partPlanned = computed(() => plan.value.moves.length < props.dive.steps.length);
+// versions of different lengths say how long each is; a shorter one can't be the favourite
+const versionsDiffer = computed(() =>
+  props.dive.versions.some((version) => version.plannedMoves !== props.dive.plannedMoves)
+);
+const selectedShorter = computed(
+  () => (selectedVersion.value?.plannedMoves ?? props.dive.plannedMoves) < props.dive.plannedMoves
+);
 
 const focus = computed(() =>
   focusMoveIndexFor(
     props.dive.steps.map((step) => step.soc),
-    props.currentSocCode
+    props.currentSocCode,
+    plan.value.moves.length
   )
 );
 const focusStep = computed(() => props.dive.steps[focus.value.index] ?? null);
@@ -411,6 +598,15 @@ const otherMoves = computed(() =>
     }
     return [{ step, move, index, done: focus.value.reached || index < focus.value.index }];
   })
+);
+
+// the moves the plan shown doesn't cover yet, the focus's among them once they've got that far
+const unplannedMoves = computed(() =>
+  props.dive.steps.flatMap((step, index) =>
+    index >= plan.value.moves.length && (focus.value.reached || index !== focus.value.index)
+      ? [{ step, index }]
+      : []
+  )
 );
 
 const openMoves = ref(new Set<number>());
