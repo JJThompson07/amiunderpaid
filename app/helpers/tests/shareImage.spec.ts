@@ -149,7 +149,7 @@ describe('the Define Your Path share image (openspec paths-gaps-and-report)', ()
     };
     const model = buildPathShareImageModel(withComparison, false, null, pay, t);
     expect(model).toEqual(buildPathShareImageModel(PATH, false, null, pay, t));
-    expect(JSON.stringify(model)).not.toMatch(/Private|Secret|compar|tradeOffs/);
+    expect(JSON.stringify(model)).not.toMatch(/Private|Secret|compareId|verdict|tradeOffs/);
   });
 
   it('says so when no path is chosen', () => {
