@@ -556,15 +556,23 @@ const skillGroups = computed(
   ]
 );
 
-// ---- open and close: focus moves in, and back to the page's own scroll on close
+// ---- open and close: focus moves in, and back to the button that opened it on close (agy run 1)
 const closeButton = ref<HTMLButtonElement | null>(null);
+let opener: HTMLElement | null = null;
 watch(
   () => a.value !== null,
   async (open) => {
     if (open) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       await nextTick();
       closeButton.value?.focus();
+      return;
     }
+    // the page is as they left it, so the button is still there (unless they navigated away)
+    if (opener?.isConnected) {
+      opener.focus();
+    }
+    opener = null;
   }
 );
 </script>
