@@ -404,4 +404,24 @@ describe('paginatePlanItems', () => {
   it('returns no pages for no items', () => {
     expect(paginatePlanItems([])).toEqual([]);
   });
+
+  it('starts a page with the moves not planned yet, under no repeated move heading (paths-dive-length)', () => {
+    const move: PdfPlanItem = {
+      kind: 'move',
+      title: 'Move 1',
+      roughTime: 'About a year',
+      continued: false
+    };
+    const unplanned: PdfPlanItem = { kind: 'unplanned', title: 'Moves 2 to 3', detail: 'B → C' };
+    // as many actions as fill the page, so the notice is the one that moves to the next
+    const lastPages = Array.from({ length: 40 }, (_, n) =>
+      paginatePlanItems([
+        move,
+        ...Array.from({ length: n + 1 }, (_, a) => action(`${a}`)),
+        unplanned
+      ]).at(-1)!
+    );
+    const alone = lastPages.find((page) => page[0]!.kind !== 'action' && page.length <= 2);
+    expect(alone).toEqual([unplanned]);
+  });
 });

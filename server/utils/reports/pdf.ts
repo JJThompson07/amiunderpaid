@@ -1049,7 +1049,7 @@ const drawPathPlan = (
       drawFooter(draw, page.footer);
       draw = newPage();
       top = drawBand(draw, layout, page.pageLabel);
-      if (item.kind !== 'move' && move) {
+      if (item.kind !== 'move' && item.kind !== 'unplanned' && move) {
         const heading = { ...move, continued: true };
         const headingLines = planLines(draw, heading, page.continued);
         drawPlanItem(draw, heading, headingLines, top);

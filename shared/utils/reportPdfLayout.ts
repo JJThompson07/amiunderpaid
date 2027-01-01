@@ -388,7 +388,7 @@ export const paginatePlanItems = (items: readonly PdfPlanItem[]): PdfPlanItem[][
     const height = planItemHeight(item) + (item.kind === 'move' && next ? planItemHeight(next) : 0);
     if (height > room && page.some((entry) => entry.kind !== 'move')) {
       newPage();
-      if (item.kind !== 'move' && move) {
+      if (item.kind !== 'move' && item.kind !== 'unplanned' && move) {
         const heading: PdfPlanItem = { ...move, continued: true };
         page.push(heading);
         room -= planItemHeight(heading);
