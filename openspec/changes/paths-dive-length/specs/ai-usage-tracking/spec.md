@@ -42,15 +42,12 @@
 
 `/admin/ai-requests` (linked from `AmI/NavBar.vue`, backed by `GET /api/admin/ai-usage`) SHALL require `verifyAdmin(event)` first (`Cache-Control: no-store`) and MUST compute figures from `ai_usage_summaries` (`'total'` and current UTC month) without reading `ai_usage_records` on page visits.
 
-- **Before length pricing:** plans charged at the flat price before length pricing stay in `define_your_path_dive__flat__<period>`. `/admin/ai-requests` SHALL still read those summaries (month and total) and show them as one read-only row, `"Before length pricing"`, with the same figures as the other rows and no price to edit.
-
 - For every tool (each `depth` of depth-priced tools, and each length band `'1-3'`..`'14-15'` plus `'extend'` of length-priced tools) in `TOOL_CREDIT_COSTS`, `/admin/ai-requests` SHALL display this-month and total request counts, the share of charged credits that were free (welcome, goodwill) or bought, the average actual income per request (`incomeMinor`) and the margin on it, average cost, median and 90th-percentile cost (estimated from `costBuckets` on `ai_usage_summaries`), `"No AI cost"` for non-AI tools (`usesAi: false`), credit sale prices derived from `CREDIT_BUNDLES` (`10p` / `16.7p` in GBP; `13¢` / `23.3¢` in USD), and margin per request at cheapest and dearest credit prices (converting USD AI cost to GBP using `getLatestExchangeRate()` when available, or gracefully omitting GBP margin while preserving USD costs and US margins when ECB rates are unavailable; for `'extend'`, showing actual earned income vs AI cost without a single fixed credit price).
 
 #### Scenario: Admin overview aggregates running totals, percentiles, and margins without reading raw records
 
 - **WHEN** an admin requests `GET /api/admin/ai-usage`
 - **THEN** the handler verifies `verifyAdmin(event)` first, reads only `ai_usage_summaries`, `consumer_tool_settings/credit_prices`, recent `history`, and `getLatestExchangeRate()`, and returns per-tool/depth and per-length-band (`1-3`..`14-15` and `extend`) request counts, average/median/p90 cost, credit unit prices from `CREDIT_BUNDLES`, and margins (including `cv_score` with `$0` income, `define_your_path` with whole-credit margin and no AI cost, and each `define_your_path_dive` length band at its own credit price)
-- **AND** the `define_your_path_dive__flat__<period>` summaries written before length pricing are read too and returned as the `"Before length pricing"` row
 
 ### Requirement: Editable server-side tool credit prices with caching and audit history
 
@@ -58,7 +55,7 @@ Server-side credit prices SHALL live in `consumer_tool_settings/credit_prices` (
 
 - Allowed values MUST be whole integers `>= 1` (flat for flat-priced tools, per depth for depth-priced tools, and `{ base, step }` — normalized with `baseMoves`/`stepMoves` from `TOOL_CREDIT_COSTS` — for length-priced tools); free tools (`costs === 0`) and invalid values MUST be rejected with HTTP `400`, and failed saves MUST display an error message on `/admin/ai-requests`.
 - Every price update MUST preserve any existing `promo` field per tool, clear the server price cache immediately, and atomically append a `consumer_tool_settings/credit_prices/history/{id}` entry recording `changedAt`, `adminUid`, `adminEmail`, and `{ toolId, depth, part?, previousCost, newCost }[]` (`part: 'base' | 'step'` for length-priced changes).
-- On `/admin/ai-requests` a length-priced tool has two inputs: the `1-3` row holds `base` and the `4-5` row holds `step` (credits per further `stepMoves` moves). The rows `6-7`..`14-15` show the prices that follow from them, and the `extend` and `"Before length pricing"` rows show figures only.
+- On `/admin/ai-requests` a length-priced tool has two inputs: the `1-3` row holds `base` and the `4-5` row holds `step` (credits per further `stepMoves` moves). The rows `6-7`..`14-15` show the prices that follow from them, and the `extend` row shows figures only.
 
 #### Scenario: Admin updates a credit price, records history, and failed saves report errors
 

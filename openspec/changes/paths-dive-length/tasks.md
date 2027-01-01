@@ -4,7 +4,7 @@
 
 ## 1. Pre-Flight Read-Only Production Audit (`CODE_STANDARDS.md` §10)
 
-- [ ] 1.1 **Read-only production count (no writes, no migration):**
+- [x] 1.1 **Read-only production count (no writes, no migration):**
   - Run a read-only check against production Firestore (e.g. a small read-only script or `firebase-admin` inspection) counting:
     - existing `dives` documents (`collectionGroup('dives')`) and whether any lack `plannedMoves` or `rewritesUsed`;
     - existing `path_dive_jobs` documents (`collectionGroup('path_dive_jobs')`);
@@ -21,7 +21,7 @@
 - [ ] 2.2 Generalise `shared/utils/aiUsage.ts` and `shared/utils/tests/aiUsage.spec.ts` (`>= 80%` per-file coverage):
   - Add `PATH_DIVE_LENGTH_BANDS` (`'1-3' | '4-5' | '6-7' | '8-9' | '10-11' | '12-13' | '14-15'`), `lengthBandFor(moves)`, `lengthBandMaxMoves(band)`, and optional `moves?: number | null` + `lengthBand?: PathDiveLengthBand | 'extend' | null` on `AiUsageRecord`.
   - Generalise `summaryDocId(toolId, slice, period)` to accept `AiDepth | PathDiveLengthBand | 'extend' | null` so depth tools file under `<depth>`, length tools file under `<band>` or `'extend'`, and flat/free tools file under `'flat'`.
-  - Generalise `validateCreditPriceUpdate` (validating `{ base, step }` whole integers `1..1000` for length-priced tools, normalizing `baseMoves`/`stepMoves` from `TOOL_CREDIT_COSTS`), `CreditPriceChange` (optional `part?: 'base' | 'step' | null`), `AdminAiUsageRow` (adding `lengthBand` / `isExtend` / `editable: 'flat' | 'depth' | 'length_base' | 'length_step' | null`, `legacy?: boolean`), and `buildAdminAiUsageRows` (expanding `define_your_path_dive` into 7 band rows, the `base` input on `1-3` and the `step` input on `4-5`, plus 1 `extend` row and 1 `"Before length pricing"` row, both `editable: null`, from `TOOL_CREDIT_COSTS`).
+  - Generalise `validateCreditPriceUpdate` (validating `{ base, step }` whole integers `1..1000` for length-priced tools, normalizing `baseMoves`/`stepMoves` from `TOOL_CREDIT_COSTS`), `CreditPriceChange` (optional `part?: 'base' | 'step' | null`), `AdminAiUsageRow` (adding `lengthBand` / `isExtend` / `editable: 'flat' | 'depth' | 'length_base' | 'length_step' | null`), and `buildAdminAiUsageRows` (expanding `define_your_path_dive` into 7 band rows, the `base` input on `1-3` and the `step` input on `4-5`, plus 1 `extend` row (`editable: null`), from `TOOL_CREDIT_COSTS`).
   - Unit test length-band mapping, summary doc IDs, validation of `{ base, step }` updates, and `buildAdminAiUsageRows` with custom saved/pending `base` and `step` prices.
 - [ ] 2.3 Generalise `shared/utils/pathDive.ts` and `shared/utils/tests/pathDive.spec.ts` (`>= 80%` per-file coverage):
   - Extend `PathDiveRequest` and `parsePathDiveRequest` with `plannedMoves` (`1..socs.length` and `isOfferedDiveLength(socs.length, plannedMoves)`, defaulting to `socs.length` when `!extend`) and `extend: boolean` (mutually exclusive with `rewrite`, requiring explicit `plannedMoves` when `extend: true`).
@@ -36,7 +36,7 @@
   - Update `changesBetween` to emit `part: 'base' | 'step'` changes for `LengthCreditCosts`, preserve existing `pending` / next-UK-midnight / Cancel / history behaviour, and verify `getToolCreditCost('define_your_path_dive', moves)` and `isPriceAboveExpected(cost, expectedCost)` for length-priced initial dives and extension gaps.
 - [ ] 3.2 Generalise `server/utils/aiUsage.ts`, `server/utils/aiUsageAdmin.ts`, and `server/utils/tests/{aiUsage,aiUsageAdmin,aiUsageEnforcement}.spec.ts` (`>= 80%` per-file coverage):
   - Pass optional `moves` and `lengthBand` from `callTrackedAi` to `recordToolUsageQuietly` (still unlinkable: no `uid`, `socCode`, route, or CV text; `month` only).
-  - Update `getAdminAiUsage` to read `ai_usage_summaries` for all `PATH_DIVE_LENGTH_BANDS` plus `'extend'` dynamically from `TOOL_CREDIT_COSTS`, and still read `define_your_path_dive__flat__<month|total>` for the `"Before length pricing"` row. Test that the pre-change figures still show.
+  - Update `getAdminAiUsage` to read `ai_usage_summaries` for all `PATH_DIVE_LENGTH_BANDS` plus `'extend'` dynamically from `TOOL_CREDIT_COSTS`.
   - Verify `aiUsageEnforcement.spec.ts` passes cleanly.
 - [ ] 3.3 Generalise `server/utils/cv/prompt.ts` and `server/utils/cv/tests/prompt.spec.ts` (`>= 80%` per-file coverage):
   - Support extension instructions (either via a parameter on `buildPathDivePrompt` or a shared helper) instructing Opus 5.5 to read `existingMoves` for continuity, return updated `totalTime` and `totalTimeNote` covering all planned moves so far, and output ONLY the new moves in `moves` (with at least 1 honest watch-out across the new moves).
@@ -54,7 +54,7 @@
 ## 4. Admin UI, Consumer UI, Toast & i18n (`app/`, `i18n/`)
 
 - [ ] 4.1 Generalise `app/pages/admin/ai-requests.vue`:
-  - Render the `7` length-band rows, the `extend` row and the `"Before length pricing"` row for `define_your_path_dive`, with inline integer `>= 1` editors for `base` on the `1–3` row and `step` (`+2 moves`) on the `4–5` row only, computed `currentCost` and `pending` Midnight notices per band, Cancel support, and history formatting for `'base'` and `'step'` changes.
+  - Render the `7` length-band rows and the `extend` row for `define_your_path_dive`, with inline integer `>= 1` editors for `base` on the `1–3` row and `step` (`+2 moves`) on the `4–5` row only, computed `currentCost` and `pending` Midnight notices per band, Cancel support, and history formatting for `'base'` and `'step'` changes.
 - [ ] 4.2 Generalise `app/components/Account/Credits/WhatCreditsAreForCard.vue` (and add/update component tests):
   - Display the live length-based range (e.g. `2–8 credits`) for `define_your_path_dive` across all depth tabs using `toolCosts`.
 - [ ] 4.3 Generalise `app/helpers/pathsView.ts`, `app/composables/usePathDive.ts`, `app/composables/useCareerPaths.ts`, and `app/helpers/tests/pathsView.spec.ts` + `app/composables/tests/{usePathDive,useCareerPaths}.spec.ts` (`>= 80%` per-file coverage):

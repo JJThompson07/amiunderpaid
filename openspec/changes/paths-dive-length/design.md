@@ -17,9 +17,17 @@ Before implementing changes that read existing `dives`, `path_dive_jobs`, `keptP
   - `versionPlannedMoves(version)` defaults to `version.plan.moves.length`.
 - Pre-change `StoredKeptPath` entries lack `plannedMoves` and `totalMoves`:
   - When `dived` is `true` and `plannedMoves` is absent, treat as `plannedMoves = path.steps.length`, `totalMoves = path.steps.length`.
-- Pre-change `ai_usage_summaries` docs filed under `define_your_path_dive__flat__<period>` stay untouched in Firestore; new length-priced dives record under `define_your_path_dive__<band>__<period>` (`1-3`..`14-15`) and `define_your_path_dive__extend__<period>`. `getAdminAiUsage` still reads the `define_your_path_dive__flat__<period>` docs (month and total) and `/admin/ai-requests` shows them as one read-only row, `"Before length pricing"` (Josh, 1 Jan 2027), so the plans made since #261 don't drop off the page.
+- Pre-change `ai_usage_summaries` docs filed under `define_your_path_dive__flat__<period>` stay untouched in Firestore; new length-priced dives record under `define_your_path_dive__<band>__<period>` (`1-3`..`14-15`) and `define_your_path_dive__extend__<period>`. No row reads them: production has none (Task 1.1), so the admin page has no row for them (Josh, 1 Jan 2027).
 
-_(Pre-flight result to be recorded here by Task 1.1 before implementing Task 2+.)_
+**Pre-flight result (Task 1.1, 1 Jan 2027, project `amiunderpaid-5a509`, reads only, no writes):**
+
+| Read                                                        | Count                                              |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `collectionGroup('dives')`                                  | `0` (so `0` lacking `plannedMoves`/`rewritesUsed`) |
+| `collectionGroup('path_dive_jobs')`                         | `0`                                                |
+| `ai_usage_summaries` ids starting `define_your_path_dive__` | `0`                                                |
+
+No plan has been made on production: consumer accounts are still switched off there, so no one could reach the dive since #261. The defaults for docs without the new fields stay as a guard (emulator data and any dive made between this merge and the switch flip), but no production doc needs them today.
 
 ## 2. Generalised Length-Priced `CreditCosts` & Admin Editing
 
@@ -90,7 +98,7 @@ Pure helpers in `shared/utils/credits.ts`:
   - `changesBetween` emits up to 2 `CreditPriceChange` items with `depth: null, part: 'base' | 'step'` when `base` or `step` differs (keeping `depth` for depth-priced tools and existing history docs).
   - Next-UK-midnight `pending` and `Cancel` work identically via the existing `StoredToolCreditPrice.pending` object!
 - **Admin rows (`AdminAiUsageRow` & `/admin/ai-requests`):**
-  - `buildAdminAiUsageRows` expands a length-priced tool into its `7` band rows (`lengthBand: '1-3' .. '14-15'`, each with `currentCost = lengthCostFor(costs, bandMaxMoves)` and `pending` derived from `pending.costs`), plus `1` `'extend'` row and `1` `"Before length pricing"` row (`legacy: true`), both figures only (`editable: null`) (Josh, 1 Jan 2027):
+  - `buildAdminAiUsageRows` expands a length-priced tool into its `7` band rows (`lengthBand: '1-3' .. '14-15'`, each with `currentCost = lengthCostFor(costs, bandMaxMoves)` and `pending` derived from `pending.costs`), plus `1` `'extend'` row, figures only (`editable: null`) (Josh, 1 Jan 2027):
     - `1-3` row carries the editable `base` input (`Base · 1–3 moves`).
     - `4-5` row carries the editable `step` input (`Step · +2 moves`), while `4-5`..`14-15` each display their computed `currentCost` (`now 3`, `now 4`, ..., `now 8`), pending midnight change (`4 from ...`), and UK/US margins at that band's price!
     - The `'extend'` row displays extension call counts, average/median/p90 AI cost, credits earned, and average earned income vs AI cost (omitting fixed single-price theoretical margin since extensions vary in step count).
