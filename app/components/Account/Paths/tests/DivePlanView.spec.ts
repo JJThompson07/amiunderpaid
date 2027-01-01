@@ -307,7 +307,14 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
       const labels = wrapper.findAll('[data-testid="dive-plan-version"]').map((b) => b.text());
       expect(labels[0]).toBe('account.paths.dive.plan.version-moves:{"n":1,"moves":3}');
       expect(find(wrapper, 'dive-plan-coverage').exists()).toBe(false);
+      const muted = () =>
+        find(wrapper, 'dive-plan-route')
+          .findAll('[data-unplanned]')
+          .map((step) => step.text());
+      expect(muted()).toEqual([]);
       await wrapper.findAll('[data-testid="dive-plan-version"]')[0]!.trigger('click');
+      // the route mutes by the version shown, like its coverage line
+      expect(muted()).toEqual(['Board member']);
       expect(find(wrapper, 'dive-plan-favourite').exists()).toBe(false);
       expect(find(wrapper, 'dive-plan-shorter-version').text()).toBe(
         'account.paths.dive.plan.shorter-version:{"planned":4}'

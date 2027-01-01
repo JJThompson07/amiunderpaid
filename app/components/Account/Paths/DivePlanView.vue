@@ -36,11 +36,11 @@
               :class="
                 !focus.reached && s === focus.index
                   ? 'font-black text-white'
-                  : s >= dive.plannedMoves
+                  : s >= plan.moves.length
                     ? 'text-primary-200'
                     : ''
               "
-              :data-unplanned="s >= dive.plannedMoves || undefined">
+              :data-unplanned="s >= plan.moves.length || undefined">
               {{ step.title }}
             </span>
           </li>
