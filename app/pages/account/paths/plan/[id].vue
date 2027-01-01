@@ -55,7 +55,7 @@ useSeoMeta({ title: () => t('account.paths.dive.plan.meta-title'), robots: 'noin
 const route = useRoute();
 const { job, loadDive, setFavourite, startDive, errorMessage } = usePathDive();
 const { loadProfile, profile } = useConsumerAccount();
-const { costFor, toolCosts } = useConsumerCredits();
+const { costFor, loadCredits, toolCosts } = useConsumerCredits();
 
 const id = computed(() => String(route.params.id ?? ''));
 const dive = ref<PathDiveDetailResponse | null>(null);
@@ -156,6 +156,8 @@ const favourite = async (version: number): Promise<void> => {
 // no watch on the id: NuxtPage keys a page by its route's params, so another plan's address
 // mounts this page afresh rather than reusing it
 onMounted(() => {
+  // today's prices, not ones read before a midnight price change on another page
+  loadCredits(true).catch(() => undefined);
   void load();
   // the focus move follows their saved job
   if (!profile.value) {
