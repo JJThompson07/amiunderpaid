@@ -68,6 +68,7 @@ import {
   pathJobClient,
   providerErrorFor,
   resolvePathDiveRoute,
+  routeNationalPay,
   updateJob
 } from './pathDive';
 import type { DiveAccount, DiveClient, PathDiveRoute } from './pathDive';
@@ -223,7 +224,8 @@ export const comparePayload = (
 ): Record<string, unknown> => {
   const endChange = (route: PathDiveRoute): number | null => {
     const start = route.own.nationalPay ?? null;
-    const end = route.tree.j[route.kept.steps.at(-1)!.soc]?.p ?? null;
+    // a Keep going route's end job is often past the tree, in one of its hops (agy run 1)
+    const end = routeNationalPay(route, route.kept.steps.at(-1)!.soc);
     return start && end !== null ? Math.round(((end - start) / start) * 100) / 100 : null;
   };
   const side = (

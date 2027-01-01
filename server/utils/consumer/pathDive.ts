@@ -466,12 +466,18 @@ export const anonymisedDiveProfile = (
  * What the AI is sent about the route: official job titles, national pay changes, how close each
  * move's skills are, hard requirements and skill gaps. Never their salary, place or name.
  */
+/** A job's national typical pay on a route: from the tree, or from a Keep going hop past it. */
+export const routeNationalPay = (
+  route: Pick<PathDiveRoute, 'tree' | 'hops'>,
+  soc: string
+): number | null =>
+  route.tree.j[soc]?.p ?? route.hops.find((hop) => hop.jobs?.[soc])?.jobs?.[soc]?.p ?? null;
+
 export const diveRoutePayload = (
   route: Pick<PathDiveRoute, 'own' | 'tree' | 'hops' | 'kept'>,
   gaps: ReturnType<typeof pathSkillGaps>
 ): Record<string, unknown>[] => {
-  const nationalPay = (soc: string): number | null =>
-    route.tree.j[soc]?.p ?? route.hops.find((hop) => hop.jobs?.[soc])?.jobs?.[soc]?.p ?? null;
+  const nationalPay = (soc: string): number | null => routeNationalPay(route, soc);
   const requirements = (soc: string): TreeRequirementReason[] =>
     route.tree.j[soc]?.q ?? route.kept.requirements?.[soc] ?? [];
   let before = route.own.nationalPay ?? null;

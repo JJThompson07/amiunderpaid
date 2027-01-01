@@ -400,7 +400,13 @@ describe('startPathCompare and runPathCompareJob (openspec paths-compare)', () =
   });
 
   it('compares a Keep going route, kept whole with its segments', async () => {
-    await compareAndRun({ a: { socs: ['2133', '1137', '1150', '1151'], segmentLengths: [2, 2] } });
+    const client = clientAnswering();
+    await compareAndRun(
+      { a: { socs: ['2133', '1137', '1150', '1151'], segmentLengths: [2, 2] } },
+      client
+    );
+    // its end job is past the tree, in the hop: the pay change still goes (agy run 1)
+    expect((sentPayload(client).pathA as Data).endPayVsStartPct).toBe(0.75);
     const kept = store.docs.get(`${UNLOCKS}/2134`)!.keptPaths as Data[];
     expect(kept[0]).toMatchObject({ compared: true, segmentLengths: [2, 2] });
     expect(
