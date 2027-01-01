@@ -329,7 +329,10 @@ const margins = (
 /** A row's price once saved: its pending price, else the current one. */
 const chargeOf = (row: AdminAiUsageRow | undefined): number =>
   row ? (row.pending?.cost ?? row.currentCost ?? 0) : 0;
-const rowOf = (toolId: CreditToolId, editable: AdminAiUsageRow['editable']) =>
+const rowOf = (
+  toolId: CreditToolId,
+  editable: AdminAiUsageRow['editable']
+): AdminAiUsageRow | undefined =>
   data.value?.rows.find((row) => row.toolId === toolId && row.editable === editable);
 
 /**
