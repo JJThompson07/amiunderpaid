@@ -184,10 +184,16 @@
         </div>
         <button
           type="button"
-          class="px-3.5 py-2 text-xs font-bold text-white rounded-xl bg-secondary-600 hover:bg-secondary-700 disabled:opacity-60"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white rounded-xl bg-secondary-600 hover:bg-secondary-700 disabled:opacity-60"
+          :class="{ 'cursor-wait': scoring }"
           :disabled="scoring"
+          :aria-busy="scoring || undefined"
           data-testid="cv-score-retry"
           @click="scoreLatest(false)">
+          <LoaderCircleIcon
+            v-if="scoring"
+            class="w-3.5 h-3.5 animate-spin motion-reduce:animate-none"
+            aria-hidden="true" />
           {{ scoring ? $t('account.cv-score.down.retrying') : $t('account.cv-score.down.retry') }}
         </button>
       </div>

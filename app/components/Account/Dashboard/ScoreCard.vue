@@ -54,10 +54,16 @@
           <button
             v-if="status === 'ai_unavailable'"
             type="button"
-            class="mt-1 font-bold underline hover:text-warning-900 disabled:opacity-60"
+            class="inline-flex items-center gap-1.5 mt-1 font-bold underline hover:text-warning-900 disabled:opacity-60"
+            :class="{ 'cursor-wait': scoring }"
             :disabled="scoring"
+            :aria-busy="scoring || undefined"
             data-testid="cv-score-card-rescore"
             @click="rescore">
+            <LoaderCircleIcon
+              v-if="scoring"
+              class="w-4 h-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true" />
             {{ $t('account.consumer.home.score-card.retry-score') }}
           </button>
         </div>
@@ -130,6 +136,7 @@
 import {
   ChevronRight as ChevronRightIcon,
   Info as InfoIcon,
+  LoaderCircle as LoaderCircleIcon,
   Minus as MinusIcon,
   TrendingDown as TrendingDownIcon,
   TrendingUp as TrendingUpIcon,
