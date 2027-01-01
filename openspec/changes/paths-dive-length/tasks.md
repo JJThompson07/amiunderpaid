@@ -64,7 +64,7 @@
   - For paths of `4+` moves (both tree routes and Keep going chains), display price-step length choices (`First 3 moves · 2 credits`, ..., `All N moves · X credits`), defaulting to `3` moves, updating the `"How do I get here?"` button's cost badge, and passing `plannedMoves` to `startDive`.
   - For already-dived part-planned paths, show `"See your plan"` alongside `"Planned: first {planned} of {total} moves"`.
   - Verify `Toast/PathDive.vue` + `app/components/Toast/tests/PathDive.spec.ts` work for partial dives and extensions (`movesToWrite` ETA, `isExtend` copy).
-- [ ] 4.5 Generalise `app/components/Account/Paths/DivePlanView.vue` and `app/pages/account/paths/plan/[id].vue` (and add/update component tests):
+- [x] 4.5 Generalise `app/components/Account/Paths/DivePlanView.vue` and `app/pages/account/paths/plan/[id].vue` (and add/update component tests):
   - Display `"Covers moves 1 to {planned} of {total}"` and part-planned `totalTime` copy when `plannedMoves < steps.length`.
   - Handle `focus.needsExtension` when user reaches the end of planned moves (`account.socCode` matches Move K while `K < N`), prompting to extend.
   - Render unplanned moves (`index >= plan.moves.length`) in a `"Not planned yet"` section.

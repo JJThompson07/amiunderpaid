@@ -19,6 +19,7 @@ import {
   chosenGraph,
   diveButtonState,
   diveRouteOf,
+  extendDiveOptions,
   filterLabel,
   formatGain,
   formatHardRequirementReason,
@@ -46,6 +47,7 @@ import {
   webNodeId,
   YOU_NOW_ID
 } from '../pathsView';
+import { DEFAULT_TOOL_COSTS } from '~~/shared/utils/credits';
 
 const t = (key: string, params?: Record<string, unknown>): string =>
   params ? `${key}(${JSON.stringify(params)})` : key;
@@ -576,5 +578,21 @@ describe('the path dive (openspec paths-dive)', () => {
       kind: 'start'
     });
     expect(diveButtonState(['2133'], {}, null)).toEqual({ kind: 'start' });
+  });
+});
+
+describe('extendDiveOptions (openspec paths-dive-length)', () => {
+  it('offers each longer length at the gap between its price and the plan’s', () => {
+    // 9 moves: 3 (2 credits), 5 (3), 7 (4), all 9 (5); planned 3 so far
+    expect(extendDiveOptions(9, 3, DEFAULT_TOOL_COSTS)).toEqual([
+      { moves: 5, credits: 1 },
+      { moves: 7, credits: 2 },
+      { moves: 9, credits: 3 }
+    ]);
+    expect(extendDiveOptions(9, 7, DEFAULT_TOOL_COSTS)).toEqual([{ moves: 9, credits: 1 }]);
+  });
+
+  it('offers nothing once the plan covers the whole route', () => {
+    expect(extendDiveOptions(4, 4, DEFAULT_TOOL_COSTS)).toEqual([]);
   });
 });

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computed, ref, watch } from 'vue';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
-import type { PathDiveDetailResponse, PathDivePlan } from '~~/shared/utils/pathDive';
+import type {
+  PathDiveDetailResponse,
+  PathDivePlan,
+  PathDiveVersionView
+} from '~~/shared/utils/pathDive';
 
 vi.stubGlobal('computed', computed);
 vi.stubGlobal('ref', ref);
@@ -12,10 +16,10 @@ vi.stubGlobal('useId', () => 'plan');
 const { default: divePlanView } = await import('../DivePlanView.vue');
 enableAutoUnmount(afterEach);
 
-const planOf = (tag: string): PathDivePlan => ({
+const planOf = (tag: string, socs = ['2133', '1137']): PathDivePlan => ({
   totalTime: '4 to 7 years',
   totalTimeNote: 'it varies',
-  moves: ['2133', '1137'].map((soc) => ({
+  moves: socs.map((soc) => ({
     soc,
     roughTime: `${soc} time`,
     actions: [
@@ -40,6 +44,20 @@ const planOf = (tag: string): PathDivePlan => ({
   }))
 });
 
+const version = (
+  n: number,
+  usedCvProfile: boolean,
+  plan: PathDivePlan,
+  extendedFrom: number | null = null
+): PathDiveVersionView => ({
+  version: n,
+  plannedMoves: plan.moves.length,
+  extendedFrom,
+  usedCvProfile,
+  plan,
+  createdAt: ''
+});
+
 const diveOf = (extra: Partial<PathDiveDetailResponse> = {}): PathDiveDetailResponse => ({
   id: '2134__2133_1137',
   socCode: '2134',
@@ -52,8 +70,9 @@ const diveOf = (extra: Partial<PathDiveDetailResponse> = {}): PathDiveDetailResp
   startTitle: 'Software developer',
   versionCount: 1,
   favouriteVersion: 1,
+  plannedMoves: 2,
   rewritesLeft: 2,
-  versions: [{ version: 1, usedCvProfile: true, plan: planOf('v1'), createdAt: '' }],
+  versions: [version(1, true, planOf('v1'))],
   createdAt: '',
   updatedAt: '',
   ...extra
@@ -66,6 +85,9 @@ const mountView = (props: Record<string, unknown> = {}): VueWrapper =>
       mocks: {
         $t: (key: string, params?: Record<string, unknown>): string =>
           params ? `${key}:${JSON.stringify(params)}` : key
+      },
+      components: {
+        NuxtLink: { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' }
       }
     }
   });
@@ -136,10 +158,7 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
       dive: diveOf({
         versionCount: 2,
         rewritesLeft: 1,
-        versions: [
-          { version: 1, usedCvProfile: true, plan: planOf('v1'), createdAt: '' },
-          { version: 2, usedCvProfile: false, plan: planOf('v2'), createdAt: '' }
-        ]
+        versions: [version(1, true, planOf('v1')), version(2, false, planOf('v2'))]
       }),
       error: 'Something went wrong.'
     });
@@ -163,5 +182,130 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
     expect(wrapper.findAll('[data-testid="dive-plan-action"]')[0]!.text()).toContain('v1');
     await wrapper.setProps({ dive: diveOf({ versions: [], steps: [] }) });
     expect(wrapper.findAll('[data-testid="dive-plan-action"]')).toHaveLength(0);
+  });
+
+  describe('a part plan (openspec paths-dive-length)', () => {
+    const STEPS = [
+      { soc: '2133', title: 'IT system analyst', groupTitle: 'IT business analysts', overlap: 0.6 },
+      { soc: '1137', title: 'Technology director', groupTitle: 'IT directors', overlap: 0.4 },
+      {
+        soc: '1150',
+        title: 'Chief technology officer',
+        groupTitle: 'Chief executives',
+        overlap: 0.3
+      },
+      { soc: '1151', title: 'Board member', groupTitle: 'Directors', overlap: 0.2 }
+    ];
+    const SOCS = STEPS.map((step) => step.soc);
+    const partDive = (extra: Partial<PathDiveDetailResponse> = {}): PathDiveDetailResponse =>
+      diveOf({
+        id: `2134__${SOCS.join('_')}`,
+        socs: SOCS,
+        segmentLengths: [2, 2],
+        steps: STEPS,
+        plannedMoves: 3,
+        versions: [version(1, true, planOf('v1', SOCS.slice(0, 3)))],
+        ...extra
+      });
+    const OPTIONS = [{ moves: 4, credits: 1 }];
+
+    it('says how much it covers and lists the moves not planned yet', () => {
+      const wrapper = mountView({ dive: partDive(), extendOptions: OPTIONS });
+      expect(find(wrapper, 'dive-plan-coverage').text()).toBe(
+        'account.paths.dive.plan.covers:{"planned":3,"total":4}'
+      );
+      expect(find(wrapper, 'dive-plan-total').text()).toContain(
+        'account.paths.dive.plan.total-part:{"time":"4 to 7 years"}'
+      );
+      const unplanned = wrapper.findAll('[data-testid="dive-plan-unplanned-move"]');
+      expect(unplanned.map((move) => move.text())).toEqual(['4Board member']);
+      expect(wrapper.findAll('[data-testid="dive-plan-later-move"]')).toHaveLength(2);
+    });
+
+    it('extends it to the length chosen, at the gap price, and not while anything is written', async () => {
+      const options = [
+        { moves: 5, credits: 1 },
+        { moves: 6, credits: 2 }
+      ];
+      const steps = [
+        ...STEPS,
+        { soc: '1152', title: 'Job 1152', groupTitle: 'G', overlap: 0.2 },
+        { soc: '1153', title: 'Job 1153', groupTitle: 'G', overlap: 0.2 }
+      ];
+      const wrapper = mountView({
+        dive: partDive({ steps, socs: steps.map((step) => step.soc) }),
+        extendOptions: options
+      });
+      expect(find(wrapper, 'dive-plan-extend-5').text()).toBe(
+        'account.paths.dive.plan.extend-to:{"moves":5,"cost":"account.paths.dive.cost:{\\"count\\":1}"}'
+      );
+      expect(find(wrapper, 'dive-plan-extend-6').text()).toContain(
+        'account.paths.dive.plan.extend-all'
+      );
+      await find(wrapper, 'dive-plan-extend-6').find('input').setValue(true);
+      await find(wrapper, 'dive-plan-extend-start').trigger('click');
+      expect(wrapper.emitted('extend')).toEqual([[6]]);
+      for (const state of [{ extending: true }, { rewriting: true }, { busy: true }]) {
+        await wrapper.setProps({ extending: false, rewriting: false, busy: false, ...state });
+        expect(find(wrapper, 'dive-plan-extend-start').attributes('disabled')).toBeDefined();
+      }
+      await wrapper.setProps({ extending: true, rewriting: false, busy: false });
+      expect(find(wrapper, 'dive-plan-extend-start').text()).toBe(
+        'account.paths.dive.plan.extending'
+      );
+      expect(find(wrapper, 'dive-plan-rewrite').attributes('disabled')).toBeDefined();
+    });
+
+    it('keeps a choice new prices still offer, picks the first when not, and offers a top-up', async () => {
+      const wrapper = mountView({ dive: partDive(), extendOptions: OPTIONS });
+      expect(find(wrapper, 'dive-plan-top-up').exists()).toBe(false);
+      await wrapper.setProps({ extendOptions: [{ moves: 4, credits: 2 }], topUp: true });
+      expect(find(wrapper, 'dive-plan-extend-start').attributes('disabled')).toBeUndefined();
+      expect(find(wrapper, 'dive-plan-top-up').attributes('href')).toContain(
+        '/account/paths/plan/2134__2133_1137_1150_1151'
+      );
+      // whole now: nothing to extend
+      await wrapper.setProps({ extendOptions: [] });
+      expect(find(wrapper, 'dive-plan-extend').exists()).toBe(false);
+    });
+
+    it('asks them to extend once they reach the end of what is planned', () => {
+      const wrapper = mountView({
+        dive: partDive(),
+        extendOptions: OPTIONS,
+        currentSocCode: '1150'
+      });
+      expect(find(wrapper, 'dive-plan-focus-title').text()).toBe('Board member');
+      expect(find(wrapper, 'dive-plan-needs-extension').text()).toContain(
+        'account.paths.dive.plan.extend-link'
+      );
+      expect(wrapper.findAll('[data-testid="dive-plan-action"]')).toHaveLength(0);
+      // the focus move is in the panel, not listed again
+      expect(find(wrapper, 'dive-plan-unplanned').exists()).toBe(false);
+    });
+
+    it('labels versions by length, and never makes a shorter one the favourite', async () => {
+      const wrapper = mountView({
+        dive: partDive({
+          plannedMoves: 4,
+          versionCount: 2,
+          favouriteVersion: 2,
+          versions: [
+            version(1, true, planOf('v1', SOCS.slice(0, 3))),
+            version(2, true, planOf('v2', SOCS), 3)
+          ]
+        })
+      });
+      const labels = wrapper.findAll('[data-testid="dive-plan-version"]').map((b) => b.text());
+      expect(labels[0]).toBe('account.paths.dive.plan.version-moves:{"n":1,"moves":3}');
+      expect(find(wrapper, 'dive-plan-coverage').exists()).toBe(false);
+      await wrapper.findAll('[data-testid="dive-plan-version"]')[0]!.trigger('click');
+      expect(find(wrapper, 'dive-plan-favourite').exists()).toBe(false);
+      expect(find(wrapper, 'dive-plan-shorter-version').text()).toBe(
+        'account.paths.dive.plan.shorter-version:{"planned":4}'
+      );
+      // reading the older version shows what it didn't cover
+      expect(find(wrapper, 'dive-plan-coverage').exists()).toBe(true);
+    });
   });
 });

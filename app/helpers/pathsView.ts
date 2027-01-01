@@ -5,6 +5,8 @@
 // from the free five the page already has.
 import type { Component } from 'vue';
 import { Eye, GraduationCap, Users, Wrench } from 'lucide-vue-next';
+import { diveLengthOptions, extendDiveCostFor } from '~~/shared/utils/credits';
+import type { ToolCreditCostMap } from '~~/shared/utils/credits';
 import type { PathActionType, PathDiveJobView, PathDiveSummary } from '~~/shared/utils/pathDive';
 import {
   type CareerPathStepView,
@@ -869,3 +871,20 @@ export const diveButtonState = (
   }
   return writing ? { kind: 'busy' } : { kind: 'start' };
 };
+
+/**
+ * How far a part plan can be extended (openspec paths-dive-length): each longer length the plan
+ * buttons offer, with what it costs now, the gap between its price and the plan's. None once the
+ * plan covers the whole route.
+ */
+export const extendDiveOptions = (
+  totalMoves: number,
+  plannedMoves: number,
+  costs: ToolCreditCostMap
+): { moves: number; credits: number }[] =>
+  diveLengthOptions(totalMoves, costs)
+    .filter((option) => option.moves > plannedMoves)
+    .map((option) => ({
+      moves: option.moves,
+      credits: extendDiveCostFor(plannedMoves, option.moves, costs)
+    }));
