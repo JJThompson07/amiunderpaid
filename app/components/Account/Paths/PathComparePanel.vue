@@ -397,10 +397,14 @@ const sideB = computed(() =>
 );
 const pathOf = (side: CompareSide): ComparePath => (side === 'a' ? sideA.value! : sideB.value!);
 
-// the tree's jobs on either side with no pay yet (never a Keep going job off the tree)
+// the tree's jobs on either side with no pay yet (never a Keep going job off the tree); with no
+// work area there's no local pay to fetch, as on the page (agy run 1)
 watch(
   [a, b],
   () => {
+    if (!props.data.workAreaName) {
+      return;
+    }
     const missing = treeSocsWithoutPay([a.value, b.value], pays.value, props.data.tree);
     if (missing.length) {
       loadPays(missing).catch(() => undefined);
