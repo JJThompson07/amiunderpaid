@@ -262,6 +262,7 @@ const startLabel = (rewrite: boolean): string => {
 };
 
 const start = async (rewrite: boolean): Promise<void> => {
+  const asked = pairKey.value;
   starting.value = true;
   error.value = '';
   try {
@@ -271,7 +272,10 @@ const start = async (rewrite: boolean): Promise<void> => {
       rewrite
     });
   } catch (failure) {
-    error.value = errorMessage(failure);
+    // a refusal for a pair they've swapped away from isn't this pair's (agy run 3)
+    if (pairKey.value === asked) {
+      error.value = errorMessage(failure);
+    }
   } finally {
     starting.value = false;
   }
@@ -375,9 +379,14 @@ const makeFavourite = async (version: number): Promise<void> => {
   savingFavourite.value = true;
   error.value = '';
   try {
-    detail.value = await setCompareFavourite(compareId, version);
+    const next = await setCompareFavourite(compareId, version);
+    if (summary.value?.compareId === compareId) {
+      detail.value = next;
+    }
   } catch (failure) {
-    error.value = errorMessage(failure);
+    if (summary.value?.compareId === compareId) {
+      error.value = errorMessage(failure);
+    }
   } finally {
     savingFavourite.value = false;
   }
