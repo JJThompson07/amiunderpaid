@@ -720,7 +720,14 @@
       "upload": "Upload",
       "check": "Check details",
       "save": "Confirm and save",
-      "read": "AI read (optional)"
+      "read": "AI read (optional)",
+      "progress": "[JOSH_WORDING: Step {n} of {total}]",
+      "done-label": "[JOSH_WORDING: Done:]",
+      "about": {
+        "check": "[JOSH_WORDING: Check the name we found and choose what happens to employer names.]",
+        "save": "[JOSH_WORDING: Give it a name and keep it with your account (up to {max} CVs).]",
+        "read": "[JOSH_WORDING: Have the AI read it to fill in your career profile, which gets you your CV score.]"
+      }
     },
     "save": {
       "title": "Happy with it?",
@@ -782,7 +789,8 @@
       "confirm-profile": "Confirm & edit profile from this CV"
     },
     "manual-entry": "Enter manually instead",
-    "confirm-profile": "Confirm & edit your profile"
+    "confirm-profile": "Confirm & edit your profile",
+    "back-to-check": "[JOSH_WORDING: Back to check details]"
   },
   "cv-profile": {
     "meta": {
@@ -2103,7 +2111,8 @@
       "zoom-hint": "[JOSH_WORDING: zoom in to read the jobs]",
       "show-all": "[JOSH_WORDING: Show all {total}]",
       "top": "[JOSH_WORDING: Back to the {count} strongest]",
-      "licence": "[JOSH_WORDING: Needs a licence]"
+      "licence": "[JOSH_WORDING: Needs a licence]",
+      "side-hint": "[JOSH_WORDING: Tap a job in the web to see the routes through it here.]"
     },
     "selection": {
       "choose": "[JOSH_WORDING: Choose one of these]",

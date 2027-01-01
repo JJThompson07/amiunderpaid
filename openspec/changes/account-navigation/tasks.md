@@ -47,7 +47,7 @@
   - `app/pages/account/reports/[id].vue`: pass `:breadcrumb-tail="reportBreadcrumbTitle"` from `detail` (`cv_score` page title, `define_your_path` title, or `paid.report.title`).
   - `app/pages/account/paths/plan/[id].vue`: pass `:breadcrumb-tail="dive?.steps.at(-1)?.title ?? null"` from `dive`.
 - [x] 2.4 Remove all 13 page-level `"Back to ..."` links across the below-dashboard pages (`app/pages/account/settings.vue`, `progress.vue`, `cvs.vue`, `paths/index.vue`, `paths/plan/[id].vue`, `profile.vue`, `score.vue`, `cv.vue`, `credits.vue`, `regions.vue`, `living.vue`, `reports/index.vue`, `reports/[id].vue`), confirming `login.vue` and `signup.vue` do not use `AccountPageShell` and that flow-internal step back buttons (`account.paths.choose.back` in `PathWeb.vue` and `ChosenPathPanel.vue`, `account.cv.back` in `CvUpload.vue`) stay intact.
-- [ ] 2.5 Audit all other signed-in pages (`living.vue`, `regions.vue`, `progress.vue`, `reports/index.vue`, `reports/[id].vue`, `credits.vue`, `settings.vue`, `profile.vue`, `cvs.vue`, `score.vue`, `paths/plan/[id].vue`) against the dashboard/comparison card style and confirm only menu, breadcrumbs, and back-link removal are needed without a redesign.
+- [x] 2.5 Audit all other signed-in pages (`living.vue`, `regions.vue`, `progress.vue`, `reports/index.vue`, `reports/[id].vue`, `credits.vue`, `settings.vue`, `profile.vue`, `cvs.vue`, `score.vue`, `paths/plan/[id].vue`) against the dashboard/comparison card style and confirm only menu, breadcrumbs, and back-link removal are needed without a redesign.
 
 ## 3. Dashboard Repeats Removal (`/account`)
 
@@ -64,7 +64,7 @@
 
 ## 4. Titled Sections on CV Upload & Define Your Path
 
-- [ ] 4.1 Update `app/components/Account/CvUpload.vue` (and confirm `app/pages/account/cv.vue` + `Account/CvReadPanel.vue` integration):
+- [x] 4.1 Update `app/components/Account/CvUpload.vue` (and confirm `app/pages/account/cv.vue` + `Account/CvReadPanel.vue` integration):
   - Keep `<ol data-testid="cv-steps">` visible on `sm:` and above (`aria-current="step"` on `cv-step-{key}`).
   - Add a mobile (`sm:hidden`) progress bar (`role="progressbar"`, `aria-valuenow`, `aria-valuemin="1"`, `aria-valuemax="4"`, `data-testid="cv-steps-mobile"`) displaying `"[JOSH_WORDING: Step {n} of {total}]"` and the active step's title.
   - Render all 4 steps (`upload`, `check`, `save`, `read`) in order as titled `rounded-3xl` section cards:
@@ -72,23 +72,25 @@
     - **New behaviour, Step 3 → Step 2 (`data-testid="cv-back-to-check"`):** today `'preview'` can only start over. Going back sets `step` to `'review'`, keeps `preview` and every edit in the form, and clears `result` and `confirmed` so a stale confirmed payload can't be saved; the next Confirm calls `POST /api/account/cv/confirm` again (no AI, no credits, IP limit `cvConfirm: 20`/min). Not offered once saved (`'saved'`): from there the way back is `"Upload a different CV"` (`startOver()`). Covered in `e2e/account-navigation.spec.ts` (task 6.2): back from Confirm and save, the edited field still holds its edit, and confirming again shows the new preview.
     - Current step (`index === stepIndex`) renders highlighted (`ring-2 ring-primary-500`) with its titled header and active form/panel (Step 4 wraps `AccountCvReadPanel.vue`, `cv-read-not-now`, `cv-extracted`, and `cv-confirm-profile`, keeping all existing `data-testid`s intact).
     - Later steps (`index > stepIndex`) render quietly (`bg-white/75 border-slate-200`) with step number and title only.
-- [ ] 4.2 Update `app/pages/account/paths/index.vue` and `app/components/Account/Paths/PathFilters.vue`:
+- [x] 4.2 Update `app/pages/account/paths/index.vue` and `app/components/Account/Paths/PathFilters.vue`:
   - Wrap the page sections in clean titled `rounded-3xl` sections matching the dashboard/comparison style:
     - **Your chosen path** (`paths-chosen`, when saved and not actively choosing);
-    - **Narrow it down** filters (`paths-filters`, `[JOSH_WORDING: Narrow it down]`);
-    - **Web / List explorer** section containing the view switch (`paths-view`), `paths-web-count`, `PathWeb` / `PathList`, `paths-choose-start`, and `LockedPanel` (`paths-locked`), with **the selected job's card (`paths-selected`) or active chooser (`paths-chosen`) rendered beside `PathWeb` on desktop (`min-[1024px]:`)** and stacked below on narrower/phone screens.
+    - the filters card (`paths-filters`, already titled `Narrow your paths`);
+    - **Web / List explorer** section containing the view switch (`paths-view`), `paths-web-count`, `PathWeb` / `PathList`, `paths-choose-start`, and `LockedPanel` (`paths-locked`), with **the selected job's card (`paths-selected`) or active chooser (`paths-chosen`) rendered beside `PathWeb` from `xl:` (1280px; at 1024px the web would be too narrow beside the side menu)** and stacked below on narrower/phone screens. From `xl:` the side column is kept whenever the web shows (`paths-choose-start`, or the hint `paths-side-hint` when a path is saved), so a tap never narrows the web: it fits itself once, and narrowing it would cut off the boxes at its edge.
+  - `PathFilters.vue` needs no change: it is already a titled card (`Narrow your paths`), so no `paths.filters.section-title` key is added.
+  - The view switch's buttons may shrink and wrap (`min-w-0 wrap-anywhere`), so it never pushes a 390px page sideways inside the padded card.
   - Preserve all Define Your Path behaviour, zero grouped-web changes, and document moved `data-testid`s (`paths-selected` moving beside `PathWeb` on desktop).
 
 ## 5. Internationalisation (`i18n/locales/{en-GB,en-US}/account.json`)
 
-- [ ] 5.1 Add all new strings to both `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep with `[JOSH_WORDING: ...]` markers (leaving existing strings untouched):
+- [x] 5.1 Add all new strings to both `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep with `[JOSH_WORDING: ...]` markers (leaving existing strings untouched):
   - `account.nav.*`: `menu-label`, `menu-button`, `menu-close`, `breadcrumbs-label`, `root`, `credits-balance`, `sign-out`, `groups.{home,you,money,future,reports-credits}`, `pages.{dashboard,profile,cvs,cv,score,living,regions,paths,path-plan,progress,reports,report,credits,settings}`.
   - `account.consumer.home.career.version-only`: `"Version {version}"` (for the band-free strip).
-  - `account.cv.steps.progress`: `"[JOSH_WORDING: Step {n} of {total}]"`, plus folded-step summary/change button labels (`account.cv.steps.change`, `account.cv.steps.done-label`).
+  - `account.cv.steps.progress`: `"[JOSH_WORDING: Step {n} of {total}]"`, plus `account.cv.steps.done-label` (screen-reader "done") and the one-line descriptions of later steps `account.cv.steps.about.{check,save,read}`; the fold's way back reuses the existing `cv.back` / `cv.start-over` labels.
   - `account.consumer.home.score-card.saves-left` (plural, `{count}`) and `account.consumer.home.score-card.saves-none` (`{date}`), carrying over the current `next-move.improve.body` / `body-none` wording.
   - `account.cv.back-to-check` (`[JOSH_WORDING: ...]`) for the Step 3 → Step 2 way back.
-  - `account.paths.filters.section-title`: `"[JOSH_WORDING: Narrow it down]"` and `account.paths.explorer-title` (if needed for the web/list section heading).
-- [ ] 5.2 Remove the 10 unused page-level back i18n keys from both `en-GB/account.json` and `en-US/account.json`:
+  - `account.paths.web.side-hint` (`[JOSH_WORDING: ...]`) for the side column before a job is tapped. No filters or explorer title keys: the filters card keeps its title and the explorer keeps its existing heading.
+- [x] 5.2 Remove the 10 unused page-level back i18n keys from both `en-GB/account.json` and `en-US/account.json`:
   - `account.consumer.settings.back`
   - `account.progress.back`
   - `account.paths.back`
@@ -104,7 +106,7 @@
 
 ## 6. E2E Tests, Accessibility/Multi-Tenant Checks & Verification (`e2e/`)
 
-- [ ] 6.1 Update existing mocked e2e specs affected by removing page-level back links and dashboard repeats:
+- [x] 6.1 Update existing mocked e2e specs affected by removing page-level back links and dashboard repeats:
   - `e2e/dashboard-history.spec.ts` (`progress-back` -> breadcrumb check)
   - `e2e/regions-ranking.spec.ts` (`regions-back` -> breadcrumb check)
   - `e2e/money-and-place.spec.ts` (`living-back` -> breadcrumb `Account` click)
@@ -113,7 +115,7 @@
   - `e2e/cv-score.spec.ts` (remove `/100` assertion on `account-home-metrics`)
   - `e2e/cv-confirm-form.spec.ts` (check band in `account-home-summary` and `Version N` in `career-profile-version`)
   - `e2e/consumer-profile.spec.ts` (`what-next` link count `2` without `what-next-cv`)
-- [ ] 6.2 Add `e2e/account-navigation.spec.ts` (mocked endpoints only, signing in with `signInTo`, desktop `1280×900` and phone `390×844` in both `chromium` and `firefox`):
+- [x] 6.2 Add `e2e/account-navigation.spec.ts` (mocked endpoints only, signing in with `signInTo`, desktop `1280×900` and phone `390×844` in both `chromium` and `firefox`):
   - Navigate between groups via the side menu, verify display name and credits balance reuse (at most 1 `/api/account/credits` request on desktop load), and verify sign-out (`account-nav-sign-out`).
   - Verify `aria-current="page"` on top-level and nested pages (`/account/cv`, `/account/cvs?cv=cv-1`, `/account/reports/cv_score`, `/account/paths/plan/...`).
   - Verify breadcrumbs on nested pages (`/account/reports/cv_score`, `/account/cvs?cv=cv-1`, `/account/paths/plan/...`) show the item name and navigate back up on parent crumb click, and verify zero breadcrumbs on `/account`.
