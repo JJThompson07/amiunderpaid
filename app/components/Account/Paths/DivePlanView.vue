@@ -32,7 +32,15 @@
             class="flex items-center gap-1.5"
             :aria-current="!focus.reached && s === focus.index ? 'step' : undefined">
             <span aria-hidden="true">→</span>
-            <span :class="!focus.reached && s === focus.index ? 'font-black text-white' : ''">
+            <span
+              :class="
+                !focus.reached && s === focus.index
+                  ? 'font-black text-white'
+                  : s >= dive.plannedMoves
+                    ? 'text-primary-200'
+                    : ''
+              "
+              :data-unplanned="s >= dive.plannedMoves || undefined">
               {{ step.title }}
             </span>
           </li>

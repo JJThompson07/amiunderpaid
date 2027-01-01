@@ -213,6 +213,12 @@ describe('Account/Paths/DivePlanView (openspec paths-dive, Version C)', () => {
 
     it('says how much it covers and lists the moves not planned yet', () => {
       const wrapper = mountView({ dive: partDive(), extendOptions: OPTIONS });
+      // the route muted past the plan
+      expect(
+        find(wrapper, 'dive-plan-route')
+          .findAll('[data-unplanned]')
+          .map((step) => step.text())
+      ).toEqual(['Board member']);
       expect(find(wrapper, 'dive-plan-coverage').text()).toBe(
         'account.paths.dive.plan.covers:{"planned":3,"total":4}'
       );
