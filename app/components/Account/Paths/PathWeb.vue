@@ -69,6 +69,7 @@
         :max-zoom="2"
         class="touch-none"
         @pane-ready="openFitted"
+        @nodes-initialized="fitOnceMeasured"
         @pane-click="emit('paneClick')">
         <template #node-label="{ data }">
           <span
@@ -557,6 +558,19 @@ const openFitted = async (): Promise<void> => {
       ? { x: you.x + you.width / 2, y: you.y + (you.height + 68 + g.job.h) / 2 }
       : { x: you.x + (you.width + 70 + g.job.w) / 2, y: you.y + you.height / 2 };
   await setCenter(centre.x, centre.y, { zoom: PHONE_MIN_ZOOM, duration: 0 });
+};
+
+// The pane can be ready before Vue Flow has measured the boxes, and a fit then finds nothing to
+// fit: the web stayed at full size with its far boxes past the edge (about 1 load in 12 with the
+// machine busy). Fit again once every box is measured, the first time only: later boxes (a path
+// being chosen) mustn't move the web under a tap.
+let fittedMeasured = false;
+const fitOnceMeasured = (): void => {
+  if (fittedMeasured) {
+    return;
+  }
+  fittedMeasured = true;
+  void openFitted();
 };
 
 // Tab to a box that isn't wholly in view (cut off by an edge or under the zoom buttons): bring it

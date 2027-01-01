@@ -470,9 +470,11 @@ const signUp = async (
 ): Promise<void> => {
   await declineCookies(page);
   await page.goto(`${origin}/account/signup`);
+  // the page renders only in the browser: filling waits for it, where an expect gives up after
+  // 5 s (missed once on a loaded Firefox run, BACKLOG 1 Jan 2027)
+  await page.getByLabel('Display name').fill(name);
   // who the paid features are for (Josh, 26 Dec 2026)
   await expect(page.getByTestId('signup-residents-note')).toContainText(residents);
-  await page.getByLabel('Display name').fill(name);
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Password').fill('correct-horse');
   await page.getByRole('button', { name: 'Create account' }).click();
