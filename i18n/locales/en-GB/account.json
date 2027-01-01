@@ -137,11 +137,8 @@
         "manual": "Fill it in myself",
         "loading": "[JOSH_WORDING: Loading your career profile]",
         "metrics": {
-          "score": "CV score",
-          "out-of": "/100",
           "years": "Effective years",
-          "skills": "Skills",
-          "none": "—"
+          "skills": "Skills"
         }
       },
       "score-card": {
@@ -167,7 +164,9 @@
         "retry-score-failed": "[JOSH_WORDING: We still couldn't score it]",
         "consent-link": "[JOSH_WORDING: Get your CV score]",
         "load-error": "[JOSH_WORDING: We couldn't load your CV score.]",
-        "retry": "Try again"
+        "retry": "Try again",
+        "saves-left": "Free: {count} scored save left this month. | Free: {count} scored saves left this month.",
+        "saves-none": "[JOSH_WORDING: Your free scored saves come back on {date}.]"
       },
       "pay-card": {
         "title": "Your pay",
@@ -260,20 +259,11 @@
       },
       "career": {
         "label": "Career profile",
-        "strip": "Version {version} · {band} band",
-        "open": "Open career profile"
+        "open": "Open career profile",
+        "version-only": "Version {version}"
       },
       "next-move": {
         "title": "Your next move",
-        "improve": {
-          "title": "Improve your CV score",
-          "body": "Make the changes worth the most points and save. Free: {count} scored save left this month. | Make the changes worth the most points and save. Free: {count} scored saves left this month.",
-          "body-none": "[JOSH_WORDING: Make the changes worth the most points. Your free scored saves come back on {date}.]"
-        },
-        "get-score": {
-          "title": "Get your free CV score",
-          "body": "Upload your CV or fill it in, and see how we see you."
-        },
         "check-pay": {
           "title": "Check your pay in full",
           "body": "Live job adverts and pay across the UK for your role."

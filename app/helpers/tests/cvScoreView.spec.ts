@@ -15,6 +15,7 @@ import {
   scoreDelta,
   scoredJob,
   scoreHistory,
+  scoredSavesLeft,
   scorePageView,
   type Translate
 } from '../cvScoreView';
@@ -336,5 +337,42 @@ describe('savedCvScoreLink', () => {
 
   it('opens the list to choose one when several are saved', () => {
     expect(savedCvScoreLink([cv('a', true), cv('b', false)])).toEqual({ path: '/account/cvs' });
+  });
+});
+
+describe('scoredSavesLeft', () => {
+  const scored = version(2, { score: result(), scoreStatus: 'scored' });
+
+  it('counts the free scored saves left once a version is scored', () => {
+    expect(scoredSavesLeft([scored], meta())).toEqual({
+      left: 19,
+      resetsAt: '2027-01-01T00:00:00.000Z'
+    });
+    // an older score counts: the latest failed to score for want of the AI
+    expect(
+      scoredSavesLeft([version(3, { scoreStatus: 'ai_unavailable' }), scored], meta())?.left
+    ).toBe(19);
+  });
+
+  it('never goes below none', () => {
+    const spent = meta({
+      scoreUsage: { used: 21, limit: 20, resetsAt: '2027-02-01T00:00:00.000Z' }
+    });
+    expect(scoredSavesLeft([scored], spent)).toEqual({
+      left: 0,
+      resetsAt: '2027-02-01T00:00:00.000Z'
+    });
+  });
+
+  it('says nothing before a score, without the usage, or when a notice already does', () => {
+    expect(scoredSavesLeft([], meta())).toBeNull();
+    expect(scoredSavesLeft([version(1)], meta())).toBeNull();
+    expect(scoredSavesLeft([scored], null)).toBeNull();
+    expect(
+      scoredSavesLeft([version(3, { scoreStatus: 'consent_required' }), scored], meta())
+    ).toBeNull();
+    expect(
+      scoredSavesLeft([version(3, { scoreStatus: 'cap_reached' }), scored], meta())
+    ).toBeNull();
   });
 });

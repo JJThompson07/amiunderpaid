@@ -51,16 +51,16 @@
 
 ## 3. Dashboard Repeats Removal (`/account`)
 
-- [ ] 3.1 Update `app/components/Account/Dashboard/Banner.vue`:
+- [x] 3.1 Update `app/components/Account/Dashboard/Banner.vue`:
   - Keep job group + band (`account-home-summary`) and `<AccountCvStartChoice on-dark testid-prefix="account-home" />` when `!latestVersion`.
   - Remove `CV score` (`scoreTotal`) from `account-home-metrics`, leaving `Effective years` and `Skills` in a 2-column grid (`grid-cols-2`), and drop unused `scoreTotal` / `dashboardScore` import if unused elsewhere in `Banner.vue`.
-- [ ] 3.2 Update `app/pages/account/index.vue`:
+- [x] 3.2 Update `app/pages/account/index.vue`:
   - In `profile-career-strip` (`career-profile-band`), display only `"Career profile · Version {version}"` (`career-profile-version`) and `"Open career profile"` link without repeating the band.
-- [ ] 3.3 Update `app/components/Account/Dashboard/NextMove.vue` (and its call site in `app/pages/account/index.vue`):
+- [x] 3.3 Update `app/components/Account/Dashboard/NextMove.vue` (and its call site in `app/pages/account/index.vue`):
   - Remove `cvAction` (`what-next-cv`) and unused `versions`, `scoreMeta`, `versionsReady`, `useSavedCvs()`, and `savedCvScoreLink` references from `NextMove.vue`.
   - Adjust grid classes (`min-[900px]:grid-cols-3` when `showPaths`, `min-[900px]:grid-cols-2` otherwise) so `"What next"` shows `"Check your pay in full"`, `"Define Your Path"` (when eligible), and `"Jobs that match you"` (`Coming soon`) cleanly in every profile/score state.
   - Confirm `ScoreCard.vue` keeps `<AccountCvStartChoice testid-prefix="cv-score-card" />` in the empty state and pay stays in both `PayCard.vue` and `NextMove.vue`.
-- [ ] 3.4 Move the free scored-saves line into `app/components/Account/Dashboard/ScoreCard.vue` (Josh, 1 Jan 2027; design Decision 6): `data-testid="cv-score-card-saves"` when the latest version has been scored at least once, showing the count left this month from the `scoreMeta` it already receives (`limit ?? CV_SCORE_MONTHLY_CAP` − `used`, floored at 0) or, at 0, the UTC reset date; hidden when the `cap_reached` status notice already gives the date. If the count/date logic is more than a line, put it in `app/helpers/cvScoreView.ts` with a unit test in `app/helpers/tests/cvScoreView.spec.ts`. Remove the now-unused `CV_SCORE_MONTHLY_CAP` / `formatShortDate` imports from `NextMove.vue`.
+- [x] 3.4 Move the free scored-saves line into `app/components/Account/Dashboard/ScoreCard.vue` (Josh, 1 Jan 2027; design Decision 6): `data-testid="cv-score-card-saves"` when the latest version has been scored at least once, showing the count left this month from the `scoreMeta` it already receives (`limit ?? CV_SCORE_MONTHLY_CAP` − `used`, floored at 0) or, at 0, the UTC reset date; hidden when the `cap_reached` status notice already gives the date. If the count/date logic is more than a line, put it in `app/helpers/cvScoreView.ts` with a unit test in `app/helpers/tests/cvScoreView.spec.ts`. Remove the now-unused `CV_SCORE_MONTHLY_CAP` / `formatShortDate` imports from `NextMove.vue`.
 
 ## 4. Titled Sections on CV Upload & Define Your Path
 

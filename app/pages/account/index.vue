@@ -147,10 +147,10 @@
               <p class="text-sm text-slate-700" data-testid="career-profile-band">
                 <b class="text-slate-900">{{ $t('account.consumer.home.career.label') }}</b>
                 ·
+                <!-- the band is in the banner already (openspec account-navigation) -->
                 <span data-testid="career-profile-version">{{
-                  $t('account.consumer.home.career.strip', {
-                    version: latestVersion.version,
-                    band: $t(`account.cv-profile.band.names.${latestVersion.experience.band}`)
+                  $t('account.consumer.home.career.version-only', {
+                    version: latestVersion.version
                   })
                 }}</span>
               </p>
@@ -268,9 +268,6 @@
 
         <AccountDashboardNextMove
           v-if="complete"
-          :versions="versions"
-          :score-meta="scoreMeta"
-          :versions-ready="versionsLoaded && !versionsError"
           :check-pay-route="checkPayRoute"
           :show-paths="showPaths"
           :chosen-path="showPaths ? (profile?.chosenPath ?? null) : null"
