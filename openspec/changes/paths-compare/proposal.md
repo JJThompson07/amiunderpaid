@@ -43,10 +43,10 @@ Phase **6d** (`paths-unlock`, `paths-gaps-and-report`, `paths-dive`, and `paths-
    - Keep `comparisons` completely out of `pathReportPdfLayout` / `drawPathReportPdf` / `PathPdfPages.vue`, `buildPathShareImageModel` / `ShareModal.vue`, and `getPublicPathData` / `resolvePublicReport` / `/r/[id]`.
    - Update `i18n/locales/{en-GB,en-US}/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)`, `{'@'}`).
 
-## Open Question for Josh (Flagged, Not Decided)
+## Decided by Josh (1 Jan 2027): one AI write at a time
 
-- **May a detailed comparison be written while a `"How do I get here?"` path plan is being written (and vice versa)?**
-  - **Recommendation:** Share the single `path_dive_jobs/current` slot (`kind: 'dive' | 'compare'`) so one AI background job runs at a time per account (`409` while another is writing). Sonnet 5.5 comparisons take ~4–10 s and Opus 5.5 plans ~30–78 s; sharing one slot avoids overlapping mobile toasts, prevents accidental double-clicks across tools, and keeps `GET /api/account/paths/dive/status` as a single 1-doc read (`CODE_STANDARDS.md` §7). If Josh prefers allowing both concurrently, we can split `path_dive_jobs/compare` cleanly before implementation.
+- **A detailed comparison and a `"How do I get here?"` path plan are never written at the same time.**
+  - Share the single `path_dive_jobs/current` slot (`kind: 'dive' | 'compare'`) so one AI background job runs at a time per account (`409` while another is writing). Sonnet 5.5 comparisons take ~4–10 s and Opus 5.5 plans ~30–78 s; sharing one slot avoids overlapping mobile toasts, prevents accidental double-clicks across tools, and keeps `GET /api/account/paths/dive/status` as a single 1-doc read (`CODE_STANDARDS.md` §7).
 
 ## Scope
 

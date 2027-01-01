@@ -11,8 +11,7 @@
 
 ## 1. Open Question Gate & Shared Catalog / Helpers (`shared/utils/`)
 
-- [ ] 1.1 **Confirm Josh's open question before implementing the job slot (`design.md` §4):**
-  - Confirm whether a detailed comparison and a `"How do I get here?"` path plan share the single `consumer_accounts/{uid}/path_dive_jobs/current` slot (`409` `'dive-in-progress'` while either is `'writing'`, recommended) or run concurrently on separate docs.
+- [x] 1.1 **Josh's decision (1 Jan 2027): one AI write at a time per account.** A detailed comparison and a `"How do I get here?"` path plan share the single `consumer_accounts/{uid}/path_dive_jobs/current` slot (`409` `'dive-in-progress'` while either is `'writing'`); while one is being written, the other's button says to wait.
 - [ ] 1.2 Generalise `shared/utils/credits.ts` and `shared/utils/tests/credits.spec.ts` (`>= 80%` per-file coverage):
   - Add `'define_your_path_compare'` to `CREDIT_TOOL_IDS` and `TOOL_CREDIT_COSTS` (`usesAi: true`, `label: 'Define Your Path: detailed comparison'`, `purpose`, `where`, flat `costs: 1`, `comingSoon: false`).
   - Verify `creditCostFor('define_your_path_compare') === 1`, `resolveToolCosts`, `PRICED_CREDIT_TOOLS` (`8` priced tools), and `parseLedgerEntry` with `toolId: 'define_your_path_compare'` and `depth: null`.

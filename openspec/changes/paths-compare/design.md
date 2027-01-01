@@ -182,11 +182,11 @@ What to write
   4. The start price lock (`lockedPrice`) and charge-only-on-ready commit transaction.
 - **Decision:** Keep the single generalised `202` + `waitUntil` + `path_dive_jobs/current` + `ToastPathDive` pipeline (`kind: 'dive' | 'compare'`). It avoids maintaining two different execution models across `pathDive.ts` and `usePathDive.ts`, lets the user keep browsing immediately, and updates the open `PathComparePanel.vue` live as soon as polling sees `status: 'ready'` (polling at `1500–2500 ms`, checking once on completion).
 
-### Open Question for Josh (Flagged, Not Decided)
+### Decided by Josh (1 Jan 2027): one AI write at a time
 
-- **May a comparison be written while a `"How do I get here?"` path plan is being written (and vice versa)?**
-  - **Recommendation:** Share the one `path_dive_jobs/current` document (`kind: 'dive' | 'compare'`), allowing one AI background job per account at a time (`409` if either is `'writing'`). Sonnet comparisons finish in seconds, sharing keeps `GET /api/account/paths/dive/status` as a single 1-doc read (`CODE_STANDARDS.md` §7), avoids stacked toasts on phones, and reuses `path_dive_jobs/current` without a second job doc.
-  - **Alternative if Josh wants both concurrent:** Add a separate `path_dive_jobs/compare` doc (2 reads in `status.get.ts` and separate toast state). Left flagged for Josh before implementation begins.
+- **A comparison is never written while a `"How do I get here?"` path plan is (and vice versa).**
+  - **Why:** Share the one `path_dive_jobs/current` document (`kind: 'dive' | 'compare'`), allowing one AI background job per account at a time (`409` if either is `'writing'`). Sonnet comparisons finish in seconds, sharing keeps `GET /api/account/paths/dive/status` as a single 1-doc read (`CODE_STANDARDS.md` §7), avoids stacked toasts on phones, and reuses `path_dive_jobs/current` without a second job doc.
+  - **Not chosen:** a separate `path_dive_jobs/compare` doc running both at once (2 reads on every status check, two toasts on a phone).
 
 ## 5. Persistence, Kept Paths, Report & Exclusions
 
