@@ -55,7 +55,9 @@ const REASON_KEYS: Record<string, string> = {
   'no-versions': 'account.reports.errors.invalid-version',
   'invalid-version': 'account.reports.errors.invalid-version',
   'pdf-not-available': 'account.reports.errors.pdf-not-available',
-  'invalid-report-style': 'account.reports.errors.invalid-style'
+  'invalid-report-style': 'account.reports.errors.invalid-style',
+  // a path kept by a detailed comparison can't be removed (openspec paths-compare)
+  'cannot-remove-paid-path': 'account.paths.errors.cannot-remove-paid-path'
 };
 
 const STATUS_KEYS: Record<number, string> = {

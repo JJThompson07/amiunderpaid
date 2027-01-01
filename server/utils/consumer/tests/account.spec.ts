@@ -1094,6 +1094,29 @@ describe('deleteConsumerAccount', () => {
     expect(fake.store['consumer_accounts/u2/salary_history']).toEqual({ h9: { amount: 1 } });
   });
 
+  it('deletes path plans, comparisons and their versions with the account (openspec paths-compare)', async () => {
+    const fake = multiDb({
+      consumer_accounts: { u1: STORED, u2: STORED },
+      'consumer_accounts/u1/path_unlocks': { '2134': { kind: 'paid' } },
+      'consumer_accounts/u1/path_dive_jobs': { current: { status: 'ready' } },
+      'consumer_accounts/u1/path_unlocks/2134/dives': { d1: { versionCount: 1 } },
+      'consumer_accounts/u1/path_unlocks/2134/comparisons': { c1: { versionCount: 2 } },
+      'consumer_accounts/u1/path_unlocks/2134/comparisons/c1/versions': {
+        '1': { version: 1 },
+        '2': { version: 2 }
+      },
+      'consumer_accounts/u2/path_unlocks/2134/comparisons': { c9: { versionCount: 1 } }
+    });
+    const { auth } = fakeAuth();
+    await deleteConsumerAccount('u1', { db: fake.db, auth });
+    for (const path of Object.keys(fake.store)) {
+      expect(path.startsWith('consumer_accounts/u1/')).toBe(false);
+    }
+    expect(fake.store['consumer_accounts/u2/path_unlocks/2134/comparisons']).toEqual({
+      c9: { versionCount: 1 }
+    });
+  });
+
   it('deletes reports, their versions and public links with the account (openspec report-framework)', async () => {
     const fake = multiDb({
       consumer_accounts: { u1: STORED, u2: STORED },

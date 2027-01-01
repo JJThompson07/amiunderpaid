@@ -328,6 +328,17 @@ describe('Firestore Security Rules', () => {
           .collection('versions')
           .doc('1')
           .set({ version: 1, plan: { moves: [] } });
+        // a detailed comparison summary and its version (openspec paths-compare)
+        const comparison = seeded
+          .collection('path_unlocks')
+          .doc('2134')
+          .collection('comparisons')
+          .doc('c1');
+        await comparison.set({ versionCount: 1, favouriteVersion: 1 });
+        await comparison
+          .collection('versions')
+          .doc('1')
+          .set({ version: 1, result: { betterFit: 'a' } });
       });
       const contexts = [
         testEnv.authenticatedContext('alice', { email_verified: true }),
@@ -407,6 +418,16 @@ describe('Firestore Security Rules', () => {
         await assertFails(unlocks.doc('2134').collection('dives').get());
         await assertFails(dive.collection('versions').doc('1').get());
         await assertFails(dive.collection('versions').doc('2').set({ version: 2 }));
+        // detailed comparison summaries (openspec paths-compare): server-only, versions too; a
+        // client can't buy, rewrite or pick the favourite of one
+        const comparison = unlocks.doc('2134').collection('comparisons').doc('c1');
+        await assertFails(comparison.get());
+        await assertFails(comparison.set({ versionCount: 0 }));
+        await assertFails(comparison.update({ favouriteVersion: 2 }));
+        await assertFails(comparison.delete());
+        await assertFails(unlocks.doc('2134').collection('comparisons').get());
+        await assertFails(comparison.collection('versions').doc('1').get());
+        await assertFails(comparison.collection('versions').doc('2').set({ version: 2 }));
       }
     });
 

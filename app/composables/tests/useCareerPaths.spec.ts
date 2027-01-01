@@ -177,7 +177,10 @@ describe('useCareerPaths', () => {
     cvMatchedSkillIds: null,
     keptPathKeys: [],
     keptCount: 0,
-    dives: {}
+    dives: {},
+    paidKeptKeys: [],
+    extraKeptPaths: [],
+    comparisons: {}
   };
   const CHOSEN = {
     steps: [],
@@ -215,6 +218,17 @@ describe('useCareerPaths', () => {
       keptCount: 1,
       dives: { 'F>G>H>I': { plannedMoves: 4, totalMoves: 4 } }
     });
+    // its favourite's rough time shows at once (openspec paths-compare); a rewrite that isn't the
+    // favourite keeps the time shown; a path kept for a comparison is already outside the five
+    paths.markDived('2134', ['C'], '2134__C', 'Job C', 1, '1 to 2 years');
+    paths.markDived('2134', ['C'], '2134__C', 'Job C', 1, null);
+    expect(read.data.value).toMatchObject({
+      paidKeptKeys: ['A>B', 'C', 'F>G>H>I'],
+      dives: { C: { totalTime: '1 to 2 years' } }
+    });
+    read.data.value = { ...UNLOCKED, keptPathKeys: ['K'], keptCount: 0, paidKeptKeys: ['K'] };
+    paths.markDived('2134', ['K'], '2134__K', 'Job K');
+    expect(read.data.value).toMatchObject({ keptCount: 0, paidKeptKeys: ['K'] });
     read.set.mockClear();
     paths.markDived('2136', ['D'], '2136__D', 'Job D');
     read.data.value = { ...READY_BASE, unlocked: false };
@@ -237,6 +251,9 @@ describe('useCareerPaths', () => {
 
   it('words the dive’s refusals on the paths page', () => {
     const paths = useCareerPaths();
+    expect(paths.actionError(httpError(409, 'cannot-remove-paid-path'))).toBe(
+      't:account.paths.errors.cannot-remove-paid-path'
+    );
     expect(paths.actionError(httpError(409, 'cannot-remove-dived-path'))).toBe(
       't:account.paths.errors.cannot-remove-dived-path'
     );
@@ -425,6 +442,35 @@ describe('useCareerPaths', () => {
     paths.clearCareerPaths();
     await paths.keepGoing('2133');
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('knows every job’s skills the page has, the tree’s and each Keep going answer’s (paths-compare)', async () => {
+    const paths = useCareerPaths();
+    expect(paths.knownEssentialSkills.value).toEqual({ labels: {}, jobs: {} });
+    read.data.value = {
+      ...UNLOCKED,
+      essentialSkills: { labels: { a: 'Code' }, jobs: { '2133': ['a'] } }
+    };
+    fetchMock
+      .mockResolvedValueOnce({
+        status: 'ready',
+        soc: '2133',
+        title: 'Analysts',
+        basePay: null,
+        mayBeTopOfPath: false,
+        paths: [],
+        essentialSkills: { labels: { b: 'Lead' }, jobs: { '1150': ['b'] } }
+      })
+      .mockResolvedValueOnce({ status: 'no_links', soc: '1150', title: 'X' });
+    await paths.keepGoing('2133');
+    await paths.keepGoing('1150');
+    expect(paths.knownEssentialSkills.value).toEqual({
+      labels: { a: 'Code', b: 'Lead' },
+      jobs: { '2133': ['a'], '1150': ['b'] }
+    });
+    // another user's answers never count
+    user.value = { uid: 'u2' };
+    expect(paths.knownEssentialSkills.value.jobs).toEqual({ '2133': ['a'] });
   });
 
   it('drops a Keep going answer that arrives after a clear, and keeps none signed out', async () => {

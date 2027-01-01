@@ -98,6 +98,7 @@ export const CREDIT_TOOL_IDS = [
   'cv_score',
   'define_your_path',
   'define_your_path_dive',
+  'define_your_path_compare',
   'climb_job_title',
   'climb_job_advert',
   'climb_interview_prep',
@@ -156,6 +157,10 @@ export type CreditTool = {
   usesAi: boolean;
   /** Its name on the admin page only (English is fine under /admin, CODE_STANDARDS §6). */
   label: string;
+  /** What it's for, on the admin page only. */
+  purpose: string;
+  /** Where on the site it's used, on the admin page only. */
+  where: string;
   /** The default price, used until a price is saved on the admin page. */
   costs: CreditCosts;
   /** The tool isn't built yet. */
@@ -175,14 +180,29 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'cv_reread',
     usesAi: true,
     label: 'CV read',
+    purpose:
+      'Reads an uploaded or updated CV with AI into their career profile, at the depth they choose.',
+    where: '/account/cv (upload a CV) and /account/cvs (Read with AI on a saved CV)',
     costs: { base: 1, deeper: 2, deepest: 3 },
     comingSoon: false
   },
-  { id: 'cv_score', usesAi: true, label: 'CV score read', costs: 0, comingSoon: false },
+  {
+    id: 'cv_score',
+    usesAi: true,
+    label: 'CV score read',
+    purpose:
+      "The free AI read behind the CV score: matches their confirmed skills to the job's and checks the wording. Our rules do the scoring.",
+    where: '/account/score, each time a confirmed CV version is scored',
+    costs: 0,
+    comingSoon: false
+  },
   {
     id: 'define_your_path',
     usesAi: false,
     label: 'Define Your Path unlock',
+    purpose:
+      'Unlocks the whole tree for one job group: every path, the filters, skill gaps, Keep going and the report. No AI.',
+    where: '/account/paths (Unlock on the locked tree)',
     costs: 1,
     comingSoon: false
   },
@@ -190,13 +210,30 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'define_your_path_dive',
     usesAi: true,
     label: 'Define Your Path: path plan',
+    purpose:
+      'Writes a "How do I get here?" plan for one path, priced by the moves it covers. A rewrite costs the full price again, an extension the gap.',
+    where:
+      '/account/paths (How do I get here? on a path) and /account/paths/plan/[id] (Write it again, Extend)',
     costs: { base: 2, baseMoves: 5, stepMoves: 5, step: 1 },
+    comingSoon: false
+  },
+  {
+    id: 'define_your_path_compare',
+    usesAi: true,
+    label: 'Define Your Path: detailed comparison',
+    purpose:
+      'Writes a detailed comparison of two paths from their career profile: which suits them better and why, what they give up on each, and the risks to check. 1 credit each time, rewrites included.',
+    where:
+      '/account/paths (Compare in detail on the comparison panel); listed on the Define Your Path report',
+    costs: 1,
     comingSoon: false
   },
   {
     id: 'climb_job_title',
     usesAi: true,
     label: 'Climb the Ladder: job title',
+    purpose: 'Not built yet (Phase 8): rates how well they fit a job title they type.',
+    where: 'Not on the site yet (Climb the Ladder)',
     costs: { base: 1, deeper: 2, deepest: 3 },
     comingSoon: true
   },
@@ -204,6 +241,9 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'climb_job_advert',
     usesAi: true,
     label: 'Climb the Ladder: job advert',
+    purpose:
+      'Not built yet (Phase 8): reads a job advert they paste and rates how well they fit it.',
+    where: 'Not on the site yet (Climb the Ladder)',
     costs: { base: 3, deeper: 4, deepest: 5 },
     comingSoon: true
   },
@@ -211,6 +251,8 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'climb_interview_prep',
     usesAi: true,
     label: 'Climb the Ladder: interview prep',
+    purpose: "Not built yet (Phase 8): interview questions for the role they're aiming at.",
+    where: 'Not on the site yet (Climb the Ladder)',
     costs: { base: 3, deeper: 4, deepest: 5 },
     comingSoon: true
   },
@@ -218,6 +260,8 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'make_your_case',
     usesAi: true,
     label: 'Make Your Case',
+    purpose: 'Not built yet (Phase 7): a pay-rise case and script built from their figures.',
+    where: 'Not on the site yet (Make Your Case)',
     costs: { base: 10, deeper: 12, deepest: 15 },
     comingSoon: true
   }

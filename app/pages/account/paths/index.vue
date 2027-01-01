@@ -365,6 +365,10 @@
       <p class="text-xs text-slate-500" data-testid="paths-source">
         {{ $t(`account.paths.source-${ready.country}`) }}
       </p>
+      <!-- compare two paths (openspec paths-compare): over the page, which stays as it was -->
+      <ClientOnly>
+        <AccountPathsPathComparePanel v-if="unlocked" :data="unlocked" />
+      </ClientOnly>
     </template>
   </AccountPageShell>
 </template>
@@ -398,6 +402,7 @@ import {
   YOU_NOW_ID
 } from '~/helpers/pathsView';
 import { PATH_VIEW_MODES } from '~/composables/useCareerPaths';
+import { comparePathForKey } from '~/helpers/pathCompareView';
 import {
   chosenPathHiddenReasons,
   DEFAULT_PATH_FILTERS,
@@ -443,6 +448,8 @@ const router = useRouter();
 const failed = ref(false);
 // a retry after a failed read shows the loader, not the paths from an earlier visit
 const retrying = ref(false);
+// this visit's own read has answered: the paths from an earlier visit may be out of date before it
+const freshLoaded = ref(false);
 
 const load = async (): Promise<void> => {
   retrying.value = failed.value;
@@ -453,6 +460,7 @@ const load = async (): Promise<void> => {
     failed.value = true;
   } finally {
     retrying.value = false;
+    freshLoaded.value = true;
   }
 };
 
@@ -491,6 +499,57 @@ watch(data, (value, previous) => {
 
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
 const unlocked = computed(() => (ready.value?.unlocked ? ready.value : null));
+
+// ---- compare two paths (openspec paths-compare)
+const { openPair, close: closeCompare } = usePathCompare();
+// "See comparison" in the toast: `?compare=<id>` opens that pair once, then leaves the address.
+// A comparison written since the paths were read isn't in them yet: the address keeps it until this
+// visit's read has answered (agy run 1), and if it's still missing then, the paths are read once
+// more before it's given up, since the read that follows a finished comparison runs in the
+// background and may not have answered yet (agy run 2)
+const rechecked = ref<string | null>(null);
+const dropCompareQuery = (): void => {
+  const { compare: _, ...rest } = route.query;
+  router.replace({ query: rest }).catch(() => undefined);
+};
+watch(
+  [unlocked, freshLoaded, (): unknown => route.query.compare],
+  ([value, fresh, compareId]): void => {
+    if (!value || typeof compareId !== 'string') {
+      return;
+    }
+    const saved = Object.values(value.comparisons).find((entry) => entry.compareId === compareId);
+    const sideA = saved ? comparePathForKey(value, saved.routeAKey, pays.value) : null;
+    const sideB = saved ? comparePathForKey(value, saved.routeBKey, pays.value) : null;
+    if (sideA && sideB) {
+      openPair(sideA, sideB);
+      dropCompareQuery();
+      return;
+    }
+    if (!fresh) {
+      return;
+    }
+    if (rechecked.value !== compareId) {
+      rechecked.value = compareId;
+      // a new answer runs this watch again; one that fails or changes nothing gives up here
+      loadCareerPaths(true)
+        .catch(() => undefined)
+        .then(() => {
+          const found = Object.values(unlocked.value?.comparisons ?? {}).some(
+            (entry) => entry.compareId === compareId
+          );
+          if (route.query.compare === compareId && !found) {
+            dropCompareQuery();
+          }
+        });
+      return;
+    }
+    dropCompareQuery();
+  },
+  { immediate: true }
+);
+// the open pair is page state: it doesn't follow them to another page
+onBeforeUnmount(closeCompare);
 
 const missing = computed(() =>
   data.value?.status === 'coming_soon'

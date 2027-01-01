@@ -1110,9 +1110,16 @@ describe('dived paths (openspec paths-dive)', () => {
         diveId: '2134__J29_2133',
         endJobTitle: 'Job 2133',
         plannedMoves: 2,
-        totalMoves: 2
+        totalMoves: 2,
+        totalTime: null
       },
-      'J5>J6': { diveId: '2134__J5_J6', endJobTitle: 'Job J6', plannedMoves: 1, totalMoves: 2 }
+      'J5>J6': {
+        diveId: '2134__J5_J6',
+        endJobTitle: 'Job J6',
+        plannedMoves: 1,
+        totalMoves: 2,
+        totalTime: null
+      }
     });
   });
 
@@ -1192,6 +1199,154 @@ describe('dived paths (openspec paths-dive)', () => {
     expect(data?.keptPaths.at(-1)?.steps.at(-1)).toMatchObject({
       soc: 'X9',
       hardRequirements: [{ k: 'professional_body', n: 'Chartered' }]
+    });
+  });
+});
+
+describe('compared paths (openspec paths-compare)', () => {
+  const kept = (socs: string[], extra: Data = {}): Data => ({
+    steps: socs.map((soc) => step(soc)),
+    score: 0.3,
+    label: 'possible',
+    weakestOverlap: 0.3,
+    keptAt: AT,
+    ...extra
+  });
+  const comparison = (id: string, a: string, b: string, at: string): Data => ({
+    compareId: id,
+    routeAKey: a,
+    routeBKey: b,
+    endTitleA: `Job ${a}`,
+    endTitleB: `Job ${b}`,
+    updatedAt: at
+  });
+
+  beforeEach(() => {
+    getSocSkills.mockResolvedValue(treeDoc());
+    getCountryEssentialSkills.mockResolvedValue(ESSENTIAL);
+  });
+
+  it('sends paid-kept keys, kept routes the tree lacks, plan times and the comparisons', async () => {
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          keptPaths: [
+            kept(['J0'], { compared: true }),
+            kept(['J1']),
+            kept(['J2'], { dived: true, diveId: '2134__J2', totalTime: '1 to 2 years' }),
+            // a Keep going route kept by a comparison: not on the tree
+            kept(['J3', 'X9'], {
+              compared: true,
+              segmentLengths: [1, 1],
+              requirements: { X9: [{ k: 'professional_body', n: 'Chartered' }] }
+            })
+          ],
+          keptComparisons: [comparison('2134__J0__J3_X9', 'J3>X9', 'J0', AT)]
+        }
+      ]
+    ]);
+    const paths = (await getConsumerPaths(ACCOUNT, { db: store.db })) as Data;
+    expect(paths).toMatchObject({ keptCount: 1, paidKeptKeys: ['J0', 'J2', 'J3>X9'] });
+    expect((paths.dives as Data).J2).toMatchObject({ totalTime: '1 to 2 years' });
+    const extra = paths.extraKeptPaths as Data[];
+    expect(extra).toHaveLength(1);
+    expect(extra[0]).toMatchObject({ socs: ['J3', 'X9'], segmentLengths: [1, 1] });
+    expect((extra[0]!.view as Data).steps).toEqual([
+      expect.objectContaining({ soc: 'J3' }),
+      expect.objectContaining({ soc: 'X9', hardRequirements: [expect.any(Object)] })
+    ]);
+    // the pair is found whichever side each path was on
+    expect(paths.comparisons).toEqual({
+      'J0||J3>X9': {
+        compareId: '2134__J0__J3_X9',
+        routeAKey: 'J3>X9',
+        routeBKey: 'J0',
+        endTitleA: 'Job J3>X9',
+        endTitleB: 'Job J0'
+      }
+    });
+  });
+
+  it('keeps five free paths beside compared ones, and never removes a compared path', async () => {
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          keptPaths: [
+            ...['J0', 'J1', 'J2', 'J3'].map((soc) => kept([soc])),
+            kept(['J4'], { compared: true }),
+            kept(['J5'], { compared: true })
+          ]
+        }
+      ]
+    ]);
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { socs: ['J6'] }, { db: store.db, now: NOW })
+    ).resolves.toMatchObject({ keptCount: 5 });
+    await expect(
+      updateConsumerKeptPaths(ACCOUNT, { remove: ['J4'] }, { db: store.db, now: NOW })
+    ).rejects.toMatchObject({ statusCode: 409, data: { reason: 'cannot-remove-paid-path' } });
+  });
+
+  it('puts each saved comparison’s favourite summary on the report, newest first', async () => {
+    const result = { betterFit: 'a', verdictHeadline: 'J0 suits you.' };
+    seed([
+      [
+        `${UNLOCKS}/2134`,
+        {
+          ...unlockDoc('2134', 'paid', []),
+          keptPaths: [kept(['J0'], { compared: true }), kept(['J1'], { compared: true })],
+          keptComparisons: [
+            comparison('2134__J0__J1', 'J0', 'J1', AT),
+            comparison('2134__J0__J2', 'J0', 'J2', AT),
+            comparison('2134__J1__J2', 'J2', 'J1', AT)
+          ]
+        }
+      ],
+      [
+        `${UNLOCKS}/2134/comparisons/2134__J0__J1`,
+        {
+          routeAKey: 'J0',
+          routeBKey: 'J1',
+          endTitleA: 'A',
+          endTitleB: 'B',
+          favouriteVersion: 1,
+          versionCount: 1
+        }
+      ],
+      [`${UNLOCKS}/2134/comparisons/2134__J0__J1/versions/1`, { result }],
+      [
+        `${UNLOCKS}/2134/comparisons/2134__J1__J2`,
+        {
+          routeAKey: 'J2',
+          routeBKey: 'J1',
+          endTitleA: 'C',
+          endTitleB: 'B',
+          favouriteVersion: 2,
+          versionCount: 2
+        }
+      ],
+      [`${UNLOCKS}/2134/comparisons/2134__J1__J2/versions/2`, { result }]
+    ]);
+    const data = await getConsumerPathsReport(ACCOUNT, '2134', { db: store.db });
+    expect(data?.paidKeptKeys).toEqual(['J0', 'J1']);
+    // one that can't be read (no doc, or no version) is left out
+    expect(data?.comparisons.map((entry) => entry.compareId)).toEqual([
+      '2134__J1__J2',
+      '2134__J0__J1'
+    ]);
+    expect(data?.comparisons[0]).toEqual({
+      compareId: '2134__J1__J2',
+      routeAKey: 'J2',
+      routeBKey: 'J1',
+      endTitleA: 'C',
+      endTitleB: 'B',
+      favouriteVersion: 2,
+      versionCount: 2,
+      result
     });
   });
 });

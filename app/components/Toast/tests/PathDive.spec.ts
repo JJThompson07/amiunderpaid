@@ -57,6 +57,9 @@ const writing = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView => ({
   errorReason: null,
   startedAt: '2026-12-31T12:00:00.000Z',
   dismissed: false,
+  kind: 'dive',
+  compare: null,
+  totalTime: null,
   ...extra
 });
 
@@ -108,6 +111,53 @@ describe('Toast/PathDive (openspec paths-dive)', () => {
       'account.paths.dive.toast.extending-title:{"job":"Technology director"}'
     );
     expect(wrapper.text()).not.toContain('account.paths.dive.toast.writing-title');
+  });
+
+  describe('a detailed comparison (openspec paths-compare)', () => {
+    const compare = {
+      socsA: ['2133'],
+      segmentLengthsA: [1],
+      socsB: ['1137'],
+      segmentLengthsB: [1],
+      endTitleA: 'Analyst',
+      endTitleB: 'Director'
+    };
+
+    it('says which two paths it compares, and its own stage words', async () => {
+      job.value = writing({ kind: 'compare', compare, diveId: 'c 1' });
+      const wrapper = mountToast();
+      await flushPromises();
+      expect(wrapper.text()).toContain(
+        'account.paths.compare.toast.writing-title:{"a":"Analyst","b":"Director"}'
+      );
+      expect(wrapper.text()).toContain('account.paths.compare.toast.stage.reading_jobs');
+      job.value = writing({ kind: 'compare', compare, stage: 'writing_actions' });
+      await nextTick();
+      expect(wrapper.text()).toContain('account.paths.compare.toast.stage.writing');
+      job.value = writing({ kind: 'compare', compare, stage: 'checking_over' });
+      await nextTick();
+      expect(wrapper.text()).toContain('account.paths.dive.toast.stage.checking_over');
+      job.value = writing({ kind: 'compare', compare, usesCvProfile: true });
+      await nextTick();
+      expect(wrapper.text()).toContain('account.paths.dive.toast.stage.reading_cv');
+    });
+
+    it('opens the comparison on the paths page when it is ready', async () => {
+      job.value = writing({
+        kind: 'compare',
+        compare,
+        diveId: 'c 1',
+        status: 'ready',
+        stage: null
+      });
+      const wrapper = mountToast();
+      await flushPromises();
+      expect(wrapper.text()).toContain('account.paths.compare.toast.ready-title');
+      expect(wrapper.text()).toContain('account.paths.compare.toast.see');
+      expect(wrapper.find('[data-testid="path-dive-see-plan"]').attributes('href')).toBe(
+        '/account/paths?compare=c%201'
+      );
+    });
   });
 
   it('reads the job once for a signed-in user, and shows the real stage', async () => {

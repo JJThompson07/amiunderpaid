@@ -6,6 +6,7 @@ import {
   AI_EFFORT,
   AI_MAX_TOKENS,
   buildCvPrompt,
+  buildPathComparePrompt,
   buildPathDivePrompt,
   formatPromptToday
 } from '../prompt';
@@ -99,5 +100,33 @@ describe('buildPathDivePrompt (openspec paths-dive)', () => {
     expect(prompt).toContain('"uk" uses British English');
     expect(prompt).toContain('"usa" uses US English');
     expect(prompt).toContain('Never address the user by name');
+  });
+});
+
+describe('buildPathComparePrompt (openspec paths-compare)', () => {
+  it('puts the given month in the prompt and defaults to this month', () => {
+    expect(buildPathComparePrompt('March 2027')).toContain('- Today is March 2027.');
+    // the live run (task 4.2) quoted raw fractions ("a 0.52 rise") until this rule
+    expect(buildPathComparePrompt('March 2027')).toContain('never as decimals like 0.52');
+    // and wrote "No licence is listed" in a US answer until this one
+    expect(buildPathComparePrompt('March 2027')).toContain('write "license" every time');
+    expect(buildPathComparePrompt()).toContain(`- Today is ${formatPromptToday()}.`);
+  });
+
+  it('asks for a verdict, trade-offs and risks, never first steps or "path A"', () => {
+    const prompt = buildPathComparePrompt('March 2027');
+    for (const field of [
+      'betterFit',
+      'verdictHeadline',
+      'verdictDetail',
+      'tradeOffs',
+      'risksAndChecks'
+    ]) {
+      expect(prompt).toContain(field);
+    }
+    expect(prompt).toContain('Never write first steps or an action plan');
+    expect(prompt).toContain('NEVER call them "path A", "path B"');
+    expect(prompt).toContain('Do not invent salary figures.');
+    expect(prompt).toContain('British English');
   });
 });

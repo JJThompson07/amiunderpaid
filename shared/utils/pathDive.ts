@@ -421,9 +421,30 @@ export const focusMoveIndexFor = (
     : { index: at + 1, reached: false, needsExtension: at + 1 >= plannedMoves };
 };
 
-/** The job doc as the toast reads it: never the price or the user's details. */
+/**
+ * What an AI job on the paths page writes (openspec paths-compare): a path plan, or a detailed
+ * comparison summary of two paths. They share the account's one job slot (Josh, 1 Jan 2027).
+ */
+export type PathAiJobKind = 'dive' | 'compare';
+
+/** A comparison job's two routes, for the toast and Try again. */
+export type PathCompareJobRoutes = {
+  socsA: string[];
+  segmentLengthsA: number[];
+  socsB: string[];
+  segmentLengthsB: number[];
+  endTitleA: string;
+  endTitleB: string;
+};
+
+/**
+ * The job doc as the toast reads it: never the price or the user's details. A comparison job's
+ * `diveId` is its comparison's id, `socs` its A route and `compare` both routes.
+ */
 export type PathDiveJobView = {
   jobId: string;
+  kind: PathAiJobKind;
+  compare: PathCompareJobRoutes | null;
   socCode: string;
   socs: string[];
   segmentLengths: number[];
@@ -444,6 +465,8 @@ export type PathDiveJobView = {
   errorReason: string | null;
   startedAt: string;
   dismissed: boolean;
+  /** A finished plan's rough time when it became the favourite; null otherwise. */
+  totalTime: string | null;
 };
 
 export type PathDiveStatusResponse = { job: PathDiveJobView | null };
@@ -485,4 +508,6 @@ export type PathDiveSummary = {
   endJobTitle: string;
   plannedMoves: number;
   totalMoves: number;
+  /** The favourite version's rough total time, for the comparison (openspec paths-compare). */
+  totalTime: string | null;
 };

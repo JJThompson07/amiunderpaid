@@ -1427,7 +1427,35 @@ export type CareerPathsResponse =
        */
       dives: Record<
         string,
-        { diveId: string; endJobTitle: string; plannedMoves: number; totalMoves: number }
+        {
+          diveId: string;
+          endJobTitle: string;
+          plannedMoves: number;
+          totalMoves: number;
+          /** The favourite version's rough total time (openspec paths-compare). */
+          totalTime: string | null;
+        }
+      >;
+      /** `routeKey`s of kept paths kept by something bought, a plan or a comparison: not Removable. */
+      paidKeptKeys: string[];
+      /**
+       * Kept routes the tree doesn't hold (a Keep going route kept by a plan or a comparison), as
+       * the page shows them, so they can be compared; their jobs' skills are in `essentialSkills`.
+       */
+      extraKeptPaths: { socs: string[]; segmentLengths: number[]; view: CareerPathView }[];
+      /**
+       * Saved detailed comparison summaries by their pair's key (`comparePairKey`), with no read of
+       * the summaries. `PathCompareSummary` in `pathCompare.ts`, which imports this file.
+       */
+      comparisons: Record<
+        string,
+        {
+          compareId: string;
+          routeAKey: string;
+          routeBKey: string;
+          endTitleA: string;
+          endTitleB: string;
+        }
       >;
     });
 

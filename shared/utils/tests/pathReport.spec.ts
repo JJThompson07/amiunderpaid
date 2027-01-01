@@ -332,6 +332,34 @@ describe("pathReportPdfLayout: the chosen path's plan (openspec paths-dive)", ()
     expect(JSON.stringify(layout)).not.toContain('Watch 2135');
   });
 
+  it('never puts a path comparison in the PDF (openspec paths-compare)', () => {
+    const plain = pathReportPdfLayout(fixturePathDetail(), OPTIONS, t);
+    const detail = fixturePathDetail({
+      paidKeptKeys: ['2135'],
+      comparisons: [
+        {
+          compareId: '2134__2133_2136__2135',
+          routeAKey: '2133>2136',
+          routeBKey: '2135',
+          endTitleA: 'Job 2136',
+          endTitleB: 'Job 2135',
+          favouriteVersion: 1,
+          versionCount: 1,
+          result: {
+            betterFit: 'a',
+            verdictHeadline: 'Secret verdict',
+            verdictDetail: 'Secret detail',
+            pathA: { tradeOffs: ['Secret trade'], risksAndChecks: ['Secret risk'] },
+            pathB: { tradeOffs: ['Secret trade'], risksAndChecks: ['Secret risk'] }
+          }
+        }
+      ]
+    });
+    const layout = pathReportPdfLayout(detail, OPTIONS, t);
+    expect(layout).toEqual(plain);
+    expect(JSON.stringify(layout)).not.toContain('Secret');
+  });
+
   it('leaves the plan out when no path is chosen', () => {
     const detail = fixturePathDetail({
       chosenPath: null,

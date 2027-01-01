@@ -30,9 +30,15 @@ import {
   isValidSocCode,
   socCountryOf
 } from '../../../shared/utils/consumerAccount';
+import { comparePairKey } from '../../../shared/utils/pathCompare';
+import type { PathCompareSummary } from '../../../shared/utils/pathCompare';
 import type { PathDiveSummary } from '../../../shared/utils/pathDive';
 import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
-import type { PublicPathJob, ReportPathPlan } from '../../../shared/utils/reports';
+import type {
+  PublicPathJob,
+  ReportPathComparison,
+  ReportPathPlan
+} from '../../../shared/utils/reports';
 import {
   careerPathView,
   isKeepGoingTopOfPath,
@@ -65,7 +71,7 @@ import {
 } from '../reports/pathsReport';
 import { getCountryEssentialSkills, getSocSkills } from '../skills';
 import { CONSUMER_ACCOUNTS_COLLECTION } from './account';
-import { expireStaleDiveJob, readFavouritePlan } from './pathDiveStore';
+import { expireStaleDiveJob, readFavouriteComparison, readFavouritePlan } from './pathDiveStore';
 import { balanceOf, creditSpendRefs, writeCreditSpend } from './credits';
 import { getToolCreditCost, isPriceAboveExpected } from './creditPrices';
 import { NO_CHARGE, recordActionUsage } from '../aiUsage';
@@ -117,13 +123,28 @@ export type StoredPathUnlockDoc = {
   keptPaths?: StoredKeptPath[];
   /** When they deleted the tree's report, so the backfill doesn't make it again. */
   reportDeletedAt?: string | null;
+  /**
+   * The tree's saved detailed comparison summaries (openspec paths-compare), newest last: enough
+   * for the paths page to find one by its pair with no extra read.
+   */
+  keptComparisons?: StoredKeptComparison[];
+};
+
+/** A saved comparison as its tree's unlock lists it. */
+export type StoredKeptComparison = {
+  compareId: string;
+  routeAKey: string;
+  routeBKey: string;
+  endTitleA: string;
+  endTitleB: string;
+  updatedAt: string;
 };
 
 /**
  * A kept path: the route as it was when kept, like a chosen one. A dived path (openspec
- * paths-dive) is kept by its dive, outside `MAX_KEPT_PATHS`, and can't be removed with Remove; a
- * dived Keep going route (`joinedRoutePath`) also keeps its segments and its hop jobs' hard
- * requirements, which the tree doesn't know.
+ * paths-dive) or a compared one (openspec paths-compare) is kept by what was bought, outside
+ * `MAX_KEPT_PATHS`, and can't be removed with Remove; such a Keep going route (`joinedRoutePath`)
+ * also keeps its segments and its hop jobs' hard requirements, which the tree doesn't know.
  */
 export type StoredKeptPath = Omit<StoredChosenPath, 'chosenAt'> & {
   keptAt: string;
@@ -132,6 +153,10 @@ export type StoredKeptPath = Omit<StoredChosenPath, 'chosenAt'> & {
   /** A dived path's planned moves and its route's (openspec paths-dive-length); missing: whole. */
   plannedMoves?: number;
   totalMoves?: number;
+  /** A dived path's favourite plan's rough total time (openspec paths-compare). */
+  totalTime?: string | null;
+  /** Kept by a detailed comparison summary (openspec paths-compare). */
+  compared?: boolean;
   segmentLengths?: number[];
   requirements?: Record<string, TreeRequirementReason[]>;
 };
@@ -150,6 +175,7 @@ const pathsError = (
     | 'paths-locked'
     | 'kept-paths-limit'
     | 'cannot-remove-dived-path'
+    | 'cannot-remove-paid-path'
     | 'price-changed',
   details: { cost?: number } = {}
 ): Error => createError({ statusCode, statusMessage, data: { reason, ...details } });
@@ -263,9 +289,36 @@ export const cvMatchedSkillIdsOf = async (uid: string): Promise<string[] | null>
 const keptKeysOf = (stored: StoredPathUnlockDoc | null | undefined): string[] =>
   (stored?.keptPaths ?? []).map((path) => routeKey(path.steps.map((step) => step.soc)));
 
-/** Paths kept free with Keep it: the ones `MAX_KEPT_PATHS` caps (a dived path doesn't count). */
-const freeKeptCountOf = (kept: readonly StoredKeptPath[]): number =>
-  kept.filter((path) => !path.dived).length;
+/** Kept by something bought, a plan or a comparison: outside the five, and never Removed. */
+const isPaidKept = (path: StoredKeptPath): boolean => path.dived === true || path.compared === true;
+
+/** Paths kept free with Keep it: the ones `MAX_KEPT_PATHS` caps (a paid-kept path doesn't count). */
+export const freeKeptCountOf = (kept: readonly StoredKeptPath[]): number =>
+  kept.filter((path) => !isPaidKept(path)).length;
+
+const keyOfKept = (path: Pick<StoredKeptPath, 'steps'>): string =>
+  routeKey(path.steps.map((step) => step.soc));
+
+/** `routeKey`s of the paths kept by a plan or a comparison (openspec paths-compare). */
+export const paidKeptKeysOf = (kept: readonly StoredKeptPath[]): string[] =>
+  kept.filter(isPaidKept).map(keyOfKept);
+
+/** The tree's saved comparisons by their pair's key (openspec paths-compare): no extra read. */
+const comparisonsOf = (
+  stored: StoredPathUnlockDoc | null | undefined
+): Record<string, PathCompareSummary> =>
+  Object.fromEntries(
+    (stored?.keptComparisons ?? []).map((entry) => [
+      comparePairKey(entry.routeAKey, entry.routeBKey),
+      {
+        compareId: entry.compareId,
+        routeAKey: entry.routeAKey,
+        routeBKey: entry.routeBKey,
+        endTitleA: entry.endTitleA,
+        endTitleB: entry.endTitleB
+      }
+    ])
+  );
 
 /**
  * Each dived path's plan, by `routeKey` of its whole route (openspec paths-dive), with how many of
@@ -282,7 +335,9 @@ const divesOf = (stored: StoredPathUnlockDoc | null | undefined): Record<string,
                 diveId: path.diveId,
                 endJobTitle: path.steps.at(-1)?.title ?? '',
                 plannedMoves: path.plannedMoves ?? path.steps.length,
-                totalMoves: path.totalMoves ?? path.steps.length
+                totalMoves: path.totalMoves ?? path.steps.length,
+                // saved with the plan; none on an entry from before 6e, and no read for it
+                totalTime: path.totalTime ?? null
               }
             ]
           ]
@@ -354,16 +409,24 @@ export const getConsumerPaths = async (
   ]);
   const unlocked = tree && state?.unlocked ? tree : null;
   const chosen = unlocked ? (state?.stored?.chosenPath ?? null) : null;
+  // kept routes the tree doesn't hold (a Keep going route kept by a plan or a comparison), sent
+  // whole so they can be compared (openspec paths-compare)
+  const treeKeys = new Set(unlocked?.r.map((route) => routeKey(route.s)) ?? []);
+  const extraKept = unlocked
+    ? (state?.stored?.keptPaths ?? []).filter((path) => !treeKeys.has(keyOfKept(path)))
+    : [];
+  const extraSocs = extraKept.flatMap((path) => path.steps.map((step) => step.soc));
   const priced = [
     ...stored.free.flatMap((path) => path.steps.map((step) => step.soc)),
     ...(unlocked?.r.slice(0, PATH_WEB_FIRST_ROUTES).flatMap((route) => route.s) ?? []),
-    ...(chosen?.steps.map((step) => step.soc) ?? [])
+    ...(chosen?.steps.map((step) => step.soc) ?? []),
+    ...extraSocs
   ];
   const [pays, essentialSkills, cvMatchedSkillIds] = await Promise.all([
     paysFor(account, [...new Set(priced)]),
     // the skill gaps' data comes with the unlock only (6d-2b): never sent for a locked tree
     unlocked
-      ? essentialSkillsFor(account.country, [own.soc, ...Object.keys(unlocked.j)])
+      ? essentialSkillsFor(account.country, [own.soc, ...Object.keys(unlocked.j), ...extraSocs])
       : Promise.resolve(null),
     unlocked ? cvMatchedSkillIdsOf(account.uid) : Promise.resolve(null)
   ]);
@@ -400,7 +463,19 @@ export const getConsumerPaths = async (
     cvMatchedSkillIds,
     keptPathKeys: keptKeysOf(state?.stored),
     keptCount: freeKeptCountOf(state?.stored?.keptPaths ?? []),
-    dives: divesOf(state?.stored)
+    dives: divesOf(state?.stored),
+    paidKeptKeys: paidKeptKeysOf(state?.stored?.keptPaths ?? []),
+    extraKeptPaths: extraKept.map((path) => ({
+      socs: path.steps.map((step) => step.soc),
+      segmentLengths: path.segmentLengths ?? [path.steps.length],
+      view: careerPathView(
+        path,
+        pays,
+        userPay,
+        (soc) => path.requirements?.[soc] ?? requirementsOf(soc)
+      )
+    })),
+    comparisons: comparisonsOf(state?.stored)
   };
 };
 
@@ -785,7 +860,7 @@ export const updateConsumerKeptPaths = async (
     if (kept) {
       const key = keyOf(kept);
       if (!current.some((path) => keyOf(path) === key)) {
-        // a dived path is kept by its dive, outside the free five (openspec paths-dive)
+        // a dived or compared path is kept by what was bought, outside the free five
         if (freeKeptCountOf(current) >= MAX_KEPT_PATHS) {
           throw pathsError(409, 'You can keep up to 5 paths.', 'kept-paths-limit');
         }
@@ -793,9 +868,13 @@ export const updateConsumerKeptPaths = async (
       }
     } else if ('remove' in input) {
       const key = routeKey(input.remove);
-      // a bought plan's path stays kept: Remove is for paths kept free
-      if (current.some((path) => keyOf(path) === key && path.dived)) {
+      // a bought plan's or comparison's path stays kept: Remove is for paths kept free
+      const found = current.find((path) => keyOf(path) === key);
+      if (found?.dived) {
         throw pathsError(409, 'A path with a plan stays kept.', 'cannot-remove-dived-path');
+      }
+      if (found?.compared) {
+        throw pathsError(409, 'A compared path stays kept.', 'cannot-remove-paid-path');
       }
       next = current.filter((path) => keyOf(path) !== key);
     }
@@ -828,6 +907,10 @@ export type PathsReportData = {
   chosenPlan: ReportPathPlan | null;
   /** The other dived kept paths' plans, by `routeKey`: page only, never the PDF. */
   keptPlans: Record<string, ReportPathPlan>;
+  /** Kept paths kept by a plan or a comparison: no Remove (openspec paths-compare). */
+  paidKeptKeys: string[];
+  /** Saved detailed comparison summaries, newest first: page only, never the PDF or a share. */
+  comparisons: ReportPathComparison[];
 };
 
 /**
@@ -921,6 +1004,14 @@ export const getConsumerPathsReport = async (
       plan: await readFavouritePlan(db, account.uid, socCode, path.diveId!)
     }))
   );
+  // each saved comparison's favourite summary (openspec paths-compare), newest first
+  const comparisons = (
+    await Promise.all(
+      [...(unlock.keptComparisons ?? [])]
+        .reverse()
+        .map((entry) => readFavouriteComparison(db, account.uid, socCode, entry.compareId))
+    )
+  ).filter((entry): entry is ReportPathComparison => entry !== null);
   const chosenPlan = plans.find((entry) => entry.key === chosenKey)?.plan ?? null;
   const keptPlans = Object.fromEntries(
     plans.flatMap((entry) =>
@@ -943,7 +1034,9 @@ export const getConsumerPathsReport = async (
     essentialSkills,
     cvMatchedSkillIds,
     chosenPlan,
-    keptPlans
+    keptPlans,
+    paidKeptKeys: paidKeptKeysOf(kept),
+    comparisons
   };
 };
 

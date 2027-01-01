@@ -136,6 +136,22 @@ describe('the Define Your Path share image (openspec paths-gaps-and-report)', ()
     expect(JSON.stringify(model)).not.toMatch(/Private|Secret|Kept|actions|watchOuts|Moves/);
   });
 
+  it('never carries a comparison, even when one is passed in (openspec paths-compare)', () => {
+    const withComparison = {
+      ...PATH,
+      paidKeptKeys: ['x'],
+      comparisons: [
+        {
+          compareId: 'c',
+          result: { verdictHeadline: 'Private verdict', pathA: { tradeOffs: ['Secret'] } }
+        }
+      ]
+    };
+    const model = buildPathShareImageModel(withComparison, false, null, pay, t);
+    expect(model).toEqual(buildPathShareImageModel(PATH, false, null, pay, t));
+    expect(JSON.stringify(model)).not.toMatch(/Private|Secret|compareId|verdict|tradeOffs/);
+  });
+
   it('says so when no path is chosen', () => {
     expect(buildPathShareImageModel({ ...PATH, path: null }, false, null, pay, t)).toMatchObject({
       route: [],

@@ -1388,7 +1388,8 @@
         "climb_job_title": "Climb the Ladder: a job title",
         "climb_job_advert": "Climb the Ladder: a job advert",
         "climb_interview_prep": "Climb the Ladder: interview prep",
-        "make_your_case": "Make Your Case"
+        "make_your_case": "Make Your Case",
+        "define_your_path_compare": "Define Your Path: detailed comparison"
       }
     },
     "history": {
@@ -1693,6 +1694,17 @@
         "link": "[JOSH_WORDING: See the full plan, rewrites and versions]",
         "unplanned-title": "[JOSH_WORDING: Move {from} isn't planned yet] | [JOSH_WORDING: Moves {from} to {total} aren't planned yet]",
         "unplanned-detail": "[JOSH_WORDING: Still to plan: {jobs}. Extend your plan in your account to add these moves.]"
+      },
+      "comparisons": {
+        "title": "[JOSH_WORDING: Path comparisons]",
+        "intro": "[JOSH_WORDING: Your detailed comparison summaries, newest first. Each shows the version you marked as your favourite.]",
+        "versions": "[JOSH_WORDING: {count} version] | [JOSH_WORDING: {count} versions]",
+        "better-fit": "[JOSH_WORDING: Suits you better: {job}]",
+        "either": "[JOSH_WORDING: Either could suit you]",
+        "trade-offs": "[JOSH_WORDING: What you give up]",
+        "risks": "[JOSH_WORDING: Risks and what to check]",
+        "open": "[JOSH_WORDING: Open this comparison]",
+        "kept-by-compare": "[JOSH_WORDING: Kept with a detailed comparison]"
       }
     }
   },
@@ -2153,7 +2165,10 @@
       "cannot-remove-dived-path": "[JOSH_WORDING: A path with a plan stays kept, so it can't be removed.]",
       "dive-in-progress": "[JOSH_WORDING: Another plan is being written. Try again when it's ready.]",
       "dive-already-exists": "[JOSH_WORDING: You already have a plan for this path.]",
-      "invalid-extension": "[JOSH_WORDING: That plan can't be made longer. Reload the page and try again.]"
+      "invalid-extension": "[JOSH_WORDING: That plan can't be made longer. Reload the page and try again.]",
+      "compare-already-exists": "[JOSH_WORDING: You already have a detailed comparison of these two paths. Open it to read it.]",
+      "compare-not-found": "[JOSH_WORDING: That comparison wasn't found. Compare the two paths again.]",
+      "cannot-remove-paid-path": "[JOSH_WORDING: A path with a detailed comparison stays kept, so it can't be removed.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",
@@ -2330,6 +2345,104 @@
         "is-favourite": "[JOSH_WORDING: This is your favourite: your report and its PDF show it.]",
         "written-cv": "[JOSH_WORDING: Written by AI from your career profile and our job data. Times and effort are rough guides. Check course and qualification details with the provider.]",
         "written-jobs": "[JOSH_WORDING: Written by AI from our job data. Times and effort are rough guides. Check course and qualification details with the provider.]"
+      }
+    },
+    "compare": {
+      "button": "[JOSH_WORDING: Compare]",
+      "title": "[JOSH_WORDING: Compare two paths]",
+      "free": "[JOSH_WORDING: Free while unlocked]",
+      "close": "[JOSH_WORDING: Close the comparison]",
+      "comparing": "[JOSH_WORDING: Comparing]",
+      "swap": "[JOSH_WORDING: Swap]",
+      "side-a": "[JOSH_WORDING: Path A]",
+      "side-b": "[JOSH_WORDING: Path B]",
+      "side-named": "[JOSH_WORDING: {side}, {job},]",
+      "side-label": "[JOSH_WORDING: {side}: {job}]",
+      "tag-chosen": "[JOSH_WORDING: Your chosen path]",
+      "tag-kept": "[JOSH_WORDING: Kept]",
+      "in-short": "[JOSH_WORDING: In short]",
+      "rows": {
+        "end-pay": "[JOSH_WORDING: Pay at the end]",
+        "step-pay": "[JOSH_WORDING: Pay at each step]",
+        "skills": "[JOSH_WORDING: Skills to build]",
+        "rating": "[JOSH_WORDING: Rating and moves]",
+        "licences": "[JOSH_WORDING: Licenses and qualifications]",
+        "time": "[JOSH_WORDING: Rough time]"
+      },
+      "skills-cv": "[JOSH_WORDING: not on your CV yet]",
+      "skills-job": "[JOSH_WORDING: new at each move]",
+      "you-now": "[JOSH_WORDING: You now {pay}]",
+      "skill-count": "[JOSH_WORDING: {count} skill] | [JOSH_WORDING: {count} skills]",
+      "skills-shared-count": "[JOSH_WORDING: {count} of them needed on both] | [JOSH_WORDING: {count} of them needed on both]",
+      "skills-unlisted": "[JOSH_WORDING: A job on this path lists no skills, so there may be more.]",
+      "no-licences": "[JOSH_WORDING: None needed on the way]",
+      "rough-time": "[JOSH_WORDING: About {time}]",
+      "not-planned": "[JOSH_WORDING: Not planned yet]",
+      "skills-title": "[JOSH_WORDING: The skills side by side]",
+      "skills-intro-cv": "[JOSH_WORDING: Skills each path needs that your CV doesn't show yet.]",
+      "skills-intro-job": "[JOSH_WORDING: Skills each move needs that the job before it doesn't list.]",
+      "skills-only": "[JOSH_WORDING: Only {job}]",
+      "skills-both": "[JOSH_WORDING: Needed on both]",
+      "skills-none": "[JOSH_WORDING: None]",
+      "source": "[JOSH_WORDING: Pay is typical pay for each job group in {area}, from official figures. These are best estimates and results may differ.]",
+      "source-no-area": "[JOSH_WORDING: Pay is typical pay for each job group, from official figures. These are best estimates and results may differ.]",
+      "short": {
+        "pay-more": "[JOSH_WORDING: {job} pays {amount} more at the end.]",
+        "pay-same": "[JOSH_WORDING: Both pay about the same at the end.]",
+        "pay-one-known": "[JOSH_WORDING: {job} has a typical pay at the end; {other} doesn't have one published.]",
+        "fewer-skills": "[JOSH_WORDING: {job} needs {count} fewer new skill.] | [JOSH_WORDING: {job} needs {count} fewer new skills.]",
+        "fewer-skills-no-licence": "[JOSH_WORDING: {job} needs {count} fewer new skill, and no license on the way.] | [JOSH_WORDING: {job} needs {count} fewer new skills, and no license on the way.]",
+        "fewer-skills-other-licence": "[JOSH_WORDING: {job} needs {count} fewer new skill, but {other} needs no license on the way.] | [JOSH_WORDING: {job} needs {count} fewer new skills, but {other} needs no license on the way.]",
+        "same-skills": "[JOSH_WORDING: Both need {count} new skill.] | [JOSH_WORDING: Both need {count} new skills.]",
+        "same-skills-no-licence": "[JOSH_WORDING: Both need {count} new skill, but only {job} needs no license on the way.] | [JOSH_WORDING: Both need {count} new skills, but only {job} needs no license on the way.]",
+        "one-no-licence": "[JOSH_WORDING: {job} needs no license on the way.]",
+        "fewer-moves": "[JOSH_WORDING: {job} takes {count} fewer move.] | [JOSH_WORDING: {job} takes {count} fewer moves.]",
+        "unlisted-skills": "[JOSH_WORDING: A job on one of these paths lists no skills, so their skills can't be compared fully.]"
+      },
+      "picker": {
+        "title-a": "[JOSH_WORDING: Choose path A]",
+        "title-b": "[JOSH_WORDING: Choose path B]",
+        "cancel": "[JOSH_WORDING: Cancel]",
+        "kept": "[JOSH_WORDING: Your kept paths]",
+        "other-side": "[JOSH_WORDING: On the other side]",
+        "none-kept": "[JOSH_WORDING: You haven't kept any paths yet. Search for one below.]",
+        "search": "[JOSH_WORDING: Or find any path by a job on it]",
+        "search-placeholder": "[JOSH_WORDING: e.g. director]",
+        "no-results": "[JOSH_WORDING: No path on your tree has a job like that.]"
+      },
+      "detail": {
+        "loading": "[JOSH_WORDING: Opening your detailed comparison…]",
+        "badge": "[JOSH_WORDING: Detailed comparison summary]",
+        "version-line": "[JOSH_WORDING: Version {n} · written {date}]",
+        "favourite": "[JOSH_WORDING: your favourite]",
+        "better-fit": "[JOSH_WORDING: Suits you better: {job}]",
+        "trade-offs": "[JOSH_WORDING: What you give up on each]",
+        "risks": "[JOSH_WORDING: Risks and what to check]",
+        "versions": "[JOSH_WORDING: Versions]",
+        "version": "[JOSH_WORDING: Version {n}]",
+        "make-favourite": "[JOSH_WORDING: Make this my favourite]",
+        "rewrite": "[JOSH_WORDING: Write it again · {count} credit] | [JOSH_WORDING: Write it again · {count} credits]",
+        "buy": "[JOSH_WORDING: Compare in detail · {count} credit] | [JOSH_WORDING: Compare in detail · {count} credits]",
+        "note-cv": "[JOSH_WORDING: Kept with your account, with both paths. Comparing these two again opens this at no cost. Written by AI from your confirmed CV, without your name, employers or salary. A best estimate: check what matters to you.]",
+        "note-no-cv": "[JOSH_WORDING: Kept with your account, with both paths. Comparing these two again opens this at no cost. Written by AI from the jobs on each path. A best estimate: check what matters to you.]",
+        "offer-title": "[JOSH_WORDING: Want a detailed comparison summary?]",
+        "offer-body": "[JOSH_WORDING: We read your CV against both paths and tell you which suits you better and why, what you give up on each, and what to check before choosing. Both paths are kept with it.]",
+        "writing": "[JOSH_WORDING: Writing your comparison…]",
+        "busy": "[JOSH_WORDING: Another plan or comparison is being written]"
+      },
+      "toast": {
+        "writing-title": "[JOSH_WORDING: Comparing {a} and {b}]",
+        "ready-title": "[JOSH_WORDING: Your comparison is ready]",
+        "ready-message": "[JOSH_WORDING: Your detailed comparison of {a} and {b} is ready.]",
+        "see": "[JOSH_WORDING: See comparison]",
+        "stage": {
+          "reading_jobs": "[JOSH_WORDING: Reading the jobs on both paths…]",
+          "writing": "[JOSH_WORDING: Writing your comparison…]"
+        }
+      },
+      "notice": {
+        "ready": "[JOSH_WORDING: Your detailed comparison of {a} and {b} is ready.]",
+        "writing": "[JOSH_WORDING: Your detailed comparison of {a} and {b} is being written.]"
       }
     }
   }

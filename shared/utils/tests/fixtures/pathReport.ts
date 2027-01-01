@@ -108,5 +108,7 @@ export const fixturePathDetail = (
   cvMatchedSkillIds: null,
   chosenPlan: null,
   keptPlans: {},
+  paidKeptKeys: [],
+  comparisons: [],
   ...overrides
 });

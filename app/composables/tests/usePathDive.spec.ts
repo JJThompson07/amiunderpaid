@@ -12,8 +12,12 @@ vi.mock('../useConsumerCredits', () => ({
   useConsumerCredits: (): typeof credits => credits
 }));
 const markDived = vi.fn();
+const loadCareerPaths = vi.fn(async (): Promise<undefined> => undefined);
 vi.mock('../useCareerPaths', () => ({
-  useCareerPaths: (): { markDived: typeof markDived } => ({ markDived })
+  useCareerPaths: (): { markDived: typeof markDived; loadCareerPaths: typeof loadCareerPaths } => ({
+    markDived,
+    loadCareerPaths
+  })
 }));
 const clearReports = vi.fn();
 vi.mock('../useConsumerReports', () => ({
@@ -64,6 +68,9 @@ const job = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView => ({
   errorReason: null,
   startedAt: new Date(NOW).toISOString(),
   dismissed: false,
+  kind: 'dive',
+  compare: null,
+  totalTime: null,
   ...extra
 });
 const auth = { headers: { Authorization: 'Bearer id-token' } };
@@ -109,8 +116,10 @@ describe('usePathDive (openspec paths-dive)', () => {
       ['2133', '1137'],
       '2134__2133_1137',
       'Job 1137',
-      2
+      2,
+      null
     );
+    expect(loadCareerPaths).not.toHaveBeenCalled();
     expect(clearReports).toHaveBeenCalled();
     expect(credits.loadCredits).toHaveBeenCalledWith(true);
     await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS * 3);
@@ -392,6 +401,112 @@ describe('usePathDive (openspec paths-dive)', () => {
       ...auth
     });
     expect(clearReports).toHaveBeenCalledOnce();
+  });
+
+  describe('a detailed comparison summary (openspec paths-compare)', () => {
+    const COMPARE = {
+      socsA: ['2133', '1137'],
+      segmentLengthsA: [2],
+      socsB: ['2133', '1137', '1150'],
+      segmentLengthsB: [2, 1],
+      endTitleA: 'Job 1137',
+      endTitleB: 'Job 1150'
+    };
+    const compareJob = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView =>
+      job({ kind: 'compare', compare: COMPARE, diveId: 'c1', ...extra });
+
+    it('starts one at the price shown, sending both whole routes', async () => {
+      fetchMock.mockResolvedValueOnce({ job: compareJob() });
+      const dive = usePathDive();
+      await expect(
+        dive.startCompare({
+          socCode: '2136',
+          a: { socs: COMPARE.socsA, segmentLengths: COMPARE.segmentLengthsA },
+          b: { socs: COMPARE.socsB, segmentLengths: COMPARE.segmentLengthsB }
+        })
+      ).resolves.toMatchObject({ kind: 'compare' });
+      expect(fetchMock).toHaveBeenCalledWith('/api/account/paths/compare', {
+        method: 'POST',
+        body: {
+          socCode: '2136',
+          a: { socs: ['2133', '1137'], segmentLengths: [2] },
+          b: { socs: ['2133', '1137', '1150'], segmentLengths: [2, 1] },
+          rewrite: false,
+          expectedCost: 1
+        },
+        ...auth
+      });
+      expect(credits.costFor).toHaveBeenCalledWith('define_your_path_compare');
+      expect(dive.job.value?.kind).toBe('compare');
+    });
+
+    it('shows the balance again when refused for credits, and the running job when busy', async () => {
+      const dive = usePathDive();
+      const route = { socs: ['1'], segmentLengths: [1] };
+      fetchMock.mockRejectedValueOnce(httpError('insufficient-credits'));
+      await expect(dive.startCompare({ a: route, b: route })).rejects.toThrow();
+      expect(credits.loadCredits).toHaveBeenCalledWith(true);
+      fetchMock.mockRejectedValueOnce(httpError('dive-in-progress'));
+      fetchMock.mockResolvedValueOnce({ job: job() });
+      await expect(dive.startCompare({ a: route, b: route, rewrite: true })).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/dive/status', auth);
+      expect(dive.errorMessage(httpError('compare-already-exists'))).toBe(
+        't:account.paths.errors.compare-already-exists'
+      );
+    });
+
+    it('reads the paths again when it is ready, instead of marking a plan', async () => {
+      fetchMock.mockResolvedValueOnce({ job: compareJob() });
+      const dive = usePathDive();
+      await dive.loadStatus();
+      fetchMock.mockResolvedValueOnce({ job: compareJob({ status: 'ready', stage: null }) });
+      await vi.advanceTimersByTimeAsync(PATH_DIVE_POLL_MS);
+      expect(loadCareerPaths).toHaveBeenCalledWith(true);
+      expect(markDived).not.toHaveBeenCalled();
+      expect(clearReports).toHaveBeenCalled();
+    });
+
+    it('counts down its own, shorter time', async () => {
+      fetchMock.mockResolvedValueOnce({ job: compareJob() });
+      const dive = usePathDive();
+      await dive.loadStatus();
+      expect(dive.secondsLeft.value).toBe(12);
+    });
+
+    it('tries a failed one again with the same pair, a rewrite as a rewrite', async () => {
+      fetchMock.mockResolvedValueOnce({
+        job: compareJob({ status: 'failed', stage: null, isRewrite: true, socCode: '2136' })
+      });
+      const dive = usePathDive();
+      await dive.loadStatus();
+      fetchMock.mockResolvedValueOnce({ job: compareJob({ jobId: 'j2' }) });
+      await dive.retry();
+      expect(fetchMock.mock.calls[1]![0]).toBe('/api/account/paths/compare');
+      expect(fetchMock.mock.calls[1]![1]).toMatchObject({
+        body: {
+          socCode: '2136',
+          a: { socs: COMPARE.socsA },
+          b: { socs: COMPARE.socsB, segmentLengths: [2, 1] },
+          rewrite: true
+        }
+      });
+    });
+
+    it('reads one, and saves its favourite version for the report too', async () => {
+      const detail = { id: 'a b', favouriteVersion: 2 };
+      fetchMock.mockResolvedValueOnce(detail).mockResolvedValueOnce(detail);
+      const dive = usePathDive();
+      await expect(dive.loadComparison('a b')).resolves.toBe(detail);
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/compare/a%20b', auth);
+      await expect(dive.setCompareFavourite('a b', 2)).resolves.toBe(detail);
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/account/paths/compare/a%20b', {
+        method: 'PATCH',
+        body: { favouriteVersion: 2 },
+        ...auth
+      });
+      expect(clearReports).toHaveBeenCalledOnce();
+    });
   });
 
   it('needs a signed-in user', async () => {

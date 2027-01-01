@@ -439,6 +439,9 @@ export const toPeriodView = (stats: AiUsageStats): AiUsagePeriodView => ({
 export type AdminAiUsageRow = {
   toolId: CreditToolId;
   label: string;
+  /** What the tool is for and where on the site it's used (Josh, 1 Jan 2027). */
+  purpose: string;
+  where: string;
   usesAi: boolean;
   comingSoon: boolean;
   depth: AiDepth | null;
@@ -514,6 +517,8 @@ export const buildAdminAiUsageRows = (
       return {
         toolId: tool.id,
         label: tool.label,
+        purpose: tool.purpose,
+        where: tool.where,
         usesAi: tool.usesAi,
         comingSoon: tool.comingSoon,
         depth: isAiDepth(slice) ? slice : null,

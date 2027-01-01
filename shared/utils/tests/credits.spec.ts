@@ -148,6 +148,7 @@ describe('TOOL_CREDIT_COSTS', () => {
       ['cv_score', 0, false, true],
       ['define_your_path', 1, false, false],
       ['define_your_path_dive', { base: 2, baseMoves: 5, stepMoves: 5, step: 1 }, false, true],
+      ['define_your_path_compare', 1, false, true],
       ['climb_job_title', { base: 1, deeper: 2, deepest: 3 }, true, true],
       ['climb_job_advert', { base: 3, deeper: 4, deepest: 5 }, true, true],
       ['climb_interview_prep', { base: 3, deeper: 4, deepest: 5 }, true, true],
@@ -155,14 +156,19 @@ describe('TOOL_CREDIT_COSTS', () => {
     ]);
   });
 
-  it('is the one list: every tool id once, each with an admin label', () => {
+  it('is the one list: every tool id once, each with an admin label, purpose and place', () => {
     expect(TOOL_CREDIT_COSTS.map((tool) => tool.id)).toEqual([...CREDIT_TOOL_IDS]);
-    expect(TOOL_CREDIT_COSTS.every((tool) => tool.label.length > 0)).toBe(true);
+    for (const tool of TOOL_CREDIT_COSTS) {
+      expect(tool.label.length).toBeGreaterThan(0);
+      // the admin page says what each is for and where it's used (Josh, 1 Jan 2027)
+      expect(tool.purpose.length).toBeGreaterThan(0);
+      expect(tool.where.length).toBeGreaterThan(0);
+    }
   });
 
   it('prices on the credits page everything but the free CV score read', () => {
     expect(PRICED_CREDIT_TOOLS.map((tool) => tool.id)).not.toContain('cv_score');
-    expect(PRICED_CREDIT_TOOLS).toHaveLength(7);
+    expect(PRICED_CREDIT_TOOLS).toHaveLength(8);
     expect(DEFAULT_TOOL_COSTS.cv_reread).toEqual({ base: 1, deeper: 2, deepest: 3 });
   });
 });
@@ -555,6 +561,18 @@ describe('creditCostFor and regenerationCostFor', () => {
     expect(creditCostFor('define_your_path')).toBe(1);
     expect(creditCostFor('define_your_path', null)).toBe(1);
     expect(creditCostFor('define_your_path', 'deepest')).toBe(1);
+  });
+
+  it('prices a detailed comparison at one flat credit, rewrites included (openspec paths-compare)', () => {
+    expect(creditCostFor('define_your_path_compare')).toBe(1);
+    expect(creditCostFor('define_your_path_compare', null)).toBe(1);
+    expect(creditCostFor('define_your_path_compare', 'deepest')).toBe(1);
+    expect(
+      creditCostFor('define_your_path_compare', null, {
+        ...DEFAULT_TOOL_COSTS,
+        define_your_path_compare: 2
+      })
+    ).toBe(2);
   });
 
   it('prices a path plan by its moves, and refuses one without a whole number of moves', () => {

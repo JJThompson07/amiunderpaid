@@ -21,7 +21,9 @@ import {
   type CareerPathsResponse,
   type CareerPathView,
   DEFAULT_PATH_FILTERS,
+  type EssentialSkillsSlice,
   type KeepGoingResponse,
+  mergeEssentialSkills,
   parsePathFilters,
   PATH_FILTER_KEYS,
   type PathPays,
@@ -49,7 +51,9 @@ const ACTION_ERRORS: Record<string, string> = {
   // the path dive (openspec paths-dive)
   'cannot-remove-dived-path': 'account.paths.errors.cannot-remove-dived-path',
   'dive-in-progress': 'account.paths.errors.dive-in-progress',
-  'dive-already-exists': 'account.paths.errors.dive-already-exists'
+  'dive-already-exists': 'account.paths.errors.dive-already-exists',
+  // comparing two paths (openspec paths-compare)
+  'cannot-remove-paid-path': 'account.paths.errors.cannot-remove-paid-path'
 };
 
 type KeptResult = { socCode: string; keptPathKeys: string[]; keptCount: number };
@@ -94,6 +98,11 @@ export type CareerPathsApi = {
   actionError: (error: unknown, action?: 'save') => string;
   /** Keep going from an end job: its own top paths, asked once per job until the next clear. */
   keepGoing: (soc: string) => Promise<KeepGoingResponse>;
+  /**
+   * Every job's essential skills the page has: the tree's and each Keep going answer's, so a
+   * comparison of a Keep going route shows its later moves' real gaps (openspec paths-compare).
+   */
+  knownEssentialSkills: ComputedRef<EssentialSkillsSlice>;
   /** Keeps a path on their current tree (up to 5); keeping one twice changes nothing. */
   keepPath: (socs: readonly string[]) => Promise<KeptResult>;
   /** Removes a kept path, from their current tree or the older one `socCode` names. */
@@ -108,7 +117,9 @@ export type CareerPathsApi = {
     diveId: string,
     endJobTitle: string,
     /** The moves its plan covers now (openspec paths-dive-length); the whole route when left out. */
-    plannedMoves?: number
+    plannedMoves?: number,
+    /** Its favourite's rough time, when this plan became the favourite (openspec paths-compare). */
+    totalTime?: string | null
   ) => void;
 };
 
@@ -161,6 +172,22 @@ export const useCareerPaths = (): CareerPathsApi => {
         ? extra.value.pays
         : {};
     return { ...base, ...more };
+  });
+
+  const knownEssentialSkills = computed<EssentialSkillsSlice>(() => {
+    const data = read.data.value;
+    const base: EssentialSkillsSlice =
+      data?.status === 'ready' && data.unlocked ? data.essentialSkills : { labels: {}, jobs: {} };
+    const cache = keepGoingCache.value;
+    const answers =
+      cache && cache.uid === user.value?.uid && cache.generation === generation.value
+        ? Object.values(cache.bySoc)
+        : [];
+    return answers.reduce(
+      (all, answer) =>
+        answer.status === 'ready' ? mergeEssentialSkills(all, answer.essentialSkills) : all,
+      base
+    );
   });
 
   const addPays = (more: PathPays): void => {
@@ -356,6 +383,7 @@ export const useCareerPaths = (): CareerPathsApi => {
       await postChosen({ clear: true });
     },
     keepGoing,
+    knownEssentialSkills,
     keepPath: async (socs): Promise<KeptResult> => {
       const result = await postKept({ socs: [...socs] });
       const kept = previousChosenPath.value?.steps.map((step) => step.soc).join('>');
@@ -369,7 +397,14 @@ export const useCareerPaths = (): CareerPathsApi => {
     dismissPreviousChosenPath: (): void => {
       previousChosenPath.value = null;
     },
-    markDived: (socCode, socs, diveId, endJobTitle, plannedMoves = socs.length): void => {
+    markDived: (
+      socCode,
+      socs,
+      diveId,
+      endJobTitle,
+      plannedMoves = socs.length,
+      totalTime = null
+    ): void => {
       const data = read.data.value;
       // another tree's plan (from an older report) leaves this page as it is
       if (data?.status !== 'ready' || !data.unlocked || data.socCode !== socCode) {
@@ -377,16 +412,26 @@ export const useCareerPaths = (): CareerPathsApi => {
       }
       const key = routeKey(socs);
       // a path kept free is kept by its plan now, as the server moves it: a slot of the five frees
-      const freedSlot = data.keptPathKeys.includes(key) && !data.dives[key];
+      const freedSlot = data.keptPathKeys.includes(key) && !data.paidKeptKeys.includes(key);
       read.set({
         ...data,
         keptPathKeys: data.keptPathKeys.includes(key)
           ? data.keptPathKeys
           : [...data.keptPathKeys, key],
         keptCount: freedSlot ? Math.max(0, data.keptCount - 1) : data.keptCount,
+        paidKeptKeys: data.paidKeptKeys.includes(key)
+          ? data.paidKeptKeys
+          : [...data.paidKeptKeys, key],
         dives: {
           ...data.dives,
-          [key]: { diveId, endJobTitle, plannedMoves, totalMoves: socs.length }
+          [key]: {
+            diveId,
+            endJobTitle,
+            plannedMoves,
+            totalMoves: socs.length,
+            // a rewrite that isn't the favourite keeps the time shown
+            totalTime: totalTime ?? data.dives[key]?.totalTime ?? null
+          }
         }
       });
       // the path they replaced is kept by its plan now: Keep it has nothing left to do

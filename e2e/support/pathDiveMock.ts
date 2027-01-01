@@ -7,13 +7,21 @@ import {
   type PathDiveSummary,
   type PathDiveVersionView
 } from '../../shared/utils/pathDive';
+import {
+  comparePairKey,
+  type PathCompareDetailResponse,
+  pathCompareId,
+  type PathCompareResult
+} from '../../shared/utils/pathCompare';
 import { routeKey, type StoredCareerPathStep } from '../../shared/utils/skills';
 
 // The path dive's server for e2e (openspec paths-dive): POST /api/account/paths/dive starts a job,
 // each status read moves it on (reading → writing the actions → ready, or failed), and a ready
 // plan is charged, saved as a version and kept, as the real job commits it. A plan covers the
 // moves chosen, an extension adds more for the gap in price, and a rewrite costs the full price
-// of the moves the plan covers (paths-dive-length). Nothing calls an AI.
+// of the moves the plan covers (paths-dive-length). A detailed comparison of two paths (openspec
+// paths-compare) runs in the same job slot, 1 credit each time, and keeps both paths. Nothing
+// calls an AI.
 
 export type MockDive = Omit<PathDiveDetailResponse, 'versionCount'>;
 
@@ -26,7 +34,46 @@ export type PathDiveMockState = {
   outcome: 'ready' | 'failed';
   /** The body of every start, in order. */
   starts: Record<string, unknown>[];
+  /** Detailed comparisons bought (openspec paths-compare). */
+  comparisons: PathCompareDetailResponse[];
+  /** The body of every comparison start, in order. */
+  compareStarts: Record<string, unknown>[];
 };
+
+/** A comparison's summary: the version is in its words, so versions differ. */
+export const compareResultFor = (version = 1): PathCompareResult => ({
+  betterFit: 'a',
+  verdictHeadline: `The first path suits you better (v${version})`,
+  verdictDetail: 'It builds on the analysis work you do now.',
+  pathA: {
+    tradeOffs: ['Less hands-on work', 'Longer hours at the top'],
+    risksAndChecks: ['Few openings', 'Check whether your employer promotes from within']
+  },
+  pathB: {
+    tradeOffs: ['A lower ceiling', 'A pay dip at first'],
+    risksAndChecks: ['A crowded field', 'Check which certificates adverts ask for']
+  }
+});
+
+/** Each saved comparison's summary by its pair, as the paths answer carries them. */
+export const comparisonsByPair = (
+  comparisons: readonly PathCompareDetailResponse[]
+): Record<
+  string,
+  { compareId: string; routeAKey: string; routeBKey: string; endTitleA: string; endTitleB: string }
+> =>
+  Object.fromEntries(
+    comparisons.map((entry) => [
+      comparePairKey(entry.routeAKey, entry.routeBKey),
+      {
+        compareId: entry.id,
+        routeAKey: entry.routeAKey,
+        routeBKey: entry.routeBKey,
+        endTitleA: entry.endTitleA,
+        endTitleB: entry.endTitleB
+      }
+    ])
+  );
 
 /** A plan for a route, three actions a move; the version is in every line, so they differ. */
 export const divePlanFor = (socs: readonly string[], version = 1): PathDivePlan => ({
@@ -132,19 +179,70 @@ export const createPathDiveServer = (
     isOffered: (totalMoves: number, moves: number) => boolean;
     balance: () => number;
     /** Takes the credits at commit; false when they're short by then. */
-    charge: (cost: number, diveId: string, title: string) => boolean;
+    charge: (
+      cost: number,
+      diveId: string,
+      title: string,
+      tool?: 'define_your_path_dive' | 'define_your_path_compare'
+    ) => boolean;
     /** The plan is saved: the path is kept by it. */
     onReady: (dive: MockDive) => void;
     priceAboveShown: (cost: number, expected: unknown) => boolean;
+    /** What a detailed comparison costs now. */
+    compareCost: () => number;
+    /** A comparison is saved: both paths are kept by it. */
+    onCompared: (socsA: readonly string[], socsB: readonly string[]) => void;
   }
 ): { handle: (route: Route, path: string, method: string, body: unknown) => Promise<boolean> } => {
   let nextJob = 1;
   // each job's price, read when it started and charged when it's ready
   const lockedPrices = new Map<string, number>();
 
+  const finishComparison = (job: PathDiveJobView): PathDiveJobView => {
+    const routes = job.compare!;
+    const price = lockedPrices.get(job.jobId) ?? 0;
+    if (!deps.charge(price, job.diveId, job.endJobTitle, 'define_your_path_compare')) {
+      return { ...job, status: 'failed', stage: null, errorReason: 'insufficient-credits' };
+    }
+    const now = new Date().toISOString();
+    const existing = state.comparisons.find((entry) => entry.id === job.diveId);
+    if (existing) {
+      const version = existing.versionCount + 1;
+      existing.versions.push({
+        version,
+        usedCvProfile: false,
+        result: compareResultFor(version),
+        createdAt: now
+      });
+      existing.versionCount = version;
+      existing.updatedAt = now;
+    } else {
+      state.comparisons.push({
+        id: job.diveId,
+        socCode: job.socCode,
+        routeAKey: routeKey(routes.socsA),
+        routeBKey: routeKey(routes.socsB),
+        endTitleA: routes.endTitleA,
+        endTitleB: routes.endTitleB,
+        versionCount: 1,
+        favouriteVersion: 1,
+        versions: [
+          { version: 1, usedCvProfile: false, result: compareResultFor(1), createdAt: now }
+        ],
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+    deps.onCompared(routes.socsA, routes.socsB);
+    return { ...job, status: 'ready', stage: null };
+  };
+
   const finish = (job: PathDiveJobView): PathDiveJobView => {
     if (state.outcome === 'failed') {
       return { ...job, status: 'failed', stage: null, errorReason: 'ai-unavailable' };
+    }
+    if (job.kind === 'compare') {
+      return finishComparison(job);
     }
     const existing = state.dives.find((dive) => dive.id === job.diveId);
     const price = lockedPrices.get(job.jobId) ?? 0;
@@ -324,10 +422,124 @@ export const createPathDiveServer = (
         usesCvProfile: false,
         errorReason: null,
         startedAt: new Date().toISOString(),
-        dismissed: false
+        dismissed: false,
+        kind: 'dive',
+        compare: null,
+        totalTime: null
       };
       lockedPrices.set(state.job.jobId, cost);
       await route.fulfill({ status: 202, json: { job: state.job } });
+      return true;
+    }
+    if (path === '/api/account/paths/compare') {
+      const input = (body ?? {}) as {
+        a?: { socs?: string[]; segmentLengths?: number[] };
+        b?: { socs?: string[]; segmentLengths?: number[] };
+        rewrite?: boolean;
+        expectedCost?: unknown;
+      };
+      state.compareStarts.push(input as Record<string, unknown>);
+      const socCode = deps.tree();
+      if (!socCode) {
+        await fail(route, 403, 'paths-locked');
+        return true;
+      }
+      const sides = [input.a, input.b].map((side) => ({
+        socs: side?.socs ?? [],
+        segmentLengths: side?.segmentLengths ?? []
+      }));
+      const [a, b] = sides as [
+        { socs: string[]; segmentLengths: number[] },
+        { socs: string[]; segmentLengths: number[] }
+      ];
+      if (
+        sides.some(
+          (side) =>
+            !side.socs.length ||
+            side.segmentLengths.reduce((sum, length) => sum + length, 0) !== side.socs.length ||
+            !deps.isTreeRoute(side.socs.slice(0, side.segmentLengths[0]))
+        ) ||
+        routeKey(a.socs) === routeKey(b.socs)
+      ) {
+        await route.fulfill({ status: 400, json: { statusMessage: 'Choose two of your paths.' } });
+        return true;
+      }
+      const compareId = pathCompareId(socCode, a.socs, b.socs);
+      const existing = state.comparisons.find((entry) => entry.id === compareId);
+      if (input.rewrite && !existing) {
+        await fail(route, 404, 'compare-not-found');
+        return true;
+      }
+      if (!input.rewrite && existing) {
+        await fail(route, 409, 'compare-already-exists');
+        return true;
+      }
+      const cost = deps.compareCost();
+      if (deps.priceAboveShown(cost, input.expectedCost)) {
+        await fail(route, 409, 'price-changed', { cost });
+        return true;
+      }
+      if (deps.balance() < cost) {
+        await fail(route, 402, 'insufficient-credits');
+        return true;
+      }
+      if (state.job?.status === 'writing') {
+        await fail(route, 409, 'dive-in-progress');
+        return true;
+      }
+      const endA = deps.stepOf(a.socs.at(-1)!).title;
+      const endB = deps.stepOf(b.socs.at(-1)!).title;
+      state.job = {
+        jobId: `job-${nextJob++}`,
+        socCode,
+        socs: a.socs,
+        segmentLengths: a.segmentLengths,
+        diveId: compareId,
+        endJobTitle: `${endA} vs ${endB}`,
+        isRewrite: input.rewrite === true,
+        isExtend: false,
+        plannedMoves: a.socs.length,
+        previousPlannedMoves: null,
+        movesToWrite: a.socs.length,
+        status: 'writing',
+        stage: 'reading_cv',
+        usesCvProfile: false,
+        errorReason: null,
+        startedAt: new Date().toISOString(),
+        dismissed: false,
+        kind: 'compare',
+        compare: {
+          socsA: a.socs,
+          segmentLengthsA: a.segmentLengths,
+          socsB: b.socs,
+          segmentLengthsB: b.segmentLengths,
+          endTitleA: endA,
+          endTitleB: endB
+        },
+        totalTime: null
+      };
+      lockedPrices.set(state.job.jobId, cost);
+      await route.fulfill({ status: 202, json: { job: state.job } });
+      return true;
+    }
+    const comparison = /^\/api\/account\/paths\/compare\/([^/]+)$/.exec(path);
+    if (comparison) {
+      const entry = state.comparisons.find(
+        (saved) => saved.id === decodeURIComponent(comparison[1]!)
+      );
+      if (!entry) {
+        await fail(route, 404, 'compare-not-found');
+        return true;
+      }
+      if (method === 'PATCH') {
+        const version = (body as { favouriteVersion?: unknown } | null)?.favouriteVersion;
+        if (typeof version !== 'number' || version < 1 || version > entry.versionCount) {
+          await route.fulfill({ status: 400, json: { statusMessage: 'Choose a version.' } });
+          return true;
+        }
+        entry.favouriteVersion = version;
+      }
+      await route.fulfill({ json: entry });
       return true;
     }
     const one = /^\/api\/account\/paths\/dive\/([^/]+)$/.exec(path);
@@ -368,7 +580,10 @@ export const divesByRoute = (dives: readonly MockDive[]): Record<string, PathDiv
         diveId: dive.id,
         endJobTitle: dive.steps.at(-1)?.title ?? '',
         plannedMoves: dive.plannedMoves,
-        totalMoves: dive.socs.length
+        totalMoves: dive.socs.length,
+        totalTime:
+          dive.versions.find((version) => version.version === dive.favouriteVersion)?.plan
+            .totalTime ?? null
       }
     ])
   );
