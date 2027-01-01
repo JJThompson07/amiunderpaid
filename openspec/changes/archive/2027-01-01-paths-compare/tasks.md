@@ -94,6 +94,6 @@
   - Verify Define Your Path report lists the comparison summary while PDF preview, Share modal, and signed-out `/r/[id]` contain zero comparison content.
   - Verify US account (`en-US` / `$`) comparison and `/account/credits` price display.
 - [x] 4.2 **WAIT FOR JOSH'S APPROVAL BEFORE RUNNING:** With Josh's explicit go-ahead, run `2–3` billed live `claude-sonnet-5-5` comparison calls (UK with CV profile, UK without profile, US with CV profile — never in automated tests), record output tokens, duration, and USD cost in `design.md`, and present a per-summary cost vs `1 credit` bundle income table (`10p` from £10/100, `16.7p` from £5/30) before opening the PR.
-- [ ] 4.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
-- [ ] 4.4 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 4.3 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
+- [x] 4.4 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 - [ ] 4.5 Archive `paths-compare` (`pnpm dlx @fission-ai/openspec archive paths-compare --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR.

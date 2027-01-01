@@ -16,7 +16,7 @@
 #### Scenario: Older unlocked tree stays readable in its report with removable kept paths
 
 - **WHEN** a consumer unlocks `2134`, free-keeps `P1`, dives `P2` (part-planned or full), buys a detailed comparison of `(P3, P4)`, moves their profile `socCode` to `9231`, opens `/account/reports/path_2134`, and clicks `"Remove"` on `P1`
-- **THEN** `/account/reports/path_2134` still displays `2134`'s chosen path (with `chosenPlan` if dived), kept paths (`P1` removable, `P2` showing its plan, `P3` and `P4` kept without `"Remove"` and excluded from the `5`-path cap), `"Path comparisons"` showing `(P3, P4)`'s favourite summary, and top 5, and removing `P1` calls `POST /api/account/paths/kept` with `{ socCode: '2134', remove: ... }` and removes `P1` from `"Paths you kept"`
+- **THEN** `/account/reports/path_2134` still displays `2134`'s chosen path (with `chosenPlan` if dived), kept paths (`P1` removable, `P2` showing its plan and any unplanned-moves notice on the page and not counting toward the `5`-path cap, `P3` and `P4` kept without `"Remove"` and excluded from the `5`-path cap), skill gaps, `"Path comparisons"` showing `(P3, P4)`'s favourite summary, and top 5, and removing `P1` calls `POST /api/account/paths/kept` with `{ socCode: '2134', remove: ... }` and removes `P1` from `"Paths you kept"`
 
 ## ADDED Requirements
 
