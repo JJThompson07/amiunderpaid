@@ -21,7 +21,9 @@ import {
   type CareerPathsResponse,
   type CareerPathView,
   DEFAULT_PATH_FILTERS,
+  type EssentialSkillsSlice,
   type KeepGoingResponse,
+  mergeEssentialSkills,
   parsePathFilters,
   PATH_FILTER_KEYS,
   type PathPays,
@@ -94,6 +96,11 @@ export type CareerPathsApi = {
   actionError: (error: unknown, action?: 'save') => string;
   /** Keep going from an end job: its own top paths, asked once per job until the next clear. */
   keepGoing: (soc: string) => Promise<KeepGoingResponse>;
+  /**
+   * Every job's essential skills the page has: the tree's and each Keep going answer's, so a
+   * comparison of a Keep going route shows its later moves' real gaps (openspec paths-compare).
+   */
+  knownEssentialSkills: ComputedRef<EssentialSkillsSlice>;
   /** Keeps a path on their current tree (up to 5); keeping one twice changes nothing. */
   keepPath: (socs: readonly string[]) => Promise<KeptResult>;
   /** Removes a kept path, from their current tree or the older one `socCode` names. */
@@ -163,6 +170,22 @@ export const useCareerPaths = (): CareerPathsApi => {
         ? extra.value.pays
         : {};
     return { ...base, ...more };
+  });
+
+  const knownEssentialSkills = computed<EssentialSkillsSlice>(() => {
+    const data = read.data.value;
+    const base: EssentialSkillsSlice =
+      data?.status === 'ready' && data.unlocked ? data.essentialSkills : { labels: {}, jobs: {} };
+    const cache = keepGoingCache.value;
+    const answers =
+      cache && cache.uid === user.value?.uid && cache.generation === generation.value
+        ? Object.values(cache.bySoc)
+        : [];
+    return answers.reduce(
+      (all, answer) =>
+        answer.status === 'ready' ? mergeEssentialSkills(all, answer.essentialSkills) : all,
+      base
+    );
   });
 
   const addPays = (more: PathPays): void => {
@@ -358,6 +381,7 @@ export const useCareerPaths = (): CareerPathsApi => {
       await postChosen({ clear: true });
     },
     keepGoing,
+    knownEssentialSkills,
     keepPath: async (socs): Promise<KeptResult> => {
       const result = await postKept({ socs: [...socs] });
       const kept = previousChosenPath.value?.steps.map((step) => step.soc).join('>');

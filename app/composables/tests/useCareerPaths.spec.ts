@@ -441,6 +441,35 @@ describe('useCareerPaths', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('knows every job’s skills the page has, the tree’s and each Keep going answer’s (paths-compare)', async () => {
+    const paths = useCareerPaths();
+    expect(paths.knownEssentialSkills.value).toEqual({ labels: {}, jobs: {} });
+    read.data.value = {
+      ...UNLOCKED,
+      essentialSkills: { labels: { a: 'Code' }, jobs: { '2133': ['a'] } }
+    };
+    fetchMock
+      .mockResolvedValueOnce({
+        status: 'ready',
+        soc: '2133',
+        title: 'Analysts',
+        basePay: null,
+        mayBeTopOfPath: false,
+        paths: [],
+        essentialSkills: { labels: { b: 'Lead' }, jobs: { '1150': ['b'] } }
+      })
+      .mockResolvedValueOnce({ status: 'no_links', soc: '1150', title: 'X' });
+    await paths.keepGoing('2133');
+    await paths.keepGoing('1150');
+    expect(paths.knownEssentialSkills.value).toEqual({
+      labels: { a: 'Code', b: 'Lead' },
+      jobs: { '2133': ['a'], '1150': ['b'] }
+    });
+    // another user's answers never count
+    user.value = { uid: 'u2' };
+    expect(paths.knownEssentialSkills.value.jobs).toEqual({ '2133': ['a'] });
+  });
+
   it('drops a Keep going answer that arrives after a clear, and keeps none signed out', async () => {
     const paths = useCareerPaths();
     let resolve: (value: unknown) => void = () => undefined;

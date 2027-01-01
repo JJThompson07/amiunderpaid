@@ -5,7 +5,7 @@
 // on their own. Apart from `pathsView.ts`, which is already about 900 lines.
 
 import type { DivePrefix } from './pathsView';
-import { pathKeyOf } from './pathsView';
+import { pathKeyOf, socsWithoutPay } from './pathsView';
 import type {
   ComparePath,
   ComparisonSideFacts,
@@ -13,6 +13,7 @@ import type {
 } from '~~/shared/utils/pathCompare';
 import { pathNeedsLicence } from '~~/shared/utils/pathCompare';
 import {
+  type CareerPathsResponse,
   careerPathView,
   type CareerPathView,
   type PathPays,
@@ -104,18 +105,19 @@ export const freshComparePath = (
   return route ? treeComparePath(tree, route, pays, userPay) : side;
 };
 
-/** The tree's jobs on these sides with no pay yet: what to fetch (never a job off the tree). */
-export const socsWithoutPay = (
+/**
+ * The tree's jobs on these sides with no pay yet, for `loadPays` (`socsWithoutPay`, kept to the
+ * tree: `GET /api/account/paths/pay` refuses a Keep going job off it).
+ */
+export const treeSocsWithoutPay = (
   sides: readonly (ComparePath | null)[],
   pays: Readonly<PathPays>,
   tree: Pick<UnlockedCareerPathTree, 'j'>
-): string[] => [
-  ...new Set(
-    sides
-      .flatMap((side) => side?.socs ?? [])
-      .filter((soc) => Object.hasOwn(tree.j, soc) && !pays[soc])
-  )
-];
+): string[] =>
+  socsWithoutPay(
+    sides.flatMap((side) => (side ? [side.view] : [])),
+    pays
+  ).filter((soc) => Object.hasOwn(tree.j, soc));
 
 /**
  * The picker's search (6e decisions: any path in your tree): tree routes with a job whose title or
@@ -170,3 +172,38 @@ export const endTitlesMatch = (a: ComparePath | null, b: ComparePath | null): bo
 
 /** The route's key, for the A/B pair and the saved comparison it might have. */
 export const comparePathKey = (side: Pick<ComparePath, 'view'>): string => pathKeyOf(side.view);
+
+/** The paths response once their tree is unlocked. */
+export type UnlockedPaths = Extract<CareerPathsResponse, { unlocked: true }>;
+
+/**
+ * A kept or saved route as a side, by its key: a tree route priced with the page's pay, else a
+ * kept Keep going route as the server sent it; null when it's neither (a route since dropped).
+ */
+export const comparePathForKey = (
+  data: Pick<UnlockedPaths, 'tree' | 'extraKeptPaths' | 'userPay'>,
+  key: string,
+  pays: Readonly<PathPays>
+): ComparePath | null => {
+  const route = data.tree.r.find((entry) => routeKey(entry.s) === key);
+  if (route) {
+    return treeComparePath(data.tree, route, pays, data.userPay);
+  }
+  const extra = data.extraKeptPaths.find((entry) => routeKey(entry.socs) === key);
+  return extra
+    ? { socs: [...extra.socs], segmentLengths: [...extra.segmentLengths], view: extra.view }
+    : null;
+};
+
+/** The picker's kept paths: their chosen path first, then each kept one, each once. */
+export const keptComparePaths = (
+  data: Pick<UnlockedPaths, 'tree' | 'extraKeptPaths' | 'userPay' | 'chosenPath' | 'keptPathKeys'>,
+  pays: Readonly<PathPays>
+): ComparePath[] => {
+  const chosen = data.chosenPath ? pathKeyOf(data.chosenPath) : null;
+  const keys = [...new Set([...(chosen ? [chosen] : []), ...data.keptPathKeys])];
+  return keys.flatMap((key) => {
+    const side = comparePathForKey(data, key, pays);
+    return side ? [side] : [];
+  });
+};

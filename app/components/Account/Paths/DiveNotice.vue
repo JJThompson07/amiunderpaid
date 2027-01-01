@@ -18,19 +18,17 @@
         aria-hidden="true" />
     </span>
     <p class="flex-1 text-sm font-bold text-slate-900 min-w-48">
-      {{
-        notice.ready
-          ? $t('account.paths.dive.notice.ready', { job: notice.job })
-          : $t('account.paths.dive.notice.writing', { job: notice.job })
-      }}
+      {{ message }}
     </p>
     <NuxtLink
       v-if="notice.ready"
-      :to="`/account/paths/plan/${notice.diveId}`"
+      :to="notice.to"
       class="px-4 py-2 text-sm font-extrabold text-white rounded-xl bg-primary-600 hover:bg-primary-700"
       data-testid="path-dive-notice-open"
       @click="dismiss().catch(() => undefined)">
-      {{ $t('account.paths.dive.see-plan') }}
+      {{
+        notice.compare ? $t('account.paths.compare.toast.see') : $t('account.paths.dive.see-plan')
+      }}
     </NuxtLink>
   </div>
 </template>
@@ -38,6 +36,7 @@
 <script setup lang="ts">
 import { LoaderCircle, Map as MapIcon } from 'lucide-vue-next';
 
+const { t } = useI18n();
 const { job, dismiss } = usePathDive();
 
 const notice = computed(() => {
@@ -49,6 +48,33 @@ const notice = computed(() => {
   ) {
     return null;
   }
-  return { ready: current.status === 'ready', job: current.endJobTitle, diveId: current.diveId };
+  // a detailed comparison (openspec paths-compare) waits here too, and opens on this page
+  const compare =
+    current.kind === 'compare' && current.compare
+      ? { a: current.compare.endTitleA, b: current.compare.endTitleB }
+      : null;
+  return {
+    ready: current.status === 'ready',
+    job: current.endJobTitle,
+    compare,
+    to: compare
+      ? `/account/paths?compare=${encodeURIComponent(current.diveId)}`
+      : `/account/paths/plan/${current.diveId}`
+  };
+});
+
+const message = computed(() => {
+  const value = notice.value;
+  if (!value) {
+    return '';
+  }
+  if (value.compare) {
+    return value.ready
+      ? t('account.paths.compare.notice.ready', value.compare)
+      : t('account.paths.compare.notice.writing', value.compare);
+  }
+  return value.ready
+    ? t('account.paths.dive.notice.ready', { job: value.job })
+    : t('account.paths.dive.notice.writing', { job: value.job });
 });
 </script>

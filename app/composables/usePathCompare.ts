@@ -24,6 +24,8 @@ export type PathCompareApi = {
   picking: Readonly<Ref<CompareSide | null>>;
   /** Opens the panel on `path`: against their chosen path, or picking B when there's none. */
   openCompare: (path: ComparePath) => void;
+  /** Opens the panel on a saved pair, as it was first asked for (the toast's link). */
+  openPair: (a: ComparePath, b: ComparePath) => void;
   /** Opens the picker for one side. */
   startPicking: (side: CompareSide) => void;
   stopPicking: () => void;
@@ -63,6 +65,9 @@ export const usePathCompare = (): PathCompareApi => {
         chosen && keyOf(chosen) !== keyOf(path)
           ? { a: chosen, b: path, picking: null }
           : { a: path, b: null, picking: 'b' };
+    },
+    openPair: (a, b): void => {
+      state.value = { a, b, picking: null };
     },
     startPicking: (side): void => {
       if (state.value) {

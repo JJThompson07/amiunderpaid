@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  comparePathForKey,
   comparePathKey,
   comparePathOf,
   comparePrefixOf,
   compareSideFacts,
   endTitlesMatch,
   freshComparePath,
+  keptComparePaths,
   searchTreeRoutes,
-  socsWithoutPay,
   treeComparePath,
+  treeSocsWithoutPay,
   weakerLabel
 } from '../pathCompareView';
 import { diveButtonState } from '../pathsView';
@@ -126,12 +128,12 @@ describe('treeComparePath and freshComparePath', () => {
   });
 });
 
-describe('socsWithoutPay', () => {
+describe('treeSocsWithoutPay', () => {
   it('asks only for the tree’s jobs still missing pay, each once', () => {
     const a = treeComparePath(TREE, TREE.r[0]!, {}, null);
     const hop = { socs: ['2133', '9000'], segmentLengths: [1, 1], view: view([]) };
     expect(
-      socsWithoutPay([a, hop, null], { '2133': { typicalPay: 1, national: false } }, TREE)
+      treeSocsWithoutPay([a, hop, null], { '2133': { typicalPay: 1, national: false } }, TREE)
     ).toEqual(['1137']);
   });
 });
@@ -184,5 +186,35 @@ describe('diveButtonState while a comparison is written (openspec paths-compare)
     expect(diveButtonState(['2133', '1137'], {}, { ...job, kind: 'dive' })).toEqual({
       kind: 'writing'
     });
+  });
+});
+
+describe('comparePathForKey and keptComparePaths', () => {
+  const extra = {
+    socs: ['2135', '9000'],
+    segmentLengths: [1, 1],
+    view: view([step('2135', 40_000), step('9000', 60_000)])
+  };
+  const data = {
+    tree: TREE,
+    extraKeptPaths: [extra],
+    userPay: 46_000,
+    chosenPath: view([step('2135', null)]),
+    keptPathKeys: ['2133>1137', '2135', '2135>9000', 'gone']
+  };
+
+  it('finds a tree route, else a kept Keep going route, else nothing', () => {
+    expect(comparePathForKey(data, '2133>1137', {})?.segmentLengths).toEqual([2]);
+    expect(comparePathForKey(data, '2135>9000', {})).toEqual({ ...extra, view: extra.view });
+    expect(comparePathForKey(data, 'gone', {})).toBeNull();
+  });
+
+  it('lists the chosen path first, then each kept path once', () => {
+    expect(keptComparePaths(data, {}).map((side) => side.socs.join('>'))).toEqual([
+      '2135',
+      '2133>1137',
+      '2135>9000'
+    ]);
+    expect(keptComparePaths({ ...data, chosenPath: null, keptPathKeys: [] }, {})).toEqual([]);
   });
 });

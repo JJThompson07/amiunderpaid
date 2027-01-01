@@ -597,6 +597,86 @@ describe('the Define Your Path report in the modals', () => {
     expect(testId(wrapper, 'report-path-kept').text()).toContain('"count":1');
   });
 
+  it('lists each comparison, with no Remove on a path it keeps (openspec paths-compare)', () => {
+    const chosenPath = fixturePath(['2133', '2136']);
+    const comparison = {
+      compareId: '2134__2133_2136__2135',
+      routeAKey: '2133>2136',
+      routeBKey: '2135',
+      endTitleA: 'Job 2136',
+      endTitleB: 'Job 2135',
+      favouriteVersion: 2,
+      versionCount: 3,
+      result: {
+        betterFit: 'b' as const,
+        verdictHeadline: 'Job 2135 suits you better',
+        verdictDetail: 'It builds on what you do.',
+        pathA: { tradeOffs: ['Longer route', 'Licence'], risksAndChecks: ['Few roles', 'Ask'] },
+        pathB: { tradeOffs: ['Less pay', 'Ceiling'], risksAndChecks: ['Crowded', 'Check'] }
+      }
+    };
+    const wrapper = mount(pathReport, {
+      props: {
+        detail: fixturePathDetail({
+          chosenPath,
+          keptPaths: [fixturePath(['2135']), fixturePath(['2137']), chosenPath],
+          paidKeptKeys: ['2135', '2133>2136'],
+          comparisons: [comparison]
+        })
+      },
+      global
+    });
+    const items = all(wrapper, 'report-path-comparison');
+    expect(items).toHaveLength(1);
+    expect(items[0]!.text()).toContain('Job 2135 suits you better');
+    expect(items[0]!.text()).toContain('"job":"Job 2135"');
+    expect(items[0]!.text()).toContain('Longer route');
+    expect(items[0]!.text()).toContain('Crowded');
+    expect(items[0]!.text()).toContain('"count":3');
+    expect(testId(wrapper, 'report-path-comparison-open').attributes('href')).toBe(
+      '/account/paths?compare=2134__2133_2136__2135'
+    );
+    // both compared paths stay kept: only the free one has Remove, and only it counts
+    expect(testId(wrapper, 'report-path-chosen-kept').exists()).toBe(false);
+    expect(all(wrapper, 'report-path-kept-by-compare')).toHaveLength(1);
+    expect(all(wrapper, 'report-path-remove')).toHaveLength(1);
+    expect(testId(wrapper, 'report-path-kept').text()).toContain('"count":1');
+  });
+
+  it('says either could suit them, with no link on an older tree', () => {
+    const wrapper = mount(pathReport, {
+      props: {
+        detail: fixturePathDetail({
+          isCurrentJobGroup: false,
+          comparisons: [
+            {
+              compareId: 'c1',
+              routeAKey: '2135',
+              routeBKey: '2137',
+              endTitleA: 'Job 2135',
+              endTitleB: 'Job 2137',
+              favouriteVersion: 1,
+              versionCount: 1,
+              result: {
+                betterFit: 'either',
+                verdictHeadline: 'Close call',
+                verdictDetail: 'Both fit.',
+                pathA: { tradeOffs: ['a', 'b'], risksAndChecks: ['c', 'd'] },
+                pathB: { tradeOffs: ['e', 'f'], risksAndChecks: ['g', 'h'] }
+              }
+            }
+          ]
+        })
+      },
+      global
+    });
+    expect(testId(wrapper, 'report-path-comparisons').text()).toContain(
+      'account.reports.path.comparisons.either'
+    );
+    expect(testId(wrapper, 'report-path-comparison-open').exists()).toBe(false);
+    expect(testId(wrapper, 'report-path-comparisons').text()).toContain('"count":1');
+  });
+
   it('shows a part plan’s moves still to plan, with a link to extend it (paths-dive-length)', async () => {
     const socs = ['2133', '2136', '2137'];
     const chosenPath = fixturePath(socs);

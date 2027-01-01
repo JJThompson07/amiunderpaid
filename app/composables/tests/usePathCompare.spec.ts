@@ -98,6 +98,14 @@ describe('usePathCompare (openspec paths-compare)', () => {
     expect(compare.a.value).toBeNull();
   });
 
+  it('opens a saved pair as it was asked for', () => {
+    const compare = usePathCompare();
+    compare.openPair(side('5'), side('6'));
+    expect(compare.a.value?.socs).toEqual(['5']);
+    expect(compare.b.value?.socs).toEqual(['6']);
+    expect(compare.picking.value).toBeNull();
+  });
+
   it('does nothing to a closed panel', () => {
     const compare = usePathCompare();
     compare.startPicking('a');

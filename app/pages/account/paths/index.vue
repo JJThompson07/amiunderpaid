@@ -365,6 +365,10 @@
       <p class="text-xs text-slate-500" data-testid="paths-source">
         {{ $t(`account.paths.source-${ready.country}`) }}
       </p>
+      <!-- compare two paths (openspec paths-compare): over the page, which stays as it was -->
+      <ClientOnly>
+        <AccountPathsPathComparePanel v-if="unlocked" :data="unlocked" />
+      </ClientOnly>
     </template>
   </AccountPageShell>
 </template>
@@ -398,6 +402,7 @@ import {
   YOU_NOW_ID
 } from '~/helpers/pathsView';
 import { PATH_VIEW_MODES } from '~/composables/useCareerPaths';
+import { comparePathForKey } from '~/helpers/pathCompareView';
 import {
   chosenPathHiddenReasons,
   DEFAULT_PATH_FILTERS,
@@ -491,6 +496,29 @@ watch(data, (value, previous) => {
 
 const ready = computed(() => (data.value?.status === 'ready' ? data.value : null));
 const unlocked = computed(() => (ready.value?.unlocked ? ready.value : null));
+
+// ---- compare two paths (openspec paths-compare)
+const { openPair, close: closeCompare } = usePathCompare();
+// "See comparison" in the toast: `?compare=<id>` opens that pair once, then leaves the address
+watch(
+  [unlocked, (): unknown => route.query.compare],
+  ([value, compareId]): void => {
+    if (!value || typeof compareId !== 'string') {
+      return;
+    }
+    const saved = Object.values(value.comparisons).find((entry) => entry.compareId === compareId);
+    const sideA = saved ? comparePathForKey(value, saved.routeAKey, pays.value) : null;
+    const sideB = saved ? comparePathForKey(value, saved.routeBKey, pays.value) : null;
+    if (sideA && sideB) {
+      openPair(sideA, sideB);
+    }
+    const { compare: _, ...rest } = route.query;
+    router.replace({ query: rest }).catch(() => undefined);
+  },
+  { immediate: true }
+);
+// the open pair is page state: it doesn't follow them to another page
+onBeforeUnmount(closeCompare);
 
 const missing = computed(() =>
   data.value?.status === 'coming_soon'

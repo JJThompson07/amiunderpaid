@@ -247,6 +247,16 @@
                 class="mt-4"
                 :route="diveRouteOf(divePrefix, path)"
                 :dives="dives" />
+              <!-- compare it, whole from their job, with another (openspec paths-compare) -->
+              <button
+                v-if="dives"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-4 mt-3 text-sm font-bold bg-white border min-h-11 rounded-xl border-secondary-300 text-secondary-800 hover:bg-secondary-50"
+                data-testid="path-compare"
+                @click="compare(path)">
+                <ArrowLeftRightIcon class="w-4 h-4" aria-hidden="true" />
+                {{ $t('account.paths.compare.button') }}
+              </button>
               <AccountPathsKeepGoing
                 v-if="keepGoing && isOpen(path, index) && keepGoingFrom(path)"
                 :from="keepGoingFrom(path)!"
@@ -255,7 +265,7 @@
                 :cv-matched-skill-ids="gaps?.cvMatchedSkillIds ?? null"
                 :depth="depth"
                 :dives="dives"
-                :dive-prefix="diveRouteOf(divePrefix, path)" />
+                :dive-prefix="comparePrefixOf(divePrefix, path)" />
             </div>
           </div>
         </div>
@@ -275,6 +285,7 @@
 <script setup lang="ts">
 import {
   ArrowDown as ArrowDownIcon,
+  ArrowLeftRight as ArrowLeftRightIcon,
   ArrowRight as ArrowRightIcon,
   Check as CheckIcon,
   ChevronDown as ChevronDownIcon,
@@ -282,6 +293,7 @@ import {
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
+import { comparePathOf, comparePrefixOf } from '~/helpers/pathCompareView';
 import {
   type DivePrefix,
   diveRouteOf,
@@ -358,6 +370,16 @@ const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();
 
 const { t } = useI18n();
 const idPrefix = useId();
+
+// a Keep going path is compared whole from their job, its gain against their own pay
+const { openCompare } = usePathCompare();
+const { careerPaths } = useCareerPaths();
+const compare = (path: CareerPathView): void => {
+  const data = careerPaths.value;
+  openCompare(
+    comparePathOf(props.divePrefix, path, data?.status === 'ready' ? data.userPay : props.userPay)
+  );
+};
 
 // the first path starts open; opening one closes the other, and tapping the open one closes it.
 // The open row is remembered by its path, not its place, so rows that shift under a filter change

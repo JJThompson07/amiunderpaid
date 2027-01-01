@@ -28,14 +28,7 @@
       <div class="flex-1 min-w-0">
         <template v-if="job.status === 'writing'">
           <h3 class="text-sm font-bold text-slate-900">
-            {{
-              $t(
-                job.isExtend
-                  ? 'account.paths.dive.toast.extending-title'
-                  : 'account.paths.dive.toast.writing-title',
-                { job: job.endJobTitle }
-              )
-            }}
+            {{ writingTitle }}
           </h3>
           <p class="mt-0.5 text-sm text-slate-600" data-testid="path-dive-stage">
             {{ stageLabel }}
@@ -62,17 +55,27 @@
 
         <template v-else-if="job.status === 'ready'">
           <h3 class="text-sm font-bold text-slate-900">
-            {{ $t('account.paths.dive.toast.ready-title') }}
+            {{
+              compare
+                ? $t('account.paths.compare.toast.ready-title')
+                : $t('account.paths.dive.toast.ready-title')
+            }}
           </h3>
           <p class="mt-0.5 text-sm text-slate-600">
-            {{ $t('account.paths.dive.toast.ready-message', { job: job.endJobTitle }) }}
+            {{
+              compare
+                ? $t('account.paths.compare.toast.ready-message', compare)
+                : $t('account.paths.dive.toast.ready-message', { job: job.endJobTitle })
+            }}
           </p>
           <NuxtLink
-            :to="`/account/paths/plan/${job.diveId}`"
+            :to="openLink"
             class="mt-3 block w-full px-3 py-2 text-center text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 transition-colors shadow-md"
             data-testid="path-dive-see-plan"
             @click="onDismiss">
-            {{ $t('account.paths.dive.see-plan') }}
+            {{
+              compare ? $t('account.paths.compare.toast.see') : $t('account.paths.dive.see-plan')
+            }}
           </NuxtLink>
         </template>
 
@@ -170,15 +173,41 @@ const progress = computed(() =>
   Math.round((job.value?.stage ? PATH_DIVE_STAGE_PROGRESS[job.value.stage] : 0.1) * 100)
 );
 
+// a detailed comparison (openspec paths-compare) shares the toast: its two end jobs, its own words
+const compare = computed(() => {
+  const routes = job.value?.kind === 'compare' ? job.value.compare : null;
+  return routes ? { a: routes.endTitleA, b: routes.endTitleB } : null;
+});
+const writingTitle = computed(() => {
+  if (compare.value) {
+    return t('account.paths.compare.toast.writing-title', compare.value);
+  }
+  return t(
+    job.value?.isExtend
+      ? 'account.paths.dive.toast.extending-title'
+      : 'account.paths.dive.toast.writing-title',
+    { job: job.value?.endJobTitle ?? '' }
+  );
+});
+const openLink = computed(() =>
+  compare.value
+    ? `/account/paths?compare=${encodeURIComponent(job.value?.diveId ?? '')}`
+    : `/account/paths/plan/${job.value?.diveId ?? ''}`
+);
+
 // a user with no confirmed CV (or no consent to an AI reading it) is never told it's being read
 const stageLabel = computed(() => {
   const stage = job.value?.stage ?? 'reading_cv';
   if (stage === 'reading_cv') {
-    return t(
-      job.value?.usesCvProfile === true
-        ? 'account.paths.dive.toast.stage.reading_cv'
-        : 'account.paths.dive.toast.stage.reading_jobs'
-    );
+    if (job.value?.usesCvProfile === true) {
+      return t('account.paths.dive.toast.stage.reading_cv');
+    }
+    return compare.value
+      ? t('account.paths.compare.toast.stage.reading_jobs')
+      : t('account.paths.dive.toast.stage.reading_jobs');
+  }
+  if (stage === 'writing_actions' && compare.value) {
+    return t('account.paths.compare.toast.stage.writing');
   }
   return t(`account.paths.dive.toast.stage.${stage}`);
 });
