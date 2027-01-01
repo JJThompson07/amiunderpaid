@@ -112,4 +112,11 @@ describe('AmI/Button', () => {
       expect.arrayContaining(['bg-slate-400', 'cursor-not-allowed'])
     );
   });
+
+  it('refuses a second click while loading, even when the caller only passes loading', async () => {
+    const wrapper = mount(AmIButton, { props: { loading: true }, global });
+    expect(wrapper.find('button').attributes('disabled')).toBeDefined();
+    await wrapper.find('button').trigger('click');
+    expect(wrapper.emitted('click')).toBeUndefined();
+  });
 });

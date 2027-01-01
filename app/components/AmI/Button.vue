@@ -21,7 +21,7 @@
     ref="button"
     :type="type"
     :class="[classes, { block: to }]"
-    :disabled="disabled"
+    :disabled="disabled || loading"
     :aria-busy="loading || undefined"
     :title="title || undefined"
     @click="emit('click', $event)">
