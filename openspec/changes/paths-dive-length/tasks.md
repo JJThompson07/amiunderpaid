@@ -73,7 +73,7 @@
 - [x] 4.6 Generalise `app/components/Account/Reports/{PathPlanSummary,PathPdfPages}.vue` and `app/components/Account/Reports/tests/ReportsComponents.spec.ts`:
   - Show planned coverage and remaining unplanned moves + `"Extend your plan"` link on `PathPlanSummary.vue` (and unplanned notice on `PathPdfPages.vue` matching `pdf.ts`).
   - Confirm `app/helpers/tests/shareImage.spec.ts` asserts `buildPathShareImageModel` ignores `chosenPlan` / `keptPlans` / `plannedMoves`.
-- [ ] 4.7 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):
+- [x] 4.7 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):
   - Add/update all `account.credits.tools` footer/range strings, `account.paths.dive` length choices, part-planned notices, extend controls, and `privacy-policy.consumers.body.{12,13}` (noting part-planned paths, extensions, versions beyond 3 when extended, and move counts on anonymous usage records).
   - Verify multi-tenant UK (`uk` / `GBP` / `en-GB`) and US (`usa` / `USD` / `en-US`) rendering without changing `usAccountsEnabled` (`false` in production).
 
