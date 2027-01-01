@@ -9,6 +9,8 @@
 > - `app/components/Account/Paths/PathComparePanel.vue` & `PathCompareSwapPicker.vue`: `app/pages/account/paths/index.vue` (`843` lines) and `PathList.vue` (`419` lines) are already substantial; isolating the overlay panel and swap/job-search picker keeps components small and single-purpose.
 > - `server/utils/consumer/pathCompare.ts` (implementation note): the comparison's start, job and commit live here rather than in `pathDive.ts`, which would have passed about 1,300 lines. It reuses `pathDive.ts`'s exported job helpers (`claimPathJobSlot`, `updateJob`, `pathJobClient`, `providerErrorFor`, `answerJsonOf`, `logFailure`), so there is still one job slot and no twin store.
 > - `app/helpers/pathCompareView.ts` and `app/composables/usePathCompare.ts` (implementation note): task 3.1's helpers live in their own file beside `pathsView.ts` (about 900 lines), and the open A/B pair is a small `useState` composable, so a Compare button several Keep going lists deep opens the panel without passing events up.
+> - `app/components/Account/Paths/PathCompareDetail.vue` (implementation note): the detailed summary (offer, verdict, versions, favourite, rewrite, verify and top-up states) is a third component under the panel, which would otherwise have passed 600 lines.
+> - Deviations (implementation notes): `useCareerPaths` has no `markCompared`; when a comparison job turns ready, `usePathDive` reloads the paths (`loadCareerPaths(true)`), because a comparison changes the kept keys, the paid keys, the free count, `extraKeptPaths` and `comparisons` at once, and the server is already the one place that works those out. Keep going skills come from a `knownEssentialSkills` computed that merges the tree's skills with every cached Keep going answer. The chosen path panel needed no change: it renders its path through `PathList.vue`, which carries the Compare button. `reportsMock.ts` needed no change: the report detail comes from `consumerCv.ts`'s paths source.
 > - `e2e/paths-compare.spec.ts`: `e2e/paths-dive.spec.ts` (`24.7 KB`) covers dive lengths, extensions, and plan reports; isolating 6e comparison flows keeps Playwright specs modular and fast.
 
 ## 1. Open Question Gate & Shared Catalog / Helpers (`shared/utils/`)
@@ -60,30 +62,30 @@
 
 - [x] 3.1 Generalise `app/helpers/pathsView.ts` and `app/helpers/tests/pathsView.spec.ts` (`>= 80%` per-file coverage):
   - Add pure view helpers for assembling full Keep going comparison routes (`joinedComparisonPath` re-basing `gainOverUserPct` against `userPay` and merging `essentialSkills` via `mergeEssentialSkills`), filtering `socsWithoutPay` to tree SOCs (`Object.hasOwn(tree.j, soc)`), and searching `tree.r` by job title/group (`searchTreePathsForSwap`).
-- [ ] 3.2 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.2 Generalise `app/composables/useCareerPaths.ts` and `app/composables/tests/useCareerPaths.spec.ts` (`>= 80%` per-file coverage):
   - Expose loaded `keepGoing` responses / merged `essentialSkills` for Keep going comparisons, add `markCompared` (updating `keptPathKeys`, `paidKeptKeys`, `keptCount` when freeing a free-kept slot, `extraKeptPaths`, and `comparisons`), and update `markDived` to record `paidKeptKeys` and `totalTime`.
 - [x] 3.3 Generalise `app/composables/usePathDive.ts` and `app/composables/tests/usePathDive.spec.ts` (`>= 80%` per-file coverage):
   - Add `startCompare`, `loadComparison`, `setCompareFavourite`, update `setJob` to handle `kind: 'compare'` (`markCompared`, `clearReports()`, `loadCredits(true)`), update `secondsLeft` for `PATH_COMPARE_STAGE_ETA_SECONDS`, and update `retry()` for failed comparisons.
-- [ ] 3.4 Generalise `app/components/Toast/PathDive.vue` (+ `app/components/Toast/tests/PathDive.spec.ts`) and `app/components/Account/Paths/DiveNotice.vue`:
+- [x] 3.4 Generalise `app/components/Toast/PathDive.vue` (+ `app/components/Toast/tests/PathDive.spec.ts`) and `app/components/Account/Paths/DiveNotice.vue`:
   - Render comparison writing/ready/failed states (`"Writing your comparison"`, `"Your comparison is ready"`, `"See comparison"` → `/account/paths?compare=[id]`) without creating a twin toast component.
-- [ ] 3.5 Create `app/components/Account/Paths/PathComparePanel.vue` and `app/components/Account/Paths/PathCompareSwapPicker.vue` (+ component unit tests if logic-bearing), and wire **Compare** buttons into:
+- [x] 3.5 Create `app/components/Account/Paths/PathComparePanel.vue` and `app/components/Account/Paths/PathCompareSwapPicker.vue` (+ component unit tests if logic-bearing), and wire **Compare** buttons into:
   - `app/components/Account/Paths/PathList.vue` (List rows and `#paths-selected` under `PathWeb.vue`),
   - `app/components/Account/Paths/KeepGoing.vue` (passing `prefixSteps` / `segmentLengths` / `prefixScore` so Keep going Compare opens the full route from their starting job),
   - `app/components/Account/Paths/ChosenPathPanel.vue` (Compare button on saved chosen path),
   - `app/pages/account/paths/index.vue` (managing open comparison state, `?compare=` deep-link, preserving all page state on close).
   - Verify A (teal `primary`) and B (blue `secondary`) columns, vertical divider, sticky column headers on `<640px` phones, full-screen mobile overlay panel, `"In short"` deterministic summary, Pay, three-way Skills split, Getting there (rating, moves, licences, bought plan `totalTime` + `"See your plan"` or live-price plan trigger), Swap picker (kept paths + instant `tree.r` job search), and Board 2 detailed AI summary offer (`"Want a detailed comparison summary?"` / `"Compare in detail · 1 credit"` / `"Write it again · 1 credit"` / version switcher / favourite / `402` Top up / `409 price-changed`).
-- [ ] 3.6 Generalise `app/components/Account/Reports/PathReport.vue` and `app/components/Account/Reports/tests/ReportsComponents.spec.ts`:
+- [x] 3.6 Generalise `app/components/Account/Reports/PathReport.vue` and `app/components/Account/Reports/tests/ReportsComponents.spec.ts`:
   - Render `"Path comparisons"` section (Board 4C) showing each saved comparison's two paths, favourite verdict, trade-offs, risks/checks, version count, and link to `/account/paths?compare=${compareId}` when `isCurrentJobGroup`.
   - Use `paidKeptKeys` so compared paths outside the `5`-cap count `0` toward `5` and show no `"Remove"` button.
   - Confirm `app/helpers/tests/shareImage.spec.ts` asserts `buildPathShareImageModel` ignores `comparisons`.
-- [ ] 3.7 Update `i18n/locales/{en-GB,en-US}/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):
+- [x] 3.7 Update `i18n/locales/{en-GB,en-US}/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):
   - Add `account.credits.tools.names.define_your_path_compare`, `account.paths.compare.*` (UI labels, sticky headers, A/B badges, `"In short"` sentence keys, swap picker, detailed summary offer/verdict/trade-offs/risks/versions/rewrites, toast/notice comparison keys), and `account.reports.path.comparisons.*`.
   - Update `privacy-policy.json` Section 3 (`processors.list.anthropic.desc`) and Section 7 (`consumers.body.3`, `consumers.body.12`) in both `en-GB` and `en-US` covering stored paths/summaries/versions/credits paid, Anthropic stripping, kept paths outside 5, report/PDF/share/public exclusions, and account deletion.
   - Verify UK (`uk` / `GBP` / `en-GB`) and US (`usa` / `USD` / `en-US`) multi-tenant rendering with `usAccountsEnabled` remaining `false` in production.
 
 ## 4. Mocked E2E, Live Sonnet Billed Check & Final Verification
 
-- [ ] 4.1 Update `e2e/support/{pathDiveMock,consumerCv,reportsMock}.ts` and add `e2e/paths-compare.spec.ts` (mocked endpoints only, signing in with `signInTo`, running on desktop `1280×900` & phone `390×844` in `chromium` & `firefox`):
+- [x] 4.1 Update `e2e/support/{pathDiveMock,consumerCv,reportsMock}.ts` and add `e2e/paths-compare.spec.ts` (mocked endpoints only, signing in with `signInTo`, running on desktop `1280×900` & phone `390×844` in `chromium` & `firefox`):
   - Compare from a list row, from `#paths-selected` in the web, from Keep going, and from the chosen path panel (confirming closing preserves page state).
   - Swap either side (kept path and search by job, fetching missing tree pay).
   - Verify phone sticky column headers stay on screen (`boundingBox().y >= 0`) while scrolling.

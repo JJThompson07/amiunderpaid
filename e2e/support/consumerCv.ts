@@ -71,11 +71,13 @@ import type { ReportPathPlan } from '../../shared/utils/reports';
 import { createScoreServer, unscored } from './cvScoreMock';
 import type { MockScoreFields, ScoreMockOptions } from './cvScoreMock';
 import {
+  comparisonsByPair,
   createPathDiveServer,
   divesByRoute,
   type MockDive,
   type PathDiveMockState
 } from './pathDiveMock';
+import type { PathCompareDetailResponse } from '../../shared/utils/pathCompare';
 import { createReportsServer } from './reportsMock';
 import type { ReportMockOptions, ReportsState } from './reportsMock';
 import { blockAnalytics, declineAnalyticsFor } from './analytics';
@@ -539,7 +541,9 @@ export const pathsUnlocked = (
     chosen = null,
     kept = [],
     cvSkills = null,
-    dives = []
+    dives = [],
+    compared = [],
+    comparisons = []
   }: {
     freeFromTree?: boolean;
     chosen?: string[] | null;
@@ -548,6 +552,9 @@ export const pathsUnlocked = (
     cvSkills?: string[] | null;
     /** Paths with a plan (openspec paths-dive): kept by it, outside the five. */
     dives?: readonly MockDive[];
+    /** Paths kept by a detailed comparison (openspec paths-compare), outside the five. */
+    compared?: readonly string[][];
+    comparisons?: readonly PathCompareDetailResponse[];
   } = {}
 ): CareerPathsResponse => {
   const ready = pathsReady(profile);
@@ -570,10 +577,19 @@ export const pathsUnlocked = (
     essentialSkills: PATHS_TREE_SKILLS,
     cvMatchedSkillIds: cvSkills,
     keptPathKeys: [
-      ...new Set([...kept.map(routeKey), ...dives.map((dive) => routeKey(dive.socs))])
+      ...new Set([
+        ...kept.map(routeKey),
+        ...dives.map((dive) => routeKey(dive.socs)),
+        ...compared.map(routeKey)
+      ])
     ],
     keptCount: kept.length,
-    dives: divesByRoute(dives)
+    dives: divesByRoute(dives),
+    paidKeptKeys: [
+      ...new Set([...dives.map((dive) => routeKey(dive.socs)), ...compared.map(routeKey)])
+    ],
+    extraKeptPaths: [],
+    comparisons: comparisonsByPair(comparisons)
   };
 };
 
@@ -819,6 +835,8 @@ export type Mocked = Calls & {
     freeFromTree: boolean;
     chosen: string[] | null;
     kept: string[][];
+    /** Paths kept by a detailed comparison (openspec paths-compare). */
+    compared: string[][];
     cvSkills: string[] | null;
     treeSoc: string | null;
     reportDeleted: boolean;
@@ -1217,6 +1235,7 @@ export const mockAll = async (
       freeFromTree: pathsState.freeFromTree ?? false,
       chosen: pathsState.chosen ?? null,
       kept: pathsState.kept ?? [],
+      compared: [] as string[][],
       cvSkills: pathsState.cvSkills ?? null,
       treeSoc: pathsState.treeSoc ?? null,
       reportDeleted: pathsState.reportDeleted ?? false,
@@ -1227,7 +1246,9 @@ export const mockAll = async (
       dives: structuredClone(pathsDive.dives ?? []),
       hold: pathsDive.hold ?? false,
       outcome: pathsDive.outcome ?? 'ready',
-      starts: []
+      starts: [],
+      comparisons: [] as PathCompareDetailResponse[],
+      compareStarts: [] as Record<string, unknown>[]
     }
   });
   // the credits server (openspec credits): the purchase a checkout starts is "added by the
@@ -1314,7 +1335,7 @@ export const mockAll = async (
   const creditsBalance = (): number => calls.credits.reduce((sum, entry) => sum + entry.amount, 0);
   /** Spends credits as the server does, free ones first; the balance after, or null when short. */
   const spendCredits = (
-    toolId: 'define_your_path' | 'define_your_path_dive',
+    toolId: 'define_your_path' | 'define_your_path_dive' | 'define_your_path_compare',
     cost: number,
     targetId: string | null,
     targetName: string
@@ -1411,10 +1432,28 @@ export const mockAll = async (
           chosenEndNationalPay: chosen ? (PATHS_TREE_JOBS[chosen.at(-1)!]?.p ?? null) : null,
           keptPaths: [
             ...calls.paths.kept,
-            ...calls.dive.dives
-              .map((dive) => dive.socs)
-              .filter((socs) => !calls.paths.kept.some((kept) => routeKey(kept) === routeKey(socs)))
+            ...[...calls.dive.dives.map((dive) => dive.socs), ...calls.paths.compared].filter(
+              (socs, index, all) =>
+                !calls.paths.kept.some((kept) => routeKey(kept) === routeKey(socs)) &&
+                all.findIndex((other) => routeKey(other) === routeKey(socs)) === index
+            )
           ].map((socs) => treePathView(socs, userPay)),
+          paidKeptKeys: [
+            ...calls.dive.dives.map((dive) => routeKey(dive.socs)),
+            ...calls.paths.compared.map(routeKey)
+          ],
+          // newest first, each with its favourite version
+          comparisons: [...calls.dive.comparisons].reverse().map((entry) => ({
+            compareId: entry.id,
+            routeAKey: entry.routeAKey,
+            routeBKey: entry.routeBKey,
+            endTitleA: entry.endTitleA,
+            endTitleB: entry.endTitleB,
+            favouriteVersion: entry.favouriteVersion,
+            versionCount: entry.versionCount,
+            result: entry.versions.find((version) => version.version === entry.favouriteVersion)!
+              .result
+          })),
           ...reportPlans(chosen),
           topPaths: ready.status === 'ready' ? ready.paths : [],
           essentialSkills: PATHS_TREE_SKILLS,
@@ -1441,8 +1480,8 @@ export const mockAll = async (
     cost: (moves) => creditCostFor('define_your_path_dive', moves, calls.toolCosts),
     isOffered: isOfferedDiveLength,
     balance: creditsBalance,
-    charge: (cost, diveId, title) =>
-      spendCredits('define_your_path_dive', cost, diveId, title) !== null,
+    charge: (cost, diveId, title, tool = 'define_your_path_dive') =>
+      spendCredits(tool, cost, diveId, title) !== null,
     // a path kept free and then dived is kept by its plan now, outside the five
     onReady: (dive) => {
       calls.paths.kept = calls.paths.kept.filter((socs) => routeKey(socs) !== routeKey(dive.socs));
@@ -1450,7 +1489,21 @@ export const mockAll = async (
         calls.paths.reportUpdatedAt = new Date().toISOString();
       }
     },
-    priceAboveShown
+    priceAboveShown,
+    compareCost: () => creditCostFor('define_your_path_compare', null, calls.toolCosts),
+    // both paths are kept by the comparison, outside the five (openspec paths-compare)
+    onCompared: (socsA, socsB) => {
+      const keys = [routeKey(socsA), routeKey(socsB)];
+      calls.paths.kept = calls.paths.kept.filter((socs) => !keys.includes(routeKey(socs)));
+      calls.paths.compared = [
+        ...calls.paths.compared.filter((socs) => !keys.includes(routeKey(socs))),
+        [...socsA],
+        [...socsB]
+      ];
+      if (!calls.paths.reportDeleted) {
+        calls.paths.reportUpdatedAt = new Date().toISOString();
+      }
+    }
   });
   const store = calls.saved;
   let nextId = 1;
@@ -1827,7 +1880,11 @@ export const mockAll = async (
     // whole tree once unlocked (openspec paths-unlock)
     const pathsAnswer = (): CareerPathsResponse =>
       treeIsCurrent()
-        ? pathsUnlocked(currentProfile(), { ...calls.paths, dives: calls.dive.dives })
+        ? pathsUnlocked(currentProfile(), {
+            ...calls.paths,
+            dives: calls.dive.dives,
+            comparisons: calls.dive.comparisons
+          })
         : pathsReady(currentProfile());
     if (path === '/api/account/paths') {
       if (paths) {
@@ -1840,7 +1897,10 @@ export const mockAll = async (
       return route.fulfill({ json: pathsAnswer() });
     }
     // "How do I get here?" (openspec paths-dive)
-    if (path.startsWith('/api/account/paths/dive')) {
+    if (
+      path.startsWith('/api/account/paths/dive') ||
+      path.startsWith('/api/account/paths/compare')
+    ) {
       if (!calls.verified) {
         return fail(route, 403, 'email-verification-required');
       }
@@ -1930,6 +1990,9 @@ export const mockAll = async (
         if (calls.dive.dives.some((dive) => routeKey(dive.socs) === routeKey(wanted))) {
           return fail(route, 409, 'cannot-remove-dived-path');
         }
+        if (calls.paths.compared.some((socs) => routeKey(socs) === routeKey(wanted))) {
+          return fail(route, 409, 'cannot-remove-paid-path');
+        }
         calls.paths.kept = kept.filter((socs) => routeKey(socs) !== routeKey(wanted));
       }
       if (!calls.paths.reportDeleted) {
@@ -1941,7 +2004,8 @@ export const mockAll = async (
           keptPathKeys: [
             ...new Set([
               ...calls.paths.kept.map(routeKey),
-              ...calls.dive.dives.map((dive) => routeKey(dive.socs))
+              ...calls.dive.dives.map((dive) => routeKey(dive.socs)),
+              ...calls.paths.compared.map(routeKey)
             ])
           ],
           keptCount: calls.paths.kept.length
