@@ -19,7 +19,7 @@ import {
   extractAiTokenUsage
 } from '../../shared/utils/aiPricing';
 import { costBucketIndex, monthUtc, summaryDocId } from '../../shared/utils/aiUsage';
-import type { AiUsageOutcome, AiUsageRecord } from '../../shared/utils/aiUsage';
+import type { AiUsageLengthBand, AiUsageOutcome, AiUsageRecord } from '../../shared/utils/aiUsage';
 import type { ConsumerCountry } from '../../shared/utils/consumerAccount';
 import type { CreditSpendIncome, CreditToolId } from '../../shared/utils/credits';
 import type { AiDepth } from '../../shared/utils/cvRead';
@@ -53,6 +53,7 @@ const logWriteFailure = (error: unknown): void => {
 const summaryIncrements = (record: AiUsageRecord, period: string): Record<string, unknown> => ({
   toolId: record.toolId,
   depth: record.depth,
+  ...(record.lengthBand && { lengthBand: record.lengthBand }),
   period,
   count: FieldValue.increment(1),
   workedCount: FieldValue.increment(record.outcome === 'worked' ? 1 : 0),
@@ -93,7 +94,8 @@ export const recordToolUsageQuietly = async (
       batch.set(
         store
           .collection(AI_USAGE_SUMMARIES_COLLECTION)
-          .doc(summaryDocId(full.toolId, full.depth, period)),
+          // a path plan files under its length band or `extend` (openspec paths-dive-length)
+          .doc(summaryDocId(full.toolId, full.lengthBand ?? full.depth, period)),
         summaryIncrements(full, period),
         { merge: true }
       );
@@ -138,6 +140,9 @@ export const recordActionUsage = (
 export type TrackedAiCall = {
   toolId: CreditToolId;
   depth: AiDepth | null;
+  /** A path plan's moves written in this call, and its length band or `extend`. */
+  moves?: number | null;
+  lengthBand?: AiUsageLengthBand | null;
   country: ConsumerCountry;
   client: Pick<Anthropic, 'messages'>;
   params: Anthropic.MessageCreateParamsNonStreaming;
@@ -166,6 +171,7 @@ export const callTrackedAi = async <T>(
     usesAi: true,
     model: call.params.model,
     depth: call.depth,
+    ...(call.lengthBand && { moves: call.moves ?? null, lengthBand: call.lengthBand }),
     country: call.country
   };
   const record = (

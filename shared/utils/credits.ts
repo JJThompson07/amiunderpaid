@@ -105,8 +105,50 @@ export const CREDIT_TOOL_IDS = [
 ] as const;
 export type CreditToolId = (typeof CREDIT_TOOL_IDS)[number];
 
-/** A flat price, or one per AI depth; 0 for a free action (the CV score's read). */
-export type CreditCosts = number | Record<AiDepth, number>;
+/**
+ * A price by length (openspec paths-dive-length): `base` credits up to `baseMoves` moves, then
+ * `step` more for every `stepMoves` moves after that, a part step counting whole. Only `base` and
+ * `step` can be changed on the admin page: the moves they cover are fixed here.
+ */
+export type LengthCreditCosts = {
+  base: number;
+  baseMoves: number;
+  stepMoves: number;
+  step: number;
+};
+
+/** A flat price, one per AI depth, or one by length; 0 for a free action (the CV score's read). */
+export type CreditCosts = number | Record<AiDepth, number> | LengthCreditCosts;
+
+const isWhole = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n >= 1;
+
+/** A price by length: a depth price has `base` too, so it's told apart by `baseMoves`. */
+export const isLengthCreditCosts = (value: unknown): value is LengthCreditCosts =>
+  typeof value === 'object' &&
+  value !== null &&
+  (['base', 'baseMoves', 'stepMoves', 'step'] as const).every((key) =>
+    isWhole((value as Record<string, unknown>)[key])
+  );
+
+/** A price per depth, or null for a flat price or one by length. */
+export const depthCostsOf = (costs: CreditCosts): Record<AiDepth, number> | null =>
+  typeof costs === 'number' || isLengthCreditCosts(costs) ? null : costs;
+
+/** What `moves` moves cost at a price by length. */
+export const lengthCostFor = (price: LengthCreditCosts, moves: number): number => {
+  if (!isWhole(moves)) {
+    throw new Error('A length is a whole number of moves.');
+  }
+  return moves <= price.baseMoves
+    ? price.base
+    : price.base + Math.ceil((moves - price.baseMoves) / price.stepMoves) * price.step;
+};
+
+/** The cheapest and dearest price by length, for a route of up to `maxMoves` moves. */
+export const lengthCostBounds = (
+  price: LengthCreditCosts,
+  maxMoves: number
+): { min: number; max: number } => ({ min: price.base, max: lengthCostFor(price, maxMoves) });
 
 export type CreditTool = {
   id: CreditToolId;
@@ -124,7 +166,8 @@ export type CreditTool = {
  * Every action that charges credits or calls the AI, in the order the credits page lists the
  * priced ones (prices agreed 16 and 22 Dec 2026). One list drives the credits page, the admin
  * page's rows and the editable prices (openspec ai-usage-tracking): a new tool goes here.
- * Define Your Path's unlock and its dive are each one flat credit, with no depth (6d decisions).
+ * Define Your Path's unlock is one flat credit, with no depth (6d decisions); its path plan is
+ * priced by how many moves it covers (openspec paths-dive-length, Josh 31 Dec 2026).
  */
 export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
   {
@@ -146,7 +189,7 @@ export const TOOL_CREDIT_COSTS: readonly CreditTool[] = [
     id: 'define_your_path_dive',
     usesAi: true,
     label: 'Define Your Path: path plan',
-    costs: 1,
+    costs: { base: 2, baseMoves: 3, stepMoves: 2, step: 1 },
     comingSoon: false
   },
   {
@@ -192,16 +235,26 @@ export const DEFAULT_TOOL_COSTS: ToolCreditCostMap = Object.fromEntries(
   TOOL_CREDIT_COSTS.map((tool) => [tool.id, tool.costs])
 ) as ToolCreditCostMap;
 
-/** Same shape as the default: flat for a flat tool, a whole number of at least 1 per depth. */
+/**
+ * Same shape as the default: flat for a flat tool, a whole number of at least 1 per depth, or a
+ * price by length covering the default's moves (only `base` and `step` are the admin's).
+ */
 const fitsShape = (value: unknown, fallback: CreditCosts): value is CreditCosts => {
-  const whole = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n >= 1;
   if (typeof fallback === 'number') {
-    return fallback === 0 ? value === 0 : whole(value);
+    return fallback === 0 ? value === 0 : isWhole(value);
+  }
+  if (isLengthCreditCosts(fallback)) {
+    return (
+      isLengthCreditCosts(value) &&
+      value.baseMoves === fallback.baseMoves &&
+      value.stepMoves === fallback.stepMoves
+    );
   }
   return (
     typeof value === 'object' &&
     value !== null &&
-    AI_DEPTHS.every((depth) => whole((value as Record<string, unknown>)[depth]))
+    !isLengthCreditCosts(value) &&
+    AI_DEPTHS.every((depth) => isWhole((value as Record<string, unknown>)[depth]))
   );
 };
 
@@ -230,14 +283,15 @@ export const creditUnitPrices = (
 };
 
 /**
- * What a tool costs (openspec spend-credits): its flat price, whatever the depth, or its price at
- * a depth, which a depth-priced tool must be given. `costs` is the current prices (the server's
- * from `getToolCreditPrices`, the page's from `/api/account/credits`), the defaults without them.
- * The server never takes a price from a request.
+ * What a tool costs (openspec spend-credits): its flat price, whatever the option; its price at a
+ * depth, which a depth-priced tool must be given; or its price for a number of moves, which a
+ * length-priced tool must be given (openspec paths-dive-length). `costs` is the current prices
+ * (the server's from `getToolCreditPrices`, the page's from `/api/account/credits`), the defaults
+ * without them. The server never takes a price from a request.
  */
 export const creditCostFor = (
   toolId: CreditToolId,
-  depth?: AiDepth | null,
+  option?: AiDepth | number | null,
   costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
 ): number => {
   if (!TOOL_CREDIT_COSTS.some((entry) => entry.id === toolId)) {
@@ -247,20 +301,85 @@ export const creditCostFor = (
   if (typeof price === 'number') {
     return price;
   }
-  if (!isAiDepth(depth)) {
+  if (isLengthCreditCosts(price)) {
+    if (!isWhole(option)) {
+      throw new Error('This tool is priced by length.');
+    }
+    return lengthCostFor(price, option as number);
+  }
+  if (!isAiDepth(option)) {
     throw new Error('This tool is priced by depth.');
   }
-  return price[depth];
+  return price[option];
 };
 
-/** A tool's price at a depth on the credits page: its flat price on every depth tab. */
+/** The price of a length-priced tool: the one in `costs`, or its default. */
+const lengthPriceOf = (toolId: CreditToolId, costs: ToolCreditCostMap): LengthCreditCosts => {
+  const price = costs[toolId] ?? DEFAULT_TOOL_COSTS[toolId];
+  if (!isLengthCreditCosts(price)) {
+    throw new Error('This tool is not priced by length.');
+  }
+  return price;
+};
+
+/**
+ * The lengths a plan can cover on a route of `totalMoves` moves (openspec paths-dive-length): one
+ * per price step, the longest moves each price buys, and the whole route last. So no two choices
+ * cost the same, and every extension is a paid step up.
+ */
+export const diveLengthOptions = (
+  totalMoves: number,
+  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
+): { moves: number; credits: number }[] => {
+  const price = lengthPriceOf('define_your_path_dive', costs);
+  const stops: number[] = [];
+  for (let moves = price.baseMoves; moves < totalMoves; moves += price.stepMoves) {
+    stops.push(moves);
+  }
+  return [...stops, totalMoves].map((moves) => ({ moves, credits: lengthCostFor(price, moves) }));
+};
+
+/**
+ * Whether a plan may cover `moves` moves of a route of `totalMoves`: only the lengths the buttons
+ * offer. The moves a price step covers are fixed (`fitsShape`), so the defaults are enough. A
+ * length between two stops would cost the same as the next one and extend to it for nothing.
+ */
+export const isOfferedDiveLength = (totalMoves: number, moves: number): boolean =>
+  diveLengthOptions(totalMoves).some((option) => option.moves === moves);
+
+/**
+ * What extending a plan from `currentMoves` to `targetMoves` costs (openspec paths-dive-length):
+ * the gap between the two prices today, never below nothing.
+ */
+export const extendDiveCostFor = (
+  currentMoves: number,
+  targetMoves: number,
+  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
+): number =>
+  Math.max(
+    0,
+    creditCostFor('define_your_path_dive', targetMoves, costs) -
+      creditCostFor('define_your_path_dive', currentMoves, costs)
+  );
+
+/**
+ * A tool's price at a depth on the credits page: its flat price on every depth tab, or from its
+ * cheapest to its dearest length when it's priced by length (`maxMoves`, the longest route).
+ */
 export const toolCostAtDepth = (
   tool: CreditTool,
   depth: AiDepth,
-  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS
-): number => {
+  costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS,
+  maxMoves = 1
+): { min: number; max: number } => {
   const price = costs[tool.id] ?? tool.costs;
-  return typeof price === 'number' ? price : price[depth];
+  if (typeof price === 'number') {
+    return { min: price, max: price };
+  }
+  if (isLengthCreditCosts(price)) {
+    return lengthCostBounds(price, maxMoves);
+  }
+  return { min: price[depth], max: price[depth] };
 };
 
 /**

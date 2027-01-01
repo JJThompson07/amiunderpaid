@@ -4,17 +4,22 @@ import {
   COST_BUCKET_BOUNDS_USD,
   costBucketIndex,
   effectiveToolCosts,
+  lengthBandFor,
+  lengthBandMaxMoves,
   marginMinor,
   monthUtc,
   nextUkMidnight,
+  PATH_DIVE_LENGTH_BANDS,
   percentileFromCostBuckets,
   summaryDocId,
+  toolSlices,
   toPeriodView,
   toUsageStats,
   upcomingToolCosts,
   validateCreditPriceUpdate
 } from '../aiUsage';
-import { DEFAULT_TOOL_COSTS, TOOL_CREDIT_COSTS } from '../credits';
+import { DEFAULT_TOOL_COSTS, diveLengthOptions, TOOL_CREDIT_COSTS } from '../credits';
+import { PATH_DIVE_MAX_STEPS } from '../pathDive';
 import { describe, expect, it } from 'vitest';
 
 describe('monthUtc and summaryDocId', () => {
@@ -29,6 +34,48 @@ describe('monthUtc and summaryDocId', () => {
     expect(summaryDocId('cv_score', 'base', '2026-12')).toBe('cv_score__flat__2026-12');
     // a depth-priced tool with no depth (never sent) still lands somewhere
     expect(summaryDocId('cv_reread', null, 'total')).toBe('cv_reread__flat__total');
+    expect(summaryDocId('cv_reread', '4-5', 'total')).toBe('cv_reread__flat__total');
+  });
+
+  it('files a path plan under its length band or extend, never its depth (paths-dive-length)', () => {
+    expect(summaryDocId('define_your_path_dive', '4-5', '2027-01')).toBe(
+      'define_your_path_dive__4-5__2027-01'
+    );
+    expect(summaryDocId('define_your_path_dive', 'extend', 'total')).toBe(
+      'define_your_path_dive__extend__total'
+    );
+    expect(summaryDocId('define_your_path_dive', 'deeper', 'total')).toBe(
+      'define_your_path_dive__flat__total'
+    );
+  });
+});
+
+describe('path plan length bands', () => {
+  it('follow the price steps, up to the longest route', () => {
+    const stops = diveLengthOptions(PATH_DIVE_MAX_STEPS).map((option) => option.moves);
+    expect(PATH_DIVE_LENGTH_BANDS.map(lengthBandMaxMoves)).toEqual(stops);
+  });
+
+  it('puts each number of moves in its band', () => {
+    expect([1, 3, 4, 5, 6, 14, 15, 16].map(lengthBandFor)).toEqual([
+      '1-3',
+      '1-3',
+      '4-5',
+      '4-5',
+      '6-7',
+      '14-15',
+      '14-15',
+      '14-15'
+    ]);
+  });
+
+  it('gives a tool a row per band and for extensions, per depth, or one', () => {
+    expect(toolSlices(DEFAULT_TOOL_COSTS.define_your_path_dive)).toEqual([
+      ...PATH_DIVE_LENGTH_BANDS,
+      'extend'
+    ]);
+    expect(toolSlices(DEFAULT_TOOL_COSTS.cv_reread)).toEqual(['base', 'deeper', 'deepest']);
+    expect(toolSlices(1)).toEqual([null]);
   });
 });
 
@@ -202,6 +249,18 @@ describe('validateCreditPriceUpdate', () => {
       prices: { cv_reread: { base: 1, deeper: 3, deepest: 3 }, define_your_path: 2 },
       cancel: ['make_your_case']
     });
+    expect(
+      validateCreditPriceUpdate({ prices: { define_your_path_dive: { base: 3, step: 2 } } })
+    ).toEqual({
+      prices: { define_your_path_dive: { base: 3, baseMoves: 3, stepMoves: 2, step: 2 } },
+      cancel: []
+    });
+    // the moves may come back as they are, but not changed
+    expect(
+      validateCreditPriceUpdate({
+        prices: { define_your_path_dive: { base: 2, baseMoves: 3, stepMoves: 2, step: 1 } }
+      })?.prices.define_your_path_dive
+    ).toEqual({ base: 2, baseMoves: 3, stepMoves: 2, step: 1 });
     expect(validateCreditPriceUpdate({ cancel: ['define_your_path'] })).toEqual({
       prices: {},
       cancel: ['define_your_path']
@@ -224,6 +283,13 @@ describe('validateCreditPriceUpdate', () => {
       { prices: { cv_reread: null } },
       { prices: { cv_reread: { base: 1, deeper: 2 } } },
       { prices: { cv_reread: { base: 1, deeper: 2, deepest: 3, extra: 4 } } },
+      { prices: { define_your_path_dive: 2 } },
+      { prices: { define_your_path_dive: null } },
+      { prices: { define_your_path_dive: { base: 2 } } },
+      { prices: { define_your_path_dive: { base: 2, step: 0 } } },
+      { prices: { define_your_path_dive: { base: 2, step: 1, baseMoves: 4 } } },
+      { prices: { define_your_path_dive: { base: 2, step: 1, stepMoves: 1 } } },
+      { prices: { define_your_path_dive: { base: 2, step: 1, deeper: 3 } } },
       { cancel: 'define_your_path' },
       { cancel: ['cv_score'] },
       { cancel: ['mystery'] },
@@ -248,8 +314,9 @@ describe('the admin rows', () => {
         return toUsageStats({ count: toolId === 'cv_score' ? 5 : 0 });
       }
     );
-    const depthTools = TOOL_CREDIT_COSTS.filter((tool) => typeof tool.costs !== 'number').length;
-    expect(rows).toHaveLength(TOOL_CREDIT_COSTS.length - depthTools + depthTools * 3);
+    expect(rows).toHaveLength(
+      TOOL_CREDIT_COSTS.reduce((sum, tool) => sum + toolSlices(tool.costs).length, 0)
+    );
     expect(asked).toContain('define_your_path:-:month');
     const deeper = rows.find((row) => row.toolId === 'cv_reread' && row.depth === 'deeper')!;
     expect(deeper).toMatchObject({
@@ -264,8 +331,46 @@ describe('the admin rows', () => {
     expect(rows.find((row) => row.toolId === 'define_your_path')).toMatchObject({
       usesAi: false,
       depth: null,
-      currentCost: 1
+      currentCost: 1,
+      editable: 'flat'
     });
+    expect(deeper.editable).toBe('depth');
+    expect(score.editable).toBeNull();
+  });
+
+  it('gives a path plan a row per length band at its price, and one for extensions', () => {
+    const asked: string[] = [];
+    const rows = buildAdminAiUsageRows(
+      DEFAULT_TOOL_COSTS,
+      {
+        define_your_path_dive: {
+          costs: { base: 3, baseMoves: 3, stepMoves: 2, step: 2 },
+          from: '2027-01-02T00:00:00.000Z'
+        }
+      },
+      (toolId, slice, period) => {
+        asked.push(`${toolId}:${slice ?? '-'}:${period}`);
+        return toUsageStats({ count: slice === 'extend' ? 2 : 0 });
+      }
+    ).filter((row) => row.toolId === 'define_your_path_dive');
+    expect(rows.map((row) => row.lengthBand)).toEqual([...PATH_DIVE_LENGTH_BANDS, 'extend']);
+    expect(rows.map((row) => row.currentCost)).toEqual([2, 3, 4, 5, 6, 7, 8, null]);
+    expect(rows.map((row) => row.pending?.cost ?? null)).toEqual([3, 5, 7, 9, 11, 13, 15, null]);
+    // the base on the first band, the step on the second, nothing to edit on the rest
+    expect(rows.map((row) => row.editable)).toEqual([
+      'length_base',
+      'length_step',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]);
+    expect(rows.every((row) => row.depth === null)).toBe(true);
+    expect(rows.at(-1)!.total.count).toBe(2);
+    expect(asked).toContain('define_your_path_dive:extend:total');
+    expect(asked).toContain('define_your_path_dive:6-7:month');
   });
 
   it('gives what a credit sells for in each currency', () => {

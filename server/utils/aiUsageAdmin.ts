@@ -1,6 +1,6 @@
 /**
  * The admin AI requests page's figures (openspec ai-usage-tracking, design §5): one row per tool,
- * and per depth for a depth-priced one, from the one tool list, so a new tool shows with no page
+ * per depth for a depth-priced one and per length band for a length-priced one (paths-dive-length), from the one tool list, so a new tool shows with no page
  * change. Reads only the summary docs those rows need (this month's and all time's), never the
  * records, plus the saved prices, their history and the latest ECB rate.
  */
@@ -10,12 +10,12 @@ import {
   buildAdminAiUsageRows,
   monthUtc,
   summaryDocId,
+  toolSlices,
   toUsageStats
 } from '../../shared/utils/aiUsage';
 import type { AdminAiUsageResponse, AiUsageStats } from '../../shared/utils/aiUsage';
 import { AI_MODEL_PRICING_CHECKED_AT } from '../../shared/utils/aiPricing';
 import { TOOL_CREDIT_COSTS } from '../../shared/utils/credits';
-import { AI_DEPTHS } from '../../shared/utils/cvRead';
 import { redactCredentials } from '../../shared/utils/sanitize';
 import { AI_USAGE_SUMMARIES_COLLECTION } from './aiUsage';
 import {
@@ -39,9 +39,9 @@ export const getAdminAiUsage = async ({
 }: Deps): Promise<AdminAiUsageResponse> => {
   const month = monthUtc(now);
   const ids = TOOL_CREDIT_COSTS.flatMap((tool) =>
-    (typeof tool.costs === 'number' ? [null] : [...AI_DEPTHS]).flatMap((depth) => [
-      summaryDocId(tool.id, depth, month),
-      summaryDocId(tool.id, depth, 'total')
+    toolSlices(tool.costs).flatMap((slice) => [
+      summaryDocId(tool.id, slice, month),
+      summaryDocId(tool.id, slice, 'total')
     ])
   );
   const collection = db.collection(AI_USAGE_SUMMARIES_COLLECTION);
@@ -72,8 +72,8 @@ export const getAdminAiUsage = async ({
     pricingCheckedAt: AI_MODEL_PRICING_CHECKED_AT,
     unitPrices: adminUnitPrices(),
     usdPerGbp,
-    rows: buildAdminAiUsageRows(costs, upcoming, (toolId, depth, period) =>
-      stats.get(summaryDocId(toolId, depth, period === 'month' ? month : 'total'))!
+    rows: buildAdminAiUsageRows(costs, upcoming, (toolId, slice, period) =>
+      stats.get(summaryDocId(toolId, slice, period === 'month' ? month : 'total'))!
     ),
     history
   };

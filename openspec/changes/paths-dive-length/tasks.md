@@ -13,12 +13,12 @@
 
 ## 2. Shared Pricing, Usage, Dive & PDF Models (`shared/utils/`)
 
-- [ ] 2.1 Generalise `shared/utils/credits.ts` and `shared/utils/tests/credits.spec.ts` (`>= 80%` per-file coverage):
+- [x] 2.1 Generalise `shared/utils/credits.ts` and `shared/utils/tests/credits.spec.ts` (`>= 80%` per-file coverage):
   - Add `LengthCreditCosts` (`{ base, baseMoves, stepMoves, step }`) to `CreditCosts` (reuse, no second price system) and set `define_your_path_dive.costs` in `TOOL_CREDIT_COSTS` to `{ base: 2, baseMoves: 3, stepMoves: 2, step: 1 }`.
   - Add `isLengthCreditCosts`, `lengthCostFor`, `lengthCostBounds`, `diveLengthOptions(totalMoves, costs?)`, `isOfferedDiveLength(totalMoves, moves)`, and `extendDiveCostFor(currentMoves, targetMoves, costs?)` (`Math.max(0, newCost - oldCost)`).
   - Generalise `creditCostFor(toolId, option?, costs?)` (`option?: AiDepth | number | null`), `toolCostAtDepth`, `fitsShape`, and `resolveToolCosts` to handle `LengthCreditCosts` cleanly.
   - Unit test every move count `1..15`, `diveLengthOptions` (`1–3`, `4`, `5`, `8`, `15` moves), `extendDiveCostFor` (positive gap, same-band `0`, price-lowered clamp at `0`), `isOfferedDiveLength` (`3`, `5`, `7`, `8` offered on an `8`-move route; `4` and `6` refused), `resolveToolCosts` with valid/invalid length shapes, and `creditCostFor` errors when length is missing/invalid.
-- [ ] 2.2 Generalise `shared/utils/aiUsage.ts` and `shared/utils/tests/aiUsage.spec.ts` (`>= 80%` per-file coverage):
+- [x] 2.2 Generalise `shared/utils/aiUsage.ts` and `shared/utils/tests/aiUsage.spec.ts` (`>= 80%` per-file coverage):
   - Add `PATH_DIVE_LENGTH_BANDS` (`'1-3' | '4-5' | '6-7' | '8-9' | '10-11' | '12-13' | '14-15'`), `lengthBandFor(moves)`, `lengthBandMaxMoves(band)`, and optional `moves?: number | null` + `lengthBand?: PathDiveLengthBand | 'extend' | null` on `AiUsageRecord`.
   - Generalise `summaryDocId(toolId, slice, period)` to accept `AiDepth | PathDiveLengthBand | 'extend' | null` so depth tools file under `<depth>`, length tools file under `<band>` or `'extend'`, and flat/free tools file under `'flat'`.
   - Generalise `validateCreditPriceUpdate` (validating `{ base, step }` whole integers `1..1000` for length-priced tools, normalizing `baseMoves`/`stepMoves` from `TOOL_CREDIT_COSTS`), `CreditPriceChange` (optional `part?: 'base' | 'step' | null`), `AdminAiUsageRow` (adding `lengthBand` / `isExtend` / `editable: 'flat' | 'depth' | 'length_base' | 'length_step' | null`), and `buildAdminAiUsageRows` (expanding `define_your_path_dive` into 7 band rows, the `base` input on `1-3` and the `step` input on `4-5`, plus 1 `extend` row (`editable: null`), from `TOOL_CREDIT_COSTS`).
@@ -32,9 +32,9 @@
 
 ## 3. Server Pricing, Usage Tracking, Partial/Extend Dives & PDF (`server/`)
 
-- [ ] 3.1 Generalise `server/utils/consumer/creditPrices.ts` and `server/utils/consumer/tests/creditPrices.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.1 Generalise `server/utils/consumer/creditPrices.ts` and `server/utils/consumer/tests/creditPrices.spec.ts` (`>= 80%` per-file coverage):
   - Update `changesBetween` to emit `part: 'base' | 'step'` changes for `LengthCreditCosts`, preserve existing `pending` / next-UK-midnight / Cancel / history behaviour, and verify `getToolCreditCost('define_your_path_dive', moves)` and `isPriceAboveExpected(cost, expectedCost)` for length-priced initial dives and extension gaps.
-- [ ] 3.2 Generalise `server/utils/aiUsage.ts`, `server/utils/aiUsageAdmin.ts`, and `server/utils/tests/{aiUsage,aiUsageAdmin,aiUsageEnforcement}.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.2 Generalise `server/utils/aiUsage.ts`, `server/utils/aiUsageAdmin.ts`, and `server/utils/tests/{aiUsage,aiUsageAdmin,aiUsageEnforcement}.spec.ts` (`>= 80%` per-file coverage):
   - Pass optional `moves` and `lengthBand` from `callTrackedAi` to `recordToolUsageQuietly` (still unlinkable: no `uid`, `socCode`, route, or CV text; `month` only).
   - Update `getAdminAiUsage` to read `ai_usage_summaries` for all `PATH_DIVE_LENGTH_BANDS` plus `'extend'` dynamically from `TOOL_CREDIT_COSTS`.
   - Verify `aiUsageEnforcement.spec.ts` passes cleanly.
