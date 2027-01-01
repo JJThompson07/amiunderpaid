@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="progress-back">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.progress.back') }}
-    </NuxtLink>
     <div>
       <h1 class="text-3xl font-black tracking-tight text-slate-900">
         {{ $t('account.progress.title') }}
@@ -51,7 +44,6 @@
 // "Your progress" (openspec dashboard-history): the CV score and salary over time, the career at
 // a glance, and everything saved. Each source loads on its own, so one failing touches only the
 // cards that use it.
-import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t } = useI18n();

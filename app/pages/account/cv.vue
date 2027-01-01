@@ -12,13 +12,7 @@
       @verified="verified = true" />
     <div v-if="!loading && !error && profile" class="space-y-6" data-testid="cv-page">
       <div>
-        <NuxtLink
-          to="/account"
-          class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
-          <ArrowLeftIcon class="w-4 h-4" />
-          {{ $t('account.consumer.settings.back') }}
-        </NuxtLink>
-        <h1 class="mt-3 text-2xl font-black md:text-3xl text-slate-900">
+        <h1 class="text-2xl font-black md:text-3xl text-slate-900">
           {{ $t('account.cv.title') }}
         </h1>
         <p class="mt-1 text-sm text-slate-500">{{ $t('account.cv.intro') }}</p>
@@ -61,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft as ArrowLeftIcon, ChevronRight as ChevronRightIcon } from 'lucide-vue-next';
+import { ChevronRight as ChevronRightIcon } from 'lucide-vue-next';
 import { CV_MAX_SAVED } from '~~/shared/utils/cvUpload';
 
 // /account/cv (openspec cv-upload, saved-cvs): upload, check and save a CV, behind the consumer

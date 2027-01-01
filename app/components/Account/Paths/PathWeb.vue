@@ -306,6 +306,7 @@ import {
   Plus as PlusIcon
 } from 'lucide-vue-next';
 import type { Component, PropType } from 'vue';
+import { wrapFocus } from '~/helpers/focusTrap';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import {
   allowedNextNodeIds,
@@ -654,28 +655,8 @@ const onKeydown = (event: KeyboardEvent): void => {
     exitFull();
     return;
   }
-  if (event.key !== 'Tab' || !root.value) {
-    return;
-  }
-  // only what can take focus: the phone's Down/Across buttons are hidden on a desktop
-  const items = [
-    ...root.value.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]')
-  ].filter((el) => el.getClientRects().length > 0);
-  const first = items[0];
-  const last = items.at(-1);
-  if (!first || !last) {
-    return;
-  }
-  if (!items.includes(document.activeElement as HTMLElement)) {
-    // focus on the layer itself (after a click on the canvas): Tab goes back into it
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  } else if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
+  if (root.value) {
+    wrapFocus(event, root.value);
   }
 };
 

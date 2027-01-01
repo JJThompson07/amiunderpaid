@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.cv-score.back') }}
-    </NuxtLink>
-
     <AmILoader v-if="!versionsLoaded && !loadError" />
     <div
       v-else-if="loadError"
@@ -378,7 +371,6 @@
 // list; this page never scores on load, it only shows the state the server worked out (a due
 // background score is fired by the composable).
 import {
-  ArrowLeft as ArrowLeftIcon,
   ChevronRight as ChevronRightIcon,
   Clock as ClockIcon,
   FileChartColumn as FileChartColumnIcon,

@@ -1,11 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.consumer.settings.back') }}
-    </NuxtLink>
     <h1 class="text-2xl font-black md:text-3xl text-slate-900">
       {{ $t('account.consumer.settings.title') }}
     </h1>
@@ -343,7 +337,6 @@
 
 <script setup lang="ts">
 import {
-  ArrowLeftIcon,
   BanknoteIcon,
   BriefcaseIcon,
   CheckIcon,

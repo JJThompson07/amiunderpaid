@@ -1,13 +1,5 @@
 <template>
-  <AccountPageShell>
-    <NuxtLink
-      to="/account/paths"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="dive-plan-back">
-      <ArrowLeftIcon class="w-4 h-4" aria-hidden="true" />
-      {{ $t('account.paths.dive.plan.back') }}
-    </NuxtLink>
-
+  <AccountPageShell :breadcrumb-tail="dive?.steps.at(-1)?.title ?? null">
     <AmILoader v-if="!dive && !loadError" />
     <div
       v-else-if="loadError"
@@ -43,7 +35,6 @@
 // rewrite runs as the same job as a first dive, so the toast follows it, and this page reads the
 // plan again once it's ready. A part plan (paths-dive-length) is extended the same way, for the gap
 // in price; a new price (409) shows at once, as the credits load again.
-import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
 import { cvErrorReason } from '~/helpers/cvErrorMessage';
 import { extendDiveOptions } from '~/helpers/pathsView';
 import type { PathDiveDetailResponse } from '~~/shared/utils/pathDive';

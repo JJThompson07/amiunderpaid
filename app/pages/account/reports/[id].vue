@@ -1,12 +1,5 @@
 <template>
-  <AccountPageShell>
-    <NuxtLink
-      to="/account/reports"
-      class="inline-flex items-center gap-2 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="report-back">
-      <ArrowLeftIcon class="w-4 h-4" />{{ $t('account.reports.back-to-list') }}
-    </NuxtLink>
-
+  <AccountPageShell :breadcrumb-tail="breadcrumbTail">
     <AmILoader v-if="!detail && !loadError" />
     <div
       v-else-if="loadError"
@@ -294,7 +287,6 @@
 // choice saved on the account), with Download PDF, Share and Delete; a paid report shows its
 // versions instead, and a Define Your Path report its chosen, kept and top paths.
 import {
-  ArrowLeft as ArrowLeftIcon,
   ChevronRight as ChevronRightIcon,
   Download as DownloadIcon,
   Share2 as Share2Icon,
@@ -355,6 +347,16 @@ const origin = ref('');
 const cv = computed((): CvScoreReportDetail | null =>
   detail.value?.kind === 'cv_score' ? detail.value : null
 );
+// the breadcrumb ends in the report's own heading, once it's loaded (openspec account-navigation)
+const breadcrumbTail = computed((): string | null => {
+  if (cv.value) {
+    return t('account.reports.cv.page-title', { total: cv.value.score.total });
+  }
+  if (path.value) {
+    return t('account.reports.path.headline');
+  }
+  return paid.value?.report.title ?? null;
+});
 const paid = computed((): PaidReportDetail | null =>
   detail.value?.kind === 'paid' ? detail.value : null
 );

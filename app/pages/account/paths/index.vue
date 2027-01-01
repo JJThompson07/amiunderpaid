@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="paths-back">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.paths.back') }}
-    </NuxtLink>
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-3">
         <span
@@ -378,7 +371,6 @@
 // saved job, worked out at import, with official typical pay where they work, then the locked
 // count. For the signed-in user only; nothing personal goes in the title or any analytics event.
 import {
-  ArrowLeft as ArrowLeftIcon,
   Check as CheckIcon,
   Info as InfoIcon,
   List as ListIcon,

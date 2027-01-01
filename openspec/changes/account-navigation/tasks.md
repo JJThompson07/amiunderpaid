@@ -16,14 +16,14 @@
 
 ## 1. Single Source of Navigation & Breadcrumbs (`app/helpers/`)
 
-- [ ] 1.1 Create `app/helpers/accountNav.ts` defining the single page/group list used by both the side menu and breadcrumbs:
+- [x] 1.1 Create `app/helpers/accountNav.ts` defining the single page/group list used by both the side menu and breadcrumbs:
   - 5 groups in order: **Home** (`Dashboard` `/account`), **You** (`Career profile` `/account/profile`, `My CVs` `/account/cvs`, `CV score` `/account/score`), **Your money** (`Living costs` `/account/living`, `Regions` `/account/regions`), **Your future** (`Define Your Path` `/account/paths`, `Progress` `/account/progress`), **Reports & credits** (`Reports` `/account/reports`, `Credits` `/account/credits`).
   - Bottom item: **Settings** (`/account/settings`).
   - Nested child rules: `/account/cv` (`parentId: 'cvs'`, `Upload a CV`), `/account/cvs?cv=<id>` (`parentId: 'cvs'`, dynamic saved CV name when `tail` is passed), `/account/paths/plan/[id]` (`parentId: 'paths'`, dynamic plan end job when `tail` is passed), `/account/reports/[id]` (`parentId: 'reports'`, dynamic report title when `tail` is passed).
   - `visibleAccountNavGroups(profile, usAccountsOn)`: hides `Define Your Path` when `profile?.country === 'usa' && !usAccountsOn`, and hides `Living costs`, `Regions`, and the `Your money` group when `profile && homeCountryOf(profile) === 'usa' && !usAccountsOn`.
   - `resolveActiveAccountNavId(path)`: resolves the active menu item ID for both top-level and nested routes (`aria-current="page"`).
   - `buildAccountBreadcrumbs({ path, tail, t })`: returns `[]` on `/account` (dashboard), and on every page below `/account` returns `Account` (`/account`) › optional group label (plain text, omitted for `Settings`) › page item (link when nested child/tail follows, current otherwise) › optional nested/dynamic end crumb (`aria-current="page"`).
-- [ ] 1.2 Create `app/helpers/tests/accountNav.spec.ts` (`>= 80%` statements, branches, functions, lines):
+- [x] 1.2 Create `app/helpers/tests/accountNav.spec.ts` (`>= 80%` statements, branches, functions, lines):
   - Test every page's group membership (`Home`, `You`, `Your money`, `Your future`, `Reports & credits`, and bottom `Settings`).
   - Test `resolveActiveAccountNavId` across all 10 menu pages + nested `/account/cv`, `/account/paths/plan/abc`, `/account/reports/cv_score`, `/account/reports/path_2134`.
   - Test `buildAccountBreadcrumbs` for `/account` (`[]`), top-level group pages, `/account/settings` (`Account › Settings`), `/account/cv` (`Account › You › My CVs › Upload a CV`), and dynamic `tail` overrides for a saved CV, a report, and a plan (with and without `tail` fallback).
@@ -31,22 +31,22 @@
 
 ## 2. Shared Side Menu, Phone Drawer & Breadcrumbs (`app/components/Account/` & `app/pages/account/`)
 
-- [ ] 2.0 Create `app/helpers/focusTrap.ts` (`wrapFocus(event: KeyboardEvent, container: HTMLElement): void`), lifting the Tab-wrap part of `PathWeb.vue`'s `onKeydown` unchanged (visible `button:not([disabled])`, `a[href]`, `[tabindex="0"]`; focus outside the list goes back in; `Shift+Tab` on the first wraps to the last and `Tab` on the last to the first). Switch `PathWeb.vue` to it (its Escape handling stays in `PathWeb.vue`) and add `app/helpers/tests/focusTrap.spec.ts` (`>= 80%` per file: each wrap direction, focus outside the list, hidden and disabled items skipped, no focusable items, non-Tab keys ignored). `e2e/define-your-path.spec.ts`'s full-screen keyboard checks must still pass unchanged.
-- [ ] 2.1 Create `app/components/Account/SideMenu.vue` and `app/components/Account/tests/SideMenu.spec.ts` (`CODE_STANDARDS.md` §8):
+- [x] 2.0 Create `app/helpers/focusTrap.ts` (`wrapFocus(event: KeyboardEvent, container: HTMLElement): void`), lifting the Tab-wrap part of `PathWeb.vue`'s `onKeydown` unchanged (visible `button:not([disabled])`, `a[href]`, `[tabindex="0"]`; focus outside the list goes back in; `Shift+Tab` on the first wraps to the last and `Tab` on the last to the first). Switch `PathWeb.vue` to it (its Escape handling stays in `PathWeb.vue`) and add `app/helpers/tests/focusTrap.spec.ts` (`>= 80%` per file: each wrap direction, focus outside the list, hidden and disabled items skipped, no focusable items, non-Tab keys ignored). `e2e/define-your-path.spec.ts`'s full-screen keyboard checks must still pass unchanged.
+- [x] 2.1 Create `app/components/Account/SideMenu.vue` and `app/components/Account/tests/SideMenu.spec.ts` (`CODE_STANDARDS.md` §8):
   - Render `<nav :aria-label="$t('account.nav.menu-label')">` with the 5 groups, Settings, and Sign out (`data-testid="account-nav-sign-out"`, calling `useConsumerAccount().signOut()` and `navigateTo('/account/login')`, keeping `data-testid="sign-out"` unique on `Banner.vue` and `settings.vue`).
   - Display top summary: display name (`profile.value?.displayName ?? user.value?.displayName ?? null`, zero new `GET /api/account` read) and credits balance (`useConsumerCredits().balance`, calling `loadCredits()` without `force` only when client + signed-in so desktop reuses `HeaderLinks.vue` with zero duplicate requests and phones load once).
   - Mark current item (including nested pages) with `aria-current="page"`, `bg-primary-50 text-primary-800` (>= 4.5:1 contrast), and `min-h-11` (>= 44px touch target) on every link/button.
   - Desktop (`min-[900px]:`): non-sticky left column (`self-start`).
   - Phone (`< 900px`): menu button (`min-h-11`, `aria-expanded`, `aria-controls`, `data-testid="account-menu-button"`) opening a left slide-in dialog (`role="dialog"`, `aria-modal="true"`), moving focus into the drawer close button (`min-w-11 min-h-11`), trapping `Tab`/`Shift+Tab` inside while open with `wrapFocus` from `app/helpers/focusTrap.ts` (task 2.0), closing on `Escape`, close button, backdrop tap (`@click.self`), and picking any page, and returning focus to `account-menu-button` on close.
-- [ ] 2.2 Extend `app/components/Account/PageShell.vue`:
+- [x] 2.2 Extend `app/components/Account/PageShell.vue`:
   - Accept optional `breadcrumbTail?: string | null` prop.
   - Widen container from `max-w-6xl` to `max-w-7xl` with desktop grid `min-[900px]:grid-cols-[15rem_minmax(0,1fr)]` (`gap-6 items-start`).
   - Render `<AccountSideMenu>` in the left column (desktop) / trigger bar (phone), and render `<nav :aria-label="$t('account.nav.breadcrumbs-label')">` breadcrumbs above `<slot />` whenever `breadcrumbs.length > 0` (`aria-current="page"` on final crumb, `min-h-11` links, `>= 4.5:1` contrast).
-- [ ] 2.3 Wire dynamic `breadcrumbTail` (from already-loaded state only, zero new Firestore reads) on the three nested dynamic pages:
+- [x] 2.3 Wire dynamic `breadcrumbTail` (from already-loaded state only, zero new Firestore reads) on the three nested dynamic pages:
   - `app/pages/account/cvs.vue`: pass `:breadcrumb-tail="queriedCv?.name ?? null"` when `route.query.cv` matches a loaded CV in `cvs`, and watch `route.query.cv` so clicking `My CVs` in breadcrumbs clears `openId` cleanly.
   - `app/pages/account/reports/[id].vue`: pass `:breadcrumb-tail="reportBreadcrumbTitle"` from `detail` (`cv_score` page title, `define_your_path` title, or `paid.report.title`).
   - `app/pages/account/paths/plan/[id].vue`: pass `:breadcrumb-tail="dive?.steps.at(-1)?.title ?? null"` from `dive`.
-- [ ] 2.4 Remove all 13 page-level `"Back to ..."` links across the below-dashboard pages (`app/pages/account/settings.vue`, `progress.vue`, `cvs.vue`, `paths/index.vue`, `paths/plan/[id].vue`, `profile.vue`, `score.vue`, `cv.vue`, `credits.vue`, `regions.vue`, `living.vue`, `reports/index.vue`, `reports/[id].vue`), confirming `login.vue` and `signup.vue` do not use `AccountPageShell` and that flow-internal step back buttons (`account.paths.choose.back` in `PathWeb.vue` and `ChosenPathPanel.vue`, `account.cv.back` in `CvUpload.vue`) stay intact.
+- [x] 2.4 Remove all 13 page-level `"Back to ..."` links across the below-dashboard pages (`app/pages/account/settings.vue`, `progress.vue`, `cvs.vue`, `paths/index.vue`, `paths/plan/[id].vue`, `profile.vue`, `score.vue`, `cv.vue`, `credits.vue`, `regions.vue`, `living.vue`, `reports/index.vue`, `reports/[id].vue`), confirming `login.vue` and `signup.vue` do not use `AccountPageShell` and that flow-internal step back buttons (`account.paths.choose.back` in `PathWeb.vue` and `ChosenPathPanel.vue`, `account.cv.back` in `CvUpload.vue`) stay intact.
 - [ ] 2.5 Audit all other signed-in pages (`living.vue`, `regions.vue`, `progress.vue`, `reports/index.vue`, `reports/[id].vue`, `credits.vue`, `settings.vue`, `profile.vue`, `cvs.vue`, `score.vue`, `paths/plan/[id].vue`) against the dashboard/comparison card style and confirm only menu, breadcrumbs, and back-link removal are needed without a redesign.
 
 ## 3. Dashboard Repeats Removal (`/account`)
