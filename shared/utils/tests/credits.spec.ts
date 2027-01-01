@@ -155,9 +155,14 @@ describe('TOOL_CREDIT_COSTS', () => {
     ]);
   });
 
-  it('is the one list: every tool id once, each with an admin label', () => {
+  it('is the one list: every tool id once, each with an admin label, purpose and place', () => {
     expect(TOOL_CREDIT_COSTS.map((tool) => tool.id)).toEqual([...CREDIT_TOOL_IDS]);
-    expect(TOOL_CREDIT_COSTS.every((tool) => tool.label.length > 0)).toBe(true);
+    for (const tool of TOOL_CREDIT_COSTS) {
+      expect(tool.label.length).toBeGreaterThan(0);
+      // the admin page says what each is for and where it's used (Josh, 1 Jan 2027)
+      expect(tool.purpose.length).toBeGreaterThan(0);
+      expect(tool.where.length).toBeGreaterThan(0);
+    }
   });
 
   it('prices on the credits page everything but the free CV score read', () => {

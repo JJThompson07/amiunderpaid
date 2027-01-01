@@ -61,6 +61,8 @@
             <thead class="text-xs text-left uppercase text-slate-500 bg-slate-50">
               <tr>
                 <th class="px-3 py-2">Request</th>
+                <th class="px-3 py-2 min-w-56">What it's for</th>
+                <th class="px-3 py-2 min-w-48">Where on the site</th>
                 <th class="px-3 py-2">Price</th>
                 <th class="px-3 py-2 text-right">Month</th>
                 <th class="px-3 py-2 text-right">Total</th>
@@ -88,6 +90,12 @@
                   <p class="text-xs text-slate-500">
                     {{ row.usesAi ? 'AI' : 'No AI' }}{{ row.comingSoon ? ' · not built yet' : '' }}
                   </p>
+                </td>
+                <td class="px-3 py-2 text-xs text-slate-600" data-testid="ai-requests-purpose">
+                  {{ row.purpose }}
+                </td>
+                <td class="px-3 py-2 text-xs text-slate-600" data-testid="ai-requests-where">
+                  {{ row.where }}
                 </td>
                 <td class="px-3 py-2">
                   <template v-if="row.priced">
