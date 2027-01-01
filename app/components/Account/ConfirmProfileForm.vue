@@ -808,7 +808,7 @@
                 class="w-4 h-4 animate-spin motion-reduce:animate-none"
                 aria-hidden="true"
                 data-testid="cv-profile-save-spinner" />
-              <CheckIcon v-else class="w-4 h-4" />
+              <CheckIcon v-else class="w-4 h-4" aria-hidden="true" />
               {{
                 saving
                   ? $t('account.cv-profile.save.scoring')

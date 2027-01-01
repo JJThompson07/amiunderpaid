@@ -487,7 +487,8 @@ const AI_REASONS = new Set(['ai-unavailable', 'ai-timeout', 'ai-output-invalid']
 
 const scoreLatest = async (aiConsent: boolean): Promise<void> => {
   const latest = view.value.latest;
-  if (!latest) {
+  // one AI score at a time, whatever the buttons say
+  if (!latest || scoring.value) {
     return;
   }
   try {
