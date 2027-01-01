@@ -265,6 +265,10 @@ const choose = (id: string): void => {
   openId.value = openId.value === id ? null : id;
   renamingId.value = null;
   deletingId.value = null;
+  // arrived by a link to one CV: the link follows the CV picked, so the breadcrumb names it
+  if (typeof route.query.cv === 'string' && route.query.cv !== id) {
+    void router.replace({ query: { ...route.query, cv: id } });
+  }
 };
 
 const run = async (action: () => Promise<void>): Promise<void> => {

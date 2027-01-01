@@ -127,7 +127,7 @@ test.describe('on a desktop', () => {
     page
   }) => {
     await mockAll(page, {
-      cvs: [savedCv('cv-1', 'Finance CV', 18)],
+      cvs: [savedCv('cv-1', 'Finance CV', 18), savedCv('cv-2', 'Product CV', 17)],
       versions: [savedVersion(1, CAREER, scoredFields())]
     });
     await signInTo(page, '/account/cv');
@@ -141,6 +141,10 @@ test.describe('on a desktop', () => {
     // a saved CV asked for by link: its name, and My CVs takes ?cv= away on the same page
     await page.goto('/account/cvs?cv=cv-1');
     await expect(current(page)).toHaveText('Finance CV');
+    // picking another CV: the link and the breadcrumb follow it
+    await page.getByTestId('saved-cv-row').filter({ hasText: 'Product CV' }).click();
+    await expect(page).toHaveURL(/\/account\/cvs\?cv=cv-2$/);
+    await expect(current(page)).toHaveText('Product CV');
     await crumbs(page)
       .getByRole('link', { name: /My CVs/ })
       .click();
