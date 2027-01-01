@@ -20,3 +20,16 @@ export const navigateClientSide = async (page: Page, path: string): Promise<void
     await router.push(target);
   }, path);
 };
+
+// Waits until Nuxt has finished hydrating the server-rendered page (`isHydrating` goes false once
+// every suspended component has hydrated). Text typed into a server-rendered input before then is
+// wiped when hydration patches the input back to its empty state: the homepage search flake
+// (BACKLOG, 31 Dec 2026), where `fill` read back "" once in 726 runs.
+export const waitForHydration = async (page: Page): Promise<void> => {
+  await page.waitForFunction(() => {
+    const nuxtRoot = document.querySelector('#__nuxt');
+    // @ts-expect-error -- __vue_app__ is Vue's internal hook, not a typed DOM property
+    const nuxtApp = nuxtRoot?.__vue_app__?.$nuxt;
+    return nuxtApp?.isHydrating === false;
+  });
+};

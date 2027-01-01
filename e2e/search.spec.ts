@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { waitForHydration } from './support/navigate';
+
 test.describe('Search Flows', () => {
   test('Homepage loads with search form and interactive elements', async ({ page }) => {
     // 1. Navigate to the homepage
@@ -13,7 +15,9 @@ test.describe('Search Flows', () => {
     const searchInput = page.locator('.ami-autocomplete-input input').first();
     await expect(searchInput).toBeVisible();
 
-    // 4. Type into the input and verify it accepts text
+    // 4. Once the page is interactive (text typed before hydration is wiped), type into the input
+    // and verify it accepts text
+    await waitForHydration(page);
     await searchInput.fill('Software Engineer');
     await expect(searchInput).toHaveValue('Software Engineer');
 
