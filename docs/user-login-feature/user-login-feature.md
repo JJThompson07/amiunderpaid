@@ -1114,7 +1114,7 @@ Planned in a short session after 6d-2b shipped. The "6d decisions" above still h
 Planned in detail after paths-dive-length shipped. Mock-up: https://claude.ai/artifact/3tgL74ve3JoJCmkpr6tNoZ (1 desktop free comparison, 2 detailed comparison summary, 3 phone, 4 the Compare button, the swap picker and the report's list). Keeping paths already exists (6d-2b: up to 5 kept free per tree, bought plans kept outside the 5), so 6e is comparing. These replace the Phase 6 overview's "5 comparisons per credit".
 
 - **Comparing is free once the tree is unlocked, with no limit** (Josh). It only lines up figures the page already has, with no AI, so it costs us nothing and needs no counter. The 1-credit unlock is worth more for it.
-- **Two paths side by side** (Josh): fits a phone as two columns.
+- **Two paths side by side** (Josh): fits a phone as two columns. They're **A (teal) and B (blue)** everywhere, desktop and phone (Josh, on the mock-up): badges, column tints and a divider, with the column headers staying on screen on a phone.
 - **Any path, against the chosen path first** (Josh). A Compare button on every unlocked path: the list, the web and Keep going. It opens against their chosen path, and either side can be swapped for any kept path or any path in the tree. With no chosen path yet, they pick the second side.
 - **What the free comparison shows** (Josh), for each path:
   - pay: typical pay at the end job and the change from their own salary (e.g. "£9,400 more than you"), and pay at each step;
