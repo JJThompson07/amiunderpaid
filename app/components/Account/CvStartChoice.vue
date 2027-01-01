@@ -55,7 +55,8 @@ const BASE = 'inline-flex items-center gap-2 px-4 py-2 text-sm font-bold rounded
 const STYLES = {
   light: {
     primary: `${BASE} text-white bg-primary-600 hover:bg-primary-700`,
-    secondary: `${BASE} bg-white text-primary-700 hover:bg-primary-100`
+    // bordered: on the score page the card behind it is white too
+    secondary: `${BASE} bg-white text-primary-700 border border-primary-200 hover:bg-primary-100`
   },
   dark: {
     primary: `${BASE} bg-white text-primary-700 hover:bg-primary-50`,
