@@ -81,10 +81,7 @@
               class="mt-3 text-sm font-bold text-white"
               data-testid="dive-plan-needs-extension">
               {{ $t('account.paths.dive.plan.needs-extension') }}
-              <a
-                v-if="extendOptions.length"
-                :href="`#${idPrefix}-extend`"
-                class="underline hover:no-underline">
+              <a v-if="extendOptions.length" href="#extend" class="underline hover:no-underline">
                 {{ $t('account.paths.dive.plan.extend-link') }}
               </a>
             </p>
@@ -290,7 +287,7 @@
 
     <section
       v-if="extendOptions.length"
-      :id="`${idPrefix}-extend`"
+      id="extend"
       class="p-5 bg-white shadow-sm scroll-mt-28 rounded-3xl md:p-6"
       data-testid="dive-plan-extend">
       <h2 class="font-black text-slate-900">{{ $t('account.paths.dive.plan.extend-title') }}</h2>

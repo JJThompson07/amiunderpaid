@@ -1,7 +1,8 @@
 <template>
   <!-- A dived path's plan in its report (openspec paths-dive): each move's rough time and its
        actions' summaries, with the plan page linked for the detail, rewrites and versions. Owner
-       only, like the report's other plan data: the public page and share image never get it. -->
+       only, like the report's other plan data: the public page and share image never get it. A
+       part plan (paths-dive-length) names the moves still to plan and links to extending it. -->
   <div class="p-4 mt-3 bg-white border rounded-2xl border-slate-200" data-testid="report-path-plan">
     <div class="flex flex-wrap items-center gap-2">
       <MapIcon class="w-4 h-4 text-primary-700" aria-hidden="true" />
@@ -18,7 +19,7 @@
           {{
             $t('account.reports.path.plan.move', {
               n: m + 1,
-              total: plan.plan.moves.length,
+              total: plan.totalMoves,
               job: titleOf(move.soc)
             })
           }}
@@ -39,6 +40,27 @@
         </ul>
       </li>
     </ol>
+    <div
+      v-if="unplanned.length"
+      class="p-3 mt-3 text-sm rounded-xl bg-slate-100 text-slate-700"
+      data-testid="report-path-plan-unplanned">
+      <p class="font-bold">
+        {{
+          $t(
+            'account.reports.path.plan.unplanned-title',
+            { from: plan.plannedMoves + 1, total: plan.totalMoves },
+            unplanned.length
+          )
+        }}
+      </p>
+      <p class="mt-0.5 text-slate-600">{{ unplanned.join(' → ') }}</p>
+      <NuxtLink
+        :to="`/account/paths/plan/${plan.diveId}#extend`"
+        class="inline-block mt-1 font-bold underline text-primary-700 hover:text-primary-800"
+        data-testid="report-path-plan-extend">
+        {{ $t('account.paths.dive.plan.extend-link') }}
+      </NuxtLink>
+    </div>
     <NuxtLink
       :to="`/account/paths/plan/${plan.diveId}`"
       class="inline-block mt-3 text-sm font-bold underline text-primary-700 hover:text-primary-800"
@@ -62,4 +84,8 @@ const props = defineProps({
 });
 
 const titleOf = (soc: string): string => props.steps.find((step) => step.soc === soc)?.title ?? '';
+// the route's moves the plan doesn't cover yet
+const unplanned = computed(() =>
+  props.steps.slice(props.plan.plannedMoves).map((step) => step.title)
+);
 </script>

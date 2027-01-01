@@ -67,9 +67,19 @@
             <p class="text-slate-500">{{ item.meta }}</p>
             <p v-if="item.gaps" class="text-slate-500">{{ item.gaps }}</p>
           </div>
-          <div v-else class="p-2 text-[10px] rounded-lg bg-warning-50 text-warning-900">
+          <div
+            v-else-if="item.kind === 'watch-out'"
+            class="p-2 text-[10px] rounded-lg bg-warning-50 text-warning-900">
             <p class="font-black">{{ item.label }}: {{ item.title }}</p>
             <p>{{ item.detail }}</p>
+          </div>
+          <!-- a part plan's later moves (openspec paths-dive-length), as the PDF draws them -->
+          <div
+            v-else
+            class="p-2 text-[10px] rounded-lg bg-slate-100 text-slate-700"
+            data-testid="report-pdf-plan-unplanned">
+            <p class="font-black">{{ item.title }}</p>
+            <p class="text-slate-600">{{ item.detail }}</p>
           </div>
         </template>
       </div>

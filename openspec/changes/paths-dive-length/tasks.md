@@ -70,7 +70,7 @@
   - Render unplanned moves (`index >= plan.moves.length`) in a `"Not planned yet"` section.
   - Render `"Extend your plan"` with price-step target choices and gap prices (`extendDiveCostFor`), handling `409 price-changed` (reload credits + show updated gap price) and `402` (`Top up`), disabled while `busy`/`extending`/`rewriting`.
   - Label older shorter versions in the version switcher (`"Version {n} · {moves} moves"`) and hide/disable `"Make this your favourite"` for versions shorter than `dive.plannedMoves`.
-- [ ] 4.6 Generalise `app/components/Account/Reports/{PathPlanSummary,PathPdfPages}.vue` and `app/components/Account/Reports/tests/ReportsComponents.spec.ts`:
+- [x] 4.6 Generalise `app/components/Account/Reports/{PathPlanSummary,PathPdfPages}.vue` and `app/components/Account/Reports/tests/ReportsComponents.spec.ts`:
   - Show planned coverage and remaining unplanned moves + `"Extend your plan"` link on `PathPlanSummary.vue` (and unplanned notice on `PathPdfPages.vue` matching `pdf.ts`).
   - Confirm `app/helpers/tests/shareImage.spec.ts` asserts `buildPathShareImageModel` ignores `chosenPlan` / `keptPlans` / `plannedMoves`.
 - [ ] 4.7 Update `i18n/locales/en-GB/{account,privacy-policy}.json` and `i18n/locales/en-US/{account,privacy-policy}.json` in lockstep (`[JOSH_WORDING: ...]`, `t(key, named, count)` plurals, `{'@'}`):

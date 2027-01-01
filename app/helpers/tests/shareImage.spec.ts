@@ -124,13 +124,16 @@ describe('the Define Your Path share image (openspec paths-gaps-and-report)', ()
     const withPlan = {
       ...PATH,
       chosenPlan: {
-        plan: { totalTime: 'Private time', moves: [{ actions: [{ summary: 'Secret' }] }] }
+        plan: { totalTime: 'Private time', moves: [{ actions: [{ summary: 'Secret' }] }] },
+        // how much of it is planned is private too (openspec paths-dive-length)
+        plannedMoves: 1,
+        totalMoves: 3
       },
       keptPlans: { x: { plan: { totalTime: 'Kept' } } }
     };
     const model = buildPathShareImageModel(withPlan, false, null, pay, t);
     expect(model).toEqual(buildPathShareImageModel(PATH, false, null, pay, t));
-    expect(JSON.stringify(model)).not.toMatch(/Private|Secret|Kept|actions|watchOuts/);
+    expect(JSON.stringify(model)).not.toMatch(/Private|Secret|Kept|actions|watchOuts|Moves/);
   });
 
   it('says so when no path is chosen', () => {
