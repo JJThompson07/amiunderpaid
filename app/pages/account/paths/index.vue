@@ -448,6 +448,8 @@ const router = useRouter();
 const failed = ref(false);
 // a retry after a failed read shows the loader, not the paths from an earlier visit
 const retrying = ref(false);
+// this visit's own read has answered: the paths from an earlier visit may be out of date before it
+const freshLoaded = ref(false);
 
 const load = async (): Promise<void> => {
   retrying.value = failed.value;
@@ -458,6 +460,7 @@ const load = async (): Promise<void> => {
     failed.value = true;
   } finally {
     retrying.value = false;
+    freshLoaded.value = true;
   }
 };
 
@@ -499,10 +502,12 @@ const unlocked = computed(() => (ready.value?.unlocked ? ready.value : null));
 
 // ---- compare two paths (openspec paths-compare)
 const { openPair, close: closeCompare } = usePathCompare();
-// "See comparison" in the toast: `?compare=<id>` opens that pair once, then leaves the address
+// "See comparison" in the toast: `?compare=<id>` opens that pair once, then leaves the address.
+// A comparison written since the last visit isn't in the cached paths yet, so the address keeps it
+// until this visit's read has answered (agy run 1)
 watch(
-  [unlocked, (): unknown => route.query.compare],
-  ([value, compareId]): void => {
+  [unlocked, freshLoaded, (): unknown => route.query.compare],
+  ([value, fresh, compareId]): void => {
     if (!value || typeof compareId !== 'string') {
       return;
     }
@@ -511,6 +516,8 @@ watch(
     const sideB = saved ? comparePathForKey(value, saved.routeBKey, pays.value) : null;
     if (sideA && sideB) {
       openPair(sideA, sideB);
+    } else if (!fresh) {
+      return;
     }
     const { compare: _, ...rest } = route.query;
     router.replace({ query: rest }).catch(() => undefined);

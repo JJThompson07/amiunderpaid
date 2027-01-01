@@ -3,6 +3,10 @@ import { blockAnalytics } from './support/analytics';
 import type { PROFILE } from './support/consumerCv';
 import { mockAll, signInTo } from './support/consumerCv';
 import { expectNoSideScroll } from './support/layout';
+import { navigateClientSide } from './support/navigate';
+import { compareResultFor } from './support/pathDiveMock';
+import { pathCompareId } from '../shared/utils/pathCompare';
+import { routeKey } from '../shared/utils/skills';
 
 // Compare two paths (openspec paths-compare, task 4.1): the free comparison panel from a list
 // row, the web's selection, Keep going and the chosen path; swapping either side; the sticky
@@ -383,4 +387,44 @@ test('a US account compares in dollars', async ({ page }) => {
   await expect(
     page.getByTestId('credits-tool-define_your_path_compare').getByTestId('credits-tool-cost')
   ).toHaveText('1 credit');
+});
+
+test('See comparison opens a comparison written since the paths were last loaded', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, { pathsState: { unlocked: true, chosen: CHOSEN } });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+  await expect(page.getByTestId('paths-view')).toBeVisible();
+  await navigateClientSide(page, '/account');
+
+  // written while they were elsewhere: the paths they loaded earlier don't have it yet
+  const other = ['2133', '1137', '1111'];
+  const id = pathCompareId(TREE, CHOSEN, other);
+  const now = new Date().toISOString();
+  mocked.dive.comparisons.push({
+    id,
+    socCode: TREE,
+    routeAKey: routeKey(CHOSEN),
+    routeBKey: routeKey(other),
+    endTitleA: 'Financial manager',
+    endTitleB: 'Chief executive',
+    versionCount: 1,
+    favouriteVersion: 1,
+    versions: [{ version: 1, usedCvProfile: false, result: compareResultFor(1), createdAt: now }],
+    createdAt: now,
+    updatedAt: now
+  });
+  mocked.paths.compared = [CHOSEN, other];
+  // the fresh read answers after the cached paths have shown
+  await page.route('**/api/account/paths', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fallback();
+  });
+  await navigateClientSide(page, `/account/paths?compare=${encodeURIComponent(id)}`);
+  const panel = page.getByTestId('path-compare-panel');
+  await expect(panel.getByTestId('path-compare-verdict')).toContainText('(v1)');
+  await expect(page).not.toHaveURL(/compare=/);
 });
