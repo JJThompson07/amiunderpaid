@@ -62,6 +62,7 @@
               <NuxtLink
                 v-if="balance !== null"
                 to="/account/credits"
+                aria-current="false"
                 class="text-xs font-bold text-primary-700 hover:text-primary-800"
                 data-testid="account-nav-balance"
                 @click="close(false)">

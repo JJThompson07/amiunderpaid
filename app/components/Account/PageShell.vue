@@ -8,30 +8,37 @@
       <div
         class="grid items-start gap-4 min-[900px]:gap-6 min-[900px]:grid-cols-[15rem_minmax(0,1fr)]">
         <AccountSideMenu />
-        <div class="min-w-0 space-y-6">
+        <div class="min-w-0 space-y-6" data-testid="account-page-content">
           <nav
             v-if="breadcrumbs.length"
             :aria-label="$t('account.nav.breadcrumbs-label')"
             data-testid="account-breadcrumbs">
-            <ol class="flex flex-wrap items-center text-sm font-semibold gap-x-1.5 text-slate-600">
+            <!-- one line on a phone, so the page starts near the top: the group's name, which
+                 isn't a link, shows from sm, and a long name ends in an ellipsis -->
+            <ol
+              class="flex items-center min-w-0 text-sm font-semibold sm:flex-wrap gap-x-1.5 text-slate-600">
               <li
                 v-for="(crumb, index) in breadcrumbs"
                 :key="index"
-                class="inline-flex items-center gap-1.5">
+                class="items-center min-w-0 gap-1.5"
+                :class="crumb.to || crumb.current ? 'flex' : 'hidden sm:flex'">
                 <ChevronRightIcon
                   v-if="index > 0"
                   class="w-4 h-4 shrink-0 text-slate-500"
                   aria-hidden="true" />
+                <!-- only the last crumb is the page: the router would mark My CVs current on
+                     /account/cvs?cv=, as it compares paths, not queries -->
                 <NuxtLink
                   v-if="crumb.to"
                   :to="crumb.to"
-                  class="inline-flex items-center min-h-11 text-primary-700 hover:text-primary-800 hover:underline"
+                  aria-current="false"
+                  class="block truncate min-h-11 leading-11 text-primary-700 hover:text-primary-800 hover:underline"
                   :data-testid="`account-breadcrumb-${index}`">
                   {{ crumb.label }}
                 </NuxtLink>
                 <span
                   v-else
-                  class="inline-flex items-center min-h-11"
+                  class="block truncate min-h-11 leading-11"
                   :class="crumb.current ? 'font-extrabold text-slate-900' : ''"
                   :aria-current="crumb.current ? 'page' : undefined"
                   :data-testid="`account-breadcrumb-${index}`">
