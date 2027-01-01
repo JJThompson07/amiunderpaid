@@ -6,7 +6,7 @@
 // that make a pair the same comparison whichever side each path is on. Kept out of `skills.ts`,
 // which offline import scripts load under plain tsx, and out of `pathDive.ts`, the plan's own.
 
-import { PATH_DIVE_MAX_STEPS, parsePathDiveRequest } from './pathDive';
+import { parsePathDiveRequest, PATH_DIVE_MAX_STEPS } from './pathDive';
 import type { PathDiveStage } from './pathDive';
 import { pathSkillGaps, routeKey } from './skills';
 import type {
