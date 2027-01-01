@@ -124,7 +124,7 @@
   - Verify dashboard shows band once and CV score once (including empty-state `CvStartChoice`).
   - Verify CV upload's 4 titled steps (folded done step with way back, marked current step, quiet upcoming steps, and phone `"Step N of 4"` progress bar) and Define Your Path's titled sections + `paths-selected` beside `PathWeb` on desktop.
   - Verify the menu adds no API calls: record `page.on('request')` for `/api/**` while moving between account pages through the side menu, and assert each page makes the same requests as today's version of it (no extra `GET /api/account`, at most one `/api/account/credits` per full load). The e2e endpoints are mocked, so Firestore itself can't be observed here; the request count is the check.
-- [ ] 6.3 Update `FEATURE_STEPS.md` for the account-navigation step (what shipped, what follows: the grouped paths web, then the wording pass).
-- [ ] 6.4 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
+- [x] 6.3 Update `FEATURE_STEPS.md` for the account-navigation step (what shipped, what follows: the grouped paths web, then the wording pass).
+- [x] 6.4 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
 - [ ] 6.5 Run `agy-pr-review -p -b main`, fix every real finding as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 - [ ] 6.6 Archive `account-navigation` (`pnpm dlx @fission-ai/openspec archive account-navigation --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR.
