@@ -251,6 +251,9 @@ describe('useCareerPaths', () => {
 
   it('words the dive’s refusals on the paths page', () => {
     const paths = useCareerPaths();
+    expect(paths.actionError(httpError(409, 'cannot-remove-paid-path'))).toBe(
+      't:account.paths.errors.cannot-remove-paid-path'
+    );
     expect(paths.actionError(httpError(409, 'cannot-remove-dived-path'))).toBe(
       't:account.paths.errors.cannot-remove-dived-path'
     );

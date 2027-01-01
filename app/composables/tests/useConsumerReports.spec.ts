@@ -270,6 +270,10 @@ describe('reportsErrorKey', () => {
       { data: { data: { reason: 'invalid-report-style' } } },
       'account.reports.errors.invalid-style'
     ],
+    [
+      { data: { data: { reason: 'cannot-remove-paid-path' } } },
+      'account.paths.errors.cannot-remove-paid-path'
+    ],
     [{ data: { data: { reason: 'other' } }, statusCode: 404 }, 'account.reports.errors.not-found'],
     [{ response: { status: 401 } }, 'account.consumer.errors.signed-out'],
     [{ statusCode: 503 }, 'account.reports.errors.unavailable'],
