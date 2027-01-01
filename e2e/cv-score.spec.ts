@@ -140,7 +140,8 @@ test.describe('results', () => {
       await page.goto('/account');
       const card = page.getByTestId('cv-score-card');
       await expect(card.getByTestId('cv-score-card-total')).toBeVisible();
-      await expect(page.getByTestId('account-home-metrics')).toContainText('/100');
+      // said once, in the card, not again in the banner (openspec account-navigation)
+      await expect(page.getByTestId('account-home-metrics')).not.toContainText('/100');
       const link = card.getByTestId('cv-score-card-link');
       await expect(link).toHaveAttribute('href', '/account/score');
       // the dashboard's other cards are still loading and move it, and on Firefox under load a

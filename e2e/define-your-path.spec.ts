@@ -592,8 +592,10 @@ test.describe('the web on a phone', () => {
   }) => {
     await openWeb(page);
     await expect(page.getByTestId('web-direction-down')).toHaveAttribute('aria-pressed', 'true');
-    // opens at 60% or more, with You now in view
+    // opens at 60% or more, with You now in view once the web is (the menu button and the
+    // breadcrumbs sit above it, openspec account-navigation)
     expect(await webZoom(page)).toBeGreaterThanOrEqual(0.6);
+    await page.getByTestId('web-box').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('web-you')).toBeInViewport();
     // the box is shorter than the screen, so the page scrolls past it
     const box = (await page.getByTestId('web-box').boundingBox())!;

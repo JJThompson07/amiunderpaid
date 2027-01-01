@@ -96,7 +96,7 @@ for (const viewport of [
       // 9b's Jobs for you is here (openspec jobs-and-salary-pages); 9c's link and the report
       // style switch are not
       const hrefs = await page
-        .getByTestId('account-page-shell')
+        .getByTestId('account-page-content')
         .getByRole('link')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
       for (const href of hrefs) {
@@ -367,7 +367,7 @@ test('the card asks for a place or a salary when the answer says one is missing'
   answer = { status: 'missing_salary' };
   await page.goto('/account/living');
   await expect(page.getByTestId('living-missing')).toBeVisible();
-  await page.getByTestId('living-back').click();
+  await page.getByTestId('account-breadcrumb-0').click();
   await expect(card.getByTestId('money-card-no-salary')).toBeVisible();
   await expect(card.getByTestId('money-card-link')).toHaveCount(0);
 });

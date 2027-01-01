@@ -230,7 +230,8 @@ test.describe('the credits page', () => {
     await page.getByTestId('credits-buy-bundle_30').click();
     await expect(page.getByTestId('credits-checkout-adding')).toBeVisible();
 
-    await page.getByTestId('credits-back').click();
+    // the breadcrumb's Account link, where the page's own back link was (account-navigation)
+    await page.getByTestId('account-breadcrumb-0').click();
     await expect(page).toHaveURL(/\/account$/);
     const afterLeaving = polls;
     release();
