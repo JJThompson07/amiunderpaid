@@ -1138,7 +1138,7 @@ Planned in detail after paths-dive-length shipped. Mock-up: https://claude.ai/ar
 
 ### Account navigation and clean-up decisions (Josh, 1 Jan 2027)
 
-From the Phase 6 walkthrough on `pnpm dev` (1 Jan 2027). 6f is still blocked on the first affiliate partners, so this comes first. Josh: "for the most part it looks pretty good", but the UI needs to feel cleaner, and "there is a lot here so navigating and breadcrumbs will be helpful". Today the 14 signed-in pages are reached only through the dashboard: the header has just "My account", and each page has a "Back to your account" link.
+Approved mock-up (Josh, 1 Jan 2027): https://claude.ai/artifact/Srvk5BctMzZjq945wdGAPc (1 dashboard with the side menu and no repeats, 2 upload a CV in titled steps, 3 Define Your Path in titled sections, 4 phone with the menu button, and the shared side menu). From the Phase 6 walkthrough on `pnpm dev` (1 Jan 2027). 6f is still blocked on the first affiliate partners, so this comes first. Josh: "for the most part it looks pretty good", but the UI needs to feel cleaner, and "there is a lot here so navigating and breadcrumbs will be helpful". Today the 14 signed-in pages are reached only through the dashboard: the header has just "My account", and each page has a "Back to your account" link.
 
 - **A side menu, plus breadcrumbs** (Josh). It runs down the left on desktop. On phones it folds into a menu button.
 - **Five groups in the menu** (Josh), with Settings at the bottom:
