@@ -39,6 +39,10 @@ export type SavedCvsApi = {
   errorMessage: (error: unknown) => string;
 };
 
+/** The list request each user is waiting on, shared by every caller (account pages render in the
+ *  browser only, so this never outlives one visitor's tab). */
+const listsInFlight = new Map<string, Promise<SavedCv[]>>();
+
 export const useSavedCvs = (): SavedCvsApi => {
   const auth = useFirebaseAuth();
   const user = useCurrentUser();
@@ -87,12 +91,25 @@ export const useSavedCvs = (): SavedCvsApi => {
     if (loaded.value && !force) {
       return cvs.value;
     }
+    const key = user.value?.uid ?? '';
+    const pending = listsInFlight.get(key);
+    // several parts of one page ask at once (the dashboard and its "score a saved CV" choices):
+    // one request answers them all; a forced load still asks afresh
+    if (pending && !force) {
+      return pending;
+    }
     loading.value = true;
-    try {
-      const { uid, result } = await call<SavedCvListResponse>('');
+    const request = call<SavedCvListResponse>('').then(({ uid, result }) => {
       state.value = { uid, items: result.cvs };
       return result.cvs;
+    });
+    listsInFlight.set(key, request);
+    try {
+      return await request;
     } finally {
+      if (listsInFlight.get(key) === request) {
+        listsInFlight.delete(key);
+      }
       loading.value = false;
     }
   };
