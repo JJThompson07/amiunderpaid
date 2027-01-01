@@ -5,7 +5,7 @@
 // on their own. Apart from `pathsView.ts`, which is already about 900 lines.
 
 import type { DivePrefix } from './pathsView';
-import { pathKeyOf, socsWithoutPay } from './pathsView';
+import { canDiveRoute, pathKeyOf, socsWithoutPay } from './pathsView';
 import type {
   ComparePath,
   ComparisonSideFacts,
@@ -207,3 +207,14 @@ export const keptComparePaths = (
     return side ? [side] : [];
   });
 };
+
+/**
+ * Whether the pair can have a detailed summary: each side is checked as a plan's route is, so a
+ * Keep going route that comes back to a job on it, or to their own, is compared free only
+ * (agy run 3 of paths-compare).
+ */
+export const canCompareInDetail = (
+  a: Pick<ComparePath, 'socs'>,
+  b: Pick<ComparePath, 'socs'>,
+  startSoc: string
+): boolean => canDiveRoute(a.socs, startSoc) && canDiveRoute(b.socs, startSoc);

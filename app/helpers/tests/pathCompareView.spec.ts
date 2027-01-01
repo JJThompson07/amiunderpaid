@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canCompareInDetail,
   comparePathForKey,
   comparePathKey,
   comparePathOf,
@@ -216,5 +217,18 @@ describe('comparePathForKey and keptComparePaths', () => {
       '2135>9000'
     ]);
     expect(keptComparePaths({ ...data, chosenPath: null, keptPathKeys: [] }, {})).toEqual([]);
+  });
+});
+
+describe('canCompareInDetail', () => {
+  it('offers the summary for two routes a plan could cover', () => {
+    expect(canCompareInDetail({ socs: ['2133', '1137'] }, { socs: ['1131'] }, '2134')).toBe(true);
+  });
+
+  it('refuses a route that comes back to a job on it, or to their own, on either side', () => {
+    expect(canCompareInDetail({ socs: ['2133', '1137', '2133'] }, { socs: ['1131'] }, '2134')).toBe(
+      false
+    );
+    expect(canCompareInDetail({ socs: ['1131'] }, { socs: ['2133', '2134'] }, '2134')).toBe(false);
   });
 });

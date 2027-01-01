@@ -4,6 +4,7 @@
        plan. Once bought, comparing the same two paths again, in either order, opens it free; each
        rewrite is a new version at the full price, and the favourite is what the report shows. -->
   <section
+    v-if="summary || offered"
     class="p-4 border rounded-2xl sm:p-5 border-violet-200 bg-violet-50"
     aria-labelledby="path-compare-detail-title"
     data-testid="path-compare-detail">
@@ -183,6 +184,7 @@
 import { LoaderCircle } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { useCurrentUser } from 'vuefire';
+import { canCompareInDetail } from '~/helpers/pathCompareView';
 import type { UnlockedPaths } from '~/helpers/pathCompareView';
 import {
   comparePairKey,
@@ -218,6 +220,8 @@ const { costFor, balance } = useConsumerCredits();
 const user = useCurrentUser();
 
 const keyA = computed(() => routeKey(props.sideA.socs));
+// a Keep going route that loops back is compared free only: the server refuses it a summary
+const offered = computed(() => canCompareInDetail(props.sideA, props.sideB, props.data.socCode));
 const pairKey = computed(() => comparePairKey(keyA.value, routeKey(props.sideB.socs)));
 const summary = computed(() => props.data.comparisons[pairKey.value] ?? null);
 
