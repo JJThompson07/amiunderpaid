@@ -4,6 +4,7 @@ import {
   pathDiveId,
   type PathDiveJobView,
   type PathDivePlan,
+  type PathDiveSummary,
   type PathDiveVersionView
 } from '../../shared/utils/pathDive';
 import { PAID_REPORT_MAX_REGENERATIONS } from '../../shared/utils/reports';
@@ -11,9 +12,13 @@ import { routeKey, type StoredCareerPathStep } from '../../shared/utils/skills';
 
 // The path dive's server for e2e (openspec paths-dive): POST /api/account/paths/dive starts a job,
 // each status read moves it on (reading → writing the actions → ready, or failed), and a ready
-// plan is charged, saved as a version and kept, as the real job commits it. Nothing calls an AI.
+// plan is charged, saved as a version and kept, as the real job commits it. A plan covers the
+// moves chosen, and an extension adds more for the gap in price (paths-dive-length), using no
+// free rewrite. Nothing calls an AI.
 
-export type MockDive = Omit<PathDiveDetailResponse, 'versionCount' | 'rewritesLeft'>;
+export type MockDive = Omit<PathDiveDetailResponse, 'versionCount' | 'rewritesLeft'> & {
+  rewritesUsed: number;
+};
 
 export type PathDiveMockState = {
   job: PathDiveJobView | null;
@@ -63,20 +68,29 @@ export const divePlanFor = (socs: readonly string[], version = 1): PathDivePlan 
   }))
 });
 
-const versionOf = (socs: readonly string[], version: number): PathDiveVersionView => ({
+/** A version covering the route's first `plannedMoves` moves. */
+const versionOf = (
+  socs: readonly string[],
+  version: number,
+  plannedMoves = socs.length,
+  extendedFrom: number | null = null
+): PathDiveVersionView => ({
   version,
+  plannedMoves,
+  extendedFrom,
   usedCvProfile: false,
-  plan: divePlanFor(socs, version),
+  plan: divePlanFor(socs.slice(0, plannedMoves), version),
   createdAt: new Date().toISOString()
 });
 
-/** A dive as a test starts with it: one version, its favourite. */
+/** A dive as a test starts with it: one version, its favourite, covering `plannedMoves`. */
 export const mockDive = (
   socCode: string,
   socs: string[],
   steps: StoredCareerPathStep[],
   startTitle: string,
-  segmentLengths: number[] = [socs.length]
+  segmentLengths: number[] = [socs.length],
+  plannedMoves = socs.length
 ): MockDive => ({
   id: pathDiveId(socCode, socs),
   socCode,
@@ -85,15 +99,17 @@ export const mockDive = (
   steps,
   startTitle,
   favouriteVersion: 1,
-  versions: [versionOf(socs, 1)],
+  plannedMoves,
+  rewritesUsed: 0,
+  versions: [versionOf(socs, 1, plannedMoves)],
   createdAt: '2026-12-31T09:00:00.000Z',
   updatedAt: '2026-12-31T09:00:00.000Z'
 });
 
-export const detailOf = (dive: MockDive): PathDiveDetailResponse => ({
+export const detailOf = ({ rewritesUsed, ...dive }: MockDive): PathDiveDetailResponse => ({
   ...dive,
   versionCount: dive.versions.length,
-  rewritesLeft: Math.max(0, PAID_REPORT_MAX_REGENERATIONS + 1 - dive.versions.length)
+  rewritesLeft: Math.max(0, PAID_REPORT_MAX_REGENERATIONS - rewritesUsed)
 });
 
 const fail = (route: Route, status: number, reason?: string, extra = {}): Promise<void> =>
@@ -115,7 +131,10 @@ export const createPathDiveServer = (
     stepOf: (soc: string) => StoredCareerPathStep;
     /** The first route segment must be one of the tree's. */
     isTreeRoute: (socs: readonly string[]) => boolean;
-    cost: () => number;
+    /** What a plan of this many moves costs now. */
+    cost: (moves: number) => number;
+    /** Whether a plan may cover this many moves of the route: only what the buttons offer. */
+    isOffered: (totalMoves: number, moves: number) => boolean;
     balance: () => number;
     /** Takes the credits at commit; false when they're short by then. */
     charge: (cost: number, diveId: string, title: string) => boolean;
@@ -125,19 +144,37 @@ export const createPathDiveServer = (
   }
 ): { handle: (route: Route, path: string, method: string, body: unknown) => Promise<boolean> } => {
   let nextJob = 1;
+  // each job's price, read when it started and charged when it's ready
+  const lockedPrices = new Map<string, number>();
 
   const finish = (job: PathDiveJobView): PathDiveJobView => {
     if (state.outcome === 'failed') {
       return { ...job, status: 'failed', stage: null, errorReason: 'ai-unavailable' };
     }
     const existing = state.dives.find((dive) => dive.id === job.diveId);
-    if (!job.isRewrite && !deps.charge(deps.cost(), job.diveId, job.endJobTitle)) {
+    const price = lockedPrices.get(job.jobId) ?? 0;
+    if (price > 0 && !deps.charge(price, job.diveId, job.endJobTitle)) {
       return { ...job, status: 'failed', stage: null, errorReason: 'insufficient-credits' };
     }
     const now = new Date().toISOString();
     let dive: MockDive;
     if (existing) {
-      existing.versions.push(versionOf(job.socs, existing.versions.length + 1));
+      const version = existing.versions.length + 1;
+      existing.versions.push(
+        versionOf(
+          job.socs,
+          version,
+          job.plannedMoves,
+          job.isExtend ? job.previousPlannedMoves : null
+        )
+      );
+      if (job.isExtend) {
+        // the longer plan is the one they have now
+        existing.plannedMoves = job.plannedMoves;
+        existing.favouriteVersion = version;
+      } else {
+        existing.rewritesUsed += 1;
+      }
       existing.updatedAt = now;
       dive = existing;
     } else {
@@ -149,7 +186,9 @@ export const createPathDiveServer = (
         steps: job.socs.map(deps.stepOf),
         startTitle: deps.startTitle(),
         favouriteVersion: 1,
-        versions: [versionOf(job.socs, 1)],
+        plannedMoves: job.plannedMoves,
+        rewritesUsed: 0,
+        versions: [versionOf(job.socs, 1, job.plannedMoves)],
         createdAt: now,
         updatedAt: now
       };
@@ -195,6 +234,8 @@ export const createPathDiveServer = (
         socs?: string[];
         segmentLengths?: number[];
         rewrite?: boolean;
+        plannedMoves?: unknown;
+        extend?: boolean;
         expectedCost?: unknown;
       };
       state.starts.push(input as Record<string, unknown>);
@@ -213,8 +254,29 @@ export const createPathDiveServer = (
         await route.fulfill({ status: 400, json: { statusMessage: 'Choose one of your paths.' } });
         return true;
       }
+      let plannedMoves = input.plannedMoves ?? socs.length;
+      if (
+        (input.rewrite && input.extend) ||
+        typeof plannedMoves !== 'number' ||
+        !deps.isOffered(socs.length, plannedMoves)
+      ) {
+        await route.fulfill({ status: 400, json: { statusMessage: 'Choose a length.' } });
+        return true;
+      }
       const diveId = pathDiveId(socCode, socs);
       const existing = state.dives.find((dive) => dive.id === diveId);
+      let cost = 0;
+      const checkPrice = async (): Promise<boolean> => {
+        if (deps.priceAboveShown(cost, input.expectedCost)) {
+          await fail(route, 409, 'price-changed', { cost });
+          return false;
+        }
+        if (deps.balance() < cost) {
+          await fail(route, 402, 'insufficient-credits');
+          return false;
+        }
+        return true;
+      };
       if (input.rewrite) {
         if (!existing) {
           await fail(route, 404, 'dive-not-found');
@@ -224,18 +286,27 @@ export const createPathDiveServer = (
           await fail(route, 409, 'no-regenerations-left');
           return true;
         }
+        plannedMoves = existing.plannedMoves;
+      } else if (input.extend) {
+        if (!existing) {
+          await fail(route, 404, 'dive-not-found');
+          return true;
+        }
+        if (plannedMoves <= existing.plannedMoves) {
+          await fail(route, 400, 'invalid-extension');
+          return true;
+        }
+        cost = Math.max(0, deps.cost(plannedMoves) - deps.cost(existing.plannedMoves));
+        if (!(await checkPrice())) {
+          return true;
+        }
       } else {
         if (existing) {
           await fail(route, 409, 'dive-already-exists');
           return true;
         }
-        const cost = deps.cost();
-        if (deps.priceAboveShown(cost, input.expectedCost)) {
-          await fail(route, 409, 'price-changed', { cost });
-          return true;
-        }
-        if (deps.balance() < cost) {
-          await fail(route, 402, 'insufficient-credits');
+        cost = deps.cost(plannedMoves);
+        if (!(await checkPrice())) {
           return true;
         }
       }
@@ -243,6 +314,7 @@ export const createPathDiveServer = (
         await fail(route, 409, 'dive-in-progress');
         return true;
       }
+      const previousPlannedMoves = input.extend ? existing!.plannedMoves : null;
       state.job = {
         jobId: `job-${nextJob++}`,
         socCode,
@@ -251,6 +323,10 @@ export const createPathDiveServer = (
         diveId,
         endJobTitle: deps.stepOf(socs.at(-1)!).title,
         isRewrite: input.rewrite === true,
+        isExtend: input.extend === true,
+        plannedMoves,
+        previousPlannedMoves,
+        movesToWrite: plannedMoves - (previousPlannedMoves ?? 0),
         status: 'writing',
         stage: 'reading_cv',
         usesCvProfile: false,
@@ -258,6 +334,7 @@ export const createPathDiveServer = (
         startedAt: new Date().toISOString(),
         dismissed: false
       };
+      lockedPrices.set(state.job.jobId, cost);
       await route.fulfill({ status: 202, json: { job: state.job } });
       return true;
     }
@@ -270,7 +347,9 @@ export const createPathDiveServer = (
       }
       if (method === 'PATCH') {
         const version = (body as { favouriteVersion?: unknown } | null)?.favouriteVersion;
-        if (typeof version !== 'number' || version < 1 || version > dive.versions.length) {
+        const chosen = dive.versions.find((entry) => entry.version === version);
+        // a version shorter than the plan is kept to read, never as the favourite
+        if (!chosen || chosen.plannedMoves !== dive.plannedMoves) {
           await route.fulfill({
             status: 400,
             json: { statusMessage: 'Choose one of your versions.' }
@@ -289,12 +368,15 @@ export const createPathDiveServer = (
 };
 
 /** Each dive's route key and summary, as the paths answer carries them. */
-export const divesByRoute = (
-  dives: readonly MockDive[]
-): Record<string, { diveId: string; endJobTitle: string }> =>
+export const divesByRoute = (dives: readonly MockDive[]): Record<string, PathDiveSummary> =>
   Object.fromEntries(
     dives.map((dive) => [
       routeKey(dive.socs),
-      { diveId: dive.id, endJobTitle: dive.steps.at(-1)?.title ?? '' }
+      {
+        diveId: dive.id,
+        endJobTitle: dive.steps.at(-1)?.title ?? '',
+        plannedMoves: dive.plannedMoves,
+        totalMoves: dive.socs.length
+      }
     ])
   );

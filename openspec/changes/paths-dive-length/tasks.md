@@ -79,7 +79,7 @@
 
 ## 5. Mocked E2E, Live Billed Smoke & Final Verification
 
-- [ ] 5.1 Update `e2e/support/{pathDiveMock,consumerCv}.ts`, `e2e/credits.spec.ts`, and `e2e/paths-dive.spec.ts` (mocked endpoints only, desktop `1280×900` & phone `390×844` in `chromium` & `firefox`):
+- [x] 5.1 Update `e2e/support/{pathDiveMock,consumerCv}.ts`, `e2e/credits.spec.ts`, and `e2e/paths-dive.spec.ts` (mocked endpoints only, desktop `1280×900` & phone `390×844` in `chromium` & `firefox`):
   - Update existing dive and `/account/credits` price assertions from `1 credit` to the length-priced values (`2–8 credits` on `/account/credits`, `2 credits` for 1–3 moves, `3` for 4–5, `4` for 6–7, `5` for 8–9, etc.).
   - Cover choosing a partial length (e.g. first `3` of `4+` moves, including Keep going) with each choice's price shown before starting.
   - Cover raised price `409` (`price-changed`) on initial dive AND on extension.

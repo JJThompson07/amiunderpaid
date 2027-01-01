@@ -57,6 +57,7 @@ import {
   creditCostFor,
   type CreditLedgerEntry,
   DEFAULT_TOOL_COSTS,
+  isOfferedDiveLength,
   planCreditSpend,
   refundableUntilOf,
   safeConsumerReturnPath,
@@ -438,7 +439,12 @@ const treePays = (socs: readonly string[]): PathPays =>
 
 /** A tree route as the server sends it, priced like the server prices it. */
 export const treePathView = (socs: readonly string[], userPay: number | null): CareerPathView => {
-  const route = PATHS_TREE_ROUTES.find((entry) => routeKey(entry.s) === routeKey(socs))!;
+  // a dived Keep going chain isn't one of the tree's routes: priced the same way, from its jobs
+  const route = PATHS_TREE_ROUTES.find((entry) => routeKey(entry.s) === routeKey(socs)) ?? {
+    s: [...socs],
+    o: socs.map(() => 0.3),
+    sc: 0.5
+  };
   return careerPathView(
     treeRoutePath(route, PATHS_TREE_JOBS),
     treePays(route.s),
@@ -1347,7 +1353,9 @@ export const mockAll = async (
     versionCount: dive.versions.length,
     plan: (
       dive.versions.find((entry) => entry.version === dive.favouriteVersion) ?? dive.versions[0]!
-    ).plan
+    ).plan,
+    plannedMoves: dive.plannedMoves,
+    totalMoves: dive.socs.length
   });
   const reportPlans = (
     chosen: string[] | null
@@ -1425,7 +1433,8 @@ export const mockAll = async (
       overlap: 0.3
     }),
     isTreeRoute: (socs) => PATHS_TREE_ROUTES.some((entry) => routeKey(entry.s) === routeKey(socs)),
-    cost: () => creditCostFor('define_your_path_dive', null, calls.toolCosts),
+    cost: (moves) => creditCostFor('define_your_path_dive', moves, calls.toolCosts),
+    isOffered: isOfferedDiveLength,
     balance: creditsBalance,
     charge: (cost, diveId, title) =>
       spendCredits('define_your_path_dive', cost, diveId, title) !== null,

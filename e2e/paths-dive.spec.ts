@@ -8,7 +8,8 @@ import type { PathDiveJobView } from '../shared/utils/pathDive';
 
 // "How do I get here?" (openspec paths-dive, task 5.1): starting a plan, the toast that follows it
 // from page to page, the plan page (Version C), rewrites and favourites, and the plan in the
-// report. Every /api/account/** call, Firebase Auth and Firestore are mocked
+// report. Plans are priced by their moves, and a part plan is extended for the gap
+// (paths-dive-length). Every /api/account/** call, Firebase Auth and Firestore are mocked
 // (e2e/support/consumerCv.ts, with the dive server in e2e/support/pathDiveMock.ts): nothing calls
 // an AI. Signing in sets analytics_consent=denied, the banner is Declined where it shows, and
 // Google Analytics is blocked (CODE_STANDARDS §10).
@@ -82,11 +83,20 @@ for (const viewport of [DESKTOP, PHONE]) {
       has: page.getByTestId('path-route').filter({ hasText: /Business analyst.*Chief executive/ })
     });
     await openRow(row);
-    await expect(rowDive(row).getByTestId('path-dive-cost')).toHaveText('1 credit');
+    // up to 3 moves: 2 credits, no length to choose
+    await expect(rowDive(row).getByTestId('path-dive-cost')).toHaveText('2 credits');
+    await expect(rowDive(row).getByTestId('path-dive-lengths')).toHaveCount(0);
     await row.getByTestId('paths-keep-going-button').click();
     const onward = row.getByTestId('paths-keep-going').getByTestId('path-row').nth(1);
     await openRow(onward);
     await expect(onward.getByTestId('path-route')).toContainText('Financial manager');
+    // 4 moves: the first 3 for 2 credits, or all 4 for 3, each priced before they start
+    const lengths = rowDive(onward).getByTestId('path-dive-lengths');
+    await expect(lengths.getByTestId('path-dive-length-3')).toHaveText(/First 3 moves · 2 credits/);
+    await expect(lengths.getByTestId('path-dive-length-4')).toHaveText(/All 4 moves · 3 credits/);
+    await expect(rowDive(onward).getByTestId('path-dive-cost')).toHaveText('2 credits');
+    await lengths.getByTestId('path-dive-length-4').click();
+    await expect(rowDive(onward).getByTestId('path-dive-cost')).toHaveText('3 credits');
     await rowDive(onward).getByTestId('path-dive-start').click();
     await expect
       .poll(() => mocked.dive.starts[0])
@@ -94,7 +104,8 @@ for (const viewport of [DESKTOP, PHONE]) {
         socs: ['2133', '1137', '1111', '1131'],
         segmentLengths: [3, 1],
         rewrite: false,
-        expectedCost: 1
+        plannedMoves: 4,
+        expectedCost: 3
       });
 
     // the toast says what's happening; one plan at a time
@@ -215,12 +226,12 @@ test('one plan at a time: a plan started elsewhere refuses another, and a new pr
   await openRow(first);
 
   // the price goes up while the page is open: refused, and the button shows the new one
-  mocked.toolCosts.define_your_path_dive = 2;
+  mocked.toolCosts.define_your_path_dive = { base: 3, baseMoves: 3, stepMoves: 2, step: 1 };
   await rowDive(first).getByTestId('path-dive-start').click();
   await expect(rowDive(first).getByTestId('path-dive-error')).toContainText(
-    "The price has changed. It's now 2 credits."
+    "The price has changed. It's now 3 credits."
   );
-  await expect(rowDive(first).getByTestId('path-dive-cost')).toHaveText('2 credits');
+  await expect(rowDive(first).getByTestId('path-dive-cost')).toHaveText('3 credits');
   expect(mocked.dive.job).toBeNull();
 
   // another tab started a plan: the server refuses this one and the page shows the other
@@ -232,6 +243,10 @@ test('one plan at a time: a plan started elsewhere refuses another, and a new pr
     diveId: `${TREE}__2423`,
     endJobTitle: PATHS_TREE_JOBS['2423']!.t,
     isRewrite: false,
+    isExtend: false,
+    plannedMoves: 1,
+    previousPlannedMoves: null,
+    movesToWrite: 1,
     status: 'writing',
     stage: 'checking_skills',
     usesCvProfile: false,
@@ -308,6 +323,113 @@ test('writes a plan again for free twice, picks a favourite, and moves on with t
     'Management accountant'
   );
   await expect(page.getByTestId('dive-plan-done')).toBeVisible();
+});
+
+/** Business analyst → Technology director → Chief executive, then Keep going to Financial manager. */
+const CHAIN = ['2133', '1137', '1111', '1131'];
+const CHAIN_PLAN = `/account/paths/plan/${TREE}__${CHAIN.join('_')}`;
+const partPlan = (): ReturnType<typeof mockDive> =>
+  mockDive(TREE, CHAIN, CHAIN.map(stepOf), 'Senior Finance Analyst', [3, 1], 3);
+
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`extends a part plan for the gap in price, then rewrites it whole for free, at ${viewport.width}px`, async ({
+    page
+  }) => {
+    await page.setViewportSize(viewport);
+    await blockAnalytics(page);
+    const mocked = await mockAll(page, {
+      pathsState: { unlocked: true },
+      pathsDive: { dives: [partPlan()], hold: true }
+    });
+    await signInTo(page, CHAIN_PLAN);
+    await declineBanner(page);
+
+    // it says what it covers, and what's still to plan
+    await expect(page.getByTestId('dive-plan-coverage')).toHaveText(/Covers moves 1 to 3 of 4/);
+    await expect(page.getByTestId('dive-plan-unplanned-move')).toHaveText([/Financial manager/]);
+    await expect(page.getByTestId('dive-plan-later-move')).toHaveCount(2);
+    const extend = page.getByTestId('dive-plan-extend');
+    await expect(extend.getByTestId('dive-plan-extend-4')).toHaveText(/All 4 moves · 1 credit/);
+    const rewrite = page.getByTestId('dive-plan-rewrite');
+    await expect(rewrite).toContainText('2 free left');
+
+    // the gap goes up while the page is open: refused, and the new gap is shown
+    mocked.toolCosts.define_your_path_dive = { base: 2, baseMoves: 3, stepMoves: 2, step: 2 };
+    await extend.getByTestId('dive-plan-extend-start').click();
+    await expect(page.getByTestId('dive-plan-error-message')).toContainText(
+      "The price has changed. It's now 2 credits."
+    );
+    await expect(extend.getByTestId('dive-plan-extend-4')).toHaveText(/All 4 moves · 2 credits/);
+    expect(mocked.dive.job).toBeNull();
+
+    // extended at the new gap: the toast says it's adding moves
+    await extend.getByTestId('dive-plan-extend-start').click();
+    await expect
+      .poll(() => mocked.dive.starts.at(-1))
+      .toMatchObject({ socs: CHAIN, plannedMoves: 4, extend: true, expectedCost: 2 });
+    const toast = page.getByTestId('path-dive-toast');
+    await expect(toast).toContainText('Adding moves to your plan to Financial manager');
+    await expect(extend.getByTestId('dive-plan-extend-start')).toHaveText(/Adding moves/);
+    await expect(rewrite).toBeDisabled();
+    await expectNoSideScroll(page);
+    mocked.dive.hold = false;
+    await expect(toast).toContainText('Your plan is ready', WRITTEN);
+
+    // the whole route is planned, the longer version is the favourite, no rewrite was used
+    await expect(page.getByTestId('dive-plan-coverage')).toHaveCount(0);
+    await expect(page.getByTestId('dive-plan-unplanned')).toHaveCount(0);
+    await expect(page.getByTestId('dive-plan-extend')).toHaveCount(0);
+    await expect(page.getByTestId('dive-plan-later-move')).toHaveCount(3);
+    await expect(page.getByTestId('dive-plan-later-move').last()).toContainText(
+      'Financial manager'
+    );
+    await expect(rewrite).toContainText('2 free left');
+    const versions = page.getByTestId('dive-plan-version');
+    await expect(versions).toHaveText([/Version 1 · 3 moves/, /Version 2 · 4 moves/]);
+    await expect(page.getByTestId('dive-plan-is-favourite')).toBeVisible();
+    const spends = (): unknown[] =>
+      mocked.credits.filter(
+        (entry) => entry.kind === 'spend' && entry.toolId === 'define_your_path_dive'
+      );
+    expect(spends()).toHaveLength(1);
+
+    // the shorter version can be read, never made the favourite
+    await versions.first().click();
+    await expect(page.getByTestId('dive-plan-shorter-version')).toBeVisible();
+    await expect(page.getByTestId('dive-plan-favourite')).toHaveCount(0);
+    await versions.nth(1).click();
+
+    // a rewrite of the extended plan is free and covers all 4 moves
+    await rewrite.click();
+    await expect(rewrite).toContainText('1 free left', WRITTEN);
+    await expect(versions).toHaveCount(3);
+    await expect(page.getByTestId('dive-plan-later-move').last()).toContainText('(v3, 1131)');
+    expect(spends()).toHaveLength(1);
+  });
+}
+
+test('a part plan’s kept path says what’s still to plan on the report and on the paths page', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await blockAnalytics(page);
+  await mockAll(page, {
+    pathsState: { unlocked: true, chosen: ['2421', '1131'] },
+    pathsDive: { dives: [partPlan()] }
+  });
+  await signInTo(page, TREE_REPORT);
+  await declineBanner(page);
+
+  const keptSection = page.getByTestId('report-path-kept');
+  const unplanned = keptSection.getByTestId('report-path-plan-unplanned');
+  await expect(unplanned).toContainText("Move 4 isn't planned yet");
+  await expect(unplanned).toContainText('Financial manager');
+  await expect(keptSection.getByTestId('report-path-plan-extend')).toHaveAttribute(
+    'href',
+    `${CHAIN_PLAN}#extend`
+  );
+  // the plan numbers its moves out of the whole route
+  await expect(keptSection.getByTestId('report-path-plan-move').first()).toContainText('of 4');
 });
 
 test('a planned path is kept outside the five, its plan in the report and PDF, never on the public link', async ({
