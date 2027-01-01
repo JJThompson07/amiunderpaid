@@ -143,9 +143,9 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 
 - **Path PDF overflow pages repeat their page label (agy, 31 Dec 2026, `paths-dive` review run 3):** when real Helvetica widths push a kept-paths or plan page past the layout's estimate, `drawPathKept` and `drawPathPlan` (`server/utils/reports/pdf.ts`) start an extra page with the same `pageLabel`, so "Page 3 of 4" can appear twice and the total is short. Pre-existing in `drawPathKept` from `paths-gaps-and-report`; the plan pages copied it. Fix by counting drawn pages and labelling after the draw (pdf-lib can draw the band last).
 
-- **e2e flake: the homepage search box empties after `fill` (31 Dec 2026, `paths-dive` final verify):** `e2e/search.spec.ts:4` ("Homepage loads with search form…", Chromium) filled `Software Engineer` and read back `""`, once in 726; it passed 10 of 10 on a rerun. Most likely `fill` lands before hydration and hydration resets the input. Fix on its own branch: wait for hydration (or the input to be enabled/interactive) before filling, as other specs do.
-
 ## Resolved
+
+- **`search.spec.ts:4`: the homepage search box emptied after `fill` (`fix/e2e-search-hydration`, 1 Jan 2027).** The test typed as soon as the input was visible, which on a server-rendered page can be before hydration, and hydration then put the input back to empty. It now waits for Nuxt to finish hydrating (`waitForHydration` in `e2e/support/navigate.ts`, which reads `isHydrating`) before typing. 50/50 after across Chromium and Firefox.
 
 - **`us-accounts-profile.spec.ts:541` (Firefox, phone): Keep on the home job match was lost to the cookie banner (`fix/e2e-us-profile-home-match`, 31 Dec 2026).** The spec's `declineCookies` looked for Decline straight after `goto`, before the banner slid in, so the banner came later and took a click. It now sets the declined cookie before the first load, through a shared `declineAnalyticsFor` (`e2e/support/analytics.ts`) that `signInTo` uses too. The same racy check in `consumer-profile.spec.ts` and `consumer-auth.spec.ts`, which click afterwards, got the same fix; `money-and-place` and `cv-upload` only read the privacy page after theirs, so they were left. 60/60 after on Firefox.
 
