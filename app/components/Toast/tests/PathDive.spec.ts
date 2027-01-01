@@ -47,6 +47,10 @@ const writing = (extra: Partial<PathDiveJobView> = {}): PathDiveJobView => ({
   diveId: '2134__2133_1137',
   endJobTitle: 'Technology director',
   isRewrite: false,
+  isExtend: false,
+  plannedMoves: 2,
+  previousPlannedMoves: null,
+  movesToWrite: 2,
   status: 'writing',
   stage: 'reading_cv',
   usesCvProfile: null,
@@ -91,6 +95,21 @@ beforeEach(() => {
 });
 
 describe('Toast/PathDive (openspec paths-dive)', () => {
+  it('says it is adding moves while an extension is written (openspec paths-dive-length)', async () => {
+    job.value = writing({
+      isExtend: true,
+      plannedMoves: 4,
+      previousPlannedMoves: 3,
+      movesToWrite: 1
+    });
+    const wrapper = mountToast();
+    await flushPromises();
+    expect(wrapper.text()).toContain(
+      'account.paths.dive.toast.extending-title:{"job":"Technology director"}'
+    );
+    expect(wrapper.text()).not.toContain('account.paths.dive.toast.writing-title');
+  });
+
   it('reads the job once for a signed-in user, and shows the real stage', async () => {
     const wrapper = mountToast();
     await flushPromises();

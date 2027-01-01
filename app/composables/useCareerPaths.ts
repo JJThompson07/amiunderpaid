@@ -107,7 +107,9 @@ export type CareerPathsApi = {
     socCode: string,
     socs: readonly string[],
     diveId: string,
-    endJobTitle: string
+    endJobTitle: string,
+    /** The moves its plan covers now (openspec paths-dive-length); the whole route when left out. */
+    plannedMoves?: number
   ) => void;
 };
 
@@ -368,7 +370,7 @@ export const useCareerPaths = (): CareerPathsApi => {
     dismissPreviousChosenPath: (): void => {
       previousChosenPath.value = null;
     },
-    markDived: (socCode, socs, diveId, endJobTitle): void => {
+    markDived: (socCode, socs, diveId, endJobTitle, plannedMoves = socs.length): void => {
       const data = read.data.value;
       // another tree's plan (from an older report) leaves this page as it is
       if (data?.status !== 'ready' || !data.unlocked || data.socCode !== socCode) {
@@ -383,7 +385,10 @@ export const useCareerPaths = (): CareerPathsApi => {
           ? data.keptPathKeys
           : [...data.keptPathKeys, key],
         keptCount: freedSlot ? Math.max(0, data.keptCount - 1) : data.keptCount,
-        dives: { ...data.dives, [key]: { diveId, endJobTitle } }
+        dives: {
+          ...data.dives,
+          [key]: { diveId, endJobTitle, plannedMoves, totalMoves: socs.length }
+        }
       });
       // the path they replaced is kept by its plan now: Keep it has nothing left to do
       if (

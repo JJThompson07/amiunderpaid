@@ -554,9 +554,20 @@ describe('the path dive (openspec paths-dive)', () => {
   it('shows the plan, the writing state, the one-at-a-time state or the offer', () => {
     const dives = { '2133>1137': { diveId: '2134__2133_1137' } };
     const writing = { socs: ['2133', '1137'], status: 'writing' as const };
+    // one from before length pricing covers its whole route
     expect(diveButtonState(['2133', '1137'], dives, null)).toEqual({
       kind: 'ready',
-      diveId: '2134__2133_1137'
+      diveId: '2134__2133_1137',
+      plannedMoves: 2,
+      totalMoves: 2
+    });
+    // a part plan says how much it covers (openspec paths-dive-length)
+    const part = { 'A>B>C>D': { diveId: 'x', plannedMoves: 3, totalMoves: 4 } };
+    expect(diveButtonState(['A', 'B', 'C', 'D'], part, null)).toEqual({
+      kind: 'ready',
+      diveId: 'x',
+      plannedMoves: 3,
+      totalMoves: 4
     });
     // a rewrite running on a path with a plan shows that it is writing
     expect(diveButtonState(['2133', '1137'], dives, writing)).toEqual({ kind: 'writing' });

@@ -57,10 +57,10 @@
   - Render the `7` length-band rows and the `extend` row for `define_your_path_dive`, with inline integer `>= 1` editors for `base` on the `1–3` row and `step` (`+2 moves`) on the `4–5` row only, computed `currentCost` and `pending` Midnight notices per band, Cancel support, and history formatting for `'base'` and `'step'` changes.
 - [x] 4.2 Generalise `app/components/Account/Credits/WhatCreditsAreForCard.vue` (and add/update component tests):
   - Display the live length-based range (e.g. `2–8 credits`) for `define_your_path_dive` across all depth tabs using `toolCosts`.
-- [ ] 4.3 Generalise `app/helpers/pathsView.ts`, `app/composables/usePathDive.ts`, `app/composables/useCareerPaths.ts`, and `app/helpers/tests/pathsView.spec.ts` + `app/composables/tests/{usePathDive,useCareerPaths}.spec.ts` (`>= 80%` per-file coverage):
+- [x] 4.3 Generalise `app/helpers/pathsView.ts`, `app/composables/usePathDive.ts`, `app/composables/useCareerPaths.ts`, and `app/helpers/tests/pathsView.spec.ts` + `app/composables/tests/{usePathDive,useCareerPaths}.spec.ts` (`>= 80%` per-file coverage):
   - Update `StartDiveInput` (`plannedMoves`, `extend`), `usePathDive.startDive` (sending `plannedMoves`, `extend`, and the matching `expectedCost` for initial or extension price), `secondsLeft` (using `job.movesToWrite`), and `markDived` (storing `plannedMoves` and `totalMoves`).
   - Update `diveButtonState` / `PathDiveSummary` handling for part-planned paths.
-- [ ] 4.4 Generalise `app/components/Account/Paths/DiveButton.vue` and `app/components/Account/Paths/tests/DiveButton.spec.ts`:
+- [x] 4.4 Generalise `app/components/Account/Paths/DiveButton.vue` and `app/components/Account/Paths/tests/DiveButton.spec.ts`:
   - For paths of `4+` moves (both tree routes and Keep going chains), display price-step length choices (`First 3 moves · 2 credits`, ..., `All N moves · X credits`), defaulting to `3` moves, updating the `"How do I get here?"` button's cost badge, and passing `plannedMoves` to `startDive`.
   - For already-dived part-planned paths, show `"See your plan"` alongside `"Planned: first {planned} of {total} moves"`.
   - Verify `Toast/PathDive.vue` + `app/components/Toast/tests/PathDive.spec.ts` work for partial dives and extensions (`movesToWrite` ETA, `isExtend` copy).

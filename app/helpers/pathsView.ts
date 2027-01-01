@@ -5,7 +5,7 @@
 // from the free five the page already has.
 import type { Component } from 'vue';
 import { Eye, GraduationCap, Users, Wrench } from 'lucide-vue-next';
-import type { PathActionType, PathDiveJobView } from '~~/shared/utils/pathDive';
+import type { PathActionType, PathDiveJobView, PathDiveSummary } from '~~/shared/utils/pathDive';
 import {
   type CareerPathStepView,
   type CareerPathView,
@@ -829,9 +829,19 @@ export const diveRouteOf = (
 export const canDiveRoute = (socs: readonly string[], startSoc: string | null): boolean =>
   new Set(socs).size === socs.length && (!startSoc || !socs.includes(startSoc));
 
-/** What a path's "How do I get here?" button shows. */
+/**
+ * What a path's "How do I get here?" button shows: a plan with how many of the route's moves it
+ * covers (openspec paths-dive-length).
+ */
 export type DiveButtonState =
-  { kind: 'start' } | { kind: 'writing' } | { kind: 'busy' } | { kind: 'ready'; diveId: string };
+  | { kind: 'start' }
+  | { kind: 'writing' }
+  | { kind: 'busy' }
+  | { kind: 'ready'; diveId: string; plannedMoves: number; totalMoves: number };
+
+/** A dived path as the page has it: how much it covers may be missing (the whole route). */
+export type DiveSummaryView = Pick<PathDiveSummary, 'diveId'> &
+  Partial<Pick<PathDiveSummary, 'plannedMoves' | 'totalMoves'>>;
 
 /**
  * The button for one route: its plan when it has one, "Writing your plan…" while its own dive
@@ -839,7 +849,7 @@ export type DiveButtonState =
  */
 export const diveButtonState = (
   socs: readonly string[],
-  dives: Readonly<Record<string, { diveId: string }>>,
+  dives: Readonly<Record<string, DiveSummaryView>>,
   job: Pick<PathDiveJobView, 'socs' | 'status'> | null
 ): DiveButtonState => {
   const key = routeKey(socs);
@@ -849,7 +859,13 @@ export const diveButtonState = (
   }
   const dive = dives[key];
   if (dive) {
-    return { kind: 'ready', diveId: dive.diveId };
+    const totalMoves = dive.totalMoves ?? socs.length;
+    return {
+      kind: 'ready',
+      diveId: dive.diveId,
+      plannedMoves: dive.plannedMoves ?? totalMoves,
+      totalMoves
+    };
   }
   return writing ? { kind: 'busy' } : { kind: 'start' };
 };

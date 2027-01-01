@@ -1,17 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
+import { creditCostFor, DEFAULT_TOOL_COSTS } from '~~/shared/utils/credits';
+import type { ToolCreditCostMap } from '~~/shared/utils/credits';
 import type { PathDiveJobView } from '~~/shared/utils/pathDive';
 
 vi.stubGlobal('computed', computed);
 vi.stubGlobal('ref', ref);
+vi.stubGlobal('watch', watch);
 const job = ref<Pick<PathDiveJobView, 'socs' | 'status'> | null>(null);
 const startDive = vi.fn();
 const errorMessage = vi.fn(() => 'The price has changed to 2 credits.');
 vi.stubGlobal('usePathDive', () => ({ job, startDive, errorMessage }));
-const cost = ref(1);
-vi.stubGlobal('useConsumerCredits', () => ({ costFor: (): number => cost.value }));
+const toolCosts = ref<ToolCreditCostMap>(DEFAULT_TOOL_COSTS);
+vi.stubGlobal('useConsumerCredits', () => ({
+  toolCosts: computed(() => toolCosts.value),
+  costFor: (toolId: 'define_your_path_dive', moves: number): number =>
+    creditCostFor(toolId, moves, toolCosts.value)
+}));
 const profile = ref<{ socCode: string } | null>({ socCode: '2134' });
 vi.stubGlobal('useConsumerAccount', () => ({ profile }));
 
@@ -20,7 +27,10 @@ enableAutoUnmount(afterEach);
 
 const ROUTE = { socs: ['2133', '1137'], segmentLengths: [2] };
 
-const mountButton = (dives: Record<string, { diveId: string }> = {}, route = ROUTE): VueWrapper =>
+const mountButton = (
+  dives: Record<string, { diveId: string; plannedMoves?: number; totalMoves?: number }> = {},
+  route = ROUTE
+): VueWrapper =>
   mount(diveButton, {
     props: { route, dives },
     global: {
@@ -35,7 +45,7 @@ const mountButton = (dives: Record<string, { diveId: string }> = {}, route = ROU
 beforeEach(() => {
   vi.clearAllMocks();
   job.value = null;
-  cost.value = 1;
+  toolCosts.value = DEFAULT_TOOL_COSTS;
   profile.value = { socCode: '2134' };
   startDive.mockResolvedValue({});
 });
@@ -46,10 +56,64 @@ describe('Account/Paths/DiveButton (openspec paths-dive)', () => {
     const button = wrapper.find('[data-testid="path-dive-start"]');
     expect(button.text()).toContain('account.paths.dive.button');
     expect(wrapper.find('[data-testid="path-dive-cost"]').text()).toBe(
-      'account.paths.dive.cost:{"count":1}'
+      'account.paths.dive.cost:{"count":2}'
     );
+    // a route within the first price step has no choice to make
+    expect(wrapper.find('[data-testid="path-dive-lengths"]').exists()).toBe(false);
     await button.trigger('click');
-    expect(startDive).toHaveBeenCalledWith(ROUTE);
+    expect(startDive).toHaveBeenCalledWith({ ...ROUTE, plannedMoves: 2 });
+  });
+
+  it('offers how far to plan a longer route, each at its price (openspec paths-dive-length)', async () => {
+    const socs = ['2133', '1137', '1150', '1151', '1152', '1153'];
+    const wrapper = mountButton({}, { socs, segmentLengths: [2, 2, 2] });
+    const choices = wrapper.findAll('[data-testid^="path-dive-length-"]');
+    expect(choices.map((choice) => choice.text())).toEqual([
+      'account.paths.dive.length-first:{"moves":3,"cost":"account.paths.dive.cost:{\\"count\\":2}"}',
+      'account.paths.dive.length-first:{"moves":5,"cost":"account.paths.dive.cost:{\\"count\\":3}"}',
+      'account.paths.dive.length-all:{"moves":6,"cost":"account.paths.dive.cost:{\\"count\\":4}"}'
+    ]);
+    const cost = (): string => wrapper.find('[data-testid="path-dive-cost"]').text();
+    // the first price step by default
+    expect(cost()).toBe('account.paths.dive.cost:{"count":2}');
+    await wrapper.find('[data-testid="path-dive-length-6"] input').setValue(true);
+    expect(cost()).toBe('account.paths.dive.cost:{"count":4}');
+    await wrapper.find('[data-testid="path-dive-start"]').trigger('click');
+    expect(startDive).toHaveBeenCalledWith({ socs, segmentLengths: [2, 2, 2], plannedMoves: 6 });
+  });
+
+  it('keeps a choice the new prices still offer, and falls back to the first when not', async () => {
+    const socs = ['2133', '1137', '1150', '1151', '1152', '1153'];
+    const wrapper = mountButton({}, { socs, segmentLengths: [2, 2, 2] });
+    await wrapper.find('[data-testid="path-dive-length-5"] input').setValue(true);
+    toolCosts.value = {
+      ...DEFAULT_TOOL_COSTS,
+      define_your_path_dive: { base: 3, baseMoves: 3, stepMoves: 2, step: 1 }
+    };
+    await nextTick();
+    expect(wrapper.find('[data-testid="path-dive-cost"]').text()).toBe(
+      'account.paths.dive.cost:{"count":4}'
+    );
+    // a route that grew (a page reload can bring one) drops a length it no longer offers
+    await wrapper.setProps({ route: { socs: socs.slice(0, 4), segmentLengths: [2, 2] } });
+    expect(wrapper.find('[data-testid="path-dive-cost"]').text()).toBe(
+      'account.paths.dive.cost:{"count":3}'
+    );
+  });
+
+  it('says how much of the route a part plan covers', () => {
+    const socs = ['2133', '1137', '1150', '1151'];
+    const part = mountButton(
+      { '2133>1137>1150>1151': { diveId: 'x', plannedMoves: 3, totalMoves: 4 } },
+      { socs, segmentLengths: [2, 2] }
+    );
+    expect(part.find('[data-testid="path-dive-open"]').exists()).toBe(true);
+    expect(part.find('[data-testid="path-dive-planned"]').text()).toBe(
+      'account.paths.dive.planned-part:{"planned":3,"total":4}'
+    );
+    expect(part.find('[data-testid="path-dive-lengths"]').exists()).toBe(false);
+    const whole = mountButton({ '2133>1137': { diveId: 'y' } });
+    expect(whole.find('[data-testid="path-dive-planned"]').exists()).toBe(false);
   });
 
   it('offers no plan on a Keep going route that comes back to a job on it, or to their own', () => {

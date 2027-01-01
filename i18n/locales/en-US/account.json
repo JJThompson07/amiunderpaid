@@ -2153,7 +2153,8 @@
       "cannot-remove-dived-path": "[JOSH_WORDING: A path with a plan stays kept, so it can't be removed.]",
       "dive-in-progress": "[JOSH_WORDING: Another plan is being written. Try again when it's ready.]",
       "dive-already-exists": "[JOSH_WORDING: You already have a plan for this path.]",
-      "no-regenerations-left": "[JOSH_WORDING: You've used both free rewrites of this plan.]"
+      "no-regenerations-left": "[JOSH_WORDING: You've used both free rewrites of this plan.]",
+      "invalid-extension": "[JOSH_WORDING: That plan can't be made longer. Reload the page and try again.]"
     },
     "filters": {
       "title": "[JOSH_WORDING: Narrow your paths]",
@@ -2249,6 +2250,7 @@
       "see-plan": "[JOSH_WORDING: See your plan]",
       "toast": {
         "writing-title": "[JOSH_WORDING: Writing your plan to {job}]",
+        "extending-title": "[JOSH_WORDING: Adding moves to your plan to {job}]",
         "progress": "[JOSH_WORDING: How far your plan has got]",
         "stage": {
           "reading_cv": "[JOSH_WORDING: Reading your career profile…]",
@@ -2273,6 +2275,10 @@
       "cost": "{count} credit | {count} credits",
       "writing": "[JOSH_WORDING: Writing your plan…]",
       "busy": "[JOSH_WORDING: Another plan is being written]",
+      "length-label": "[JOSH_WORDING: How far to plan]",
+      "length-first": "[JOSH_WORDING: First {moves} moves · {cost}]",
+      "length-all": "[JOSH_WORDING: All {moves} moves · {cost}]",
+      "planned-part": "[JOSH_WORDING: Planned: first {planned} of {total} moves]",
       "notice": {
         "writing": "[JOSH_WORDING: Writing your plan to {job}…]",
         "ready": "[JOSH_WORDING: Your plan to get to {job} is ready.]"

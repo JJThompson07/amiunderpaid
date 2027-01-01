@@ -38,8 +38,11 @@ export type ConsumerCreditsApi = {
   currency: ComputedRef<Currency>;
   /** Every tool's current price (openspec ai-usage-tracking); the defaults until loaded. */
   toolCosts: ComputedRef<ToolCreditCostMap>;
-  /** A tool's current price, at a depth for a depth-priced tool. */
-  costFor: (toolId: CreditToolId, depth?: AiDepth | null) => number;
+  /**
+   * A tool's current price: at a depth for a depth-priced tool, or for a number of moves for one
+   * priced by length (a path plan).
+   */
+  costFor: (toolId: CreditToolId, option?: AiDepth | number | null) => number;
   loaded: ComputedRef<boolean>;
   loading: Ref<boolean>;
   /**
@@ -109,8 +112,8 @@ export const useConsumerCredits = (): ConsumerCreditsApi => {
   const checkoutFulfilled = computed(() => data.value?.checkoutFulfilled ?? null);
   const currency = computed<Currency>(() => data.value?.currency ?? 'GBP');
   const toolCosts = computed<ToolCreditCostMap>(() => data.value?.toolCosts ?? DEFAULT_TOOL_COSTS);
-  const costFor = (toolId: CreditToolId, depth?: AiDepth | null): number =>
-    creditCostFor(toolId, depth, toolCosts.value);
+  const costFor = (toolId: CreditToolId, option?: AiDepth | number | null): number =>
+    creditCostFor(toolId, option, toolCosts.value);
 
   const signedInUser = async (): Promise<NonNullable<typeof user.value>> => {
     await auth?.authStateReady();
