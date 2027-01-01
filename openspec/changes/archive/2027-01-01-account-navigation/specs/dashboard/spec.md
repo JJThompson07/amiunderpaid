@@ -117,7 +117,7 @@ Under `"Your next move"`, `/account` MUST display only live actions plus one com
 
 ### Requirement: Free `/account/paths` page, reusable `PathList` component, locked preview, and no-links state
 
-`/account/paths` (`consumer-enabled`, `consumer`, `noindex, nofollow`) SHALL organise its layout into clean titled sections (`Your chosen path`, `Narrow it down` filters, and the Web/List paths explorer) while providing a **Web / List** view switch (`aria-pressed`, defaulting to **Web** on every screen and remembering the last choice in `localStorage`, with **List** remaining the screen-reader view) for both UK and US accounts (`usAccountsEnabled`), using only `GET /api/account/paths` (`CareerPathsResponse`) with zero new endpoints or locked data reaching the browser.
+`/account/paths` (`consumer-enabled`, `consumer`, `noindex, nofollow`) SHALL organise its layout into clean titled sections (`Your chosen path`, the filters card, and the Web/List paths explorer) while providing a **Web / List** view switch (`aria-pressed`, defaulting to **Web** on every screen and remembering the last choice in `localStorage`, with **List** remaining the screen-reader view) for both UK and US accounts (`usAccountsEnabled`), using only `GET /api/account/paths` (`CareerPathsResponse`) with zero new endpoints or locked data reaching the browser.
 
 - **Interactive web (`AccountPathsPathWeb` inside `<ClientOnly>`):**
   - Renders deduplicated job boxes (`'${move}:${soc}'`) arranged in columns by move (`"You now"`, then moves `1`–`3`) using pure deterministic layout coordinates in `app/helpers/pathsView.ts`: **Across** (left to right) always on desktop; **Down** (default) or **Across** on phones via an in-web switch (`aria-pressed`, remembered in `localStorage`).
