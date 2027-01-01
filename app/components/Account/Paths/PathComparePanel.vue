@@ -7,7 +7,6 @@
   <Teleport to="body">
     <div
       v-if="a"
-      ref="scroller"
       class="fixed inset-0 z-[100] overflow-y-auto bg-slate-900/60 sm:p-6"
       data-testid="path-compare-backdrop"
       @click.self="close">

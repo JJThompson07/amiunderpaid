@@ -231,7 +231,10 @@ export const parsePathCompareId = (
   }
   const a = first.split('_');
   const b = second.split('_');
-  return [...a, ...b].every(isSoc) && first < second ? { socCode, first: a, second: b } : null;
+  // the order pathCompareId made it in: by route key, whatever the codes' lengths (agy run 1)
+  return [...a, ...b].every(isSoc) && routeKey(a) < routeKey(b)
+    ? { socCode, first: a, second: b }
+    : null;
 };
 
 // --- the detailed comparison summary (AI) -----------------------------------------------------
