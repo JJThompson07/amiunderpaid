@@ -66,7 +66,7 @@
                 v-if="balance !== null"
                 to="/account/credits"
                 aria-current="false"
-                class="text-xs font-bold text-primary-700 hover:text-primary-800"
+                class="inline-flex items-center text-xs font-bold min-h-11 text-primary-700 hover:text-primary-800"
                 data-testid="account-nav-balance"
                 @click="close(false)">
                 {{ $t('account.nav.credits-balance', { count: balance }, balance) }}

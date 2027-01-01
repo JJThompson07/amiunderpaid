@@ -88,6 +88,10 @@ test.describe('on a desktop', () => {
     await expect(page.getByTestId('account-menu-button')).toHaveCount(0);
     await expect(side.getByTestId('account-nav-name')).toHaveText('Liz');
     await expect(side.getByTestId('account-nav-balance')).toContainText('credits');
+    // a full-size touch target, like every other item in the menu
+    expect(
+      (await side.getByTestId('account-nav-balance').boundingBox())!.height
+    ).toBeGreaterThanOrEqual(44);
     await expect(side.getByTestId('account-nav-dashboard')).toHaveAttribute('aria-current', 'page');
     await expect(crumbs(page)).toHaveCount(0);
 
