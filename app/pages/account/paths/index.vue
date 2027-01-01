@@ -503,8 +503,15 @@ const unlocked = computed(() => (ready.value?.unlocked ? ready.value : null));
 // ---- compare two paths (openspec paths-compare)
 const { openPair, close: closeCompare } = usePathCompare();
 // "See comparison" in the toast: `?compare=<id>` opens that pair once, then leaves the address.
-// A comparison written since the last visit isn't in the cached paths yet, so the address keeps it
-// until this visit's read has answered (agy run 1)
+// A comparison written since the paths were read isn't in them yet: the address keeps it until this
+// visit's read has answered (agy run 1), and if it's still missing then, the paths are read once
+// more before it's given up, since the read that follows a finished comparison runs in the
+// background and may not have answered yet (agy run 2)
+const rechecked = ref<string | null>(null);
+const dropCompareQuery = (): void => {
+  const { compare: _, ...rest } = route.query;
+  router.replace({ query: rest }).catch(() => undefined);
+};
 watch(
   [unlocked, freshLoaded, (): unknown => route.query.compare],
   ([value, fresh, compareId]): void => {
@@ -516,11 +523,28 @@ watch(
     const sideB = saved ? comparePathForKey(value, saved.routeBKey, pays.value) : null;
     if (sideA && sideB) {
       openPair(sideA, sideB);
-    } else if (!fresh) {
+      dropCompareQuery();
       return;
     }
-    const { compare: _, ...rest } = route.query;
-    router.replace({ query: rest }).catch(() => undefined);
+    if (!fresh) {
+      return;
+    }
+    if (rechecked.value !== compareId) {
+      rechecked.value = compareId;
+      // a new answer runs this watch again; one that fails or changes nothing gives up here
+      loadCareerPaths(true)
+        .catch(() => undefined)
+        .then(() => {
+          const found = Object.values(unlocked.value?.comparisons ?? {}).some(
+            (entry) => entry.compareId === compareId
+          );
+          if (route.query.compare === compareId && !found) {
+            dropCompareQuery();
+          }
+        });
+      return;
+    }
+    dropCompareQuery();
   },
   { immediate: true }
 );
