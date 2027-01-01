@@ -1,0 +1,214 @@
+<!-- cspell:ignore dived unbuilt amiunderpaid unlinkable -->
+
+# Design: Path Plan Length Pricing & Extensions (`paths-dive-length`)
+
+## 1. Pre-Flight: Read-Only Production Count (`CODE_STANDARDS.md` §10)
+
+### Why
+
+Before implementing changes that read existing `dives`, `path_dive_jobs`, `keptPaths`, and `ai_usage_summaries` documents written on production since PR #261, Task 1.1 runs a **read-only** count against production Firestore (zero writes) to confirm the exact document counts and shapes in live data and record the output here.
+
+### Expected Legacy Shapes (Zero Migration)
+
+- Pre-change `StoredPathDiveDoc` documents lack `plannedMoves` and `rewritesUsed`:
+  - `plannedMovesOf(dive)` defaults to `dive.socs.length` (fully planned).
+  - `rewritesUsedOf(dive)` defaults to `Math.max(0, dive.versionCount - 1)`.
+- Pre-change `StoredPathDiveVersion` documents lack `plannedMoves`:
+  - `versionPlannedMoves(version)` defaults to `version.plan.moves.length`.
+- Pre-change `StoredKeptPath` entries lack `plannedMoves` and `totalMoves`:
+  - When `dived` is `true` and `plannedMoves` is absent, treat as `plannedMoves = path.steps.length`, `totalMoves = path.steps.length`.
+- Pre-change `ai_usage_summaries` docs filed under `define_your_path_dive__flat__<period>` stay untouched in Firestore; new length-priced dives record under `define_your_path_dive__<band>__<period>` (`1-3`..`14-15`) and `define_your_path_dive__extend__<period>`. `getAdminAiUsage` still reads the `define_your_path_dive__flat__<period>` docs (month and total) and `/admin/ai-requests` shows them as one read-only row, `"Before length pricing"` (Josh, 1 Jan 2027), so the plans made since #261 don't drop off the page.
+
+_(Pre-flight result to be recorded here by Task 1.1 before implementing Task 2+.)_
+
+## 2. Generalised Length-Priced `CreditCosts` & Admin Editing
+
+### Price Shape (`shared/utils/credits.ts`)
+
+Extend `CreditCosts` cleanly without a parallel pricing system:
+
+```ts
+export type LengthCreditCosts = {
+  base: number;
+  /** Moves covered by `base` (`3` for path plans). */
+  baseMoves: number;
+  /** Moves per additional step (`2` for path plans). */
+  stepMoves: number;
+  /** Credits added for each step beyond `baseMoves`. */
+  step: number;
+};
+
+export type CreditCosts = number | Record<AiDepth, number> | LengthCreditCosts;
+```
+
+In `TOOL_CREDIT_COSTS`:
+
+```ts
+{
+  id: 'define_your_path_dive',
+  usesAi: true,
+  label: 'Define Your Path: path plan',
+  costs: { base: 2, baseMoves: 3, stepMoves: 2, step: 1 },
+  comingSoon: false
+}
+```
+
+Pure helpers in `shared/utils/credits.ts`:
+
+- `isLengthCreditCosts(value)`: type guard checking `base` and `step` are positive integers, `baseMoves` and `stepMoves` are positive integers.
+- `lengthCostFor(price: LengthCreditCosts, moves: number): number`:
+  - Throws if `!Number.isInteger(moves) || moves < 1`.
+  - If `moves <= price.baseMoves`, returns `price.base`.
+  - Otherwise `price.base + Math.ceil((moves - price.baseMoves) / price.stepMoves) * price.step`.
+  - Produces exact table: `1–3 -> 2`, `4–5 -> 3`, `6–7 -> 4`, `8–9 -> 5`, `10–11 -> 6`, `12–13 -> 7`, `14–15 -> 8`.
+- `creditCostFor(toolId, option?: AiDepth | number | null, costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS): number`:
+  - `number` → returns flat cost.
+  - `Record<AiDepth, number>` → requires `isAiDepth(option)`, else throws `'This tool is priced by depth.'`.
+  - `LengthCreditCosts` → requires `typeof option === 'number' && Number.isInteger(option) && option >= 1`, else throws `'This tool is priced by length.'`.
+- `extendDiveCostFor(currentMoves: number, targetMoves: number, costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS): number`:
+  - `Math.max(0, creditCostFor('define_your_path_dive', targetMoves, costs) - creditCostFor('define_your_path_dive', currentMoves, costs))`.
+- `diveLengthOptions(totalMoves: number, costs: ToolCreditCostMap = DEFAULT_TOOL_COSTS): { moves: number; credits: number }[]`:
+  - Returns one option per price tier up to `totalMoves` (Josh's decision: no duplicate-price stops, so every extension is a paid step up):
+    - If `totalMoves <= price.baseMoves`: `[{ moves: totalMoves, credits: price.base }]`.
+    - Otherwise, stops at `price.baseMoves`, `price.baseMoves + price.stepMoves`, ... while `< totalMoves`, then `{ moves: totalMoves, credits: lengthCostFor(price, totalMoves) }`.
+    - Example for `totalMoves = 8`: `[{ moves: 3, credits: 2 }, { moves: 5, credits: 3 }, { moves: 7, credits: 4 }, { moves: 8, credits: 5 }]`.
+- `isOfferedDiveLength(totalMoves: number, moves: number): boolean`: `true` only when `moves` is one of `diveLengthOptions(totalMoves)`'s stops. It depends only on `baseMoves`/`stepMoves`, which admins can't change (`fitsShape` keeps the defaults), so it reads `TOOL_CREDIT_COSTS`. The server accepts only these lengths for a first dive and an extension (Josh, 1 Jan 2027): otherwise a forged request could buy `4` moves of an `8`-move route (`3` credits) and extend to `5` for `0`, an AI call nobody pays for.
+- `lengthCostBounds(price: LengthCreditCosts, maxMoves: number): { min: number; max: number }` for `WhatCreditsAreForCard.vue` (`min = price.base`, `max = lengthCostFor(price, maxMoves)`, rendering `"2–8 credits"` dynamically from `toolCosts`).
+- `fitsShape(value, fallback)` in `resolveToolCosts`: accepts saved `LengthCreditCosts` when `base` and `step` are whole integers `>= 1` and `baseMoves === fallback.baseMoves && stepMoves === fallback.stepMoves`, keeping defaults otherwise.
+
+### Saved Prices, Midnight Scheduling, History & Admin Table (`shared/utils/aiUsage.ts`, `server/utils/consumer/creditPrices.ts`, `app/pages/admin/ai-requests.vue`)
+
+- **Length bands (`PATH_DIVE_LENGTH_BANDS`):**
+  `['1-3', '4-5', '6-7', '8-9', '10-11', '12-13', '14-15'] as const` derived from `baseMoves = 3`, `stepMoves = 2`, `PATH_DIVE_MAX_STEPS = 15`.
+  Each band maps to a representative move count (`bandMaxMoves`, e.g. `3, 5, 7, 9, 11, 13, 15`) and a summary slice key (`'1-3'` .. `'14-15'`), plus `'extend'` for extension AI calls.
+- **`summaryDocId(toolId, slice, period)`:**
+  - Depth tool: `${toolId}__${depth}__${period}` (unchanged).
+  - Length tool: `${toolId}__${lengthBand ?? '1-3'}__${period}` (including `'extend'` → `define_your_path_dive__extend__${period}`).
+  - Flat/free tool: `${toolId}__flat__${period}` (unchanged).
+- **`validateCreditPriceUpdate` & `changesBetween`:**
+  - For a `LengthCreditCosts` tool (`define_your_path_dive`), accepts `{ base, step }` (or full `{ base, baseMoves, stepMoves, step }` matching the tool's `baseMoves`/`stepMoves`) where `base` and `step` are whole integers `1..1000`, normalizing to `{ base, baseMoves: tool.costs.baseMoves, stepMoves: tool.costs.stepMoves, step }`.
+  - `changesBetween` emits up to 2 `CreditPriceChange` items with `depth: null, part: 'base' | 'step'` when `base` or `step` differs (keeping `depth` for depth-priced tools and existing history docs).
+  - Next-UK-midnight `pending` and `Cancel` work identically via the existing `StoredToolCreditPrice.pending` object!
+- **Admin rows (`AdminAiUsageRow` & `/admin/ai-requests`):**
+  - `buildAdminAiUsageRows` expands a length-priced tool into its `7` band rows (`lengthBand: '1-3' .. '14-15'`, each with `currentCost = lengthCostFor(costs, bandMaxMoves)` and `pending` derived from `pending.costs`), plus `1` `'extend'` row and `1` `"Before length pricing"` row (`legacy: true`), both figures only (`editable: null`) (Josh, 1 Jan 2027):
+    - `1-3` row carries the editable `base` input (`Base · 1–3 moves`).
+    - `4-5` row carries the editable `step` input (`Step · +2 moves`), while `4-5`..`14-15` each display their computed `currentCost` (`now 3`, `now 4`, ..., `now 8`), pending midnight change (`4 from ...`), and UK/US margins at that band's price!
+    - The `'extend'` row displays extension call counts, average/median/p90 AI cost, credits earned, and average earned income vs AI cost (omitting fixed single-price theoretical margin since extensions vary in step count).
+    - Cancel button on any band row cancels the tool's pending `define_your_path_dive` price update, matching depth-priced tools.
+
+## 3. Anonymous Per-Length AI Usage Records (`shared/utils/aiUsage.ts`, `server/utils/aiUsage.ts`)
+
+- Extend `AiUsageRecord` with optional:
+  - `moves?: number | null` (the number of moves the AI wrote in this call: `plannedMoves` for initial/rewrite, `targetMoves - currentPlannedMoves` for extend; `null` for non-dive tools).
+  - `lengthBand?: PathDiveLengthBand | 'extend' | null` (band of `plannedMoves` for initial/rewrite, `'extend'` for extensions; `null` for non-dive tools).
+- `callTrackedAi` accepts optional `moves?: number | null` and `lengthBand?: PathDiveLengthBand | 'extend' | null` and passes them to `recordToolUsageQuietly`, which writes them to `ai_usage_records` and routes `summaryDocId` to the band's summary doc (`define_your_path_dive__<band>__<period>` or `define_your_path_dive__extend__<period>`).
+- Still 100% unlinkable: no `uid`, no `socCode`, no `diveId`, no route, no CV text, and `month` (`YYYY-MM` UTC) remains the finest timestamp.
+
+## 4. Dive Request, Partial Planning & Extensions (`shared/utils/pathDive.ts`, `server/utils/`)
+
+### Request Shape (`PathDiveRequest`)
+
+```ts
+export type PathDiveRequest = {
+  socCode: string | null;
+  socs: string[];
+  segmentLengths: number[];
+  /** How many moves from the start the plan covers (`1..socs.length`); defaults to `socs.length` when omitted. */
+  plannedMoves: number;
+  expectedCost: unknown;
+  rewrite: boolean;
+  extend: boolean;
+};
+```
+
+Validation in `parsePathDiveRequest`:
+
+- Reject `rewrite && extend` (`400`).
+- If `plannedMoves !== undefined`: must be an integer `1 <= plannedMoves <= socs.length` and `isOfferedDiveLength(socs.length, plannedMoves)` (`400` otherwise). If `undefined`: defaults to `socs.length` (only when `!extend`; `extend: true` requires explicit `plannedMoves`).
+
+### Firestore Docs (`server/utils/consumer/pathDiveStore.ts`)
+
+- `PathDiveJobDoc` adds:
+  - `plannedMoves: number` (total target planned moves after this job completes)
+  - `previousPlannedMoves: number | null` (non-null when `isExtend === true`)
+  - `isExtend: boolean`
+- `StoredPathDiveDoc` adds:
+  - `plannedMoves?: number` (missing on pre-change docs → `dive.socs.length`)
+  - `rewritesUsed?: number` (missing on pre-change docs → `Math.max(0, dive.versionCount - 1)`)
+- `StoredPathDiveVersion` adds:
+  - `plannedMoves?: number` (missing → `version.plan.moves.length`)
+  - `extendedFrom?: number | null` (non-null when created by an extension)
+- `StoredKeptPath` adds:
+  - `plannedMoves?: number`
+  - `totalMoves?: number`
+
+### Start & Commit Flows (`server/utils/consumer/pathDive.ts`)
+
+1. **Initial dive (`!rewrite && !extend`):**
+   - `dive` must not exist (`409` `'dive-already-exists'`).
+   - `cost = await getToolCreditCost('define_your_path_dive', request.plannedMoves, { db, now: new Date(now) })`.
+   - `isPriceAboveExpected(cost, request.expectedCost)` → `409` `'price-changed'` with `{ cost }`.
+   - Balance `< cost` → `402` `'insufficient-credits'`.
+   - AI receives `moves` sliced to `socs.slice(0, plannedMoves)` (plus gaps context).
+   - `parsePathDivePlan(parsed, route.socs.slice(0, plannedMoves))`.
+   - Commit sets `plannedMoves`, `rewritesUsed: 0`, `versionCount: 1`, `favouriteVersion: 1`, and updates `keptPaths` (`dived: true, diveId, plannedMoves, totalMoves: route.socs.length`).
+
+2. **Rewrite (`rewrite === true`):**
+   - `dive` must exist (`404` `'dive-not-found'`).
+   - `const currentPlanned = dive.plannedMoves ?? dive.socs.length;`
+   - `const rewritesUsed = dive.rewritesUsed ?? Math.max(0, dive.versionCount - 1);`
+   - If `rewritesUsed >= PAID_REPORT_MAX_REGENERATIONS` → `409` `'no-regenerations-left'`.
+   - `cost = 0` (`NO_CHARGE`).
+   - AI rewrites `currentPlanned` moves (`route.socs.slice(0, currentPlanned)`).
+   - Commit increments `versionCount` AND `rewritesUsed`, writes `versions/{nextVersion}` with `plannedMoves: currentPlanned`, leaves `favouriteVersion` unchanged (DivePlanView switches to the new version for comparison).
+   - `callTrackedAi` records `moves: currentPlanned`, `lengthBand: lengthBandFor(currentPlanned)`, `creditsCharged: 0`.
+
+3. **Extend (`extend === true`):**
+   - `dive` must exist (`404` `'dive-not-found'`).
+   - Verify `dive.socs` & `dive.segmentLengths` match request (`400` otherwise).
+   - `const currentPlanned = dive.plannedMoves ?? dive.socs.length;`
+   - Require `request.plannedMoves > currentPlanned && request.plannedMoves <= dive.socs.length` and `isOfferedDiveLength(dive.socs.length, request.plannedMoves)` (`400` otherwise).
+   - Resolve `prices = await getToolCreditPrices({ db, now: new Date(now) })`.
+   - `cost = extendDiveCostFor(currentPlanned, request.plannedMoves, prices)` (always `>= 0`).
+   - `isPriceAboveExpected(cost, request.expectedCost)` → `409` `'price-changed'` with `{ cost }`.
+   - If `cost > 0`, balance `< cost` → `402` `'insufficient-credits'`.
+   - Load `baseVersion = versions/{dive.favouriteVersion}` (`currentPlanned` moves).
+   - AI receives:
+     - `country`, `startJob`
+     - `existingMoves`: moves `1..currentPlanned` (titles, `roughTime`, and actions from `baseVersion.plan.moves`) so the new moves build cleanly on what the user already has
+     - `moves`: new moves `currentPlanned + 1 .. request.plannedMoves` (with national pay change, hard requirements, skill gaps)
+     - `profile`: anonymised confirmed profile if `aiProfileConsentAt` is set
+   - Prompt guidance (`buildPathDivePrompt` + extension mode / `buildPathDiveExtendPrompt` sharing the same rules): instructs the AI to continue seamlessly after `existingMoves` without repeating them, return `totalTime` covering the full `1..plannedMoves` plan so far, and populate `moves` with ONLY the new moves `currentPlanned + 1 .. request.plannedMoves` (with at least 1 watch-out across those moves).
+   - Validate AI reply with `parsePathDivePlan(parsed, route.socs.slice(currentPlanned, request.plannedMoves))`.
+   - Combine `combinedPlan = { totalTime: newPlan.totalTime, totalTimeNote: newPlan.totalTimeNote, moves: [...baseVersion.plan.moves, ...newPlan.moves] }`.
+   - Final commit transaction re-verifies `dive.plannedMoves` hasn't changed (`dive-changed`), charges `cost` (if `cost > 0`, via `writeCreditSpend` with `toolId: 'define_your_path_dive', depth: null`), increments `versionCount` (`nextVersion`), updates `plannedMoves: request.plannedMoves`, `favouriteVersion: nextVersion`, `paidCredits: dive.paidCredits + cost`, and leaves `rewritesUsed` **unchanged**; writes `versions/{nextVersion}` (`plannedMoves: request.plannedMoves`, `extendedFrom: currentPlanned`); updates `keptPaths` (`plannedMoves: request.plannedMoves, totalMoves: dive.socs.length`); touches `reports/path_{socCode}.updatedAt`.
+   - `callTrackedAi` records `moves: request.plannedMoves - currentPlanned`, `lengthBand: 'extend'`, `creditsCharged: cost`.
+
+4. **Timeout & Token Check:**
+   - Initial 15-move dive: verified `78 s` (`< 240 s`), `8,457` output tokens (`26%` of `32,000`).
+   - Extension (at most 12 new moves, e.g. 3 → 15): fewer output tokens than a 15-move initial dive; extra `existingMoves` input is ~`1k–3k` tokens (well under model context limits and `240 s` client timeout).
+   - Toast ETA (`pathDiveSecondsLeft(stage, movesToWrite)`): uses `movesToWrite` (`plannedMoves - (previousPlannedMoves ?? 0)`), not `socs.length`, so a 3-move dive or 5-move extension estimates ~`32–40 s` accurately instead of a 15-move wait.
+
+5. **Favourite version validation (`PATCH /api/account/paths/dive/[id]`):**
+   - Refuses setting `favouriteVersion` to a version whose `plannedMoves !== dive.plannedMoves` (`400`), preventing the report or PDF from accidentally reverting to a shorter pre-extension version.
+
+## 5. UI: Picker, Plan Page, Report, PDF & Privacy
+
+- **`DiveButton.vue`:**
+  - When `!state` is `'start'` (and `route.socs.length > baseMoves`): shows price-step length buttons (`diveLengthOptions(route.socs.length, toolCosts)`), defaulting to `options[0].moves` (`3`), each showing moves + credit cost, and updates the `"How do I get here?"` button's cost badge.
+  - When `state.kind === 'ready'` and `dive.plannedMoves < dive.totalMoves`: renders `"See your plan"` + badge/caption `"Planned: first {planned} of {total} moves"`.
+- **Toast (`ToastPathDive.vue`):**
+  - `writing-title` notes extension when `job.isExtend` (or `"Writing your plan to {job}"`), and `secondsLeft` uses `job.movesToWrite`.
+- **Plan page (`DivePlanView.vue`):**
+  - Shows `"Covers moves 1 to {planned} of {total}"` when part-planned, and `"About {time} for these {count} moves"` instead of `"in all"`.
+  - `focusMoveIndexFor(socs, currentSocCode, plannedMoves)`:
+    - Returns `{ index, reached, needsExtension }`.
+    - When user is at `socs[plannedMoves - 1]` (last planned move) or later while `plannedMoves < socs.length`, `needsExtension: true` so the focus panel shows `"You've finished the planned moves so far — extend your plan for {nextJob}"` and surfaces the Extend CTA.
+  - Unplanned moves (`index >= plan.moves.length`) sit in a clearly marked `"Not planned yet"` list showing move number, title, group title, and `"Not planned yet"` pill.
+  - `"Extend your plan"` section (shown whenever `dive.plannedMoves < dive.steps.length`): renders price-step targets above `dive.plannedMoves` with exact gap prices at today's `toolCosts` (`extendDiveCostFor`), handles `409 price-changed` (reloads credits + shows updated gap price) and `402` (`insufficient-credits`), and disables while `busy`/`extending`/`rewriting`.
+  - Versions switcher: shows all versions (`dive.versions`), tagging earlier shorter versions with their move count (`"Version 1 · 3 moves"`), and disables / hides `"Make this your favourite"` when viewing a version shorter than `dive.plannedMoves` (`version.plannedMoves < dive.plannedMoves`).
+- **Report & PDF (`PathPlanSummary.vue`, `shared/utils/reportPdfLayout.ts`, `PathPdfPages.vue`, `server/utils/reports/pdf.ts`):**
+  - `ReportPathPlan` includes `plannedMoves` and `totalMoves` (number of steps in the route).
+  - When `plannedMoves < totalMoves`, `PathPlanSummary.vue` displays `"Covers moves 1 to {planned} of {total}"` and `"Moves {from} to {total} are not planned yet"` + `"Extend your plan"` link to `/account/paths/plan/${plan.diveId}`.
+  - `pathReportPdfLayout` adds `PdfPlanItem` `{ kind: 'unplanned', title, detail }` after the last planned move when `chosenPlan.plan.moves.length < detail.chosenPath.steps.length`, drawn cleanly by `drawPathPlan` in `pdf.ts` and `PathPdfPages.vue`.
+  - `buildPathShareImageModel`, `getPublicPathData`, `resolvePublicReport`, `ShareModal.vue`, and `/r/[id]` never read or render `chosenPlan`, `keptPlans`, `plannedMoves`, or any plan state.
