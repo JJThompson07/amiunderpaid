@@ -55,7 +55,7 @@ Each sub-phase below is **one OpenSpec change**. Build them in order; each depen
   1.  6b: The tree: up to 3 moves from the current job (or, with no job yet, from the first jobs the CV fits), each path rated on skills fit and pay; the top 5 free, the rest blurred
   1.  6c: Interactive web (drag, zoom, select), the ranked list view, and the optional filters
   1.  6d: The 1-credit unlock: the whole tree, free filters, skill gaps, Keep going and a chosen path, as a 5c report; then a 1-credit AI "How do I get here?" dive per path (see 6d decisions; three PRs, 6d-1 to 6d-3)
-  1.  6e: Save and compare paths (5 comparisons per credit)
+  1.  6e: Compare two paths: free once the tree is unlocked, with a 1-credit AI comparison on top (see 6e decisions)
   1.  6f: Affiliate course slots. _Blocked by: first affiliate partners_
 - **Phase 7: Make Your Case**
   1.  7a: Questionnaire
@@ -135,7 +135,7 @@ Josh decided **2c imports ESCO joined by job title, matched by meaning at 0.85**
 - [x] Licence check for O\*NET and LMI for All (18 Dec 2026, see Skills data licences)
 - [ ] Review and approve the agent's drafted negotiation scripts and variants (blocks 7c)
 - [x] Done: user-facing wording agreed (see Core engine, Step 1)
-- [ ] First affiliate partners (blocks 6e)
+- [ ] First affiliate partners (blocks 6f)
 
 ## User journey
 
@@ -832,11 +832,11 @@ The overview for all of Phase 6. Each sub-phase still gets its own detailed plan
 - **1 credit unlocks everything in the tree** (Josh, replacing "1, 2 or 3 credits by AI depth, per path"). One flat credit, with no depth choice, because there's little AI in it. It unlocks:
   - all the blurred paths and the filters;
   - the detail on any path: more moves beyond the first three, their own skill gaps from their CV, and short steps;
-  - 5 comparisons.
+  - comparing paths (free and unlimited once unlocked: see 6e decisions, 1 Jan 2027).
   - It's saved as one report in the 5c framework (PDF, share image, public link, versions).
 - **What costs another credit:**
   - **Changing the filters:** the first 2 changes are free (5b's two free regenerations, reused), and each new set of filters after that costs 1 credit;
-  - **A 6th comparison:** 1 credit buys 5 comparisons, and each further 5 costs 1 credit.
+  - ~~**A 6th comparison:** 1 credit buys 5 comparisons, and each further 5 costs 1 credit.~~ Replaced by the 6e decisions (1 Jan 2027): comparing is free once unlocked, and a detailed AI comparison costs 1 credit.
 - **Starting point.** Someone in work starts from their current job. Someone with no job yet (a student or school leaver) starts from the first jobs their CV skills, studies and interests fit best, and the tree branches out from those.
 - **Narrowing is optional filters by the tree** (part of the paid tree), offered when it's crowded. These are a few quick choices, such as managing people or not, open to retraining, or keeping the same pay or more. Each one hides paths that don't fit, straight away, and can be undone. They filter and don't change the ratings. No AI.
 - **The interactive visual:** drag and zoom around the whole web, select a path to go into its detail, and compare it with another path to see the difference (5 comparisons per credit, above).
@@ -849,7 +849,7 @@ The overview for all of Phase 6. Each sub-phase still gets its own detailed plan
   - 6b: the tree and its ratings, from a current job or from skills, with the free top 5;
   - 6c: the interactive web, the list view and the filters;
   - 6d: the 1-credit unlock: all paths, path detail, the report;
-  - 6e: save and compare (5 per credit);
+  - 6e: compare two paths (free once unlocked, a 1-credit AI comparison on top);
   - 6f: affiliate course slots, still blocked on the first partners.
 - **Done when (replaces the line above):** a user sees their top 5 paths for free, spends 1 credit to unlock the whole tree and its detail, and gets it as a report with a PDF and a shareable image.
 
@@ -1108,6 +1108,33 @@ Planned in a short session after 6d-2b shipped. The "6d decisions" above still h
 - **One dive is written at a time per account** (Josh). While one is being written, every other path's How do I get here? says another plan is being written. The toast follows one plan.
 - **The PDF includes the chosen path's plan** (Josh): after its skill gaps, each move's actions and watch-outs, from the favourite version. Plans on other kept paths stay on the page. The share image and the public link never show a plan.
 - **Pre-flight for the background job (31 Dec):** Vercel's `waitUntil` from `@vercel/functions` keeps a Node function running after it has answered, up to the function's limit (300 s), and a browser leaving doesn't stop it, because cancelling on disconnect is opt-in (`supportsCancellation`). The package isn't installed, and Nitro's Vercel entry doesn't pass a `waitUntil` to h3, so `event.waitUntil` alone may not keep the job alive. The proposal checks it on a preview deployment before building on it. The status doc in Firestore (writing, then ready or failed) is what the toast reads. A doc still writing after the limit counts as failed, with no charge.
+
+### 6e decisions (Josh, 1 Jan 2027)
+
+Planned in detail after paths-dive-length shipped. Keeping paths already exists (6d-2b: up to 5 kept free per tree, bought plans kept outside the 5), so 6e is comparing. These replace the Phase 6 overview's "5 comparisons per credit".
+
+- **Comparing is free once the tree is unlocked, with no limit** (Josh). It only lines up figures the page already has, with no AI, so it costs us nothing and needs no counter. The 1-credit unlock is worth more for it.
+- **Two paths side by side** (Josh): fits a phone as two columns.
+- **Any path, against the chosen path first** (Josh). A Compare button on every unlocked path: the list, the web and Keep going. It opens against their chosen path, and either side can be swapped for any kept path or any path in the tree. With no chosen path yet, they pick the second side.
+- **What the free comparison shows** (Josh), for each path:
+  - pay: typical pay at the end job and the change from their own salary (e.g. "£9,400 more than you"), and pay at each step;
+  - skills to build: how many skills the path needs that their CV doesn't show, and which, with the skills both paths need marked as shared;
+  - the rating, the number of moves, and any licence or required qualification a step needs;
+  - the rough total time when the path has a bought plan, or a link to plan it.
+- **A short summary at the top, worked out from the figures, no AI** (Josh: "free by default"), e.g. "Data analyst pays £6,200 more at the end. Project manager needs 3 fewer new skills and no licence."
+- **A panel on the paths page** (Josh): slides up over the list or the web, full screen on phones, with swap buttons for each side. Closing it leaves them where they were.
+- **The free comparison is a live view** (Josh): worked out on screen from the paths they already have, nothing stored, nothing in the report or PDF. Every figure it needs is already on the page (each step's pay and requirements come with the paths, and skill gaps are worked out in the browser), so it's instant and needs no new server call.
+- **A detailed comparison for 1 credit** (Josh: "they can pay 1 credit for a detailed comparison"), written by AI, giving:
+  - which of the two suits them better, and why, reading their confirmed CV skills and experience against both paths;
+  - the trade-offs in plain words (e.g. a faster pay rise but a licence to earn, or an easier first move but a lower ceiling);
+  - risks on each path and what to find out before choosing.
+  - No first steps: that's the "How do I get here?" plan.
+- **Sonnet 5.5, 1 credit flat, no depth choice** (Josh). Priced from live runs like the plans: a few billed runs with Josh's OK before the PR, then the cost against what a credit brings in from each bundle. It sends no name, employers or salary, like the plans, and goes through `callTrackedAi` so it shows on the admin page.
+- **A detailed comparison is kept** (Josh): saved with the account, it reopens free when the same two paths are compared again, and the Define Your Path report lists the detailed comparisons. Not in the PDF, the share image or the public link.
+- **Writing it again costs 1 credit each time, with no limit** (Josh), as the path plans now do. Earlier versions are kept and one can be the favourite. Useful after their CV changes.
+- **Paying for a detailed comparison keeps both paths, outside the 5** (Josh), as a bought plan does, so the comparison never loses its paths.
+- **Affiliate partners block only 6f**, not 6e (Josh, correcting the blocking list).
+- **The admin page for AI requests says what each charge is for and where it's used** (Josh, 1 Jan 2027: 6e's new paid comparison "cements that we needed the admin table for the charges"). Two columns, "What it's for" and "Where on the site", from the same one list of tools in the code, so a new tool (the detailed comparison included) can't be added without them. Done on docs/6e-decisions, before the 6e proposal.
 
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
