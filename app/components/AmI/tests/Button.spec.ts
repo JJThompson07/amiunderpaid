@@ -119,4 +119,10 @@ describe('AmI/Button', () => {
     await wrapper.find('button').trigger('click');
     expect(wrapper.emitted('click')).toBeUndefined();
   });
+
+  it('is a disabled button, not a link, while loading', () => {
+    const wrapper = mount(AmIButton, { props: { to: '/account', loading: true }, global });
+    expect(wrapper.find('a').exists()).toBe(false);
+    expect(wrapper.find('button').attributes('disabled')).toBeDefined();
+  });
 });

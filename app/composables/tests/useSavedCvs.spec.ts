@@ -115,6 +115,24 @@ describe('loadCvs', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('stays loading until its latest forced load answers', async () => {
+    const answers: ((value: { cvs: SavedCv[] }) => void)[] = [];
+    fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const saved = useSavedCvs();
+    const first = saved.loadCvs(true);
+    await Promise.resolve();
+    const second = saved.loadCvs(true);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[0]!({ cvs: [cv('old')] });
+    await first;
+    expect(saved.loading.value).toBe(true);
+    answers[1]!({ cvs: [cv('new')] });
+    await second;
+    expect(saved.loading.value).toBe(false);
+    expect(saved.cvs.value.map((item) => item.id)).toEqual(['new']);
+    fetchMock.mockReset();
+  });
+
   it('asks afresh after a load that failed', async () => {
     fetchMock.mockRejectedValueOnce({ statusCode: 503 });
     await expect(useSavedCvs().loadCvs()).rejects.toMatchObject({ statusCode: 503 });

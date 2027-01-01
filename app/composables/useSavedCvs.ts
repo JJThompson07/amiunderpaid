@@ -49,6 +49,7 @@ export const useSavedCvs = (): SavedCvsApi => {
   const { t } = useI18n();
   const state = useState<SavedCvsState>('consumer-saved-cvs', () => null);
   const loading = ref(false);
+  let ownRequest: Promise<SavedCv[]> | null = null;
 
   const loaded = computed(() => !!state.value && state.value.uid === user.value?.uid);
   const cvs = computed(() => (loaded.value ? (state.value?.items ?? []) : []));
@@ -104,13 +105,17 @@ export const useSavedCvs = (): SavedCvsApi => {
       return result.cvs;
     });
     listsInFlight.set(key, request);
+    ownRequest = request;
     try {
       return await request;
     } finally {
       if (listsInFlight.get(key) === request) {
         listsInFlight.delete(key);
       }
-      loading.value = false;
+      // a later load from this caller still on its way keeps it loading
+      if (ownRequest === request) {
+        loading.value = false;
+      }
     }
   };
 

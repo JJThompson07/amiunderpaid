@@ -5,7 +5,7 @@
   <!-- a disabled one is a disabled <button> even with `to`: a link can't be disabled, and would
        still navigate and take focus (audit C7 review) -->
   <NuxtLink
-    v-if="to && !disabled"
+    v-if="to && !disabled && !loading"
     ref="button"
     :to="to"
     class="block"
