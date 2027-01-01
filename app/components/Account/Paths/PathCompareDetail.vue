@@ -283,17 +283,23 @@ const savingFavourite = ref(false);
 const load = async (compareId: string, latest = false): Promise<void> => {
   loading.value = true;
   loadError.value = '';
+  // a slow read for a pair they've swapped away from changes nothing (agy run 1)
+  const current = (): boolean => summary.value?.compareId === compareId;
   try {
     const next = await loadComparison(compareId);
-    if (summary.value?.compareId !== compareId) {
+    if (!current()) {
       return;
     }
     detail.value = next;
     selected.value = latest ? next.versionCount : next.favouriteVersion;
   } catch (failure) {
-    loadError.value = errorMessage(failure);
+    if (current()) {
+      loadError.value = errorMessage(failure);
+    }
   } finally {
-    loading.value = false;
+    if (current()) {
+      loading.value = false;
+    }
   }
 };
 watch(
@@ -301,12 +307,18 @@ watch(
   (compareId) => {
     detail.value = null;
     selected.value = null;
+    loading.value = false;
+    loadError.value = '';
     if (compareId) {
       void load(compareId);
     }
   },
   { immediate: true }
 );
+// a refusal belongs to the pair it was for
+watch(pairKey, () => {
+  error.value = '';
+});
 // a rewrite of this pair finished: show the new version
 watch(
   () => job.value?.status,
