@@ -135,7 +135,7 @@
           title="Sync mappings"
           @click="seedToFirestore">
           <span class="flex items-center gap-2">
-            <CheckCircle2 class="w-4 h-4" />
+            <CheckCircle2 v-if="!loading" class="w-4 h-4" />
             <span>Sync {{ parsedData.length }} Mappings</span>
           </span>
         </AmIButton>
@@ -150,8 +150,7 @@
           title="Parse Index"
           @click="handleParse">
           <span class="flex items-center justify-center gap-2">
-            <LoaderCircle v-if="parsing" class="w-4 h-4 animate-spin" />
-            <span v-else>Parse Index</span>
+            <span>{{ parsing ? 'Parsing…' : 'Parse Index' }}</span>
           </span>
         </AmIButton>
       </div>
@@ -160,7 +159,7 @@
 </template>
 
 <script setup lang="ts">
-import { BookOpen, CheckCircle2, LoaderCircle, Lock, UploadCloud, X } from 'lucide-vue-next';
+import { BookOpen, CheckCircle2, Lock, UploadCloud, X } from 'lucide-vue-next';
 import { collection, doc, getCountFromServer, getDoc, query, where } from 'firebase/firestore';
 
 type JobTitleRecord = {

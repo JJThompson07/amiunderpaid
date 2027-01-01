@@ -215,7 +215,7 @@
             title="Sync Records"
             @click="seedToFirestore">
             <span class="flex items-center gap-2">
-              <CheckCircle2 class="w-4 h-4" />
+              <CheckCircle2 v-if="!loading" class="w-4 h-4" />
               <span>Sync {{ formatCount(parsedData.length) }} Records</span>
             </span>
           </AmIButton>
@@ -236,8 +236,7 @@
             title="Parse Spreadsheet"
             @click="handleParse">
             <span class="flex items-center justify-center gap-2">
-              <LoaderCircle v-if="parsing" class="w-4 h-4 animate-spin" />
-              <span v-else>Parse Spreadsheet</span>
+              <span>{{ parsing ? 'Parsing…' : 'Parse Spreadsheet' }}</span>
             </span>
           </AmIButton>
         </AmIAnimatedBorder>
@@ -247,7 +246,7 @@
 </template>
 
 <script setup lang="ts">
-import { CheckCircle2, Database, LoaderCircle, Lock, UploadCloud, X } from 'lucide-vue-next';
+import { CheckCircle2, Database, Lock, UploadCloud, X } from 'lucide-vue-next';
 import type { BenchmarkSummaryRow } from '../../../server/api/admin/benchmark-summary.get';
 import type { GovParseOptions, GovSalaryRecord } from '~~/shared/utils/govSpreadsheet';
 import { isLatestYear } from '~~/shared/utils/benchmarkYear';
