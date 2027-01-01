@@ -1111,20 +1111,20 @@ Planned in a short session after 6d-2b shipped. The "6d decisions" above still h
 
 ### 6e decisions (Josh, 1 Jan 2027)
 
-Planned in detail after paths-dive-length shipped. Keeping paths already exists (6d-2b: up to 5 kept free per tree, bought plans kept outside the 5), so 6e is comparing. These replace the Phase 6 overview's "5 comparisons per credit".
+Planned in detail after paths-dive-length shipped. Mock-up: https://claude.ai/artifact/3tgL74ve3JoJCmkpr6tNoZ (1 desktop free comparison, 2 detailed comparison summary, 3 phone, 4 the Compare button, the swap picker and the report's list). Keeping paths already exists (6d-2b: up to 5 kept free per tree, bought plans kept outside the 5), so 6e is comparing. These replace the Phase 6 overview's "5 comparisons per credit".
 
 - **Comparing is free once the tree is unlocked, with no limit** (Josh). It only lines up figures the page already has, with no AI, so it costs us nothing and needs no counter. The 1-credit unlock is worth more for it.
 - **Two paths side by side** (Josh): fits a phone as two columns.
 - **Any path, against the chosen path first** (Josh). A Compare button on every unlocked path: the list, the web and Keep going. It opens against their chosen path, and either side can be swapped for any kept path or any path in the tree. With no chosen path yet, they pick the second side.
 - **What the free comparison shows** (Josh), for each path:
   - pay: typical pay at the end job and the change from their own salary (e.g. "£9,400 more than you"), and pay at each step;
-  - skills to build: how many skills the path needs that their CV doesn't show, and which, with the skills both paths need marked as shared;
+  - skills to build: how many skills the path needs that their CV doesn't show. Under the figures, the skills split three ways so they can be compared at a glance: only on one path, needed on both, only on the other (Josh, on the mock-up: "the skills is a much better change");
   - the rating, the number of moves, and any licence or required qualification a step needs;
   - the rough total time when the path has a bought plan, or a link to plan it.
 - **A short summary at the top, worked out from the figures, no AI** (Josh: "free by default"), e.g. "Data analyst pays £6,200 more at the end. Project manager needs 3 fewer new skills and no licence."
 - **A panel on the paths page** (Josh): slides up over the list or the web, full screen on phones, with swap buttons for each side. Closing it leaves them where they were.
 - **The free comparison is a live view** (Josh): worked out on screen from the paths they already have, nothing stored, nothing in the report or PDF. Every figure it needs is already on the page (each step's pay and requirements come with the paths, and skill gaps are worked out in the browser), so it's instant and needs no new server call.
-- **A detailed comparison for 1 credit** (Josh: "they can pay 1 credit for a detailed comparison"), written by AI, giving:
+- **A detailed comparison summary for 1 credit** (Josh: "they can pay 1 credit for a detailed comparison"), written by AI. Its offer reads "Want a detailed comparison summary?" (Josh, on the mock-up). It gives:
   - which of the two suits them better, and why, reading their confirmed CV skills and experience against both paths;
   - the trade-offs in plain words (e.g. a faster pay rise but a licence to earn, or an easier first move but a lower ceiling);
   - risks on each path and what to find out before choosing.
