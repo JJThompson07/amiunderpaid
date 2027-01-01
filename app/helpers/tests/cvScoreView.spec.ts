@@ -14,8 +14,8 @@ import {
   savedCvScoreLink,
   scoreDelta,
   scoredJob,
-  scoreHistory,
   scoredSavesLeft,
+  scoreHistory,
   scorePageView,
   type Translate
 } from '../cvScoreView';
