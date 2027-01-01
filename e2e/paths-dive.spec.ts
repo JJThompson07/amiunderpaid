@@ -93,17 +93,6 @@ for (const viewport of [DESKTOP, PHONE]) {
     // up to 5 moves is still the first price, so no length to choose
     await expect(rowDive(onward).getByTestId('path-dive-lengths')).toHaveCount(0);
     await expect(rowDive(onward).getByTestId('path-dive-cost')).toHaveText('2 credits');
-    // 6 moves: the first 5 for 2 credits, or all 6 for 3, each priced before they start
-    const longer = row.getByTestId('paths-keep-going').getByTestId('path-row').nth(2);
-    await openRow(longer);
-    const lengths = rowDive(longer).getByTestId('path-dive-lengths');
-    await expect(lengths.getByTestId('path-dive-length-5')).toHaveText(/First 5 moves · 2 credits/);
-    await expect(lengths.getByTestId('path-dive-length-6')).toHaveText(/All 6 moves · 3 credits/);
-    await expect(rowDive(longer).getByTestId('path-dive-cost')).toHaveText('2 credits');
-    await lengths.getByTestId('path-dive-length-6').click();
-    await expect(rowDive(longer).getByTestId('path-dive-cost')).toHaveText('3 credits');
-    // one route open at a time: back to the 4-move one
-    await openRow(onward);
     await rowDive(onward).getByTestId('path-dive-start').click();
     await expect
       .poll(() => mocked.dive.starts[0])
@@ -195,6 +184,44 @@ for (const viewport of [DESKTOP, PHONE]) {
     await expectNoSideScroll(page);
   });
 }
+
+test('a Keep going route of 6 moves offers how far to plan, each length at its price', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, {
+    pathsState: { unlocked: true },
+    pathsDive: { hold: true }
+  });
+  await openList(page);
+  const row = listRows(page).filter({
+    has: page.getByTestId('path-route').filter({ hasText: /Business analyst.*Chief executive/ })
+  });
+  await openRow(row);
+  await row.getByTestId('paths-keep-going-button').click();
+  // on from Chief executive to Actuary, Management consultant and Programmer: 6 moves
+  const longer = row.getByTestId('paths-keep-going').getByTestId('path-row').nth(2);
+  await openRow(longer);
+  await expect(longer.getByTestId('path-route')).toContainText('Programmer');
+  const lengths = rowDive(longer).getByTestId('path-dive-lengths');
+  await expect(lengths.getByTestId('path-dive-length-5')).toHaveText(/First 5 moves · 2 credits/);
+  await expect(lengths.getByTestId('path-dive-length-6')).toHaveText(/All 6 moves · 3 credits/);
+  // the first price step by default, and the price follows the choice
+  await expect(rowDive(longer).getByTestId('path-dive-cost')).toHaveText('2 credits');
+  await lengths.getByTestId('path-dive-length-6').click();
+  await expect(rowDive(longer).getByTestId('path-dive-cost')).toHaveText('3 credits');
+  await rowDive(longer).getByTestId('path-dive-start').click();
+  await expect
+    .poll(() => mocked.dive.starts[0])
+    .toMatchObject({
+      socs: ['2133', '1137', '1111', '2425', '2431', '2134'],
+      segmentLengths: [3, 3],
+      rewrite: false,
+      plannedMoves: 6,
+      expectedCost: 3
+    });
+});
 
 test('a plan that fails costs nothing and can be tried again', async ({ page }) => {
   await page.setViewportSize(DESKTOP);
