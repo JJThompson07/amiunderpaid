@@ -1,0 +1,841 @@
+{
+  "_note": "Each job family's fixed colour on the grouped paths web (Josh, 1 Jan 2027). Picked so families that often share a web differ: named neighbours first (e.g. Finance Professionals and Finance Associate Professionals, Legal and Legal Associate), then the same job area (UK 2-digit sub-major group, US broad group), then the same major group. With 10 colours and about 100 families, two families can share one; their titles still tell them apart. Never reassign a colour: a family keeps it for good, and a new family takes the colour its neighbours use least.",
+  "palette": [
+    {
+      "name": "blue",
+      "hex": "#1d4ed8"
+    },
+    {
+      "name": "purple",
+      "hex": "#7e22ce"
+    },
+    {
+      "name": "rose",
+      "hex": "#be123c"
+    },
+    {
+      "name": "green",
+      "hex": "#15803d"
+    },
+    {
+      "name": "fuchsia",
+      "hex": "#a21caf"
+    },
+    {
+      "name": "sky",
+      "hex": "#0369a1"
+    },
+    {
+      "name": "lime",
+      "hex": "#4d7c0f"
+    },
+    {
+      "name": "indigo",
+      "hex": "#4338ca"
+    },
+    {
+      "name": "red",
+      "hex": "#b91c1c"
+    },
+    {
+      "name": "stone",
+      "hex": "#57534e"
+    }
+  ],
+  "uk": {
+    "111": {
+      "name": "Chief Executives and Senior Officials",
+      "colour": "blue"
+    },
+    "112": {
+      "name": "Production Managers and Directors",
+      "colour": "purple"
+    },
+    "113": {
+      "name": "Functional Managers and Directors",
+      "colour": "rose"
+    },
+    "114": {
+      "name": "Directors in Logistics, Warehousing and Transport",
+      "colour": "green"
+    },
+    "115": {
+      "name": "Managers and Directors in Retail and Wholesale",
+      "colour": "fuchsia"
+    },
+    "116": {
+      "name": "Senior Officers in Protective Services",
+      "colour": "sky"
+    },
+    "117": {
+      "name": "Health and Social Services Managers and Directors",
+      "colour": "lime"
+    },
+    "121": {
+      "name": "Managers and Proprietors in Agriculture Related Services",
+      "colour": "indigo"
+    },
+    "122": {
+      "name": "Managers and Proprietors in Hospitality and Leisure Services",
+      "colour": "red"
+    },
+    "123": {
+      "name": "Managers and Proprietors in Health and Care Services",
+      "colour": "stone"
+    },
+    "124": {
+      "name": "Managers in Logistics, Warehousing and Transport",
+      "colour": "blue"
+    },
+    "125": {
+      "name": "Managers and Proprietors in Other Services",
+      "colour": "purple"
+    },
+    "211": {
+      "name": "Natural and Social Science Professionals",
+      "colour": "rose"
+    },
+    "212": {
+      "name": "Engineering Professionals",
+      "colour": "green"
+    },
+    "213": {
+      "name": "Information Technology Professionals",
+      "colour": "fuchsia"
+    },
+    "214": {
+      "name": "Web and Multimedia Design Professionals",
+      "colour": "sky"
+    },
+    "215": {
+      "name": "Conservation and Environment Professionals",
+      "colour": "lime"
+    },
+    "216": {
+      "name": "Research and Development (R&D) and Other Research Professionals",
+      "colour": "indigo"
+    },
+    "221": {
+      "name": "Medical Practitioners",
+      "colour": "red"
+    },
+    "222": {
+      "name": "Therapy Professionals",
+      "colour": "stone"
+    },
+    "223": {
+      "name": "Nursing Professionals",
+      "colour": "blue"
+    },
+    "224": {
+      "name": "Veterinarians",
+      "colour": "purple"
+    },
+    "225": {
+      "name": "Other Health Professionals",
+      "colour": "rose"
+    },
+    "231": {
+      "name": "Teaching Professionals",
+      "colour": "green"
+    },
+    "232": {
+      "name": "Other Educational Professionals",
+      "colour": "fuchsia"
+    },
+    "241": {
+      "name": "Legal Professionals",
+      "colour": "sky"
+    },
+    "242": {
+      "name": "Finance Professionals",
+      "colour": "lime"
+    },
+    "243": {
+      "name": "Business, Research and Administrative Professionals",
+      "colour": "red"
+    },
+    "244": {
+      "name": "Business and Financial Project Management Professionals",
+      "colour": "stone"
+    },
+    "245": {
+      "name": "Architects, Chartered Architectural Technologists, Planning Officers, Surveyors and Construction Professionals",
+      "colour": "indigo"
+    },
+    "246": {
+      "name": "Welfare Professionals",
+      "colour": "blue"
+    },
+    "247": {
+      "name": "Librarians and Related Professionals",
+      "colour": "purple"
+    },
+    "248": {
+      "name": "Quality and Regulatory Professionals",
+      "colour": "rose"
+    },
+    "249": {
+      "name": "Media Professionals",
+      "colour": "green"
+    },
+    "311": {
+      "name": "Science, Engineering and Production Technicians",
+      "colour": "fuchsia"
+    },
+    "312": {
+      "name": "CAD, Drawing and Architectural Technicians",
+      "colour": "sky"
+    },
+    "313": {
+      "name": "Information Technology Technicians",
+      "colour": "lime"
+    },
+    "321": {
+      "name": "Health Associate Professionals",
+      "colour": "indigo"
+    },
+    "322": {
+      "name": "Welfare and Housing Associate Professionals",
+      "colour": "red"
+    },
+    "323": {
+      "name": "Teaching and Childcare Associate Professionals",
+      "colour": "stone"
+    },
+    "324": {
+      "name": "Veterinary nurses",
+      "colour": "blue"
+    },
+    "331": {
+      "name": "Protective Service Occupations",
+      "colour": "purple"
+    },
+    "341": {
+      "name": "Artistic, Literary and Media Occupations",
+      "colour": "rose"
+    },
+    "342": {
+      "name": "Design Occupations",
+      "colour": "green"
+    },
+    "343": {
+      "name": "Sports and Fitness Occupations",
+      "colour": "fuchsia"
+    },
+    "351": {
+      "name": "Transport Associate Professionals",
+      "colour": "sky"
+    },
+    "352": {
+      "name": "Legal Associate Professionals",
+      "colour": "lime"
+    },
+    "353": {
+      "name": "Finance Associate Professionals",
+      "colour": "indigo"
+    },
+    "354": {
+      "name": "Business Associate Professionals",
+      "colour": "blue"
+    },
+    "355": {
+      "name": "Sales, Marketing and Related Associate Professionals",
+      "colour": "stone"
+    },
+    "356": {
+      "name": "Public Services Associate Professionals",
+      "colour": "purple"
+    },
+    "357": {
+      "name": "HR, Training and Other Vocational Associate Guidance Professionals",
+      "colour": "red"
+    },
+    "358": {
+      "name": "Regulatory Associate Professionals",
+      "colour": "rose"
+    },
+    "411": {
+      "name": "Administrative Occupations: Government and Related Organisations",
+      "colour": "green"
+    },
+    "412": {
+      "name": "Administrative Occupations: Finance",
+      "colour": "sky"
+    },
+    "413": {
+      "name": "Administrative Occupations: Records",
+      "colour": "lime"
+    },
+    "414": {
+      "name": "Administrative Occupations: Office Managers and Supervisors",
+      "colour": "indigo"
+    },
+    "415": {
+      "name": "Other Administrative Occupations",
+      "colour": "red"
+    },
+    "421": {
+      "name": "Secretarial and Related Occupations",
+      "colour": "stone"
+    },
+    "511": {
+      "name": "Agricultural and Related Trades",
+      "colour": "stone"
+    },
+    "521": {
+      "name": "Metal Forming, Welding and Related Trades",
+      "colour": "blue"
+    },
+    "522": {
+      "name": "Metal Machining, Fitting and Instrument Making Trades",
+      "colour": "purple"
+    },
+    "523": {
+      "name": "Vehicle Trades",
+      "colour": "rose"
+    },
+    "524": {
+      "name": "Electrical and Electronic Trades",
+      "colour": "green"
+    },
+    "525": {
+      "name": "Skilled Metal, Electrical and Electronic Trades Supervisors",
+      "colour": "fuchsia"
+    },
+    "531": {
+      "name": "Construction and Building Trades",
+      "colour": "sky"
+    },
+    "532": {
+      "name": "Building Finishing Trades",
+      "colour": "lime"
+    },
+    "533": {
+      "name": "Construction and Building Trades Supervisors",
+      "colour": "indigo"
+    },
+    "541": {
+      "name": "Textiles and Garments Trades",
+      "colour": "red"
+    },
+    "542": {
+      "name": "Printing Trades",
+      "colour": "stone"
+    },
+    "543": {
+      "name": "Food Preparation and Hospitality Trades",
+      "colour": "blue"
+    },
+    "544": {
+      "name": "Other Skilled Trades",
+      "colour": "purple"
+    },
+    "611": {
+      "name": "Teaching and Childcare Support Occupations",
+      "colour": "rose"
+    },
+    "612": {
+      "name": "Animal Care and Control Services",
+      "colour": "green"
+    },
+    "613": {
+      "name": "Caring Personal Services",
+      "colour": "fuchsia"
+    },
+    "621": {
+      "name": "Leisure and Travel Services",
+      "colour": "sky"
+    },
+    "622": {
+      "name": "Hairdressers and Related Services",
+      "colour": "lime"
+    },
+    "623": {
+      "name": "Housekeeping and Related Services",
+      "colour": "indigo"
+    },
+    "624": {
+      "name": "Cleaning and Housekeeping Managers and Supervisors",
+      "colour": "red"
+    },
+    "625": {
+      "name": "Bed and Breakfast and Guest House Owners and Proprietors",
+      "colour": "stone"
+    },
+    "631": {
+      "name": "Community and Civil Enforcement Occupations",
+      "colour": "blue"
+    },
+    "711": {
+      "name": "Sales Assistants and Retail Cashiers",
+      "colour": "purple"
+    },
+    "712": {
+      "name": "Sales Related Occupations",
+      "colour": "rose"
+    },
+    "713": {
+      "name": "Shopkeepers and Sales Supervisors",
+      "colour": "green"
+    },
+    "721": {
+      "name": "Customer Service Occupations",
+      "colour": "fuchsia"
+    },
+    "722": {
+      "name": "Customer Service Supervisors",
+      "colour": "sky"
+    },
+    "811": {
+      "name": "Process Operatives",
+      "colour": "lime"
+    },
+    "812": {
+      "name": "Metal Working Machine Operatives",
+      "colour": "indigo"
+    },
+    "813": {
+      "name": "Plant and Machine Operatives",
+      "colour": "red"
+    },
+    "814": {
+      "name": "Assemblers and Routine Operatives",
+      "colour": "stone"
+    },
+    "815": {
+      "name": "Construction Operatives",
+      "colour": "blue"
+    },
+    "816": {
+      "name": "Production, Factory and Assembly Supervisors",
+      "colour": "purple"
+    },
+    "821": {
+      "name": "Road Transport Drivers",
+      "colour": "rose"
+    },
+    "822": {
+      "name": "Mobile Machine Drivers and Operatives",
+      "colour": "green"
+    },
+    "823": {
+      "name": "Other Drivers and Transport Operatives",
+      "colour": "fuchsia"
+    },
+    "911": {
+      "name": "Elementary Agricultural Occupations",
+      "colour": "sky"
+    },
+    "912": {
+      "name": "Elementary Construction Occupations",
+      "colour": "lime"
+    },
+    "913": {
+      "name": "Elementary Process Plant Occupations",
+      "colour": "indigo"
+    },
+    "921": {
+      "name": "Elementary Administration Occupations",
+      "colour": "red"
+    },
+    "922": {
+      "name": "Elementary Cleaning Occupations",
+      "colour": "stone"
+    },
+    "923": {
+      "name": "Elementary Security Occupations",
+      "colour": "blue"
+    },
+    "924": {
+      "name": "Elementary Sales Occupations",
+      "colour": "purple"
+    },
+    "925": {
+      "name": "Elementary Storage Occupations",
+      "colour": "rose"
+    },
+    "926": {
+      "name": "Other Elementary Services Occupations",
+      "colour": "green"
+    }
+  },
+  "us": {
+    "11-1000": {
+      "name": "Top Executives",
+      "colour": "blue"
+    },
+    "11-2000": {
+      "name": "Advertising, Marketing, Promotions, Public Relations, and Sales Managers",
+      "colour": "purple"
+    },
+    "11-3000": {
+      "name": "Operations Specialties Managers",
+      "colour": "rose"
+    },
+    "11-9000": {
+      "name": "Other Management Occupations",
+      "colour": "green"
+    },
+    "13-1000": {
+      "name": "Business Operations Specialists",
+      "colour": "fuchsia"
+    },
+    "13-2000": {
+      "name": "Financial Specialists",
+      "colour": "sky"
+    },
+    "15-1200": {
+      "name": "Computer Occupations",
+      "colour": "lime"
+    },
+    "15-2000": {
+      "name": "Mathematical Science Occupations",
+      "colour": "indigo"
+    },
+    "17-1000": {
+      "name": "Architects, Surveyors, and Cartographers",
+      "colour": "red"
+    },
+    "17-2000": {
+      "name": "Engineers",
+      "colour": "stone"
+    },
+    "17-3000": {
+      "name": "Drafters, Engineering Technicians, and Mapping Technicians",
+      "colour": "blue"
+    },
+    "19-1000": {
+      "name": "Life Scientists",
+      "colour": "purple"
+    },
+    "19-2000": {
+      "name": "Physical Scientists",
+      "colour": "rose"
+    },
+    "19-3000": {
+      "name": "Social Scientists and Related Workers",
+      "colour": "green"
+    },
+    "19-4000": {
+      "name": "Life, Physical, and Social Science Technicians",
+      "colour": "fuchsia"
+    },
+    "19-5000": {
+      "name": "Occupational Health and Safety Specialists and Technicians",
+      "colour": "sky"
+    },
+    "21-1000": {
+      "name": "Counselors, Social Workers, and Other Community and Social Service Specialists",
+      "colour": "lime"
+    },
+    "21-2000": {
+      "name": "Religious Workers",
+      "colour": "indigo"
+    },
+    "23-1000": {
+      "name": "Lawyers, Judges, and Related Workers",
+      "colour": "red"
+    },
+    "23-2000": {
+      "name": "Legal Support Workers",
+      "colour": "stone"
+    },
+    "25-1000": {
+      "name": "Postsecondary Teachers",
+      "colour": "blue"
+    },
+    "25-2000": {
+      "name": "Preschool, Elementary, Middle, Secondary, and Special Education Teachers",
+      "colour": "purple"
+    },
+    "25-3000": {
+      "name": "Other Teachers and Instructors",
+      "colour": "rose"
+    },
+    "25-4000": {
+      "name": "Librarians, Curators, and Archivists",
+      "colour": "green"
+    },
+    "25-9000": {
+      "name": "Other Educational Instruction and Library Occupations",
+      "colour": "fuchsia"
+    },
+    "27-1000": {
+      "name": "Art and Design Workers",
+      "colour": "sky"
+    },
+    "27-2000": {
+      "name": "Entertainers and Performers, Sports and Related Workers",
+      "colour": "lime"
+    },
+    "27-3000": {
+      "name": "Media and Communication Workers",
+      "colour": "indigo"
+    },
+    "27-4000": {
+      "name": "Media and Communication Equipment Workers",
+      "colour": "red"
+    },
+    "29-1000": {
+      "name": "Healthcare Diagnosing or Treating Practitioners",
+      "colour": "stone"
+    },
+    "29-2000": {
+      "name": "Health Technologists and Technicians",
+      "colour": "blue"
+    },
+    "29-9000": {
+      "name": "Other Healthcare Practitioners and Technical Occupations",
+      "colour": "purple"
+    },
+    "31-1100": {
+      "name": "Home Health and Personal Care Aides; and Nursing Assistants, Orderlies, and Psychiatric Aides",
+      "colour": "rose"
+    },
+    "31-2000": {
+      "name": "Occupational Therapy and Physical Therapist Assistants and Aides",
+      "colour": "green"
+    },
+    "31-9000": {
+      "name": "Other Healthcare Support Occupations",
+      "colour": "fuchsia"
+    },
+    "33-1000": {
+      "name": "Supervisors of Protective Service Workers",
+      "colour": "sky"
+    },
+    "33-2000": {
+      "name": "Firefighting and Prevention Workers",
+      "colour": "lime"
+    },
+    "33-3000": {
+      "name": "Law Enforcement Workers",
+      "colour": "indigo"
+    },
+    "33-9000": {
+      "name": "Other Protective Service Workers",
+      "colour": "red"
+    },
+    "35-1000": {
+      "name": "Supervisors of Food Preparation and Serving Workers",
+      "colour": "stone"
+    },
+    "35-2000": {
+      "name": "Cooks and Food Preparation Workers",
+      "colour": "blue"
+    },
+    "35-3000": {
+      "name": "Food and Beverage Serving Workers",
+      "colour": "purple"
+    },
+    "35-9000": {
+      "name": "Other Food Preparation and Serving Related Workers",
+      "colour": "rose"
+    },
+    "37-1000": {
+      "name": "Supervisors of Building and Grounds Cleaning and Maintenance Workers",
+      "colour": "green"
+    },
+    "37-2000": {
+      "name": "Building Cleaning and Pest Control Workers",
+      "colour": "fuchsia"
+    },
+    "37-3000": {
+      "name": "Grounds Maintenance Workers",
+      "colour": "sky"
+    },
+    "39-1000": {
+      "name": "Supervisors of Personal Care and Service Workers",
+      "colour": "lime"
+    },
+    "39-2000": {
+      "name": "Animal Care and Service Workers",
+      "colour": "indigo"
+    },
+    "39-3000": {
+      "name": "Entertainment Attendants and Related Workers",
+      "colour": "red"
+    },
+    "39-4000": {
+      "name": "Funeral Service Workers",
+      "colour": "stone"
+    },
+    "39-5000": {
+      "name": "Personal Appearance Workers",
+      "colour": "blue"
+    },
+    "39-6000": {
+      "name": "Baggage Porters, Bellhops, and Concierges",
+      "colour": "purple"
+    },
+    "39-7000": {
+      "name": "Tour and Travel Guides",
+      "colour": "rose"
+    },
+    "39-9000": {
+      "name": "Other Personal Care and Service Workers",
+      "colour": "green"
+    },
+    "41-1000": {
+      "name": "Supervisors of Sales Workers",
+      "colour": "fuchsia"
+    },
+    "41-2000": {
+      "name": "Retail Sales Workers",
+      "colour": "sky"
+    },
+    "41-3000": {
+      "name": "Sales Representatives, Services",
+      "colour": "lime"
+    },
+    "41-4000": {
+      "name": "Sales Representatives, Wholesale and Manufacturing",
+      "colour": "indigo"
+    },
+    "41-9000": {
+      "name": "Other Sales and Related Workers",
+      "colour": "red"
+    },
+    "43-1000": {
+      "name": "Supervisors of Office and Administrative Support Workers",
+      "colour": "stone"
+    },
+    "43-2000": {
+      "name": "Communications Equipment Operators",
+      "colour": "rose"
+    },
+    "43-3000": {
+      "name": "Financial Clerks",
+      "colour": "green"
+    },
+    "43-4000": {
+      "name": "Information and Record Clerks",
+      "colour": "fuchsia"
+    },
+    "43-5000": {
+      "name": "Material Recording, Scheduling, Dispatching, and Distributing Workers",
+      "colour": "sky"
+    },
+    "43-6000": {
+      "name": "Secretaries and Administrative Assistants",
+      "colour": "lime"
+    },
+    "43-9000": {
+      "name": "Other Office and Administrative Support Workers",
+      "colour": "indigo"
+    },
+    "45-1000": {
+      "name": "Supervisors of Farming, Fishing, and Forestry Workers",
+      "colour": "lime"
+    },
+    "45-2000": {
+      "name": "Agricultural Workers",
+      "colour": "indigo"
+    },
+    "45-4000": {
+      "name": "Forest, Conservation, and Logging Workers",
+      "colour": "red"
+    },
+    "47-1000": {
+      "name": "Supervisors of Construction and Extraction Workers",
+      "colour": "stone"
+    },
+    "47-2000": {
+      "name": "Construction Trades Workers",
+      "colour": "blue"
+    },
+    "47-3000": {
+      "name": "Helpers, Construction Trades",
+      "colour": "purple"
+    },
+    "47-4000": {
+      "name": "Other Construction and Related Workers",
+      "colour": "rose"
+    },
+    "47-5000": {
+      "name": "Extraction Workers",
+      "colour": "green"
+    },
+    "49-1000": {
+      "name": "Supervisors of Installation, Maintenance, and Repair Workers",
+      "colour": "fuchsia"
+    },
+    "49-2000": {
+      "name": "Electrical and Electronic Equipment Mechanics, Installers, and Repairers",
+      "colour": "sky"
+    },
+    "49-3000": {
+      "name": "Vehicle and Mobile Equipment Mechanics, Installers, and Repairers",
+      "colour": "lime"
+    },
+    "49-9000": {
+      "name": "Other Installation, Maintenance, and Repair Occupations",
+      "colour": "indigo"
+    },
+    "51-1000": {
+      "name": "Supervisors of Production Workers",
+      "colour": "red"
+    },
+    "51-2000": {
+      "name": "Assemblers and Fabricators",
+      "colour": "stone"
+    },
+    "51-3000": {
+      "name": "Food Processing Workers",
+      "colour": "blue"
+    },
+    "51-4000": {
+      "name": "Metal Workers and Plastic Workers",
+      "colour": "purple"
+    },
+    "51-5100": {
+      "name": "Printing Workers",
+      "colour": "rose"
+    },
+    "51-6000": {
+      "name": "Textile, Apparel, and Furnishings Workers",
+      "colour": "green"
+    },
+    "51-7000": {
+      "name": "Woodworkers",
+      "colour": "fuchsia"
+    },
+    "51-8000": {
+      "name": "Plant and System Operators",
+      "colour": "sky"
+    },
+    "51-9000": {
+      "name": "Other Production Occupations",
+      "colour": "lime"
+    },
+    "53-1000": {
+      "name": "Supervisors of Transportation and Material Moving Workers",
+      "colour": "indigo"
+    },
+    "53-2000": {
+      "name": "Air Transportation Workers",
+      "colour": "red"
+    },
+    "53-3000": {
+      "name": "Motor Vehicle Operators",
+      "colour": "stone"
+    },
+    "53-4000": {
+      "name": "Rail Transportation Workers",
+      "colour": "blue"
+    },
+    "53-5000": {
+      "name": "Water Transportation Workers",
+      "colour": "purple"
+    },
+    "53-6000": {
+      "name": "Other Transportation Workers",
+      "colour": "rose"
+    },
+    "53-7000": {
+      "name": "Material Moving Workers",
+      "colour": "green"
+    }
+  }
+}
