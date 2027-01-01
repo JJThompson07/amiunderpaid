@@ -74,8 +74,9 @@ export const usePathCompare = (): PathCompareApi => {
         state.value = { ...state.value, picking: side };
       }
     },
+    // B has to be chosen before there's a comparison to go back to (agy run 3)
     stopPicking: (): void => {
-      if (state.value) {
+      if (state.value?.b) {
         state.value = { ...state.value, picking: null };
       }
     },

@@ -106,6 +106,14 @@ describe('usePathCompare (openspec paths-compare)', () => {
     expect(compare.picking.value).toBeNull();
   });
 
+  it('keeps picking B until one is chosen: there is no comparison to go back to', () => {
+    const compare = usePathCompare();
+    compare.openCompare(side('1'));
+    expect(compare.picking.value).toBe('b');
+    compare.stopPicking();
+    expect(compare.picking.value).toBe('b');
+  });
+
   it('does nothing to a closed panel', () => {
     const compare = usePathCompare();
     compare.startPicking('a');
