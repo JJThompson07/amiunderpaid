@@ -6,7 +6,7 @@
 // that make a pair the same comparison whichever side each path is on. Kept out of `skills.ts`,
 // which offline import scripts load under plain tsx, and out of `pathDive.ts`, the plan's own.
 
-import { parsePathDiveRequest } from './pathDive';
+import { PATH_DIVE_MAX_STEPS, parsePathDiveRequest } from './pathDive';
 import type { PathDiveStage } from './pathDive';
 import { pathSkillGaps, routeKey } from './skills';
 import type {
@@ -231,8 +231,12 @@ export const parsePathCompareId = (
   }
   const a = first.split('_');
   const b = second.split('_');
-  // the order pathCompareId made it in: by route key, whatever the codes' lengths (agy run 1)
-  return [...a, ...b].every(isSoc) && routeKey(a) < routeKey(b)
+  // the order pathCompareId made it in: by route key, whatever the codes' lengths (agy run 1); no
+  // longer than a route can be, so a made-up id is refused before any read (agy run 4)
+  return a.length <= PATH_DIVE_MAX_STEPS &&
+    b.length <= PATH_DIVE_MAX_STEPS &&
+    [...a, ...b].every(isSoc) &&
+    routeKey(a) < routeKey(b)
     ? { socCode, first: a, second: b }
     : null;
 };

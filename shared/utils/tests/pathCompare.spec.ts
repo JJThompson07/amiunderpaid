@@ -204,7 +204,9 @@ describe('comparison ids', () => {
       '9000__2000__1000',
       '9000__1000__2000__3000',
       'x__1000__2000',
-      '9000__1000__20x0'
+      '9000__1000__20x0',
+      // longer than a route can be
+      `9000__1000__${Array.from({ length: 16 }, (_, i) => String(2000 + i)).join('_')}`
     ]) {
       expect(parsePathCompareId(bad, isSoc)).toBeNull();
     }
