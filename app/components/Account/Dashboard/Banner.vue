@@ -45,22 +45,7 @@
           <p class="mt-2 text-sm text-primary-100">
             {{ $t('account.consumer.home.banner.empty') }}
           </p>
-          <div class="flex flex-wrap gap-2 mt-4">
-            <NuxtLink
-              to="/account/cv"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white rounded-lg text-primary-700 hover:bg-primary-50"
-              data-testid="account-home-upload">
-              <UploadIcon class="w-4 h-4" />
-              {{ $t('account.consumer.home.banner.upload') }}
-            </NuxtLink>
-            <NuxtLink
-              to="/account/profile?mode=manual"
-              class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white border rounded-lg border-white/40 hover:bg-white/10"
-              data-testid="account-home-manual">
-              <PencilIcon class="w-4 h-4" />
-              {{ $t('account.consumer.home.banner.manual') }}
-            </NuxtLink>
-          </div>
+          <AccountCvStartChoice class="mt-4" on-dark testid-prefix="account-home" />
         </div>
       </div>
       <div class="relative flex flex-wrap gap-2 shrink-0">
@@ -120,10 +105,8 @@
 import {
   LoaderCircle as LoaderCircleIcon,
   LogOut as LogOutIcon,
-  Pencil as PencilIcon,
   Settings as SettingsIcon,
-  Sparkles as SparklesIcon,
-  Upload as UploadIcon
+  Sparkles as SparklesIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import { dashboardScore, scoredJob } from '~/helpers/cvScoreView';

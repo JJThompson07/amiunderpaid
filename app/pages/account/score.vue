@@ -25,11 +25,7 @@
       data-testid="cv-score-empty">
       <h1 class="text-2xl font-black text-slate-900">{{ $t('account.cv-score.empty.title') }}</h1>
       <p class="mt-2 text-sm text-slate-600">{{ $t('account.cv-score.empty.body') }}</p>
-      <NuxtLink
-        to="/account/profile"
-        class="inline-flex items-center gap-2 px-4 py-2 mt-4 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700">
-        {{ $t('account.cv-score.empty.cta') }}
-      </NuxtLink>
+      <AccountCvStartChoice class="mt-4" testid-prefix="cv-score-empty" />
     </section>
 
     <template v-else>

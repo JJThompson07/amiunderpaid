@@ -119,6 +119,7 @@ import {
   Trophy as TrophyIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
+import { savedCvScoreLink } from '~/helpers/cvScoreView';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import { formatPayChange, SAME_PAY } from '~/helpers/pathsView';
 import type { ConsumerSalaryRoute } from '~/helpers/utility';
@@ -164,6 +165,8 @@ const nextStepText = computed(() => {
     : t('account.consumer.home.next-move.paths.next-step', { job: step.title, pay });
 });
 
+// the dashboard loads the saved CVs itself; this only reads them
+const { cvs } = useSavedCvs();
 const cvAction = computed(() => {
   if (!props.versionsReady) {
     return null;
@@ -171,8 +174,9 @@ const cvAction = computed(() => {
   const latest = props.versions[0];
   const everScored = props.versions.some((version) => version.score);
   if (!latest) {
+    // a CV already saved is scored from there, not uploaded again (the 1 Jan 2027 walkthrough)
     return {
-      to: '/account/cv',
+      to: savedCvScoreLink(cvs.value) ?? '/account/cv',
       improve: false,
       title: t('account.consumer.home.next-move.get-score.title'),
       body: t('account.consumer.home.next-move.get-score.body')
