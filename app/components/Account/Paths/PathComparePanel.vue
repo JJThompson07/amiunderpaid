@@ -77,6 +77,7 @@
                 </span>
                 <span class="flex-1" />
                 <button
+                  :ref="(el) => setSwapButton(side, el)"
                   type="button"
                   class="px-2.5 text-xs font-bold bg-white border min-h-9 rounded-lg border-slate-300 hover:bg-slate-50"
                   :data-testid="`path-compare-swap-${side}`"
@@ -574,4 +575,17 @@ watch(
     opener = null;
   }
 );
+// the picker takes the comparison's place, so focus goes into it and back to that side's Swap,
+// or the dialog's Escape and Tab would be lost to the page (agy run 2)
+const swapButtons: Record<CompareSide, HTMLButtonElement | null> = { a: null, b: null };
+const setSwapButton = (side: CompareSide, el: unknown): void => {
+  swapButtons[side] = el instanceof HTMLButtonElement ? el : null;
+};
+watch(picking, async (next, before) => {
+  if (next || !before || !a.value) {
+    return;
+  }
+  await nextTick();
+  (swapButtons[before] ?? closeButton.value)?.focus();
+});
 </script>

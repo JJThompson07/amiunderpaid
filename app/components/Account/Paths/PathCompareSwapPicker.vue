@@ -55,6 +55,7 @@
     </label>
     <input
       :id="searchId"
+      ref="searchInput"
       v-model="query"
       type="search"
       class="w-full px-3 mt-2 text-base border min-h-11 rounded-xl border-slate-300"
@@ -120,6 +121,11 @@ const BADGES: Record<CompareSide, string> = {
 
 const titleId = useId();
 const searchId = useId();
+// it takes the comparison's place, Swap button and all: focus starts here (agy run 2)
+const searchInput = ref<HTMLInputElement | null>(null);
+onMounted(() => {
+  searchInput.value?.focus();
+});
 const query = ref('');
 
 const keyOf = (path: ComparePath): string => routeKey(path.socs);

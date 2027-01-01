@@ -168,6 +168,24 @@ test('swaps either side, from their kept paths or any path found by a job on it'
   ).toHaveCount(0);
   await panel.getByTestId('path-compare-picker-cancel').click();
   await expect(panel.getByTestId('path-compare-head-a')).toContainText('Tax adviser');
+
+  // focus goes into the picker and back to that side's Swap, so Escape still closes the dialog
+  await panel.getByTestId('path-compare-swap-b').click();
+  await expect(panel.getByTestId('path-compare-picker-search')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
+test('after a swap, focus is back on Swap and Escape closes the comparison', async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await blockAnalytics(page);
+  await mockAll(page, { pathsState: { unlocked: true, chosen: CHOSEN } });
+  await openList(page);
+  const panel = await compareFromRow(page, /Business analyst.*Chief executive/);
+  await swapTo(panel, 'b', 'tax', /Tax adviser/);
+  await expect(panel.getByTestId('path-compare-swap-b')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
 });
 
 test('with no chosen path, the path asked about is A and they pick B', async ({ page }) => {
@@ -401,6 +419,34 @@ test('See comparison opens a comparison written since the paths were last loaded
   await navigateClientSide(page, '/account');
 
   // written while they were elsewhere: the paths they loaded earlier don't have it yet
+  const id = saveComparison(mocked);
+  await slowPathsRead(page);
+  await navigateClientSide(page, `/account/paths?compare=${encodeURIComponent(id)}`);
+  const panel = page.getByTestId('path-compare-panel');
+  await expect(panel.getByTestId('path-compare-verdict')).toContainText('(v1)');
+  await expect(page).not.toHaveURL(/compare=/);
+});
+
+test('See comparison on the paths page waits for the paths read after the comparison', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await blockAnalytics(page);
+  const mocked = await mockAll(page, { pathsState: { unlocked: true, chosen: CHOSEN } });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+  await expect(page.getByTestId('paths-view')).toBeVisible();
+  // the page's own read answered long ago; the comparison is saved and its read is slow
+  const id = saveComparison(mocked);
+  await slowPathsRead(page);
+  await navigateClientSide(page, `/account/paths?compare=${encodeURIComponent(id)}`);
+  const panel = page.getByTestId('path-compare-panel');
+  await expect(panel.getByTestId('path-compare-verdict')).toContainText('(v1)');
+  await expect(page).not.toHaveURL(/compare=/);
+});
+
+/** A comparison saved on the mock server, as a finished job leaves it: its id. */
+const saveComparison = (mocked: Awaited<ReturnType<typeof mockAll>>): string => {
   const other = ['2133', '1137', '1111'];
   const id = pathCompareId(TREE, CHOSEN, other);
   const now = new Date().toISOString();
@@ -418,13 +464,12 @@ test('See comparison opens a comparison written since the paths were last loaded
     updatedAt: now
   });
   mocked.paths.compared = [CHOSEN, other];
-  // the fresh read answers after the cached paths have shown
-  await page.route('**/api/account/paths', async (route) => {
+  return id;
+};
+
+/** The next paths reads answer after the cached paths have shown. */
+const slowPathsRead = (page: Page): Promise<void> =>
+  page.route('**/api/account/paths', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     await route.fallback();
   });
-  await navigateClientSide(page, `/account/paths?compare=${encodeURIComponent(id)}`);
-  const panel = page.getByTestId('path-compare-panel');
-  await expect(panel.getByTestId('path-compare-verdict')).toContainText('(v1)');
-  await expect(page).not.toHaveURL(/compare=/);
-});
