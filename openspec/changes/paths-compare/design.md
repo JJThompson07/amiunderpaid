@@ -9,7 +9,7 @@ Before designing the browser comparison view, every existing server/shared helpe
 1. **`GET /api/account/paths` (`getConsumerPaths` in `server/utils/consumer/paths.ts`, not `getConsumerPathsState`):**
    - When `unlocked: true`, returns `tree` (`{ j, r, startPay }`), `pays` (only for free 5 + top `PATH_WEB_FIRST_ROUTES` `25` + `chosenPath`), `chosenPath`, `essentialSkills` sliced to `[own.soc, ...Object.keys(tree.j)]`, `cvMatchedSkillIds`, `keptPathKeys` (keys only), `keptCount` (`!entry.dived`), and `dives` (`{ diveId, endJobTitle, plannedMoves, totalMoves }`).
    - **Verified gaps for 6e:**
-     - `dives` does **not** carry `totalTime` (e.g. `"4 to 7 years"`), which the free comparison displays for bought plans without making an extra request (`CODE_STANDARDS.md` §7). **Fix:** Store `totalTime` from `plan.totalTime` onto `keptPaths[i].totalTime` in `commitPlan` and `setPathDiveFavourite` (`server/utils/consumer/pathDive.ts`), and return `totalTime: path.totalTime ?? null` inside `divesOf` (falling back to reading the favourite plan if a pre-6e dived kept entry lacks `totalTime`). `PathDiveJobView` / `useCareerPaths.markDived` also carry `totalTime` so a newly finished dive shows its time on Compare immediately.
+     - `dives` does **not** carry `totalTime` (e.g. `"4 to 7 years"`), which the free comparison displays for bought plans without making an extra request (`CODE_STANDARDS.md` §7). **Fix:** Store `totalTime` from `plan.totalTime` onto `keptPaths[i].totalTime` in `commitPlan` and `setPathDiveFavourite` (`server/utils/consumer/pathDive.ts`), and return `totalTime: path.totalTime ?? null` inside `divesOf`. No fallback read: the accounts switch is off in production, so no dived entry without `totalTime` exists outside the emulator, and an entry without one shows "See your plan" with no time (`CODE_STANDARDS.md` §7, no extra reads on the request path). `PathDiveJobView` / `useCareerPaths.markDived` also carry `totalTime` so a newly finished dive shows its time on Compare immediately.
      - `keptPathKeys` only returns `string[]`; if a user kept a **Keep going** route (e.g. via a paid dive or paid comparison), `tree.r` and `tree.j` do **not** contain its hop steps or hop jobs. **Fix:** Extend unlocked `CareerPathsResponse` with:
        - `extraKeptPaths: CareerPathView[]` (plus `segmentLengths: number[]`): hydrated routes from `state.stored.keptPaths` whose `routeKey` is absent from `tree.r`, with their step SOCs included in `priced` and `essentialSkillsFor` so they work offline/instantly in the swap picker and comparison.
        - `paidKeptKeys: string[]`: keys in `keptPaths` where `entry.dived || entry.compared` is `true` (so UI and `PathReport.vue` know which kept paths are paid-kept and excluded from the `5`-path cap).
@@ -59,8 +59,8 @@ Why a new file instead of extending `shared/utils/skills.ts` (`1,797` lines) or 
      - If one or both have `hasUnlisted`: compares licences (`one-no-licence`) or moves (`fewer-moves`) or notes unlisted skills (`unlisted-skills`).
 4. **Canonical pair key & ID:**
    - `routeKey(socs)` (`'2133>1137'`).
-   - `comparePairKey(routeAKey, routeBKey)`: `[routeAKey, routeBKey].sort((a, b) => a.localeCompare(b)).join('||')`.
-   - `pathCompareId(socCode, socs1, socs2)`: sorts `[socs1, socs2]` lexicographically by `routeKey` (`[first, second]`) and formats `${socCode}__${first.join('_')}__${second.join('_')}` (reversible via `parsePathCompareId(id, isSoc)` with zero DB lookup, and guaranteed identical for `(A, B)` and `(B, A)`).
+   - `comparePairKey(routeAKey, routeBKey)`: `[routeAKey, routeBKey].sort().join('||')` (the default code-unit sort, never `localeCompare`, whose order depends on the ICU build, so the browser and the server always agree).
+   - `pathCompareId(socCode, socs1, socs2)`: sorts `[socs1, socs2]` by `routeKey` with the same code-unit sort as `comparePairKey` (`[first, second]`) and formats `${socCode}__${first.join('_')}__${second.join('_')}` (reversible via `parsePathCompareId(id, isSoc)` with zero DB lookup, and guaranteed identical for `(A, B)` and `(B, A)`).
 
 ### Panel & Swap Picker UI (`PathComparePanel.vue`, `PathCompareSwapPicker.vue`)
 
@@ -160,7 +160,7 @@ What to write
     label: 'Define Your Path: detailed comparison',
     purpose:
       'Writes a detailed AI comparison of two paths from their career profile: which suits them better, trade-offs and risks.',
-    where: '/account/paths (Compare in detail on the comparison panel)',
+    where: '/account/paths (Compare in detail on the comparison panel); listed on the Define Your Path report',
     costs: 1,
     comingSoon: false
   }

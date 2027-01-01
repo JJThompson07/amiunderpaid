@@ -33,7 +33,7 @@
 - [ ] 2.2 Generalise `server/utils/consumer/pathDiveStore.ts` (`StoredPathDiveDoc`, `PathDiveJobDoc`, `toJobView`, `readFavouritePlan` and new `pathCompareRef`, `compareVersionRef`, `StoredPathCompareDoc`, `StoredPathCompareVersion`, `readFavouriteComparison` beside `readFavouritePlan`, defaulting missing `job.kind` to `'dive'`).
 - [ ] 2.3 Generalise `server/utils/consumer/paths.ts` and `server/utils/consumer/tests/paths.spec.ts` (`>= 80%` per-file coverage):
   - Generalise `freeKeptCountOf` to `!entry.dived && !entry.compared` and `updateConsumerKeptPaths` (`POST /api/account/paths/kept`) to refuse removing any entry with `entry.dived || entry.compared` (`409`).
-  - Generalise `divesOf` to surface `totalTime` (stored on `keptPaths` or fallback from `readFavouritePlan`).
+  - Generalise `divesOf` to surface `totalTime` from `keptPaths` only (no extra read; an entry without it shows "See your plan" with no time).
   - Generalise `getConsumerPaths` (unlocked) to include `paidKeptKeys`, `extraKeptPaths` (hydrated `CareerPathView` + `segmentLengths` for kept Keep going paths absent from `tree.r`, pricing and slicing `essentialSkills` for their step SOCs), and `comparisons` (from `keptComparisons`, zero extra doc reads).
   - Generalise `getConsumerPathsReport` to include `paidKeptKeys` and `comparisons` (reading each saved comparison's `favouriteVersion` via `readFavouriteComparison`).
   - Verify `getPublicPathData` (`paths.ts`) and `resolvePublicReport` (`server/utils/reports/store.ts`) + `drawPathReportPdf` (`server/utils/reports/pdf.ts`) never include `comparisons` or comparison text.

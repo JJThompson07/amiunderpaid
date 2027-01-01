@@ -48,7 +48,7 @@ Pure deterministic helpers in `shared/utils/credits.ts` MUST define:
 
 #### Scenario: Flat spend ledger entries parse with `depth: null` and render without a depth suffix
 
-- **WHEN** a `'spend'` ledger entry records `toolId: 'define_your_path'`, `'define_your_path_dive'`, or `'define_your_path_compare'`, `depth: null`, and `targetName: 'Data analyst vs Project manager'`
+- **WHEN** a `'spend'` ledger entry records `toolId: 'define_your_path'`, `'define_your_path_dive'`, or `'define_your_path_compare'`, `depth: null`, and `targetName: 'Programmers and software development professionals'` (the unlock's job-group title; a dive's is its end job's title; a comparison's is its two end jobs' titles, e.g. `'Data analyst vs Project manager'`)
 - **THEN** `parseLedgerEntry` preserves `depth: null` and `toCreditHistoryEntry` exposes it cleanly for History display
 
 ### Requirement: Consumer `/account/credits` page and signed-in header pill
