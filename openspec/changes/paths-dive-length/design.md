@@ -2,6 +2,8 @@
 
 # Design: Path Plan Length Pricing & Extensions (`paths-dive-length`)
 
+> **Revised after the live run (§7, Josh, 1 Jan 2027):** plans are priced `2` credits up to `5` moves, then `1` more for every `5` (`{ base: 2, baseMoves: 5, stepMoves: 5, step: 1 }`, bands `1-5`, `6-10`, `11-15`), and there are no free rewrites: each rewrite costs the full price of the moves the plan covers. §7 supersedes the earlier bands (`1-3` … `14-15`) and the `rewritesUsed` rules in §1, §2 and §4.
+
 ## 1. Pre-Flight: Read-Only Production Count (`CODE_STANDARDS.md` §10)
 
 ### Why
@@ -237,3 +239,21 @@ Eight live calls to `claude-opus-5-5` with the job's own settings (`max_tokens` 
 | Extend 3→8 | 5 (new)       | 3 (gap) | 44 s | 4,137 (13%)               | $0.097 | 7.7p             |
 
 Pence use the ECB reference rates for 31 Dec 2026 (USD 1.0585, GBP 0.8330 to the euro). The system prompt was 1,643 tokens (1,758 with the extension rules), written to the cache on each call. The stop rules from paths-dive still hold with room to spare: the longest plan took 77 s and used 27% of `PATH_DIVE_MAX_TOKENS`.
+
+## 7. Revision After the Live Run: Bands of Five, Paid Rewrites (Josh, 1 Jan 2027)
+
+Josh's decisions from the §6 table: a plan is not a script to polish, so it has **no free rewrites**, and with each request a single AI call the longest plan costs us about `15p`, so the bands can be wider.
+
+- **Price:** `define_your_path_dive.costs = { base: 2, baseMoves: 5, stepMoves: 5, step: 1 }`: `1–5` moves `2` credits, `6–10` `3`, `11–15` `4`. `PATH_DIVE_LENGTH_BANDS = ['1-5', '6-10', '11-15']`; the admin page edits `base` on the `1-5` row and `step` on the `6-10` row. The offered lengths are `5`, `10` and the whole route, so a chosen path (at most `3` moves) never shows a length choice; only Keep going chains of `6+` moves do.
+- **Rewrites:** `startPathDive` prices a rewrite like a first plan of the plan's current length (`getToolCreditCost('define_your_path_dive', plannedMovesOf(dive))`), with the same `409 price-changed` and `402` checks and `lockedPrice`; the commit charges it, refuses it with `dive-changed` if the plan's length changed meanwhile, and adds it to `paidCredits`. There is no limit. `rewritesUsed`, `rewritesUsedOf`, `maxRegenerations` on the dive doc, `rewritesLeft` on the detail and the `no-regenerations-left` refusal for dives are gone. The plan page shows `"Write it again · {count} credits"` at `creditCostFor(plannedMoves)` with its own Top up link on a `402`.
+- **Extensions** stay at the gap: `1` credit a step of `5` moves.
+- **Margins** at ECB `$1.2707` to the pound, one AI call per request (from §6; `10` moves estimated between the `9`- and `11`-move runs):
+
+| Band      | Price   | AI cost      | Kept from £10 pack (10p a credit) | Kept from £5 pack (16.7p a credit) |
+| --------- | ------- | ------------ | --------------------------------- | ---------------------------------- |
+| 1–5       | 2       | 7.7p         | 12.3p (61%)                       | 25.7p (77%)                        |
+| 6–10      | 3       | about 10.9p  | 19.1p (64%)                       | 39.2p (78%)                        |
+| 11–15     | 4       | 14.9p        | 25.1p (63%)                       | 51.9p (78%)                        |
+| Extend +5 | 1 (gap) | about 7.7–8p | about 2p                          | about 9p                           |
+
+- **e2e:** the mock's Keep going from Chief executive gains a three-move hop (`2425 → 2431 → 2134`), so a 6-move chain offers `First 5 moves · 2 credits` and `All 6 moves · 3 credits`.
