@@ -24,7 +24,7 @@ const mountCard = (): ReturnType<typeof mount> =>
 describe('Account/Credits/WhatCreditsAreForCard', () => {
   it('shows a path plan from its shortest to its longest price on every depth tab', async () => {
     const wrapper = mountCard();
-    // 2 credits for up to 3 moves, then 1 more for each 2: 15 moves cost 8 (paths-dive-length)
+    // 2 credits for up to 5 moves, then 1 more for each 5: 15 moves cost 4 (paths-dive-length)
     expect(costOf(wrapper, 'define_your_path_dive')).toBe(
       'account.credits.tools.cost-range:{"min":2,"max":4}'
     );

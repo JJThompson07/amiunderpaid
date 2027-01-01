@@ -70,7 +70,7 @@ test.describe('the credits page', () => {
       await expect(page.getByTestId('credits-buy-bundle_30')).toBeEnabled();
 
       // depth-priced tools change with the depth; Define Your Path's unlock is one credit on every
-      // tab (openspec paths-unlock), and a path plan 2 to 8 by its moves (paths-dive-length)
+      // tab (openspec paths-unlock), and a path plan 2 to 4 by its moves (paths-dive-length)
       const costs = page.getByTestId('credits-tool-cost');
       await expect(costs).toHaveText([
         '1 credit',
