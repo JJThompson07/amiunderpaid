@@ -798,10 +798,17 @@
             <button
               type="button"
               class="flex items-center justify-center w-full gap-2 px-4 py-3.5 mt-4 text-sm font-bold text-white shadow-md rounded-xl bg-linear-to-r from-primary-600 to-secondary-600 hover:from-primary-700 hover:to-secondary-700 disabled:opacity-60"
+              :class="{ 'cursor-wait': saving }"
               :disabled="saving"
+              :aria-busy="saving || undefined"
               data-testid="cv-profile-save"
               @click="save">
-              <CheckIcon class="w-4 h-4" />
+              <LoaderCircleIcon
+                v-if="saving"
+                class="w-4 h-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+                data-testid="cv-profile-save-spinner" />
+              <CheckIcon v-else class="w-4 h-4" aria-hidden="true" />
               {{
                 saving
                   ? $t('account.cv-profile.save.scoring')
@@ -839,6 +846,7 @@ import {
   GraduationCap as GraduationCapIcon,
   Info as InfoIcon,
   Link as LinkIcon,
+  LoaderCircle as LoaderCircleIcon,
   Lock as LockIcon,
   Pencil as PencilIcon,
   Plus as PlusIcon,

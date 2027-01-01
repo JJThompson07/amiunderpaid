@@ -132,6 +132,8 @@
         "band-only": "{band} band",
         "empty": "Add your career to get your free CV score and see how we see you.",
         "upload": "Upload a CV",
+        "use-saved": "[JOSH_WORDING: Score a saved CV]",
+        "upload-new": "[JOSH_WORDING: Upload a new CV]",
         "manual": "Fill it in myself",
         "loading": "[JOSH_WORDING: Loading your career profile]",
         "metrics": {
@@ -995,8 +997,7 @@
     "retry": "Try again",
     "empty": {
       "title": "[JOSH_WORDING: No CV score yet]",
-      "body": "[JOSH_WORDING: Save your career profile and we'll score it, free.]",
-      "cta": "Set up your career profile"
+      "body": "[JOSH_WORDING: Save your career profile and we'll score it, free.]"
     },
     "hero": {
       "eyebrow": "[JOSH_WORDING: Here's how we see you]",

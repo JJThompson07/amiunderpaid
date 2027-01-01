@@ -3,9 +3,11 @@ import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import {
   PROFILE as ACCOUNT,
+  CV_READ_DATA,
   mockAll,
   PAY_READY,
   PAY_WORK,
+  savedCv,
   savedVersion,
   signInTo,
   ukPayReady
@@ -306,6 +308,46 @@ test.describe('no career profile yet', () => {
       await expect(page.getByTestId('pay-card-salary')).toBeVisible();
     });
   }
+});
+
+// the 1 Jan 2027 walkthrough: with a CV saved but never turned into a career profile (its read
+// failed, or they left before confirming), every "get your score" offered only an upload
+test.describe('a CV saved, no career profile yet', () => {
+  test('scores the saved CV first, with uploading a new one beside it', async ({ page }) => {
+    await mockAll(page, { cvs: [savedCv('cv-1', 'Finance CV', 18)] });
+    await signInTo(page, '/account');
+
+    const readIt = '/account/cvs?cv=cv-1';
+    await expect(page.getByTestId('account-home-saved')).toHaveAttribute('href', readIt);
+    await expect(page.getByTestId('account-home-upload')).toHaveAttribute('href', '/account/cv');
+    await expect(page.getByTestId('account-home-upload')).toContainText('Upload a new CV');
+    const card = page.getByTestId('cv-score-card');
+    await expect(card.getByTestId('cv-score-card-saved')).toHaveAttribute('href', readIt);
+    await expect(card.getByTestId('cv-score-card-upload')).toContainText('Upload a new CV');
+    await expect(page.getByTestId('what-next-cv')).toHaveAttribute('href', readIt);
+
+    await page.goto('/account/score');
+    await expect(page.getByTestId('cv-score-empty-saved')).toHaveAttribute('href', readIt);
+    await expect(page.getByTestId('cv-score-empty-upload')).toHaveAttribute('href', '/account/cv');
+  });
+
+  test('a read CV goes to the profile form filled from it', async ({ page }) => {
+    const read = { data: CV_READ_DATA, depth: 'base', readAt: '2026-12-18T10:00:00.000Z' };
+    await mockAll(page, { cvs: [savedCv('cv-1', 'Finance CV', 18, { read })] });
+    await signInTo(page, '/account');
+    await expect(page.getByTestId('account-home-saved')).toHaveAttribute(
+      'href',
+      '/account/profile?cv=cv-1'
+    );
+  });
+
+  test('several saved CVs go to the list, to choose one', async ({ page }) => {
+    await mockAll(page, {
+      cvs: [savedCv('cv-2', 'Platform CV', 19), savedCv('cv-1', 'Finance CV', 18)]
+    });
+    await signInTo(page, '/account');
+    await expect(page.getByTestId('cv-score-card-saved')).toHaveAttribute('href', '/account/cvs');
+  });
 });
 
 test.describe('Your pay', () => {

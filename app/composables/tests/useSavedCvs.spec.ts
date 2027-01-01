@@ -93,6 +93,53 @@ describe('loadCvs', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  // agy review: the dashboard's forced load and each "score a saved CV" choice asked at once
+  it('answers callers that ask while a load is on its way with that one request', async () => {
+    let answer: (value: { cvs: SavedCv[] }) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const page = useSavedCvs().loadCvs(true);
+    await Promise.resolve();
+    const banner = useSavedCvs().loadCvs();
+    const card = useSavedCvs().loadCvs();
+    answer({ cvs: [cv('a')] });
+    await expect(Promise.all([page, banner, card])).resolves.toEqual([
+      [cv('a')],
+      [cv('a')],
+      [cv('a')]
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // once it's answered, a forced load asks again
+    fetchMock.mockResolvedValueOnce({ cvs: [] });
+    await useSavedCvs().loadCvs(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays loading until its latest forced load answers', async () => {
+    const answers: ((value: { cvs: SavedCv[] }) => void)[] = [];
+    fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const saved = useSavedCvs();
+    const first = saved.loadCvs(true);
+    await Promise.resolve();
+    const second = saved.loadCvs(true);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[0]!({ cvs: [cv('old')] });
+    await first;
+    expect(saved.loading.value).toBe(true);
+    answers[1]!({ cvs: [cv('new')] });
+    await second;
+    expect(saved.loading.value).toBe(false);
+    expect(saved.cvs.value.map((item) => item.id)).toEqual(['new']);
+    fetchMock.mockReset();
+  });
+
+  it('asks afresh after a load that failed', async () => {
+    fetchMock.mockRejectedValueOnce({ statusCode: 503 });
+    await expect(useSavedCvs().loadCvs()).rejects.toMatchObject({ statusCode: 503 });
+    await loadWith([cv('a')]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('knows when the account is at the 10-CV limit', async () => {
     const ten = Array.from({ length: 10 }, (_, i) => cv(`cv${i}`));
     const saved = await loadWith(ten);

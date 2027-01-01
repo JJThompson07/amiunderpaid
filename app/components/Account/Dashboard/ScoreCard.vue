@@ -15,21 +15,7 @@
     <p class="mt-2 text-sm text-slate-600">
       {{ $t('account.consumer.home.score-card.free-body') }}
     </p>
-    <div class="flex flex-wrap gap-2 mt-4">
-      <NuxtLink
-        to="/account/cv"
-        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
-        data-testid="cv-score-card-upload">
-        <UploadIcon class="w-4 h-4" />
-        {{ $t('account.consumer.home.banner.upload') }}
-      </NuxtLink>
-      <NuxtLink
-        to="/account/profile?mode=manual"
-        class="px-4 py-2 text-sm font-bold bg-white rounded-lg text-primary-700 hover:bg-primary-100"
-        data-testid="cv-score-card-manual">
-        {{ $t('account.consumer.home.banner.manual') }}
-      </NuxtLink>
-    </div>
+    <AccountCvStartChoice class="mt-4" testid-prefix="cv-score-card" />
   </section>
 
   <section
@@ -68,10 +54,16 @@
           <button
             v-if="status === 'ai_unavailable'"
             type="button"
-            class="mt-1 font-bold underline hover:text-warning-900 disabled:opacity-60"
+            class="inline-flex items-center gap-1.5 mt-1 font-bold underline hover:text-warning-900 disabled:opacity-60"
+            :class="{ 'cursor-wait': scoring }"
             :disabled="scoring"
+            :aria-busy="scoring || undefined"
             data-testid="cv-score-card-rescore"
             @click="rescore">
+            <LoaderCircleIcon
+              v-if="scoring"
+              class="w-4 h-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true" />
             {{ $t('account.consumer.home.score-card.retry-score') }}
           </button>
         </div>
@@ -144,11 +136,11 @@
 import {
   ChevronRight as ChevronRightIcon,
   Info as InfoIcon,
+  LoaderCircle as LoaderCircleIcon,
   Minus as MinusIcon,
   TrendingDown as TrendingDownIcon,
   TrendingUp as TrendingUpIcon,
-  Trophy as TrophyIcon,
-  Upload as UploadIcon
+  Trophy as TrophyIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
 import {

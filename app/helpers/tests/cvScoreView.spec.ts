@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CvScoreMeta, CvVersion } from '../../../shared/utils/cvConfirm';
 import type { CvScoreReason, CvScoreResult, CvScoreSummary } from '../../../shared/utils/cvScore';
+import type { SavedCv } from '../../../shared/utils/cvUpload';
 import {
   areaReasons,
   bestFixes,
@@ -10,6 +11,7 @@ import {
   quickQuestionPrompt,
   reasonMessages,
   ringOffset,
+  savedCvScoreLink,
   scoreDelta,
   scoredJob,
   scoreHistory,
@@ -307,5 +309,32 @@ describe('quickQuestionPrompt', () => {
     expect(quickQuestionPrompt(question, t).label).toBe(
       'account.consumer.home.quick-questions.ask.timeline_out_of_order.label{"text":""}'
     );
+  });
+});
+
+describe('savedCvScoreLink', () => {
+  const cv = (id: string, read: boolean): SavedCv =>
+    ({ id, read: read ? { readAt: '2027-01-01T00:00:00.000Z' } : null }) as unknown as SavedCv;
+
+  it('offers nothing when no CV is saved', () => {
+    expect(savedCvScoreLink([])).toBeNull();
+  });
+
+  it("opens an unread CV's own page, to read it", () => {
+    expect(savedCvScoreLink([cv('a', false)])).toEqual({
+      path: '/account/cvs',
+      query: { cv: 'a' }
+    });
+  });
+
+  it('opens the profile form filled from a read CV, where saving scores it', () => {
+    expect(savedCvScoreLink([cv('a', true)])).toEqual({
+      path: '/account/profile',
+      query: { cv: 'a' }
+    });
+  });
+
+  it('opens the list to choose one when several are saved', () => {
+    expect(savedCvScoreLink([cv('a', true), cv('b', false)])).toEqual({ path: '/account/cvs' });
   });
 });

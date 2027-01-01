@@ -25,11 +25,7 @@
       data-testid="cv-score-empty">
       <h1 class="text-2xl font-black text-slate-900">{{ $t('account.cv-score.empty.title') }}</h1>
       <p class="mt-2 text-sm text-slate-600">{{ $t('account.cv-score.empty.body') }}</p>
-      <NuxtLink
-        to="/account/profile"
-        class="inline-flex items-center gap-2 px-4 py-2 mt-4 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700">
-        {{ $t('account.cv-score.empty.cta') }}
-      </NuxtLink>
+      <AccountCvStartChoice class="mt-4" testid-prefix="cv-score-empty" />
     </section>
 
     <template v-else>
@@ -110,10 +106,17 @@
         </label>
         <button
           type="button"
-          class="px-4 py-2.5 mt-4 text-sm font-bold text-white rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60"
+          class="inline-flex items-center gap-2 px-4 py-2.5 mt-4 text-sm font-bold text-white rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60"
+          :class="{ 'cursor-wait': scoring }"
           :disabled="!consent || scoring"
+          :aria-busy="scoring || undefined"
           data-testid="cv-score-consent-submit"
           @click="scoreLatest(true)">
+          <LoaderCircleIcon
+            v-if="scoring"
+            class="w-4 h-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+            data-testid="cv-score-consent-spinner" />
           {{
             scoring
               ? $t('account.cv-score.consent.submitting')
@@ -181,10 +184,16 @@
         </div>
         <button
           type="button"
-          class="px-3.5 py-2 text-xs font-bold text-white rounded-xl bg-secondary-600 hover:bg-secondary-700 disabled:opacity-60"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white rounded-xl bg-secondary-600 hover:bg-secondary-700 disabled:opacity-60"
+          :class="{ 'cursor-wait': scoring }"
           :disabled="scoring"
+          :aria-busy="scoring || undefined"
           data-testid="cv-score-retry"
           @click="scoreLatest(false)">
+          <LoaderCircleIcon
+            v-if="scoring"
+            class="w-3.5 h-3.5 animate-spin motion-reduce:animate-none"
+            aria-hidden="true" />
           {{ scoring ? $t('account.cv-score.down.retrying') : $t('account.cv-score.down.retry') }}
         </button>
       </div>
@@ -374,6 +383,7 @@ import {
   Clock as ClockIcon,
   FileChartColumn as FileChartColumnIcon,
   Info as InfoIcon,
+  LoaderCircle as LoaderCircleIcon,
   Lock as LockIcon,
   Pencil as PencilIcon,
   Sparkles as SparklesIcon,
@@ -477,7 +487,8 @@ const AI_REASONS = new Set(['ai-unavailable', 'ai-timeout', 'ai-output-invalid']
 
 const scoreLatest = async (aiConsent: boolean): Promise<void> => {
   const latest = view.value.latest;
-  if (!latest) {
+  // one AI score at a time, whatever the buttons say
+  if (!latest || scoring.value) {
     return;
   }
   try {

@@ -10,6 +10,7 @@ import type {
   CvScoreReason,
   CvScoreResult
 } from '~~/shared/utils/cvScore';
+import type { SavedCv } from '~~/shared/utils/cvUpload';
 
 export { reasonMessages } from '~~/shared/utils/cvScoreMessages';
 export type { Translate } from '~~/shared/utils/cvScoreMessages';
@@ -167,4 +168,21 @@ export const quickQuestionPrompt = (
     hint: t(`${QUICK}.${code}.hint`, named),
     label: t(`${QUICK}.${code}.label`, named)
   };
+};
+
+/** Where "Score a saved CV" goes when there's no career profile yet but CVs are saved (the
+ *  1 Jan 2027 walkthrough: the score card offered only an upload). One CV: its own page to read
+ *  it, or, once read, the profile form filled from that read, where saving scores it. Several:
+ *  the list, to choose one. None: nothing to offer. */
+export const savedCvScoreLink = (
+  cvs: SavedCv[]
+): { path: string; query?: { cv: string } } | null => {
+  const [only] = cvs;
+  if (!only) {
+    return null;
+  }
+  if (cvs.length > 1) {
+    return { path: '/account/cvs' };
+  }
+  return { path: only.read ? '/account/profile' : '/account/cvs', query: { cv: only.id } };
 };
