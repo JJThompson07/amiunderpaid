@@ -222,3 +222,17 @@ What to write
 
 - Automated tests never call Anthropic.
 - After implementation and before opening the PR, wait for Josh's explicit go-ahead to run a small billed smoke check (`2–3` runs of `buildPathComparePrompt` + `PATH_COMPARE_SCHEMA` on `claude-sonnet-5-5`, including with and without a confirmed profile, UK and US) and present a cost-per-summary table against `1 credit` revenue (`10p` from £10/100, `16.7p` from £5/30).
+
+## 7. Live Run (tasks.md 4.2, 1 Jan 2027)
+
+Three live calls to `claude-sonnet-5-5` with the job's own settings (`max_tokens` 8,000, cached system prompt, `json_schema` output, `effort: medium`, 60 s timeout, no retries), approved by Josh. Each sends the payload `comparePayload` builds for a hand-made pair: a UK finance analyst comparing Management accountant → Financial manager with Business analyst → Technology director → Chief executive (with and without a confirmed CV profile), and a US registered nurse comparing Nurse practitioner (state licence) with Medical and health services manager (with a profile). Every answer ended `end_turn` and passed `parsePathCompareResult`. The three calls cost $0.039 in all.
+
+| Run | Profile | Time  | Output tokens (of 8,000) | Cost    | Pence at $1.2707 | 1 credit earns                 |
+| --- | ------- | ----- | ------------------------ | ------- | ---------------- | ------------------------------ |
+| UK  | CV      | 9.2 s | 916 (11%)                | $0.0142 | 1.1p             | 10p (£10/100) or 16.7p (£5/30) |
+| UK  | none    | 7.5 s | 736 (9%)                 | $0.0119 | 0.9p             | 10p or 16.7p                   |
+| US  | CV      | 8.5 s | 822 (10%)                | $0.0126 | 1.0p             | 10p or 16.7p                   |
+
+Pence use the ECB reference rates for 31 Dec 2026, as the paths-dive-length run did. The system prompt was 1,241 tokens, written to the cache on each call. A summary costs about 1p against at least 10p earned, so the flat 1 credit stands; the toast's countdown (`pathCompareSecondsLeft`, 12 s at the start) fits the 7–9 s the AI takes.
+
+What the run changed: the no-profile answer quoted the payload's fractions as they were ("a 0.52 rise", "1.05 above your start", "overlap (0.27)"), so the prompt now says to write `payChangePct`, `endPayVsStartPct` and `skillsOverlap` as whole percentages, never as decimals. The US answer wrote "licence" once, but the test payload had given the nurse practitioner licence the UK requirement kind (`govuk_licence`) rather than `state`; the script was fixed, and the prompt's spelling rule was already there.

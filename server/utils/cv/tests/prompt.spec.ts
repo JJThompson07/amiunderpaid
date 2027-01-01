@@ -106,6 +106,8 @@ describe('buildPathDivePrompt (openspec paths-dive)', () => {
 describe('buildPathComparePrompt (openspec paths-compare)', () => {
   it('puts the given month in the prompt and defaults to this month', () => {
     expect(buildPathComparePrompt('March 2027')).toContain('- Today is March 2027.');
+    // the live run (task 4.2) quoted raw fractions ("a 0.52 rise") until this rule
+    expect(buildPathComparePrompt('March 2027')).toContain('never as decimals like 0.52');
     expect(buildPathComparePrompt()).toContain(`- Today is ${formatPromptToday()}.`);
   });
 

@@ -121,6 +121,7 @@ General
 - Always refer to each path by its end job's title (for example "Technology director"), or its jobs in order when both paths end at the same job. NEVER call them "path A", "path B", "the first path" or "the second path".
 - Never write first steps or an action plan: those belong elsewhere on the site.
 - Do not invent salary figures. Pay facts are changes in official typical pay, as fractions.
+- payChangePct, endPayVsStartPct and skillsOverlap are fractions (0.52 means 52%). Write them as whole percentages ("about 52% more", "a 20% dip", "little overlap (27%)"), never as decimals like 0.52.
 
 What to write
 - betterFit: "a" if pathA suits them better overall, "b" if pathB does, or "either" if the trade-off is genuinely balanced.
