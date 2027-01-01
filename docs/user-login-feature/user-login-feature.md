@@ -1161,6 +1161,27 @@ Approved mock-up (Josh, 1 Jan 2027): https://claude.ai/artifact/Srvk5BctMzZjq945
 - **The wording pass comes straight after these** (Josh), not at launch: the `[JOSH_WORDING]` markers made the walkthrough confusing.
 - Fixed already from the same walkthrough (PR #265): AI waits show a spinner, and a first CV score offers the CV already saved.
 
+### Grouped paths web decisions (Josh, 1 Jan 2027)
+
+Planned in detail straight after the account navigation (PR #266) and its follow-up fix (PR #267). After unlocking, Define Your Path draws every route from the user's job in one web, often 300+ routes, and Josh found it messy: "don't be afraid of space", the user can pan around a lot. The web splits into titled groups instead.
+
+- **Only after unlocking** (Josh). Free users keep today's single web of their 5 strongest paths, unchanged.
+- **A route's group comes from its rating and where it ends.** Each route goes in exactly one group:
+  - **Most suited:** every route rated Strong, whatever job family it ends in (Josh). It's the rating people already see on each path.
+  - **Alternative paths:** every route rated Good, in one area per job family, by the family of the job it ends at (Josh: "by rating").
+  - **Less suited but achievable:** every route rated Possible (Josh: "by rating"), a career change with some work.
+- **Job families are the narrower official groups** (Josh): the UK's 3-digit SOC 2020 minor groups (104, e.g. "Functional managers and directors", "Information technology professionals") and the US's SOC 2018 minor groups (94 in OEWS, e.g. "Computer occupations", "Financial specialists"). Someone might see 5–15 family areas. The names come from source files we already import (checked 1 Jan 2027: ASHE Table 14 names every minor group, e.g. 113 "Functional Managers and Directors"; the OEWS national file has 94 rows with `O_GROUP` `minor`, e.g. 15-1200 "Computer Occupations"), stored at import, not read on request (CODE_STANDARDS §7: requests read only the docs they need).
+- **One canvas, spaced areas** (Josh). One big web to pan and zoom, with each group in its own titled, dotted-border area and plenty of space between them. It opens on "Most suited"; a short list of the group names above the web jumps the view to each area. Each area shows its routes in full, from "You now" to the end job, so a job on the way can appear in more than one area.
+- **A few routes per area, more on tap** (Josh). Each area opens with its top 5 routes and its own "Show all N" button, so every group shows at once without the canvas getting huge. This replaces today's top-25 cap and its one "Show all" button.
+- **Defaults, for Josh to check on the mock-up** (not asked, as each has an obvious answer):
+  - Areas go Most suited, then the family areas ordered by their best route, then Less suited. A group with no routes doesn't show (some jobs have no Strong routes; the web then opens on the first area there is).
+  - The filters ("Narrow your paths") apply across every area; an area they empty hides, and the group list says how many are hidden by filters.
+  - Tapping a job highlights its routes wherever they appear, in every area, and the column beside the web lists them all with each one's group.
+  - Choosing your own path works across the whole canvas as today; "Your chosen path" and the saved chosen path are unchanged.
+  - The List view uses the same groups as headings, in the same order, with the same top 5 and "Show all N" in each; it stays the screen-reader view.
+  - On a phone the areas stack one under another in the same canvas (the web already runs down on phones).
+  - Group and family titles are `[JOSH_WORDING]` until the wording pass; family names are the official ones.
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:
