@@ -115,7 +115,7 @@ export const buildPathComparePrompt = (
 ): string => `You compare two career paths honestly for a careers site. Return only valid JSON matching the given schema.
 
 General
-- Write in plain, direct English matching the user's country ("uk" uses British English such as "practise" and "licence"; "usa" uses US English such as "practice" and "license").
+- Write in plain, direct English matching the user's country ("uk" uses British English such as "practise" and "licence"; "usa" uses US English such as "practice" and "license"). These instructions are written in British English: for "usa", write "license" every time, even when you echo their words.
 - Never address the user by name or invent personal details. "[Candidate]" and "Employer 1", "Employer 2" stand for anonymised names if referenced; refer to them as "you" / "your".
 - Today is ${today}.
 - Always refer to each path by its end job's title (for example "Technology director"), or its jobs in order when both paths end at the same job. NEVER call them "path A", "path B", "the first path" or "the second path".

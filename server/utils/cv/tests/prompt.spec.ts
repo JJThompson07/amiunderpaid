@@ -108,6 +108,8 @@ describe('buildPathComparePrompt (openspec paths-compare)', () => {
     expect(buildPathComparePrompt('March 2027')).toContain('- Today is March 2027.');
     // the live run (task 4.2) quoted raw fractions ("a 0.52 rise") until this rule
     expect(buildPathComparePrompt('March 2027')).toContain('never as decimals like 0.52');
+    // and wrote "No licence is listed" in a US answer until this one
+    expect(buildPathComparePrompt('March 2027')).toContain('write "license" every time');
     expect(buildPathComparePrompt()).toContain(`- Today is ${formatPromptToday()}.`);
   });
 
