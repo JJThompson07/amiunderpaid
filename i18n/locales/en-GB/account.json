@@ -1378,8 +1378,9 @@
       "title": "What credits are for",
       "tabs-label": "[JOSH_WORDING: Depth]",
       "cost": "{count} credit | {count} credits",
+      "cost-range": "{min}–{max} credits",
       "coming-soon": "Coming soon",
-      "footer": "[JOSH_WORDING: You choose the depth each time an AI tool reads for you, and see the price before you spend. Define Your Path is one credit, whatever the depth. Your CV score, manual edits and saved CVs are always free.]",
+      "footer": "[JOSH_WORDING: You choose the depth each time an AI tool reads for you, and see the price before you spend. Define Your Path is one credit, whatever the depth, and a path plan is priced by how many moves you plan. Your CV score, manual edits and saved CVs are always free.]",
       "names": {
         "cv_reread": "Read an updated CV with AI",
         "define_your_path": "Define Your Path",

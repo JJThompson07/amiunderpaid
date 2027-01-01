@@ -54,15 +54,7 @@
             {{ $t('account.credits.tools.coming-soon') }}
           </span>
         </span>
-        <b class="shrink-0" data-testid="credits-tool-cost">
-          {{
-            $t(
-              'account.credits.tools.cost',
-              { count: toolCostAtDepth(tool, depth, toolCosts) },
-              toolCostAtDepth(tool, depth, toolCosts)
-            )
-          }}
-        </b>
+        <b class="shrink-0" data-testid="credits-tool-cost">{{ costLabel(tool) }}</b>
       </li>
     </ul>
     <p class="mt-3 text-xs text-slate-500">{{ $t('account.credits.tools.footer') }}</p>
@@ -73,10 +65,21 @@
 import { AI_DEPTHS } from '~~/shared/utils/cvRead';
 import type { AiDepth } from '~~/shared/utils/cvRead';
 import { PRICED_CREDIT_TOOLS, toolCostAtDepth } from '~~/shared/utils/credits';
+import type { CreditTool } from '~~/shared/utils/credits';
+import { PATH_DIVE_MAX_STEPS } from '~~/shared/utils/pathDive';
 
 // the prices in force, from the credits the page loaded (openspec ai-usage-tracking)
 const { toolCosts } = useConsumerCredits();
+const { t } = useI18n();
 const depth = ref<AiDepth>('base');
+
+// a price by length runs from its shortest plan to the longest route (openspec paths-dive-length)
+const costLabel = (tool: CreditTool): string => {
+  const { min, max } = toolCostAtDepth(tool, depth.value, toolCosts.value, PATH_DIVE_MAX_STEPS);
+  return min === max
+    ? t('account.credits.tools.cost', { count: min }, min)
+    : t('account.credits.tools.cost-range', { min, max });
+};
 
 // arrow keys move between the tabs, as a tablist does
 const step = (by: number): void => {

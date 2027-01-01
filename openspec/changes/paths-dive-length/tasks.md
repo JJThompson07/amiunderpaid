@@ -53,9 +53,9 @@
 
 ## 4. Admin UI, Consumer UI, Toast & i18n (`app/`, `i18n/`)
 
-- [ ] 4.1 Generalise `app/pages/admin/ai-requests.vue`:
+- [x] 4.1 Generalise `app/pages/admin/ai-requests.vue`:
   - Render the `7` length-band rows and the `extend` row for `define_your_path_dive`, with inline integer `>= 1` editors for `base` on the `1–3` row and `step` (`+2 moves`) on the `4–5` row only, computed `currentCost` and `pending` Midnight notices per band, Cancel support, and history formatting for `'base'` and `'step'` changes.
-- [ ] 4.2 Generalise `app/components/Account/Credits/WhatCreditsAreForCard.vue` (and add/update component tests):
+- [x] 4.2 Generalise `app/components/Account/Credits/WhatCreditsAreForCard.vue` (and add/update component tests):
   - Display the live length-based range (e.g. `2–8 credits`) for `define_your_path_dive` across all depth tabs using `toolCosts`.
 - [ ] 4.3 Generalise `app/helpers/pathsView.ts`, `app/composables/usePathDive.ts`, `app/composables/useCareerPaths.ts`, and `app/helpers/tests/pathsView.spec.ts` + `app/composables/tests/{usePathDive,useCareerPaths}.spec.ts` (`>= 80%` per-file coverage):
   - Update `StartDiveInput` (`plannedMoves`, `extend`), `usePathDive.startDive` (sending `plannedMoves`, `extend`, and the matching `expectedCost` for initial or extension price), `secondsLeft` (using `job.movesToWrite`), and `markDived` (storing `plannedMoves` and `totalMoves`).

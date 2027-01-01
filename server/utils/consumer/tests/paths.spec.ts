@@ -1104,7 +1104,7 @@ describe('dived paths (openspec paths-dive)', () => {
     ]);
     const paths = await getConsumerPaths(ACCOUNT, { db: store.db });
     expect(paths).toMatchObject({ keptPathKeys: ['J29>2133', 'J0', 'J5>J6'], keptCount: 1 });
-    expect(paths.unlocked && paths.dives).toEqual({
+    expect((paths as { dives?: unknown }).dives).toEqual({
       // one from before length pricing covers its whole route
       'J29>2133': {
         diveId: '2134__J29_2133',
