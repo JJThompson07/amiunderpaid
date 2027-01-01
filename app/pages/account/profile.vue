@@ -9,12 +9,6 @@
       {{ error }}
     </p>
     <template v-else-if="start">
-      <NuxtLink
-        to="/account"
-        class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
-        <ArrowLeftIcon class="w-4 h-4" />
-        {{ $t('account.consumer.settings.back') }}
-      </NuxtLink>
       <AccountConfirmProfileForm
         ref="formRef"
         :key="start.key"
@@ -73,7 +67,7 @@
 // (?mode=manual). A CV read the saved version didn't come from is offered in a banner, never
 // loaded over the user's confirmed edits unasked. Pay-data consent stays on /account: a profile
 // without its role, area and salary goes back there first.
-import { ArrowLeft as ArrowLeftIcon, RefreshCw as RefreshCwIcon } from 'lucide-vue-next';
+import { RefreshCw as RefreshCwIcon } from 'lucide-vue-next';
 import { offersCvLoad, withDisplayName } from '~/helpers/confirmProfileForm';
 import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
 import {

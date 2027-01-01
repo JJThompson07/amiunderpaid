@@ -1136,6 +1136,31 @@ Planned in detail after paths-dive-length shipped. Mock-up: https://claude.ai/ar
 - **Affiliate partners block only 6f**, not 6e (Josh, correcting the blocking list).
 - **The admin page for AI requests says what each charge is for and where it's used** (Josh, 1 Jan 2027: 6e's new paid comparison "cements that we needed the admin table for the charges"). Two columns, "What it's for" and "Where on the site", from the same one list of tools in the code, so a new tool (the detailed comparison included) can't be added without them. Done on docs/6e-decisions, before the 6e proposal.
 
+### Account navigation and clean-up decisions (Josh, 1 Jan 2027)
+
+Approved mock-up (Josh, 1 Jan 2027): https://claude.ai/artifact/Srvk5BctMzZjq945wdGAPc (1 dashboard with the side menu and no repeats, 2 upload a CV in titled steps, 3 Define Your Path in titled sections, 4 phone with the menu button, and the shared side menu). From the Phase 6 walkthrough on `pnpm dev` (1 Jan 2027). 6f is still blocked on the first affiliate partners, so this comes first. Josh: "for the most part it looks pretty good", but the UI needs to feel cleaner, and "there is a lot here so navigating and breadcrumbs will be helpful". Today the 14 signed-in pages are reached only through the dashboard: the header has just "My account", and each page has a "Back to your account" link.
+
+- **A side menu, plus breadcrumbs** (Josh). It runs down the left on desktop. On phones it folds into a menu button.
+- **Five groups in the menu** (Josh), with Settings at the bottom:
+  - Home: the dashboard;
+  - You: career profile, my CVs, CV score;
+  - Your money: living costs, regions;
+  - Your future: Define Your Path, progress;
+  - Reports & credits: reports, credits.
+  - The group headings are `[JOSH_WORDING]` until the wording pass.
+- **Breadcrumbs on every page below the dashboard**, e.g. Account › You › My CVs › Finance CV. They replace the "Back to your account" links.
+- **The dashboard stays, minus its repeats** (Josh: "dashboard was good mostly other than repeating sections"):
+  - the job group and band show once, not in both the banner and the career profile strip;
+  - the CV score shows once, not in the banner, the score card and "What next";
+  - pay in both Your pay and "What next" is fine.
+- **Define Your Path and the CV upload get the clean, well-defined sections** of the comparison panel and the dashboard (Josh: they "didn't feel like the comparison or dashboard in a clean well defined sections feel"). Those two are the style to match. The other pages are checked against it too.
+- **The grouped paths web is its own change, straight after this one** (Josh). It splits the one web of up to 315 paths into separate webs, each in a dotted-border group with a title, with plenty of space between them ("don't be afraid of space"):
+  - Most suited;
+  - Alternative paths, one group per job family (e.g. programmers, managers, data analysts);
+  - Less suited but achievable: jobs outside their current roles' family that they could move into with some work, a career change.
+- **The wording pass comes straight after these** (Josh), not at launch: the `[JOSH_WORDING]` markers made the walkthrough confusing.
+- Fixed already from the same walkthrough (PR #265): AI waits show a spinner, and a first CV score offers the CV already saved.
+
 ### Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026)
 
 Over time, add skills to jobs from what users in those jobs claim on their CVs and profiles, so specialised jobs with no links today can be mapped. It's new use of personal data, so it needs its own plan:

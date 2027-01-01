@@ -186,3 +186,25 @@ export const savedCvScoreLink = (
   }
   return { path: only.read ? '/account/profile' : '/account/cvs', query: { cv: only.id } };
 };
+
+/** The CV score card's free scored saves this month (openspec account-navigation: moved from the
+ *  dashboard's "What next", so the card says it once). Only once a version has been scored, and not
+ *  while the latest waits for consent or the cap notice already gives the date it comes back; the
+ *  card needs the usage to say anything. `left` 0 means "none until `resetsAt`". */
+export const scoredSavesLeft = (
+  versions: CvVersion[],
+  meta: CvScoreMeta | null
+): { left: number; resetsAt: string } | null => {
+  const latest = versions[0];
+  if (
+    !latest ||
+    !meta ||
+    latest.scoreStatus === 'consent_required' ||
+    latest.scoreStatus === 'cap_reached' ||
+    !versions.some((version) => version.score)
+  ) {
+    return null;
+  }
+  const { used, limit, resetsAt } = meta.scoreUsage;
+  return { left: Math.max(0, limit - used), resetsAt };
+};

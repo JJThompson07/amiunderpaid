@@ -480,7 +480,9 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('pay-card-salary')).toBeVisible();
     failing = false;
     await card.getByTestId('cv-score-card-retry').click();
-    await expect(page.getByTestId('career-profile-band')).toContainText('Senior');
+    // the band is said once, in the banner (openspec account-navigation)
+    await expect(page.getByTestId('account-home-summary')).toContainText('Senior');
+    await expect(page.getByTestId('career-profile-band')).not.toContainText('Senior');
   });
 
   test('skills data unavailable: a notice, free-text skills and saving still work', async ({
@@ -539,7 +541,7 @@ test.describe('manual entry', () => {
       expect(mocks.some(({ call }) => call.includes('/cv/read'))).toBe(false);
 
       await page.goto('/account');
-      await expect(page.getByTestId('career-profile-band')).toContainText('Intermediate');
+      await expect(page.getByTestId('account-home-summary')).toContainText('Intermediate');
       await expect(page.getByTestId('career-profile-version')).toContainText('Version 1');
       await expect(page.getByTestId('cv-score-card-total')).toHaveText(/^\s*\d+\s*$/);
       await expect(page.getByTestId('what-next')).toBeVisible();

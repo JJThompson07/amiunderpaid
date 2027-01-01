@@ -2,7 +2,8 @@
   <!-- "Your next move" (openspec dashboard): only what works today, plus one coming-soon card.
        Tool cards join as each ships: Define Your Path (openspec define-your-path) now, Climb the
        Ladder and Make Your Case later. With a saved chosen path on the current job group's unlocked
-       tree (openspec paths-unlock, board 1), the Define Your Path card shows it instead. -->
+       tree (openspec paths-unlock, board 1), the Define Your Path card shows it instead. The CV
+       score isn't here: its card says it once, with the scored saves left (account-navigation). -->
   <section data-testid="what-next">
     <h2 class="mb-3 text-sm font-bold tracking-wider uppercase text-slate-500">
       {{ $t('account.consumer.home.next-move.title') }}
@@ -11,18 +12,7 @@
     <AccountPathsDiveNotice v-if="showPaths" class="mb-4" />
     <div
       class="grid gap-4"
-      :class="showPaths ? 'min-[900px]:grid-cols-2 lg:grid-cols-4' : 'min-[900px]:grid-cols-3'">
-      <NuxtLink
-        v-if="cvAction"
-        :to="cvAction.to"
-        class="block p-5 border shadow-sm rounded-2xl border-primary-200 bg-primary-50 hover:bg-primary-100"
-        data-testid="what-next-cv">
-        <span class="grid text-white w-9 h-9 rounded-xl place-items-center bg-primary-600">
-          <component :is="cvAction.improve ? PencilIcon : TrophyIcon" class="w-5 h-5" />
-        </span>
-        <span class="block mt-3 font-black text-slate-900">{{ cvAction.title }}</span>
-        <span class="block mt-1 text-sm text-slate-600">{{ cvAction.body }}</span>
-      </NuxtLink>
+      :class="showPaths ? 'min-[900px]:grid-cols-3' : 'min-[900px]:grid-cols-2'">
       <NuxtLink
         v-if="checkPayRoute"
         :to="checkPayRoute"
@@ -114,25 +104,15 @@ import {
   Banknote as BanknoteIcon,
   Briefcase as BriefcaseIcon,
   ChevronRight as ChevronRightIcon,
-  Pencil as PencilIcon,
-  Route as RouteIcon,
-  Trophy as TrophyIcon
+  Route as RouteIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
-import { savedCvScoreLink } from '~/helpers/cvScoreView';
 import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import { formatPayChange, SAME_PAY } from '~/helpers/pathsView';
 import type { ConsumerSalaryRoute } from '~/helpers/utility';
-import { formatShortDate } from '~/helpers/utility';
-import type { CvScoreMeta, CvVersion } from '~~/shared/utils/cvConfirm';
-import { CV_SCORE_MONTHLY_CAP } from '~~/shared/utils/cvScore';
 import type { CareerPathView } from '~~/shared/utils/skills';
 
 const props = defineProps({
-  versions: { type: Array as PropType<CvVersion[]>, required: true },
-  scoreMeta: { type: Object as PropType<CvScoreMeta | null>, default: null },
-  /** The CV card waits for the versions, so it never offers the wrong step. */
-  versionsReady: { type: Boolean, required: true },
   checkPayRoute: { type: Object as PropType<ConsumerSalaryRoute | null>, default: null },
   /** Define Your Path: a matched job group, in a country with accounts on. */
   showPaths: { type: Boolean, default: false },
@@ -142,7 +122,7 @@ const props = defineProps({
   currency: { type: String as PropType<'GBP' | 'USD'>, default: 'GBP' }
 });
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const nextStep = computed(() => props.chosenPath?.steps[0] ?? null);
 // "Next step: IT system analyst, typically £64,326 (+£18,326)"
@@ -163,45 +143,5 @@ const nextStepText = computed(() => {
   return gain
     ? t('account.consumer.home.next-move.paths.next-step-gain', { job: step.title, pay, gain })
     : t('account.consumer.home.next-move.paths.next-step', { job: step.title, pay });
-});
-
-// the dashboard loads the saved CVs itself; this only reads them
-const { cvs } = useSavedCvs();
-const cvAction = computed(() => {
-  if (!props.versionsReady) {
-    return null;
-  }
-  const latest = props.versions[0];
-  const everScored = props.versions.some((version) => version.score);
-  if (!latest) {
-    // a CV already saved is scored from there, not uploaded again (the 1 Jan 2027 walkthrough)
-    return {
-      to: savedCvScoreLink(cvs.value) ?? '/account/cv',
-      improve: false,
-      title: t('account.consumer.home.next-move.get-score.title'),
-      body: t('account.consumer.home.next-move.get-score.body')
-    };
-  }
-  if (latest.scoreStatus === 'consent_required' || !everScored) {
-    return {
-      to: '/account/score',
-      improve: false,
-      title: t('account.consumer.home.next-move.get-score.title'),
-      body: t('account.consumer.home.next-move.get-score.body')
-    };
-  }
-  const usage = props.scoreMeta?.scoreUsage;
-  const left = Math.max(0, (usage?.limit ?? CV_SCORE_MONTHLY_CAP) - (usage?.used ?? 0));
-  return {
-    to: '/account/profile',
-    improve: true,
-    title: t('account.consumer.home.next-move.improve.title'),
-    body: left
-      ? t('account.consumer.home.next-move.improve.body', { count: left }, left)
-      : t('account.consumer.home.next-move.improve.body-none', {
-          // scoring comes back at midnight UTC on the 1st: shown as that day wherever they are
-          date: formatShortDate(usage?.resetsAt ?? '', locale.value, { timeZone: 'UTC' })
-        })
-  };
 });
 </script>

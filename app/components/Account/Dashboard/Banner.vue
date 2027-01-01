@@ -1,7 +1,7 @@
 <template>
   <!-- The dashboard's greeting and "Here's how we see you" (openspec dashboard): the job group and
-       band of the latest career profile and three headline numbers, or a prompt to add a career
-       before there is one. The greeting needs the display name, so the page waits for it. -->
+       band of the latest career profile and two headline numbers (the CV score has its own card,
+       openspec account-navigation), or a prompt to add a career before there is one. The greeting needs the display name, so the page waits for it. -->
   <div
     class="relative p-6 overflow-hidden text-white shadow-xl md:p-8 rounded-3xl bg-linear-to-br from-primary-600 via-primary-700 to-secondary-700"
     data-testid="account-home">
@@ -67,22 +67,8 @@
     </div>
     <dl
       v-if="complete && versionsLoaded && !versionsError && latestVersion"
-      class="relative grid grid-cols-3 gap-2 mt-6 md:max-w-xl"
+      class="relative grid grid-cols-2 gap-2 mt-6 md:max-w-sm"
       data-testid="account-home-metrics">
-      <div class="p-3 rounded-2xl bg-white/10">
-        <dt class="text-xs text-primary-100">
-          {{ $t('account.consumer.home.banner.metrics.score') }}
-        </dt>
-        <dd class="text-2xl font-black whitespace-nowrap">
-          <template v-if="scoreTotal !== null">
-            {{ scoreTotal
-            }}<span class="text-sm font-bold text-primary-100">{{
-              $t('account.consumer.home.banner.metrics.out-of')
-            }}</span>
-          </template>
-          <template v-else>{{ $t('account.consumer.home.banner.metrics.none') }}</template>
-        </dd>
-      </div>
       <div class="p-3 rounded-2xl bg-white/10">
         <dt class="text-xs text-primary-100">
           {{ $t('account.consumer.home.banner.metrics.years') }}
@@ -109,7 +95,7 @@ import {
   Sparkles as SparklesIcon
 } from 'lucide-vue-next';
 import type { PropType } from 'vue';
-import { dashboardScore, scoredJob } from '~/helpers/cvScoreView';
+import { scoredJob } from '~/helpers/cvScoreView';
 import type { CvVersion } from '~~/shared/utils/cvConfirm';
 
 const props = defineProps({
@@ -129,5 +115,4 @@ const bandName = computed(() =>
     ? t(`account.cv-profile.band.names.${latestVersion.value.experience.band}`)
     : ''
 );
-const scoreTotal = computed(() => dashboardScore(props.versions)?.total ?? null);
 </script>

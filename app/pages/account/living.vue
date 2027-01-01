@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="living-back">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.living.back') }}
-    </NuxtLink>
     <div class="min-w-0">
       <h1 class="text-3xl font-black tracking-tight text-slate-900">
         {{ $t('account.living.title') }}
@@ -293,7 +286,6 @@
 // prices where they live, and pay against prices, for the signed-in user only. Nothing personal
 // goes in the title or any analytics event. Figures arrive exact and are rounded here for display.
 import {
-  ArrowLeft as ArrowLeftIcon,
   Banknote as BanknoteIcon,
   Briefcase as BriefcaseIcon,
   Compass as CompassIcon,

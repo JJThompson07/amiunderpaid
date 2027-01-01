@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="paths-back">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.paths.back') }}
-    </NuxtLink>
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-3">
         <span
@@ -122,246 +115,268 @@
         @change="setFilters"
         @clear="clearFilters" />
 
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 v-if="unlocked" class="text-lg font-black text-slate-900">
-            {{ $t('account.paths.all-title') }}
-          </h2>
-          <template v-else>
-            <h2 class="text-lg font-black text-slate-900">
-              {{
-                $t('account.paths.free-title', { count: ready.paths.length }, ready.paths.length)
-              }}
-            </h2>
-            <span
-              class="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase rounded-full bg-positive-100 text-positive-700">
-              {{ $t('account.paths.free') }}
-            </span>
-          </template>
-        </div>
-        <!-- the web first on every screen; the list stays the screen-reader view (6c) -->
-        <div
-          role="group"
-          :aria-label="$t('account.paths.view.label')"
-          class="flex p-[3px] rounded-xl bg-slate-200"
-          data-testid="paths-view">
-          <button
-            v-for="mode in PATH_VIEW_MODES"
-            :key="mode"
-            type="button"
-            :aria-pressed="viewMode === mode"
-            class="inline-flex items-center gap-1.5 px-3.5 text-sm font-extrabold min-h-10 rounded-[9px]"
-            :class="
-              viewMode === mode
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            "
-            :data-testid="`paths-view-${mode}`"
-            @click="setViewMode(mode)">
-            <component
-              :is="mode === 'web' ? WebIcon : ListIcon"
-              class="w-4 h-4"
-              aria-hidden="true" />
-            {{ $t(`account.paths.view.${mode}`) }}
-          </button>
-        </div>
-      </div>
-
-      <!-- no route passes: undo the last change or clear them all (board 4) -->
+      <!-- the paths themselves in one titled section (openspec account-navigation), with the job
+           tapped or the path being chosen beside the web on a wide screen -->
       <section
-        v-if="unlocked && filtered && !filtered.routes.length"
-        class="p-4 bg-white border border-dashed rounded-3xl border-slate-400"
-        data-testid="paths-filters-none">
-        <p class="text-sm text-slate-700">{{ $t('account.paths.filters.none') }}</p>
-        <div class="flex flex-wrap gap-2 mt-3">
-          <button
-            v-if="undoLabel"
-            type="button"
-            class="px-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
-            data-testid="paths-filters-undo"
-            @click="undoFilters">
-            {{ $t('account.paths.filters.undo', { filter: undoLabel }) }}
-          </button>
-          <button
-            type="button"
-            class="px-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
-            data-testid="paths-filters-none-clear"
-            @click="clearFilters">
-            {{ $t('account.paths.filters.clear') }}
-          </button>
+        class="p-4 space-y-4 bg-white border shadow-sm md:p-6 rounded-3xl border-slate-200"
+        data-testid="paths-explorer">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 v-if="unlocked" class="text-lg font-black text-slate-900">
+              {{ $t('account.paths.all-title') }}
+            </h2>
+            <template v-else>
+              <h2 class="text-lg font-black text-slate-900">
+                {{
+                  $t('account.paths.free-title', { count: ready.paths.length }, ready.paths.length)
+                }}
+              </h2>
+              <span
+                class="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase rounded-full bg-positive-100 text-positive-700">
+                {{ $t('account.paths.free') }}
+              </span>
+            </template>
+          </div>
+          <!-- the web first on every screen; the list stays the screen-reader view (6c) -->
+          <div
+            role="group"
+            :aria-label="$t('account.paths.view.label')"
+            class="flex max-w-full p-[3px] rounded-xl bg-slate-200"
+            data-testid="paths-view">
+            <button
+              v-for="mode in PATH_VIEW_MODES"
+              :key="mode"
+              type="button"
+              :aria-pressed="viewMode === mode"
+              class="inline-flex items-center min-w-0 gap-1.5 px-3.5 text-sm font-extrabold text-left min-h-10 rounded-[9px] wrap-anywhere"
+              :class="
+                viewMode === mode
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              "
+              :data-testid="`paths-view-${mode}`"
+              @click="setViewMode(mode)">
+              <component
+                :is="mode === 'web' ? WebIcon : ListIcon"
+                class="w-4 h-4"
+                aria-hidden="true" />
+              {{ $t(`account.paths.view.${mode}`) }}
+            </button>
+          </div>
         </div>
-      </section>
 
-      <template v-if="viewMode === 'web'">
-        <!-- the strongest 25 that pass the filters first, or all of them (board 8, case 4) -->
-        <div
-          v-if="web && web.total"
-          class="flex flex-wrap items-center gap-3 p-3 bg-white shadow-sm rounded-3xl md:px-5"
-          data-testid="paths-web-count">
-          <p class="flex-1 text-sm min-w-48">
-            <b>{{
-              showAll || !web.capped
-                ? $t('account.paths.web.showing-all', { total: web.total })
-                : $t('account.paths.web.showing', {
-                    shown: PATH_WEB_FIRST_ROUTES,
-                    total: web.total
-                  })
-            }}</b>
-            <span class="text-slate-600">
-              ·
+        <!-- no route passes: undo the last change or clear them all (board 4) -->
+        <section
+          v-if="unlocked && filtered && !filtered.routes.length"
+          class="p-4 bg-white border border-dashed rounded-3xl border-slate-400"
+          data-testid="paths-filters-none">
+          <p class="text-sm text-slate-700">{{ $t('account.paths.filters.none') }}</p>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button
+              v-if="undoLabel"
+              type="button"
+              class="px-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
+              data-testid="paths-filters-undo"
+              @click="undoFilters">
+              {{ $t('account.paths.filters.undo', { filter: undoLabel }) }}
+            </button>
+            <button
+              type="button"
+              class="px-4 text-sm font-bold bg-white border min-h-11 rounded-xl border-slate-300 text-slate-900 hover:bg-slate-50"
+              data-testid="paths-filters-none-clear"
+              @click="clearFilters">
+              {{ $t('account.paths.filters.clear') }}
+            </button>
+          </div>
+        </section>
+
+        <template v-if="viewMode === 'web'">
+          <!-- the strongest 25 that pass the filters first, or all of them (board 8, case 4) -->
+          <div
+            v-if="web && web.total"
+            class="flex flex-wrap items-center gap-3 p-3 border rounded-2xl border-slate-200 bg-slate-50 md:px-4"
+            data-testid="paths-web-count">
+            <p class="flex-1 text-sm min-w-48">
+              <b>{{
+                showAll || !web.capped
+                  ? $t('account.paths.web.showing-all', { total: web.total })
+                  : $t('account.paths.web.showing', {
+                      shown: PATH_WEB_FIRST_ROUTES,
+                      total: web.total
+                    })
+              }}</b>
+              <span class="text-slate-600">
+                ·
+                {{
+                  showAll
+                    ? $t('account.paths.web.zoom-hint')
+                    : $t('account.paths.web.filters-choose')
+                }}
+              </span>
+            </p>
+            <button
+              v-if="web.capped"
+              type="button"
+              class="px-4 text-sm font-extrabold bg-white border min-h-11 rounded-xl border-slate-300 text-primary-700 hover:bg-slate-50"
+              data-testid="paths-web-show-all"
+              @click="showAll = !showAll">
               {{
-                showAll ? $t('account.paths.web.zoom-hint') : $t('account.paths.web.filters-choose')
+                showAll
+                  ? $t('account.paths.web.top', { count: PATH_WEB_FIRST_ROUTES })
+                  : $t('account.paths.web.show-all', { total: web.total })
               }}
-            </span>
-          </p>
-          <button
-            v-if="web.capped"
-            type="button"
-            class="px-4 text-sm font-extrabold bg-white border min-h-11 rounded-xl border-slate-300 text-primary-700 hover:bg-slate-50"
-            data-testid="paths-web-show-all"
-            @click="showAll = !showAll">
-            {{
-              showAll
-                ? $t('account.paths.web.top', { count: PATH_WEB_FIRST_ROUTES })
-                : $t('account.paths.web.show-all', { total: web.total })
-            }}
-          </button>
-        </div>
-        <section v-if="webPaths.length" data-testid="paths-free">
-          <ClientOnly>
-            <AccountPathsPathWeb
-              :paths="webPaths"
+            </button>
+          </div>
+          <div
+            :class="
+              besideWeb
+                ? 'grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'
+                : 'space-y-4'
+            "
+            data-testid="paths-web-area">
+            <section v-if="webPaths.length" class="min-w-0" data-testid="paths-free">
+              <ClientOnly>
+                <AccountPathsPathWeb
+                  :paths="webPaths"
+                  :user-job-title="ready.jobTitle"
+                  :user-pay="ready.userPay"
+                  :currency="ready.currency"
+                  :more-routes="unlocked ? 0 : ready.moreRoutes"
+                  :phone-direction="webDirection"
+                  :selected-id="selectedId"
+                  :choosing="chooser.active"
+                  :chosen="chooser.chosen"
+                  :chosen-done="chooser.done"
+                  :choose-hint="chooseHint"
+                  :can-stop="chosenView?.canStop ?? false"
+                  :can-back="chooser.chosen.length > 0"
+                  :saving="saving"
+                  :error="chooseError"
+                  @tap="onTap"
+                  @pane-click="onPaneClick"
+                  @set-direction="setWebDirection"
+                  @see-routes="showSelectedRoutes"
+                  @back="chooseBack"
+                  @restart="chooseRestart"
+                  @done="chooseDone" />
+                <template #fallback>
+                  <div
+                    class="grid border h-[65vh] min-h-[420px] max-h-[720px] place-items-center rounded-3xl border-slate-200 bg-slate-50">
+                    <AmILoader />
+                  </div>
+                </template>
+              </ClientOnly>
+            </section>
+
+            <AccountPathsChosenPathPanel
+              v-if="chooser.active"
+              :view="chosenView"
+              :done="chooser.done"
+              :hint="chooseHint"
+              :can-back="chooser.chosen.length > 0"
+              :unlocked="Boolean(unlocked)"
+              :saving="saving"
+              :error="chooseError"
               :user-job-title="ready.jobTitle"
               :user-pay="ready.userPay"
               :currency="ready.currency"
-              :more-routes="unlocked ? 0 : ready.moreRoutes"
-              :phone-direction="webDirection"
-              :selected-id="selectedId"
-              :choosing="chooser.active"
-              :chosen="chooser.chosen"
-              :chosen-done="chooser.done"
-              :choose-hint="chooseHint"
-              :can-stop="chosenView?.canStop ?? false"
-              :can-back="chooser.chosen.length > 0"
-              :saving="saving"
-              :error="chooseError"
-              @tap="onTap"
-              @pane-click="onPaneClick"
-              @set-direction="setWebDirection"
-              @see-routes="showSelectedRoutes"
+              :country="ready.country"
               @back="chooseBack"
               @restart="chooseRestart"
-              @done="chooseDone" />
-            <template #fallback>
-              <div
-                class="grid border h-[65vh] min-h-[420px] max-h-[720px] place-items-center rounded-3xl border-slate-200 bg-slate-50">
-                <AmILoader />
+              @done="chooseDone"
+              @clear="chooseClear" />
+            <section
+              v-else-if="selectedRoutes.length"
+              ref="selectedSection"
+              class="min-w-0 p-4 border scroll-mt-4 rounded-2xl border-slate-200 bg-slate-50/60"
+              data-testid="paths-selected">
+              <div class="flex flex-wrap items-center gap-2 mb-3">
+                <h2 class="flex-1 font-black text-slate-900" data-testid="paths-selected-title">
+                  {{ selectedTitle }}
+                </h2>
+                <button
+                  type="button"
+                  class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700"
+                  data-testid="paths-selected-choose"
+                  @click="startChoosing(true)">
+                  {{ $t('account.paths.selection.choose') }}
+                </button>
+                <button
+                  type="button"
+                  class="px-3 text-sm font-bold underline min-h-10 text-primary-700 hover:text-primary-800"
+                  data-testid="paths-selected-clear"
+                  @click="selectedId = null">
+                  {{ $t('account.paths.selection.clear') }}
+                </button>
               </div>
-            </template>
-          </ClientOnly>
-        </section>
-
-        <AccountPathsChosenPathPanel
-          v-if="chooser.active"
-          :view="chosenView"
-          :done="chooser.done"
-          :hint="chooseHint"
-          :can-back="chooser.chosen.length > 0"
-          :unlocked="Boolean(unlocked)"
-          :saving="saving"
-          :error="chooseError"
-          :user-job-title="ready.jobTitle"
-          :user-pay="ready.userPay"
-          :currency="ready.currency"
-          :country="ready.country"
-          @back="chooseBack"
-          @restart="chooseRestart"
-          @done="chooseDone"
-          @clear="chooseClear" />
-        <section
-          v-else-if="selectedRoutes.length"
-          ref="selectedSection"
-          class="scroll-mt-4"
-          data-testid="paths-selected">
-          <div class="flex flex-wrap items-center gap-2 mb-3">
-            <h2 class="flex-1 font-black text-slate-900" data-testid="paths-selected-title">
-              {{ selectedTitle }}
-            </h2>
-            <button
-              type="button"
-              class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700"
-              data-testid="paths-selected-choose"
-              @click="startChoosing(true)">
-              {{ $t('account.paths.selection.choose') }}
-            </button>
-            <button
-              type="button"
-              class="px-3 text-sm font-bold underline min-h-10 text-primary-700 hover:text-primary-800"
-              data-testid="paths-selected-clear"
-              @click="selectedId = null">
-              {{ $t('account.paths.selection.clear') }}
-            </button>
+              <AccountPathsPathList
+                :paths="selectedRoutes"
+                :user-job-title="ready.jobTitle"
+                :user-pay="ready.userPay"
+                :currency="ready.currency"
+                :country="ready.country"
+                :show-key="false"
+                :gaps="gapsContext"
+                :keep-going="Boolean(unlocked)"
+                :dives="unlocked?.dives ?? null" />
+            </section>
+            <div
+              v-else-if="!savedChosen && webPaths.length"
+              class="flex flex-wrap items-center gap-3 p-4 border rounded-2xl border-slate-200 bg-slate-50/60"
+              data-testid="paths-choose-start">
+              <p class="flex-1 text-sm text-slate-600 min-w-48">
+                {{ $t('account.paths.choose.start-body') }}
+              </p>
+              <button
+                type="button"
+                class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700"
+                data-testid="paths-choose-start-button"
+                @click="startChoosing(false)">
+                {{ $t('account.paths.choose.start') }}
+              </button>
+            </div>
+            <p
+              v-else-if="webPaths.length"
+              class="hidden p-4 text-sm border border-dashed xl:block rounded-2xl border-slate-300 text-slate-600"
+              data-testid="paths-side-hint">
+              {{ $t('account.paths.web.side-hint') }}
+            </p>
           </div>
-          <AccountPathsPathList
-            :paths="selectedRoutes"
-            :user-job-title="ready.jobTitle"
-            :user-pay="ready.userPay"
-            :currency="ready.currency"
-            :country="ready.country"
-            :show-key="false"
-            :gaps="gapsContext"
-            :keep-going="Boolean(unlocked)"
-            :dives="unlocked?.dives ?? null" />
-        </section>
-        <div
-          v-else-if="!savedChosen && webPaths.length"
-          class="flex flex-wrap items-center gap-3 p-4 bg-white shadow-sm rounded-3xl md:px-5"
-          data-testid="paths-choose-start">
-          <p class="flex-1 text-sm text-slate-600 min-w-48">
-            {{ $t('account.paths.choose.start-body') }}
+          <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" compact @unlock="unlock" />
+        </template>
+        <template v-else>
+          <p
+            v-if="chooseError && errorFromList"
+            class="text-sm font-semibold text-red-600"
+            data-testid="paths-list-error">
+            {{ chooseError }}
           </p>
-          <button
-            type="button"
-            class="px-4 text-sm font-extrabold text-white min-h-10 rounded-xl bg-primary-600 hover:bg-primary-700"
-            data-testid="paths-choose-start-button"
-            @click="startChoosing(false)">
-            {{ $t('account.paths.choose.start') }}
-          </button>
-        </div>
-        <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" compact @unlock="unlock" />
-      </template>
-      <template v-else>
-        <p
-          v-if="chooseError && errorFromList"
-          class="text-sm font-semibold text-red-600"
-          data-testid="paths-list-error">
-          {{ chooseError }}
-        </p>
-        <section v-if="listPaths.length" data-testid="paths-free">
-          <AccountPathsPathList
-            :paths="listPaths"
-            :user-job-title="ready.jobTitle"
-            :user-pay="ready.userPay"
-            :currency="ready.currency"
-            :country="ready.country"
-            :more-count="listMore"
-            :choosable="Boolean(unlocked)"
-            :chosen-key="chosenKey"
-            :saving-key="savingKey"
-            :gaps="gapsContext"
-            :keep-going="Boolean(unlocked)"
-            :dives="unlocked?.dives ?? null"
-            @more="listCount += PATH_LIST_PAGE_SIZE"
-            @choose="
-              (path) =>
-                saveChosen(
-                  path.steps.map((step) => step.soc),
-                  true
-                )
-            " />
-        </section>
-        <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" @unlock="unlock" />
-      </template>
+          <section v-if="listPaths.length" data-testid="paths-free">
+            <AccountPathsPathList
+              :paths="listPaths"
+              :user-job-title="ready.jobTitle"
+              :user-pay="ready.userPay"
+              :currency="ready.currency"
+              :country="ready.country"
+              :more-count="listMore"
+              :choosable="Boolean(unlocked)"
+              :chosen-key="chosenKey"
+              :saving-key="savingKey"
+              :gaps="gapsContext"
+              :keep-going="Boolean(unlocked)"
+              :dives="unlocked?.dives ?? null"
+              @more="listCount += PATH_LIST_PAGE_SIZE"
+              @choose="
+                (path) =>
+                  saveChosen(
+                    path.steps.map((step) => step.soc),
+                    true
+                  )
+              " />
+          </section>
+          <AccountPathsLockedPanel v-if="!unlocked" v-bind="lockedProps" @unlock="unlock" />
+        </template>
+      </section>
       <p class="text-xs text-slate-500" data-testid="paths-source">
         {{ $t(`account.paths.source-${ready.country}`) }}
       </p>
@@ -378,7 +393,6 @@
 // saved job, worked out at import, with official typical pay where they work, then the locked
 // count. For the signed-in user only; nothing personal goes in the title or any analytics event.
 import {
-  ArrowLeft as ArrowLeftIcon,
   Check as CheckIcon,
   Info as InfoIcon,
   List as ListIcon,
@@ -774,6 +788,11 @@ const selectedSection = ref<HTMLElement | null>(null);
 // the chooser follows the routes the web draws: the free five, or the unlocked tree's
 const freePaths = computed(() => webPaths.value);
 const selectedRoutes = computed(() => routesThroughNode(freePaths.value, selectedId.value).routes);
+// the job tapped, or the path being chosen, goes beside the web on a wide screen (openspec
+// account-navigation). The column is kept whenever the web shows, holding the way to start
+// choosing or a hint until then: the web fits itself once, so narrowing it on a tap would cut off
+// the boxes at its edge, and a tap never moves the web
+const besideWeb = computed(() => webPaths.value.length > 0);
 const selectedTitle = computed(() => {
   const parts = selectedId.value?.split(':');
   const move = Number(parts?.[0]);

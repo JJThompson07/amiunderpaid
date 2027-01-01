@@ -149,6 +149,10 @@ Raised by `agy-pr-review -p -b main` on `feature/benchmarkmyrole-api`, 2026-12-0
 
 - **`dives` props typed narrower than DiveButton needs (agy, 1 Jan 2027, `paths-dive-length` run 3):** `PathList.vue`, `ChosenPathPanel.vue` and `KeepGoing.vue` type `dives` as `Record<string, { diveId: string }> | null`, while `DiveButton.vue` takes `Record<string, DiveSummaryView>` (`app/helpers/pathsView.ts`). Type them as `DiveSummaryView` when the paths components are next touched. Since paths-dive.
 
+- **`us-accounts-profile.spec.ts:536` (Firefox, desktop): the sign-up page's residents note wasn't found (`feat/account-navigation` verify, 1 Jan 2027).** `signUpAs` went to `/account/signup` and `signup-residents-note` never appeared within 5 s, in a run where e2e took 582 s instead of the usual ~370 s (the machine was loaded). The branch doesn't touch the sign-up page; the test passed 10/10 alone (`--repeat-each=5`). Suspect the page's first client render under load; check whether the note waits on something (e.g. the US switch read) before it shows.
+
+- **`paths-compare.spec.ts:247` (Firefox): the bought comparison test timed out at 30 s (`feat/account-navigation` verify, 1 Jan 2027).** The test takes about 18 s on an idle machine, most of it two waits for the mocked compare to be written (the page polls every 2.5 s, `WRITTEN` allows 15 s each), so a loaded run (e2e 455 s instead of ~370 s) crosses Playwright's default 30 s. 16/16 alone on both browsers. Mark it `test.slow()` (or give it `test.setTimeout(60_000)`), as with other long dive/compare tests.
+
 ## Resolved
 
 - **`search.spec.ts:4`: the homepage search box emptied after `fill` (`fix/e2e-search-hydration`, 1 Jan 2027).** The test typed as soon as the input was visible, which on a server-rendered page can be before hydration, and hydration then put the input back to empty. It now waits for Nuxt to finish hydrating (`waitForHydration` in `e2e/support/navigate.ts`, which reads `isHydrating`) before typing. 50/50 after across Chromium and Firefox.

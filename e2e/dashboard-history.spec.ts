@@ -334,8 +334,12 @@ test.describe('the progress page', () => {
       salaryEntries: SALARIES
     });
     await signInTo(page, '/account/progress');
-    await expect(page.getByTestId('progress-back')).toHaveAttribute('href', '/account');
-    await expect(page.getByTestId('progress-back')).toHaveText('Back to your dashboard');
+    // the breadcrumbs lead back, not a back link (openspec account-navigation)
+    const crumbs = page.getByTestId('account-breadcrumbs');
+    await expect(crumbs.getByTestId('account-breadcrumb-0')).toHaveAttribute('href', '/account');
+    await expect(crumbs).toContainText('Your future');
+    await expect(crumbs.locator('[aria-current="page"]')).toContainText('Progress');
+    await expect(page.getByTestId('progress-back')).toHaveCount(0);
 
     const score = page.getByTestId('progress-score');
     await expect(score.getByTestId('progress-score-change')).toHaveText('+12 since Version 1');

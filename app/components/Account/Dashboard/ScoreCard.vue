@@ -117,6 +117,11 @@
         {{ $t('account.consumer.home.score-card.summary-note') }}
       </p>
 
+      <!-- the free scored saves left this month: said here only (openspec account-navigation) -->
+      <p v-if="savesText" class="mt-3 text-xs text-slate-600" data-testid="cv-score-card-saves">
+        {{ savesText }}
+      </p>
+
       <NuxtLink
         to="/account/score"
         class="inline-flex items-center gap-1 pt-4 mt-auto text-sm font-bold text-primary-600 hover:text-primary-700"
@@ -148,6 +153,7 @@ import {
   dashboardScore,
   reasonMessages,
   scoreDelta,
+  scoredSavesLeft,
   type Translate
 } from '~/helpers/cvScoreView';
 import { formatShortDate } from '~/helpers/utility';
@@ -172,6 +178,18 @@ const status = computed(() => {
 });
 const shown = computed(() => dashboardScore(props.versions));
 const delta = computed(() => scoreDelta(props.versions));
+const savesText = computed(() => {
+  const saves = scoredSavesLeft(props.versions, props.scoreMeta);
+  if (!saves) {
+    return '';
+  }
+  return saves.left
+    ? t('account.consumer.home.score-card.saves-left', { count: saves.left }, saves.left)
+    : t('account.consumer.home.score-card.saves-none', {
+        // scoring comes back at midnight UTC on the 1st: shown as that day wherever they are
+        date: formatShortDate(saves.resetsAt, locale.value, { timeZone: 'UTC' })
+      });
+});
 const bestFix = computed(() => (shown.value?.full ? bestFixes(shown.value.full)[0] : undefined));
 const bestFixText = computed(() =>
   bestFix.value ? reasonMessages(bestFix.value.reason, t as Translate).text : ''

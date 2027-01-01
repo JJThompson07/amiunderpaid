@@ -118,9 +118,10 @@ test.describe('with a career profile', () => {
       await expect(page.getByTestId('account-home-summary')).toContainText(
         'Financial managers and directors, '
       );
+      // the CV score isn't repeated here: its card says it (openspec account-navigation)
       const metrics = page.getByTestId('account-home-metrics');
-      await expect(metrics).toContainText('CV score');
-      await expect(metrics).toContainText('/100');
+      await expect(metrics).not.toContainText('CV score');
+      await expect(metrics).not.toContainText('/100');
       await expect(metrics).toContainText('Effective years');
       await expect(metrics).toContainText('Skills4');
 
@@ -182,10 +183,11 @@ test.describe('with a career profile', () => {
       );
       await expect(page.getByTestId('cv-card')).toBeVisible();
 
-      // 5. next move: improve, the pay check, and the coming-soon card with nothing to tick
+      // 5. next move: the pay check and the coming-soon card with nothing to tick; the scored
+      // saves left moved to the CV score card (openspec account-navigation)
+      await expect(card.getByTestId('cv-score-card-saves')).toContainText('17 scored saves left');
       const next = page.getByTestId('what-next');
-      await expect(next.getByTestId('what-next-cv')).toContainText('Improve your CV score');
-      await expect(next.getByTestId('what-next-cv')).toContainText('17 scored saves left');
+      await expect(next.getByTestId('what-next-cv')).toHaveCount(0);
       await expect(next.getByTestId('what-next-check-pay')).toContainText('Check your pay in full');
       const jobs = next.getByTestId('what-next-jobs');
       await expect(jobs).toContainText('Coming soon');
@@ -203,7 +205,8 @@ test.describe('with a career profile', () => {
       await expect(page.getByTestId('salary-nudge')).toHaveCount(0);
       await expect(page.getByTestId('progress-career')).toHaveCount(0);
       await expect(page.getByTestId('progress-history')).toHaveCount(0);
-      await expect(page.getByTestId('account-page-shell')).not.toContainText(/credit|buy/i);
+      // the side menu names Credits; the dashboard itself sells nothing
+      await expect(page.getByTestId('account-page-content')).not.toContainText(/credit|buy/i);
 
       // the order: side by side on desktop, stacked in the same order on a phone
       // "How far your pay goes" follows Your pay (openspec money-and-place)
@@ -303,8 +306,9 @@ test.describe('no career profile yet', () => {
       await expect(card.getByTestId('cv-score-card-manual')).toBeVisible();
       await expect(page.getByTestId('quick-questions')).toHaveCount(0);
       await expect(page.getByTestId('profile-career-strip')).toHaveCount(0);
-      await expect(page.getByTestId('what-next-cv')).toContainText('Get your free CV score');
-      await expect(page.getByTestId('what-next-cv')).toHaveAttribute('href', '/account/cv');
+      // the banner and the score card offer it; "What next" doesn't say it a third time
+      await expect(page.getByTestId('what-next-cv')).toHaveCount(0);
+      await expect(card.getByTestId('cv-score-card-saves')).toHaveCount(0);
       await expect(page.getByTestId('pay-card-salary')).toBeVisible();
     });
   }
@@ -324,7 +328,6 @@ test.describe('a CV saved, no career profile yet', () => {
     const card = page.getByTestId('cv-score-card');
     await expect(card.getByTestId('cv-score-card-saved')).toHaveAttribute('href', readIt);
     await expect(card.getByTestId('cv-score-card-upload')).toContainText('Upload a new CV');
-    await expect(page.getByTestId('what-next-cv')).toHaveAttribute('href', readIt);
 
     await page.goto('/account/score');
     await expect(page.getByTestId('cv-score-empty-saved')).toHaveAttribute('href', readIt);
@@ -412,7 +415,9 @@ test.describe('latest version not scored', () => {
     await expect(card.getByTestId('cv-score-card-total')).toBeVisible();
     await expect(card).toContainText('Last scored: Version 1');
     await expect(page.getByTestId('quick-questions')).toHaveCount(0);
-    await expect(page.getByTestId('what-next-cv')).toContainText('scored saves come back');
+    // the notice gives the date they come back, so the card doesn't say it twice
+    await expect(card.getByTestId('cv-score-card-status')).toContainText('come back on');
+    await expect(card.getByTestId('cv-score-card-saves')).toHaveCount(0);
   });
 
   test('AI down: "Try scoring again" scores it', async ({ page }) => {
@@ -435,8 +440,8 @@ test.describe('latest version not scored', () => {
     await expect(card.getByTestId('cv-score-card-status')).toContainText('go-ahead');
     await expect(card.getByTestId('cv-score-card-ring')).toHaveCount(0);
     await expect(card.getByTestId('cv-score-card-link')).toContainText('Get your CV score');
-    await expect(page.getByTestId('account-home-metrics')).toContainText('—');
-    await expect(page.getByTestId('what-next-cv')).toHaveAttribute('href', '/account/score');
+    await expect(page.getByTestId('account-home-metrics')).not.toContainText('CV score');
+    await expect(card.getByTestId('cv-score-card-saves')).toHaveCount(0);
   });
 
   test('an older number-only score shows without an invented fix', async ({ page }) => {
@@ -452,7 +457,8 @@ test.describe('latest version not scored', () => {
     await expect(card.getByTestId('cv-score-card-total')).toHaveText('60');
     await expect(card.getByTestId('cv-score-card-fix')).toHaveCount(0);
     await expect(card).toContainText('Only the number of this older score is kept.');
-    await expect(page.getByTestId('account-home-metrics')).toContainText('60/100');
+    await expect(page.getByTestId('account-home-metrics')).not.toContainText('60/100');
+    await expect(card.getByTestId('cv-score-card-saves')).toContainText('scored saves left');
     await expect(page.getByTestId('quick-questions')).toHaveCount(0);
   });
 });

@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account/living"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="regions-back">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.regions.back') }}
-    </NuxtLink>
     <div class="min-w-0">
       <h1 class="text-3xl font-black tracking-tight text-slate-900">
         {{ $t('account.regions.title') }}
@@ -86,7 +79,6 @@
 // what typical pay for the saved job leaves after rent (or, living in the US, the 50 states and
 // DC: us-take-home-living), for the signed-in user only. Nothing
 // personal goes in the title or any analytics event. Figures arrive exact and are rounded here.
-import { ArrowLeft as ArrowLeftIcon } from 'lucide-vue-next';
 import { formatCurrency } from '~/helpers/utility';
 import { regionsSummaryText } from '~/helpers/regionsRankingView';
 

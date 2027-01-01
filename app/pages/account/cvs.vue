@@ -1,5 +1,5 @@
 <template>
-  <AccountPageShell>
+  <AccountPageShell :breadcrumb-tail="queriedCv?.name ?? null">
     <AmILoader v-if="loading" />
     <p
       v-else-if="loadError"
@@ -12,13 +12,7 @@
       @verified="verified = true" />
     <div v-if="!loading && !loadError && profile" class="space-y-6" data-testid="saved-cvs-page">
       <div>
-        <NuxtLink
-          to="/account"
-          class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700">
-          <ArrowLeftIcon class="w-4 h-4" />
-          {{ $t('account.consumer.settings.back') }}
-        </NuxtLink>
-        <div class="flex flex-col gap-3 mt-3 md:flex-row md:items-end md:justify-between">
+        <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 class="flex items-center gap-3 text-2xl font-black md:text-3xl text-slate-900">
               <span class="grid text-white w-9 h-9 rounded-xl place-items-center bg-primary-600">
@@ -170,7 +164,6 @@
 
 <script setup lang="ts">
 import {
-  ArrowLeft as ArrowLeftIcon,
   ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
   FileText as FileTextIcon,
@@ -219,6 +212,24 @@ const usedHere = ref(false);
 const returned = ref<{ cvId: string; toppedUp: number | null; depth: AiDepth | null } | null>(null);
 
 const selectedCv = computed(() => cvs.value.find((cv) => cv.id === selectedId.value) ?? null);
+// a CV asked for by link (?cv=): its name ends the breadcrumb (openspec account-navigation)
+const queriedCv = computed((): SavedCv | null => {
+  const asked = typeof route.query.cv === 'string' ? route.query.cv : null;
+  return asked ? (cvs.value.find((cv) => cv.id === asked) ?? null) : null;
+});
+// the breadcrumb's My CVs link takes ?cv= away on the same page: close the CV it had opened
+watch(
+  () => route.query.cv,
+  () => {
+    if (loading.value) {
+      return;
+    }
+    openId.value = queriedCv.value?.id ?? null;
+    if (queriedCv.value) {
+      selectedId.value = queriedCv.value.id;
+    }
+  }
+);
 const freeReadUsed = computed(() => usedHere.value || !!profile.value?.freeCvReadUsedAt);
 const emailVerified = computed(() => user.value?.emailVerified === true || verified.value);
 
@@ -254,6 +265,10 @@ const choose = (id: string): void => {
   openId.value = openId.value === id ? null : id;
   renamingId.value = null;
   deletingId.value = null;
+  // arrived by a link to one CV: the link follows the CV picked, so the breadcrumb names it
+  if (typeof route.query.cv === 'string' && route.query.cv !== id) {
+    void router.replace({ query: { ...route.query, cv: id } });
+  }
 };
 
 const run = async (action: () => Promise<void>): Promise<void> => {

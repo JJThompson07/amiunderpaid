@@ -117,7 +117,9 @@ for (const viewport of [
       await expect(page.getByTestId('regions-summary')).toContainText('£3,991');
       await expect(page.getByTestId('regions-summary')).toContainText('North East (£2,383)');
       await expect(page.getByTestId('regions-summary')).toHaveClass(/bg-slate-50/);
-      await expect(page.getByTestId('regions-back')).toHaveAttribute('href', '/account/living');
+      const crumbs = page.getByTestId('account-breadcrumbs');
+      await expect(crumbs).toContainText('Your money');
+      await expect(crumbs.locator('[aria-current="page"]')).toContainText('Regions');
       await expect(page.getByRole('button', { name: /^(Bold|Light)$/ })).toHaveCount(0);
       await expect(table).not.toContainText(/house price/i);
 

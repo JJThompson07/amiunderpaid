@@ -1,11 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-2 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="reports-back">
-      <ArrowLeftIcon class="w-4 h-4" />{{ $t('account.reports.back') }}
-    </NuxtLink>
     <div>
       <h1 class="text-2xl font-black md:text-3xl text-slate-900">
         {{ $t('account.reports.list.title') }}
@@ -115,7 +109,6 @@
 // "Your reports" (openspec report-framework): every report from every tool, newest first, with a
 // filter per tool (tools not built yet are greyed) and a Shared / Private tag on each.
 import {
-  ArrowLeft as ArrowLeftIcon,
   Award as AwardIcon,
   ChevronRight as ChevronRightIcon,
   Compass as CompassIcon,

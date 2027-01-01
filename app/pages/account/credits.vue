@@ -1,12 +1,5 @@
 <template>
   <AccountPageShell>
-    <NuxtLink
-      to="/account"
-      class="inline-flex items-center gap-1 text-sm font-bold text-primary-600 hover:text-primary-700"
-      data-testid="credits-back">
-      <ArrowLeftIcon class="w-4 h-4" />
-      {{ $t('account.credits.back') }}
-    </NuxtLink>
     <div>
       <h1 class="text-3xl font-black tracking-tight text-slate-900">
         {{ $t('account.credits.title') }}
@@ -85,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeftIcon, CheckIcon, LoaderIcon } from 'lucide-vue-next';
+import { CheckIcon, LoaderIcon } from 'lucide-vue-next';
 import { useCurrentUser } from 'vuefire';
 import { safeConsumerReturnPath } from '~~/shared/utils/credits';
 

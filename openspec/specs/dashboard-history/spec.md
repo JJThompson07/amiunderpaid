@@ -105,7 +105,7 @@ When both conditions hold, `'role'` takes precedence as the displayed reason. If
 
 A new page `app/pages/account/progress.vue` (`/account/progress`) MUST enforce `['consumer-enabled', 'consumer']` middleware gating (with no `country` page meta, so its locale follows the host) inside `AccountPageShell`. It MUST render in exact top-to-bottom order (stacking in the same order below `900px`):
 
-1. Back link (`"Back to your account"` -> `/account`), heading (`"Your progress"`), and intro text.
+1. Breadcrumbs (`Account › Your future › Progress` via `AccountPageShell`), heading (`"Your progress"`), and intro text.
 2. Two-column charts grid (`min-[900px]:grid-cols-2`): **CV score** chart card | **Salary** chart card.
 3. Two-column details grid (`min-[900px]:grid-cols-2`): **Your career** timeline card | **History** card.
 

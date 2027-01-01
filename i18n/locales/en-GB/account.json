@@ -137,11 +137,8 @@
         "manual": "Fill it in myself",
         "loading": "[JOSH_WORDING: Loading your career profile]",
         "metrics": {
-          "score": "CV score",
-          "out-of": "/100",
           "years": "Effective years",
-          "skills": "Skills",
-          "none": "—"
+          "skills": "Skills"
         }
       },
       "score-card": {
@@ -167,7 +164,9 @@
         "retry-score-failed": "[JOSH_WORDING: We still couldn't score it]",
         "consent-link": "[JOSH_WORDING: Get your CV score]",
         "load-error": "[JOSH_WORDING: We couldn't load your CV score.]",
-        "retry": "Try again"
+        "retry": "Try again",
+        "saves-left": "Free: {count} scored save left this month. | Free: {count} scored saves left this month.",
+        "saves-none": "[JOSH_WORDING: Your free scored saves come back on {date}.]"
       },
       "pay-card": {
         "title": "Your pay",
@@ -260,20 +259,11 @@
       },
       "career": {
         "label": "Career profile",
-        "strip": "Version {version} · {band} band",
-        "open": "Open career profile"
+        "open": "Open career profile",
+        "version-only": "Version {version}"
       },
       "next-move": {
         "title": "Your next move",
-        "improve": {
-          "title": "Improve your CV score",
-          "body": "Make the changes worth the most points and save. Free: {count} scored save left this month. | Make the changes worth the most points and save. Free: {count} scored saves left this month.",
-          "body-none": "[JOSH_WORDING: Make the changes worth the most points. Your free scored saves come back on {date}.]"
-        },
-        "get-score": {
-          "title": "Get your free CV score",
-          "body": "Upload your CV or fill it in, and see how we see you."
-        },
         "check-pay": {
           "title": "Check your pay in full",
           "body": "Live job adverts and pay across the UK for your role."
@@ -357,7 +347,6 @@
     },
     "settings": {
       "title": "Account settings",
-      "back": "Back to your account",
       "email": "Email",
       "verified": "Confirmed",
       "not-verified": "Not confirmed yet",
@@ -731,7 +720,14 @@
       "upload": "Upload",
       "check": "Check details",
       "save": "Confirm and save",
-      "read": "AI read (optional)"
+      "read": "AI read (optional)",
+      "progress": "[JOSH_WORDING: Step {n} of {total}]",
+      "done-label": "[JOSH_WORDING: Done:]",
+      "about": {
+        "check": "[JOSH_WORDING: Check the name we found and choose what happens to employer names.]",
+        "save": "[JOSH_WORDING: Give it a name and keep it with your account (up to {max} CVs).]",
+        "read": "[JOSH_WORDING: Have the AI read it to fill in your career profile, which gets you your CV score.]"
+      }
     },
     "save": {
       "title": "Happy with it?",
@@ -793,7 +789,8 @@
       "confirm-profile": "Confirm & edit profile from this CV"
     },
     "manual-entry": "Enter manually instead",
-    "confirm-profile": "Confirm & edit your profile"
+    "confirm-profile": "Confirm & edit your profile",
+    "back-to-check": "[JOSH_WORDING: Back to check details]"
   },
   "cv-profile": {
     "meta": {
@@ -991,7 +988,6 @@
     "meta": {
       "title": "Your CV score | Am I Underpaid"
     },
-    "back": "Back to your account",
     "loading": "Loading your score…",
     "load-error": "[JOSH_WORDING: We couldn't load your CV score.]",
     "retry": "Try again",
@@ -1241,7 +1237,6 @@
   },
   "progress": {
     "meta-title": "Your progress",
-    "back": "Back to your dashboard",
     "title": "Your progress",
     "intro": "How your CV score and salary have changed, your career at a glance, and everything you've saved.",
     "load-error": "[JOSH_WORDING: This couldn't load.]",
@@ -1336,7 +1331,6 @@
     "meta": {
       "title": "[JOSH_WORDING: Your credits | Am I Underpaid]"
     },
-    "back": "Back to your dashboard",
     "title": "Your credits",
     "subtitle": "Credits pay for the tools in Your next move. They never expire.",
     "loading": "[JOSH_WORDING: Loading your credits…]",
@@ -1424,8 +1418,6 @@
       "public-title": "A shared report"
     },
     "brand": "Am I Underpaid?",
-    "back": "Back to your account",
-    "back-to-list": "Back to your reports",
     "loading": "[JOSH_WORDING: Loading your reports]",
     "load-error": "[JOSH_WORDING: Your reports couldn't load. Try again in a moment.]",
     "retry": "[JOSH_WORDING: Try again]",
@@ -1785,7 +1777,6 @@
     "meta": {
       "title": "How far your pay goes | Am I Underpaid"
     },
-    "back": "Dashboard",
     "title": "How far your pay goes",
     "subtitle": {
       "both": "{salary} · works in {work} · lives in {home}",
@@ -1944,7 +1935,6 @@
     "meta": {
       "title": "[JOSH_WORDING: Where your job goes furthest | Am I Underpaid]"
     },
-    "back": "How far your pay goes",
     "title": "Where your job goes furthest",
     "intro": "[JOSH_WORDING: {role} in each region of Great Britain: typical pay, take-home, and what's left after average rent. Ranked by what's left.]",
     "us-intro": "{role} in each state: typical pay, take-home, and what's left after typical rent. Ranked by what's left.",
@@ -2002,7 +1992,6 @@
     "meta": {
       "title": "[JOSH_WORDING: Define Your Path]"
     },
-    "back": "[JOSH_WORDING: Back to your account]",
     "title": "[JOSH_WORDING: Define Your Path]",
     "intro": "[JOSH_WORDING: Where your skills could take you from {job}, with typical pay in {area}. Each path is up to three moves.]",
     "intro-no-area": "[JOSH_WORDING: Where your skills could take you from {job}. Each path is up to three moves.]",
@@ -2122,7 +2111,8 @@
       "zoom-hint": "[JOSH_WORDING: zoom in to read the jobs]",
       "show-all": "[JOSH_WORDING: Show all {total}]",
       "top": "[JOSH_WORDING: Back to the {count} strongest]",
-      "licence": "[JOSH_WORDING: Needs a licence]"
+      "licence": "[JOSH_WORDING: Needs a licence]",
+      "side-hint": "[JOSH_WORDING: Tap a job in the web to see the routes through it here.]"
     },
     "selection": {
       "choose": "[JOSH_WORDING: Choose one of these]",
@@ -2300,7 +2290,6 @@
       },
       "plan": {
         "meta-title": "[JOSH_WORDING: Your path plan]",
-        "back": "[JOSH_WORDING: Your paths]",
         "retry": "[JOSH_WORDING: Try again]",
         "kicker": "[JOSH_WORDING: How do I get here?]",
         "title": "[JOSH_WORDING: Your plan to {job}]",
@@ -2445,6 +2434,38 @@
         "ready": "[JOSH_WORDING: Your detailed comparison of {a} and {b} is ready.]",
         "writing": "[JOSH_WORDING: Your detailed comparison of {a} and {b} is being written.]"
       }
+    }
+  },
+  "nav": {
+    "menu-label": "[JOSH_WORDING: Your account]",
+    "menu-button": "[JOSH_WORDING: Menu]",
+    "menu-close": "[JOSH_WORDING: Close the menu]",
+    "breadcrumbs-label": "[JOSH_WORDING: Where you are]",
+    "root": "[JOSH_WORDING: Account]",
+    "credits-balance": "[JOSH_WORDING: {count} credit] | [JOSH_WORDING: {count} credits]",
+    "sign-out": "[JOSH_WORDING: Sign out]",
+    "groups": {
+      "home": "[JOSH_WORDING: Home]",
+      "you": "[JOSH_WORDING: You]",
+      "money": "[JOSH_WORDING: Your money]",
+      "future": "[JOSH_WORDING: Your future]",
+      "reports-credits": "[JOSH_WORDING: Reports & credits]"
+    },
+    "pages": {
+      "dashboard": "[JOSH_WORDING: Dashboard]",
+      "profile": "[JOSH_WORDING: Career profile]",
+      "cvs": "[JOSH_WORDING: My CVs]",
+      "cv": "[JOSH_WORDING: Upload a CV]",
+      "score": "[JOSH_WORDING: CV score]",
+      "living": "[JOSH_WORDING: Living costs]",
+      "regions": "[JOSH_WORDING: Regions]",
+      "paths": "[JOSH_WORDING: Define Your Path]",
+      "path-plan": "[JOSH_WORDING: Path plan]",
+      "progress": "[JOSH_WORDING: Progress]",
+      "reports": "[JOSH_WORDING: Reports]",
+      "report": "[JOSH_WORDING: Report]",
+      "credits": "[JOSH_WORDING: Credits]",
+      "settings": "[JOSH_WORDING: Settings]"
     }
   }
 }
