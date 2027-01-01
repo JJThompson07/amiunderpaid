@@ -25,15 +25,18 @@
       @keydown="onKeydown">
       <div
         id="account-side-menu"
+        :tabindex="wide ? undefined : -1"
         :role="wide ? undefined : 'dialog'"
         :aria-modal="wide ? undefined : 'true'"
         :aria-label="wide ? undefined : $t('account.nav.menu-label')"
         :class="
           wide
             ? ''
-            : 'flex flex-col w-72 max-w-[85vw] h-full gap-3 p-3 overflow-y-auto shadow-2xl bg-secondary-100 animate-in slide-in-from-left motion-reduce:animate-none'
+            : 'flex flex-col w-72 max-w-[85vw] h-full gap-3 p-3 overflow-y-auto shadow-2xl outline-none bg-secondary-100 animate-in slide-in-from-left motion-reduce:animate-none'
         "
         data-testid="account-side-menu">
+        <!-- tabindex -1: a tap on plain text in the panel keeps focus in it, so Escape and Tab
+             still reach onKeydown (focus would otherwise fall to the page's body) -->
         <button
           v-if="!wide"
           ref="closeButton"

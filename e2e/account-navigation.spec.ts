@@ -292,6 +292,15 @@ test.describe('on a phone', () => {
     await expect(menu(page)).toHaveCount(0);
     await expect(button).toBeFocused();
 
+    // a tap on plain text in the panel keeps focus in it: Tab and Escape still work
+    await button.click();
+    await page.getByTestId('account-nav-name').click();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('account-menu-close')).toBeFocused();
+    await page.getByTestId('account-nav-name').click();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+
     await button.click();
     await page.getByTestId('account-menu-close').click();
     await expect(menu(page)).toHaveCount(0);
