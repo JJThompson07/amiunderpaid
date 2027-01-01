@@ -110,10 +110,17 @@
         </label>
         <button
           type="button"
-          class="px-4 py-2.5 mt-4 text-sm font-bold text-white rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60"
+          class="inline-flex items-center gap-2 px-4 py-2.5 mt-4 text-sm font-bold text-white rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60"
+          :class="{ 'cursor-wait': scoring }"
           :disabled="!consent || scoring"
+          :aria-busy="scoring || undefined"
           data-testid="cv-score-consent-submit"
           @click="scoreLatest(true)">
+          <LoaderCircleIcon
+            v-if="scoring"
+            class="w-4 h-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+            data-testid="cv-score-consent-spinner" />
           {{
             scoring
               ? $t('account.cv-score.consent.submitting')
@@ -374,6 +381,7 @@ import {
   Clock as ClockIcon,
   FileChartColumn as FileChartColumnIcon,
   Info as InfoIcon,
+  LoaderCircle as LoaderCircleIcon,
   Lock as LockIcon,
   Pencil as PencilIcon,
   Sparkles as SparklesIcon,

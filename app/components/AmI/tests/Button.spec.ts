@@ -83,4 +83,33 @@ describe('AmI/Button', () => {
     const wrapper = mount(AmIButton, { props: { block: true }, global });
     expect(wrapper.find('button').classes()).toContain('w-full');
   });
+
+  // 1 Jan 2027 walkthrough: a loading button only greyed out, so a slow AI read looked dead
+  it('shows a spinner, keeps its colour and says it is busy while loading, even when disabled', () => {
+    const wrapper = mount(AmIButton, {
+      props: { loading: true, disabled: true, bgColour: 'bg-primary-600' },
+      slots: { default: 'Reading your CV…' },
+      global
+    });
+    const button = wrapper.find('button');
+    expect(wrapper.find('[data-testid="button-loading"] svg').exists()).toBe(true);
+    expect(button.text()).toBe('Reading your CV…');
+    expect(button.attributes('aria-busy')).toBe('true');
+    expect(button.attributes('disabled')).toBeDefined();
+    expect(button.classes()).toEqual(expect.arrayContaining(['bg-primary-600', 'cursor-wait']));
+    expect(button.classes()).not.toContain('bg-slate-400');
+  });
+
+  it('shows no spinner when not loading, and greys out when disabled', () => {
+    const wrapper = mount(AmIButton, {
+      props: { disabled: true },
+      slots: { default: 'Go' },
+      global
+    });
+    expect(wrapper.find('[data-testid="button-loading"]').exists()).toBe(false);
+    expect(wrapper.find('button').attributes('aria-busy')).toBeUndefined();
+    expect(wrapper.find('button').classes()).toEqual(
+      expect.arrayContaining(['bg-slate-400', 'cursor-not-allowed'])
+    );
+  });
 });
