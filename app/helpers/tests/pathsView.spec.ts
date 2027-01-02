@@ -40,6 +40,7 @@ import {
   pathKeyOf,
   pathReasonText,
   RATING_CLASSES,
+  routesContainingJob,
   routesThroughNode,
   routeSummary,
   selectWebRoutes,
@@ -677,6 +678,15 @@ describe('the grouped web (openspec paths-grouped-web)', () => {
     expect([...lit.get('strong:242')!.nodeIds]).toEqual([YOU_NOW_ID, '1:A', '2:B']);
     expect([...lit.get('strong:353')!.nodeIds]).toEqual([YOU_NOW_ID, '1:A', '2:E']);
     expect(lit.get('possible:911')!.nodeIds.size).toBe(0);
+  });
+
+  it('lights the same job at a later move in another area', () => {
+    const later = area('strong:999', 'strong', [route([D, A])]);
+    const lit = groupedHighlight([groups[0]!.areas[0]!, later], webNodeId(1, 'A'));
+    expect([...lit.get('strong:999')!.nodeIds]).toEqual([YOU_NOW_ID, '1:D', '2:A']);
+    expect(routesContainingJob([route([D, A]), route([B])], webNodeId(1, 'A'))).toHaveLength(1);
+    expect(routesContainingJob([route([A])], null)).toEqual([]);
+    expect(routesContainingJob([route([A])], YOU_NOW_ID)).toEqual([]);
   });
 
   it('labels each drawn route with its fit and family', () => {

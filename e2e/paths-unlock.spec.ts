@@ -438,6 +438,16 @@ for (const viewport of [DESKTOP, PHONE]) {
       /Most suited.* · Functional managers and directors/,
       /Alternative.* · Finance professionals/
     ]);
+    // Actuary is move 1 of 4 routes and move 2 of 2: all 6, in every area
+    await web.locator('[data-testid="web-node"][data-node-id="1:2425"]').first().click();
+    await expect(selected.getByTestId('paths-selected-title')).toHaveText(
+      /6 routes through Actuary/
+    );
+    const later = web.locator('[data-testid="web-node"][data-node-id="2:2425"]');
+    await expect(later).not.toHaveCount(0);
+    await expect(
+      web.locator('[data-testid="web-node"][data-node-id="2:2425"].opacity-30')
+    ).toHaveCount(0);
 
     // the list: the same groups under headings, each family's top 5 and its own Show all
     await page.getByTestId('paths-view-list').click();

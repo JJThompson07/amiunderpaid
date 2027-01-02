@@ -448,6 +448,19 @@ export const routesThroughNode = (
   return { matchingIndices, routes: matchingIndices.map((index) => paths[index]!) };
 };
 
+/**
+ * The free routes with a tapped box's job at any move (none for "You now" or nothing tapped): the
+ * grouped web's tap (openspec paths-grouped-web), where the same job can sit at move 1 in one area
+ * and move 2 in another.
+ */
+export const routesContainingJob = (
+  paths: readonly CareerPathView[],
+  nodeId: string | null
+): CareerPathView[] => {
+  const parsed = nodeId ? parseNodeId(nodeId) : null;
+  return parsed ? paths.filter((path) => path.steps.some((step) => step.soc === parsed.soc)) : [];
+};
+
 /** A route's box ids, move by move. */
 const routeNodeIds = (path: CareerPathView): string[] =>
   path.steps.map((step, index) => webNodeId(index + 1, step.soc));
@@ -1089,12 +1102,12 @@ export const buildGroupedWebLayout = <A extends GroupedWebAreaInput>(
   return placed.map((group) => ({ ...group, width }));
 };
 
-/** A tapped box's routes in each area, lit there alone: the same job at the same move. */
+/** A tapped job's routes in each area, lit there alone: the same job at any move. */
 export const groupedHighlight = (
   areas: readonly Pick<GroupedWebAreaInput, 'key' | 'paths'>[],
   nodeId: string | null
 ): Map<string, { nodeIds: Set<string>; edgeIds: Set<string> }> =>
-  new Map(areas.map((area) => [area.key, highlightedGraphForNode(area.paths, nodeId)]));
+  new Map(areas.map((area) => [area.key, graphOf(routesContainingJob(area.paths, nodeId))]));
 
 /**
  * Each drawn route's area, as a label for the rows beside the web ("MOST SUITED · Finance

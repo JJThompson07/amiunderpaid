@@ -443,6 +443,7 @@ import {
   hiddenReasonLines,
   type PathAreaGroupView,
   pathKeyOf,
+  routesContainingJob,
   routesThroughNode,
   selectWebRoutes,
   sharedPrefixForNode,
@@ -940,7 +941,12 @@ const selectedSection = ref<HTMLElement | null>(null);
 
 // the chooser follows the routes the web draws: the free five, or the unlocked tree's
 const freePaths = computed(() => webPaths.value);
-const selectedRoutes = computed(() => routesThroughNode(freePaths.value, selectedId.value).routes);
+// grouped, a tap lists the job's routes at any move, as the web lights them
+const selectedRoutes = computed(() =>
+  isGrouped.value
+    ? routesContainingJob(freePaths.value, selectedId.value)
+    : routesThroughNode(freePaths.value, selectedId.value).routes
+);
 // the job tapped, or the path being chosen, goes beside the web on a wide screen (openspec
 // account-navigation). The column is kept whenever the web shows, holding the way to start
 // choosing or a hint until then: the web fits itself once, so narrowing it on a tap would cut off

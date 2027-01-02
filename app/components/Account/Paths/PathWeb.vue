@@ -408,6 +408,7 @@ import {
   type PathAreaView,
   type PathWebLayout,
   type Rect,
+  routesContainingJob,
   routesThroughNode,
   SAME_PAY,
   WEB_FOCUS_MARGIN,
@@ -1005,9 +1006,11 @@ const bar = computed<'selection' | 'choosing' | null>(() => {
 });
 
 const selectionText = computed(() => {
-  const { routes } = routesThroughNode(props.paths, props.selectedId);
-  const move = Number(props.selectedId?.split(':')[0]);
-  const job = routes[0]?.steps[move - 1]?.title;
+  const soc = props.selectedId?.split(':')[1];
+  const routes = grouped.value
+    ? routesContainingJob(props.paths, props.selectedId)
+    : routesThroughNode(props.paths, props.selectedId).routes;
+  const job = routes[0]?.steps.find((step) => step.soc === soc)?.title;
   return job ? t('account.paths.web.selected', { count: routes.length, job }, routes.length) : '';
 });
 
