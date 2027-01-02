@@ -350,6 +350,12 @@ export const buildFamiliesView = (
       uncoloured.add(code);
     }
   }
+  // a new family in the source files is caught here even before any job is in it
+  for (const code of names.keys()) {
+    if (!PATH_FAMILY_COLOURS[country][code]) {
+      uncoloured.add(code);
+    }
+  }
   const [major, other] = [
     withoutFamily.filter((soc) => /^\d{2}-0000$/.test(soc)),
     withoutFamily.filter((soc) => !/^\d{2}-0000$/.test(soc))

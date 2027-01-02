@@ -462,7 +462,7 @@ describe('sources', () => {
         ['Managers, Directors and Senior Officials', "'1"],
         ['Corporate Managers and Directors', "'11"],
         [' Functional Managers and Directors ', "'113"],
-        ['Finance Professionals', '242'],
+        ['Finance Professionals', ' 242 '],
         ['Programmers', "'2134"]
       ])
     ).toEqual(

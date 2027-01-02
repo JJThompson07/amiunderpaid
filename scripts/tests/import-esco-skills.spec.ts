@@ -1451,10 +1451,11 @@ describe('buildFamiliesView (openspec paths-grouped-web)', () => {
       '    families with no colour (drawn in stone): none'
     ]);
 
-    const uk = buildFamiliesView('uk', new Map(), ['9991'], AT);
+    // a family in the source with no job yet is checked for a colour too
+    const uk = buildFamiliesView('uk', new Map([['998', 'New family']]), ['9991'], AT);
     expect(uk.familyLines.slice(2)).toEqual([
       '    families with no name: 999',
-      '    families with no colour (drawn in stone): 999'
+      '    families with no colour (drawn in stone): 998, 999'
     ]);
   });
 });

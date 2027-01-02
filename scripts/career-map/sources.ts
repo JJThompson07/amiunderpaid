@@ -153,7 +153,9 @@ const MINOR_CODE = /^\d{3}$/;
 export const ukMinorGroupsFromAshe = (rows: Row[]): Map<string, string> => {
   const families = new Map<string, string>();
   for (const row of rows) {
-    const code = String(row[1] ?? '').replace(/^'/, '');
+    const code = String(row[1] ?? '')
+      .trim()
+      .replace(/^'/, '');
     if (MINOR_CODE.test(code)) {
       families.set(code, String(row[0] ?? '').trim());
     }
