@@ -800,9 +800,9 @@ const centreOnStart = async (you: Box, ms: number): Promise<void> => {
   await setCenter(centre.x, centre.y, { zoom: PHONE_MIN_ZOOM, duration: ms });
 };
 
-// a group fitted to the web: its first area if the whole group would be too small to read, and
-// on a phone, if even the area would be, that area's top left corner at 60%, so its name and Show
-// all are in view with its first boxes below
+// a group fitted to the web: its first area if the whole group would be too small to read, and if
+// even the area would be (a phone, or a tall area with Show all on), that area's top left corner
+// at the smallest readable zoom, so its name and Show all are in view with its first boxes below
 const showGroup = async (index: number, ms: number): Promise<void> => {
   const group = grouped.value?.[index];
   const first = group?.areas[0];
@@ -816,17 +816,11 @@ const showGroup = async (index: number, ms: number): Promise<void> => {
       return;
     }
   }
-  if (isPhone.value) {
-    const margin = WEB_FOCUS_MARGIN.side;
-    await setViewport(
-      {
-        x: margin - first.x * PHONE_MIN_ZOOM,
-        y: margin - first.y * PHONE_MIN_ZOOM,
-        zoom: PHONE_MIN_ZOOM
-      },
-      { duration: ms }
-    );
-  }
+  const margin = WEB_FOCUS_MARGIN.side;
+  await setViewport(
+    { x: margin - first.x * min, y: margin - first.y * min, zoom: min },
+    { duration: ms }
+  );
 };
 
 const openFitted = async (): Promise<void> => {
