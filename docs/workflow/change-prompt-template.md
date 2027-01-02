@@ -25,6 +25,6 @@ Plan an OpenSpec change named `<change-name>` in the amiunderpaid repo, for the 
 - Reuse, don't duplicate: generalise existing code rather than copying it.
 - No AI and no live endpoints in e2e; everything is mocked.
 - All new user-facing text in `i18n/locales/en-GB` and `en-US`, marked `[JOSH_WORDING: …]`.
-- One small PR to `main`, behind <the feature switch>.
+- One focused PR to `main`, behind <the feature switch>.
 
 Write proposal.md, design.md, specs/**/spec.md and tasks.md under `openspec/changes/<change-name>/` only. Don't commit, push or change any other file: Claude checks the proposal before it's committed.
