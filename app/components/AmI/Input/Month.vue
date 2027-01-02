@@ -49,7 +49,7 @@
           :aria-label="$t('common.month-picker.previous-year')"
           class="flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
           :data-testid="`${testId}-year-previous`"
-          @click="viewYear -= 1">
+          @click="stepYear(-1)">
           <ChevronLeftIcon class="w-4 h-4 text-slate-700" aria-hidden="true" />
         </button>
         <span
@@ -64,7 +64,7 @@
           :aria-label="$t('common.month-picker.next-year')"
           class="flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
           :data-testid="`${testId}-year-next`"
-          @click="viewYear += 1">
+          @click="stepYear(1)">
           <ChevronRightIcon class="w-4 h-4 text-slate-700" aria-hidden="true" />
         </button>
       </div>
@@ -153,11 +153,29 @@ const toggle = async (): Promise<void> => {
   viewYear.value = startYear(props.modelValue, bounds.value, new Date());
   open.value = true;
   await nextTick();
-  const buttons = monthButtons();
+  focusMonth();
+};
+
+// the picked month if it can be picked, else the first one that can, else the field
+const focusMonth = (): void => {
+  const buttons = monthButtons().filter((button) => !button.disabled);
   (
     buttons.find((button) => button.getAttribute('aria-pressed') === 'true') ??
-    buttons.find((button) => !button.disabled)
+    buttons[0] ??
+    fieldRef.value
   )?.focus();
+};
+
+// stepping onto the last allowed year disables the arrow just pressed: some browsers then drop
+// focus out of the panel (and Escape with it), others leave it on the disabled arrow. Either
+// way, put it on a month
+const stepYear = async (step: 1 | -1): Promise<void> => {
+  viewYear.value += step;
+  await nextTick();
+  const active = document.activeElement as HTMLButtonElement | null;
+  if (!containerRef.value?.contains(active) || active?.disabled) {
+    focusMonth();
+  }
 };
 
 const close = (refocus: boolean): void => {

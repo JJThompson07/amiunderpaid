@@ -156,6 +156,13 @@ test('an earlier salary must be before the newest one: later months are greyed o
   await expect(panel.getByTestId('living-previous-month-month-03')).toBeDisabled();
   await expect(panel.getByTestId('living-previous-month-year-next')).toBeDisabled();
   await expect(panel).toContainText('Before March 2026, when your current salary started.');
+  // back a year, then forward onto 2026 by keyboard: the arrow turns off, focus stays in the
+  // panel, so Escape still closes it
+  await panel.getByTestId('living-previous-month-year-previous').click();
+  await panel.getByTestId('living-previous-month-year-next').focus();
+  await page.keyboard.press('Enter');
+  await expect(form.getByTestId('living-previous-month-year')).toHaveText('2026');
+  await expect(panel.getByTestId('living-previous-month-month-01')).toBeFocused();
   // Escape closes it and puts focus back on the field, with nothing picked
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);

@@ -76,6 +76,40 @@ describe('AmI/Input/Month', () => {
     wrapper.unmount();
   });
 
+  it('keeps focus in the panel when stepping onto the last allowed year disables the arrow', async () => {
+    const wrapper = render({ modelValue: '2025-02', max: '2026-03' });
+    await field(wrapper).trigger('click');
+    await nextTick();
+    const next = wrapper.get('[data-testid="mp-year-next"]');
+    (next.element as HTMLButtonElement).focus();
+    await next.trigger('click');
+    await nextTick();
+    expect(wrapper.get('[data-testid="mp-year"]').text()).toBe('2026');
+    expect(next.attributes('disabled')).toBeDefined();
+    // the picked month is in 2025, so focus goes to the first month of 2026 that can be picked
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('mp-month-01');
+    // a step that leaves the arrow enabled keeps focus on it
+    const previous = wrapper.get('[data-testid="mp-year-previous"]');
+    (previous.element as HTMLButtonElement).focus();
+    await previous.trigger('click');
+    await nextTick();
+    expect(document.activeElement).toBe(previous.element);
+    wrapper.unmount();
+  });
+
+  it('focuses the field when no month can be picked, and skips a picked month outside the bounds', async () => {
+    const none = render({ min: '2026-05', max: '2026-04' });
+    await field(none).trigger('click');
+    await nextTick();
+    expect(document.activeElement).toBe(field(none).element);
+    none.unmount();
+    const outside = render({ modelValue: '2026-06', max: '2026-03' });
+    await field(outside).trigger('click');
+    await nextTick();
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('mp-month-01');
+    outside.unmount();
+  });
+
   it('stops the previous-year arrow at min', async () => {
     const wrapper = render({ modelValue: '2020-05', min: '2020-02' });
     await field(wrapper).trigger('click');
