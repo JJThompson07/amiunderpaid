@@ -11,6 +11,8 @@ This repo is built by two AI agents working as a team, each with a primary lane 
 
 Either agent can cross into the other's lane when explicitly asked — Claude can scaffold a proposal, Antigravity can implement a fix — but default to your primary lane unless told otherwise.
 
+**Whole features** (e.g. a new phase) are planned once, with mock-ups and numbered decisions, in `docs/features/<feature>/plan.md`, then run change by change without stopping: `docs/workflow/README.md` is the process, including when Claude asks Josh and who merges. A proposal written for such a feature follows the decisions in its plan and doesn't re-decide them.
+
 ## 2. Project Context & Boundaries
 
 - **Core Stack:** Nuxt 4 (Nitro), Vue 3 (Composition API), Tailwind CSS v4, and TypeScript.
