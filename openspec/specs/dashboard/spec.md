@@ -737,7 +737,7 @@ When `unlocked === true` on `/account/paths` and `families` is non-empty (both U
   - `PathFilters.vue` applies across all groups and family areas; areas emptied by filters hide and the `<nav>` reports how many family areas are hidden by filters.
   - Tapping a job box highlights every route through that job in every area where it appears, dims non-matching boxes/edges across the canvas, and lists all matching routes in `#paths-selected` labelled with each route's area title (`fit · family`).
   - Choosing a path move by move, `"Your chosen path"`, kept paths, and `PathComparePanel.vue` continue working across the grouped canvas.
-  - `PathList.vue` mirrors the exact same group (`<h3>`) and family (`<h4>`) headings, under the explorer card's `<h2>`,, order, top `5` per area, and per-area `"Show all N"` toggles as the screen-reader view.
+  - `PathList.vue` mirrors the exact same group (`<h3>`) and family (`<h4>`) headings, under the explorer card's `<h2>`, order, top `5` per area, and per-area `"Show all N"` toggles as the screen-reader view.
 - **Pre-re-import fallback:** When `unlocked === true` and `families` is empty (`{}`), `/account/paths` falls back cleanly to today's single web (`PATH_WEB_FALLBACK_ROUTES = 25` + single `"Show all"` toggle) and 20-at-a-time list without errors.
 
 #### Scenario: Unlocked web opens on Most suited, jumps via group nav, and expands one area
