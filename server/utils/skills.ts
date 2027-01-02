@@ -42,11 +42,7 @@ export const SKILLS_CACHE_MAX_ENTRIES = 2000;
 export type SkillsOptions = { version?: string; now?: number };
 
 type Cached =
-  | SocSkillsDoc
-  | SocSkillsSummaryDoc
-  | CountryEssentialSkills
-  | Record<string, string>
-  | null;
+  SocSkillsDoc | SocSkillsSummaryDoc | CountryEssentialSkills | Record<string, string> | null;
 
 const cache = new Map<string, { value: Cached; expiresAt: number }>();
 
@@ -374,7 +370,10 @@ export const getCountryJobFamilies = async (
     return hit.value as Record<string, string>;
   }
   return singleFlight(`skills:${id}`, async () => {
-    const snap = await useAdminFirestore().collection(socSkillsCollectionFor(country)).doc(id).get();
+    const snap = await useAdminFirestore()
+      .collection(socSkillsCollectionFor(country))
+      .doc(id)
+      .get();
     if (!snap.exists) {
       return {};
     }
