@@ -66,7 +66,7 @@
 
 ## 5. E2E Coverage & Full Verification (`e2e/` & Repo Gate)
 
-- [ ] 5.1 Add mocked Playwright e2e tests (zero live AI calls; using `mockAll`, `signInTo`, `titleMatches`, `score: { consent: false }`, and `usAccountsEnabled` / `http://ami-us.localhost:3000`) at both desktop (`1280×900`) and phone (`390×844`) viewports:
+- [x] 5.1 Add mocked Playwright e2e tests (zero live AI calls; using `mockAll`, `signInTo`, `titleMatches`, `score: { consent: false }`, and `usAccountsEnabled` / `http://ami-us.localhost:3000`) at both desktop (`1280×900`) and phone (`390×844`) viewports:
   - In `e2e/cv-score.spec.ts`:
     - One read CV in use (`inUse: true`, `read !== null`, `score: { consent: false }`): no consent checkbox; one click on `"Confirm and score"` resolves mocked `/api/engine/match-title`, submits `POST /api/account/cv/versions` (`source: 'cv_read'`, `sourceCvId`, no `aiConsent`), and lands on the checklist / score results on `/account/score`.
     - A read whose profile is invalid (a role with a bad date), or a mocked `400 invalid-cv-profile`: nothing lands on the score, `cv-score-ready-error` asks the user to check their details, and `"Check it first"` is there.
@@ -77,6 +77,6 @@
   - In `e2e/cv-confirm-form.spec.ts` & `e2e/saved-cvs.spec.ts`:
     - Assert `cv-profile-save-top` sits above the sections and works alongside `cv-profile-save`, and save wording mentions scoring.
     - Assert `saved-cv-confirm-profile` on `/account/cvs` appears above `saved-cv-text` and `cv-read-result` (visible without scrolling past the read on desktop and phone) and mentions the CV score.
-- [ ] 5.2 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
+- [x] 5.2 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
 - [ ] 5.3 Run `agy-pr-review -p -b main`, fix every real critical issue and improvement as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
 - [ ] 5.4 Archive `cv-score-confirm` (`pnpm dlx @fission-ai/openspec archive cv-score-confirm --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR to `main`.
