@@ -462,3 +462,29 @@ for (const viewport of [DESKTOP, PHONE]) {
     await expect(list.locator('[data-testid="paths-area"][data-area="strong:113"]')).toHaveCount(0);
   });
 }
+
+test('a saved path the filters hide is drawn in its area but not counted', async ({ page }) => {
+  await blockAnalytics(page);
+  await mockAll(page, { pathsState: { unlocked: true, chosen: ['2421', '1131'] } });
+  await signInTo(page, '/account/paths');
+  await declineBanner(page);
+
+  // Financial manager manages people: every Most suited route to it is hidden but the saved one
+  await page.getByTestId('paths-filter-noManagement').click();
+  const web = page.getByTestId('web-box');
+  const managers = web.locator('[data-testid="web-area"][data-area="strong:113"]');
+  await expect(managers).toHaveCount(1);
+  await expect(
+    web.locator('[data-testid="web-node"][data-area="strong:113"][data-node-id="2:1131"]')
+  ).toHaveCount(1);
+  await expect(managers.getByTestId('web-area-toggle')).toHaveCount(0);
+
+  // the web's counts are the filters' own, the same as the list's, which leaves it to the panel
+  const jump = page.getByTestId('paths-groups-jump-strong');
+  const webCount = await jump.textContent();
+  await page.getByTestId('paths-view-list').click();
+  await expect(jump).toHaveText(webCount!);
+  await expect(
+    page.getByTestId('paths-free').locator('[data-testid="paths-area"][data-area="strong:113"]')
+  ).toHaveCount(0);
+});

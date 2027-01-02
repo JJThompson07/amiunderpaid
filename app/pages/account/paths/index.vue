@@ -734,15 +734,22 @@ const toggleArea = (key: string): void => {
   expandedAreas.value = next;
 };
 const country = computed(() => ready.value?.country ?? 'uk');
-const groupViews = (views: readonly CareerPathView[]): PathAreaGroupView[] =>
-  groupPathRoutes(views, {
+// `pinned` is drawn but not counted: the saved path the filters hide, so Show all and the nav's
+// counts stay the filters' own
+const groupViews = (
+  views: readonly CareerPathView[],
+  pinned: CareerPathView | null = null
+): PathAreaGroupView[] =>
+  groupPathRoutes(pinned ? [...views, pinned] : views, {
     country: country.value,
     families: families.value,
     labelOf: (path) => path.label,
     endSocOf: (path) => path.steps.at(-1)?.soc ?? ''
   }).map((group) => ({
     group: group.group,
-    routeCount: group.routeCount,
+    routeCount:
+      group.routeCount -
+      (pinned && group.areas.some((area) => area.routes.includes(pinned)) ? 1 : 0),
     areas: group.areas.map((area) => {
       const expanded = expandedAreas.value.has(area.key);
       return {
@@ -750,7 +757,7 @@ const groupViews = (views: readonly CareerPathView[]): PathAreaGroupView[] =>
         group: area.group,
         familyCode: area.familyCode,
         title: area.familyName ? formatFamilyName(area.familyName) : '',
-        total: area.routes.length,
+        total: area.routes.filter((path) => path !== pinned).length,
         expanded,
         palette: familyAreaPalette(area.group, area.familyCode, country.value),
         paths: shownAreaRoutes(area, expanded, (path) => pathKeyOf(path) === chosenKey.value)
@@ -766,9 +773,8 @@ const webAreaGroups = computed(() => {
   const views = filteredViews.value;
   const chosen = savedChosen.value;
   return groupViews(
-    chosen && !views.some((path) => pathKeyOf(path) === chosenKey.value)
-      ? [...views, chosen]
-      : views
+    views,
+    chosen && !views.some((path) => pathKeyOf(path) === chosenKey.value) ? chosen : null
   );
 });
 const listAreaGroups = computed(() => (isGrouped.value ? groupViews(filteredViews.value) : []));
