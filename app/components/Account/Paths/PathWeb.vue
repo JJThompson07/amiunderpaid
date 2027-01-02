@@ -115,7 +115,8 @@
             :data-area="data.area.key"
             data-testid="web-area">
             <div class="flex flex-col items-start gap-2 px-5 pt-3.5">
-              <p class="min-w-0 leading-tight">
+              <!-- full width, so a long name (UK 245 is 108 characters) truncates in the box -->
+              <p class="w-full min-w-0 leading-tight">
                 <span
                   class="block text-[11px] font-black tracking-wider uppercase"
                   :class="data.fitClass">
@@ -126,6 +127,7 @@
                   class="block text-[15px] font-extrabold truncate"
                   :class="data.area.palette.titleClass"
                   :style="data.area.palette.titleStyle"
+                  :title="data.area.title || $t('account.paths.groups.no-family')"
                   data-testid="web-area-title">
                   {{ data.area.title || $t('account.paths.groups.no-family') }}
                 </span>
