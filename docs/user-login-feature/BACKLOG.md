@@ -4,6 +4,7 @@ Issues found while building the logged-in consumer section (`user-login-feature.
 
 ## Open
 
+- **Idea: the month picker for CV dates (2 Jan 2027).** The career profile form's job and break dates are typed as "MM/YYYY" (`ConfirmProfileForm.vue`). `AmIInputMonth` (built for Your pay v prices) could replace them; a job's end also needs "Present", which the picker doesn't have yet.
 - **Idea: referral credits (Josh, 22 Dec 2026).** Credits for bringing in a friend. Written up in `user-login-feature.md`, "Idea: referral credits".
 - **Idea: learn each job's skills from users' CVs (Josh, 29 Dec 2026).** Use the skills people confirm on their profiles to improve each job's skills list. Written up in `user-login-feature.md`, "Idea: learn each job's skills from users' CVs".
 - **Idea: blend our own salary data with ONS.** A role uses our own figure once it has 5 to 10 submissions, else the ONS figure, with older salaries uprated by ASHE pay growth. Needs its own change for where the figures show, the API wording and the privacy policy. Written up in `user-login-feature.md`, "Data and privacy".

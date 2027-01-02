@@ -1875,6 +1875,7 @@
       "needs-previous": "[JOSH_WORDING: Add the salary you had before this one to see whether your pay kept up with prices.]",
       "previous-salary": "[JOSH_WORDING: Previous salary]",
       "previous-month": "[JOSH_WORDING: Month it started]",
+      "previous-month-hint": "[JOSH_WORDING: Before {month}, when your current salary started.]",
       "previous-add": "[JOSH_WORDING: Add previous salary]",
       "previous-adding": "[JOSH_WORDING: Adding...]",
       "previous-errors": {

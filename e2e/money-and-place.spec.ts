@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { computeMoneyAndPlace } from '../shared/utils/moneyAndPlace';
 import { mockAll, MONEY_FIGURES, PROFILE, salaryEntry, signInTo } from './support/consumerCv';
 import { expectNoSideScroll } from './support/layout';
+import { pickMonth } from './support/monthPicker';
 
 // "How far your pay goes" (openspec money-and-place, task 6.2): the dashboard card, the
 // /account/living page, the region and take-home settings and the privacy policy. Every
@@ -114,7 +115,8 @@ for (const viewport of [
       // add the salary before this one: March 2025, £88,000
       const form = page.getByTestId('living-previous-form');
       await form.getByTestId('living-previous-salary').fill('88000');
-      await form.getByTestId('living-previous-month').fill('2025-03');
+      await pickMonth(form, 'living-previous-month', '2025-03');
+      await expect(form.getByTestId('living-previous-month')).toHaveText('March 2025');
       await form.getByTestId('living-previous-add').click();
 
       // +8.0% in cash; CPIH 130.0 → 132.25 (+2.2%), so a real rise of 5.6%
@@ -139,12 +141,33 @@ for (const viewport of [
   });
 }
 
-test('an earlier salary must be before the newest one', async ({ page }) => {
+test('an earlier salary must be before the newest one: later months are greyed out', async ({
+  page
+}) => {
   const mocks = await mockAll(page, { salaryEntries: [NEWEST] });
   await signInTo(page, '/account/living');
   const form = page.getByTestId('living-previous-form');
+  const field = form.getByTestId('living-previous-month');
+  await field.click();
+  // it opens on the newest salary's year: March 2026 and later can't be picked
+  const panel = form.getByTestId('living-previous-month-panel');
+  await expect(form.getByTestId('living-previous-month-year')).toHaveText('2026');
+  await expect(panel.getByTestId('living-previous-month-month-02')).toBeEnabled();
+  await expect(panel.getByTestId('living-previous-month-month-03')).toBeDisabled();
+  await expect(panel.getByTestId('living-previous-month-year-next')).toBeDisabled();
+  await expect(panel).toContainText('Before March 2026, when your current salary started.');
+  // back a year, then forward onto 2026 by keyboard: the arrow turns off, focus stays in the
+  // panel, so Escape still closes it
+  await panel.getByTestId('living-previous-month-year-previous').click();
+  await panel.getByTestId('living-previous-month-year-next').focus();
+  await page.keyboard.press('Enter');
+  await expect(form.getByTestId('living-previous-month-year')).toHaveText('2026');
+  await expect(panel.getByTestId('living-previous-month-month-01')).toBeFocused();
+  // Escape closes it and puts focus back on the field, with nothing picked
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(field).toBeFocused();
   await form.getByTestId('living-previous-salary').fill('88000');
-  await form.getByTestId('living-previous-month').fill('2026-03');
   await form.getByTestId('living-previous-add').click();
   await expect(form.getByTestId('living-previous-error')).toContainText('March 2026');
   expect(mocks.some(({ call }) => call === 'POST /api/account/salary-history')).toBe(false);

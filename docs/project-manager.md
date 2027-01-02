@@ -90,19 +90,20 @@ In this order. Each line is a separate go-ahead from Josh. ⛔ Nothing is switch
 
 Approved mock-ups for work that's built, kept for reference.
 
-| Phase                             | Mock-up                                                             |
-| --------------------------------- | ------------------------------------------------------------------- |
-| 4 Dashboard                       | [Career profile](https://claude.ai/artifact/CNBqvug8CmWUBosEf5WDVq) |
-| 9c Where your job goes furthest   | [9c mock-up](https://claude.ai/artifact/B2wxZnL6z8eTiZxPGzMSJk)     |
-| 10a US accounts                   | [10a mock-up](https://claude.ai/artifact/TLhB7CgBC1TEApe22rAn4J)    |
-| 10b US take-home and living costs | [10b mock-up](https://claude.ai/artifact/2YHLmLc8rNnb5hHfeHjeH2)    |
-| 6a+ Other roles for you           | [6a+ mock-up](https://claude.ai/artifact/35QDhcQWVnvqideKuJHcsx)    |
-| 6b Define Your Path               | [6b mock-up](https://claude.ai/artifact/Rsd7KMFPZuRWWPWXPnyyzo)     |
-| 6c The web                        | [6c mock-up](https://claude.ai/artifact/6wzwWMm8syFDT6gJq4Tc6x)     |
-| 6d Unlock and dive                | [6d mock-up](https://claude.ai/artifact/ViYsqjydRJgT9Hu4hJARZ1)     |
-| 6e Compare two paths              | [6e mock-up](https://claude.ai/artifact/3tgL74ve3JoJCmkpr6tNoZ)     |
-| Account navigation and clean-up   | [Mock-up](https://claude.ai/artifact/Srvk5BctMzZjq945wdGAPc)        |
-| Grouped paths web                 | [Mock-up](https://claude.ai/artifact/N68gPSniSrP3NmyeiuuVrD)        |
+| Phase                             | Mock-up                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| 4 Dashboard                       | [Career profile](https://claude.ai/artifact/CNBqvug8CmWUBosEf5WDVq)               |
+| 9c Where your job goes furthest   | [9c mock-up](https://claude.ai/artifact/B2wxZnL6z8eTiZxPGzMSJk)                   |
+| 10a US accounts                   | [10a mock-up](https://claude.ai/artifact/TLhB7CgBC1TEApe22rAn4J)                  |
+| 10b US take-home and living costs | [10b mock-up](https://claude.ai/artifact/2YHLmLc8rNnb5hHfeHjeH2)                  |
+| 6a+ Other roles for you           | [6a+ mock-up](https://claude.ai/artifact/35QDhcQWVnvqideKuJHcsx)                  |
+| 6b Define Your Path               | [6b mock-up](https://claude.ai/artifact/Rsd7KMFPZuRWWPWXPnyyzo)                   |
+| 6c The web                        | [6c mock-up](https://claude.ai/artifact/6wzwWMm8syFDT6gJq4Tc6x)                   |
+| 6d Unlock and dive                | [6d mock-up](https://claude.ai/artifact/ViYsqjydRJgT9Hu4hJARZ1)                   |
+| 6e Compare two paths              | [6e mock-up](https://claude.ai/artifact/3tgL74ve3JoJCmkpr6tNoZ)                   |
+| Account navigation and clean-up   | [Mock-up](https://claude.ai/artifact/Srvk5BctMzZjq945wdGAPc)                      |
+| Grouped paths web                 | [Mock-up](https://claude.ai/artifact/N68gPSniSrP3NmyeiuuVrD)                      |
+| Month picker (Your pay v prices)  | [Mock-up](https://claude.ai/artifact/CchpeJVSiRuJJKU4JpTLpu), approved 2 Jan 2027 |
 
 ## ✅ Done
 
