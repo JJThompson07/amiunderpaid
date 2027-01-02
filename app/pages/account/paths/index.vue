@@ -1033,6 +1033,13 @@ watch(viewMode, (mode) => {
   }
 });
 
+// Show top 5 can fold away the routes a choice was following: start again rather than strand it
+watch(chosenView, (view) => {
+  if (chooser.active && !chooser.done && chooser.chosen.length && !view) {
+    chooseClear();
+  }
+});
+
 function chooseClear(): void {
   chooser.active = false;
   chooser.chosen = [];
