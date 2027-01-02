@@ -78,7 +78,7 @@ In this order. Each line is a separate go-ahead from Josh. ⛔ Nothing is switch
 
 - [ ] Run-through and wording pass done (above), `pnpm spellcheck` clean
 - [ ] `ANTHROPIC_API_KEY` in Vercel Production, a key that doesn't expire (missing on 2 Jan 2027)
-- [ ] Live Stripe set up for credits: the live `CONSUMER_STRIPE_SECRET_KEY` checked, `CONSUMER_EMAIL_HASH_SECRET` set, products and prices script (`--live`), live webhook, its signing secret `CONSUMER_STRIPE_WEBHOOK_SECRET` in Vercel (missing on 2 Jan 2027), Stripe's own receipts off (feature doc, "Live Stripe setup")
+- [ ] Live Stripe set up for credits: the live `CONSUMER_STRIPE_SECRET_KEY` checked, `CONSUMER_EMAIL_HASH_SECRET` set, products and prices script (`--execute --live`; `--live` alone is a dry run), live webhook, its signing secret `CONSUMER_STRIPE_WEBHOOK_SECRET` in Vercel (missing on 2 Jan 2027), Stripe's own receipts off (feature doc, "Live Stripe setup")
 - [ ] Production redeployed after the variables, and the backlog's "before switching on" items decided
 - [ ] `consumerAccountsEnabled` on: UK accounts live
 - [ ] Josh runs through the US experience himself

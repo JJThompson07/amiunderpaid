@@ -69,6 +69,8 @@ Before any prompt is written, Claude checks every fact the plan relies on agains
 
 This is the step that would have caught the `cv-score-confirm` consent box: the prompt assumed a consent rule the server doesn't have.
 
+**Then the plan lands on `main`.** Once Josh approves the plan and every fact is checked, the plan, its mock-ups and its line on `docs/project-manager.md` go in a small `docs/<feature>-plan` PR, merged like any small PR, before change 1's proposal. Every change branch is cut from `main`, so this is how each one has the plan its prompt points to.
+
 ## 3. The proposal for each change
 
 Claude writes each change's prompt from the plan (`docs/workflow/change-prompt-template.md`) and saves it at `docs/features/<feature>/prompts/<change>.md`. The prompt says which decisions (D1, D2, …) and mock-ups apply, and lists the checked facts it relies on. It never asks Antigravity to work something out that the plan already decided.
@@ -105,7 +107,7 @@ As in `AGENTS.md` §3 Phases 2 to 4 and `CLAUDE.md`, unchanged: tasks in order, 
 Josh's rule (2 Jan 2027):
 
 - **A small PR or an archive PR:** Claude merges it as soon as its GitHub checks are green. Small means a fix or a narrow change with few files and no new feature surface; a whole feature change isn't small.
-- **Any other PR:** Claude asks Josh whether he wants to check it himself or is happy for Claude to merge once the checks are green, and does what he says.
+- **Any other PR:** Claude asks Josh whether he wants to check it himself or is happy for Claude to merge once the checks are green, and does what he says. In a full efficient run he answers once, at the start, for the whole run.
 - Never before the checks are green, and never with a critical issue or improvement from the review still open. Claude says when it has merged, with the PR number.
 
 While a PR waits to be merged, Claude carries on with the next change in a **separate git worktree** (a contractor gets its own worktree), so the waiting branch and any fixes to it are never disturbed: proposal and check always, and the build too when the change doesn't depend on the waiting one. A change that does depend on it waits for the merge. Without a separate worktree, wait for the merge before branching the next. Only one worktree runs `pnpm test:verify` at a time: it needs port 3000. `agy-propose` works from a second worktree: it branches from `main` without checking it out.
@@ -141,7 +143,7 @@ flowchart LR
 ```
 
 - **The brief:** the contractor gets only what its change needs: its section of the plan (decisions, checked facts, mock-ups, what's out of scope), this workflow, the branch and base to work on, the run mode, and its own git worktree. The plan and the board are the whole handover, so they must be exact.
-- **The contract:** stages 3 to 5 for that one change: write the prompt from the plan, `agy-propose`, the Ready-to-build check, build, `pnpm test:verify`, the Antigravity review and its fixes, archive and spec sync, its status board row (see Merging), push and open the PR.
+- **The contract:** stages 3 to 5 for that one change: write the prompt from the plan, `agy-propose`, the Ready-to-build check, build, `pnpm test:verify`, the Antigravity review and its fixes, archive and spec sync and its status board row (see Merging), the final `pnpm test:verify`, push and open the PR.
 - **The report back:** the PR number, the verify step times and counts, each review run's verdict and counts with what was fixed or dropped, anything logged in the backlog, and anything that needs Josh. Short: the coordinator keeps only this.
 - **While the contract is open:** if the contractor hits something on the "When Claude pings Josh" list, it stops and reports. The coordinator asks Josh and passes the answer back to the same contractor. If the PR's checks fail after it's opened, the same contractor fixes them.
 - **Closing the contract:** once the PR is merged, the contract is done and that contractor is never used again. The board row went in with the change (see Merging); the coordinator says "`<change>` merged (#PR), moving on to `<next change>`", and hires a new contractor for the next change. A later fix to a merged change gets a new contractor too.
