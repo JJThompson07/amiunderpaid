@@ -2,9 +2,14 @@
 // text field a plain string the inputs can bind to, each list entry with a stable key, and the
 // pill sections as pills. Converted back to a ConfirmedCvProfile on save; the server checks it all
 // again. Also decides when to offer loading a newer CV read over a saved profile.
+import {
+  type ConfirmedCvProfile,
+  confirmedProfileFromCvRead,
+  type CvVersion
+} from '~~/shared/utils/cvConfirm';
+import type { CvReadData, CvReadEducation, CvReadProject } from '~~/shared/utils/cvRead';
+import type { JobDictionaryResult, RoleGroupOption } from '~/composables/useJobDictionary';
 import type { PillItem } from '~/components/AmI/Input/PillBuilder.vue';
-import type { ConfirmedCvProfile, CvVersion } from '~~/shared/utils/cvConfirm';
-import type { CvReadEducation, CvReadProject } from '~~/shared/utils/cvRead';
 import type { ExperienceBandRoleInput } from '~~/shared/utils/experienceBand';
 import type { SavedCv } from '~~/shared/utils/cvUpload';
 
@@ -257,4 +262,22 @@ export const withDisplayName = <T>(value: T, displayName: string): T => {
   // JSON-escaped so a quote or backslash in the name can't break the document
   const escaped = JSON.stringify(displayName).slice(1, -1);
   return JSON.parse(JSON.stringify(value).replaceAll('[Candidate]', () => escaped)) as T;
+};
+
+/** A CV's AI read as a career profile, with the user's display name in place of `[Candidate]`. */
+export const profileFromCvRead = (read: CvReadData, displayName: string): ConfirmedCvProfile =>
+  confirmedProfileFromCvRead(withDisplayName(read, displayName));
+
+/**
+ * The job group a title lookup settles on by itself: an exact match, or the only option of an
+ * ambiguous one. Anything else is left for the user to choose.
+ */
+export const matchedRoleOption = (result: JobDictionaryResult): RoleGroupOption | null => {
+  if (result.type === 'exact') {
+    return { id_code: result.id, group_name: result.group_name };
+  }
+  if (result.type === 'ambiguous' && result.options.length === 1) {
+    return result.options[0]!;
+  }
+  return null;
 };

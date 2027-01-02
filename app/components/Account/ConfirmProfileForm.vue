@@ -54,6 +54,39 @@
       </a>
     </nav>
 
+    <!-- saving is the step that scores the CV: said up here too, so nobody has to scroll to find it -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 bg-white border shadow-sm rounded-2xl border-primary-200"
+      data-testid="cv-profile-top-save">
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-slate-700">
+          {{ $t('account.cv-profile.save.top-prompt') }}
+        </p>
+        <p
+          v-if="saveError"
+          role="alert"
+          class="mt-1 text-xs font-semibold text-red-600"
+          data-testid="cv-profile-save-top-error">
+          {{ saveError }}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-white shadow-md rounded-xl bg-linear-to-r from-primary-600 to-secondary-600 hover:from-primary-700 hover:to-secondary-700 disabled:opacity-60 shrink-0"
+        :class="{ 'cursor-wait': saving }"
+        :disabled="saving"
+        :aria-busy="saving || undefined"
+        data-testid="cv-profile-save-top"
+        @click="saveFromTop">
+        <LoaderCircleIcon
+          v-if="saving"
+          class="w-4 h-4 animate-spin motion-reduce:animate-none"
+          aria-hidden="true" />
+        <CheckIcon v-else class="w-4 h-4" aria-hidden="true" />
+        {{ saving ? $t('account.cv-profile.save.scoring') : $t('account.cv-profile.save.submit') }}
+      </button>
+    </div>
+
     <div
       v-if="editing"
       class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-2 rounded-2xl border-primary-300 bg-primary-50"
@@ -753,7 +786,8 @@
         </div>
 
         <div
-          class="overflow-hidden bg-white shadow-xl rounded-3xl ring-2 ring-primary-500"
+          id="cv-profile-save-card"
+          class="overflow-hidden bg-white shadow-xl rounded-3xl ring-2 ring-primary-500 scroll-mt-24"
           data-testid="cv-profile-save-card">
           <div
             class="flex items-center justify-between px-6 py-4 border-b border-primary-100 bg-linear-to-r from-primary-50 to-secondary-50">
@@ -915,7 +949,7 @@ const socLabel = useSocLabel();
 const { showToast } = useSystemToast();
 const { errorMessage, fetchSkillSuggestions, fetchTransferFactors, saveVersion } =
   useConfirmedCvProfile();
-const { resolveJobId } = useJobDictionary();
+const { matchRoleTitle } = useCvReadConfirm();
 
 const SECTIONS = [
   { id: 'cv-profile-summary', key: 'summary', icon: UserIcon },
@@ -1050,40 +1084,24 @@ watch(
 );
 
 // ---- matching each role's title to a SOC group ----
-const matches = new Map<string, ReturnType<typeof resolveJobId>>();
-/** A clear match fills in the role's group; anything else leaves "Choose" for the user. */
+/**
+ * A clear match fills in the role's group; anything else leaves "Choose" for the user. The lookup
+ * is shared with /account/score's "Confirm and score" (useCvReadConfirm); a failed one isn't
+ * kept, so the next blur tries again.
+ */
 const autoMatch = async (key: number): Promise<void> => {
   const role = form.value.roles.find((item) => item.key === key);
   const title = role?.title.trim() ?? '';
   if (!role || role.socCode || title.length < 2) {
     return;
   }
-  const lookup = title.toLowerCase();
-  if (!matches.has(lookup)) {
-    // a failed lookup isn't kept, so the next blur tries again
-    matches.set(
-      lookup,
-      resolveJobId(title, props.jobCountry).then((result) => {
-        if (result.type === 'error') {
-          matches.delete(lookup);
-        }
-        return result;
-      })
-    );
-  }
-  const result = await matches.get(lookup)!;
+  const option = await matchRoleTitle(title, props.jobCountry).catch(() => null);
   const index = form.value.roles.findIndex((item) => item.key === key);
   const now = form.value.roles[index];
   // the user may have typed on, picked a group or removed the role meanwhile
   if (!now || now.socCode || now.title.trim() !== title) {
     return;
   }
-  const option =
-    result.type === 'exact'
-      ? { id_code: result.id, group_name: result.group_name }
-      : result.type === 'ambiguous' && result.options.length === 1
-        ? result.options[0]!
-        : null;
   if (option) {
     form.value.roles[index] = {
       ...now,
@@ -1177,6 +1195,19 @@ const save = async (): Promise<void> => {
   } finally {
     saving.value = false;
   }
+};
+
+/**
+ * The top bar's save. A manual profile's consent box sits on the Save card: without the tick, say
+ * so and bring the card into view rather than save.
+ */
+const saveFromTop = async (): Promise<void> => {
+  if (askConsent.value && !aiConsent.value) {
+    saveError.value = t('account.cv.errors.ai-consent-required');
+    document.getElementById('cv-profile-save-card')?.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  await save();
 };
 
 /** Swap the form's contents (loading another CV's read); the parent asks first. */

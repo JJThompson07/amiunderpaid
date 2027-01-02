@@ -7,12 +7,15 @@ import {
   blankRole,
   formFromProfile,
   isEmptyRole,
+  matchedRoleOption,
   matchNeedsConfirm,
   newKey,
   offersCvLoad,
+  profileFromCvRead,
   profileFromForm,
   withDisplayName
 } from '../confirmProfileForm';
+import type { CvReadData } from '../../../shared/utils/cvRead';
 import {
   confirmedProfileFromCvRead,
   CV_PROFILE_TEXT_LIMITS,
@@ -231,5 +234,76 @@ describe('matchNeedsConfirm', () => {
 
   it('never asks for an unmatched role', () => {
     expect(matchNeedsConfirm({ ...blankRole(), title: 'Head Chef' })).toBe(false);
+  });
+});
+
+describe('profileFromCvRead', () => {
+  const READ: CvReadData = {
+    summary: '[Candidate] builds platforms',
+    roles: [
+      {
+        title: 'Platform Engineer',
+        employer: 'Acme',
+        start: '2022-06',
+        end: 'present',
+        partTime: false,
+        responsibilities: ['Run the platform'],
+        achievements: []
+      }
+    ],
+    careerBreaks: [],
+    skills: ['Kubernetes'],
+    education: [],
+    certifications: [],
+    projects: [],
+    languages: []
+  };
+
+  it('converts the read with the display name in place of [Candidate], unmatched', () => {
+    const profile = profileFromCvRead(READ, 'Sam');
+    expect(profile.summary).toBe('Sam builds platforms');
+    expect(profile.roles[0]).toMatchObject({
+      title: 'Platform Engineer',
+      socCode: null,
+      matchedRole: null
+    });
+    expect(normalizeConfirmedCvProfile(profile)).not.toBeNull();
+  });
+
+  it('keeps [Candidate] when there is no display name', () => {
+    expect(profileFromCvRead(READ, '').summary).toBe('[Candidate] builds platforms');
+  });
+
+  it('cuts a long name to the field limit', () => {
+    const read = { ...READ, summary: `${'x'.repeat(CV_PROFILE_TEXT_LIMITS.summary)}[Candidate]` };
+    expect(profileFromCvRead(read, 'A'.repeat(50)).summary!.length).toBeLessThanOrEqual(
+      CV_PROFILE_TEXT_LIMITS.summary
+    );
+  });
+});
+
+describe('matchedRoleOption', () => {
+  const option = { id_code: '2134', group_name: 'Programmers' };
+
+  it('takes an exact match', () => {
+    expect(matchedRoleOption({ type: 'exact', id: '2134', group_name: 'Programmers' })).toEqual(
+      option
+    );
+  });
+
+  it('takes the only option of an ambiguous match', () => {
+    expect(matchedRoleOption({ type: 'ambiguous', id: null, options: [option] })).toEqual(option);
+  });
+
+  it('leaves several options, no match and an error for the user', () => {
+    expect(
+      matchedRoleOption({
+        type: 'ambiguous',
+        id: null,
+        options: [option, { id_code: '2135', group_name: 'Testers' }]
+      })
+    ).toBeNull();
+    expect(matchedRoleOption({ type: 'unmapped', id: null })).toBeNull();
+    expect(matchedRoleOption({ type: 'error', id: null, message: 'down' })).toBeNull();
   });
 });

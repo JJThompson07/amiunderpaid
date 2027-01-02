@@ -120,20 +120,28 @@
       </button>
     </div>
 
+    <!-- the next step after a read: up here, above the text and the read, so it's seen -->
+    <div
+      v-if="cv.read"
+      class="flex flex-wrap items-center justify-between gap-3 p-4 border rounded-2xl border-primary-200 bg-primary-50/70"
+      data-testid="saved-cv-confirm-callout">
+      <p class="text-sm font-semibold text-primary-900 min-w-0">
+        {{ $t('account.cv.list.confirm-profile-note') }}
+      </p>
+      <NuxtLink
+        :to="{ path: '/account/profile', query: { cv: cv.id } }"
+        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700 shrink-0"
+        data-testid="saved-cv-confirm-profile">
+        {{ $t('account.cv.list.confirm-profile') }}
+      </NuxtLink>
+    </div>
+
     <pre
       class="p-4 overflow-auto text-xs whitespace-pre-wrap border max-h-[28rem] rounded-xl border-slate-200 bg-slate-50 text-slate-800"
       data-testid="saved-cv-text"
       >{{ cv.anonymisedText }}</pre>
 
-    <template v-if="cv.read">
-      <AccountCvReadResult :cv="cv.read.data" :display-name="displayName" />
-      <NuxtLink
-        :to="{ path: '/account/profile', query: { cv: cv.id } }"
-        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white rounded-lg bg-primary-600 hover:bg-primary-700"
-        data-testid="saved-cv-confirm-profile">
-        {{ $t('account.cv.list.confirm-profile') }}
-      </NuxtLink>
-    </template>
+    <AccountCvReadResult v-if="cv.read" :cv="cv.read.data" :display-name="displayName" />
     <div class="pt-4 border-t border-slate-200 min-w-0">
       <template v-if="cv.read">
         <h3 class="text-base font-black text-slate-900" data-testid="saved-cv-reread-title">

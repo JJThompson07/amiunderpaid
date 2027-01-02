@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import {
+  CV_READ_DATA,
   mockAll,
   PROFILE,
   reachPreview,
@@ -293,4 +294,28 @@ test.describe('mobile', () => {
     await expect(product.getByTestId('saved-cv-row')).toHaveAttribute('aria-expanded', 'false');
     await expect(product.getByTestId('saved-cv-accordion')).toHaveClass(/grid-rows-\[0fr\]/);
   });
+});
+
+// after a read, the way on to the score sits above the CV text and the read (cv-score-confirm)
+test.describe('the next step after a read', () => {
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 }
+  ]) {
+    test(`is above the CV text and the read at ${viewport.width}px`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const read = { data: CV_READ_DATA, depth: 'base', readAt: '2026-12-18T10:00:00.000Z' };
+      await mockAll(page, { cvs: [savedCv('cv-r', 'Read CV', 18, { inUse: true, read })] });
+      await signInTo(page, '/account/cvs?cv=cv-r');
+      const detail = page.getByTestId('saved-cv-detail').filter({ visible: true });
+      const link = detail.getByTestId('saved-cv-confirm-profile');
+      await expect(link).toBeInViewport();
+      await expect(link).toHaveAttribute('href', '/account/profile?cv=cv-r');
+      await expect(detail.getByTestId('saved-cv-confirm-callout')).toContainText('score your CV');
+      const top = async (testid: string): Promise<number> =>
+        (await detail.getByTestId(testid).boundingBox())!.y;
+      expect(await top('saved-cv-confirm-profile')).toBeLessThan(await top('saved-cv-text'));
+      expect(await top('saved-cv-text')).toBeLessThan(await top('cv-read-result'));
+    });
+  }
 });
