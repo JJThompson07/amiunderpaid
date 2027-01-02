@@ -9,12 +9,12 @@
       class="block text-sm font-bold text-slate-800">
       {{ label }}
     </label>
+    <span v-else-if="ariaLabel" :id="`${uid}-label`" class="sr-only">{{ ariaLabel }}</span>
     <button
       :id="`${uid}-field`"
       ref="fieldRef"
       type="button"
-      :aria-labelledby="label ? `${uid}-label ${uid}-value` : undefined"
-      :aria-label="label ? undefined : ariaLabel"
+      :aria-labelledby="label || ariaLabel ? `${uid}-label ${uid}-value` : undefined"
       aria-haspopup="dialog"
       :aria-expanded="open"
       :aria-controls="open ? `${uid}-panel` : undefined"
@@ -44,8 +44,9 @@
       v-if="open"
       :id="`${uid}-panel`"
       role="dialog"
+      tabindex="-1"
       :aria-label="$t('common.month-picker.dialog')"
-      class="z-20 flex flex-col gap-2.5 p-3 mt-1.5 bg-white border shadow-lg rounded-2xl border-slate-200 sm:absolute sm:right-0 sm:w-74 animate-in fade-in slide-in-from-top-1"
+      class="z-20 flex flex-col gap-2.5 p-3 mt-1.5 bg-white border shadow-lg outline-none rounded-2xl border-slate-200 sm:absolute sm:right-0 sm:w-74 animate-in fade-in slide-in-from-top-1"
       :data-testid="`${testId}-panel`">
       <div class="flex items-center justify-between">
         <button

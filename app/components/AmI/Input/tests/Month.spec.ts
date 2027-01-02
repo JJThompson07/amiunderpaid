@@ -42,8 +42,11 @@ describe('AmI/Input/Month', () => {
     expect(field(wrapper).attributes('id')).toBe('m1-field');
     expect(field(wrapper).attributes('type')).toBe('button');
     wrapper.unmount();
-    const unlabelled = render({ label: '', ariaLabel: 'Start' });
-    expect(field(unlabelled).attributes('aria-label')).toBe('Start');
+    // with no visible label, the name is read out with the picked month too
+    const unlabelled = render({ label: '', ariaLabel: 'Start', modelValue: '2025-03' });
+    expect(field(unlabelled).attributes('aria-labelledby')).toBe('m1-label m1-value');
+    expect(unlabelled.get('#m1-label').text()).toBe('Start');
+    expect(unlabelled.get('#m1-value').text()).toBe('March 2025');
     unlabelled.unmount();
   });
 
@@ -121,10 +124,12 @@ describe('AmI/Input/Month', () => {
     wrapper.unmount();
   });
 
-  it('shows the hint under the grid', async () => {
+  it('shows the hint under the grid, in a panel that can hold focus', async () => {
     const wrapper = render({ hint: 'Before April 2026.' });
     await field(wrapper).trigger('click');
     expect(wrapper.get('[data-testid="mp-panel"]').text()).toContain('Before April 2026.');
+    // a click on the panel's text keeps focus in the panel, so Tab and focus-out still work
+    expect(wrapper.get('[data-testid="mp-panel"]').attributes('tabindex')).toBe('-1');
     wrapper.unmount();
   });
 
