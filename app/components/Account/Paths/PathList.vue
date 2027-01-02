@@ -24,7 +24,7 @@
       <span>{{ $t('account.paths.key.most') }}</span>
     </p>
     <!-- one row, drawn in the plain list and in each family area (openspec paths-grouped-web) -->
-    <DefineRow v-slot="{ path, index }">
+    <define-row v-slot="{ path, index }">
       <li class="min-w-0 bg-white shadow-sm rounded-3xl" data-testid="path-row">
         <button
           type="button"
@@ -270,7 +270,7 @@
           </div>
         </div>
       </li>
-    </DefineRow>
+    </define-row>
 
     <div v-if="groups" class="space-y-5" data-testid="paths-groups">
       <section
@@ -317,7 +317,7 @@
               class="grid grid-cols-[minmax(0,1fr)] gap-4"
               :aria-label="area.title || $t('account.paths.groups.no-family')"
               data-testid="paths-list">
-              <ReuseRow
+              <reuse-row
                 v-for="path in area.paths"
                 :key="pathKeyOf(path)"
                 :path="path"
@@ -345,7 +345,11 @@
       class="grid grid-cols-[minmax(0,1fr)] gap-4"
       :aria-label="$t('account.paths.list-label')"
       data-testid="paths-list">
-      <ReuseRow v-for="(path, index) in paths" :key="pathKeyOf(path)" :path="path" :index="index" />
+      <reuse-row
+        v-for="(path, index) in paths"
+        :key="pathKeyOf(path)"
+        :path="path"
+        :index="index" />
     </ol>
     <button
       v-if="moreCount > 0"
@@ -376,9 +380,9 @@ import {
   formatGain,
   formatHardRequirementReason,
   formatPayChange,
+  GROUP_AREA_PALETTES,
   type HardRequirementLine,
   isCloseMove,
-  GROUP_AREA_PALETTES,
   keepGoingFrom,
   PATH_SHADES,
   type PathAreaGroupView,
@@ -458,7 +462,7 @@ const emit = defineEmits<{
   toggleArea: [key: string];
 }>();
 
-const [DefineRow, ReuseRow] = createReusableTemplate<{ path: CareerPathView; index: number }>();
+const [defineRow, reuseRow] = createReusableTemplate<{ path: CareerPathView; index: number }>();
 
 // a row's place among all of them, grouped or not: the first is open to start with, and each
 // row's panel id is unique across the areas

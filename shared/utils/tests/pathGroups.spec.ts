@@ -18,7 +18,12 @@ import {
   shownAreaRoutes,
   sliceJobFamilies
 } from '../pathGroups';
-import { PATH_GOOD_SCORE, PATH_STRONG_SCORE, type StoredTreeRoute } from '../skills';
+import {
+  PATH_GOOD_SCORE,
+  PATH_STRONG_SCORE,
+  type PathRatingLabel,
+  type StoredTreeRoute
+} from '../skills';
 
 type ColourMap = {
   palette: { name: string; hex: string }[];
@@ -137,13 +142,13 @@ describe('groupPathRoutes', () => {
   const options = {
     country: 'uk' as const,
     families: UK_FAMILIES,
-    labelOf: (r: StoredTreeRoute) =>
+    labelOf: (r: StoredTreeRoute): PathRatingLabel =>
       r.sc >= PATH_STRONG_SCORE
         ? ('strong' as const)
         : r.sc >= PATH_GOOD_SCORE
           ? ('good' as const)
           : ('possible' as const),
-    endSocOf: (r: StoredTreeRoute) => r.s.at(-1)!
+    endSocOf: (r: StoredTreeRoute): string => r.s.at(-1)!
   };
 
   it('puts each route in one area by its rating and its end job family, in group order', () => {

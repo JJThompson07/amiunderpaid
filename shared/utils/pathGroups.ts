@@ -5,7 +5,7 @@
  * page all share it (CODE_STANDARDS §8).
  */
 import type { ConsumerCountry } from './consumerAccount';
-import { pathLabelOf, type PathRatingLabel, routeKey, type StoredTreeRoute } from './skills';
+import { pathLabelOf, type PathRatingLabel, type StoredTreeRoute } from './skills';
 
 /** The ten family colours' seeds: Tailwind 700 stops, none teal, slate or amber (the groups' own). */
 export const PALETTE_HEX = {

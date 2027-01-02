@@ -10,8 +10,8 @@ import {
   allowedNextNodeIds,
   areaLabelsByPath,
   boxInView,
-  buildGroupedWebLayout,
   buildChosenPathView,
+  buildGroupedWebLayout,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
   canDiveRoute,
@@ -28,8 +28,9 @@ import {
   formatHardRequirementReason,
   formatPayChange,
   GROUP_AREA_PALETTES,
-  groupedHighlight,
   GROUPED_WEB_SPACING,
+  groupedHighlight,
+  type GroupedWebAreaInput,
   hiddenReasonLines,
   highlightedGraphForNode,
   isCloseMove,
@@ -604,7 +605,11 @@ describe('extendDiveOptions (openspec paths-dive-length)', () => {
 
 describe('the grouped web (openspec paths-grouped-web)', () => {
   const s = GROUPED_WEB_SPACING;
-  const area = (key: string, group: CareerPathView['label'], routes: CareerPathView[]) => ({
+  const area = (
+    key: string,
+    group: CareerPathView['label'],
+    routes: CareerPathView[]
+  ): GroupedWebAreaInput => ({
     key,
     group,
     familyCode: key.split(':')[1]!,

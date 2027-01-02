@@ -3,7 +3,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type {
   SocCareerPathsSummary,
   SocSkillsDoc,
-  StoredCareerPathTree
+  StoredCareerPathTree,
+  TreeJobMeta
 } from '../../../../shared/utils/skills';
 import { fakeDb } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
 import type { Data } from '../../../../shared/utils/tests/fixtures/fakeFirestore';
@@ -433,7 +434,7 @@ describe('the unlock', () => {
   });
 
   it('sends the tree’s family names and prices each area’s top 5 (openspec paths-grouped-web)', async () => {
-    const job = (t: string) => ({ t, g: t, p: 40000, m: false, h: false });
+    const job = (t: string): TreeJobMeta => ({ t, g: t, p: 40000, m: false, h: false });
     const grouped = {
       j: Object.fromEntries(
         ['2421', '2422', '2423', '2424', '2425', '2426', '2427', '1131'].map((soc) => [

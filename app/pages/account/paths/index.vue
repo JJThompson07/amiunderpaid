@@ -786,8 +786,8 @@ const hiddenAreas = computed(() => {
   const options = {
     country: country.value,
     families: families.value,
-    labelOf: (route: StoredTreeRoute) => pathLabelOf(route.sc),
-    endSocOf: (route: StoredTreeRoute) => route.s.at(-1) ?? ''
+    labelOf: (route: StoredTreeRoute): PathRatingLabel => pathLabelOf(route.sc),
+    endSocOf: (route: StoredTreeRoute): string => route.s.at(-1) ?? ''
   };
   return hiddenAreaCount(
     groupPathRoutes(tree.r, options),

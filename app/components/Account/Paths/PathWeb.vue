@@ -373,7 +373,7 @@
 // Vue Flow is imported only here, and this component is rendered only inside <ClientOnly> on
 // /account/paths, so its code and styles load with that page alone.
 import { ControlButton, Controls } from '@vue-flow/controls';
-import { Handle, Position, useVueFlow, VueFlow } from '@vue-flow/core';
+import { type Edge, Handle, type Node, Position, useVueFlow, VueFlow } from '@vue-flow/core';
 import '@vue-flow/core/dist/style.css';
 import {
   ArrowDown as ArrowDownIcon,
@@ -406,11 +406,11 @@ import {
   type Rect,
   routesThroughNode,
   SAME_PAY,
+  WEB_FOCUS_MARGIN,
   WEB_GEOMETRY,
   type WebDirection,
   type WebEdge,
   type WebJobNode,
-  WEB_FOCUS_MARGIN,
   type WebYouNode,
   YOU_NOW_ID
 } from '~/helpers/pathsView';
@@ -567,7 +567,7 @@ const jobLabel = (node: WebJobNode): string => {
 
 const common = { draggable: false, selectable: false, connectable: false, focusable: false };
 
-const youNodeOf = (id: string, you: WebYouNode) => ({
+const youNodeOf = (id: string, you: WebYouNode): Node => ({
   ...common,
   id,
   type: 'you',
@@ -590,7 +590,7 @@ const youNodeOf = (id: string, you: WebYouNode) => ({
   }
 });
 
-const jobNodeOf = (id: string, node: WebJobNode, on: Graph, next: Set<string>, area = '') => {
+const jobNodeOf = (id: string, node: WebJobNode, on: Graph, next: Set<string>, area = ''): Node => {
   const gain = formatGain(node.step.typicalPay, props.userPay, props.currency, t);
   const up =
     node.step.typicalPay !== null &&
@@ -629,7 +629,7 @@ const webNodesOf = (
   next: Set<string>,
   labels: PathWebLayout['labels'],
   area = ''
-) => {
+): Node[] => {
   const prefix = area ? `${area}|` : '';
   const ordered = [...web.jobs].sort((a, b) => a.move - b.move || a.y - b.y || a.x - b.x);
   return [
@@ -743,7 +743,7 @@ const edgeStyle = (
   };
 };
 
-const edgeOf = (edge: WebEdge, style: Record<string, string | number>, area = '') => {
+const edgeOf = (edge: WebEdge, style: Record<string, string | number>, area = ''): Edge => {
   const prefix = area ? `${area}|` : '';
   return {
     id: `${prefix}${edge.id}`,
