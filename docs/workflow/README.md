@@ -125,6 +125,28 @@ Josh picks one when the plan is approved, and can switch at any time by saying s
 
 In a full efficient run the verify tables and review counts still go in each PR body, where they can be looked at later; they just aren't sent as messages.
 
+### How a full efficient run works: one contractor per change
+
+Agreed 2 Jan 2027. In a full efficient run, Claude in the conversation is the **coordinator** and each change is done by a **contractor**: a fresh Claude sub-agent hired for that one change. This keeps every change's context clean: no long history re-read at each step and nothing summarised away partway through a feature.
+
+```mermaid
+flowchart LR
+  C[Coordinator<br/>plan, board, merges] -->|brief| K1[Contractor<br/>change 1]
+  K1 -->|report: PR, verify, review| C
+  C -->|merged: contract closed| C
+  C -->|brief| K2[Contractor<br/>change 2]
+  K2 -->|report| C
+```
+
+- **The brief:** the contractor gets only what its change needs: its section of the plan (decisions, checked facts, mock-ups, what's out of scope), this workflow, the branch and base to work on, and the run mode. The plan and the board are the whole handover, so they must be exact.
+- **The contract:** stages 3 to 5 for that one change: write the prompt from the plan, `agy-propose`, the Ready-to-build check, build, `pnpm test:verify`, the Antigravity review and its fixes, archive and spec sync, push and open the PR.
+- **The report back:** the PR number, the verify step times and counts, each review run's verdict and counts with what was fixed or dropped, anything logged in the backlog, and anything that needs Josh. Short: the coordinator keeps only this.
+- **While the contract is open:** if the contractor hits something on the "When Claude pings Josh" list, it stops and reports. The coordinator asks Josh and passes the answer back to the same contractor. If the PR's checks fail after it's opened, the same contractor fixes them.
+- **Closing the contract:** once the PR is merged, the contract is done and that contractor is never used again. The coordinator updates the board, says "`<change>` merged (#PR), moving on to `<next change>`", and hires a new contractor for the next change. A later fix to a merged change gets a new contractor too.
+- **The coordinator** keeps the plan, the board, the merges (under Merging) and the messages to Josh. It doesn't build changes itself in this mode.
+
+In 🤝 working together, Claude does each change itself in the conversation, so Josh can follow along and step in.
+
 ## When Claude pings Josh
 
 Only for these. Everything else Claude does and reports at the end of the change.
