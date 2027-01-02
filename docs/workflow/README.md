@@ -29,7 +29,7 @@ flowchart TD
   H --> I[pnpm test:verify<br/>Antigravity review, fixes]
   I --> J[Archive, sync specs, PR]
   J --> K[Merge<br/>see Merging]
-  J --> E
+  K --> E
   E -->|all changes merged| L[Josh tests the whole feature<br/>in the emulator]
   L --> M[Wording pass, spellcheck,<br/>switch on]
 ```
@@ -81,7 +81,7 @@ Claude writes each change's prompt from the plan (`docs/workflow/change-prompt-t
 
 In a repo without OpenSpec, `--dir`, `--skill` and `--validate` say where the proposal goes and how to check it (`agy-propose --help`).
 
-The proposal is committed on the change's own branch, so the PR carries the proposal, the code and the archive together.
+The prompt file is saved but not committed before the run: `agy-propose` lets that one file be uncommitted and carries it onto `feat/<change>`. It's committed there with the proposal, so the PR carries the prompt, the proposal, the code and the archive together, and nothing is committed to `main`.
 
 ## 4. Check the proposal: Ready to build
 
@@ -108,7 +108,7 @@ Josh's rule (2 Jan 2027):
 - **Any other PR:** Claude asks Josh whether he wants to check it himself or is happy for Claude to merge once the checks are green, and does what he says.
 - Never before the checks are green, and never with a critical issue or improvement from the review still open. Claude says when it has merged, with the PR number.
 
-While a PR waits to be merged, Claude carries on with the next change: proposal and check always, and the build too when the change doesn't depend on the waiting one. A change that does depend on it waits for the merge.
+While a PR waits to be merged, Claude carries on with the next change in a **separate git worktree** (a contractor gets its own worktree), so the waiting branch and any fixes to it are never disturbed: proposal and check always, and the build too when the change doesn't depend on the waiting one. A change that does depend on it waits for the merge. Without a separate worktree, wait for the merge before branching the next. Only one worktree runs `pnpm test:verify` at a time: it needs port 3000.
 
 ## Two ways to run a planned feature
 
@@ -138,7 +138,7 @@ flowchart LR
   K2 -->|report| C
 ```
 
-- **The brief:** the contractor gets only what its change needs: its section of the plan (decisions, checked facts, mock-ups, what's out of scope), this workflow, the branch and base to work on, and the run mode. The plan and the board are the whole handover, so they must be exact.
+- **The brief:** the contractor gets only what its change needs: its section of the plan (decisions, checked facts, mock-ups, what's out of scope), this workflow, the branch and base to work on, the run mode, and its own git worktree. The plan and the board are the whole handover, so they must be exact.
 - **The contract:** stages 3 to 5 for that one change: write the prompt from the plan, `agy-propose`, the Ready-to-build check, build, `pnpm test:verify`, the Antigravity review and its fixes, archive and spec sync, push and open the PR.
 - **The report back:** the PR number, the verify step times and counts, each review run's verdict and counts with what was fixed or dropped, anything logged in the backlog, and anything that needs Josh. Short: the coordinator keeps only this.
 - **While the contract is open:** if the contractor hits something on the "When Claude pings Josh" list, it stops and reports. The coordinator asks Josh and passes the answer back to the same contractor. If the PR's checks fail after it's opened, the same contractor fixes them.
