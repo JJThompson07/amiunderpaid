@@ -448,6 +448,11 @@ for (const viewport of [DESKTOP, PHONE]) {
     await expect(
       web.locator('[data-testid="web-node"][data-node-id="2:2425"].opacity-30')
     ).toHaveCount(0);
+    // tapped at move 2, the same 6, named by the job
+    await later.first().click();
+    await expect(selected.getByTestId('paths-selected-title')).toHaveText(
+      /6 routes through Actuary/
+    );
 
     // the list: the same groups under headings, each family's top 5 and its own Show all
     await page.getByTestId('paths-view-list').click();

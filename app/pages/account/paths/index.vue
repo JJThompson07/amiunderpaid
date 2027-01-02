@@ -441,6 +441,7 @@ import {
   filterLabel,
   GROUP_AREA_PALETTES,
   hiddenReasonLines,
+  jobTitleOf,
   type PathAreaGroupView,
   pathKeyOf,
   routesContainingJob,
@@ -953,9 +954,7 @@ const selectedRoutes = computed(() =>
 // the boxes at its edge, and a tap never moves the web
 const besideWeb = computed(() => webPaths.value.length > 0);
 const selectedTitle = computed(() => {
-  const parts = selectedId.value?.split(':');
-  const move = Number(parts?.[0]);
-  const job = selectedRoutes.value[0]?.steps[move - 1]?.title ?? '';
+  const job = jobTitleOf(selectedRoutes.value, selectedId.value);
   const count = selectedRoutes.value.length;
   return t('account.paths.web.selected', { count, job }, count);
 });

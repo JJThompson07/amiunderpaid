@@ -461,6 +461,12 @@ export const routesContainingJob = (
   return parsed ? paths.filter((path) => path.steps.some((step) => step.soc === parsed.soc)) : [];
 };
 
+/** A tapped box's job title, from its routes: found by job, as it can be at any move. */
+export const jobTitleOf = (routes: readonly CareerPathView[], nodeId: string | null): string => {
+  const soc = nodeId ? parseNodeId(nodeId)?.soc : undefined;
+  return routes[0]?.steps.find((step) => step.soc === soc)?.title ?? '';
+};
+
 /** A route's box ids, move by move. */
 const routeNodeIds = (path: CareerPathView): string[] =>
   path.steps.map((step, index) => webNodeId(index + 1, step.soc));

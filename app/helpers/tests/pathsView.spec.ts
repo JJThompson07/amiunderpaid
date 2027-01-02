@@ -34,6 +34,7 @@ import {
   hiddenReasonLines,
   highlightedGraphForNode,
   isCloseMove,
+  jobTitleOf,
   keepGoingFrom,
   PATH_ACTION_STYLES,
   PATH_SHADES,
@@ -687,6 +688,10 @@ describe('the grouped web (openspec paths-grouped-web)', () => {
     expect(routesContainingJob([route([D, A]), route([B])], webNodeId(1, 'A'))).toHaveLength(1);
     expect(routesContainingJob([route([A])], null)).toEqual([]);
     expect(routesContainingJob([route([A])], YOU_NOW_ID)).toEqual([]);
+    // its title is found by job, wherever it sits in the first route
+    expect(jobTitleOf([route([D, A])], webNodeId(1, 'A'))).toBe(A.title);
+    expect(jobTitleOf([], webNodeId(1, 'A'))).toBe('');
+    expect(jobTitleOf([route([A])], null)).toBe('');
   });
 
   it('labels each drawn route with its fit and family', () => {

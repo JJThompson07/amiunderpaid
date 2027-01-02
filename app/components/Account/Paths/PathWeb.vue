@@ -403,6 +403,7 @@ import {
   GROUPED_WEB_SPACING,
   groupedHighlight,
   highlightedGraphForNode,
+  jobTitleOf,
   PATH_SHADES,
   type PathAreaGroupView,
   type PathAreaView,
@@ -1006,11 +1007,10 @@ const bar = computed<'selection' | 'choosing' | null>(() => {
 });
 
 const selectionText = computed(() => {
-  const soc = props.selectedId?.split(':')[1];
   const routes = grouped.value
     ? routesContainingJob(props.paths, props.selectedId)
     : routesThroughNode(props.paths, props.selectedId).routes;
-  const job = routes[0]?.steps.find((step) => step.soc === soc)?.title;
+  const job = jobTitleOf(routes, props.selectedId);
   return job ? t('account.paths.web.selected', { count: routes.length, job }, routes.length) : '';
 });
 
