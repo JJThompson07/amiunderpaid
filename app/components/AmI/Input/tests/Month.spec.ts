@@ -37,6 +37,9 @@ describe('AmI/Input/Month', () => {
   it('ties the visible label and the value to the field for screen readers', () => {
     const wrapper = render();
     expect(field(wrapper).attributes('aria-labelledby')).toBe('m1-label m1-value');
+    // clicking the label reaches the field, as it did for the old month box
+    expect(wrapper.get('label').attributes('for')).toBe('m1-field');
+    expect(field(wrapper).attributes('id')).toBe('m1-field');
     expect(field(wrapper).attributes('type')).toBe('button');
     wrapper.unmount();
     const unlabelled = render({ label: '', ariaLabel: 'Start' });
@@ -169,6 +172,12 @@ describe('AmI/Input/Month', () => {
     await wrapper.get('[data-testid="mp-panel"]').trigger('keydown', { key: 'Escape' });
     expect(wrapper.find('[data-testid="mp-panel"]').exists()).toBe(false);
     expect(document.activeElement).toBe(field(wrapper).element);
+    // Escape closes it wherever focus is, e.g. on the page after a click on the year
+    await field(wrapper).trigger('click');
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="mp-panel"]').exists()).toBe(false);
     // Escape with it closed is left for whatever is around the field
     const outer = vi.fn();
     wrapper.element.parentElement?.addEventListener('keydown', outer);

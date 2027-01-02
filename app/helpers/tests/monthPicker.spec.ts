@@ -50,6 +50,7 @@ describe('monthPicker', () => {
     // never a year where nothing can be picked
     expect(startYear('', { min: '2030-06' }, today)).toBe(2030);
     expect(startYear('', { min: '2020-06' }, today)).toBe(2027);
+    expect(startYear('2027-06', { max: '2026-03' }, today)).toBe(2026);
   });
 
   it('reads and writes YYYY-MM', () => {

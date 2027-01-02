@@ -1,11 +1,16 @@
 <template>
   <!-- A month field in the site's style (month-picker mock-up, approved 2 Jan 2027): the browser's
        own month box looks different everywhere and is a plain text box in Safari on a Mac -->
-  <div ref="containerRef" class="relative min-w-0" @keydown.esc="onEscape" @focusout="onFocusOut">
-    <span v-if="label" :id="`${uid}-label`" class="block text-sm font-bold text-slate-800">
+  <div ref="containerRef" class="relative min-w-0" @focusout="onFocusOut">
+    <label
+      v-if="label"
+      :id="`${uid}-label`"
+      :for="`${uid}-field`"
+      class="block text-sm font-bold text-slate-800">
       {{ label }}
-    </span>
+    </label>
     <button
+      :id="`${uid}-field`"
       ref="fieldRef"
       type="button"
       :aria-labelledby="label ? `${uid}-label ${uid}-value` : undefined"
@@ -99,7 +104,7 @@ import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from
 import { canStepYear, monthGrid, startYear } from '~/helpers/monthPicker';
 import type { MonthBounds } from '~/helpers/monthPicker';
 import { formatYearMonth } from '~/helpers/moneyAndPlaceView';
-import { onClickOutside } from '@vueuse/core';
+import { onClickOutside, useEventListener } from '@vueuse/core';
 
 const props = defineProps({
   /** The picked month as `YYYY-MM`, or empty for none. */
@@ -188,14 +193,20 @@ const close = (refocus: boolean): void => {
   }
 };
 
-// Escape closes an open panel and stops there; with it closed, Escape is left for whatever is
-// around the field (a modal, say)
-const onEscape = (event: KeyboardEvent): void => {
-  if (open.value) {
-    event.stopPropagation();
-    close(true);
-  }
-};
+// Escape closes an open panel and stops there, wherever focus is (a click on the year or a
+// greyed-out month leaves it on the page); with it closed, Escape is left for whatever is around
+// the field (a modal, say). Listened for on the document, first, so it's seen before a modal's.
+useEventListener(
+  typeof document === 'undefined' ? undefined : document,
+  'keydown',
+  (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && open.value) {
+      event.stopPropagation();
+      close(true);
+    }
+  },
+  { capture: true }
+);
 
 // tabbing out of the field and panel closes the panel
 const onFocusOut = (event: FocusEvent): void => {

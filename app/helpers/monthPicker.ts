@@ -61,11 +61,15 @@ export const canStepYear = (year: number, step: 1 | -1, bounds: MonthBounds): bo
 
 /**
  * The year the picker opens on: the picked month's, else the latest allowed one's (so an
- * earlier-salary picker opens next to the newest salary), else this year, moved up to the
- * earliest allowed year if that's later.
+ * earlier-salary picker opens next to the newest salary), else this year, kept within the
+ * allowed years so it never opens on one where nothing can be picked.
  */
 export const startYear = (selected: string, bounds: MonthBounds, today: Date): number => {
   const year = yearOf(selected) ?? yearOf(bounds.max) ?? today.getUTCFullYear();
   const minYear = yearOf(bounds.min);
-  return minYear !== null && year < minYear ? minYear : year;
+  const maxYear = yearOf(bounds.max);
+  if (minYear !== null && year < minYear) {
+    return minYear;
+  }
+  return maxYear !== null && year > maxYear ? maxYear : year;
 };
