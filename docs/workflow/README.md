@@ -98,7 +98,7 @@ Small errors (a wrong name, a missing task, a stale line) Claude fixes in the pr
 
 ## 5. Build, verify, review, archive, PR
 
-As in `AGENTS.md` §3 Phases 2 to 4 and `CLAUDE.md`, unchanged: tasks in order, `pnpm test:verify`, Claude reviews its own diff first, then `agy-pr-review -p -b main`, fixes for real critical issues and improvements, archive and spec sync with the word-by-word check, verify again, push, PR. One short report to Josh per change, at the end, with the verify step times and counts.
+As in `AGENTS.md` §3 Phases 2 to 4 and `CLAUDE.md`, unchanged: tasks in order, `pnpm test:verify`, Claude reviews its own diff first, then `agy-pr-review -p -b main`, fixes for real critical issues and improvements, archive and spec sync with the word-by-word check, verify again, push, PR. How much Josh hears while this runs depends on the run mode (below).
 
 ## Merging
 
@@ -109,6 +109,21 @@ Josh's rule (2 Jan 2027):
 - Never before the checks are green, and never with a critical issue or improvement from the review still open. Claude says when it has merged, with the PR number.
 
 While a PR waits to be merged, Claude carries on with the next change: proposal and check always, and the build too when the change doesn't depend on the waiting one. A change that does depend on it waits for the merge.
+
+## Two ways to run a planned feature
+
+Josh picks one when the plan is approved, and can switch at any time by saying so.
+
+|                                    | 🤝 Working together                                                                         | 🏃 Full efficient run                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **What runs**                      | One change at a time                                                                        | Every change in the plan, back to back                                                                                                           |
+| **After each change**              | A short report: what was built, the verify step times and counts, the review result, the PR | One line: "`<change>` merged (#PR), moving on to `<next change>`"                                                                                |
+| **Merging non-small PRs**          | Claude asks each time: check it, or merge when green?                                       | Josh answers once at the start for the whole run, e.g. "merge when green" or "I'll check each"                                                   |
+| **Otherwise Claude messages only** | For the reasons below                                                                       | For an error Claude can't fix, a decision that's needed, or a merge Josh said he'd check                                                         |
+| **At the end**                     | The usual report                                                                            | One summary of the whole run: every change and PR, anything logged in the backlog, and what's left for Josh (the walkthrough, wording, switches) |
+| **Good for**                       | A new or risky feature, or when Josh wants to follow along                                  | A feature whose plan and mock-ups are settled                                                                                                    |
+
+In a full efficient run the verify tables and review counts still go in each PR body, where they can be looked at later; they just aren't sent as messages.
 
 ## When Claude pings Josh
 
