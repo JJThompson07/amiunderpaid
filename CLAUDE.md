@@ -16,6 +16,7 @@ CODE_STANDARDS.md (imported above) is the bar every line of code you write is he
 ### Working conventions
 
 - Whole features: follow `docs/workflow/README.md`. Plan with Josh first and check every fact in the plan against the code before writing any prompt; write each change's prompt from the plan (`docs/workflow/change-prompt-template.md`) and run it with `agy-propose <change> <prompt>`; check the proposal with the Ready-to-build checklist before building. Ping Josh only for the reasons listed there.
+- Keep `docs/project-manager.md` (the project board) up to date: move a feature along as its changes merge, and add each new mock-up's link there when Josh approves it. Only planned work goes on it; an idea stays in the backlog as an **Idea:** entry until it's planned.
 - Merging: merge a small PR or an archive PR yourself once its GitHub checks are green. For any other PR, ask Josh whether he wants to check it or is happy for you to merge once the checks are green. Never merge before the checks are green or with a review critical issue or improvement open.
 
 - OpenSpec phase transitions: use the `openspec-apply-change`, `openspec-archive-change`, and `openspec-sync-specs` skills rather than hand-rolling file moves — they keep `tasks.md` checkboxes, spec syncing, and archive naming consistent.

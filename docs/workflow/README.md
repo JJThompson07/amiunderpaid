@@ -59,7 +59,7 @@ The plan lives at `docs/features/<feature>/plan.md`, from `docs/workflow/feature
 - **Out of scope.**
 - **Changes:** the feature broken into small PRs to `main` behind the feature's switch, in order, with what each one depends on. One line each for now.
 - **Facts checked:** see stage 2.
-- **Status board:** one row per change (planned, proposed, building, PR open, merged), kept up to date as the work moves.
+- **Status board:** one row per change (planned, proposed, building, PR open, merged), kept up to date as the work moves. The feature as a whole, and its mock-ups, also sit on the project board, `docs/project-manager.md`.
 
 Questions go to Josh one at a time, in plain words: the effect on users, not the code.
 
@@ -125,17 +125,19 @@ Only for these. Everything else Claude does and reports at the end of the change
 
 ## Finishing a feature
 
-Once every change is merged, Josh tests the whole feature in the emulator, then comes the wording pass for the `[JOSH_WORDING]` placeholders and `pnpm spellcheck`, then the switch goes on. The plan's status board is closed with the date, and the plan stays in the repo as the record.
+Once every change is merged, Josh tests the whole feature in the emulator, then comes the wording pass for the `[JOSH_WORDING]` placeholders and `pnpm spellcheck`, then the switch goes on. The plan's status board is closed with the date, the plan stays in the repo as the record, and `docs/project-manager.md` moves the feature to Done.
 
 ## Files
 
-| File                                          | What it is                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------- |
-| `docs/workflow/README.md`                     | This process                                                        |
-| `docs/workflow/feature-plan-template.md`      | The template for a feature plan                                     |
-| `docs/workflow/change-prompt-template.md`     | The template for one change's prompt to Antigravity                 |
-| `docs/features/<feature>/plan.md`             | One feature's plan, decisions and status board                      |
-| `docs/features/<feature>/mockups/`            | Its approved mock-ups                                               |
-| `docs/features/<feature>/prompts/<change>.md` | The prompt each change's proposal was written from                  |
-| `openspec/changes/<change>/`                  | Each change's proposal, then `openspec/changes/archive/` once built |
-| `FEATURE_STEPS.md`                            | Local only: steps that can only happen after a deploy               |
+| File                                               | What it is                                                                                                          |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `BACKLOG.md`, `docs/user-login-feature/BACKLOG.md` | The wishlist and known issues: ideas stay here (as **Idea:** entries) until they're planned, then move to the board |
+| `docs/project-manager.md`                          | The project board: only work that's planned (in detail or short), in order, with links to its mock-ups              |
+| `docs/workflow/README.md`                          | This process                                                                                                        |
+| `docs/workflow/feature-plan-template.md`           | The template for a feature plan                                                                                     |
+| `docs/workflow/change-prompt-template.md`          | The template for one change's prompt to Antigravity                                                                 |
+| `docs/features/<feature>/plan.md`                  | One feature's plan, decisions and status board                                                                      |
+| `docs/features/<feature>/mockups/`                 | Its approved mock-ups                                                                                               |
+| `docs/features/<feature>/prompts/<change>.md`      | The prompt each change's proposal was written from                                                                  |
+| `openspec/changes/<change>/`                       | Each change's proposal, then `openspec/changes/archive/` once built                                                 |
+| `FEATURE_STEPS.md`                                 | Local only: steps that can only happen after a deploy                                                               |
