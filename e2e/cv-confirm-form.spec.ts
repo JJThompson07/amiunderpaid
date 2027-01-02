@@ -530,6 +530,10 @@ test.describe('manual entry', () => {
       await expect(page.getByTestId('cv-profile-ai-consent-label')).toContainText(
         'I agree to an AI reading my career profile, without my name or employers.'
       );
+      // the top save says why too, and brings the consent box into view
+      await page.getByTestId('cv-profile-save-top').click();
+      await expect(page.getByTestId('cv-profile-save-top-error')).toContainText('Tick the box');
+      await expect(page.getByTestId('cv-profile-ai-consent')).toBeInViewport();
       await page.getByTestId('cv-profile-save').click();
       await expect(page.getByTestId('cv-profile-save-error')).toContainText('Tick the box');
       expect(mocks.some(({ call }) => call === 'POST /api/account/cv/versions')).toBe(false);

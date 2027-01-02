@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { mockAll, savedVersion, signInTo } from './support/consumerCv';
+import { CV_READ_DATA, mockAll, savedCv, savedVersion, signInTo } from './support/consumerCv';
 import type { MockVersion } from './support/consumerCv';
 import { scoredFields, summaryFields, unscored } from './support/cvScoreMock';
 import type { MockFlag } from './support/cvScoreMock';
@@ -420,5 +420,156 @@ test.describe('states', () => {
     expect(scoreCalls(mocks).filter((call) => call.startsWith('POST'))).toEqual([
       'POST /api/account/cv/versions/2/score'
     ]);
+  });
+});
+
+// the 2 Jan 2027 walkthrough (openspec cv-score-confirm): a read CV in use, but no career
+// profile yet, left people without a way to their score
+test.describe('no career profile yet, a CV in use', () => {
+  const READ = { data: CV_READ_DATA, depth: 'base', readAt: '2026-12-18T10:00:00.000Z' };
+  const FINANCE = { 'finance director': [{ id_code: '1131', group_name: 'Financial managers' }] };
+  const scoredOrChecklist = (page: Page): Locator =>
+    page.getByTestId('cv-score-checklist').or(page.getByTestId('cv-score-results'));
+  const saves = (mocks: { call: string; body?: unknown }[]): unknown[] =>
+    mocks.filter(({ call }) => call === 'POST /api/account/cv/versions').map(({ body }) => body);
+
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 }
+  ]) {
+    test.describe(`${viewport.width}px`, () => {
+      test.use({ viewport });
+
+      test('a read CV is confirmed and scored in one click, without a consent box', async ({
+        page
+      }) => {
+        const mocks = await mockAll(page, {
+          cvs: [savedCv('cv-1', 'Finance CV', 18, { inUse: true, read: READ })],
+          titleMatches: FINANCE,
+          score: { consent: false }
+        });
+        await signInTo(page, '/account/score');
+        const card = page.getByTestId('cv-score-ready');
+        await expect(card).toContainText('Finance CV');
+        await expect(card.getByRole('checkbox')).toHaveCount(0);
+        await expect(page.getByTestId('cv-score-empty')).toHaveCount(0);
+        await expect(page.getByTestId('cv-score-check-first')).toHaveAttribute(
+          'href',
+          '/account/profile?cv=cv-1'
+        );
+        await page.getByTestId('cv-score-confirm-and-score').click();
+        await expect(scoredOrChecklist(page)).toBeVisible();
+        await expect(page).toHaveURL(/\/account\/score$/);
+        const [request] = saves(mocks) as {
+          source: string;
+          sourceCvId: string;
+          aiConsent?: boolean;
+          profile: MockVersion['profile'];
+        }[];
+        expect(request).toMatchObject({ source: 'cv_read', sourceCvId: 'cv-1' });
+        expect(request!.aiConsent).toBeUndefined();
+        expect(request!.profile.roles[0]).toMatchObject({
+          socCode: '1131',
+          matchedRole: 'Financial managers'
+        });
+      });
+
+      test('"Check it first" opens the profile, whose top save scores it', async ({ page }) => {
+        const mocks = await mockAll(page, {
+          cvs: [savedCv('cv-1', 'Finance CV', 18, { inUse: true, read: READ })],
+          titleMatches: FINANCE
+        });
+        await signInTo(page, '/account/score');
+        await page.getByTestId('cv-score-check-first').click();
+        await expect(page).toHaveURL(/\/account\/profile\?cv=cv-1$/);
+        const top = page.getByTestId('cv-profile-top-save');
+        await expect(top).toContainText('scores your CV');
+        await expect(page.getByTestId('cv-profile-save-top')).toBeInViewport();
+        await page.getByTestId('cv-profile-save-top').click();
+        await expect(page).toHaveURL(/\/account\/score$/);
+        await expect(scoredOrChecklist(page)).toBeVisible();
+        expect(saves(mocks)).toHaveLength(1);
+      });
+
+      test('an unread CV in use is read here, then ready to score', async ({ page }) => {
+        const mocks = await mockAll(page, {
+          cvs: [savedCv('cv-1', 'Finance CV', 18, { inUse: true }), savedCv('cv-2', 'Old CV', 17)]
+        });
+        await signInTo(page, '/account/score');
+        const card = page.getByTestId('cv-score-read-first');
+        await expect(card).toContainText('Finance CV');
+        await expect(page.getByTestId('cv-score-read-first-switch')).toHaveAttribute(
+          'href',
+          '/account/cvs'
+        );
+        await card.getByTestId('cv-depth-base').check();
+        await card.getByTestId('cv-read-submit').click();
+        await expect(page.getByTestId('cv-score-ready')).toBeVisible();
+        expect(mocks.map(({ call }) => call)).toContain('POST /api/account/cv/read');
+        expect(saves(mocks)).toHaveLength(0);
+      });
+    });
+  }
+
+  test('a read the server refuses as a profile sends the user to check it', async ({ page }) => {
+    await mockAll(page, {
+      cvs: [savedCv('cv-1', 'Finance CV', 18, { inUse: true, read: READ })]
+    });
+    await page.route('**/api/account/cv/versions', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 400,
+            json: { statusCode: 400, data: { reason: 'invalid-cv-profile' } }
+          })
+        : route.fallback()
+    );
+    await signInTo(page, '/account/score');
+    await page.getByTestId('cv-score-confirm-and-score').click();
+    await expect(page.getByTestId('cv-score-ready-error')).toContainText('need checking');
+    await expect(page.getByTestId('cv-score-check-first')).toBeVisible();
+    await expect(scoredOrChecklist(page)).toHaveCount(0);
+  });
+
+  test('several CVs with none in use keep the usual start choice', async ({ page }) => {
+    await mockAll(page, {
+      cvs: [
+        savedCv('cv-1', 'Finance CV', 18, { read: READ }),
+        savedCv('cv-2', 'Old CV', 17, { read: READ })
+      ]
+    });
+    await signInTo(page, '/account/score');
+    await expect(page.getByTestId('cv-score-empty-saved')).toHaveAttribute('href', '/account/cvs');
+    await expect(page.getByTestId('cv-score-ready')).toHaveCount(0);
+  });
+
+  test('a US account matches its roles in US job groups and scores in en-US', async ({ page }) => {
+    const mocks = await mockAll(page, {
+      profile: {
+        country: 'usa',
+        payCurrency: 'USD',
+        jobTitle: 'Software developer',
+        socCode: '15-1252',
+        matchedRole: 'Software Developers',
+        location: 'California',
+        locationGss: 'US-CA'
+      },
+      cvs: [savedCv('cv-1', 'Finance CV', 18, { inUse: true, read: READ })],
+      titleMatches: {
+        'finance director': [{ id_code: '11-3031', group_name: 'Financial Managers' }]
+      }
+    });
+    const lookups: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/engine/match-title')) {
+        lookups.push(new URL(request.url()).searchParams.get('country') ?? '');
+      }
+    });
+    await signInTo(page, '/account/score', 'http://ami-us.localhost:3000');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+    await page.getByTestId('cv-score-confirm-and-score').click();
+    await expect(scoredOrChecklist(page)).toBeVisible();
+    expect(lookups).toEqual(['USA']);
+    const [request] = saves(mocks) as { profile: MockVersion['profile'] }[];
+    expect(request!.profile.roles[0]!.socCode).toBe('11-3031');
   });
 });

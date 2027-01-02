@@ -68,11 +68,10 @@
 // loaded over the user's confirmed edits unasked. Pay-data consent stays on /account: a profile
 // without its role, area and salary goes back there first.
 import { RefreshCw as RefreshCwIcon } from 'lucide-vue-next';
-import { offersCvLoad, withDisplayName } from '~/helpers/confirmProfileForm';
+import { offersCvLoad, profileFromCvRead } from '~/helpers/confirmProfileForm';
 import { isConsumerProfileComplete } from '~~/shared/utils/consumerAccount';
 import {
   type ConfirmedCvProfile,
-  confirmedProfileFromCvRead,
   type CvVersion,
   type CvVersionSource,
   emptyConfirmedProfile
@@ -130,7 +129,7 @@ const offerCv = computed(() => {
 });
 
 const fromRead = (cv: SavedCv): ConfirmedCvProfile =>
-  confirmedProfileFromCvRead(withDisplayName(cv.read!.data, profile.value?.displayName ?? ''));
+  profileFromCvRead(cv.read!.data, profile.value?.displayName ?? '');
 
 // a saved version whose CV has since been deleted is edited as a manual save: the server refuses
 // a source CV that's gone. Unknown when the CV list failed to load, so the source stays then.

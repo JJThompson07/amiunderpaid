@@ -1,6 +1,7 @@
 <template>
   <AccountPageShell>
-    <AmILoader v-if="!versionsLoaded && !loadError" />
+    <AmILoader
+      v-if="(!versionsLoaded && !loadError) || (versionsLoaded && !view.latest && !startReady)" />
     <div
       v-else-if="loadError"
       role="alert"
@@ -12,14 +13,11 @@
       </button>
     </div>
 
-    <section
+    <!-- no career profile yet: score the CV in use, read it first, or the usual ways to start -->
+    <AccountCvScoreStartCard
       v-else-if="!view.latest"
-      class="p-6 bg-white border shadow-xl md:p-8 rounded-3xl border-slate-200"
-      data-testid="cv-score-empty">
-      <h1 class="text-2xl font-black text-slate-900">{{ $t('account.cv-score.empty.title') }}</h1>
-      <p class="mt-2 text-sm text-slate-600">{{ $t('account.cv-score.empty.body') }}</p>
-      <AccountCvStartChoice class="mt-4" testid-prefix="cv-score-empty" />
-    </section>
+      :initial-depth="returned.depth"
+      :topped-up="returned.toppedUp" />
 
     <template v-else>
       <!-- Hero: Here's how we see you, and the score -->
@@ -393,6 +391,7 @@ import {
 } from '~/helpers/cvScoreView';
 import { formatShortDate } from '~/helpers/utility';
 import type { CvScoreAnswerRequest, CvScoreReason } from '~~/shared/utils/cvScore';
+import { type AiDepth, isAiDepth } from '~~/shared/utils/cvRead';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
 const { t, locale } = useI18n();
@@ -411,7 +410,18 @@ const {
 } = useConfirmedCvProfile();
 
 const route = useRoute();
+const router = useRouter();
+const { loadProfile } = useConsumerAccount();
+const { loadCvs } = useSavedCvs();
 const loadError = ref(false);
+// the start card needs the profile and the CVs in use; until both have settled it waits, so the
+// usual start choice doesn't flash up first. A failure shows that start choice.
+const startReady = ref(false);
+// back from a top-up for a read started here (spend-credits): the depth picked and credits added
+const returned = ref<{ depth: AiDepth | null; toppedUp: number | null }>({
+  depth: null,
+  toppedUp: null
+});
 // `?question=<reason id>` from the dashboard's "Answer now" (openspec dashboard): read once the
 // versions are in, after hydration, so the area opens on the score it belongs to
 const focusQuestion = ref<string | null>(null);
@@ -530,7 +540,26 @@ watch(
     }
   }
 );
+/** Read `toppedUp` and `depth` once, then take them out of the address so a refresh says nothing. */
+const takeReturn = (): void => {
+  const { toppedUp, depth, ...rest } = route.query;
+  if (toppedUp === undefined && depth === undefined) {
+    return;
+  }
+  const credits = typeof toppedUp === 'string' && /^\d{1,6}$/.test(toppedUp) ? Number(toppedUp) : 0;
+  returned.value = {
+    depth: isAiDepth(depth) ? depth : null,
+    toppedUp: credits > 0 ? credits : null
+  };
+  router.replace({ query: rest }).catch(() => undefined);
+};
+
 onMounted(async () => {
+  takeReturn();
+  // shared state: the layout may have loaded these already
+  void Promise.allSettled([loadProfile(), loadCvs(true)]).then(() => {
+    startReady.value = true;
+  });
   await load();
   questionReady.value = true;
   readQuestion();

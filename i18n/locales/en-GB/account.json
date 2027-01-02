@@ -786,7 +786,8 @@
       "deleted": "CV deleted.",
       "in-use-set": "Your results now use \"{name}\".",
       "retry": "Try again",
-      "confirm-profile": "Confirm & edit profile from this CV"
+      "confirm-profile": "[JOSH_WORDING: Confirm and get my CV score]",
+      "confirm-profile-note": "[JOSH_WORDING: Next: confirm this read as your career profile and we'll score your CV.]"
     },
     "manual-entry": "Enter manually instead",
     "confirm-profile": "Confirm & edit your profile",
@@ -799,7 +800,7 @@
     "prefilled": {
       "eyebrow": "From \"{name}\"",
       "title": "[JOSH_WORDING: Here's what we found. Is this right?]",
-      "intro": "[JOSH_WORDING: We read this from your CV. Check each section, fix anything that's wrong, then save it as your career profile.]"
+      "intro": "[JOSH_WORDING: We read this from your CV. Check each section, fix anything that's wrong, then save it: saving confirms your career profile and gets your CV score.]"
     },
     "manual": {
       "title": "[JOSH_WORDING: Enter your career details]",
@@ -976,11 +977,12 @@
       "version": "[JOSH_WORDING: Version {version} · last {max} kept]",
       "unsaved": "[JOSH_WORDING: Not saved yet]",
       "body": "[JOSH_WORDING: Each save is a new version. We keep your last {max}.]",
-      "submit": "Confirm and save profile",
+      "submit": "[JOSH_WORDING: Save and get my CV score]",
       "saving": "Saving…",
       "saved": "[JOSH_WORDING: Saved as version {version}.]",
       "lock": "[JOSH_WORDING: Only you can see your career profile. Employer names stay private to your account; edit or clear any of them. When you save, an AI reads your profile without your name or employers, and our own rules score it. Your career profile stays until you delete your account.]",
-      "scoring": "Saving and scoring…"
+      "scoring": "Saving and scoring…",
+      "top-prompt": "[JOSH_WORDING: Happy with it? Saving confirms your career profile and scores your CV.]"
     },
     "esco-credit": "This service uses the ESCO classification of the European Commission."
   },
@@ -994,6 +996,22 @@
     "empty": {
       "title": "[JOSH_WORDING: No CV score yet]",
       "body": "[JOSH_WORDING: Save your career profile and we'll score it, free.]"
+    },
+    "ready": {
+      "title": "[JOSH_WORDING: Ready to score]",
+      "body": "[JOSH_WORDING: We've read {name}. Confirm it as your career profile and we'll score it now, or check the details first.]",
+      "confirm": "[JOSH_WORDING: Confirm and score]",
+      "confirming": "[JOSH_WORDING: Scoring your CV…]",
+      "check-first": "[JOSH_WORDING: Check it first]",
+      "switch-cv": "[JOSH_WORDING: Score a different CV]",
+      "needs-check": "[JOSH_WORDING: Some details from your CV need checking before we can score it. Check it first, then save.]"
+    },
+    "read-first": {
+      "title": "[JOSH_WORDING: Read your CV first]",
+      "body": "[JOSH_WORDING: Before we can score {name}, our AI reads it into your career profile.]",
+      "upload-new": "[JOSH_WORDING: Upload a new CV]",
+      "manual": "[JOSH_WORDING: Fill it in myself]",
+      "switch-cv": "[JOSH_WORDING: Choose a different CV]"
     },
     "hero": {
       "eyebrow": "[JOSH_WORDING: Here's how we see you]",
