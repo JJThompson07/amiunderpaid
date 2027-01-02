@@ -134,6 +134,10 @@ describe('Account/Paths/PathList (openspec paths-grouped-web)', () => {
     expect(toggles).toHaveLength(1);
     expect(toggles[0]!.text()).toBe('account.paths.groups.show-all:{"count":7}');
     expect(toggles[0]!.attributes('aria-expanded')).toBe('false');
+    // each area's button says which area it opens
+    expect(toggles[0]!.attributes('aria-label')).toBe(
+      'account.paths.groups.show-all-label:{"fit":"account.paths.groups.fit.strong","family":"Finance professionals","count":7}'
+    );
     await toggles[0]!.trigger('click');
     expect(wrapper.emitted('toggleArea')).toEqual([['strong:242']]);
 

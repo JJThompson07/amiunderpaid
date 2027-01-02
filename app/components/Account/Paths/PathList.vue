@@ -328,6 +328,18 @@
               type="button"
               class="px-4 mt-4 text-sm font-extrabold bg-white border min-h-11 rounded-xl border-slate-300 text-primary-700 hover:bg-slate-50"
               :aria-expanded="area.expanded"
+              :aria-label="
+                $t(
+                  area.expanded
+                    ? 'account.paths.groups.top-label'
+                    : 'account.paths.groups.show-all-label',
+                  {
+                    fit: $t(`account.paths.groups.fit.${area.group}`),
+                    family: area.title || $t('account.paths.groups.no-family'),
+                    count: area.expanded ? PATH_AREA_FIRST_ROUTES : area.total
+                  }
+                )
+              "
               data-testid="paths-area-toggle"
               @click="emit('toggleArea', area.key)">
               {{
