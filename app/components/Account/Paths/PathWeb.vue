@@ -803,6 +803,19 @@ const centreOnStart = async (you: Box, ms: number): Promise<void> => {
 // a group fitted to the web: its first area if the whole group would be too small to read, and if
 // even the area would be (a phone, or a tall area with Show all on), that area's top left corner
 // at the smallest readable zoom, so its name and Show all are in view with its first boxes below
+// the zoom fitBounds would pick for a box, as Vue Flow works it out (the web's size over the box's
+// plus the padding), so a jump moves once instead of fitting the group and then its first area;
+// null before the web is measured
+const FIT_PADDING = 0.08;
+const fitZoomFor = (rect: Rect): number | null => {
+  const { width, height } = dimensions.value;
+  if (!width || !height) {
+    return null;
+  }
+  const scale = 1 + FIT_PADDING;
+  return Math.min(width / (rect.width * scale), height / (rect.height * scale));
+};
+
 const showGroup = async (index: number, ms: number): Promise<void> => {
   const group = grouped.value?.[index];
   const first = group?.areas[0];
@@ -810,8 +823,9 @@ const showGroup = async (index: number, ms: number): Promise<void> => {
     return;
   }
   const min = isPhone.value ? PHONE_MIN_ZOOM : DESKTOP_MIN_GROUPED_ZOOM;
-  for (const rect of [group, first] as Rect[]) {
-    await fitBounds(rect, { padding: 0.08, duration: ms });
+  const target = ([group, first] as Rect[]).find((rect) => (fitZoomFor(rect) ?? min) >= min);
+  if (target) {
+    await fitBounds(target, { padding: FIT_PADDING, duration: ms });
     if (viewport.value.zoom >= min) {
       return;
     }
