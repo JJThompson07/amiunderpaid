@@ -31,6 +31,7 @@ import {
   socCountryOf
 } from '../../../shared/utils/consumerAccount';
 import { comparePairKey } from '../../../shared/utils/pathCompare';
+import { initialGroupedRouteSocs, sliceJobFamilies } from '../../../shared/utils/pathGroups';
 import type { PathCompareSummary } from '../../../shared/utils/pathCompare';
 import type { PathDiveSummary } from '../../../shared/utils/pathDive';
 import { placeContextOf } from '../../../shared/utils/moneyAndPlace';
@@ -43,7 +44,6 @@ import {
   careerPathView,
   isKeepGoingTopOfPath,
   MAX_KEPT_PATHS,
-  PATH_WEB_FIRST_ROUTES,
   routeKey,
   sliceEssentialSkills,
   treeRoutePath
@@ -69,7 +69,7 @@ import {
   pathsReportRef,
   syncPathsReportInTx
 } from '../reports/pathsReport';
-import { getCountryEssentialSkills, getSocSkills } from '../skills';
+import { getCountryEssentialSkills, getCountryJobFamilies, getSocSkills } from '../skills';
 import { CONSUMER_ACCOUNTS_COLLECTION } from './account';
 import { expireStaleDiveJob, readFavouriteComparison, readFavouritePlan } from './pathDiveStore';
 import { balanceOf, creditSpendRefs, writeCreditSpend } from './credits';
@@ -386,9 +386,10 @@ const requireOwnTree = async (account: PathsAccount): Promise<OwnTree> => {
 
 /**
  * The page's paths for a stored account. A job with no links, or a doc imported before 6b, answers
- * `no_links`. Unlocked, it adds the whole tree, typical pay for the jobs the web draws first (the
- * strongest `PATH_WEB_FIRST_ROUTES` with no filters, and the chosen path) and the chosen path; the
- * page asks `getConsumerPathPays` for the rest as they come into view. A read failure throws, and
+ * `no_links`. Unlocked, it adds the whole tree, the family names of its jobs (openspec
+ * paths-grouped-web), typical pay for the jobs the web draws first (each area's top 5 with no
+ * filters, or the strongest 25 before the names are imported, and the chosen path) and the chosen
+ * path; the page asks `getConsumerPathPays` for the rest as they come into view. A read failure throws, and
  * `defineConsumerHandler` answers it with an opaque 503.
  */
 export const getConsumerPaths = async (
@@ -416,9 +417,17 @@ export const getConsumerPaths = async (
     ? (state?.stored?.keptPaths ?? []).filter((path) => !treeKeys.has(keyOfKept(path)))
     : [];
   const extraSocs = extraKept.flatMap((path) => path.steps.map((step) => step.soc));
+  // unlocked only: a locked page never reads the family names
+  const families = unlocked
+    ? sliceJobFamilies(
+        await getCountryJobFamilies(account.country),
+        Object.keys(unlocked.j),
+        account.country
+      )
+    : {};
   const priced = [
     ...stored.free.flatMap((path) => path.steps.map((step) => step.soc)),
-    ...(unlocked?.r.slice(0, PATH_WEB_FIRST_ROUTES).flatMap((route) => route.s) ?? []),
+    ...(unlocked ? initialGroupedRouteSocs(unlocked.r, families, account.country) : []),
     ...(chosen?.steps.map((step) => step.soc) ?? []),
     ...extraSocs
   ];
@@ -457,6 +466,7 @@ export const getConsumerPaths = async (
     unlocked: true,
     freeFromTree: state!.freeFromTree,
     tree: { ...unlocked, startPay: own.nationalPay ?? null },
+    families,
     pays,
     chosenPath: chosen ? careerPathView(chosen, pays, userPay, requirementsOf) : null,
     essentialSkills: essentialSkills!,

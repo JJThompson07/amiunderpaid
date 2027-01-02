@@ -17,6 +17,7 @@ import {
   BATCH_BYTES,
   BATCH_LIMIT,
   batchDocs,
+  buildFamiliesView,
   buildImportPayload,
   buildUsImportPayload,
   changedFreePathsLines,
@@ -1401,5 +1402,59 @@ describe('fetchRprSnapshots', () => {
       fetchRprSnapshots(vi.fn(), () => Promise.resolve(ok('<p>maintenance</p>')), dir)
     ).rejects.toThrow('lists no professions');
     expect(readFileSync(join(dir, 'licensing.html'), 'utf8')).toBe('old');
+  });
+});
+
+describe('buildFamiliesView (openspec paths-grouped-web)', () => {
+  const AT = '2027-01-02T00:00:00.000Z';
+
+  it('writes every UK family name once and finds every job in one', () => {
+    const view = buildFamiliesView(
+      'uk',
+      new Map([
+        ['242', 'Finance Professionals'],
+        ['113', 'Functional Managers and Directors']
+      ]),
+      ['2421', '2422', '1131'],
+      AT
+    );
+    expect(view.families).toEqual({
+      id: 'uk-summary-esco-v1.2.1-families',
+      data: {
+        country: 'uk',
+        escoVersion: 'v1.2.1',
+        families: { '242': 'Finance Professionals', '113': 'Functional Managers and Directors' },
+        importedAt: AT
+      }
+    });
+    expect(view.familyLines).toEqual([
+      '  job families: 2 names, 3 of 3 jobs in one',
+      '    jobs with no family: none',
+      '    families with no name: none',
+      '    families with no colour (drawn in stone): none'
+    ]);
+  });
+
+  it('reports US major groups apart, and a family with no name or colour', () => {
+    const view = buildFamiliesView(
+      'usa',
+      new Map([['15-1200', 'Computer Occupations']]),
+      ['15-1252', '11-0000', '99-9999', '15-1200'],
+      AT
+    );
+    expect(view.families.id).toBe('usa-summary-esco-v1.2.1-families');
+    expect(view.familyLines).toEqual([
+      '  job families: 1 names, 2 of 4 jobs in one',
+      '    no family (major or root groups, never on a route): 1',
+      '    jobs with no family: 99-9999',
+      '    families with no name: none',
+      '    families with no colour (drawn in stone): none'
+    ]);
+
+    const uk = buildFamiliesView('uk', new Map(), ['9991'], AT);
+    expect(uk.familyLines.slice(2)).toEqual([
+      '    families with no name: 999',
+      '    families with no colour (drawn in stone): 999'
+    ]);
   });
 });

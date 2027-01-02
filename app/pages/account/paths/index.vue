@@ -201,7 +201,7 @@
                 showAll || !web.capped
                   ? $t('account.paths.web.showing-all', { total: web.total })
                   : $t('account.paths.web.showing', {
-                      shown: PATH_WEB_FIRST_ROUTES,
+                      shown: PATH_WEB_FALLBACK_ROUTES,
                       total: web.total
                     })
               }}</b>
@@ -222,7 +222,7 @@
               @click="showAll = !showAll">
               {{
                 showAll
-                  ? $t('account.paths.web.top', { count: PATH_WEB_FIRST_ROUTES })
+                  ? $t('account.paths.web.top', { count: PATH_WEB_FALLBACK_ROUTES })
                   : $t('account.paths.web.show-all', { total: web.total })
               }}
             </button>
@@ -417,6 +417,7 @@ import {
 } from '~/helpers/pathsView';
 import { PATH_VIEW_MODES } from '~/composables/useCareerPaths';
 import { comparePathForKey } from '~/helpers/pathCompareView';
+import { PATH_WEB_FALLBACK_ROUTES } from '~~/shared/utils/pathGroups';
 import {
   chosenPathHiddenReasons,
   DEFAULT_PATH_FILTERS,
@@ -424,7 +425,6 @@ import {
   filterPreviewCounts,
   MAX_KEPT_PATHS,
   PATH_LIST_PAGE_SIZE,
-  PATH_WEB_FIRST_ROUTES,
   type PathFilterKey,
   routeKey
 } from '~~/shared/utils/skills';

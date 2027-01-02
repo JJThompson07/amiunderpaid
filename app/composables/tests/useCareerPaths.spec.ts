@@ -170,6 +170,7 @@ describe('useCareerPaths', () => {
     ...READY_BASE,
     unlocked: true,
     freeFromTree: false,
+    families: {},
     tree: { j: {}, r: [], startPay: 45000 },
     pays: { A: { typicalPay: 50000, national: false } },
     chosenPath: null,

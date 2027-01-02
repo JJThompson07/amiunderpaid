@@ -8,13 +8,13 @@ import { Eye, GraduationCap, Users, Wrench } from 'lucide-vue-next';
 import { diveLengthOptions, extendDiveCostFor } from '~~/shared/utils/credits';
 import type { ToolCreditCostMap } from '~~/shared/utils/credits';
 import type { PathActionType, PathDiveJobView, PathDiveSummary } from '~~/shared/utils/pathDive';
+import { PATH_WEB_FALLBACK_ROUTES } from '~~/shared/utils/pathGroups';
 import {
   type CareerPathStepView,
   type CareerPathView,
   careerPathView,
   CLOSE_OVERLAP,
   maxFreePathPay,
-  PATH_WEB_FIRST_ROUTES,
   type PathFilterKey,
   type PathHiddenReason,
   type PathPays,
@@ -599,7 +599,7 @@ export type WebRouteSelection = {
 };
 
 /**
- * The routes the web draws (6d-2 decisions): the strongest `PATH_WEB_FIRST_ROUTES` that pass the
+ * The routes the web draws (6d-2 decisions): the strongest `PATH_WEB_FALLBACK_ROUTES` that pass the
  * filters, or all of them, and the chosen path always, even when it ranks lower or a filter hides it.
  */
 export const selectWebRoutes = (
@@ -607,11 +607,11 @@ export const selectWebRoutes = (
   chosen: CareerPathView | null,
   showAll: boolean
 ): WebRouteSelection => {
-  const shown = showAll ? [...paths] : paths.slice(0, PATH_WEB_FIRST_ROUTES);
+  const shown = showAll ? [...paths] : paths.slice(0, PATH_WEB_FALLBACK_ROUTES);
   const chosenKey = chosen ? pathKeyOf(chosen) : null;
   const drawn =
     chosen && !shown.some((path) => pathKeyOf(path) === chosenKey) ? [...shown, chosen] : shown;
-  return { paths: drawn, total: paths.length, capped: paths.length > PATH_WEB_FIRST_ROUTES };
+  return { paths: drawn, total: paths.length, capped: paths.length > PATH_WEB_FALLBACK_ROUTES };
 };
 
 /** The jobs on these paths with no pay fetched yet, once each, for `GET /api/account/paths/pay`. */

@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SocEssentialSkillsPartDoc,
+  SocJobFamiliesDoc,
   SocSkillEntry,
   SocSkillsDoc,
   SocSkillsSummaryDoc
 } from '../../../shared/utils/skills';
 
 // Docs by "collection/id", read one at a time like Firestore's doc().get()
-let docs: Record<string, SocSkillsDoc | SocSkillsSummaryDoc | SocEssentialSkillsPartDoc> = {};
+let docs: Record<
+  string,
+  SocSkillsDoc | SocSkillsSummaryDoc | SocEssentialSkillsPartDoc | SocJobFamiliesDoc
+> = {};
 let failWith: unknown = null;
 const get = vi.fn(async (path: string): Promise<unknown> => {
   if (failWith) {
@@ -47,6 +51,7 @@ const {
   getSocSkills,
   getSocSkillsBatch,
   getCountryEssentialSkills,
+  getCountryJobFamilies,
   getSocSkillsSummary,
   getTransferFactorForSocs,
   skillsCacheSize
@@ -613,5 +618,80 @@ describe('getCountryEssentialSkills (openspec paths-gaps-and-report)', () => {
     await getCountryEssentialSkills('uk', { now: now + SKILLS_CACHE_TTL_MS + 1 });
 
     expect(getAll).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('getCountryJobFamilies (openspec paths-grouped-web)', () => {
+  const familiesDoc = (
+    country: 'uk' | 'usa',
+    families: Record<string, string>
+  ): SocJobFamiliesDoc => ({
+    country,
+    escoVersion: 'v1.2.1',
+    families,
+    importedAt: '2027-01-02T00:00:00.000Z'
+  });
+
+  beforeEach(() => {
+    usAccountsEnabled = true;
+    docs = {
+      'uk_soc_skills/uk-summary-esco-v1.2.1-families': familiesDoc('uk', {
+        '242': 'Finance Professionals'
+      }),
+      'usa_soc_skills/usa-summary-esco-v1.2.1-families': familiesDoc('usa', {
+        '15-1200': 'Computer Occupations'
+      })
+    };
+    failWith = null;
+    clearSkillsCache();
+    get.mockClear();
+  });
+
+  it('reads the families doc once, then serves from the cache', async () => {
+    await expect(getCountryJobFamilies('uk')).resolves.toEqual({ '242': 'Finance Professionals' });
+    await getCountryJobFamilies('uk');
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('uk_soc_skills/uk-summary-esco-v1.2.1-families');
+  });
+
+  it('reads the US doc while US accounts are on, and nothing while they are off', async () => {
+    await expect(getCountryJobFamilies('usa')).resolves.toEqual({
+      '15-1200': 'Computer Occupations'
+    });
+    clearSkillsCache();
+    get.mockClear();
+    usAccountsEnabled = false;
+
+    await expect(getCountryJobFamilies('usa')).resolves.toEqual({});
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('is empty, uncached, before the import has written the doc', async () => {
+    delete docs['uk_soc_skills/uk-summary-esco-v1.2.1-families'];
+    await expect(getCountryJobFamilies('uk')).resolves.toEqual({});
+
+    docs['uk_soc_skills/uk-summary-esco-v1.2.1-families'] = familiesDoc('uk', { '113': 'X' });
+    await expect(getCountryJobFamilies('uk')).resolves.toEqual({ '113': 'X' });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('is empty for a doc with no families field', async () => {
+    docs['uk_soc_skills/uk-summary-esco-v1.2.1-families'] = {
+      country: 'uk',
+      escoVersion: 'v1.2.1',
+      importedAt: '2027-01-02T00:00:00.000Z'
+    } as SocJobFamiliesDoc;
+    await expect(getCountryJobFamilies('uk')).resolves.toEqual({});
+  });
+
+  it('throws on a Firestore failure without caching, and reads again after the cache expires', async () => {
+    failWith = new Error('firestore down');
+    await expect(getCountryJobFamilies('uk')).rejects.toThrow('firestore down');
+    failWith = null;
+
+    const now = Date.now();
+    await getCountryJobFamilies('uk', { now });
+    await getCountryJobFamilies('uk', { now: now + SKILLS_CACHE_TTL_MS + 1 });
+    expect(get).toHaveBeenCalledTimes(3);
   });
 });

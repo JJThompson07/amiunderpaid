@@ -11,6 +11,7 @@ import {
 } from '../../shared/utils/salaryHistory';
 import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
 import { UK_REGIONS } from '../../shared/utils/gbRegions';
+import { PATH_WEB_FALLBACK_ROUTES } from '../../shared/utils/pathGroups';
 import {
   computeMoneyAndPlace,
   computeUsMoneyAndPlace,
@@ -36,7 +37,6 @@ import {
   type KeepGoingResponse,
   MAX_KEPT_PATHS,
   type OtherRolesResponse,
-  PATH_WEB_FIRST_ROUTES,
   type PathPays,
   type PathRatingLabel,
   routeKey,
@@ -562,7 +562,7 @@ export const pathsUnlocked = (
     return ready;
   }
   const priced = [
-    ...PATHS_TREE_ROUTES.slice(0, PATH_WEB_FIRST_ROUTES).flatMap((route) => route.s),
+    ...PATHS_TREE_ROUTES.slice(0, PATH_WEB_FALLBACK_ROUTES).flatMap((route) => route.s),
     ...(chosen ?? [])
   ];
   return {

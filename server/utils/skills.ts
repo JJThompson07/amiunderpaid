@@ -16,6 +16,7 @@ import {
   socSkillsCollectionFor,
   socSkillsDocId,
   socSkillsEssentialPartDocId,
+  socSkillsFamiliesDocId,
   socSkillsSummaryDocId,
   transferFactorBetween,
   USABLE_CORE_SKILLS
@@ -23,6 +24,7 @@ import {
 import type {
   CountryEssentialSkills,
   SocEssentialSkillsPartDoc,
+  SocJobFamiliesDoc,
   SocJobLink,
   SocSkillsDoc,
   SocSkillsSummaryDoc,
@@ -39,7 +41,12 @@ export const SKILLS_CACHE_MAX_ENTRIES = 2000;
 
 export type SkillsOptions = { version?: string; now?: number };
 
-type Cached = SocSkillsDoc | SocSkillsSummaryDoc | CountryEssentialSkills | null;
+type Cached =
+  | SocSkillsDoc
+  | SocSkillsSummaryDoc
+  | CountryEssentialSkills
+  | Record<string, string>
+  | null;
 
 const cache = new Map<string, { value: Cached; expiresAt: number }>();
 
@@ -342,5 +349,37 @@ export const getCountryEssentialSkills = async (
     }
     writeCache(key, merged, now);
     return merged;
+  });
+};
+
+/**
+ * The country's official job family names (SOC minor groups) by code, for the grouped paths web
+ * (openspec paths-grouped-web): one small doc the import writes, cached like the rest. Empty for
+ * the US while its accounts are off, and before the import has written the doc; that empty answer
+ * isn't cached, so the grouped web appears as soon as the doc exists. A Firestore failure throws,
+ * uncached.
+ */
+export const getCountryJobFamilies = async (
+  country: ConsumerCountry,
+  options: SkillsOptions = {}
+): Promise<Record<string, string>> => {
+  if (country === 'usa' && !usAccountsOn()) {
+    return {};
+  }
+  const version = options.version ?? ESCO_VERSION;
+  const now = options.now ?? Date.now();
+  const id = socSkillsFamiliesDocId(country, version);
+  const hit = cache.get(id);
+  if (hit && hit.expiresAt > now) {
+    return hit.value as Record<string, string>;
+  }
+  return singleFlight(`skills:${id}`, async () => {
+    const snap = await useAdminFirestore().collection(socSkillsCollectionFor(country)).doc(id).get();
+    if (!snap.exists) {
+      return {};
+    }
+    const families = (snap.data() as SocJobFamiliesDoc).families ?? {};
+    writeCache(id, families, now);
+    return families;
   });
 };

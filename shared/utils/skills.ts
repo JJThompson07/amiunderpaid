@@ -269,6 +269,23 @@ export const socSkillsSummaryDocId = (
   return `${country}-summary-esco-${version}`;
 };
 
+/**
+ * `uk-summary-esco-v1.2.1-families`: the country's official job family names (SOC minor groups), for
+ * the grouped paths web (openspec paths-grouped-web).
+ */
+export const socSkillsFamiliesDocId = (
+  country: ConsumerCountry,
+  version: string = ESCO_VERSION
+): string => `${socSkillsSummaryDocId(country, version)}-families`;
+
+/** The families doc: each minor group's official name, by its code (`'242'`, `'15-1200'`). */
+export type SocJobFamiliesDoc = {
+  country: ConsumerCountry;
+  escoVersion: string;
+  families: Record<string, string>;
+  importedAt: string;
+};
+
 /** `uk-summary-esco-v1.2.1-skills-0`: one part of the country's essential skills. */
 export const socSkillsEssentialPartDocId = (
   country: ConsumerCountry,
@@ -1368,8 +1385,6 @@ export const treeRoutePath = (
   weakestOverlap: Math.min(...route.o)
 });
 
-/** The web first draws this many of the strongest routes that pass the filters (6d-2 decisions). */
-export const PATH_WEB_FIRST_ROUTES = 25;
 /** The list shows this many routes at a time. */
 export const PATH_LIST_PAGE_SIZE = 20;
 
@@ -1410,6 +1425,11 @@ export type CareerPathsResponse =
       /** Free because a tree they paid for holds the job (6d decisions). */
       freeFromTree: boolean;
       tree: UnlockedCareerPathTree;
+      /**
+       * Official family names for the minor groups the tree's jobs are in (openspec
+       * paths-grouped-web); empty until the names are imported, when the page keeps the single web.
+       */
+      families: Record<string, string>;
       pays: PathPays;
       chosenPath: CareerPathView | null;
       /** Essential skills of their job and every job on the tree, for the skill gaps (6d-2b). */

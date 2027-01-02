@@ -19,7 +19,8 @@ vi.stubGlobal(
 
 const getSocSkills = vi.fn();
 const getCountryEssentialSkills = vi.fn();
-vi.mock('../../skills', () => ({ getCountryEssentialSkills, getSocSkills }));
+const getCountryJobFamilies = vi.fn();
+vi.mock('../../skills', () => ({ getCountryEssentialSkills, getCountryJobFamilies, getSocSkills }));
 const readLatestCvMatchedSkills = vi.fn();
 vi.mock('../../cv/versions', () => ({ readLatestCvMatchedSkills }));
 const typicalPaysFor = vi.fn();
@@ -127,6 +128,7 @@ beforeEach(() => {
   runtime.public.usAccountsEnabled = true;
   getSocSkills.mockResolvedValue(doc());
   getCountryEssentialSkills.mockResolvedValue({});
+  getCountryJobFamilies.mockResolvedValue({});
   readLatestCvMatchedSkills.mockResolvedValue(null);
   typicalPaysFor.mockResolvedValue(
     new Map([
@@ -382,6 +384,9 @@ describe('the unlock', () => {
     const result = await getConsumerPaths(ACCOUNT);
     expect(result).toMatchObject({ status: 'ready', unlocked: false, moreRoutes: 310 });
     expect(JSON.stringify(result)).not.toContain('J29');
+    // a locked page never reads the family names (openspec paths-grouped-web)
+    expect(result).not.toHaveProperty('families');
+    expect(getCountryJobFamilies).not.toHaveBeenCalled();
   });
 
   it('spends one credit, records the tree’s jobs and sends the whole tree', async () => {
@@ -418,13 +423,52 @@ describe('the unlock', () => {
     expect(store.docs.get(USER)).toMatchObject({ creditsBalance: 2 });
   });
 
-  it('prices only the free five, the strongest 25 and the chosen path, never the whole tree', async () => {
+  it('prices only the free five, the strongest 25 and the chosen path before the family names are imported, never the whole tree', async () => {
     await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 });
     const priced = typicalPaysFor.mock.calls.at(-1)![2] as string[];
     expect(priced).toContain('J24');
     // J25 to J29 rank below the strongest 25, and 2133 is priced only as one of the free five
     expect(priced.filter((soc) => /^J2[5-9]$/.test(soc))).toEqual([]);
     expect(priced).toEqual([...new Set(priced)]);
+  });
+
+  it('sends the tree’s family names and prices each area’s top 5 (openspec paths-grouped-web)', async () => {
+    const job = (t: string) => ({ t, g: t, p: 40000, m: false, h: false });
+    const grouped = {
+      j: Object.fromEntries(
+        ['2421', '2422', '2423', '2424', '2425', '2426', '2427', '1131'].map((soc) => [
+          soc,
+          job(soc)
+        ])
+      ),
+      r: [
+        ...['2421', '2422', '2423', '2424', '2425', '2426', '2427'].map((soc, index) => ({
+          s: [soc],
+          o: [0.6],
+          sc: 0.9 - index / 100
+        })),
+        { s: ['1131'], o: [0.5], sc: 0.5 }
+      ]
+    };
+    getSocSkills.mockResolvedValue(
+      doc({ soc: '2134', nationalPay: 45000, paths: { ...PATHS, tree: grouped } })
+    );
+    getCountryJobFamilies.mockResolvedValue({
+      '242': 'Finance Professionals',
+      '113': 'Functional Managers and Directors',
+      '911': 'Not on this tree'
+    });
+    const result = await unlockConsumerPaths(ACCOUNT, 'spend-1', { now: NOW, expectedCost: 1 });
+    expect(result).toMatchObject({
+      families: { '242': 'Finance Professionals', '113': 'Functional Managers and Directors' }
+    });
+    expect(result).not.toHaveProperty('families.911');
+    expect(getCountryJobFamilies).toHaveBeenCalledWith('uk');
+    const priced = typicalPaysFor.mock.calls.at(-1)![2] as string[];
+    // the finance area's top 5 and the managers' one route; 2426 and 2427 rank 6th and 7th
+    expect(priced).toEqual(expect.arrayContaining(['2421', '2425', '1131']));
+    expect(priced).not.toContain('2426');
+    expect(priced).not.toContain('2427');
   });
 
   it('spends nothing more on a retry, a double click or two tabs', async () => {
