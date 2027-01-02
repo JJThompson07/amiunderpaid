@@ -74,10 +74,12 @@ To decide when planning: 🗳️ where employer and interview information may co
 
 ## 🚀 Go live
 
-In this order. Each line is a separate go-ahead from Josh.
+In this order. Each line is a separate go-ahead from Josh. ⛔ Nothing is switched on until the wording and every setup step are done. The full checklist is the FINAL STEP in the local `FEATURE_STEPS.md`.
 
 - [ ] Run-through and wording pass done (above), `pnpm spellcheck` clean
-- [ ] Live Stripe set up for credits: products and prices script (`--live`), live webhook, signing secret in Vercel, Stripe's own receipts off (feature doc, "Live Stripe setup")
+- [ ] `ANTHROPIC_API_KEY` in Vercel Production, a key that doesn't expire (missing on 2 Jan 2027)
+- [ ] Live Stripe set up for credits: the live secret key checked, products and prices script (`--live`), live webhook, its signing secret `CONSUMER_STRIPE_WEBHOOK_SECRET` in Vercel (missing on 2 Jan 2027), Stripe's own receipts off (feature doc, "Live Stripe setup")
+- [ ] Production redeployed after the variables, and the backlog's "before switching on" items decided
 - [ ] `consumerAccountsEnabled` on: UK accounts live
 - [ ] Josh runs through the US experience himself
 - [ ] `usAccountsEnabled` on: US accounts live
