@@ -78,5 +78,5 @@
     - Assert `cv-profile-save-top` sits above the sections and works alongside `cv-profile-save`, and save wording mentions scoring.
     - Assert `saved-cv-confirm-profile` on `/account/cvs` appears above `saved-cv-text` and `cv-read-result` (visible without scrolling past the read on desktop and phone) and mentions the CV score.
 - [x] 5.2 Run `pnpm test:verify` (`pnpm lint`, `pnpm test:coverage >= 80%` per file, `pnpm test:e2e`, `pnpm test:rules`) and confirm 100% pass.
-- [ ] 5.3 Run `agy-pr-review -p -b main`, fix every real critical issue and improvement as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
-- [ ] 5.4 Archive `cv-score-confirm` (`pnpm dlx @fission-ai/openspec archive cv-score-confirm --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR to `main`.
+- [x] 5.3 Run `agy-pr-review -p -b main`, fix every real critical issue and improvement as its own commit, re-run `pnpm test:verify`, and confirm `[APPROVE AND MERGE]`.
+- [x] 5.4 Archive `cv-score-confirm` (`pnpm dlx @fission-ai/openspec archive cv-score-confirm --yes`), diff `openspec/specs/` word-for-word against `main` (`git diff main --word-diff=plain -- openspec/specs`) to confirm zero unintended rule deletions, re-run `pnpm test:verify`, commit, push, and open the PR to `main`.

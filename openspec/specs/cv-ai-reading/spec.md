@@ -114,7 +114,7 @@ The AI CV reading endpoint (`POST /api/account/cv/read`) MUST remain behind the 
 
 ### Requirement: Persist AI read results on the saved CV and display status per CV
 
-`saved_cvs/{cvId}` SHALL persist `read: { data: CvReadData; depth: AiDepth; readAt: string } | null`. On a successful read, the server MUST check `CV_MAX_DOC_BYTES` and atomically update `saved_cvs/{cvId}.read` alongside either the free-read markers (first read) or the credit spend entry and `creditsBalance` deduction (paid reads). Deleting a saved CV MUST delete its `read` without clearing `freeCvReadUsedAt` or refunding spent credits. Saved CVs with `read !== null` SHALL display `"AI read · <depth>"`, render `CvReadData` (substituting `profile.displayName` for `[Candidate]`), offer `"Confirm & edit your profile"` (`/account/profile?cv=<cvId>`), and continue to render `CvReadPanel.vue` on `/account/cvs` so the user can re-read the CV with credits.
+`saved_cvs/{cvId}` SHALL persist `read: { data: CvReadData; depth: AiDepth; readAt: string } | null`. On a successful read, the server MUST check `CV_MAX_DOC_BYTES` and atomically update `saved_cvs/{cvId}.read` alongside either the free-read markers (first read) or the credit spend entry and `creditsBalance` deduction (paid reads). Deleting a saved CV MUST delete its `read` without clearing `freeCvReadUsedAt` or refunding spent credits. Saved CVs with `read !== null` SHALL display `"AI read · <depth>"`, render `CvReadData` (substituting `profile.displayName` for `[Candidate]`), offer `"Confirm & edit your profile"` (`/account/profile?cv=<cvId>`) on `/account/cv`, and continue to render `CvReadPanel.vue` on `/account/cvs` so the user can re-read the CV with credits. On `/account/cvs` (`SavedCvDetail.vue`), when `cv.read !== null`, the link to `/account/profile?cv=<cvId>` (`saved-cv-confirm-profile`) MUST be shown above the anonymised CV text (`saved-cv-text`) and `AccountCvReadResult` so the user sees it without scrolling past the whole read, and its copy (`[JOSH_WORDING: ...]`) MUST state that confirming leads to their CV score.
 
 #### Scenario: Structured CV output is stored on the CV and reopens on /account/cvs
 
@@ -128,8 +128,10 @@ The AI CV reading endpoint (`POST /api/account/cv/read`) MUST remain behind the 
 
 #### Scenario: Completed AI read links straight to the confirm profile form
 
-- **WHEN** a saved CV has `read !== null` on `/account/cv` or `/account/cvs`
+- **WHEN** a saved CV has `read !== null` on `/account/cv`
 - **THEN** the UI displays a `"Confirm & edit your profile"` action linking to `/account/profile?cv=<cvId>`
+- **AND WHEN** a saved CV has `read !== null` on `/account/cvs` (`SavedCvDetail.vue`)
+- **THEN** `saved-cv-confirm-profile` appears above `saved-cv-text` and `AccountCvReadResult`, states that confirming leads to the CV score, and links to `/account/profile?cv=<cvId>`
 
 ### Requirement: AI usage recording for CV reads
 
