@@ -998,7 +998,10 @@ const bar = computed<'selection' | 'choosing' | null>(() => {
   if (props.choosing) {
     return 'choosing';
   }
-  return props.selectedId && props.selectedId !== YOU_NOW_ID ? 'selection' : null;
+  // none once its routes are no longer drawn (an area back to its top 5)
+  return props.selectedId && props.selectedId !== YOU_NOW_ID && selectionText.value
+    ? 'selection'
+    : null;
 });
 
 const selectionText = computed(() => {
