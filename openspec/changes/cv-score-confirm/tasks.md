@@ -23,8 +23,8 @@
 - [ ] 1.2 Create `app/composables/useCvReadConfirm.ts` and `app/composables/tests/useCvReadConfirm.spec.ts` (`>= 80%` statements, branches, functions, lines):
   - `matchRoleTitle(title: string, country?: JobCountry): Promise<RoleGroupOption | null>`: trims `title`, returns `null` under 2 characters, caches promises in a `Map<string, Promise<JobDictionaryResult>>` keyed by `${country ?? ''}:${trimmed.toLowerCase()}`, deletes the cache entry when `result.type === 'error'` or the promise rejects (so a subsequent lookup retries), and maps via `matchedRoleOption`.
   - `matchProfileRoles(profile: ConfirmedCvProfile, country?: JobCountry): Promise<ConfirmedCvProfile>`: resolves unmatched roles (`!role.socCode`) concurrently via `Promise.all` and `matchRoleTitle`, setting `socCode` and `matchedRole` when matched and leaving ambiguous/unmapped roles untouched (`null`).
-  - `confirmAndSaveCvRead(cv: SavedCv, options: { displayName: string; jobCountry?: JobCountry; aiConsent?: boolean }): Promise<CvVersion>`: throws if `!cv.read`, builds `profileFromCvRead(cv.read.data, options.displayName)`, runs `matchProfileRoles(..., options.jobCountry)`, and calls `useConfirmedCvProfile().saveVersion({ source: 'cv_read', sourceCvId: cv.id, profile, ...(options.aiConsent ? { aiConsent: true } : {}) })`.
-  - Unit-test UK and US `jobCountry` forwarding, caching & error-retry eviction, parallel role matching (keeping already-matched SOCs, leaving ambiguous/unmapped roles null), missing-read guard, and `aiConsent` forwarding/omission with `saveVersion` errors propagated cleanly.
+  - `confirmAndSaveCvRead(cv: SavedCv, options: { displayName: string; jobCountry: JobCountry }): Promise<CvVersion | 'invalid-profile'>`: throws if `!cv.read`, builds `profileFromCvRead(cv.read.data, options.displayName)`, runs `matchProfileRoles(..., options.jobCountry)`, returns `'invalid-profile'` without calling the server when `normalizeConfirmedCvProfile(profile)` fails, and otherwise calls `useConfirmedCvProfile().saveVersion({ source: 'cv_read', sourceCvId: cv.id, profile })` (no `aiConsent`: a read CV already carries it).
+  - Unit-test UK and US `jobCountry` forwarding, caching & error-retry eviction, parallel role matching (keeping already-matched SOCs, leaving ambiguous/unmapped roles null), missing-read guard, the `'invalid-profile'` return (no `saveVersion` call), that no `aiConsent` is sent, and `saveVersion` errors propagated cleanly.
 - [ ] 1.3 Refactor `app/pages/account/profile.vue` and `app/components/Account/ConfirmProfileForm.vue` to use the shared code:
   - Replace local `fromRead` in `app/pages/account/profile.vue` with `profileFromCvRead(cv.read!.data, profile.value?.displayName ?? '')`.
   - Replace local `matches` map, `resolveJobId` import, and `exact`/`ambiguous` branch inside `autoMatch(key)` in `app/components/Account/ConfirmProfileForm.vue` with `useCvReadConfirm().matchRoleTitle(title, props.jobCountry)`, preserving `pendingMatches`, `trackMatch`, and the post-`await` stale-role guard (`!now || now.socCode || now.title.trim() !== title`).
@@ -34,8 +34,7 @@
 - [ ] 2.1 Create `app/components/Account/CvScoreStartCard.vue`:
   - **When `inUseCv && inUseCv.read` (`data-testid="cv-score-ready"`):**
     - Display the `"Ready to score"` card naming `inUseCv.name`.
-    - When `!(scoreMeta?.aiConsentGiven ?? false)`, render the required AI consent checkbox (`data-testid="cv-score-ready-consent-box"`) using `$t('account.cv-profile.manual.consent')`.
-    - Primary `"Confirm and score"` button (`data-testid="cv-score-confirm-and-score"`): disabled when `(askConsent && !aiConsent) || confirming`, shows spinner + busy label while running, resolves `jobCountry` from `profile?.country === 'usa' ? 'USA' : profile?.country ? 'UK' : currentCountry`, calls `confirmAndSaveCvRead`, handles failures via `data-testid="cv-score-ready-error"` + `useSystemToast().showToast` (refreshing `loadCvs(true)` on `cv-not-found`), and relies on `saveVersion` updating `useConfirmedCvProfile()` state so `score.vue` leaves `!view.latest` immediately.
+    - Primary `"Confirm and score"` button (`data-testid="cv-score-confirm-and-score"`): no consent checkbox, disabled only while `confirming`, shows spinner + busy label while running, resolves `jobCountry` from the account only (`profile.country === 'usa' ? 'USA' : 'UK'`, as `app/pages/account/profile.vue` does; never the host or page region, which only decide things for signed-out visitors), calls `confirmAndSaveCvRead`, and on `'invalid-profile'` or a server `invalid-cv-profile` saves nothing and shows `account.cv-score.ready.needs-check` in `data-testid="cv-score-ready-error"` next to `"Check it first"`. Other failures show `errorMessage(caught)` there + `useSystemToast().showToast` (refreshing `loadCvs(true)` on `cv-not-found`). It relies on `saveVersion` updating `useConfirmedCvProfile()` state so `score.vue` leaves `!view.latest` immediately.
     - Secondary `"Check it first"` `<NuxtLink>` (`data-testid="cv-score-check-first"`) targeting `{ path: '/account/profile', query: { cv: inUseCv.id } }`.
   - **When `inUseCv && !inUseCv.read` (`data-testid="cv-score-read-first"`):**
     - Display the `"Read your CV first"` card naming `inUseCv.name`, render `<AccountVerifyEmail @verified="verified = true" />` when `!emailVerified`, and embed `<AccountCvReadPanel>` with `return-to="/account/score"`, `free-read-used`, `email-verified`, `busy`, `failed`, `credits-balance`, `costs` (`depthCostsOf(toolCosts.cv_reread)`), `default-depth`, `initial-depth`, and `topped-up`.
@@ -44,7 +43,7 @@
   - **When `!inUseCv` (`data-testid="cv-score-empty"`):**
     - Render today's empty heading, body, and `<AccountCvStartChoice class="mt-4" testid-prefix="cv-score-empty" />`.
 - [ ] 2.2 Update `app/pages/account/score.vue`:
-  - On mount, run `loadVersions(true)` (sets `loadError` on failure as today) alongside `loadCvs().catch(() => [])` and `loadProfile().catch(() => null)` (tracking `startReady` once `loadCvs` settles).
+  - On mount, run `loadVersions(true)` (sets `loadError` on failure as today) alongside `loadCvs().catch(() => [])` and `loadProfile().catch(() => null)` (tracking `startReady` once both settle). If either fails, show `AccountCvStartChoice`: the ready card needs the profile's display name and country.
   - Keep `<AmILoader />` visible while `versionsLoaded && !view.latest && !startReady` so `AccountCvStartChoice` does not flash; render `<AccountCvScoreStartCard>` once `versionsLoaded && !view.latest && startReady`.
   - Handle `loadCredits(true).catch(() => undefined)` when `!view.latest && inUseCv && !inUseCv.read`, and parse/strip `toppedUp` & `depth` return query params via `router.replace` (matching `app/pages/account/cvs.vue`'s `takeReturn`) for `/account/credits` top-up returns.
 
@@ -59,7 +58,7 @@
 ## 4. Internationalisation & Multi-Country Parity (`i18n/locales/{en-GB,en-US}/account.json`)
 
 - [ ] 4.1 Add and update all user-facing strings in both `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep with `[JOSH_WORDING: ...]` placeholders (using `{'@'}` if any `@` appears):
-  - `account.cv-score.ready.*` (`title`, `body`, `confirm`, `confirming`, `check-first`, `switch-cv`).
+  - `account.cv-score.ready.*` (`title`, `body`, `confirm`, `confirming`, `check-first`, `switch-cv`, `needs-check`).
   - `account.cv-score.read-first.*` (`title`, `body`, `upload-new`, `manual`, `switch-cv`).
   - `account.cv-profile.prefilled.intro`, `account.cv-profile.save.submit`, and `account.cv-profile.save.top-prompt` updated to state clearly that saving confirms the career profile and gets the CV score.
   - `account.cv.list.confirm-profile` and `account.cv.list.confirm-profile-note` updated to state clearly that confirming leads to the CV score.
@@ -69,7 +68,8 @@
 
 - [ ] 5.1 Add mocked Playwright e2e tests (zero live AI calls; using `mockAll`, `signInTo`, `titleMatches`, `score: { consent: false }`, and `usAccountsEnabled` / `http://ami-us.localhost:3000`) at both desktop (`1280×900`) and phone (`390×844`) viewports:
   - In `e2e/cv-score.spec.ts`:
-    - One read CV in use (`inUse: true`, `read !== null`, `score: { consent: false }`): `"Confirm and score"` is disabled until consent is ticked, resolves mocked `/api/engine/match-title`, submits `POST /api/account/cv/versions` (`source: 'cv_read'`, `sourceCvId`, `aiConsent: true`), and lands on the checklist / score results on `/account/score`.
+    - One read CV in use (`inUse: true`, `read !== null`, `score: { consent: false }`): no consent checkbox; one click on `"Confirm and score"` resolves mocked `/api/engine/match-title`, submits `POST /api/account/cv/versions` (`source: 'cv_read'`, `sourceCvId`, no `aiConsent`), and lands on the checklist / score results on `/account/score`.
+    - A read whose profile is invalid (a role with a bad date), or a mocked `400 invalid-cv-profile`: nothing lands on the score, `cv-score-ready-error` asks the user to check their details, and `"Check it first"` is there.
     - `"Check it first"` navigates to `/account/profile?cv=<id>`, where clicking the top save (`cv-profile-save-top`) scores and navigates to `/account/score`.
     - An unread in-use CV (`inUse: true`, `read: null`) offers `AccountCvReadPanel`, runs `POST /api/account/cv/read`, and transitions straight to `"Ready to score"`.
     - Several saved CVs with none in use (`inUse: false`) keeps `AccountCvStartChoice` (`Score a saved CV` -> `/account/cvs`).
