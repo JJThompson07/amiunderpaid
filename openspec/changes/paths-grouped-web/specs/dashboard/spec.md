@@ -13,7 +13,7 @@ When `unlocked === true` on `/account/paths` and `families` is non-empty (both U
   - Each family area title names both its fit and its official minor-group family in sentence case (`formatFamilyName`, e.g. `"MOST SUITED · Finance professionals"`, `"ALTERNATIVE · Functional managers and directors"`, `"LESS LIKELY BUT POSSIBLE · Legal professionals"`), so colour is never the only cue.
   - Within each group, family areas are ordered by their best-ranked route; empty areas and empty groups are hidden.
 - **One Vue Flow canvas with spaced areas, opening fit, and `<nav>` jump list (`PathWeb.vue`):**
-  - Renders all non-empty parent groups and child family areas inside the one existing `<VueFlow>` canvas with generous spacing between family areas and between groups; desktop lays parent groups side by side (family areas stacked inside), and phones stack all areas vertically (`direction === 'down'`).
+  - Renders all non-empty parent groups and child family areas inside the one existing `<VueFlow>` canvas with generous spacing between family areas and between groups; desktop stacks the parent groups top to bottom (`Most suited`, `Alternative paths`, `Less likely but possible`) with family areas in wrapping rows of up to `3` inside each group, and phones stack all areas in one column (`direction === 'down'`).
   - Each family area draws its routes in full from its own `"You now"` node through moves `1`–`3` (so an intermediate job may appear in multiple areas as its own node), opening with its top `5` routes (`PATH_AREA_FIRST_ROUTES`) and its own `"Show all N"` / `"Top 5"` toggle (always including any saved `chosenPath` in its area).
   - Opens fitted to the first non-empty group (`Most suited`, or the first available group when there are no `strong` routes) via `fitBounds(firstGroup.bounds)` while preserving `fitOnceMeasured` (`PR #267`). Per-area `"Show all N"` toggles update nodes in place without jumping the viewport back to `Most suited`.
   - Above the web, renders an accessible `<nav>` with working buttons (`>= 44px` touch target) for each non-empty group and its route count that jump the view (`fitBounds`) to that group area, plus a note when filters hide family areas.
@@ -21,7 +21,7 @@ When `unlocked === true` on `/account/paths` and `families` is non-empty (both U
   - `PathFilters.vue` applies across all groups and family areas; areas emptied by filters hide and the `<nav>` reports how many family areas are hidden by filters.
   - Tapping a job box highlights every route through that job in every area where it appears, dims non-matching boxes/edges across the canvas, and lists all matching routes in `#paths-selected` labelled with each route's area title (`fit · family`).
   - Choosing a path move by move, `"Your chosen path"`, kept paths, and `PathComparePanel.vue` continue working across the grouped canvas.
-  - `PathList.vue` mirrors the exact same group (`<h2>`) and family (`<h3>`) headings, order, top `5` per area, and per-area `"Show all N"` toggles as the screen-reader view.
+  - `PathList.vue` mirrors the exact same group (`<h3>`) and family (`<h4>`) headings, under the explorer card's `<h2>`,, order, top `5` per area, and per-area `"Show all N"` toggles as the screen-reader view.
 - **Pre-re-import fallback:** When `unlocked === true` and `families` is empty (`{}`), `/account/paths` falls back cleanly to today's single web (`PATH_WEB_FALLBACK_ROUTES = 25` + single `"Show all"` toggle) and 20-at-a-time list without errors.
 
 #### Scenario: Unlocked web opens on Most suited, jumps via group nav, and expands one area
@@ -42,7 +42,7 @@ When `unlocked === true` on `/account/paths` and `families` is non-empty (both U
 #### Scenario: List view mirrors groups, families, top 5, and Show all N across desktop and phone
 
 - **WHEN** an unlocked consumer switches to **List** on desktop (`1280px`) or opens the web on a phone (`390px`)
-- **THEN** **List** renders matching `<h2>` group headings and `<h3>` family headings in the same order with top `5` rows and per-area `"Show all N"` toggles, and on a phone the web stacks all group and family areas vertically in the one canvas
+- **THEN** **List** renders matching `<h3>` group headings and `<h4>` family headings in the same order with top `5` rows and per-area `"Show all N"` toggles, and on a phone the web stacks all group and family areas vertically in the one canvas
 
 #### Scenario: Free users and pre-re-import unlocked docs fall back to single web cleanly
 
