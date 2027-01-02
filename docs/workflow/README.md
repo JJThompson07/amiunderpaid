@@ -59,7 +59,7 @@ The plan lives at `docs/features/<feature>/plan.md`, from `docs/workflow/feature
 - **Out of scope.**
 - **Changes:** the feature broken into small PRs to `main` behind the feature's switch, in order, with what each one depends on. One line each for now.
 - **Facts checked:** see stage 2.
-- **Status board:** one row per change (planned, proposed, building, PR open, merged), kept up to date as the work moves. The feature as a whole, and its mock-ups, also sit on the project board, `docs/project-manager.md`.
+- **Status board:** one row per change. On `main` a row reads planned or merged: each change sets its own row to merged in its PR (see Merging), and the stages in between are reported, not committed. The feature as a whole, and its mock-ups, also sit on the project board, `docs/project-manager.md`.
 
 Questions go to Josh one at a time, in plain words: the effect on users, not the code.
 

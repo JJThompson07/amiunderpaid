@@ -44,9 +44,9 @@ Small PRs to `main` behind <the feature switch>, in order.
 
 ## Status board
 
-| # | Change | Status | Notes |
-| --- | --------------- | ------------------------------------------------ | ---- | ----- |
-| 1 | `<change-name>` | planned / proposed / building / PR open / merged | |
+| #   | Change          | Status           | Notes |
+| --- | --------------- | ---------------- | ----- |
+| 1   | `<change-name>` | planned / merged |       |
 
 ## Log
 
