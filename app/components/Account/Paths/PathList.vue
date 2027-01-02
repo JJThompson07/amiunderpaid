@@ -23,15 +23,9 @@
         aria-hidden="true" />
       <span>{{ $t('account.paths.key.most') }}</span>
     </p>
-    <ol
-      class="grid grid-cols-[minmax(0,1fr)] gap-4"
-      :aria-label="$t('account.paths.list-label')"
-      data-testid="paths-list">
-      <li
-        v-for="(path, index) in paths"
-        :key="pathKeyOf(path)"
-        class="min-w-0 bg-white shadow-sm rounded-3xl"
-        data-testid="path-row">
+    <!-- one row, drawn in the plain list and in each family area (openspec paths-grouped-web) -->
+    <define-row v-slot="{ path, index }">
+      <li class="min-w-0 bg-white shadow-sm rounded-3xl" data-testid="path-row">
         <button
           type="button"
           :aria-expanded="isOpen(path, index)"
@@ -49,6 +43,12 @@
               </span>
               <span class="text-xs text-slate-500">
                 {{ $t('account.paths.moves', { count: path.steps.length }, path.steps.length) }}
+              </span>
+              <span
+                v-if="areaLabels?.[pathKeyOf(path)]"
+                class="px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-slate-100 text-slate-700"
+                data-testid="path-area">
+                {{ areaLabels[pathKeyOf(path)] }}
               </span>
             </span>
             <span class="block mt-1.5 text-sm leading-snug text-slate-500" data-testid="path-route">
@@ -270,6 +270,98 @@
           </div>
         </div>
       </li>
+    </define-row>
+
+    <div v-if="groups" class="space-y-5" data-testid="paths-groups">
+      <section
+        v-for="group in groups"
+        :id="`paths-group-${group.group}`"
+        :key="group.group"
+        class="p-3 border-2 border-dashed scroll-mt-4 rounded-[28px] md:p-4"
+        :class="GROUP_AREA_PALETTES[group.group].boxClass"
+        :data-group="group.group"
+        data-testid="paths-group">
+        <h3 class="flex flex-wrap items-baseline px-1 mb-3 gap-x-3">
+          <span class="text-lg font-black" :class="GROUP_AREA_PALETTES[group.group].titleClass">
+            {{ $t(`account.paths.groups.name.${group.group}`) }}
+          </span>
+          <span class="text-sm font-bold text-slate-600">
+            {{ $t('account.paths.groups.count', { count: group.routeCount }, group.routeCount) }}
+          </span>
+        </h3>
+        <div class="space-y-4">
+          <section
+            v-for="area in group.areas"
+            :key="area.key"
+            class="p-3 border-2 border-dashed rounded-3xl md:p-4"
+            :class="area.palette.boxClass"
+            :style="area.palette.boxStyle"
+            :data-area="area.key"
+            data-testid="paths-area">
+            <h4 class="mb-3 leading-tight">
+              <span
+                class="block text-[11px] font-black tracking-wider uppercase"
+                :class="GROUP_AREA_PALETTES[area.group].titleClass">
+                {{ $t(`account.paths.groups.fit.${area.group}`) }}
+              </span>
+              <span class="sr-only"> · </span>
+              <span
+                class="block font-extrabold"
+                :class="area.palette.titleClass"
+                :style="area.palette.titleStyle"
+                data-testid="paths-area-title">
+                {{ area.title || $t('account.paths.groups.no-family') }}
+              </span>
+            </h4>
+            <ol
+              class="grid grid-cols-[minmax(0,1fr)] gap-4"
+              :aria-label="area.title || $t('account.paths.groups.no-family')"
+              data-testid="paths-list">
+              <reuse-row
+                v-for="path in area.paths"
+                :key="pathKeyOf(path)"
+                :path="path"
+                :index="indexOf(path)" />
+            </ol>
+            <button
+              v-if="area.total > PATH_AREA_FIRST_ROUTES"
+              type="button"
+              class="px-4 mt-4 text-sm font-extrabold bg-white border min-h-11 rounded-xl border-slate-300 text-primary-700 hover:bg-slate-50"
+              :aria-expanded="area.expanded"
+              :aria-label="
+                $t(
+                  area.expanded
+                    ? 'account.paths.groups.top-label'
+                    : 'account.paths.groups.show-all-label',
+                  {
+                    fit: $t(`account.paths.groups.fit.${area.group}`),
+                    family: area.title || $t('account.paths.groups.no-family'),
+                    count: area.expanded ? PATH_AREA_FIRST_ROUTES : area.total
+                  }
+                )
+              "
+              data-testid="paths-area-toggle"
+              @click="emit('toggleArea', area.key)">
+              {{
+                area.expanded
+                  ? $t('account.paths.groups.top', { count: PATH_AREA_FIRST_ROUTES })
+                  : $t('account.paths.groups.show-all', { count: area.total })
+              }}
+            </button>
+          </section>
+        </div>
+      </section>
+    </div>
+    <ol
+      v-else
+      class="grid grid-cols-[minmax(0,1fr)] gap-4"
+      :aria-label="$t('account.paths.list-label')"
+      data-testid="paths-list">
+      <reuse-row
+        v-for="(path, index) in paths"
+        :key="pathKeyOf(path)"
+        :path="path"
+        :index="index" />
     </ol>
     <button
       v-if="moreCount > 0"
@@ -300,10 +392,12 @@ import {
   formatGain,
   formatHardRequirementReason,
   formatPayChange,
+  GROUP_AREA_PALETTES,
   type HardRequirementLine,
   isCloseMove,
   keepGoingFrom,
   PATH_SHADES,
+  type PathAreaGroupView,
   pathKeyOf,
   pathReasonText,
   RATING_CLASSES,
@@ -311,6 +405,7 @@ import {
   SAME_PAY
 } from '~/helpers/pathsView';
 import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
+import { PATH_AREA_FIRST_ROUTES } from '~~/shared/utils/pathGroups';
 import {
   type CareerPathStepView,
   type CareerPathView,
@@ -363,10 +458,30 @@ const props = defineProps({
     default: null
   },
   /** On a Keep going list: the route from their job to where this list starts. */
-  divePrefix: { type: Object as PropType<DivePrefix | null>, default: null }
+  divePrefix: { type: Object as PropType<DivePrefix | null>, default: null },
+  /**
+   * Unlocked, the rows in groups and family areas under their headings (openspec
+   * paths-grouped-web); `paths` is then every area's rows together, in the same order.
+   */
+  groups: { type: Array as PropType<PathAreaGroupView[] | null>, default: null },
+  /** Beside the web: each row's fit and family, by path key ("MOST SUITED · Finance …"). */
+  areaLabels: { type: Object as PropType<Record<string, string> | null>, default: null }
 });
 
-const emit = defineEmits<{ more: []; choose: [path: CareerPathView] }>();
+const emit = defineEmits<{
+  more: [];
+  choose: [path: CareerPathView];
+  toggleArea: [key: string];
+}>();
+
+const [defineRow, reuseRow] = createReusableTemplate<{ path: CareerPathView; index: number }>();
+
+// a row's place among all of them, grouped or not: the first is open to start with, and each
+// row's panel id is unique across the areas
+const indexByKey = computed(
+  () => new Map(props.paths.map((path, index) => [pathKeyOf(path), index]))
+);
+const indexOf = (path: CareerPathView): number => indexByKey.value.get(pathKeyOf(path)) ?? -1;
 
 const { t } = useI18n();
 const idPrefix = useId();

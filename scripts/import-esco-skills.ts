@@ -31,6 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { pinToSingleYear } from '../shared/utils/benchmarkYear';
 import { isValidSocCode } from '../shared/utils/consumerAccount';
 import type { ConsumerCountry } from '../shared/utils/consumerAccount';
+import { minorGroupCodeOf, PATH_FAMILY_COLOURS } from '../shared/utils/pathGroups';
 import {
   buildCareerPaths,
   CORE_WEIGHT,
@@ -47,6 +48,7 @@ import {
   socConnectionsFor,
   socSkillsCollectionFor,
   socSkillsDocId,
+  socSkillsFamiliesDocId,
   socSkillsSummaryDocId,
   splitEssentialSkillsParts,
   UK_REGULATED_PROFESSIONS_COLLECTION,
@@ -57,6 +59,7 @@ import type {
   EscoSkillDoc,
   NationalPayInfo,
   SocEssentialSkillsPartDoc,
+  SocJobFamiliesDoc,
   SocSkillEntry,
   SocSkillJoinMethod,
   SocSkillsDoc,
@@ -111,7 +114,9 @@ import {
   loadOnetFiles,
   loadRegulatedProfessionsHtml,
   loadSkillsSources,
+  loadUkMinorGroups,
   loadUsLicenceTables,
+  loadUsMinorGroups,
   RPR_SOURCE_DIR,
   rprSnapshotPath
 } from './career-map/sources';
@@ -310,6 +315,67 @@ export type ScoringView = {
   summary: DocOf<SocSkillsSummaryDoc>;
   /** Every job's essential skills, once, split into part docs (openspec paths-gaps-and-report). */
   essentialSkillParts: DocOf<SocEssentialSkillsPartDoc>[];
+};
+
+/** The country's job family names (openspec paths-grouped-web), and what the import checked. */
+export type FamiliesView = { families: DocOf<SocJobFamiliesDoc>; familyLines: string[] };
+
+/**
+ * The families doc: every official minor group's name, once, for the grouped paths web (openspec
+ * paths-grouped-web). Checks every job against it: each must map to a family that has a name and a
+ * colour in `PATH_FAMILY_COLOURS`. Only a major or root group (`11-0000`, never a step on a route)
+ * has no family. A gap is reported here, at import, never on a request: a family with no colour is
+ * drawn in stone, and one with no name shows no title.
+ */
+export const buildFamiliesView = (
+  country: ConsumerCountry,
+  names: ReadonlyMap<string, string>,
+  socs: readonly string[],
+  importedAt: string
+): FamiliesView => {
+  const families = Object.fromEntries(names);
+  const withoutFamily: string[] = [];
+  const unnamed = new Set<string>();
+  const uncoloured = new Set<string>();
+  for (const soc of socs) {
+    const code = minorGroupCodeOf(soc, country, families);
+    if (!code) {
+      withoutFamily.push(soc);
+      continue;
+    }
+    if (!names.has(code)) {
+      unnamed.add(code);
+    }
+    if (!PATH_FAMILY_COLOURS[country][code]) {
+      uncoloured.add(code);
+    }
+  }
+  // a new family in the source files is caught here even before any job is in it
+  for (const code of names.keys()) {
+    if (!PATH_FAMILY_COLOURS[country][code]) {
+      uncoloured.add(code);
+    }
+  }
+  const [major, other] = [
+    withoutFamily.filter((soc) => /^\d{2}-0000$/.test(soc)),
+    withoutFamily.filter((soc) => !/^\d{2}-0000$/.test(soc))
+  ];
+  const list = (codes: Iterable<string>): string => [...codes].sort().join(', ') || 'none';
+  return {
+    families: {
+      id: socSkillsFamiliesDocId(country),
+      data: { country, escoVersion: ESCO_VERSION, families, importedAt }
+    },
+    familyLines: [
+      `  job families: ${String(names.size)} names, ${String(socs.length - withoutFamily.length)} of ${String(socs.length)} jobs in one`,
+      ...(major.length
+        ? [`    no family (major or root groups, never on a route): ${String(major.length)}`]
+        : []),
+      `    jobs with no family: ${list(other)}`,
+      `    families with no name: ${list(unnamed)}`,
+      `    families with no colour (drawn in stone): ${list(uncoloured)}`
+    ]
+  };
 };
 
 export type ImportPayload = ScoringView & {
@@ -1367,7 +1433,7 @@ export const fetchRprSnapshots = async (
 const ukPayload = async (
   flags: ImportFlags,
   log: (line: string) => void
-): Promise<ImportPayload> => {
+): Promise<ImportPayload & FamiliesView> => {
   const nationalPay = await loadNationalPay(flags);
   const stored = await loadStoredFreePaths(flags);
   const sources = loadSkillsSources(new Set());
@@ -1411,18 +1477,29 @@ const ukPayload = async (
     semanticTitleMatcher(occupations, vectors, SEMANTIC_THRESHOLD)
   );
   const docs = payload.socSkills.map((doc) => doc.data);
+  const families = buildFamiliesView(
+    'uk',
+    loadUkMinorGroups(),
+    docs.map((doc) => doc.soc),
+    importedAt
+  );
   log(
     renderSummary(payload, joinCounts(unfiltered.socSkills.map((doc) => doc.data)), report, [
       ...changedFreePathsLines(docs, stored),
       '',
-      ...ukRequirementLines(docs, requirements)
+      ...ukRequirementLines(docs, requirements),
+      '',
+      ...families.familyLines
     ])
   );
-  return payload;
+  return { ...payload, ...families };
 };
 
 /** The US import: the crosswalk join and wider-group fallback over every US job group. */
-const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promise<ScoringView> => {
+const usPayload = async (
+  flags: ImportFlags,
+  log: (line: string) => void
+): Promise<ScoringView & FamiliesView> => {
   const esco = loadEscoBase(IGNORED_ESCO_LABELS);
   const { crosswalkCsv, soc2019Rows } = loadOnetFiles();
   const onetToSoc = onetToSoc2018Map(soc2019Rows);
@@ -1444,25 +1521,34 @@ const usPayload = async (flags: ImportFlags, log: (line: string) => void): Promi
     ],
     RESULTS_DIR
   );
+  const importedAt = new Date().toISOString();
   const view = buildUsImportPayload(
     groups,
     esco.skills,
     buildUsGroupProfiles(groups, profiles),
-    new Date().toISOString(),
+    importedAt,
     await loadNationalPay(flags),
     usTitleGroupsOf(groups, titles, profiles, esco, vectors),
     requirements.sources,
     requirements.details
   );
   const docs = view.socSkills.map((doc) => doc.data);
+  const families = buildFamiliesView(
+    'usa',
+    loadUsMinorGroups(),
+    docs.map((doc) => doc.soc),
+    importedAt
+  );
   log(
     renderUsSummary(view, counts, [
       ...changedFreePathsLines(docs, stored),
       '',
-      ...usRequirementLines(docs, requirements)
+      ...usRequirementLines(docs, requirements),
+      '',
+      ...families.familyLines
     ])
   );
-  return view;
+  return { ...view, ...families };
 };
 
 const main = async (): Promise<void> => {
@@ -1496,7 +1582,9 @@ const main = async (): Promise<void> => {
   }
 
   // only the UK import writes ESCO's skill docs: the US one shares them
-  const payload: ScoringView & Partial<Pick<ImportPayload, 'escoSkills' | 'regulatedProfessions'>> =
+  const payload: ScoringView &
+    FamiliesView &
+    Partial<Pick<ImportPayload, 'escoSkills' | 'regulatedProfessions'>> =
     flags.country === 'usa' ? await usPayload(flags, log) : await ukPayload(flags, log);
 
   if (!flags.execute || !flags.target) {
@@ -1515,7 +1603,7 @@ const main = async (): Promise<void> => {
   await writeDocs(
     db,
     collection,
-    [...payload.socSkills, payload.summary, ...payload.essentialSkillParts],
+    [...payload.socSkills, payload.summary, ...payload.essentialSkillParts, payload.families],
     log
   );
   if (payload.regulatedProfessions) {

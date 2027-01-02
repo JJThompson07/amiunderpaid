@@ -2,12 +2,12 @@
 # pnpm lint: every static check, side by side. Typecheck and ESLint share a lane, in that order:
 # `nuxt typecheck` regenerates .nuxt/, which eslint.config.mjs loads. The others only read the code.
 # Each lane's output is printed whole when it finishes, in this order, so they don't interleave.
-# Exit 1 if any fails.
+# Exit 1 if any fails. The spellcheck is not here: it runs before going live (`pnpm spellcheck`,
+# AGENTS.md §5), not on every branch.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 CHECKS=(
-  "spellcheck|pnpm spellcheck"
   "typecheck, then eslint|pnpm typecheck && eslint --max-warnings 0"
   "prettier|prettier . --check"
   "structure|tsx scripts/structure-lint.ts"

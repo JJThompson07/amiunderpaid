@@ -52,6 +52,14 @@ export const BLS_SOURCE_FILES = {
 };
 
 /**
+ * BLS's OEWS national estimates, May 2025 (public domain), downloaded to ~/amiunderpaid-data: only
+ * its minor group rows are read, for the US job family names (openspec paths-grouped-web).
+ */
+export const OEWS_SOURCE_FILES = {
+  national: join(DATA, 'bls/oews/oesm25nat/national_M2025_dl.xlsx')
+};
+
+/**
  * The Department of Labor's licensed-occupations data (CareerOneStop's License Finder), as ARC
  * publishes it: https://data.widcenter.org/wfinfodb/License/, all states, October 2024 export,
  * downloaded 30 Dec 2026 (openspec paths-whole-tree-data). US government open data.
@@ -134,6 +142,48 @@ export const mediansFromAshe = (rows: Row[]): Map<string, number | null> => {
     }
   }
   return medians;
+};
+
+const MINOR_CODE = /^\d{3}$/;
+
+/**
+ * The UK's 104 job families (SOC 2020 minor groups) from ASHE Table 14.7a's "All" sheet: the code
+ * in column B (written `'113`), the name in column A (openspec paths-grouped-web).
+ */
+export const ukMinorGroupsFromAshe = (rows: Row[]): Map<string, string> => {
+  const families = new Map<string, string>();
+  for (const row of rows) {
+    const code = String(row[1] ?? '')
+      .trim()
+      .replace(/^'/, '');
+    if (MINOR_CODE.test(code)) {
+      families.set(code, String(row[0] ?? '').trim());
+    }
+  }
+  return families;
+};
+
+/**
+ * The US's 94 job families (SOC 2018 minor groups) from the OEWS national file: the rows whose
+ * `O_GROUP` is `minor`, by `OCC_CODE`, named by `OCC_TITLE`. Finds the columns by their headers.
+ */
+export const usMinorGroupsFromOews = (rows: Row[]): Map<string, string> => {
+  const header = (rows[0] ?? []).map((cell) => String(cell ?? '').trim());
+  const at = (name: string): number => {
+    const index = header.indexOf(name);
+    if (index < 0) {
+      throw new Error(`OEWS file has no "${name}" column`);
+    }
+    return index;
+  };
+  const [code, title, group] = [at('OCC_CODE'), at('OCC_TITLE'), at('O_GROUP')];
+  const families = new Map<string, string>();
+  for (const row of rows.slice(1)) {
+    if (String(row[group] ?? '').trim() === 'minor') {
+      families.set(String(row[code] ?? '').trim(), String(row[title] ?? '').trim());
+    }
+  }
+  return families;
 };
 
 /**
@@ -305,6 +355,16 @@ export const loadSources = (): Sources => {
   const ashe = XLSX.read(readFileSync(SOURCE_FILES.ashe));
   const medians = mediansFromAshe(sheetRows(ashe, 'Full-Time'));
   return { units, index, medians, occupations, relations, skillLabels };
+};
+
+/** The UK job families, from the ASHE workbook the pay already comes from. */
+export const loadUkMinorGroups = (): Map<string, string> =>
+  ukMinorGroupsFromAshe(sheetRows(XLSX.read(readFileSync(SOURCE_FILES.ashe)), 'All'));
+
+/** The US job families, from the first sheet of the OEWS national file. */
+export const loadUsMinorGroups = (): Map<string, string> => {
+  const workbook = XLSX.read(readFileSync(OEWS_SOURCE_FILES.national));
+  return usMinorGroupsFromOews(sheetRows(workbook, workbook.SheetNames[0]!));
 };
 
 const missing = (path: string, how: string): Error => new Error(`${path} is missing: ${how}`);

@@ -29,7 +29,9 @@ import {
   escoSkills,
   IGNORED_ESCO_LABELS,
   mediansFromAshe,
-  unitsFromFramework
+  ukMinorGroupsFromAshe,
+  unitsFromFramework,
+  usMinorGroupsFromOews
 } from '../sources';
 
 const weights = (entries: [string, number][]): Map<string, number> => new Map(entries);
@@ -451,6 +453,44 @@ describe('sources', () => {
         ['1112', null]
       ])
     );
+  });
+
+  it('reads the UK job families (minor groups) from ASHE Table 14.7a', () => {
+    expect(
+      ukMinorGroupsFromAshe([
+        ['Description', 'Code'],
+        ['Managers, Directors and Senior Officials', "'1"],
+        ['Corporate Managers and Directors', "'11"],
+        [' Functional Managers and Directors ', "'113"],
+        ['Finance Professionals', ' 242 '],
+        ['Programmers', "'2134"]
+      ])
+    ).toEqual(
+      new Map([
+        ['113', 'Functional Managers and Directors'],
+        ['242', 'Finance Professionals']
+      ])
+    );
+  });
+
+  it('reads the US job families (minor groups) from the OEWS national file by its headers', () => {
+    expect(
+      usMinorGroupsFromOews([
+        ['AREA', 'OCC_CODE', 'OCC_TITLE', 'O_GROUP'],
+        [99, '00-0000', 'All Occupations', 'total'],
+        [99, '15-0000', 'Computer and Mathematical Occupations', 'major'],
+        [99, '15-1200', ' Computer Occupations ', 'minor'],
+        [99, '15-1250', 'Software Developers', 'broad'],
+        [99, '11-3000', 'Operations Specialties Managers', 'minor']
+      ])
+    ).toEqual(
+      new Map([
+        ['15-1200', 'Computer Occupations'],
+        ['11-3000', 'Operations Specialties Managers']
+      ])
+    );
+    expect(() => usMinorGroupsFromOews([['OCC_CODE', 'OCC_TITLE']])).toThrow('O_GROUP');
+    expect(() => usMinorGroupsFromOews([])).toThrow('OCC_CODE');
   });
 
   it('reads ESCO occupations and relations', () => {

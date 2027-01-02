@@ -2114,6 +2114,26 @@
       "licence": "[JOSH_WORDING: Needs a licence]",
       "side-hint": "[JOSH_WORDING: Tap a job in the web to see the routes through it here.]"
     },
+    "groups": {
+      "nav-label": "[JOSH_WORDING: Jump to a group of paths]",
+      "name": {
+        "strong": "[JOSH_WORDING: Most suited]",
+        "good": "[JOSH_WORDING: Alternative paths]",
+        "possible": "[JOSH_WORDING: Less likely but possible]"
+      },
+      "fit": {
+        "strong": "[JOSH_WORDING: Most suited]",
+        "good": "[JOSH_WORDING: Alternative]",
+        "possible": "[JOSH_WORDING: Less likely but possible]"
+      },
+      "count": "[JOSH_WORDING: {count} route] | [JOSH_WORDING: {count} routes]",
+      "show-all": "[JOSH_WORDING: Show all {count}]",
+      "top": "[JOSH_WORDING: Show top {count}]",
+      "show-all-label": "[JOSH_WORDING: Show all {count} routes in {fit}: {family}]",
+      "top-label": "[JOSH_WORDING: Show the top {count} routes in {fit}: {family}]",
+      "no-family": "[JOSH_WORDING: Other jobs]",
+      "hidden": "[JOSH_WORDING: Your filters hide {count} job family] | [JOSH_WORDING: Your filters hide {count} job families]"
+    },
     "selection": {
       "choose": "[JOSH_WORDING: Choose one of these]",
       "clear": "[JOSH_WORDING: Clear]"
