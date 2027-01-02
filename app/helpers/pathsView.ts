@@ -8,7 +8,9 @@ import { Eye, GraduationCap, Users, Wrench } from 'lucide-vue-next';
 import { diveLengthOptions, extendDiveCostFor } from '~~/shared/utils/credits';
 import type { ToolCreditCostMap } from '~~/shared/utils/credits';
 import type { PathActionType, PathDiveJobView, PathDiveSummary } from '~~/shared/utils/pathDive';
-import { PATH_WEB_FALLBACK_ROUTES } from '~~/shared/utils/pathGroups';
+import { generateColorScale } from '~~/shared/utils/color';
+import type { ConsumerCountry } from '~~/shared/utils/consumerAccount';
+import { familyColourSeedOf, PATH_WEB_FALLBACK_ROUTES } from '~~/shared/utils/pathGroups';
 import {
   type CareerPathStepView,
   type CareerPathView,
@@ -273,10 +275,11 @@ const place = (direction: WebDirection, move: number, slot: number): { x: number
 export const buildPathWebLayout = (
   paths: readonly CareerPathView[],
   userPay: number | null,
-  direction: WebDirection
+  direction: WebDirection,
+  // the grouped web shades every area against the same best pay, so one key reads for all of them
+  maxPay = maxFreePathPay(paths, userPay)
 ): PathWebLayout => {
   const g = WEB_GEOMETRY[direction];
-  const maxPay = maxFreePathPay(paths, userPay);
   const jobs = new Map<string, WebJobNode>();
   const edges = new Map<string, WebEdge>();
   const columnSizes = [0, 0, 0];
@@ -898,3 +901,214 @@ export const extendDiveOptions = (
       moves: option.moves,
       credits: extendDiveCostFor(plannedMoves, option.moves, costs)
     }));
+
+// ---------------------------------------------------------------------------------------------
+// The grouped web (openspec paths-grouped-web): the unlocked tree's routes in three groups by how
+// well they suit (Most suited, Alternative paths, Less likely but possible), each split into job
+// family areas with their own "You now" and boxes, drawn on one canvas
+
+/** A group or family area's colours: theme classes for the primary and group colours, inline styles for a family's seed. */
+export type AreaPalette = {
+  boxClass: string;
+  boxStyle: Record<string, string>;
+  titleClass: string;
+  titleStyle: Record<string, string>;
+};
+
+/** Each group's own colour: the primary teal, slate and amber, as on the approved mock-up. */
+export const GROUP_AREA_PALETTES: Readonly<Record<PathRatingLabel, AreaPalette>> = {
+  strong: {
+    boxClass: 'border-primary-500 bg-primary-50/40',
+    boxStyle: {},
+    titleClass: 'text-primary-800',
+    titleStyle: {}
+  },
+  good: {
+    boxClass: 'border-slate-400 bg-slate-100/40',
+    boxStyle: {},
+    titleClass: 'text-slate-700',
+    titleStyle: {}
+  },
+  possible: {
+    boxClass: 'border-warning-400 bg-warning-50/60',
+    boxStyle: {},
+    titleClass: 'text-warning-800',
+    titleStyle: {}
+  }
+};
+
+/**
+ * A family area's colours: every Most suited family in the primary teal; the others in their
+ * family's fixed colour (`PATH_FAMILY_COLOURS`), the generated scale's 50 as the tint and 300 as the
+ * dashed border, with the seed itself for the title (4.5:1 on the tint, tested in pathGroups.spec).
+ */
+export const familyAreaPalette = (
+  group: PathRatingLabel,
+  familyCode: string,
+  country: ConsumerCountry
+): AreaPalette => {
+  if (group === 'strong') {
+    return {
+      boxClass: 'border-primary-300 bg-primary-50',
+      boxStyle: {},
+      titleClass: 'text-primary-800',
+      titleStyle: {}
+    };
+  }
+  const seed = familyColourSeedOf(familyCode, country);
+  const scale = generateColorScale(seed);
+  return {
+    boxClass: '',
+    boxStyle: { backgroundColor: scale[50], borderColor: scale[300] },
+    titleClass: '',
+    titleStyle: { color: seed }
+  };
+};
+
+/** Room around and between the areas, in px at zoom 1. */
+export const GROUPED_WEB_SPACING = {
+  /** A group's padding, and the height of its name at the top. */
+  groupPad: 28,
+  groupHeader: 60,
+  /** A family area's padding, and the height of its name and, under it, Show all (kept clear of the zoom buttons at the top right). */
+  areaPad: 20,
+  areaHeader: 124,
+  /** Between areas in a group, and between groups. */
+  areaGap: 40,
+  groupGap: 72,
+  /** An area is never narrower than this, so its name and button fit. */
+  areaMinWidth: 380,
+  /** Family areas in one row on a wide screen; a phone has one. */
+  perRow: 3
+} as const;
+
+export type GroupedWebAreaInput = {
+  key: string;
+  group: PathRatingLabel;
+  familyCode: string;
+  /** The routes it draws: its top 5, or all once expanded, and a pinned chosen path. */
+  paths: CareerPathView[];
+};
+
+export type GroupedWebGroupInput<A extends GroupedWebAreaInput = GroupedWebAreaInput> = {
+  group: PathRatingLabel;
+  areas: A[];
+};
+
+/** A family area as the page hands it to the web and the list. */
+export type PathAreaView = GroupedWebAreaInput & {
+  /** The family's name, cased for display; empty for jobs with no family. */
+  title: string;
+  /** Its routes that pass the filters, drawn or not. */
+  total: number;
+  expanded: boolean;
+  palette: AreaPalette;
+};
+
+export type PathAreaGroupView = GroupedWebGroupInput<PathAreaView> & { routeCount: number };
+
+export type Rect = { x: number; y: number; width: number; height: number };
+
+export type GroupedWebArea<A extends GroupedWebAreaInput = GroupedWebAreaInput> = Rect & {
+  area: A;
+  /** The area's own web, moved to its place on the canvas. */
+  layout: PathWebLayout;
+};
+
+export type GroupedWebGroup<A extends GroupedWebAreaInput = GroupedWebAreaInput> = Rect & {
+  group: PathRatingLabel;
+  areas: GroupedWebArea<A>[];
+};
+
+const moved = (layout: PathWebLayout, dx: number, dy: number): PathWebLayout => ({
+  ...layout,
+  you: { ...layout.you, x: layout.you.x + dx, y: layout.you.y + dy },
+  jobs: layout.jobs.map((job) => ({ ...job, x: job.x + dx, y: job.y + dy })),
+  labels: layout.labels.map((label) => ({ ...label, x: label.x + dx, y: label.y + dy }))
+});
+
+/** A web's size from 0,0: every box's far edge. */
+const extentOf = (layout: PathWebLayout): { width: number; height: number } => {
+  const boxes = [layout.you, ...layout.jobs];
+  return {
+    width: Math.max(...boxes.map((box) => box.x + box.width)),
+    height: Math.max(...boxes.map((box) => box.y + box.height))
+  };
+};
+
+/**
+ * The grouped web's places (the approved mock-up's board 2): groups stacked top to bottom, each a
+ * dashed area with its name on top; inside, family areas in rows of up to 3 across a wide screen,
+ * one column on a phone (down); inside each, its own web from "You now". Every group is as wide as
+ * the widest, so their edges line up. Pay shades against the best pay drawn anywhere.
+ */
+export const buildGroupedWebLayout = <A extends GroupedWebAreaInput>(
+  groups: readonly GroupedWebGroupInput<A>[],
+  userPay: number | null,
+  direction: WebDirection
+): GroupedWebGroup<A>[] => {
+  const s = GROUPED_WEB_SPACING;
+  const maxPay = maxFreePathPay(
+    groups.flatMap((group) => group.areas.flatMap((area) => area.paths)),
+    userPay
+  );
+  const perRow = direction === 'across' ? s.perRow : 1;
+  let top = 0;
+  const placed = groups.map((group) => {
+    const y = top;
+    let rowTop = y + s.groupHeader;
+    let right = 0;
+    const areas: GroupedWebArea<A>[] = [];
+    for (let start = 0; start < group.areas.length; start += perRow) {
+      let left = s.groupPad;
+      let rowHeight = 0;
+      for (const area of group.areas.slice(start, start + perRow)) {
+        const own = buildPathWebLayout(area.paths, userPay, direction, maxPay);
+        const extent = extentOf(own);
+        const width = Math.max(extent.width + s.areaPad * 2, s.areaMinWidth);
+        const height = s.areaHeader + extent.height + s.areaPad;
+        areas.push({
+          area,
+          x: left,
+          y: rowTop,
+          width,
+          height,
+          layout: moved(own, left + s.areaPad, rowTop + s.areaHeader)
+        });
+        left += width + s.areaGap;
+        rowHeight = Math.max(rowHeight, height);
+      }
+      right = Math.max(right, left - s.areaGap + s.groupPad);
+      rowTop += rowHeight + s.areaGap;
+    }
+    const height = rowTop - s.areaGap + s.groupPad - y;
+    top = y + height + s.groupGap;
+    return { group: group.group, x: 0, y, width: right, height, areas };
+  });
+  const width = Math.max(0, ...placed.map((group) => group.width));
+  return placed.map((group) => ({ ...group, width }));
+};
+
+/** A tapped box's routes in each area, lit there alone: the same job at the same move. */
+export const groupedHighlight = (
+  areas: readonly Pick<GroupedWebAreaInput, 'key' | 'paths'>[],
+  nodeId: string | null
+): Map<string, { nodeIds: Set<string>; edgeIds: Set<string> }> =>
+  new Map(areas.map((area) => [area.key, highlightedGraphForNode(area.paths, nodeId)]));
+
+/**
+ * Each drawn route's area, as a label for the rows beside the web ("MOST SUITED · Finance
+ * professionals"): the fit and the family, or the fit alone for a job with no family.
+ */
+export const areaLabelsByPath = (
+  areas: readonly (Pick<GroupedWebAreaInput, 'group' | 'paths'> & { title: string })[],
+  fitOf: (group: PathRatingLabel) => string
+): Record<string, string> =>
+  Object.fromEntries(
+    areas.flatMap((area) =>
+      area.paths.map((path) => [
+        pathKeyOf(path),
+        [fitOf(area.group), area.title].filter(Boolean).join(' · ')
+      ])
+    )
+  );

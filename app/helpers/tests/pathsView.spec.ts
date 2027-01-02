@@ -8,7 +8,9 @@ import type {
 import { DEFAULT_PATH_FILTERS } from '~~/shared/utils/skills';
 import {
   allowedNextNodeIds,
+  areaLabelsByPath,
   boxInView,
+  buildGroupedWebLayout,
   buildChosenPathView,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
@@ -20,10 +22,14 @@ import {
   diveButtonState,
   diveRouteOf,
   extendDiveOptions,
+  familyAreaPalette,
   filterLabel,
   formatGain,
   formatHardRequirementReason,
   formatPayChange,
+  GROUP_AREA_PALETTES,
+  groupedHighlight,
+  GROUPED_WEB_SPACING,
   hiddenReasonLines,
   highlightedGraphForNode,
   isCloseMove,
@@ -593,5 +599,105 @@ describe('extendDiveOptions (openspec paths-dive-length)', () => {
 
   it('offers nothing once the plan covers the whole route', () => {
     expect(extendDiveOptions(4, 4, DEFAULT_TOOL_COSTS)).toEqual([]);
+  });
+});
+
+describe('the grouped web (openspec paths-grouped-web)', () => {
+  const s = GROUPED_WEB_SPACING;
+  const area = (key: string, group: CareerPathView['label'], routes: CareerPathView[]) => ({
+    key,
+    group,
+    familyCode: key.split(':')[1]!,
+    paths: routes
+  });
+  const groups = [
+    {
+      group: 'strong' as const,
+      areas: [
+        area('strong:242', 'strong', [paths[0]!]),
+        area('strong:113', 'strong', [paths[1]!]),
+        area('strong:353', 'strong', [paths[3]!]),
+        area('strong:412', 'strong', [paths[0]!, paths[3]!])
+      ]
+    },
+    { group: 'possible' as const, areas: [area('possible:911', 'possible', [paths[2]!])] }
+  ];
+
+  it('stacks the groups, with up to 3 family areas a row across and one a row down', () => {
+    const across = buildGroupedWebLayout(groups, 45_000, 'across');
+    expect(across.map((group) => group.group)).toEqual(['strong', 'possible']);
+    const [strong, possible] = across;
+    // rows of 3: the fourth area starts a second row at the left
+    expect(strong!.areas.map((a) => [a.x, a.y])).toEqual([
+      [s.groupPad, s.groupHeader],
+      [strong!.areas[1]!.x, s.groupHeader],
+      [strong!.areas[2]!.x, s.groupHeader],
+      [s.groupPad, strong!.areas[3]!.y]
+    ]);
+    expect(strong!.areas[1]!.x).toBe(s.groupPad + strong!.areas[0]!.width + s.areaGap);
+    expect(strong!.areas[3]!.y).toBeGreaterThan(strong!.areas[0]!.y + strong!.areas[0]!.height);
+    // each area is at least wide enough for its name, and holds its own web below its name
+    for (const placed of strong!.areas) {
+      expect(placed.width).toBeGreaterThanOrEqual(s.areaMinWidth);
+      expect(placed.layout.you.x).toBe(placed.x + s.areaPad);
+      expect(placed.layout.you.y).toBeGreaterThanOrEqual(placed.y + s.areaHeader);
+      for (const job of placed.layout.jobs) {
+        expect(job.x + job.width).toBeLessThanOrEqual(placed.x + placed.width);
+        expect(job.y + job.height).toBeLessThanOrEqual(placed.y + placed.height);
+      }
+    }
+    // the next group starts below, and both are as wide as the widest
+    expect(possible!.y).toBe(strong!.y + strong!.height + s.groupGap);
+    expect(possible!.width).toBe(strong!.width);
+
+    const down = buildGroupedWebLayout(groups, 45_000, 'down');
+    expect(new Set(down[0]!.areas.map((a) => a.x))).toEqual(new Set([s.groupPad]));
+  });
+
+  it('shades every area against the best pay drawn anywhere', () => {
+    const [strong] = buildGroupedWebLayout(groups, 45_000, 'across');
+    // B (60k) is the best paid in the first area alone, but C (70k) is drawn in the second
+    const b = strong!.areas[0]!.layout.jobs.find((job) => job.step.soc === 'B')!;
+    expect(b.shade).toBeLessThan(4);
+    const c = strong!.areas[1]!.layout.jobs.find((job) => job.step.soc === 'C')!;
+    expect(c.shade).toBe(4);
+    expect(buildGroupedWebLayout([], null, 'across')).toEqual([]);
+  });
+
+  it('lights a tapped box in every area whose routes pass through it', () => {
+    const lit = groupedHighlight(
+      groups.flatMap((group) => group.areas),
+      webNodeId(1, 'A')
+    );
+    expect([...lit.get('strong:242')!.nodeIds]).toEqual([YOU_NOW_ID, '1:A', '2:B']);
+    expect([...lit.get('strong:353')!.nodeIds]).toEqual([YOU_NOW_ID, '1:A', '2:E']);
+    expect(lit.get('possible:911')!.nodeIds.size).toBe(0);
+  });
+
+  it('labels each drawn route with its fit and family', () => {
+    const fit = (group: string): string => group.toUpperCase();
+    expect(
+      areaLabelsByPath(
+        [
+          { ...groups[0]!.areas[0]!, title: 'Finance professionals' },
+          { ...groups[1]!.areas[0]!, title: '' }
+        ],
+        fit
+      )
+    ).toEqual({
+      [pathKeyOf(paths[0]!)]: 'STRONG · Finance professionals',
+      [pathKeyOf(paths[2]!)]: 'POSSIBLE'
+    });
+  });
+
+  it('colours Most suited in the primary teal and the rest by their family', () => {
+    expect(familyAreaPalette('strong', '242', 'uk').boxClass).toContain('primary');
+    const good = familyAreaPalette('good', '242', 'uk');
+    expect(good.boxClass).toBe('');
+    expect(good.titleStyle.color).toBe('#4d7c0f');
+    expect(good.boxStyle.backgroundColor).toMatch(/^#[0-9a-f]{6}$/);
+    // a family with no colour yet is drawn in stone
+    expect(familyAreaPalette('possible', '', 'usa').titleStyle.color).toBe('#57534e');
+    expect(Object.keys(GROUP_AREA_PALETTES)).toEqual(['strong', 'good', 'possible']);
   });
 });

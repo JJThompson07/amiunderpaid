@@ -46,7 +46,9 @@ for (const viewport of [DESKTOP, PHONE]) {
   test(`one credit unlocks the whole tree, once, at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const analytics = await blockAnalytics(page);
-    const mocked = await mockAll(page);
+    // a tree from before the family names were imported: one list, 20 at a time (the grouped list
+    // is tested below)
+    const mocked = await mockAll(page, { pathsState: { families: {} } });
     await signInTo(page, '/account/paths');
     await declineBanner(page);
 
@@ -175,8 +177,9 @@ for (const viewport of [DESKTOP, PHONE]) {
   }) => {
     await page.setViewportSize(viewport);
     await blockAnalytics(page);
+    // the single list, so the counts are the filters' alone (the grouped list is tested below)
     const mocked = await mockAll(page, {
-      pathsState: { unlocked: true, chosen: ['2421', '1131'] }
+      pathsState: { unlocked: true, chosen: ['2421', '1131'], families: {} }
     });
     const paySocs: string[][] = [];
     page.on('request', (request) => {
@@ -250,11 +253,11 @@ for (const viewport of [DESKTOP, PHONE]) {
   });
 }
 
-test('the web draws the strongest 25, all on request, and prices what comes into view', async ({
+test('before the family names are imported, the web draws the strongest 25, all on request, and prices what comes into view', async ({
   page
 }) => {
   await blockAnalytics(page);
-  const mocked = await mockAll(page, { pathsState: { unlocked: true } });
+  const mocked = await mockAll(page, { pathsState: { unlocked: true, families: {} } });
   await signInTo(page, '/account/paths');
   await declineBanner(page);
 
@@ -292,8 +295,10 @@ test('a chosen path saves from the web and the list, and shows on the dashboard'
   // from the web: Done saves it
   await page.getByTestId('paths-choose-start-button').click();
   await expect(page.getByTestId('paths-chosen-note')).toHaveText(/Tap Done to save it/);
-  await page.locator('[data-testid="web-node"][data-node-id="1:2421"]').click();
-  await page.locator('[data-testid="web-node"][data-node-id="2:1131"]').click();
+  // grouped, a job has a box in each area it's in: these are Most suited's Functional managers
+  const managers = '[data-testid="web-node"][data-area="strong:113"]';
+  await page.locator(`${managers}[data-node-id="1:2421"]`).click();
+  await page.locator(`${managers}[data-node-id="2:1131"]`).click();
   await page.getByTestId('paths-chosen-done').click();
   await expect(page.getByTestId('paths-chosen-status')).toHaveText(/Saved/);
   await expect(page.getByTestId('paths-chosen-note')).toHaveText(/Saved to your account/);
@@ -351,3 +356,96 @@ test('a save that fails from the full-screen web says so in its bar', async ({ p
   await expect(bar.getByTestId('web-done')).toBeEnabled();
   expect(mocked.paths.chosen).toBeNull();
 });
+
+// openspec paths-grouped-web: the unlocked routes in three groups by how well they suit, each split
+// into job family areas with their top 5 (PATHS_TREE_FAMILIES)
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`the web and the list group the paths by fit and family at ${viewport.width}px`, async ({
+    page
+  }) => {
+    await page.setViewportSize(viewport);
+    await blockAnalytics(page);
+    await mockAll(page, { pathsState: { unlocked: true } });
+    await signInTo(page, '/account/paths');
+    await declineBanner(page);
+
+    // the groups' buttons, with their counts; no single web's count bar
+    const nav = page.getByTestId('paths-groups-nav');
+    await expect(nav.getByTestId('paths-groups-jump-strong')).toHaveText(/Most suited.*13/);
+    await expect(nav.getByTestId('paths-groups-jump-good')).toHaveText(/Alternative paths.*13/);
+    await expect(nav.getByTestId('paths-groups-jump-possible')).toHaveText(
+      /Less likely but possible.*1/
+    );
+    await expect(page.getByTestId('paths-web-count')).toHaveCount(0);
+
+    // it opens on Most suited, whose first family is in view; every family is its own area
+    const web = page.getByTestId('web-box');
+    const groups = web.getByTestId('web-group');
+    await expect(groups).toHaveCount(3);
+    const first = web.locator('[data-testid="web-area"][data-area="strong:113"]');
+    await expect(first.getByTestId('web-area-title')).toHaveText(
+      'Functional managers and directors'
+    );
+    await web.scrollIntoViewIfNeeded();
+    await expect(first).toBeInViewport({ ratio: 0.2 });
+    await expect(web.locator('[data-testid="web-area"][data-area^="strong:"]')).toHaveCount(9);
+    // a phone stacks the areas in one column, a wide screen puts them side by side
+    const a = await first.boundingBox();
+    const b = await web.locator('[data-testid="web-area"][data-area="strong:111"]').boundingBox();
+    expect(Math.abs(a!.x - b!.x) < 1).toBe(viewport === PHONE);
+
+    // a group's button brings it into view
+    const alternative = web.locator('[data-testid="web-area"][data-area="good:113"]');
+    await expect(alternative).not.toBeInViewport();
+    await nav.getByTestId('paths-groups-jump-good').click();
+    await expect(alternative).toBeInViewport({ ratio: 0.2 });
+
+    // Show all 8 in one area draws its other 3 routes (2 new boxes: one starts from a job already
+    // drawn), where the web is, and back to the top 5
+    const nodes = web.locator('[data-testid="web-node"][data-area="good:113"]');
+    await expect(nodes).toHaveCount(6);
+    await alternative.getByTestId('web-area-toggle').click();
+    await expect(alternative.getByTestId('web-area-toggle')).toHaveText(/Show top 5/);
+    await expect(nodes).toHaveCount(8);
+    await expect(alternative.getByTestId('web-area-toggle')).toBeInViewport();
+    await alternative.getByTestId('web-area-toggle').click();
+    await expect(nodes).toHaveCount(6);
+
+    // a job in two areas: its routes from both, each saying which area it's from (beside the web on
+    // a wide screen, below it on a phone)
+    await page.getByTestId('web-fit').click();
+    await web
+      .locator('[data-testid="web-node"][data-area="strong:113"][data-node-id="1:2421"]')
+      .click();
+    const selected = page.getByTestId('paths-selected');
+    await expect(selected.getByTestId('paths-selected-title')).toHaveText(
+      /2 routes through Management accountant/
+    );
+    await expect(selected.getByTestId('path-area')).toHaveText([
+      /Most suited.* · Functional managers and directors/,
+      /Alternative.* · Finance professionals/
+    ]);
+
+    // the list: the same groups under headings, each family's top 5 and its own Show all
+    await page.getByTestId('paths-view-list').click();
+    const list = page.getByTestId('paths-free');
+    await expect(list.locator('h3')).toHaveText([
+      /Most suited/,
+      /Alternative paths/,
+      /Less likely but possible/
+    ]);
+    const area = list.locator('[data-testid="paths-area"][data-area="good:113"]');
+    await expect(area.locator('h4')).toHaveText(/Alternative.*Functional managers and directors/);
+    await expect(area.getByTestId('path-row')).toHaveCount(5);
+    await area.getByTestId('paths-area-toggle').click();
+    await expect(area.getByTestId('path-row')).toHaveCount(8);
+
+    // a filter that empties families says how many it hides
+    await filtersOpen(page, viewport);
+    await page.getByTestId('paths-filter-noManagement').click();
+    await expect(page.getByTestId('paths-groups-hidden')).toHaveText(
+      /Your filters hide \d+ job famil/
+    );
+    await expect(list.locator('[data-testid="paths-area"][data-area="strong:113"]')).toHaveCount(0);
+  });
+}

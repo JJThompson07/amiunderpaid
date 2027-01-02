@@ -82,6 +82,84 @@
           </span>
         </template>
 
+        <!-- grouped (openspec paths-grouped-web): a group's dashed area with its name on top -->
+        <template #node-group-area="{ data }">
+          <div
+            class="border-2 border-dashed pointer-events-none rounded-[28px]"
+            :class="data.palette.boxClass"
+            :style="{ width: `${data.width}px`, height: `${data.height}px` }"
+            :data-group="data.group"
+            data-testid="web-group">
+            <p class="flex flex-wrap items-baseline px-7 pt-5 gap-x-3">
+              <span
+                class="text-xl font-black"
+                :class="data.palette.titleClass"
+                data-testid="web-group-title">
+                {{ data.title }}
+              </span>
+              <span class="text-sm font-bold text-slate-600">{{ data.count }}</span>
+            </p>
+          </div>
+        </template>
+
+        <!-- a family area: its fit and name, and Show all when it has more than its top 5 -->
+        <template #node-family-area="{ data }">
+          <div
+            class="border-2 border-dashed pointer-events-none rounded-3xl"
+            :class="data.area.palette.boxClass"
+            :style="{
+              width: `${data.width}px`,
+              height: `${data.height}px`,
+              ...data.area.palette.boxStyle
+            }"
+            :data-area="data.area.key"
+            data-testid="web-area">
+            <div class="flex flex-col items-start gap-2 px-5 pt-3.5">
+              <p class="min-w-0 leading-tight">
+                <span
+                  class="block text-[11px] font-black tracking-wider uppercase"
+                  :class="data.fitClass">
+                  {{ data.fit }}
+                </span>
+                <span class="sr-only"> · </span>
+                <span
+                  class="block text-[15px] font-extrabold truncate"
+                  :class="data.area.palette.titleClass"
+                  :style="data.area.palette.titleStyle"
+                  data-testid="web-area-title">
+                  {{ data.area.title || $t('account.paths.groups.no-family') }}
+                </span>
+              </p>
+              <button
+                v-if="data.area.total > PATH_AREA_FIRST_ROUTES"
+                type="button"
+                class="px-3 text-sm font-extrabold bg-white border pointer-events-auto shrink-0 min-h-11 rounded-xl border-slate-300 text-primary-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+                :aria-expanded="data.area.expanded"
+                :aria-label="
+                  data.area.expanded
+                    ? $t('account.paths.groups.top-label', {
+                        fit: data.fit,
+                        family: data.area.title,
+                        count: PATH_AREA_FIRST_ROUTES
+                      })
+                    : $t('account.paths.groups.show-all-label', {
+                        fit: data.fit,
+                        family: data.area.title,
+                        count: data.area.total
+                      })
+                "
+                data-testid="web-area-toggle"
+                @click="emit('toggleArea', data.area.key)">
+                {{
+                  data.area.expanded
+                    ? $t('account.paths.groups.top', { count: PATH_AREA_FIRST_ROUTES })
+                    : $t('account.paths.groups.show-all', { count: data.area.total })
+                }}
+              </button>
+            </div>
+          </div>
+        </template>
+
         <template #node-you="{ data }">
           <Handle
             type="source"
@@ -128,6 +206,7 @@
             :aria-label="data.label"
             :aria-pressed="data.pressed"
             :data-node-id="data.node.id"
+            :data-area="data.area || undefined"
             data-testid="web-node"
             @click="emit('tap', data.node.id)"
             @focus="panTo(data.box, $event)">
@@ -312,20 +391,30 @@ import { formatMoney } from '~/helpers/moneyAndPlaceView';
 import {
   allowedNextNodeIds,
   boxInView,
+  buildGroupedWebLayout,
   buildLockedWebPlaceholders,
   buildPathWebLayout,
   chosenGraph,
   formatGain,
+  GROUP_AREA_PALETTES,
+  groupedHighlight,
   highlightedGraphForNode,
   PATH_SHADES,
+  type PathAreaGroupView,
+  type PathAreaView,
+  type PathWebLayout,
+  type Rect,
   routesThroughNode,
   SAME_PAY,
   WEB_GEOMETRY,
   type WebDirection,
   type WebEdge,
   type WebJobNode,
+  WEB_FOCUS_MARGIN,
+  type WebYouNode,
   YOU_NOW_ID
 } from '~/helpers/pathsView';
+import { PATH_AREA_FIRST_ROUTES } from '~~/shared/utils/pathGroups';
 import type { CareerPathView } from '~~/shared/utils/skills';
 
 const props = defineProps({
@@ -348,7 +437,12 @@ const props = defineProps({
   /** Done is saving the chosen path (openspec paths-unlock). */
   saving: { type: Boolean, default: false },
   /** Why saving it failed. */
-  error: { type: String, default: '' }
+  error: { type: String, default: '' },
+  /**
+   * The unlocked tree's routes in groups and family areas (openspec paths-grouped-web), each
+   * area with its own web; `paths` is then every area's routes together. None draws one web.
+   */
+  groups: { type: Array as PropType<PathAreaGroupView[] | null>, default: null }
 });
 
 const emit = defineEmits<{
@@ -359,12 +453,22 @@ const emit = defineEmits<{
   back: [];
   restart: [];
   done: [];
+  toggleArea: [key: string];
 }>();
 
 const { t } = useI18n();
 const flowId = useId();
-const { fitView, setCenter, updateNodeInternals, viewport, dimensions, zoomIn, zoomOut } =
-  useVueFlow(flowId);
+const {
+  fitBounds,
+  fitView,
+  setCenter,
+  setViewport,
+  updateNodeInternals,
+  viewport,
+  dimensions,
+  zoomIn,
+  zoomOut
+} = useVueFlow(flowId);
 
 const isPhone = useMediaQuery('(max-width: 767px)');
 const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -372,6 +476,11 @@ const duration = computed(() => (reducedMotion.value ? 0 : 200));
 const direction = computed<WebDirection>(() => (isPhone.value ? props.phoneDirection : 'across'));
 
 const layout = computed(() => buildPathWebLayout(props.paths, props.userPay, direction.value));
+// grouped, each area's web sits in its place on one canvas (openspec paths-grouped-web)
+const grouped = computed(() =>
+  props.groups?.length ? buildGroupedWebLayout(props.groups, props.userPay, direction.value) : null
+);
+const placedAreas = computed(() => grouped.value?.flatMap((group) => group.areas) ?? []);
 const ghosts = computed(() => buildLockedWebPlaceholders(layout.value, props.moreRoutes));
 
 const handles = computed(() =>
@@ -380,22 +489,43 @@ const handles = computed(() =>
     : { target: Position.Top, source: Position.Bottom }
 );
 
+type Graph = { nodeIds: Set<string>; edgeIds: Set<string> };
+
 // what's lit: the chosen path and the boxes it may go to next, or every route through a tapped box
-const lit = computed(() => {
+const litIn = (paths: readonly CareerPathView[]): Graph => {
   if (props.choosing) {
-    const graph = chosenGraph(props.paths, props.chosen);
+    const graph = chosenGraph(paths, props.chosen);
     graph.nodeIds.add(YOU_NOW_ID);
     return graph;
   }
-  return highlightedGraphForNode(props.paths, props.selectedId);
-});
-const allowed = computed(
+  return highlightedGraphForNode(paths, props.selectedId);
+};
+const allowedIn = (paths: readonly CareerPathView[]): Set<string> =>
+  new Set(props.choosing && !props.chosenDone ? allowedNextNodeIds(paths, props.chosen) : []);
+const lit = computed(() => litIn(props.paths));
+const allowed = computed(() => allowedIn(props.paths));
+// grouped, each area lights its own routes: a box tapped in one lights in every area it's drawn in
+const areaLit = computed(
   () =>
-    new Set(
-      props.choosing && !props.chosenDone ? allowedNextNodeIds(props.paths, props.chosen) : []
+    new Map(
+      props.choosing
+        ? placedAreas.value.map((placed) => [placed.area.key, litIn(placed.area.paths)])
+        : groupedHighlight(
+            placedAreas.value.map((placed) => placed.area),
+            props.selectedId
+          )
     )
 );
-const highlighting = computed(() => props.choosing || lit.value.nodeIds.size > 0);
+const areaAllowed = computed(
+  () => new Map(placedAreas.value.map((placed) => [placed.area.key, allowedIn(placed.area.paths)]))
+);
+const highlighting = computed(
+  () =>
+    props.choosing ||
+    (grouped.value
+      ? [...areaLit.value.values()].some((graph) => graph.nodeIds.size > 0)
+      : lit.value.nodeIds.size > 0)
+);
 
 const money = (value: number): string => formatMoney(value, 100, props.currency);
 
@@ -405,12 +535,12 @@ const centreOf = (node: Box): { x: number; y: number } => ({
   y: node.y + node.height / 2
 });
 
-const jobRing = (id: string): string => {
+const jobRing = (id: string, on: Graph, next: Set<string>): string => {
   if (props.choosing) {
-    if (props.chosen.includes(id)) {
+    if (props.chosen.includes(id) && on.nodeIds.has(id)) {
       return 'ring-4 ring-primary-600';
     }
-    if (allowed.value.has(id)) {
+    if (next.has(id)) {
       return 'ring-4 ring-warning-400';
     }
     return '';
@@ -435,71 +565,150 @@ const jobLabel = (node: WebJobNode): string => {
   return needsLicence(node) ? `${label}. ${t('account.paths.web.licence')}` : label;
 };
 
-// boxes in reading order (column by column, top to bottom), so Tab follows what's drawn
-const flowNodes = computed(() => {
-  const { you, jobs } = layout.value;
-  const labels = [...layout.value.labels, ...ghosts.value.labels];
-  const ordered = [...jobs].sort((a, b) => a.move - b.move || a.y - b.y || a.x - b.x);
-  const common = { draggable: false, selectable: false, connectable: false, focusable: false };
+const common = { draggable: false, selectable: false, connectable: false, focusable: false };
+
+const youNodeOf = (id: string, you: WebYouNode) => ({
+  ...common,
+  id,
+  type: 'you',
+  position: { x: you.x, y: you.y },
+  data: {
+    ...handles.value,
+    width: you.width,
+    height: you.height,
+    box: you,
+    ring: props.choosing && props.chosen.length === 0 ? 'ring-4 ring-primary-600' : '',
+    // what a tap does: clears a highlight, or while choosing starts the path again
+    label: props.choosing
+      ? t('account.paths.web.you-label-choosing', { job: props.userJobTitle })
+      : props.userPay === null
+        ? t('account.paths.web.you-label-no-pay', { job: props.userJobTitle })
+        : t('account.paths.web.you-label', {
+            job: props.userJobTitle,
+            pay: money(props.userPay)
+          })
+  }
+});
+
+const jobNodeOf = (id: string, node: WebJobNode, on: Graph, next: Set<string>, area = '') => {
+  const gain = formatGain(node.step.typicalPay, props.userPay, props.currency, t);
+  const up =
+    node.step.typicalPay !== null &&
+    props.userPay !== null &&
+    node.step.typicalPay - props.userPay >= SAME_PAY;
+  return {
+    ...common,
+    id,
+    type: 'job',
+    position: { x: node.x, y: node.y },
+    data: {
+      ...handles.value,
+      node,
+      area,
+      box: node,
+      gain,
+      gainClass: up
+        ? node.shade >= 3
+          ? 'text-positive-200'
+          : 'text-positive-700'
+        : PATH_SHADES[node.shade]!.muted,
+      ring: jobRing(node.id, on, next),
+      dim: highlighting.value && !on.nodeIds.has(node.id) && !next.has(node.id),
+      pressed: props.choosing ? undefined : props.selectedId === node.id,
+      licence: needsLicence(node),
+      label: jobLabel(node)
+    }
+  };
+};
+
+// a web's headings, "You now" and boxes in reading order (column by column, top to bottom), so Tab
+// follows what's drawn; grouped, each id carries its area's key, as one job can be in two areas
+const webNodesOf = (
+  web: PathWebLayout,
+  on: Graph,
+  next: Set<string>,
+  labels: PathWebLayout['labels'],
+  area = ''
+) => {
+  const prefix = area ? `${area}|` : '';
+  const ordered = [...web.jobs].sort((a, b) => a.move - b.move || a.y - b.y || a.x - b.x);
   return [
     ...labels.map((label) => ({
       ...common,
-      id: `label-${label.move}`,
+      id: `${prefix}label-${label.move}`,
       type: 'label',
       position: { x: label.x, y: label.y },
       data: { move: label.move }
     })),
-    {
-      ...common,
-      id: YOU_NOW_ID,
-      type: 'you',
-      position: { x: you.x, y: you.y },
-      data: {
-        ...handles.value,
-        width: you.width,
-        height: you.height,
-        box: you,
-        ring: props.choosing && props.chosen.length === 0 ? 'ring-4 ring-primary-600' : '',
-        // what a tap does: clears a highlight, or while choosing starts the path again
-        label: props.choosing
-          ? t('account.paths.web.you-label-choosing', { job: props.userJobTitle })
-          : props.userPay === null
-            ? t('account.paths.web.you-label-no-pay', { job: props.userJobTitle })
-            : t('account.paths.web.you-label', {
-                job: props.userJobTitle,
-                pay: money(props.userPay)
-              })
-      }
-    },
-    ...ordered.map((node) => {
-      const gain = formatGain(node.step.typicalPay, props.userPay, props.currency, t);
-      const up =
-        node.step.typicalPay !== null &&
-        props.userPay !== null &&
-        node.step.typicalPay - props.userPay >= SAME_PAY;
-      return {
+    youNodeOf(`${prefix}${YOU_NOW_ID}`, web.you),
+    ...ordered.map((node) => jobNodeOf(`${prefix}${node.id}`, node, on, next, area))
+  ];
+};
+
+const EMPTY: Graph = { nodeIds: new Set(), edgeIds: new Set() };
+
+// grouped: each group's dashed area, then each family area's and its web, behind the boxes and
+// letting a drag through to pan (only Show all takes a tap)
+const groupedNodes = computed(() =>
+  (grouped.value ?? []).flatMap((group) => {
+    const routeCount = props.groups?.find((entry) => entry.group === group.group)?.routeCount ?? 0;
+    return [
+      {
         ...common,
-        id: node.id,
-        type: 'job',
-        position: { x: node.x, y: node.y },
+        id: `group:${group.group}`,
+        type: 'group-area',
+        position: { x: group.x, y: group.y },
+        zIndex: -2,
+        style: { pointerEvents: 'none' as const },
         data: {
-          ...handles.value,
-          node,
-          box: node,
-          gain,
-          gainClass: up
-            ? node.shade >= 3
-              ? 'text-positive-200'
-              : 'text-positive-700'
-            : PATH_SHADES[node.shade]!.muted,
-          ring: jobRing(node.id),
-          dim: highlighting.value && !lit.value.nodeIds.has(node.id) && !allowed.value.has(node.id),
-          pressed: props.choosing ? undefined : props.selectedId === node.id,
-          licence: needsLicence(node),
-          label: jobLabel(node)
+          width: group.width,
+          height: group.height,
+          group: group.group,
+          palette: GROUP_AREA_PALETTES[group.group],
+          title: t(`account.paths.groups.name.${group.group}`),
+          count: t('account.paths.groups.count', { count: routeCount }, routeCount)
         }
-      };
-    }),
+      },
+      ...group.areas.flatMap((placed) => {
+        const area: PathAreaView = placed.area;
+        return [
+          {
+            ...common,
+            id: `area:${area.key}`,
+            type: 'family-area',
+            position: { x: placed.x, y: placed.y },
+            zIndex: -1,
+            style: { pointerEvents: 'none' as const },
+            data: {
+              width: placed.width,
+              height: placed.height,
+              area,
+              fit: t(`account.paths.groups.fit.${area.group}`),
+              fitClass: GROUP_AREA_PALETTES[area.group].titleClass
+            }
+          },
+          ...webNodesOf(
+            placed.layout,
+            areaLit.value.get(area.key) ?? EMPTY,
+            areaAllowed.value.get(area.key) ?? new Set(),
+            placed.layout.labels,
+            area.key
+          )
+        ];
+      })
+    ];
+  })
+);
+
+const flowNodes = computed(() => {
+  if (grouped.value) {
+    return groupedNodes.value;
+  }
+  return [
+    ...webNodesOf(layout.value, lit.value, allowed.value, [
+      ...layout.value.labels,
+      ...ghosts.value.labels
+    ]),
     ...ghosts.value.nodes.map((node) => ({
       ...common,
       id: node.id,
@@ -510,7 +719,11 @@ const flowNodes = computed(() => {
   ];
 });
 
-const edgeStyle = (edge: WebEdge): Record<string, string | number> => {
+const edgeStyle = (
+  edge: WebEdge,
+  on: Graph = lit.value,
+  nextIds: Set<string> = allowed.value
+): Record<string, string | number> => {
   if (edge.kind === 'ghost') {
     return {
       stroke: 'var(--color-slate-300)',
@@ -519,46 +732,113 @@ const edgeStyle = (edge: WebEdge): Record<string, string | number> => {
       opacity: highlighting.value ? 0.3 : 0.8
     };
   }
-  const on = lit.value.edgeIds.has(edge.id);
+  const lineOn = on.edgeIds.has(edge.id);
   // while choosing, the lines to the amber next jobs stay clear, so a close move reads as one
-  const next =
-    edge.source === (props.chosen.at(-1) ?? YOU_NOW_ID) && allowed.value.has(edge.target);
+  const next = edge.source === (props.chosen.at(-1) ?? YOU_NOW_ID) && nextIds.has(edge.target);
   return {
-    stroke: on ? 'var(--color-primary-600)' : 'var(--color-slate-400)',
-    strokeWidth: on ? 3 : 2,
+    stroke: lineOn ? 'var(--color-primary-600)' : 'var(--color-slate-400)',
+    strokeWidth: lineOn ? 3 : 2,
     strokeDasharray: edge.kind === 'dashed' ? '6 4' : 'none',
-    opacity: highlighting.value && !on && !next ? 0.25 : 1
+    opacity: highlighting.value && !lineOn && !next ? 0.25 : 1
+  };
+};
+
+const edgeOf = (edge: WebEdge, style: Record<string, string | number>, area = '') => {
+  const prefix = area ? `${area}|` : '';
+  return {
+    id: `${prefix}${edge.id}`,
+    source: `${prefix}${edge.source}`,
+    target: `${prefix}${edge.target}`,
+    type: 'default',
+    selectable: false,
+    focusable: false,
+    style
   };
 };
 
 const flowEdges = computed(() =>
-  [...layout.value.edges, ...ghosts.value.edges].map((edge) => ({
-    id: edge.id,
-    source: edge.source,
-    target: edge.target,
-    type: 'default',
-    selectable: false,
-    focusable: false,
-    style: edgeStyle(edge)
-  }))
+  grouped.value
+    ? placedAreas.value.flatMap((placed) =>
+        placed.layout.edges.map((edge) =>
+          edgeOf(
+            edge,
+            edgeStyle(
+              edge,
+              areaLit.value.get(placed.area.key) ?? EMPTY,
+              areaAllowed.value.get(placed.area.key) ?? new Set()
+            ),
+            placed.area.key
+          )
+        )
+      )
+    : [...layout.value.edges, ...ghosts.value.edges].map((edge) => edgeOf(edge, edgeStyle(edge)))
 );
 
 // Opens fitted to the whole web; on a phone never below 60%, centred on "You now" and move 1, as
 // fitting a row of up to five boxes into a phone would leave the words too small to read
 const PHONE_MIN_ZOOM = 0.6;
-const openFitted = async (): Promise<void> => {
-  await fitView({ padding: 0.08, duration: 0 });
-  if (!isPhone.value || viewport.value.zoom >= PHONE_MIN_ZOOM) {
-    return;
-  }
-  const { you } = layout.value;
+// grouped, a wide screen doesn't go below 45% either: a group three family areas wide would fit
+// at a size too small to read, so it shows the group's first area instead
+const DESKTOP_MIN_GROUPED_ZOOM = 0.45;
+const centreOnStart = async (you: Box, ms: number): Promise<void> => {
   const g = WEB_GEOMETRY[direction.value];
   const centre =
     direction.value === 'down'
       ? { x: you.x + you.width / 2, y: you.y + (you.height + 68 + g.job.h) / 2 }
       : { x: you.x + (you.width + 70 + g.job.w) / 2, y: you.y + you.height / 2 };
-  await setCenter(centre.x, centre.y, { zoom: PHONE_MIN_ZOOM, duration: 0 });
+  await setCenter(centre.x, centre.y, { zoom: PHONE_MIN_ZOOM, duration: ms });
 };
+
+// a group fitted to the web: its first area if the whole group would be too small to read, and
+// on a phone, if even the area would be, that area's top left corner at 60%, so its name and Show
+// all are in view with its first boxes below
+const showGroup = async (index: number, ms: number): Promise<void> => {
+  const group = grouped.value?.[index];
+  const first = group?.areas[0];
+  if (!group || !first) {
+    return;
+  }
+  const min = isPhone.value ? PHONE_MIN_ZOOM : DESKTOP_MIN_GROUPED_ZOOM;
+  for (const rect of [group, first] as Rect[]) {
+    await fitBounds(rect, { padding: 0.08, duration: ms });
+    if (viewport.value.zoom >= min) {
+      return;
+    }
+  }
+  if (isPhone.value) {
+    const margin = WEB_FOCUS_MARGIN.side;
+    await setViewport(
+      {
+        x: margin - first.x * PHONE_MIN_ZOOM,
+        y: margin - first.y * PHONE_MIN_ZOOM,
+        zoom: PHONE_MIN_ZOOM
+      },
+      { duration: ms }
+    );
+  }
+};
+
+const openFitted = async (): Promise<void> => {
+  if (grouped.value) {
+    // opens on the first group: Most suited, or the first with routes
+    await showGroup(0, 0);
+    return;
+  }
+  await fitView({ padding: 0.08, duration: 0 });
+  if (!isPhone.value || viewport.value.zoom >= PHONE_MIN_ZOOM) {
+    return;
+  }
+  await centreOnStart(layout.value.you, 0);
+};
+
+/** The groups' jump buttons above the web bring a group into view. */
+const jumpToGroup = (group: PathAreaGroupView['group']): void => {
+  const index = grouped.value?.findIndex((entry) => entry.group === group) ?? -1;
+  if (index >= 0) {
+    void showGroup(index, duration.value);
+  }
+};
+defineExpose({ jumpToGroup });
 
 // The pane can be ready before Vue Flow has measured the boxes, and a fit then finds nothing to
 // fit: the web stayed at full size with its far boxes past the edge (about 1 load in 12 with the
@@ -594,10 +874,24 @@ const refit = async (): Promise<void> => {
 };
 
 watch(direction, refit);
-// other routes drawn (a filter, Show all, Back to the 25): fit the new web
+// other routes drawn (a filter, Show all, Back to the 25): fit the new web. Grouped, only a change
+// to the areas or their counts (a filter) refits: Show all in one area keeps the web where it is,
+// and its new boxes are measured in place
 watch(
-  () => props.paths.map((path) => path.steps.map((step) => step.soc).join('>')).join('|'),
+  () =>
+    props.groups?.length
+      ? props.groups
+          .map((group) => group.areas.map((area) => `${area.key}:${area.total}`).join(','))
+          .join('|')
+      : props.paths.map((path) => path.steps.map((step) => step.soc).join('>')).join('|'),
   refit
+);
+watch(
+  () => (props.groups?.length ? props.paths.length : 0),
+  async () => {
+    await nextTick();
+    updateNodeInternals();
+  }
 );
 
 // ---- full screen
@@ -690,10 +984,9 @@ const bar = computed<'selection' | 'choosing' | null>(() => {
 
 const selectionText = computed(() => {
   const { routes } = routesThroughNode(props.paths, props.selectedId);
-  const node = layout.value.jobs.find((job) => job.id === props.selectedId);
-  return node
-    ? t('account.paths.web.selected', { count: routes.length, job: node.step.title }, routes.length)
-    : '';
+  const move = Number(props.selectedId?.split(':')[0]);
+  const job = routes[0]?.steps[move - 1]?.title;
+  return job ? t('account.paths.web.selected', { count: routes.length, job }, routes.length) : '';
 });
 
 // screen readers hear what a tap did: the routes through a job, or that the highlight went

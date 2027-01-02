@@ -31,21 +31,21 @@
 
 ## 3. Grouped Layout, Colours, Web, List & Page Orchestration (`app/`, `i18n/`)
 
-- [ ] 3.1 Extend `app/helpers/pathsView.ts` and `app/helpers/tests/pathsView.spec.ts` (`>= 80%` per-file coverage):
+- [x] 3.1 Extend `app/helpers/pathsView.ts` and `app/helpers/tests/pathsView.spec.ts` (`>= 80%` per-file coverage):
   - Add `buildGroupedWebLayout` computing deterministic world-space `{ x, y, width, height }` bounds for parent `group-area` nodes (`Most suited`, `Alternative paths`, `Less likely but possible`), child `family-area` nodes (fit + sentence-case family title, route count, expand state), and full `"You now"`-to-end-job subgraphs inside each area (groups stacked top to bottom in order (`Most suited`, then `Alternative paths`, then `Less likely but possible`), family areas laid out in wrapping rows inside each group on desktop (`across`, up to `3` per row, as on the approved mock-up's board 2), and one column of areas on phones (`down`), with generous spacing between areas).
   - Add `familyAreaPalette(group, familyCode, country)` returning primary teal classes for `strong` and `generateColorScale(seed)` (`shared/utils/color.ts`: `seed` `700` title text, `scale['50']` tint, `scale['300']` dashed border) for `good` / `possible` (no static scales in `main.css`).
   - Add multi-area tap helpers (`routesContainingSoc` / `highlightedGroupedGraphForSoc` returning all matching routes, node IDs, edge IDs across every area, plus area labels keyed by `pathKeyOf`) and multi-area chooser helpers (`groupedChosenGraph`, `groupedAllowedNextNodeIds`).
-- [ ] 3.2 Extend `app/components/Account/Paths/PathWeb.vue`:
+- [x] 3.2 Extend `app/components/Account/Paths/PathWeb.vue`:
   - Render grouped mode inside the existing `<VueFlow>` canvas when `groupedAreas` is provided (keeping free-user and pre-re-import single-web mode unchanged when not): parent `#node-group-area` (`zIndex: -2`), child `#node-family-area` (`zIndex: -1`) with `"FIT · Family name"` header + `"Show all N"` / `"Top 5"` button (`min-h-11` / `>= 44px` touch target), and each area's `"You now"` + move boxes + edges.
   - Preserve `fitOnceMeasured` (`PR #267`) and open fitted to `firstGroup.bounds` via `fitBounds` (clamped to `>= PHONE_MIN_ZOOM` on phones). Clicking a `<nav>` group button calls `fitBounds(group.bounds)`; toggling `"Show all N"` inside one family area calls `nextTick(); updateNodeInternals()` **without** refitting back to `Most suited`.
   - Highlight tapped-job occurrences and routes across every area where the job appears; keep `choosing`, full-screen covering dialog, keyboard focus/panning, and `prefers-reduced-motion` working cleanly.
-- [ ] 3.3 Extend `app/components/Account/Paths/PathList.vue` and add `app/components/Account/Paths/tests/PathList.spec.ts`:
+- [x] 3.3 Extend `app/components/Account/Paths/PathList.vue` and add `app/components/Account/Paths/tests/PathList.spec.ts`:
   - Add optional `groups` prop (rendering accessible `<h3>` group headings and `<h4>` family headings (under the explorer card's `<h2>`, `account.paths.all-title`) styled with the group/family palette, top `5` rows per area, per-area `"Show all N"` / `"Top 5"` buttons, and single shading key at top) and optional `areaLabels` prop (rendering the `"FIT · Family"` badge on rows in `#paths-selected`).
   - Keep free-user, `ChosenPathPanel.vue`, `KeepGoing.vue`, and pre-re-import `moreCount` modes unchanged through the single `PathList.vue` component.
-- [ ] 3.4 Extend `app/pages/account/paths/index.vue`:
+- [x] 3.4 Extend `app/pages/account/paths/index.vue`:
   - Add an accessible `<nav :aria-label="$t('account.paths.web.groups-nav-label')">` above the explorer showing each non-empty group with its route count (jumping the web via `PathWeb.jumpToGroup` or scrolling to the group heading in List view), plus the hidden-by-filters family-areas note when filters hide areas.
   - Track per-area expanded keys (`expandedAreas = ref<Set<string>>(new Set())`), fetch missing regional pay via `useCareerPaths().loadPays` when any area's `"Show all N"` or filters bring unpriced jobs into view, keep pre-re-import single-web fallback (`families` empty) active until data exists, and pass `selectedAreaLabels` to `#paths-selected`.
-- [ ] 3.5 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (`[JOSH_WORDING: ...]`, `{'@'}`, pluralisation pipes) for:
+- [x] 3.5 Update `i18n/locales/en-GB/account.json` and `i18n/locales/en-US/account.json` in lockstep (`[JOSH_WORDING: ...]`, `{'@'}`, pluralisation pipes) for:
   - The three group names (`Most suited`, `Alternative paths`, `Less likely but possible`), the three fit prefixes (`MOST SUITED`, `ALTERNATIVE`, `LESS LIKELY BUT POSSIBLE`), `"Show all {count}"` / `"Show top 5"`, the group `<nav>` label and hidden-by-filters note, and the tapped-job column's area label.
 
 ## 4. E2E & Local Verification (Pre-Merge, `CODE_STANDARDS.md` §8 & §10)

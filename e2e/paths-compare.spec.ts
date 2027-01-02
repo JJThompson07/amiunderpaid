@@ -362,7 +362,12 @@ test('from the web’s selected job', async ({ page }) => {
   await mockAll(page, { pathsState: { unlocked: true, chosen: CHOSEN } });
   await signInTo(page, '/account/paths');
   await declineBanner(page);
-  await page.locator('[data-testid="web-node"][data-node-id="1:2133"]').click();
+  // grouped, Business analyst's box is in Most suited's Chief executives area, beyond the first
+  // area the web opens on: the whole web first
+  await page.getByTestId('web-fit').click();
+  await page
+    .locator('[data-testid="web-node"][data-area="strong:111"][data-node-id="1:2133"]')
+    .click();
   const selected = page.getByTestId('paths-selected');
   await openRow(selected.getByTestId('path-row').first());
   await selected.getByTestId('path-compare').first().click();

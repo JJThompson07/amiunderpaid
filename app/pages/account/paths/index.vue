@@ -190,10 +190,35 @@
           </div>
         </section>
 
+        <!-- the groups (openspec paths-grouped-web): jump to one, in the web or the list -->
+        <nav
+          v-if="isGrouped && areaGroups.length"
+          :aria-label="$t('account.paths.groups.nav-label')"
+          class="flex flex-wrap items-center gap-2"
+          data-testid="paths-groups-nav">
+          <button
+            v-for="group in areaGroups"
+            :key="group.group"
+            type="button"
+            class="inline-flex items-center gap-2 px-3.5 text-sm font-extrabold bg-white border rounded-full min-h-11 border-slate-300 text-slate-900 hover:bg-slate-50"
+            :data-testid="`paths-groups-jump-${group.group}`"
+            @click="jumpToGroup(group.group)">
+            <span
+              class="w-3 h-3 border-2 border-dashed rounded-full"
+              :class="GROUP_AREA_PALETTES[group.group].boxClass"
+              aria-hidden="true" />
+            {{ $t(`account.paths.groups.name.${group.group}`) }}
+            <span class="font-bold text-slate-500">{{ group.routeCount }}</span>
+          </button>
+          <p v-if="hiddenAreas" class="text-sm text-slate-600" data-testid="paths-groups-hidden">
+            {{ $t('account.paths.groups.hidden', { count: hiddenAreas }, hiddenAreas) }}
+          </p>
+        </nav>
+
         <template v-if="viewMode === 'web'">
           <!-- the strongest 25 that pass the filters first, or all of them (board 8, case 4) -->
           <div
-            v-if="web && web.total"
+            v-if="web && web.total && !isGrouped"
             class="flex flex-wrap items-center gap-3 p-3 border rounded-2xl border-slate-200 bg-slate-50 md:px-4"
             data-testid="paths-web-count">
             <p class="flex-1 text-sm min-w-48">
@@ -237,7 +262,9 @@
             <section v-if="webPaths.length" class="min-w-0" data-testid="paths-free">
               <ClientOnly>
                 <AccountPathsPathWeb
+                  ref="pathWeb"
                   :paths="webPaths"
+                  :groups="isGrouped ? webAreaGroups : null"
                   :user-job-title="ready.jobTitle"
                   :user-pay="ready.userPay"
                   :currency="ready.currency"
@@ -258,7 +285,8 @@
                   @see-routes="showSelectedRoutes"
                   @back="chooseBack"
                   @restart="chooseRestart"
-                  @done="chooseDone" />
+                  @done="chooseDone"
+                  @toggle-area="toggleArea" />
                 <template #fallback>
                   <div
                     class="grid border h-[65vh] min-h-[420px] max-h-[720px] place-items-center rounded-3xl border-slate-200 bg-slate-50">
@@ -318,7 +346,8 @@
                 :show-key="false"
                 :gaps="gapsContext"
                 :keep-going="Boolean(unlocked)"
-                :dives="unlocked?.dives ?? null" />
+                :dives="unlocked?.dives ?? null"
+                :area-labels="isGrouped ? selectedAreaLabels : null" />
             </section>
             <div
               v-else-if="!savedChosen && webPaths.length"
@@ -359,6 +388,7 @@
               :currency="ready.currency"
               :country="ready.country"
               :more-count="listMore"
+              :groups="isGrouped ? listAreaGroups : null"
               :choosable="Boolean(unlocked)"
               :chosen-key="chosenKey"
               :saving-key="savingKey"
@@ -366,6 +396,7 @@
               :keep-going="Boolean(unlocked)"
               :dives="unlocked?.dives ?? null"
               @more="listCount += PATH_LIST_PAGE_SIZE"
+              @toggle-area="toggleArea"
               @choose="
                 (path) =>
                   saveChosen(
@@ -402,11 +433,15 @@ import {
 } from 'lucide-vue-next';
 import {
   allowedNextNodeIds,
+  areaLabelsByPath,
   buildChosenPathView,
   canStopChosenPath,
   changedFilter,
+  familyAreaPalette,
   filterLabel,
+  GROUP_AREA_PALETTES,
   hiddenReasonLines,
+  type PathAreaGroupView,
   pathKeyOf,
   routesThroughNode,
   selectWebRoutes,
@@ -417,8 +452,15 @@ import {
 } from '~/helpers/pathsView';
 import { PATH_VIEW_MODES } from '~/composables/useCareerPaths';
 import { comparePathForKey } from '~/helpers/pathCompareView';
-import { PATH_WEB_FALLBACK_ROUTES } from '~~/shared/utils/pathGroups';
 import {
+  formatFamilyName,
+  groupPathRoutes,
+  hiddenAreaCount,
+  PATH_WEB_FALLBACK_ROUTES,
+  shownAreaRoutes
+} from '~~/shared/utils/pathGroups';
+import {
+  type CareerPathView,
   chosenPathHiddenReasons,
   DEFAULT_PATH_FILTERS,
   filterCareerPathTree,
@@ -426,7 +468,10 @@ import {
   MAX_KEPT_PATHS,
   PATH_LIST_PAGE_SIZE,
   type PathFilterKey,
-  routeKey
+  pathLabelOf,
+  type PathRatingLabel,
+  routeKey,
+  type StoredTreeRoute
 } from '~~/shared/utils/skills';
 
 definePageMeta({ middleware: ['consumer-enabled', 'consumer'] });
@@ -674,14 +719,116 @@ const showAll = ref(false);
 const web = computed(() =>
   unlocked.value ? selectWebRoutes(filteredViews.value, savedChosen.value, showAll.value) : null
 );
-const webPaths = computed(() => web.value?.paths ?? ready.value?.paths ?? []);
-// the list: 20 at a time
-const listCount = ref(PATH_LIST_PAGE_SIZE);
-const listPaths = computed(() =>
-  unlocked.value ? filteredViews.value.slice(0, listCount.value) : (ready.value?.paths ?? [])
+
+// ---- the grouped web and list (openspec paths-grouped-web): the routes that pass the filters in
+// three groups by how well they suit, each split into job family areas showing their top 5, or all
+// once expanded. A tree whose family names aren't imported yet keeps the single web of 25
+const families = computed(() => unlocked.value?.families ?? {});
+const isGrouped = computed(() => Boolean(unlocked.value) && Object.keys(families.value).length > 0);
+const expandedAreas = ref(new Set<string>());
+const toggleArea = (key: string): void => {
+  const next = new Set(expandedAreas.value);
+  if (!next.delete(key)) {
+    next.add(key);
+  }
+  expandedAreas.value = next;
+};
+const country = computed(() => ready.value?.country ?? 'uk');
+const groupViews = (views: readonly CareerPathView[]): PathAreaGroupView[] =>
+  groupPathRoutes(views, {
+    country: country.value,
+    families: families.value,
+    labelOf: (path) => path.label,
+    endSocOf: (path) => path.steps.at(-1)?.soc ?? ''
+  }).map((group) => ({
+    group: group.group,
+    routeCount: group.routeCount,
+    areas: group.areas.map((area) => {
+      const expanded = expandedAreas.value.has(area.key);
+      return {
+        key: area.key,
+        group: area.group,
+        familyCode: area.familyCode,
+        title: area.familyName ? formatFamilyName(area.familyName) : '',
+        total: area.routes.length,
+        expanded,
+        palette: familyAreaPalette(area.group, area.familyCode, country.value),
+        paths: shownAreaRoutes(area, expanded, (path) => pathKeyOf(path) === chosenKey.value)
+      };
+    })
+  }));
+// the web draws the saved path in its area whatever the filters hide, as the single web draws it;
+// the list leaves it to the pinned panel above, as the single list does
+const webAreaGroups = computed(() => {
+  if (!isGrouped.value) {
+    return [];
+  }
+  const views = filteredViews.value;
+  const chosen = savedChosen.value;
+  return groupViews(
+    chosen && !views.some((path) => pathKeyOf(path) === chosenKey.value)
+      ? [...views, chosen]
+      : views
+  );
+});
+const listAreaGroups = computed(() => (isGrouped.value ? groupViews(filteredViews.value) : []));
+const areaGroups = computed(() =>
+  viewMode.value === 'web' ? webAreaGroups.value : listAreaGroups.value
 );
+const pathsOf = (groups: readonly PathAreaGroupView[]): CareerPathView[] =>
+  groups.flatMap((group) => group.areas.flatMap((area) => area.paths));
+// the areas the filters emptied, said beside the groups
+const hiddenAreas = computed(() => {
+  const tree = unlocked.value?.tree;
+  if (!isGrouped.value || !tree) {
+    return 0;
+  }
+  const options = {
+    country: country.value,
+    families: families.value,
+    labelOf: (route: StoredTreeRoute) => pathLabelOf(route.sc),
+    endSocOf: (route: StoredTreeRoute) => route.s.at(-1) ?? ''
+  };
+  return hiddenAreaCount(
+    groupPathRoutes(tree.r, options),
+    groupPathRoutes(filtered.value?.routes ?? [], options)
+  );
+});
+// beside the web, each of a tapped job's routes says which area it's from
+const selectedAreaLabels = computed(() =>
+  areaLabelsByPath(
+    webAreaGroups.value.flatMap((group) => group.areas),
+    (group) => t(`account.paths.groups.fit.${group}`)
+  )
+);
+// a group's button: the web brings it into view; the list scrolls to its heading
+const pathWeb = ref<{ jumpToGroup: (group: PathRatingLabel) => void } | null>(null);
+const jumpToGroup = (group: PathRatingLabel): void => {
+  if (viewMode.value === 'web') {
+    pathWeb.value?.jumpToGroup(group);
+    return;
+  }
+  document.getElementById(`paths-group-${group}`)?.scrollIntoView({
+    behavior: reducedMotion.value ? 'auto' : 'smooth',
+    block: 'start'
+  });
+};
+
+const webPaths = computed(() =>
+  isGrouped.value ? pathsOf(webAreaGroups.value) : (web.value?.paths ?? ready.value?.paths ?? [])
+);
+// the list: 20 at a time, or grouped as the web is
+const listCount = ref(PATH_LIST_PAGE_SIZE);
+const listPaths = computed(() => {
+  if (isGrouped.value) {
+    return pathsOf(listAreaGroups.value);
+  }
+  return unlocked.value
+    ? filteredViews.value.slice(0, listCount.value)
+    : (ready.value?.paths ?? []);
+});
 const listMore = computed(() =>
-  unlocked.value
+  unlocked.value && !isGrouped.value
     ? Math.max(0, Math.min(PATH_LIST_PAGE_SIZE, filteredViews.value.length - listCount.value))
     : 0
 );
@@ -819,9 +966,10 @@ const chooseHint = computed(() => {
   return t('account.paths.choose.hint-next-only');
 });
 
-// other routes (a profile change, a filter, Show all) start clean
+// other routes (a profile change, a filter, Show all) start clean. Grouped, Show all in one area
+// keeps what's tapped or being chosen: it only adds routes beside them
 watch(
-  () => freePaths.value.map(pathKeyOf).join('|'),
+  () => (isGrouped.value ? filteredViews.value : freePaths.value).map(pathKeyOf).join('|'),
   () => {
     selectedId.value = null;
     chooseClear();

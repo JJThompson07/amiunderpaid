@@ -11,7 +11,7 @@ import {
 } from '../../shared/utils/salaryHistory';
 import type { ConfirmedCvProfile } from '../../shared/utils/cvConfirm';
 import { UK_REGIONS } from '../../shared/utils/gbRegions';
-import { PATH_WEB_FALLBACK_ROUTES } from '../../shared/utils/pathGroups';
+import { initialGroupedRouteSocs } from '../../shared/utils/pathGroups';
 import {
   computeMoneyAndPlace,
   computeUsMoneyAndPlace,
@@ -432,6 +432,26 @@ export const PATHS_TREE_ROUTES: StoredTreeRoute[] = [
   { s: ['2431', '2451'], o: [0.37, 0.31] }
 ].map((route, index) => ({ ...route, sc: Math.round((0.9 - index * 0.02) * 100) / 100 }));
 
+/**
+ * The tree's job family names (openspec paths-grouped-web), as the import writes them from ASHE.
+ * The routes' ratings put 13 in Most suited across 9 families, 13 in Alternative paths (8 of them
+ * in Functional managers, more than its top 5) and one in Less likely. Management accountant
+ * (2421) is move 1 of a Most suited route and of an Alternative one.
+ */
+export const PATHS_TREE_FAMILIES: Record<string, string> = {
+  '111': 'Chief Executives and Senior Officials',
+  '113': 'Functional Managers and Directors',
+  '213': 'Information Technology Professionals',
+  '231': 'Teaching Professionals',
+  '242': 'Finance Professionals',
+  '243': 'Business, Research and Administrative Professionals',
+  '245':
+    'Architects, Chartered Architectural Technologists, Planning Officers, Surveyors and Construction Professionals',
+  '353': 'Finance Associate Professionals',
+  '355': 'Sales, Marketing and Related Associate Professionals',
+  '412': 'Administrative Occupations: Finance'
+};
+
 const treePays = (socs: readonly string[]): PathPays =>
   Object.fromEntries(
     socs
@@ -533,10 +553,15 @@ export const keepGoingFrom = (soc: string, userPay: number | null): KeepGoingRes
   };
 };
 
-/** The unlocked answer: the free five, the whole tree, pay for its first 25 routes and the chosen path. */
+/**
+ * The unlocked answer: the free five, the whole tree, its family names, pay for each area's top 5
+ * (the first 25 routes with `families: {}`, a tree from before the names were imported) and the
+ * chosen path.
+ */
 export const pathsUnlocked = (
   profile: Parameters<typeof pathsReady>[0],
   {
+    families = PATHS_TREE_FAMILIES,
     freeFromTree = false,
     chosen = null,
     kept = [],
@@ -545,6 +570,7 @@ export const pathsUnlocked = (
     compared = [],
     comparisons = []
   }: {
+    families?: Record<string, string>;
     freeFromTree?: boolean;
     chosen?: string[] | null;
     /** Paths kept free with Keep it. */
@@ -561,10 +587,7 @@ export const pathsUnlocked = (
   if (ready.status !== 'ready') {
     return ready;
   }
-  const priced = [
-    ...PATHS_TREE_ROUTES.slice(0, PATH_WEB_FALLBACK_ROUTES).flatMap((route) => route.s),
-    ...(chosen ?? [])
-  ];
+  const priced = [...initialGroupedRouteSocs(PATHS_TREE_ROUTES, families, 'uk'), ...(chosen ?? [])];
   return {
     ...ready,
     moreRoutes: 0,
@@ -572,6 +595,7 @@ export const pathsUnlocked = (
     unlocked: true,
     freeFromTree,
     tree: { j: PATHS_TREE_JOBS, r: PATHS_TREE_ROUTES, startPay: PATHS_TREE_START_PAY },
+    families,
     pays: treePays([...new Set(priced)]),
     chosenPath: chosen ? treePathView(chosen, ready.userPay) : null,
     essentialSkills: PATHS_TREE_SKILLS,
@@ -841,6 +865,7 @@ export type Mocked = Calls & {
     treeSoc: string | null;
     reportDeleted: boolean;
     reportUpdatedAt: string;
+    families: Record<string, string>;
   };
   /** The path dive's server (openspec paths-dive): set `hold` or `outcome` mid-test. */
   dive: PathDiveMockState;
@@ -999,6 +1024,8 @@ type CvMocks = {
     /** The unlocked tree is this job group's, not the account's now (an older tree). */
     treeSoc?: string;
     reportDeleted?: boolean;
+    /** The tree's family names; `{}` is a tree from before they were imported (one web of 25). */
+    families?: Record<string, string>;
   };
   /**
    * "How do I get here?" (openspec paths-dive): plans they have, a job already running (from
@@ -1239,7 +1266,8 @@ export const mockAll = async (
       cvSkills: pathsState.cvSkills ?? null,
       treeSoc: pathsState.treeSoc ?? null,
       reportDeleted: pathsState.reportDeleted ?? false,
-      reportUpdatedAt: '2026-12-30T10:00:00.000Z'
+      reportUpdatedAt: '2026-12-30T10:00:00.000Z',
+      families: pathsState.families ?? PATHS_TREE_FAMILIES
     },
     dive: {
       job: pathsDive.job ?? null,
