@@ -74,7 +74,7 @@
         <label class="block min-w-0 text-sm font-bold text-slate-800">
           {{ $t('account.living.prices.previous-salary') }}
           <span
-            class="flex items-center mt-1 bg-white border rounded-xl border-slate-200 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100">
+            class="flex items-center mt-1 bg-white border h-11 rounded-xl border-slate-200 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100">
             <span class="pl-3 text-slate-400" aria-hidden="true">{{ currencySymbol }}</span>
             <input
               v-model="previousSalary"
@@ -82,19 +82,16 @@
               inputmode="numeric"
               min="1"
               step="1"
-              class="w-full min-w-0 px-2 py-2.5 text-sm font-normal bg-transparent outline-none rounded-xl"
+              class="w-full h-full min-w-0 px-2 text-sm font-normal bg-transparent outline-none rounded-xl"
               data-testid="living-previous-salary" />
           </span>
         </label>
-        <label class="block min-w-0 text-sm font-bold text-slate-800">
-          {{ $t('account.living.prices.previous-month') }}
-          <input
-            v-model="previousMonth"
-            type="month"
-            :max="maxMonth || undefined"
-            class="block w-full px-3 py-2.5 mt-1 text-sm font-normal bg-white border outline-none rounded-xl border-slate-200 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
-            data-testid="living-previous-month" />
-        </label>
+        <AmIInputMonth
+          v-model="previousMonth"
+          :label="$t('account.living.prices.previous-month')"
+          :max="maxMonth"
+          :hint="monthHint"
+          test-id="living-previous-month" />
       </div>
       <p
         v-if="previousError"
@@ -243,6 +240,12 @@ const maxMonth = computed(() => {
   const [year, month] = latest.split('-').map(Number) as [number, number];
   const previous = new Date(Date.UTC(year, month - 2, 1));
   return `${previous.getUTCFullYear()}-${String(previous.getUTCMonth() + 1).padStart(2, '0')}`;
+});
+
+// why later months are greyed out in the picker (none when the history didn't load)
+const monthHint = computed(() => {
+  const latest = formatYearMonth(props.latestMonth ?? '', locale.value, 'long');
+  return latest ? t('account.living.prices.previous-month-hint', { month: latest }) : '';
 });
 
 const previousSalary = ref<number | string>('');
