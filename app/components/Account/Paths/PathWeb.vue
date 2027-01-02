@@ -139,17 +139,18 @@
                   data.area.expanded
                     ? $t('account.paths.groups.top-label', {
                         fit: data.fit,
-                        family: data.area.title,
+                        family: data.area.title || $t('account.paths.groups.no-family'),
                         count: PATH_AREA_FIRST_ROUTES
                       })
                     : $t('account.paths.groups.show-all-label', {
                         fit: data.fit,
-                        family: data.area.title,
+                        family: data.area.title || $t('account.paths.groups.no-family'),
                         count: data.area.total
                       })
                 "
                 data-testid="web-area-toggle"
-                @click="emit('toggleArea', data.area.key)">
+                @click="emit('toggleArea', data.area.key)"
+                @focus="panTo(data.headerBox, $event)">
                 {{
                   data.area.expanded
                     ? $t('account.paths.groups.top', { count: PATH_AREA_FIRST_ROUTES })
@@ -397,6 +398,7 @@ import {
   chosenGraph,
   formatGain,
   GROUP_AREA_PALETTES,
+  GROUPED_WEB_SPACING,
   groupedHighlight,
   highlightedGraphForNode,
   PATH_SHADES,
@@ -684,7 +686,14 @@ const groupedNodes = computed(() =>
               height: placed.height,
               area,
               fit: t(`account.paths.groups.fit.${area.group}`),
-              fitClass: GROUP_AREA_PALETTES[area.group].titleClass
+              fitClass: GROUP_AREA_PALETTES[area.group].titleClass,
+              // the area's name and Show all, brought into view when Tab reaches the button
+              headerBox: {
+                x: placed.x,
+                y: placed.y,
+                width: Math.min(placed.width, GROUPED_WEB_SPACING.areaMinWidth),
+                height: GROUPED_WEB_SPACING.areaHeader
+              }
             }
           },
           ...webNodesOf(

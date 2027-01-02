@@ -394,8 +394,21 @@ for (const viewport of [DESKTOP, PHONE]) {
     const b = await web.locator('[data-testid="web-area"][data-area="strong:111"]').boundingBox();
     expect(Math.abs(a!.x - b!.x) < 1).toBe(viewport === PHONE);
 
-    // a group's button brings it into view
+    // Tab from Most suited's last box reaches Alternative's first Show all, brought into view
     const alternative = web.locator('[data-testid="web-area"][data-area="good:113"]');
+    const showAll = alternative.getByTestId('web-area-toggle');
+    await expect(showAll).not.toBeInViewport();
+    await web
+      .locator('[data-testid="web-node"][data-area="strong:412"][data-node-id="1:4122"]')
+      .focus();
+    await page.keyboard.press('Tab');
+    await expect(showAll).toBeFocused();
+    await expect(showAll).toBeInViewport();
+
+    // a group's button brings it into view
+    const lessLikely = web.locator('[data-testid="web-area"][data-area="possible:245"]');
+    await nav.getByTestId('paths-groups-jump-possible').click();
+    await expect(lessLikely).toBeInViewport({ ratio: 0.2 });
     await expect(alternative).not.toBeInViewport();
     await nav.getByTestId('paths-groups-jump-good').click();
     await expect(alternative).toBeInViewport({ ratio: 0.2 });
